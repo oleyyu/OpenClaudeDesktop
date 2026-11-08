@@ -8,6 +8,14 @@
 // nudge never comes back after an update.
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.2.188",
+    date: "2026-11-08",
+    items: [
+      { kind: "feat", text: "Computer use can run on agent-desktop: choose it under Settings › This computer › Computer use › Backend. The built-in backend stays the default, and actions agent-desktop can’t do say so instead of failing silently." },
+      { kind: "improvement", text: "With agent-desktop selected, Settings shows whether it is installed and where, and warns when its Accessibility permission is off." },
+    ],
+  },
+  {
     version: "0.2.187",
     date: "2026-10-29",
     items: [
