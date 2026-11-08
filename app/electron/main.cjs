@@ -419,7 +419,24 @@ const computerUseSelfBundleIds = (() => {
 // module; ax-helper.cjs routes those three to its focusWindow / menu / listApps). app_zoom crops the last screenshot with
 // nativeImage, as JPEG at the screenshots' quality (budget.cjs).
 const computerUseNative = require("./computer-use/native.cjs").createNative();
-const computerUseAxHelper = require("./computer-use/ax-helper.cjs").createAxHelper({ native: computerUseNative });
+// Settings › Computer use › Backend (config.computerUseBackend; computer-use/agent-desktop.cjs): the service and
+// app_focus / app_menu reach the OS through this wrapper. "openclaude" (unset reads as it) passes every call to the
+// module above unchanged; "agent-desktop" sends the screen-wide input to the agent-desktop CLI and refuses what it can't
+// do. The phantom cursor and watch-record keep the module itself (overlays and recorders, not input).
+const computerUseAgentDesktop = require("./computer-use/agent-desktop.cjs");
+const computerUseAgentDesktopRunner = computerUseAgentDesktop.createAgentDesktopRunner({ env: async () => {
+  const { loginShellVariables } = require("./proxy-env.cjs");
+  const shell = process.env.CODEX_BINARY ? {} : await loginShellVariables(["PATH"]).catch(() => ({}));
+  const env = { ...process.env };
+  env.PATH = hostPath([shell.PATH, path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]);
+  // The app's own secrets and internals never reach a third-party program.
+  for (const key of coreSecretEnvKeys()) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith("CODE_DESKTOP_") || key.startsWith("ELECTRON_")) delete env[key];
+  return env;
+} });
+const computerUseInputNative = computerUseAgentDesktop.createBackendNative({ base: computerUseNative,
+  backend: () => computerUseAgentDesktop.computerUseBackend(config), runner: computerUseAgentDesktopRunner });
+const computerUseAxHelper = require("./computer-use/ax-helper.cjs").createAxHelper({ native: computerUseInputNative });
 const computerUseImage = {
   crop: async ({ dataUrl, rect, width, height }) => ({
     dataUrl: `data:image/jpeg;base64,${nativeImage.createFromDataURL(dataUrl).crop(rect).resize({ width, height, quality: "best" }).toJPEG(75).toString("base64")}`,
@@ -480,7 +497,7 @@ const computerUseClickThrough = require("./computer-use/click-through.cjs").crea
   alwaysThrough: (window) => !!(computerUseGlow?.owns(window) || computerUseCursor?.owns(window)),
   restorer: (window) => (computerUseTeachOverlay?.owns(window) ? () => computerUseTeachOverlay?.afterAction() : undefined),
 });
-const computerUse = require("./computer-use/service.cjs").createComputerUse({ native: computerUseNative, selfBundleIds: computerUseSelfBundleIds,
+const computerUse = require("./computer-use/service.cjs").createComputerUse({ native: computerUseInputNative, selfBundleIds: computerUseSelfBundleIds,
   axHelper: computerUseAxHelper, image: computerUseImage, fullControl: computerUseFullControl, clickThrough: computerUseClickThrough,
   // read_clipboard / write_clipboard and type's paste use Electron's clipboard, text only (official rPr).
   clipboard: { readText: () => clipboard.readText(), writeText: (text) => clipboard.writeText(text) },
@@ -3238,6 +3255,8 @@ app.whenReady().then(async () => {
       save();
       return { ok: true, result: { mode: computerUseFullControl.preferredMode() } };
     }
+    // Settings › Computer use › Backend: whether agent-desktop is installed here, its version and permissions.
+    if (action === "computer-use:agent-desktop-status") return { ok: true, result: await computerUseAgentDesktopRunner.status() };
     if (action === "computer-use:preview") {
       if (typeof p?.sessionId !== "string" || !agentToolSession(p.sessionId)) throw new Error("Unknown session.");
       return computerUsePreview.subscribe(p.sessionId, p.on === true);
@@ -3606,6 +3625,9 @@ app.whenReady().then(async () => {
         if (typeof p.agentComputerUse === "boolean") config.agentComputerUse = p.agentComputerUse;
         // Settings › Computer use › Unhide apps when Claude finishes (official chicagoAutoUnhide; unset reads as on).
         if (typeof p.computerUseAutoUnhide === "boolean") config.computerUseAutoUnhide = p.computerUseAutoUnhide;
+        // Settings › Computer use › Backend (agent-desktop.cjs): read on every action, so it applies from the next one.
+        // An unknown value is ignored, like agentComputerUse's.
+        if (computerUseAgentDesktop.validBackend(p.computerUseBackend)) config.computerUseBackend = p.computerUseBackend;
         // The Preview pane's "Open links in preview" (src/preview-links-model.mjs), for every window of the profile.
         if (typeof p.previewLinks === "boolean") config.previewLinks = p.previewLinks;
         if (typeof p.previewLinksChooserSeen === "boolean") config.previewLinksChooserSeen = p.previewLinksChooserSeen;

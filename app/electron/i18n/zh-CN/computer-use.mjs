@@ -184,4 +184,19 @@ export default {
   "Request": "请求",
   "Recorded demonstration · {seconds}s": "录制的演示 · {seconds} 秒",
   "Full text sent to DeepSeek": "发送给 DeepSeek 的全文",
+
+  // Settings › Computer use › Backend (src/source-settings-computer-use.jsx; electron/computer-use/agent-desktop.cjs).
+  "Backend": "后端",
+  "OpenClaude (built in, default)": "OpenClaude（内置，默认）",
+  "What carries out computer use’s clicks, keys and typing. OpenClaude does everything itself. {name} (vercel-labs, installed separately) sends the full-screen input instead; screenshots, permissions and safety checks stay with OpenClaude, and background actions inside one app aren’t available with it. Applies from the next action.": "由谁执行电脑使用的点击、按键和输入。OpenClaude 全部自己完成。{name}（vercel-labs 出品，需要另外安装）改为由它发送全屏操作；截图、权限审批和安全检查仍由 OpenClaude 负责，在单个应用里的后台操作用它时不可用。从下一个操作起生效。",
+  "Checking {name}…": "正在检查 {name}…",
+  "{name} isn’t installed on this computer, so computer use can’t act until it is. Install it in Terminal with {install} (or {brew}), or choose OpenClaude.": "这台电脑上没有安装 {name}，装好之前电脑使用无法执行操作。请在终端运行 {install}（或 {brew}）安装，或改选 OpenClaude。",
+  "{name}{version} is installed at {path}, but it reports Accessibility permission as off. Turn it on for OpenClaude Desktop in System Settings › Privacy & Security.": "{name}{version} 已安装在 {path}，但它报告辅助功能权限未开启。请在 系统设置 › 隐私与安全性 中为 OpenClaude Desktop 打开。",
+  "{name}{version} is installed at {path}.": "{name}{version} 已安装在 {path}。",
+  // What the agent reads after an agent-desktop refusal (electron/agent-tools/computer-use.mjs AGENT_DESKTOP_STEPS).
+  "agent-desktop, the computer-use backend chosen in Settings, isn't installed. Tell the user to install it (npm install -g agent-desktop) or to switch Settings › Computer use › Backend back to OpenClaude; don't retry until they do.": "设置里选的电脑使用后端 `agent-desktop` 没有安装。请告诉用户安装它（`npm install -g agent-desktop`），或把 设置 › 电脑使用 › 后端 改回 OpenClaude；在用户处理之前不要重试。",
+  "The agent-desktop backend can't do this. Do it with the screen-wide tools the message names, or tell the user (switching Settings › Computer use › Backend to OpenClaude makes it available); don't retry the same call.": "`agent-desktop` 后端做不到这个操作。请改用消息里提到的全屏工具，或告诉用户（把 设置 › 电脑使用 › 后端 改成 OpenClaude 即可使用）；不要原样重试。",
+  "Ask the user to turn on the permission the message names for OpenClaude Desktop in System Settings › Privacy & Security; don't retry until they do.": "请用户在 系统设置 › 隐私与安全性 中为 OpenClaude Desktop 打开消息里提到的权限；在用户处理之前不要重试。",
+  "agent-desktop blocked this on purpose (a quit or lock shortcut, for example). Do it another way, or ask the user.": "`agent-desktop` 有意拦下了这个操作（例如退出或锁屏快捷键）。请换一种方式，或请用户操作。",
+  "Take a fresh screenshot to see what happened, then retry once; if it fails again, tell the user.": "先重新截图查看发生了什么，再重试一次；仍然失败就告诉用户。",
 };

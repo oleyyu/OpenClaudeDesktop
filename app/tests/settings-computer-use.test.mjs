@@ -24,7 +24,7 @@ test('the official section: Computer use, a Beta badge, the cloud note, the swit
   const on = group();
   assert.deepEqual([on.tab, on.title, on.badge], ['general', 'Computer use', 'Beta']);
   assert.equal(on.description, 'Not available in cloud Code sessions, which don’t run on this computer.');
-  assert.deepEqual(on.rows.map((r) => r.id), ['agentComputerUse', 'computerUseAutoUnhide', 'computer-use-preferred-mode', 'computer-use-allowed-apps', 'computer-use-teach']);
+  assert.deepEqual(on.rows.map((r) => r.id), ['agentComputerUse', 'computerUseAutoUnhide', 'computer-use-preferred-mode', 'computerUseBackend', 'computer-use-allowed-apps', 'computer-use-teach']);
   assert.equal(on.rows[0].label, 'Enable computer use');
   assert.match(render(on.rows[0].control), /data-cds="Switch"[^>]*|aria-checked="true"/);
   const off = group({ agentComputerUse: false });
@@ -83,4 +83,32 @@ test('Unhide apps when Claude finishes (official chicagoAutoUnhide, c71860c77 ii
   const control = group({}, { save: (key, value) => saved.push([key, value]) }).rows[1].control;
   control.props.onChange(false);
   assert.deepEqual(saved, [['computerUseAutoUnhide', false]]);
+});
+
+test('Backend (local row): OpenClaude (built in) by default, agent-desktop as the other choice, drawn like Notification sound; the status line only with agent-desktop', () => {
+  const backend = (config = {}, extra = {}) => group(config, extra).rows.find((r) => r.id === 'computerUseBackend');
+  const plain = backend();
+  assert.equal(plain.label, 'Backend');
+  assert.match(plain.description, /^What carries out computer use’s clicks, keys and typing\. OpenClaude does everything itself\. agent-desktop \(vercel-labs, installed separately\)/);
+  assert.equal(plain.below, undefined, 'the built-in: no status line');
+  const html = render(plain.control);
+  assert.match(html, /^<div class="sselect sselect-width-160" data-cds="Combobox">/);
+  assert.match(html, /aria-label="Backend"[^>]*data-value="openclaude"/);
+  assert.match(html, /<span class="sselect-value">OpenClaude \(built in, default\)<\/span>/);
+  assert.deepEqual(plain.control.props.items.map((item) => [item.value, item.label]), [['openclaude', 'OpenClaude (built in, default)'], ['agent-desktop', 'agent-desktop']]);
+  assert.equal(backend({ computerUseBackend: 'nonsense' }).control.props.value, 'openclaude', 'an unknown saved value reads as the built-in');
+  const saved = [];
+  backend({}, { save: (key, value) => saved.push([key, value]) }).control.props.onChange('agent-desktop');
+  assert.deepEqual(saved, [['computerUseBackend', 'agent-desktop']]);
+  assert.deepEqual(group({ agentComputerUse: false, computerUseBackend: 'agent-desktop' }).rows.map((r) => r.id), ['agentComputerUse'], 'hidden with computer use off');
+
+  const chosen = (status) => render(backend({ computerUseBackend: 'agent-desktop' }, { agentDesktopStatus: status }).below);
+  assert.equal(chosen(null), '<p class="text-footnote text-secondary" data-agent-desktop-status="checking">Checking agent-desktop…</p>');
+  assert.match(chosen({ installed: false }), /data-agent-desktop-status="missing">agent-desktop isn’t installed on this computer, so computer use can’t act until it is\. Install it in Terminal with npm install -g agent-desktop \(or brew install agent-desktop\), or choose OpenClaude\./);
+  assert.match(chosen({ installed: true, path: '/opt/homebrew/bin/agent-desktop', version: '1.2.0', permissions: { accessibility: 'granted' } }),
+    /data-agent-desktop-status="installed">agent-desktop 1\.2\.0 is installed at \/opt\/homebrew\/bin\/agent-desktop\.<\/p>/);
+  assert.match(chosen({ installed: true, path: '/x/agent-desktop', version: null, permissions: { accessibility: 'denied' } }),
+    /agent-desktop is installed at \/x\/agent-desktop, but it reports Accessibility permission as off\./);
+  assert.equal(mod.computerUseBackendValue('agent-desktop'), 'agent-desktop');
+  assert.equal(mod.computerUseBackendValue(undefined), 'openclaude');
 });

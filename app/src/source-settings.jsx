@@ -31,7 +31,7 @@ import { holdModalInert } from './modal-inert.mjs';
 import { settingsSearch, settingsHeading, sandboxFacts, mcpStatus, desktopErrors, windowCore } from './settings-model.mjs';
 import { settingsCore, accountCore, accountGroupTitle, engineCopy } from './settings-core-copy.mjs';
 import { workflowSettingsGroup } from './source-settings-workflows.jsx';
-import { computerUseSettingsGroup, useComputerUseGrants, useComputerUsePreferredMode, useComputerUseTeachStatus } from './source-settings-computer-use.jsx';
+import { computerUseSettingsGroup, computerUseBackendValue, useAgentDesktopStatus, useComputerUseGrants, useComputerUsePreferredMode, useComputerUseTeachStatus } from './source-settings-computer-use.jsx';
 import { ListBadge } from './source-customize-list.jsx';
 import { coreName, coreForEngine, coreCapabilities, coreSupports } from '../electron/core-registry.mjs';
 import { SettingsSearchResults } from './source-settings-search.jsx';
@@ -363,6 +363,8 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const computerUseGrants=useComputerUseGrants(desktopCall,tab==='general');
   const computerUsePreferredMode=useComputerUsePreferredMode(desktopCall,tab==='general');
   const computerUseTeachStatus=useComputerUseTeachStatus(desktopCall,tab==='general');
+  // Read again whenever agent-desktop is chosen (an install in Terminal shows up on the next pick or tab visit).
+  const agentDesktopStatus=useAgentDesktopStatus(desktopCall,tab==='general'&&computerUseBackendValue(shownValue('computerUseBackend',config.computerUseBackend))==='agent-desktop');
   const linksInPreview=useSyncExternalStore(previewLinksStore.subscribe,previewLinksStore.getSnapshot,previewLinksStore.getSnapshot);
   const [previewStorage,setPreviewStorage]=useState(()=>previewStorageChoice(config.previewStorage,config.previewKeepCookies));
   useEffect(()=>{if(tab!=='code')return undefined;let live=true;
@@ -577,7 +579,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     ]},
     // After the desktop snapshot, as System's own rows (no extra skeleton rows while it loads).
     // Computer use drives macOS apps (Accessibility / Screen Recording grants, the native helper): macOS only.
-    ...(desktop!==null&&SETTINGS_PLATFORM==='darwin'?[computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))})]:[]),
+    ...(desktop!==null&&SETTINGS_PLATFORM==='darwin'?[computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,agentDesktopStatus,preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))})]:[]),
     {tab:'developer',title:'Local MCP servers',rows:[
       row('mcp-config',t('Configuration'),local.mcp,<button disabled={!boot?.connected} onClick={()=>action('mcp-config',()=>desktopCall('desktop-edit-config'))}>{t('Edit config')}</button>),
       ...(desktop?.servers||[]).map(server=>row('mcp-'+server.name,server.name,(server.toolsError&&t(server.toolsError))||`${tn(Object.keys(server.tools||{}).length,'{count} tool','{count} tools')} · ${server.authStatus}`,<span>{t(mcpStatus(server))}</span>)),

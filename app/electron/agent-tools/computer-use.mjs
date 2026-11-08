@@ -59,6 +59,14 @@ const requestAccessStep = (app) => `Call request_access with apps: [${JSON.strin
 const SAVE_PANEL_STEP = "Do what the message allows (a save sheet's Cancel always works), or ask the user to do it; don't try to reach the file another way.";
 // The Dock and the rest of the desktop shell are not app_* targets (official): Finder's grant + the display-scope tools.
 const DESKTOP_SHELL_STEP = "Don't use app_* on the Dock. To open an app, use open_application. If the Dock itself is needed, call request_access with \"Finder\", then app_release and use the display-scope tools (screenshot, left_click); or ask the user.";
+// The agent-desktop backend's refusals (electron/computer-use/agent-desktop.cjs; Settings › Computer use › Backend).
+const AGENT_DESKTOP_STEPS = {
+  agent_desktop_missing: "agent-desktop, the computer-use backend chosen in Settings, isn't installed. Tell the user to install it (npm install -g agent-desktop) or to switch Settings › Computer use › Backend back to OpenClaude; don't retry until they do.",
+  agent_desktop_unsupported: "The agent-desktop backend can't do this. Do it with the screen-wide tools the message names, or tell the user (switching Settings › Computer use › Backend to OpenClaude makes it available); don't retry the same call.",
+  agent_desktop_permission: "Ask the user to turn on the permission the message names for OpenClaude Desktop in System Settings › Privacy & Security; don't retry until they do.",
+  agent_desktop_refused: "agent-desktop blocked this on purpose (a quit or lock shortcut, for example). Do it another way, or ask the user.",
+  agent_desktop_failed: "Take a fresh screenshot to see what happened, then retry once; if it fails again, tell the user.",
+};
 // What to do after each coded error from the service (native.cjs / service.cjs codes).
 const NEXT_STEPS = {
   save_panel_restricted: SAVE_PANEL_STEP,
@@ -80,6 +88,7 @@ const NEXT_STEPS = {
   helper_timeout: "The app didn't answer through Accessibility in time (it may be busy). Try once more; if it fails again, tell the user.",
   zoom_unavailable: "Zooming isn't available here; use app_screenshot (scale 1) instead.",
   desktop_shell: DESKTOP_SHELL_STEP,
+  ...AGENT_DESKTOP_STEPS,
 };
 // What to do after an outcome's reasonCode, where the general next step doesn't fit.
 const REASON_STEPS = {
@@ -237,6 +246,7 @@ const DISPLAY_STEPS = {
   scgevent_unavailable: "Input can't be sent on this computer right now. Tell the user; don't retry.",
   native_unavailable: "Computer use can't run on this computer right now. Tell the user; don't retry.",
   screen_capture_denied: NEXT_STEPS.screen_capture_denied,
+  ...AGENT_DESKTOP_STEPS,
 };
 /** A screen-wide refusal in the one shape every tool refuses with: {ok:false, outcome, reasonCode, message, next_step} + isError. */
 function displayRefusal(result) {
