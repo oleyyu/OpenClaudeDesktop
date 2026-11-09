@@ -1,6 +1,6 @@
 {
   "name": "code-desktop-local",
-  "version": "0.2.188",
+  "version": "0.2.189",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
