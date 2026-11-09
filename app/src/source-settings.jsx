@@ -422,7 +422,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
       // sandboxNetwork 'always' (the core's sandbox limits file writes only): a read-only fact, never a switch that does nothing.
       ...(coreForEngine(typeof engine==='string'?engine:engine?.engine).sandbox===false||coreCapabilities(engine).sandbox===false?[]
         :coreCapabilities(engine).sandboxNetwork==='always'?[row('sandboxNetworkAccess',t('Sandbox network access'),t('{core}’s sandbox limits file writes only, so commands it runs can always use the network.',{core:coreName(engine)}),<span>{t('Always on')}</span>)]
-        :[booleanRow('sandboxNetworkAccess',t('Sandbox network access'),t('Let commands that {core} runs in its sandbox use the network, including a proxy on this computer. Applies in Auto, Manual and Accept edits; Plan stays offline.',{core:coreName(engine)}))]),
+        :[booleanRow('sandboxNetworkAccess',t('Sandbox network access'),t('Let {core}’s sandboxed commands use the network, including a local proxy. Plan stays offline.',{core:coreName(engine)}))]),
     ]},
     // c71860c77-DzP8HoeV Kr (:2218-2300) section "preview", titled 'Browser': Browser tools (the app's preview tools for
     // every core; unset reads as on), then, while it is on, Open links in built-in browser (cdc95db1a f, the Preview
@@ -430,7 +430,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     // built-in-browser copy MoAjWUV0jP, as the shared jar is one browser for every session and Cowork).
     // Allowed sites (cdc95db1a m) is B39.
     {tab:'code',title:'Browser',rows:[
-      booleanRow('agentPreview',t('Browser tools'),t('DeepSeek can start your dev servers, open them in the Preview pane, and check its changes with screenshots, page snapshots and clicks. Outside sites always ask first.'),{checked:browserTools}),
+      booleanRow('agentPreview',t('Browser tools'),t('DeepSeek can run your dev server in Preview and check its changes. Outside sites ask first.'),{checked:browserTools}),
       ...(browserTools?[
         row('previewLinks',t('Open links in built-in browser'),t('Links open in the built-in browser instead of your default browser.'),<SettingSwitch label={t('Open links in built-in browser')} checked={linksInPreview} onChange={value=>previewLinksStore.set(value)}/>),
         row('previewStorage',t('Keep cookies'),t('Browser tabs keep cookies and logins across restarts in one saved browser shared by every session and Cowork. Per session gives each Code session its own copy instead, so sessions never see each other’s logins.'),
@@ -469,7 +469,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
         row('codexImport',t('Import from Claude Code'),t('Bring over your CLAUDE.md, MCP servers, skills, hooks, commands and recent sessions. You choose what to import.'),
           <SourceSettingsButton size="sm" disabled={!boot?.connected} onClick={()=>setClaudeImport(true)}>{t('Import…')}</SourceSettingsButton>),
       ]:[]),
-      row('permissions',t('Permission mode'),t('Auto asks when needed. Manual always asks before making changes. Accept edits applies file edits without asking. Plan is read-only.'),<SourceSelect label={t('Default permission mode')} value={shownValue('permission',permission)} disabled={busy} onChange={value=>save('permission',value,'permissions')} items={[{value:'auto',label:t('Auto')},{value:'ask',label:t('Manual')},{value:'acceptEdits',label:t('Accept edits')},{value:'plan',label:t('Plan')},
+      row('permissions',t('Permission mode'),t('Auto asks when needed, Manual always asks, Accept edits applies edits, Plan is read-only.'),<SourceSelect label={t('Default permission mode')} value={shownValue('permission',permission)} disabled={busy} onChange={value=>save('permission',value,'permissions')} items={[{value:'auto',label:t('Auto')},{value:'ask',label:t('Manual')},{value:'acceptEdits',label:t('Accept edits')},{value:'plan',label:t('Plan')},
         // Bypass as the default only while its opt-in (Code › Allow bypass permissions mode) is on; main re-checks it.
         ...(config.allowBypassPermissions===true?[{value:'bypass',label:t('Bypass permissions')}]:[])]}/>),
     ]},
@@ -478,7 +478,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     ...(codexNative&&desktop?.codexPermissions?[{tab:'advanced',title:'Codex permissions',rows:[(()=>{const info=desktop.codexPermissions,profiles=info.profiles||[],configured=info.configured&&!info.configured.startsWith(':')?info.configured:null;
           const saved=shownValue('codexPermissionProfile',info.choice??null),value=saved===null||saved===undefined?'config':saved===''?'app':saved;
           const appDescription=info.writableRoots?.length||info.networkAccess?t('The session folder plus the writable folders and network setting in your Codex config.toml.'):t('The session folder, as set by the mode.');
-          return row('codexPermissionProfile',t('Permission profile'),t('What Codex may write and reach in Auto, Manual and Accept edits. Plan and Bypass keep their own access. Applies to your next message.'),
+          return row('codexPermissionProfile',t('Permission profile'),t('What Codex may write and reach in Auto, Manual and Accept edits. Applies from your next message.'),
             <SourceSelect label={t('Permission profile')} align="end" value={value} disabled={busy} onChange={next=>save('codexPermissionProfile',next==='config'?null:next==='app'?'':next)}
               items={[{value:'config',label:configured?t('Follow config.toml ({profile})',{profile:configured}):t('Follow config.toml'),description:configured?(profiles.find(p=>p.id===configured)?.description??null):appDescription},
                 {value:'app',label:t('OpenClaude Desktop sandbox'),description:appDescription},
@@ -515,7 +515,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     })}]:[]),
     // Codex /memories: the feature, whether new sessions use and make memories, and a confirmed reset (memory/reset).
     ...(codexFeatures?.memories?[{tab:'code',title:'Memories',rows:[
-      row('codex-memories',t('Memories'),t('Let Codex remember useful details from your sessions and use them in new ones. Off by default; changes apply to new sessions.'),
+      row('codex-memories',t('Memories'),t('Let Codex remember details across sessions. Applies to new sessions.'),
         <SettingSwitch label={t('Memories')} checked={codexFeatures.memories.enabled} disabled={busy} onChange={value=>codexFeature('codex-memories',{op:'set-feature',name:'memories',enabled:value})}/>),
       ...(codexFeatures.memories.enabled?[
         row('codex-use-memories',t('Use memories'),t('New sessions can draw on what Codex remembered.'),
@@ -529,7 +529,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     ]}]:[]),
     // Codex Remote Control (`codex remote-control`): reach this Mac's Codex sessions from the ChatGPT app on another device.
     ...(remote?[{tab:'code',title:t('Remote control'),rows:[
-      row('remote-control',t('Remote control'),`${t('Check on and answer Codex sessions on this Mac from the ChatGPT app on your phone or another computer, signed in to the same ChatGPT account.')} ${t('Status: {status}',{status:remoteStatusLabel(remote.status)})}`,
+      row('remote-control',t('Remote control'),`${t('Answer Codex sessions on this Mac from the ChatGPT app, signed in to the same account.')} ${t('Status: {status}',{status:remoteStatusLabel(remote.status)})}`,
         <SettingSwitch label={t('Remote control')} checked={remoteEnabled(remote.status)} disabled={busy||account?.type!=='chatgpt'} onChange={value=>setRemoteControl(value)}/>),
       ...(account?.type!=='chatgpt'?[row('remote-signin',t('Needs a ChatGPT sign-in'),t('Remote control works through your ChatGPT account. Sign in with ChatGPT under Account to use it.'),null)]:[]),
       ...(remoteEnabled(remote.status)?[
@@ -553,16 +553,16 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     ]}]:[]),
     ...(historySources?.length?[{tab:'code',title:t('Import sessions'),rows:[row('history-import',t('Import sessions from other tools'),
       historyImport?.stats?t('Imported {imported} of {scanned} sessions ({skipped} already here). Open them from Resume a session.',{imported:historyImport.stats.imported??0,scanned:historyImport.stats.scanned??0,skipped:(historyImport.stats.skipped??0)+(historyImport.stats.resynced??0)})
-        :t('{core} can copy your Claude Code, Codex or OpenCode conversations into its own history. Nothing is imported until you choose.',{core:coreName(boot?.core)}),
+        :t('Import Claude Code, Codex or OpenCode conversations into {core}. Nothing is copied until you choose.',{core:coreName(boot?.core)}),
       <span className="ccmd-actions">{historySources.map(source=><SourceSettingsButton key={source} size="sm" busy={historyImport?.busy&&historyImport.source===source} disabled={busy||!!historyImport?.busy}
         onClick={()=>void importHistory(source)}>{source==='cc'?'Claude Code':source==='codex'?'Codex':'OpenCode'}</SourceSettingsButton>)}</span>)]}]:[]),
     // The DeepSeek core's uploads besides the model request (code-desktop-app cordis.patch.yml, main.cjs
     // CODE_DESKTOP_SHARE_*): off unless the user turns them on, as the official app's switch allows. A change restarts
     // the core so the next request follows it.
     ...(coreSupports(engine,'harnessProfile')?[{tab:'code',title:'Privacy',rows:[
-      row('deepseekSessionLog',t('Share session logs with DeepSeek'),t('With the official DeepSeek API, each request also uploads this session’s log (your prompts, file contents the agent read, command output and the working folder) and the list of installed Harness plugins. Restarts the core.'),
+      row('deepseekSessionLog',t('Share session logs with DeepSeek'),t('With the official API, each request also uploads this session’s log (prompts, files read, output, folder) and plugin list. Restarts the core.'),
         <SettingSwitch label={t('Share session logs with DeepSeek')} checked={shownValue('deepseekSessionLog',config.deepseekSessionLog)===true} disabled={busy} onChange={value=>commit('deepseekSessionLog',{deepseekSessionLog:value},async()=>{await onSave({deepseekSessionLog:value});customize?.onRestartCore?.();})}/>),
-      row('deepseekFeedbackSharing',t('Share feedback with DeepSeek'),t('/feedback uploads this session so far to DeepSeek with an anonymous ID. When off, feedback stays on this computer. Restarts the core.'),
+      row('deepseekFeedbackSharing',t('Share feedback with DeepSeek'),t('/feedback uploads this session to DeepSeek with an anonymous ID. Off keeps it local. Restarts the core.'),
         <SettingSwitch label={t('Share feedback with DeepSeek')} checked={shownValue('deepseekFeedbackSharing',config.deepseekFeedbackSharing)===true} disabled={busy} onChange={value=>commit('deepseekFeedbackSharing',{deepseekFeedbackSharing:value},async()=>{await onSave({deepseekFeedbackSharing:value});customize?.onRestartCore?.();})}/>),
     ]}]:[]),
     // c71860c77-C_7Gqn1u Qn (:3708-3712): the page's group is 'System' (id general-desktop).
@@ -579,7 +579,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     ]},
     // After the desktop snapshot, as System's own rows (no extra skeleton rows while it loads).
     // Computer use drives macOS apps (Accessibility / Screen Recording grants, the native helper): macOS only.
-    ...(desktop!==null&&SETTINGS_PLATFORM==='darwin'?[computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,agentDesktopStatus,preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))})]:[]),
+    ...(desktop!==null&&SETTINGS_PLATFORM==='darwin'?[computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,agentDesktopStatus,onOpenPermission:()=>{Promise.resolve(desktopCall('watch-record:request-permission',{kind:'accessibility'})).catch(()=>{});},preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))})]:[]),
     {tab:'developer',title:'Local MCP servers',rows:[
       row('mcp-config',t('Configuration'),local.mcp,<button disabled={!boot?.connected} onClick={()=>action('mcp-config',()=>desktopCall('desktop-edit-config'))}>{t('Edit config')}</button>),
       ...(desktop?.servers||[]).map(server=>row('mcp-'+server.name,server.name,(server.toolsError&&t(server.toolsError))||`${tn(Object.keys(server.tools||{}).length,'{count} tool','{count} tools')} · ${server.authStatus}`,<span>{t(mcpStatus(server))}</span>)),

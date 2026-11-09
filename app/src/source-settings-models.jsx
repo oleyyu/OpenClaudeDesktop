@@ -79,7 +79,7 @@ export function ContextWindowFields({ ids, values, disabled, onChange }) {
         <input data-cds="TextInput" className="cds-input cds-reset msx-context-input" aria-label={t('Context window for {id}', { id })} value={values?.[id] ?? ''} maxLength={16}
           placeholder={t('Default (262K)')} disabled={disabled} spellCheck={false} autoCapitalize="off" autoComplete="off" onChange={event => onChange({ ...values, [id]: event.target.value })}/></label>)}
     </div>
-    <span className="msx-help">{t('Optional. How many tokens each model can read, such as 131072, 128K or 1M. Empty: the core assumes 262,144 tokens and compacts later than a smaller model needs.')}</span>
+    <span className="msx-help">{t('Optional, e.g. 128K or 1M. Empty assumes 262,144 tokens, so set it for smaller models.')}</span>
   </div>;
 }
 
@@ -111,7 +111,7 @@ function ProviderDialog({ initial, protocols, harness = true, coreLabel = '', on
   };
   return <SourceDialog open size="md" layer={SETTINGS_LAYER} title={editing ? t('Edit {name}', { name: initial.displayName || initial.route }) : t('Add provider')} className="msx-dialog"
     // The DeepSeek core serves custom endpoints through the Harness pi-ai adapter; OpenCode / MiMo through their own AI SDK providers.
-    description={harness ? t('An OpenAI-compatible (or Anthropic Messages) endpoint, served by the Harness pi-ai adapter. Its models join the model menu after the core restarts.')
+    description={harness ? t('An OpenAI-compatible or Anthropic Messages endpoint. Its models appear after the core restarts.')
       : t('An OpenAI-compatible (or Anthropic Messages) endpoint. Its models join {core}’s model menu after the core restarts.', { core: coreLabel })}
     initialFocusRef={routeRef} onClose={() => { if (!saving) onCancel(); }}>
     <form className="msx-form" onSubmit={submit} noValidate>
@@ -260,7 +260,7 @@ function ConnectionGroup({ deepseek, desktopCall, onReconnect }) {
         urlError ? { below: <span className="ss-row-error">{urlError}</span> } : {}),
       settingRow('connection-relay-key', t('API key'), view?.relayKey ? t('Saved encrypted on this Mac. Type a new key to replace it.') : t('The key your relay issued.'),
         keyInput('relayKey', view?.relayKey, t('Relay API key'))),
-      settingRow('connection-relay-models', t('Models'), t('The model ids your relay serves, one per line. They replace DeepSeek’s in the model menu; leave empty if the relay uses deepseek-flash and deepseek-v4-pro.'),
+      settingRow('connection-relay-models', t('Models'), t('Model ids your relay serves, one per line. Empty: deepseek-flash and deepseek-v4-pro.'),
         <SourceSettingsButton size="sm" disabled={disabled || !!relayBaseURLError(draft.relayBaseURL) || !(view?.relayKey || draft.relayKey.trim())} busy={busy === 'models'} onClick={() => void fetchModels()}>{t('Fetch from relay')}</SourceSettingsButton>,
         { below: <textarea data-cds="TextArea" className="cds-input cds-reset msx-relay-models" aria-label={t('Relay model ids')} rows={4} value={draft.relayModels}
           spellCheck={false} autoCapitalize="off" disabled={disabled} placeholder={'deepseek-v4.1-flash\ndeepseek-v4-pro'} onChange={set('relayModels')}/> }),
@@ -272,7 +272,7 @@ function ConnectionGroup({ deepseek, desktopCall, onReconnect }) {
       // official key only, never the relay key, so without one searches fail instead of leaking the relay key.
       settingRow('connection-relay-search', t('Web search key'), view?.officialKey
         ? t('Web search uses DeepSeek’s official API with your saved official key. The relay key is never sent to DeepSeek.')
-        : t('Web search uses DeepSeek’s official API and needs an official DeepSeek key. Without one, web searches fail; the relay key is never sent to DeepSeek.'),
+        : t('Web search needs an official DeepSeek key. The relay key is never sent to DeepSeek.'),
         keyInput('officialKey', view?.officialKey, t('DeepSeek API key'))),
     ] : [
       settingRow('connection-official-key', t('API key'), <>{officialKeyHelp}{' '}
@@ -598,7 +598,7 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
         void commit(rowId, settings => setModelParam(settings, model.model, field, value, coreId)).then(ok => { if (!ok) revert(); });
       }}/>;
   };
-  const contextHelp = t('How many tokens the model can read, such as 128K or 1M ({min}–{max}). The core compacts the conversation before it fills up. Empty uses the model’s default.', { min: CONTEXT_WINDOW_MIN.toLocaleString('en-US'), max: CONTEXT_WINDOW_MAX.toLocaleString('en-US') });
+  const contextHelp = t('How many tokens the model can read, e.g. 128K or 1M ({min}–{max}). Empty: the model’s default.', { min: CONTEXT_WINDOW_MIN.toLocaleString('en-US'), max: CONTEXT_WINDOW_MAX.toLocaleString('en-US') });
   // Validation and save failures show their reason below the row.
   const below = rowId => rowErrors[rowId] ? { below: <span className="ss-row-error" title={rowErrors[rowId]}>{rowErrors[rowId]}</span> } : {};
   const effortsOf = model => (model.supportedReasoningEfforts || []).map(item => item?.reasoningEffort ?? item).filter(value => typeof value === 'string');
@@ -659,8 +659,8 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
     value={modelQuery} spellCheck={false} autoComplete="off" onChange={event => setModelQuery(event.target.value)}/>;
   // The list's notes sit under its title rather than after the last entry, where they read as part of that model.
   const modelsNote = !modelEntries.length ? null : deepseek
-    ? t('Defaults for every DeepSeek session; changes apply from the next request. top_p is not supported by the DeepSeek Harness adapter.')
-    : <>{t('Pick the model new sessions use in Settings › Code › Model and permissions, or in the composer. A default effort set here applies whenever you switch to that model.')}
+    ? t('Defaults for every DeepSeek session, from the next request. top_p isn’t supported.')
+    : <>{t('Choose the model in Settings › Code or the composer. The effort set here applies when it’s chosen.')}
       {!takesParams && <> {t('{core} keeps its own context window and output limits, so they aren’t set here.', { core: coreLabel })}</>}</>;
   const modelsGroup = <SettingsGroup title={deepseek ? t('Models') : t('{core} models', { core: coreLabel })} description={modelsNote}>
     {modelEntries.length ? modelEntries : modelsEmpty}

@@ -6,7 +6,7 @@ export default {
   // Settings › Code › Dynamic workflows
   'Set by {variable}.': '由 {variable} 设定。',
   'Turned off by your organization’s managed settings.': '已被组织的托管设置关闭。',
-  'Let DeepSeek write scripts that run many agents in parallel for complex tasks. Workflows can use a lot of your usage limit quickly.': '让 DeepSeek 编写脚本，为复杂任务并行运行多个智能体。工作流可能会很快用掉大量用量额度。',
+  "Let DeepSeek run many agents in parallel for complex tasks. Uses your limit quickly.": "让 DeepSeek 为复杂任务并行运行多个智能体，用量消耗较快。",
   'Let DeepSeek write scripts that run many agents in parallel for complex tasks.': '让 DeepSeek 编写脚本，为复杂任务并行运行多个智能体。',
   'Workflow engine': '工作流引擎',
   '{core} runs workflows with its own engine and tools. The Tasks pane shows them either way.': '{core} 用自己的引擎和工具运行工作流。两种方式都会显示在任务面板中。',
@@ -121,7 +121,7 @@ export default {
   'Long tasks and results are shortened here; the run’s journal.jsonl has them in full.': '较长的任务和结果在此处会被截断；运行的 journal.jsonl 中有完整内容。',
   'Set by your organization': '由组织设置',
   'Set by your organization’s managed settings.': '由组织的托管设置决定。',
-  'Outside Bypass permissions, these workflow agents can run only read-only commands: {core} has no sandbox to run the others in.': '在“绕过权限”以外的模式下，这些工作流智能体只能运行只读命令：{core} 没有可运行其他命令的沙盒。',
+  "Outside Bypass permissions, workflow agents run only read-only commands ({core} has no sandbox).": "非绕过权限模式下，工作流智能体只能运行只读命令（{core} 没有沙箱）。",
   'CLAUDE_CODE_SUBAGENT_MODEL_FORCE is set: a model a script picks for an agent is ignored.': '已设置 CLAUDE_CODE_SUBAGENT_MODEL_FORCE：脚本为单个智能体选择的模型会被忽略。',
   "Turn on Dynamic workflows in Settings › Dynamic workflows, with MiMo’s own workflow engine, to resume this workflow.": "请在“设置 › 动态工作流”中开启动态工作流，并选择 MiMo 自己的工作流引擎，才能继续此工作流。",
   "Turn on Dynamic workflows in Settings › Dynamic workflows, with MiMo’s own workflow engine, to stop this workflow.": "请在“设置 › 动态工作流”中开启动态工作流，并选择 MiMo 自己的工作流引擎，才能停止此工作流。",

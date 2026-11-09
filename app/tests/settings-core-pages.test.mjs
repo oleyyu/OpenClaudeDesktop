@@ -35,7 +35,7 @@ test('engineCopy names the running core, its version and its config file; DeepSe
   const deepseek = copy.engineCopy(core('deepseek-harness'));
   assert.equal(deepseek.label, 'DeepSeek core');
   // The key comes from Settings › Models first, never "saved in" the harness home alone.
-  assert.match(deepseek.engine, /^Uses DeepSeek Harness with the API key from Settings › Models/);
+  assert.match(deepseek.engine, /^Uses DeepSeek Harness with the key from Settings › Models/);
   assert.equal(deepseek.mcp, 'Local MCP servers from your DeepSeek Harness configuration.');
   // Codex saves connectors into the CLI's config.toml (Developer Remove, Customize › Connectors Add).
   const codex = copy.engineCopy(core('codex'));
@@ -97,7 +97,7 @@ test('Settings shell: Developer › Local engine and Preferences name the runnin
   assert.ok(codex.includes('Codex core') && codex.includes('Runs Codex. Connectors you add or remove in OpenClaude Desktop are saved to ~/.codex/config.toml.'));
   assert.equal(/DeepSeek Harness|~\/\.dsh/.test(codex), false);
   const deepseek = page('developer', { boot: { core: core('deepseek-harness') } });
-  assert.ok(deepseek.includes('DeepSeek core') && deepseek.includes('Settings here do not rewrite your DeepSeek Harness configuration.'));
+  assert.ok(deepseek.includes('DeepSeek core') && deepseek.includes('Its config isn’t changed.'));
   const prefs = page('preferences', { config: { core: 'codex' }, boot: { connected: false } });
   assert.match(prefs, /<h3[^>]*>Codex account<\/h3>/);
   assert.equal(prefs.includes('DeepSeek account'), false);

@@ -26,7 +26,7 @@ export default {
   "Hide Preview": "隐藏预览",
   "Toggle preview": "切换预览",
   "Let DeepSeek use the preview": "允许 DeepSeek 使用预览",
-  "DeepSeek can start your dev servers, open them in the Preview pane, and check its changes with screenshots, page snapshots and clicks. Outside sites always ask first.": "DeepSeek 可以启动你的开发服务器、在预览面板中打开它们，并通过截图、页面快照和点击来检查自己的改动。打开外部网站前总会先征求你的同意。",
+  "DeepSeek can run your dev server in Preview and check its changes. Outside sites ask first.": "DeepSeek 可以在预览窗格运行开发服务器并检查改动。访问外部网站前会先询问。",
   "Not running": "未运行",
   "The command for {name} wasn’t found. Check “runtimeExecutable” in .claude/launch.json.": "找不到 {name} 的命令。请检查 .claude/launch.json 中的 “runtimeExecutable”。",
   "The dev server exited during startup. Check its output below.": "开发服务器在启动时退出了。请查看下方的输出。",

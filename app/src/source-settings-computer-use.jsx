@@ -20,6 +20,7 @@ import { SourceSwitch as SettingSwitch } from './source-switch.jsx';
 import { SourceSettingsButton } from './source-settings-button.jsx';
 import { SourceSegments } from './source-segments.jsx';
 import { SourceSelect } from './source-select.jsx';
+import './source-settings-computer-use.css';
 
 /** The apps every session has allowed right now (service.cjs allGrants) and a revoke that refreshes them. */
 export function useComputerUseGrants(desktopCall, active) {
@@ -62,15 +63,15 @@ export function useComputerUseTeachStatus(desktopCall, active) {
 
 /** The teach row's text for a status (null — still reading — reads as available). */
 export function computerUseTeachDescription(status) {
-  if (status === 'permissions') return t('DeepSeek can guide you step by step through the apps you allow once this app has Accessibility and Screen Recording permission (System Settings › Privacy & Security).');
-  if (status === 'unavailable') return t('Teach mode can’t run on this computer: computer use’s native part isn’t available.');
-  return t('DeepSeek can guide you step by step through the apps you allow: ask it to teach you or show you how. A card asks before the walkthrough starts, and you can exit anytime.');
+  if (status === 'permissions') return t('Needs Accessibility and Screen Recording permission.');
+  if (status === 'unavailable') return t('Not available on this computer.');
+  return t('Ask DeepSeek to show you how, step by step.');
 }
 
 // Backend (local row, user's call 2026-11-08; config.computerUseBackend, electron/computer-use/agent-desktop.cjs):
 // OpenClaude Desktop's own computer use (the default) or vercel-labs/agent-desktop, a CLI installed separately, which
 // then sends the screen-wide input. Drawn like Notification sound (SourceSelect sselect-width-160, align end).
-export const COMPUTER_USE_BACKEND_ITEMS = [{ value: 'openclaude', label: 'OpenClaude (built in, default)' }, { value: 'agent-desktop', label: 'agent-desktop' }];
+export const COMPUTER_USE_BACKEND_ITEMS = [{ value: 'openclaude', label: 'Built-in' }, { value: 'agent-desktop', label: 'agent-desktop', description: 'Full-screen input only' }];
 /** The saved backend as the select shows it: anything but agent-desktop reads as the built-in. */
 export const computerUseBackendValue = (value) => (value === 'agent-desktop' ? 'agent-desktop' : 'openclaude');
 
@@ -81,29 +82,50 @@ export function useAgentDesktopStatus(desktopCall, active) {
     if (!active) return undefined;
     let live = true;
     setStatus(null);
-    (async () => {
+    const read = async () => {
       let next = { installed: false, error: true };
       try {
         const answer = await desktopCall('computer-use:agent-desktop-status', {});
         if (answer?.ok && answer.result && typeof answer.result === 'object') next = answer.result;
       } catch { /* reads as not found */ }
       if (live) setStatus(next);
-    })();
-    return () => { live = false; };
+    };
+    void read();
+    // Back from System Settings (Open Settings) or Terminal (the install command): read it again.
+    const onFocus = () => { void read(); };
+    globalThis.addEventListener?.('focus', onFocus);
+    return () => { live = false; globalThis.removeEventListener?.('focus', onFocus); };
   }, [desktopCall, active]);
   return status;
 }
 
 const AD = { name: 'agent-desktop' };
-/** The line under the Backend row while agent-desktop is chosen: installed or not, and a permission it lacks. */
+/**
+ * agent-desktop's state as one short line: {tone: 'checking' | 'ready' | 'missing' | 'permission', text}. The path and
+ * the install commands go in `detail` (the line's tooltip and a code chip), not in the sentence.
+ */
+export function agentDesktopState(status) {
+  if (status === null || status === undefined) return { tone: 'checking', text: t('Checking {name}…', AD) };
+  if (!status.installed) return { tone: 'missing', text: t('{name} isn’t installed', AD), code: 'npm i -g agent-desktop' };
+  const label = status.version ? `${AD.name} ${status.version}` : AD.name;
+  if (status.permissions?.accessibility === 'denied') return { tone: 'permission', text: t('{name} needs Accessibility permission', AD), detail: status.path };
+  return { tone: 'ready', text: t('{name} is ready', { name: label }), detail: status.path };
+}
+/** The plain text of that line (search, tests). */
 export function agentDesktopStatusText(status) {
-  if (status === null || status === undefined) return t('Checking {name}…', AD);
-  if (!status.installed) return t('{name} isn’t installed on this computer, so computer use can’t act until it is. Install it in Terminal with {install} (or {brew}), or choose OpenClaude.', { ...AD, install: 'npm install -g agent-desktop', brew: 'brew install agent-desktop' });
-  const version = status.version ? ` ${status.version}` : '';
-  const denied = status.permissions?.accessibility === 'denied';
-  return denied
-    ? t('{name}{version} is installed at {path}, but it reports Accessibility permission as off. Turn it on for OpenClaude Desktop in System Settings › Privacy & Security.', { ...AD, version, path: status.path })
-    : t('{name}{version} is installed at {path}.', { ...AD, version, path: status.path });
+  const state = agentDesktopState(status);
+  return state.code ? `${state.text} · ${state.code}` : state.text;
+}
+
+/** The status line under the Backend row: a dot, the short text, and the one thing to do about it. */
+export function AgentDesktopStatus({ status, onOpenPermission }) {
+  const state = agentDesktopState(status);
+  return <div className="cu-status text-footnote text-secondary" data-agent-desktop-status={state.tone === 'missing' ? 'missing' : state.tone === 'checking' ? 'checking' : 'installed'} title={state.detail}>
+    <span className="cu-status-dot" data-tone={state.tone} aria-hidden="true"/>
+    <span>{state.text}</span>
+    {state.code && <code className="cu-status-code">{state.code}</code>}
+    {state.tone === 'permission' && onOpenPermission && <SourceSettingsButton variant="secondary" size="xs" className="cu-status-action" onClick={onOpenPermission}>{t('Open Settings')}</SourceSettingsButton>}
+  </div>;
 }
 
 /** The preferred mode (background / full_control) and a setter that persists it (main.cjs computer-use:*-preferred-mode). */
@@ -125,10 +147,10 @@ export function useComputerUsePreferredMode(desktopCall, active) {
 
 /**
  * The preferred-mode control (official c71860c77 `ii`): the segmented control Background / Full control in the row's
- * control slot, labelled by the row ("How Claude uses the apps you allow").
+ * control slot, labelled by the row ("Mode").
  */
 export function ComputerUsePreferredMode({ mode, onChange, disabled }) {
-  return <SourceSegments label={t('How Claude uses the apps you allow')} value={mode} disabled={disabled}
+  return <SourceSegments label={t('Mode')} value={mode} disabled={disabled}
     options={[{ value: 'background', label: t('Background') }, { value: 'full_control', label: t('Full control') }]}
     onChange={onChange}/>;
 }
@@ -136,7 +158,7 @@ export function ComputerUsePreferredMode({ mode, onChange, disabled }) {
 /** The official Denied apps chips (`Xr`), for the allowed ones. */
 export function ComputerUseAllowedApps({ apps, onRemove, busy }) {
   if (!apps?.length) {
-    return <p className="text-footnote text-secondary">{t('No apps allowed right now. DeepSeek asks before it uses an app, and what you allow lasts until the app quits.')}</p>;
+    return <p className="text-footnote text-secondary">{t('None yet. DeepSeek asks before using an app.')}</p>;
   }
   return <div className="flex flex-wrap gap-1.5" data-computer-use-allowed="">
     {apps.map((app) => {
@@ -154,30 +176,29 @@ export function ComputerUseAllowedApps({ apps, onRemove, busy }) {
  * The group for source-settings.jsx `groups`: {tab, title, badge, description, rows}.
  * row(id, label, description, control) and the rest are source-settings.jsx's own helpers.
  */
-export function computerUseSettingsGroup({ row, shownValue, config, save, grants, revoke, busy, preferredMode, onPreferredMode, teachStatus = null, agentDesktopStatus = null }) {
+export function computerUseSettingsGroup({ row, shownValue, config, save, grants, revoke, busy, preferredMode, onPreferredMode, teachStatus = null, agentDesktopStatus = null, onOpenPermission = null }) {
   const backend = computerUseBackendValue(shownValue('computerUseBackend', config.computerUseBackend));
   const enabled = shownValue('agentComputerUse', config.agentComputerUse) !== false;
   return {
     tab: 'general', title: 'Computer use', badge: t('Beta'),
-    description: t('Not available in cloud Code sessions, which don’t run on this computer.'),
+    description: t('Not available in cloud sessions.'),
     rows: [
-      row('agentComputerUse', t('Enable computer use'), t('Let DeepSeek see and act in the apps you allow, working in the background.'),
+      row('agentComputerUse', t('Enable computer use'), t('Let DeepSeek use the apps you allow.'),
         <SettingSwitch label={t('Enable computer use')} checked={enabled} onChange={(value) => save('agentComputerUse', value)}/>),
       ...(enabled ? [
+        row('computer-use-preferred-mode', t('Mode'),
+          // One line for the chosen mode instead of the official sentence describing both.
+          preferredMode === 'full_control' ? t('Takes over your screen, mouse and keyboard without asking.') : t('Works in the background; asks before taking over your screen.'),
+          <ComputerUsePreferredMode mode={preferredMode} disabled={busy} onChange={onPreferredMode}/>),
         row('computerUseAutoUnhide', t('Unhide apps when Claude finishes'),
-          t('When Claude has full control of your screen, apps hidden during a task are restored when Claude stops.'),
+          t('Restores apps hidden during full control.'),
           <SettingSwitch label={t('Unhide apps when Claude finishes')} checked={shownValue('computerUseAutoUnhide', config.computerUseAutoUnhide) !== false}
             onChange={(value) => save('computerUseAutoUnhide', value)}/>),
-        row('computer-use-preferred-mode', t('How Claude uses the apps you allow'),
-          // Official c71860c77 `ii` (hlErDsqOX5): the whole sentence, both modes.
-          t('Background: Claude works inside the apps you allow while you keep using your computer, and asks your permission before taking full control of your screen. Full control: Claude takes control of your screen, mouse, and keyboard by default whenever Claude uses an app you allow, without asking again.'),
-          <ComputerUsePreferredMode mode={preferredMode} disabled={busy} onChange={onPreferredMode}/>),
-        { ...row('computerUseBackend', t('Backend'),
-          t('What carries out computer use’s clicks, keys and typing. OpenClaude does everything itself. {name} (vercel-labs, installed separately) sends the full-screen input instead; screenshots, permissions and safety checks stay with OpenClaude, and background actions inside one app aren’t available with it. Applies from the next action.', AD),
+        { ...row('computerUseBackend', t('Backend'), t('What sends the clicks and keystrokes.'),
           <SourceSelect label={t('Backend')} align="end" className="sselect-width-160" value={backend} disabled={busy}
-            onChange={(value) => save('computerUseBackend', value)} items={COMPUTER_USE_BACKEND_ITEMS.map((item) => ({ ...item, label: t(item.label) }))}/>),
-          ...(backend === 'agent-desktop' ? { below: <p className="text-footnote text-secondary" data-agent-desktop-status={agentDesktopStatus === null ? 'checking' : agentDesktopStatus.installed ? 'installed' : 'missing'}>{agentDesktopStatusText(agentDesktopStatus)}</p> } : {}) },
-        { ...row('computer-use-allowed-apps', t('Allowed apps'), t('Apps a session allowed. Removing one takes it away from every session; DeepSeek has to ask again before it uses it.'), null),
+            onChange={(value) => save('computerUseBackend', value)} items={COMPUTER_USE_BACKEND_ITEMS.map((item) => ({ ...item, label: t(item.label), ...(item.description ? { description: t(item.description) } : {}) }))}/>),
+          ...(backend === 'agent-desktop' ? { below: <AgentDesktopStatus status={agentDesktopStatus} onOpenPermission={onOpenPermission}/> } : {}) },
+        { ...row('computer-use-allowed-apps', t('Allowed apps'), null, null),
           below: <ComputerUseAllowedApps apps={grants} busy={busy} onRemove={revoke}/> },
         row('computer-use-teach', t('Teach mode'), computerUseTeachDescription(teachStatus), null),
       ] : []),

@@ -147,7 +147,7 @@ export function SourceToolProfilesSettings({ config, boot, desktopCall, onSave }
   return <div className="ccmd-page">
     <SettingsGroup title={t('Profiles')} rowErrors={rowErrors} rows={[
       settingRow('profiles-new', t('Tool profiles'), supported
-        ? t('Choose which tools and MCP servers a session can use, with an optional model and permission mode. Apply one from + › Tools in the composer.')
+        ? t('Tools, MCP servers, model and permission mode for a session. Apply from + › Tools in the composer.')
         : boot?.connected ? t('{core} can’t turn tools off, so profiles don’t apply to its sessions. Choose another core in Settings › Cores to use them.', { core: coreName(core) })
           : t('Profiles become available once the core is running.'),
         <SourceSettingsButton size="sm" disabled={!!pending || !supported} onClick={() => setEditor({})}>{t('New profile')}</SourceSettingsButton>),

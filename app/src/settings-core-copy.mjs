@@ -57,7 +57,7 @@ export function coreMcpConfigFile(core) {
  */
 export function engineCopy(core) {
   if (coreSupports(core, "harnessProfile"))
-    return { label: t("DeepSeek core"), engine: t("Uses DeepSeek Harness with the API key from Settings › Models (else DEEPSEEK_API_KEY or the key saved in DeepSeek Harness). Settings here do not rewrite your DeepSeek Harness configuration."),
+    return { label: t("DeepSeek core"), engine: t("Uses DeepSeek Harness with the key from Settings › Models (else DEEPSEEK_API_KEY). Its config isn’t changed."),
       mcp: t("Local MCP servers from your DeepSeek Harness configuration.") };
   const descriptor = descriptorOf(core), name = descriptor.name;
   const version = core && typeof core === "object" && typeof core.engineVersion === "string" && core.engineVersion ? core.engineVersion : null;

@@ -1,0 +1,10 @@
+/* Settings › Computer use: the one-line agent-desktop status under the Backend row (dot, text, code chip, action). */
+.cu-status { display: flex; align-items: center; gap: 6px; min-height: 28px; color: var(--cds-text-secondary); }
+.cu-status-dot { flex: none; width: 6px; height: 6px; border-radius: 999px; background: var(--cds-text-tertiary, currentColor); opacity: .7; }
+.cu-status-dot[data-tone="ready"] { background: var(--cds-fill-success); opacity: 1; }
+.cu-status-dot[data-tone="missing"], .cu-status-dot[data-tone="permission"] { background: var(--cds-fill-warning); opacity: 1; }
+.cu-status-dot[data-tone="checking"] { animation: cu-status-pulse 1.2s ease-in-out infinite; }
+@keyframes cu-status-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .cu-status-dot[data-tone="checking"] { animation: none; } }
+.cu-status-code { font-family: var(--font-mono, ui-monospace, monospace); font-size: .92em; padding: 1px 6px; border-radius: 4px; background: var(--cds-bg-secondary, rgba(127,127,127,.12)); color: var(--cds-text-primary, inherit); user-select: all; }
+.cu-status-action { margin-inline-start: auto; }

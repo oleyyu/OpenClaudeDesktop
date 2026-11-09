@@ -118,28 +118,18 @@ export default {
   "Couldn’t use your computer": "无法使用你的电脑",
   // Settings › System › Computer use (src/source-settings-computer-use.jsx).
   "Enable computer use": "启用电脑使用",
-  "Not available in cloud Code sessions, which don’t run on this computer.": "云端 Code 会话不在这台电脑上运行，无法使用。",
-  "Let DeepSeek see and act in the apps you allow, working in the background.": "让 DeepSeek 在后台查看并操作你允许的应用。",
   "Allowed apps": "已允许的应用",
-  "Apps a session allowed. Removing one takes it away from every session; DeepSeek has to ask again before it uses it.": "会话中已允许的应用。移除后所有会话都不能再用它，DeepSeek 要再次询问才能使用。",
-  "No apps allowed right now. DeepSeek asks before it uses an app, and what you allow lasts until the app quits.": "目前没有已允许的应用。DeepSeek 使用应用前会先询问你，允许的应用在本应用退出前有效。",
   "Remove {app} from allowed apps": "从已允许的应用中移除 {app}",
   "Teach mode": "教学模式",
-  "DeepSeek can guide you step by step through the apps you allow: ask it to teach you or show you how. A card asks before the walkthrough starts, and you can exit anytime.": "DeepSeek 可以在你允许的应用里一步步引导你：让它教你或演示怎么做即可。开始引导前会先弹出卡片询问，过程中随时可以退出。",
-  "DeepSeek can guide you step by step through the apps you allow once this app has Accessibility and Screen Recording permission (System Settings › Privacy & Security).": "本应用获得“辅助功能”和“屏幕录制”权限后（系统设置 › 隐私与安全性），DeepSeek 就可以在你允许的应用里一步步引导你。",
-  "Teach mode can’t run on this computer: computer use’s native part isn’t available.": "教学模式无法在这台电脑上运行：电脑使用的原生组件不可用。",
   // Unhide apps (src/source-settings-computer-use.jsx; official c71860c77 chicagoAutoUnhide).
   "Unhide apps when Claude finishes": "DeepSeek 完成后取消隐藏应用",
-  "When Claude has full control of your screen, apps hidden during a task are restored when Claude stops.": "DeepSeek 完整控制你的屏幕时，任务中被隐藏的应用会在 DeepSeek 停止后恢复显示。",
   // The access / teach cards' footnote (src/computer-use-approval-card.jsx; official c96d752d0 / ca31fdde5).
   "{name} will work in these apps in the background while you keep using your Mac.": "{name} 会在后台使用这些应用，你可以继续使用你的 Mac。",
   "Your other windows will be hidden, then restored when {name} is done.": "你的其他窗口会被隐藏，{name} 完成后恢复。",
   "Your other windows will be hidden while {name} works.": "{name} 工作期间，你的其他窗口会被隐藏。",
   // Preferred mode (src/source-settings-computer-use.jsx; official c71860c77).
-  "How Claude uses the apps you allow": "DeepSeek 如何使用你允许的应用",
   "Background": "后台",
   "Full control": "完整控制",
-  "Background: Claude works inside the apps you allow while you keep using your computer, and asks your permission before taking full control of your screen. Full control: Claude takes control of your screen, mouse, and keyboard by default whenever Claude uses an app you allow, without asking again.": "后台：DeepSeek 在你允许的应用内工作，你可以同时继续使用电脑；需要接管整个屏幕时会先征得你同意。完整控制：DeepSeek 使用你允许的应用时，默认直接接管你的屏幕、鼠标和键盘，不再逐次询问。",
   // The take-over card (src/computer-use-approval-card.jsx; official c96d752d0 JEe takeoverFrom / wa).
   "Take over the screen? You’ve set Background as your preferred mode, so {name} is checking before switching to full-screen control.": "接管屏幕？你已把首选模式设为后台，所以 {name} 在切换到全屏控制前先征求你的同意。",
   "Take over the screen? {name} was working on {app} in the background and now needs full-screen control.": "接管屏幕？{name} 刚在后台操作 {app}，现在需要全屏控制。",
@@ -187,12 +177,25 @@ export default {
 
   // Settings › Computer use › Backend (src/source-settings-computer-use.jsx; electron/computer-use/agent-desktop.cjs).
   "Backend": "后端",
-  "OpenClaude (built in, default)": "OpenClaude（内置，默认）",
-  "What carries out computer use’s clicks, keys and typing. OpenClaude does everything itself. {name} (vercel-labs, installed separately) sends the full-screen input instead; screenshots, permissions and safety checks stay with OpenClaude, and background actions inside one app aren’t available with it. Applies from the next action.": "由谁执行电脑使用的点击、按键和输入。OpenClaude 全部自己完成。{name}（vercel-labs 出品，需要另外安装）改为由它发送全屏操作；截图、权限审批和安全检查仍由 OpenClaude 负责，在单个应用里的后台操作用它时不可用。从下一个操作起生效。",
   "Checking {name}…": "正在检查 {name}…",
   "{name} isn’t installed on this computer, so computer use can’t act until it is. Install it in Terminal with {install} (or {brew}), or choose OpenClaude.": "这台电脑上没有安装 {name}，装好之前电脑使用无法执行操作。请在终端运行 {install}（或 {brew}）安装，或改选 OpenClaude。",
-  "{name}{version} is installed at {path}, but it reports Accessibility permission as off. Turn it on for OpenClaude Desktop in System Settings › Privacy & Security.": "{name}{version} 已安装在 {path}，但它报告辅助功能权限未开启。请在 系统设置 › 隐私与安全性 中为 OpenClaude Desktop 打开。",
-  "{name}{version} is installed at {path}.": "{name}{version} 已安装在 {path}。",
+  // The tidied Computer use section (2026-11-09: one short line per row).
+  "Not available in cloud sessions.": "云端会话中不可用。",
+  "Let DeepSeek use the apps you allow.": "让 DeepSeek 操作你允许的应用。",
+  "Mode": "方式",
+  "Works in the background; asks before taking over your screen.": "在后台操作；要接管屏幕时先问你。",
+  "Takes over your screen, mouse and keyboard without asking.": "直接接管屏幕、鼠标和键盘，不再询问。",
+  "Restores apps hidden during full control.": "完整控制期间隐藏的应用会恢复显示。",
+  "What sends the clicks and keystrokes.": "由谁执行点击和按键。",
+  "Built-in": "内置",
+  "Full-screen input only": "仅全屏操作",
+  "{name} isn’t installed": "未安装 {name}",
+  "{name} is ready": "{name} 已就绪",
+  "{name} needs Accessibility permission": "{name} 需要辅助功能权限",
+  "None yet. DeepSeek asks before using an app.": "暂无。DeepSeek 用到应用前会先问你。",
+  "Ask DeepSeek to show you how, step by step.": "让 DeepSeek 一步步带你操作。",
+  "Needs Accessibility and Screen Recording permission.": "需要辅助功能和屏幕录制权限。",
+  "Not available on this computer.": "这台电脑上不可用。",
   // What the agent reads after an agent-desktop refusal (electron/agent-tools/computer-use.mjs AGENT_DESKTOP_STEPS).
   "agent-desktop, the computer-use backend chosen in Settings, isn't installed. Tell the user to install it (npm install -g agent-desktop) or to switch Settings › Computer use › Backend back to OpenClaude; don't retry until they do.": "设置里选的电脑使用后端 `agent-desktop` 没有安装。请告诉用户安装它（`npm install -g agent-desktop`），或把 设置 › 电脑使用 › 后端 改回 OpenClaude；在用户处理之前不要重试。",
   "The agent-desktop backend can't do this. Do it with the screen-wide tools the message names, or tell the user (switching Settings › Computer use › Backend to OpenClaude makes it available); don't retry the same call.": "`agent-desktop` 后端做不到这个操作。请改用消息里提到的全屏工具，或告诉用户（把 设置 › 电脑使用 › 后端 改成 OpenClaude 即可使用）；不要原样重试。",

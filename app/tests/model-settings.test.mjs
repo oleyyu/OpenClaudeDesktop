@@ -115,7 +115,7 @@ test('Settings › Models server-renders per-model rows and the price table on D
   assert.match(html, /<input type="number"[^>]*aria-label="4.1 Flash max output tokens"[^>]*value="8192"/);
   assert.match(html, /aria-label="4.1 Flash temperature"[^>]*value="0.3"/);
   assert.match(html, /aria-label="4.1 Flash default reasoning effort"[^>]*data-value="max"/);
-  assert.ok(html.includes('top_p is not supported by the DeepSeek Harness adapter.'));
+  assert.ok(html.includes('top_p isn’t supported.'));
   assert.match(html, /aria-label="Mine off-peak cache miss price"[^>]*value="1"/);
   assert.match(html, /Reset to official prices<\/span><\/button>/);
   const reset = /<button[^>]*>(?:(?!<button).)*Reset to official prices/.exec(html)[0];

@@ -35,7 +35,7 @@ function InstallDialog({ core, restart, busy, onCancel, onConfirm }) {
   const source = core.release?.url ? new URL(core.release.url) : null;
   const update = !!core.appInstall && core.updateAvailable === true;
   const description = [
-    t('{size} from {host}. It is checked against the release checksum and kept in the app’s data folder; your own installs aren’t touched.', { size: mb(core.release.size), host: source ? `${source.host}${source.pathname.split('/').slice(0, 3).join('/')}` : '' }),
+    t('{size} from {host}, checksum-verified, kept in app data. Your own installs aren’t touched.', { size: mb(core.release.size), host: source ? `${source.host}${source.pathname.split('/').slice(0, 3).join('/')}` : '' }),
     restart ? t('{core} restarts on the new version once it is installed.', { core: core.name }) : null,
     restart && busy ? t('A response is running or waiting for your approval; restarting stops it.') : null,
   ].filter(Boolean).join(' ');
@@ -240,7 +240,7 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
 
   return <div className="ccmd-page cores-page">
     <SettingsGroup title={t('Cores')} rowErrors={rowErrors} rows={[
-      settingRow('cores-intro', t('Agent cores'), t('OpenClaude Desktop is the frame; the core is the agent that runs your sessions. Download only the cores you use. Your instructions, tools and permission modes apply to whichever core is running.'), null),
+      settingRow('cores-intro', t('Agent cores'), t('The core is the agent that runs your sessions. Download only the ones you use; your settings apply to all.'), null),
       ...(state ? rows : [settingRow('cores-loading', t('Loading…'), '', null)]),
       ...migrationRow,
     ]}/>
