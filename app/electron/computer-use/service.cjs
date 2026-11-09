@@ -1128,9 +1128,13 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
       // last (h() = Et()).
       let confirm = async () => null;
       const menuBar = !!found && MENU_BAR_LAYERS.has(found.layer);
+      // A window of the desktop shell or a system overlay (the Dock's tiles, Notification Center, WindowManager, the
+      // window server …) that really takes the event: official appUnderPoint answers null for it, i.e. the desktop
+      // shell, Finder's grant. (Such a window that lets the event through was already passed over natively.)
+      const shellWindow = !!found && !menuBar && found.systemProcess === true;
       // (A window with no bundle id is refused below first, as official U() does before Vt().)
-      if (save && saveGuard.available && !(found && !menuBar && typeof found.bundleId !== "string")) {
-        const hit = await saveGuard.pointer({ bundleId: found?.bundleId ?? DESKTOP_SHELL, point, menuBar, ...save });
+      if (save && saveGuard.available && !(found && !menuBar && !shellWindow && typeof found.bundleId !== "string")) {
+        const hit = await saveGuard.pointer({ bundleId: shellWindow ? DESKTOP_SHELL : found?.bundleId ?? DESKTOP_SHELL, point, menuBar, ...save });
         if (hit.refusal) return hit.refusal;
         confirm = hit.confirm;
       }
@@ -1138,6 +1142,8 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
       if (found && MENU_BAR_LAYERS.has(found.layer)) {
         const front = await native.call("frontmostApp");
         if (typeof front?.bundleId === "string" && grants.has(front.bundleId)) return confirm();
+        target = { bundleId: DESKTOP_SHELL, name: "Finder" };
+      } else if (shellWindow) {
         target = { bundleId: DESKTOP_SHELL, name: "Finder" };
       } else if (found && typeof found.bundleId !== "string") {
         const owner = typeof found.ownerName === "string" && found.ownerName ? found.ownerName : "an unknown process";
