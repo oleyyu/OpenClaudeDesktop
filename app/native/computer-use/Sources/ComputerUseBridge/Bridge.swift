@@ -19,7 +19,7 @@ import ComputerUseCore
 ///                 focus-steal guard: the user clicked into an app themselves)
 ///   activatePid   {pid} → {activated, frontmostPid}: NSRunningApplication.activate without all windows (the focus-steal
 ///                 guard puts the user's app back in front)
-///   pointOwner    {point {x,y}, ignoreWindowIds?} → {owner: {windowId, pid, bundleId, layer, ownerName} | null}
+///   pointOwner    {point {x,y}, ignoreWindowIds?} → {owner: {windowId, pid, bundleId, layer, ownerName, systemProcess} | null}
 ///   cursorPosition → {x, y} (global points)
 ///   hidMove / hidClick / hidScroll  display-scope input on the global HID stream (DisplayInput.swift): the real
 ///                 cursor moves. {point {x,y}, animate?} + hidClick {button, count, modifiers?} / hidScroll {dx, dy}

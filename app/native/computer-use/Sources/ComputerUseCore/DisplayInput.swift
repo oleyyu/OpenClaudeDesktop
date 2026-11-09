@@ -70,24 +70,122 @@ public enum PointOwner {
         return ["pid": Int(pid), "bundleId": WindowList.bundleId(pid: pid) ?? NSNull(), "secondsSinceUserMouseDown": mouseDown]
     }
 
-    /// The topmost on-screen window at a global point, front to back, skipping fully transparent windows and the ones
-    /// in `ignoring` (the app's own click-through overlays: the glow and the pointer). {windowId, pid, bundleId, layer,
-    /// ownerName} or nil when nothing is there.
-    public static func at(_ point: CGPoint, ignoring: Set<UInt32>) -> [String: Any]? {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
-        for info in list {
-            guard let number = info[kCGWindowNumber as String] as? NSNumber else { continue }
-            let windowId = number.uint32Value
-            if ignoring.contains(windowId) { continue }
-            if let alpha = info[kCGWindowAlpha as String] as? NSNumber, alpha.doubleValue <= 0 { continue }
-            guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsDict), bounds.contains(point) else { continue }
-            let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
-            return ["windowId": Int(windowId), "pid": Int(pid), "bundleId": WindowList.bundleId(pid: pid) ?? NSNull(),
-                    "layer": (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0,
-                    "ownerName": info[kCGWindowOwnerName as String] as? String ?? NSNull()]
+    /// One CGWindowList entry as the hit test reads it.
+    public struct Candidate: Equatable {
+        public let windowId: UInt32
+        public let pid: pid_t
+        public let alpha: Double
+        public let bounds: CGRect
+        public let layer: Int
+        public let ownerName: String?
+        public init(windowId: UInt32, pid: pid_t, alpha: Double, bounds: CGRect, layer: Int, ownerName: String?) {
+            self.windowId = windowId; self.pid = pid; self.alpha = alpha; self.bounds = bounds; self.layer = layer; self.ownerName = ownerName
+        }
+    }
+
+    /// A window this faint is not what the user sees at the point (official appUnderPoint: `alpha <= 0.1` is skipped).
+    static let minimumAlpha = 0.1
+    /// The menu bar (CGWindowLevelForKey mainMenu / status): judged by the main process (MENU_BAR_LAYERS), never by
+    /// the event-target check below, as official appUnderPoint does.
+    static let menuBarLayers: Set<Int> = [Int(CGWindowLevelForKey(.mainMenuWindow)), Int(CGWindowLevelForKey(.statusWindow))]
+
+    /// Pure: the window that owns `point`, front to back. Skips the windows in `ignoring` (the app's own click-through
+    /// overlays), windows at most 10 % opaque, and windows that don't contain the point. A window of a desktop-shell
+    /// system process (`isSystemProcess`: the Dock, Notification Center, WindowManager …) off the menu bar is checked
+    /// against the window server's event target (`eventTarget`: which window a mouse event at the point goes to):
+    /// macOS 27's Dock keeps a full-screen, fully opaque, layer-20 window above every app that lets events through
+    /// everywhere but its tiles, so a window that isn't the event target is passed over; the event target itself is
+    /// the answer; no event target at all ends the search with nil (official appUnderPoint, 2.42304.0
+    /// computer_use.node: proc_pidpath class ≠ app → NSWindow.windowNumber(at:belowWindowWithWindowNumber:) == this
+    /// window ? desktop shell : skip; 0 → null). `eventTarget` is asked at most once.
+    public static func pick(_ windows: [Candidate], at point: CGPoint, ignoring: Set<UInt32>,
+                            isSystemProcess: (pid_t) -> Bool, eventTarget: () -> UInt32?) -> Candidate? {
+        var target: UInt32?? = nil
+        for window in windows {
+            if ignoring.contains(window.windowId) { continue }
+            if window.alpha <= minimumAlpha { continue }
+            guard window.bounds.contains(point) else { continue }
+            if !menuBarLayers.contains(window.layer) && isSystemProcess(window.pid) {
+                if target == nil { target = .some(eventTarget()) }
+                guard let receiver = target! else { return nil }
+                if receiver != window.windowId { continue }
+            }
+            return window
         }
         return nil
+    }
+
+    /// The topmost on-screen window at a global point (see `pick`). {windowId, pid, bundleId, layer, ownerName} or nil
+    /// when nothing is there.
+    public static func at(_ point: CGPoint, ignoring: Set<UInt32>) -> [String: Any]? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let windows: [Candidate] = list.compactMap { info in
+            guard let number = info[kCGWindowNumber as String] as? NSNumber,
+                  let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict) else { return nil }
+            return Candidate(windowId: number.uint32Value, pid: (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0,
+                             alpha: (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1, bounds: bounds,
+                             layer: (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0,
+                             ownerName: info[kCGWindowOwnerName as String] as? String)
+        }
+        var systemPids: [pid_t: Bool] = [:]
+        let found = pick(windows, at: point, ignoring: ignoring,
+                         isSystemProcess: { pid in
+                             if let known = systemPids[pid] { return known }
+                             let answer = SystemProcess.isShell(pid: pid)
+                             systemPids[pid] = answer
+                             return answer
+                         },
+                         eventTarget: { eventWindow(at: point, ignoring: ignoring) })
+        guard let found else { return nil }
+        // systemProcess: the window belongs to the desktop shell / a system overlay and takes the event (official: null,
+        // i.e. the desktop shell, Finder's grant — the main process maps it so).
+        return ["windowId": Int(found.windowId), "pid": Int(found.pid), "bundleId": WindowList.bundleId(pid: found.pid) ?? NSNull(),
+                "layer": found.layer, "ownerName": found.ownerName ?? NSNull(),
+                "systemProcess": !menuBarLayers.contains(found.layer) && (systemPids[found.pid] ?? SystemProcess.isShell(pid: found.pid))]
+    }
+
+    /// Once per process (a static let initializer runs once, thread-safely): calls on worker threads may race here.
+    private static let applicationReady: Void = { if NSApp == nil { _ = NSApplication.shared } }()
+
+    /// The window a mouse event at the global point would go to, per the window server (it passes over windows that
+    /// let events through, which CGWindowList can't tell), skipping this process's own windows and `ignoring`, or nil
+    /// when it names none. NSWindow.windowNumber(at:) only answers once the process has an NSApplication (Electron's
+    /// main process always does; a plain Node process gets one here — official calls sharedApplication as well).
+    static func eventWindow(at point: CGPoint, ignoring: Set<UInt32>) -> UInt32? {
+        _ = applicationReady
+        // Global points have their origin at the main display's top left, Cocoa screen points at its bottom left.
+        let cocoa = NSPoint(x: point.x, y: CGDisplayBounds(CGMainDisplayID()).height - point.y)
+        var number = NSWindow.windowNumber(at: cocoa, belowWindowWithWindowNumber: 0)
+        var steps = 0
+        while number > 0, steps < 64, ignoring.contains(UInt32(number)) || NSApp?.window(withWindowNumber: number) != nil {
+            number = NSWindow.windowNumber(at: cocoa, belowWindowWithWindowNumber: number)
+            steps += 1
+        }
+        return number > 0 && steps < 64 ? UInt32(number) : nil
+    }
+}
+
+/// The processes that draw the desktop shell and system overlays, told by their executable (official
+/// computer_use.node: proc_pidpath, then the screencaptureui bundle, the WindowServer / SkyLight binaries, and
+/// /System/Library/CoreServices/<name>.app/Contents/MacOS/<name> for ControlCenter, SystemUIServer, Dock, Spotlight,
+/// NotificationCenter and WindowManager). Their windows can cover the screen while letting events through.
+public enum SystemProcess {
+    static let coreServicesApps: Set<String> = ["ControlCenter", "SystemUIServer", "Dock", "Spotlight", "NotificationCenter", "WindowManager"]
+
+    /// Pure: is this executable path one of the desktop-shell / system-overlay processes?
+    public static func isShell(path: String) -> Bool {
+        if path.hasPrefix("/System/Library/CoreServices/screencaptureui.app/") { return true }
+        let name = (path as NSString).lastPathComponent
+        if name == "WindowServer" || path.hasPrefix("/System/Library/PrivateFrameworks/SkyLight.framework/") { return true }
+        return coreServicesApps.contains(name) && path == "/System/Library/CoreServices/\(name).app/Contents/MacOS/\(name)"
+    }
+
+    /// The process's executable through proc_pidpath; false when it can't be read (official: an unreadable path is an app).
+    public static func isShell(pid: pid_t) -> Bool {
+        var buffer = [CChar](repeating: 0, count: 4096)
+        guard pid > 0, proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
+        return isShell(path: String(cString: buffer))
     }
 }
 

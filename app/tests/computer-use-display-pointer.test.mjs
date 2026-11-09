@@ -123,6 +123,29 @@ test('the hit test: a point on the Dock (or Spotlight, Control Center, SystemUIS
   }
 });
 
+test('the hit test: a system-process window that takes the event (systemProcess: Notification Center, WindowManager, the window server) is the desktop shell, not unattributed (official appUnderPoint → null)', async () => {
+  for (const [bundleId, ownerName] of [['com.apple.notificationcenterui', 'Notification Center'], ['com.apple.WindowManager', 'WindowManager'], [null, 'Window Server']]) {
+    const shell = () => ({ windowId: 91, pid: 78, bundleId, layer: 21, ownerName, systemProcess: true });
+    const ok = svc({ under: shell });
+    await ok.service.displayScreenshot('a', {});
+    assert.equal((await ok.service.displayPointer('a', { kind: 'left_click', coordinate: [100, 100] })).outcome, 'ok', ownerName);
+    const no = svc({ under: shell, front: TERMINAL, grants: [{ bundleId: TERMINAL, displayName: 'Terminal' }] });
+    await no.service.displayScreenshot('a', {});
+    const refused = await no.service.displayPointer('a', { kind: 'left_click', coordinate: [100, 100] });
+    assert.deepEqual([refused.reasonCode, refused.hitBundleId], ['app_not_granted', FINDER], ownerName);
+    assert.equal(posted(no.native, 'hidClick').length, 0, ownerName);
+  }
+  // An app window the native hit test found under the Dock's full-screen overlay is that app's, as before.
+  const app = svc({ under: () => ({ windowId: 50, pid: 10, bundleId: TERMINAL, layer: 0, ownerName: 'Terminal', systemProcess: false }),
+    front: TERMINAL, grants: [{ bundleId: TERMINAL, displayName: 'Terminal' }] });
+  await app.service.displayScreenshot('a', {});
+  assert.equal((await app.service.displayPointer('a', { kind: 'left_click', coordinate: [100, 100] })).outcome, 'ok');
+  // Without the flag (an older module), a window with no bundle id stays unattributed.
+  const old = svc({ under: () => ({ windowId: 92, pid: 404, bundleId: null, layer: 21, ownerName: 'Window Server' }) });
+  await old.service.displayScreenshot('a', {});
+  assert.equal((await old.service.displayPointer('a', { kind: 'left_click', coordinate: [100, 100] })).reasonCode, 'unattributed_window');
+});
+
 test('tiers: a click-level app takes a plain left click and scroll, not a right / modifier click or a drop; the cursor moved but nothing was pressed', async () => {
   const terminal = () => ({ windowId: 60, pid: 11, bundleId: TERMINAL, layer: 0, ownerName: 'Terminal' });
   const { service, native } = svc({ front: TERMINAL, under: terminal, grants: [{ bundleId: TERMINAL, displayName: 'Terminal' }, { bundleId: FINDER, displayName: 'Finder' }] });
