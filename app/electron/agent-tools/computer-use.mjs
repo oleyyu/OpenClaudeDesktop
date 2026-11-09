@@ -53,7 +53,8 @@ function failure(code, message, nextStep, details) {
   const extra = details && typeof details === "object" ? Object.fromEntries(Object.entries(details).filter(([key]) => !["ok", "outcome", "reasonCode", "message", "next_step"].includes(key))) : {};
   return { content: [{ type: "text", text: json({ ok: false, outcome: "unsupported", reasonCode: code, message, ...extra, ...(nextStep ? { next_step: nextStep } : {}) }) }], isError: true };
 }
-const requestAccessStep = (app) => `Call request_access with apps: [${JSON.stringify(app)}] and a one-line reason, wait for the user's answer, then retry this call.`;
+// A name (no dot) gets told what to pass back: request_access accepts names, app_* only the bundle id it returns.
+const requestAccessStep = (app) => `Call request_access with apps: [${JSON.stringify(app)}] and a one-line reason, wait for the user's answer, then retry this call${typeof app === "string" && !app.includes(".") ? " — pass the bundleId it returns as app" : ""}.`;
 // save_panel_restricted: the same step whichever way the refusal arrives (a coded error, an app_* outcome, an app_key
 // result, a screen-wide refusal).
 const SAVE_PANEL_STEP = "Do what the message allows (a save sheet's Cancel always works), or ask the user to do it; don't try to reach the file another way.";
@@ -130,7 +131,13 @@ function checkGrant(ctx, app) {
     return failure("desktop_shell", t(DESKTOP_SHELL_REFUSAL), t(DESKTOP_SHELL_STEP), { errorKind: "app_not_granted" });
   }
 
-  if (!service(ctx).service.grantsFor(ctx.sessionId).has(app)) {
+  const grants = service(ctx).service.grantsFor(ctx.sessionId);
+  if (!grants.has(app)) {
+    // A granted app named by its display name, or its bundle id in other case: say which id to pass instead of sending
+    // the agent to request_access, which answers "already granted" and leads back here.
+    const wanted = app.toLowerCase();
+    const meant = grants.list().find((entry) => entry.bundleId.toLowerCase() === wanted || String(entry.displayName ?? "").toLowerCase() === wanted);
+    if (meant) return failure("invalid_params", `"${app}" isn't a granted bundle id; app takes the bundle id, and ${meant.displayName ? `${meant.displayName}'s` : "this app's"} is ${meant.bundleId}.`, `Call again with app: ${JSON.stringify(meant.bundleId)}.`);
     return failure("app_not_granted", `${app} isn't one of this session's granted apps.`, requestAccessStep(app));
   }
   // Official §1.4.3: another session's full-screen control blocks background app control too (app_release excepted).
