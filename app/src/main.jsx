@@ -13,6 +13,8 @@ import { coworkSessionActions, coworkSessionHost, lastHumanMessage } from './cow
 import { SourceUserMessageEdit, coworkMessageEdits, useCoworkMessageEdit } from './source-user-message-edit.jsx';
 import { SourceArtifactLibrary } from './source-artifact-library.jsx';
 import { SourceProjects } from './source-projects.jsx';
+import { SourceImportHistory, useResumePendingImport } from './source-import-history.jsx';
+import { isImportedTurn, mayHaveImportedPrefix, withImportedPrefix } from './import-history-display.mjs';
 import { SourceSurfaceGreeting, SourceSurfaceHome, homeScrollClass, SourceCoworkProgress, SourceCoworkComingSoon } from './source-surfaces.jsx';
 import { SourceCoworkHome } from './source-cowork-home.jsx';
 // R4f-proposal P5: the transcript's inline proposal group card (2.42304.0 c96d752d0 R$ / z$ → B$, presets-on branch, D10).
@@ -881,6 +883,22 @@ function App({ side = 0, initialSession = null }) {
   // Watch-record, "Record a skill" (source-watch-record.jsx, official shared-6 Sz): the Add menu's and Customize ›
   // Skills' entry, the macOS permissions dialog, and the delivery of a finished recording (deliverDemonstration).
   const watchRecordNotice = useCallback((message) => { if (toasts) toasts.add(message, { variant: "warning" }); else setError(message); }, [toasts]);
+  // Code › Import Chat History (source-import-history.jsx): the running core (the import's default target), its toasts,
+  // and the import a core switch left pending across the reload it caused, finished once the new core is connected.
+  const importCore = boot?.connected && boot?.core ? coreForEngine(boot.core.engine).id : boot?.config?.core ?? null;
+  const importToast = useCallback((message, variant = "neutral") => { if (toasts) toasts.add(message, { variant }); else setError(message); }, [toasts]);
+  const importCoreLabel = useCallback((id) => (id ? coreById(id)?.name ?? id : ""), []);
+  // A finished import's session metadata (importedFrom), kept before the open below reads it: navigate's load runs in
+  // this render's closure, before the merged sessionMetadata (or main's sidebar-state broadcast) arrives.
+  const importedRecords = useRef(new Map());
+  const importDone = useCallback((result) => {
+    if (!result?.threadId || !result.sessionMetadata) return;
+    importedRecords.current.set(result.threadId, result.sessionMetadata);
+    setSessionMetadata((value) => ({ ...value, [result.threadId]: { ...value[result.threadId], ...result.sessionMetadata } }));
+  }, []);
+  useResumePendingImport({ call, connected: !!boot?.connected, currentCore: importCore, coreLabel: importCoreLabel, onOpenThread: (id) => navigate(id), onImported: importDone, toast: importToast });
+  // Display prefixes of imported sessions already asked for (withImportPrefix): threadId → main's answer.
+  const importPrefixes = useRef(new Map());
   const watchRecordSession = useCallback(() => currentRef.current ?? undefined, []);
   const watchRecordComplete = useRef(null);
   const watchRecord = useWatchRecord({ call: api ? call : null, sessionId: watchRecordSession, notify: watchRecordNotice, available: !!api && isMacPlatform() && !PANE_WINDOW });
@@ -1114,7 +1132,9 @@ function App({ side = 0, initialSession = null }) {
   const rewindRunning = useRef(false);
   const misalignedTurn = current ? misalignmentStop(items, state.turnErrors?.[current], { activeTurnId: state.active[current] }) : null;
   // Per-turn edits card (turn-edits-model.mjs, Vpe): what each finished turn changed; Undo on the latest turn only.
-  const editsByTurn = useMemo(() => turnEdits(items, { activeTurnId: state.active[current] }), [items, current, state.active]);
+  // An imported conversation's display prefix (import-history-display.mjs, `imported-` turns) is no turn of this session.
+  const ownItems = useMemo(() => (items.some((item) => isImportedTurn(item.turnId)) ? items.filter((item) => !isImportedTurn(item.turnId)) : items), [items]);
+  const editsByTurn = useMemo(() => turnEdits(ownItems, { activeTurnId: state.active[current] }), [ownItems, current, state.active]);
   // The Changes pane outside a git repo: the core's turn diff when it sends one, else the session's own fileChange
   // edits (DeepSeek and the bridges send no turn/diff/updated), so View changes is never a dead button.
   const editsNeeded = !gitStatus?.isRepo && !(current && state.diffs[current]);
@@ -1255,7 +1275,7 @@ function App({ side = 0, initialSession = null }) {
   // A task-event row (source-task-event.jsx, L2): the Background tasks pane, on the run its <task-id> names when listed.
   const openTaskEvent=event=>{const task=event?.taskKey?tasks.find(entry=>entry.id===event.taskKey):event?.taskId?tasks.find(entry=>entry.kind==='workflow'&&entry.run?.taskId===event.taskId):null;changeTileView({taskViews:[]});if(task)setTaskFocus(task.id);openPaneTile('tasks');};
   // Finished background commands and agents as Claude's task-event rows at the end of the turn they finished in.
-  const taskEventsByTurn=backgroundTaskEventsByTurn(tasks,{items,turnTimes:state.turnTimes?.[current],activeTurnId:state.active[current],backgroundItemIds:new Set(Object.keys(state.background?.[current]?.knownTerminals||{}))});
+  const taskEventsByTurn=backgroundTaskEventsByTurn(tasks,{items:ownItems,turnTimes:state.turnTimes?.[current],activeTurnId:state.active[current],backgroundItemIds:new Set(Object.keys(state.background?.[current]?.knownTerminals||{}))});
   const stopBackgroundTask=async task=>{const expected={connectionId:state.approvalConnectionId,connectionEpoch:state.approvalConnectionEpoch};
     if(task.kind==='workflow')return isModelWorkflow(task.run)?rpc('codeDesktop/workflow/stop',{threadId:current,runId:task.run.runId??task.run.id,attemptId:task.run.attemptId}):call('workflow-stop',{id:task.run.id});
     if(task.kind==='agent')await call('interrupt',{threadId:task.threadId,turnId:task.turnId,expected});
@@ -3182,9 +3202,10 @@ function App({ side = 0, initialSession = null }) {
       if (seq !== loadSeq.current) { releaseSession(id, currentRef.current); return; }
       applySessionModel(id, r);
       const history = await loadThreadHistory(rpc, { threadId: id, thread: r.thread, route, initialPage: r.initialTurnsPage ?? null });
+      const shown = await withImportPrefix(id, { ...r.thread, turns: history.turns });
       if (seq === loadSeq.current) {
         setHistoryUnavailable((value) => historyMissing(history, known, r.thread) ? id : value === id ? null : value);
-        dispatch({ type: "hydrate", id, thread: { ...r.thread, turns: history.turns }, baselineItems: state.items[id], baselineActive: state.active[id], baselineActiveVersion: state.activeVersions?.[id] });
+        dispatch({ type: "hydrate", id, thread: shown, baselineItems: state.items[id], baselineActive: state.active[id], baselineActiveVersion: state.activeVersions?.[id] });
         if (r.thread.cwd) setCwd(r.thread.cwd);
         if (!isArchived) loadQueue(id);
       }
@@ -3554,6 +3575,19 @@ function App({ side = 0, initialSession = null }) {
     options.codeDesktop = { ...(options.codeDesktop ?? {}), workflowTurn: { permission, mode, ultracode: ultracodeOn, ...(keyword ? { keyword: true } : {}) } };
     return withAgentChoice(options);
   }
+  // Import Chat History (import-history-display.mjs): an inject/handoff import shows the conversation it came from
+  // before its own turns, from the copy main keeps (chat-import `prefix`). Only a session whose metadata records such an
+  // import asks (every other session, native and fork imports included, skips the call). One answer per session and window.
+  async function withImportPrefix(id, thread) {
+    const metadata = sessionMetadata[id]?.importedFrom ? sessionMetadata[id] : importedRecords.current.get(id);
+    if (!id || !mayHaveImportedPrefix(metadata)) return thread;
+    let prefix = importPrefixes.current.get(id);
+    if (prefix === undefined) {
+      prefix = await call("chat-import", { op: "prefix", threadId: id }).catch(() => null);
+      importPrefixes.current.set(id, prefix);
+    }
+    return prefix?.turns?.length ? withImportedPrefix(thread, prefix) : thread;
+  }
   async function ensureResumed(id) {
     if (resumed.current.has(id)) return;
     const known = knownThread(id);
@@ -3564,7 +3598,7 @@ function App({ side = 0, initialSession = null }) {
     }, known));
     resumed.current.add(id);
     const history = await loadThreadHistory(rpc, { threadId: id, thread: restored.thread, route, initialPage: restored.initialTurnsPage ?? null });
-    dispatch({ type: "hydrate", id, thread: { ...restored.thread, turns: history.turns }, baselineItems: state.items[id], baselineActive: state.active[id], baselineActiveVersion: state.activeVersions?.[id] });
+    dispatch({ type: "hydrate", id, thread: await withImportPrefix(id, { ...restored.thread, turns: history.turns }), baselineItems: state.items[id], baselineActive: state.active[id], baselineActiveVersion: state.activeVersions?.[id] });
   }
   // Band/rail Commit action (git-status-card.js:4955-4990): a real turn with the
   // official text, under the session's current permission mode and approvals.
@@ -4597,7 +4631,7 @@ function App({ side = 0, initialSession = null }) {
       const result=await call('slash-rewind',{threadId:id,beforeTurnId,restoreFiles,expected:{connectionId:state.approvalConnectionId,connectionEpoch:state.approvalConnectionEpoch}});
       const history=await loadThreadHistory(rpc,{threadId:id,thread:result.thread,route:historyRoute(result.thread)});
       if(history.truncated||history.unavailable)throw new Error(t('Rewind succeeded, but retained history could not be fully loaded. Reopen the session.'));
-      dispatch({type:'hydrate',id,thread:{...result.thread,turns:history.turns},replaceHistory:true,baselineItems,baselineActiveVersion});
+      dispatch({type:'hydrate',id,thread:await withImportPrefix(id,{...result.thread,turns:history.turns}),replaceHistory:true,baselineItems,baselineActiveVersion});
       setLocalCommandRows(rows=>({...rows,[id]:[]}));
       // Za(e || t): the rewound message goes back into the composer, which takes focus (Ji.current?.scheduleFocus()) once
       // the confirm has closed and released the modal inert.
@@ -6221,7 +6255,8 @@ function App({ side = 0, initialSession = null }) {
     // session whose core serves the request.
     resolveTurn: (itemId) => {
       const row = items.find((item) => item.id === itemId);
-      if (!row?.turnId || row.turnId === state.active[current]) return null;
+      // An imported prefix row is a copy shown for context: nothing to rewind to or fork from.
+      if (!row?.turnId || row.turnId === state.active[current] || row.importedPrefix || isImportedTurn(row.turnId)) return null;
       return { turnId: row.turnId, user: row.type === "userMessage" };
     },
     // onRewindToMessage (cc43287c9 :33905): the message's own rewind request, no picker.
@@ -6990,7 +7025,8 @@ function App({ side = 0, initialSession = null }) {
                         turnStartedAtMs={item.type === "userMessage" ? turnSecondsToMs(state.turnTimes?.[current]?.[item.turnId]?.startedAt) : null}
                         reasoningPlacement={item.type === "reasoning" ? reasoningPlacement(displayedItems, index, transcriptView) : undefined}
                         liveTail={toolRunLiveTail(displayedItems, index, running ? state.active[current] ?? null : null, transcriptView)}
-                        userActions={item.type === "userMessage" ? userMessageActions({ turnId: item.turnId, itemId: item.id, activeTurnId: state.active[current], running,
+                        // An imported prefix message (import-history-display.mjs) gets no rewind, fork or edit (Copy stays).
+                        userActions={item.type === "userMessage" && !item.importedPrefix && !isImportedTurn(item.turnId) ? userMessageActions({ turnId: item.turnId, itemId: item.id, activeTurnId: state.active[current], running,
                           onRestartFrom: coworkActions?.onRestartFromHere ? (uuid) => void coworkActions.onRestartFromHere({ uuid }) : null,
                           onEditFrom: coworkActions?.onEditMessage ? (uuid) => coworkMessageEdits.start(current, uuid) : null, isLastHuman: !!coworkLastHuman && coworkLastHuman.uuid === item.id,
                           rewindServed: !!(current && !session?.archived && boot?.connected && codeRewindServed(current, boot?.core?.capabilities)),
@@ -7003,10 +7039,12 @@ function App({ side = 0, initialSession = null }) {
                       })()}
                       {footer && (() => {
                         // The reply the rating belongs to: the turn's last agent message.
-                        const replyId = ratingsCore ? items.findLast((row) => row.turnId === footer.turnId && row.type === "agentMessage")?.id : null;
+                        // An imported prefix turn has no rating and no fork (import-history-display.mjs).
+                        const importedTurn = isImportedTurn(footer.turnId);
+                        const replyId = ratingsCore && !importedTurn ? items.findLast((row) => row.turnId === footer.turnId && row.type === "agentMessage")?.id : null;
                         return <SourceTranscriptRowBoundary sessionId={current} item={item} kind="reply"><SourceTurnFooter sessionKey={current} turnId={footer.turnId}
                           text={footer.text} completedAtMs={turnSecondsToMs(state.turnTimes?.[current]?.[footer.turnId]?.completedAt)} {...turnInteraction.forTurn(footer.turnId)}
-                          onFork={transcriptActions.onForkFrom ? () => transcriptActions.onForkFrom(footer.turnId) : null}
+                          onFork={transcriptActions.onForkFrom && !importedTurn ? () => transcriptActions.onForkFrom(footer.turnId) : null}
                           pin={turnChapterPin(footer.turnId, footer.text)}
                           rating={replyId ? { value: messageRatings[current]?.[replyId]?.rating ?? null, onRate: (value) => rateReply(current, replyId, value).catch((e) => toasts?.add?.(e.message, { variant: "danger" })) } : null} /></SourceTranscriptRowBoundary>;
                       })()}
@@ -7240,39 +7278,18 @@ function App({ side = 0, initialSession = null }) {
               onBack={() => setRoutineSelection(null)}
               models={models} bypassEnabled={bypassMode.available} executionProfile={{ model, permission: effectivePermission }} sessions={sessions} sessionMetadata={sessionMetadata} state={state} /> : section === 'artifacts' && mode !== 'code' ? <SourceArtifactLibrary call={call} onSession={navigate} onPreviewChange={setArtifactPreviewOpen}
               viewerNavigation={effectiveCollapsed ? <SourceCollapsedChrome onExpand={expandSidebar} peekOpen={peek.hovering} onPeekEnter={peekEnter} onPeekLeave={peekLeave} historyAt={historyAt} historyLength={history.length} travel={travel} /> : null}
-              viewerWindowActions={splitView.open ? <ToolButton icon="X" label={t("Close split view")} onClick={() => splitStore.close(side)} /> : null} onCreate={async () => { await switchMode('cowork'); navigate(null, { surface: 'cowork' }); textarea.current?.focus(); }} /> : section === 'projects' ? <SourceProjects call={call} onOpen={openLocalProject} composer={renderMainComposer()} sessions={sessions} sessionMetadata={sessionMetadata} onSession={navigate} onBack={() => { navigate(null, { surface: mode }); setSection('projects'); }} onUpdated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: value.config.localProjects.map(entry => entry.id === project.id ? project : entry) } }))} /> : (
+              viewerWindowActions={splitView.open ? <ToolButton icon="X" label={t("Close split view")} onClick={() => splitStore.close(side)} /> : null} onCreate={async () => { await switchMode('cowork'); navigate(null, { surface: 'cowork' }); textarea.current?.focus(); }} /> : section === 'import-history' && mode === 'code' ? <SourceImportHistory call={call} currentCore={importCore} coreLabel={importCoreLabel} onSwitchCore={switchCore}
+              onOpenThread={(id) => navigate(id)} onImported={importDone} toast={importToast} /> : section === 'projects' ? <SourceProjects call={call} onOpen={openLocalProject} composer={renderMainComposer()} sessions={sessions} sessionMetadata={sessionMetadata} onSession={navigate} onBack={() => { navigate(null, { surface: mode }); setSection('projects'); }} onUpdated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: value.config.localProjects.map(entry => entry.id === project.id ? project : entry) } }))} /> : (
               <div className="section-surface">
                 <header>
                   <h1>{t(section[0].toUpperCase() + section.slice(1))}</h1>
-                  <button
-                    className="secondary-button"
-                    onClick={() =>
-                      section === "artifacts"
-                        ? setPanel("files")
-                        : setSettings(true)
-                    }
-                  >
-                    <Icon
-                      name={section === "artifacts" ? "Folder" : "Settings"}
-                    />
-                    {section === "artifacts" ? t("Browse project") : t("Settings")}
+                  {/* Code mode's Artifacts row (its FilePanel fallback here) became Import Chat History above. */}
+                  <button className="secondary-button" onClick={() => setSettings(true)}>
+                    <Icon name="Settings" />
+                    {t("Settings")}
                   </button>
                 </header>
-                <p>
-                  {section === "artifacts"
-                    ? t("Files created in your workspace are available in the project browser.")
-                    : t("Configure your local DeepSeek environment and workspace.")}
-                </p>
-                {section === "artifacts" && (
-                  <FilePanel
-                    cwd={workdir}
-                    sessionId={current ?? null}
-                    searchPane="artifacts"
-                    tab="files"
-                    nuxAllowed={nuxAllowed}
-                    onClose={() => setSection("new")}
-                  />
-                )}
+                <p>{t("Configure your local DeepSeek environment and workspace.")}</p>
               </div>
             )}
           </div>
