@@ -252,7 +252,7 @@ function installFileEditWindowGuard(window) {
   window.once("closed", () => { dirtyFileWindows.delete(id); autoSaveWindows.delete(id); for (const pending of pendingFileFlushes.values()) if (pending.sender === id) pending.finish(); });
 }
 
-const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin"]);
+const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin", "default-browser-name"]);
 // R4i-mcp MC1: the five mcp-app:* actions above are mcp-apps-host.cjs WIDGET_ACTIONS: a pane window (the side chat, a
 // subagent view) draws MCP App widgets, which read and call through them (official widget IPC is open to every window).
 // R4i-transcript TR3 (layout-08): "session" is the /btw side pane (2.42304.0 c03935b01 pa lists it among the tiles that
@@ -337,6 +337,8 @@ const backgroundOperations=createBackgroundTasks({getClient:()=>client,getConfig
 const {desktopPatch,createDesktopSettings,directoryUsage} = require("./desktop-settings.cjs");
 const { createCodeCleanup } = require("./code-cleanup.cjs");
 const {createMenuBar,showWindow} = require("./menu-bar.cjs");
+// "Open in {browserName}" (default-browser-name.cjs, from 0.3): the default https handler's name, read at most once per 30 s.
+const defaultBrowserName = require("./default-browser-name.cjs").createDefaultBrowserName({ app, warn: (...args) => console.warn(...args) });
 // Quick Entry (quick-entry/window.cjs): the floating prompt bar behind the menu bar icon and the global shortcut.
 const { createQuickEntry, fontBaseFor: quickEntryFontBase } = require("./quick-entry/window.cjs");
 let quickEntry = null, quickEntryAccelerator = null;
@@ -3467,6 +3469,7 @@ app.whenReady().then(async () => {
     }
     switch (action) {
       case "quick-entry-toggle": return quickEntry ? quickEntry.toggle() : false;
+      case "default-browser-name": return defaultBrowserName();
       case "popout-open": return openPopout(p, windowRegistry.windowForSender(e.sender) ?? win);
       // Multi-window and split view (window-registry.cjs): a new window (empty, or showing a session), this window's
       // layout (its primary session and split side: menus, notification routing and relaunch follow it) and its View ›

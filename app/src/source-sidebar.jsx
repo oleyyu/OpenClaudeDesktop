@@ -38,6 +38,8 @@ import { CdsDensityContext as CdsBadgeDensity } from './generated/view-tabs/shar
 import { SidebarNavBadge } from './generated/code-current/sidebar-nav-badge.mjs';
 import { currentSidebarSession } from './sidebar-session-current-model.mjs';
 import { SourceCodeSidebarRow, SidebarCurrentMenuHost, SourceSidebarRowMore } from './source-code-sidebar-row.jsx';
+import { SidebarSessionHoverCard, useSidebarHoverCard } from "./source-sidebar-hover-card.jsx";
+import { sessionPendingRequests, sidebarHoverCardState } from "./sidebar-hover-card-model.mjs";
 import { SourceCodeSidebarFilter, sidebarNestedCommands } from './source-sidebar-filter-current.jsx';
 import { currentSidebarDetails } from './sidebar-details-current-model.mjs';
 import { SidebarSearchContext } from './source-sidebar-current-adapters.jsx';
@@ -804,6 +806,9 @@ export function SourceSidebar({
   connectionIssue = false,
   // ce4f4374c Ne: the model catalog (main.jsx models) the multi-selection's 'Set model for {count}' lists.
   models = null,
+  // port-v02-shell: the Code rows' hover card (source-sidebar-hover-card.jsx) answers approvals through main.jsx's
+  // approval runtime: { runtime, respond(request, payload) }.
+  hoverCard = null,
 }) {
   const toasts = useSourceToasts();
   const intl = useStartIntl();
@@ -1342,6 +1347,8 @@ export function SourceSidebar({
   const shiftStyle = (key) => dragRowStyle(drag, key);
   // kJ: a single row that can pin is being dragged (opens the empty Pinned stub and its drop row).
   const pinDropOpen = !!drag?.canPin && drag.keys.length === 1;
+  // The session hover card (pC he): closed while a row is dragged or any menu is open.
+  const hover = useSidebarHoverCard({ paused: !!drag || !!menu || !hoverCard });
   const renderRow = (session, { nested = null, parent = null, childCount = 0, pinned = false, group } = {}) => {
     // The open session's row is selected only while the main view shows it (section "new"), not while Artifacts or
     // Routines replaces it: then their nav row is the one selected, and clicking the session row goes back to it.
@@ -1372,7 +1379,9 @@ export function SourceSidebar({
     if (code) {
       const details = currentSidebarDetails(session, view, { preferences: group?.showMetadata === undefined ? preferences : { ...preferences, showMetadata: group.showMetadata }, group, pinned, nested: !!nested, repoIdentity: repoIdentities?.[session.cwd] });
       const rowMenuOpen = menu?.session?.id === session.id;
+      const hoverState = sidebarHoverCardState({ requests: hoverCard ? sessionPendingRequests(state, session.id) : [], archived: !!view.archived });
       return <div key={session.id} className="source-session-row source-current-session-host df-drag-shiftable" data-source-session-id={session.id}
+        {...hover.rowProps(session.id, !hoverState.disabled)}
         data-selected={selected ? 'focused' : undefined} data-menu-open={rowMenuOpen || undefined}
         data-iconless={iconless || undefined} data-status-mark={view.mark || undefined}
         data-unread={sessionMetadata[session.id]?.unread || undefined} data-archived={view.archived || undefined}
@@ -1980,6 +1989,12 @@ export function SourceSidebar({
           preferences.collapsedNested, (collapsedNested) => updatePreferences({ ...preferences, collapsedNested })) : null,
         ...(showSearch && typeof paletteCommands === "function" ? paletteCommands() : null) })}
       onOpenSession={onOpen} onStartSession={onStartSession} onNew={onNew} onProject={onProject} />}
+    {hover.openId && (() => {
+      const session = sourceSessions.find((entry) => entry.id === hover.openId);
+      const requests = session ? sessionPendingRequests(state, session.id) : [];
+      return session && requests.length ? <SidebarSessionHoverCard hover={hover} title={shownName(session)} requests={requests}
+        runtime={hoverCard?.runtime} respond={hoverCard?.respond} onOpenSession={() => onOpen?.(session.id)} /> : null;
+    })()}
   </aside>;
 }
 

@@ -1,0 +1,3 @@
+/* The spawn lead (source-titlebar-spawn-lead.jsx): the status span lays its parts out as the session lead does. */
+.st-spawn-lead { display: flex; align-items: center; min-width: 0; }
+.st-spawn-lead .st-origin-glyph { color: var(--cds-text-secondary, var(--cds-text-primary)); }

@@ -5,6 +5,7 @@ import { SourceSettingsButton } from './source-settings-button.jsx';
 import { SourceTooltip, useExplicitSourceTooltip } from './source-tooltip.jsx';
 import { SourceSpinner } from './source-pane-states.jsx';
 import { t } from '../electron/i18n/index.mjs';
+import { useDefaultBrowserLabel } from './use-default-browser-label.mjs';
 
 function AddressButton({ tooltip, tooltipSide, shortcut, pressed, ...props }) {
   const explicitTooltip = useExplicitSourceTooltip();
@@ -15,6 +16,7 @@ const AddressField = createPreviewAddressField({ Button: AddressButton, Spinner:
 
 export function SourcePreviewAddress({ state, sessionId, focusRequest, pendingNewTabRef, onNavigate, onReload, onOpenExternal, pendingValue }) {
   const url = state?.url ?? '';
+  const browserLabel = useDefaultBrowserLabel();
   let value = url === 'about:blank' ? '' : displayPreviewURL(url);
   if (url.startsWith('file:')) {
     try { value = decodeURIComponent(new URL(url).pathname); } catch { /* keep the original URL */ }
@@ -23,7 +25,7 @@ export function SourcePreviewAddress({ state, sessionId, focusRequest, pendingNe
     labels={{
       address: t('Page URL'),
       reload: t('Reload'),
-      openExternal: t('Open in default browser'),
+      openExternal: browserLabel,
       loading: t('Loading page'),
     }} placeholder={t('Type a URL')} onNavigate={onNavigate}
     onReload={onReload} onOpenExternal={onOpenExternal} pendingValue={pendingValue}
