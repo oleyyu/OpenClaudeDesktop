@@ -22,6 +22,9 @@ import artifactsProjects from './artifacts-projects.mjs';
 import codePortRoutines from './code-port-routines.mjs';
 import codePortNotices from './code-port-notices.mjs';
 import codePortDialogs from './code-port-dialogs.mjs';
+import quickEntry from './quick-entry.mjs';
+import settingsPort from './settings-port.mjs';
+import shellPort from './shell-port.mjs';
 
 // common.mjs is merged last: its wording wins where areas disagree.
-export default Object.freeze({ ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...computerUse, ...chatImport, ...cowork, ...artifactsProjects, ...codePortRoutines, ...codePortNotices, ...codePortDialogs, ...surfaces, ...common });
+export default Object.freeze({ ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...computerUse, ...chatImport, ...cowork, ...artifactsProjects, ...codePortRoutines, ...codePortNotices, ...codePortDialogs, ...quickEntry, ...settingsPort, ...shellPort, ...surfaces, ...common });

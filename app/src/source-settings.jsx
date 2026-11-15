@@ -44,6 +44,8 @@ import { SourceToolProfilesSettings } from './source-settings-tool-profiles.jsx'
 import { SourceCoresSettings } from './source-settings-cores.jsx';
 import { SourceThemeSettings } from './source-settings-theme.jsx';
 import { SourceModelsSettings } from './source-settings-models.jsx';
+import { SourceSettingsPrivacy } from './source-settings-privacy.jsx';
+import { SourceSettingsMemory } from './source-settings-memory.jsx';
 import { withEffortDefaults } from '../electron/prefs/model-settings.mjs';
 import { personaGroup } from './source-settings-persona.jsx';
 import { SettingRow } from './source-settings-kit.jsx';
@@ -119,8 +121,13 @@ const ALLOWED_SITES_LAYER = Object.freeze({ base: 520, z: 520 });
 const tabs = [
   // Light / Dark is chosen on General (the Theme page only points there): 'dark mode' finds General.
   {id:'preferences',label:'General',icon:'Settings',group:'Settings',keywords:['preferences','dark mode','light mode']},
-  // ZC :2468-2482 pushes Usage straight after General (Privacy and Billing, between them, have no local page).
+  // ZC :2468-2482 pushes Privacy, Billing and Usage after General; Billing has no local page. Privacy (port-v02-shell,
+  // 0.3 source-settings-privacy.jsx): where the conversations live, and Export data.
+  {id:'privacy',label:'Privacy',icon:'LockShield',group:'Settings',keywords:['export data','export conversations','data','download'],page:SourceSettingsPrivacy},
   {id:'usage',label:'Usage',icon:'UsageGaugeMiddle',group:'Settings'},
+  // 2.42304.0 shared-19 lists Memory (id memory, icon Memory) after Capabilities, which has no local page. port-v02-shell
+  // (0.3 source-settings-memory.jsx): the memory kept on this computer (electron/chat-memory.mjs).
+  {id:'memory',label:'Memory',icon:'Memory',group:'Settings',keywords:['memory','remember','past chats','search and reference chats','reset memory','pause memory'],page:SourceSettingsMemory},
   {id:'theme',label:'Theme',icon:'Palette',group:'Settings',keywords:['accent','colors','font size','corner radius','density','appearance'],page:SourceThemeSettings},
   {id:'code',label:'Code',icon:'Code',group:'Settings'},
   // Cowork port: Settings › Cowork right after Code (official shared-46 pushes "cowork" after Claude Code, icon Tasks).

@@ -19,6 +19,7 @@ import { ACTION_ERROR_COPY } from "./action-error-model.mjs";
 import { sessionMenuTriggerLabel, sessionMenuTriggerTooltip, titleTooltipContent, viewOptionsLabel } from "./session-title-menu-model.mjs";
 import { titlebarDraftTitle } from "./generated/code-current/titlebar-draft-title.mjs";
 import { TitlebarTitleSkeleton } from "./generated/code-current/titlebar-title-skeleton.mjs";
+import { SourceTitlebarSpawnLead } from "./source-titlebar-spawn-lead.jsx";
 import { useTitlebarFold, titlebarFoldLimits } from "./generated/code-current/titlebar-fold-measure.mjs";
 import { foldTitlebarToggles } from "./generated/code-current/titlebar-toggle-fold.mjs";
 import { CLOSE_PANE_SHORTCUT, CLOSE_PANE_KEYSHORTCUTS, foldedTogglesActive, titlebarControlClass, titlebarToggleSpecs,
@@ -117,6 +118,8 @@ export function SourceTitlebar({
   // the draft title is only for phase "draft"; main.jsx passes its spawnPhase (the first send's worktree spawn, jre's
   // phase "spawning") so the h1 is gone until the session opens.
   spawning = false,
+  // port-v02-shell: the spawn the lead shows while spawning (titlebar-spawn-lead-model.mjs titlebarSpawnSource).
+  spawnLead = null,
   // R2-topbar TT-02 (2.42304.0 c73f45bc3 Rh landing branch `[...terminal, ...preview, ...files]`): the New session
   // page's Files toggle, offered where main.jsx can open the Files pane on its folder (the host counterpart of the
   // landing's trusted folder + listDirectoryAtCwd, cfac349aa I). A session's titlebar always lists Files.
@@ -514,7 +517,10 @@ export function SourceTitlebar({
               </span>
             )}
           </div>
-        ) : surface === "code" && section === "new" && !spawning
+        ) : surface === "code" && section === "new" && spawning && spawnLead
+          // The first send is starting its session (source-titlebar-spawn-lead.jsx; 3.6556.2 cc43287c9 oG → c73f45bc3 ay).
+          ? <SourceTitlebarSpawnLead spawn={spawnLead} railMode={railMode} pillsCompact={pillsCompact} />
+        : surface === "code" && section === "new" && !spawning
           // R2-topbar TT-02 (2.42304.0 cc43287c9 wW `Me`, generated titlebar-draft-title.mjs): the draft page's
           // h1[data-pane-title] "draggable truncate ps-2.5 text-body font-medium font-control text-muted-as-secondary".
           // R4g-small SM1: not while the first send spawns (shared-20 ah needs phase "draft").

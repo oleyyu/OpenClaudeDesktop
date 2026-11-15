@@ -1,5 +1,6 @@
 import { t } from "../electron/i18n/index.mjs";
 import { revealInFileManagerLabel } from "./file-manager-labels.mjs";
+import { browserLabel } from "./default-browser-name.mjs";
 // Transcript right-click menus. Pure: the caller resolves the DOM target.
 //
 // messageMenu: scroll-messages-current.js:33652-33818 CY. Items in order —
@@ -62,7 +63,7 @@ export function messageMenu({ imageTarget = null, selectionText = null, codeTarg
   if (selection !== null) entries.push(item("copy-selection", t("Copy"), { shortcut: "cmd+c" }));
   if (code) entries.push(item("copy-code", code.isBlock ? t("Copy code block") : code.isPath ? t("Copy path") : t("Copy code")));
   if (link) {
-    if (canOpenInBrowser) entries.push(item("open-link", t("Open in default browser")));
+    if (canOpenInBrowser) entries.push(item("open-link", browserLabel()));
     if (canOpenInPreview) entries.push(item("open-in-preview", t("Open in Preview")));
     entries.push(item("copy-link", t("Copy link")));
   }

@@ -49,6 +49,8 @@ export const APP_TOOL_NAMES = Object.freeze([
   'project_knowledge_search',
   // agent-tools/chat-artifacts.mjs: a Chat's artifacts (create / update / rewrite, versioned).
   'artifacts',
+  // agent-tools/past-chats.mjs (port-v02-shell, from 0.3 w13-chatfn-memory): a Chat's past-chat search.
+  'conversation_search', 'recent_chats',
 ])
 
 /** {name, command, args, env, instructions} (env holds the socket and token; instructions text or null) or null. */

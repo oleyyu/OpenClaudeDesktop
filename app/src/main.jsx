@@ -22,6 +22,9 @@ import { SourceProjectMenuHost, chatComposerProjectPicker } from './source-proje
 import { movedDraftMap, projectModeSwitch } from './project-draft-model.mjs';
 import { SourceProjects } from './source-projects.jsx';
 import { SourceImportHistory, useResumePendingImport } from './source-import-history.jsx';
+import { useDefaultBrowserLabel } from "./use-default-browser-label.mjs";
+import { titlebarSpawnSource } from "./titlebar-spawn-lead-model.mjs";
+import { SourceLiveAnnouncer, announcePolite, sidebarToggleAnnouncement } from "./source-live-announcer.jsx";
 import { isImportedTurn, mayHaveImportedPrefix, withImportedPrefix } from './import-history-display.mjs';
 import { SourceSurfaceGreeting, SourceSurfaceHome, homeScrollClass, SourceCoworkProgress, SourceCoworkComingSoon } from './source-surfaces.jsx';
 import { SourceCoworkHome } from './source-cowork-home.jsx';
@@ -366,6 +369,7 @@ import { paneKeyAction, paneKeyContext } from "./pane-keys-model.mjs";
 import { useFocusRegionNavigation } from "./use-focus-regions.js";
 import { WATCH_RECORD_COPY, useWatchRecord } from "./source-watch-record.jsx";
 import { demonstrationDuration, demonstrationTitle } from "./watch-record-model.mjs";
+import { useQuickEntry } from "./use-quick-entry.js";
 import { isMacPlatform, macChordView } from "./pane-keys-model.mjs";
 const MAC_KEYS = isMacPlatform();
 // Windows build: <html data-platform="win32"> keeps the native window controls' corner free and drops the
@@ -520,6 +524,8 @@ const nextTerminalFocusRequest = () => ++terminalFocusRequests;
 const OPERATION_DONE_MS = 5000;
 function App({ side = 0, initialSession = null }) {
   const [state, dispatch] = useReducer(reduce, emptyState);
+  // "Open in {browserName}" (default-browser-name.mjs): keeps the default browser's name current for the transcript menu.
+  useDefaultBrowserLabel();
   // Split view: only the focused side takes window keys and menu commands; the window's split store routes the
   // sidebar, notifications and View › Split View to the right side (source-split-view.jsx, split-view-store.mjs).
   const splitView = useSplitSides(), splitActive = !splitView.open || splitView.active === side;
@@ -965,6 +971,8 @@ function App({ side = 0, initialSession = null }) {
   const importPrefixes = useRef(new Map());
   const watchRecordSession = useCallback(() => currentRef.current ?? undefined, []);
   const watchRecordComplete = useRef(null);
+  // Quick Entry (electron/quick-entry "quick-entry-submit"): a new session, or the chosen recent one once it is open here.
+  const quickEntrySubmit = useQuickEntry({ sendMessage, navigate, currentRef, current, loading, sending, connected: !!boot?.connected, settings, setSettings, toasts, setError, setDraft });
   const watchRecord = useWatchRecord({ call: api ? call : null, sessionId: watchRecordSession, notify: watchRecordNotice, available: !!api && isMacPlatform() && !PANE_WINDOW });
   // F08: the latest reduced state for the mount-time event listener (sub-agent ownership of a completed
   // turn), and the custom group a "New session" from its header menu files the next started session into.
@@ -2881,6 +2889,7 @@ function App({ side = 0, initialSession = null }) {
       if (e.kind === "computer-use-dock-state") setCuDocked(e.docked === true);
       // Watch-record (main.cjs notify): a recording this view started is done (or discarded).
       if (e.kind === "watch-record-complete") watchRecordComplete.current?.(e);
+      if (e.kind === "quick-entry-submit" && side === 0 && !PANE_WINDOW) quickEntrySubmit(e);
     });
     init();
     call("computer-use:in-use").then((list) => { if (Array.isArray(list)) setComputerUseSessions(list); }, () => {});
@@ -5422,6 +5431,8 @@ function App({ side = 0, initialSession = null }) {
   // already continues the turn that way; the next turn must not go out as Plan.
   // R07: the plan card names its target (codeDesktop.afterPlan: Accept → Manual, the
   // primary → the mode used before Plan), as Rse's accept passes targetMode.
+  // The Code sidebar rows' hover card answers approvals the way the session's own card does (source-sidebar-hover-card.jsx).
+  const sidebarHoverCard = { runtime: approvalRuntime.current, respond: (request, payload) => respondApproval(request, payload) };
   async function respondApproval(request, payload) {
     const outcome = await call("respond", payload);
     const next = approvedPlanPermission(request, payload, afterPlan.current);
@@ -5917,6 +5928,8 @@ function App({ side = 0, initialSession = null }) {
   // dialogs, inline rename and What's New (their own key handling owns focus).
   toggleSidebarRef.current = () => {
     if (settings || actionDialog || rename || whatsNew) return;
+    // Screen readers hear the change (source-live-announcer.jsx; 3.6556.2 shared-21 JD).
+    announcePolite(sidebarToggleAnnouncement({ narrow: narrowRef.current, hovering: !!peekState.current.hovering, collapsed: collapsedRef.current, mounted: side === 0 && !NO_SIDEBAR }));
     if (narrowRef.current) { toggleNarrowPeek(); return; }
     setSidebarCollapsed(!collapsedRef.current);
   };
@@ -6860,6 +6873,7 @@ function App({ side = 0, initialSession = null }) {
       {side === 0 && !NO_SIDEBAR && <SourceSidebarBoundary>
       <SourceSidebar
         windowActions={windowActions}
+        hoverCard={mode === "code" ? sidebarHoverCard : null}
         paletteCommands={paletteCommands}
         models={models}
         repoIdentities={repoIdentities}
@@ -7130,7 +7144,7 @@ function App({ side = 0, initialSession = null }) {
               sectionLabel={mode !== 'code' && section === 'routines' ? t('Scheduled') : undefined}
               peekOpen={effectiveCollapsed && peek.hovering} onPeekEnter={peekEnter} onPeekLeave={peekLeave}
               session={session} panes={openPanes} onTogglePane={(kind) => (kind === "terminal" ? toggleTerminalPane() : togglePaneTile(kind))} onMenu={openMenu} menuKind={menu?.kind} menuAtPointer={!!menu?.point} loading={loading}
-              terminalAvailable={terminalAvailable} terminalBusy={terminalBusy} spawning={!current && !!spawnPhase}
+              terminalAvailable={terminalAvailable} terminalBusy={terminalBusy} spawning={!current && !!spawnPhase} spawnLead={!current ? titlebarSpawnSource({ spawnPhase, cwd }) : null}
               previewAvailable={previewAvailable} previewRunning={previewRunning} filesAvailable={filesAvailable} onFoldChange={setTitlebarHidden}
               railToggle={sessionRailToggle} onRailToggleFoldChange={setTitlebarRailFolded} railToggleRef={sessionRail.railToggleRef}
               railMode={sessionRail.railMode}
@@ -7881,7 +7895,7 @@ createRoot(document.getElementById("root")).render(
   // Files, Changes and Plan windows run PopoutApp; a pane window (B27: Tasks, Terminal, Side chat) runs App.
   // R4i-graph GR2: every window's CDS controls read the host's labels (the root has no CdsRoot; nested CdsRoots chain to it).
   // R4i-graph fix: the chat / current-chat graphs' own labels contexts get the same labels.
-  <CdsLabelsContext.Provider value={cdsLabels}><ChatCdsLabelsContext.Provider value={cdsLabels}><CurrentChatCdsLabelsContext.Provider value={cdsLabels}><SourceToastProvider><SourceFileEditGuard />{popoutSession && !PANE_WINDOW && PANE_KINDS.includes(popoutQuery.get("pane"))
+  <CdsLabelsContext.Provider value={cdsLabels}><ChatCdsLabelsContext.Provider value={cdsLabels}><CurrentChatCdsLabelsContext.Provider value={cdsLabels}><SourceToastProvider><SourceFileEditGuard /><SourceLiveAnnouncer />{popoutSession && !PANE_WINDOW && PANE_KINDS.includes(popoutQuery.get("pane"))
     ? <PopoutApp sessionId={popoutSession} pane={popoutQuery.get("pane")} cwd={popoutQuery.get("cwd") || ""} />
     : <SessionRailShownScope popout={SESSION_POPOUT}><SourceSplitRoot renderSide={(side, secondary) => <App side={side} initialSession={secondary?.sessionId ?? null} />} /></SessionRailShownScope>}</SourceToastProvider></CurrentChatCdsLabelsContext.Provider></ChatCdsLabelsContext.Provider></CdsLabelsContext.Provider>,
 );

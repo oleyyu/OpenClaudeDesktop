@@ -252,7 +252,7 @@ function installFileEditWindowGuard(window) {
   window.once("closed", () => { dirtyFileWindows.delete(id); autoSaveWindows.delete(id); for (const pending of pendingFileFlushes.values()) if (pending.sender === id) pending.finish(); });
 }
 
-const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin"]);
+const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin", "default-browser-name"]);
 // R4i-mcp MC1: the five mcp-app:* actions above are mcp-apps-host.cjs WIDGET_ACTIONS: a pane window (the side chat, a
 // subagent view) draws MCP App widgets, which read and call through them (official widget IPC is open to every window).
 // R4i-transcript TR3 (layout-08): "session" is the /btw side pane (2.42304.0 c03935b01 pa lists it among the tiles that
@@ -277,6 +277,7 @@ let coworkSessions;
 // Cowork is still in development: builds keep it off (the renderer shows a placeholder and no Cowork session starts);
 // CODE_DESKTOP_COWORK=1 turns it on for local work.
 const COWORK_ENABLED = process.env.CODE_DESKTOP_COWORK === "1";
+let chatExport = null; // Settings › Privacy › Export data (chat-export.mjs), created on first use
 let configPath;
 let client;
 let initial;
@@ -336,6 +337,33 @@ const backgroundOperations=createBackgroundTasks({getClient:()=>client,getConfig
 const {desktopPatch,createDesktopSettings,directoryUsage} = require("./desktop-settings.cjs");
 const { createCodeCleanup } = require("./code-cleanup.cjs");
 const {createMenuBar,showWindow} = require("./menu-bar.cjs");
+// "Open in {browserName}" (default-browser-name.cjs, from 0.3): the default https handler's name, read at most once per 30 s.
+const defaultBrowserName = require("./default-browser-name.cjs").createDefaultBrowserName({ app, warn: (...args) => console.warn(...args) });
+// Quick Entry (quick-entry/window.cjs): the floating prompt bar behind the menu bar icon and the global shortcut.
+const { createQuickEntry, fontBaseFor: quickEntryFontBase } = require("./quick-entry/window.cjs");
+let quickEntry = null, quickEntryAccelerator = null;
+// The global shortcut (official eF(QUICK_ENTRY, accelerator) over globalShortcut.register). config.quickEntryShortcut is
+// "off" or { accelerator }; the default is the original's web Quick Entry accelerator, "Alt+Space" — on macOS only: on
+// Windows Alt+Space is the system window menu, so there the shortcut is off unless one is saved.
+const QUICK_ENTRY_DEFAULT_ACCELERATOR = "Alt+Space";
+function quickEntryAcceleratorPreference() {
+  const saved = config?.quickEntryShortcut;
+  if (saved === "off") return null;
+  if (saved && typeof saved === "object" && typeof saved.accelerator === "string" && saved.accelerator) return saved.accelerator;
+  return process.platform === "darwin" ? QUICK_ENTRY_DEFAULT_ACCELERATOR : null;
+}
+function registerQuickEntryShortcut() {
+  const next = quickEntry ? quickEntryAcceleratorPreference() : null;
+  if (next === quickEntryAccelerator) return;
+  if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
+  if (!next) return;
+  // Quick Entry, else the main window.
+  const activate = () => { Promise.resolve(quickEntry?.toggle()).then((shown) => { if (!shown) showWindow(win); }, (error) => console.warn("Quick Entry:", error?.message ?? error)); };
+  try {
+    if (globalShortcut.register(next, activate)) quickEntryAccelerator = next;
+    else console.warn(`Quick Entry: the shortcut ${next} is taken by another app.`);
+  } catch (error) { console.warn("Quick Entry:", error?.message ?? error); }
+}
 // R4f-popout F3 (layout-04): WindowState.getOnScreen / WindowControl show + focus for the asking main window.
 const { windowOnScreen, raiseWindow } = require("./popout-r4f-window.cjs");
 const {appMenuTemplate,refreshZoomMenu,sidebarCollapsedPatch,navigationState,menuState,sameMenuState,closeAction,activateAction,splitMenuState} = require("./app-menu.cjs");
@@ -400,7 +428,7 @@ const agentToolApproval = createAgentToolApproval({ dialog, t: (source, values) 
 // Code › Dynamic workflows: the Workflow tool only while workflows are on and the running core uses OpenClaude Desktop's engine.
 // R4g-mcp MA-2: the built-in visualize tools (agent-tools/visualize.mjs, official GrowthBook 3444158716) are on by D35 (unset reads as on).
 // computer-use: Settings › System › Computer use (config.agentComputerUse; unset reads as on).
-const agentToolGroupEnabled = (group) => group === "computer-use" ? config?.agentComputerUse !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
+const agentToolGroupEnabled = (group) => group === "past-chats" ? config?.chatMemory?.referenceChats !== false : group === "computer-use" ? config?.agentComputerUse !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
 // R4g-mcp MA-4: the MCP App bridge (desktop:call mcp-app:*): the built-in visualize server directly, the core's servers
 // through Codex's mcpServerStatus/list and mcpServer/resource/read (or a core reporting "mcpApps"); other cores: core_unsupported.
 const mcpAppsHost = require("./mcp-apps-host.cjs").createMcpAppsHost({ client: () => client, session: agentToolSession,
@@ -467,7 +495,7 @@ async function requestWatchRecordPermission(kind) {
 /** The app's own click-through overlays (the glow, the pointer, the teach tooltips): out of the hit test and the window-wide handling. */
 const computerUseClickThroughOverlay = (window) => !!(computerUseGlow?.owns(window) || computerUseCursor?.owns(window) || computerUseTeachOverlay?.owns(window));
 // Watch-record's chooser and pill join them for the window-wide handling (their own backgrounds, no quit guard).
-const computerUseOwnOverlay = (window) => computerUseClickThroughOverlay(window) || !!computerUseWatchRecord?.owns(window);
+const computerUseOwnOverlay = (window) => computerUseClickThroughOverlay(window) || !!computerUseWatchRecord?.owns(window) || (!!quickEntry && quickEntry.window() === window);
 // Full control (full-control.cjs): the display lock, per-session approval and the preferred mode. The lock's holder
 // drives the screen glow, the docked strip, a system notification and the global Esc stop (official §2.5.2). The
 // preferred mode persists in config.computerUsePreferredMode.
@@ -829,7 +857,8 @@ const agentTools = createAgentToolsHost({
     return group !== "workflow" || (() => { try { return currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })();
   },
   // A tool standing in for a Claude tool the running core has itself (its nativeTools capability) isn't served to it.
-  isToolListed: (tool, server) => agentToolServedToCore(tool, client, server?.session ?? null),
+  // port-v02-shell: the past-chat tools (agent-tools/past-chats.mjs) only to a Chat session's server (agentToolSurfaces).
+  isToolListed: (tool, server) => agentToolServedToCore(tool, client, server?.session ?? null) && (tool?.group !== "past-chats" || agentToolSurfaceOf(server?.session) === "chat"),
   // DeepSeek, OpenCode and MiMo send every tool definition with each model request and have no tool search
   // (capabilities.deferAppTools): the long, rarely used groups wait behind code_desktop load_tools there (about 18k
   // characters less per request, and per sub-agent and workflow agent step).
@@ -1146,6 +1175,19 @@ function decorateAgentTools(method, params, owner = client) {
   if (coreForEngine(owner?.serverInfo?.engine).kind === "native") params.config[AGENT_TOKEN_KEY] = agentTools.sessionToken(identity);
   return params;
 }
+// port-v02-shell: the surface each session's tool server was started for (its start identity; a resume's identity is the
+// thread itself, read from sessionMetadata), for the Chat-only past-chat tools.
+const agentToolSurfaces = new Map();
+function rememberAgentToolSurface(params, surface) {
+  const identity = params?.config?.[AGENT_SESSION_KEY];
+  if (typeof identity !== "string" || !identity || typeof surface !== "string") return;
+  agentToolSurfaces.delete(identity); agentToolSurfaces.set(identity, surface);
+  while (agentToolSurfaces.size > 1000) agentToolSurfaces.delete(agentToolSurfaces.keys().next().value);
+}
+function agentToolSurfaceOf(identity) {
+  if (typeof identity !== "string" || !identity) return "code";
+  return agentToolSurfaces.get(identity) ?? require("./surface-policy.mjs").sessionSurface(identity, config?.sessionMetadata);
+}
 function bindAgentTools(params, thread) {
   const identity = params?.config?.[AGENT_SESSION_KEY];
   if (typeof identity === "string" && thread && typeof thread.id === "string") agentTools.bindThread(identity, thread.id);
@@ -1195,6 +1237,20 @@ const btwSessions = createBtwSessions({ getClient: () => client, getConfig: () =
 const customizeOperations = createCustomizeOperations({ getClient: () => client, getConfig: () => config, knownCwd: (cwd) => workspaceQueryRoot(cwd),
   // Skill folders: open in Finder, and a new SKILL.md in the default editor (customize skill-root).
   openPath: (target) => shell.openPath(target) });
+// A plugin's Settings tab (port-v02-shell, from 0.3: 3.6556.2 LocalPlugins getPluginOptions / setPluginOptions,
+// plugin-options.cjs). The plugin's folder is the core's own plugin/installed answer; values stay on this computer.
+const pluginOptions = (() => {
+  const { createPluginOptions, consentDialog, pluginFolderFrom, createGestureTracker } = require("./plugin-options.cjs");
+  const tr = (source, values) => i18n ? i18n.t(source, values) : String(source).replace(/\{(\w+)\}/g, (match, key) => values?.[key] ?? match);
+  const secure = () => { try { const { safeStorage } = require("electron"); return safeStorage.isEncryptionAvailable() ? safeStorage : null; } catch { return null; } };
+  return Object.assign(createPluginOptions({ storePath: () => path.join(app.getPath("userData"), "plugin-options.json"), t: tr,
+    locate: async (pluginId, cwd) => pluginFolderFrom(await customizeOperations.run({ operation: "plugins", cwd }), pluginId),
+    seal: (value) => { const storage = secure(); return storage ? { sealed: storage.encryptString(value).toString("base64") } : value; },
+    unseal: (value) => { if (typeof value === "string") return value; const storage = secure(); try { return storage && typeof value?.sealed === "string" ? storage.decryptString(Buffer.from(value.sealed, "base64")) : undefined; } catch { return undefined; } },
+    confirm: consentDialog({ showMessageBox: (window, options) => dialog.showMessageBox(window, options), focusedWindow: () => BrowserWindow.getFocusedWindow(), appName: () => tr("Claude"), t: tr }) }),
+    // mP(e): whether the person just pressed Save in that window (createGestureTracker).
+    { gestures: createGestureTracker() });
+})();
 // Settings › Code › Memories and Beta features on the Codex core (codex-features.cjs: /memories, /experimental).
 const codexFeatures = require("./codex-features.cjs").createCodexFeatures({ getClient: () => client });
 const themeFiles = createThemeFiles({ dialog, getWindow: () => win });
@@ -1653,6 +1709,7 @@ const nativeSideChat = createNativeSideChat({ getClient: () => client, emit: (ev
   } });
 // Codex's automatic session titles (native-thread-title.cjs): a hidden ephemeral thread per title, every MCP server
 // off (OpenClaude Desktop's own too: the launch flag adds it).
+let chatMemory = null; // port-v02-shell: chat-memory.mjs (ported from 0.3), created in app.whenReady
 const nativeThreadTitles = createNativeThreadTitles({ getClient: () => client,
   ownServers: (owner) => agentTools.socketPath && coreForEngine(owner?.serverInfo?.engine).kind === "native" && coreTakesAgentTools(owner) ? [agentTools.SERVER_NAME] : [],
   context: () => ({ chatgpt: accountOperations?.accountSnapshot?.()?.account?.type === "chatgpt", models: initial?.models || [], model: config?.model ?? null }) });
@@ -1684,6 +1741,7 @@ function receive(e) {
   // A side-chat fork's events stay in main: the panel gets its deltas, the sidebar never sees the fork.
   if (nativeSideChat.observe(e)) return;
   if (nativeThreadTitles.observe(e)) return;
+  if (chatMemory?.observe(e)) return; // port-v02-shell: a memory synthesis thread's events stay in main (chat-memory.mjs)
   if (e.method === "externalAgentConfig/import/completed" && typeof e.params?.importId === "string") {
     // Kept briefly too: the notification can arrive before the import call's own response.
     if (pendingImports.has(e.params.importId)) pendingImports.get(e.params.importId)(e.params);
@@ -2754,6 +2812,13 @@ app.whenReady().then(async () => {
     approval: async (method, params, options) => { const owner = client; await owner.start(); if (owner !== client) return null; return owner.localApproval(method, params, options); },
     onThread: thread => { const { turns, ...metadata } = thread; config.threadMetadata[thread.id] = metadata; save(); },
   });
+  // port-v02-shell: Chat memory, the history index and the past-chat tools (chat-memory.mjs, from 0.3); regenerated once a day.
+  chatMemory = (await import('./chat-memory.mjs')).createChatMemory({ dataDir: app.getPath('userData'), getConfig: () => config, save, getClient: () => client,
+    native: (owner) => coreForEngine(owner?.serverInfo?.engine).kind === "native", ownServers: (owner) => agentTools.socketPath && coreForEngine(owner?.serverInfo?.engine).kind === "native" && coreTakesAgentTools(owner) ? [agentTools.SERVER_NAME] : [],
+    context: () => ({ model: config?.model ?? null }), supportsThreadSearch: () => coreSupports(client?.serverInfo, "threadSearch"), coworkEnabled: () => COWORK_ENABLED, projects: () => config.localProjects ?? [],
+    request: async (method, params) => { if (coworkSessions.owns(params?.threadId)) return coworkSessions.request(method, params); await client.start(); return client.request(method, params); },
+    release: (event) => receive(event) });
+  agentTools.provide('pastChats', (session) => chatMemory.pastChats(session)); chatMemory.startDaily();
   async function requestCowork(p) {
     if (!COWORK_ENABLED) throw new Error(i18n.t('Cowork is still in development.'));
     const params = { ...(p.params || {}), codeDesktop: { ...p.params?.codeDesktop } };
@@ -2762,6 +2827,7 @@ app.whenReady().then(async () => {
     const { applyProjectContext } = await import('./local-projects.mjs');
     const project = applyProjectContext(config, p.method, params, surface);
     if (project) await (await import('./local-projects.mjs')).projectKnowledgeContext(app.getPath('userData'), project, params); // project knowledge
+    await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, surface, { dataDir: app.getPath('userData'), project }); // port-v02-shell: memory
     if (p.method !== 'thread/start' && ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId)) throw new Error('Unknown Cowork session.');
     if (['thread/archive', 'thread/delete'].includes(p.method)) sessionOperations.assertAvailable(params.threadId);
     const release = p.method === 'turn/start' ? sessionOperations.reserveMessage(params.threadId) : null;
@@ -2783,7 +2849,7 @@ app.whenReady().then(async () => {
       save(); emitSessionList(archive ? 'archived' : 'unarchived', id);
     } else if (p.method === 'thread/delete') {
       config.threadIds = config.threadIds.filter(value => value !== id); config.archivedThreadIds = config.archivedThreadIds.filter(value => value !== id);
-      delete config.threadMetadata[id]; delete config.sessionMetadata[id]; delete config.stats[id];
+      delete config.threadMetadata[id]; delete config.sessionMetadata[id]; delete config.stats[id]; chatMemory?.removeThread(id); // port-v02-shell
       config.pinnedOrder = (config.pinnedOrder || []).filter(value => value !== id);
       save(); emitSessionList('deleted', id);
     }
@@ -2897,6 +2963,7 @@ app.whenReady().then(async () => {
         const { applyProjectContext } = await import('./local-projects.mjs');
         const requestedProject = applyProjectContext(config, p.method, params, requestedSurface);
         if (requestedProject) await (await import('./local-projects.mjs')).projectKnowledgeContext(app.getPath('userData'), requestedProject, params); // project knowledge
+        await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, requestedSurface, { dataDir: app.getPath('userData'), project: requestedProject }); // port-v02-shell: memory
         const requestedEnvironment = await takeSavedEnvironment(params, { method: p.method, surface: requestedSurface,
           getEnvironment: id => savedEnvironments.run({ op: 'get', id }), worktreeOrigins: config.worktreeOrigins });
         // The renderer's per-turn workflow facts (Mode, the "ultracode" keyword, ultracode mode) never reach a core:
@@ -3053,6 +3120,7 @@ app.whenReady().then(async () => {
         modelSettings.decorate(p.method, params);
         decorateAgentTools(p.method, params);
         if (p.method === "thread/start") agentTools.noteSurface(params.config?.[AGENT_SESSION_KEY], requestedSurface); // Chat-only tools (artifacts)
+        if (p.method === "thread/start") rememberAgentToolSurface(params, requestedSurface); // port-v02-shell: past-chat tools
         // The Codex core (native, no permission hints): Settings › Code › Web search and Response style. web_search is
         // a thread config override (thread/start|resume config); personality goes on thread and turn requests, only
         // for a model that reports supportsPersonality.
@@ -3228,6 +3296,7 @@ app.whenReady().then(async () => {
           config.archivedThreadIds = config.archivedThreadIds.filter((known) => known !== id);
           delete config.threadMetadata[id];
           delete config.sessionMetadata[id];
+          chatMemory?.removeThread(id); // port-v02-shell: its memory history index entry
           if (config.stats) delete config.stats[id];
           if (config.restoredAt) delete config.restoredAt[id];
           delete config.threadTools[id];
@@ -3454,6 +3523,8 @@ app.whenReady().then(async () => {
       return turnPlanTools?.setAvailableNextActions(p.sessionId, p.actions ?? undefined) ?? false;
     }
     switch (action) {
+      case "quick-entry-toggle": return quickEntry ? quickEntry.toggle() : false;
+      case "default-browser-name": return defaultBrowserName();
       case "popout-open": return openPopout(p, windowRegistry.windowForSender(e.sender) ?? win);
       // Multi-window and split view (window-registry.cjs): a new window (empty, or showing a session), this window's
       // layout (its primary session and split side: menus, notification routing and relaunch follow it) and its View ›
@@ -3798,7 +3869,8 @@ app.whenReady().then(async () => {
           const recorded = recordCoreModel(config, initial.core.id);
           if (recorded) config.coreModels = recorded;
         }
-        if (config.locale !== previous.locale) { i18n.setLocale(config.locale); process.env.CODE_DESKTOP_LOCALE = i18n.getLocale(); installAppMenu(); }
+        if (config.locale !== previous.locale) { i18n.setLocale(config.locale); process.env.CODE_DESKTOP_LOCALE = i18n.getLocale(); installAppMenu(); quickEntry?.localeChanged(); }
+        registerQuickEntryShortcut();
         if(typeof p.dynamicWorkflows === "boolean")config.dynamicWorkflows=p.dynamicWorkflows;
         // The Workflow tool's presence and description follow Dynamic workflows, the engine choice and the size guideline.
         // Settings › Code › Preview: the running agent servers re-list their tools (notifications/tools/list_changed).
@@ -4362,9 +4434,26 @@ app.whenReady().then(async () => {
         return true;
       }
       case "model-settings": return modelSettings.run(p);
+      // port-v02-shell: Settings › Memory (chat-memory.mjs run).
+      case "chat-memory": { if (!chatMemory) throw new Error("Memory isn’t ready yet."); return chatMemory.run(p); }
       // Code › Local › "Edit local environment": get / save the variables (applied when the core next starts).
       case "local-environment": return localEnvironment.run(p);
       case "saved-environments": return savedEnvironments.run(p);
+      // A plugin's Settings tab (plugin-options.cjs; port-v02-shell).
+      case "plugin-options": pluginOptions.gestures.track(e.sender); return p?.op === "set" ? pluginOptions.set(p.pluginId, p.values, p.pluginContext, { pressed: pluginOptions.gestures.pressed(e.sender), cwd: p.cwd }) : pluginOptions.get(p?.pluginId, p?.pluginContext, { cwd: p?.cwd });
+      // Settings › Privacy › Export data (chat-export.mjs; port-v02-shell). "begin" asks for the folder first (null when
+      // canceled); "finish" shows the export folder in Finder.
+      case "chat-export": {
+        chatExport ??= (await import("./chat-export.mjs")).createChatExport({ dataDir: app.getPath("userData"), getConfig: () => config });
+        if (p?.op === "begin") {
+          const chosen = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender) ?? win, { title: i18n.t("Export data"), defaultPath: app.getPath("downloads"), properties: ["openDirectory", "createDirectory"] });
+          if (chosen.canceled || !chosen.filePaths?.[0]) return null;
+          return chatExport.run({ op: "begin", dir: chosen.filePaths[0], period: p.period, from: p.from, to: p.to, includeCowork: p.includeCowork === true && COWORK_ENABLED });
+        }
+        const done = chatExport.run(p);
+        if (p?.op === "finish" && done?.path) shell.showItemInFolder(path.join(done.path, "conversations.json"));
+        return done;
+      }
       case "reveal-folder": {
         // Never a file or a package openPath would launch; openPath reports a failure as its result, not a rejection.
         const { folder, launches } = await revealFolderTarget(p.cwd || config.cwd);
@@ -4840,11 +4929,26 @@ app.whenReady().then(async () => {
   // The window focused at the last quit comes back in front.
   const lastFocusedWindow = windowRegistry.byKey(restoredWindows.focused);
   if (otherWindows.length && lastFocusedWindow && lastFocusedWindow.isVisible()) lastFocusedWindow.focus();
+  // Quick Entry (official quick window): the menu bar icon's click and the global shortcut toggle it; a submitted prompt
+  // goes to the main window ("quick-entry-submit": a new session, or the chosen recent one).
+  quickEntry = createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app, fs, tmpdir: () => os.tmpdir(), fontBase: quickEntryFontBase(path.join(__dirname, "../dist")),
+    t: (source, values) => i18n.t(source, values), locale: () => i18n.getLocale(),
+    canOpen: () => desktopReady && !quitting && !!win && !win.isDestroyed(),
+    getRecentChats: () => { const running = liveWork.sessions(); return (config.threadIds || []).map((id) => agentToolSessionView(id, running)).filter(Boolean)
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).map((row) => ({ chatId: row.id, chatName: row.title })); },
+    getSavedPosition: () => config.quickWindowPosition ?? null,
+    savePosition: (record) => { config.quickWindowPosition = record; save(); },
+    submit: ({ text, chatId }) => {
+      if (!win || win.isDestroyed()) return;
+      showWindow(win); win.focus();
+      windowRegistry.send(win, { kind: "quick-entry-submit", text, ...(chatId ? { sessionId: chatId } : {}) });
+    } });
+  registerQuickEntryShortcut();
   // Windows: the colored app icon (.ico, 16/32 px and up); the black macOS template image vanishes on a dark taskbar.
   // A left click there shows the app the way Show App does (showMainWindow recreates a window that is gone).
   menuBar = createMenuBar({Tray,Menu,nativeImage,app,iconPath:path.join(__dirname,process.platform==="win32"?"assets/TrayIconWin.ico":"assets/TrayIconTemplate.png"),menuModel:await import("./tray-menu.mjs"),
     getWindow:()=>win,getEnabled:()=>config.menuBarEnabled!==false,getAccount:()=>accountOperations.accountSnapshot(),getClient:()=>client,
-    platform:process.platform,showMain:showMainWindow});
+    platform:process.platform,showMain:showMainWindow,quickEntry:()=>quickEntry.toggle()});
   menuBar.update();
   void restorePopouts().catch((error) => console.warn("Pane windows:", error?.message ?? error));
 });
@@ -4887,6 +4991,8 @@ installShutdownHandler(app, {
     const terminalsStopped = terminalService.dispose();
     desktopSettings?.dispose();
     menuBar?.dispose();
+    if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
+    try { quickEntry?.dispose(); } catch (error) { console.warn("Quick Entry:", error?.message ?? error); }
     // Dev servers get TERM, a moment to exit, then KILL for what is left of their process group (preview-service.cjs).
     const previewsStopped = Promise.resolve(previewService?.dispose()).catch(() => {});
     monitorService.dispose();

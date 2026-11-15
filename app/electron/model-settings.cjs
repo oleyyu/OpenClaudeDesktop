@@ -460,6 +460,18 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
       await applyProviders(next, keys, previousRoutes);
       return providersView();
     }
+    // Settings › Models › a model's Remove (ported from 0.3, port-v02-shell): drop one id from its provider; the provider
+    // (and its key) goes with its last model.
+    if (p.op === "provider-remove-model") {
+      const providers = readProviders(), previousRoutes = providers.map(item => item.route);
+      const index = providers.findIndex(item => item.route === p.route);
+      if (index < 0 || typeof p.id !== "string" || !providers[index].models.includes(p.id)) throw new Error("Unknown model.");
+      const rest = prefs().providerWithoutModel(providers[index], p.id), keys = readKeys();
+      const next = rest ? providers.map((item, at) => at === index ? prefs().validateProvider(rest) : item) : providers.filter((_, at) => at !== index);
+      if (!rest) delete keys[p.route];
+      await applyProviders(next, keys, previousRoutes);
+      return providersView();
+    }
     // First-run quick setup (src/source-onboarding.jsx, prefs/provider-presets.mjs): a typed endpoint and key,
     // tested the way the core will call it (a 1-token request) or asked for its models. The key never goes back.
     if (p.op === "provider-test" || p.op === "provider-models") {

@@ -30,7 +30,7 @@ import { t, tn } from '../electron/i18n/index.mjs';
 import {
   normalize, parseNumberInput, setModelParam, modelParamsFor, effectivePrices, setPrice, addPrice, removePrice, resetPrices, priceEdited,
   PRICE_TIERS, PRICE_FIELDS, MAX_TOKENS_MIN, MAX_TOKENS_MAX, PROVIDER_PROTOCOLS, validateProvider,
-  relayBaseURLError, OFFICIAL_BASE_URL, coreTakesModelParams, parseTokenCount, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX,
+  relayBaseURLError, OFFICIAL_BASE_URL, coreTakesModelParams, parseTokenCount, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX, providerForModel,
 } from '../electron/prefs/model-settings.mjs';
 import { CODEX_LOCAL_SERVERS, codexBaseURLError, codexLocalEndpoint, parseCodexModels } from '../electron/prefs/codex-provider.mjs';
 import { fastTierForModel, speedTiersForModel } from '../electron/preferences.mjs';
@@ -614,6 +614,36 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
   // the DeepSeek bridge always): elsewhere the rows are left out and the list says so.
   const takesParams = deepseek || modelParams;
   const [nameErrors, setNameErrors] = useState({});
+  // A model a custom provider (or Quick setup) added can be removed here (ported from 0.3, port-v02-shell); it leaves the
+  // menu when the core restarts.
+  const [removing, setRemoving] = useState(null), [removed, setRemoved] = useState(() => new Set());
+  const removeModel = async (model, owner) => {
+    const rowId = `model-${model.model}-remove`;
+    setRowErrors(value => ({ ...value, [rowId]: null }));
+    try {
+      await providerCall(`remove:${model.model}`, { op: 'provider-remove-model', route: owner.provider.route, id: owner.id });
+      setRemoved(value => new Set(value).add(model.model)); setRemoving(null);
+    } catch (error) { setRowErrors(value => ({ ...value, [rowId]: error?.message || String(error) })); }
+  };
+  const removeRow = (model, name) => {
+    const rowId = `model-${model.model}-remove`;
+    // Removed: the provider no longer lists it, but the running core does until it restarts.
+    if (removed.has(model.model)) return [settingRow(rowId, t('Remove model'), <span role="status">{t('Removed. Restart the core to apply.')}</span>,
+      onReconnect ? <SourceSettingsButton size="sm" variant="primary" onClick={() => { setProviders(value => ({ ...value, changed: false })); void Promise.resolve(onReconnect()).catch(() => {}); }}>{t('Restart core')}</SourceSettingsButton> : null)];
+    const owner = customProviders && providerForModel(providers.providers, model);
+    if (!owner) return [];
+    const providerName = owner.provider.displayName || owner.provider.route;
+    const last = owner.provider.models.length === 1, busy = providerBusy === `remove:${model.model}`;
+    return [settingRow(rowId, t('Remove model'), last
+      ? t('Added with the {provider} provider. It’s that provider’s only model, so the provider and its key are removed too.', { provider: providerName })
+      : t('Added with the {provider} provider. Removing it takes it out of the model menu after the core restarts.', { provider: providerName }),
+      removing === model.model ? <div className="msx-actions">
+          <SourceSettingsButton size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(null)}>{t('Cancel')}</SourceSettingsButton>
+          <SourceSettingsButton size="sm" variant="danger" busy={busy} aria-label={t('Confirm removing {name}', { name })} onClick={() => void removeModel(model, owner)}>{t('Delete')}</SourceSettingsButton>
+        </div>
+        : <SourceSettingsButton size="sm" disabled={!!providerBusy} aria-label={t('Remove {name}', { name })} onClick={() => setRemoving(model.model)}>{t('Remove…')}</SourceSettingsButton>,
+      below(rowId))];
+  };
   const optionRows = (model, name) => {
     const efforts = effortsOf(model), imagesId = `model-${model.model}-images`, nameId = `model-${model.model}-name`;
     const listedImages = modelAcceptsImages(model), imagesOff = paramsOf(model).images === false;
@@ -636,6 +666,7 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
         settingRow(`model-${model.model}-temperature`, t('Temperature'), t('0–2. Lower is more focused, higher more varied. Empty uses the model’s default.'),
           paramField(model, 'temperature', { label: t('{name} temperature', { name }), min: 0, max: 2, step: 0.1 }), below(`model-${model.model}-temperature`)),
       ] : []),
+      ...removeRow(model, name),
     ];
   };
   // Every entry starts closed (one line per model) except the models already changed, so a short list doesn't
@@ -644,15 +675,20 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
   const modelEntries = listedModels.map(model => {
     const defaultName = defaultModelName(model), name = customModelName(config.modelNames, coreId, model.model) || defaultName;
     const efforts = effortsOf(model), speeds = speedTiersForModel(model), fast = !!fastTierForModel(model) || speeds.length > 0;
-    const meta = (efforts.length > 0 || fast) && <span className="msx-model-meta">
-      {efforts.length > 0 && <span><span className="msx-model-meta-label">{t('Reasoning efforts')}</span>{' '}
-        {efforts.map((value, index) => <React.Fragment key={value}>{index ? ' · ' : ''}<span data-top-tier={isHighestEffort(value, efforts) || undefined}>{effortName(value)}</span></React.Fragment>)}</span>}
-      {fast && <span className="msx-badge">{speeds.length > 1 ? t('{speeds} available', { speeds: speeds.map(tier => tier.name).join(' · ') }) : t('Fast available')}</span>}
+    // Models page cards (port-v02-shell): the efforts as one range chip (every effort in its tooltip, the top tier in the
+    // accent) and Fast as a chip, beside the name.
+    const aside = (efforts.length > 0 || fast) && <span className="msx-model-chips">
+      {efforts.length > 0 && <span className="msx-chip" title={`${t('Reasoning efforts')}: ${efforts.map(effortName).join(' · ')}`} aria-label={`${t('Reasoning efforts')}: ${efforts.map(effortName).join(', ')}`}>
+        {efforts.length > 1 && <>{effortName(efforts[0])}{' – '}</>}<span data-top-tier={isHighestEffort(efforts[efforts.length - 1], efforts) || undefined}>{effortName(efforts[efforts.length - 1])}</span></span>}
+      {fast && <span className="msx-chip" data-fast="">{speeds.length > 1 ? speeds.map(tier => tier.name).join(' · ') : t('Fast')}</span>}
     </span>;
-    const customized = allOpen || Object.keys(paramsOf(model)).length > 0 || name !== defaultName;
-    return <ModelOptionsEntry key={model.model} model={model} name={name} defaultName={defaultName} customized={customized} rows={optionRows(model, name)}
-      badges={<>{model.isDefault && <span className="msx-badge">{t('Default')}</span>}{customModelName(config.modelNames, coreId, model.model) && <span className="msx-badge">{t('Renamed')}</span>}</>}
-      description={(model.description || meta) && <span className="msx-model-desc">{model.description && <span>{model.description}</span>}{meta}</span>}/>;
+    const owner = customProviders && providerForModel(providers.providers, model);
+    const customized = allOpen || Object.keys(paramsOf(model)).length > 0 || name !== defaultName || removing === model.model || removed.has(model.model);
+    return <ModelOptionsEntry key={model.model} model={model} name={name} defaultName={defaultName} customized={customized} rows={optionRows(model, name)} aside={aside}
+      badges={<>{model.isDefault && <span className="msx-badge">{t('Default')}</span>}{customModelName(config.modelNames, coreId, model.model) && <span className="msx-badge">{t('Renamed')}</span>}
+        {removed.has(model.model) ? <span className="msx-badge">{t('Removed')}</span>
+          : owner && <span className="msx-badge" title={t('Added with the {provider} provider', { provider: owner.provider.displayName || owner.provider.route })}>{t('Added')}</span>}</>}
+      description={model.description && <span className="msx-model-desc">{model.description}</span>}/>;
   });
   const modelsEmpty = <p className="msx-empty">{modelQuery.trim() && modelSearch ? t('No matching models') : connected ? t('No models are available yet.') : t('Connect to load the model list.')}</p>;
   const modelsSearch = modelSearch && <input type="search" data-cds="TextInput" className="cds-input cds-reset msx-model-search" aria-label={t('Search models')} placeholder={t('Search models')}
