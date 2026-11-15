@@ -334,6 +334,7 @@ import { paneKeyAction, paneKeyContext } from "./pane-keys-model.mjs";
 import { useFocusRegionNavigation } from "./use-focus-regions.js";
 import { WATCH_RECORD_COPY, useWatchRecord } from "./source-watch-record.jsx";
 import { demonstrationDuration, demonstrationTitle } from "./watch-record-model.mjs";
+import { useQuickEntry } from "./use-quick-entry.js";
 import { isMacPlatform, macChordView } from "./pane-keys-model.mjs";
 const MAC_KEYS = isMacPlatform();
 // Windows build: <html data-platform="win32"> keeps the native window controls' corner free and drops the
@@ -932,6 +933,8 @@ function App({ side = 0, initialSession = null }) {
   const importPrefixes = useRef(new Map());
   const watchRecordSession = useCallback(() => currentRef.current ?? undefined, []);
   const watchRecordComplete = useRef(null);
+  // Quick Entry (electron/quick-entry "quick-entry-submit"): a new session, or the chosen recent one once it is open here.
+  const quickEntrySubmit = useQuickEntry({ sendMessage, navigate, currentRef, current, loading, sending, connected: !!boot?.connected, settings, setSettings, toasts, setError, setDraft });
   const watchRecord = useWatchRecord({ call: api ? call : null, sessionId: watchRecordSession, notify: watchRecordNotice, available: !!api && isMacPlatform() && !PANE_WINDOW });
   // F08: the latest reduced state for the mount-time event listener (sub-agent ownership of a completed
   // turn), and the custom group a "New session" from its header menu files the next started session into.
@@ -2786,6 +2789,7 @@ function App({ side = 0, initialSession = null }) {
       if (e.kind === "computer-use-dock-state") setCuDocked(e.docked === true);
       // Watch-record (main.cjs notify): a recording this view started is done (or discarded).
       if (e.kind === "watch-record-complete") watchRecordComplete.current?.(e);
+      if (e.kind === "quick-entry-submit" && side === 0 && !PANE_WINDOW) quickEntrySubmit(e);
     });
     init();
     call("computer-use:in-use").then((list) => { if (Array.isArray(list)) setComputerUseSessions(list); }, () => {});
