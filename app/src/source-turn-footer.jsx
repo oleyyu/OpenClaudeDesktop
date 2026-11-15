@@ -91,7 +91,7 @@ function VersionNav({ versions, onStep }) {
   const option = (versions.selectedOption ?? 0) + 1, total = versions.nOptions ?? 0;
   return <span className="stf-versions" data-message-action="versions">
     <FooterButton label={t("Previous version")} icon="CaretLeft" action="previous-version" disabled={option <= 1} onClick={() => onStep(-1)} />
-    <span className="stf-version-count">{t("{selectedOption} / {totalOptions}", { selectedOption: option, totalOptions: total })}</span>
+    <span className="stf-version-count text-muted">{t("{selectedOption} / {totalOptions}", { selectedOption: option, totalOptions: total })}</span>
     <FooterButton label={t("Next version")} icon="CaretRight" action="next-version" disabled={option >= total} onClick={() => onStep(1)} />
   </span>;
 }

@@ -3,7 +3,7 @@
 .chat-incognito-notice {
   display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; width: 100%; max-width: 768px;
   margin: 0 auto; padding: 8px 12px; border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--cds-border-subtle, var(--cds-fill-field-ring));
+  box-shadow: inset 0 0 0 1px var(--cds-border-strong);
   color: var(--cds-text-secondary); font-size: 13px; line-height: 19px;
 }
 .chat-incognito-notice > svg, .chat-incognito-notice > [data-icon] { flex: none; margin-top: 2px; color: var(--cds-text-primary); }
