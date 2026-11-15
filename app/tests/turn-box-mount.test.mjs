@@ -284,7 +284,9 @@ test('TB-3 wiring: main.jsx mounts the slot in the Code transcript tail and the 
   // transcript and before the main composer.
   assert.ok(slot > main.indexOf('<SourceTranscript\n') && slot < main.indexOf('</SourceTranscript>'));
   assert.ok(slot < main.indexOf('{recap && <SourceRecapCard'));
-  assert.ok(region > main.indexOf('</SourceTranscript>') && region < main.indexOf('{renderMainComposer()}\n                {!current && mode === \'cowork\''));
+  assert.ok(region > main.indexOf('</SourceTranscript>') && region < main.indexOf('{renderMainComposer()}</SourceCoworkSessionStates>\n                {!current && mode === \'cowork\''));
+  // Cowork port: a Cowork task's ended notice stands in for the composer (SourceCoworkSessionStates), after the region.
+  assert.ok(region < main.indexOf('<SourceCoworkSessionStates '));
   assert.ok(main.includes('const turnBoxSession = useMemo(() => codeTurnBoxSession(current, mode), [current, mode]);'));
   assert.deepEqual(M.codeTurnBoxSession('P', 'code'), { id: 'P', type: 'local' });
   assert.equal(M.codeTurnBoxSession('P', 'cowork'), null);
