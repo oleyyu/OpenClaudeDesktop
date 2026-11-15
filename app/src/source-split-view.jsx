@@ -22,6 +22,8 @@ import {
 import { markSplitPointerDrag } from "./generated/code-current/split-drag-registry.mjs";
 import { rowValueRange, splitDragRtl, splitKeyDelta } from "./split-resizer-keys.mjs";
 import "./source-split-view.css";
+// 0.3 → 0.2 port (code lane): Close Split View (menu / chord) asks about an unsent draft first (split-close-command.mjs).
+import { splitCommand } from "./split-close-command.mjs";
 
 export { SESSION_DRAG_TYPE };
 // The window's session area as a pointer-drag drop target (registered by the primary pane's SourceSplitHost).
@@ -86,14 +88,14 @@ export function SourceSplitRoot({ renderSide, store = splitStore }) {
     const query = typeof window.matchMedia === "function" ? window.matchMedia(SPLIT_CONSTRAINED_QUERY) : null;
     const constrain = () => store.setConstrained(!!query?.matches || docked);
     const unsubscribe = api?.onEvent?.((event) => {
-      if (event?.kind === "split-view" && SPLIT_COMMANDS.includes(event.command)) store.command(event.command);
+      if (event?.kind === "split-view" && SPLIT_COMMANDS.includes(event.command)) splitCommand(store, event.command);
       if (event?.kind === "computer-use-dock-state") { docked = event.docked === true; constrain(); }
     });
     // B$: a chord is taken only when it does something (no pane to focus, no room for a new one: left alone).
     const key = (event) => {
       const command = splitShortcut(event);
       if (!command || document.getElementById("root")?.inert === true) return;
-      if (store.command(command)) event.preventDefault();
+      if (splitCommand(store, command)) event.preventDefault();
     };
     const flush = () => store.flushReport();
     constrain();
