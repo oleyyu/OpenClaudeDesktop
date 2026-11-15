@@ -6,6 +6,7 @@
 .chat-artifact-card[data-pending] .sdl-icon { animation: chat-artifact-pulse 1.4s ease-in-out infinite; }
 @keyframes chat-artifact-pulse { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .chat-artifact-card[data-pending] .sdl-icon { animation: none; } }
+html[data-reduce-motion="true"] .chat-artifact-card[data-pending] .sdl-icon { animation: none; }
 
 .chat-artifact-panel { display: flex; flex-direction: column; flex: 0 0 min(50%, 720px); min-width: 320px; max-width: 100%; min-height: 0;
   border-inline-start: 0.5px solid var(--cds-border); background: var(--cds-surface-2); outline: none; }
