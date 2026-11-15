@@ -987,6 +987,8 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
     return <SourceStep item={item} {...stepDefaults} label={item.type === "enteredReviewMode" ? t("Review started") : t("Review result")} state="done">
       {item.review ? <SourceMarkdown text={item.review} sessionKey={sessionKey} itemId={item.id} cwd={cwd} onOpenFileRef={onOpenFileRef} /> : null}
     </SourceStep>;
+  // An imported conversation's end (import-history-display.mjs IMPORTED_DIVIDER): a quiet done row naming its source.
+  if (item.type === "importedHistory") return <SourceStep item={item} {...stepDefaults} label={item.text || ""} state="done" />;
   return null;
 }
 

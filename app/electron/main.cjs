@@ -2861,7 +2861,11 @@ app.whenReady().then(async () => {
     onProgress: (done, total) => emit({ kind: "code-cleanup-progress", done, total }),
   });
   // Shared by interactive messages and durable local scheduled tasks.
-  async function requestRpc(p, sender, expectedOwner) {
+  // `internal` comes from main only (never the renderer's "rpc" case): {appendInstructions} is text added after the
+  // session's own developer instructions on a thread/start (Import Chat History's handoff, chat-import targets.mjs);
+  // {appendFit(params) → {text, trimmed}}, when given, sizes it to what the decorated params leave (MiniMax's AGENTS.md
+  // cap) and may refuse (throws: nothing is started).
+  async function requestRpc(p, sender, expectedOwner, internal = null) {
         const expectedConnection = p.expected ? client.connection : null;
         const assertExpectedConnection = () => {
           if (p.expected && (client.connection !== expectedConnection || !connectionMatches(client, p.expected)))
@@ -3080,6 +3084,10 @@ app.whenReady().then(async () => {
           config.stats[params.threadId].model = params.model;
         }
         instructionsService.decorate(p.method, params);
+        if (p.method === "thread/start" && typeof internal?.appendInstructions === "string" && internal.appendInstructions) {
+          const appended = typeof internal.appendFit === "function" ? internal.appendFit(params)?.text : internal.appendInstructions;
+          params.developerInstructions = [typeof params.developerInstructions === "string" ? params.developerInstructions : "", appended].filter(Boolean).join("\n\n");
+        }
         // Approvals go to the user, except Codex's auto-review ('Approve for me', the renderer's Auto on a core that
         // has it): kept only where this connection reported the feature and approvals can happen at all.
         if (["thread/start", "thread/resume", "turn/start"].includes(p.method)) {
@@ -3216,6 +3224,8 @@ app.whenReady().then(async () => {
           config.pinnedOrder = (config.pinnedOrder || []).filter((known) => known !== id);
           config.sidebarRevision = (config.sidebarRevision || 0) + 1;
           save();
+          // An imported session's display prefix copy (chat-import index.cjs) goes with it.
+          require("./chat-import/index.cjs").forgetPrefix(app.getPath("userData"), id);
           // R4g-btw BT3 (X7-14): a deleted session is always evicted (c6b8adeaf delete → evictEpitaxySession).
           closeSidePanePopoutsForSession(id);
         }
@@ -3226,6 +3236,131 @@ app.whenReady().then(async () => {
         else if (p.method === "thread/delete") emitSessionList("deleted", params.threadId);
         return result;
   }
+  // A session picked in 'Resume a session': confirmed by the core (thread/read) and added to the sidebar.
+  async function addCoreSession(threadId, owner = client) {
+    if (typeof threadId !== "string" || !threadId || threadId.length > 200) throw new Error("Unknown session.");
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    await owner.start();
+    const read = await owner.request("thread/read", { threadId, includeTurns: false });
+    const thread = read?.thread;
+    if (!thread || thread.id !== threadId) throw new Error("That session can’t be opened.");
+    config.threadIds = [...new Set([thread.id, ...config.threadIds])];
+    config.archivedThreadIds = config.archivedThreadIds.filter((id) => id !== thread.id);
+    const { turns, ...metadata } = thread;
+    void turns;
+    config.threadMetadata[thread.id] = metadata;
+    config.stats[thread.id] ??= { messages: 0, tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0, cacheWrite: 0 }, ids: [] };
+    if (typeof metadata.cwd === "string") observedThreadCwds.add(metadata.cwd);
+    save();
+    emitSessionList("added", metadata);
+    return { threadId: thread.id };
+  }
+  // Import Chat History (chat-import index.cjs / targets.mjs), the core calls only main makes.
+  // A new session joins the sidebar as a thread/start's does.
+  function joinSidebar(thread, params) {
+    config.threadIds = [...new Set([thread.id, ...config.threadIds])];
+    const { turns, ...metadata } = thread;
+    void turns;
+    config.threadMetadata[thread.id] = metadata;
+    config.stats[thread.id] = { messages: 0, tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0, cacheWrite: 0 }, ids: [] };
+    const tools = normalizeSelection(params?.codeDesktop?.tools);
+    if (tools) config.threadTools[thread.id] = tools;
+    if (typeof metadata.cwd === "string") observedThreadCwds.add(metadata.cwd);
+    save();
+    emitSessionList("added", metadata);
+  }
+  // A plain Code session's start params in the Auto mode, approvals to the user (no Bypass: nothing for
+  // validateBypassRequest to allow), decorated as main decorates a thread/start (Dynamic workflows, tools, model
+  // options, agent tools, instructions).
+  async function importStartParams(method, params, owner) {
+    const { threadPermissionParams } = await import("./permission-policy.mjs");
+    const permission = threadPermissionParams({ permission: "auto", mode: "code", hints: coreSupports(owner.serverInfo, "permissionHints") });
+    const out = { ...params, ...permission, approvalsReviewer: "user", approvalPolicy: permission.approvalPolicy || "on-request" };
+    if (method === "thread/start") {
+      out.codeDesktop = { ...(permission.codeDesktop || {}), dynamicWorkflows: workflowSettings().enabled && currentWorkflowEngine(owner) === "native",
+        ...(owner.serverInfo?.capabilities?.toolSelection === true ? { tools: defaultProfile(config)?.tools ?? null } : {}) };
+      if (!coreSupports(owner.serverInfo, "permissionHints")) delete out.codeDesktop;
+      modelSettings.decorate(method, out);
+      instructionsService.decorate(method, out);
+    } else modelSettings.decorateThread?.(method, out, owner);
+    return decorateAgentTools(method, out, owner);
+  }
+  // codeDesktop/thread/import (any core reporting capabilities.threadImport: DeepSeek, the ACP bridge's Gemini / Kimi /
+  // Qwen, OpenCode / MiMo, ZCode) is main-only: it is not in `allowed`, so the renderer cannot send it, and only these
+  // fields reach the core. No display turns are sent: each bridge shows the history of the session it made (an ACP
+  // bridge replays it through session/load), so rewind and fork line up with what the agent holds.
+  async function importCoreThread(input, owner) {
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    await owner.start();
+    if (owner.serverInfo?.capabilities?.threadImport !== true) throw new Error("Unsupported operation.");
+    const str = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
+    const from = input?.importedFrom && typeof input.importedFrom === "object" ? input.importedFrom : {};
+    const messages = (Array.isArray(input?.messages) ? input.messages : []).slice(-5000)
+      .map((message) => ({ role: message?.role === "assistant" ? "assistant" : "user", text: str(message?.text, 4000000) }));
+    const params = await importStartParams("thread/start", {
+      ...(typeof input?.cwd === "string" && path.isAbsolute(input.cwd) ? { cwd: input.cwd } : {}),
+      title: str(input?.title, 200), messages, excludeTurns: true,
+      importedFrom: { source: str(from.source, 64), sourceId: str(from.sourceId, 400), title: str(from.title, 200), sourcePath: str(from.sourcePath, 4096) },
+    }, owner);
+    const result = await requestImport(owner, params);
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    if (typeof result?.thread?.id !== "string" || !result.thread.id) throw new Error("The core didn’t start a session.");
+    bindAgentTools(params, result.thread);
+    joinSidebar(result.thread, params);
+    return result;
+  }
+  // codeDesktop/thread/import's wait, past each bridge's own worst case: the ACP bridge opens the new session before it
+  // answers (acp-bridge server.js importThread → replayHistory: initialize 90 s + session/load 180 s + set_mode and
+  // set_model 30 s each, about 6.5 min); OpenCode / MiMo replay it (opencode-bridge thread-import.js: probe 60 s +
+  // history 300 s, else the transcript 60 s, beside a few API calls bounded at 120 s each); DeepSeek seeds it locally.
+  // Every bridge deletes the session it made when its own import fails. An answer that still comes later (ZCode's
+  // session/create has no bound of its own; OpenCode's calls all at their limits) is awaited IMPORT_LATE_MS more and
+  // that thread deleted, so the handoff the app falls back to never sits next to a duplicate native session.
+  const IMPORT_TIMEOUT_MS = 15 * 60000;
+  const IMPORT_LATE_MS = 30 * 60000;
+  function requestImport(owner, params) {
+    return require("./chat-import/index.cjs").raceImport(owner.request("codeDesktop/thread/import", params, IMPORT_TIMEOUT_MS + IMPORT_LATE_MS),
+      IMPORT_TIMEOUT_MS, (late) => discardLateImport(owner, late));
+  }
+  // A session a bridge made after main gave up on its import: never joined the sidebar, deleted in the core (archived if
+  // the core refuses the delete).
+  function discardLateImport(owner, late) {
+    const threadId = typeof late?.thread?.id === "string" && late.thread.id ? late.thread.id : null;
+    if (!threadId) return;
+    console.warn("Import Chat History: a timed-out import finished late; its session is deleted:", threadId);
+    owner.request("thread/delete", { threadId }, 30000)
+      .catch(() => owner.request("thread/archive", { threadId }, 30000))
+      .catch((error) => console.warn("Import Chat History: the late session was not removed:", error?.message || error));
+  }
+  // The running core's own session (a Codex rollout on Codex, a dsh session on DeepSeek) forked into a new one, so the
+  // original is left as it was (Import Chat History never resumes it in place).
+  async function forkCoreSession(threadId, owner) {
+    if (typeof threadId !== "string" || !threadId || threadId.length > 200) throw new Error("Unknown session.");
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    await owner.start();
+    if (owner.serverInfo?.capabilities?.unsupportedMethods?.includes?.("thread/fork")) throw new Error("Unsupported operation.");
+    const read = await owner.request("thread/read", { threadId, includeTurns: false });
+    const thread = read?.thread;
+    if (!thread || thread.id !== threadId) throw new Error("That session can’t be opened.");
+    const params = await importStartParams("thread/fork", { threadId, ...(thread.historyMode === "legacy" ? {} : { excludeTurns: true }) }, owner);
+    const result = await owner.request("thread/fork", params, 120000);
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    if (typeof result?.thread?.id !== "string" || !result.thread.id || result.thread.id === threadId) throw new Error("The core did not return a new fork.");
+    bindAgentTools(params, result.thread);
+    joinSidebar(result.thread, params);
+    return { threadId: result.thread.id };
+  }
+  // The context window of the model a new session on this core gets (Settings › Models' own value, else the model
+  // list's): Import Chat History sizes what it hands the model by it. null when unknown.
+  async function importContextWindow(coreId) {
+    const models = initial?.core?.id === coreId && Array.isArray(initial.models) ? initial.models : [];
+    const chosen = models.find((model) => config.model && (model?.model === config.model || model?.id === config.model)) ?? models.find((model) => model?.isDefault) ?? models[0];
+    const modelId = chosen?.model ?? chosen?.id ?? config.model ?? null;
+    let own;
+    try { own = modelId ? (await import("./prefs/model-settings.mjs")).modelParamsFor(config.modelSettings, coreId, modelId).contextWindow : undefined; } catch {}
+    return [own, chosen?.contextWindow, chosen?.context_window].find((value) => Number.isInteger(value) && value > 0) ?? null;
+  }
+  let chatImport = null;
   ipcMain.handle("desktop:call", async (e, action, p = {}) => {
     const senderKind = validSender(e, action);
     // The Preview pane (preview-service.cjs validates each action; the sender is the pane's own window).
@@ -4367,23 +4502,31 @@ app.whenReady().then(async () => {
         return { data: (Array.isArray(found?.data) ? found.data : []).filter((match) => typeof match?.thread?.id === "string")
           .map((match) => ({ id: match.thread.id, snippet: typeof match.snippet === "string" ? match.snippet.slice(0, 300) : "" })) };
       }
-      case "resume-add": {
-        // A session picked in 'Resume a session': confirmed by the core (thread/read) and added to the sidebar.
-        if (typeof p.threadId !== "string" || !p.threadId || p.threadId.length > 200) throw new Error("Unknown session.");
-        await client.start();
-        const read = await client.request("thread/read", { threadId: p.threadId, includeTurns: false });
-        const thread = read?.thread;
-        if (!thread || thread.id !== p.threadId) throw new Error("That session can’t be opened.");
-        config.threadIds = [...new Set([thread.id, ...config.threadIds])];
-        config.archivedThreadIds = config.archivedThreadIds.filter((id) => id !== thread.id);
-        const { turns, ...metadata } = thread;
-        void turns;
-        config.threadMetadata[thread.id] = metadata;
-        config.stats[thread.id] ??= { messages: 0, tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0, cacheWrite: 0 }, ids: [] };
-        if (typeof metadata.cwd === "string") observedThreadCwds.add(metadata.cwd);
-        save();
-        emitSessionList("added", metadata);
-        return { threadId: thread.id };
+      case "resume-add": return addCoreSession(p.threadId);
+      // Import Chat History (chat-import/index.cjs): other agents' sessions listed, previewed and brought into the
+      // running core. Another core as the target answers {code: 'needs-core-switch'}: the page switches first.
+      case "chat-import": {
+        chatImport ??= require("./chat-import/index.cjs").createChatImport({
+          home: os.homedir(), env: process.env, userDataDir: app.getPath("userData"), getConfig: () => config, save,
+          defaultCwd: () => config.cwd,
+          getCore: async () => {
+            const owner = client; await owner.start();
+            const id = coreForEngine(owner.serverInfo?.engine).id;
+            return { id, capabilities: coreCapabilities(owner.serverInfo), owner, contextWindow: await importContextWindow(id) };
+          },
+          rpc: (method, params, owner, options) => requestRpc({ method, params }, undefined, owner, options ?? null),
+          request: (method, params, owner) => { if (owner !== client) throw new Error("The core connection changed. Try again."); return owner.request(method, params, 120000); },
+          fork: (threadId, owner) => forkCoreSession(threadId, owner),
+          importThread: (params, owner) => importCoreThread(params, owner),
+          // A Codex session whose history could not be injected: archived in the core and gone from the sidebar.
+          discard: async (threadId, owner) => {
+            if (owner === client) await owner.request("thread/archive", { threadId }, 30000).catch((error) => console.warn("Import Chat History: the empty session was not archived:", error?.message || error));
+            config.threadIds = config.threadIds.filter((id) => id !== threadId); delete config.threadMetadata[threadId]; delete config.stats[threadId]; delete config.threadTools[threadId]; save(); emitSessionList("deleted", threadId);
+          },
+          // importedFrom reaches every window (main.jsx applySidebarState), so an imported session's prefix is asked for.
+          notify: () => { config.sidebarRevision = (config.sidebarRevision || 0) + 1; save(); emit({ kind: "sidebar-state", state: sidebarSnapshot() }); },
+        });
+        return chatImport.call(p, { senderId: e.sender?.id ?? null });
       }
       // Official getInstalledEditors / openInEditor (editors.cjs): the code editors on this Mac, and one opening a file
       // or folder. The path must be absolute and exist; the editor must be one of the known, installed ones.
