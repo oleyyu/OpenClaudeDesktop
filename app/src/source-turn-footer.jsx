@@ -191,8 +191,10 @@ function TurnFooter({ identity, turnId, text, completedAtMs, interacted, hovered
 // onFork: Fork from here for this finished turn, where the session can fork at a turn (null otherwise).
 // pin: {pinned, onToggle} — Pin as chapter / Unpin chapter for this turn (null where there is nothing to pin).
 // retry {onRetry, disabledReason?} and versions {selectedOption, nOptions, onStep(±1)}: the Chat lane's reply actions.
-export function SourceTurnFooter({ sessionKey, turnId, text = '', completedAtMs = null, interacted = false, hovered = false, focused = false, rating = null, onFork = null, pin = null, retry = null, versions = null }) {
+// Chat lane: `notice` (the web search nudge, use-chat-tools.jsx) sits before the footer, in the same row boundary.
+export function SourceTurnFooter({ sessionKey, turnId, text = '', completedAtMs = null, interacted = false, hovered = false, focused = false, rating = null, onFork = null, pin = null, retry = null, versions = null, notice = null }) {
   const identity = JSON.stringify([sessionKey, turnId]);
-  return <TurnFooter key={identity} identity={identity} turnId={turnId} text={text} completedAtMs={completedAtMs}
+  const footer = <TurnFooter key={identity} identity={identity} turnId={turnId} text={text} completedAtMs={completedAtMs}
     interacted={interacted} hovered={hovered} focused={focused} rating={rating} onFork={onFork} pin={pin} retry={retry} versions={versions} />;
+  return notice ? <>{notice}{footer}</> : footer;
 }

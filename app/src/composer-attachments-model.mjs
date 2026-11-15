@@ -1,6 +1,8 @@
 import { t, tn } from "../electron/i18n/index.mjs";
 import { coreCapabilities, coreForEngine } from "../electron/core-registry.mjs";
 import { withoutSystemReminders, workflowNotificationSummary } from "../electron/prefs/workflow-keyword.mjs";
+// Chat lane (0.3 port): a Chat document converted to text travels as a <document> block (chat-attachment-model.mjs).
+import { documentInput, splitDocumentBlocks, previewWithoutDocuments } from "./chat-attachment-model.mjs";
 
 // Composer attachment staging (2.2553.1 c099c328d :1520-1625 image lane and
 // :2947-2975 image/file pills), reduced to what the local Codex backend can
@@ -256,9 +258,11 @@ export function userMessageContent(content = []) {
   const shown = [], noted = [];
   for (const part of parts) {
     if (part?.type !== "text" || typeof part.text !== "string") { shown.push(part); continue; }
-    const split = splitAttachmentNote(part.text);
-    if (!split.paths.length) { shown.push(part); continue; }
-    noted.push(...split.paths);
+    // A converted Chat document trails the note: it leaves the text and shows as its file.
+    const documents = splitDocumentBlocks(part.text);
+    const split = splitAttachmentNote(documents.text);
+    if (!split.paths.length && !documents.documents.length) { shown.push(part); continue; }
+    noted.push(...split.paths, ...documents.documents.map((entry) => entry.path).filter(Boolean));
     // The note's byte ranges are past the kept text, so the span list stays valid.
     if (split.text) shown.push({ ...part, text: split.text });
   }
@@ -270,7 +274,8 @@ export function userMessageContent(content = []) {
   return shown;
 }
 
-const hasNote = (content) => Array.isArray(content) && content.some((part) => part?.type === "text" && typeof part.text === "string" && splitAttachmentNote(part.text).paths.length > 0);
+const hasNote = (content) => Array.isArray(content) && content.some((part) => part?.type === "text" && typeof part.text === "string"
+  && (splitAttachmentNote(part.text).paths.length > 0 || splitDocumentBlocks(part.text).documents.length > 0));
 
 // A turn's hidden workflow reminders (<system-reminder> text the app adds for the model: the "ultracode" keyword,
 // ultracode mode) and a finished workflow's notification turn (electron/prefs/workflow-keyword.mjs) are not the
@@ -330,10 +335,15 @@ export function shownQueueList(response) {
 // message that was only files reads as their names.
 const PARTIAL_NOTE = /\n\n\[Attached file: [^\n]*$/u;
 export function shownPreview(preview) {
-  if (typeof preview !== "string" || !preview.includes(NOTE_OPEN)) return preview;
-  const split = splitAttachmentNote(preview);
-  const text = (split.paths.length ? split.text : preview.replace(PARTIAL_NOTE, "")).trim();
-  return text || split.paths.map(basename).join(", ");
+  if (typeof preview !== "string") return preview;
+  // Chat lane: converted Chat documents come after the note; what is left before them is the preview.
+  const documents = previewWithoutDocuments(preview);
+  if (!documents.cut && !preview.includes(NOTE_OPEN)) return preview;
+  const value = documents.text;
+  if (!value.includes(NOTE_OPEN)) return value.trim() || documents.names.join(", ");
+  const split = splitAttachmentNote(value);
+  const text = (split.paths.length ? split.text : value.replace(PARTIAL_NOTE, "")).trim();
+  return text || [...split.paths.map(basename), ...documents.names].join(", ");
 }
 export function shownThread(thread) {
   if (!thread || typeof thread.preview !== "string") return thread;
@@ -356,15 +366,19 @@ export function firstMessageName(text, entries = [], { max = 64, firstLine = fal
 // the file card in the live transcript. fileMentions (coreTakesFileMentions) is
 // false for a core that drops a file mention: the files' paths then also go as
 // an attachment-note text item, ahead of the parts, so the model sees them.
-export function attachmentInputs(entries, { fileMentions = true } = {}) {
-  const ready = entries.filter((entry) => entry.kind !== "elementContext" && entry.status === "ready" && entry.path);
+// Chat lane: a Chat file converted to text (entry.converted, set only in a Chat session) goes as its <document> block
+// instead of a mention or note line; `surface` other than "chat" sends it as a plain file again.
+export function attachmentInputs(entries, { fileMentions = true, surface } = {}) {
+  const all = entries.filter((entry) => entry.kind !== "elementContext" && entry.status === "ready" && entry.path);
+  const asDocument = (entry) => entry.kind === "file" && !!entry.converted && (surface === undefined || surface === "chat");
+  const documents = all.filter(asDocument).map(documentInput), ready = all.filter((entry) => !asDocument(entry));
   // An image for a model without vision on a core that reads it itself (asFile): a file mention, which the core
   // routes to its vision model.
   const parts = ready.map((entry) => (entry.kind === "image" && !entry.asFile
     ? { type: "localImage", path: entry.path }
     : { type: "mention", name: entry.name || basename(entry.path), path: entry.path }));
   const note = fileMentions ? "" : attachmentNote(ready.filter((entry) => entry.kind !== "image").map((entry) => entry.path));
-  return note ? [{ type: "text", text: note, text_elements: [] }, ...parts] : parts;
+  return [...(note ? [{ type: "text", text: note, text_elements: [] }] : []), ...documents, ...parts];
 }
 
 export function attachmentLabel(entry) {

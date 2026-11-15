@@ -56,6 +56,7 @@ import "./source-composer.css";
 import { permissionLabel } from "./source-permission-menu.jsx";
 import { SourceSelect } from "./source-select.jsx";
 import { t, getAssistantName, getLocale } from "../electron/i18n/index.mjs";
+import { pendingConversions } from "./chat-attachment-model.mjs"; // Chat lane: a document converting to text holds the send
 
 // lH (cc43287c9-BMbiZYzF.js:21699): the folder chip reads the basename, or 'Select folder…' with none chosen.
 const basename = (path) => (path ? pathBasename(path) : "") || t("Select folder\u2026");
@@ -410,7 +411,7 @@ export function SourceComposer({
   const hostCommand = !!command && !command.skill && !command.custom;
   const disabled = !editable;
   const hasContent = !!editorText.trim() || attachments.length > 0 || contextPills.some((pill) => pill.content === true);
-  const attachmentsReady = attachments.every((entry) => entry.status === "ready");
+  const attachmentsReady = attachments.every((entry) => entry.status === "ready") && pendingConversions(attachments, { surface: mode }).length === 0;
   const canSend = hasContent && (hostCommand ? !!draft.trim() : !sending && editable && canSubmit && attachmentsReady && (!running || queueEnabled));
   // Official showStop = busy && !interrupting (OP Tt, handed to lM below), then lM's L: while busy the Stop control
   // yields to Send once the editor has content that can go out and the queue-vs-steer lanes are available. Once a stop

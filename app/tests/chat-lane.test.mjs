@@ -114,7 +114,7 @@ test('renderer wiring: titlebar ghost, greeting, footer Retry / versions, Chats 
   assert.match(main, /const chatLane = useChatLane\(\{/);
   assert.match(main, /codeDesktop: chatLane\.startDesktop\(/);
   assert.match(main, /incognito=\{chatLane\.incognitoButton\}/);
-  assert.match(main, /retry=\{lane\.retry \?\? null\} versions=\{lane\.versions \?\? null\}\n\s+rating=\{replyId \? [^\n]+ : lane\.rating \? lane\.rating : null\} \/><\/SourceTranscriptRowBoundary>;/);
+  assert.match(main, /retry=\{lane\.retry \?\? null\} versions=\{lane\.versions \?\? null\}(?: notice=\{chatTools\.nudge\([^\n]+)?\n\s+rating=\{replyId \? [^\n]+ : lane\.rating \? lane\.rating : null\} \/><\/SourceTranscriptRowBoundary>;/);
   assert.match(main, /section === ['"]chats['"] && mode === ['"]chat['"] \? <SourceChatsPage/);
   assert.match(main, /if \(command === "model" && mode === "chat"\) return;/);
   // A Retry forks under the hood; its parent shows no "Session forked" strip.

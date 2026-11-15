@@ -3,6 +3,7 @@
 // sessions-page-view / -tabs / -search / -row / -empty), switched from its Code scope to the "chats" kind those
 // bindings carry: title "Chats", "Search chats...", the Active / Archived tabs and Chat rows. Each row's ⋯ opens the
 // sidebar's own session menu (Pin, Mark as unread, Rename, Export, Archive, Delete), so nothing new is learned.
+// The header's icon action exports the chats of a date range (source-chat-export.jsx).
 import React, { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { SessionsPageView } from './generated/code-current/sessions-page-view.mjs';
 import { SessionsPageTabs } from './generated/code-current/sessions-page-tabs.mjs';
@@ -13,6 +14,7 @@ import { useStartIntl } from './source-code-start-adapters.jsx';
 import { useSessionsSelection, SessionsMoreButton, SessionsActionsRail } from './source-sessions-primitives.jsx';
 import { menuTriggerProps } from './source-menu.jsx';
 import { CHATS_PAGE_DEFAULT_FILTER, CHATS_PAGE_FILTERS, chatIdFromPageHref, chatsPageHref, chatsPageRows } from './chats-page-model.mjs';
+import { useChatExport } from './source-chat-export.jsx';
 import './source-sessions-page.css';
 
 const keyboardEntry = (event) => event?.detail === 0 ? 'first' : undefined;
@@ -28,7 +30,8 @@ function ChatsPageLink({ href, onClick, ...props }) {
   }} />;
 }
 
-export function SourceChatsPage({ sessions = [], state = {}, metadata = {}, loading = false, onOpen, onNew, onSessionMenu, menuSessionId }) {
+export function SourceChatsPage({ sessions = [], state = {}, metadata = {}, loading = false, onOpen, onNew, onSessionMenu, menuSessionId, call, rpc, notify, notifyError }) {
+  const exporter = useChatExport({ call, rpc, notify: notify ?? (() => {}), notifyError: notifyError ?? (() => {}) });
   const intl = useStartIntl(), tabsId = useId(), panelId = `${tabsId}-panel`;
   const [filter, setFilter] = useState(CHATS_PAGE_DEFAULT_FILTER);
   const [input, setInput] = useState(''), [query, setQuery] = useState('');
@@ -53,6 +56,10 @@ export function SourceChatsPage({ sessions = [], state = {}, metadata = {}, load
       getRowLabel={(row) => row.title || intl.formatMessage({ defaultMessage: 'Untitled', id: '3kbIhS7KZS' })} selection={selection}
       bulkMenu={false} selectableRows={none} countText={null} selectedCount={0}
       renderContent={(row) => <SessionsPageRow session={row} lowerQuery={query.toLowerCase()} showArchivedBadge={false} />}
-      renderActions={renderActions} linkComponent={ChatsPageLink} emptyState={<SessionsPageEmpty query={query} surface={filter} t={false} />} intl={intl} {...CHATS_SCOPE} />
+      renderActions={renderActions} linkComponent={ChatsPageLink} emptyState={<SessionsPageEmpty query={query} surface={filter} t={false} />} intl={intl} {...CHATS_SCOPE}
+      // gd hands CdsPage its one icon action (`ir`) when its list (`rr`, the Code page's sort choices) has two or more
+      // entries; the Chats page sorts by date only, so the export action stands in for both.
+      {...(exporter.iconAction ? { rr: [exporter.iconAction, exporter.iconAction], ir: exporter.iconAction } : {})} />
+    {exporter.dialog}
   </div></PageNavigation.Provider>;
 }

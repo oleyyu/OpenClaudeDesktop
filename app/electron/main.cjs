@@ -276,7 +276,7 @@ let codeCleanup;
 let coworkSessions;
 // Chat lane port from 0.3: incognito chats, local Good / Bad ratings and chat versions (electron/chat-history.mjs,
 // chat-feedback.mjs, chat-branches.mjs), created once the window's services are ready.
-let chatHistory = null, chatFeedbackStore = null, chatBranchesService = null, chatBranchesReadyRef = null;
+let chatHistory = null, chatFeedbackStore = null, chatBranchesService = null, chatBranchesReadyRef = null, chatExportService = null;
 // Cowork is still in development: builds keep it off (the renderer shows a placeholder and no Cowork session starts);
 // CODE_DESKTOP_COWORK=1 turns it on for local work.
 const COWORK_ENABLED = process.env.CODE_DESKTOP_COWORK === "1";
@@ -1382,6 +1382,11 @@ const MIME_BY_EXTENSION = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jp
 function stagingDirectory() {
   return path.join(app.getPath("userData"), "attachments");
 }
+// Chat lane (document-convert.cjs): the documents convert-document may read are the ones the user chose in this app
+// session — the Open dialog's paths ("attachments") and the paths preload's pathForFile read off a dropped / pasted File
+// ("desktop:attachment-path", sent by preload itself). attachments:inspect never grants: its paths come from the page.
+const userStagedDocuments = require("./document-convert.cjs").createStagedPaths();
+ipcMain.on("desktop:attachment-path", (_event, filePath) => { userStagedDocuments.grant(filePath); });
 // Read-only facts for user-chosen files (dialog or Finder drop): the path must
 // be absolute and a regular file; nothing is read beyond stat.
 async function inspectAttachments(paths) {
@@ -2855,7 +2860,8 @@ app.whenReady().then(async () => {
   // incognito chats a quit or crash left are swept once the core is connected, a closed window's incognito chats go.
   const chatFeedbackReady = async () => (chatFeedbackStore ??= (await import("./chat-feedback.mjs")).createChatFeedbackStore({ dataDir: () => app.getPath("userData") }));
   const chatBranchesReady = async () => (chatBranchesService ??= (await import("./chat-branches.mjs")).createChatBranches({ getConfig: () => config, save,
-    fork: (payload) => sessionOperations.run(payload), request: (method, params) => client.request(method, params),
+    fork: (payload) => sessionOperations.run(payload).then(async (result) => { if (result?.thread?.id && (await import("./chat-tools.mjs")).chatToolsCopied(config, payload.threadId, result.thread.id)) { save(); emitConfig(); } return result; }),
+    request: (method, params) => client.request(method, params),
     revertServed: () => !client?.serverInfo?.capabilities?.unsupportedMethods?.includes("thread/revert"),
     deleteThread: (threadId) => requestRpc({ method: "thread/delete", params: { threadId } }, undefined, client),
     pinMoved: (...ids) => { for (const id of ids) mirrorSections((owner) => codexSections.placeSession(owner, config, id)); sidebarSectionsStore?.syncSidebarSections(config); config.sidebarRevision = (config.sidebarRevision || 0) + 1; save(); emit({ kind: "sidebar-state", state: sidebarSnapshot() }); } }));
@@ -3067,7 +3073,8 @@ app.whenReady().then(async () => {
         // a thread config override (thread/start|resume config); personality goes on thread and turn requests, only
         // for a model that reports supportsPersonality.
         if (["thread/start", "thread/resume", "turn/start"].includes(p.method) && coreForEngine(client.serverInfo?.engine).id === "codex" && client.serverInfo?.capabilities?.permissionHints !== true) {
-          const search = ["disabled", "cached", "live"].includes(config.codexWebSearch) ? config.codexWebSearch : null;
+          // Chat lane: a Chat conversation's own Web search / Research switch comes first (chat-tools.mjs).
+          const search = (await import("./chat-tools.mjs")).codexWebSearchFor(config, p.method, params, requestedSurface) ?? (["disabled", "cached", "live"].includes(config.codexWebSearch) ? config.codexWebSearch : null);
           if (search && p.method !== "turn/start") params.config = { ...(params.config && typeof params.config === "object" ? params.config : {}), web_search: search };
           const style = ["none", "friendly", "pragmatic"].includes(config.codexPersonality) ? config.codexPersonality : null;
           const modelId = typeof params.model === "string" && params.model ? params.model : config.model;
@@ -3104,6 +3111,10 @@ app.whenReady().then(async () => {
           config.stats[params.threadId].model = params.model;
         }
         instructionsService.decorate(p.method, params);
+        { // Chat lane: Research adds its developer instructions to a Chat conversation's thread/start|resume (chat-tools.mjs).
+          const research = (await import("./chat-tools.mjs")).researchInstructionsFor(config, p.method, params, requestedSurface);
+          if (research) params.developerInstructions = [typeof params.developerInstructions === "string" ? params.developerInstructions : "", research].filter(Boolean).join("\n\n");
+        }
         if (p.method === "thread/start" && typeof internal?.appendInstructions === "string" && internal.appendInstructions) {
           const appended = typeof internal.appendFit === "function" ? internal.appendFit(params)?.text : internal.appendInstructions;
           params.developerInstructions = [typeof params.developerInstructions === "string" ? params.developerInstructions : "", appended].filter(Boolean).join("\n\n");
@@ -3181,7 +3192,10 @@ app.whenReady().then(async () => {
           config.stats[result.thread.id] = { messages: 0, tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0, cacheWrite: 0 }, ids: [] };
           const tools = normalizeSelection(params.codeDesktop?.tools);
           if (tools) config.threadTools[result.thread.id] = tools;
+          // Chat lane: the New chat's Web search / Research / thinking switches become this conversation's own.
+          const seededTools = requestedSurface === "chat" && (await import("./chat-tools.mjs")).chatToolsStarted(config, result.thread.id);
           save();
+          if (seededTools) emitConfig();
         }
         if (result.thread && (config.threadIds.includes(result.thread.id) || config.archivedThreadIds.includes(result.thread.id))) {
           const { turns, ...metadata } = result.thread;
@@ -3249,6 +3263,7 @@ app.whenReady().then(async () => {
           // R4g-btw BT3 (X7-14): a deleted session is always evicted (c6b8adeaf delete → evictEpitaxySession).
           closeSidePanePopoutsForSession(id);
           void chatHistory?.cascade(id); // Chat lane: the chat's local ratings and its other versions
+          if ((await import("./chat-tools.mjs")).chatToolsForgotten(config, id)) { save(); emitConfig(); } // and its Web search / Research / thinking switches
         }
         // The other windows (and the other split side) follow the session list (main.jsx "session-list").
         // Chat lane: an incognito chat joins no window's list; its window deletes it when it leaves it.
@@ -3674,6 +3689,28 @@ app.whenReady().then(async () => {
           accepted: workflowToolService && config.threadIds.includes(p.threadId)
             ? (id, input) => workflowToolService.userInput(id, input) : undefined,
         });
+      }
+      // Chat lane: Chats › Export writes the chats of a date range to a folder (chat-export.mjs). "begin" asks for the folder
+      // first (null when canceled); "finish" shows the export in Finder.
+      case "chat-export": {
+        const chatExport = (chatExportService ??= (await import("./chat-export.mjs")).createChatExport({ getConfig: () => config }));
+        const say = (error) => { throw new Error(i18n ? i18n.t(error?.message || String(error)) : error?.message || String(error)); };
+        if (p?.op === "begin") {
+          const chosen = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender) ?? win, { title: i18n.t("Export chats"), defaultPath: app.getPath("downloads"), properties: ["openDirectory", "createDirectory"] });
+          if (chosen.canceled || !chosen.filePaths?.[0]) return null;
+          try { return chatExport.run({ op: "begin", dir: chosen.filePaths[0], period: p.period, from: p.from, to: p.to }); } catch (error) { say(error); }
+        }
+        let done;
+        try { done = chatExport.run(p); } catch (error) { say(error); }
+        if (p?.op === "finish" && done?.path) shell.showItemInFolder(path.join(done.path, "conversations.json"));
+        return done;
+      }
+      // Chat lane: the Chat + menu's Web search / Research / Extended thinking switches (config.chatTools).
+      case "chat-tools": {
+        let store;
+        try { store = (await import("./chat-tools.mjs")).chatToolsAction(config, p); } catch (error) { throw new Error(i18n ? i18n.t(error.message) : error.message); }
+        if (p.op !== "read") { save(); emitConfig(); }
+        return store;
       }
       // Chat lane (ported from 0.3): Good / Bad response kept in userData/chat-feedback.json (never uploaded), and Chat
       // versions (Retry / edit as a forked thread, Previous / Next).
@@ -4722,10 +4759,15 @@ app.whenReady().then(async () => {
         const r = await dialog.showOpenDialog(win, {
           properties: ["openFile", "multiSelections"],
         });
+        if (!r.canceled) userStagedDocuments.grant(r.filePaths);
         return r.canceled ? [] : inspectAttachments(r.filePaths);
       }
       case "attachments:inspect": return inspectAttachments(p.paths);
       case "attachments:stage": return stageAttachment(p);
+      // Chat lane: a Chat document the user staged, read as text with macOS PDFKit / textutil, never from the app's own
+      // data folder; Add › Take a screenshot into the attachments folder.
+      case "convert-document": return require("./document-convert.cjs").convertDocument(p.path, { internalRoots: [app.getPath("userData")], staged: userStagedDocuments });
+      case "capture-screenshot": return require("./document-convert.cjs").captureScreenshot({ directory: stagingDirectory(), desktopCapturer: require("electron").desktopCapturer, screen });
       case "files":
         return listFiles(p.cwd || config.cwd, p.relative || "", {
           includeChild: p.includeChild,
