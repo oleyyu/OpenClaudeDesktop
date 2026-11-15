@@ -46,6 +46,8 @@ import { SidebarOrderedMenu } from './generated/code-current/sidebar-menu-order.
 import { SidebarListContext, SidebarGroupViewItems } from './generated/code-current/sidebar-group-view.mjs';
 // R4g-sidebar SB3 (X7-06): those rows are CDS Dropdown parts (shared-16 K) unless they sit in a host SourceMenu body.
 import { SourceMenuRows } from './source-sidebar-menu-kit.jsx';
+import { SourceCoworkGroupSortMenu, coworkGroupLabel, useCoworkSidebarView } from './source-hub-sidebar.jsx';
+import { coworkListPreferences, coworkUnreadGroups } from './hub-sidebar-model.mjs';
 import { listedSidebarSessions } from './nested-less-side-chats.mjs';
 // R3-sections (sidebar-sections-layout, D10): the Code list is the 2.42304.0 sections layout (Pinned → manual sections → Sessions).
 import { buildSidebarSections, folderBucketMenu, foldingSection, sectionFoldTarget, sectionsFoldedKeys, sectionsPreferences, sectionsRowRegistry, sessionsSectionId,
@@ -905,12 +907,17 @@ export function SourceSidebar({
   const sectionsModel = useMemo(() => sectionsList ? buildSidebarSections({ sections: sectionsList, sessions: listedSessions, preferences: legacyPreferences,
     metadata: sessionMetadata, customGroups, knownFolders: folders, state, fallbackCwd, pinnedOrder, repoIdentities, projectOrder, keptWhileEmpty, held: loading }) : null,
   [sectionsList, listedSessions, legacyPreferences, sessionMetadata, customGroups, folders, state, fallbackCwd, pinnedOrder, repoIdentities, projectOrder, keptWhileEmpty, loading]);
-  const displayed = useMemo(() => sectionsModel ? sectionsModel.buckets : buildSidebarGroups({ sessions: listedSessions,
-    preferences: mode === "code" ? preferences : { ...preferences, groupBy: "date" }, metadata: sessionMetadata, customGroups, knownFolders: folders,
+  // Cowork port: the Cowork list follows its own Group and sort (hub-sidebar-model.mjs; Unread splits the flat list).
+  const coworkView = useCoworkSidebarView();
+  const listGroups = useMemo(() => sectionsModel ? sectionsModel.buckets : buildSidebarGroups({ sessions: listedSessions,
+    preferences: mode === "code" ? preferences : mode === "cowork" ? coworkListPreferences(preferences, coworkView) : { ...preferences, groupBy: "date" }, metadata: sessionMetadata, customGroups, knownFolders: folders,
     state, search: "", fallbackCwd, pinnedOrder, repoIdentities, projectOrder, contentMatches: null, currentLayout: mode === "code",
-  }), [mode, listedSessions, preferences.groupBy, preferences.sortBy, preferences.ascending, preferences.status,
+  }), [mode, coworkView, listedSessions, preferences.groupBy, preferences.sortBy, preferences.ascending, preferences.status,
     preferences.stateActivityDays, preferences.showEmptyGroups, sessionMetadata, customGroups, folders, state, fallbackCwd, pinnedOrder,
     repoIdentities, projectOrder, sectionsModel]);
+  const displayed = useMemo(() => !sectionsModel && mode === "cowork" && coworkView.groupBy === "unread"
+    ? coworkUnreadGroups(listGroups, (session) => ({ unread: !!sessionMetadata[session.id]?.unread, explicitUnread: !!sessionMetadata[session.id]?.unread }), coworkGroupLabel)
+    : listGroups, [listGroups, sectionsModel, mode, coworkView.groupBy, sessionMetadata]);
   const closed = useMemo(() => sectionsModel ? sectionsFoldedKeys(sectionsModel.layout, preferences.collapsedGroups) : new Set(preferences.collapsedGroups),
     [sectionsModel, preferences.collapsedGroups]);
   // sidebar-groups.js:21476-21486 CO(visible, total, hasNonDefaultFilter) + wO
@@ -1895,7 +1902,8 @@ export function SourceSidebar({
     {menu && <SidebarListContext.Provider value={{getList:()=>navRef.current}}><SourceSidebarMenu key={menu.token} anchor={menu.anchor} point={menu.point} kind={menu.kind} initialHighlight={menu.entry ?? "popup"}
       label={t(menu.kind === "filter" ? "Filter sessions" : menu.kind === "group" ? "Group options" :menu.kind === "older" ? "Older sessions" : menu.kind === "whitespace" ? "Sessions list options" : "Session options")}
       onClose={() => setMenu(null)}>
-      {menu.kind === "filter" && <SourceSidebarFilterMenu showMetadataOption={false} preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} knownFolders={folders} customGroups={customGroups} />}
+      {menu.kind === "filter" && (mode === "cowork" ? <SourceCoworkGroupSortMenu preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} />
+        : <SourceSidebarFilterMenu showMetadataOption={false} preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} knownFolders={folders} customGroups={customGroups} />)}
       {menu.kind === "session" && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={customGroups}
         state={state} onAction={(action, target, payload) => runAction(action, target, action === "pinned-order" ? { ...payload, ids: withPinnedOrder(pinnedOrder, payload.ids) } : payload)} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.session.id)}
         unarchiving={!!unarchiving?.has?.(menu.session.id)}
