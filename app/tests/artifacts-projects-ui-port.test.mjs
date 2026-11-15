@@ -168,6 +168,8 @@ test('wiring: main.jsx, the sidebar, the composer, the library and the project p
   assert.match(main, /withArtifactChips\(\[row\]\)/);
   assert.match(main, /<SourceChatArtifactCard /);
   assert.match(main, /<SourceChatArtifactPanel key=/);
+  // A menu's Escape bubbles through the portal: only an Escape inside the panel's own DOM closes it.
+  assert.match(read('src/source-chat-artifacts.jsx'), /event\.key === 'Escape'[^\n]*root\.current\?\.contains\(event\.target\)/);
   const sidebar = read('src/source-sidebar.jsx');
   assert.match(sidebar, /<SessionProjectMenuItems session=\{session\} metadata=\{metadata\} onClose=\{onClose\} \/>/);
   assert.match(read('src/source-composer.jsx'), /projectPicker=\{projectPicker\}/);

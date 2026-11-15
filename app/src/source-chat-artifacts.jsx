@@ -177,7 +177,8 @@ export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVer
   if (shown && onSession) moreItems.push({ key: 'conversation', label: t('Open conversation'), icon: 'Chat', onSelect: () => onSession(threadId) });
   return <section ref={root} tabIndex={-1} aria-label={shown?.title || t('Artifact')} data-testid="chat-artifact-panel" data-artifact-type={shown?.type}
     className="chat-artifact-panel cds-root" data-density="comfortable"
-    onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent?.isComposing) { event.preventDefault(); event.stopPropagation(); onClose?.(); } }}>
+    // A menu's Escape (its popup is portaled, so React bubbles it here) closes that menu only, not the panel.
+    onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent?.isComposing && root.current?.contains(event.target)) { event.preventDefault(); event.stopPropagation(); onClose?.(); } }}>
     <div className={headerClass} data-testid="chat-artifact-panel-header">
       <div className="flex min-w-0 shrink-[999] items-center gap-2 self-stretch pl-2">
         {navigation}
