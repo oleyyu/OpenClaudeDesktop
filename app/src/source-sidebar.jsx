@@ -27,7 +27,8 @@ import { archiveBlockedByField, archiveChord, archiveNeighbour, collectJumpRows,
 import { connectSessionCycleGroups } from "./session-cycle-adapters.mjs";
 import { useSourceToasts } from "./source-toast.jsx";
 import { useSidebarRowDrag, SidebarDragGhost, PinnedDropRow } from "./source-sidebar-drag.jsx";
-import { DragPinHintCoachmark, dragPinHintStore } from "./source-drag-pin-hint.jsx"; // 0.3 → 0.2 port: shared-22 aM drag-pin coachmark
+import { DragPinHintCoachmark, dragPinHintStore } from "./source-drag-pin-hint.jsx";
+import { dragPinHintContext } from "./drag-pin-hint-model.mjs"; // 0.3 → 0.2 port: shared-22 aM drag-pin coachmark
 import { dragRowStyle, pinnedOrderAfterDrop } from "./sidebar-drag-model.mjs";
 import { sessionPaneDropHost, splitStore, useSplitSides } from "./source-split-view.jsx";
 import { useStartIntl } from './source-code-start-adapters.jsx';
@@ -777,7 +778,7 @@ const EMPTY_REVEALED = new Map();
 const SELECTION_SAFE_SELECTOR = '[data-row], [data-cds-portal], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
 
 export function SourceSidebar({
-  collapsed, onCollapse, onCollapsedChange, historyAt = 0, historyLength = 1, travel, mode = "code", onMode,
+  collapsed, narrowViewport = false, cuDocked = false, onCollapse, onCollapsedChange, historyAt = 0, historyLength = 1, travel, mode = "code", onMode,
   onNew, onViewAllSessions, groups = [], sessions, current, state = {}, onOpen, onProject, onMenu, onAccount, accountMenuOpen = false, connectionMenuOpen = false,
   displayName = t("Local user"), accountLabel, avatarName, search = "", setSearch, showSearch, setShowSearch, searchMatches = null,
   onFolder, sidebarWidth = 288, setSidebarWidth, section, setSection, sidebarFloor = SIDEBAR_WIDTH.MIN, onSidebarFloor, fullScreen = false,
@@ -1155,7 +1156,9 @@ export function SourceSidebar({
   const [pinnedHeading, setPinnedHeading] = useState(null); // 0.3 → 0.2 port: the drag-pin coachmark's anchor (aM ze)
   const runAction = async (...args) => {
     // 0.3 → 0.2 port: a menu pin asks for the one-time drag-pin coachmark under the Pinned heading.
-    if (args[0] === "pin") dragPinHintStore.maybeShowDragPinHint({ collapsed: !!collapsed });
+    // shared-52 maybeShowDragPinHint: not while collapsed, docked beside Computer Use (isCuDocked), on a narrow viewport
+    // (isNarrowViewport) or on a drawer route (isRouteDrilldown: the host has no drawer routes, so never).
+    if (args[0] === "pin") dragPinHintStore.maybeShowDragPinHint(dragPinHintContext({ collapsed, narrowViewport, cuDocked }));
     try { await onSessionAction?.(...args); }
     catch (reason) { notifyError(reason); }
   };

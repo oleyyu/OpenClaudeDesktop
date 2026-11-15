@@ -120,6 +120,8 @@ import { ComposerAddFilesItem, ComposerAddMenuPopup } from "./source-composer-ad
 import { recentFolders, recentFolderRows, folderPickerBrowsesDirectly, withRecentFolderFields, RECENT_FOLDER_REFRESH_MS } from "./recent-folders-model.mjs";
 import { defaultBranch, sortBranches, branchSwitchPlan, checkedOutBranch, branchCheckoutTarget, WORKING_TREE_ERROR, otherSessionCount, startBranchCheck, heldStartKey, heldStartStep } from "./branch-picker-model.mjs";
 import { branchMissingNotice } from "./source-r4e-envbranch-notice.jsx";
+// 0.3 → 0.2 port (code lane): the held submit's edit drop and the hold behind a send in flight (composer-submit-queue.mjs).
+import { dropHeldSubmit, heldStartReleaseWaits, heldSubmitQueued, holdSubmitWhileInFlight, trackHeldStartText } from "./composer-submit-queue.mjs";
 import { runSelectBranch, finishBranchCheck, applySavedBranchCheck, isStartBranchCheckPending, currentHeldStartKey, settleHeldStart, holdStartWhileBranchCheck, holdStartOnWorkspaceRace, cancelBranchSwitch, openSessionPaneTile, executeCopyCommand } from "./r4h-glue-decisions.mjs";
 import { SourceBranchSwitchDialog } from "./source-branch-switch-dialog.jsx";
 import { SourceLocalEnvironmentDialog } from "./source-local-environment-dialog.jsx";
@@ -2387,9 +2389,19 @@ function App({ side = 0, initialSession = null }) {
   }
   // OP gt / Ni (parent: gh || releaseQueuedSubmit()): a held start goes out once the check settles with its key unchanged,
   // and is dropped (the draft keeps its text) when the key changes or the dirty-tree dialog opens.
+  // 0.3 → 0.2 port (code lane, wF `Xt.current.text!==e&&en()`): the held start keeps the draft text it was held with
+  // (stamped before the settle effect below looks at it); an edit drops it and the edited draft stays unsent.
   useEffect(() => {
+    if (trackHeldStartText({ heldStart, text: draft }) === "drop") bumpHeldStart();
+  }, [draft, heldRevision]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 0.3 → 0.2 port (code lane, wF gs `zt.current||Yt.current`): the release waits while the composer is disabled or a
+  // send is in flight, and goes out when that clears; a held submit that leaves re-renders the busy Send.
+  useEffect(() => {
+    const held = heldStart.current;
+    if (heldStartReleaseWaits({ heldStart, pending: startBranchCheckPending(), key: heldStartKeyNow(), branchSwitch, disabled: !boot?.connected || loading, inFlight: sending || actionPending })) return;
     settleHeldStart({ heldStart, pending: startBranchCheckPending(), key: heldStartKeyNow(), branchSwitch, send });
-  }, [branchCheck, heldRevision, branchSwitch, workspaceInfo?.branch, workdir, current, worktree]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (held && !heldStart.current) bumpHeldStart();
+  }, [branchCheck, heldRevision, branchSwitch, workspaceInfo?.branch, workdir, current, worktree, boot?.connected, loading, sending, actionPending]); // eslint-disable-line react-hooks/exhaustive-deps
   // Late staging results (markReady / markFailed) reach the live composer and every stashed draft.
   function updateComposerAttachments(update) {
     setAttachments(update);
@@ -4051,11 +4063,16 @@ function App({ side = 0, initialSession = null }) {
       setDraft(""); setAttachments([]); setMentions([]);
     } });
   useEffect(() => registerSplitDraft(side, () => splitDraftRead.current?.() ?? null), [side]);
+  // 0.3 → 0.2 port (code lane, wF `Yt`): the message send in flight ({text}), set while send() runs a turn.
+  const sendInFlight = useRef(null);
   async function send({ priority } = {}) {
     if (boot?.account?.deepseek && !boot.account.account) return; // R02: no DeepSeek key → no thread/turn (composer warning); the draft stays.
     // R4e-envbranch home-15 review (cc43287c9 gh holdSubmit, c227f4d5e OP pt.current): a Home submit while the draft's
     // start-branch check runs is held; the effect after selectBranch releases or drops it.
     if (holdStartWhileBranchCheck({ current, pending: startBranchCheckPending(), priority, key: heldStartKeyNow(), heldStart, bumpHeldStart })) return;
+    // 0.3 → 0.2 port (code lane, wF hs): while a message send is in flight, other text is held behind it (busy Send) and
+    // goes out when it is over; the text in flight again, or an empty composer, is refused.
+    if (holdSubmitWhileInFlight({ inFlight: sendInFlight.current, priority, key: heldStartKeyNow(), text: draft, empty: !draft && !attachments.length, heldStart, bumpHeldStart }) !== "send") return;
     // A known skill ('/pdf …', a chip from '/' or Add › Skills) parses without error and goes out as a message.
     const parsed = parseSessionCommand(draft, commandContext);
     if (parsed?.coreCommand) {
@@ -4146,7 +4163,9 @@ function App({ side = 0, initialSession = null }) {
       });
     }
     const sendSequence = loadSeq.current, origin = current;
-    if (!stay) setSending(true);
+    // 0.3 → 0.2 port (code lane): `Yt.current=C` ({text}) for this send; send() holds other text behind it.
+    const inFlight = { text: draft };
+    if (!stay) { setSending(true); sendInFlight.current = inFlight; }
     setError("");
     const text = draft;
     const entries = attachments, mentionList = mentions;
@@ -4312,6 +4331,8 @@ function App({ side = 0, initialSession = null }) {
         if (!beside) forgetDraft(browserStorage(), homeDraftKey, { text });
       } else if (!resend && !demonstration) clearComposerDraft(sendSequence, text, entries, origin, id);
     } catch (e) {
+      // 0.3 → 0.2 port (code lane, cc43287c9 dropQueuedSubmit): a failed send drops what was held behind it.
+      dropHeldSubmit({ heldStart, bumpHeldStart });
       if (stay) { if (!launched) restoreStay(); }
       else setTurnRequested(value => value === id ? null : value);
       const refused = pendingEntry;
@@ -4332,7 +4353,7 @@ function App({ side = 0, initialSession = null }) {
         backgroundSpawnsRef.current -= 1;
         spawnFocus.current = true;
         setBackgroundSpawns((count) => count - 1);
-      } else setSending(false);
+      } else { if (sendInFlight.current === inFlight) sendInFlight.current = null; setSending(false); }
     }
     // B4 onStart: the started task's session opens once its first turn is under way (the source opens it at dispatch).
     if (beside && launched) beside.onStart?.(id);
@@ -4422,6 +4443,8 @@ function App({ side = 0, initialSession = null }) {
     const entry = pendingSends[threadId]?.find((shown) => shown.id === entryId);
     if (!entry || entry.status !== "failed") return;
     updatePendingSend(threadId, entryId, () => null);
+    // 0.3 → 0.2 port (code lane, cc43287c9 sc): text put back drops a held submit even when the draft reads the same.
+    dropHeldSubmit({ heldStart, bumpHeldStart });
     const live = liveComposer.current;
     if (!live.text.trim() && !live.attachments.length) { setDraft(entry.text); setAttachments(entry.attachments); setMentions(entry.mentions || []); }
     else {
@@ -6679,6 +6702,9 @@ function App({ side = 0, initialSession = null }) {
       forkAvailable={mode === "code" && !!current && !session?.archived && !!boot?.connected && !unsupportedCommand("fork", commandContext)}
       running={running}
       sending={sending || actionPending}
+      // 0.3 → 0.2 port (code lane): a held submit shows the busy Send; Enter reaches send() while a message send runs.
+      submitHeld={heldSubmitQueued(heldStart)}
+      holdWhileSending={!!sendInFlight.current && !actionPending}
       stopping={stopping}
       // cc43287c9-BMbiZYzF.js:27612 Jr / :28636-28638: the editor stays typeable while the session loads or
       // the core is away (only an archived session locks it); sending waits for both (send() checks too).
@@ -6863,6 +6889,8 @@ function App({ side = 0, initialSession = null }) {
         onGroupAction={groupAction}
         onSectionAction={sectionAction}
         collapsed={effectiveCollapsed}
+        // 0.3 → 0.2 port (code lane): shared-52 Hg's fields for the drag-pin coachmark (maybeShowDragPinHint).
+        narrowViewport={narrowMedia} cuDocked={cuDocked}
         onCollapse={() => setSidebarCollapsed(!collapsedRef.current)}
         onCollapsedChange={setSidebarCollapsed}
         historyAt={historyAt}

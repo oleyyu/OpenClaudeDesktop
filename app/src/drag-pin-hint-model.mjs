@@ -38,6 +38,16 @@ export function createDragPinHintStore({ storage = () => globalThis.localStorage
 }
 export const dragPinHintStore = createDragPinHintStore();
 
+/**
+ * The sidebar facts shared-52 maybeShowDragPinHint reads (`e.collapsed || Hg(e) || e.isRouteDrilldown`, Hg = `e.isCuDocked
+ * || e.isNarrowViewport`), from the host sidebar's props: collapsed (main.jsx effectiveCollapsed), narrowViewport (the
+ * narrow media query, shared-52 setIsNarrowViewport), cuDocked (computer-use-dock-state, shared-52 setIsCuDocked).
+ * isRouteDrilldown is set only by drawer routes (shared-52 m_ with a widthThresholdPx); the host has none.
+ */
+export function dragPinHintContext({ collapsed = false, narrowViewport = false, cuDocked = false, routeDrilldown = false } = {}) {
+  return { collapsed: !!collapsed, isCuDocked: !!cuDocked, isNarrowViewport: !!narrowViewport, isRouteDrilldown: !!routeDrilldown };
+}
+
 /** rM.dragPinHint `{kind, select, code {sessions} cowork {tasks} other {chats}}` as one English source string each. */
 export function dragPinHintText(kind, translate) {
   return translate(kind === "code" ? "Tip: you can drag sessions here to pin them" : kind === "cowork" ? "Tip: you can drag tasks here to pin them" : "Tip: you can drag chats here to pin them");
