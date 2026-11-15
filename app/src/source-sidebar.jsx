@@ -26,6 +26,7 @@ import { describeTurnError } from "./turn-error-model.mjs";
 import { archiveBlockedByField, archiveChord, archiveNeighbour, collectJumpRows, createJumpHints, isTypingTarget } from "./sidebar-jump-model.mjs";
 import { connectSessionCycleGroups } from "./session-cycle-adapters.mjs";
 import { useSourceToasts } from "./source-toast.jsx";
+import { SessionProjectMenuItems } from "./source-project-menu.jsx";
 import { useSidebarRowDrag, SidebarDragGhost, PinnedDropRow } from "./source-sidebar-drag.jsx";
 import { dragRowStyle, pinnedOrderAfterDrop } from "./sidebar-drag-model.mjs";
 import { sessionPaneDropHost, splitStore, useSplitSides } from "./source-split-view.jsx";
@@ -375,6 +376,8 @@ export function SourceSidebarSessionMenu({
       </Submenu>
     </>}
     </SourceMenu.Group></>}
+    {/* Chat / Cowork sessions: Add to project / Change project / Remove from project (source-project-menu.jsx). */}
+    <SessionProjectMenuItems session={session} metadata={metadata} onClose={onClose} />
     {/* ce4f4374c Yt && an: a separator above the ke section (Keep computer awake) whenever items precede it.
         sidebar-session-items.js:665-683: a menuitemcheckbox with an xs Switch that stays open, so the change shows. */}
     {header ? settingsItems && <>

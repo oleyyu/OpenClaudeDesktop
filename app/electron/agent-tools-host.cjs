@@ -17,6 +17,9 @@
 //                                              one the connection's last tools/list showed (calledEntry), or to the one
 //                                              whose schema its arguments fit. Any other repeated name is still dropped
 //                                              with a warning.)
+//   export const surfaces = ["chat"]          (optional: the product surfaces — chat / cowork / code — whose sessions are
+//                                              offered the module's tools; a session's surface comes from the
+//                                              "sessionSurface" service, or noteSurface() for a start token. Default: all)
 //   mainOnly: true on a tool                  (optional: for the main conversation only — Workflow, set_session_title,
 //                                              mark_chapter, CronCreate: a sub-agent's call is refused, as Claude Code
 //                                              withholds them from its sub-agents)
@@ -100,6 +103,15 @@ function nativeOf(tool, module) {
   return value && value.trim() ? value.trim() : null;
 }
 
+// The product surfaces (surface-policy.mjs SURFACES) a session can be on.
+const SURFACES = ["chat", "cowork", "code"];
+/** A module's `surfaces`: null when it doesn't say (every surface); a list it gives keeps only the known names, so a
+ * module naming none of them is offered to no session (closed, never open). */
+function surfacesOf(module) {
+  if (module?.surfaces === undefined) return null;
+  return Object.freeze(Array.isArray(module.surfaces) ? SURFACES.filter((surface) => module.surfaces.includes(surface)) : []);
+}
+
 function validTool(tool) {
   return tool && typeof tool === "object" && typeof tool.name === "string" && TOOL_NAME.test(tool.name)
     && typeof tool.description === "string" && typeof tool.handler === "function";
@@ -155,6 +167,7 @@ function createAgentToolsHost({
   const token = crypto.randomBytes(32).toString("hex");
   const services = new Map();
   const startTokens = new Map(); // token → thread id (null until bound)
+  const startSurfaces = new Map(); // token → the surface its thread/start (or fork) asked for (noteSurface)
   const connections = new Set();
   const pendingCalls = new Set(); // { controller, session, caller }: the calls still running (caller: the calling thread, or null)
   let dir = null, socketPath = null, server = null;
@@ -178,9 +191,10 @@ function createAgentToolsHost({
     for (const entry of list) {
       const module = entry.module ?? entry;
       const group = typeof module.group === "string" && module.group ? module.group : (entry.file ? entry.file.replace(/\.mjs$/, "") : "tools");
+      const surfaces = surfacesOf(module);
       for (const tool of Array.isArray(module.tools) ? module.tools : []) {
         if (!validTool(tool)) { logger.warn?.(`agent tools: skipped an invalid tool in ${entry.file ?? group}`); continue; }
-        const record = { tool, group, native: nativeOf(tool, module) };
+        const record = { tool, group, native: nativeOf(tool, module), surfaces };
         // A sharesName tool waits behind the other group's tool of its name (or takes the name when there is none).
         if (tool.sharesName === true) {
           if ((alternates.get(tool.name) ?? []).some((other) => other.group === group)) { logger.warn?.(`agent tools: duplicate tool ${tool.name} in ${entry.file ?? group}`); continue; }
@@ -207,6 +221,21 @@ function createAgentToolsHost({
   };
   // The thread a server identity names (a start token is followed to the thread it was bound to), or null.
   const threadOf = (identity) => (typeof identity === "string" && identity ? (START_TOKEN.test(identity) ? startTokens.get(identity) ?? null : identity) : null);
+  /** The surface of the session a server identity names: a start token's from noteSurface, else the "sessionSurface"
+   * service's answer for its thread ({id, identity}), else code. */
+  const surfaceOf = (identity) => {
+    const named = typeof identity === "string" && identity ? identity : null;
+    if (!named) return "code";
+    if (START_TOKEN.test(named) && startSurfaces.has(named)) return startSurfaces.get(named);
+    const factory = services.get("sessionSurface");
+    const id = threadOf(named);
+    if (!factory || !id) return "code";
+    let value = null;
+    try { value = factory({ id, identity: named }); } catch { value = null; }
+    return SURFACES.includes(value) ? value : "code";
+  };
+  /** A module's `surfaces` against the session's (a module that names none is served everywhere). */
+  const servedToSurface = ({ surfaces }, identity = null) => !surfaces || surfaces.includes(surfaceOf(identity));
   /** The tool a session is served under an entry's name: a sharesName tool when prefersSharedTool picks it for that
    * session (its group on) or when the entry's own group is off, else the entry itself. */
   const servedEntry = (entry, identity = null) => {
@@ -253,7 +282,7 @@ function createAgentToolsHost({
     const listed = typeof isGroupListed === "function" ? isGroupListed : isGroupEnabled;
     const defer = deferred();
     const groups = [];
-    for (const entry of tools.values()) if (defer.has(entry.group) && !connection.loaded?.has(entry.group) && listed(entry.group) && servedToCore(entry, connection.identity) && !groups.includes(entry.group)) groups.push(entry.group);
+    for (const entry of tools.values()) if (defer.has(entry.group) && !connection.loaded?.has(entry.group) && listed(entry.group) && servedToCore(entry, connection.identity) && servedToSurface(entry, connection.identity) && !groups.includes(entry.group)) groups.push(entry.group);
     return groups;
   }
   function loadToolDefinition(groups) {
@@ -294,7 +323,8 @@ function createAgentToolsHost({
   function listTools(connection = null, { record = false } = {}) {
     const listed = typeof isGroupListed === "function" ? isGroupListed : isGroupEnabled;
     const defer = connection ? deferred() : new Set();
-    const served = [...tools.values()].map((entry) => servedEntry(entry, connection?.identity)).filter((entry) => listed(entry.group) && servedToCore(entry, connection?.identity) && (!defer.has(entry.group) || connection.loaded?.has(entry.group)));
+    // Without a connection (every tool) no surface applies; a connection's list keeps its session's surface's tools.
+    const served = [...tools.values()].map((entry) => servedEntry(entry, connection?.identity)).filter((entry) => listed(entry.group) && servedToCore(entry, connection?.identity) && (!connection || servedToSurface(entry, connection.identity)) && (!defer.has(entry.group) || connection.loaded?.has(entry.group)));
     if (record && connection) connection.listedShared = new Map(served.filter(({ tool }) => shared.has(tool.name)).map(({ tool, group }) => [tool.name, group]));
     const out = served.map(({ tool }) => ({
       name: tool.name,
@@ -392,6 +422,8 @@ function createAgentToolsHost({
     if (!servedToCore(entry, identity)) throw new Error(`${name} isn’t offered to this agent: use its own ${entry.native ?? name} tool.`);
     const session = sessionFor(identity, meta, { scoped });
     if (!session?.id) throw new Error("This tool works only in an OpenClaude Desktop session.");
+    // A surface's tools (a module's `surfaces`) answer that surface's sessions only, whatever list the core holds.
+    if (!servedToSurface(entry, typeof identity === "string" && identity ? identity : session.id)) throw new Error(`${name} isn’t available in this session.`);
     const caller = callerOf(meta);
     if (entry.tool.mainOnly === true && caller && caller !== session.id)
       throw new Error(`${name} is for the main conversation only: a sub-agent can’t use it. Finish your task and report back; the main agent can use ${name} if it is needed.`);
@@ -609,6 +641,12 @@ function createAgentToolsHost({
     if (startTokens.size > 500) startTokens.delete(startTokens.keys().next().value);
     return minted;
   }
+  /** The surface a start token's thread/start or thread/fork asked for (its thread's metadata is written later). */
+  function noteSurface(identity, surface) {
+    if (typeof identity !== "string" || !START_TOKEN.test(identity) || !SURFACES.includes(surface)) return;
+    startSurfaces.set(identity, surface);
+    if (startSurfaces.size > 500) startSurfaces.delete(startSurfaces.keys().next().value);
+  }
   function bindThread(identity, threadId) {
     if (typeof identity === "string" && startTokens.has(identity) && typeof threadId === "string" && threadId) startTokens.set(identity, threadId);
   }
@@ -632,7 +670,7 @@ function createAgentToolsHost({
     for (const { send } of connections) send({ type: "list_changed" });
   }
   return {
-    start, stop, ready, provide, call, cancelSession, cancelThread, recentImages, listTools, sessionToolLists, launchEnv, codexArgs, sessionIdentity, bindThread, sessionConfig, sessionToken, notifyListChanged,
+    start, stop, ready, provide, call, cancelSession, cancelThread, recentImages, listTools, sessionToolLists, launchEnv, codexArgs, sessionIdentity, bindThread, noteSurface, sessionConfig, sessionToken, notifyListChanged,
     serverCommand, get socketPath() { return socketPath; }, get connectionCount() { return connections.size; }, get revision() { return revision; }, SERVER_NAME,
   };
 }

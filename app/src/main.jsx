@@ -12,6 +12,10 @@ import { codeRewindServed, codeForkServed, coworkRewindBridge, coworkRewindCapab
 import { coworkSessionActions, coworkSessionHost, lastHumanMessage } from './cowork-session-actions.mjs';
 import { SourceUserMessageEdit, coworkMessageEdits, useCoworkMessageEdit } from './source-user-message-edit.jsx';
 import { SourceArtifactLibrary } from './source-artifact-library.jsx';
+import { SourceChatArtifactCard, SourceChatArtifactPanel } from './source-chat-artifacts.jsx'; // artifacts lane: Chat artifacts
+import { artifactToolCall, withArtifactChips } from './chat-artifact-model.mjs';
+import { SourceProjectMenuHost, chatComposerProjectPicker } from './source-project-menu.jsx'; // artifacts lane: Chat sessions in projects
+import { movedDraftMap, projectModeSwitch } from './project-draft-model.mjs';
 import { SourceProjects } from './source-projects.jsx';
 import { SourceImportHistory, useResumePendingImport } from './source-import-history.jsx';
 import { isImportedTurn, mayHaveImportedPrefix, withImportedPrefix } from './import-history-display.mjs';
@@ -502,6 +506,7 @@ function App({ side = 0, initialSession = null }) {
   const modeRef = useRef('code'), surfaceNavigation = useRef(0), surfaceFolders = useRef({});
   const setMode = value => { modeRef.current = value; setModeState(value); };
   const [projectDraftId, setProjectDraftId] = useState(null);
+  const [chatArtifact, setChatArtifact] = useState(null); // the Chat artifact open beside the conversation {threadId, id, toolUseId, version}
   const projectDraftRef = useRef(null);
   const homeKey = (surface, projectId) => surfaceDraftKey(surface, side) + (projectId ? `:project-${projectId}` : '');
   const homeDraftKey = homeKey(mode, projectDraftId);
@@ -5244,7 +5249,11 @@ function App({ side = 0, initialSession = null }) {
       }
       if (request !== surfaceNavigation.current) return;
       setWorktree(false);
-      navigate(null, { surface: next });
+      // On a project's page Chat ⇄ Cowork keeps the project (project-draft-model.mjs).
+      const kept = projectModeSwitch({ next, current, section, projectId: projectDraftRef.current, projects: boot?.config?.localProjects });
+      if (kept.projectId && next === 'cowork' && kept.cwd) surfaceFolders.current.cowork = kept.cwd;
+      navigate(null, { surface: next, ...(kept.projectId ? { projectId: kept.projectId } : {}) });
+      if (kept.stay) setSection('projects');
       // Persist the last product, without a late preference acknowledgement changing a newer navigation.
       await call('settings', { mode: next });
     } catch (error) { if (request === surfaceNavigation.current) setError(error.message); }
@@ -6386,7 +6395,8 @@ function App({ side = 0, initialSession = null }) {
   const mcpAppRows = useMcpAppTranscript({ sessionId: current, onPrefillComposer: (text) => {
     if (!current || session?.archived || typeof text !== "string" || !text) return false;
     setDraft((value) => (value.trim() ? `${value}\n\n${text}` : text)); scheduleComposerFocus(textarea.current); return true; } });
-  const shownRows =mcpAppRows.group(groupFileTools, withLocalCommandRows(withModelWorkflowRows(toolRuns.items),[...(localCommandRows[current]||[]),...toolRuns.rows]),transcriptView);
+  // In a Chat an `artifacts` call is its own card row, never a tool group member (chat-artifact-model withArtifactChips).
+  const shownRows =mcpAppRows.group(groupFileTools, withLocalCommandRows(withModelWorkflowRows(toolRuns.items),[...(localCommandRows[current]||[]),...toolRuns.rows]),transcriptView).flatMap((row) => (mode === "chat" ? withArtifactChips([row]) : [row]));
   shownRowCount.current = { id: current, count: shownRows.length };
   // QL's turnSuggestions rows: after the last shown row of each proposing turn.
   const proposalAnchors = proposalCards.anchors(shownRows);
@@ -6598,6 +6608,10 @@ function App({ side = 0, initialSession = null }) {
       onCodeMode={mode === "chat" ? () => switchMode("code") : undefined}
       onMode={switchMode} surfaceFolder={current ? workdir : boot?.config?.surfaceFolders?.[mode]}
       surfaceFolderLabel={boot?.config?.localProjects?.find(project => project.id === (current ? sessionMetadata[current]?.projectId : projectDraftId))?.name}
+      projectPicker={mode === "chat" && !current && section !== 'projects' ? chatComposerProjectPicker({ draftProjectId: projectDraftId, onDraftProject: (projectId) => {
+        pendingDraftWrite.current = null;
+        composerDrafts.current = movedDraftMap(composerDrafts.current, browserStorage(), draftKey(null, modeRef.current, projectDraftRef.current), draftKey(null, modeRef.current, projectId));
+        projectDraftRef.current = projectId; setProjectDraftId(projectId); } }) : null}
       surfacePreviewPrompt={!current && mode === 'cowork' && section === 'new' ? homeIdeaPreview : undefined}
       onClearSurfacePreview={() => setHomeIdeaPreview(undefined)}
       onFolder={folder}
@@ -6670,6 +6684,7 @@ function App({ side = 0, initialSession = null }) {
     >
       {/* shared-21 lK / shared-22 15368-15373: a sidebar render error shows "Sidebar failed to load." with Try again
           (remount) instead of taking the window down. */}
+      <SourceProjectMenuHost call={call} projects={boot?.config?.localProjects} onSidebarState={applySidebarState} onError={setError} />
       {side === 0 && !NO_SIDEBAR && <SourceSidebarBoundary>
       <SourceSidebar
         windowActions={windowActions}
@@ -7056,6 +7071,8 @@ function App({ side = 0, initialSession = null }) {
                       {pinnedChaptersForRow(chapterSession, item).map((chapter) => <SourceTranscriptRowBoundary key={`chapter:${chapter.id}`} sessionId={current} item={item} kind="row"><SourceChapterHeading
                         id={chapter.id} title={chapter.title} sessionId={current} source="user" /></SourceTranscriptRowBoundary>)}
                       {item.workflowRun ? <SourceTranscriptRowBoundary sessionId={current} item={item} isStreaming={isItemStreaming(state, current, item)}><WorkflowRow run={item.workflowRun} warningLimits={workflowWarningLimits} onOpen={()=>openWorkflow(workflowKey({...item.workflowRun,itemId:item.id}))}/></SourceTranscriptRowBoundary> :
+                      mode === "chat" && current && artifactToolCall(item) && !artifactToolCall(item).failed ? <SourceTranscriptRowBoundary sessionId={current} item={item} kind="row"><SourceChatArtifactCard item={item} rows={displayedItems}
+                        selected={chatArtifact?.threadId === current ? chatArtifact : null} onOpen={({ id, toolUseId, version }) => setChatArtifact({ threadId: current, id, toolUseId, version })} onClose={() => setChatArtifact(null)} /></SourceTranscriptRowBoundary> :
                       <SourceTranscriptRowBoundary sessionId={current} item={item} isStreaming={isItemStreaming(state, current, item)}>{coworkEdit && coworkActions?.onEditMessage && item.type === "userMessage" && coworkEdit.uuid === item.id
                         ? <SourceUserMessageEdit key={`edit:${item.id}`} originalText={lastHumanMessage([item])?.text ?? ""} request={coworkEdit} isStreaming={running}
                           onSave={(text) => void coworkActions.onEditMessage({ uuid: item.id }, text)} onClose={() => coworkMessageEdits.clear(current)} />
@@ -7339,6 +7356,9 @@ function App({ side = 0, initialSession = null }) {
                 running={running} waiting={approvals.length > 0} onOpenFile={openFileRef} onOpenFolder={() => togglePaneTile('files')}
                 call={call} sessions={sessions} metadata={sessionMetadata} state={state} onOpenSession={navigate} onReveal={openPlanItem}
                 onOpenTask={id => { setRoutineSelection(id); setSection('routines'); }} />}
+              {mode === 'chat' && current && section === 'new' && chatArtifact?.threadId === current && <SourceChatArtifactPanel key={`${current}:${chatArtifact.id}`} call={call} threadId={current}
+                artifactId={chatArtifact.id} initialVersion={chatArtifact.version} refreshKey={items.filter((row) => row.status === 'completed' && artifactToolCall(row)?.id === chatArtifact.id).length}
+                onClose={() => setChatArtifact(null)} onNotice={(message, variant) => { if (toasts) toasts.add(message, { variant }); else setError(message); }} />}
               <SessionRailColumn />
             </SessionRailRow>
             </div>

@@ -1,0 +1,27 @@
+/* The project page's rail (source-project-knowledge.jsx): instruction and file cards in the CDS tokens the Projects page
+   and the deliverable cards use, light and dark. */
+.surface-project-rail { display: flex; flex-direction: column; gap: 12px; width: 20rem; flex-shrink: 0; padding: 24px 24px 24px 0; }
+@media (max-width: 1023px) { .surface-project-rail { width: 100%; max-width: 48rem; margin-inline: auto; padding: 0 24px 24px; } }
+.project-rail-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--cds-border); border-radius: 12px; background: var(--cds-surface-1); }
+.project-rail-card[data-dragging] { border-style: dashed; border-color: var(--cds-text-secondary); background: var(--cds-alpha-1); }
+.project-rail-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.project-rail-title { margin: 0; color: var(--cds-text-primary); font-size: var(--cds-font-size-body, 13px); font-weight: var(--cds-font-weight-medium, 500); }
+.project-rail-error { margin: 0; color: var(--cds-text-danger); font-size: var(--cds-font-size-footnote, 12px); }
+.project-instructions-preview { margin: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; color: var(--cds-text-secondary);
+  font-size: var(--cds-font-size-footnote, 12px); line-height: 1.5; white-space: pre-wrap; }
+.project-knowledge-placeholder { height: 64px; border-radius: 8px; background: var(--cds-alpha-1); }
+.project-knowledge-empty { margin: 0; padding: 16px 12px; border-radius: 8px; background: var(--cds-alpha-1); color: var(--cds-text-muted); font-size: var(--cds-font-size-footnote, 12px); text-align: center; }
+.project-instructions-empty { text-align: start; padding: 10px 12px; }
+.project-knowledge-capacity { display: flex; flex-direction: column; gap: 6px; color: var(--cds-text-secondary); font-size: var(--cds-font-size-footnote, 12px); }
+.project-knowledge-capacity-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.project-knowledge-badge { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 4px; background: var(--cds-fill-secondary, var(--cds-alpha-1)); color: var(--cds-text-secondary); font-size: 11px; line-height: 18px; }
+.project-knowledge-meter { height: 4px; overflow: hidden; border-radius: 2px; background: var(--cds-alpha-1); }
+.project-knowledge-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--cds-text-secondary); }
+.project-knowledge-capacity[data-over] .project-knowledge-meter > span { background: var(--cds-text-danger); }
+.project-knowledge-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.project-knowledge-row { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 6px; border-radius: 8px; }
+.project-knowledge-row:hover { background: var(--cds-alpha-1); }
+.project-knowledge-icon { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; background: var(--cds-alpha-1); color: var(--cds-text-secondary); }
+.project-knowledge-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.project-knowledge-name { overflow: hidden; color: var(--cds-text-primary); font-size: var(--cds-font-size-footnote, 12px); text-overflow: ellipsis; white-space: nowrap; }
+.project-knowledge-meta { color: var(--cds-text-muted); font-size: 11px; }
