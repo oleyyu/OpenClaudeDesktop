@@ -213,6 +213,11 @@ import { MCP_STATUS_LABELS, customizeCore } from "./customize-model.mjs";
 import { addConnectorsEntry, addPluginsEntry } from "./add-menu-model.mjs";
 import { SourceSwitch } from "./source-switch.jsx";
 import { CodexFeedbackDialog } from "./source-codex-feedback.jsx";
+import { useChatLane, SourceIncognitoNotice } from "./use-chat-lane.jsx"; // Chat lane (0.3 port): incognito, local ratings, versions
+import { useChatTools } from "./use-chat-tools.jsx"; // Chat lane: Web search / Research / Extended thinking switches
+import { useChatAttachments } from "./use-chat-attachments.jsx"; // Chat lane: documents as text, screenshot, image budget
+import { ChatThinkingSurface } from "./chat-thinking-surface.mjs"; // Chat lane: Chat thoughts are labelled by duration
+import { SourceChatsPage } from "./source-chats-page.jsx"; // Chat lane (0.3 port): the Chat mode Chats page
 import { retryingStatus, spawnPhaseLabel } from "./transcript-status-model.mjs";
 import { gitFailureFromMessage, gitWarning, GIT_FAILURE_MESSAGES } from "./git-dialog-model.mjs";
 import { SourceGitRequiredDialog } from "./source-git-dialog.jsx";
@@ -3235,6 +3240,7 @@ function App({ side = 0, initialSession = null }) {
       }
       const command = chinShortcutCommand(e);
       if (!command) return;
+      if (command === "model" && mode === "chat") return; // Chat lane: ⇧⌘I is the incognito chat shortcut in Chat (use-chat-lane.jsx)
       if (command === "fast") {
         // ca80fca8d B$ (:29068-29075): honored whenever the model menu's own Fast control is (s && !a), a running
         // turn included: the speed is saved at once and the next turn goes out with it, like Mode and Model.
@@ -4277,7 +4283,7 @@ function App({ side = 0, initialSession = null }) {
           ...threadPermissionParams({permission: effectivePermission, mode, ...permissionHints()}),
           // Codex only: the DeepSeek core honors developerInstructions (structured.js, for workflow agents), and its
           // persona and custom instructions come from the profile and codeDesktop.customization instead.
-          codeDesktop: { surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}), ...(selectedEnvironment ? { environmentId: selectedEnvironment.id } : {}) },
+          codeDesktop: chatLane.startDesktop({ surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}), ...(selectedEnvironment ? { environmentId: selectedEnvironment.id } : {}) }),
           ...(mode !== 'code' ? { developerInstructions: surfaceInstructions(mode) } : coreSupports(boot?.core, "customization") ? {} : { developerInstructions:
             "You are the assistant in OpenClaude Desktop, a local desktop client. Follow the user language. When asked for a plan, use the plan tool. Do not claim to be Claude." }),
         };
@@ -4299,7 +4305,7 @@ function App({ side = 0, initialSession = null }) {
         // :35161-35168 vi(a, t.split('\n')[0].slice(0, 80)): a background launch is titled from its first line.
         // A message that is only attachments is named after its files (a core refuses an empty name).
         const name = demonstration ? demonstration.title : firstMessageName(text, entries, stay ? { max: 80, firstLine: true } : { max: 64 });
-        setSessionMetadata(value => ({ ...value, [id]: { ...value[id], surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}) } }));
+        setSessionMetadata(value => ({ ...value, [id]: { ...value[id], surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}), ...(startParams.codeDesktop?.incognito ? { incognito: true } : {}) } }));
         setSessions((s) => [{ ...r.thread, name }, ...s.filter((t) => t.id !== r.thread.id)]);
         if (!stay && sendSequence === loadSeq.current) {
           // The New session page's terminals (its folder) go with the session they started: their pane stays open,
@@ -5773,11 +5779,11 @@ function App({ side = 0, initialSession = null }) {
   const customizeReveal = useCallback((target) => call("reveal-item", { path: target }).catch(actionFailed("reveal-file")), []);
   const toolSelection = boot?.core?.capabilities?.toolSelection === true;
   useEffect(() => {
-    if (menu?.kind !== "add" || !toolSelection) return;
+    if ((menu?.kind !== "add" && mode !== "chat") || !toolSelection) return; // Chat lane: a Chat conversation's Web search row reads it as it opens
     let live = true;
     call("tools-list").then(result => { if (live) setToolsCatalog(result); }, () => {});
     return () => { live = false; };
-  }, [menu?.kind, toolSelection]);
+  }, [menu?.kind, toolSelection, mode === "chat" ? current ?? "new" : null]);
   // The tools the open session (or the New draft) turns off, and switching them: a session's set is saved by
   // main (config.threadTools) and reaches the core with its next message.
   const toolProfiles = normalizeProfiles(boot?.config?.toolProfiles);
@@ -6046,6 +6052,7 @@ function App({ side = 0, initialSession = null }) {
           <>
             {/* c227f4d5e Dj (generated): "Add files or photos", icon Attachment, ⌘U; the host native file dialog (attach). */}
             <ComposerAddFilesItem shortcut="cmd+u" onSelect={attach} />
+            {chatAttachments.screenshotRow}
             {/* zN (ca80fca8d :12490-12540) with onAddFolder = cc43287c9 $m: adds a folder to the session or draft
                 (addFolderFromMenu), never switches the working folder; no row without a working folder. */}
             {!!workdir && <SourceMenu.Item icon="Folder" onClick={addFolderFromMenu}>{t("Add folder")}</SourceMenu.Item>}
@@ -6152,6 +6159,7 @@ function App({ side = 0, initialSession = null }) {
                 </SourceMenu.Popup>
               </SourceMenu.Submenu>;
             })()}
+            {chatTools.rows()}
           </>
         );
       case "titlebar":
@@ -6502,6 +6510,23 @@ function App({ side = 0, initialSession = null }) {
     },
     onTogglePin: current ? (itemId, text) => toggleChapterPin(itemId, text) : null,
   };
+  // Chat lane (0.3 → 0.2 port, use-chat-lane.jsx): incognito chats, Good / Bad response kept on this computer for cores
+  // without their own ratings, and reply versions (Retry → a forked version, Previous / Next version).
+  const chatLane = useChatLane({ mode, side, current, session, sessions, sessionMetadata, items, state, running, sending, loading,
+    connected: !!boot?.connected, historyAt, settingsOpen: !!settings, splitActiveRef, call, navigate, sessionAction, sendMessage,
+    setSessionMetadata, setSessions, currentRef, splitStore, coreRatings: ratingsCore,
+    forkServed: !!current && codeForkServed(current, boot?.core?.capabilities), revertServed: !!current && codeRewindServed(current, boot?.core?.capabilities),
+    forkParams: () => ({ permission: bypassMode.forSession(current, session?.cwd), afterPlan: afterPlan.current,
+      expected: { connectionId: state.approvalConnectionId, connectionEpoch: state.approvalConnectionEpoch } }),
+    textOf: (item) => messageItemText(shownUserItem(item)),
+    notify: (message) => toasts?.add?.(message), notifyError: (error) => toasts?.add?.(cleanErrorReason(error), { variant: "danger" }) });
+  // Chat lane (use-chat-tools.jsx): this conversation's Web search / Research / Extended thinking rows in the + menu.
+  const chatTools = useChatTools({ mode, current, boot, setBoot, toolSelection, toolsCatalog, sessionTools, setSessionTools, levels: efforts,
+    pickEffort: (value) => pickEffort(value), call, notify: (message) => toasts?.add?.(message, { variant: "neutral" }),
+    notifyError: (error) => toasts?.add?.(cleanErrorReason(error), { variant: "danger" }) });
+  // Chat lane (use-chat-attachments.jsx): Chat documents read as text, Add › Take a screenshot, the image budget band.
+  const chatAttachments = useChatAttachments({ mode, current, items, attachments, setAttachments, call, stageFiles, markReady, filePreviewUrl, imagesAllowed, imageNotice,
+    notify: (message) => toasts ? toasts.add(message, { variant: "neutral" }) : setError(message), notifyError: (message) => toasts ? toasts.add(message, { variant: "danger" }) : setError(message) });
   // Files pane tree-row and tab menus (file-context-menu-model.mjs, Mn): Attach as context through the same
   // path attachment as the Changes header and the transcript, Show in Finder through the session-scoped reveal IPC.
   const fileContextOwner=useMemo(()=>({}),[current]);
@@ -6687,7 +6712,7 @@ function App({ side = 0, initialSession = null }) {
         onOpenChanges={() => togglePaneTile("changes")} onMeasured={rememberBandHeight}
         onAction={bandPrView && !commitDirty ? undefined : sendCommitTurn} actionLabel={t("Commit changes")} actionDisabled={commitDisabled} actionDisabledReason={commitDisabledReason} />
         : bandHold ? <SourceGitStatus stale status={bandHold.status} heightPx={bandHold.heightPx} prMode="commit"
-          onAction={sendCommitTurn} actionLabel={t("Commit changes")} /> : null)}
+          onAction={sendCommitTurn} actionLabel={t("Commit changes")} /> : null) || (mode === 'chat' ? chatAttachments.imageNotice /* Chat lane: the image budget band */ : null)}
       showPet={mode === "code" && !current && !error && !draft.startsWith("/")}
       showContext={mode === "code" && !current}
       // cc43287c9 :28686 placeholder Yn ? 'Type / for commands' : 'Describe a task or ask a question'
@@ -7148,7 +7173,7 @@ function App({ side = 0, initialSession = null }) {
               previewAvailable={previewAvailable} previewRunning={previewRunning} filesAvailable={filesAvailable} onFoldChange={setTitlebarHidden}
               railToggle={sessionRailToggle} onRailToggleFoldChange={setTitlebarRailFolded} railToggleRef={sessionRail.railToggleRef}
               railMode={sessionRail.railMode}
-              onRename={renameSession} renameRequest={titleRenameRequest} onWhatsNew={() => setWhatsNew(true)}
+              onRename={renameSession} renameRequest={titleRenameRequest} onWhatsNew={() => setWhatsNew(true)} incognito={chatLane.incognitoButton}
               showWhatsNew={mode === "code" && side === 0 && whatsNewVisible({ version: clientVersion, hasNotes: whatsNewHasNotes, seen: whatsNewSeen, open: whatsNew })}
               historyAt={historyAt} historyLength={history.length} travel={travel}
               changesDirty={!!(gitStatus?.isRepo && gitStatus.hasChanges)}
@@ -7168,7 +7193,8 @@ function App({ side = 0, initialSession = null }) {
                     transcript, so a session switch keeps the bar and its query and
                     recounts against the new transcript (scope and reveal are read
                     through transcriptRef at call time). */}
-                {!current && mode !== 'code' && <SourceSurfaceGreeting name={boot?.config?.displayName} />}
+                {!current && mode !== 'code' && <SourceSurfaceGreeting name={boot?.config?.displayName} incognito={chatLane.incognitoDraft} />}
+                {chatLane.incognitoDraft && <SourceIncognitoNotice />}
                 <SourceFindBar ref={findBarRef} shortcuts={splitActive} sessionKey={current ?? "draft"}
                   getScope={() => transcriptRef.current?.getContent?.()}
                   scroll={{ reveal: (rect) => transcriptRef.current?.reveal?.(rect) ?? false }} />
@@ -7253,8 +7279,11 @@ function App({ side = 0, initialSession = null }) {
                   <FindingsCardHost.Provider value={FindingsCardHost.value({ current, running, canViewChanges, fileInChanges: turnFileInChanges,
                     connected: !!boot?.connected, archived: !!session?.archived, openChanges: () => setPanel("changes"),
                     sendFixedTurn, rerun: () => { void executeCommand("review"); }, prefill: (text) => setDraft(text) })}>
+                  <ChatThinkingSurface.Provider value={mode === "chat"}>{/* Chat lane: a Chat thought reads "Thought for 12s" */}
                   {/* A fork names the session it came from and links back (official 'Forked from {title}'). */}
-                  {current && (() => {
+                  {chatLane.incognitoSession && <SourceIncognitoNotice inConversation />}
+                  {/* Chat lane: a reply version (chatBranchOf / chatBranchShown) is no fork the user made: no lineage line. */}
+                  {current && !sessionMetadata[current]?.chatBranchOf && !sessionMetadata[current]?.chatBranchShown && (() => {
                     const forked = typeof session?.forkedFromId === "string" && session.forkedFromId || sessionMetadata[current]?.forkedFrom;
                     const parentId = forked ? sessionParentId(session, sessionMetadata) : null;
                     if (!parentId) return null;
@@ -7300,11 +7329,13 @@ function App({ side = 0, initialSession = null }) {
                         // An imported prefix turn has no rating and no fork (import-history-display.mjs).
                         const importedTurn = isImportedTurn(footer.turnId);
                         const replyId = ratingsCore && !importedTurn ? items.findLast((row) => row.turnId === footer.turnId && row.type === "agentMessage")?.id : null;
+                        const lane = chatLane.footer(footer.turnId, { imported: importedTurn, streaming: footer.turnId === state.active[current] });
                         return <SourceTranscriptRowBoundary sessionId={current} item={item} kind="reply"><SourceTurnFooter sessionKey={current} turnId={footer.turnId}
                           text={footer.text} completedAtMs={turnSecondsToMs(state.turnTimes?.[current]?.[footer.turnId]?.completedAt)} {...turnInteraction.forTurn(footer.turnId)}
                           onFork={transcriptActions.onForkFrom && !importedTurn ? () => transcriptActions.onForkFrom(footer.turnId) : null}
                           pin={turnChapterPin(footer.turnId, footer.text)}
-                          rating={replyId ? { value: messageRatings[current]?.[replyId]?.rating ?? null, onRate: (value) => rateReply(current, replyId, value).catch((e) => toasts?.add?.(e.message, { variant: "danger" })) } : null} /></SourceTranscriptRowBoundary>;
+                          retry={lane.retry ?? null} versions={lane.versions ?? null} notice={chatTools.nudge(footer.text, { streaming: footer.turnId === state.active[current] }) /* Chat lane: "Turn on Web search…" */}
+                          rating={replyId ? { value: messageRatings[current]?.[replyId]?.rating ?? null, onRate: (value) => rateReply(current, replyId, value).catch((e) => toasts?.add?.(e.message, { variant: "danger" })) } : lane.rating ? lane.rating : null} /></SourceTranscriptRowBoundary>;
                       })()}
                       {item.turnId && editsByTurn.has(item.turnId) && displayedItems.findLastIndex(row => row.turnId === item.turnId) === index && (() => {
                         const edits = editsByTurn.get(item.turnId);
@@ -7368,6 +7399,7 @@ function App({ side = 0, initialSession = null }) {
                     const row = pendingUserRow(entry, { onRetry: () => { void retryPendingSend(current, entry.id); }, onDiscard: () => discardPendingSend(current, entry.id) });
                     return <SourceTranscriptRowBoundary key={`${current}:${row.id}`} sessionId={current} item={row}><Message item={row} sessionKey={current} isStreaming={false} turnStart={true} cwd={workdir} onOpenFileRef={openFileRef} transcriptView={transcriptView} /></SourceTranscriptRowBoundary>;
                   })}
+                  </ChatThinkingSurface.Provider>
                   </FindingsCardHost.Provider>
                   </SourceForgeRepoContext.Provider>
                   </CodeBlockActionsContext.Provider>
@@ -7492,7 +7524,7 @@ function App({ side = 0, initialSession = null }) {
                 {session?.archived && !(session && sessionSurface(current, sessionMetadata) === 'cowork') && <SourceArchivedBanner key={session.id} sessionId={session.id} call={call} onRestore={() => sessionAction("unarchive", session).catch(actionFailed("unarchive"))}
                   onDiscardError={(message) => { if (toasts) toasts.add(message, { variant: "danger" }); else setError(message); }} />}
                 {/* port-v02: Code has no session-action strip (working line, review turn, forkingToast, a toast for a failure). */}
-                {mode !== "code" && operation && <div className="session-operation-status" role="status" data-operation={operation.operation} data-phase={operation.phase}>
+                {mode !== "code" && operation && !(operation.operation === "fork" && chatLane.hidesForkStatus(current)) && <div className="session-operation-status" role="status" data-operation={operation.operation} data-phase={operation.phase}>
                   <span>{operation.phase === "failed" ? operation.error || t("Session action failed.")
                     : operation.phase === "unknown" ? operation.error
                     : operation.phase === "completed" ? ({compact:t("Conversation compacted"), review:t("Review complete"), fork:t("Session forked")}[operation.operation])
@@ -7535,6 +7567,10 @@ function App({ side = 0, initialSession = null }) {
               initialSurface={sessionsPageSurface} onSurfaceChange={surface=>{setSessionsPageSurface(surface);setHistory(entries=>replaceSessionsPageSurface(entries,historyAt,surface));}} loading={!sessionsLoaded && (!initSettled || loading)} loadFailed={!sessionsLoaded && initSettled}
               menuSessionId={menu?.kind === "session" ? menu.data?.id : undefined}
               onOpen={id=>navigate(id)} onNew={()=>navigate(null)} onSessionMenu={(session,anchor,entry)=>openMenu("session",anchor,session,entry)}
+            /> : section === 'chats' && mode === 'chat' ? <SourceChatsPage sessions={sessions} state={state} metadata={shownSessionMetadata}
+              loading={!sessionsLoaded && (!initSettled || loading)} menuSessionId={menu?.kind === "session" ? menu.data?.id : undefined}
+              onOpen={id=>navigate(id)} onNew={()=>navigate(null)} onSessionMenu={(session,anchor,entry)=>openMenu("session",anchor,session,entry)} /* Chat lane: 0.3's Chats page */
+              call={call} rpc={rpc} notify={(message) => toasts ? toasts.add(message, { variant: "neutral" }) : setError(message)} notifyError={(message) => toasts ? toasts.add(message, { variant: "danger" }) : setError(message)}
             /> : section === 'routines' && mode === 'code' ? <SourceCodeRoutines call={call} selectedId={routineSelection} onSelect={setRoutineSelection} onSession={navigate}
               models={models} bypassEnabled={bypassMode.available} executionProfile={{ model, permission: effectivePermission }} sessions={sessions} sessionMetadata={sessionMetadata} state={state} sessionsReady={sessionsLoaded} />
             : section === 'routines' && mode !== 'code' ? <SourceRoutines call={call} onSession={navigate} selectedId={routineSelection} onSelect={setRoutineSelection}
@@ -7651,6 +7687,7 @@ function App({ side = 0, initialSession = null }) {
         commands={matchCommands("", commandContext)} coreLabel={commandContext.coreName} docsUrl={runningCore ? coreForEngine(typeof runningCore === "string" ? runningCore : runningCore.engine).homepage ?? null : null}
         onShortcuts={() => setActionDialog({ kind: "shortcuts" })} onSettings={(page) => setSettings(page)} onWhatsNew={() => setWhatsNew(true)}
         onOpenLink={(url) => call("external", { url }).catch(actionFailed("open-link"))}/>}
+      {chatLane.dialog}
       {shownActionDialog.value?.kind === "codex-feedback" && <CodexFeedbackDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("codex-feedback")} rpc={rpc} onOpenLink={(url) => call("external", { url }).catch(actionFailed("open-link"))}
         threadId={shownActionDialog.value.threadId} initialNote={shownActionDialog.value.note} onClose={() => setActionDialog(null)}
         {...(shownActionDialog.value.core ? { coreLabel: shownActionDialog.value.core, logsSupported: false } : {})} />}

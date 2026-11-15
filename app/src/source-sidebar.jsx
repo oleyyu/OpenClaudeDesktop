@@ -1675,7 +1675,8 @@ export function SourceSidebar({
   // pw u (sidebar-groups.js:5241): the whole IO identity (main.jsx accountIdentity), ellipsized by CSS.
   const primaryRows = mode === 'code'
     ? [["New", "Add", "new"], ["Projects", "Projects", "projects"], ["Import Chat History", "History", "import-history"], ["Routines", "Clock", "routines"], ["Customize", "Tool", "customize"]]
-    : [["New", "Add", "new"], ["Projects", "Projects", "projects"], ["Artifacts", "Artifacts", "artifacts"], ["Scheduled", "Clock", "routines"], ["Design", "Palette", "design"], ["Customize", "Tool", "customize"]];
+    // Chat lane (0.3 port): Chat mode lists its conversations on a Chats page (source-chats-page.jsx).
+    : [["New", "Add", "new"], ...(mode === 'chat' ? [["Chats", "Chats", "chats"]] : []), ["Projects", "Projects", "projects"], ["Artifacts", "Artifacts", "artifacts"], ["Scheduled", "Clock", "routines"], ["Design", "Palette", "design"], ["Customize", "Tool", "customize"]];
   const renderNavRow = ([label, icon, key]) => {
     const selected = key === "new" ? section === "new" && !current : section === key;
     // shared-21 ND (:7590-7597) puts "group" on every plain row button, so the

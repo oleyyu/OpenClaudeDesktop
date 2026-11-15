@@ -29,9 +29,10 @@ export function SourceSurfaceHome({ active, children }) {
 
 // Render the original greeting component, including its cap-sized Spark, optical
 // centering, responsive spacing, and text-change animation.
-export function SourceSurfaceGreeting({ name }) {
+// Chat lane (0.3 port): an incognito New chat greets with the official "You’re incognito".
+export function SourceSurfaceGreeting({ name, incognito = false }) {
   return <header className={`surface-greeting ${Nb('home').greetingSlotClass} ${greetingSeat(Nb('home').greetingPhoneSeat)}`}>
-    <HomeGreeting layout={Nb('home').greetingLockup} text={name ? t('{name} returns!', { name }) : t('You’re here!')} />
+    <HomeGreeting layout={Nb('home').greetingLockup} text={incognito ? t('You’re incognito') : name ? t('{name} returns!', { name }) : t('You’re here!')} />
   </header>;
 }
 

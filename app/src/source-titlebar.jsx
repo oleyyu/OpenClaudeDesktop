@@ -149,6 +149,9 @@ export function SourceTitlebar({
   // with `origin: null, pill: null` — no origin glyph (an empty Ih slot instead) and no folder pill, the rail's
   // Environment card carrying both. Off by default; main.jsx does not pass it yet (see the R4f-rail fix report).
   railMode = false,
+  // Chat lane (0.3 → 0.2 port): { active, onToggle } on the Chat home and in an incognito chat — a ghost toggle in the
+  // trailing tools (Ghost / GhostFilled, "Incognito chat" / "Exit incognito", ⇧⌘I).
+  incognito = null,
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -538,6 +541,12 @@ export function SourceTitlebar({
                 {t("What’s new")}
               </button>
             )}
+            {/* Chat lane: the incognito toggle, on the Chat home as well as in an incognito chat. */}
+            {surface === "chat" && section === "new" && incognito && <ToolButton label={incognito.active ? t("Exit incognito") : t("Incognito chat")}
+              icon={incognito.active ? "GhostFilled" : "Ghost"} className={titlebarControlClass(incognito.active)} active={incognito.active}
+              aria-pressed={incognito.active} aria-keyshortcuts="Meta+Shift+I" data-chat-incognito-toggle=""
+              tooltip={{ content: incognito.active ? t("Exit incognito") : t("Incognito chat"), shortcut: "cmd+shift+i", side: "bottom", automatic: false, open: menuKind ? false : undefined }}
+              onClick={incognito.onToggle} />}
             {(session || surface === "code") && section === "new" && (
               <>
                 {/* R2-topbar TT-02 (2.42304.0 cc43287c9 wW): the toggles (uW) sit in

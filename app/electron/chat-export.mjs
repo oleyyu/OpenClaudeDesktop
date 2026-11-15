@@ -13,6 +13,7 @@
 //
 // Operations ("chat-export" host call; main.cjs asks for the folder before "begin"):
 //   begin        { dir, period, from?, to?, includeCowork } → { exportId, path, threads: [{ id, title, surface, historyMode }] }
+//   count        { period, from?, to?, includeCowork } → { count, valid } (Chats › Export's "{count} chats" line; no folder)
 //                (period "custom": from / to are local days "YYYY-MM-DD", both included)
 //   conversation { exportId, threadId, markdown, turns } → { written }
 //   fail         { exportId, threadId, reason } → { failed }
@@ -26,7 +27,7 @@ import { sessionSurface } from './surface-policy.mjs';
 
 export const MESSAGE_MAX_CHARS = 20000;
 const clip = (text, max) => { const value = String(text ?? '').trim(); return value.length > max ? `${value.slice(0, max)}…` : value; };
-const isIncognitoSession = (id, metadata) => metadata?.[id]?.incognito === true;
+import { isIncognitoSession } from './chat-incognito-model.mjs';
 
 /** The user and assistant text of a thread's turns: [{ role: 'user'|'assistant', text, turnId }] (0.3 chat-history-search). */
 export function threadMessages(turns = []) {
@@ -51,7 +52,7 @@ export const EXPORT_PERIODS = Object.freeze({ all: null, '30d': 30, '90d': 90, c
 const LOCAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const EXPORT_FILE = 'conversations.json';
 export const MARKDOWN_MAX_CHARS = 50 * 1024 * 1024;
-const OPERATIONS = new Set(['begin', 'conversation', 'fail', 'finish', 'cancel']);
+const OPERATIONS = new Set(['begin', 'count', 'conversation', 'fail', 'finish', 'cancel']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const ms = (value) => Number.isFinite(value) ? (value > 1e12 ? value : value * 1000) : null;
@@ -172,6 +173,13 @@ export function createChatExport({ dataDir, getConfig, now = () => Date.now(), f
     return { failed: current.failed.length };
   }
 
+  function count(p) {
+    const period = Object.hasOwn(EXPORT_PERIODS, p?.period) ? p.period : 'all';
+    const range = period === 'custom' ? { from: p.from, to: p.to } : {};
+    if (!exportRange({ period, ...range }, now())) return { count: 0, valid: false };
+    return { count: exportCandidates(getConfig(), { period, ...range, includeCowork: p.includeCowork === true, now: now() }).length, valid: true };
+  }
+
   function copyInto(from, to) {
     if (!fs.existsSync(from)) return false;
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -214,10 +222,11 @@ export function createChatExport({ dataDir, getConfig, now = () => Date.now(), f
   function run(p) {
     if (!p || !OPERATIONS.has(p.op)) throw new Error('Unknown export operation.');
     if (p.op === 'begin') return begin(p);
+    if (p.op === 'count') return count(p);
     if (p.op === 'conversation') return conversation(p);
     if (p.op === 'fail') return fail(p);
     if (p.op === 'finish') return finish(p);
     return cancel(p);
   }
-  return { run, begin, conversation, fail, finish, cancel, jobs };
+  return { run, begin, count, conversation, fail, finish, cancel, jobs };
 }
