@@ -164,7 +164,7 @@ test('host: assign / unassign go through local-projects and hand main’s sideba
 test('wiring: main.jsx, the sidebar, the composer, the library and the project page', () => {
   const main = read('src/main.jsx');
   assert.match(main, /<SourceProjectMenuHost call=\{call\} projects=\{boot\?\.config\?\.localProjects\} onSidebarState=\{applySidebarState\}/);
-  assert.match(main, /projectPicker=\{mode === "chat" && !current \? chatComposerProjectPicker\(/);
+  assert.match(main, /projectPicker=\{mode === "chat" && !current && section !== 'projects' \? chatComposerProjectPicker\(/);
   assert.match(main, /withArtifactChips\(\[row\]\)/);
   assert.match(main, /<SourceChatArtifactCard /);
   assert.match(main, /<SourceChatArtifactPanel key=/);
@@ -181,4 +181,42 @@ test('wiring: main.jsx, the sidebar, the composer, the library and the project p
   assert.match(projects, /SourceNewProjectDialog/);
   // Every new string has its zh-CN entry in the lane's own dictionary.
   assert.match(read('electron/i18n/zh-CN/index.mjs'), /\.\.\.artifactsProjects/);
+});
+
+test('project drafts: the picker moves the draft and its old key forgets it; Chat ⇄ Cowork keeps a project page’s project', async () => {
+  const { movedDraftMap, projectModeSwitch } = await import('../src/project-draft-model.mjs');
+  const { persistDraft, readPersistedDraft } = await import('../src/composer-draft-store.mjs');
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k),
+    key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } };
+  persistDraft(storage, 'chat', { text: 'half a question', attachments: [], mentions: [] });
+  persistDraft(storage, 'chat:project-other', { text: 'kept', attachments: [], mentions: [] });
+  const drafts = new Map([['chat', { text: 'stale', attachments: [], mentions: [] }], ['code', { text: 'code draft', attachments: [], mentions: [] }]]);
+  const moved = movedDraftMap(drafts, storage, 'chat', 'chat:project-p1');
+  assert.deepEqual([...moved.keys()], ['code']);
+  assert.equal(readPersistedDraft(storage, 'chat'), null);
+  assert.equal(readPersistedDraft(storage, 'chat:project-other')?.text, 'kept');
+  // Same key, or no key: nothing moves.
+  assert.equal(movedDraftMap(drafts, storage, 'chat:project-p1', 'chat:project-p1'), drafts);
+  const projects = [{ id: 'p1', name: 'Billing', cwd: '/tmp/p1' }];
+  assert.deepEqual(projectModeSwitch({ next: 'chat', section: 'projects', projectId: 'p1', projects }), { projectId: 'p1', cwd: '/tmp/p1', stay: true });
+  assert.deepEqual(projectModeSwitch({ next: 'cowork', section: 'projects', projectId: 'p1', projects }), { projectId: 'p1', cwd: '/tmp/p1', stay: true });
+  assert.equal(projectModeSwitch({ next: 'code', section: 'projects', projectId: 'p1', projects }).projectId, null);
+  assert.equal(projectModeSwitch({ next: 'chat', section: 'new', projectId: 'p1', projects }).stay, false);
+  assert.equal(projectModeSwitch({ next: 'chat', current: 's1', section: 'projects', projectId: 'p1', projects }).projectId, null);
+  assert.equal(projectModeSwitch({ next: 'chat', section: 'projects', projectId: 'gone', projects }).projectId, null);
+  const main = read('src/main.jsx');
+  assert.match(main, /const kept = projectModeSwitch\(\{ next, current, section, projectId: projectDraftRef\.current/);
+  assert.match(main, /navigate\(null, \{ surface: next, \.\.\.\(kept\.projectId \? \{ projectId: kept\.projectId \} : \{\}\) \}\);\n\s+if \(kept\.stay\) setSection\('projects'\);/);
+  assert.match(main, /composerDrafts\.current = movedDraftMap\(composerDrafts\.current, browserStorage\(\), draftKey\(null, modeRef\.current, projectDraftRef\.current\)/);
+  assert.match(main, /projectPicker=\{mode === "chat" && !current && section !== 'projects'/);
+});
+
+test('library: the Chat artifact panel has Back to artifacts there, not beside a chat', () => {
+  const data = { id: 'doc', title: 'Plan', type: 'text/markdown', content: '# Plan', shown: 1, versions: [{ n: 1 }] };
+  const inLibrary = renderToStaticMarkup(React.createElement(A.SourceChatArtifactPanel, { call: never, threadId: 't-1', artifactId: 'doc', initialData: data, onBack: () => {} }));
+  assert.match(inLibrary, /Back to artifacts/);
+  const inChat = renderToStaticMarkup(React.createElement(A.SourceChatArtifactPanel, { call: never, threadId: 't-1', artifactId: 'doc', initialData: data }));
+  assert.doesNotMatch(inChat, /Back to artifacts/);
+  assert.match(read('src/source-artifact-library.jsx'), /<SourceChatArtifactPanel [^\n]*\n\s+onClose=\{close\} onBack=\{close\}/);
 });

@@ -15,6 +15,7 @@ import { SourceArtifactLibrary } from './source-artifact-library.jsx';
 import { SourceChatArtifactCard, SourceChatArtifactPanel } from './source-chat-artifacts.jsx'; // artifacts lane: Chat artifacts
 import { artifactToolCall, withArtifactChips } from './chat-artifact-model.mjs';
 import { SourceProjectMenuHost, chatComposerProjectPicker } from './source-project-menu.jsx'; // artifacts lane: Chat sessions in projects
+import { movedDraftMap, projectModeSwitch } from './project-draft-model.mjs';
 import { SourceProjects } from './source-projects.jsx';
 import { SourceImportHistory, useResumePendingImport } from './source-import-history.jsx';
 import { isImportedTurn, mayHaveImportedPrefix, withImportedPrefix } from './import-history-display.mjs';
@@ -5247,7 +5248,11 @@ function App({ side = 0, initialSession = null }) {
       }
       if (request !== surfaceNavigation.current) return;
       setWorktree(false);
-      navigate(null, { surface: next });
+      // On a project's page Chat ⇄ Cowork keeps the project (project-draft-model.mjs).
+      const kept = projectModeSwitch({ next, current, section, projectId: projectDraftRef.current, projects: boot?.config?.localProjects });
+      if (kept.projectId && next === 'cowork' && kept.cwd) surfaceFolders.current.cowork = kept.cwd;
+      navigate(null, { surface: next, ...(kept.projectId ? { projectId: kept.projectId } : {}) });
+      if (kept.stay) setSection('projects');
       // Persist the last product, without a late preference acknowledgement changing a newer navigation.
       await call('settings', { mode: next });
     } catch (error) { if (request === surfaceNavigation.current) setError(error.message); }
@@ -6602,7 +6607,10 @@ function App({ side = 0, initialSession = null }) {
       onCodeMode={mode === "chat" ? () => switchMode("code") : undefined}
       onMode={switchMode} surfaceFolder={current ? workdir : boot?.config?.surfaceFolders?.[mode]}
       surfaceFolderLabel={boot?.config?.localProjects?.find(project => project.id === (current ? sessionMetadata[current]?.projectId : projectDraftId))?.name}
-      projectPicker={mode === "chat" && !current ? chatComposerProjectPicker({ draftProjectId: projectDraftId, onDraftProject: (projectId) => { projectDraftRef.current = projectId; setProjectDraftId(projectId); } }) : null}
+      projectPicker={mode === "chat" && !current && section !== 'projects' ? chatComposerProjectPicker({ draftProjectId: projectDraftId, onDraftProject: (projectId) => {
+        pendingDraftWrite.current = null;
+        composerDrafts.current = movedDraftMap(composerDrafts.current, browserStorage(), draftKey(null, modeRef.current, projectDraftRef.current), draftKey(null, modeRef.current, projectId));
+        projectDraftRef.current = projectId; setProjectDraftId(projectId); } }) : null}
       surfacePreviewPrompt={!current && mode === 'cowork' && section === 'new' ? homeIdeaPreview : undefined}
       onClearSurfacePreview={() => setHomeIdeaPreview(undefined)}
       onFolder={folder}

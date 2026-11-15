@@ -48,7 +48,7 @@ export function SourceArtifactLibrary({ call, onCreate, onSession, onPreviewChan
   useLayoutEffect(() => { onPreviewChange?.(!!selectedRecord); return () => onPreviewChange?.(false); }, [!!selectedRecord, onPreviewChange]);
   return <div ref={root} className={`surface-artifact-library cds-root ${selectedRecord ? 'surface-artifact-open' : ''}`} data-density="comfortable">
     {selectedRecord?.source === 'chat' ? <SourceChatArtifactPanel key={selectedRecord.key} call={call} threadId={selectedRecord.threadId} artifactId={selectedRecord.artifactId}
-      onClose={close} onSession={onSession} navigation={viewerNavigation} onNotice={(message, variant) => { if (variant === 'danger') setError(message); }} /> :
+      onClose={close} onBack={close} onSession={onSession} navigation={viewerNavigation} onNotice={(message, variant) => { if (variant === 'danger') setError(message); }} /> :
     selectedRecord ? <SourceArtifactViewer key={selectedRecord.key} record={selectedRecord} call={call} onClose={close} onSession={onSession} onPin={pin} actionError={error} navigation={viewerNavigation} windowActions={viewerWindowActions} /> :
     <ArtifactLibrary title={t('Artifacts')} items={items} isLoading={loading} searchQuery={query} layout={layout}
       search={{ value: query, onChange: setQuery, onClear: () => setQuery(''), placeholder: t('Search artifacts...'), label: t('Search your artifacts') }}

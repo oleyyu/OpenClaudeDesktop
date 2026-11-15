@@ -117,9 +117,10 @@ export function svgToPng(svg) {
 
 /**
  * The open artifact. `initialVersion`: the version a card opened (null: the latest); `refreshKey` changes when a later
- * call wrote it again; `onNotice(message, variant)` the host's toast; `onSession` (library only) opens the chat.
+ * call wrote it again; `onNotice(message, variant)` the host's toast; `onSession` / `onBack` (library only) open the chat /
+ * go back to the list.
  */
-export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVersion = null, refreshKey = 0, onClose, onNotice, onSession = null, navigation = null, initialData = null }) {
+export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVersion = null, refreshKey = 0, onClose, onNotice, onSession = null, navigation = null, onBack = null, initialData = null }) {
   const opened = Number.isInteger(initialVersion) ? initialVersion : null;
   const [version, setVersion] = useState(opened);
   const [data, setData] = useState(initialData), [error, setError] = useState('');
@@ -182,6 +183,8 @@ export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVer
     <div className={headerClass} data-testid="chat-artifact-panel-header">
       <div className="flex min-w-0 shrink-[999] items-center gap-2 self-stretch pl-2">
         {navigation}
+        {/* In the Artifacts library: back to the list, as source-artifact-viewer.jsx's header (c2bb74286 mi ArrowLeft). */}
+        {onBack && <ArtifactAction glyph="ArrowLeft" label={t('Back to artifacts')} onClick={onBack} />}
         <ArtifactTitle title={shown?.title ?? ''} heading />
       </div>
       <div className="flex items-center gap-1">
