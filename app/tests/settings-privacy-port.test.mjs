@@ -153,9 +153,9 @@ test('wiring: the nav lists Privacy after General, the palette too; main.cjs ask
   assert.match(local('src/source-settings.jsx'), /\{id:'preferences',label:'General'[^\n]*\n(?:  \/\/[^\n]*\n)*  \{id:'privacy',label:'Privacy',icon:'LockShield',group:'Settings',[^\n]*page:SourceSettingsPrivacy\},\n/);
   assert.deepEqual(PALETTE_SETTINGS_SECTIONS.slice(0, 4).map(([id]) => id), ['preferences', 'privacy', 'usage', 'memory']);
   const main = local('electron/main.cjs');
-  const block = main.slice(main.indexOf('      case "chat-export": {'), main.indexOf('      case "chat-export": {') + 1200);
+  const block = main.slice(main.indexOf('      case "chat-export": {'), main.indexOf('      case "chat-export": {') + 2000);
   assert.match(block, /createChatExport\(\{ dataDir: app\.getPath\("userData"\), getConfig: \(\) => config \}\)/);
-  assert.match(block, /dialog\.showOpenDialog\(BrowserWindow\.fromWebContents\(e\.sender\) \?\? win, \{ title: i18n\.t\("Export data"\)/);
+  assert.match(block, /dialog\.showOpenDialog\(BrowserWindow\.fromWebContents\(e\.sender\) \?\? win, \{ title: i18n\.t\((?:p\.includeCowork === undefined \? "Export chats" : )?"Export data"\)/);
   assert.match(block, /includeCowork: p\.includeCowork === true && COWORK_ENABLED/);
   assert.match(block, /shell\.showItemInFolder\(path\.join\(done\.path, "conversations\.json"\)\)/);
   const C = Privacy.PRIVACY_COPY;

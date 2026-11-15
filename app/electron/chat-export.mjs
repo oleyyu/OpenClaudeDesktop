@@ -193,20 +193,20 @@ export function createChatExport({ dataDir, getConfig, now = () => Date.now(), f
     // A chat the renderer never reached (the window closed mid-export) counts as failed too.
     for (const thread of current.threads.values()) current.failed.push({ uuid: thread.id, name: thread.title ?? null, reason: 'not read' });
     const artifacts = [];
-    for (const record of current.records) {
+    for (const record of dataDir ? current.records : []) {
       try { if (copyInto(path.join(dataDir, 'chat-artifacts', record.uuid), path.join(current.out, 'artifacts', record.uuid))) artifacts.push(record.uuid); }
       catch { /* an unreadable artifact folder is left out */ }
     }
     const memory = [];
-    try { if (copyInto(path.join(dataDir, 'memory', 'global.md'), path.join(current.out, 'memory', 'global.md'))) memory.push('global.md'); } catch { /* left out */ }
-    try {
+    if (dataDir) try { if (copyInto(path.join(dataDir, 'memory', 'global.md'), path.join(current.out, 'memory', 'global.md'))) memory.push('global.md'); } catch { /* left out */ }
+    if (dataDir) try {
       const projects = path.join(dataDir, 'memory', 'projects');
       for (const name of fs.existsSync(projects) ? fs.readdirSync(projects).filter((entry) => entry.endsWith('.md')) : [])
         if (copyInto(path.join(projects, name), path.join(current.out, 'memory', 'projects', name))) memory.push(`projects/${name}`);
     } catch { /* left out */ }
     const summary = { exported_at: new Date(now()).toISOString(), app: 'OpenClaude Desktop', period: current.period,
       ...(current.period === 'custom' ? { conversations_from: current.range.from, conversations_to: current.range.to } : {}), include_cowork: current.includeCowork,
-      conversations: current.records, failed: current.failed, artifacts, memory };
+      conversations: current.records, failed: current.failed, ...(dataDir ? { artifacts, memory } : {}) }; // no dataDir: no stores to copy
     fs.writeFileSync(path.join(current.out, EXPORT_FILE), JSON.stringify(summary, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
     return { path: current.out, exported: current.records.length, failed: current.failed.length };
   }
