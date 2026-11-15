@@ -247,7 +247,7 @@ test('notices: warning codes become sentences (zh-CN too), never raw codes; a tr
   setLocale('zh-CN');
   try {
     assert.equal(importWarnings({ warnings: ['truncated'], trimmed: { kept: 2, total: 9 } }, 'Codex')[0], '这个对话较长：Codex 只收到了最近的 2 段（共 9 段）。');
-    assert.equal(importWarnings({ warnings: ['secrets-redacted'], redacted: 1 })[0], '有 1 处疑似密钥（如 API key）已对模型隐藏。');
+    assert.equal(importWarnings({ warnings: ['secrets-redacted'], redacted: 1 })[0], '有 1 处疑似密钥（如 API 密钥）已对模型隐藏。');
   } finally { setLocale('en'); }
 });
 
