@@ -845,6 +845,12 @@ const agentTools = createAgentToolsHost({
 // The terminal tools (agent-tools/terminal.mjs) use the terminal pane's service (terminal-service.cjs, created below;
 // the factory runs per call, after it exists).
 agentTools.provide("terminals", () => terminalService);
+// Chat artifacts and project knowledge (chat-artifacts-host.mjs): a tool module's `surfaces` follows the session's
+// surface; the Chat `artifacts` tool's versioned store; project_knowledge_search over the session's project.
+agentTools.provide("sessionSurface", (session) => { const surface = config?.sessionMetadata?.[session?.id]?.surface; return ["chat", "cowork", "code"].includes(surface) ? surface : "code"; });
+let artifactToolServices = null; import("./chat-artifacts-host.mjs").then((m) => { artifactToolServices = m.artifactToolServices(() => config, () => app.getPath("userData")); }, (error) => console.warn("Chat artifacts:", error.message));
+agentTools.provide("chatArtifacts", (session) => artifactToolServices?.chatArtifacts(session));
+agentTools.provide("projectKnowledge", (session) => artifactToolServices?.projectKnowledge(session));
 // The Workflow tool (agent-tools/workflow.mjs) launches through workflow-tool-service.cjs for the calling session.
 agentTools.provide("workflows", (session, ctx) => ({ launch: (args) => {
   if (!workflowToolService) throw new Error("Dynamic workflows aren’t ready yet.");
@@ -1130,6 +1136,7 @@ function decorateAgentTools(method, params, owner = client) {
   params = defaultModeQuestions(method, params, { native: coreForEngine(owner?.serverInfo?.engine).kind === "native", stages: owner?.connection?.featureStages ?? null });
   if (!params || typeof params !== "object" || !["thread/start", "thread/resume", "thread/fork"].includes(method) || !agentTools.socketPath || !coreTakesAgentTools(owner)) return params;
   const identity = agentTools.sessionIdentity(method === "thread/resume" ? params.threadId : null);
+  if (method === "thread/fork") agentTools.noteSurface(identity, config?.sessionMetadata?.[params.threadId]?.surface); // a fork keeps its surface's tools
   params.config = { ...(params.config && typeof params.config === "object" ? params.config : {}), [AGENT_SESSION_KEY]: identity };
   // A fork runs with its parent's web search (thread config is inherited): so does its WebFetch.
   if (method === "thread/fork" && codexWebSearchModes.has(params.threadId)) rememberCodexWebSearch(identity, codexWebSearchModes.get(params.threadId));
@@ -2754,6 +2761,7 @@ app.whenReady().then(async () => {
     const surface = takeSurface(params);
     const { applyProjectContext } = await import('./local-projects.mjs');
     const project = applyProjectContext(config, p.method, params, surface);
+    if (project) await (await import('./local-projects.mjs')).projectKnowledgeContext(app.getPath('userData'), project, params); // project knowledge
     if (p.method !== 'thread/start' && ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId)) throw new Error('Unknown Cowork session.');
     if (['thread/archive', 'thread/delete'].includes(p.method)) sessionOperations.assertAvailable(params.threadId);
     const release = p.method === 'turn/start' ? sessionOperations.reserveMessage(params.threadId) : null;
@@ -2888,6 +2896,7 @@ app.whenReady().then(async () => {
         const requestedSurface = takeSurface(params);
         const { applyProjectContext } = await import('./local-projects.mjs');
         const requestedProject = applyProjectContext(config, p.method, params, requestedSurface);
+        if (requestedProject) await (await import('./local-projects.mjs')).projectKnowledgeContext(app.getPath('userData'), requestedProject, params); // project knowledge
         const requestedEnvironment = await takeSavedEnvironment(params, { method: p.method, surface: requestedSurface,
           getEnvironment: id => savedEnvironments.run({ op: 'get', id }), worktreeOrigins: config.worktreeOrigins });
         // The renderer's per-turn workflow facts (Mode, the "ultracode" keyword, ultracode mode) never reach a core:
@@ -3043,6 +3052,7 @@ app.whenReady().then(async () => {
         }
         modelSettings.decorate(p.method, params);
         decorateAgentTools(p.method, params);
+        if (p.method === "thread/start") agentTools.noteSurface(params.config?.[AGENT_SESSION_KEY], requestedSurface); // Chat-only tools (artifacts)
         // The Codex core (native, no permission hints): Settings › Code › Web search and Response style. web_search is
         // a thread config override (thread/start|resume config); personality goes on thread and turn requests, only
         // for a model that reports supportsPersonality.
@@ -3226,6 +3236,8 @@ app.whenReady().then(async () => {
           save();
           // An imported session's display prefix copy (chat-import index.cjs) goes with it.
           require("./chat-import/index.cjs").forgetPrefix(app.getPath("userData"), id);
+          // ...and a Chat's artifacts (chat-artifact-store.mjs).
+          import("./chat-artifacts-host.mjs").then((m) => m.chatArtifactStore(app.getPath("userData")).deleteThread(id)).catch(() => {});
           // R4g-btw BT3 (X7-14): a deleted session is always evicted (c6b8adeaf delete → evictEpitaxySession).
           closeSidePanePopoutsForSession(id);
         }
@@ -3679,16 +3691,30 @@ app.whenReady().then(async () => {
             pending.promise = (async () => { await owner.start(); const result = await artifactIndex.backfillArtifacts(snapshot, (method, params) => coworkSessions.owns(params.threadId) ? coworkSessions.request(method, params) : owner.request(method, params), artifactIndexed.get(owner)); if (snapshot === config) save(); return result; })().finally(() => { if (artifactRead === pending) artifactRead = null; });
             artifactRead = pending;
           }
-          return artifactRead.promise;
+          // Chat artifacts (chat-artifacts-host.mjs) join the library as "chat" rows, opened in the Chat artifact panel.
+          const artifactsHost = await import('./chat-artifacts-host.mjs'), store = artifactsHost.chatArtifactStore(app.getPath('userData'));
+          return artifactRead.promise.then((result) => artifactsHost.withChatLibraryRecords(result, config, store));
         }
+        if (p.action === 'pin' && String(p.key).startsWith('chat:')) { const artifactsHost = await import('./chat-artifacts-host.mjs'); return artifactsHost.pinChatLibraryRecord(p, config, artifactsHost.chatArtifactStore(app.getPath('userData'))); }
         if (p.action === 'pin') { const entry = artifactIndex.updateArtifact(config, p); save(); return entry; }
         throw new Error('Unknown artifact operation.');
+      }
+      // The Chat artifact panel's reads and actions (chat-artifacts-host.mjs → chat-artifact-store.mjs chatArtifactRequest).
+      case "chat-artifacts": {
+        const owner = windowRegistry.windowForSender(e.sender) ?? win;
+        return (await import('./chat-artifacts-host.mjs')).chatArtifactsIpc(p, config, { dataDir: app.getPath('userData'),
+          saveDialog: (options) => dialog.showSaveDialog(owner, options), writeImage: (dataUrl) => clipboard.writeImage(nativeImage.createFromDataURL(dataUrl)), previewFrames: filePreviewFrames,
+          printToPdf: async (html) => { const page = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } }); try { await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`); return await page.webContents.printToPDF({ printBackground: true }); } finally { page.destroy(); } } });
       }
       case "local-routines": return localRoutines.request(p);
       case "local-projects": {
         const { localProjects } = await import('./local-projects.mjs');
-        const result = await localProjects(config, p, { dataDir: app.getPath('userData'), approveFolder: workspaceQueryRoot });
-        if (p.action !== 'list') { approvedWorkspaceRoots.add(result.cwd); observedThreadCwds.add(result.cwd); save(); }
+        // knowledge-add copies only files picked in main's own dialog; assign / unassign set a Chat or Cowork session's project.
+        const result = await localProjects(config, p, { dataDir: app.getPath('userData'), approveFolder: workspaceQueryRoot,
+          pickFiles: async () => { const r = await dialog.showOpenDialog(windowRegistry.windowForSender(e.sender) ?? win, { properties: ["openFile", "multiSelections"] }); return r.canceled ? [] : r.filePaths; } });
+        if (['create', 'update', 'open'].includes(p.action)) { approvedWorkspaceRoots.add(result.cwd); observedThreadCwds.add(result.cwd); }
+        if (p.action === 'assign' || p.action === 'unassign') { config.sidebarRevision = (config.sidebarRevision || 0) + 1; save(); emitConfig(); const state = sidebarSnapshot(); emit({ kind: "sidebar-state", state }); return { ...result, state }; }
+        if (p.action !== 'list' && p.action !== 'knowledge-list') save();
         return result;
       }
       case "surface-workspace": {
