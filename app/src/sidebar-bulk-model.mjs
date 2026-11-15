@@ -3,6 +3,8 @@
 // R3-sidebar2 (sidebar-15): plus the 2.42304.0 bulk archive / delete flow pieces at the end of this file.
 import { bulkNestedFamilies } from "./generated/code-current/sidebar-bulk-family.mjs";
 import { bulkDeleteCopy } from "./generated/code-current/sidebar-bulk-delete-copy.mjs";
+import { sideSessionDetachable } from "./generated/btw-pane/detach-eligibility.mjs";
+import { sideSessionRecord } from "./nested-less-side-chats.mjs";
 
 /** k / d(): the 1-9 digit of a numbered submenu row (none from the tenth on). */
 export const digitFor = (index) => (index < 9 ? String(index + 1) : undefined);
@@ -76,6 +78,77 @@ export function connectNestedFamilies(provider) {
   return () => { if (nestedFamilies === provider) nestedFamilies = null; };
 }
 export const nestedFamilyProvider = () => nestedFamilies;
+
+// ---------------------------------------------------------------- 0.3 → 0.2 port (nested sessions question)
+// From 0.3 (W14-code r2 fr2-01, 3.6556.2 c48ea26ad F / Y): the family of a session over the local side-session lineage
+// (spawnedFrom.sideSession → spawnedFrom.sessionId, none once lineageDetached); a delete counts archived members, an archive
+// only live ones. `nested` lists a member's own nested sessions before it; `detachable` are the direct children that can
+// move to the top level (sideSessionDetachable), `boundCount` the members under none of them (a shared checkout goes with
+// its parent), `canStay` the rest and `workingCount` the live, unbound members that are running.
+export function nestedSessionFamily(sessionId, action, { sessions = [], metadata = {}, isWorking = () => false } = {}) {
+  const records = sessions.filter((session) => session?.id).map((session) => sideSessionRecord(session, metadata));
+  const byId = new Map(records.map((record) => [record.sessionId, record]));
+  const children = new Map();
+  for (const record of records) {
+    const from = record.spawnedFrom;
+    const parent = record.lineageDetached || from?.sideSession !== true ? undefined : from.sessionId;
+    if (typeof parent !== "string" || parent === record.sessionId || !byId.has(parent)) continue;
+    if (action !== "delete" && record.isArchived) continue;
+    children.set(parent, [...(children.get(parent) ?? []), record]);
+  }
+  const walk = (id, seen = new Set([id])) => {
+    const out = [];
+    for (const child of children.get(id) ?? []) if (!seen.has(child.sessionId)) { seen.add(child.sessionId); out.push(...walk(child.sessionId, seen), child); }
+    return out;
+  };
+  const nested = walk(sessionId);
+  const detachable = (children.get(sessionId) ?? []).filter((child) => sideSessionDetachable(records, child.sessionId));
+  const free = new Set(detachable.flatMap((child) => [child.sessionId, ...walk(child.sessionId).map((member) => member.sessionId)]));
+  const bound = new Set(nested.filter((member) => !free.has(member.sessionId)).map((member) => member.sessionId));
+  return {
+    nested: nested.map((member) => member.sessionId),
+    detachable: detachable.map((child) => child.sessionId),
+    boundCount: bound.size,
+    canStay: nested.map((member) => member.sessionId).filter((id) => !bound.has(id)),
+    workingCount: nested.filter((member) => !member.isArchived && !bound.has(member.sessionId) && isWorking(member.sessionId)).length,
+  };
+}
+/** c48ea26ad Y: an archive asks when some member could stay, a delete when one can be detached. */
+export function nestedFamilyAsks(family, action) {
+  return action === "archive" ? family.nested.length > family.boundCount : family.detachable.length > 0;
+}
+/** A single delete after the nested question: "cancel" (null), "confirm" (nothing was asked: the Delete session? confirm),
+ * or "delete" (the question was answered: straight to the delete, only a dirty worktree asks again). */
+export function singleDeleteStep(nestedAnswer) {
+  return nestedAnswer === null ? "cancel" : nestedAnswer === undefined ? "confirm" : "delete";
+}
+/** A family member whose own worktree could not be read ("Delete all" gathers them into one Couldn't check confirm). */
+export function familyUnknownRead(status) {
+  return !!status?.worktree && !status.shared && !!status.unknown && !(status.changes > 0);
+}
+/** "Delete all"'s check: one worktree-status read per member, at most `limit` at a time; `done` settles once all have,
+ * `statusFor(id)` is that member's read (null when it failed). */
+export function familyWorktreeProbe(ids, call, { limit = 8 } = {}) {
+  const reads = new Map(), waiting = [...new Set(ids)];
+  let running = 0, finish;
+  const done = new Promise((resolve) => { finish = resolve; });
+  const pump = () => {
+    while (running < limit && waiting.length) {
+      const id = waiting.shift();
+      running++;
+      const read = Promise.resolve().then(() => call("worktree-status", { threadId: id })).catch(() => null);
+      reads.set(id, read);
+      read.then(() => { running--; pump(); });
+    }
+    if (!running && !waiting.length) finish();
+  };
+  const order = [...waiting];
+  pump();
+  return {
+    done,
+    statusFor: (id) => reads.get(id) ?? (order.includes(id) ? done.then(() => reads.get(id)) : undefined),
+  };
+}
 
 /** The record IX reads for a sidebar session (YX passes its rows: {ref, codeRef}). Local sessions only. */
 const familyRecord = (session) => (session?.id ? { ref: { kind: "code", id: session.id }, codeRef: { type: "local", id: session.id } } : undefined);
@@ -175,7 +248,9 @@ export const bulkActionPayload = (action, payload) => (action === "delete" ? { .
  */
 export function worktreeDisposalPlan(action, status, payload = {}) {
   if (!status?.worktree || status.shared) return "none";
-  if (status.changes > 0 || (status.unknown && action === "delete" && payload.bulk !== true)) return "ask";
+  // A "Delete all" family member (payload.mergeUnknown) is not asked about an unreadable worktree on its own: the family's
+  // unreadable members go into one Couldn't check confirm (familyUnknownRead / confirmCouldntCheck).
+  if (status.changes > 0 || (status.unknown && action === "delete" && payload.bulk !== true && payload.mergeUnknown !== true)) return "ask";
   return status.unknown ? "keep" : "dispose";
 }
 
@@ -188,7 +263,8 @@ export function worktreeDisposalPlan(action, status, payload = {}) {
  */
 export async function sessionWorktreeGate(action, target, payload = {}, { call, enqueue, now = Date.now }) {
   if (payload.worktreeChecked) return payload.worktree ?? null;
-  const status = await Promise.resolve().then(() => call("worktree-status", { threadId: target.id })).catch(() => null);
+  // payload.probed: the status the nested sessions question's check already read (familyWorktreeProbe).
+  const status = await Promise.resolve().then(() => payload.probed ?? call("worktree-status", { threadId: target.id })).catch(() => null);
   const plan = worktreeDisposalPlan(action, status, payload);
   if (plan === "ask") return (await enqueue({ id: `${target.id}:${action}:${now()}`, action, status })) ? status : false;
   return plan === "dispose" ? status : null;
@@ -197,9 +273,12 @@ export async function sessionWorktreeGate(action, target, payload = {}, { call, 
  * The worktree-gated part of main.jsx's delete: gate, then `perform()` (thread/delete), then dispose an own worktree
  * (not awaited). Answers false when the confirm was cancelled (shared-19 uY's place), true when the action ran.
  */
-export async function worktreeGatedAction(action, target, payload, { call, enqueue, perform, now }) {
+export async function worktreeGatedAction(action, target, payload, { call, enqueue, perform, now, prepare }) {
   const worktree = await sessionWorktreeGate(action, target, payload, { call, enqueue, now });
   if (worktree === false) return false;
+  // prepare(worktree): runs once the confirm went through, before perform; false calls the action off (the nested
+  // sessions move to the top level only after the session's own confirm, and a failed move stops the delete).
+  if (prepare && await prepare(worktree) === false) return false;
   await perform(worktree);
   if (worktree?.worktree && !worktree.shared) void Promise.resolve().then(() => call("worktree-remove", { worktree: worktree.worktree })).catch(() => {});
   return true;

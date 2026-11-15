@@ -33,7 +33,8 @@ export function sessionListResetSteps({shown,fallback,sortBy,ascending,emptyGrou
 // The item shows and hides the routines section (shared-21 WY / gY / $Y over dX rows, kept in the sidebar only while
 // fx().shown). The host has no Code routines section in its sidebar yet, so SessionListFilterMenu does not offer the
 // item (CODE_ROUTINES_SECTION_HOST): a toggle with nothing to show or hide would be a dead control.
-export const CODE_ROUTINES_SECTION_HOST=false;
+// 0.3 port (code lane): the Code routines section exists now (source-sidebar-routines.jsx), so the item is offered.
+export const CODE_ROUTINES_SECTION_HOST=true;
 /** shared-21 GH(ne). */
 export function routinesItemOffered({codeEnabled=true,gateSettled=true,hasCodeRoutines=false,shown=false}={}) {
   return (codeEnabled||!gateSettled)&&(hasCodeRoutines||shown);

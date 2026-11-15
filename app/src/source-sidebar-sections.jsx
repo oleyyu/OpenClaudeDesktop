@@ -54,6 +54,7 @@ import { SectionStatusBadge } from './generated/sidebar-sections/section-badge.m
 import { SidebarStatusLayout } from './generated/code-current/sidebar-status-glyph.mjs';
 import { SectionRespondingIds } from './source-sidebar-section-badge-adapters.jsx';
 import { foldedBadgeRows, withPendingSectionFolds, withPendingSectionMoves } from './sidebar-sections-layout.mjs';
+import { SidebarRoutineRows } from './source-sidebar-routines.jsx';
 import { t } from '../electron/i18n/index.mjs';
 
 /** bC Fe: a bucket's section element classes (2.42304.0 shared-22). `source-session-group` keeps the host's hooks. */
@@ -263,6 +264,19 @@ function emptyHint(bucket, host, empty) {
     ? <p className="source-empty-group df-drag-shiftable" data-drag-key={`label:hint:${bucket.key}`} style={host.shiftStyle(`label:hint:${bucket.key}`)}>{empty}</p> : null;
 }
 
+/** 0.3 port: the Routines section (shared-21 p4 in the Code list, Show › Routines) — the sections layout's heading
+ * (uD, folded by the section's own collapsed flag) over the routine rows of source-sidebar-routines.jsx. */
+function RoutinesSection({ host, folded }) {
+  return <div className={SECTION_CLASS} data-group-key="routines" data-routines-section="" {...sectionHoverHandlers}>
+    <Shift dragKey="label:routines" host={host}>
+      <SidebarGroupLabel collapsed={folded} onToggle={() => host.toggle('routines')} fadeLabel rowless={folded}>{t('Routines')}</SidebarGroupLabel>
+    </Shift>
+    <div className={folded ? 'hidden' : 'source-group-rows flex flex-col gap-px'} data-group-rows={folded ? undefined : ''}>
+      <RowsHiddenContext.Provider value={folded}><SidebarRoutineRows shiftStyle={host.shiftStyle} /></RowsHiddenContext.Provider>
+    </div>
+  </div>;
+}
+
 /** A Sessions (or Pinned) bucket: bC without a manual section (W: fadeLabel; kind "group" for a sub-bucket). */
 function HostBucket({ bucket, host, folded, trailing, label, pinned = false, foldable = true, empty }) {
   const rows = host.renderRows(bucket);
@@ -270,11 +284,12 @@ function HostBucket({ bucket, host, folded, trailing, label, pinned = false, fol
   const badge = useFoldedBadge(bucket.sessions, foldable && folded);
   return <div className={SECTION_CLASS} data-group-key={bucket.key} data-pinned-list={pinned ? '' : undefined}
     data-flush-heading={bucket.flushHeading ? '' : undefined} {...sectionHoverHandlers}>
-    <Shift dragKey={`label:${bucket.key}`} host={host}>
+    <Shift dragKey={`label:${bucket.key}`} host={host} ref={pinned ? host.pinnedAnchor : undefined}>
       <SidebarGroupLabel collapsed={foldable ? folded : undefined} onToggle={foldable ? () => host.toggle(bucket.key) : undefined}
         trailing={trailing} kind={bucket.heading} badge={badge} fadeLabel rowless={folded || (bucket.sessions.length === 0 && hint === null)}>{label ?? bucket.label}</SidebarGroupLabel>
     </Shift>
     <BucketRows bucket={bucket} folded={folded} pinned={pinned} rows={rows} hint={hint} />
+    {pinned && host.pinnedHint}
     {pinned && folded && host.pinnedFoldedDrop}
   </div>;
 }
@@ -407,6 +422,7 @@ export function SidebarSectionsList({ model, host, createRef }) {
   <SectionReorder sortableBucketKeys={reorder.sortableKeys} labelByBucketKey={reorder.labelByKey} onCommitDrag={onCommitDrag}><>{model.layout.map((entry) => {
     if (entry.kind === 'pinned') return entry.bucket && <HostBucket key="pinned" bucket={entry.bucket} host={host} folded={host.folded.has('pinned')} pinned label={t('Pinned')} />;
     if (entry.kind === 'manual') return <ManualSection key={entry.key} entry={entry} host={host} folded={host.folded.has(entry.key)} onMoveSection={onMoveSection} openCreate={openCreate} />;
+    if (entry.kind === 'routines') return <RoutinesSection key="routines" host={host} folded={host.folded.has('routines')} />;
     if (entry.kind !== 'sessions') return null;
     // No rows left for Sessions: its heading alone, with the list's controls (Cj's Yi; foldable only while flat).
     if (entry.buckets.length === 0) return <div key="sessions" className={SECTION_CLASS} data-group-key="sessions" {...sectionHoverHandlers}>

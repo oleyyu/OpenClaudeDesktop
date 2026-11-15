@@ -51,13 +51,14 @@ test('sidebar-17 source: oU draws Show › Routines from se = GH(routines shown)
   ]) assert.equal(count(shared21, needle), 1, needle);
   assert.equal(count(shared16, 'function Xf(e){W.getState().setSectionView(cn,{shown:e})}function Zf(){return[Yf().shown,Xf]}'), 1);
   assert.equal(count(shared52, 'function Uh(e){return G(t=>e!==void 0&&t.navHasCodeRoutinesByOrg[e]===!0)}'), 1);
-  // The host's copy of oU keeps the branch verbatim; the host does not offer it (no Code routines section yet).
+  // The host's copy of oU keeps the branch verbatim. 0.3 port (code lane): the Code routines section exists
+  // (src/source-sidebar-routines.jsx), so the host offers the item: se over GH(shown) and the latch, Xe the section's shown.
   const view = await read(path.join(app, 'src/generated/code-current/sidebar-filter-view.mjs'));
   assert.equal(count(view, 'routinesAvailable: se = false'), 1);
   assert.equal(count(view, '(se || de) && _(X.Separator, {})'), 1);
   const host = await read(path.join(app, 'src/source-sidebar-filter-current.jsx'));
-  assert.equal(count(host, 'routinesAvailable={CODE_ROUTINES_SECTION_HOST}'), 1);
-  assert.equal(Filter.CODE_ROUTINES_SECTION_HOST, false);
+  assert.equal(count(host, 'routinesAvailable={routinesItemShown({ open, offered: routinesOffered, latched: latch })} routines={routinesShown} onRoutines={() => setRoutinesShown(!routinesShown)} routinesCopy={routinesCopy}'), 1);
+  assert.equal(Filter.CODE_ROUTINES_SECTION_HOST, true);
 });
 
 test('sidebar-17 model: GH, the open latch and se, as oU computes them', () => {

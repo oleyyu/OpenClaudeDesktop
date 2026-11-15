@@ -1113,6 +1113,37 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     entry.agentDriven = false;
     return navigate(sessionId, require("node:url").pathToFileURL(file).href);
   }
+  // 0.3 → 0.2 port ("Auto-open files Claude writes", 0.3 preview-service openAgentFile; asar loadHtmlPreview with
+  // evictHtmlPreviewsForScope): a file the agent wrote opens in the session's one agent-file tab, never over the user's
+  // page. That tab is reused while it still shows a file; a lone blank start page is taken over; otherwise a new tab
+  // opens. Of the agent-file tabs other sessions still show, only the 3 most recent stay. HTML under the session
+  // folder's auto verify is left to the agent's own verification ({opened: false}).
+  let agentFileOrder = 0;
+  function evictAgentFiles(group) {
+    const others = new Set();
+    for (const entry of previews.values()) if (entry.group !== group) for (const tab of entry.group.tabs.values())
+      if (tab.agentFile === true && (!tab.url || /^file:/i.test(tab.url))) others.add(tab);
+    const order = [...others].sort((a, b) => (a.agentFileOrder ?? 0) - (b.agentFileOrder ?? 0));
+    for (const tab of order.slice(0, Math.max(0, order.length - 3))) void closeTab(tab.id, tab.tabId).catch(() => {});
+  }
+  function openAgentFile(sessionId, file) {
+    const active = preview(sessionId);
+    if (typeof file !== "string" || !path.isAbsolute(file)) throw new Error("Choose a file.");
+    const url = require("node:url").pathToFileURL(file).href, allowed = launch.navigationAllowed(url, active.cwd);
+    if (!allowed.ok) throw new Error(allowed.reason);
+    const info = launchInfo(active.cwd);
+    if (/\.html?$/i.test(file) && info.exists && info.configs.length > 0 && info.autoVerify !== false) return { opened: false };
+    const tabs = [...active.group.tabs.values()];
+    let next = tabs.find((tab) => tab.agentFile === true && (!tab.url || /^file:/i.test(tab.url)));
+    if (next) activateTab(sessionId, next.tabId);
+    else next = tabEntry(sessionId, newTab(sessionId).activeTabId);
+    next.agentFile = true;
+    next.agentDriven = true;
+    next.agentFileOrder = ++agentFileOrder;
+    evictAgentFiles(next.group);
+    if (typeof next.siteApproval !== "function") next.siteApproval = tabs.find((tab) => typeof tab.siteApproval === "function")?.siteApproval ?? null;
+    return navigate(sessionId, url, { tabId: next.tabId });
+  }
   function userNavigate(sessionId, text) {
     const entry = preview(sessionId);
     const url = launch.parseUserUrl(text, entry.cwd, home);
@@ -1933,6 +1964,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         return openFile(sender, id, picked.filePaths[0]);
       }
       // A recently previewed file of this session (the Files group's list).
+      case "preview-agent-file": subscribe(preview(id), sender); return openAgentFile(id, p.path); // 0.3 → 0.2 port (auto-open)
       case "preview-open-recent": {
         const entry = preview(id);
         if (!entry.recentFiles.includes(p.path)) throw new Error("Unknown operation.");

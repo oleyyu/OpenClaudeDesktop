@@ -98,7 +98,7 @@ const subGroupBy = (section) => section.groupBy === 'date' ? 'date' : section.gr
 /**
  * Lays the Code list out by sections. Returns
  *   preferences: the sections layout's list preferences (sectionsPreferences);
- *   layout: [{kind: 'pinned' | 'manual' | 'sessions', section, key, label, buckets, ...}] in section order (manual
+ *   layout: [{kind: 'pinned' | 'routines' | 'manual' | 'sessions', section, key, label, buckets, ...}] in section order (manual
  *     sections KO does not show are left out);
  *   buckets: every row-holding bucket in list order (each row in exactly one), for truncation, selection order, the
  *     row registry and the drag targets. A bucket: the host bucket ({key, label, sessions, kind, ...}) plus
@@ -140,6 +140,10 @@ export function buildSidebarSections({
       const bucket = pinnedBucket && { ...pinnedBucket, truncateAt: SECTIONS_TRUNCATE_AT.pinned, sectionId: section.id };
       if (bucket) buckets.push(bucket);
       layout.push({ kind: 'pinned', section, key: 'pinned', bucket });
+    } else if (section.kind === 'routines') {
+      // 0.3 port (shared-22 $N mounts p4 here): the routines section's place, between Pinned and Sessions, while Show ›
+      // Routines shows it. It holds no host rows; source-sidebar-routines.jsx draws its own.
+      if (section.shown === true) layout.push({ kind: 'routines', section, key: 'routines' });
     } else if (section.kind === 'manual') {
       const index = manualSections.indexOf(section);
       if (index < 0) continue;
@@ -262,6 +266,7 @@ export function foldingSection(layout, key) {
 export function sectionFoldTarget(layout, key) {
   for (const entry of layout) {
     if (entry.kind === 'pinned' && key === 'pinned') return entry.section;
+    if (entry.kind === 'routines' && key === 'routines') return entry.section;
     if (entry.kind === 'manual' && key === entry.key) return entry.section;
     if (entry.kind === 'sessions' && entry.flat && key === SESSIONS_FLAT_KEY) return entry.section;
   }
@@ -275,12 +280,13 @@ export function sectionFoldTarget(layout, key) {
  * from the section only (the legacy "pinned" / "sessions" / custom fold keys were seeded into the sections by Bp).
  */
 export function sectionsFoldedKeys(layout, collapsedGroups = []) {
-  const owned = new Set(['pinned', SESSIONS_FLAT_KEY, 'recents']);
+  const owned = new Set(['pinned', 'routines', SESSIONS_FLAT_KEY, 'recents']);
   const folded = new Set();
   for (const entry of layout) {
     if (entry.kind === 'manual') owned.add(entry.key);
     if (!entry.section?.collapsed) continue;
     if (entry.kind === 'pinned') folded.add('pinned');
+    else if (entry.kind === 'routines') folded.add('routines');
     else if (entry.kind === 'manual') { folded.add(entry.key); for (const bucket of entry.buckets) folded.add(bucket.key); }
     else if (entry.kind === 'sessions' && entry.flat) folded.add(SESSIONS_FLAT_KEY);
   }

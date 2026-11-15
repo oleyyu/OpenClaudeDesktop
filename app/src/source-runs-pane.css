@@ -1,0 +1,31 @@
+/* Runs pane (source-runs-pane.jsx; 0.3 → 0.2 port). Drawn in 0.2's pane language with the CDS tokens the Background
+   tasks pane uses (source-agent.css): the pane is a .source-file-panel flex column under its header, so the body takes
+   the remaining height and scrolls on its own. */
+.srp-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-left:4px; font-size:var(--cds-font-size-body); line-height:var(--cds-leading-body); color:var(--cds-text-secondary); user-select:none; }
+.srp-body { flex:1 1 0; min-height:0; display:flex; flex-direction:column; outline:none; }
+.srp-body > .flex { flex:1 1 0; min-height:0; }
+.srp-scroller { flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-gutter:stable both-edges; display:flex; flex-direction:column; gap:var(--cds-gap-md, 12px); padding:10px; }
+.srp-task { display:flex; align-items:flex-start; justify-content:space-between; gap:6px; padding:2px 4px 0; }
+.srp-task-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.srp-task-line { display:flex; align-items:center; gap:6px; min-width:0; }
+.srp-task-name { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--cds-font-size-body); line-height:var(--cds-leading-body); font-weight:var(--cds-font-weight-medium, 500); color:var(--cds-text-primary); }
+.srp-badge { flex-shrink:0; display:inline-flex; align-items:center; gap:3px; height:18px; padding:0 6px; border-radius:999px; background:var(--cds-fill-ghost-hover, rgba(0,0,0,.05)); color:var(--cds-text-secondary); font-size:var(--cds-font-size-caption, 11px); }
+.srp-schedule { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--cds-font-size-footnote); line-height:var(--cds-leading-footnote); color:var(--cds-text-muted); }
+.srp-details { flex-shrink:0; border:0; padding:2px 4px; border-radius:var(--radius-sm, 4px); background:none; color:var(--cds-text-muted); font-size:var(--cds-font-size-footnote); line-height:var(--cds-leading-footnote); }
+.srp-details:hover { color:var(--cds-text-primary); }
+.srp-details:focus-visible, .srp-run:focus-visible { outline:none; box-shadow:var(--cds-focus-shadow); }
+.srp-empty { margin:0; padding:6px 0; text-align:center; font-size:var(--cds-font-size-footnote); color:var(--cds-text-muted); }
+.srp-section { display:flex; flex-direction:column; gap:4px; }
+.srp-heading { margin:0; padding:0 4px; font-size:var(--cds-font-size-footnote); line-height:var(--cds-leading-footnote); font-weight:var(--cds-font-weight-regular, 400); color:var(--cds-text-muted); }
+.srp-list { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; }
+.srp-run { display:flex; align-items:center; gap:8px; width:100%; padding:8px 10px; border:0; border-radius:8px; background:var(--cds-fill-ghost-hover, rgba(0,0,0,.04)); color:inherit; text-align:start; }
+.srp-run:hover { background:var(--cds-fill-secondary-hover); }
+.srp-run[aria-current="page"] { background:var(--cds-fill-ghost-selected); }
+.srp-run-icon { flex-shrink:0; display:flex; align-items:center; justify-content:center; width:12px; height:12px; }
+.srp-run-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.srp-run-when { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--cds-font-size-body); line-height:var(--cds-leading-body); color:var(--cds-text-primary); }
+.srp-run-when::first-letter { text-transform:uppercase; }
+.srp-run-state { font-size:var(--cds-font-size-footnote); line-height:var(--cds-leading-footnote); color:var(--cds-text-muted); }
+.srp-run[data-status="failed"] .srp-run-state { color:var(--cds-text-danger); }
+.srp-run-caret { flex-shrink:0; color:var(--cds-text-muted); }
+.srp-run:hover .srp-run-caret, .srp-run[aria-current="page"] .srp-run-caret { color:var(--cds-text-primary); }

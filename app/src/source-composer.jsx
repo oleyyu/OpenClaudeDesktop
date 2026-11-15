@@ -167,6 +167,9 @@ export function SourceComposer({
   folderMenu = true,
   showPet = false, showContext = showPet, onAddFolder, additionalFolders = [], onRemoveFolder, beforeComposer, afterComposer, draftGroup = null, onClearDraftGroup,
   commandContext, onCommand, commandScope, searchFiles, onMention, queueEnabled = false, placeholder,
+  // 0.3 → 0.2 port (code lane, wF): submitHeld is `Zt` (a held submit: the Send shows busy); holdWhileSending lets Enter
+  // reach onSubmit while a message send is in flight, where the host holds other text behind it.
+  submitHeld = false, holdWhileSending = false,
   // The core's suggested next prompt (codeDesktop/promptSuggestion: MiMo's predicted prompt, Qwen's follow-up
   // suggestion): shown as the empty editor's placeholder, Tab puts it in the draft.
   suggestion = null, onAcceptSuggestion,
@@ -411,7 +414,7 @@ export function SourceComposer({
   const disabled = !editable;
   const hasContent = !!editorText.trim() || attachments.length > 0 || contextPills.some((pill) => pill.content === true);
   const attachmentsReady = attachments.every((entry) => entry.status === "ready");
-  const canSend = hasContent && (hostCommand ? !!draft.trim() : !sending && editable && canSubmit && attachmentsReady && (!running || queueEnabled));
+  const canSend = hasContent && (hostCommand ? !!draft.trim() : (!sending || holdWhileSending) && editable && canSubmit && attachmentsReady && (!running || queueEnabled));
   // Official showStop = busy && !interrupting (OP Tt, handed to lM below), then lM's L: while busy the Stop control
   // yields to Send once the editor has content that can go out and the queue-vs-steer lanes are available. Once a stop
   // is requested there is no Stop and Escape is no longer offered. showStop (the yielded value) still drives the Chat
@@ -969,7 +972,7 @@ export function SourceComposer({
                  mv under hideDictation). Elsewhere (the side session) the plain row keeps a disabled Send (idleSendAction
                  undefined). Stop stamps stopClickAt, and a Send within Qj (500ms) of it is ignored. */
               <ComposerSendCell hasTextStore={hasTextStore} hasAttachments={attachments.length > 0 || contextPills.some((pill) => pill.content === true)}
-              submitBlocked={submitBlocked} blockedSendPress={blockedSendPress} submitQueued={sending} sendBusyLabel={t("Sending")}
+              submitBlocked={submitBlocked} blockedSendPress={blockedSendPress} submitQueued={sending || submitHeld} sendBusyLabel={t("Sending")}
               busy={running} showStop={stopAvailable} isBashMode={bashMode} isCoarsePointer={false} plainEnterSends
               draftStoreKey={commandScope ?? "draft"} handleSubmit={(options) => submit(options?.priority)} clickSteerOptions={clickSteerOptions}
               handleStopClick={handleStopClick} stopClickAtRef={stopClickAt} enableQueueVsSteer={queueEnabled} swapToSendOnDraft={false}

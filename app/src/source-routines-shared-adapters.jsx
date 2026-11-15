@@ -69,9 +69,14 @@ export function RouterLink({ href, replace, scroll, prefetch, onClick, target, r
   return <a ref={ref} href={href} onClick={click} {...(prefetch === false && { 'data-no-intent-warm': '' })} {...rest} />;
 }
 
-// vendor-query J (useQueryClient). No react-query client here; only isRemoteTriggerMutating reads it.
+// vendor-query J (useQueryClient). No react-query client here. 0.3 → 0.2 port (code lane) fix: shared-78 Jv (the
+// my_access query error, through cbd6c85c8 Kc) subscribes to the cache whenever the Code Routines page lists a task, so a
+// null client blanked the page (`getQueryCache` of null). The stand-in has an empty cache: no query is ever cached, so Jv
+// reads "no error", as the official client does before my_access is fetched.
+const NO_QUERY_CACHE = Object.freeze({ subscribe: () => () => {}, find: () => undefined, findAll: () => [] });
+const QUERY_CLIENT = Object.freeze({ getQueryCache: () => NO_QUERY_CACHE, getQueryState: () => undefined, getQueryData: () => undefined, isMutating: () => 0 });
 export function useQueryClient() {
-  return null;
+  return QUERY_CLIENT;
 }
 // shared-1 aE / nE / rE: the remote trigger run / update / delete mutations (claude.ai /v1/code/triggers). No cloud
 // routines here (D17, D32): there is never a remote row to act on, and a call is refused.
