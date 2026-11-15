@@ -24,6 +24,7 @@ import { SourceDialog } from './source-dialog.jsx';
 import { RoutineContext, sourceRoutine } from './source-routine-adapters.jsx';
 import { t, getLocale } from '../electron/i18n/index.mjs';
 import { useLocalRoutines } from './use-local-routines.jsx';
+import { SourceScheduledKeepAwakeBanner } from './source-cowork-keep-awake.jsx';
 
 registerNativeFieldComponents({ Field, Label, Description, ErrorText, TextInput, TextArea });
 
@@ -87,7 +88,8 @@ export function SourceRoutines({ call, onSession, selectedId, onSelect: setSelec
         search={{ inputRef, value: query, onChange: setQuery, onClear: () => setQuery(''), placeholder: t('Search scheduled tasks...'), label: t('Search scheduled tasks'), resultsId: 'local-routine-results',
           onInputKeyDown: event => { if (event.key === 'ArrowDown') { event.preventDefault(); results.current?.querySelector('[data-primary]')?.focus(); } } }}
         iconActions={[{ key: 'sort', icon: 'Sort', label: t('Sort tasks'), items: [['nextRun', 'Next run'], ['name', 'Name']].map(([value, label]) => ({ label: t(label), checkedRole: 'radio', checked: sort === value, onSelect: () => setSort(value) })) }]}>
-        <p className="text-body text-muted">{t('Scheduled tasks run while OpenClaude Desktop is open and this computer is awake. Missed runs are skipped when the app restarts.')}</p>
+        {/* ccd3f68fe zi: the hint banner with the Keep awake switch (Cowork port, source-cowork-keep-awake.jsx). */}
+        <SourceScheduledKeepAwakeBanner />
         {(error || loadError) && <p role="alert" className="text-body text-danger">{error || loadError}</p>}
         {tasks === null ? <p role="status" className="text-muted text-body">{t('Loading…')}</p>
           : !rows.length ? <div className="flex flex-col items-center gap-lg py-8">

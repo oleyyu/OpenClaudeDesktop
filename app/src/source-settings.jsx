@@ -50,6 +50,7 @@ import { SettingRow } from './source-settings-kit.jsx';
 import { SourceInstructionsSettings } from './source-settings-instructions.jsx';
 import { hasAdvancedRows, advancedEmptyNotice } from './settings-advanced-model.mjs';
 import { bootModelsCoreId, namedModels } from './model-names-model.mjs';
+import { SourceCoworkSettings } from './source-cowork-settings.jsx';
 import { settingsNavSections, settingsInitialFocus, NOTIFICATION_LEVEL_ITEMS, notificationLevel, drawAttentionDisabled, keepAwakeEnabled, PREVIEW_STORAGE_ITEMS, previewStorageChoice, promptSuggestionsEnabled } from './settings-shell-model.mjs';
 import { previewLinksStore } from './preview-links-model.mjs';
 import { SourcePreviewAllowedSites } from './source-preview-allowed-sites.jsx';
@@ -122,6 +123,8 @@ const tabs = [
   {id:'usage',label:'Usage',icon:'UsageGaugeMiddle',group:'Settings'},
   {id:'theme',label:'Theme',icon:'Palette',group:'Settings',keywords:['accent','colors','font size','corner radius','density','appearance'],page:SourceThemeSettings},
   {id:'code',label:'Code',icon:'Code',group:'Settings'},
+  // Cowork port: Settings › Cowork right after Code (official shared-46 pushes "cowork" after Claude Code, icon Tasks).
+  {id:'cowork',label:'Cowork',icon:'Tasks',group:'Settings',keywords:['keep awake','scheduled tasks','working folder','built-in browser'],page:SourceCoworkSettings},
   {id:'instructions',label:'Instructions',icon:'BookText',group:'Settings',keywords:['custom instructions','system prompt','agents.md','project instructions'],page:SourceInstructionsSettings},
   {id:'commands',label:'Commands',icon:'SlashShortcutCommand',group:'Settings',keywords:['slash commands','prompt templates','custom commands'],page:SourceCommandsSettings},
   {id:'models',label:'Models',icon:'Lightning',group:'Settings',keywords:['api key','relay','base url','proxy','max tokens','temperature','pricing','prices','cost','display name','rename model'],page:SourceModelsSettings},

@@ -4193,6 +4193,8 @@ app.whenReady().then(async () => {
       case "workflow-stop": return workflowService.stop(p.id);
       case "background-read": return backgroundOperations.read(p);
       case "background-terminate": return backgroundOperations.terminate(p);
+      // Cowork port: the Scheduled page's "Keep awake" switch reads keepAwakeEnabled (default off); written through "settings".
+      case "keep-awake-read": return { keepAwakeEnabled: config?.keepAwakeEnabled === true };
       case "desktop-settings-read": {
         const owner=client;await owner.start();const connection=owner.connection;
         const requests=[['policy','config/read',{includeLayers:false,cwd:config.cwd}],['requirements','configRequirements/read',{}]];
