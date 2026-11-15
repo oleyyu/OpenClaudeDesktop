@@ -117,6 +117,8 @@ test('renderer wiring: titlebar ghost, greeting, footer Retry / versions, Chats 
   assert.match(main, /retry=\{lane\.retry \?\? null\} versions=\{lane\.versions \?\? null\}/);
   assert.match(main, /section === ['"]chats['"] && mode === ['"]chat['"] \? <SourceChatsPage/);
   assert.match(main, /if \(command === "model" && mode === "chat"\) return;/);
+  // A Retry forks under the hood; its parent shows no "Session forked" strip.
+  assert.match(main, /\{operation && !\(operation\.operation === "fork" && chatLane\.hidesForkStatus\(current\)\) && <div className="session-operation-status"/);
   assert.match(local('src/source-sidebar.jsx'), /mode === 'chat' \? \[\["Chats", "Chats", "chats"\]\]/);
   const titlebar = local('src/source-titlebar.jsx');
   assert.match(titlebar, /surface === "chat" && section === "new" && incognito/);

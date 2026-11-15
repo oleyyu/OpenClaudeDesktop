@@ -9,6 +9,7 @@
 .chat-incognito-notice > svg, .chat-incognito-notice > [data-icon] { flex: none; margin-top: 2px; color: var(--cds-text-primary); }
 .chat-incognito-notice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .chat-incognito-notice-text strong { color: var(--cds-text-primary); font-weight: 500; }
+.chat-incognito-notice[data-chat-incognito="home"] { max-width: 640px; } /* the home composer's width */
 .chat-incognito-notice[data-chat-incognito="conversation"] { margin-bottom: 16px; }
 
 .chat-feedback-dialog .chat-feedback-note { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 6px 8px; border: 0;

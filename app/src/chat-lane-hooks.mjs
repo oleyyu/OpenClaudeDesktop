@@ -73,7 +73,7 @@ export function useChatBranches({ threadId, call, canBranch = false, firstTurn =
       if (!id) return null;
       setState({ threadId: id, group: result.group ?? null, turnIds: null });
       setPending({ threadId: id, text: prompt, attachments });
-      onChange?.({ metadata: result.metadata, thread: result.thread, show: id });
+      onChange?.({ metadata: result.metadata, thread: result.thread, show: id, from: threadId });
       return result;
     }, (error) => { onError?.(error); return null; });
   }, [threadId, call, params, onChange, onError]);

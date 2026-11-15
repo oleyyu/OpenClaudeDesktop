@@ -82,7 +82,23 @@ export function createChatBranches({ getConfig, save, fork, request, revertServe
     if (sessionSurface(threadId, config.sessionMetadata) !== 'chat') throw new Error('Versions are only available in Chat.');
   }
 
+  // 0.2 port: the turn ids page through thread/turns/list (as 0.2's session-operations.cjs does), so a paginated Codex
+  // thread never gets the deprecated full-history thread/read (its deprecationNotice banner). A core without the
+  // method (-32601 / "not supported yet") is read in full.
   async function turnIdsOf(threadId) {
+    const ids = [];
+    try {
+      let cursor = null;
+      for (let page = 0; page < 200; page += 1) {
+        const result = await request('thread/turns/list', { threadId, limit: 200, sortDirection: 'asc', itemsView: 'summary', ...(cursor ? { cursor } : {}) });
+        for (const turn of Array.isArray(result?.data) ? result.data : []) if (typeof turn?.id === 'string' && turn.id) ids.push(turn.id);
+        cursor = typeof result?.nextCursor === 'string' && result.nextCursor ? result.nextCursor : null;
+        if (!cursor) return ids;
+      }
+      return ids;
+    } catch (error) {
+      if (Number(error?.code) !== -32601 && !/not supported yet/i.test(error?.message || '')) throw error;
+    }
     const result = await request('thread/read', { threadId, includeTurns: true });
     return (Array.isArray(result?.thread?.turns) ? result.thread.turns : []).map((turn) => turn?.id).filter((id) => typeof id === 'string' && id);
   }

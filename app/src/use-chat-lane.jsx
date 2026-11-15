@@ -94,12 +94,23 @@ export function useChatLane(ctx) {
 
   // ---- Versions (0.3 chat-branches.mjs): Retry forks before the reply's turn and sends the same prompt there.
   const canBranch = chat && !!current && !incognitoSession && !ctx.running && !ctx.sending && !ctx.loading && !ctx.session?.archived && !!ctx.connected && !!ctx.forkServed;
-  const onChange = useCallback(({ metadata, thread, show }) => {
+  // The version opens after the render that holds its metadata: App's navigate picks the surface from sessionMetadata,
+  // and a version opened in the same tick would still read it without the new thread (and open it in Code).
+  const [showVersion, setShowVersion] = useState(null);
+  // A Retry is a fork under the hood: its parent's "Session forked" strip (session-operations.cjs) is not shown.
+  const retriedFrom = useRef(new Set());
+  const onChange = useCallback(({ metadata, thread, show, from }) => {
     const c = live.current;
+    if (from) retriedFrom.current.add(from);
     c.setSessionMetadata((value) => withChatBranchMetadata(value, metadata));
     if (thread?.id) c.setSessions((value) => [thread, ...value.filter((entry) => entry.id !== thread.id)]);
-    if (show && show !== c.currentRef.current) c.navigate(show);
+    if (show && show !== c.currentRef.current) setShowVersion(show);
   }, []);
+  useEffect(() => {
+    if (!showVersion) return;
+    setShowVersion(null);
+    if (showVersion !== live.current.currentRef.current) live.current.navigate(showVersion);
+  }, [showVersion]);
   const forkParams = useCallback(() => live.current.forkParams?.() ?? {}, []);
   const branches = useChatBranches({ threadId: chat ? current : null, call, canBranch, firstTurn: !!ctx.revertServed,
     params: forkParams, onChange, onError: notifyError });
@@ -122,7 +133,7 @@ export function useChatLane(ctx) {
       out.rating = { value, onRate: (rating) => rateLocal(replyId, rating, value) };
     }
     const turn = branches.forTurn(items, turnId, ctx.textOf, turnAttachments);
-    if (turn.onRetry && !streaming) out.retry = { onRetry: turn.onRetry };
+    if (turn.onRetry && !streaming) out.retry = { onRetry: () => { retriedFrom.current.add(current); turn.onRetry(); } };
     if (turn.versions && !streaming) out.versions = { ...turn.versions, onStep: (step) => void branches.select(turn.versions, step) };
     return out;
   };
@@ -132,7 +143,7 @@ export function useChatLane(ctx) {
 
   return { incognitoDraft, incognitoSession, incognitoActive, toggleIncognito, startDesktop,
     incognitoButton: chat && (!current || incognitoSession) ? { active: incognitoActive, onToggle: toggleIncognito } : null,
-    footer, dialog, branches };
+    footer, dialog, branches, hidesForkStatus: (id) => !!id && retriedFrom.current.has(id) };
 }
 
 /** The incognito line under the greeting and atop an incognito conversation, in the 0.2 notice look. */

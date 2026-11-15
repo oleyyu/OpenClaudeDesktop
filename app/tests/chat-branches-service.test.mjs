@@ -9,7 +9,7 @@ import path from 'node:path';
 import { createChatBranches } from '../electron/chat-branches.mjs';
 import { surfaceSessions } from '../electron/surface-policy.mjs';
 
-function harness({ revert = true } = {}) {
+function harness({ revert = true, pageSize = 200, listTurns = true } = {}) {
   const config = { threadIds: ['r', 'k'], archivedThreadIds: [], threadMetadata: { r: { name: 'Trip ideas' } },
     sessionMetadata: { r: { surface: 'chat' }, k: { surface: 'code' } } };
   const turns = { r: ['t0', 't1', 't2'] };
@@ -28,6 +28,12 @@ function harness({ revert = true } = {}) {
   };
   const request = async (method, params) => {
     calls.push([method, params]);
+    // 0.2 port: turn ids page through thread/turns/list (cursor = next index); a core without it answers -32601.
+    if (method === 'thread/turns/list') {
+      if (!listTurns) throw Object.assign(new Error('list_turns is not supported yet'), { code: -32601 });
+      const all = turns[params.threadId] ?? [], from = Number(params.cursor ?? 0), size = Math.min(params.limit, pageSize);
+      return { data: all.slice(from, from + size).map((id) => ({ id })), nextCursor: from + size < all.length ? String(from + size) : null };
+    }
     if (method === 'thread/read') return { thread: { id: params.threadId, turns: (turns[params.threadId] ?? []).map((id) => ({ id })) } };
     if (method === 'thread/revert') { const list = turns[params.threadId]; turns[params.threadId] = list.slice(0, list.indexOf(params.beforeTurnId)); return {}; }
     throw new Error(`unexpected ${method}`);
@@ -44,7 +50,8 @@ test('Retry forks after the turn before it, keeps the name, hides the old versio
   const h = harness();
   const params = { permission: 'default', expected: { connectionId: 1, connectionEpoch: 2 }, afterPlan: 'auto' };
   const result = await h.service.run({ operation: 'create-variant', threadId: 'r', turnId: 't2', ...params });
-  assert.deepEqual(h.calls[0], ['thread/read', { threadId: 'r', includeTurns: true }]);
+  assert.deepEqual(h.calls[0], ['thread/turns/list', { threadId: 'r', limit: 200, sortDirection: 'asc', itemsView: 'summary' }]);
+  assert.ok(!h.calls.some(([method]) => method === 'thread/read'), 'no deprecated full-history read');
   assert.deepEqual(h.calls[1], ['fork', { operation: 'fork', threadId: 'r', lastTurnId: 't1', permission: 'default', mode: 'chat',
     expected: { connectionId: 1, connectionEpoch: 2 }, afterPlan: 'auto', name: 'Trip ideas' }]);
   assert.equal(h.calls.length, 2, 'no thread/revert after the first turn');
@@ -60,6 +67,16 @@ test('Retry forks after the turn before it, keeps the name, hides the old versio
   assert.ok(h.saves() > 0);
   // The renderer sends the prompt in the version next (turn/start comes from its sendMessage); the fork itself sent none.
   assert.ok(!h.calls.some(([method]) => method === 'turn/start'));
+});
+
+test('0.2 port: turn ids page through thread/turns/list; a core without it is read in full', async () => {
+  const paged = harness({ pageSize: 2 });
+  const result = await paged.service.run({ operation: 'create-variant', threadId: 'r', turnId: 't2', permission: 'default' });
+  assert.deepEqual(paged.calls.filter(([method]) => method === 'thread/turns/list').map(([, p]) => p.cursor ?? null), [null, '2']);
+  assert.equal(result.thread.id, 'v1');
+  const legacy = harness({ listTurns: false });
+  await legacy.service.run({ operation: 'create-variant', threadId: 'r', turnId: 't2', permission: 'default' });
+  assert.deepEqual(legacy.calls[1], ['thread/read', { threadId: 'r', includeTurns: true }]);
 });
 
 test('the first reply: fork it, then revert the copied turn (thread/revert beforeTurnId); refused without thread/revert', async () => {
