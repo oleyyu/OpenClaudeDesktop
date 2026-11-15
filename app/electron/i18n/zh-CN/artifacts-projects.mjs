@@ -3,9 +3,9 @@
 // project menus). Keys are the exact English source strings.
 export default {
   // Chat artifact card and panel (source-chat-artifacts.jsx, chat-artifact-model.mjs).
-  'Writing artifact…': '正在编写 Artifact…',
-  'Created artifact': '已创建 Artifact',
-  'Updated artifact': '已更新 Artifact',
+  'Writing artifact…': '正在编写工件…',
+  'Created artifact': '已创建工件',
+  'Updated artifact': '已更新工件',
   'Version {n}': '版本 {n}',
   'Version history, {count} version': '版本历史，{count} 个版本',
   'Version history, {count} versions': '版本历史，{count} 个版本',
@@ -17,9 +17,9 @@ export default {
   'Error adding file to project': '添加文件到项目时出错',
   'Error saving as PDF': '保存为 PDF 时出错',
   'Failed to load file content': '无法加载文件内容',
-  'React artifacts are shown as code here.': 'React Artifact 在这里以代码显示。',
+  'React artifacts are shown as code here.': 'React 工件在这里以代码显示。',
   'Mermaid diagrams are shown as code here.': 'Mermaid 图表在这里以代码显示。',
-  'Artifacts are user-generated and may contain unverified or potentially unsafe content.': 'Artifact 由用户生成，可能包含未经验证或潜在不安全的内容。',
+  'Artifacts are user-generated and may contain unverified or potentially unsafe content.': '工件由用户生成，可能包含未经验证或潜在不安全的内容。',
 
   // Project page rail and knowledge (source-project-knowledge.jsx).
   'Add instructions': '添加指令',
