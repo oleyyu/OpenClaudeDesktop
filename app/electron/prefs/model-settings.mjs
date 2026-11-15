@@ -428,6 +428,35 @@ export function imageSubset(value, ids) {
 const DEEPSEEK_IMAGE_MODEL = /^deepseek-(?:v4(?:\.\d+)?-)?flash$/i;
 export const defaultRelayImageModels = ids => ids.filter(id => DEEPSEEK_IMAGE_MODEL.test(id));
 
+// providerForModel / providerWithoutModel: ported from 0.3 (port-v02-shell) for Settings › Models › Remove model.
+/**
+ * The custom provider a listed model comes from ({provider, id}), or null. The core lists a provider's models with
+ * provider: route and model '<route>/<id>' (or the bare id).
+ */
+export function providerForModel(providers, model) {
+  if (!model || typeof model.model !== 'string' || !Array.isArray(providers)) return null;
+  for (const provider of providers) {
+    if (!provider || !Array.isArray(provider.models)) continue;
+    const prefixed = model.model.startsWith(`${provider.route}/`) ? model.model.slice(provider.route.length + 1) : null;
+    const id = prefixed ?? (model.provider === provider.route ? model.model : null);
+    if (id && provider.models.includes(id)) return { provider, id };
+  }
+  return null;
+}
+
+/** The provider without one model (its image mark and context window go with it), or null when none would be left. */
+export function providerWithoutModel(provider, id) {
+  const models = (provider?.models ?? []).filter(item => item !== id);
+  if (!models.length) return null;
+  const next = { ...provider, models };
+  if (Array.isArray(provider.imageModels)) next.imageModels = provider.imageModels.filter(item => item !== id);
+  if (provider.contextWindows) {
+    const windows = { ...provider.contextWindows }; delete windows[id];
+    if (Object.keys(windows).length) next.contextWindows = windows; else delete next.contextWindows;
+  }
+  return next;
+}
+
 /** Lenient read of the stored provider list. */
 export function normalizeProviders(value) {
   const out = [];
