@@ -428,7 +428,7 @@ const agentToolApproval = createAgentToolApproval({ dialog, t: (source, values) 
 // Code › Dynamic workflows: the Workflow tool only while workflows are on and the running core uses OpenClaude Desktop's engine.
 // R4g-mcp MA-2: the built-in visualize tools (agent-tools/visualize.mjs, official GrowthBook 3444158716) are on by D35 (unset reads as on).
 // computer-use: Settings › System › Computer use (config.agentComputerUse; unset reads as on).
-const agentToolGroupEnabled = (group) => group === "computer-use" ? config?.agentComputerUse !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
+const agentToolGroupEnabled = (group) => group === "past-chats" ? config?.chatMemory?.referenceChats !== false : group === "computer-use" ? config?.agentComputerUse !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
 // R4g-mcp MA-4: the MCP App bridge (desktop:call mcp-app:*): the built-in visualize server directly, the core's servers
 // through Codex's mcpServerStatus/list and mcpServer/resource/read (or a core reporting "mcpApps"); other cores: core_unsupported.
 const mcpAppsHost = require("./mcp-apps-host.cjs").createMcpAppsHost({ client: () => client, session: agentToolSession,
@@ -857,7 +857,8 @@ const agentTools = createAgentToolsHost({
     return group !== "workflow" || (() => { try { return currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })();
   },
   // A tool standing in for a Claude tool the running core has itself (its nativeTools capability) isn't served to it.
-  isToolListed: (tool, server) => agentToolServedToCore(tool, client, server?.session ?? null),
+  // port-v02-shell: the past-chat tools (agent-tools/past-chats.mjs) only to a Chat session's server (agentToolSurfaces).
+  isToolListed: (tool, server) => agentToolServedToCore(tool, client, server?.session ?? null) && (tool?.group !== "past-chats" || agentToolSurfaceOf(server?.session) === "chat"),
   // DeepSeek, OpenCode and MiMo send every tool definition with each model request and have no tool search
   // (capabilities.deferAppTools): the long, rarely used groups wait behind code_desktop load_tools there (about 18k
   // characters less per request, and per sub-agent and workflow agent step).
@@ -1166,6 +1167,19 @@ function decorateAgentTools(method, params, owner = client) {
   // for another session. The bridges derive it themselves from the identity.
   if (coreForEngine(owner?.serverInfo?.engine).kind === "native") params.config[AGENT_TOKEN_KEY] = agentTools.sessionToken(identity);
   return params;
+}
+// port-v02-shell: the surface each session's tool server was started for (its start identity; a resume's identity is the
+// thread itself, read from sessionMetadata), for the Chat-only past-chat tools.
+const agentToolSurfaces = new Map();
+function rememberAgentToolSurface(params, surface) {
+  const identity = params?.config?.[AGENT_SESSION_KEY];
+  if (typeof identity !== "string" || !identity || typeof surface !== "string") return;
+  agentToolSurfaces.delete(identity); agentToolSurfaces.set(identity, surface);
+  while (agentToolSurfaces.size > 1000) agentToolSurfaces.delete(agentToolSurfaces.keys().next().value);
+}
+function agentToolSurfaceOf(identity) {
+  if (typeof identity !== "string" || !identity) return "code";
+  return agentToolSurfaces.get(identity) ?? require("./surface-policy.mjs").sessionSurface(identity, config?.sessionMetadata);
 }
 function bindAgentTools(params, thread) {
   const identity = params?.config?.[AGENT_SESSION_KEY];
@@ -1688,6 +1702,7 @@ const nativeSideChat = createNativeSideChat({ getClient: () => client, emit: (ev
   } });
 // Codex's automatic session titles (native-thread-title.cjs): a hidden ephemeral thread per title, every MCP server
 // off (OpenClaude Desktop's own too: the launch flag adds it).
+let chatMemory = null; // port-v02-shell: chat-memory.mjs (ported from 0.3), created in app.whenReady
 const nativeThreadTitles = createNativeThreadTitles({ getClient: () => client,
   ownServers: (owner) => agentTools.socketPath && coreForEngine(owner?.serverInfo?.engine).kind === "native" && coreTakesAgentTools(owner) ? [agentTools.SERVER_NAME] : [],
   context: () => ({ chatgpt: accountOperations?.accountSnapshot?.()?.account?.type === "chatgpt", models: initial?.models || [], model: config?.model ?? null }) });
@@ -1719,6 +1734,7 @@ function receive(e) {
   // A side-chat fork's events stay in main: the panel gets its deltas, the sidebar never sees the fork.
   if (nativeSideChat.observe(e)) return;
   if (nativeThreadTitles.observe(e)) return;
+  if (chatMemory?.observe(e)) return; // port-v02-shell: a memory synthesis thread's events stay in main (chat-memory.mjs)
   if (e.method === "externalAgentConfig/import/completed" && typeof e.params?.importId === "string") {
     // Kept briefly too: the notification can arrive before the import call's own response.
     if (pendingImports.has(e.params.importId)) pendingImports.get(e.params.importId)(e.params);
@@ -2789,6 +2805,13 @@ app.whenReady().then(async () => {
     approval: async (method, params, options) => { const owner = client; await owner.start(); if (owner !== client) return null; return owner.localApproval(method, params, options); },
     onThread: thread => { const { turns, ...metadata } = thread; config.threadMetadata[thread.id] = metadata; save(); },
   });
+  // port-v02-shell: Chat memory, the history index and the past-chat tools (chat-memory.mjs, from 0.3); regenerated once a day.
+  chatMemory = (await import('./chat-memory.mjs')).createChatMemory({ dataDir: app.getPath('userData'), getConfig: () => config, save, getClient: () => client,
+    native: (owner) => coreForEngine(owner?.serverInfo?.engine).kind === "native", ownServers: (owner) => agentTools.socketPath && coreForEngine(owner?.serverInfo?.engine).kind === "native" && coreTakesAgentTools(owner) ? [agentTools.SERVER_NAME] : [],
+    context: () => ({ model: config?.model ?? null }), supportsThreadSearch: () => coreSupports(client?.serverInfo, "threadSearch"), coworkEnabled: () => COWORK_ENABLED, projects: () => config.localProjects ?? [],
+    request: async (method, params) => { if (coworkSessions.owns(params?.threadId)) return coworkSessions.request(method, params); await client.start(); return client.request(method, params); },
+    release: (event) => receive(event) });
+  agentTools.provide('pastChats', (session) => chatMemory.pastChats(session)); chatMemory.startDaily();
   async function requestCowork(p) {
     if (!COWORK_ENABLED) throw new Error(i18n.t('Cowork is still in development.'));
     const params = { ...(p.params || {}), codeDesktop: { ...p.params?.codeDesktop } };
@@ -2796,6 +2819,7 @@ app.whenReady().then(async () => {
     const surface = takeSurface(params);
     const { applyProjectContext } = await import('./local-projects.mjs');
     const project = applyProjectContext(config, p.method, params, surface);
+    await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, surface, { dataDir: app.getPath('userData'), project }); // port-v02-shell: memory
     if (p.method !== 'thread/start' && ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId)) throw new Error('Unknown Cowork session.');
     if (['thread/archive', 'thread/delete'].includes(p.method)) sessionOperations.assertAvailable(params.threadId);
     const release = p.method === 'turn/start' ? sessionOperations.reserveMessage(params.threadId) : null;
@@ -2817,7 +2841,7 @@ app.whenReady().then(async () => {
       save(); emitSessionList(archive ? 'archived' : 'unarchived', id);
     } else if (p.method === 'thread/delete') {
       config.threadIds = config.threadIds.filter(value => value !== id); config.archivedThreadIds = config.archivedThreadIds.filter(value => value !== id);
-      delete config.threadMetadata[id]; delete config.sessionMetadata[id]; delete config.stats[id];
+      delete config.threadMetadata[id]; delete config.sessionMetadata[id]; delete config.stats[id]; chatMemory?.removeThread(id); // port-v02-shell
       config.pinnedOrder = (config.pinnedOrder || []).filter(value => value !== id);
       save(); emitSessionList('deleted', id);
     }
@@ -2930,6 +2954,7 @@ app.whenReady().then(async () => {
         const requestedSurface = takeSurface(params);
         const { applyProjectContext } = await import('./local-projects.mjs');
         const requestedProject = applyProjectContext(config, p.method, params, requestedSurface);
+        await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, requestedSurface, { dataDir: app.getPath('userData'), project: requestedProject }); // port-v02-shell: memory
         const requestedEnvironment = await takeSavedEnvironment(params, { method: p.method, surface: requestedSurface,
           getEnvironment: id => savedEnvironments.run({ op: 'get', id }), worktreeOrigins: config.worktreeOrigins });
         // The renderer's per-turn workflow facts (Mode, the "ultracode" keyword, ultracode mode) never reach a core:
@@ -3085,6 +3110,7 @@ app.whenReady().then(async () => {
         }
         modelSettings.decorate(p.method, params);
         decorateAgentTools(p.method, params);
+        if (p.method === "thread/start") rememberAgentToolSurface(params, requestedSurface); // port-v02-shell: past-chat tools
         // The Codex core (native, no permission hints): Settings › Code › Web search and Response style. web_search is
         // a thread config override (thread/start|resume config); personality goes on thread and turn requests, only
         // for a model that reports supportsPersonality.
@@ -3260,6 +3286,7 @@ app.whenReady().then(async () => {
           config.archivedThreadIds = config.archivedThreadIds.filter((known) => known !== id);
           delete config.threadMetadata[id];
           delete config.sessionMetadata[id];
+          chatMemory?.removeThread(id); // port-v02-shell: its memory history index entry
           if (config.stats) delete config.stats[id];
           if (config.restoredAt) delete config.restoredAt[id];
           delete config.threadTools[id];
@@ -4359,6 +4386,8 @@ app.whenReady().then(async () => {
         return true;
       }
       case "model-settings": return modelSettings.run(p);
+      // port-v02-shell: Settings › Memory (chat-memory.mjs run).
+      case "chat-memory": { if (!chatMemory) throw new Error("Memory isn’t ready yet."); return chatMemory.run(p); }
       // Code › Local › "Edit local environment": get / save the variables (applied when the core next starts).
       case "local-environment": return localEnvironment.run(p);
       case "saved-environments": return savedEnvironments.run(p);

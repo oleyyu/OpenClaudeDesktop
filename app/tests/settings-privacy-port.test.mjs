@@ -151,7 +151,7 @@ test('runChatExport reads each chat the way /export does and hands it over; an u
 
 test('wiring: the nav lists Privacy after General, the palette too; main.cjs asks for the folder and shows the result; zh-CN for every string', () => {
   assert.match(local('src/source-settings.jsx'), /\{id:'preferences',label:'General'[^\n]*\n(?:  \/\/[^\n]*\n)*  \{id:'privacy',label:'Privacy',icon:'LockShield',group:'Settings',[^\n]*page:SourceSettingsPrivacy\},\n/);
-  assert.deepEqual(PALETTE_SETTINGS_SECTIONS.slice(0, 3).map(([id]) => id), ['preferences', 'privacy', 'usage']);
+  assert.deepEqual(PALETTE_SETTINGS_SECTIONS.slice(0, 4).map(([id]) => id), ['preferences', 'privacy', 'usage', 'memory']);
   const main = local('electron/main.cjs');
   const block = main.slice(main.indexOf('      case "chat-export": {'), main.indexOf('      case "chat-export": {') + 1200);
   assert.match(block, /createChatExport\(\{ dataDir: app\.getPath\("userData"\), getConfig: \(\) => config \}\)/);

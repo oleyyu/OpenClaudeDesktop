@@ -61,9 +61,9 @@ test('chrome: General / Usage / This computer › System nav, search field witho
   // B23 shared-19 ZC/BC: Settings (General first, Usage listed), This computer (System, Developer…), Customize.
   // The host's developer-facing pages (Profiles, Harness, Hooks, Core options) sit in an Advanced group, last.
   assert.deepEqual([...nav.matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]), ['Settings', 'This computer', 'Customize', 'Advanced']);
-  // port-v02-shell: Privacy (Export data) sits between General and Usage, as ZC pushes it.
-  assert.deepEqual([...nav.matchAll(/<span>([^<]+)<\/span><\/button>/g)].map(match => match[1]).slice(0, 11),
-    ['General', 'Privacy', 'Usage', 'Theme', 'Code', 'Instructions', 'Commands', 'Models', 'System', 'Developer', 'Cores']);
+  // port-v02-shell: Privacy (Export data) sits between General and Usage, as ZC pushes it; Memory follows Usage (shared-19).
+  assert.deepEqual([...nav.matchAll(/<span>([^<]+)<\/span><\/button>/g)].map(match => match[1]).slice(0, 12),
+    ['General', 'Privacy', 'Usage', 'Memory', 'Theme', 'Code', 'Instructions', 'Commands', 'Models', 'System', 'Developer', 'Cores']);
   assert.match(nav, /<button aria-current="page"><span[^>]*>[^<]*<\/span><span>General<\/span>/);
   assert.match(nav, /<div class="ss-search"><span[^>]*data-cds="Icon"[^>]*>[^<]*<\/span><input aria-label="Search settings"[^>]*\/><\/div>/, 'icon + input only');
   assert.equal(html.includes('Clear settings search'), false);
@@ -79,7 +79,7 @@ test('chrome: General / Usage / This computer › System nav, search field witho
     // Customization pages (C1–C6) join the Settings and This computer groups; Customize stays last.
     // Harness (DeepSeek Harness profile overlays) is listed only on a core with harnessProfile; the fixture is Codex.
     // Hooks (hooks/list) is listed on a core with hooksList: the Codex fixture lists it, the DeepSeek core doesn't.
-    assert.deepEqual(tabs, ['General', 'Privacy', 'Usage', 'Theme', 'Code', 'Instructions', 'Commands', 'Models', 'System', 'Developer', 'Cores', 'Skills', 'Connectors', 'Plugins', 'Hooks', 'Profiles']);
+    assert.deepEqual(tabs, ['General', 'Privacy', 'Usage', 'Memory', 'Theme', 'Code', 'Instructions', 'Commands', 'Models', 'System', 'Developer', 'Cores', 'Skills', 'Connectors', 'Plugins', 'Hooks', 'Profiles']);
     const deepseek = page('preferences', {}, { boot: { connected: true, models: [], core: { engine: 'deepseek', capabilities: {} } } });
     assert.ok([...deepseek.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(match => match[1]).includes('Harness'));
     assert.equal([...deepseek.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(match => match[1]).includes('Hooks'), false);

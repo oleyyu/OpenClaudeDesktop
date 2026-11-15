@@ -45,6 +45,8 @@ export const APP_TOOL_NAMES = Object.freeze([
   // already has navigate / read_page / find on this server).
   'chrome_tabs_context_mcp', 'chrome_tabs_create_mcp', 'chrome_navigate', 'chrome_read_page', 'chrome_find', 'chrome_form_input',
   'chrome_computer', 'chrome_javascript_tool', 'chrome_browser_batch',
+  // agent-tools/past-chats.mjs (port-v02-shell, from 0.3 w13-chatfn-memory): a Chat's past-chat search.
+  'conversation_search', 'recent_chats',
 ])
 
 /** {name, command, args, env, instructions} (env holds the socket and token; instructions text or null) or null. */

@@ -99,7 +99,7 @@ export function paletteProjects({ folders = [], sessions = [], query = "", filte
 // (source-settings.jsx tabs: General first, This computer › System; B23 shared-19 ZC; the Advanced group last,
 // settings-advanced-model.mjs).
 export const PALETTE_SETTINGS_SECTIONS = Object.freeze([
-  ["preferences", "General", "Settings"], ["privacy", "Privacy", "LockShield"], ["usage", "Usage", "UsageGaugeMiddle"], ["theme", "Theme", "Palette"], ["code", "Code", "Code"],
+  ["preferences", "General", "Settings"], ["privacy", "Privacy", "LockShield"], ["usage", "Usage", "UsageGaugeMiddle"], ["memory", "Memory", "Memory"], ["theme", "Theme", "Palette"], ["code", "Code", "Code"],
   ["instructions", "Instructions", "BookText"], ["commands", "Commands", "SlashShortcutCommand"],
   ["models", "Models", "Lightning"], ["general", "System", "Computer"], ["developer", "Developer", "Wrench"], ["cores", "Cores", "Box"],
   ["advanced", "Core options", "Wrench"], ["harness", "Harness", "CommandLine"], ["customize-hooks", "Hooks", "CommandLine"], ["profiles", "Profiles", "Tool"],
