@@ -2833,8 +2833,8 @@ app.whenReady().then(async () => {
     const surface = takeSurface(params);
     const { applyProjectContext } = await import('./local-projects.mjs');
     const project = applyProjectContext(config, p.method, params, surface);
-    if (project) await (await import('./local-projects.mjs')).projectKnowledgeContext(app.getPath('userData'), project, params); // project knowledge
     await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, surface, { dataDir: app.getPath('userData'), project }); // port-v02-shell: memory
+    if (project) await (await import('./local-projects.mjs')).projectKnowledgeContext(app.getPath('userData'), project, params); // project knowledge
     if (p.method !== 'thread/start' && ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId)) throw new Error('Unknown Cowork session.');
     if (['thread/archive', 'thread/delete'].includes(p.method)) sessionOperations.assertAvailable(params.threadId);
     const release = p.method === 'turn/start' ? sessionOperations.reserveMessage(params.threadId) : null;
@@ -3144,8 +3144,8 @@ app.whenReady().then(async () => {
         }
         modelSettings.decorate(p.method, params);
         decorateAgentTools(p.method, params);
-        if (p.method === "thread/start") agentTools.noteSurface(params.config?.[AGENT_SESSION_KEY], requestedSurface); // Chat-only tools (artifacts)
         if (p.method === "thread/start") rememberAgentToolSurface(params, requestedSurface); // port-v02-shell: past-chat tools
+        if (p.method === "thread/start") agentTools.noteSurface(params.config?.[AGENT_SESSION_KEY], requestedSurface); // Chat-only tools (artifacts)
         // The Codex core (native, no permission hints): Settings › Code › Web search and Response style. web_search is
         // a thread config override (thread/start|resume config); personality goes on thread and turn requests, only
         // for a model that reports supportsPersonality.

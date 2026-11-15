@@ -196,7 +196,7 @@ test('archived note: Discard changes re-reads, confirms, then removes the worktr
   assert.equal(await archived.discardKeptWorktree({ sessionId: 's', call: call(dirty, { removed: false }), confirmDiscard: async () => true, onError: (message) => errors.push(message) }), 'failed');
   assert.deepEqual(errors, ['Couldn’t discard changes. Try again.']);
   const main = read('src/main.jsx');
-  assert.match(main, /session\?\.archived && <SourceArchivedBanner key=\{session\.id\} sessionId=\{session\.id\} call=\{call\}/);
+  assert.match(main, /session\?\.archived && (?:!\(session && sessionSurface\(current, sessionMetadata\) === 'cowork'\) && )?<SourceArchivedBanner key=\{session\.id\} sessionId=\{session\.id\} call=\{call\}/);
   assert.doesNotMatch(main, /<div className="archive-notice">/, 'the plain one-line note is replaced');
 });
 
@@ -228,7 +228,7 @@ test('operation toast: the fork info toast after 400ms, closed when the fork set
   assert.deepEqual(added, [['Forking session…', { variant: 'neutral', timeout: Infinity, dedupe: false }]]);
   assert.deepEqual(closed, [7]);
   const main = read('src/main.jsx');
-  assert.match(main, /\{mode !== "code" && operation && <div className="session-operation-status"/);
+  assert.match(main, /\{mode !== "code" && operation && (?:!\(operation\.operation === "fork" && chatLane\.hidesForkStatus\(current\)\) && )?<div className="session-operation-status"/);
   assert.match(main, /finally \{ actionLock\.current\.delete\(id\); stopForkToast\(\); settleOperationCall\(id, thrown\); \}/);
   assert.match(main, /finally \{ actionLock\.current\.delete\(target\.id\); stopForkToast\(\); settleOperationCall\(target\.id, thrown\); \}/);
 });

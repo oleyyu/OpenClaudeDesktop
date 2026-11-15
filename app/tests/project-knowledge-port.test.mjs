@@ -34,11 +34,11 @@ test('knowledge files are copied with their text, listed, measured and removed',
   assert.equal(await fs.readFile(notes, 'utf8'), '# Billing\n\nInvoices are sent monthly.', 'the user’s file stays');
 });
 
-test('refusals: bad paths, binary, empty, capacity; without document-convert a PDF is unsupported, not unreadable', async (t) => {
+test('refusals: bad paths, binary, empty, capacity; a PDF goes through document-convert (merged from the Chat lane): a broken one is unreadable', async (t) => {
   const { dataDir, source, write } = await fixture(t);
   const result = await knowledge.addKnowledge(dataDir, 'p', ['relative.md', path.join(source, 'missing.md'), source,
     await write('blob.txt', Buffer.from([0x61, 0, 0x62])), await write('empty.md', '  \n'), await write('scan.pdf', '%PDF-1.4')]);
-  assert.deepEqual(result.failed.map(entry => entry.reason), ['invalid', 'not_found', 'not_file', 'unsupported', 'empty', 'unsupported']);
+  assert.deepEqual(result.failed.map(entry => entry.reason), ['invalid', 'not_found', 'not_file', 'unsupported', 'empty', 'unreadable']);
   const big = await write('big.txt', 'x'.repeat(240));
   const capped = await knowledge.addKnowledge(dataDir, 'p', [big, big], { capacity: 100 });
   assert.deepEqual(capped.failed, [{ name: 'big.txt', reason: 'capacity' }]);

@@ -93,6 +93,8 @@ test('the real 0.2 host: main.cjs lists the tools to a Chat session\'s server on
   const host = createAgentToolsHost({ resolveSession: () => null, logger: { warn() {}, log() {} },
     isGroupEnabled: group => group !== 'past-chats' || referenceChats,
     isToolListed: (entry, server) => entry?.group !== 'past-chats' || surfaceOf(server?.session) === 'chat' });
+  // Merged with the artifacts lane, the host also keeps a module's `surfaces` against the sessionSurface service.
+  host.provide('sessionSurface', ({ id }) => surfaceOf(id));
   await host.ready();
   const listed = id => [...host.sessionToolLists(id).tools, ...host.sessionToolLists(id).deferred].map(entry => entry.name);
   assert.ok(listed('thread-chat').includes('conversation_search'));
