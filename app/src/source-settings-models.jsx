@@ -644,15 +644,17 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
   const modelEntries = listedModels.map(model => {
     const defaultName = defaultModelName(model), name = customModelName(config.modelNames, coreId, model.model) || defaultName;
     const efforts = effortsOf(model), speeds = speedTiersForModel(model), fast = !!fastTierForModel(model) || speeds.length > 0;
-    const meta = (efforts.length > 0 || fast) && <span className="msx-model-meta">
-      {efforts.length > 0 && <span><span className="msx-model-meta-label">{t('Reasoning efforts')}</span>{' '}
-        {efforts.map((value, index) => <React.Fragment key={value}>{index ? ' · ' : ''}<span data-top-tier={isHighestEffort(value, efforts) || undefined}>{effortName(value)}</span></React.Fragment>)}</span>}
-      {fast && <span className="msx-badge">{speeds.length > 1 ? t('{speeds} available', { speeds: speeds.map(tier => tier.name).join(' · ') }) : t('Fast available')}</span>}
+    // Models page cards (port-v02-shell): the efforts as one range chip (every effort in its tooltip, the top tier in the
+    // accent) and Fast as a chip, beside the name.
+    const aside = (efforts.length > 0 || fast) && <span className="msx-model-chips">
+      {efforts.length > 0 && <span className="msx-chip" title={`${t('Reasoning efforts')}: ${efforts.map(effortName).join(' · ')}`} aria-label={`${t('Reasoning efforts')}: ${efforts.map(effortName).join(', ')}`}>
+        {efforts.length > 1 && <>{effortName(efforts[0])}{' – '}</>}<span data-top-tier={isHighestEffort(efforts[efforts.length - 1], efforts) || undefined}>{effortName(efforts[efforts.length - 1])}</span></span>}
+      {fast && <span className="msx-chip" data-fast="">{speeds.length > 1 ? speeds.map(tier => tier.name).join(' · ') : t('Fast')}</span>}
     </span>;
     const customized = allOpen || Object.keys(paramsOf(model)).length > 0 || name !== defaultName;
-    return <ModelOptionsEntry key={model.model} model={model} name={name} defaultName={defaultName} customized={customized} rows={optionRows(model, name)}
+    return <ModelOptionsEntry key={model.model} model={model} name={name} defaultName={defaultName} customized={customized} rows={optionRows(model, name)} aside={aside}
       badges={<>{model.isDefault && <span className="msx-badge">{t('Default')}</span>}{customModelName(config.modelNames, coreId, model.model) && <span className="msx-badge">{t('Renamed')}</span>}</>}
-      description={(model.description || meta) && <span className="msx-model-desc">{model.description && <span>{model.description}</span>}{meta}</span>}/>;
+      description={model.description && <span className="msx-model-desc">{model.description}</span>}/>;
   });
   const modelsEmpty = <p className="msx-empty">{modelQuery.trim() && modelSearch ? t('No matching models') : connected ? t('No models are available yet.') : t('Connect to load the model list.')}</p>;
   const modelsSearch = modelSearch && <input type="search" data-cds="TextInput" className="cds-input cds-reset msx-model-search" aria-label={t('Search models')} placeholder={t('Search models')}

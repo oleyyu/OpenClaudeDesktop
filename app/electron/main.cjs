@@ -277,6 +277,7 @@ let coworkSessions;
 // Cowork is still in development: builds keep it off (the renderer shows a placeholder and no Cowork session starts);
 // CODE_DESKTOP_COWORK=1 turns it on for local work.
 const COWORK_ENABLED = process.env.CODE_DESKTOP_COWORK === "1";
+let chatExport = null; // Settings › Privacy › Export data (chat-export.mjs), created on first use
 let configPath;
 let client;
 let initial;
@@ -336,6 +337,31 @@ const backgroundOperations=createBackgroundTasks({getClient:()=>client,getConfig
 const {desktopPatch,createDesktopSettings,directoryUsage} = require("./desktop-settings.cjs");
 const { createCodeCleanup } = require("./code-cleanup.cjs");
 const {createMenuBar,showWindow} = require("./menu-bar.cjs");
+// Quick Entry (quick-entry/window.cjs): the floating prompt bar behind the menu bar icon and the global shortcut.
+const { createQuickEntry, fontBaseFor: quickEntryFontBase } = require("./quick-entry/window.cjs");
+let quickEntry = null, quickEntryAccelerator = null;
+// The global shortcut (official eF(QUICK_ENTRY, accelerator) over globalShortcut.register). config.quickEntryShortcut is
+// "off" or { accelerator }; the default is the original's web Quick Entry accelerator, "Alt+Space" — on macOS only: on
+// Windows Alt+Space is the system window menu, so there the shortcut is off unless one is saved.
+const QUICK_ENTRY_DEFAULT_ACCELERATOR = "Alt+Space";
+function quickEntryAcceleratorPreference() {
+  const saved = config?.quickEntryShortcut;
+  if (saved === "off") return null;
+  if (saved && typeof saved === "object" && typeof saved.accelerator === "string" && saved.accelerator) return saved.accelerator;
+  return process.platform === "darwin" ? QUICK_ENTRY_DEFAULT_ACCELERATOR : null;
+}
+function registerQuickEntryShortcut() {
+  const next = quickEntry ? quickEntryAcceleratorPreference() : null;
+  if (next === quickEntryAccelerator) return;
+  if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
+  if (!next) return;
+  // Quick Entry, else the main window.
+  const activate = () => { Promise.resolve(quickEntry?.toggle()).then((shown) => { if (!shown) showWindow(win); }, (error) => console.warn("Quick Entry:", error?.message ?? error)); };
+  try {
+    if (globalShortcut.register(next, activate)) quickEntryAccelerator = next;
+    else console.warn(`Quick Entry: the shortcut ${next} is taken by another app.`);
+  } catch (error) { console.warn("Quick Entry:", error?.message ?? error); }
+}
 // R4f-popout F3 (layout-04): WindowState.getOnScreen / WindowControl show + focus for the asking main window.
 const { windowOnScreen, raiseWindow } = require("./popout-r4f-window.cjs");
 const {appMenuTemplate,refreshZoomMenu,sidebarCollapsedPatch,navigationState,menuState,sameMenuState,closeAction,activateAction,splitMenuState} = require("./app-menu.cjs");
@@ -467,7 +493,7 @@ async function requestWatchRecordPermission(kind) {
 /** The app's own click-through overlays (the glow, the pointer, the teach tooltips): out of the hit test and the window-wide handling. */
 const computerUseClickThroughOverlay = (window) => !!(computerUseGlow?.owns(window) || computerUseCursor?.owns(window) || computerUseTeachOverlay?.owns(window));
 // Watch-record's chooser and pill join them for the window-wide handling (their own backgrounds, no quit guard).
-const computerUseOwnOverlay = (window) => computerUseClickThroughOverlay(window) || !!computerUseWatchRecord?.owns(window);
+const computerUseOwnOverlay = (window) => computerUseClickThroughOverlay(window) || !!computerUseWatchRecord?.owns(window) || (!!quickEntry && quickEntry.window() === window);
 // Full control (full-control.cjs): the display lock, per-session approval and the preferred mode. The lock's holder
 // drives the screen glow, the docked strip, a system notification and the global Esc stop (official §2.5.2). The
 // preferred mode persists in config.computerUsePreferredMode.
@@ -1188,6 +1214,20 @@ const btwSessions = createBtwSessions({ getClient: () => client, getConfig: () =
 const customizeOperations = createCustomizeOperations({ getClient: () => client, getConfig: () => config, knownCwd: (cwd) => workspaceQueryRoot(cwd),
   // Skill folders: open in Finder, and a new SKILL.md in the default editor (customize skill-root).
   openPath: (target) => shell.openPath(target) });
+// A plugin's Settings tab (port-v02-shell, from 0.3: 3.6556.2 LocalPlugins getPluginOptions / setPluginOptions,
+// plugin-options.cjs). The plugin's folder is the core's own plugin/installed answer; values stay on this computer.
+const pluginOptions = (() => {
+  const { createPluginOptions, consentDialog, pluginFolderFrom, createGestureTracker } = require("./plugin-options.cjs");
+  const tr = (source, values) => i18n ? i18n.t(source, values) : String(source).replace(/\{(\w+)\}/g, (match, key) => values?.[key] ?? match);
+  const secure = () => { try { const { safeStorage } = require("electron"); return safeStorage.isEncryptionAvailable() ? safeStorage : null; } catch { return null; } };
+  return Object.assign(createPluginOptions({ storePath: () => path.join(app.getPath("userData"), "plugin-options.json"), t: tr,
+    locate: async (pluginId, cwd) => pluginFolderFrom(await customizeOperations.run({ operation: "plugins", cwd }), pluginId),
+    seal: (value) => { const storage = secure(); return storage ? { sealed: storage.encryptString(value).toString("base64") } : value; },
+    unseal: (value) => { if (typeof value === "string") return value; const storage = secure(); try { return storage && typeof value?.sealed === "string" ? storage.decryptString(Buffer.from(value.sealed, "base64")) : undefined; } catch { return undefined; } },
+    confirm: consentDialog({ showMessageBox: (window, options) => dialog.showMessageBox(window, options), focusedWindow: () => BrowserWindow.getFocusedWindow(), appName: () => tr("Claude"), t: tr }) }),
+    // mP(e): whether the person just pressed Save in that window (createGestureTracker).
+    { gestures: createGestureTracker() });
+})();
 // Settings › Code › Memories and Beta features on the Codex core (codex-features.cjs: /memories, /experimental).
 const codexFeatures = require("./codex-features.cjs").createCodexFeatures({ getClient: () => client });
 const themeFiles = createThemeFiles({ dialog, getWindow: () => win });
@@ -3426,6 +3466,7 @@ app.whenReady().then(async () => {
       return turnPlanTools?.setAvailableNextActions(p.sessionId, p.actions ?? undefined) ?? false;
     }
     switch (action) {
+      case "quick-entry-toggle": return quickEntry ? quickEntry.toggle() : false;
       case "popout-open": return openPopout(p, windowRegistry.windowForSender(e.sender) ?? win);
       // Multi-window and split view (window-registry.cjs): a new window (empty, or showing a session), this window's
       // layout (its primary session and split side: menus, notification routing and relaunch follow it) and its View ›
@@ -3754,7 +3795,8 @@ app.whenReady().then(async () => {
           const recorded = recordCoreModel(config, initial.core.id);
           if (recorded) config.coreModels = recorded;
         }
-        if (config.locale !== previous.locale) { i18n.setLocale(config.locale); process.env.CODE_DESKTOP_LOCALE = i18n.getLocale(); installAppMenu(); }
+        if (config.locale !== previous.locale) { i18n.setLocale(config.locale); process.env.CODE_DESKTOP_LOCALE = i18n.getLocale(); installAppMenu(); quickEntry?.localeChanged(); }
+        registerQuickEntryShortcut();
         if(typeof p.dynamicWorkflows === "boolean")config.dynamicWorkflows=p.dynamicWorkflows;
         // The Workflow tool's presence and description follow Dynamic workflows, the engine choice and the size guideline.
         // Settings › Code › Preview: the running agent servers re-list their tools (notifications/tools/list_changed).
@@ -4317,6 +4359,21 @@ app.whenReady().then(async () => {
       // Code › Local › "Edit local environment": get / save the variables (applied when the core next starts).
       case "local-environment": return localEnvironment.run(p);
       case "saved-environments": return savedEnvironments.run(p);
+      // A plugin's Settings tab (plugin-options.cjs; port-v02-shell).
+      case "plugin-options": pluginOptions.gestures.track(e.sender); return p?.op === "set" ? pluginOptions.set(p.pluginId, p.values, p.pluginContext, { pressed: pluginOptions.gestures.pressed(e.sender), cwd: p.cwd }) : pluginOptions.get(p?.pluginId, p?.pluginContext, { cwd: p?.cwd });
+      // Settings › Privacy › Export data (chat-export.mjs; port-v02-shell). "begin" asks for the folder first (null when
+      // canceled); "finish" shows the export folder in Finder.
+      case "chat-export": {
+        chatExport ??= (await import("./chat-export.mjs")).createChatExport({ dataDir: app.getPath("userData"), getConfig: () => config });
+        if (p?.op === "begin") {
+          const chosen = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender) ?? win, { title: i18n.t("Export data"), defaultPath: app.getPath("downloads"), properties: ["openDirectory", "createDirectory"] });
+          if (chosen.canceled || !chosen.filePaths?.[0]) return null;
+          return chatExport.run({ op: "begin", dir: chosen.filePaths[0], period: p.period, from: p.from, to: p.to, includeCowork: p.includeCowork === true && COWORK_ENABLED });
+        }
+        const done = chatExport.run(p);
+        if (p?.op === "finish" && done?.path) shell.showItemInFolder(path.join(done.path, "conversations.json"));
+        return done;
+      }
       case "reveal-folder": {
         // Never a file or a package openPath would launch; openPath reports a failure as its result, not a rejection.
         const { folder, launches } = await revealFolderTarget(p.cwd || config.cwd);
@@ -4792,11 +4849,26 @@ app.whenReady().then(async () => {
   // The window focused at the last quit comes back in front.
   const lastFocusedWindow = windowRegistry.byKey(restoredWindows.focused);
   if (otherWindows.length && lastFocusedWindow && lastFocusedWindow.isVisible()) lastFocusedWindow.focus();
+  // Quick Entry (official quick window): the menu bar icon's click and the global shortcut toggle it; a submitted prompt
+  // goes to the main window ("quick-entry-submit": a new session, or the chosen recent one).
+  quickEntry = createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app, fs, tmpdir: () => os.tmpdir(), fontBase: quickEntryFontBase(path.join(__dirname, "../dist")),
+    t: (source, values) => i18n.t(source, values), locale: () => i18n.getLocale(),
+    canOpen: () => desktopReady && !quitting && !!win && !win.isDestroyed(),
+    getRecentChats: () => { const running = liveWork.sessions(); return (config.threadIds || []).map((id) => agentToolSessionView(id, running)).filter(Boolean)
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).map((row) => ({ chatId: row.id, chatName: row.title })); },
+    getSavedPosition: () => config.quickWindowPosition ?? null,
+    savePosition: (record) => { config.quickWindowPosition = record; save(); },
+    submit: ({ text, chatId }) => {
+      if (!win || win.isDestroyed()) return;
+      showWindow(win); win.focus();
+      windowRegistry.send(win, { kind: "quick-entry-submit", text, ...(chatId ? { sessionId: chatId } : {}) });
+    } });
+  registerQuickEntryShortcut();
   // Windows: the colored app icon (.ico, 16/32 px and up); the black macOS template image vanishes on a dark taskbar.
   // A left click there shows the app the way Show App does (showMainWindow recreates a window that is gone).
   menuBar = createMenuBar({Tray,Menu,nativeImage,app,iconPath:path.join(__dirname,process.platform==="win32"?"assets/TrayIconWin.ico":"assets/TrayIconTemplate.png"),menuModel:await import("./tray-menu.mjs"),
     getWindow:()=>win,getEnabled:()=>config.menuBarEnabled!==false,getAccount:()=>accountOperations.accountSnapshot(),getClient:()=>client,
-    platform:process.platform,showMain:showMainWindow});
+    platform:process.platform,showMain:showMainWindow,quickEntry:()=>quickEntry.toggle()});
   menuBar.update();
   void restorePopouts().catch((error) => console.warn("Pane windows:", error?.message ?? error));
 });
@@ -4839,6 +4911,8 @@ installShutdownHandler(app, {
     const terminalsStopped = terminalService.dispose();
     desktopSettings?.dispose();
     menuBar?.dispose();
+    if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
+    try { quickEntry?.dispose(); } catch (error) { console.warn("Quick Entry:", error?.message ?? error); }
     // Dev servers get TERM, a moment to exit, then KILL for what is left of their process group (preview-service.cjs).
     const previewsStopped = Promise.resolve(previewService?.dispose()).catch(() => {});
     monitorService.dispose();

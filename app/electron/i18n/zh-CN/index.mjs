@@ -17,6 +17,8 @@ import workflows from './workflows.mjs';
 import agentTools from './agent-tools.mjs';
 import computerUse from './computer-use.mjs';
 import chatImport from './import.mjs';
+import quickEntry from './quick-entry.mjs';
+import settingsPort from './settings-port.mjs';
 
 // common.mjs is merged last: its wording wins where areas disagree.
-export default Object.freeze({ ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...computerUse, ...chatImport, ...surfaces, ...common });
+export default Object.freeze({ ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...computerUse, ...chatImport, ...quickEntry, ...settingsPort, ...surfaces, ...common });
