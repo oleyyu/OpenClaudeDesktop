@@ -17,6 +17,7 @@ import { SourceImportHistory, useResumePendingImport } from './source-import-his
 import { isImportedTurn, mayHaveImportedPrefix, withImportedPrefix } from './import-history-display.mjs';
 import { SourceSurfaceGreeting, SourceSurfaceHome, homeScrollClass, SourceCoworkProgress, SourceCoworkComingSoon } from './source-surfaces.jsx';
 import { SourceCoworkHome } from './source-cowork-home.jsx';
+import { SourceCoworkSessionStates } from './source-cowork-session-states.jsx';
 // R4f-proposal P5: the transcript's inline proposal group card (2.42304.0 c96d752d0 R$ / z$ → B$, presets-on branch, D10).
 import { useProposalCards, proposalCardsActive, withoutProposalCardTools, ProposalTurnCard, ProposalFeedEnd } from "./source-proposal-host.jsx";
 import { SourceCodeStart } from "./source-code-start.jsx";
@@ -7269,7 +7270,7 @@ function App({ side = 0, initialSession = null }) {
                         : notice)]}
                   onReveal={(file) => call("reveal-config-file", { path: file }).catch((error) => setError(error.message))}
                   onTrust={canTrustProject ? trustProject : undefined} trusting={trustingProject} />
-                {session?.archived && <div className="archive-notice">{t("This session is archived.")}<button onClick={() => sessionAction("unarchive", session).catch(actionFailed("unarchive"))}>{t("Restore session")}</button></div>}
+                {session?.archived && !(session && sessionSurface(current, sessionMetadata) === 'cowork') && <div className="archive-notice">{t("This session is archived.")}<button onClick={() => sessionAction("unarchive", session).catch(actionFailed("unarchive"))}>{t("Restore session")}</button></div>}
                 {operation && <div className="session-operation-status" role="status" data-operation={operation.operation} data-phase={operation.phase}>
                   <span>{operation.phase === "failed" ? operation.error || t("Session action failed.")
                     : operation.phase === "unknown" ? operation.error
@@ -7297,7 +7298,10 @@ function App({ side = 0, initialSession = null }) {
                   {...codeTurnBoxRegionProps({ items, running, shownApprovals, isPlanReview: isPlanReviewRequest, archived: session?.archived })} composerRef={turnBoxComposer}
                   hasComposerDraft={() => cardComposerDraft.current} composerHasAttachments={attachments.length > 0}
                   onSessionRemoved={() => navigate(null)} />}
-                {renderMainComposer()}
+                {/* Cowork port: an archived or ended Cowork task shows the ended notice instead (source-cowork-session-states.jsx). */}
+                <SourceCoworkSessionStates session={session && sessionSurface(current, sessionMetadata) === 'cowork' ? session : undefined} status={state.threadStatus?.[current]}
+                  onUnarchive={row => sessionAction("unarchive", row)} onError={actionFailed("unarchive")}
+                  onNewTask={() => navigate(null, { surface: 'cowork' })}>{renderMainComposer()}</SourceCoworkSessionStates>
                 {!current && mode === 'cowork' && <SourceCoworkHome call={call} sessions={sessions} metadata={sessionMetadata} state={state} ready={sessionsLoaded}
                   onOpenRoutine={id => { setRoutineSelection(id); setSection('routines'); }}
                   onOpen={navigate} onClearActive={rows => Promise.all(rows.map(row => updateSessionMetadata(row.sessionId, { unread: false })))}
@@ -7332,7 +7336,9 @@ function App({ side = 0, initialSession = null }) {
             )}
           </div>
               {mode !== 'code' && (surfaceActivity[current] ?? mode === 'cowork') && current && section === 'new' && <SourceCoworkProgress key={current} sessionId={current} plan={state.plans[current]} items={items} cwd={workdir}
-                running={running} waiting={approvals.length > 0} onOpenFile={openFileRef} onOpenFolder={() => togglePaneTile('files')} />}
+                running={running} waiting={approvals.length > 0} onOpenFile={openFileRef} onOpenFolder={() => togglePaneTile('files')}
+                call={call} sessions={sessions} metadata={sessionMetadata} state={state} onOpenSession={navigate} onReveal={openPlanItem}
+                onOpenTask={id => { setRoutineSelection(id); setSection('routines'); }} />}
               <SessionRailColumn />
             </SessionRailRow>
             </div>

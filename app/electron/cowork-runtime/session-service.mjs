@@ -20,6 +20,9 @@ const rewindBuffer = row => row.thread.turns.flatMap(turn => {
   return [...(prompt?.type === 'userMessage' ? [{ type: 'user', uuid: prompt.id, message: { content: prompt.content } }] : []), ...(row.cliRecords?.[turn.id] || [])];
 });
 
+// "Allow for this task" (the Cowork approval card's session rung, acceptForSession): the tools the user allowed for the
+// whole task, kept on the session record so the grant lasts as long as the task (a new task asks again).
+export const taskAllows = (row, toolName) => typeof toolName === 'string' && Array.isArray(row?.allowedTools) && row.allowedTools.includes(toolName);
 export class CoworkSessions {
   constructor({ dataDir, host, provider, approveFolder, approval, emit, onThread = () => {}, runtime = {} }) {
     Object.assign(this, { dataDir, host, provider, approveFolder, approval, emit, onThread, runtime });
@@ -263,14 +266,25 @@ export class CoworkSessions {
         if (result?.answers && !controller.signal.aborted && questions.every((_question, index) => result.answers[String(index)]?.answers?.length)) {
           response = { behavior: 'allow', updatedInput: { ...request.input, answers: Object.fromEntries(questions.map((question, index) => [question.question, result.answers[String(index)].answers.join(', ')])) } };
         }
+      } else if (taskAllows(live.row, request.tool_name)) {
+        // Cowork port (0.3 approval card, "Allow for this task"): a tool the user allowed for this task runs without asking.
+        response = { behavior: 'allow', updatedInput: request.input };
       } else {
+        const grantable = typeof request.tool_name === 'string' && request.tool_name !== '';
         const result = await this.approval('item/commandExecution/requestApproval', {
         threadId: live.row.thread.id, turnId: live.turn.id, itemId: request.tool_use_id,
         command: `${request.tool_name}\n${JSON.stringify(request.input, null, 2)}`, cwd: live.row.thread.cwd,
         reason: request.description || request.decision_reason || 'Cowork requests permission to use this tool.',
-        availableDecisions: ['accept', 'decline'],
+        availableDecisions: grantable ? ['accept', 'acceptForSession', 'decline'] : ['accept', 'decline'],
+        codeDesktop: { coworkTask: true },
       }, { signal: controller.signal });
-      if (!controller.signal.aborted && result?.decision === 'accept') response = { behavior: 'allow', updatedInput: request.input };
+      if (!controller.signal.aborted && (result?.decision === 'accept' || (grantable && result?.decision === 'acceptForSession'))) {
+        response = { behavior: 'allow', updatedInput: request.input };
+        if (result.decision === 'acceptForSession' && this.rows.get(live.row.thread.id) === live.row) {
+          live.row.allowedTools = [...new Set([...(live.row.allowedTools ?? []), request.tool_name])];
+          this.save(live.row);
+        }
+      }
       }
       if (this.live.get(live.row.thread.id) !== live) response = { behavior: 'deny', message: 'The Cowork turn ended.' };
       await this.host.request('approval', { id: event.id, response });

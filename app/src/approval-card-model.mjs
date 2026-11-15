@@ -512,7 +512,9 @@ export function approvalCardModel(request, item) {
   const allows = !supported ? [] : kind === "permissions"
     ? [{ key: "allow", label: t("Allow for this turn"), primary: true }]
     : offered ? [...offered.persistent,
-        ...(offered.strings.has("acceptForSession") ? [{ key: "acceptForSession", label: t("Allow for this session"), primary: false }] : []),
+        // A Cowork task's request (cowork-runtime session-service, codeDesktop.coworkTask) words the session rung the way
+        // the Cowork approval card does: one session is one task.
+        ...(offered.strings.has("acceptForSession") ? [{ key: "acceptForSession", label: params.codeDesktop?.coworkTask === true ? t("Allow for this task") : t("Allow for this session"), primary: false }] : []),
         { key: "accept", label: t("Allow once"), primary: true }]
     : [...(params.sessionGrantable === false ? [] : [{ key: "acceptForSession", label: t("Allow for this session"), primary: false }]),
        { key: "accept", label: t("Allow once"), primary: true }];

@@ -510,5 +510,6 @@ test('main.jsx: the autoResume timer keeps its arming and clock and fires runAut
   const after = mainSource.slice(index + text(status).length);
   const composerAt = after.indexOf('{renderMainComposer()}');
   assert.ok(composerAt > 0);
-  assert.match(after.slice(0, composerAt), /^\s*(\{\/\*[\s\S]*?\*\/\}\s*)?\{turnBoxSession && <SourceTurnBoxRegion [\s\S]*?\/>\}\s*$/);
+  // Cowork port: the composer sits inside SourceCoworkSessionStates, which shows a Cowork task's ended notice instead.
+  assert.match(after.slice(0, composerAt), /^\s*(\{\/\*[\s\S]*?\*\/\}\s*)?\{turnBoxSession && <SourceTurnBoxRegion [\s\S]*?\/>\}\s*(\{\/\*[\s\S]*?\*\/\}\s*)?<SourceCoworkSessionStates [\s\S]*>$/);
 });
