@@ -112,10 +112,16 @@ export function importedFromOf(value, now = Date.now()) {
 
 export const importTitle = (value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 200) : '')
 
-/** Message times that never go backwards and never pass now (a source clock ahead of this one). */
-export function clockOf(now = Date.now()) {
-  let clock = 0
-  return (ts) => { clock = Math.max(clock, Math.min(Number.isSafeInteger(ts) && ts > 0 ? ts : now, now)); return clock }
+/**
+ * Message times that always move forward and never pass now (a source clock ahead of this one). Strictly: each message
+ * at least 1 ms after the one before, so no two share a time.created — rewind (index.js revert) cuts a turn and what
+ * follows by `time.created >= turn start`, and messages that came without a time (or with equal ones) would otherwise
+ * all fall on the first turn's side and go together. `count` (the messages to place) keeps the last of them at now.
+ */
+export function clockOf(now = Date.now(), count = 0) {
+  const ceiling = now - Math.max(0, count)
+  let clock = -Infinity
+  return (ts) => { clock = Math.max(clock + 1, Math.min(Number.isSafeInteger(ts) && ts > 0 ? ts : ceiling, ceiling)); return clock }
 }
 
 const random62 = (length) => Array.from(randomBytes(length), (byte) => BASE62[byte % 62]).join('')
@@ -145,7 +151,7 @@ const ZERO_TOKENS = Object.freeze({ input: 0, output: 0, reasoning: 0, cache: Ob
  * @param {{ sessionID: string, cwd: string, agent: string, model: {providerID: string, modelID: string}, messages: Array<{role, text, ts?}>, now?: number }} input
  */
 export function replayEvents({ sessionID, cwd, agent, model, messages, now = Date.now() }) {
-  const timeOf = clockOf(now)
+  const timeOf = clockOf(now, messages.length)
   const events = []
   let counter = 0, parts = 0, parent = null
   const event = (type, data) => events.push({ id: lowId('evt', events.length + 1), aggregateID: sessionID, type, data })
@@ -226,7 +232,7 @@ export function transcriptText(messages, { source, title } = {}) {
 export function v2ImportPayload(body, messages, { now = Date.now() } = {}) {
   const directory = body?.directory ?? body?.location?.directory
   if (typeof body?.id !== 'string' || !body.id.startsWith('ses') || typeof directory !== 'string' || !directory) throw new Error('v2ImportPayload needs the session id and folder.')
-  const timeOf = clockOf(now)
+  const timeOf = clockOf(now, messages.length)
   const agent = typeof body.agent === 'string' && body.agent ? body.agent : 'build'
   // The session's real model only (never a made-up one, which the next turn would try to use): none → the caller's
   // transcript fallback.

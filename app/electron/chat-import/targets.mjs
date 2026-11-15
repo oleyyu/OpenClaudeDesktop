@@ -139,7 +139,7 @@ export function trimMessages(messages, budget = {}) {
     const last = list.at(-1);
     let end = last.text.slice(-maxChars);
     while (end.length > 1 && estimateTokens(end) > maxTokens) end = end.slice(-Math.max(1, Math.floor(end.length * 0.9)));
-    return { messages: [{ ...last, text: end }], truncated: true, kept: 1, total: list.length };
+    return { messages: [{ role: last.role, text: end }], truncated: true, kept: 1, total: list.length };
   }
   return { messages: list.slice(start), truncated: start > 0, kept: list.length - start, total: list.length };
 }
@@ -226,10 +226,27 @@ export function summaryOf(session) {
 export function prepareImport(session, { convert, budgets = importBudgets(null) } = {}) {
   if (!session || typeof session !== "object" || !session.source) throw new Error("Nothing to import.");
   let seedRedacted = 0;
+  // ts (convert.mjs toDshSeed): the source's time of the message, kept for the cores that place messages by time.
+  const tsOf = (message) => (Number.isSafeInteger(message?.ts) && message.ts > 0 ? { ts: message.ts } : {});
   const masked = (convert.toDshSeed(session)?.messages ?? []).map((message) => {
-    const { text: value, count } = redactSecrets(text(message?.text));
-    seedRedacted += count;
-    return { role: message?.role, text: value };
+    if (!Array.isArray(message?.parts) || !message.parts.length) {
+      const { text: value, count } = redactSecrets(text(message?.text));
+      seedRedacted += count;
+      return { role: message?.role, text: value, ...tsOf(message) };
+    }
+    // parts (convert.mjs toDshSeed): redacted one by one, then their join once more — redact.mjs's PEM rule is the one
+    // that spans lines, so a key opening in one block and closing in the next outlives block-by-block redaction.
+    let count = 0;
+    const parts = message.parts.map((part) => {
+      const clean = redactSecrets(text(part?.text));
+      count += clean.count;
+      return { text: clean.text, ...(part?.tool === true ? { tool: true } : {}) };
+    });
+    const joined = redactSecrets(parts.map((part) => part.text).join("\n\n"));
+    seedRedacted += count + joined.count;
+    // The blocks have to spell the text out; once the join has redacted something of its own they no longer do, so
+    // that message travels as text alone (no tool rows for it) instead of carrying the key on in its blocks.
+    return joined.count ? { role: message?.role, text: joined.text, ...tsOf(message) } : { role: message?.role, text: joined.text, parts, ...tsOf(message) };
   });
   const seed = { ...trimMessages(masked, { maxTokens: budgets.seedTokens }), redacted: seedRedacted };
   let transcript;

@@ -48,16 +48,21 @@ export function importMessages(raw) {
   for (const message of raw) {
     const role = message?.role
     if (role !== 'user' && role !== 'assistant') continue
-    const text = typeof message.text === 'string' ? message.text.trim() : ''
+    // parts (the app's toDshSeed): the message block by block, tool calls marked; the message's text is then their
+    // join, so the model reads exactly what the blocks hold.
+    const given = role === 'assistant' && Array.isArray(message.parts) ? message.parts.filter((part) => typeof part?.text === 'string' && part.text.trim()).map((part) => ({ text: part.text.trim(), ...(part.tool === true ? { tool: true } : {}) })) : []
+    const parts = given.length ? given : [{ text: typeof message.text === 'string' ? message.text.trim() : '' }]
+    const text = parts.map((part) => part.text).join('\n\n')
     if (!text) continue
     chars += text.length
     if (chars > IMPORT_MAX_CHARS) throw invalidParams('The imported conversation is too long.')
     const ts = Number.isSafeInteger(message.ts) && message.ts > 0 ? message.ts : undefined
     const last = out.at(-1)
-    if (last?.role === role) last.text += `\n\n${text}`
-    else out.push({ role, text, ...(ts ? { ts } : {}) })
+    if (last?.role === role) { last.text += `\n\n${text}`; last.parts.push(...parts) }
+    else out.push({ role, text, parts, ...(ts ? { ts } : {}) })
   }
   if (!out.length) throw invalidParams('The imported conversation has no messages.')
+  for (const message of out) if (message.role !== 'assistant' || !message.parts.some((part) => part.tool)) delete message.parts
   if (out[0].role === 'assistant') out.unshift({ role: 'user', text: IMPORT_OPENING, ...(out[0].ts ? { ts: out[0].ts } : {}) })
   return out
 }
@@ -93,7 +98,10 @@ export function importSeed(messages, { provider, model, now = Date.now() }) {
     push('user/message', createUserMessage({ content: [{ type: 'text', text: prompt.text }], source: { kind: 'user' } }), started, true)
     const ended = reply ? timeOf(reply.ts) : started
     if (reply) {
-      const message = createAssistantMessage({ content: [{ type: 'text', text: reply.text }], source: { provider, model } })
+      // One text block per part: the model reads the same text, and projection.js shows a `[Tool: …]` block of a
+      // seeded reply as a collapsed tool row instead of prose (importedToolItem).
+      const content = (reply.parts ?? [{ text: reply.text }]).map((part) => ({ type: 'text', text: part.text }))
+      const message = createAssistantMessage({ content, source: { provider, model } })
       push('assistant/message', { turn, step: 1, message, stream: [] }, ended, true)
     }
     push('step/end', { turn, step: 1 }, ended)
@@ -123,4 +131,26 @@ export function importedFromOf(value, now = Date.now()) {
   }
   out.importedAt = Number.isSafeInteger(value.importedAt) && value.importedAt > 0 ? value.importedAt : now
   return out
+}
+
+// The app's text form of an imported tool call (chat-import convert.mjs toolBlock): name, arguments, result.
+const IMPORTED_TOOL = /^\[Tool: ([^\n]{1,300})\]\n(?:([\s\S]*?)\n)?\[Result(?: \((error|exit -?\d+)\))?\](?:\n([\s\S]*))?$/
+// A second `[Tool: …]` opener inside the result: the block holds more than this one call, so it is the whole reply of
+// a sender that gave no parts, not a tool row — its trailing `([\s\S]*)$` would otherwise swallow the later calls and
+// the reply's own prose into this one row's output.
+const IMPORTED_TOOL_NEXT = /^\[Tool: [^\n]{1,300}\]$/m
+
+/**
+ * The display item of an imported tool call: a settled dynamicToolCall (the app's collapsed tool row) for a text
+ * block that is exactly one `[Tool: …]` block, else null. Display only; the session keeps the text for the model.
+ * @param {string} id item id
+ * @param {string} text the block's text
+ */
+export function importedToolItem(id, text) {
+  const match = typeof text === 'string' ? IMPORTED_TOOL.exec(text) : null
+  if (!match) return null
+  if (match[4] && IMPORTED_TOOL_NEXT.test(match[4])) return null
+  const failed = match[3] !== undefined
+  return { type: 'dynamicToolCall', id, namespace: null, tool: match[1], arguments: match[2] ? { input: match[2] } : {}, status: failed ? 'failed' : 'completed',
+    contentItems: match[4] ? [{ type: 'inputText', text: match[4] }] : [], success: !failed, durationMs: null }
 }

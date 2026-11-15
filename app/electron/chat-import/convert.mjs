@@ -181,10 +181,12 @@ function textBlocks(session, { includeTools = true } = {}) {
   const blocks = [];
   for (const { item, result, orphan } of pairTools(session?.items ?? [])) {
     if (orphan) continue;
-    if (item.kind === 'user') { const text = textOfParts(item.parts); if (text.trim()) blocks.push({ role: 'user', text }); }
-    else if (item.kind === 'assistant') { const text = textOfParts(item.parts, { images: false }); if (text.trim()) blocks.push({ role: 'assistant', text }); }
-    else if (item.kind === 'tool_call' && includeTools && item.tool) blocks.push({ role: 'assistant', text: toolBlock(item.tool, result), tool: true });
-    else if (item.kind === 'compaction') blocks.push({ role: 'user', compaction: true, summary: !!item.compaction?.summary,
+    // ts: the source's own time of the entry (model.mjs ItemList, ms or null), which a native seed carries along.
+    const ts = Number.isSafeInteger(item.ts) && item.ts > 0 ? { ts: item.ts } : {};
+    if (item.kind === 'user') { const text = textOfParts(item.parts); if (text.trim()) blocks.push({ role: 'user', text, ...ts }); }
+    else if (item.kind === 'assistant') { const text = textOfParts(item.parts, { images: false }); if (text.trim()) blocks.push({ role: 'assistant', text, ...ts }); }
+    else if (item.kind === 'tool_call' && includeTools && item.tool) blocks.push({ role: 'assistant', text: toolBlock(item.tool, result), tool: true, ...ts });
+    else if (item.kind === 'compaction') blocks.push({ role: 'user', compaction: true, summary: !!item.compaction?.summary, ...ts,
       text: item.compaction?.summary ? `Summary of the earlier conversation:\n${item.compaction.summary}` : '[The earlier conversation was compacted here.]' });
   }
   return blocks;
@@ -236,8 +238,14 @@ export function toDshSeed(session) {
   const messages = [];
   for (const block of textBlocks(session, { includeTools: true })) {
     const previous = messages.at(-1);
-    if (previous && previous.role === block.role) previous.text += `\n\n${block.text}`;
-    else messages.push({ role: block.role, text: block.text });
+    // parts: the same text, block by block (`text` is their "\n\n" join); a core that seeds content blocks (the DeepSeek
+    // Harness) keeps each tool call as its own block, which its projection shows as a collapsed tool row.
+    const part = { text: block.text, ...(block.tool ? { tool: true } : {}) };
+    if (previous && previous.role === block.role) { previous.text += `\n\n${block.text}`; previous.parts.push(part); if (!previous.ts && block.ts) previous.ts = block.ts; }
+    // ts: the message's first time from the source; each core keeps the imported messages in that order and time
+    // (an OpenCode / MiMo rewind cuts by message time), and a source without times leaves it out.
+    else messages.push({ role: block.role, text: block.text, parts: [part], ...(block.ts ? { ts: block.ts } : {}) });
   }
+  for (const message of messages) if (!message.parts.some(part => part.tool)) delete message.parts;
   return { messages };
 }

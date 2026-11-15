@@ -394,7 +394,7 @@ test('preview: capped, slim, images as placeholders (no base64 to the page)', ()
 function harness({ home = '/home', env = {}, core = { id: 'codex', capabilities: {} }, handlers = {}, sessions = {}, listed = [{ key: 'codex:s-1', source: 'codex' }, { key: 'kimi:k-1', source: 'kimi' }] } = {}) {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-import-'));
   const config = { threadIds: [], sessionMetadata: {} };
-  const seen = { list: null, rpc: [], request: [], saved: 0, notified: 0, imports: 0, discarded: [] };
+  const seen = { list: null, rpc: [], request: [], saved: 0, notified: 0, imports: 0, discarded: [], forks: [] };
   const catalog = {
     listSources: async () => [{ source: 'codex', label: 'Codex', available: true, experimental: false, roots: ['/home/.codex', 7] }, { source: 'kimi', label: 'Kimi', available: false, experimental: true }],
     listSessions: async (options) => { seen.list = options; return listed; },
@@ -406,6 +406,7 @@ function harness({ home = '/home', env = {}, core = { id: 'codex', capabilities:
     rpc: async (method, params, owner, options) => { seen.rpc.push([method, owner, options ?? null]); if (method === 'thread/start') config.threadIds.unshift(handlers[method](params).thread.id); return handlers[method](params); },
     request: async (method, params, owner) => { seen.request.push([method, owner]); return handlers[method](params); },
     importThread: handlers.import ? async (params, owner) => { seen.rpc.push(['import', owner]); return handlers.import(params); } : undefined,
+    fork: handlers.fork ? async (threadId, owner, options) => { seen.forks.push([threadId, owner, options ?? null]); return handlers.fork(threadId); } : undefined,
     discard: (threadId) => { seen.discarded.push(threadId); },
     loadModules: async () => ({ catalog, convert, targets: await import('../electron/chat-import/targets.mjs') }),
   });
@@ -433,6 +434,24 @@ test('sources, list (search and source filter in main, counts per source) and a 
     assert.equal(preview.session.title, 'Build fix');
     await assert.rejects(h.chat.call({ op: 'nope' }), /Unsupported operation/);
   } finally { h.cleanup(); }
+});
+
+test('a fork import hands the fork the folder it would open in: the session\'s own, else the default one (its own is gone)', async () => {
+  const h = harness({ sessions: { 'codex:s-1': session('codex') }, handlers: { fork: () => ({ threadId: 'cx-fork' }), 'thread/name/set': () => ({}) } });
+  try {
+    const result = await h.chat.call({ op: 'import', key: 'codex:s-1' });
+    assert.equal(result.strategy, 'fork');
+    // /work/app (the session's folder) does not exist here: the default folder goes along.
+    assert.deepEqual(h.seen.forks, [['s-1', 'conn-1', { folder: '/fallback' }]]);
+  } finally { h.cleanup(); }
+  // main.cjs forkCoreSession takes that folder only when the original's own folder is gone.
+  const main = fs.readFileSync(path.join(appDir, 'electron/main.cjs'), 'utf8');
+  const start = main.indexOf('async function forkCoreSession(');
+  const body = main.slice(start, main.indexOf('\n  }\n', start));
+  assert.match(body, /const gone = typeof thread\.cwd === "string" && thread\.cwd && !fs\.existsSync\(thread\.cwd\);/);
+  assert.match(body, /const cwd = gone && typeof folder === "string" && path\.isAbsolute\(folder\) && fs\.existsSync\(folder\) \? \{ cwd: folder \} : \{\};/);
+  assert.match(body, /importStartParams\("thread\/fork", \{ threadId, [^\n]*\.\.\.cwd \}, owner\)/);
+  assert.match(main, /fork: \(threadId, owner, options\) => forkCoreSession\(threadId, owner, options\),/);
 });
 
 test('import into another core answers needs-core-switch, as a value', async () => {
@@ -583,7 +602,7 @@ test('main.cjs wires chat-import: thread/import is main-only, fork for the own s
   assert.match(main, /threadPermissionParams\(\{ permission: "auto", mode: "code", hints: coreSupports\(owner\.serverInfo, "permissionHints"\) \}\)/);
   assert.match(main, /approvalsReviewer: "user", approvalPolicy: permission\.approvalPolicy \|\| "on-request"/);
   assert.match(main, /dynamicWorkflows: workflowSettings\(\)\.enabled && currentWorkflowEngine\(owner\) === "native"/);
-  assert.match(main, /async function forkCoreSession\(threadId, owner\) \{[\s\S]*?owner\.request\("thread\/fork", params, 120000\)/);
+  assert.match(main, /async function forkCoreSession\(threadId, owner, \{ folder \} = \{\}\) \{[\s\S]*?owner\.request\("thread\/fork", params, 120000\)/);
   assert.match(main, /async function requestRpc\(p, sender, expectedOwner, internal = null\)/);
   assert.match(main, /case "rpc": return requestRpc\(p, e\.sender\);/, 'the renderer never passes `internal`');
   assert.match(main, /if \(p\.method === "thread\/start" && typeof internal\?\.appendInstructions === "string" && internal\.appendInstructions\) \{/);
@@ -678,4 +697,38 @@ test('only sessions recorded as inject or handoff imports ask main for a prefix'
 test('the divider renders as a quiet done row', () => {
   const source = fs.readFileSync(path.join(appDir, 'src/source-session.jsx'), 'utf8');
   assert.match(source, /if \(item\.type === "importedHistory"\) return <SourceStep item=\{item\} \{\.\.\.stepDefaults\} label=\{item\.text \|\| ""\} state="done" \/>;/);
+});
+
+test('prepareImport: a private key split across two blocks of a reply is redacted and counted once, and that reply goes without parts', () => {
+  const key = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC';
+  const opening = `Here:\n-----BEGIN PRIVATE KEY-----\n${key}`, closing = '[Tool: Bash]\ntail -1 key.pem\n[Result]\n-----END PRIVATE KEY-----';
+  const ran = '[Tool: Bash]\nnpm test\n[Result]\nok';
+  const prepared = prepare(session('claude-code'), null, { ...convert, toDshSeed: () => ({ messages: [
+    { role: 'user', text: 'Print the key' },
+    { role: 'assistant', text: `${opening}\n\n${closing}`, parts: [{ text: opening }, { text: closing, tool: true }] },
+    { role: 'user', text: 'Now run it' },
+    { role: 'assistant', text: `${ran}\n\nDone.`, parts: [{ text: ran, tool: true }, { text: 'Done.' }] },
+  ] }) });
+  const [, split, , clean] = prepared.seed.messages;
+  assert.ok(!JSON.stringify(prepared.seed.messages).includes(key), 'the key reaches no core');
+  assert.equal(prepared.seed.redacted, 1, 'the count says what was actually masked');
+  assert.equal(split.text, `Here:\n${REDACTED}`);
+  assert.equal(split.parts, undefined, 'its blocks no longer spell the text');
+  assert.deepEqual(clean.parts, [{ text: ran, tool: true }, { text: 'Done.' }], 'other replies keep their tool rows');
+  assert.equal(clean.text, `${ran}\n\nDone.`);
+});
+
+test('main.cjs importCoreThread sends a reply\'s parts only while they spell its text', () => {
+  const main = fs.readFileSync(path.join(appDir, 'electron/main.cjs'), 'utf8');
+  const start = main.indexOf('async function importCoreThread(');
+  const body = main.slice(start, main.indexOf('const params = await importStartParams("thread/start"', start));
+  assert.match(body, /return \{ role: message\?\.role === "assistant" \? "assistant" : "user", text: value, \.\.\.\(parts \? \{ parts \} : \{\}\), \.\.\.ts \};/, 'parts are no longer stripped');
+  assert.match(body, /const ts = Number\.isSafeInteger\(message\?\.ts\) && message\.ts > 0 \? \{ ts: message\.ts \} : \{\};/, 'the source time travels, a valid one only');
+  const str = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+  const partsOf = new Function('str', `${/const partsOf = [\s\S]*?\n {4}\};/.exec(body)[0]}\nreturn partsOf;`)(str);
+  const tool = '[Tool: Bash]\nnpm test\n[Result]\nok', parts = [{ text: tool, tool: true }, { text: 'Done.' }];
+  assert.deepEqual(partsOf({ role: 'assistant', parts }, `${tool}\n\nDone.`), parts);
+  assert.equal(partsOf({ role: 'user', parts }, `${tool}\n\nDone.`), null, 'replies only');
+  assert.equal(partsOf({ role: 'assistant', parts }, 'something else'), null, 'parts that do not spell the text stay behind');
+  assert.deepEqual(partsOf({ role: 'assistant', parts: [{ text: 'a', tool: 'yes', extra: 1 }] }, 'a'), [{ text: 'a' }], 'only the text and a true tool flag travel');
 });

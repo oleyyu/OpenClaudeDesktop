@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Session } from '@deepseek-ai/dsh-session'
 import { apply as applyInvariant } from '@deepseek-ai/dsh-session/invariant'
-import { IMPORT_OPENING, importMessages, importSeed, importedFromOf } from '../packages/codex-app-server/src/thread-import.js'
+import { IMPORT_OPENING, importMessages, importSeed, importedFromOf, importedToolItem } from '../packages/codex-app-server/src/thread-import.js'
 import { ThreadProjector } from '../packages/codex-app-server/src/projection.js'
 import { forkBoundary } from '../packages/codex-app-server/src/fork.js'
 
@@ -116,4 +116,31 @@ test('importedFrom keeps only short provenance strings and an import time', () =
   assert.deepEqual(importedFromOf({ source: 'codex', sourceId: 'abc', title: ' T ', items: [1], strategy: 'x', importedAt: -1 }, 42),
     { source: 'codex', sourceId: 'abc', title: 'T', importedAt: 42 })
   assert.equal(importedFromOf({ source: 'x'.repeat(5000) }).source.length, 1000)
+})
+
+test('an imported tool call is its own content block and a collapsed tool row, not prose', () => {
+  const tool = '[Tool: shell]\nnpm test\n[Result (exit 1)]\n1 failing\n\nAssertionError'
+  const messages = importMessages([
+    { role: 'user', text: 'Fix it' },
+    { role: 'assistant', text: `Looking.\n\n${tool}\n\nFixed.`, parts: [{ text: 'Looking.' }, { text: tool, tool: true }, { text: 'Fixed.' }] },
+    { role: 'user', text: 'More' },
+    { role: 'assistant', text: 'a\n\nb' },
+  ])
+  assert.deepEqual(messages[1].parts.map((part) => part.text), ['Looking.', tool, 'Fixed.'])
+  assert.equal(importMessages([{ role: 'user', text: 'q' }, { role: 'assistant', text: 'x \n\n\n[Tool: a]\n\n[Result]', parts: [{ text: 'x \n' }, { text: '[Tool: a]\n\n[Result]\n', tool: true }] }])[1].text, 'x\n\n[Tool: a]\n\n[Result]', 'the text is the parts joined')
+  assert.equal(importedToolItem('x', '[Tool: a]\n\n[Result]').tool, 'a')
+  const { seed } = importSeed(messages, ROUTE)
+  const replies = seed.filter((event) => event.type === 'assistant/message')
+  assert.deepEqual(replies[0].data.message.content.map((block) => block.text), ['Looking.', tool, 'Fixed.'], 'the model reads the same text')
+  const projector = new ThreadProjector({ threadId: 'import-2', cwd: '/w' })
+  for (const event of seed) projector.apply(event)
+  const items = projector.snapshot(projector.turns[0]).items
+  assert.deepEqual(items.map((item) => item.type), ['userMessage', 'agentMessage', 'dynamicToolCall', 'agentMessage'])
+  assert.deepEqual([items[2].tool, items[2].arguments, items[2].status, items[2].success, items[2].contentItems[0].text],
+    ['shell', { input: 'npm test' }, 'failed', false, '1 failing\n\nAssertionError'])
+  assert.equal(importedToolItem('x', 'Prose that mentions [Tool: shell]\nls\n[Result]\nok'), null)
+  assert.equal(importedToolItem('x', '[Tool: Read]\n/a\n[Result]\nok').status, 'completed')
+  // A reply that came without parts is one block: several calls in it stay prose, not one row swallowing the rest.
+  assert.equal(importedToolItem('x', '[Tool: Bash]\nnpm test\n[Result]\nok\n\n[Tool: Read]\n/a\n[Result]\nbody\n\nRefactored.'), null)
+  assert.equal(importedToolItem('x', '[Tool: Bash]\necho hi\n[Result]\n[Tool: x] is mentioned, not opened').tool, 'Bash')
 })

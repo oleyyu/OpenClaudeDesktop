@@ -154,6 +154,14 @@ test('toDshSeed: user/assistant messages, tools as assistant text, same roles me
   assert.match(assistant, /\[Tool: Bash\]\nnpm test\n\[Result\]\nok/);
   assert.match(assistant, /\[Tool: Edit\]\nupdate \/work\/claude\/p\.js/);
   assert.match(assistant, /Refactored\.$/);
+  // The same text block by block, tool calls marked (the DeepSeek Harness seeds one content block per part).
+  assert.equal(messages[1].parts.map(part => part.text).join('\n\n'), assistant);
+  assert.ok(messages[1].parts.some(part => part.tool === true && /^\[Tool: Bash\]\nnpm test\n\[Result\]\nok/.test(part.text)));
+  assert.ok(messages[1].parts.some(part => !part.tool && /Refactored\.$/.test(part.text)));
+  assert.equal(messages[0].parts, undefined);
+  // Each message carries the source's time of its first entry (an OpenCode / MiMo rewind cuts by message time).
+  assert.ok(messages.every(message => Number.isSafeInteger(message.ts) && message.ts > 0), 'every message keeps its source time');
+  assert.ok(messages.every((message, index) => index === 0 || message.ts >= messages[index - 1].ts), 'in source order');
   const all = messages.map(message => message.text).join('\n');
   assert.doesNotMatch(all, /SIG|system-reminder|command-name|Abandoned/);
   assert.match(all, /Summary of the earlier conversation:\nThis session is being continued/);

@@ -183,11 +183,13 @@ function createChatImport(deps) {
     const budgets = tools.importBudgets(core.contextWindow ?? null, core.id);
     const prepared = await runner.run("prepare", { ...scope(), key: p.key, budgets });
     const owner = core.owner;
+    const folder = folderFor(prepared.session);
     const result = await tools.importInto({
-      prepared, core, cwd: folderFor(prepared.session),
+      prepared, core, cwd: folder,
       rpc: async (method, params, options) => unwrapRpc(await rpc(method, params, owner, options)),
       request: (method, params) => request(method, params, owner),
-      ...(fork ? { fork: (threadId) => fork(threadId, owner) } : {}),
+      // The folder too: a fork of a session whose folder is gone opens in it instead (main.cjs forkCoreSession).
+      ...(fork ? { fork: (threadId) => fork(threadId, owner, { folder }) } : {}),
       ...(importThread ? { importThread: async (params) => unwrapRpc(await importThread(params, owner)) } : {}),
       discard: (threadId) => discard?.(threadId, owner),
       ...(core.id === "minimax" ? { handoffLimit: minimaxLimit(tools) } : {}),

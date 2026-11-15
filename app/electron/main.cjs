@@ -3295,8 +3295,20 @@ app.whenReady().then(async () => {
     if (owner.serverInfo?.capabilities?.threadImport !== true) throw new Error("Unsupported operation.");
     const str = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
     const from = input?.importedFrom && typeof input.importedFrom === "object" ? input.importedFrom : {};
+    // parts (chat-import convert.mjs toDshSeed): the reply block by block, tool calls marked, so a core that seeds
+    // content blocks gives each its own row instead of one wall of text. The core spells the message out of them, so
+    // they travel only while they still spell exactly this text — a capped or disagreeing one goes as text alone.
+    const partsOf = (message, value) => {
+      if (message?.role !== "assistant" || !Array.isArray(message?.parts) || !message.parts.length || message.parts.length > 5000) return null;
+      const parts = message.parts.map((part) => ({ text: str(part?.text, 4000000), ...(part?.tool === true ? { tool: true } : {}) }));
+      return parts.map((part) => part.text).join("\n\n") === value ? parts : null;
+    };
     const messages = (Array.isArray(input?.messages) ? input.messages : []).slice(-5000)
-      .map((message) => ({ role: message?.role === "assistant" ? "assistant" : "user", text: str(message?.text, 4000000) }));
+      .map((message) => {
+        const value = str(message?.text, 4000000), parts = partsOf(message, value);
+        const ts = Number.isSafeInteger(message?.ts) && message.ts > 0 ? { ts: message.ts } : {};
+        return { role: message?.role === "assistant" ? "assistant" : "user", text: value, ...(parts ? { parts } : {}), ...ts };
+      });
     const params = await importStartParams("thread/start", {
       ...(typeof input?.cwd === "string" && path.isAbsolute(input.cwd) ? { cwd: input.cwd } : {}),
       title: str(input?.title, 200), messages, excludeTurns: true,
@@ -3334,7 +3346,9 @@ app.whenReady().then(async () => {
   }
   // The running core's own session (a Codex rollout on Codex, a dsh session on DeepSeek) forked into a new one, so the
   // original is left as it was (Import Chat History never resumes it in place).
-  async function forkCoreSession(threadId, owner) {
+  // folder (chat-import index.cjs folderFor: the session's own folder, else the default one): used only when the
+  // original's folder is gone (deleted or moved since), so the fork does not open in a path every command fails in.
+  async function forkCoreSession(threadId, owner, { folder } = {}) {
     if (typeof threadId !== "string" || !threadId || threadId.length > 200) throw new Error("Unknown session.");
     if (owner !== client) throw new Error("The core connection changed. Try again.");
     await owner.start();
@@ -3342,7 +3356,9 @@ app.whenReady().then(async () => {
     const read = await owner.request("thread/read", { threadId, includeTurns: false });
     const thread = read?.thread;
     if (!thread || thread.id !== threadId) throw new Error("That session can’t be opened.");
-    const params = await importStartParams("thread/fork", { threadId, ...(thread.historyMode === "legacy" ? {} : { excludeTurns: true }) }, owner);
+    const gone = typeof thread.cwd === "string" && thread.cwd && !fs.existsSync(thread.cwd);
+    const cwd = gone && typeof folder === "string" && path.isAbsolute(folder) && fs.existsSync(folder) ? { cwd: folder } : {};
+    const params = await importStartParams("thread/fork", { threadId, ...(thread.historyMode === "legacy" ? {} : { excludeTurns: true }), ...cwd }, owner);
     const result = await owner.request("thread/fork", params, 120000);
     if (owner !== client) throw new Error("The core connection changed. Try again.");
     if (typeof result?.thread?.id !== "string" || !result.thread.id || result.thread.id === threadId) throw new Error("The core did not return a new fork.");
@@ -4516,7 +4532,7 @@ app.whenReady().then(async () => {
           },
           rpc: (method, params, owner, options) => requestRpc({ method, params }, undefined, owner, options ?? null),
           request: (method, params, owner) => { if (owner !== client) throw new Error("The core connection changed. Try again."); return owner.request(method, params, 120000); },
-          fork: (threadId, owner) => forkCoreSession(threadId, owner),
+          fork: (threadId, owner, options) => forkCoreSession(threadId, owner, options),
           importThread: (params, owner) => importCoreThread(params, owner),
           // A Codex session whose history could not be injected: archived in the core and gone from the sidebar.
           discard: async (threadId, owner) => {
