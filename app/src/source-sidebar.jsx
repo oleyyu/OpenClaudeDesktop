@@ -27,6 +27,7 @@ import { archiveBlockedByField, archiveChord, archiveNeighbour, collectJumpRows,
 import { connectSessionCycleGroups } from "./session-cycle-adapters.mjs";
 import { useSourceToasts } from "./source-toast.jsx";
 import { useSidebarRowDrag, SidebarDragGhost, PinnedDropRow } from "./source-sidebar-drag.jsx";
+import { DragPinHintCoachmark, dragPinHintStore } from "./source-drag-pin-hint.jsx"; // 0.3 → 0.2 port: shared-22 aM drag-pin coachmark
 import { dragRowStyle, pinnedOrderAfterDrop } from "./sidebar-drag-model.mjs";
 import { sessionPaneDropHost, splitStore, useSplitSides } from "./source-split-view.jsx";
 import { useStartIntl } from './source-code-start-adapters.jsx';
@@ -50,6 +51,8 @@ import { listedSidebarSessions } from './nested-less-side-chats.mjs';
 // R3-sections (sidebar-sections-layout, D10): the Code list is the 2.42304.0 sections layout (Pinned → manual sections → Sessions).
 import { buildSidebarSections, folderBucketMenu, foldingSection, sectionFoldTarget, sectionsFoldedKeys, sectionsPreferences, sectionsRowRegistry, sessionsSectionId,
   sessionsViewPatch, sidebarSectionsList, withLegacyListFields } from './sidebar-sections-layout.mjs';
+import { useRoutineRunsHidden } from './source-sidebar-routines.jsx';
+import { withoutRoutineRuns } from './sidebar-routines-model.mjs';
 import { SidebarBlankArea, SidebarSectionsList, bulkArchiveConfirmCopy, useSidebarSectionsHost, usePendingSectionFolds } from './source-sidebar-sections.jsx';
 import { useSectionsKeptWhileEmpty, useSidebarSectionsStore } from './source-sidebar-sections-adapters.jsx';
 import { CreateGroupDialog } from './generated/sidebar-sections/group-dialog.mjs';
@@ -897,7 +900,9 @@ export function SourceSidebar({
   const sourceSessions = useMemo(() => sessions ?? groups.flatMap(([, items]) => items), [sessions, groups]);
   // R3-nested NBS-3: the Code list keeps a row only when shared-21 cH's Gb (shared-11 pb) holds, so a /btw child shown in
   // its parent's tabs (nested_less_side_chats) is no row, Pinned entry or family member (nested-less-side-chats.mjs).
-  const listedSessions = useMemo(() => mode === "code" ? listedSidebarSessions(sourceSessions, sessionMetadata, engine) : sourceSessions, [mode, sourceSessions, sessionMetadata, engine]);
+  // 0.3 port: while Show › Routines shows the routines section, a routine run is no Sessions row (shared-11 pw).
+  const routineRunsHidden = useRoutineRunsHidden();
+  const listedSessions = useMemo(() => mode === "code" ? withoutRoutineRuns(listedSidebarSessions(sourceSessions, sessionMetadata, engine), routineRunsHidden) : sourceSessions, [mode, sourceSessions, sessionMetadata, engine, routineRunsHidden]);
   const folders = useMemo(() => knownFolders ?? groups.map(([cwd]) => cwd), [knownFolders, groups]);
   // The list itself is never filtered by text: what is typed searches in the ⌘K palette (source-sidebar-palette.jsx).
   // R3-sections: groupsKeptWhileEmpty (KO keeps a new, still empty section listed) lives in the sections store only.
@@ -1147,7 +1152,10 @@ export function SourceSidebar({
     setLocalPreferences(normalized);
     onSidebarPreferencesChange?.(normalized);
   };
+  const [pinnedHeading, setPinnedHeading] = useState(null); // 0.3 → 0.2 port: the drag-pin coachmark's anchor (aM ze)
   const runAction = async (...args) => {
+    // 0.3 → 0.2 port: a menu pin asks for the one-time drag-pin coachmark under the Pinned heading.
+    if (args[0] === "pin") dragPinHintStore.maybeShowDragPinHint({ collapsed: !!collapsed });
     try { await onSessionAction?.(...args); }
     catch (reason) { notifyError(reason); }
   };
@@ -1331,7 +1339,7 @@ export function SourceSidebar({
       const order = pinnedOrderAfterDrop(pinnedIds, session.id, before);
       void (async () => {
         try {
-          if (outcome.type === "pin") await onSessionAction("pin", session);
+          if (outcome.type === "pin") { dragPinHintStore.markDragPinHintSeen(); await onSessionAction("pin", session); }
           await onSessionAction("pinned-order", session, { ids: withPinnedOrder(pinnedOrder, order) });
         } catch (reason) { notifyError(reason); }
       })();
@@ -1633,6 +1641,9 @@ export function SourceSidebar({
       save: onGroupAction ? (ids) => Promise.resolve(onGroupAction("project-order", null, { ids })).catch((reason) => notifyError(reason)) : undefined }) : null,
     newSessionInSection: onGroupAction && onSessionAction ? (entry) => newSessionInGroup({ key: entry.key, label: entry.label, customGroupId: entry.section.id, sessions: entry.rows }) : undefined,
     sectionPlus: (entry) => groupActions({ key: entry.key, label: entry.label, customGroupId: entry.section.id, sessions: entry.rows }, false),
+    // 0.3 → 0.2 port: the anchor around the Pinned heading and the drag-pin coachmark (source-sidebar-sections.jsx HostBucket).
+    pinnedAnchor: setPinnedHeading,
+    pinnedHint: <DragPinHintCoachmark kind={mode} anchor={pinnedHeading} hidden={!!collapsed} />,
     pinnedFoldedDrop: drag?.canPin && drag.keys.length === 1 ? <div className="source-group-rows flex flex-col gap-px" data-pinned-rows=""><PinnedDropRow hot={drag.slotIdx != null} dragging /></div> : null,
     emptyHint: () => t("No active sessions"),
     // shared-21 HQ facts (R3-sections step 3): View all opens the Sessions page once the list is settled and holds an
@@ -1805,7 +1816,7 @@ export function SourceSidebar({
           data-group-label={group.kind === "custom" && onSessionAction ? shownGroupLabel(group) : undefined}>
           {/* sidebar-session.js:15909-16030 OB/kB/MB (project) and :16275-16432 XB (custom): the group
               label row is a ContextMenu trigger; the Other and Ungrouped buckets have none. */}
-          <div className="source-group-heading df-drag-shiftable" data-sidebar-group-label="" data-menu-open={menu?.kind === "group" && menu.group.key === group.key || undefined}
+          <div ref={group.kind === "pinned" ? setPinnedHeading : undefined} className="source-group-heading df-drag-shiftable" data-sidebar-group-label="" data-menu-open={menu?.kind === "group" && menu.group.key === group.key || undefined}
             data-drag-key={`label:${group.key}`} style={shiftStyle(`label:${group.key}`)}
             onContextMenu={groupMenuKind(group) ? (event) => {
               if (event.target instanceof Element && event.target.closest("input")) return;
@@ -1823,6 +1834,7 @@ export function SourceSidebar({
               </button>}
             <div className="source-group-actions">{groupActions(group, index === 0)}</div>
           </div>
+          {group.kind === "pinned" && <DragPinHintCoachmark kind={mode} anchor={pinnedHeading} hidden={!!collapsed} />}
           {!closed.has(group.key) && <div className="source-group-rows flex flex-col gap-px" data-group-rows="" data-pinned-rows={group.kind === "pinned" ? "" : undefined}>
             {renderGroupRows(group)}
             {/* sidebar-groups.js:17505-17516: an empty custom group invites a drop; xB elsewhere. */}

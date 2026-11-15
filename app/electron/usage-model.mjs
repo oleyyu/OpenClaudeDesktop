@@ -337,13 +337,40 @@ export function composerUsageNotice(limits, {core = 'Codex', locale, now = Date.
  const reset = fullest ? usageResetCountdown(fullest.window.resetsAt, fullest.window.windowDurationMins, {now, locale}) : null;
  const limit = usageLimitNotice(limits, core);
  if (limit) return {kind: 'usage', level: limit.tone === 'info' ? 'info' : 'danger', summary: limit.title, details: [limit.body, limit.kind === 'credits_in_use' ? null : reset].filter(Boolean).join(' '),
-  dismissKey: `usage:${limit.kind}:${fullest?.window.resetsAt ?? ''}`, reset: limit.reset === true};
+  dismissKey: `usage:${limit.kind}:${fullest?.window.resetsAt ?? ''}`, reset: limit.reset === true,
+  ...(reset && limit.kind !== 'credits_in_use' ? {countdown: usageNoticeCountdown(fullest.window, limit.body || null)} : {})};
  if (!fullest || fullest.window.usedPercent < COMPOSER_USAGE_THRESHOLD) return null;
  const percent = Math.min(100, Math.round(fullest.window.usedPercent)), minutes = fullest.window.windowDurationMins;
  const summary = minutes === 300 ? t('You’ve used {percent}% of your session limit', {percent})
   : minutes === 10080 ? t('You’ve used {percent}% of your weekly limit', {percent})
   : t('You’ve used {percent}% of your {limit}', {percent, limit: usageWindowLabel(minutes, fullest.slot).toLowerCase()});
- return {kind: 'usage', level: percent >= 90 ? 'danger' : 'warning', summary, details: reset, dismissKey: `usage:${fullest.slot}:${fullest.window.resetsAt ?? ''}`, reset: false};
+ return {kind: 'usage', level: percent >= 90 ? 'danger' : 'warning', summary, details: reset, dismissKey: `usage:${fullest.slot}:${fullest.window.resetsAt ?? ''}`, reset: false,
+  ...(reset ? {countdown: usageNoticeCountdown(fullest.window, null)} : {})};
+}
+// port-v02 (0.3 usage band, 3.6556.2 c227f4d5e QF / $F): the notice's reset reads live. `countdown` carries what the
+// renderer's ticking label needs (src/source-usage-reset-countdown.jsx); `details` keeps the plain text of the moment.
+const usageNoticeCountdown = (window, lead) => ({resetsAtSeconds: window.resetsAt, windowDurationMins: window.windowDurationMins ?? null, lead});
+export const USAGE_COUNTDOWN_LIVE_MS = 36e5; // QF YF: inside an hour the reset counts down
+export const USAGE_COUNTDOWN_CLOCK_SECONDS = 600; // QF XF: under ten minutes it reads m:ss
+/** $F over the host's label: an hour or more out, the 0.2 reset label (usageResetCountdown); inside the hour "Resets in
+ * {duration}" (whole minutes), under ten minutes "Resets in {minutes}:{seconds}", at zero "Resetting…". */
+export function usageResetLiveText(resetsAtSeconds, windowDurationMins, {now = Date.now(), locale} = {}) {
+ if (!finite(resetsAtSeconds)) return null;
+ const remaining = resetsAtSeconds * 1000 - now;
+ if (remaining >= USAGE_COUNTDOWN_LIVE_MS) return usageResetCountdown(resetsAtSeconds, windowDurationMins, {now, locale});
+ const seconds = remaining > 0 ? Math.max(0, Math.ceil(remaining / 1000)) : 0;
+ const number = (value, options) => new Intl.NumberFormat(locale, options).format(value);
+ if (seconds === 0) return t('Resetting…');
+ if (seconds < USAGE_COUNTDOWN_CLOCK_SECONDS) return t('Resets in {minutes}:{seconds}', {minutes: number(Math.floor(seconds / 60)), seconds: number(seconds % 60, {minimumIntegerDigits: 2})});
+ return t('Resets in {duration}', {duration: number(Math.floor(seconds / 60), {style: 'unit', unit: 'minute', unitDisplay: 'short'})});
+}
+/** The delay to the next change of usageResetLiveText: the next whole second inside the hour, else the next minute. */
+export function usageResetLiveDelay(resetsAtSeconds, {now = Date.now()} = {}) {
+ if (!finite(resetsAtSeconds)) return null;
+ const remaining = resetsAtSeconds * 1000 - now;
+ if (remaining <= 0) return null;
+ const step = remaining < USAGE_COUNTDOWN_LIVE_MS ? 1000 : 60000;
+ return Math.max(16, ((remaining % step) + step) % step || step);
 }
 // A failed turn's usage-limit card (turn-error-model rate_limit): when the plan limit resets, from the base bucket's
 // full window (or the one Codex says it reached), and whether it is still in force (then 'Try again' can't help).

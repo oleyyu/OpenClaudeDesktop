@@ -29,7 +29,10 @@ import {
   sortAscendingShown, sortAscendingStored,
 } from './generated/code-current/sidebar-filter-controls.mjs';
 import { normalizeSidebarPreferences } from './sidebar-model.js';
-import { sessionListNotAtDefaults, sessionListResetSteps, CODE_ROUTINES_SECTION_HOST } from './sidebar-filter-current-model.mjs';
+import { sessionListNotAtDefaults, sessionListResetSteps, CODE_ROUTINES_SECTION_HOST, routinesItemOffered, nextRoutinesLatch, routinesItemShown } from './sidebar-filter-current-model.mjs';
+import { useCodeRoutineRows, useRoutinesSectionShown } from './source-sidebar-routines.jsx';
+import { hasCodeRoutines } from './sidebar-routines-model.mjs';
+import { hd as routinesCopy } from './generated/routines-shared/shared-16-B0xHzPjj.mjs';
 
 export { sidebarNestedCommands, sidebarViewAllValue } from './sidebar-filter-current-model.mjs';
 
@@ -111,6 +114,14 @@ export function SessionListFilterMenu({ handle, open, onOpenChange, onRegroup, p
   const onSortBy = (next) => writeSessionsSortBy('code', next);
   const onAscending = (next) => writeSessionsAscending(sortAscendingStored(sortBy, next));
   // ft, in its order: Sort by recency, Descending, Empty groups off, the regroup, then the cleared group-by (ap).
+  // 0.3 port: Show › Routines (oU se = ie || r && ae over sidebar-filter-current-model.mjs), toggling the routines
+  // section's `shown` (source-sidebar-routines.jsx useRoutinesSectionShown).
+  const routineRows = useCodeRoutineRows();
+  const [routinesShown, setRoutinesShown] = useRoutinesSectionShown();
+  const routinesOffered = CODE_ROUTINES_SECTION_HOST && routinesItemOffered({ hasCodeRoutines: hasCodeRoutines(routineRows), shown: routinesShown });
+  const [routinesLatched, setRoutinesLatched] = useState(false);
+  const latch = nextRoutinesLatch(open, routinesOffered, routinesLatched);
+  if (latch !== routinesLatched) setRoutinesLatched(latch);
   const onReset = (event) => {
     const steps = sessionListResetSteps({ shown, fallback, sortBy, ascending, emptyGroups });
     if (steps.sortBy) onSortBy(steps.sortBy);
@@ -126,7 +137,8 @@ export function SessionListFilterMenu({ handle, open, onOpenChange, onRegroup, p
         sortOptions={sortOptions} sortBy={sortBy} onSortBy={onSortBy}
         ascending={sortAscendingShown(sortBy, ascending)} onAscending={onAscending}
         metadata={metadata} onMetadata={() => writeSessionsMetadata(!metadata)}
-        routinesAvailable={CODE_ROUTINES_SECTION_HOST} emptyGroupsAvailable emptyGroups={emptyGroups} onEmptyGroups={() => writeSessionsEmptyGroups(!emptyGroups)}
+        routinesAvailable={routinesItemShown({ open, offered: routinesOffered, latched: latch })} routines={routinesShown} onRoutines={() => setRoutinesShown(!routinesShown)} routinesCopy={routinesCopy}
+        emptyGroupsAvailable emptyGroups={emptyGroups} onEmptyGroups={() => writeSessionsEmptyGroups(!emptyGroups)}
         resetAvailable={sessionListNotAtDefaults({ shown, fallback, sortBy, ascending, emptyGroups })} onReset={onReset} />
     </CdsDropdown.Popup>
   </CdsDropdown.Root>;

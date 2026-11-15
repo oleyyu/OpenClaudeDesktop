@@ -162,7 +162,8 @@ test('sidebar: with btwChildSessions the child is no row, no Pinned entry and no
   assert.match(cowork, /Session btw/); assert.match(cowork, /Session routine/);
   // The wiring is the one cH filter in the Code list, ahead of the sections and classic builders.
   const code = readFileSync(path.join(app, 'src/source-sidebar.jsx'), 'utf8');
-  assert.ok(code.includes('const listedSessions = useMemo(() => mode === "code" ? listedSidebarSessions(sourceSessions, sessionMetadata, engine) : sourceSessions, [mode, sourceSessions, sessionMetadata, engine]);'));
+  // 0.3 → 0.2 port (code lane): with the Routines section shown, its runs leave the Sessions list (withoutRoutineRuns).
+  assert.ok(code.includes('const listedSessions = useMemo(() => mode === "code" ? withoutRoutineRuns(listedSidebarSessions(sourceSessions, sessionMetadata, engine), routineRunsHidden) : sourceSessions, [mode, sourceSessions, sessionMetadata, engine, routineRunsHidden]);'));
   assert.ok(code.includes('buildSidebarSections({ sections: sectionsList, sessions: listedSessions,'));
   assert.ok(code.includes('buildSidebarGroups({ sessions: listedSessions,'));
 });

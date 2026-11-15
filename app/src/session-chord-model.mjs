@@ -306,6 +306,8 @@ export function titlebarViewOptionsItems({
   hiddenCount = 0,
   hasTasks = false,
   hasPlan = false,
+  // 0.3 port (c73f45bc3 f_, local): a session a routine started also lists Runs (runs-pane-model.mjs sessionHasRuns).
+  hasRuns = false,
   onToggleTerminal,
   onTogglePane,
 } = {}) {
@@ -315,6 +317,7 @@ export function titlebarViewOptionsItems({
       .map((spec) => ({ kind: spec.pane, label: spec.label, icon: spec.icon, shortcut: spec.shortcut })),
     ...((hasTasks || open.has("tasks")) ? [{ kind: "tasks", label: "Background tasks", icon: "AgentsSimple" }] : []),
     ...((hasPlan || open.has("plan")) ? [{ kind: "plan", label: "Plan", icon: "Checklist" }] : []),
+    ...((hasRuns || open.has("runs")) ? [{ kind: "runs", label: "Runs", icon: "Clock" }] : []),
   ].map((item) => ({
     ...item,
     checked: open.has(item.kind),

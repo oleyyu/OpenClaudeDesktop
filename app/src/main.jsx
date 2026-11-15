@@ -6,6 +6,10 @@ import { useFileViewSettings } from "./use-file-view-settings.mjs";
 import { SourceRoutines } from './source-routines.jsx';
 // R4g-routines RT5 (WI-5, D32): the Code mode Routines page (2.42304.0 cbd6c85c8 zl over the host scheduler).
 import { SourceCodeRoutines } from './source-code-routines.jsx';
+// 0.3 port (code lane): the Code sidebar's Routines section host and the Runs pane.
+import { SidebarRoutinesProvider } from './source-sidebar-routines.jsx';
+import { SourceRunsPane } from './source-runs-pane.jsx';
+import { sessionHasRuns } from './runs-pane-model.mjs';
 import { threadPermissionParams, turnPermissionParams, approvesPlan, afterPlanPermission, approvedPlanPermission, workflowAccess, planImplementationTurn, bypassAvailability as requirementsBypass } from '../electron/permission-policy.mjs';
 import { sessionSurface, surfaceSessions, surfaceDraftKey, surfaceInstructions, validSurface } from '../electron/surface-policy.mjs';
 import { codeRewindServed, codeForkServed, coworkRewindBridge, coworkRewindCapabilities, isCoworkSession } from './cowork-session-capabilities.mjs';
@@ -250,7 +254,19 @@ import { SourceSessionsPage } from "./source-sessions-page.jsx";
 import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SessionKeepAwakeItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
 import { SourceSessionDeleteDialog, SourceWorktreeDirtyDialog } from "./source-worktree-dispose-dialog.jsx";
 import { SidebarBulkWorktreeConfirm } from "./source-sidebar-bulk-worktree.jsx";
-import { connectWorktreeConfirmQueue, worktreeConfirmVariant, sessionWorktreeGate, worktreeGatedAction, settleWorktreeQueue } from "./sidebar-bulk-model.mjs";
+import { connectWorktreeConfirmQueue, worktreeConfirmVariant, sessionWorktreeGate, worktreeGatedAction, settleWorktreeQueue, connectNestedFamilies, confirmCouldntCheck } from "./sidebar-bulk-model.mjs";
+// 0.3 → 0.2 port (code lane, dialogs): the nested sessions question before archive / delete.
+import { createNestedSessionsFlow } from "./nested-sessions-flow.mjs";
+import { createStartIntl } from "./source-code-start-adapters.jsx";
+import { SourceNestedSessionsConfirm, askNestedSessions } from "./source-nested-sessions-confirm.jsx";
+// 0.3 → 0.2 port (code lane, dialogs): closing a split side with an unsent new-session draft asks first.
+import { SourceDiscardDraftDialog, closeSplitSide, registerSplitDraft } from "./source-discard-draft.jsx";
+// 0.3 → 0.2 port (code lane, dialogs): deleting an environment can delete the sessions started from it too.
+import { createEnvironmentDelete, environmentDeleteTargets } from "./environment-delete-model.mjs";
+// 0.3 → 0.2 port (code lane, dialogs): a file the agent writes that the browser shows opens in the Preview pane.
+import { autoOpenTarget, autoOpenSessionState } from "./auto-open-files-watch.mjs";
+import { autoOpenFilesEnabled } from "./auto-open-files-model.mjs";
+import { SourceEnvironmentDeleteQuestion, askEnvironmentDelete } from "./source-environment-delete-question.jsx";
 import { RENAME_START_DELAY_MS, renameSubmission, renameSubmittable } from "./session-title-menu-model.mjs";
 import { titlebarFoldedToggles, titlebarRailMenuItems } from "./titlebar-controls-model.mjs";
 import { useSessionRail, useSessionRailHidesBand, SessionRailShownScope, SessionRailRow, SessionRailChatBody, SessionRailColumn } from "./source-session-rail.jsx";
@@ -319,6 +335,15 @@ import { SourceSessionNotices, sessionNotices, UNTRUSTED_FOLDER_NOTICE } from ".
 // R4i-small SM1 (cov0-05): the "Claude kept your computer awake" band (cf74bc599 tw), one entry of the notices above.
 import { keptAwakeStore } from "./kept-awake-model.mjs";
 import { useKeptAwakeNotice } from "./source-kept-awake-notice.jsx";
+// port-v02: the "computer went to sleep" notice (0.3 sleep band) as a notice-stack entry.
+import { useSleepNotice, useSleepInterruption } from "./source-sleep-notice.jsx";
+import { sleepInterruptionStore } from "./sleep-notice-model.mjs";
+// port-v02: the archived session note with the kept worktree's Discard changes (0.3 source-archived-banner.jsx).
+import { SourceArchivedBanner } from "./source-archived-banner.jsx";
+// port-v02: Code has no session-action strip; a failed / unconfirmed action is a toast (0.3 session-operation-toast.mjs).
+import { operationFailureToast, operationFailureReported, startForkingToast } from "./session-operation-toast.mjs";
+// port-v02: /status shows the session meta 0.3 added (started, worktree origin, folders, fork, scheduled task).
+import { sessionInfoRows } from "./session-info-rows-model.mjs";
 import { SourceAutoReviews, autoReviewsFor } from "./source-auto-review.jsx";
 import { deniedActionSummary, guardianDenialEvent } from "./auto-review-model.mjs";
 import { shellModeActive, shellModeCommand, shellModeKind, shellOutputMessage } from "./shell-mode-model.mjs";
@@ -382,7 +407,7 @@ const tileStorage = (() => { try { return globalThis.localStorage ?? null; } cat
 const tileStore = createTileLayoutStore({ storage: (SESSION_POPOUT_WINDOW || PANE_WINDOW) && tileStorage
   ? { getItem: (name) => tileStorage.getItem(name), setItem: () => {}, removeItem: () => {} } : tileStorage });
 const EMPTY_TILE_ENTRY = emptySessionEntry();
-const PANE_NAMES = { files: t("Files"), changes: t("Changes"), plan: t("Plan"), tasks: t("Background tasks"), terminal: t("Terminal"), preview: t("Preview"), session: t("Side chat") };
+const PANE_NAMES = { files: t("Files"), changes: t("Changes"), plan: t("Plan"), tasks: t("Background tasks"), terminal: t("Terminal"), preview: t("Preview"), session: t("Side chat"), runs: t("Runs") };
 const baseTileLayout = (entry) => (entry?.expandedTile ? entry.baseLayout : entry?.tileLayout) ?? null;
 // The home page (no session) keeps its own Files pane over the chosen folder
 // (local behavior; the official home route has no side panes).
@@ -1091,6 +1116,37 @@ function App({ side = 0, initialSession = null }) {
     }
   }, [state.operations]);
   useEffect(() => () => { for (const { timer } of operationTimers.current.values()) clearTimeout(timer); operationTimers.current.clear(); }, []);
+  // port-v02 (0.3 css3-operation-status-band): Code has no strip, so a failed or unconfirmed session action is a toast.
+  // While its session-action call is still in flight (actionLock) the event waits for that call to settle
+  // (settleOperationCall): a failure the call threw is its caller's to report; otherwise it toasts unless the call
+  // already threw the same text.
+  const seenOperationFailures = useRef(new WeakSet()), heldOperationFailures = useRef(new Map()), thrownOperations = useRef(new Map());
+  const reportOperationFailure = (id, op) => {
+    const toast = operationFailureToast(op, t("Session action failed."), t);
+    if (!toast) return;
+    if (toast.log) console.warn(`session action ${op.operation} failed`, toast.log);
+    if (toast.message && toasts) toasts.add(toast.message, { variant: toast.variant });
+    if (toast.dismiss) dispatch({ type: "dismiss-operation", id, expect: op });
+  };
+  const settleOperationCall = (id, error) => {
+    const held = heldOperationFailures.current.get(id);
+    heldOperationFailures.current.delete(id);
+    if (error !== undefined) thrownOperations.current.set(id, cleanErrorReason(error));
+    if (!held) return;
+    if (operationFailureReported(held, thrownOperations.current.get(id))) { if (held.phase === "failed") dispatch({ type: "dismiss-operation", id, expect: held }); }
+    else reportOperationFailure(id, held);
+  };
+  useEffect(() => {
+    if (mode !== "code" || !toasts) return;
+    for (const [id, op] of Object.entries(state.operations || {})) {
+      if (!op || (op.phase !== "failed" && op.phase !== "unknown") || seenOperationFailures.current.has(op)) continue;
+      seenOperationFailures.current.add(op);
+      if (actionLock.current.has(id)) { heldOperationFailures.current.set(id, op); continue; }
+      if (operationFailureReported(op, thrownOperations.current.get(id))) { if (op.phase === "failed") dispatch({ type: "dismiss-operation", id, expect: op }); continue; }
+      reportOperationFailure(id, op);
+    }
+  }, [state.operations, mode, toasts]);
+  const forkingToast = () => mode === "code" ? startForkingToast(toasts, t("Forking session…")) : () => {};
   // Forks made in this window: {forkId → {parent, turnId}}, for the parent's 'Forked here' marker (forkMarkersFor).
   const [forkPoints, setForkPoints] = useState({});
   const recordForkPoint = (parentId, forkId, turnId) => {
@@ -1370,6 +1426,20 @@ function App({ side = 0, initialSession = null }) {
   const previewRunning = (previewSnapshot?.servers ?? []).some(server => ['running', 'starting'].includes(server.status));
   const previewReopening = useRef(false);
   const canReopenPreview = previewAvailable && previewSnapshot?.canReopenTab && (openPanes.has('preview') || previewSnapshot.lastTabClosed);
+  // 0.3 → 0.2 port (asar rA → Fk, auto-open-files-watch.mjs): what an agent edit's auto-open reads when it arrives. Browser
+  // tools on; launchAutoOpenFiles; auto verify of the session folder (known for the session this side's preview shows,
+  // and preview-agent-file re-checks it for every session); agentEditSessionState (gone / hidden / watched = shown in this
+  // window). A sub-agent's edit belongs to its parent session.
+  const autoOpenContext = useRef(null);
+  autoOpenContext.current = (threadId) => {
+    const id = childThreads.current.has(threadId) ? ownerThreadId(latestState.current, threadId) ?? threadId : threadId;
+    const row = sessionsRef.current.find((thread) => thread.id === id), known = latestState.current.threads?.[id];
+    const launch = id === previewOwner ? previewSnapshot?.launch : null;
+    return { sessionId: id, cwd: known?.cwd || row?.cwd || null, browserTools: boot?.config?.agentPreview !== false,
+      enabled: autoOpenFilesEnabled(boot?.config), autoVerify: launch?.exists === true && launch.autoVerify !== false,
+      sessionState: autoOpenSessionState({ known: !!row || !!known, archived: row?.archived === true || known?.archived === true,
+        visible: ((id === currentRef.current && previewAvailable) || splitStore.isShown(id)) && globalThis.document?.visibilityState !== "hidden" }) };
+  };
   const toggleTerminalPane = () => {
     if (!terminalAvailable) return;
     if (!openPanes.has("terminal")) { openPaneTile("terminal"); setTerminalFocus(nextTerminalFocusRequest()); return; }
@@ -1478,6 +1548,8 @@ function App({ side = 0, initialSession = null }) {
     if (!PANE_KINDS.includes(tileId) || tileId === "preview" || !api || !currentRef.current) return false;
     // TR3 (cc43287c9 `a==="session"&&EN(o.sessionView?.sessionId)!==void 0)return!1`): only a /btw draft stays.
     if (tileId === "session" && !btwViewRef.current) return false;
+    // 0.3 port: the Runs pane has no pane window (main.cjs POPOUT_KINDS).
+    if (tileId === "runs") return false;
     popoutTile(tileId, { x: Math.round(screen.x - 120), y: Math.round(screen.y - 14) });
     return true;
   }, [popoutTile]);
@@ -2669,6 +2741,7 @@ function App({ side = 0, initialSession = null }) {
       dispatch({ event: e });
       btwPane.queues.observe(e);
       keptAwakeStore.observe(e);
+      sleepInterruptionStore.observe(e);
       if (side === 0) customizeStore.observe(e);
       if(e.kind === "desktop-navigate" && side === 0) openInFocusedSide(e.threadId);
       // A pane window's 'Add to prompt' (popout-add-to-prompt): queued for its session; a window not showing that
@@ -2715,6 +2788,10 @@ function App({ side = 0, initialSession = null }) {
       }
       // The agent opened a page in a session's preview (preview_start / navigate): that session shows its Preview pane.
       if (e.kind === "preview-reveal" && typeof e.sessionId === "string" && side === 0) openPaneTile("preview", e.sessionId);
+      // 0.3 → 0.2 port: a file the agent wrote that the browser shows opens in its session's agent-file Preview tab; the pane
+      // opens once the file did (HTML under auto verify answers {opened: false}); a failed open is dropped.
+      const autoOpen = side === 0 && !PANE_WINDOW ? autoOpenTarget(e, autoOpenContext.current) : null;
+      if (autoOpen) call("preview-agent-file", { sessionId: autoOpen.sessionId, path: autoOpen.path }).then((result) => { if (result?.opened !== false) openPaneTile("preview", autoOpen.sessionId); }, () => {});
       if (e.kind === "toggle-sidebar" && side === 0) toggleSidebarRef.current?.();
       // Menu commands go to the focused split side; the sidebar search lives in the primary side.
       if (e.kind === "navigate" && (e.delta === -1 || e.delta === 1) && splitActiveRef.current) travelShortcutRef.current?.(e.delta);
@@ -2897,6 +2974,22 @@ function App({ side = 0, initialSession = null }) {
   const shownWorktreeConfirm = useDialogRetention(worktreeQueue[0] ?? null), worktreeQueueAdvanced = useRef(0);
   // R4i-sidebar SI2 (Y1-R3-sidebar2-4): yY (sidebar-bulk-model confirmCouldntCheck) pushes onto this queue, as onto EY's lY.
   useEffect(() => connectWorktreeConfirmQueue((entry) => setWorktreeQueue((queue) => [...queue, { id: `couldnt-check:${entry.openedAt}:${queue.length}`, ...entry }])), []);
+  // 0.3 → 0.2 port: the nested sessions flow (one per window side; host filled next to sessionWorktree) and the bulk
+  // flow's provider (c39a247c4 nestedSessionsToAsk; an asked family runs through sessionAction, which asks first).
+  const nestedFlowHost = useRef(null), deleteNestedAsked = useRef(null);
+  const nestedFlow = useMemo(() => createNestedSessionsFlow(() => nestedFlowHost.current), []);
+  // c6aeda0b7 runEnvironmentDelete, reading the latest sessions through nestedFlowHost.current.environment.
+  const runEnvironmentDelete = useMemo(() => createEnvironmentDelete({
+    readTargets: (id) => nestedFlowHost.current.environment.readTargets(id), ask: askEnvironmentDelete,
+    deleteSession: (target) => nestedFlowHost.current.sessionAction("delete", target, {}),
+    removeEnvironment: (environment) => nestedFlowHost.current.environment.remove(environment.id),
+    environmentExists: (id) => nestedFlowHost.current.environment.exists(id),
+    format: (message, values) => createStartIntl().formatMessage(message, values),
+    toast: (message, variant, options) => nestedFlowHost.current.environment.toast(message, variant, options),
+  }), []);
+  const askDeleteEnvironment = useCallback((environment, onChosen, isCurrent) => runEnvironmentDelete({ environment, onChosen, isCurrent }), [runEnvironmentDelete]);
+  useEffect(() => connectNestedFamilies({ nestedSessionsToAsk: nestedFlow.nestedSessionsToAsk,
+    run: (action, session) => nestedFlowHost.current?.sessionAction(action, session) }), [nestedFlow]);
   const shownBypass = useDialogRetention(bypassMode.confirming && !menu), shownRename = useDialogRetention(rename?.id ?? null);
   // renameSelected: Jd's h ref, set once this open's field has selected its name on focus (renameDialogFor resets it).
   const lastRename = useRef(null), renameInput = useRef(null), renameSelected = useRef(null);
@@ -3497,7 +3590,7 @@ function App({ side = 0, initialSession = null }) {
     const kind = focusedPaneKind() ?? PANE_KINDS.find((candidate) => openPanes.has(candidate));
     if (kind) { closePaneTile(kind); return; }
     // Split view: ⌘W closes the focused side before it closes a session view.
-    if (splitView.open) { splitStore.close(side); return; }
+    if (splitView.open) { void closeSplitSide(side, splitStore.close); return; }
     // B27: a session popout's ⌘W closes the window once no pane is left (c5638815a Ze closePane, then the window).
     if (SESSION_POPOUT) { window.close(); return; }
     if (!current) return;
@@ -3948,6 +4041,16 @@ function App({ side = 0, initialSession = null }) {
   }), [asyncQuestionsSettled, boot?.connected, session?.archived, loading, current]);
   const answerAsyncQuestionRef = useRef(answerAsyncQuestion);
   answerAsyncQuestionRef.current = answerAsyncQuestion;
+  // 0.3 → 0.2 port (shared-16 gv): this side's unsent new-session draft for closeSplitSide (trimmed text or any attachment,
+  // only on the draft page); Start sends it here, Discard clears it and its stored copy (the side unmounts at once).
+  const splitDraftRead = useRef(null);
+  splitDraftRead.current = () => (current || (!draft.trim() && !attachments.length) ? null
+    : { text: draft.trim(), start: () => void send(), discard: () => {
+      pendingDraftWrite.current = null;
+      forgetDraft(browserStorage(), homeDraftKey);
+      setDraft(""); setAttachments([]); setMentions([]);
+    } });
+  useEffect(() => registerSplitDraft(side, () => splitDraftRead.current?.() ?? null), [side]);
   async function send({ priority } = {}) {
     if (boot?.account?.deepseek && !boot.account.account) return; // R02: no DeepSeek key → no thread/turn (composer warning); the draft stays.
     // R4e-envbranch home-15 review (cc43287c9 gh holdSubmit, c227f4d5e OP pt.current): a Home submit while the draft's
@@ -4333,9 +4436,12 @@ function App({ side = 0, initialSession = null }) {
     if (!id || actionLock.current.has(id)) throw new Error(t("A session action is already starting."));
     const expected = {connectionId:state.approvalConnectionId, connectionEpoch:state.approvalConnectionEpoch};
     actionLock.current.add(id);
+    thrownOperations.current.delete(id);
     setError("");
+    const stopForkToast = operation === "fork" ? forkingToast() : () => {};
+    let thrown;
     try {
-      const result = await call("session-action", {operation, threadId:id, permission: effectivePermission, afterPlan: afterPlan.current, mode, expected, ...extra});
+      const result = await call("session-action", {operation, threadId:id, permission: effectivePermission, afterPlan: afterPlan.current, mode, expected, ...extra}).catch((error) => { thrown = error; throw error; });
       if (operation === "fork") {
         const fork = result.thread;
         recordForkPoint(id, fork.id, null);
@@ -4348,7 +4454,7 @@ function App({ side = 0, initialSession = null }) {
         }
       }
       return result;
-    } finally { actionLock.current.delete(id); }
+    } finally { actionLock.current.delete(id); stopForkToast(); settleOperationCall(id, thrown); }
   }
   // /clear (Claude Code's in-place clear): the open session's row continues as a fresh session in the same folder with
   // the same model, speed, permission and tools; the old conversation is archived (still in Archived and /resume), so
@@ -4535,7 +4641,8 @@ function App({ side = 0, initialSession = null }) {
           case "review": setActionDialog({kind:"review", instructions:args}); break;
           case "status": {
             const record={id:crypto.randomUUID(),after:items.at(-1)?.id,session,model:chosen?.displayName||model,effort,efforts:chosen?.supportedReasoningEfforts||null,serviceTier:activeTier?activeTier.name:t("Standard"),permission:effectivePermission,cwd:workdir,usage:state.usage[current],connected:!!boot?.connected,running,operation,account:boot?.account,
-              core:{name:coreName(boot?.core),engine:boot?.core?.engine??null,capabilities:boot?.core?.capabilities??null,version:typeof boot?.core?.engineVersion==="string"?boot.core.engineVersion:null,perTokenBilling:coreSupports(boot?.core,"perTokenBilling")},appVersion:clientVersion};
+              core:{name:coreName(boot?.core),engine:boot?.core?.engine??null,capabilities:boot?.core?.capabilities??null,version:typeof boot?.core?.engineVersion==="string"?boot.core.engineVersion:null,perTokenBilling:coreSupports(boot?.core,"perTokenBilling")},appVersion:clientVersion,
+              infoRows:sessionInfoRows({session,metadata:sessionMetadata[current]??null,cwd:workdir,additionalFolders},{titleOf:(id)=>{const row=sessions.find((entry)=>entry.id===id);return row?.name||row?.preview||null;}})};
             setLocalCommandRows(value=>({...value,[current]:[...(value[current]||[]),record]}));break;
           }
           case "help": setActionDialog({kind:"help"}); break;
@@ -4801,8 +4908,10 @@ function App({ side = 0, initialSession = null }) {
     return () => { live = false; clearInterval(timer); };
   }, [boot?.connected, chatgptAccount]);
   const [headlineDismissals, setHeadlineDismissals] = useState(() => { try { return JSON.parse(globalThis.localStorage?.getItem("code-desktop.workspaceHeadlineDismissed") || "[]") || []; } catch { return []; } });
+  const sleepNoticeEntry = useSleepNotice({ sessionId: current, running, archived: session?.archived === true, stop, send: (text) => sendFixedTurn(text, [], { queueWhileRunning: true }) });
+  const currentSleepInterruption = useSleepInterruption(current);
   const keptAwakeNotice = useKeptAwakeNotice({ sessionId: current, running, archived: session?.archived === true, config: boot?.config,
-    saveSettings: (patch) => call("settings", patch).catch(actionFailed("save-preference")) });
+    sleepInterruption: currentSleepInterruption, saveSettings: (patch) => call("settings", patch).catch(actionFailed("save-preference")) });
   const headlineNotice = workspaceHeadline && !headlineDismissals.includes(workspaceHeadline.messageId) ? {
     kind: "workspaceHeadline", level: "info", summary: workspaceHeadline.messageBody.trim(), details: null, dismissKey: `headline:${workspaceHeadline.messageId}`,
     onDismiss: () => setHeadlineDismissals((all) => { const next = [...all, workspaceHeadline.messageId].slice(-50); try { globalThis.localStorage?.setItem("code-desktop.workspaceHeadlineDismissed", JSON.stringify(next)); } catch {} return next; }),
@@ -4945,6 +5054,21 @@ function App({ side = 0, initialSession = null }) {
   function sessionWorktree(action, target, payload) {
     return sessionWorktreeGate(action, target, payload, worktreeGateHost);
   }
+  // 0.3 → 0.2 port: what the nested sessions flow (nested-sessions-flow.mjs) reads, as of this render.
+  nestedFlowHost.current = { connected: !!boot?.connected && boot?.core?.capabilities?.btwChildSessions === true, sessions, metadata: sessionMetadata,
+    active: state.active, call, expected: () => ({ connectionId: state.approvalConnectionId, connectionEpoch: state.approvalConnectionEpoch }),
+    ask: askNestedSessions, sessionWorktree, sessionAction, confirmCouldntCheck, t,
+    applyMetadata: (entries) => setSessionMetadata((value) => ({ ...value, ...entries })),
+    formatMessage: (message, values) => createStartIntl().formatMessage(message, values),
+    toast: (message) => { if (toasts) toasts.add(message, { variant: "danger" }); else setError(message); },
+    environment: { readTargets: (id) => environmentDeleteTargets(id, { sessions, sessionMetadata, pinnedIds: pinnedOrder,
+      isRunning: (sessionId) => !!state.active[sessionId] || operationPending(state.operations?.[sessionId]) }),
+      remove: (id) => savedEnvironments.run({ op: 'delete', id }), exists: (id) => savedEnvironments.environments.some((row) => row.id === id),
+      toast: (message, variant, options = {}) => { if (toasts) toasts.add(message, { variant, ...options }); else if (variant === "danger") setError(message); } } };
+  function requestSessionDelete(target) {
+    void nestedFlow.requestSessionDelete(target, { confirm: (row) => { deleteNestedAsked.current = row.id; setConfirmDelete(row); },
+      remove: (row, payload) => sessionAction("delete", row, payload).catch(actionFailed("delete")) });
+  }
   // yK resolve + cK shift: answer the head of the queue; the next confirm counts a press only after 500 ms (SK d.current).
   function settleWorktreeConfirm(entry, accepted) {
     setWorktreeQueue((queue) => {
@@ -4962,9 +5086,14 @@ function App({ side = 0, initialSession = null }) {
       case "archive":
       case "unarchive": {
         if (state.active[target.id] || operationPending(state.operations?.[target.id]) || actionLock.current.has(target.id)) throw new Error(t("Stop the running task before archiving it."));
+        // 0.3 → 0.2 port (c48ea26ad X): a session with nested sessions asks "only this one / all" first.
+        const nested = action === "archive" ? await nestedFlow.nestedSessionsGate(action, target, payload) : "go";
+        if (nested === false) return false;
         // A session in its own worktree: confirm uncommitted changes first, then the worktree goes with it.
         const worktree = action === "archive" ? await sessionWorktree(action, target, payload) : null;
         if (worktree === false) return false;
+        // The nested sessions move (or go) only once this session's own confirm went through.
+        if (typeof nested === "function" && await nested() === false) return false;
         if (action === "unarchive") setUnarchiving((ids) => new Set(ids).add(target.id));
         const result = await rpc("thread/" + action, { threadId: target.id }).finally(() => {
           if (action === "unarchive") setUnarchiving((ids) => { const next = new Set(ids); next.delete(target.id); return next; });
@@ -4980,8 +5109,12 @@ function App({ side = 0, initialSession = null }) {
         // Protocol thread/delete; main.cjs refuses running/pending sessions and
         // drops the id from every config list. Callers confirm before calling.
         if (state.active[target.id] || operationPending(state.operations?.[target.id]) || actionLock.current.has(target.id)) throw new Error(t("Stop the running task before deleting it."));
+        // 0.3 → 0.2 port (c48ea26ad X): the nested sessions question; "Delete all" checked the session with its family.
+        const nested = await nestedFlow.nestedSessionsGate(action, target, payload);
+        if (nested === false) return false;
+        const gated = typeof nested === "function" && "worktree" in nested ? { ...payload, worktreeChecked: true, worktree: nested.worktree } : payload;
         // R4i-sidebar SI2 (Y1-R3-sidebar2-3): called off answers false (shared-19 uY), so a bulk delete counts it neither way.
-        if (!await worktreeGatedAction(action, target, payload, { ...worktreeGateHost, perform: () => rpc("thread/delete", { threadId: target.id }) })) return false;
+        if (!await worktreeGatedAction(action, target, gated, { ...worktreeGateHost, prepare: typeof nested === "function" ? nested : undefined, perform: () => rpc("thread/delete", { threadId: target.id }) })) return false;
         resumed.current.delete(target.id);
         setSessions(list => list.filter(thread => thread.id !== target.id));
         setSessionMetadata(value => { const next = { ...value }; delete next[target.id]; return next; });
@@ -5002,9 +5135,12 @@ function App({ side = 0, initialSession = null }) {
         if (actionLock.current.has(target.id)) throw new Error(t("A session action is already starting."));
         const expected = { connectionId: state.approvalConnectionId, connectionEpoch: state.approvalConnectionEpoch };
         actionLock.current.add(target.id);
+        thrownOperations.current.delete(target.id);
+        const stopForkToast = forkingToast();
+        let thrown;
         try {
           const result = await call("session-action", { operation: "fork", threadId: target.id, permission: bypassMode.forSession(target.id, target.cwd), afterPlan: afterPlan.current, mode, expected,
-            ...(typeof payload.lastTurnId === "string" && payload.lastTurnId ? { lastTurnId: payload.lastTurnId } : {}) });
+            ...(typeof payload.lastTurnId === "string" && payload.lastTurnId ? { lastTurnId: payload.lastTurnId } : {}) }).catch((error) => { thrown = error; throw error; });
           const fork = result.thread;
           recordForkPoint(target.id, fork.id, typeof payload.lastTurnId === "string" ? payload.lastTurnId : null);
           setSessionMetadata(value => ({ ...value, [fork.id]: result.sessionMetadata }));
@@ -5018,7 +5154,7 @@ function App({ side = 0, initialSession = null }) {
           }
           if (result.warning) setError(result.warning);
           return result;
-        } finally { actionLock.current.delete(target.id); }
+        } finally { actionLock.current.delete(target.id); stopForkToast(); settleOperationCall(target.id, thrown); }
       }
       case "open-terminal": return call("open-terminal", { cwd: target.cwd });
       // ce4f4374c Oe Open PR (g): the session's pull request on GitHub (no in-app PR pane locally).
@@ -5983,6 +6119,7 @@ function App({ side = 0, initialSession = null }) {
             icon={item.icon} onClick={item.onSelect}>{t(item.label)}</SourceMenu.Item>)}
           {titlebarViewOptionsItems({ surface: mode, session: !!menu.data, terminalAvailable, previewAvailable, filesAvailable, panes: openPanes,
             hiddenCount: titlebarHidden, hasTasks: tasks.length > 0, hasPlan: !!(state.plans[current]?.length || state.planDocs?.[current]),
+            hasRuns: mode === "code" && !!menu.data && sessionHasRuns(menu.data.id, { sessions, metadata: sessionMetadata }),
             onToggleTerminal: toggleTerminalPane, onTogglePane: togglePaneTile })
             .map(item => <SourceMenu.Item key={item.kind} className="st-view-item" icon={item.icon} checked={item.checked} shortcut={item.shortcut}
               onClick={item.onSelect}>{t(item.label)}</SourceMenu.Item>)}
@@ -6003,7 +6140,7 @@ function App({ side = 0, initialSession = null }) {
             return items.length > 0 && <>
               <SourceMenu.Separator />
               {items.map((item) => <SourceMenu.Item key={item.label} data-split-pane-item={item.kind}
-                onClick={() => (item.kind === "close" ? splitStore.close(side) : splitStore.move(side, item.target))}>{t(item.label)}</SourceMenu.Item>)}
+                onClick={() => (item.kind === "close" ? void closeSplitSide(side, splitStore.close) : splitStore.move(side, item.target))}>{t(item.label)}</SourceMenu.Item>)}
             </>;
           })()}
         </>;
@@ -6016,7 +6153,7 @@ function App({ side = 0, initialSession = null }) {
           unarchiving={unarchiving.has(menu.data.id)} settingsItems={transcriptViewSubmenu(menu.data?.id)}
           onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
           onFork={(target) => sessionAction("fork", target).catch(actionFailed("fork"))} forkUnavailable={unsupportedCommand("fork", commandContext) || undefined}
-          onDelete={() => setConfirmDelete(menu.data)}
+          onDelete={() => requestSessionDelete(menu.data)}
           onRename={() => { const id = menu.data.id; setTimeout(() => setTitleRenameRequest((last) => ({ id, token: (last?.token ?? 0) + 1 })), RENAME_START_DELAY_MS); }} />;
       case "session":
         return <>
@@ -6025,7 +6162,7 @@ function App({ side = 0, initialSession = null }) {
           <SourceSidebarSessionMenu session={menu.data} metadata={sessionMetadata[menu.data.id]} customGroups={customGroups} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
             unarchiving={unarchiving.has(menu.data.id)}
             onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
-            onDelete={() => setConfirmDelete(menu.data)}
+            onDelete={() => requestSessionDelete(menu.data)}
             onRename={() => setRename(renameDialogFor(menu.data))} />
         </>;
       case "account":
@@ -6124,7 +6261,7 @@ function App({ side = 0, initialSession = null }) {
         canFork: !busy && !archived && !!boot?.connected && !unsupportedCommand("fork", commandContext),
         onAction: (command) => {
           if (command === "archive" || command === "unarchive") void sessionAction(command, row).catch(actionFailed(command));
-          else if (command === "delete") setConfirmDelete(row);
+          else if (command === "delete") requestSessionDelete(row);
           else if (command === "rename") sessionChordRef.current?.("rename-session");
           else if (command === "pin") sessionChordRef.current?.("pin-session");
           else if (command === "fork") sessionChordRef.current?.("fork-session");
@@ -6191,10 +6328,18 @@ function App({ side = 0, initialSession = null }) {
   const runLayoutCommandRef = useRef(null);
   runLayoutCommandRef.current = runLayoutCommandHere;
   // A session popout (B27) has no split view and is the session's own window: its header menu offers neither.
+  // 0.3 port: the Code sidebar's Routines section (source-sidebar-routines.jsx): its rows open the routine on the Routines
+  // page, Mark all as read clears its finished runs' unread marks, and a deleted routine's page is left.
+  const sidebarRoutinesHost = { sessions: sidebarSessions, metadata: shownSessionMetadata, state,
+    selectedId: section === "routines" && mode === "code" ? routineSelection : null,
+    onOpenTask: (id) => { setRoutineSelection(id); setSection("routines"); },
+    onMarkRead: (ids) => { for (const id of ids) updateSessionMetadata(id, { unread: false }).catch(actionFailed("mark-read")); },
+    onTaskDeleted: (id) => { if (routineSelection === id) setRoutineSelection(null); },
+    onError: (reason) => { if (toasts) toasts.add(cleanErrorReason(reason?.message || "") || t("Something went wrong"), { variant: "danger" }); else setError(reason?.message || String(reason)); } };
   const windowActions = SESSION_POPOUT ? { splitItem: () => null } : {
     splitItem: (id) => sessionSplitItem(splitView, id),
     onOpenSplit: (row) => splitStore.open(row.id),
-    onCloseSplit: (index) => splitStore.close(index),
+    onCloseSplit: (index) => void closeSplitSide(index, splitStore.close),
     // position: a row torn off the sidebar (source-sidebar-drag.jsx, shared-19 DY initialPosition) opens its window there.
     onOpenWindow: (row, { position } = {}) => {
       call("window-open", { sessionId: row.id, ...(position ? { position } : {}) }).catch((e) => { const message = cleanErrorReason(e?.message || "") || t("Couldn’t open a new window."); if (toasts) toasts.add(message, { variant: "danger" }); else setError(message); });
@@ -6649,7 +6794,8 @@ function App({ side = 0, initialSession = null }) {
     openTerminal: terminalAvailable ? (dir) => { openTerminalIn(dir).catch((e) => setError(terminalError(e, t("Failed to open terminal tab")))); } : undefined,
   };
   return (
-    <div
+    // 0.3 port: what the Code sidebar's Routines section reads and does (source-sidebar-routines.jsx).
+    <SidebarRoutinesProvider value={sidebarRoutinesHost}><div
       className={
         // R01: collapsed by the stored preference or the narrow viewport (sidebar-main.js:15367-15372).
         "desktop-app dframe-root " + (effectiveCollapsed ? "sidebar-collapsed" : "") + (side > 0 ? " split-secondary" : "")
@@ -6699,7 +6845,7 @@ function App({ side = 0, initialSession = null }) {
         loadFailed={!sessionsLoaded && initSettled}
         onRetryLoad={() => boot?.connected ? loadSessions(boot).catch((error) => setError(error.message)) : reconnect()}
         unarchiving={unarchiving}
-        onSessionAction={sessionAction} onConfirmDelete={(target) => setConfirmDelete(target)}
+        onSessionAction={sessionAction} onConfirmDelete={(target) => requestSessionDelete(target)}
         engine={boot?.core || engine}
         hiddenSessions={hiddenSessions}
         // 'N sessions could not be loaded': read them again, or drop the ones that still fail from the list.
@@ -6848,6 +6994,20 @@ function App({ side = 0, initialSession = null }) {
                 : <SourcePaneControls tileId="terminal" paneName={PANE_NAMES.terminal} layout={baseTileLayout(tileEntry)} expanded={expandedTile === "terminal"}
                 onMoveToEdge={edge => moveTileEdge("terminal", edge)} onToggleExpand={() => toggleExpandTile("terminal")}
                 onPopOut={api && current && !popoutKeys.has(`${current}:terminal`) ? () => popoutTile("terminal") : undefined} onClose={() => closePaneTile("terminal")} />} />
+          ) : tileId === "runs" ? (
+            // 0.3 port (cccc2cf0a Xk → oA): a run row opens its session with this pane (⌘/Ctrl-click: a new window,
+            // ⌥-click: split view); Details opens the routine on the Code Routines page.
+            PANE_WINDOW ? null :
+            <SourceRunsPane sessionId={current ?? null} sessions={sessions} metadata={sessionMetadata} state={state} paneIndex={side}
+              onOpenRun={(id, event) => {
+                const command = !!(event?.metaKey || event?.ctrlKey);
+                if (command && windowActions.onOpenWindow) { windowActions.onOpenWindow({ id }); return; }
+                if (event?.altKey && !command && windowActions.onOpenSplit) { windowActions.onOpenSplit({ id }); return; }
+                navigate(id); openPaneTile("runs", id);
+              }} onOpenTask={(id) => { setRoutineSelection(id); setSection('routines'); }}
+              onClose={() => closePaneTile("runs")} headerCenter={tileApi.dragHandle}
+              controls={<SourcePaneControls tileId="runs" paneName={PANE_NAMES.runs} layout={baseTileLayout(tileEntry)} expanded={expandedTile === "runs"}
+                onMoveToEdge={edge => moveTileEdge("runs", edge)} onToggleExpand={() => toggleExpandTile("runs")} onClose={() => closePaneTile("runs")} />} />
           ) : tileId === "tasks" ? (
             PANE_WINDOW && current !== PANE_WINDOW.sessionId ? null :
             <SourceTasksPane transcriptView={transcriptView} state={state} sessionId={current} views={tileEntry?.taskViews || []} background={<SourceBackgroundTasks key={current} tasks={tasks} sessionId={current} renderWorkflow={task=><WorkflowCard run={task.run} warningLimits={workflowWarningLimits} onStop={()=>stopBackgroundTask(task)} onMember={isModelWorkflow(task.run)?(agent,action)=>rpc('codeDesktop/workflow/member',{threadId:current,runId:task.run.runId??task.run.id,attemptId:task.run.attemptId,seq:Number(agent.id),action}).then(r=>{if(r?.accepted===false)throw Error(t('This agent can’t be retried or skipped right now.'));}):(agent,action)=>call('workflow-member',{id:task.run.id,memberId:agent.id,action})}
@@ -6934,7 +7094,7 @@ function App({ side = 0, initialSession = null }) {
               showWhatsNew={mode === "code" && side === 0 && whatsNewVisible({ version: clientVersion, hasNotes: whatsNewHasNotes, seen: whatsNewSeen, open: whatsNew })}
               historyAt={historyAt} historyLength={history.length} travel={travel}
               changesDirty={!!(gitStatus?.isRepo && gitStatus.hasChanges)}
-              onCloseSplit={side !== 0 && splitView.open ? () => splitStore.close(side) : undefined}
+              onCloseSplit={side !== 0 && splitView.open ? () => void closeSplitSide(side, splitStore.close) : undefined}
               popoutWindow={SESSION_POPOUT ? { alwaysOnTop: popoutPinned, onDock: dockSessionPopout, onTogglePin: toggleSessionPopoutPin } : null} />}
             <div className="source-chat-body">
             {/* R4f-rail SR-7 (cc43287c9 jre): the body row (geometry, the rail's providers), the conversation as its inner box
@@ -7159,7 +7319,7 @@ function App({ side = 0, initialSession = null }) {
                     : <div className="loading-state" role="status"><span className="sr-only">{t("Loading session")}</span></div>)}
                   {emptyPane === "failure" && <SourceTranscriptLoadFailure onRetry={() => openSession(current, { retry: true })} />}
                   {emptyPane === "unavailable" && <SourceTranscriptUnavailable sessionId={current} title={session?.name ?? null} isArchived={session?.archived === true}
-                    archive={session ? () => sessionAction("archive", session) : undefined} requestDelete={session ? () => setConfirmDelete(session) : undefined}
+                    archive={session ? () => sessionAction("archive", session) : undefined} requestDelete={session ? () => requestSessionDelete(session) : undefined}
                     onError={(e) => toasts?.add?.(e?.message || String(e), { variant: "danger" })} />}
                   {emptyPane === "empty" && <SourceTranscriptEmpty />}
                   {/* R4g-btw BT4 (X7-16): one card slot for the area (c96d752d0 $j's qj, shared with the /btw pane): a card that
@@ -7254,7 +7414,7 @@ function App({ side = 0, initialSession = null }) {
                   // R2-composer cf74bc599 nE → cc43287c9 Rte: a keyboard-pressed Edit (shared-8 xM on the native click) also ignoreStrayEnter().
                   onEdit={nativeGoals && state.goals[current].status !== "complete" ? (event) => { setDraft(`/goal edit ${state.goals[current].objective}`); goalEditFocus({ composer: () => textarea.current, event }); } : undefined} />}
                 <SourceSessionNotices
-                  notices={[...(workflowSizeNotice ? [workflowSizeNotice] : []), ...(hooksNotice ? [hooksNotice] : []), ...(bufferingNotice ? [bufferingNotice] : []), ...(upsellNotice ? [upsellNotice] : []), ...(upgradeNotice ? [upgradeNotice] : []), ...(headlineNotice ? [headlineNotice] : []), ...(keptAwakeNotice ? [keptAwakeNotice] : []),
+                  notices={[...(workflowSizeNotice ? [workflowSizeNotice] : []), ...(hooksNotice ? [hooksNotice] : []), ...(bufferingNotice ? [bufferingNotice] : []), ...(upsellNotice ? [upsellNotice] : []), ...(upgradeNotice ? [upgradeNotice] : []), ...(headlineNotice ? [headlineNotice] : []), ...(sleepNoticeEntry ? [sleepNoticeEntry] : []), ...(keptAwakeNotice ? [keptAwakeNotice] : []),
                     ...(usageNotice ? [{ ...usageNotice, actions: [{ label: t("View usage"), run: () => setSettings("usage") }] }] : []),
                     ...sessionNotices({ notices: state.notices, warnings: (current && state.warnings[current]) || [], threadNotices: (current && state.threadNotices?.[current]) || [] })
                       // A bridge core's 'ignores this folder's … until you trust the folder' (Gemini's folder trust): gone once
@@ -7269,8 +7429,10 @@ function App({ side = 0, initialSession = null }) {
                         : notice)]}
                   onReveal={(file) => call("reveal-config-file", { path: file }).catch((error) => setError(error.message))}
                   onTrust={canTrustProject ? trustProject : undefined} trusting={trustingProject} />
-                {session?.archived && <div className="archive-notice">{t("This session is archived.")}<button onClick={() => sessionAction("unarchive", session).catch(actionFailed("unarchive"))}>{t("Restore session")}</button></div>}
-                {operation && <div className="session-operation-status" role="status" data-operation={operation.operation} data-phase={operation.phase}>
+                {session?.archived && <SourceArchivedBanner key={session.id} sessionId={session.id} call={call} onRestore={() => sessionAction("unarchive", session).catch(actionFailed("unarchive"))}
+                  onDiscardError={(message) => { if (toasts) toasts.add(message, { variant: "danger" }); else setError(message); }} />}
+                {/* port-v02: Code has no session-action strip (working line, review turn, forkingToast, a toast for a failure). */}
+                {mode !== "code" && operation && <div className="session-operation-status" role="status" data-operation={operation.operation} data-phase={operation.phase}>
                   <span>{operation.phase === "failed" ? operation.error || t("Session action failed.")
                     : operation.phase === "unknown" ? operation.error
                     : operation.phase === "completed" ? ({compact:t("Conversation compacted"), review:t("Review complete"), fork:t("Session forked")}[operation.operation])
@@ -7371,7 +7533,9 @@ function App({ side = 0, initialSession = null }) {
       {environmentEditor && <SourceSavedEnvironmentDialog {...environmentEditor} environments={savedEnvironments.environments} recentFolders={recentFolderList.rows} call={call}
         onClose={() => setEnvironmentEditor(null)} onVariables={() => setLocalEnvOpen(true)}
         onSave={async value => { const result = await savedEnvironments.run({ op: 'save', id: environmentEditor.editing?.id, value }); await selectSavedEnvironment(result.environment.id); }}
-        onDelete={id => savedEnvironments.run({ op: 'delete', id })} />}
+        onDelete={id => savedEnvironments.run({ op: 'delete', id })} onDeleteAsk={askDeleteEnvironment} />}
+      {/* 0.3 → 0.2 port: the Delete environment? question for an environment sessions were started from. */}
+      {side === 0 && <SourceEnvironmentDeleteQuestion />}
       {/* c3f9f1667 Ae → Ne/Pe: "Edit local environment". A save reaches the core when it next starts (local-environment.cjs):
           an idle, connected core reconnects at once; with a turn running the save waits for a restart. */}
       {localEnvOpen && <SourceLocalEnvironmentDialog onClose={() => setLocalEnvOpen(false)}
@@ -7483,7 +7647,13 @@ function App({ side = 0, initialSession = null }) {
         {...deleteConfirmCopy([shownConfirmDelete.value], { engine: boot?.core || engine })} onClose={() => setConfirmDelete(null)}
         showChecking={!!sessionMetadata[shownConfirmDelete.value.id]?.originCwd}
         probe={() => call("worktree-status", { threadId: shownConfirmDelete.value.id })}
-        onDelete={({ probe }) => sessionAction("delete", shownConfirmDelete.value, { worktreeChecked: true, worktree: probe?.worktree ?? null })} />}
+        onDelete={({ probe }) => sessionAction("delete", shownConfirmDelete.value, { worktreeChecked: true, worktree: probe?.worktree ?? null,
+          // 0.3 → 0.2 port: requestSessionDelete found nothing to ask before this confirm (no second nested question).
+          ...(deleteNestedAsked.current === shownConfirmDelete.value.id && { nestedAnswer: undefined }) })} />}
+      {/* 0.3 → 0.2 port: the nested sessions question (askNestedSessions from sessionAction). One per window. */}
+      {side === 0 && <SourceNestedSessionsConfirm />}
+      {/* 0.3 → 0.2 port: the split draft's Discard draft? question (closeSplitSide). One per window. */}
+      {side === 0 && <SourceDiscardDraftDialog />}
       {/* shared-16 Jd (5027-5120): the shared Dialog at size sm with a header and no close button (showClose false),
           a form whose field is labelled 'Rename session' (initial focus; its first focus selects the whole name), and a
           footer with Cancel and Save (disabled while the name is blank). Escape and the backdrop dismiss it. */}
@@ -7506,7 +7676,7 @@ function App({ side = 0, initialSession = null }) {
           </form>
         </SourceDialog>
       )}
-    </div>
+    </div></SidebarRoutinesProvider>
   );
 }
 // Popped-out pane window (?popout=<sessionId>&pane=<kind>&cwd=<dir>): the same

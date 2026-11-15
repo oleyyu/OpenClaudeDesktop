@@ -139,7 +139,8 @@ test("Y1-R3-sidebar2-7: main.jsx sessionWorktree's decision (worktreeDisposalPla
   // main.jsx hands its call / queue push to the model's gate (behaviour: the end-to-end test below).
   const main = readFileSync(path.join(app, "src/main.jsx"), "utf8");
   assert.equal(count(main, "    return sessionWorktreeGate(action, target, payload, worktreeGateHost);"), 1);
-  assert.equal(count(main, `if (!await worktreeGatedAction(action, target, payload, { ...worktreeGateHost, perform: () => rpc("thread/delete", { threadId: target.id }) })) return false;`), 1);
+  // 0.3 → 0.2 port (dialogs lane): the delete runs with the nested sessions answer (gated payload, prepare = the move).
+  assert.equal(count(main, `if (!await worktreeGatedAction(action, target, gated, { ...worktreeGateHost, prepare: typeof nested === "function" ? nested : undefined, perform: () => rpc("thread/delete", { threadId: target.id }) })) return false;`), 1);
 });
 
 // R4i-sidebar 复核修复 (-7): main.jsx's delete path (sessionWorktreeGate / worktreeGatedAction / settleWorktreeQueue,

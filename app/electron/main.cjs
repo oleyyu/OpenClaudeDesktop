@@ -3740,6 +3740,8 @@ app.whenReady().then(async () => {
         // R4g-routines RT6: "Allow for this session" on a Code task run's command also keeps the rule on its task.
         return routineApprovals ? routineApprovals.respond(client, p, respondToApproval) : respondToApproval(client, p);
       }
+      // 0.3 → 0.2 port: the launchAutoOpenFiles preference as the official getPreferences() hands it over (default on).
+      case "auto-open-files-read": return { launchAutoOpenFiles: config?.launchAutoOpenFiles !== false };
       case "settings": {
         if (p.allowBypassPermissions === true || p.permission === "bypass") {
           // Turning the opt-in on, or remembering Bypass as the mode (preferences.mjs requires the opt-in too):
@@ -3770,6 +3772,8 @@ app.whenReady().then(async () => {
         if (computerUseAgentDesktop.validBackend(p.computerUseBackend)) config.computerUseBackend = p.computerUseBackend;
         // The Preview pane's "Open links in preview" (src/preview-links-model.mjs), for every window of the profile.
         if (typeof p.previewLinks === "boolean") config.previewLinks = p.previewLinks;
+        // 0.3 → 0.2 port: "Auto-open files Claude writes" (launchAutoOpenFiles; unset reads as on).
+        if (typeof p.launchAutoOpenFiles === "boolean") config.launchAutoOpenFiles = p.launchAutoOpenFiles;
         if (typeof p.previewLinksChooserSeen === "boolean") config.previewLinksChooserSeen = p.previewLinksChooserSeen;
         if (["dynamicWorkflows","workflowEngines","workflowSizeGuideline"].some((key) => key in p) || typeof p.agentComputerUse === "boolean" || typeof p.agentPreview === "boolean" || typeof p.agentVisualize === "boolean") {
           agentTools.notifyListChanged();
