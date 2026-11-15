@@ -163,7 +163,7 @@ export function SourceComposer({
   // Esc Esc (code-workspace.js Gl): opens Rewind from an empty, idle composer; null where the session can't rewind.
   onRewind = null,
   mentions = [], mentionActions, onStop, onReconnect, reconnectLabel, warning, connectingHint, gitRequired, workdir, environmentName, environmentMenu = false, workspaceInfo, onMenu,
-  model, effort = "", permission, permissionOpen = false, modelOpen = false, modelsLoading = false, menuKind, worktree, setWorktree, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onMode, onFolder, surfaceFolder, surfaceFolderLabel,
+  model, effort = "", permission, permissionOpen = false, modelOpen = false, modelsLoading = false, menuKind, worktree, setWorktree, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onMode, onFolder, surfaceFolder, surfaceFolderLabel, projectPicker = null,
   folderMenu = true,
   showPet = false, showContext = showPet, onAddFolder, additionalFolders = [], onRemoveFolder, beforeComposer, afterComposer, draftGroup = null, onClearDraftGroup,
   commandContext, onCommand, commandScope, searchFiles, onMention, queueEnabled = false, placeholder,
@@ -916,7 +916,7 @@ export function SourceComposer({
           previewPrompt={surfacePreviewPrompt} onClearPreview={onClearSurfacePreview}
           disabled={disabled} busy={running || sending} sending={sending} canSend={canSend} showStop={showStop}
           onStop={onStop} submit={submit} onMenu={onMenu} model={model} effort={effort} effortLabel={effortLabel}
-          modelsLoading={modelsLoading} permission={permission} workdir={surfaceFolder} folderLabel={surfaceFolderLabel} onFolder={onFolder}
+          modelsLoading={modelsLoading} permission={permission} workdir={surfaceFolder} folderLabel={surfaceFolderLabel} onFolder={onFolder} projectPicker={projectPicker}
           onDrop={drop} canAttach={acceptsFiles} /> : (
         // c227f4d5e uM `v(lc, {…})`: busy, disabled, hasDraftContent (attachments), multiline `!ve && void 0` (the presets
         // card stays one row: the + leads, Send floats in the editor's notch), onClusterWidthsChange for the shelf, and

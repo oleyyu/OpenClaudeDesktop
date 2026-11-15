@@ -10,6 +10,8 @@ import { i as ProjectSessionRow, a as SessionDate } from './generated/current-ch
 import { LocalProjectContext } from './source-project-adapters.jsx';
 import { Icon } from './icons';
 import { SourceDialog } from './source-dialog.jsx';
+import { SourceNewProjectDialog } from './source-new-project-dialog.jsx';
+import { SourceProjectRail } from './source-project-knowledge.jsx';
 import { t, getLocale } from '../electron/i18n/index.mjs';
 
 // c17beaa76 Pr: host project data feeds the original Page, PageHeader, card and empty state.
@@ -46,34 +48,9 @@ export function SourceProjects({ call, onOpen, composer, sessions, sessionMetada
             className="min-h-28" onClick={() => open(project)} footer={new Date(project[sort === 'createdAt' ? 'createdAt' : 'updatedAt']).toLocaleDateString(getLocale())} /></li>)}
         </ul>}
     </Page>
-    {creating && <CreateProject call={call} onClose={() => setCreating(false)} onCreated={project => { setProjects(value => [...(value ?? []), project]); setQuery(''); setCreating(false); }} />}
+    {creating && <SourceNewProjectDialog call={call} onClose={() => setCreating(false)} onCreated={project => { setProjects(value => [...(value ?? []), project]); setQuery(''); setCreating(false); }} />}
   </div>;
 }
-
-function CreateProject({ call, onClose, onCreated }) {
-  const [name, setName] = useState(''), [description, setDescription] = useState(''), [folder, setFolder] = useState('');
-  const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  async function create() {
-    if (busy || !name.trim()) return;
-    setBusy(true); setError('');
-    try { onCreated(await call('local-projects', { action: 'create', name, description, folder })); }
-    catch (error) { setError(error.message); setBusy(false); }
-  }
-  async function chooseFolder() {
-    try { const value = await call('folder', { additional: true }); if (value) setFolder(value); }
-    catch (error) { setError(error.message); }
-  }
-  return <SourceDialog title={t('New project')} density="comfortable" onClose={busy ? undefined : onClose}
-    footer={<><Button variant="ghost" disabled={busy} onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" busy={busy} disabled={busy || !name.trim()} onClick={create}>{t('Create project')}</Button></>}>
-    <form className="surface-project-form flex flex-col gap-lg pt-3" onSubmit={event => { event.preventDefault(); create(); }}>
-      <label className="flex flex-col gap-sm text-body">{t('Name')}<TextInput size="lg" autoFocus required maxLength={200} value={name} onChange={event => setName(event.target.value)} placeholder={t('Billing migration')} disabled={busy} /></label>
-      <label className="flex flex-col gap-sm text-body">{t('Description')}<TextArea resize="y" rows={3} maxLength={4000} value={description} onChange={event => setDescription(event.target.value)} disabled={busy} /></label>
-      <div className="flex flex-col gap-sm text-body"><span>{t('Working folder')}</span><Button variant="secondary" icon="Folder" disabled={busy} onClick={chooseFolder}>{folder || t('Choose folder…')}</Button></div>
-      {error && <p role="alert" className="text-danger text-body">{error}</p>}
-    </form>
-  </SourceDialog>;
-}
-
 
 function ProjectDetail({ project, call, composer, sessions, sessionMetadata, onSession, onBack, onUpdated }) {
   const [editing, setEditing] = useState(null), [error, setError] = useState('');
@@ -104,6 +81,7 @@ function ProjectDetail({ project, call, composer, sessions, sessionMetadata, onS
           <p className="text-sm text-muted">{t('Give Claude a task and it’ll pick up your project context automatically.')}</p>
         </div>}
       </div>
+      <SourceProjectRail project={project} call={call} onEditInstructions={() => setEditing('instructions')} />
     </div>
     {editing && <EditProject key={editing} project={project} kind={editing} update={update} onClose={() => setEditing(null)} />}
   </LocalProjectContext.Provider>;
