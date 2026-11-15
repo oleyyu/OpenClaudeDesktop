@@ -80,3 +80,10 @@ html[data-reduce-motion="true"] .stf-copy, html[data-reduce-motion="true"] .stf-
 html[data-reduce-motion="true"] .stf-copy:active .stf-button-backdrop { transform: none; }
 html[data-reduce-motion="true"] .stf-footer .stf-toolbar[data-cds="MessageActions"][data-reveal],
 html[data-local-motion="reduce"] .stf-footer .stf-toolbar[data-cds="MessageActions"][data-reveal] { transition-property: none; scale: none; }
+
+/* Chat lane (0.3 cc1aae219 lI, in 0.2's footer): Previous / Next version around "{n} / {total}", a footnote in the
+   toolbar's muted colour; the caret buttons keep the stf-copy size. */
+.stf-versions { display: inline-flex; align-items: center; gap: 2px; }
+.stf-version-count { flex: none; padding-inline: 2px; user-select: none; color: var(--cds-text-muted, var(--cds-text-secondary));
+  font-family: var(--cds-font-sans); font-size: var(--cds-font-size-footnote, 12px); line-height: var(--cds-h-control, 24px);
+  font-variant-numeric: tabular-nums; }

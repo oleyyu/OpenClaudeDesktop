@@ -274,6 +274,9 @@ let localRoutines;
 let routineApprovals; // R4g-routines RT6: a Code task's Always allowed rules (routine-approvals.mjs)
 let codeCleanup;
 let coworkSessions;
+// Chat lane port from 0.3: incognito chats, local Good / Bad ratings and chat versions (electron/chat-history.mjs,
+// chat-feedback.mjs, chat-branches.mjs), created once the window's services are ready.
+let chatHistory = null, chatFeedbackStore = null, chatBranchesService = null, chatBranchesReadyRef = null;
 // Cowork is still in development: builds keep it off (the renderer shows a placeholder and no Cowork session starts);
 // CODE_DESKTOP_COWORK=1 turns it on for local work.
 const COWORK_ENABLED = process.env.CODE_DESKTOP_COWORK === "1";
@@ -2848,6 +2851,20 @@ app.whenReady().then(async () => {
     try { customCommands.closeWatchersUnder?.(dir); } catch {}
   };
   const removeWorktreeReleased = async (dir) => { await releaseWorktree(dir); return worktrees.removeWorktree(run, dir); };
+  // Chat lane (ported from 0.3 w13-chatfn-history / -branches): a deleted chat's ratings and other versions go with it,
+  // incognito chats a quit or crash left are swept once the core is connected, a closed window's incognito chats go.
+  const chatFeedbackReady = async () => (chatFeedbackStore ??= (await import("./chat-feedback.mjs")).createChatFeedbackStore({ dataDir: () => app.getPath("userData") }));
+  const chatBranchesReady = async () => (chatBranchesService ??= (await import("./chat-branches.mjs")).createChatBranches({ getConfig: () => config, save,
+    fork: (payload) => sessionOperations.run(payload), request: (method, params) => client.request(method, params),
+    revertServed: () => !client?.serverInfo?.capabilities?.unsupportedMethods?.includes("thread/revert"),
+    deleteThread: (threadId) => requestRpc({ method: "thread/delete", params: { threadId } }, undefined, client),
+    pinMoved: (...ids) => { for (const id of ids) mirrorSections((owner) => codexSections.placeSession(owner, config, id)); sidebarSectionsStore?.syncSidebarSections(config); config.sidebarRevision = (config.sidebarRevision || 0) + 1; save(); emit({ kind: "sidebar-state", state: sidebarSnapshot() }); } }));
+  chatBranchesReadyRef = chatBranchesReady;
+  chatHistory = (await import("./chat-history.mjs")).createChatHistory({ getConfig: () => config, feedback: chatFeedbackReady, branches: chatBranchesReady,
+    deleteThread: (threadId) => requestRpc({ method: "thread/delete", params: { threadId } }, undefined, client),
+    connected: () => !!client?.serverInfo, log: (message, error) => console.warn(message, error?.message ?? error) });
+  chatHistory.startSweep();
+  windowRegistry.onWindowClosed((window) => { void chatHistory.windowClosed(window, (id) => windowRegistry.windowsShowing(id, { panes: true }).length > 0); });
   codeCleanup = createCodeCleanup({
     getConfig: () => config, save, connected: () => !!client?.serverInfo,
     readThread: (id) => client.request("thread/read", { threadId: id, includeTurns: false }),
@@ -2888,6 +2905,9 @@ app.whenReady().then(async () => {
         const requestedSurface = takeSurface(params);
         const { applyProjectContext } = await import('./local-projects.mjs');
         const requestedProject = applyProjectContext(config, p.method, params, requestedSurface);
+        // Chat lane (0.3 w13-chatfn-history): an incognito chat (codeDesktop.incognito) is the app's own mark; the core never sees it.
+        const startIncognito = p.method === "thread/start" && (await import("./chat-incognito-model.mjs")).incognitoStart(params.codeDesktop, requestedSurface);
+        if (params.codeDesktop && Object.hasOwn(params.codeDesktop, "incognito")) { delete params.codeDesktop.incognito; if (!Object.keys(params.codeDesktop).length) delete params.codeDesktop; }
         const requestedEnvironment = await takeSavedEnvironment(params, { method: p.method, surface: requestedSurface,
           getEnvironment: id => savedEnvironments.run({ op: 'get', id }), worktreeOrigins: config.worktreeOrigins });
         // The renderer's per-turn workflow facts (Mode, the "ultracode" keyword, ultracode mode) never reach a core:
@@ -3153,7 +3173,7 @@ app.whenReady().then(async () => {
           }
           if (requestedSurface) {
             const project = requestedProject;
-            config.sessionMetadata[result.thread.id] = { ...config.sessionMetadata[result.thread.id], surface: requestedSurface, ...(project ? { projectId: project.id } : {}) };
+            config.sessionMetadata[result.thread.id] = { ...config.sessionMetadata[result.thread.id], surface: requestedSurface, ...(project ? { projectId: project.id } : {}), ...(startIncognito ? { incognito: true } : {}) };
           }
           config.threadIds = [
             ...new Set([result.thread.id, ...config.threadIds]),
@@ -3228,9 +3248,12 @@ app.whenReady().then(async () => {
           require("./chat-import/index.cjs").forgetPrefix(app.getPath("userData"), id);
           // R4g-btw BT3 (X7-14): a deleted session is always evicted (c6b8adeaf delete → evictEpitaxySession).
           closeSidePanePopoutsForSession(id);
+          void chatHistory?.cascade(id); // Chat lane: the chat's local ratings and its other versions
         }
         // The other windows (and the other split side) follow the session list (main.jsx "session-list").
-        if (p.method === "thread/start" && result?.thread?.id) emitSessionList("added", result.thread);
+        // Chat lane: an incognito chat joins no window's list; its window deletes it when it leaves it.
+        if (p.method === "thread/start" && result?.thread?.id && startIncognito) chatHistory?.noteLive(result.thread.id, windowRegistry.windowForSender(sender));
+        else if (p.method === "thread/start" && result?.thread?.id) emitSessionList("added", result.thread);
         else if (p.method === "thread/name/set" && typeof params.threadId === "string" && typeof params.name === "string") emit({ kind: "session-list", op: "renamed", threadId: params.threadId, name: params.name });
         else if (p.method === "thread/unarchive") emitSessionList("unarchived", params.threadId); // R3-nested: "archived" goes out before the /btw cascade above.
         else if (p.method === "thread/delete") emitSessionList("deleted", params.threadId);
@@ -3651,6 +3674,16 @@ app.whenReady().then(async () => {
           accepted: workflowToolService && config.threadIds.includes(p.threadId)
             ? (id, input) => workflowToolService.userInput(id, input) : undefined,
         });
+      }
+      // Chat lane (ported from 0.3): Good / Bad response kept in userData/chat-feedback.json (never uploaded), and Chat
+      // versions (Retry / edit as a forked thread, Previous / Next).
+      case "chat-feedback":
+      case "chat-branches": {
+        // Their messages are English source strings; show them in the chosen language.
+        const say = (error) => { throw new Error(i18n ? i18n.t(error?.message || String(error)) : error?.message || String(error)); };
+        if (action === "chat-feedback") return (chatFeedbackStore ??= (await import("./chat-feedback.mjs")).createChatFeedbackStore({ dataDir: () => app.getPath("userData") })).run(p).catch(say);
+        if (!chatBranchesReadyRef) say(new Error("Chat versions are not ready yet."));
+        return (await chatBranchesReadyRef()).run(p).catch(say);
       }
       case "session-action": {
         if (coworkSessions.owns(p.threadId)) throw new Error('Fork, compact and code review are not available for this Cowork runtime yet.');
@@ -4845,6 +4878,7 @@ installShutdownHandler(app, {
     scheduleService.dispose();
     localRoutines?.dispose();
     await pauseActiveGoals().catch(() => {});
+    await chatHistory?.quit().catch(() => {}); // Chat lane: this run's incognito chats go before the cores stop
     await Promise.all([stopAllCodexClients(), coworkSessions?.stop(), fileSearch.dispose(), workflowService?.dispose()]);
     agentTools.stop();
     await Promise.all([terminalsStopped, previewsStopped]);

@@ -1,0 +1,19 @@
+/* Chat lane (0.3 → 0.2 port): incognito notice, feedback dialog and the Chats page, in 0.2's own tokens (the theme
+   variables the 0.2 cards, dialogs and sessions page already use, light and dark). */
+.chat-incognito-notice {
+  display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; width: 100%; max-width: 768px;
+  margin: 0 auto; padding: 8px 12px; border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--cds-border-subtle, var(--cds-fill-field-ring));
+  color: var(--cds-text-secondary); font-size: 13px; line-height: 19px;
+}
+.chat-incognito-notice > svg, .chat-incognito-notice > [data-icon] { flex: none; margin-top: 2px; color: var(--cds-text-primary); }
+.chat-incognito-notice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chat-incognito-notice-text strong { color: var(--cds-text-primary); font-weight: 500; }
+.chat-incognito-notice[data-chat-incognito="conversation"] { margin-bottom: 16px; }
+
+.chat-feedback-dialog .chat-feedback-note { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 6px 8px; border: 0;
+  border-radius: var(--cds-radius, 6px); background: var(--cds-fill-field); box-shadow: inset 0 0 0 1px var(--cds-fill-field-ring);
+  color: var(--cds-text-primary); font: inherit; resize: vertical; outline: none; }
+.chat-feedback-dialog .chat-feedback-note:focus-visible { box-shadow: var(--cds-focus-shadow); }
+.chat-feedback-dialog .chat-feedback-muted { margin: 8px 0 0; color: var(--cds-text-secondary); font-size: 12px; }
+.chat-feedback-dialog .chat-feedback-error { margin: 8px 0 0; color: var(--cds-text-danger); }
