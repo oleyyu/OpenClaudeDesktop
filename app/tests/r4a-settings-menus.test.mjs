@@ -379,7 +379,8 @@ test('cov9-09 preview URL bar: no pill variant; the 2.42304.0 addition is fizzy 
   for (const word of ['pill', 'rounded-full', 'rounded-[5px] px-sm']) assert.equal(count(generated, word), 0, word);
   const address = local('src/source-preview-address.jsx');
   assert.equal(count(address, 'rounded-full'), 0);
-  // R4h-intl I1 passes every label of the field through t() (the generated default table is English).
-  for (const label of ["address: t('Page URL'),", "reload: t('Reload'),", "openExternal: t('Open in default browser'),", "loading: t('Loading page'),", "}} placeholder={t('Type a URL')} onNavigate={onNavigate}"]) assert.equal(count(address, label), 1, label);
+  // R4h-intl I1 passes every label of the field through t() (the generated default table is English); port-v02-shell names
+  // the browser (useDefaultBrowserLabel: "Open in {browserName}", falling back to t('Open in default browser')).
+  for (const label of ["address: t('Page URL'),", "reload: t('Reload'),", "openExternal: browserLabel,", "loading: t('Loading page'),", "}} placeholder={t('Type a URL')} onNavigate={onNavigate}"]) assert.equal(count(address, label), 1, label);
   assert.equal(count(address, "import { createPreviewAddressField, displayPreviewURL } from './generated/code-editor/preview-address-field.mjs';"), 1);
 });
