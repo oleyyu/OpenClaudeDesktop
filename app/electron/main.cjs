@@ -4877,8 +4877,8 @@ installShutdownHandler(app, {
     monitorService.dispose();
     scheduleService.dispose();
     localRoutines?.dispose();
-    await pauseActiveGoals().catch(() => {});
     await chatHistory?.quit().catch(() => {}); // Chat lane: this run's incognito chats go before the cores stop
+    await pauseActiveGoals().catch(() => {});
     await Promise.all([stopAllCodexClients(), coworkSessions?.stop(), fileSearch.dispose(), workflowService?.dispose()]);
     agentTools.stop();
     await Promise.all([terminalsStopped, previewsStopped]);

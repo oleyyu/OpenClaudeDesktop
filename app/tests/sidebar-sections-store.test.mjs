@@ -568,7 +568,8 @@ test('main.cjs keeps the record in step at startup (no seeding) and delegates; m
   assert.match(main, /sidebarSections: sidebarSectionsStore \? sidebarSectionsStore\.sidebarSectionsFor\(config\) :/);
   assert.match(main, /\} else if \(!sidebarSectionsStore\.applySidebarSectionOperation\(config, p, \{ knownSessionIds: \(\) => new Set\(\[\.\.\.config\.threadIds, \.\.\.config\.archivedThreadIds\]\),\n\s+mirror: mirrorSections, codexSections,/);
   assert.match(main, /throw new Error\("Unsupported sidebar operation\."\);\n\s+sidebarSectionsStore\.syncSidebarSections\(config\);\n\s+config\.sidebarRevision =/);
-  assert.equal((main.match(/mirrorSections\(/g) ?? []).length, 2, 'metadata pin/group mirror and the helper itself stay in main.cjs');
+  // 0.2 chat lane port: a third, Chat versions' pinMoved (a shown version takes its conversation's pin and group).
+  assert.equal((main.match(/mirrorSections\(/g) ?? []).length, 3, 'metadata pin/group mirror, Chat versions\' pinMoved and the helper itself stay in main.cjs');
   const jsx = await read(path.join(app, 'src/main.jsx'));
   assert.match(jsx, /import \{ sidebarSectionRequest, sidebarSectionsFor \} from "\.\.\/electron\/sidebar-sections-store\.mjs";/);
   assert.match(jsx, /if \(Array\.isArray\(result\.sidebarSections\)\) setSidebarSections\(result\.sidebarSections\);/);
