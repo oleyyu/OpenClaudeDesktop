@@ -2,7 +2,8 @@
 // electron/chat-export.mjs), a plugin's Settings tab (src/source-plugin-settings-tab.jsx, electron/plugin-options.cjs)
 // and the Models page cards (src/source-settings-models.jsx). Keys are the exact English source strings.
 export default {
-  // Privacy.
+  // Privacy. The export strings it shares with Chats › Export chats ('Conversations period', 'This export is no longer
+  // running.', 'That chat isn’t part of this export.') are translated once, in chat.mjs.
   'Where your conversations go': '对话的去向',
   'Your conversations are saved on this computer, by the agent core that runs them.': '你的对话由运行它们的智能体内核保存在这台电脑上。',
   'What you send in a session goes to the model provider that core is set up with, under that provider’s terms.': '你在会话中发送的内容会交给该内核所配置的模型服务商，并受该服务商的条款约束。',
@@ -11,7 +12,6 @@ export default {
   'Export data': '导出数据',
   'Save your Chat conversations to a folder on this computer, as Markdown and JSON.': '把你的 Chat 对话以 Markdown 和 JSON 格式保存到这台电脑上的一个文件夹。',
   'Conversations from': '对话时间范围',
-  'Conversations period': '对话时间段',
   '30 days': '30 天',
   '90 days': '90 天',
   'Start date': '开始日期',
@@ -22,8 +22,6 @@ export default {
   'Export started': '已开始导出',
   'Exported {count} conversations': '已导出 {count} 个对话',
   'Choose a folder to export to.': '请选择导出到的文件夹。',
-  'This export is no longer running.': '这次导出已不在进行。',
-  'That chat isn’t part of this export.': '该对话不在这次导出范围内。',
   'The transcript couldn’t be exported.': '无法导出这段对话记录。',
   'Unknown export operation.': '未知的导出操作。',
   'Conversation history is incomplete.': '对话历史不完整。',
