@@ -3462,6 +3462,17 @@ function App({ side = 0, initialSession = null }) {
     openSession(id, options);
     noteSessionSwitch(id);
   }
+  // A fork (Fork from here, a row's Fork, /fork) opens after the render that holds its sessionMetadata: openSession picks
+  // the surface from sessionMetadata, and a fork opened in the same tick still reads it without the new thread (a Chat
+  // fork opened in Code). Only while the window is still on the session it came from; the fork's warning shows after.
+  const [forkToOpen, setForkToOpen] = useState(null);
+  useEffect(() => {
+    if (!forkToOpen) return;
+    setForkToOpen(null);
+    if (currentRef.current !== forkToOpen.from || loadSeq.current !== forkToOpen.seq || forkToOpen.id === forkToOpen.from) return;
+    navigate(forkToOpen.id);
+    if (forkToOpen.warning) setError(forkToOpen.warning);
+  }, [forkToOpen]);
   // Split-view tip (c11959232 yd/wd/bd/Td): switching back and forth between two sessions (A, B, A, B within 30 s)
   // offers to show them side by side (split-view-model.mjs splitSuggestionNavigate: at most 3 shows, once per run,
   // dismissal backoff, retracted on leaving the pair). Tracked only while the card could show (Ed gate: the primary
@@ -4492,9 +4503,7 @@ function App({ side = 0, initialSession = null }) {
         setSessionMetadata(value => ({...value, [fork.id]:result.sessionMetadata}));
         setSessions(value => [fork, ...value.filter(thread => thread.id !== fork.id)]);
         if (!stay && sequence === loadSeq.current && expected.connectionId === stopLive.current.connectionId && stopLive.current.connected) {
-          navigate(fork.id);
-          setAdditionalFolders(result.sessionMetadata?.additionalFolders || []);
-          if (result.warning) setError(result.warning);
+          setForkToOpen({ id: fork.id, from: id, seq: sequence, warning: result.warning || "" });
         }
       }
       return result;
@@ -5193,10 +5202,8 @@ function App({ side = 0, initialSession = null }) {
           // message goes to the fork and not the original; a fork of another row stays in the sidebar. Not when the
           // user has moved on or the connection changed while it ran.
           if (currentRef.current === target.id && expected.connectionId === stopLive.current.connectionId && stopLive.current.connected) {
-            navigate(fork.id);
-            setAdditionalFolders(result.sessionMetadata?.additionalFolders || []);
-          }
-          if (result.warning) setError(result.warning);
+            setForkToOpen({ id: fork.id, from: target.id, seq: loadSeq.current, warning: result.warning || "" });
+          } else if (result.warning) setError(result.warning);
           return result;
         } finally { actionLock.current.delete(target.id); stopForkToast(); settleOperationCall(target.id, thrown); }
       }

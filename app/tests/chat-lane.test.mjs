@@ -119,6 +119,11 @@ test('renderer wiring: titlebar ghost, greeting, footer Retry / versions, Chats 
   assert.match(main, /if \(command === "model" && mode === "chat"\) return;/);
   // A Retry forks under the hood; its parent shows no "Session forked" strip.
   assert.match(main, /\{(?:mode !== "code" && )?operation && !\(operation\.operation === "fork" && chatLane\.hidesForkStatus\(current\)\) && <div className="session-operation-status"/);
+  // Fork from here / a row's Fork / /fork open the fork after the render that holds its sessionMetadata (surface
+  // chat), so a Chat fork stays in Chat; nothing navigates to the fork in the same tick.
+  assert.doesNotMatch(main, /navigate\(fork\.id\)/);
+  assert.equal(main.match(/setForkToOpen\(\{ id: fork\.id, /g)?.length, 2);
+  assert.match(main, /useEffect\(\(\) => \{\n\s+if \(!forkToOpen\) return;\n\s+setForkToOpen\(null\);\n\s+if \(currentRef\.current !== forkToOpen\.from \|\| loadSeq\.current !== forkToOpen\.seq[^\n]*\n\s+navigate\(forkToOpen\.id\);/);
   assert.match(local('src/source-sidebar.jsx'), /mode === 'chat' \? \[\["Chats", "Chats", "chats"\]\]/);
   const titlebar = local('src/source-titlebar.jsx');
   assert.match(titlebar, /surface === "chat" && section === "new" && incognito/);
