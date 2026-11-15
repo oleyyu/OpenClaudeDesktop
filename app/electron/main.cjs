@@ -3236,10 +3236,10 @@ app.whenReady().then(async () => {
           save();
           // An imported session's display prefix copy (chat-import index.cjs) goes with it.
           require("./chat-import/index.cjs").forgetPrefix(app.getPath("userData"), id);
-          // ...and a Chat's artifacts (chat-artifact-store.mjs).
-          import("./chat-artifacts-host.mjs").then((m) => m.chatArtifactStore(app.getPath("userData")).deleteThread(id)).catch(() => {});
           // R4g-btw BT3 (X7-14): a deleted session is always evicted (c6b8adeaf delete → evictEpitaxySession).
           closeSidePanePopoutsForSession(id);
+          // A deleted Chat's artifacts go with it (chat-artifact-store.mjs).
+          import("./chat-artifacts-host.mjs").then((m) => m.chatArtifactStore(app.getPath("userData")).deleteThread(id)).catch(() => {});
         }
         // The other windows (and the other split side) follow the session list (main.jsx "session-list").
         if (p.method === "thread/start" && result?.thread?.id) emitSessionList("added", result.thread);

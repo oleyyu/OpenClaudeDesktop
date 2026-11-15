@@ -1,9 +1,8 @@
 /* Chat artifacts (source-chat-artifacts.jsx): the transcript card is the deliverable card (source-deliverables.css) made
    clickable; the panel sits in the session body row after the conversation, like the Cowork task details rail. */
-.chat-artifact-card { cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+.chat-artifact-card { transition: background-color 120ms, border-color 120ms; }
 .chat-artifact-card:hover { background: var(--cds-alpha-1); }
 .chat-artifact-card.is-open { border-color: var(--cds-border-strong, var(--cds-border)); background: var(--cds-alpha-1); }
-.chat-artifact-card[data-pending] { cursor: default; }
 .chat-artifact-card[data-pending] .sdl-icon { animation: chat-artifact-pulse 1.4s ease-in-out infinite; }
 @keyframes chat-artifact-pulse { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .chat-artifact-card[data-pending] .sdl-icon { animation: none; } }
