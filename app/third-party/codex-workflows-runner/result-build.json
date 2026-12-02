@@ -1,12 +1,12 @@
 {
   "output": "src/workflow-result.js",
-  "sha256": "0f101964b2a4de31dd6088e3d1486f8a47b1db48fa48c9aa404e431cb8aa62da",
+  "sha256": "8d220787685ba27e815e8198a75b19506885bf29d0894ce2ebfa4e84a28499b3",
   "dependencies": {},
   "sources": [
     {
-      "path": "../../claude-ui-lab/vendor/deepseek-harness/packages/workflow/workflow-ptc/src/result.ts",
+      "path": "vendor/deepseek-harness/packages/workflow/workflow-ptc/src/result.ts",
       "sha256": "e3b2a48f9d821fc8a2bbd742884761a01c2aeb1dd28d9373e01409c64fa1eb78"
     }
   ],
-  "builderSha256": "f719fcd67577e85198ee704de804396b6b3c4aaca278482b0ae7364761ec68e4"
+  "builderSha256": "c039e55820aa618f1281f5d1107ee22795ea940a46e81d54d10d4538c59a5644"
 }

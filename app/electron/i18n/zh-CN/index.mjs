@@ -26,6 +26,13 @@ import quickEntry from './quick-entry.mjs';
 import settingsPort from './settings-port.mjs';
 import shellPort from './shell-port.mjs';
 import chat from './chat.mjs';
+import persona from './persona.mjs';
+import codeTranscript from './code-transcript.mjs';
+import transcriptRest from './transcript-rest.mjs';
+import multiCore from './multi-core.mjs';
+import dictation from './dictation.mjs';
+import claudeSignIn from './claude-signin.mjs';
 
 // common.mjs is merged last: its wording wins where areas disagree.
-export default Object.freeze({ ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...computerUse, ...chatImport, ...cowork, ...artifactsProjects, ...codePortRoutines, ...codePortNotices, ...codePortDialogs, ...quickEntry, ...settingsPort, ...shellPort, ...chat, ...surfaces, ...common });
+// Newly synced v0.3 tables are spread first so existing 0.2 translations are never overwritten.
+export default Object.freeze({ ...persona, ...codeTranscript, ...transcriptRest, ...multiCore, ...dictation, ...claudeSignIn, ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...computerUse, ...chatImport, ...cowork, ...artifactsProjects, ...codePortRoutines, ...codePortNotices, ...codePortDialogs, ...quickEntry, ...settingsPort, ...shellPort, ...chat, ...surfaces, ...common });

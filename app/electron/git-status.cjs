@@ -436,7 +436,7 @@ async function workspaceGitStatus(cwd, { preferredBase, trace, platform, userCon
     untrackedCount: records.filter((record) => record.untracked).length, diffBase: scope.diffBase,
     baseKind: !ctx.head ? 'empty-tree' : scope.diffBase === ctx.head ? 'HEAD' : 'merge-base',
     // The base the Changes scope names ('main → working tree'); null leaves only the HEAD diff.
-    scopeBase: scope.baseRef ? scope.base : null, fileDetails: files,
+    scopeBase: scope.baseRef ? scope.base : !branch && ctx.head ? ctx.head.slice(0, 7) : null, fileDetails: files,
     comparison: await comparison(ctx, branch, preferredBase, scope) };
 }
 
@@ -709,6 +709,47 @@ async function workspaceGitImage(cwd, { filePath, side, scope = 'branch', base, 
   return `data:${type};base64,${data.toString('base64')}`;
 }
 
+function decodeText(buffer) {
+  if (!buffer || buffer.length > FILE_PATCH_BYTES || buffer.includes(0)) return null;
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); } catch { return null; }
+}
+async function revisionText(ctx, rev, filePath) {
+  if (rev === null || /^-/.test(rev)) return null;
+  const shown = await git(ctx, ['show', '--no-textconv', '--no-ext-diff', `${rev}:${filePath}`, '--'], { allowed: [0, 128], bytes: true, maxBuffer: FILE_PATCH_BYTES })
+    .catch((error) => (error.code === 'GIT_OUTPUT_LIMIT' ? null : Promise.reject(error)));
+  return shown && shown.code === 0 ? decodeText(shown.output) : null;
+}
+async function workspaceGitFileText(cwd, { filePath, previousPath, scope = 'branch', base, preferredBase, exec } = {}) {
+  const previous = previousPath === undefined || previousPath === null || previousPath === filePath ? undefined : previousPath;
+  if (unsafeRelativePath(filePath) || (previous !== undefined && unsafeRelativePath(previous))) return null;
+  if (typeof scope !== 'string' || !/^(branch|uncommitted|commit:[0-9a-fA-F]{7,64})$/.test(scope)) return null;
+  const ctx = await repository(cwd, undefined, exec);
+  if (!ctx || OWN_WORKTREES.test(filePath) || (previous !== undefined && OWN_WORKTREES.test(previous))) return null;
+  const before = await imageRevision(ctx, 'before', { scope, base, preferredBase });
+  const after = await imageRevision(ctx, 'after', { scope, base, preferredBase });
+  const from = before ?? (await git(ctx, ['hash-object', '-t', 'tree', '--stdin'], { input: '' })).output.trim();
+  if (after === null || /^-/.test(from) || (after !== undefined && /^-/.test(after))) return null;
+  const numstat = parseNumstat((await git(ctx, ['diff', ...DIFF_FLAGS, '--find-renames', '--ignore-submodules=none', '--numstat', '-z', from,
+    ...(after === undefined ? [] : [after]), '--', ...(previous !== undefined ? [previous] : []), filePath], { paths: true })).output);
+  let listed = numstat.some((record) => record.path === filePath && (previous === undefined || record.oldPath === previous));
+  if (!listed && after === undefined && previous === undefined) {
+    const untracked = await git(ctx, ['ls-files', '--others', '--exclude-standard', '-z', '--', filePath], { paths: true });
+    listed = untracked.output.split('\0').includes(filePath);
+  }
+  if (!listed) return null;
+  const oldText = before === null ? null : await revisionText(ctx, before, previous ?? filePath);
+  let newText = null;
+  if (after !== undefined) newText = await revisionText(ctx, after, filePath);
+  else {
+    const file = await safeFile(ctx, filePath).catch(() => false);
+    if (file && file.kind === 'file') {
+      const absolute = path.join(ctx.cwd, filePath);
+      if ((await fs.stat(absolute)).size <= FILE_PATCH_BYTES) newText = decodeText(await fs.readFile(absolute));
+    }
+  }
+  return { oldText, newText };
+}
+
 /** zm Commits submenu data: `log <baseRef>..HEAD`, newest first, at most `limit`
  * (51 = the 50 rows plus one to know that older ones exist), and `total` =
  * `rev-list --count <baseRef>..HEAD` (Oa lists them all; zm counts m.length − 50
@@ -836,6 +877,7 @@ function repoIdentity(cwd, options = {}) {
 }
 
 module.exports.repoIdentity = repoIdentity;
+module.exports.workspaceGitFileText = workspaceGitFileText;
 module.exports.parseRemoteUrl = parseRemoteUrl;
 module.exports.clearRepoIdentityCache = () => repoIdentityCache.clear();
 module.exports.tildePath = tildePath;

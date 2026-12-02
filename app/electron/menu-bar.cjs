@@ -85,13 +85,21 @@ function createMenuBar({ Tray, Menu, nativeImage, app, iconPath, menuModel, getW
     tray.on('right-click', () => { popUp().catch(() => {}); });
   }
 
+  function observeLimits(sourceClient, limits) {
+    if (!sourceClient || !limits || typeof limits !== 'object') return;
+    if (sourceClient !== getClient()) return;
+    const key = identity();
+    if (!key) return;
+    cache = { client: sourceClient, key, limits, failed: false };
+  }
+
   function dispose() {
     disposed = true;
     if (tray && !tray.isDestroyed()) tray.destroy();
     tray = null;
   }
 
-  return { update, dispose, popUp, showApp, active: () => !!tray && !tray.isDestroyed() };
+  return { update, dispose, popUp, showApp, observeLimits, active: () => !!tray && !tray.isDestroyed() };
 }
 
 module.exports = { createMenuBar, showWindow };

@@ -130,7 +130,8 @@ function foreignCoreEnv() {
  */
 function bridgeCoreEnv(core) {
   const blank = foreignCoreEnv();
-  if (/(^|[\\/])opencode-bridge[\\/]/.test(String(core?.bridge?.script ?? ""))) {
+  const keepProviderKeys = (core?.providerKeys === true || /(^|[\\/])opencode-bridge[\\/]/.test(String(core?.bridge?.script ?? ""))) && typeof core?.bridge?.path !== "string";
+  if (keepProviderKeys) {
     let providerPrefix = null;
     try { providerPrefix = require("./prefs/model-settings.mjs").providerKeyEnv(""); } catch {}
     if (providerPrefix) for (const key of Object.keys(blank)) if (key.startsWith(providerPrefix)) delete blank[key];

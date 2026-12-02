@@ -45,6 +45,8 @@ const { offeredCores, coreById, releaseAsset } = require("./core-registry.mjs");
 const { windowsSpawn, resolveWindowsCommand } = require("./process-tree.cjs");
 const { extractCommand } = require("./archive-extract.cjs");
 const { batchPath, batchFile } = require("./batch-file.cjs");
+// A release is fetched over Chromium's network stack, so the system proxy applies (system-fetch.cjs).
+const { systemFetch } = require("./system-fetch.cjs");
 // Messages reach Settings › Cores as given, so they go through the main-process t() (core names stay as written).
 const { t } = require("./i18n/index.mjs");
 const fail = (source, values) => new Error(t(source, values));
@@ -204,7 +206,7 @@ function findBinary(dir, name, platform = process.platform) {
 }
 
 function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreChoice = () => {}, deepseekScript = () => null, bridgeScript = () => null,
-  nodeBinary = () => process.execPath, fetchImpl = (...args) => fetch(...args), arch = process.arch, home = os.homedir(), env = process.env, platform = process.platform }) {
+  nodeBinary = () => process.execPath, fetchImpl = (...args) => systemFetch(...args), arch = process.arch, home = os.homedir(), env = process.env, platform = process.platform }) {
   const windows = platform === "win32";
   const exec = (file, args, options = {}) => run(file, args, options, platform);
   const runnable = (file) => executable(file, platform);

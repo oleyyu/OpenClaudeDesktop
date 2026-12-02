@@ -46,7 +46,7 @@ import { activeMessages, turnsFromMessages, previewOf } from './history.js'
 import { WORKFLOW_RUN_APPROVAL_REASON, WORKFLOW_RUN_TOOLS, WORKFLOW_SESSION_GRANT_TOOLS, applyWorkflowEvents, applyWorkflowInterrupted, applyWorkflowSummary, bindWorkflowRun, workflowApprovalSummary, workflowReplacement, workflowState } from './workflows.js'
 import { goalObjective, instructionsBlock, instructionsKey, placeInstructions, stripInstructions } from './instructions.js'
 import { MCP_TOOL, isRecord } from './items.js'
-import { appToolsServer, sessionIdentityOf, zcodeAppToolsServer } from './app-tools.js'
+import { appToolsServer, sessionIdentityOf, zcodeAppToolsServer, zcodeDevtoolsServer } from './app-tools.js'
 import { approvalRequest, codexPolicy, isPlanApproval, isReadOnlyMode, noApprovalAnswer, permissionAnswer, permissionOf, questionAnswer, questionRequest, sessionGrant, zcodeMode } from './permissions.js'
 import { ProviderConfigMirror, ProviderProxy } from './provider-proxy.js'
 import { contextUsageCounts } from './context-usage.js'
@@ -617,12 +617,15 @@ export async function main() {
   function sessionMcpServers(thread, session = thread.id) {
     const disabled = new Set(thread.tools?.disabledServers ?? [])
     const own = appTools && !disabled.has(appTools.name) ? zcodeAppToolsServer(appTools, session) : null
+    // The chrome-devtools server (app-tools.js) beside OpenClaude Desktop's own, on the app's preview tabs.
+    const devtools = own ? zcodeDevtoolsServer(env) : null
+    const extra = devtools && !disabled.has(devtools.name) ? devtools : null
     if (!disabled.size && !own) return undefined
     const config = catalog.readConfig(paths.cliConfig)
     const cwd = thread.cwd ?? home
     // With MCP off in ZCode's config (features.mcp false) only OpenClaude Desktop's own server runs.
-    const configured = config?.features?.mcp === false && own ? [] : catalog.protocolMcpServers({ mcp: { servers: catalog.effectiveMcpServers(config, cwd) } }, { cwd }).filter((server) => !disabled.has(server.name) && server.name !== own?.name)
-    return own ? [...configured, own] : configured
+    const configured = config?.features?.mcp === false && own ? [] : catalog.protocolMcpServers({ mcp: { servers: catalog.effectiveMcpServers(config, cwd) } }, { cwd }).filter((server) => !disabled.has(server.name) && server.name !== own?.name && server.name !== extra?.name)
+    return own ? [...configured, own, ...(extra ? [extra] : [])] : configured
   }
 
   async function syncSessionSettings(thread) {
@@ -1879,20 +1882,33 @@ export async function main() {
   // The earned resets of the browser sign-in's Coding Plan (ZCode's coding-plan/reset/status), cached a minute: the
   // turn-end refreshes read the quota often, the resets rarely change.
   let resetCache = null
-  async function resetCredits(windows, { force = false } = {}) {
+  let resetStatusPending = null
+  async function fetchResetStatus({ force = false } = {}) {
     const { credentials, signedIn } = readAccounts()
     const headers = accounts.codingPlanResetHeaders({ credentials, signedIn })
     const origin = accounts.zcodeApiOrigin(env)
     if (!headers || !origin) return null
-    if (!force && resetCache && Date.now() - resetCache.at < 60_000) return accounts.resetCreditsFromStatus(resetCache.data, windows)
-    try {
-      const data = await accounts.codingPlanResetRequest(origin, 'status', headers)
-      resetCache = { at: Date.now(), data }
-      return accounts.resetCreditsFromStatus(data, windows)
-    } catch (error) {
-      log(`zcode-bridge: reset status: ${error.message}`)
-      return null
+    if (!force && resetCache && Date.now() - resetCache.at < 60_000) return resetCache.data
+    if (!force && resetStatusPending) return resetStatusPending
+    const run = (async () => {
+      try {
+        const data = await accounts.codingPlanResetRequest(origin, 'status', headers)
+        resetCache = { at: Date.now(), data }
+        return data
+      } catch (error) {
+        log(`zcode-bridge: reset status: ${error.message}`)
+        return null
+      }
+    })()
+    if (!force) {
+      resetStatusPending = run
+      run.finally(() => { if (resetStatusPending === run) resetStatusPending = null })
     }
+    return run
+  }
+  async function resetCredits(windows, { force = false, statusData = undefined } = {}) {
+    const data = statusData !== undefined ? statusData : await fetchResetStatus({ force })
+    return data ? accounts.resetCreditsFromStatus(data, windows) : null
   }
 
   /** account/rateLimitResetCredit/consume: redeem one earned reset (POST coding-plan/reset/use), then the new quota. */
@@ -1920,27 +1936,41 @@ export async function main() {
     return { outcome: 'reset' }
   }
 
+  const rateLimitsPending = new Map()
   async function rateLimits({ details = true, force = false } = {}) {
-    const { signedIn, personal } = readAccounts()
-    const plan = Object.values(signedIn)[0]
-    const keyed = accounts.apiKeyProviders(personal).find((provider) => provider.keyed && provider.enabled && accounts.quotaUrl(provider.baseUrl) && /coding-plan|zai-api|bigmodel-api/.test(`${provider.templateId}`))
-      ?? accounts.apiKeyProviders(personal).find((provider) => provider.keyed && provider.enabled && accounts.quotaUrl(provider.baseUrl))
-    // CODE_DESKTOP_ZCODE_QUOTA_ORIGIN: where the quota endpoint lives instead (tests: a loopback stand-in, never api.z.ai).
-    const quotaAt = (baseUrl) => accounts.quotaUrl(env.CODE_DESKTOP_ZCODE_QUOTA_ORIGIN?.trim() || baseUrl)
-    const source = plan ? { url: quotaAt(plan.baseUrl), apiKey: plan.apiKey } : keyed ? { url: quotaAt(keyed.baseUrl), apiKey: keyed.apiKey } : null
-    const empty = { rateLimits: { limitId: null, limitName: null, primary: null, secondary: null, credits: null, individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null }, rateLimitsByLimitId: null, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null }
-    if (!source?.url) return empty
-    try {
-      const parsed = accounts.rateLimitsFromQuota(await accounts.fetchQuota(source.url, source.apiKey))
-      if (!parsed) return empty
-      // Earned resets: with the details (the Usage page) or when a window is used up (the usage-limit notice offers one).
-      const reached = parsed.rateLimits.rateLimitReachedType === 'rate_limit_reached'
-      const credits = details || reached ? await resetCredits({ fiveHour: parsed.rateLimits.primary, week: parsed.rateLimits.secondary }, { force }) : null
-      return { ...empty, ...parsed, rateLimitResetCredits: credits ? (details ? credits : { availableCount: credits.availableCount, credits: null }) : null }
-    } catch (error) {
-      log(`zcode-bridge: quota: ${error.message}`)
-      return empty
+    const key = details ? 'details' : 'summary'
+    if (!force && rateLimitsPending.has(key)) return rateLimitsPending.get(key)
+    const run = (async () => {
+      const { signedIn, personal } = readAccounts()
+      const plan = Object.values(signedIn)[0]
+      const keyed = accounts.apiKeyProviders(personal).find((provider) => provider.keyed && provider.enabled && accounts.quotaUrl(provider.baseUrl) && /coding-plan|zai-api|bigmodel-api/.test(`${provider.templateId}`))
+        ?? accounts.apiKeyProviders(personal).find((provider) => provider.keyed && provider.enabled && accounts.quotaUrl(provider.baseUrl))
+      // CODE_DESKTOP_ZCODE_QUOTA_ORIGIN: where the quota endpoint lives instead (tests: a loopback stand-in, never api.z.ai).
+      const quotaAt = (baseUrl) => accounts.quotaUrl(env.CODE_DESKTOP_ZCODE_QUOTA_ORIGIN?.trim() || baseUrl)
+      const source = plan ? { url: quotaAt(plan.baseUrl), apiKey: plan.apiKey } : keyed ? { url: quotaAt(keyed.baseUrl), apiKey: keyed.apiKey } : null
+      const empty = { rateLimits: { limitId: null, limitName: null, primary: null, secondary: null, credits: null, individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null }, rateLimitsByLimitId: null, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null }
+      if (!source?.url) return empty
+      try {
+        // When details are requested (Usage page), fetch quota and reset status concurrently instead of serially.
+        const statusPromise = details ? fetchResetStatus({ force }) : null
+        const parsed = accounts.rateLimitsFromQuota(await accounts.fetchQuota(source.url, source.apiKey))
+        if (!parsed) return empty
+        // Earned resets: with the details (the Usage page) or when a window is used up (the usage-limit notice offers one).
+        const reached = parsed.rateLimits.rateLimitReachedType === 'rate_limit_reached'
+        const credits = details || reached
+          ? await resetCredits({ fiveHour: parsed.rateLimits.primary, week: parsed.rateLimits.secondary }, { force, ...(statusPromise ? { statusData: await statusPromise } : {}) })
+          : null
+        return { ...empty, ...parsed, rateLimitResetCredits: credits ? (details ? credits : { availableCount: credits.availableCount, credits: null }) : null }
+      } catch (error) {
+        log(`zcode-bridge: quota: ${error.message}`)
+        return empty
+      }
+    })()
+    if (!force) {
+      rateLimitsPending.set(key, run)
+      run.finally(() => { if (rateLimitsPending.get(key) === run) rateLimitsPending.delete(key) })
     }
+    return run
   }
 
   async function loginStart(params) {
@@ -2041,14 +2071,33 @@ export async function main() {
     return false
   }
 
+  /**
+   * account/logout: OpenClaude Desktop's API-key providers and the Coding Plan sign-in (`zcode logout`). Providers the
+   * user set up in ZCode itself stay (accounts.removeApiKeyProviders): their key keeps the account signed in, so the
+   * answer says so (codeDesktop.notice), or refuses when nothing here was signed in; a sign-in `zcode logout` left fails.
+   */
   async function logout() {
-    accounts.removeApiKeyProviders(paths.personalProviders)
+    const before = readAccounts()
+    const removed = accounts.removeApiKeyProviders(paths.personalProviders)
     mirror?.syncPersonal()
-    if (located?.command) await new Promise((resolve) => execFilePlatform(located.command, [...located.prefix, 'logout'], { env: { ...env }, timeout: 15000 }, () => resolve()))
-    await pushAccountOverlay().catch(() => {})
-    modelCache = null
-    notify('account/updated', { authMode: null })
-    return {}
+    let failure = null
+    if (located?.command) {
+      failure = await new Promise((resolve) => execFilePlatform(located.command, [...located.prefix, 'logout'], { env: { ...env }, timeout: 15000 }, (error, stdout, stderr) =>
+        resolve(error ? String(stderr || stdout || error.message || error).trim().split('\n').pop().slice(0, 300) : null)))
+    }
+    const after = readAccounts()
+    const signedOut = removed > 0 || Object.keys(before.signedIn).length > Object.keys(after.signedIn).length
+    if (signedOut) {
+      await pushAccountOverlay().catch(() => {})
+      modelCache = null
+      notify('account/updated', { authMode: null })
+    }
+    if (Object.keys(after.signedIn).length) throw new RpcError(-32000, `Couldn’t sign out of your Coding Plan: ${failure || 'ZCode still has the sign-in'}. Run \`zcode logout\` in a terminal.`)
+    const kept = accounts.apiKeyProviders(after.personal).filter((provider) => provider.keyed && provider.enabled).map((provider) => provider.name)
+    if (!kept.length) return {}
+    const where = `${kept.join(', ')} ${kept.length > 1 ? 'were' : 'was'} set up in the ZCode app; remove ${kept.length > 1 ? 'their keys' : 'its key'} in ZCode’s provider settings`
+    if (!signedOut) throw new RpcError(-32000, `Nothing to sign out of in ZCode: ${where}.`)
+    return { codeDesktop: { notice: `ZCode still uses an API key: ${where}.` } }
   }
 
   // ---------------------------------------------------------------- plugins
@@ -2281,7 +2330,7 @@ export async function main() {
       }
       case 'model/list': return modelList()
       case 'account/read': return accountRead()
-      case 'account/rateLimits/read': return quotaWatch.observe(await rateLimits({ details: params?.excludeResetCreditDetails !== true }))
+      case 'account/rateLimits/read': return quotaWatch.observe(await rateLimits({ details: params?.excludeResetCreditDetails !== true, force: params?.codeDesktop?.force === true }))
       case 'account/rateLimitResetCredit/consume': return consumeResetCredit(params)
       case 'account/login/start': return loginStart(params)
       case 'account/login/cancel': {

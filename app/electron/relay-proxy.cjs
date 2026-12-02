@@ -19,6 +19,8 @@
 // The server closes only when the app quits (stop).
 const http = require("node:http");
 const crypto = require("node:crypto");
+// The relay is usually a remote host: its requests follow the system proxy (system-fetch.cjs).
+const { systemFetch } = require("./system-fetch.cjs");
 
 const HOP_BY_HOP = new Set(["host", "connection", "content-length", "transfer-encoding", "keep-alive", "upgrade", "proxy-connection", "te", "trailer"]);
 const RESPONSE_SKIP = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive"]);
@@ -28,7 +30,7 @@ function rewriteBody(text) {
   return text.replace(/<(\/?)system-reminder>/g, "<$1system_reminder>");
 }
 
-function createRelayProxy({ fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
+function createRelayProxy({ fetchImpl = (...args) => systemFetch(...args) } = {}) {
   let server = null, port = 0, listening = null;
   const routes = new Map(), tokens = new Map();
 
@@ -46,8 +48,16 @@ function createRelayProxy({ fetchImpl = (...args) => globalThis.fetch(...args) }
     let body = chunks.length ? Buffer.concat(chunks) : null;
     if (body && /json/i.test(req.headers["content-type"] || "")) body = Buffer.from(rewriteBody(body.toString("utf8")));
     const headers = Object.fromEntries(Object.entries(req.headers).filter(([key]) => !HOP_BY_HOP.has(key.toLowerCase())));
+    // The core went away (Stop, a closed connection) before the reply ended: the relay must stop too, or it keeps
+    // generating, and billing, a reply nobody reads. The abort closes the upstream request; cancelling the reader
+    // also stops the copy below at once, even if the upstream is silent or the fetch in use ignores a late abort.
     const controller = new AbortController();
-    res.on("close", () => { if (!res.writableFinished) controller.abort(); });
+    let reader = null;
+    res.on("close", () => {
+      if (res.writableFinished) return;
+      controller.abort();
+      reader?.cancel().catch(() => {});
+    });
     let upstream;
     try {
       upstream = await fetchImpl(`${target.origin}${match[2] || "/"}`, { method: req.method, headers, body: body ?? undefined, signal: controller.signal, redirect: "manual" });
@@ -58,8 +68,14 @@ function createRelayProxy({ fetchImpl = (...args) => globalThis.fetch(...args) }
     }
     res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([key]) => !RESPONSE_SKIP.has(key.toLowerCase()))));
     if (!upstream.body) { res.end(); return; }
+    if (controller.signal.aborted) { upstream.body.cancel().catch(() => {}); return; }
+    reader = upstream.body.getReader();
     try {
-      for await (const chunk of upstream.body) res.write(chunk);
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done || controller.signal.aborted) break;
+        res.write(value);
+      }
       res.end();
     } catch { res.destroy(); }
   }
@@ -95,7 +111,14 @@ function createRelayProxy({ fetchImpl = (...args) => globalThis.fetch(...args) }
     if (current) { current.close(); current.closeIdleConnections?.(); }
   }
 
-  return { start, stop, get running() { return !!server; } };
+  /** App quit: close the listener and every open connection. */
+  async function dispose() {
+    const current = server;
+    server = null; port = 0; routes.clear(); tokens.clear();
+    if (current) { current.close(); current.closeAllConnections?.(); }
+  }
+
+  return { start, stop, dispose, get running() { return !!server; } };
 }
 
 module.exports = { createRelayProxy, rewriteBody };

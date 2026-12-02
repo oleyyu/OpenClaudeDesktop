@@ -221,6 +221,16 @@ function coreInstructionSpec(engine, { home, env = process.env, fs: fsys = fs } 
     } catch {}
     return { global: path.join(dir, "GEMINI.md"), names: [...new Set(["GEMINI.md", ...extra])] };
   }
+  if (engine === "antigravity") {
+    return { global: path.join(home, ".gemini", "GEMINI.md"), names: ["GEMINI.md", "AGENTS.md", "CLAUDE.md"] };
+  }
+  // Claude Code: <CLAUDE_CONFIG_DIR or ~/.claude>/CLAUDE.md and its rules/, then CLAUDE.md, .claude/CLAUDE.md and
+  // CLAUDE.local.md in every folder down to the session folder, and the project's .claude/rules.
+  if (engine === "claude-code") {
+    const dir = typeof env.CLAUDE_CONFIG_DIR === "string" && env.CLAUDE_CONFIG_DIR.trim() ? env.CLAUDE_CONFIG_DIR.trim() : path.join(home, ".claude");
+    return { global: path.join(dir, "CLAUDE.md"), names: ["CLAUDE.md", path.join(".claude", "CLAUDE.md"), "CLAUDE.local.md"],
+      rules: { global: path.join(dir, "rules"), project: path.join(".claude", "rules") } };
+  }
   if (engine === "codex") return { global: path.join(typeof env.CODEX_HOME === "string" && env.CODEX_HOME ? env.CODEX_HOME : path.join(home, ".codex"), "AGENTS.md"), names: ["AGENTS.override.md", "AGENTS.md"] };
   // MiniMax Code (local-runtime-v2 static-prompt-reader.ts): <data dir>/AGENTS.md ($MINIMAX_DATA_DIR, $MAVIS_DATA_DIR or
   // ~/.minimax), and one project file read from the session folder only (no walk up to the repo root): CLAUDE.md, else

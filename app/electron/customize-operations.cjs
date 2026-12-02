@@ -157,6 +157,16 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
     return { enabled: value?.enabled !== false, enabledTools: strings(value?.enabled_tools), disabledTools: strings(value?.disabled_tools) ?? [],
       defaultMode: MCP_TOOL_MODES.has(value?.default_tools_approval_mode) ? value.default_tools_approval_mode : null, tools, editable };
   }
+  const MCP_LAYER_SCOPES = { user: "user", project: "project", sessionFlags: "flag", system: "managed", mdm: "managed", enterpriseManaged: "managed",
+    legacyManagedConfigFile: "managed", legacyManagedConfigMdm: "managed", legacyManagedConfigToml: "managed", cloudRequirements: "managed", cloudManagedConfig: "managed" };
+  function mcpScope(server, origins) {
+    if (typeof server.scope === "string" && server.scope) return server.scope;
+    const origin = origins[`mcp_servers.${server.name}.command`] ?? origins[`mcp_servers.${server.name}.url`];
+    const layer = origin?.name?.type ?? origin?.source?.type;
+    if (Object.hasOwn(MCP_LAYER_SCOPES, layer)) return MCP_LAYER_SCOPES[layer];
+    if ((typeof server.pluginId === "string" && server.pluginId) || /^plugin:[^:]+:.+$/.test(server.name)) return "plugin";
+    return server.codeDesktop?.trustRequired === true ? "project" : "user";
+  }
   function toolName(value) {
     if (typeof value !== "string" || !value || value.length > 128 || /[\u0000-\u001f]/.test(value)) throw new Error("Unknown tool.");
     return value;
@@ -283,11 +293,15 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
         if (threadId) params.threadId = threadId;
         const cursor = optionalString(p.cursor, "cursor");
         if (cursor) params.cursor = cursor;
+        let scopeCwd;
+        try { scopeCwd = cwdsParam(p.cwd)?.[0]; } catch { scopeCwd = undefined; }
+        const configRead = descriptorOf(owner).kind === "native" ? owner.request("config/read", scopeCwd ? { cwd: scopeCwd } : {}, MCP_LIST_TIMEOUT).catch(() => null) : null;
         // The listing may start configured servers; bound the wait.
         const listed = await owner.request("mcpServerStatus/list", params, MCP_LIST_TIMEOUT);
+        const origins = plainObject((await configRead)?.origins) ?? {};
         // OpenClaude Desktop's own tools server (agent-tools-host.cjs "code_desktop", which every core runs for the app's
         // sessions) is never one of the user's connectors: Settings › Code › Preview and Dynamic workflows control it.
-        const result = listed && Array.isArray(listed.data) ? { ...listed, data: listed.data.filter((server) => server?.name !== APP_TOOLS_SERVER) } : listed;
+        const result = listed && Array.isArray(listed.data) ? { ...listed, data: listed.data.filter((server) => server?.name !== APP_TOOLS_SERVER).map((server) => (plainObject(server) && typeof server.name === "string" ? { ...server, scope: mcpScope(server, origins) } : server)) } : listed;
         knownServerNames.clear();
         for (const server of result?.data || []) if (typeof server?.name === "string" && server.name) knownServerNames.add(server.name);
         return result;
@@ -312,7 +326,9 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
       case "mcp-logout": {
         const owner = await client();
         if (owner.serverInfo?.capabilities?.mcpLogout !== true) throw refusal("Connector sign-out is not supported by {core}.", { core: coreLabel(owner) });
-        await owner.request("codeDesktop/mcpServer/logout", { name: serverName(p.name) }, MCP_WRITE_TIMEOUT);
+        const params = { name: serverName(p.name) }, threadId = threadIdParam(p.threadId);
+        if (threadId) params.threadId = threadId;
+        await owner.request("codeDesktop/mcpServer/logout", params, MCP_WRITE_TIMEOUT);
         return {};
       }
       case "mcp-add": {

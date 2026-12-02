@@ -53,6 +53,8 @@
  *                          $HOME/.gemini/tmp/<slug>/chats/session-…-<id8>.jsonl): 'echo hi; exit 3' exits 3
  *              "gemini-retry"  two model retries in $GEMINI_DEBUG_LOG_FILE as Gemini CLI's debugLogger writes them (a
  *                          503 with its stack, a 429 with its retry delay), then a reply 1.2 s later
+ *              "gemini-badkey"  fails the prompt as Gemini CLI does for an invalid API key: JSON-RPC code 400 and the
+ *                          API's JSON body as the message
  *   sessions   $FAKE_ACP_UUID_SESSIONS=1: new sessions get UUIDs (Gemini's; its session files are named by their first 8)
  *   cold start $FAKE_ACP_INIT_DELAY=<ms>: initialize answers after <ms> (a slow agent start)
  *   reopen     $FAKE_ACP_REOPEN_AUTH=1: session/resume and session/load fail 'Authentication required' (-32000)
@@ -461,6 +463,9 @@ async function prompt(params) {
     chunk(id, 'recovered')
     return { stopReason: 'end_turn' }
   }
+  if (text === 'gemini-badkey') {
+    throw new RpcError(400, JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID', domain: 'googleapis.com' }] } }))
+  }
   // Usage only in the PromptResponse (Gemini's _meta.quota), as Gemini CLI reports it.
   if (text.startsWith('slow ')) {
     const until = Date.now() + Number(text.slice(5))
@@ -513,6 +518,7 @@ const transport = new LineTransport(process.stdin, process.stdout, {
     log(method, params)
     switch (method) {
       case 'initialize':
+        // $FAKE_ACP_INIT_DELAY=<ms>: a slow cold start (an agent loading its runtime before it answers).
         if (Number(process.env.FAKE_ACP_INIT_DELAY) > 0) await sleep(Number(process.env.FAKE_ACP_INIT_DELAY))
         // $FAKE_ACP_NO_RESUME=1: no session/resume (Gemini CLI): a reopen goes through session/load.
         return { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: false, embeddedContext: false }, sessionCapabilities: { ...(process.env.FAKE_ACP_NO_RESUME === '1' ? {} : { resume: {} }), close: {} } } }

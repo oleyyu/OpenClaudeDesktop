@@ -469,6 +469,10 @@ function createWatchRecord({ native, BrowserWindow, screen, ipcMain = null, app 
   async function start(requestedSession, resumeRecord = false, { purpose: requestedPurpose = "skill", webContents = null, window = null } = {}) {
     const kind = requestedPurpose === "context" ? "context" : "skill";
     if (platform !== "darwin") { log.info?.("[watch-record] start blocked — unsupported platform"); return RESULT.Cancelled; }
+    if (!native || !BrowserWindow || !screen) {
+      log.warn?.("[watch-record] start blocked — controller not set up (initCuWatchRecord has not run)");
+      return RESULT.Cancelled;
+    }
     if (kind === "context") { log.info?.("[watch-record] start blocked — context recording gate disabled"); return RESULT.Cancelled; }
     if (requestedSession !== undefined && requestedSession !== null && (typeof requestedSession !== "string" || !requestedSession)) {
       log.warn?.("[watch-record] start blocked — malformed sessionId");

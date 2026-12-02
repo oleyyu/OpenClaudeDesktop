@@ -41,6 +41,18 @@ export class RateLimitWatch {
     return result
   }
 
+  /** Compare a freshly fetched result against what the client last saw and announce any changed buckets. */
+  push(result) {
+    if (this.stopped) return
+    this.lastFetchAt = this.now()
+    for (const [id, snapshot] of bucketsOf(result)) {
+      const key = JSON.stringify(snapshot)
+      if (this.seen.get(id) === key) continue
+      this.seen.set(id, key)
+      this.notify('account/rateLimits/updated', { rateLimits: snapshot })
+    }
+  }
+
   /** A turn ended: refetch now when it hit the plan limit or the last fetch is old enough, else once the window ends. */
   turnCompleted(turn) {
     if (this.stopped) return

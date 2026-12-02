@@ -52,7 +52,7 @@ import { probeMcpServer, mcpServerStatus, clearMcpCache, getMcpPrompt, parseProm
 import { RateLimitWatch } from './rate-limit-watch.js'
 import { agentProgram, commandLine, agentVersion } from './agents/index.js'
 import { sessionTranscript, sideQuestionPrompt, SIDE_QUESTION_SYSTEM } from './side-question.js'
-import { appToolsServer, acpAppToolsServer, appToolsLaunchEntry, sessionIdentityOf } from './app-tools.js'
+import { appToolsServer, acpAppToolsServer, appToolsLaunchEntry, sessionIdentityOf, devtoolsServer, acpDevtoolsServer } from './app-tools.js'
 
 export const BRIDGE_VERSION = '0.1.0'
 const UTILITY_IDLE_MS = 60000
@@ -65,6 +65,8 @@ const REPLAY_WAIT_MS = 30000
 // An agent-started turn with no end signal closes this long after its last model round went quiet.
 const AGENT_TURN_QUIET_MS = 2500
 const AGENT_TURN_STALL_MS = 90000
+// adapter.backgroundIdle: how long the agent stays quiet before its background state is read (again, while a turn runs).
+const BACKGROUND_IDLE_MS = 2000
 const AGENT_WORK_UPDATES = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'])
 /** How often a running turn's usage is read for an agent that reports it only at the turn's end (adapter.liveUsageMs: its own). */
 const LIVE_USAGE_MS = 2000
@@ -150,11 +152,15 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   fs.mkdirSync(stateDir, { recursive: true })
   // OpenClaude Desktop's own tools (app-tools.js): one code_desktop server per app session, never in throwaway sessions.
   const appTools = appToolsServer(env)
+  const devtoolsMcp = devtoolsServer(env)
   const sessionMcpServers = (thread, session) => {
     // An agent that got the server in its launch config (adapter.appToolsInLaunch: MiniMax's mcp.json) gets none here.
     if (thread?.appToolsInLaunch) return []
     const entry = (thread?.tools?.disabledServers ?? []).includes(appTools?.name) ? null : acpAppToolsServer(appTools, session, { runAsNodeInCommand: adapter?.mcpDropsRunAsNode === true, launcherDir: stateDir })
-    return entry ? [entry] : []
+    // The chrome-devtools server (app-tools.js devtoolsServer) beside it, on the app's preview tabs.
+    // adapter.devtoolsServer false (Antigravity): none; the app's preview tools (load_tools) cover the Preview pane.
+    const devtools = entry && adapter?.devtoolsServer !== false && !(thread?.tools?.disabledServers ?? []).includes(devtoolsMcp?.name) ? acpDevtoolsServer(devtoolsMcp, { runAsNodeInCommand: adapter?.mcpDropsRunAsNode === true, launcherDir: stateDir }) : null
+    return entry ? (devtools ? [entry, devtools] : [entry]) : []
   }
   // The server as the agent's own config declares it, for an adapter that takes it at launch (appToolsInLaunch): named
   // by the app's start token for a new session, else by the thread id; none while the user switched it off.
@@ -234,6 +240,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     utility: () => utilityHost(),
     // OpenClaude Desktop's code_desktop server too, so its calls read as that server's (Gemini names tools mcp_<server>_<tool>).
     mcpServerNames: () => { let names = []; try { names = adapter.mcpServers(ctx, null).map((server) => server.name) } catch {} return appTools ? [...names, appTools.name] : names },
+    // Background stale-while-revalidate refresh (Antigravity): push changed buckets through account/rateLimits/updated.
+    onRateLimitsRefreshed: (snapshot) => { if (!closed && snapshot) quotaWatch.push(formatRateLimits(snapshot)) },
   }
 
   // One-time agent preparation (MiniMax: its native SQLite module) before the first process starts.
@@ -400,7 +408,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       // 'ask' | 'acceptEdits' (truthy) when the mode needs the agent to ask, else false; an adapter with askAllInLaunch
       // relaunches when it changes (keyOf), so the two modes get their own rules.
       askAll: thread.permission.mode === 'ask' || thread.permission.mode === 'acceptEdits' ? thread.permission.mode : false,
-      writable: [thread.cwd, ...(thread.permission.writableRoots ?? [])],
+      writable: [...new Set([thread.cwd, ...(thread.permission.writableRoots ?? [])].filter(Boolean).map((root) => realPath(root)))],
       cwd: thread.cwd,
       dynamicWorkflows: thread.dynamicWorkflows === true,
       // An agent that takes the reasoning effort only at launch (adapter.effortInLaunch: Gemini's thinking config).
@@ -522,6 +530,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!state || thread.prompt) return
     clearTimeout(state.timer)
     thread.agentTurn = null
+    settleStale(thread)
     clearTimeout(thread.liveUsage?.timer)
     thread.liveUsage = null
     thread.agentTurnUntil = state.idleClose && status === 'completed' ? Date.now() + 60000 : 0
@@ -541,6 +550,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
     thread.save()
     thread.remember({ updatedAt: Date.now() })
+    // Keep the warm spare alive (and matching any permission mode change) for /clear or New session.
+    warmSpare(thread)
     thread.publishStatus()
     void refreshBackground(thread)
     setImmediate(() => drainQueue(thread))
@@ -566,6 +577,78 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       state.timer.unref?.()
     }
     wait()
+  }
+
+  /**
+   * An agent whose session/prompt returns only once its background commands end (Antigravity): once it is quiet with
+   * nothing but those running (adapter.backgroundIdle), the app's turn ends (they move to Background tasks) while the
+   * prompt stays open (thread.detachedPrompt). What the agent says later (a command ended, one still running) is a turn
+   * of its own, closed the same way or when the prompt returns; a new prompt releases the open one at once.
+   */
+  function armBackgroundIdle(thread) {
+    if (!adapter.backgroundIdle) return
+    clearTimeout(thread.backgroundIdleTimer)
+    thread.backgroundIdleTimer = null
+    if (!thread.prompt && !thread.agentTurn) return
+    thread.backgroundIdleTimer = setTimeout(() => settleBackgroundIdle(thread), BACKGROUND_IDLE_MS)
+    thread.backgroundIdleTimer.unref?.()
+  }
+
+  /** The usage an agent-started turn of an agent that reports it per prompt (adapter.turnUsage) added since it began. */
+  function agentTurnUsage(thread, result = null) {
+    if (!adapter.turnUsage || !thread.agentTurn) return
+    try {
+      const reported = adapter.turnUsage(result, { ctx, thread, since: thread.agentTurn.startedAtMs })
+      const usage = normalizeUsage(reported?.usage)
+      if (usage) thread.usage.turn = usage
+    } catch (error) { log(`turn usage: ${error?.message ?? error}`) }
+  }
+
+  function settleBackgroundIdle(thread) {
+    thread.backgroundIdleTimer = null
+    if (thread.closing || threads.get(thread.id) !== thread) return
+    const state = thread.prompt
+    const own = !state && thread.agentTurn && !thread.agentTurn.fromLog ? thread.agentTurn : null
+    if (!(state?.promptSent && !state.cancelled && !thread.compaction) && !own) return
+    const turn = thread.projector.activeTurn
+    // { calls }: the agent is idle with commands in the background, calls naming the turn's own (none for a report).
+    let idle = null
+    try { idle = adapter.backgroundIdle(ctx, thread) ?? null } catch (error) { log(`background idle: ${error?.message ?? error}`) }
+    const calls = idle?.calls ?? []
+    const itemIds = new Set(calls.map((call) => thread.projector.calls.get(call.toolCallId)?.item?.id).filter(Boolean))
+    const busy = !idle || thread.pending.size || thread.suppress || !turn
+      || turn.items.some((item) => item.status === 'inProgress' && !itemIds.has(item.id) && !['agentMessage', 'reasoning', 'userMessage', 'plan'].includes(item.type))
+    // Not yet: looked at again while the turn runs (the agent may have gone quiet for a long model call).
+    if (busy) { armBackgroundIdle(thread); return }
+    const notes = []
+    for (const call of calls) {
+      if (!thread.projector.calls.has(call.toolCallId)) continue
+      try {
+        notes.push(...thread.projector.apply({ sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: call.notice } }] }))
+      } catch (error) { log(`background call: ${error?.message ?? error}`) }
+    }
+    emit(notes)
+    try { adapter.backgroundShown?.(thread, calls.map((call) => call.toolCallId)) } catch (error) { log(`background shown: ${error?.message ?? error}`) }
+    if (state) {
+      state.detached = true
+      thread.detachedPrompt = state
+      finishTurn(thread, { status: 'completed', error: null, result: null })
+    } else {
+      agentTurnUsage(thread)
+      endAgentTurn(thread)
+    }
+  }
+
+  /** The detached prompt returned (its background commands ended, or a new prompt released it). */
+  function releaseDetached(thread, state, result) {
+    if (thread.detachedPrompt === state) thread.detachedPrompt = null
+    if (!thread.prompt && thread.agentTurn && !thread.agentTurn.fromLog) {
+      clearTimeout(thread.backgroundIdleTimer)
+      thread.backgroundIdleTimer = null
+      agentTurnUsage(thread, result)
+      endAgentTurn(thread, { status: result?.stopReason === 'cancelled' || thread.agentTurn.cancelRequested ? 'interrupted' : 'completed' })
+    }
+    thread.publishStatus()
   }
 
   /**
@@ -641,6 +724,24 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     try { return adapter.hasSavedSession(ctx, thread.id) !== false } catch { return true }
   }
 
+  /**
+   * A change the thread's agent process read at launch (connectors, keys, sign-in, skills, settings): an idle thread
+   * restarts at its next turn; one in a turn keeps its process until the turn ends (staleAfterTurn, settleStale).
+   */
+  function markStale(thread) {
+    if (thread.running) thread.staleAfterTurn = true
+    else thread.hostKey = 'stale'
+  }
+  function staleAll() {
+    for (const thread of threads.values()) markStale(thread)
+  }
+  /** A change that came during the turn, applied now that the turn has ended. */
+  function settleStale(thread) {
+    if (!thread.staleAfterTurn || thread.running) return
+    thread.staleAfterTurn = false
+    if (thread.host) thread.hostKey = 'stale'
+  }
+
   /** Starts (or restarts) the thread's agent process for its current settings (one start at a time per thread). */
   async function ensureHost(thread, options = {}) {
     while (thread.ensuring) { try { await thread.ensuring } catch {} }
@@ -648,8 +749,14 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     try { return await thread.ensuring } finally { thread.ensuring = null }
   }
 
+  const sessionMetaFor = (config) => {
+    const meta = adapter?.sessionMeta?.(ctx, config)
+    return isRecord(meta) ? { _meta: meta } : {}
+  }
+
   async function startHost(thread, { create = false, keepRunning = false, restarted = false } = {}) {
     await prepare()
+    settleStale(thread)
     const config = launchConfig(thread)
     const key = keyOf(config)
     if (thread.host && !thread.host.exited && thread.sessionReady && (thread.hostKey === key || keepRunning)) return thread.host
@@ -674,6 +781,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.hostKey = key
     thread.hostConfig = config
     thread.deferredKey = null
+    // A fresh process reads the current settings: a change pending from a turn is in it.
+    thread.staleAfterTurn = false
     thread.sandboxed = wrapped.sandboxed
     thread.sessionReady = false
     settleOnExit(host, launch)
@@ -691,7 +800,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         return startHost(thread, { create, keepRunning, restarted: true })
       }
       if (create) {
-        const result = await host.call('session/new', { cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread) }, 120000)
+        const result = await host.call('session/new', { cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(config) }, 120000)
         return { host, created: result }
       }
       await openSession(thread, host)
@@ -777,13 +886,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let result
     const storedIn = thread.agentCwd ?? thread.cwd
     if (host.can('resume')) {
-      result = await host.call('session/resume', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread) }, 120000)
+      result = await host.call('session/resume', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(thread.hostConfig) }, 120000)
     } else {
       thread.suppress = true
       // The agent's own copy may be gone (Gemini's session retention): the adapter can write it back from the history.
       const restored = adapter.beforeLoad?.(ctx, thread.id, { cwd: thread.cwd, turns: thread.projector.turns }) === true
       if (restored) thread.pendingNote = `${adapter.name} had deleted its copy of this conversation (its session retention period ended). OpenClaude Desktop restored the messages from its own history; earlier tool results are not included.`
-      result = await host.call('session/load', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread) }, 180000)
+      result = await host.call('session/load', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(thread.hostConfig) }, 180000)
       try { adapter.afterLoad?.(ctx, thread.id) } catch {}
       // An agent that replays the conversation after session/load answers (adapter.replaysAfterLoad: Gemini): the
       // replay stays suppressed until the stream has gone quiet, so it never lands in the next turn.
@@ -843,6 +952,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   function currentModelOf(thread) {
+    if (adapter?.preferConfigModels) {
+      const value = modelOption(thread)?.currentValue
+      if (value) return value
+    }
     if (thread.acp.models?.currentModelId) return thread.acp.models.currentModelId
     return modelOption(thread)?.currentValue ?? null
   }
@@ -908,10 +1021,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const info = modelInfo(thread, id, catalog)
       return { id, name: name ?? info.name ?? id, description: description || info.description || '', contextWindow: contextWindow ?? info.contextWindow ?? null, efforts: info.efforts ?? [], defaultEffort: info.defaultEffort ?? null, inputModalities: info.inputModalities ?? null, isDefault }
     }
+    const option = modelOption(thread)
+    if (adapter?.preferConfigModels && option) {
+      return choicesOf(option).map((entry) => row(entry.value, entry.name, entry.description, null, entry.value === option.currentValue))
+    }
     if (thread.acp.models?.availableModels?.length) {
       return thread.acp.models.availableModels.map((model) => row(model.modelId, model.name, model.description, model._meta?.contextLimit ?? null, model.modelId === thread.acp.models.currentModelId))
     }
-    const option = modelOption(thread)
     return choicesOf(option).map((entry) => row(entry.value, entry.name, entry.description, null, entry.value === option.currentValue))
   }
 
@@ -1189,6 +1305,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   function onUpdate(thread, rawUpdate) {
     thread.lastUpdateAt = Date.now()
+    armBackgroundIdle(thread)
     const filtered = adapter.filterUpdate ? adapter.filterUpdate(rawUpdate, thread) : { update: rawUpdate }
     // A run the agent starts by itself (Qwen's cron and /loop runs echo their prompt first): its own turn.
     if (filtered.agentTurn && !thread.suppress) {
@@ -1256,6 +1373,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // A late replayed call of an earlier turn (adapter.replaysAfterLoad) never joins the live one.
     if (adapter.replaysAfterLoad && kind === 'tool_call' && update.toolCallId && earlierCall(thread, update.toolCallId)) return
     if (filtered.child) return childUpdate(thread, filtered.child, update)
+    // What the agent says while a detached prompt is open (a background command ended): a turn of its own.
+    if (!thread.prompt && !thread.projector.activeTurn && thread.detachedPrompt && AGENT_WORK_UPDATES.has(kind) && startAgentTurn(thread)) armBackgroundIdle(thread)
     if (!thread.prompt && !thread.projector.activeTurn) return // Nothing the client asked for (stray replay).
     if (thread.compaction && (kind === 'agent_message_chunk' || kind === 'agent_thought_chunk')) {
       thread.compaction.text += blockText(update.content)
@@ -1280,7 +1399,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         for (const child of thread.children.values()) if (child.parentToolCallId === update.toolCallId && child.fromLog) child.parentDoneAt ??= Date.now()
         finishChild(thread, update.toolCallId, update.status === 'failed', { foregroundOnly: true })
       }
-      if (kind === 'tool_call_update' && update.status === 'completed' && adapter.toolPlan) toolPlan(thread, update)
+      if ((kind === 'tool_call' || kind === 'tool_call_update') && update.status === 'completed' && adapter.toolPlan) toolPlan(thread, update)
       // After this update's own notifications (below): the filled item is announced last.
       if (kind === 'tool_call_update' && (update.status === 'completed' || update.status === 'failed') && adapter.toolArguments) setImmediate(() => fillToolArguments(thread, update.toolCallId))
       if (kind === 'tool_call_update' && (update.status === 'completed' || update.status === 'failed') && adapter.commandOutput) setImmediate(() => fillCommandOutput(thread, update.toolCallId))
@@ -2232,6 +2351,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           // Stopped while the agent was still starting (or between retries): the prompt never goes out.
           stopped()
           state.started = true
+          state.promptSent = true
           result = await host.call('session/prompt', { sessionId: thread.id, prompt: blocks, ...(continuation && adapter.continueMeta ? { _meta: { ...adapter.continueMeta } } : {}) }, 0)
           break
         } catch (error) {
@@ -2244,6 +2364,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     } finally {
       if (retries) { clearInterval(retries); retries = null }
     }
+    if (state.detached) { releaseDetached(thread, state, result); return }
     // A compaction the agent runs in the background (Kimi's /compact answers at once): the turn, and its
     // compaction item, stay open until the agent reports the result (or the user stops it).
     const job = thread.compaction
@@ -2314,14 +2435,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       // A plan quota that ran out (Gemini's RESOURCE_EXHAUSTED / TerminalQuotaError, any 'quota exceeded'): Codex's
       // usage-limit error, so the card says so and offers the Usage page instead of a generic failure.
       const quota = !auth && /RESOURCE_EXHAUSTED|TerminalQuotaError|quota (?:exceeded|exhausted)|exceeded your (?:current )?(?:token )?quota|insufficient (?:account )?balance/i.test(message)
-      // The agent's own wording first (adapter.errorInfo: Gemini rewrites its quota and 429 errors). An adapter may
-      // answer {codexErrorInfo, message, additionalDetails}: MiniMax names its usage-limit and balance codes, and drops
-      // its internal 'Runtime failed: BYOK provider …' wrapping from the message.
-      const own = auth ? null : adapter.errorInfo?.(message, failure) ?? null
+      // The agent's own wording first (adapter.errorInfo, given the error with its JSON-RPC code). An adapter may answer
+      // {codexErrorInfo, message, additionalDetails}: Gemini names a bad key (400 API_KEY_INVALID, no 'auth' in it) and its
+      // quota and 5xx errors and puts the API's sentence in place of its JSON body; MiniMax names its usage-limit and
+      // balance codes, and drops its internal 'Runtime failed: BYOK provider …' wrapping. A name it gives wins over the
+      // wording ('auth', 'quota') read here.
+      const own = adapter.errorInfo?.(message, failure) ?? null
       const named = own && typeof own === 'object' ? own.codexErrorInfo ?? null : own
       const shown = own && typeof own === 'object' && typeof own.message === 'string' && own.message ? own.message : message
       const details = own && typeof own === 'object' && typeof own.additionalDetails === 'string' ? own.additionalDetails : failure?.data ? JSON.stringify(failure.data).slice(0, 500) : null
-      finishTurn(thread, { status: state.cancelled ? 'interrupted' : 'failed', error: state.cancelled ? null : { message: namedMessage(shown), codexErrorInfo: auth ? 'unauthorized' : named ?? (quota ? 'usageLimitExceeded' : null), additionalDetails: details }, result })
+      finishTurn(thread, { status: state.cancelled ? 'interrupted' : 'failed', error: state.cancelled ? null : { message: namedMessage(shown), codexErrorInfo: named ?? (auth ? 'unauthorized' : quota ? 'usageLimitExceeded' : null), additionalDetails: details }, result })
     } else if (stop === 'cancelled' || state.cancelled) {
       finishTurn(thread, { status: 'interrupted', error: null, result })
     } else if (stop === 'refusal') {
@@ -2445,6 +2568,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let note = turnNote
     const state = thread.prompt
     thread.prompt = null
+    settleStale(thread)
     clearTimeout(thread.liveUsage?.timer)
     thread.liveUsage = null
     abortTurnRequests(thread, 'Turn ended.')
@@ -2514,6 +2638,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
     thread.save()
     thread.remember({ updatedAt: Date.now() })
+    // Keep the warm spare alive (and matching any permission mode change) for /clear or New session.
+    warmSpare(thread)
     const refreshContext = async () => {
       if (adapter.settleUsage) {
         let reported = null
@@ -2701,6 +2827,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.remember()
     thread.save()
     setImmediate(() => { warnPermission(thread); warnFolder(thread, folderMessages) })
+    // The next /clear or New session in this folder starts on a warm process.
+    warmSpare(thread)
     return thread
   }
 
@@ -2740,10 +2868,131 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     void host.exit.then(() => { try { launch.onExit() } catch (error) { log(`after exit: ${error?.message ?? error}`) } })
   }
 
+  // A warm agent process for the next new session (adapter.spareHost, only for an agent whose launch ignores the
+  // session's settings: they go with session/new). Antigravity spends ~7 s on the first request a new `agy acp` process
+  // answers, while later session/new calls take milliseconds, so every /clear and New session waited those 7 s. The
+  // spare is warmed with a read-only session/list (no conversation is created), handed to the next thread/start whose
+  // launch matches (folder, sandbox, writable roots, command and env), and stopped after SPARE_IDLE_MS unused.
+  const SPARE_IDLE_MS = 10 * 60 * 1000
+  let spare = null
+  let spareTarget = null
+  let spareGen = 0
+  const spareFingerprint = (config, launch) => JSON.stringify([commandLine(program, launch.args), launch.env, config.sandbox, config.sandbox === 'workspace-write' ? config.writable : [], config.cwd])
+
+  function dropSpare() {
+    spareGen += 1
+    spareTarget = null
+    const entry = spare
+    spare = null
+    if (!entry) return Promise.resolve()
+    clearTimeout(entry.timer)
+    return entry.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} })
+  }
+
+  function warmSpare(source) {
+    if (!adapter?.spareHost || closed || runnerRole || !source?.cwd) return
+    void (async () => {
+      await prepare()
+      if (closed) return
+      const draft = new Thread('pending', { cwd: source.cwd })
+      draft.draftId = randomUUID()
+      draft.id = `pending-${draft.draftId}`
+      if (source.permission) draft.permission = { ...source.permission, writableRoots: [...(source.permission.writableRoots ?? [])] }
+      const config = launchConfig(draft)
+      const launch = adapter.launch(ctx, config)
+      const fingerprint = spareFingerprint(config, launch)
+      if (spare && spare.fingerprint === fingerprint && !spare.host.exited) {
+        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
+        spare.touch()
+        return
+      }
+      if (spareTarget === fingerprint) {
+        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
+        spare?.touch()
+        return
+      }
+      const gen = ++spareGen
+      spareTarget = fingerprint
+      const old = spare
+      spare = null
+      if (old) {
+        clearTimeout(old.timer)
+        await old.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(old.threadDir, { recursive: true, force: true }) } catch {} })
+      }
+      if (gen !== spareGen || closed) {
+        if (spareTarget === fingerprint) spareTarget = null
+        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
+        return
+      }
+      const wrapped = wrapLaunch(commandLine(program, launch.args), { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
+      const host = newHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log, label: `${adapter.id}:spare` })
+      settleOnExit(host, launch)
+      const entry = { fingerprint, host, launch, threadDir: config.threadDir, sandboxed: wrapped.sandboxed, timer: null }
+      entry.touch = () => {
+        clearTimeout(entry.timer)
+        entry.timer = setTimeout(() => { if (spare === entry) void dropSpare() }, SPARE_IDLE_MS)
+        entry.timer.unref?.()
+      }
+      host.on('exit', () => { if (spare === entry) { clearTimeout(entry.timer); spare = null; if (spareTarget === fingerprint) spareTarget = null } })
+      entry.ready = (async () => { await host.start(); await host.call('session/list', { cwd: draft.cwd }, 60000) })()
+      entry.ready.catch((error) => { log(`spare: ${error?.message ?? error}`); if (spare === entry) void dropSpare() })
+      spare = entry
+      entry.touch()
+    })().catch((error) => log(`spare: ${error?.message ?? error}`))
+  }
+
+  /** Pre-warm a spare on startup using the most recent active folder and permission mode in the store. */
+  function warmRecentSpare() {
+    if (!adapter?.spareHost || closed || runnerRole || !program.binary) return
+    let best = null
+    for (const id of store.ids()) {
+      const meta = store.get(id)
+      if (!meta || meta.deleted || meta.subagent || !meta.cwd) continue
+      const ts = Math.max(meta.lastPromptAt ?? 0, meta.updatedAt ?? 0, meta.createdAt ?? 0)
+      if (!best || ts > best.ts) best = { ts, cwd: meta.cwd, permission: meta.permission }
+    }
+    if (best && fs.existsSync(best.cwd)) warmSpare(best)
+  }
+
+  /** The warm spare when it fits this new session's launch (it then belongs to the draft), else null. */
+  async function takeSpare(draft, config, launch) {
+    const entry = spare
+    if (!entry || entry.host.exited || entry.fingerprint !== spareFingerprint(config, launch)) return null
+    spare = null
+    spareTarget = null
+    spareGen += 1
+    clearTimeout(entry.timer)
+    try { await entry.ready } catch { void entry.host.stop().finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} }); return null }
+    if (entry.host.exited) { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} return null }
+    // The process reads its launch files from the spare's folder: the session keeps it as its launch folder.
+    if (config.threadDir !== entry.threadDir) { try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {} }
+    draft.launchDir = entry.threadDir
+    entry.host.handlers = hostHandlers(draft)
+    entry.host.removeAllListeners('exit')
+    return entry
+  }
+
   async function ensureHostForNew(draft, restarted = false) {
     await prepare()
     const config = launchConfig(draft)
     const launch = adapter.launch(ctx, config)
+    const warm = restarted ? null : await takeSpare(draft, config, launch)
+    if (warm) {
+      draft.agentHome = warm.launch.agentHome ?? null
+      draft.appToolsInLaunch = warm.launch.appToolsInLaunch === true
+      draft.hostKey = keyOf(config)
+      draft.sandboxed = warm.sandboxed
+      try {
+        const created = await warm.host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession), ...additionalDirectoriesFor(warm.host, draft), ...sessionMetaFor(launchConfig(draft)) }, 120000)
+        if (!created?.sessionId) throw new Error('The agent did not return a session id.')
+        return { host: warm.host, created }
+      } catch (error) {
+        log(`spare session/new failed, falling back to fresh host: ${error?.message ?? error}`)
+        void warm.host.stop().finally(() => { try { fs.rmSync(warm.threadDir, { recursive: true, force: true }) } catch {} })
+        draft.launchDir = null
+        return ensureHostForNew(draft, true)
+      }
+    }
     draft.agentHome = launch.agentHome ?? null
     draft.appToolsInLaunch = launch.appToolsInLaunch === true
     const line = commandLine(program, launch.args)
@@ -2761,7 +3010,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         await host.stop()
         return ensureHostForNew(draft, true)
       }
-      const created = await host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession), ...additionalDirectoriesFor(host, draft) }, 120000)
+      const created = await host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession), ...additionalDirectoriesFor(host, draft), ...sessionMetaFor(config) }, 120000)
       if (!created?.sessionId) throw new Error('The agent did not return a session id.')
       return { host, created }
     } catch (error) {
@@ -2817,7 +3066,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     try {
       await host.start()
       adapter.beforeLoad?.(ctx, thread.id)
-      const result = await host.call('session/load', { sessionId: thread.id, cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread) }, 180000)
+      const result = await host.call('session/load', { sessionId: thread.id, cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(config) }, 180000)
       try { adapter.afterLoad?.(ctx, thread.id) } catch {}
       // Gemini replays after answering: wait for the stream to go quiet.
       while (Date.now() - last < 400) await new Promise((resolve) => setTimeout(resolve, 150))
@@ -3312,9 +3561,32 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    * (adapter.mcpLoginStatus, every 2 s for 10 minutes) that ends in Codex's mcpServer/oauthLogin/completed. Idle
    * threads relaunch so the new tokens reach them.
    */
+  /**
+   * The connector a sign-in or sign-out names, looked up with the session's folder (params.threadId, else an absolute
+   * params.cwd) so a project's own connectors are found too.
+   */
+  function mcpServerNamed(params) {
+    if (typeof params?.name !== 'string') return { server: null, threadId: null }
+    const threadId = typeof params.threadId === 'string' && params.threadId ? params.threadId : null
+    const cwd = threadId ? threads.get(threadId)?.cwd ?? store.get(threadId)?.cwd ?? null : typeof params.cwd === 'string' && path.isAbsolute(params.cwd) ? params.cwd : null
+    return { server: mcpServersFor(cwd).find((entry) => entry.name === params.name) ?? null, threadId }
+  }
+
+  /**
+   * Where the agent runs a connector's sign-in (adapter.mcpLogin / mcpLogout): a user connector on the utility host
+   * (null), a project's own on that session's process, which runs in the project and so knows it.
+   */
+  async function mcpManageHost(server, threadId) {
+    if (server.source !== 'project') return null
+    const thread = threadId ? await openThread(threadId).catch(() => null) : null
+    if (!thread) throw new RpcError(METHOD_NOT_FOUND, adapter.mcpSignInHint?.(server) || `${adapter.name} signs in to ${server.name} itself the first time it uses it.`)
+    return thread.host && !thread.host.exited && thread.sessionReady ? thread.host : ensureHost(thread, { keepRunning: true })
+  }
+
   const mcpLogins = new Map()
-  async function mcpLogin(server) {
-    const result = await adapter.mcpLogin(ctx, server)
+  async function mcpLogin(server, threadId = null) {
+    const host = await mcpManageHost(server, threadId)
+    const result = await adapter.mcpLogin(ctx, server, { host })
     const watch = Symbol(server.name)
     mcpLogins.set(server.name, watch)
     void (async () => {
@@ -3322,14 +3594,14 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       let outcome = null
       while (Date.now() < deadline && mcpLogins.get(server.name) === watch) {
         await new Promise((resolve) => setTimeout(resolve, 2000))
-        try { outcome = await adapter.mcpLoginStatus?.(ctx, server) } catch (error) { log(`MCP sign-in ${server.name}: ${error?.message ?? error}`) }
+        try { outcome = await adapter.mcpLoginStatus?.(ctx, server, { host: host && !host.exited ? host : null }) } catch (error) { log(`MCP sign-in ${server.name}: ${error?.message ?? error}`) }
         if (outcome?.state === 'succeeded' || outcome?.state === 'failed') break
       }
       if (mcpLogins.get(server.name) !== watch) return
       mcpLogins.delete(server.name)
       const success = outcome?.state === 'succeeded'
-      if (success) for (const thread of threads.values()) if (!thread.running) { thread.hostKey = 'stale' }
-      notify('mcpServer/oauthLogin/completed', { name: server.name, threadId: null, success, ...(success ? {} : { error: outcome?.error || `${adapter.name} didn’t finish signing in to ${server.name}.` }) })
+      if (success) staleAll()
+      notify('mcpServer/oauthLogin/completed', { name: server.name, threadId, success, ...(success ? {} : { error: outcome?.error || `${adapter.name} didn’t finish signing in to ${server.name}.` }) })
     })()
     return { authorizationUrl: result.authorizationUrl }
   }
@@ -3405,12 +3677,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   // account/rateLimits/updated after turns (rate-limit-watch.js, shared with the ZCode bridge).
-  const quotaWatch = new RateLimitWatch({ read: () => rateLimits(), notify, log })
+  const quotaWatch = new RateLimitWatch({ read: () => rateLimits({ force: true }), notify, log })
+  let rateLimitsPending = null
 
-  async function rateLimits() {
+  function formatRateLimits(snapshot) {
     const empty = { limitId: null, limitName: null, normalModelSlug: null, primary: null, secondary: null, credits: null, individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null }
-    let snapshot = null
-    try { snapshot = (await adapter?.rateLimits?.(ctx)) ?? null } catch (error) { log(`rate limits: ${error?.message ?? error}`) }
     // The plan the account's profile names (Kimi's membership) when the limits carry none.
     if (snapshot && !snapshot.planType && accountProfile?.value?.plan) snapshot = { ...snapshot, planType: accountProfile.value.plan }
     // snapshot.extra: further buckets of the same account (Kimi's monthly limit), keyed by their own limitId.
@@ -3421,10 +3692,27 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     return { ordinaryUsageAllowed: null, rateLimits, rateLimitsByLimitId: byId, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null }
   }
 
+  async function rateLimits({ force = false } = {}) {
+    if (!force && rateLimitsPending) return rateLimitsPending
+    const run = (async () => {
+      let snapshot = null
+      try { snapshot = (await adapter?.rateLimits?.(ctx, { force })) ?? null } catch (error) { log(`rate limits: ${error?.message ?? error}`) }
+      return formatRateLimits(snapshot)
+    })()
+    if (!force) {
+      rateLimitsPending = run
+      run.finally(() => { if (rateLimitsPending === run) rateLimitsPending = null })
+    }
+    return run
+  }
+
   // ------------------------------------------------------------ login
 
   /** A sign-in or sign-out: the models (and their efforts) the account offers are discovered again. */
   function accountChanged() {
+    // Open sessions run on the credentials their process started with: they restart onto the new ones.
+    staleAll()
+    dropSpare()
     store.setCache('modelRows', null)
     store.setCache('modelEfforts', null)
     accountProfile = null
@@ -3441,7 +3729,6 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (!apiKey || apiKey.length > 4096 || /[\x00-\x1f\x7f]/.test(apiKey)) throw new RpcError(INVALID_PARAMS, 'Enter a valid API key.')
       try { await adapter.connectProvider(ctx, { template: params?.codeDesktop?.template, apiKey }) }
       catch (error) { throw new RpcError(INVALID_PARAMS, error?.message ?? String(error)) }
-      for (const thread of threads.values()) if (!thread.running) thread.hostKey = 'stale'
       accountChanged()
       return { type: 'apiKey' }
     }
@@ -3542,7 +3829,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       let sessionId = null
       try {
         await host.start()
-        const created = await host.call('session/new', { cwd: dir, mcpServers: [] }, 60000)
+        const created = await host.call('session/new', { cwd: dir, mcpServers: [], ...sessionMetaFor(config) }, 60000)
         sessionId = created.sessionId
         // A session nobody lists (adapter.hiddenSession: MiniMax titles it, so its title model is never called for it).
         try { adapter.hiddenSession?.(ctx, { launch, sessionId }) } catch (error) { log(`side question session: ${error?.message ?? error}`) }
@@ -3713,6 +4000,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         clientReady = true
         if (adapter && program.binary && !version) version = agentVersion(program, agentEnv)
         if (adapter && !program.binary) initError = null
+        warmRecentSpare()
         return {
           userAgent: `code-desktop-acp-bridge/${BRIDGE_VERSION} (${adapter?.id ?? 'unknown'} ${version}; ${process.platform})`,
           codexHome: adapter ? adapter.home(agentEnv) : stateDir,
@@ -3733,7 +4021,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'account/read':
         return await accountRead()
       case 'account/rateLimits/read':
-        return quotaWatch.observe(await rateLimits())
+        return quotaWatch.observe(await rateLimits({ force: params?.codeDesktop?.force === true }))
       case 'account/usage/read':
         mergeAgentUsage()
         return ledger.accountUsage(localDayKey())
@@ -3765,7 +4053,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           await adapter.installSkill(ctx, { url, slug })
         } else await adapter.deleteSkill(ctx, { slug })
         notify('skills/changed', {})
-        for (const thread of threads.values()) if (!thread.running) thread.hostKey = 'stale'
+        staleAll()
         return { slug }
       }
       case 'feedback/upload': {
@@ -3797,10 +4085,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'config/batchWrite': {
         requireAgent()
         if (!adapter.writeMcpServer) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} connectors are edited in its own config.`)
+        // The session's folder (threadId, else an absolute cwd): removing a project's own connector edits that project's file.
+        const threadId = typeof params.threadId === 'string' && params.threadId ? params.threadId : null
+        const cwd = threadId ? threads.get(threadId)?.cwd ?? store.get(threadId)?.cwd ?? null : typeof params.cwd === 'string' && path.isAbsolute(params.cwd) ? params.cwd : null
         for (const edit of Array.isArray(params.edits) ? params.edits : []) {
           const match = /^mcp_servers\.(.+)$/.exec(String(edit?.keyPath ?? ''))
           if (!match) throw invalidParams(`Only mcp_servers.<name> can be written on ${adapter.name}.`)
-          adapter.writeMcpServer(ctx, match[1], edit.value ?? null)
+          adapter.writeMcpServer(ctx, match[1], edit.value ?? null, { cwd })
         }
         clearMcpCache(); promptCommandCache.clear()
         return { status: 'ok', version: String(Date.now()), filePath: (adapter.mcpConfigFile ?? adapter.configFile)?.(agentEnv) ?? null, overriddenMetadata: null }
@@ -3808,24 +4099,24 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'config/mcpServer/reload':
         clearMcpCache(); promptCommandCache.clear()
         // Idle loaded threads pick the new servers up with a fresh process.
-        for (const thread of threads.values()) if (!thread.running) { thread.hostKey = 'stale' }
+        staleAll()
         return {}
       case 'mcpServerStatus/list':
         requireAgent()
         return mcpStatusList(params)
       case 'mcpServer/oauth/login': {
-        const server = typeof params?.name === 'string' ? mcpServersFor(null).find((entry) => entry.name === params.name) : null
-        if (server && adapter?.mcpLogin) return mcpLogin(server)
+        const { server, threadId } = adapter ? mcpServerNamed(params) : { server: null, threadId: null }
+        if (server && adapter?.mcpLogin) return mcpLogin(server, threadId)
         throw new RpcError(METHOD_NOT_FOUND, (server && adapter?.mcpSignInHint?.(server)) || `${adapter?.name ?? 'This core'} signs in to MCP servers itself the first time it uses them.`)
       }
       // Sign out of a connector the agent signed in to (adapter.mcpLogout: Qwen's clear-auth).
       case 'codeDesktop/mcpServer/logout': {
         requireAgent()
-        const server = typeof params?.name === 'string' ? mcpServersFor(null).find((entry) => entry.name === params.name) : null
+        const { server, threadId } = mcpServerNamed(params)
         if (!server) throw invalidParams(`There is no connector named ${params?.name ?? ''}.`)
         if (!adapter.mcpLogout) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} has no connector sign-out.`)
-        await adapter.mcpLogout(ctx, server)
-        for (const thread of threads.values()) if (!thread.running) { thread.hostKey = 'stale' }
+        await adapter.mcpLogout(ctx, server, { host: await mcpManageHost(server, threadId) })
+        staleAll()
         return {}
       }
       case 'skills/list':
@@ -3839,7 +4130,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         await prepare()
         await adapter.setSkillEnabled(ctx, skill.name, params.enabled === true, { ...skill, cwd: params.cwd ?? null })
         // Idle loaded threads read their skills again with a fresh process.
-        for (const thread of threads.values()) if (!thread.running) thread.hostKey = 'stale'
+        staleAll()
         notify('skills/changed', {})
         return { effectiveEnabled: params.enabled === true }
       }
@@ -3900,7 +4191,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         notify('codeDesktop/plugin/changed', { reason: op })
         notify('skills/changed', {})
         clearMcpCache(); promptCommandCache.clear()
-        for (const thread of threads.values()) if (!thread.running) thread.hostKey = 'stale'
+        staleAll()
         return { status: 'ok', application: 'applied', requestId, name: value }
       }
       // One MCP server of an installed plugin on or off (adapter.pluginServerToggle: Kimi's setMcpServerEnabled).
@@ -3914,7 +4205,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         catch (error) { throw new RpcError(SERVER_ERROR, `${adapter.name}: ${String(error?.message || error).trim().slice(-2000)}`) }
         clearMcpCache(); promptCommandCache.clear()
         notify('codeDesktop/plugin/changed', { reason: 'mcpServer' })
-        for (const thread of threads.values()) if (!thread.running) thread.hostKey = 'stale'
+        staleAll()
         return { status: 'ok', name, server, enabled: params.enabled }
       }
       case 'codeDesktop/plugin/cancelInstall':
@@ -3933,7 +4224,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const cwd = await normalizeCwd(params.cwd)
         adapter.trustWorkspace(ctx, cwd)
         clearMcpCache(); promptCommandCache.clear()
-        for (const thread of threads.values()) if (thread.cwd === cwd && !thread.running && thread.host && !thread.host.exited) void stopHost(thread).catch(() => {})
+        for (const thread of threads.values()) {
+          if (thread.cwd !== cwd) continue
+          if (thread.running) thread.staleAfterTurn = true
+          else if (thread.host && !thread.host.exited) void stopHost(thread).catch(() => {})
+        }
         return { trusted: true, cwd }
       }
       case 'codeDesktop/mentions/list': {
@@ -3958,7 +4253,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const result = await adapter.runMigration(ctx, { configOnly: params?.configOnly === true })
         // Moved config, connectors and sessions: idle sessions restart, caches and the session list are read again.
         clearMcpCache(); promptCommandCache.clear()
-        for (const thread of threads.values()) if (!thread.running) thread.hostKey = 'stale'
+        staleAll()
         return { complete: result?.complete !== false, log: typeof result?.log === 'string' ? result.log.slice(0, 2000) : null }
       }
       case 'codeDesktop/hooks/setEnabled': {
@@ -3968,7 +4263,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const cwd = typeof params.cwd === 'string' && path.isAbsolute(params.cwd) ? params.cwd : null
         adapter.setHookEnabled(ctx, cwd, params.key, params.enabled)
         // A running agent read its hooks when it started: idle sessions restart with the change.
-        for (const thread of threads.values()) if (!thread.running && thread.host && !thread.host.exited) void stopHost(thread).catch(() => {})
+        for (const thread of threads.values()) {
+          if (thread.running) thread.staleAfterTurn = true
+          else if (thread.host && !thread.host.exited) void stopHost(thread).catch(() => {})
+        }
         return { key: params.key, enabled: params.enabled }
       }
       case 'hooks/list':
@@ -4010,7 +4308,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           if (thread.usage.last || thread.usage.contextUsed) thread.publishUsage()
           if (thread.projector.plan?.length) notify('turn/plan/updated', { threadId: thread.id, turnId: thread.projector.turns.at(-1)?.id ?? '', explanation: null, plan: thread.projector.plan })
         })
-        // The agent process starts in the background, so the first turn is quick.
+        // The agent process starts in the background, so the first turn is quick; a spare warms beside it for /clear.
+        warmSpare(thread)
         void ensureHost(thread).then(async () => { await applyAgentMode(thread); await applyModel(thread) }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
         return response
       }
@@ -4099,6 +4398,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         if (params.outputSchema) throw new RpcError(INVALID_PARAMS, `${adapter?.name ?? 'This core'} cannot enforce an output schema.`)
         const thread = await openThread(requireId(params.threadId))
         applySettings(thread, params)
+        if (spare && !spare.host.exited) spare.touch()
         const turnId = `turn-${randomUUID()}`
         const input = Array.isArray(params.input) ? params.input : []
         // A turn the agent just began on its own (adapter.agentTurnLog) makes this message wait for it.
@@ -4352,8 +4652,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         try { value = coreSettingValue(def, params.value ?? null) } catch (error) { throw invalidParams(error.message) }
         const file = adapter.coreSettings.file(agentEnv)
         try { writeCoreSetting(def.key, value) } catch (error) { throw invalidParams(error?.message ?? String(error)) }
-        // Idle loaded threads pick the change up with a fresh process; a running one at its next launch.
-        for (const thread of threads.values()) if (!thread.running) thread.hostKey = 'stale'
+        // Loaded threads pick the change up with a fresh process (a running one once its turn has ended).
+        staleAll()
         return { file, settings: coreSettingsView(defs, readCoreSettings()) }
       }
       case 'thread/goal/get': {
@@ -4606,7 +4906,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       transport.close()
       threads.clear()
       store.flush()
-      return Promise.allSettled([...live.map((thread) => closeThread(thread, 'OpenClaude Desktop core stopped.')), utility?.then((host) => host.stop())])
+      return Promise.allSettled([...live.map((thread) => closeThread(thread, 'OpenClaude Desktop core stopped.')), utility?.then((host) => host.stop()), dropSpare()])
     }).then(() => Promise.allSettled([...hosts].map((host) => host.stop()))).then(() => {
       // Closing ends the threads' turns, whose meta (updatedAt, usage) is only scheduled: the entry exits right after this.
       store.flush()

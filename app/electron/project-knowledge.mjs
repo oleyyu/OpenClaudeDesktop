@@ -13,7 +13,7 @@
 // Capacity (c52b32660 ge): the knowledge is measured in tokens against maxKbTokens, "currently limited to Claude’s
 // maximum context window size"; at 100% the official uploader refuses ("Project knowledge at capacity…", shared-3
 // "Failed to upload file {filename}. Project knowledge exceeds maximum. Remove files to continue."). Below
-// INLINE_MAX_CHARS the whole knowledge goes into the session's instructions (local-projects.mjs projectKnowledgeContext);
+// INLINE_MAX_CHARS the whole knowledge goes into the session's instructions (chat-context/project-knowledge.mjs);
 // above it only the file list does, and Claude reads it with project_knowledge_search (the official "Search mode").
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -116,13 +116,7 @@ async function extractText(file, { convert }) {
   if (!result?.ok) return { ok: false, reason: result?.reason === 'unsupported' ? 'unsupported' : result?.reason === 'empty' ? 'empty' : 'unreadable' };
   return { ok: true, text: result.text, pages: result.pages ?? null, truncated: result.truncated === true };
 }
-// 0.2: document-convert.cjs (PDF / Word to text) belongs to the Chat attachments work and may not be in this build; without
-// it a non-text file is refused as unsupported instead of failing as unreadable.
-function defaultConvert(file) {
-  let convert;
-  try { convert = require('./document-convert.cjs').convertDocument; } catch { return { ok: false, reason: 'unsupported' }; }
-  return convert(file, { internalRoots: [] });
-}
+const defaultConvert = file => require('./document-convert.cjs').convertDocument(file, { internalRoots: [] });
 
 /**
  * Add files the user chose (absolute paths, from the main process's own open dialog) to a project's knowledge.
@@ -224,6 +218,17 @@ export async function removeKnowledge(dataDir, projectId, fileId) {
   });
 }
 
+/** One knowledge file's text, read-only (official c52b32660 ge preview → c9260427e P). Resolves {file, content}. */
+export async function readKnowledgeText(dataDir, projectId, fileId) {
+  const dir = knowledgeDir(dataDir, projectId);
+  if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) throw new Error('File not found.');
+  const entry = (await readIndex(dir)).find(item => item.id === fileId);
+  if (!entry) throw new Error('File not found.');
+  let content;
+  try { content = await fs.readFile(path.join(dir, 'text', `${entry.id}.txt`), 'utf8'); } catch { throw new Error('Failed to load file.'); }
+  return { file: entry, content };
+}
+
 /** Every knowledge file with its text: [{entry, text}] (a file whose text went missing is left out). */
 export async function readKnowledgeTexts(dataDir, projectId) {
   const dir = knowledgeDir(dataDir, projectId);
@@ -315,7 +320,7 @@ export async function searchKnowledge(dataDir, projectId, query, options) {
   return searchPassages(await readKnowledgeTexts(dataDir, projectId), query, options);
 }
 
-// ── What a Chat or Cowork session in the project is told (local-projects.mjs projectKnowledgeContext) ─────────────
+// ── What a Chat or Cowork session in the project is told (chat-context/project-knowledge.mjs) ─────────────────────
 const attribute = value => String(value).replace(/[&"<>]/g, char => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[char]);
 const neutral = text => String(text).replace(/<\/document>/gi, '<\\/document>');
 export const KNOWLEDGE_HEADER = 'Project knowledge:';

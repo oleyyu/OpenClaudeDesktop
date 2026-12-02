@@ -435,7 +435,6 @@ export function rawOutputText(raw, { failed = false } = {}) {
   if (typeof value.error?.message === 'string') return value.error.message.trim()
   return typeof value.message === 'string' ? value.message.trim() : ''
 }
-
 function imagesOf(content) {
   return (Array.isArray(content) ? content : []).map((block) => (block?.type === 'content' ? block.content : block)).filter((block) => block?.type === 'image')
     .map((block) => ({ type: 'inputImage', imageUrl: `data:${block.mimeType};base64,${block.data}` }))

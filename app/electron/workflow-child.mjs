@@ -51,6 +51,7 @@ process.once('message',async options=>{
    const client=await getClient(clientOptions);send({type:'connection',pid:client.pid});
    const hosted=await runHarnessWorkflow(client,options,send,value=>{adopt(value);if(typeof value?.pause!=='function')send({type:'pausable',pausable:false});});
    if(hosted.supported){await publishResult(options.directory,hosted.value,hosted.outputFile);await close(0);return;}
+   if(options.requiresHostedResume)throw new Error('The selected core cannot resume this core-hosted workflow.');
   }
   // The access comes from the session's Mode at launch (permission-policy.mjs workflowAccess);
   // script options cannot raise it. Agents never ask (approvalPolicy never): the Mode chose already.

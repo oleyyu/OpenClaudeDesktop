@@ -11,6 +11,11 @@
 //                                  page load (a reload mid-import) that it has not seen finish
 //   wait {jobId}                 → the job's answer (it is then acknowledged); ack {jobId} acknowledges it only
 //   prefix {threadId}            → {turns, importedFrom}   (the inject/handoff display prefix; turns null otherwise)
+//   capture {threadId, coreName?} → {captureId, core, title, turns}: moving a session to another core (multi-core sidebar,
+//                                  src/core-move-model.mjs). The running core’s own session is read now (readWholeThread:
+//                                  its turns, after its display prefix) and held here for CAPTURE_TTL, because the target
+//                                  core runs only after the switch that follows; import {capture, target} then brings it
+//                                  in (thread-session.mjs → targets.mjs) and records importedFrom.fromCore.
 // Listing, reading and converting run in a node:worker_threads Worker (worker.mjs), never on the main thread. The
 // external histories are only read (catalog.mjs opens them read-only). An import records
 // preferences.sessionMetadata[threadId].importedFrom, and an inject/handoff import writes the turns the transcript
@@ -29,6 +34,9 @@ const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 const JOB_ID = /^[A-Za-z0-9._:-]{8,100}$/;
 // A finished job is kept this long for a reloaded page to pick up.
 const JOB_TTL = 15 * 60 * 1000;
+// A captured session (capture) waits this long for its import.
+const CAPTURE_TTL = 15 * 60 * 1000;
+const CAPTURE_ID = /^capture-[A-Za-z0-9-]{8,80}$/;
 
 const text = (value) => (typeof value === "string" ? value : "");
 const loadDefault = () => Promise.all([import("./catalog.mjs"), import("./convert.mjs"), import("./targets.mjs")])
@@ -42,6 +50,52 @@ function unwrapRpc(result) {
   error.code = failure.code;
   error.data = failure.data ?? null;
   throw error;
+}
+
+// Reading a whole session for capture: pages of a paginated (Codex 0.155+) thread's history.
+const HISTORY_MAX_PAGES = 200;
+const TURNS_PAGE = 100;
+const ITEMS_PAGE = 500;
+
+/**
+ * A session's whole history from its core, as thread/read's thread with `turns`. A legacy thread (and a bridge that
+ * names no historyMode) answers thread/read includeTurns; a paginated Codex thread pages thread/turns/list (oldest first,
+ * full items) and, for a turn served without its items, thread/items/list — the reads btw-plan-state.cjs makes.
+ * @param {(method: string, params: object) => Promise<any>} read the core connection's request (unwrapped)
+ */
+async function readWholeThread(read, threadId) {
+  const meta = (await read("thread/read", { threadId, includeTurns: false }))?.thread;
+  if (!meta || meta.id !== threadId) throw new Error("The session couldn’t be read.");
+  if (!meta.historyMode || meta.historyMode === "legacy") {
+    const full = (await read("thread/read", { threadId, includeTurns: true }))?.thread;
+    if (!full || full.id !== threadId) throw new Error("The session couldn’t be read.");
+    return { ...meta, ...full, turns: Array.isArray(full.turns) ? full.turns : [] };
+  }
+  const pageThrough = async (method, params, take) => {
+    const cursors = new Set();
+    let cursor = null;
+    for (let page = 0; page < HISTORY_MAX_PAGES; page++) {
+      const result = await read(method, { ...params, ...(cursor ? { cursor } : {}) });
+      if (!Array.isArray(result?.data)) throw new Error("The session’s history couldn’t be read.");
+      take(result.data);
+      cursor = result.nextCursor;
+      if (cursor === null || cursor === undefined) return;
+      if (typeof cursor !== "string" || !cursor || cursors.has(cursor)) throw new Error("The session’s history couldn’t be read.");
+      cursors.add(cursor);
+    }
+    throw new Error("The session’s history is too long to move.");
+  };
+  const turns = [];
+  await pageThrough("thread/turns/list", { threadId, limit: TURNS_PAGE, sortDirection: "asc", itemsView: "full" }, (rows) => turns.push(...rows.filter((row) => row && typeof row === "object")));
+  for (const turn of turns) {
+    if (turn.itemsView === "full" && Array.isArray(turn.items)) continue;
+    const items = [];
+    await pageThrough("thread/items/list", { threadId, turnId: turn.id, limit: ITEMS_PAGE, sortDirection: "asc" }, (rows) => {
+      for (const row of rows) if (row?.turnId === turn.id && row.item && typeof row.item === "object") items.push(row.item);
+    });
+    turn.items = items;
+  }
+  return { ...meta, turns };
 }
 
 const prefixFile = (userDataDir, threadId) => path.join(userDataDir, "imports", `${threadId}.json`);
@@ -142,6 +196,7 @@ function createChatImport(deps) {
   // CODE_DESKTOP_BRIDGE_STATE (~/.code-desktop/<bridge>, acp-bridge server.js stateDir).
   const scope = () => ({ home, env, exclude: [userDataDir, ...(home ? [path.join(home, ".code-desktop")] : [])] });
   const jobs = new Map();
+  const captures = new Map();
 
   const folderFor = (session) => {
     const own = text(session?.cwd);
@@ -181,7 +236,12 @@ function createChatImport(deps) {
   async function runImport(p, core) {
     const tools = await targets();
     const budgets = tools.importBudgets(core.contextWindow ?? null, core.id);
-    const prepared = await runner.run("prepare", { ...scope(), key: p.key, budgets });
+    const captured = p.capture ? captures.get(p.capture) : null;
+    if (p.capture && !captured) throw new Error("That session is no longer ready to move. Drag it onto the core again.");
+    if (captured && captured.core === core.id) throw new Error("This session is already on this core.");
+    const prepared = captured
+      ? await runner.run("prepareThread", { thread: captured.thread, core: captured.core, coreName: captured.coreName, prefixTurns: captured.prefixTurns, title: captured.title, budgets })
+      : await runner.run("prepare", { ...scope(), key: p.key, budgets });
     const owner = core.owner;
     const folder = folderFor(prepared.session);
     const result = await tools.importInto({
@@ -195,13 +255,34 @@ function createChatImport(deps) {
       ...(core.id === "minimax" ? { handoffLimit: minimaxLimit(tools) } : {}),
     });
     if (result.details?.length) console.warn("Import Chat History:", result.details.join("; "));
-    const sessionMetadata = recordImport(result.threadId, result.importedFrom, result.prefix);
+    // A moved session names the core it came from (fromCore) and the session there (sourceId).
+    const sessionMetadata = recordImport(result.threadId, captured ? { ...result.importedFrom, fromCore: captured.core } : result.importedFrom, result.prefix);
+    if (captured) captures.delete(p.capture);
     return { title: prepared.session?.title || prepared.session?.firstPrompt || null,
       answer: { threadId: result.threadId, strategy: result.strategy, warnings: result.warnings, trimmed: result.trimmed, redacted: result.redacted, sessionMetadata } };
   }
 
   function prune(now = Date.now()) {
     for (const [id, job] of jobs) if (job.state !== "running" && now - job.finishedAt > JOB_TTL) jobs.delete(id);
+    for (const [id, entry] of captures) if (now - entry.at > CAPTURE_TTL) captures.delete(id);
+  }
+
+  async function capture(p) {
+    const threadId = text(p.threadId);
+    if (!SAFE_ID.test(threadId) || !(getConfig().threadIds ?? []).includes(threadId)) throw new Error("Unknown session.");
+    prune();
+    const core = await getCore();
+    const thread = await readWholeThread(async (method, params) => unwrapRpc(await request(method, params, core.owner)), threadId);
+    const turns = Array.isArray(thread.turns) ? thread.turns : [];
+    const importedFrom = getConfig().sessionMetadata?.[threadId]?.importedFrom ?? null;
+    let prefixTurns = null;
+    if (importedFrom && PREFIX_STRATEGIES.has(importedFrom.strategy)) prefixTurns = (await runner.run("readPrefix", { file: prefixFile(userDataDir, threadId) }))?.turns ?? null;
+    if (!turns.length && !prefixTurns?.length) throw new Error("This session has no messages to move yet.");
+    const remembered = getConfig().threadMetadata?.[threadId] ?? {};
+    const title = text(thread.name) || text(remembered.name) || text(remembered.title) || null;
+    const captureId = `capture-${require("node:crypto").randomUUID()}`;
+    captures.set(captureId, { thread, core: core.id, coreName: text(p.coreName) || null, prefixTurns, title, at: Date.now() });
+    return { captureId, core: core.id, title, turns: turns.length + (prefixTurns?.length ?? 0) };
   }
   const jobView = (job) => ({ jobId: job.jobId, state: job.state, title: job.title, key: job.key,
     ...(job.state === "done" ? { result: job.result } : {}), ...(job.state === "failed" ? { error: job.error } : {}) });
@@ -221,7 +302,11 @@ function createChatImport(deps) {
         if (!text(p.key)) throw new Error("Choose a conversation first.");
         return runner.run("preview", { ...scope(), key: p.key });
       }
+      case "capture": return capture(p);
       case "import": {
+        if (p.capture !== undefined && !CAPTURE_ID.test(text(p.capture))) throw new Error("That session is no longer ready to move. Drag it onto the core again.");
+        // A moved session (capture) is its job's key too: asked again, it gets the same answer.
+        if (p.capture) p = { ...p, key: `capture:${p.capture}` };
         if (!text(p.key)) throw new Error("Choose a conversation first.");
         prune();
         const jobId = JOB_ID.test(text(p.jobId)) ? p.jobId : null;
@@ -298,4 +383,4 @@ async function raceImport(call, timeoutMs, onLate) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { createChatImport, createWorkerRunner, createInlineRunner, forgetPrefix, raceImport, unwrapRpc, NEEDS_CORE_SWITCH, PREFIX_STRATEGIES };
+module.exports = { readWholeThread, createChatImport, createWorkerRunner, createInlineRunner, forgetPrefix, raceImport, unwrapRpc, NEEDS_CORE_SWITCH, PREFIX_STRATEGIES };

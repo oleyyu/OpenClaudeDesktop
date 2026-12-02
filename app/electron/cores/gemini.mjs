@@ -12,7 +12,7 @@ export default Object.freeze({
   vendor: "Google",
   engine: "gemini",
   kind: "bridge",
-  available: true,
+  available: false,
   models: "Gemini models (Google account, Gemini API key, Vertex AI or a Gemini-compatible gateway)",
   homepage: "https://github.com/google-gemini/gemini-cli",
   // The Bypass dialog's "security guide" link (Gemini CLI's sandbox and approval guidance).

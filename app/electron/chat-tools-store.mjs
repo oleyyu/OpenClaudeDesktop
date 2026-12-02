@@ -1,8 +1,8 @@
-// Ported from 0.3 (electron/chat-tools-store.mjs, w13-chatfn-tools): a Chat conversation's Web search / Research /
-// Extended thinking switches as config.chatTools keeps them, the Codex web_search value and the Research instructions
-// (electron/chat-tools.mjs). The main process reads it, so it lives in electron/; src/chat-tools-model.mjs re-exports
-// it. The official shapes (claude.ai's enabled_web_search / compass_mode / paprika_mode) are described there. Pure.
-// 0.3's project settings part (local projects) is not carried: 0.2's projects lane owns its own settings.
+// w13-close-main-process (closeout chatfn-branches-02, packaging): the part of the Chat tools model the main process
+// needs — a conversation's Web search / Research / Extended thinking settings as config.chatTools keeps them, the Codex
+// web_search value and the Research instructions (electron/chat-context/tools.mjs), and a project's settings patch
+// (electron/local-projects.mjs). The package script ships no src/*.mjs outside its whitelist, so it lives here;
+// src/chat-tools-model.mjs re-exports it (official shapes: c9b54eb90 _e, shared-5 mz — see that file's header). Pure.
 
 export const RESEARCH_MODE = 'advanced';
 export const EXTENDED_THINKING = 'extended';
@@ -83,3 +83,22 @@ export const RESEARCH_INSTRUCTIONS = [
   '- Cite every source you rely on with its title and URL.',
   '- End with a structured report: a short summary, the findings under headings, and a list of the sources used.',
 ].join('\n');
+
+export const PROJECT_SETTINGS_KEYS = Object.freeze(['enabled_web_search', 'compass_mode', 'paprika_mode', 'recommended_mcp_servers']);
+export const MAX_RECOMMENDED_SERVERS = 200;
+
+/** A project's settings patch with only pe / _e's keys and values (local-projects update), or null when it isn't one. */
+export function normalizeProjectSettings(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const key of Object.keys(value)) if (!PROJECT_SETTINGS_KEYS.includes(key)) return null;
+  if (Object.hasOwn(value, 'enabled_web_search')) { if (typeof value.enabled_web_search !== 'boolean') return null; out.enabled_web_search = value.enabled_web_search; }
+  if (Object.hasOwn(value, 'compass_mode')) { if (![RESEARCH_MODE, null].includes(value.compass_mode)) return null; out.compass_mode = value.compass_mode; }
+  if (Object.hasOwn(value, 'paprika_mode')) { if (![EXTENDED_THINKING, null].includes(value.paprika_mode)) return null; out.paprika_mode = value.paprika_mode; }
+  if (Object.hasOwn(value, 'recommended_mcp_servers')) {
+    const list = value.recommended_mcp_servers;
+    if (!Array.isArray(list) || list.length > MAX_RECOMMENDED_SERVERS || list.some(name => typeof name !== 'string' || !name || name.length > 256)) return null;
+    out.recommended_mcp_servers = [...new Set(list)];
+  }
+  return out;
+}

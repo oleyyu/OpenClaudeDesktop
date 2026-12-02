@@ -11,6 +11,8 @@
 // after reading preferences and rebuilds its menus.
 import zhCN from './zh-CN/index.mjs';
 import { CLAUDE_ACTOR } from './claude-actor.mjs';
+import { conciseCopy } from './concise.mjs';
+import { PERSONA_COPY } from './persona-copy.mjs';
 
 export const DEFAULT_LOCALE = 'en-US';
 // name: in English (the secondary line); localName: in the language itself.
@@ -70,9 +72,24 @@ const named = (text) => (assistant === 'DeepSeek' || typeof text !== 'string' ||
 
 export function t(source, values) {
   if (typeof source !== 'string') return source;
+  // An official sentence whose "Claude" is the assistant or this app reads as its persona form.
+  if (Object.hasOwn(PERSONA_COPY, source)) source = PERSONA_COPY[source];
+  // A long setting description has a short line (concise.mjs) in every locale.
+  const short = conciseCopy(source, current);
+  if (short !== null) return interpolate(named(short), values);
   const table = DICTIONARIES[current];
   const text = table && Object.hasOwn(table, source) ? table[source] : Object.hasOwn(CLAUDE_ACTOR, source) ? CLAUDE_ACTOR[source] : source;
   return interpolate(named(text), values);
+}
+
+/**
+ * Translate an official message by its react-intl id first: a dictionary entry keyed '#<id>' wins;
+ * otherwise the English source is looked up as by t().
+ */
+export function tId(id, source, values) {
+  const table = DICTIONARIES[current], key = typeof id === 'string' && id ? `#${id}` : null;
+  if (key && table && Object.hasOwn(table, key)) return interpolate(named(table[key]), values);
+  return t(source, values);
 }
 
 /** Singular/plural pick on the English side; both forms are dictionary keys. */

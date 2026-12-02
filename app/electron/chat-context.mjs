@@ -1,24 +1,24 @@
-// Chat context contributors (ported to 0.2 from 0.3 chat-context.mjs, port-v02-shell): what the official Chat gets from
-// claude.ai at completion time — here the memory (chat-context/memory.mjs) — is added on the local side, when main
-// decorates a Chat or Cowork session's thread/start or thread/resume (main.cjs requestRpc / requestCowork, right after
-// applyProjectContext). A Code session is never decorated.
+// Chat context contributors (w13-chatfn-context): what the official Chat gets from claude.ai at completion time —
+// memory, project knowledge, the conversation's tool switches (c9b54eb90 _e: enabled_web_search / compass_mode /
+// paprika_mode beside the request body) — is added here on the local side, when main decorates a Chat or Cowork
+// session's thread/start or thread/resume (main.cjs requestRpc / requestCowork, right after applyProjectContext).
 //
-// A contributor is app/electron/chat-context/<name>.mjs (read in file-name order), exporting
+// A contributor is app/electron/chat-context/<name>.mjs (read in file-name order, as agent-tools-host.cjs reads
+// ./agent-tools), exporting
 //   export const id = "memory"                 (unique; contributions are joined in id order)
-//   export const surfaces = ["chat"]           ("chat" and/or "cowork")
+//   export const surfaces = ["chat"]           ("chat" and/or "cowork": a Code session is never decorated)
 //   export async function apply({ config, method, params, surface, project, threadId, dataDir })
 //     → a string (developer instructions), or { instructions?: string, config?: { key: value } }, or null
-// apply() reads a copy of the request: it can't change it. Its instructions are appended to params.developerInstructions
-// (a blank line between blocks), cut to MAX_BLOCK_CHARS each and MAX_TOTAL_CHARS for all contributors together; its
-// config keys are added to params.config, never replacing a key the request already has (nor one an earlier contributor
-// added). A contributor that throws or answers something else is skipped (logged): the user's message still goes.
-//
-// 0.3's agent-tool surface bookkeeping (rememberStart / sessionSurfaceResolver) is left out: 0.2's tool host has no
-// per-surface lists; main.cjs keeps the one map the past-chat tools need (agentToolSurfaces).
+// apply() reads a copy of the request (structuredClone): it can't change it. Its instructions are appended to
+// params.developerInstructions (a blank line between blocks), cut to MAX_BLOCK_CHARS each and MAX_TOTAL_CHARS for all
+// contributors together; its config keys are added to params.config, never replacing a key the request already has
+// (nor one an earlier contributor added). A contributor that throws or answers something else is skipped (logged):
+// the user's message still goes.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sessionSurface, validSurface } from './surface-policy.mjs';
+import { coworkHostCwdStorage } from './cowork-runtime/core-cowork.mjs';
 
 export const CONTEXT_SURFACES = Object.freeze(['chat', 'cowork']);
 export const CONTEXT_METHODS = Object.freeze(['thread/start', 'thread/resume']);
@@ -69,6 +69,67 @@ export function contextSurface(config, method, params, surface) {
   return 'code';
 }
 
+// thread/start requests of a Chat or Cowork session, until the app's tool server names them: a core lists the app's
+// tools for a start token before the thread exists (agent-tools-host.cjs), and main writes the token into the
+// request's config after this decorator ran (decorateAgentTools). Bounded; the token's surface is kept once seen.
+const AGENT_SESSION_KEY = 'mcp_servers.code_desktop.env.CODE_DESKTOP_AGENT_SESSION';
+const MAX_PENDING_STARTS = 64;
+const pendingStarts = [];
+const startSurfaces = new Map();
+const threadSurfaces = new Map();
+function rememberStart(params, surface) {
+  pendingStarts.push({ params, surface });
+  while (pendingStarts.length > MAX_PENDING_STARTS) pendingStarts.shift();
+}
+function startSurface(identity) {
+  if (typeof identity !== 'string' || !identity) return null;
+  if (startSurfaces.has(identity)) return startSurfaces.get(identity);
+  const index = pendingStarts.findIndex(entry => entry.params?.config?.[AGENT_SESSION_KEY] === identity);
+  if (index < 0) return null;
+  const [{ surface }] = pendingStarts.splice(index, 1);
+  startSurfaces.set(identity, surface);
+  while (startSurfaces.size > MAX_PENDING_STARTS) startSurfaces.delete(startSurfaces.keys().next().value);
+  return surface;
+}
+/**
+ * w13-close-main-process (closeout chatfn-context-01): a thread/fork (a Chat version, chat-branches.mjs) is its parent's
+ * surface from the start: its start token lists the parent surface's tools before main writes the fork's
+ * sessionMetadata (after the fork answered). main.cjs decorateAgentTools calls this once the token is in params.config.
+ */
+export function rememberFork(config, params) {
+  if (!params || typeof params !== 'object' || typeof params.threadId !== 'string') return;
+  const surface = sessionSurface(params.threadId, config?.sessionMetadata);
+  if (CONTEXT_SURFACES.includes(surface)) rememberStart(params, surface);
+}
+function rememberThread(id, surface) {
+  threadSurfaces.set(id, surface);
+  while (threadSurfaces.size > MAX_PENDING_STARTS) threadSurfaces.delete(threadSurfaces.keys().next().value);
+}
+
+/**
+ * agent-tools-host.cjs's sessionSurface service (main.cjs host.provide): the surface of the session a tool server
+ * names — a start token's from its thread/start request, else the thread's (sessionMetadata), else code.
+ * A server that names no session (a core that runs one server per folder for every session in it: OpenCode,
+ * agent-tools-opencode.mjs) is asked with { id: null, identity: null, cwd: the folder it runs in }: a Cowork session's
+ * host-cwd is that session's alone (core-cowork.mjs coworkHostCwdStorage), so its server is listed Cowork's tools, also
+ * before the thread exists. Only what is listed: each call is still judged by the session it names.
+ * @param {() => object} getConfig
+ * @param {{ userData?: string|null }} [options]  the app data folder (Cowork's storage roots); without it, no folder is Cowork's
+ */
+export function sessionSurfaceResolver(getConfig, { userData = null } = {}) {
+  return (session) => {
+    const id = typeof session?.id === 'string' && session.id ? session.id : null;
+    const pending = startSurface(session?.identity);
+    // Asked for a bound token: its thread keeps that surface (a tool call's ctx names the thread alone, and main writes
+    // the thread's sessionMetadata only after an await).
+    if (pending) { if (id) rememberThread(id, pending); return pending; }
+    if (!id) return userData && !session?.identity && coworkHostCwdStorage(session?.cwd, userData) ? 'cowork' : 'code';
+    const recorded = getConfig()?.sessionMetadata?.[id]?.surface;
+    if (validSurface(recorded)) return recorded;
+    return threadSurfaces.get(id) ?? sessionSurface(id, getConfig()?.sessionMetadata);
+  };
+}
+
 function snapshot(params) {
   try { return structuredClone(params); } catch { return JSON.parse(JSON.stringify(params)); }
 }
@@ -81,6 +142,7 @@ function snapshot(params) {
 export async function applyChatContext(config, method, params, surface, { dataDir = null, project = null, dir = DEFAULT_DIR, contributors = null, logger = console } = {}) {
   const resolved = contextSurface(config, method, params, surface);
   if (!params || typeof params !== 'object' || !CONTEXT_METHODS.includes(method) || !CONTEXT_SURFACES.includes(resolved)) return { surface: resolved, contributors: [] };
+  if (method === 'thread/start') rememberStart(params, resolved);
   const list = (contributors ? contributors.map(contributorOf).filter(Boolean) : await loadContributors(dir, logger))
     .filter(entry => entry.surfaces.includes(resolved)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (!list.length) return { surface: resolved, contributors: [] };

@@ -19,7 +19,7 @@ import { BridgeConfig, FALLBACK_SHELL, agentShell, parseJsonc, providerOverlay, 
 import { FAIL_CLOSED_PROFILE, seatbeltProfile, shellWrapper } from '../packages/opencode-bridge/src/sandbox.js'
 import { pluginSource } from '../packages/opencode-bridge/src/plugin.js'
 import { McpToolCache } from '../packages/opencode-bridge/src/mcp-tools.js'
-import { Bridge, LiveThread, capabilitiesFor, keptCatalogs, loginInputs, signOutElsewhere } from '../packages/opencode-bridge/src/index.js'
+import { Bridge, LiveThread, OPENCODE_PROGRESS_NOTE, capabilitiesFor, keptCatalogs, loginInputs, opencodeNeedsProgressNote, signOutElsewhere } from '../packages/opencode-bridge/src/index.js'
 import { PassThrough } from 'node:stream'
 
 const made = []
@@ -523,6 +523,17 @@ test('usage folds: daily buckets, streaks, stats by model and hour', () => {
   assert.equal(usage.summary.currentStreakDays, 1)
   assert.equal(usage.summary.longestRunningTurnSec, 61)
   assert.equal(usage.opencode.costUsd, 0.5)
+  // breakdown (Settings › Usage tiles, panels and days): reasoning counts as output, the model by its own id.
+  const { breakdown } = usage
+  assert.equal(breakdown.priced, true)
+  assert.deepEqual(breakdown.allTime, { tokens: 135, inputTokens: 100, cacheReadTokens: 20, cacheWriteTokens: 0, outputTokens: 15, unpricedTokens: 0, costUsd: 0.5 })
+  assert.deepEqual(breakdown.today, breakdown.allTime)
+  assert.deepEqual(breakdown.models, [{ model: 'p/m', displayName: 'm', tokens: 135, costUsd: 0.5 }])
+  assert.deepEqual(breakdown.daily, [{ date: localDayKey(day), tokens: 135, costUsd: 0.5 }])
+  // Every step free: tokens only.
+  const free = accountUsage([foldSession([{ info: { id: 'a2', role: 'assistant', time: { created: day }, providerID: 'opencode', modelID: 'x-free', cost: 0, tokens: { input: 5, output: 1 } }, parts: [] }])], localDayKey(day))
+  assert.equal(free.breakdown.priced, false)
+  assert.deepEqual(free.breakdown.models, [{ model: 'opencode/x-free', displayName: 'x-free', tokens: 6, costCny: null }])
   const stats = codeStats([fold])
   assert.deepEqual(stats.dailyActivity, [{ date: localDayKey(day), messageCount: 2, sessionCount: 1, toolCallCount: 1 }])
   assert.equal(stats.modelUsage['p/m'].cacheReadInputTokens, 20)
@@ -1027,4 +1038,41 @@ test('sign-in: GitHub Copilot\'s device code starts with its select default, pro
   assert.deepEqual(calls.filter((call) => call.route.endsWith('/oauth/authorize')).at(-1).body, { method: 0, inputs: { deploymentType: 'enterprise', enterpriseUrl: 'co.ghe.com' } })
   await assert.rejects(bridge.loginStart({ type: 'chatgpt', codeDesktop: { provider: 'gitlab' } }), /no browser sign-in/)
   for (const entry of bridge.logins.values()) entry.controller.abort()
+})
+
+test('OpenCode progress narration note: added to runtime instructions for Refuseless / DeepSeek / Gemini models only', () => {
+  assert.equal(opencodeNeedsProgressNote('refuseless/deepseek-v4.1-flash-abliterated-fast'), true)
+  assert.equal(opencodeNeedsProgressNote('deepseek/deepseek-chat'), true)
+  assert.equal(opencodeNeedsProgressNote('google/gemini-3-pro'), true)
+  assert.equal(opencodeNeedsProgressNote('anthropic/claude-opus-5-5-fast'), false)
+  assert.equal(opencodeNeedsProgressNote('openai/gpt-5.4'), false)
+  assert.equal(opencodeNeedsProgressNote(null), false)
+
+  const { bridge } = stubBridge('opencode', () => ({}))
+  bridge.appTools = { name: 'code_desktop', command: 'node', args: [], env: {}, instructions: 'App tools.' }
+  const readRuntime = (id) => JSON.parse(fs.readFileSync(path.join(bridge.config.runtimeDir, 'sessions', `${id}.json`), 'utf8'))
+
+  const ds = new LiveThread(bridge, { info: { id: 'ses_ds', directory: '/w' } })
+  ds.model = 'refuseless/deepseek-v4.1-flash-abliterated-fast'
+  ds.custom = { systemPrompt: null, instructions: 'Project rule.', developer: null, modelParams: null }
+  ds.writeRuntime()
+  assert.equal(readRuntime('ses_ds').instructions, `Project rule.\n\n${OPENCODE_PROGRESS_NOTE}`)
+
+  // Custom systemPrompt suppresses the default narration note; Claude models do not get it; workflow agents do not get it.
+  ds.custom = { systemPrompt: 'Custom prompt.', instructions: 'Project rule.', developer: null, modelParams: null }
+  ds.writeRuntime()
+  assert.equal(readRuntime('ses_ds').instructions, 'Project rule.')
+
+  const claude = new LiveThread(bridge, { info: { id: 'ses_cl', directory: '/w' } })
+  claude.model = 'anthropic/claude-opus-5-5-fast'
+  claude.custom = { systemPrompt: null, instructions: null, developer: null, modelParams: null }
+  claude.writeRuntime()
+  assert.equal(readRuntime('ses_cl').instructions, null)
+
+  bridge.store.update('ses_wf', { cwd: '/w', workflowAgent: true })
+  const wf = new LiveThread(bridge, { info: { id: 'ses_wf', directory: '/w' } })
+  wf.model = 'refuseless/deepseek-v4.1-flash-abliterated-fast'
+  wf.custom = { systemPrompt: null, instructions: null, developer: null, modelParams: null }
+  wf.writeRuntime()
+  assert.equal(readRuntime('ses_wf').instructions, null)
 })

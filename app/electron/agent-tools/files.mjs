@@ -12,6 +12,9 @@ const { assertLocalPath } = fsPaths;
 
 export const group = "files";
 export const native = "SendUserFile";
+// w13-close-main-process (E63 coworkfn-tools-06): a Cowork session hands the user files with present_files only (the
+// official Cowork server, h5i, has no SendUserFile; agent-tools/cowork.mjs), so this tool serves Chat and Code sessions.
+export const surfaces = ["chat", "code"];
 export const MAX_FILES = 20;
 
 /**
@@ -57,7 +60,9 @@ export const tools = [
         const file = sessionFile(entry, ctx?.cwd);
         if (seen.has(file)) continue;
         seen.add(file);
-        deliverables.push({ path: file, ...(caption ? { description: caption } : {}) });
+        let size = null;
+        try { size = fs.statSync(file).size; } catch {}
+        deliverables.push({ path: file, ...(caption ? { description: caption } : {}), ...(Number.isFinite(size) ? { size } : {}) });
       }
       const names = deliverables.map((entry) => path.basename(entry.path));
       return {

@@ -18,14 +18,44 @@ export function usageWindowLabel(minutes, slot) {
  }
  return slot === 'primary' ? t('Primary limit') : t('Secondary limit');
 }
-export function usageResetLabel(seconds, minutes, locale) {
+// Reset copy, from Claude 3.6556.2's own formatters (shared-156-BLTosN8U qH/cU/fU/lU, the plan usage meters, and
+// c227f4d5e-B-FYKrwT VI, the Code usage-limit band). qH: the reset rounded to the minute and the whole minutes
+// left; null once it has passed (or for a missing/out-of-range date).
+// zh-CN's Intl runs a weekday straight into the time ('星期六18:25'); a space goes between them, as English has.
+const formatDate = (date, locale, options) => new Intl.DateTimeFormat(locale, options).formatToParts(date)
+ .map((part, index, parts) => part.type === 'weekday' && parts[index + 1]?.type === 'hour' ? `${part.value} ` : part.value).join('');
+function resetLeft(seconds, now) {
+ if (!finite(seconds)) return null;
+ const at = seconds * 1000;
+ if (!Number.isFinite(new Date(at).getTime()) || at <= now) return null;
+ const reset = new Date(Math.round(at / 6e4) * 6e4);
+ return {reset, totalMinutes: Math.floor(Math.max(0, reset.getTime() - now) / 6e4)};
+}
+// cU: 'Resets {time}', a date a week or more out, else the weekday.
+function resetsOn(reset, totalMinutes, locale, weekday = 'short') {
+ return t('Resets {time}', {time: formatDate(reset, locale, totalMinutes >= 10080
+  ? {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'} : {weekday,hour:'numeric',minute:'2-digit'})});
+}
+// fU: 'Resets at {time}' on the same calendar day, else cU. The window length (minutes) no longer picks the copy;
+// it stays in the signature for the Usage page's callers.
+export function usageResetLabel(seconds, minutes, locale, now = Date.now()) {
+ const left = resetLeft(seconds, now);
+ if (!left) return null;
+ const day = date => formatDate(date, locale, {year:'numeric',month:'numeric',day:'numeric'});
+ return day(left.reset) === day(new Date(now))
+  ? t('Resets at {time}', {time: formatDate(left.reset, locale, {hour:'numeric',minute:'2-digit'})})
+  : resetsOn(left.reset, left.totalMinutes, locale);
+}
+// VI (todayIso is the local YYYY-MM-DD, shared-78 FD): 'Resets at {time}' today, else 'Resets {time}' with the
+// weekday and date. No passed-reset check, like VI.
+const localDay = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+function bandResetLabel(seconds, {now = Date.now(), locale} = {}) {
  if (!finite(seconds)) return null;
  const date = new Date(seconds * 1000);
  if (!Number.isFinite(date.getTime())) return null;
- const time = date.toLocaleTimeString(locale, {hour:'numeric',minute:'2-digit'});
- if (minutes === 300) return t('Resets at {time}', {time});
- if (minutes === 10080) return t('Resets {day} {time}', {day: date.toLocaleDateString(locale,{weekday:'long'}), time});
- return t('Resets {date}', {date: date.toLocaleString(locale,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})});
+ return localDay(date) === localDay(new Date(now))
+  ? t('Resets at {time}', {time: formatDate(date, locale, {hour:'numeric',minute:'numeric'})})
+  : t('Resets {time}', {time: formatDate(date, locale, {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})});
 }
 // The empty limits copy, translated. A core with capabilities.perTokenBilling (DeepSeek Harness, OpenCode, MiMo, a
 // ZCode API key; core is boot.core — whose reported capabilities win — a core id or an engine name) is billed per
@@ -105,15 +135,48 @@ export function resetCreditsPresentation(summary, locale) {
  const options = listed.slice(0, available).map(credit => {
   let detail = t('Does not expire');
   if (finite(credit.expiresAt)) {
-   const date = new Date(credit.expiresAt * 1000);
-   detail = Number.isFinite(date.getTime()) ? t('Expires {date}', {date: date.toLocaleString(locale, {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'})}) : t('Expiration unavailable');
+   // Same date form as the group's 'First expires {date}' line, so the expanded list and the confirm read alike.
+   const date = resetDate(credit.expiresAt, locale);
+   detail = date ? t('Expires {date}', {date}) : t('Expiration unavailable');
   }
   // A bridge's English title and description (ZCode's '5-hour reset') go through t(); Codex's backend text shows as sent.
   const own = (value) => (BRIDGE_RESET_TEXT.has(text(value)) ? t(text(value)) : text(value));
-  return {creditId: credit.id, title: own(credit.title) || t('Full reset'), detail, description: own(credit.description) || t('Reset your current usage limits.')};
+  return {creditId: credit.id, title: own(credit.title) || t('Full reset'), detail, description: own(credit.description) || t('Reset your current usage limits.'), expiresAt: finite(credit.expiresAt) ? credit.expiresAt : null};
  });
- if (available > 0 && !options.length) options.push({creditId: null, title: t('Full reset'), detail: null, description: t('Reset your current usage limits.')});
- return {available, options};
+ if (available > 0 && !options.length) options.push({creditId: null, title: t('Full reset'), detail: null, description: t('Reset your current usage limits.'), expiresAt: null});
+ return {available, options, groups: resetGroups(options, available, locale)};
+}
+// claude.ai Settings › Usage 'Limit resets' (2026-11-27 live page): one row per kind of reset ('Fable reset · 2',
+// 'Weekly reset · 2') with its expiry ('All expire {date}' / 'First expires {date}'), the description under it, and a
+// button that uses that kind's soonest-expiring reset. Options arrive soonest first, so each group's first is the one
+// used. A generic 'Full reset' (count known, no details) stands for every available reset.
+const resetDate = (seconds, locale, now = Date.now()) => {
+ const date = new Date(seconds * 1000);
+ if (!Number.isFinite(date.getTime())) return null;
+ const sameYear = date.getFullYear() === new Date(now).getFullYear();
+ // The zone follows the time in every locale ('Dec 10, 2:00 PM PST', '12月10日 14:00 GMT+8'; zh-CN's Intl alone
+ // would set it between the day and the time).
+ const zone = new Intl.DateTimeFormat(locale, {timeZoneName: 'short'}).formatToParts(date).find(part => part.type === 'timeZoneName')?.value;
+ return [formatDate(date, locale, {month: 'short', day: 'numeric', ...(sameYear ? {} : {year: 'numeric'}), hour: 'numeric', minute: '2-digit'}), zone].filter(Boolean).join(' ');
+};
+function resetGroups(options, available, locale) {
+ const groups = [];
+ for (const option of options) {
+  const key = `${option.title}\u0000${option.description}`;
+  let group = groups.find(entry => entry.key === key);
+  if (!group) groups.push(group = {key, title: option.title, description: option.description, options: []});
+  group.options.push(option);
+ }
+ for (const group of groups) {
+  group.count = group.options.length === 1 && group.options[0].creditId === null ? available : group.options.length;
+  const dates = group.options.map(option => option.expiresAt), first = dates.find(finite);
+  const date = finite(first) ? resetDate(first, locale) : null;
+  group.expiry = !date ? (dates.every(value => value === null) ? t('Does not expire') : t('Expiration unavailable'))
+   : group.count === 1 ? t('Expires {date}', {date})
+   : dates.every(value => value === first) ? t('All expire {date}', {date}) : t('First expires {date}', {date});
+  group.expiries = group.options.length > 1 ? group.options.map(option => option.detail).filter(Boolean) : [];
+ }
+ return groups;
 }
 // The account's limit state, as Codex tells the user (tui chatwidget/turn_runtime.rs on_rate_limit_error,
 // chatwidget/rate_limits.rs workspace credits, backend_banners.rs ordinaryUsageAllowed): the base bucket's
@@ -224,7 +287,7 @@ export function usagePresentation(data, {todayKey, locale, core} = {}) {
    const used = clamp(window.usedPercent), label = usageWindowLabel(window.windowDurationMins, slot);
    rows.push({key:`${id}:${slot}`, label:isBase ? label : `${name} · ${label}`, used,
     minutes:window.windowDurationMins, resetsAt:window.resetsAt, variant:usageVariant(used),
-    description:isBase ? null : t('Separate usage limit for {name}', {name})});
+    description:isBase ? null : t('Separate usage limit for {name}', {name}), name:isBase ? null : name, parent:null});
   }
   const credit = creditDisplay(value.credits, locale);
   if (credit) credits.push({key:id, name:isBase ? null : name, balance:credit.value, state:credit.state, count:credit.count});
@@ -238,6 +301,9 @@ export function usagePresentation(data, {todayKey, locale, core} = {}) {
     detail:t('{used} of {limit} credits used', {used:usedText, limit:limitText}), resetsAt:spend.resetsAt, reached:value.spendControlReached === true});
   }
  }
+ // claude.ai lists a model's own limit under the plan window it shares ('This week ⌄' › 'Fable'): a separate bucket's
+ // row folds under the base row with the same window length; one with no such base row stays a row of its own.
+ for (const row of rows) if (row.name !== null) row.parent = rows.find(base => base.name === null && finite(base.minutes) && base.minutes === row.minutes)?.key ?? null;
  const resetCredits = resetCreditsPresentation(limits?.rateLimitResetCredits, locale);
  const notice = usageLimitNotice(limits, core || 'Codex');
  const rawPlan = text(data?.account?.account?.planType) || text(base?.[1]?.planType);
@@ -295,22 +361,67 @@ export function planUsageSummary(limits, {locale, core, account} = {}) {
  const top = rows.filter(row => !row.description).reduce((best, row) => best === null || row.used > best.used ? row : best, null);
  return {windows: rows, credit: credits.find(entry => entry.name === null) ?? credits[0] ?? null, spend: spending.find(entry => entry.name === null) ?? null, resetCredits, notice, top, plan};
 }
-// hd fe: '{pct}% of 5-hour limit' for the session window, else '{limit}: {pct}%'.
+// 3.6556.2 c227f4d5e F3 (2.42304.0 hd fe): '{pct}% of session limit' (R/GumoF8us) for the session window, else '{limit}:
+// {pct}%' (HEmVVR1ITN). W14-code r8 r8c-03: 3.6556.2 dropped 2.42304.0's '{pct}% of 5-hour limit'.
 export function planWindowSummary(row) {
  if (!row) return null;
  const percent = Math.round(row.used);
- return row.minutes === 300 ? t('{percent}% of 5-hour limit', {percent}) : t('{limit}: {percent}%', {limit: row.label, percent});
+ return row.minutes === 300 ? t('{percent}% of session limit', {percent}) : t('{limit}: {percent}%', {limit: row.label, percent});
 }
-// shared-5 sA: 'Resets in {minutes} min' within the hour, 'Resets in {hours} hr {minutes} min' within the day, else the
-// window's own reset label.
-export function usageResetCountdown(seconds, minutes, {now = Date.now(), locale} = {}) {
- if (!finite(seconds)) return null;
- const total = Math.ceil((seconds * 1000 - now) / 60000);
- if (!Number.isFinite(total)) return null;
- if (total <= 0) return t('Resets soon');
+// shared-156 lU (2.42304.0 shared-5 sA): 'Resets in {minutes} min' within the hour, 'Resets in {hours} hr {minutes} min'
+// within the day, else cU; null once the reset has passed (3.6556.2 has no 'Resets soon').
+// weekday: 'long' on the Usage page's meter rows (claude.ai 'Resets Saturday 6:00 AM'), 'short' elsewhere.
+export function usageResetCountdown(seconds, minutes, {now = Date.now(), locale, weekday = 'short'} = {}) {
+ const left = resetLeft(seconds, now);
+ if (!left) return null;
+ const total = left.totalMinutes;
  if (total < 60) return t('Resets in {minutes} min', {minutes: total});
  if (total < 1440) return t('Resets in {hours} hr {minutes} min', {hours: Math.floor(total / 60), minutes: total % 60});
- return usageResetLabel(seconds, minutes, locale);
+ return resetsOn(left.reset, total, locale, weekday);
+}
+// claude.ai Settings › Usage 'Heads up. At this pace you’ll run out {runOut}, before {reset}.' (c94eb50ce o+a4iw). The
+// site gets runsOutAtMs from its server, paced on past weeks; a core here reports only the window's percent and reset,
+// so the pace is the window's own so far: used / elapsed, projected to 100%. Only the base bucket's longest window of a
+// day or more, after its first day (the site's own St guard), and only when that lands before the reset.
+const DAY_MS = 864e5;
+const calendarDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const daysFrom = (date, now) => Math.round((calendarDay(date) - calendarDay(new Date(now))) / DAY_MS);
+// c350f6b56 vt: before 5 AM is the night before; morning to noon, afternoon to 5 PM, evening to 10 PM, then night.
+function dayPart(date) {
+ const hour = date.getHours();
+ return hour < 5 ? {part: 'night', shift: -1} : hour < 12 ? {part: 'morning', shift: 0} : hour < 17 ? {part: 'afternoon', shift: 0} : {part: hour < 22 ? 'evening' : 'night', shift: 0};
+}
+// ui14nP6Izz / Hot+a1Wxje / T9vK2zKTIJ: 'this afternoon', 'tomorrow night', 'Saturday morning'.
+const TODAY_PART = {morning: 'this morning', afternoon: 'this afternoon', evening: 'this evening', night: 'tonight'};
+const TOMORROW_PART = {morning: 'tomorrow morning', afternoon: 'tomorrow afternoon', evening: 'tomorrow evening', night: 'tomorrow night'};
+const WEEKDAY_PART = {morning: '{day} morning', afternoon: '{day} afternoon', evening: '{day} evening', night: '{day} night'};
+function runOutText(at, now, locale) {
+ const date = new Date(at), {part, shift} = dayPart(date), day = new Date(date.getFullYear(), date.getMonth(), date.getDate() + shift);
+ const ahead = daysFrom(day, now);
+ if (ahead <= 0) return t(TODAY_PART[part]);
+ if (ahead === 1) return t(TOMORROW_PART[part]);
+ if (ahead < 7) return t(WEEKDAY_PART[part], {day: formatDate(day, locale, {weekday: 'long'})});
+ return formatDate(day, locale, {month: 'short', day: 'numeric'});
+}
+export function usageHeadsUp(limits, {now = Date.now(), locale} = {}) {
+ const snapshot = limitEntries(limits).base?.[1];
+ if (!snapshot || typeof snapshot !== 'object') return null;
+ const window = ['primary', 'secondary'].map(slot => snapshot[slot])
+  .filter(entry => finite(entry?.usedPercent) && finite(entry?.windowDurationMins) && entry.windowDurationMins >= 1440 && finite(entry?.resetsAt))
+  .sort((a, b) => b.windowDurationMins - a.windowDurationMins)[0];
+ if (!window) return null;
+ // The reset rounded to the minute, as the meter rows show it (resetLeft).
+ const used = clamp(window.usedPercent), reset = Math.round(window.resetsAt * 1000 / 6e4) * 6e4, span = window.windowDurationMins * 6e4, elapsed = now - (reset - span);
+ if (!(used > 0) || used >= 100 || reset <= now || elapsed < DAY_MS || elapsed > span) return null;
+ const runsOutAt = now + elapsed * (100 - used) / used;
+ if (runsOutAt >= reset) return null;
+ const runOut = runOutText(runsOutAt, now, locale), resetAt = new Date(reset), resetAhead = daysFrom(resetAt, now);
+ const text = calendarDay(resetAt).getTime() === calendarDay(new Date(runsOutAt)).getTime()
+  ? t('Heads up. At this pace you’ll run out {runOut}, before the {time} reset.', {runOut, time: formatDate(resetAt, locale, {hour: 'numeric', minute: '2-digit'})})
+  : resetAhead === 1 ? t('Heads up. At this pace you’ll run out {runOut}, before tomorrow’s reset.', {runOut})
+  : resetAhead < 7 ? t('Heads up. At this pace you’ll run out {runOut}, before {day}’s reset.', {runOut, day: formatDate(resetAt, locale, {weekday: 'long'})})
+  : t('Heads up. At this pace you’ll run out {runOut}, before the {date} reset.', {runOut, date: formatDate(resetAt, locale, {month: 'short', day: 'numeric'})});
+ return {runsOutAt, resetsAt: reset, text};
 }
 // account/rateLimits/updated is a sparse rolling update (AccountRateLimitsUpdatedNotification): its snapshot merges
 // into the last read, keyed by limitId (codex when absent); a null field never clears a value seen before.
@@ -324,36 +435,62 @@ export function mergeRateLimits(previous, snapshot) {
   rateLimits: id === legacyId || !prior.rateLimits ? merge(prior.rateLimits) : prior.rateLimits,
   rateLimitsByLimitId: map ? {...map, [id]: merge(map[id])} : prior.rateLimitsByLimitId ?? null};
 }
-// The notice above the composer (Claude's input warning: '{pct} of your session limit', 'Reached your session limit',
-// 'Resets at {time}'; Codex's TUI warns from 50/75/90/95%): a limit state from usageLimitNotice first, else the base
-// bucket's fullest window once it passes 80%. dismissKey stays the same while the window and its reset do, so a
-// dismissed notice comes back only for the next window (or a reached limit). null below the threshold.
+// The notice above the composer, in the copy of Claude 3.6556.2's Code usage-limit band (c227f4d5e-B-FYKrwT $I/tL:
+// 'Approaching session usage limit' / 'Approaching weekly usage limit' / 'Approaching usage limit' while approaching,
+// zs (shared-3 t4) 'Session limit reached' / 'Weekly limit reached' / 'Usage limit reached' once reached, the reset
+// from VI; Codex's TUI warns from 50/75/90/95%): a limit state from usageLimitNotice first, else the base bucket's
+// fullest window once it passes 80%. 3.6556.2 dropped the old shared-4 '{pct} of your session limit' and the five
+// 'Reached your … limit' strings. The shared-3 dE rewrite 'Resets at {time} · Session limit reached' / 'Resets {day}
+// at {time} · Weekly limit reached' is GrowthBook experiment __gb__1608543032 arm "a" on the chat surface only
+// ($T: Lp()==="chat"; UT: en locales), so it never shows here (E13/E49). dismissKey stays the same while the window
+// and its reset do, so a dismissed notice comes back only for the next window (or a reached limit). null below it.
 export const COMPOSER_USAGE_THRESHOLD = 80;
 export function composerUsageNotice(limits, {core = 'Codex', locale, now = Date.now()} = {}) {
  if (!limits) return null;
  const {base} = limitEntries(limits), snapshot = base?.[1] ?? null;
  const windows = ['primary', 'secondary'].map(slot => ({slot, window: snapshot?.[slot]})).filter(entry => finite(entry.window?.usedPercent));
  const fullest = windows.reduce((best, entry) => !best || entry.window.usedPercent > best.window.usedPercent ? entry : best, null);
- const reset = fullest ? usageResetCountdown(fullest.window.resetsAt, fullest.window.windowDurationMins, {now, locale}) : null;
+ const reset = fullest ? bandResetLabel(fullest.window.resetsAt, {now, locale}) : null;
+ const minutes = fullest?.window.windowDurationMins;
  const limit = usageLimitNotice(limits, core);
- if (limit) return {kind: 'usage', level: limit.tone === 'info' ? 'info' : 'danger', summary: limit.title, details: [limit.body, limit.kind === 'credits_in_use' ? null : reset].filter(Boolean).join(' '),
-  dismissKey: `usage:${limit.kind}:${fullest?.window.resetsAt ?? ''}`, reset: limit.reset === true,
-  ...(reset && limit.kind !== 'credits_in_use' ? {countdown: usageNoticeCountdown(fullest.window, limit.body || null)} : {})};
+ if (limit) {
+  // zs.session / zs.weekly for the plan window that is full (Ue = W.kind), else the notice's own title.
+  const planLimit = (limit.kind === 'rate_limit_reached' || limit.kind === 'ordinary_usage_blocked') && fullest?.window.usedPercent >= 100;
+  const summary = planLimit && minutes === 300 ? t('Session limit reached') : planLimit && minutes === 10080 ? t('Weekly limit reached') : limit.title;
+  const shown = limit.kind === 'credits_in_use' ? null : reset;
+  // W12b: the band's reached detail is the reset alone (tL `J === "exceeded" && !Qe ? HI($e, et)`); remedies are its CTA
+  // group (NI). A plan limit with no remedy here (no earned reset: Codex's 'Try again after your limit resets.') has no
+  // CTA there either (NI variant "none"), so its body goes; a body naming a remedy (an earned reset, the workspace
+  // owner, credits) stays until the host wires that remedy as a CTA (W12b report: main.jsx owns the notice actions).
+  // w12c-wiring: a workspace member's request to the owner (Codex account/sendAddCreditsNudgeEmail, `nudge`) is now the
+  // band's CTA (NI case "request-extra-usage": "Request usage credits", then "Request sent to admin"; main.jsx), so its
+  // body goes too. An earned reset, an owner's own credits / limit and spend control have no NI counterpart; they stay.
+  const lead = (limit.kind === 'rate_limit_reached' || limit.kind === 'ordinary_usage_blocked') && limit.reset !== true || limit.nudge ? null : limit.body || null;
+  // A reached limit's reset is the band's live countdown (c227f4d5e tL `et = y(QF, {resetsAtSeconds: _e, absolute:
+  // VI(_e, u)})`, rendered by source-session-notices.jsx through generated/usage-countdown): `lead` is the text before
+  // it, `absolute` the VI text it falls back to (an hour or more out, before the first tick). `details` keeps the
+  // plain-text form.
+  return {kind: 'usage', level: limit.tone === 'info' ? 'info' : 'danger', summary, details: [lead, shown].filter(Boolean).join(' '),
+   ...(shown ? {countdown: {resetsAtSeconds: fullest.window.resetsAt, windowDurationMins: fullest.window.windowDurationMins ?? null, absolute: shown, lead}} : {}),
+   dismissKey: `usage:${limit.kind}:${fullest?.window.resetsAt ?? ''}`, reset: limit.reset === true, nudge: limit.nudge ?? null,
+   // W14-code r8 r8c-01: credits in use is tL's active overage (`b = v.isActive && !v.isApproachingLimit`).
+   ...(limit.kind === 'credits_in_use' ? {activeOverage: true} : {})};
+ }
  if (!fullest || fullest.window.usedPercent < COMPOSER_USAGE_THRESHOLD) return null;
- const percent = Math.min(100, Math.round(fullest.window.usedPercent)), minutes = fullest.window.windowDurationMins;
- const summary = minutes === 300 ? t('You’ve used {percent}% of your session limit', {percent})
-  : minutes === 10080 ? t('You’ve used {percent}% of your weekly limit', {percent})
-  : t('You’ve used {percent}% of your {limit}', {percent, limit: usageWindowLabel(minutes, fullest.slot).toLowerCase()});
+ const percent = Math.min(100, Math.round(fullest.window.usedPercent));
+ const summary = minutes === 300 ? t('Approaching session usage limit')
+  : minutes === 10080 ? t('Approaching weekly usage limit')
+  : t('Approaching usage limit');
+ // W14-code r8 r8c-02: the dismissal's window slot (tL `k` = the approaching window's name, "5h" / "7d"), the threshold
+ // it passed (tL `I` = Is(C), the window's surpassed threshold: here the band's own steps, 80 and the 90 where it turns
+ // danger) and how long a dismissal holds (tL `L` = the window's resets_at, seconds).
  return {kind: 'usage', level: percent >= 90 ? 'danger' : 'warning', summary, details: reset, dismissKey: `usage:${fullest.slot}:${fullest.window.resetsAt ?? ''}`, reset: false,
-  ...(reset ? {countdown: usageNoticeCountdown(fullest.window, null)} : {})};
+  ...(reset ? {countdown: {resetsAtSeconds: fullest.window.resetsAt, windowDurationMins: fullest.window.windowDurationMins ?? null, absolute: reset, lead: null}} : {}),
+  window: minutes === 300 ? '5h' : minutes === 10080 ? '7d' : fullest.slot, threshold: percent >= 90 ? 90 : COMPOSER_USAGE_THRESHOLD, validUntil: finite(fullest.window.resetsAt) ? fullest.window.resetsAt : 0};
 }
-// port-v02 (0.3 usage band, 3.6556.2 c227f4d5e QF / $F): the notice's reset reads live. `countdown` carries what the
-// renderer's ticking label needs (src/source-usage-reset-countdown.jsx); `details` keeps the plain text of the moment.
-const usageNoticeCountdown = (window, lead) => ({resetsAtSeconds: window.resetsAt, windowDurationMins: window.windowDurationMins ?? null, lead});
-export const USAGE_COUNTDOWN_LIVE_MS = 36e5; // QF YF: inside an hour the reset counts down
-export const USAGE_COUNTDOWN_CLOCK_SECONDS = 600; // QF XF: under ten minutes it reads m:ss
-/** $F over the host's label: an hour or more out, the 0.2 reset label (usageResetCountdown); inside the hour "Resets in
- * {duration}" (whole minutes), under ten minutes "Resets in {minutes}:{seconds}", at zero "Resetting…". */
+// Compatibility exports for 0.2's source-usage-reset-countdown.jsx.
+export const USAGE_COUNTDOWN_LIVE_MS = 36e5;
+export const USAGE_COUNTDOWN_CLOCK_SECONDS = 600;
 export function usageResetLiveText(resetsAtSeconds, windowDurationMins, {now = Date.now(), locale} = {}) {
  if (!finite(resetsAtSeconds)) return null;
  const remaining = resetsAtSeconds * 1000 - now;
@@ -364,13 +501,24 @@ export function usageResetLiveText(resetsAtSeconds, windowDurationMins, {now = D
  if (seconds < USAGE_COUNTDOWN_CLOCK_SECONDS) return t('Resets in {minutes}:{seconds}', {minutes: number(Math.floor(seconds / 60)), seconds: number(seconds % 60, {minimumIntegerDigits: 2})});
  return t('Resets in {duration}', {duration: number(Math.floor(seconds / 60), {style: 'unit', unit: 'minute', unitDisplay: 'short'})});
 }
-/** The delay to the next change of usageResetLiveText: the next whole second inside the hour, else the next minute. */
 export function usageResetLiveDelay(resetsAtSeconds, {now = Date.now()} = {}) {
  if (!finite(resetsAtSeconds)) return null;
  const remaining = resetsAtSeconds * 1000 - now;
  if (remaining <= 0) return null;
  const step = remaining < USAGE_COUNTDOWN_LIVE_MS ? 1000 : 60000;
  return Math.max(16, ((remaining % step) + step) % step || step);
+}
+// W14-code r8 r8c-01 / r8c-02: where the Code usage band's dismissals persist. An approaching window's goes to
+// localStorage under c2ad44bb9 r's key (`epitaxy-usage-limit-approaching-dismissed-v3:${org ?? ""}`; no account here, so
+// the bare ":" suffix) as a map {[window]: {validUntil, threshold}} (tL `z((e) => ({...e, [k ?? ""]: {validUntil: L,
+// threshold: I}}))`); the active overage's ("Now using usage credits") is one sessionStorage flag (tL `Ze("epitaxy-usage-
+// limit-active-overage-dismissed", !1, …)`, shared-25 UG).
+export const USAGE_APPROACHING_DISMISSED_KEY = (org) => `epitaxy-usage-limit-approaching-dismissed-v3:${org ?? ''}`;
+export const USAGE_ACTIVE_OVERAGE_DISMISSED_KEY = 'epitaxy-usage-limit-active-overage-dismissed';
+// shared-3 m_ (tL `ws(R[k ?? ""], I, L)`): a dismissal holds while the threshold has not risen past the dismissed one and
+// the window has not moved past the dismissed reset.
+export function usageDismissalHolds(entry, threshold, validUntil) {
+ return entry !== undefined && entry !== null && threshold <= entry.threshold && validUntil <= entry.validUntil;
 }
 // A failed turn's usage-limit card (turn-error-model rate_limit): when the plan limit resets, from the base bucket's
 // full window (or the one Codex says it reached), and whether it is still in force (then 'Try again' can't help).
