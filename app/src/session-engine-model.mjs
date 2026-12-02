@@ -5,6 +5,7 @@
 
 import { coreById, coreForEngine, sessionCore } from "../electron/core-registry.mjs";
 import { tn } from "../electron/i18n/index.mjs";
+import { foreignSessionRow } from "./foreign-sessions-model.mjs";
 
 // Thread.cliVersion is "dsh <version>" from the DeepSeek bridge (harness codex-app-server threadObject),
 // "<core id> <version>" from another bridge, and a bare semver from Codex (core-registry.mjs sessionCore).
@@ -29,13 +30,17 @@ export function bootEngine(boot) {
  * @param {{ids?: string[], results?: PromiseSettledResult<{thread?: object}>[], metadata?: Record<string, object>, archivedIds?: string[], engine?: "codex"|"deepseek"}} input
  *   ids: config.threadIds, results: thread/read per id (same order),
  *   metadata: config.threadMetadata, archivedIds: config.archivedThreadIds.
- * @returns {{active: object[], archived: object[], otherEngine: number, missing: number, missingIds: string[]}}
+ * @returns {{active: object[], archived: object[], otherEngine: number, missing: number, missingIds: string[], foreign: object[]}}
  *   active: read threads, newest first; archived: remembered rows this core
- *   can open; otherEngine: hidden sessions recorded by the other core;
- *   missing: other ids that could not be read.
+ *   can open; otherEngine: sessions recorded by another core;
+ *   missing: other ids that could not be read; foreign: with `foreign` on, those other cores' sessions as sidebar rows
+ *   (their remembered metadata, `foreignCore` naming the core that opens them, archived ones marked), newest first;
+ *   `surfaceOf(id)` keeps out the sessions whose surface isn't the Code list's (Chat, Cowork).
  */
-export function partitionSessions({ ids = [], results = [], metadata = {}, archivedIds = [], engine = "codex" } = {}) {
-  const active = [], archived = [], missingIds = [];
+export function partitionSessions({ ids = [], results = [], metadata = {}, archivedIds = [], engine = "codex", foreign: listForeign = false, surfaceOf = null } = {}) {
+  const active = [], archived = [], missingIds = [], others = [];
+  const listed = (id) => listForeign && (typeof surfaceOf !== "function" || (surfaceOf(id) ?? "code") === "code");
+  const foreignRow = (id, owner, archivedRow) => foreignSessionRow(metadata[id], owner, { archived: archivedRow });
   let otherEngine = 0, missing = 0;
   const foreign = (id) => {
     const owner = sessionEngine(metadata[id]);
@@ -44,7 +49,7 @@ export function partitionSessions({ ids = [], results = [], metadata = {}, archi
   ids.forEach((id, index) => {
     const result = results[index];
     if (result?.status === "fulfilled" && result.value?.thread) active.push(result.value.thread);
-    else if (foreign(id)) otherEngine += 1;
+    else if (foreign(id)) { otherEngine += 1; if (listed(id)) others.push(foreignRow(id, sessionEngine(metadata[id]), false)); }
     else { missing += 1; missingIds.push(id); }
   });
   active.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -54,9 +59,10 @@ export function partitionSessions({ ids = [], results = [], metadata = {}, archi
     const owner = sessionEngine(meta);
     // An unattributed row predates engine tags, so only Codex shows it.
     if (meta.modelProvider === 'cowork-vm' || owner === engine || (owner === null && engine === "codex")) archived.push({ ...meta, archived: true });
-    else if (foreign(id)) otherEngine += 1;
+    else if (foreign(id)) { otherEngine += 1; if (listed(id)) others.push(foreignRow(id, owner, true)); }
   }
-  return { active, archived, otherEngine, missing, missingIds };
+  others.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  return { active, archived, otherEngine, missing, missingIds, ...(listForeign ? { foreign: others } : {}) };
 }
 
 // The one-line sidebar notice for sessions loadSessions kept out of the list.

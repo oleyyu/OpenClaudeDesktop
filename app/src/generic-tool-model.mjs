@@ -24,9 +24,14 @@ function valueText(value,pretty=false) {
 // TaskList :4334-4347, TaskStop :4399-4413; run_code reads like Bash's
 // Running/Ran/Failed to run (:4142-4157). [busy, done, failed?]; with no
 // failed verb the classic row keeps the done verb (`Re ?? o ?? S.verb`).
-const todosOf=item=>Array.isArray(item.arguments?.todos)?item.arguments.todos:[];
+const TODO_TOOLS=new Set(['todo_write','update_steps','Run update_steps','write_todos']);
+const todosOf=item=>Array.isArray(item.arguments?.todos)?item.arguments.todos:Array.isArray(item.arguments?.steps)?item.arguments.steps:[];
+const todoRowVerbs=item=>({verbs:[t('Updating todos'),todosOf(item).length?t('Updated todos'):t('Cleared todos')],meta:null});
 const HARNESS_TOOLS={
- todo_write:item=>({verbs:[t('Updating todos'),todosOf(item).length?t('Updated todos'):t('Cleared todos')],meta:null}),
+ todo_write:todoRowVerbs,
+ update_steps:todoRowVerbs,
+ 'Run update_steps':todoRowVerbs,
+ write_todos:todoRowVerbs,
  skill:item=>({verbs:[t('Running skill'),t('Ran skill'),t('Failed to run skill')],meta:string(item.arguments?.name)?`/${item.arguments.name}`:null}),
  exit_plan_mode:()=>({verbs:[t('Proposing plan'),t('Proposed plan'),t('Failed to propose plan')],meta:null}),
  ask_user_question:item=>{
@@ -129,11 +134,16 @@ function output(item) {
  const value=item.result??item.output??item.contentItems;
  return value==null?'':valueText(value,true);
 }
-// The todo_write list as plan-pane steps (turn/plan/updated shape).
+// The todo_write / update_steps / write_todos list as plan-pane steps (turn/plan/updated shape).
 export function todoChecklist(item) {
- if(harnessTool(item)!=='todo_write')return null;
- return todosOf(item).filter(record).map(todo=>({step:string(todo.content)||string(todo.step),
-  status:todo.status==='in_progress'?'inProgress':todo.status==='completed'?'completed':'pending'}));
+ if(!TODO_TOOLS.has(harnessTool(item)))return null;
+ return todosOf(item).filter(record).map(todo=>{
+  const base=string(todo.content)||string(todo.title)||string(todo.description)||string(todo.step);
+  const step=todo.status==='failed'&&base&&!base.startsWith('[failed]')?`[failed] ${base}`:base;
+  const status=todo.status==='in_progress'||todo.status==='inProgress'?'inProgress'
+   :['completed','done','skipped','failed','cancelled','canceled'].includes(todo.status)?'completed':'pending';
+  return {step,status};
+ }).filter(entry=>entry.step);
 }
 // An Asked row with inline approvals is Qoe (KO :6979-6987, :7349-7395): each
 // question, and once the call settled its answer — the DeepSeek tool's output is
@@ -212,7 +222,7 @@ export function genericToolBody(item,state=commandRowState(item)) {
  if(state!=='failed'&&appToolCall(item)?.tool==='AskUserQuestion'&&questionAnswers(item,state))return 'questions';
  if(state==='failed'||harness===null)return 'details';
  if(harness==='exit_plan_mode')return 'none';
- if(harness==='todo_write')return todoChecklist(item).length?'todos':'none';
+ if(TODO_TOOLS.has(harness))return todoChecklist(item).length?'todos':'none';
  if(harness==='ask_user_question'&&questionAnswers(item,state))return 'questions';
  return 'details';
 }

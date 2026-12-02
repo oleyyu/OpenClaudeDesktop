@@ -58,6 +58,9 @@ import { listedSidebarSessions } from './nested-less-side-chats.mjs';
 import { buildSidebarSections, folderBucketMenu, foldingSection, sectionFoldTarget, sectionsFoldedKeys, sectionsPreferences, sectionsRowRegistry, sessionsSectionId,
   sessionsViewPatch, sidebarSectionsList, withLegacyListFields } from './sidebar-sections-layout.mjs';
 import { useRoutineRunsHidden } from './source-sidebar-routines.jsx';
+import { SidebarCoreLogo } from './source-sidebar-core-logo.jsx';
+import { SidebarCoreDropPanel } from './source-sidebar-core-drop.jsx';
+import { coreLabel } from './foreign-sessions-model.mjs';
 import { withoutRoutineRuns } from './sidebar-routines-model.mjs';
 import { SidebarBlankArea, SidebarSectionsList, bulkArchiveConfirmCopy, useSidebarSectionsHost, usePendingSectionFolds } from './source-sidebar-sections.jsx';
 import { useSectionsKeptWhileEmpty, useSidebarSectionsStore } from './source-sidebar-sections-adapters.jsx';
@@ -197,6 +200,7 @@ export function SourceSidebarSessionMenu({
   header = false, settingsItems = null,
   // R3-sections: the sections layout's Move to copy (shared-18 xE / shared-20 Sx); null keeps the classic group copy.
   sectionCopy = null,
+  moveCoreTargets = null, onMoveToCore = null,
 }) {
   // The open submenu (its name) and each numbered submenu's digits (official onKeyDownCapture on those popups: 1-9
   // without modifiers pick an entry while it is open); letter hotkeys stand down while any submenu is open.
@@ -352,6 +356,17 @@ export function SourceSidebarSessionMenu({
     {!busy && !header && <Choice shortcut="u" onClick={() => act(metadata.unread ? "mark-read" : "mark-unread")}>{metadata.unread ? t("Mark as read") : t("Mark as unread")}</Choice>}
     <Choice shortcut="r" onClick={() => { onClose(); onRename(); }}>{t("Rename")}</Choice>
     {onFork && <Choice shortcut="f" disabled={!!forkReason} disabledReason={forkReason} onClick={() => { onClose(); onFork(session); }}>{t("Fork")}</Choice>}
+    {!header && !running && onMoveToCore && Array.isArray(moveCoreTargets) && moveCoreTargets.length > 0 && <Submenu label={t("Continue in")} onOpenChange={trackSubmenu("continue-in")}>
+      {moveCoreTargets.map((core) => {
+        const providerMenus = moveModelMenu(coreCatalog(typeof localStorage !== "undefined" ? localStorage : null, core.id));
+        if (providerMenus?.length) return <Submenu key={core.id} label={core.name}>
+          {providerMenus.map((group) => <Submenu key={group.id} label={group.name}>
+            {group.models.slice(0, 20).map((entry) => <Choice key={entry.model} raw onClick={() => { onClose(); onMoveToCore(session.id, core.id, null, { model: entry.model, modelName: entry.name }); }}>{entry.name}</Choice>)}
+          </Submenu>)}
+        </Submenu>;
+        return <Choice key={core.id} raw onClick={() => { onClose(); onMoveToCore(session.id, core.id); }}>{core.name}</Choice>;
+      })}
+    </Submenu>}
     {!header && nested && nested.childCount > 0 && <Choice onClick={() => { onClose(); nested.onToggle(); }}>{nested.collapsed ? t("Show nested sessions") : t("Hide nested sessions")}</Choice>}
     </SourceMenu.Group>
     <Divider />
@@ -401,6 +416,58 @@ export function SourceSidebarSessionMenu({
     {onDelete && <Choice shortcut="d" variant="danger" disabled={!canArchive} disabledReason={canArchive ? undefined : t("Stop the running task before deleting it.")}
       onClick={() => { onClose(); onDelete(session); }}>{t("Delete")}</Choice>}
     </SourceMenu.Group>
+    {!header && moveCoreTargets?.length > 0 && onMoveToCore && <MoveCoreSubmenuItems session={session} targets={moveCoreTargets} onMove={onMoveToCore} onClose={onClose} />}
+  </div>;
+}
+
+function MoveCoreSubmenuItems({ session, targets, onMove, onClose }) {
+  const logo = (id) => <span className="smenu-icon"><SidebarCoreLogo core={id} size={16} /></span>;
+  const pick = (coreId, options) => { onClose(); onMove(session.id, coreId, options); };
+  return <>
+    <Divider />
+    <SourceMenu.Submenu>
+      <SourceMenu.SubmenuTrigger label={t("Continue in")}>{t("Continue in")}</SourceMenu.SubmenuTrigger>
+      <SourceMenu.Popup label={t("Continue in")}>
+        <SourceMenu.Group>
+          {targets.map((core) => {
+            if (core.modelGroups?.length) return <SourceMenu.Submenu key={core.id}>
+              <SourceMenu.SubmenuTrigger label={core.name} leading={logo(core.id)} data-move-core={core.id}>{core.name}</SourceMenu.SubmenuTrigger>
+              <SourceMenu.Popup label={core.name}>
+                <SourceMenu.Group>
+                  <SourceMenu.Item data-move-model="" onClick={() => pick(core.id, { model: null, modelName: null })}>{t("{core}’s default model", { core: core.name })}</SourceMenu.Item>
+                </SourceMenu.Group>
+                <SourceMenu.Separator />
+                <SourceMenu.Group>
+                  {core.modelGroups.map((group) => <SourceMenu.Submenu key={group.id}>
+                    <SourceMenu.SubmenuTrigger label={group.name} data-move-provider={group.id}>{group.name}</SourceMenu.SubmenuTrigger>
+                    <SourceMenu.Popup label={group.name}>
+                      <SourceMenu.Group>
+                        {group.models.map((entry) => <SourceMenu.Item key={entry.model} data-move-model={entry.model} onClick={() => pick(core.id, { model: entry.model, modelName: entry.name })}>{entry.name}</SourceMenu.Item>)}
+                      </SourceMenu.Group>
+                    </SourceMenu.Popup>
+                  </SourceMenu.Submenu>)}
+                </SourceMenu.Group>
+              </SourceMenu.Popup>
+            </SourceMenu.Submenu>;
+            return <SourceMenu.Item key={core.id} data-move-core={core.id} leading={logo(core.id)}
+              onClick={() => pick(core.id)}>{core.name}</SourceMenu.Item>;
+          })}
+        </SourceMenu.Group>
+      </SourceMenu.Popup>
+    </SourceMenu.Submenu>
+  </>;
+}
+
+/**
+ * Multi-core sidebar: the row menu of a session another core recorded (foreign-sessions-model.mjs).
+ */
+export function SourceSidebarForeignSessionMenu({ session, core, metadata = {}, onOpen, onAction, onClose, moveCoreTargets = null, onMoveToCore = null }) {
+  return <div className="source-session-menu-contents" data-foreign-core={core}>
+    <SourceMenu.Group>
+      <Choice onClick={() => { onClose(); onOpen(session); }}>{t("Open in {core}", { core: coreLabel(core) })}</Choice>
+      <Choice onClick={() => { onClose(); onAction(metadata.pinned ? "unpin" : "pin", session); }}>{metadata.pinned ? t("Unpin") : t("Pin")}</Choice>
+    </SourceMenu.Group>
+    {moveCoreTargets?.length > 0 && onMoveToCore && <MoveCoreSubmenuItems session={session} targets={moveCoreTargets} onMove={onMoveToCore} onClose={onClose} />}
   </div>;
 }
 
@@ -818,6 +885,8 @@ export function SourceSidebar({
   // port-v02-shell: the Code rows' hover card (source-sidebar-hover-card.jsx) answers approvals through main.jsx's
   // approval runtime: { runtime, respond(request, payload) }.
   hoverCard = null,
+  // Multi-core sidebar & Group by › Model/Core (v0.3 feature port on 0.2 native UI).
+  multiCore = null,
 }) {
   const toasts = useSourceToasts();
   const intl = useStartIntl();
@@ -919,16 +988,18 @@ export function SourceSidebar({
   // R3-sections: groupsKeptWhileEmpty (KO keeps a new, still empty section listed) lives in the sections store only.
   const keptWhileEmpty = useSectionsKeptWhileEmpty();
   const sectionsModel = useMemo(() => sectionsList ? buildSidebarSections({ sections: sectionsList, sessions: listedSessions, preferences: legacyPreferences,
-    metadata: sessionMetadata, customGroups, knownFolders: folders, state, fallbackCwd, pinnedOrder, repoIdentities, projectOrder, keptWhileEmpty, held: loading }) : null,
-  [sectionsList, listedSessions, legacyPreferences, sessionMetadata, customGroups, folders, state, fallbackCwd, pinnedOrder, repoIdentities, projectOrder, keptWhileEmpty, loading]);
+    metadata: sessionMetadata, customGroups, knownFolders: folders, state, fallbackCwd, pinnedOrder, repoIdentities, projectOrder, keptWhileEmpty, held: loading,
+    extraGroupBy: multiCore?.extraGroupBy ?? null, models: Array.isArray(models) ? models : [], cores: multiCore?.coreList ?? [], coreOf: multiCore?.coreOf ?? null }) : null,
+  [sectionsList, listedSessions, legacyPreferences, sessionMetadata, customGroups, folders, state, fallbackCwd, pinnedOrder, repoIdentities, projectOrder, keptWhileEmpty, loading, multiCore?.extraGroupBy, models, multiCore?.coreList, multiCore?.coreOf]);
   // Cowork port: the Cowork list follows its own Group and sort (hub-sidebar-model.mjs; Unread splits the flat list).
   const coworkView = useCoworkSidebarView();
   const listGroups = useMemo(() => sectionsModel ? sectionsModel.buckets : buildSidebarGroups({ sessions: listedSessions,
-    preferences: mode === "code" ? preferences : mode === "cowork" ? coworkListPreferences(preferences, coworkView) : { ...preferences, groupBy: "date" }, metadata: sessionMetadata, customGroups, knownFolders: folders,
+    preferences: mode === "code" ? (multiCore?.extraGroupBy ? { ...preferences, groupBy: multiCore.extraGroupBy } : preferences) : mode === "cowork" ? coworkListPreferences(preferences, coworkView) : { ...preferences, groupBy: "date" }, metadata: sessionMetadata, customGroups, knownFolders: folders,
     state, search: "", fallbackCwd, pinnedOrder, repoIdentities, projectOrder, contentMatches: null, currentLayout: mode === "code",
+    models: Array.isArray(models) ? models : [], cores: multiCore?.coreList ?? [], coreOf: multiCore?.coreOf ?? null,
   }), [mode, coworkView, listedSessions, preferences.groupBy, preferences.sortBy, preferences.ascending, preferences.status,
     preferences.stateActivityDays, preferences.showEmptyGroups, sessionMetadata, customGroups, folders, state, fallbackCwd, pinnedOrder,
-    repoIdentities, projectOrder, sectionsModel]);
+    repoIdentities, projectOrder, sectionsModel, multiCore?.extraGroupBy, models, multiCore?.coreList, multiCore?.coreOf]);
   const displayed = useMemo(() => !sectionsModel && mode === "cowork" && coworkView.groupBy === "unread"
     ? coworkUnreadGroups(listGroups, (session) => ({ unread: !!sessionMetadata[session.id]?.unread, explicitUnread: !!sessionMetadata[session.id]?.unread }), coworkGroupLabel)
     : listGroups, [listGroups, sectionsModel, mode, coworkView.groupBy, sessionMetadata]);
@@ -1265,7 +1336,9 @@ export function SourceSidebar({
   };
   // R3-sections step 3 (WI-5): the Code list's Group and sort is 2.42304.0 shared-21 _U / vU / aU / oU (sessionList) over
   // the CDS Dropdown (source-sidebar-filter-current.jsx); the classic Filter below stays the chat list's.
-  const headerControls = mode === "code" ? <SourceCodeSidebarFilter preferences={preferences} listRef={navRef} /> : <>
+  const headerControls = mode === "code" ? <SourceCodeSidebarFilter preferences={preferences} listRef={navRef}
+    extraGroupBy={multiCore?.extraGroupBy ?? null} groupByCore={!!multiCore?.groupByCore} groupByModel={!!multiCore?.groupByModel}
+    onExtraGroupBy={multiCore?.onExtraGroupBy ?? null} /> : <>
     {/* sidebar-groups.js:5352-5377 _w: aria-label and Kl content "Search" with the
         search_palette shortcut (⇧⌘K), hoverable false; it opens the command palette in
         search mode (DF("search"), source-sidebar-palette.jsx). */}
@@ -1415,6 +1488,7 @@ export function SourceSidebar({
           openRowMenu(session, { anchor: event.currentTarget.querySelector('[data-row-main-button]'), point: { x: event.clientX, y: event.clientY } });
         }}>
         <SourceCodeSidebarRow view={view} details={details} label={shownName(session)} pinned={pinned} selected={selected} shown={shown}
+          coreIcon={multiCore?.showCoreLogos ? <SidebarCoreLogo core={multiCore.coreOf?.(session)} /> : null}
           title={<><span className="source-session-title">{shownName(session)}</span>{lineage && <span className="source-sr-only"> {lineage}</span>}</>}
           menu={<SidebarCurrentMenuHost>{more}</SidebarCurrentMenuHost>}
           menuOpen={rowMenuOpen} anyMenuOpen={!!menu} contextMenuOpen={rowMenuOpen && !!menu.point} dragging={!!drag}
@@ -1629,6 +1703,8 @@ export function SourceSidebar({
     {/* sidebar-groups.js:13871-13907 cI: project buckets have no target, so no tooltip.
         :19866-19880: the Other bucket has no cwd, so no '+'. */}
     {group.cwd && onProject && <ToolButton label={t("New session in {name}", { name: group.label })} icon="Add" tooltip={false} onClick={() => onProject(group.cwd)} />}
+    {group.provider && multiCore?.onNewSessionForModel && <ToolButton label={t("New session in {name}", { name: group.label })} icon="Add" tooltip={false} onClick={() => multiCore.onNewSessionForModel(group.provider, group.recentModel)} />}
+    {group.core && multiCore?.onNewSessionForCore && <ToolButton label={t("New session in {name}", { name: group.label })} icon="Add" tooltip={false} onClick={() => multiCore.onNewSessionForCore(group.core)} />}
     {/* sidebar-groups.js:17392-17410 / :18560-18590 / :19895-19905: a custom group's '+' (cI with the
         Dz target: the folder its sessions share, else none) is labelled with the target and the group,
         with the target tooltip and an 'Added to {group}' detail; in the code list it is the xs glyph in
@@ -1655,7 +1731,7 @@ export function SourceSidebar({
   // R3-sections: what the sections layout (source-sidebar-sections.jsx) takes from this list.
   const sectionsHost = sectionsModel && {
     renderRows: renderGroupRows, shiftStyle, toggle: toggleGroup, folded: closed, drag, dropTargets: !!onSessionAction, headerControls, canCreate: !!onCreateGroup,
-    trailing: (group, { first }) => first || (group.cwd && onProject) || (group.customGroupId && onGroupAction) || (group === olderGroup && olderMenuAvailable) ? groupActions(group, first) : null,
+    trailing: (group, { first }) => first || (group.cwd && onProject) || (group.provider && multiCore?.onNewSessionForModel) || (group.core && multiCore?.onNewSessionForCore) || (group.customGroupId && onGroupAction) || (group === olderGroup && olderMenuAvailable) ? groupActions(group, first) : null,
     // R3-sections (WI-4): a Sessions folder bucket's header menu is the original shared-20 yx as a worked-out group (sT → bC,
     // sidebar-sections-layout.mjs folderBucketMenu); Pinned and the date / state buckets have none (bC V).
     folderMenu: (group) => onSessionAction ? folderBucketMenu(group, { order: sectionKeysOf(false), projectOrder,
@@ -1677,6 +1753,9 @@ export function SourceSidebar({
     ? [["New", "Add", "new"], ["Projects", "Projects", "projects"], ["Import Chat History", "History", "import-history"], ["Routines", "Clock", "routines"], ["Customize", "Tool", "customize"]]
     // Chat lane (0.3 port): Chat mode lists its conversations on a Chats page (source-chats-page.jsx).
     : [["New", "Add", "new"], ...(mode === 'chat' ? [["Chats", "Chats", "chats"]] : []), ["Projects", "Projects", "projects"], ["Artifacts", "Artifacts", "artifacts"], ["Scheduled", "Clock", "routines"], ["Design", "Palette", "design"], ["Customize", "Tool", "customize"]];
+  const pinnedNavRows = mode === 'code' && multiCore?.onOpenImportCore
+    ? [...primaryRows.slice(1, 3), ["Import Core", "Box", "import-core"], ...primaryRows.slice(3)]
+    : primaryRows.slice(1);
   const renderNavRow = ([label, icon, key]) => {
     const selected = key === "new" ? section === "new" && !current : section === key;
     // shared-21 ND (:7590-7597) puts "group" on every plain row button, so the
@@ -1685,7 +1764,7 @@ export function SourceSidebar({
       aria-current={key === "new" && selected ? "page" : undefined} aria-keyshortcuts={key === "new" ? "Meta+n" : undefined}
       // shared-19 MY: New session drags into the session area as a new split side (a draft pane).
       onPointerDown={key === "new" && mode === "code" && windowActions?.onOpenSplit ? (event) => beginDrag(event, { key: "__new-session-drag-source__", label: t("New session"), draft: true }) : undefined}
-      onClick={() => key === "new" ? onNew?.() : setSection?.(key)}>
+      onClick={() => key === "new" ? onNew?.() : key === "import-core" ? multiCore?.onOpenImportCore?.() : setSection?.(key)}>
       {/* sidebar-groups.js:12828-12842: only New's df-leading-slot holds mD
           (:7062-7073) - span.df-new-circle around Icon Add "sm" (16, shared-frame
           ra) in text-secondary, primary on row hover / selected. Size, fill and the
@@ -1811,7 +1890,7 @@ export function SourceSidebar({
             : (at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
           event.preventDefault(); rows[next].focus(); rows[next].scrollIntoView({ block: "nearest" });
         }}>
-        {mode === 'code' && <div data-testid="nav-pin-rows" className="source-sidebar-nav-pins">{primaryRows.slice(1).map(renderNavRow)}</div>}
+        {mode === 'code' && <div data-testid="nav-pin-rows" className="source-sidebar-nav-pins">{pinnedNavRows.map(renderNavRow)}</div>}
         {/* R3-sections (WI-4): shared-22 vj → shared-21 _B, the Code list's blank-area menu, with this list as its trigger. */}
         <SidebarBlankArea enabled={mode === "code" && !!onSessionAction} showCreateGroup={!!onCreateGroup} onNewSession={onNew} onNewEnvironment={onCreateEnvironment}>
         <div className="df-session-list flex flex-col">
@@ -1923,6 +2002,10 @@ export function SourceSidebar({
     </div>
     {setSidebarWidth && <SidebarResizeHandle width={sidebarWidth} minWidth={sidebarFloor} collapsed={collapsed} onCommit={setSidebarWidth} onCollapse={onCollapse} onCollapsedChange={onCollapsedChange} />}
     <SidebarDragGhost drag={drag} />
+    {mode === "code" && multiCore?.onMoveToCore && <SidebarCoreDropPanel enabled={mode === "code" && !collapsed} coreOf={(id) => {
+      const hit = sourceSessions.find((session) => session.id === id);
+      return hit ? multiCore.coreOf?.(hit) ?? null : null;
+    }} loadTargets={multiCore.loadMoveTargets} onDrop={multiCore.onMoveToCore} />}
     {surfaceMenu && <SourceMenu.Popup anchor={surfaceMenu} side="right" label={t('More')} onClose={() => setSurfaceMenu(null)}>
       <SourceMenu.Item icon="Chats" checked={mode === 'chat'} checkedRole="radio" onClick={() => { setSurfaceMenu(null); onMode?.('chat'); }}>{t('Chat')}</SourceMenu.Item>
       <SourceMenu.Item icon="Tasks" checked={mode === 'cowork'} checkedRole="radio" onClick={() => { setSurfaceMenu(null); onMode?.('cowork'); }}>{t('Cowork')}</SourceMenu.Item>
@@ -1932,11 +2015,19 @@ export function SourceSidebar({
       onClose={() => setMenu(null)}>
       {menu.kind === "filter" && (mode === "cowork" ? <SourceCoworkGroupSortMenu preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} />
         : <SourceSidebarFilterMenu showMetadataOption={false} preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} knownFolders={folders} customGroups={customGroups} />)}
-      {menu.kind === "session" && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={customGroups}
+      {menu.kind === "session" && (mode === "code" && !menu.multi && multiCore?.foreignCoreOf?.(menu.session)
+        ? <SourceSidebarForeignSessionMenu session={menu.session} core={multiCore.foreignCoreOf(menu.session)} metadata={sessionMetadata[menu.session.id]}
+            onOpen={(target) => onOpen?.(target.id)}
+            onAction={(action, target, payload) => runAction(action, target, payload)} onClose={() => setMenu(null)}
+            moveCoreTargets={multiCore?.moveTargetsFor ? multiCore.moveTargetsFor(menu.session) : null}
+            onMoveToCore={multiCore?.onMoveToCore ?? null} />
+        : <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={customGroups}
         state={state} onAction={(action, target, payload) => runAction(action, target, action === "pinned-order" ? { ...payload, ids: withPinnedOrder(pinnedOrder, payload.ids) } : payload)} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.session.id)}
         unarchiving={!!unarchiving?.has?.(menu.session.id)}
         onCreateGroup={onCreateGroup ? (targets) => setGroupDialog({ kind: "create", sessions: targets }) : undefined} sectionCopy={sectionsModel ? sectionMessages : null}
         onDelete={(target) => requestDelete([target])} onFork={(target) => runAction("fork", target)} forkUnavailable={forkUnavailable}
+        moveCoreTargets={mode === "code" && !menu.multi && multiCore?.moveTargetsFor ? multiCore.moveTargetsFor(menu.session) : null}
+        onMoveToCore={mode === "code" && !menu.multi ? multiCore?.onMoveToCore ?? null : null}
         pinnedSiblings={pinnedIds} editors={editors} shareable={shareable} windowActions={menu.multi ? null : windowActions}
         nested={(() => {
           const count = [...runsByGroup.values()].flatMap((entry) => entry.runs).find((run) => run.parentId === menu.session.id)?.rows.length || 0;
@@ -1948,7 +2039,7 @@ export function SourceSidebar({
             return { pin: pin ? { ...pin, sessions: pinTargets(selectedSessions, sessionMetadata, true) } : null,
               unpin: unpin ? { ...unpin, sessions: pinTargets(selectedSessions, sessionMetadata, false) } : null };
           })(),
-          onBulk: (action, targets, payload) => action === "delete" ? bulkDeleteTargets(targets, current).length && requestDelete(bulkDeleteTargets(targets, current)) : runBulk(action, targets, payload) } : undefined} />}
+          onBulk: (action, targets, payload) => action === "delete" ? bulkDeleteTargets(targets, current).length && requestDelete(bulkDeleteTargets(targets, current)) : runBulk(action, targets, payload) } : undefined} />)}
       {menu.kind === "group" && (() => {
         const group = menu.group, custom = groupMenuKind(group) === "custom";
         const archivable = bulkTargets(group.sessions, { metadata: sessionMetadata, currentId: current, state, action: "archive" });

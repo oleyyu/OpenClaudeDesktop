@@ -91,7 +91,19 @@ export function changePreview(change) {
   if (!valid && raw && !/^(@@|diff --git|--- )/m.test(raw) && ['add', 'delete'].includes(kind)) {
     const lines = raw.split('\n'); if (lines.at(-1) === '') lines.pop();
     rows = lines.map((text, index) => ({ type: kind === 'add' ? 'added' : 'removed', text, oldLine: kind === 'delete' ? index + 1 : null, newLine: kind === 'add' ? index + 1 : null }));
-  } else if (!valid) return { raw, rows: [], added: 0, removed: 0, fallback: true };
+  } else if (!valid) {
+    // When a unified diff hunk header disagrees with its body line count (so strict parseUnifiedDiff falls back),
+    // count +/- lines inside hunk bodies so the per-turn edits card and tool summary agree on additions/deletions.
+    let added = 0, removed = 0, inHunk = false;
+    for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
+      if (line.startsWith('@@ ')) { inHunk = true; continue; }
+      if (line.startsWith('diff --git ') || line.startsWith('--- ') || line.startsWith('+++ ')) { inHunk = false; continue; }
+      if (!inHunk) continue;
+      if (line.startsWith('+')) added++;
+      else if (line.startsWith('-')) removed++;
+    }
+    return { raw, rows: [], added, removed, fallback: true };
+  }
   const added = rows.filter(row => row.type === 'added').length, removed = rows.filter(row => row.type === 'removed').length;
   return { raw, rows, added, removed, pureSide: added && !removed && rows.every(row => ['added', 'note'].includes(row.type)) ? 'added' : removed && !added && rows.every(row => ['removed', 'note'].includes(row.type)) ? 'removed' : null };
 }
@@ -130,7 +142,8 @@ export function coalesceFileRuns(items) {
 // run too (their images go in the member's body inside the group, FN :17324); a hook's injected context does not.
 // Claude's stands-alone tools (ask_user_question, push_notification, send_to_user, report_findings) and the
 // DeepSeek core's `present` cards are never folded into a group either (agent-tool-titles.mjs appToolStandsAlone).
-const groupable = item => ['commandExecution', 'fileChange', 'webSearch', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'computerUse', 'imageView', 'imageGeneration', 'sleep'].includes(item.type) && !questionReceipt(item) && !appToolStandsAlone(item);
+const groupable = item => ['commandExecution', 'fileChange', 'webSearch', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'computerUse', 'imageView', 'imageGeneration', 'sleep'].includes(item.type) && !questionReceipt(item) && !appToolStandsAlone(item)
+  && !(item.type === 'commandExecution' && item.source === 'userShell');
 // Npe/Die: a prose/turn boundary closes a tool segment. This surface adds
 // groups containing file or command tools (including pure command batches).
 // Members retain their real ids and original order.

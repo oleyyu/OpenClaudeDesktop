@@ -9,6 +9,8 @@ import { SourceMenu } from './source-menu.jsx';
 import { Icon } from './icons';
 import { permissionLabel } from './source-permission-menu.jsx';
 import { ChatComposerProjectItems } from './source-project-menu.jsx';
+import { useComposerDictation } from './use-composer-dictation.js';
+import { ComposerDictationButton } from './source-composer-dictation.jsx';
 import { t } from '../electron/i18n/index.mjs';
 
 function Editor({ node, measure, disabled, minLines, current, preview }) {
@@ -27,6 +29,8 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
   modelsLoading, permission, workdir, folderLabel, onFolder, onDrop, canAttach, projectPicker = null }) {
   const [folderAnchor, setFolderAnchor] = useState(null);
   const input = useRef(null);
+  const dictation = useComposerDictation({ editorRef: input, enabled: !disabled && !sending });
+  const dictationControl = dictation.shown ? <ComposerDictationButton dictation={dictation} iconSize={20} /> : null;
   const minLines = current ? 1 : 2;
   const open = kind => event => onMenu(kind, event.currentTarget);
   const send = <Button variant={current ? 'ghost' : 'brand'} iconOnly icon={current ? "ArrowReturn" : "ArrowUp"} iconSize={20}
@@ -61,6 +65,7 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
       {previewPrompt && <Overlay><p className={ideaPreviewClass}>{previewPrompt}</p></Overlay>}
       {attachments && <Attachments>{attachments}</Attachments>}
       <Actions gap="tight" leading={current ? null : addControl}
+        trailing={dictationControl}
         send={<SourceTooltip content={t(showStop ? 'Stop' : 'Send')} shortcut={showStop ? 'escape' : 'enter'}>{showStop ? stop : send}</SourceTooltip>}
         idle={null} />
       <Chin leading={current ? replyLeading : leading} trailing={<>{modelControl}{permissionControl}</>} />

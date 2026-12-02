@@ -109,11 +109,13 @@ const subGroupBy = (section) => section.groupBy === 'date' ? 'date' : section.gr
 export function buildSidebarSections({
   sections = [], sessions = [], preferences, metadata = {}, customGroups = [], knownFolders = [], state = {}, fallbackCwd = '',
   now = Date.now(), locale, pinnedOrder = [], repoIdentities = {}, projectOrder = [], keptWhileEmpty = [], held = false, statusGrouping = true,
+  extraGroupBy = null, models = [], cores = [], coreOf = null,
 } = {}) {
-  const prefs = sectionsPreferences(preferences, sections);
+  const basePrefs = sectionsPreferences(preferences, sections);
+  const prefs = extraGroupBy === 'model' || extraGroupBy === 'core' ? { ...basePrefs, groupBy: extraGroupBy } : basePrefs;
   const groups = customGroups.filter(group => typeof group?.id === 'string' && group.id && typeof group.name === 'string' && group.name);
   const groupIds = new Set(groups.map(group => group.id));
-  const common = { metadata, customGroups, knownFolders, state, fallbackCwd, now, locale, pinnedOrder, repoIdentities, projectOrder, search: '', currentLayout: true };
+  const common = { metadata, customGroups, knownFolders, state, fallbackCwd, now, locale, pinnedOrder, repoIdentities, projectOrder, search: '', currentLayout: true, models, cores, coreOf };
   // The rows of the list (status filter, sort and Pinned order as the host list has them), as one flat pass.
   const listed = buildSidebarGroups({ ...common, sessions, preferences: { ...prefs, groupBy: 'none' } });
   const pinnedBucket = listed.find(group => group.kind === 'pinned') ?? null;

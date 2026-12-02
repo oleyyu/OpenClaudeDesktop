@@ -20,6 +20,7 @@ import { SourceSwitch as SettingSwitch } from './source-switch.jsx';
 import { SourceSettingsButton } from './source-settings-button.jsx';
 import { SourceSegments } from './source-segments.jsx';
 import { SourceSelect } from './source-select.jsx';
+import { SourceMenu } from './source-menu.jsx';
 import './source-settings-computer-use.css';
 
 /** The apps every session has allowed right now (service.cjs allGrants) and a revoke that refreshes them. */
@@ -44,21 +45,83 @@ export function useComputerUseGrants(desktopCall, active) {
  * Recording is off) or "unavailable" (no native module); null while it is being read.
  */
 export function useComputerUseTeachStatus(desktopCall, active) {
-  const [status, setStatus] = useState(null);
+  return useComputerUseProbe(desktopCall, active).teachStatus;
+}
+
+export function useComputerUseProbe(desktopCall, active) {
+  const [state, setState] = useState({ teachStatus: null, permissions: null });
   useEffect(() => {
     if (!active) return undefined;
     let live = true;
     (async () => {
-      let next = 'unavailable';
+      let next = { teachStatus: 'unavailable', permissions: null };
       try {
         const answer = await desktopCall('computer-use:probe', {});
-        if (answer?.ok) next = answer.result?.axTrusted === true && answer.result?.screenCapture === true ? 'available' : 'permissions';
-      } catch { next = 'unavailable'; }
-      if (live) setStatus(next);
+        if (answer?.ok) {
+          const accessibility = answer.result?.axTrusted === true, screenRecording = answer.result?.screenCapture === true;
+          next = { teachStatus: accessibility && screenRecording ? 'available' : 'permissions', permissions: { accessibility, screenRecording } };
+        }
+      } catch { /* unavailable */ }
+      if (live) setState(next);
     })();
     return () => { live = false; };
   }, [desktopCall, active]);
-  return status;
+  return state;
+}
+
+/** Installed apps for Denied apps' Add app menu (computer-use:installed-apps). */
+export function useComputerUseInstalledApps(desktopCall, active) {
+  const [apps, setApps] = useState([]);
+  useEffect(() => {
+    if (!active) return undefined;
+    let live = true;
+    Promise.resolve(desktopCall('computer-use:installed-apps', {})).then((answer) => {
+      if (live) setApps(Array.isArray(answer?.apps) ? answer.apps.filter((app) => typeof app?.bundleId === 'string' && typeof app?.displayName === 'string') : []);
+    }, () => { if (live) setApps([]); });
+    return () => { live = false; };
+  }, [desktopCall, active]);
+  return apps;
+}
+
+export function ComputerUseDeniedAppsControl({ denied, installed, disabled, onChange }) {
+  const [anchor, setAnchor] = useState(null);
+  const deniedSet = new Set(denied);
+  const choices = (installed || []).filter((app) => !deniedSet.has(app.bundleId)).sort((a, b) => a.displayName.localeCompare(b.displayName));
+  return <>
+    <SourceSettingsButton variant="secondary" size="sm" disabled={disabled || choices.length === 0}
+      onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>{t('Add app')}</SourceSettingsButton>
+    {anchor && <SourceMenu.Popup anchor={anchor} side="bottom" align="end" label={t('Add app')} onClose={() => setAnchor(null)}>
+      {choices.map((app) => <SourceMenu.Item key={app.bundleId} onClick={() => { setAnchor(null); onChange([...denied, app.bundleId]); }}>{app.displayName}</SourceMenu.Item>)}
+    </SourceMenu.Popup>}
+  </>;
+}
+
+export function ComputerUseDeniedApps({ denied, installed, disabled, onChange }) {
+  if (!denied?.length) return <p className="text-footnote text-secondary">{t('No apps denied. Add an app to automatically reject DeepSeek’s requests for it.')}</p>;
+  const names = new Map((installed || []).map((app) => [app.bundleId, app.displayName]));
+  return <div className="flex flex-wrap gap-1.5" data-computer-use-denied="">
+    {denied.map((bundleId) => {
+      const name = names.get(bundleId) ?? bundleId;
+      return <div key={bundleId} className="bg-surface-0 border-border-300 flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm" title={bundleId}>
+        <span className="text-primary">{name}</span>
+        <SourceSettingsButton variant="ghost" size="xxs" iconOnly icon="X" iconSize="auto-sm" flush="end" disabled={disabled}
+          aria-label={t('Remove {app} from deny list', { app: name })} onClick={() => onChange(denied.filter((id) => id !== bundleId))}/>
+      </div>;
+    })}
+  </div>;
+}
+
+export function computerUseTccState({ teachStatus = null, permissions = null } = {}) {
+  if (permissions) return { accessibility: permissions.accessibility ? 'granted' : 'notDetermined', screenRecording: permissions.screenRecording ? 'granted' : 'notDetermined' };
+  return teachStatus === 'unavailable' ? { accessibility: 'notSupported', screenRecording: 'notSupported' } : null;
+}
+export const computerUsePermissionRowsShown = (tcc) => tcc !== null && (tcc.accessibility !== 'notSupported' || tcc.screenRecording !== 'notSupported');
+const permissionBadge = (status) => status === 'granted' ? t('Granted') : status === 'notSupported' ? t('Not supported') : t('Not requested');
+export function ComputerUsePermissionControl({ status, onOpen }) {
+  return <div className="flex items-center gap-2">
+    <span className="ccmd-badge">{permissionBadge(status)}</span>
+    {status === 'granted' || status === 'notSupported' ? null : <SourceSettingsButton variant="secondary" size="sm" onClick={onOpen}>{t('Open System Settings')}</SourceSettingsButton>}
+  </div>;
 }
 
 /** The teach row's text for a status (null — still reading — reads as available). */
@@ -176,9 +239,12 @@ export function ComputerUseAllowedApps({ apps, onRemove, busy }) {
  * The group for source-settings.jsx `groups`: {tab, title, badge, description, rows}.
  * row(id, label, description, control) and the rest are source-settings.jsx's own helpers.
  */
-export function computerUseSettingsGroup({ row, shownValue, config, save, grants, revoke, busy, preferredMode, onPreferredMode, teachStatus = null, agentDesktopStatus = null, onOpenPermission = null }) {
+export function computerUseSettingsGroup({ row, shownValue, config, save, grants, revoke, busy, preferredMode, onPreferredMode, teachStatus = null, agentDesktopStatus = null, onOpenPermission = null, permissions = null, installedApps = undefined, onOpenSystemSettings = null }) {
   const backend = computerUseBackendValue(shownValue('computerUseBackend', config.computerUseBackend));
   const enabled = shownValue('agentComputerUse', config.agentComputerUse) !== false;
+  const denied = (shownValue('computerUseDeniedBundleIds', config.computerUseDeniedBundleIds) ?? []).filter((id) => typeof id === 'string');
+  const saveDenied = (next) => save('computerUseDeniedBundleIds', next);
+  const tcc = permissions ? computerUseTccState({ teachStatus, permissions }) : null;
   return {
     tab: 'general', title: 'Computer use', badge: t('Beta'),
     description: t('Not available in cloud sessions.'),
@@ -198,9 +264,18 @@ export function computerUseSettingsGroup({ row, shownValue, config, save, grants
           <SourceSelect label={t('Backend')} align="end" className="sselect-width-160" value={backend} disabled={busy}
             onChange={(value) => save('computerUseBackend', value)} items={COMPUTER_USE_BACKEND_ITEMS.map((item) => ({ ...item, label: t(item.label), ...(item.description ? { description: t(item.description) } : {}) }))}/>),
           ...(backend === 'agent-desktop' ? { below: <AgentDesktopStatus status={agentDesktopStatus} onOpenPermission={onOpenPermission}/> } : {}) },
+        ...(installedApps !== undefined ? [{ ...row('computer-use-denied-apps', t('Denied apps'), t('Automatically reject requests for these apps.'),
+          <ComputerUseDeniedAppsControl denied={denied} installed={installedApps} disabled={busy} onChange={saveDenied}/>),
+          below: <ComputerUseDeniedApps denied={denied} installed={installedApps} disabled={busy} onChange={saveDenied}/> }] : []),
         { ...row('computer-use-allowed-apps', t('Allowed apps'), null, null),
           below: <ComputerUseAllowedApps apps={grants} busy={busy} onRemove={revoke}/> },
         row('computer-use-teach', t('Teach mode'), computerUseTeachDescription(teachStatus), null),
+        ...(onOpenSystemSettings && computerUsePermissionRowsShown(tcc) ? [
+          row('computer-use-accessibility', t('Accessibility'), '',
+            <ComputerUsePermissionControl status={tcc.accessibility} onOpen={() => onOpenSystemSettings('accessibility')}/>),
+          row('computer-use-screen-recording', t('Screen recording'), '',
+            <ComputerUsePermissionControl status={tcc.screenRecording} onOpen={() => onOpenSystemSettings('screenRecording')}/>),
+        ] : []),
       ] : []),
     ],
   };

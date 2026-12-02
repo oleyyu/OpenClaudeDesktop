@@ -84,6 +84,18 @@ export const HOOK_BLOCKED = "A {event} hook blocked this action.";
 export const HOOK_FAILED = "A {event} hook failed.";
 // HookEventName (camelCase) as the hook configs spell it: preToolUse → PreToolUse.
 const hookEventName = (name) => typeof name === "string" && name ? name[0].toUpperCase() + name.slice(1) : "hook";
+/**
+ * A completed hook run that blocked or failed (HookRunSummary): what it said (its status message, then its error /
+ * warning / stop / feedback entries), its event name and whether it blocked a prompt (UserPromptSubmit). null for a run
+ * that did neither.
+ */
+export function hookRunOutcome(run) {
+  if (!run || typeof run.id !== "string" || !["blocked", "failed"].includes(run.status)) return null;
+  const entries = (Array.isArray(run.entries) ? run.entries : []).filter((entry) => ["error", "warning", "stop", "feedback"].includes(entry?.kind) && typeof entry.text === "string" && entry.text.trim()).map((entry) => entry.text.trim());
+  const details = [typeof run.statusMessage === "string" ? run.statusMessage.trim() : "", ...entries].filter(Boolean).join("\n") || null;
+  const event = hookEventName(run.eventName);
+  return { status: run.status, details, event, promptBlocked: run.status === "blocked" && event === "UserPromptSubmit" };
+}
 function threadNotice(method, p) {
   if (method === "guardianWarning") return typeof p.message === "string" && p.message ? { kind: "guardian", summary: p.message, details: null } : null;
   if (method === "autoApprovalReview/strictReviewRequired") return { kind: "strictReview", summary: STRICT_REVIEW_REQUIRED, details: null };
@@ -293,10 +305,83 @@ export function isItemStreaming(state, threadId, item) {
 }
 
 function observeItemPhase(state, threadId, itemId, phase) {
+  if (state.itemPhases?.[threadId]?.[itemId] === phase) return state.itemPhases;
   return {
     ...state.itemPhases,
     [threadId]: { ...state.itemPhases?.[threadId], [itemId]: phase },
   };
+}
+
+export const MAX_LIVE_COMMAND_OUTPUT_CHARS = 512_000;
+const OUTPUT_HEAD_CHARS = 64_000;
+const OUTPUT_TRUNCATION_MARKER = "\n… [earlier command output truncated to keep memory bounded] …\n";
+
+export function appendBoundedOutput(existing, delta, limit = MAX_LIVE_COMMAND_OUTPUT_CHARS) {
+  const prev = typeof existing === "string" ? existing : "";
+  const chunk = typeof delta === "string" ? delta : "";
+  if (!chunk) return prev;
+  if (prev.length + chunk.length <= limit) return prev + chunk;
+  const tailBudget = Math.max(0, limit - OUTPUT_HEAD_CHARS - OUTPUT_TRUNCATION_MARKER.length);
+  const head = prev.length >= OUTPUT_HEAD_CHARS ? prev.slice(0, OUTPUT_HEAD_CHARS) : (prev + chunk).slice(0, OUTPUT_HEAD_CHARS);
+  const tail = chunk.length >= tailBudget
+    ? chunk.slice(-tailBudget)
+    : prev.slice(-(tailBudget - chunk.length)) + chunk;
+  return head + OUTPUT_TRUNCATION_MARKER + tail;
+}
+
+const EVICTABLE_THREAD_BUCKETS = [
+  "items", "itemPhases", "diffs", "turnStats", "turnTimes", "plans", "planDocs",
+  "hookRuns", "autoReviews", "background", "backgroundReads", "backgroundStarts",
+  "taskTurnFacts", "warnings", "threadNotices", "promptBlocks", "retrying",
+  "safetyBuffering", "errors", "turnErrors", "turnErrorAt", "errorKilledTurn",
+];
+
+function evictIdleThreads(state, { keepIds = [], recentOrder = [], maxIdle = 6 } = {}) {
+  const loaded = Object.keys(state.items || {});
+  if (loaded.length <= maxIdle) return state;
+  const protectedIds = new Set();
+  const protectTree = (id) => {
+    if (!id || protectedIds.has(id)) return;
+    protectedIds.add(id);
+    const parent = state.threadParents?.[id];
+    if (parent) protectTree(parent);
+    for (const child of state.childThreads?.[id] || []) protectTree(child);
+  };
+  for (const id of keepIds || []) protectTree(id);
+  for (const [id, turnId] of Object.entries(state.active || {})) if (turnId) protectTree(id);
+  for (const approval of state.approvals || []) {
+    const threadId = approval?.params?.threadId;
+    if (threadId) {
+      protectTree(threadId);
+      protectTree(ownerThreadId(state, threadId));
+    }
+  }
+  for (const [id, op] of Object.entries(state.operations || {})) {
+    if (op && ["starting", "running", "unknown"].includes(op.phase)) protectTree(id);
+  }
+  const idle = loaded.filter((id) => !protectedIds.has(id));
+  if (idle.length <= maxIdle) return state;
+  const orderIndex = new Map();
+  if (Array.isArray(recentOrder)) recentOrder.forEach((id, idx) => orderIndex.set(id, idx));
+  // Sort oldest first so we evict the least-recently-used idle sessions first.
+  idle.sort((a, b) => (orderIndex.get(a) ?? -1) - (orderIndex.get(b) ?? -1));
+  const drop = new Set(idle.slice(0, idle.length - maxIdle));
+  if (drop.size === 0) return state;
+  let next = state;
+  for (const bucket of EVICTABLE_THREAD_BUCKETS) {
+    const map = state[bucket];
+    if (!map || typeof map !== "object") continue;
+    let changed = false;
+    for (const id of drop) {
+      if (owns(map, id)) { changed = true; break; }
+    }
+    if (!changed) continue;
+    const copy = { ...map };
+    for (const id of drop) delete copy[id];
+    if (next === state) next = { ...state };
+    next[bucket] = copy;
+  }
+  return next;
 }
 
 // Updates the named item. Without a `create` an unknown item is left alone:
@@ -432,6 +517,14 @@ function withCompactionAfter(items, p, active) {
 }
 
 export function reduce(state, action) {
+  if (action.type === "batch") {
+    let next = state;
+    for (const event of Array.isArray(action.events) ? action.events : []) next = reduce(next, { event });
+    return next;
+  }
+  if (action.type === "evict-idle-threads") {
+    return evictIdleThreads(state, action);
+  }
   // expect: only that operation (an automatic dismissal must not clear a newer one that started meanwhile).
   if (action.type === "dismiss-operation") {
     if (action.expect !== undefined && state.operations?.[action.id] !== action.expect) return state;
@@ -565,14 +658,23 @@ export function reduce(state, action) {
   if (e.method === "hook/started" || e.method === "hook/completed") {
     const run = p.run;
     if (!run || typeof run.id !== "string") return state;
-    let next = { ...state, hookRuns: { ...state.hookRuns, [id]: { ...state.hookRuns?.[id], [run.id]: { ...run, turnId: p.turnId ?? null } } } };
+    const lastTurnId = (state.items?.[id] || []).findLast((item) => typeof item?.turnId === "string" && item.turnId)?.turnId;
+    const turnId = p.turnId ?? state.hookRuns?.[id]?.[run.id]?.turnId ?? state.active?.[id] ?? lastTurnId ?? null;
+    let next = { ...state, hookRuns: { ...state.hookRuns, [id]: { ...state.hookRuns?.[id], [run.id]: { ...run, turnId } } } };
     // A hook that blocked or failed changed what the agent did: say so (its message, else its warnings and errors).
     if (e.method === "hook/completed" && ["blocked", "failed"].includes(run.status)) {
-      const entries = (Array.isArray(run.entries) ? run.entries : []).filter((entry) => ["error", "warning", "stop", "feedback"].includes(entry?.kind) && typeof entry.text === "string" && entry.text.trim()).map((entry) => entry.text.trim());
-      const details = [typeof run.statusMessage === "string" ? run.statusMessage.trim() : "", ...entries].filter(Boolean).join("\n") || null;
+      const { details } = hookRunOutcome(run);
       const list = next.threadNotices?.[id] || [];
+      const promptBlocked = run.status === "blocked" && hookEventName(run.eventName) === "UserPromptSubmit";
+      if (promptBlocked) {
+        const blockedTurnId = typeof p.turnId === "string" && p.turnId ? p.turnId : null;
+        const prompt = blockedTurnId ? (state.items[id] || []).find((item) => item?.turnId === blockedTurnId && item.type === "userMessage") : null;
+        const originalPrompt = (prompt?.content || []).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text).join("\n").trim();
+        next = { ...next, promptBlocks: { ...next.promptBlocks, [id]: { ...next.promptBlocks?.[id], [run.id]: { id: `prompt-blocked:${run.id}`, turnId: blockedTurnId,
+          reason: details ?? "", ...(originalPrompt ? { originalPrompt } : {}) } } } };
+      }
       next = { ...next, threadNotices: { ...next.threadNotices, [id]: appendNotice(list, { kind: run.status === "blocked" ? "hookBlocked" : "hookFailed",
-        summary: run.status === "blocked" ? HOOK_BLOCKED : HOOK_FAILED, details, values: { event: hookEventName(run.eventName) } }) } };
+        summary: run.status === "blocked" ? HOOK_BLOCKED : HOOK_FAILED, details, values: { event: hookEventName(run.eventName) }, ...(promptBlocked ? { promptBlocked: true } : {}) }) } };
     }
     return next;
   }
@@ -799,12 +901,16 @@ export function reduce(state, action) {
       });
     }
     if (field === "reasoningText") next[at] = withSummarySection(next[at], p.summaryIndex);
-    next[at] = { ...next[at], [field]: (next[at][field] || "") + p.delta };
+    const nextValue = field === "aggregatedOutput"
+      ? appendBoundedOutput(next[at][field], p.delta)
+      : (next[at][field] || "") + p.delta;
+    next[at] = { ...next[at], [field]: nextValue };
     delete next[at][retriedOut];
     // Output arrived: a wait on this process (terminalInteraction with empty stdin) is over.
     if (field === "aggregatedOutput" && next[at].terminalWaitingAt) delete next[at].terminalWaitingAt;
+    const itemPhases = observeItemPhase(state, id, p.itemId, state.itemPhases?.[id]?.[p.itemId] === "completed" ? "completed" : "streaming");
     return { ...state, items: { ...state.items, [id]: next },
-      itemPhases: observeItemPhase(state, id, p.itemId, state.itemPhases?.[id]?.[p.itemId] === "completed" ? "completed" : "streaming") };
+      ...(itemPhases !== state.itemPhases ? { itemPhases } : null) };
   }
   return state;
 }

@@ -60,6 +60,12 @@ export function composerPrefillText(e) {
 const UPLOADED_FILES = /<uploaded_files>[\s\S]*?<\/uploaded_files>/, SYNC_SOURCES = /<sync_sources>[\s\S]*?<\/sync_sources>/,
   LEADING_CONTEXT = /^(?:<(preview-annotation-context|launch-selected-element)>[\s\S]*?<\/\1>\s*)+/;
 /** ccba96ec3 `$t` (`_m` in c21f11e6d): the text an edit sends, from the rewind's prefill and the edited text. */
+/** 6.28899.6 shared-18 FC (export Xd) with NC=31e6: UTF-8 byte length limit for edited resend text. */
+export const MESSAGE_TEXT_LIMIT = 31e6;
+export function messageTextTooLong(e) {
+  return e.length * 3 >= MESSAGE_TEXT_LIMIT && (e.length >= MESSAGE_TEXT_LIMIT || new TextEncoder().encode(e).length >= MESSAGE_TEXT_LIMIT);
+}
+
 export function mergeEditedText(e, t) {
   let n = stripHostContext(e), r = n.match(UPLOADED_FILES)?.[0], i = n.match(SYNC_SOURCES)?.[0];
   return [n.match(LEADING_CONTEXT)?.[0].trimEnd(), i, r, t].filter(Boolean).join(`
@@ -123,6 +129,7 @@ export function coworkSessionActions({ sessionId, bridge = null, capabilities, i
   async function rewindAndResend(target, { editedText, modelOverride } = {}) {
     if (!Lt) return { kind: 'error', error: new Error('rewind unavailable') };
     try {
+      if (editedText !== undefined && messageTextTooLong(mergeEditedText(String(target.text ?? ''), editedText))) return { kind: 'too_long' };
       const { prefill, refusal } = await coworkRewind(bridge, sessionId, target.uuid);
       if (!prefill) return { kind: 'empty', refusal };
       await afterRewind(target.uuid);

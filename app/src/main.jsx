@@ -48,7 +48,8 @@ import {createWorkflowSizeStore,pickWorkflowSizeWarning,syncWorkflowSizeStore,wo
 const workflowSizeStore = createWorkflowSizeStore();
 import { resolveWorkflowSettings } from "../electron/prefs/workflow-settings.mjs";
 import { ultracodeMatches, withoutSystemReminders } from "../electron/prefs/workflow-keyword.mjs";
-import { withUltracodeLevel, coreEffort, durableEffort, isTopTierEffort as isUltracodeTier, markDefaultEffort } from "./model-menu-model.mjs";
+import { withUltracodeLevel, coreEffort, durableEffort, isTopTierEffort as isUltracodeTier, markDefaultEffort, modelProviderGroups, providerStartModel } from "./model-menu-model.mjs";
+import { createRendererEventBatcher } from "./event-batcher.mjs";
 import {mergeWorkflow} from "./workflow-progress-model.mjs";
 import {parseWorkflowLaunch} from "./workflow-launch-model.mjs";
 import {isModelWorkflow,modelWorkflowRuns,withModelWorkflowRows,workflowTask,workflowKey} from "./model-workflow-model.mjs";
@@ -255,6 +256,14 @@ import { SourceUserText } from "./source-user-text";
 import { sessionCommands, parseSessionCommand, commandUnavailable, unsupportedCommand, operationPending, planCommandAction, sideQuestionsSupported, workflowsSupported, workflowEngine, workflowEngineChoice, agentWorkflowPrompt, coreWorkflowCommand, matchCommands, slashListState } from "./session-command-model.mjs";
 import { sessionChordArchives, isSessionChordCommand, handleSessionChordKeydown, dispatchSessionChord, runSessionChordArchive, titlebarViewOptionsItems } from "./session-chord-model.mjs"; // R3-topbar TT-11 / R4h-topbar K1
 import { bootEngine, coreEngine, partitionSessions } from "./session-engine-model.mjs";
+import { foreignCoreOf, foreignActionAllowed, coreLabel, savePendingForeignOpen, clearPendingForeignOpen, takePendingForeignOpen } from "./foreign-sessions-model.mjs";
+import { newMove, runCoreMove, takePendingMove, moveTargets, moveStatusText } from "./core-move-model.mjs";
+import { readSidebarCores, addSidebarCore, removeSidebarCore, sidebarCoreList, rememberCoreCatalog, coreCatalog, moveModelMenu } from "./core-groups-model.mjs";
+import { ImportCoreDialog } from "./source-import-core.jsx";
+import { SidebarCoreLogo } from "./source-sidebar-core-logo.jsx";
+import { importedNotice } from "./import-history-model.mjs";
+import { CLAUDE_PROVIDER, claudeAccountEntry, claudeExpiry, claudePromptKey, claudeSignInNeed, claudeSignInPrompt, isClaudeAgentModel, isClaudeAuthFailure } from "./claude-signin-model.mjs";
+import { SourceClaudeSignInDialog } from "./source-claude-signin-dialog.jsx";
 import { sessionWork, shouldUnload } from "./session-unload-model.mjs";
 import { accountFooter, accountIdentity, accountOrgLine, connectionMenuHeader, coreSignInPrompt } from "./account-label-model.mjs";
 import { DEEPSEEK_KEYS_URL, accountMenuSignOut, usesCustomEndpoint } from "./account-settings-model.mjs";
@@ -266,7 +275,7 @@ import { carriedOverDiff } from "./diff-scope-model.mjs";
 import { sessionsPageRoute, isSessionsPageRoute, replaceSessionsPageSurface } from "./sessions-page-navigation.mjs";
 import { clearSessionsPageSearches, sessionsPageAccountScope } from "./sessions-page-search-state.mjs";
 import { SourceSessionsPage } from "./source-sessions-page.jsx";
-import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SessionKeepAwakeItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
+import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SourceSidebarForeignSessionMenu, SessionKeepAwakeItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
 import { SourceSessionDeleteDialog, SourceWorktreeDirtyDialog } from "./source-worktree-dispose-dialog.jsx";
 import { SidebarBulkWorktreeConfirm } from "./source-sidebar-bulk-worktree.jsx";
 import { connectWorktreeConfirmQueue, worktreeConfirmVariant, sessionWorktreeGate, worktreeGatedAction, settleWorktreeQueue, connectNestedFamilies, confirmCouldntCheck } from "./sidebar-bulk-model.mjs";
@@ -961,6 +970,27 @@ function App({ side = 0, initialSession = null }) {
   // Code › Import Chat History (source-import-history.jsx): the running core (the import's default target), its toasts,
   // and the import a core switch left pending across the reload it caused, finished once the new core is connected.
   const importCore = boot?.connected && boot?.core ? coreForEngine(boot.core.engine).id : boot?.config?.core ?? null;
+  const modelMenuByProvider = coreForEngine(boot?.core?.engine).id === "opencode";
+  const sendingRef = useRef(false);
+  sendingRef.current = sending;
+  const [sidebarCores, setSidebarCores] = useState(() => readSidebarCores(globalThis.localStorage));
+  const [moveListing, setMoveListing] = useState(null);
+  const moveCoresCache = useRef({ listing: null, at: 0, loading: null });
+  const moveRunning = useRef(false);
+  const [extraGroupBy, setExtraGroupByState] = useState(() => {
+    try {
+      const saved = globalThis.localStorage?.getItem("openclaude.codeExtraGroupBy");
+      return saved === "core" || saved === "model" ? saved : null;
+    } catch { return null; }
+  });
+  const setExtraGroupBy = useCallback((value) => {
+    const next = value === "core" || value === "model" ? value : null;
+    setExtraGroupByState(next);
+    try {
+      if (next) globalThis.localStorage?.setItem("openclaude.codeExtraGroupBy", next);
+      else globalThis.localStorage?.removeItem("openclaude.codeExtraGroupBy");
+    } catch {}
+  }, []);
   const importToast = useCallback((message, variant = "neutral") => { if (toasts) toasts.add(message, { variant }); else setError(message); }, [toasts]);
   const importCoreLabel = useCallback((id) => (id ? coreById(id)?.name ?? id : ""), []);
   // A finished import's session metadata (importedFrom), kept before the open below reads it: navigate's load runs in
@@ -2196,6 +2226,18 @@ function App({ side = 0, initialSession = null }) {
   // render never reads diffScope before its declaration.
   if (gitStatus?.isRepo && lazyDiffScope(diffScope.param)) diffFileActions.fetchFilePatch = ({ filePath, previousPath }) => call("workspace-git-file-patch", { cwd: workdir,
     sessionId: current, path: filePath, ...(previousPath ? { previousPath } : {}), scope: diffScope.param, ...(diffScope.base ? { base: diffScope.base } : {}) });
+  if (gitStatus?.isRepo) diffFileActions.fetchFileLines = ({ filePath, previousPath }) => call("workspace-git-file-text", { cwd: workdir,
+    sessionId: current, path: filePath, ...(previousPath ? { previousPath } : {}), scope: diffScope.param, ...(diffScope.base ? { base: diffScope.base } : {}) });
+  // Performance: evict inactive thread transcripts from reducer memory when switching sessions.
+  const recentOpenedThreadsRef = useRef([]);
+  useEffect(() => {
+    if (!current) return;
+    const recent = recentOpenedThreadsRef.current.filter((id) => id !== current);
+    recent.push(current);
+    if (recent.length > 6) recent.splice(0, recent.length - 6);
+    recentOpenedThreadsRef.current = recent;
+    dispatch({ type: "evict-idle-threads", keepIds: [current, ...recent], maxIdle: 6 });
+  }, [current]);
   const shownDiffScope = useRef(null);
   // B15 (c44d00c7f Xc, cb61be3a2 Je carriedOver): the scope {key, param} gitDiff was read for. A scope
   // change keeps the previous comparison on screen, dimmed, until the new one lands (carriedOverDiff).
@@ -2738,6 +2780,9 @@ function App({ side = 0, initialSession = null }) {
       // window's layout (a relaunch, or the session a new window was opened for: main.cjs windowLayout).
       if (side > 0 && initialSession && b.connected) navigate(initialSession);
       if (side === 0 && b.connected) restoreWindowLayout(b.windowLayout);
+      // Multi-core sidebar: a foreign session clicked or a cross-core move paused across a core-switch reload finishes now.
+      if (side === 0 && b.connected) { const pending = takePendingForeignOpen(globalThis.sessionStorage, coreEngine(b.core)); if (pending) navigate(pending.id); }
+      if (side === 0 && b.connected) { const move = takePendingMove(globalThis.sessionStorage); if (move) void driveCoreMove(move, coreEngine(b.core)); }
     } catch (e) {
       setError(e.message);
     } finally {
@@ -2756,8 +2801,11 @@ function App({ side = 0, initialSession = null }) {
         rpc("thread/read", { threadId, includeTurns: false }),
       ),
     );
-    const { active, archived, otherEngine, missing, missingIds } = partitionSessions({ ids: own, results, metadata: b.config.threadMetadata || {}, archivedIds, engine: coreEngine(b.core) });
-    setSessions([...active, ...archived]);
+    const sessionMeta = b.config.sessionMetadata || {};
+    const { active, archived, otherEngine, missing, missingIds, foreign = [] } = partitionSessions({ ids: own, results, metadata: b.config.threadMetadata || {}, archivedIds, engine: coreEngine(b.core),
+      foreign: true, surfaceOf: (id) => sessionSurface(id, sessionMeta) });
+    const listedActive = [...active, ...foreign.filter((row) => !row.archived)].sort((a, c) => (c.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    setSessions([...listedActive, ...archived, ...foreign.filter((row) => row.archived)]);
     setHiddenSessions({ otherEngine, missing, missingIds });
     sessionsCoreRef.current = coreEngine(b.core);
     // Tile layouts of hidden sessions are kept for when their core is back.
@@ -2767,7 +2815,7 @@ function App({ side = 0, initialSession = null }) {
     return { active, archived };
   }
   useEffect(() => {
-    const unsub = api?.onEvent((e) => {
+    const handleEvent = (e) => {
       if(e.kind === "workflow") {setWorkflowRuns(old=>mergeWorkflow(old,e.run));return;}
       dispatch({ event: e });
       btwPane.queues.observe(e);
@@ -2895,7 +2943,20 @@ function App({ side = 0, initialSession = null }) {
       // Watch-record (main.cjs notify): a recording this view started is done (or discarded).
       if (e.kind === "watch-record-complete") watchRecordComplete.current?.(e);
       if (e.kind === "quick-entry-submit" && side === 0 && !PANE_WINDOW) quickEntrySubmit(e);
+    };
+    const eventBatcher = createRendererEventBatcher({
+      onDeltaBatch: (batch) => {
+        dispatch({ type: "batch", events: batch });
+        for (const item of batch) {
+          btwPane.queues.observe(item);
+          keptAwakeStore.observe(item);
+          sleepInterruptionStore.observe(item);
+          if (side === 0) customizeStore.observe(item);
+        }
+      },
+      onEvent: handleEvent,
     });
+    const unsub = api?.onEvent((e) => eventBatcher.push(e));
     init();
     call("computer-use:in-use").then((list) => { if (Array.isArray(list)) setComputerUseSessions(list); }, () => {});
     // Stats load beside init, not after the whole connect: main.cjs needs only the
@@ -2906,7 +2967,7 @@ function App({ side = 0, initialSession = null }) {
       setDisplayName((value) => value || shape?.displayName || "");
       setRemembered({ sessions: shape?.rememberedActionCenterCounts?.sessions || 0, projects: 0, prs: shape?.rememberedActionCenterCounts?.prs || 0 });
     }).catch(() => setRemembered({ sessions: 0, projects: 0, prs: 0 }));
-    return () => unsub?.();
+    return () => { eventBatcher.dispose(); unsub?.(); };
   }, []);
   async function loadStats() {
     setStatsAttempts((count) => count + 1);
@@ -3306,6 +3367,9 @@ function App({ side = 0, initialSession = null }) {
   // and history position that a navigation resets.
   async function openSession(id, { retry = false, surface, projectId = null } = {}) {
     if (id !== currentRef.current && guardFileEdits(() => openSession(id, { retry, surface, projectId }), { sessionId: currentRef.current, leavesSession: true })) return;
+    // Multi-core sidebar: another core's session switches to that core first, then opens on it.
+    const foreignCore = id ? foreignCoreOf(sessionsRef.current.find((row) => row.id === id), sessionsCoreRef.current) : null;
+    if (foreignCore) { void openForeignSession(id, foreignCore); return; }
     const previousSurface = modeRef.current;
     const targetSurface = id ? sessionSurface(id, sessionMetadata) : surface ?? previousSurface;
     transcriptRef.current?.capture();
@@ -3592,7 +3656,7 @@ function App({ side = 0, initialSession = null }) {
   }
   // A relaunch, or a window opened for a session (main.cjs init windowLayout): its primary session and its split.
   function restoreWindowLayout(layout) {
-    const known = (id) => typeof id === "string" && sessionsRef.current.some((thread) => thread.id === id);
+    const known = (id) => typeof id === "string" && sessionsRef.current.some((thread) => thread.id === id && !foreignCoreOf(thread, sessionsCoreRef.current));
     if (known(layout?.current)) navigate(layout.current);
     const split = layout?.split;
     // Every saved pane whose session still exists comes back (split-view-model.mjs savedSplit; the earlier two-sided shape too).
@@ -5132,6 +5196,8 @@ function App({ side = 0, initialSession = null }) {
     entry.resolve(accepted);
   }
   async function sessionAction(action, target, payload = {}) {
+    const foreignCore = foreignCoreOf(target, sessionsCoreRef.current);
+    if (foreignCore && !foreignActionAllowed(action)) throw new Error(t("Open this session in {core} first.", { core: coreLabel(foreignCore) }));
     switch (action) {
       case "rename":
         if (!await renameSession(target.id, payload.name)) throw new Error(t(ACTION_ERROR_COPY.rename));
@@ -5528,10 +5594,57 @@ function App({ side = 0, initialSession = null }) {
   const signInPrompt = boot?.connected && onboarding !== "signin" ? coreSignInPrompt(boot.account, boot.core) : null;
   // The composer's warning and the send gate: a core whose account/read says a sign-in is required.
   const signInRequired = !!signInPrompt && boot.account?.requiresOpenaiAuth === true;
+  // Claude re-sign-in dialog (claude-signin-model.mjs): reactive on Claude auth turn failures, proactive on expired/revoked account.
+  const [claudeSignIn, setClaudeSignIn] = useState(null);
+  const shownClaudeSignIn = useDialogRetention(claudeSignIn);
+  const claudePrompted = useRef(new Set()), claudeDismissed = useRef(false), claudeMountedAt = useRef(Date.now());
+  const openClaudeSignIn = (value) => setClaudeSignIn((open) => open ?? value);
+  useEffect(() => {
+    const errors = current ? state.turnErrors?.[current] : null, times = current ? state.turnErrorAt?.[current] : null;
+    if (!boot?.connected || !errors || !times) return;
+    let latest = null;
+    for (const [turnId, error] of Object.entries(errors)) {
+      const at = times[turnId];
+      if (!error || !Number.isFinite(at) || at < claudeMountedAt.current || !isClaudeAuthFailure(error, { model })) continue;
+      if (!latest || at > latest.at) latest = { turnId, at, error };
+    }
+    if (!latest) return;
+    const key = `turn:${current}:${latest.turnId}:${latest.at}`;
+    if (claudePrompted.current.has(key)) return;
+    claudePrompted.current.add(key);
+    const entry = claudeAccountEntry(boot.account), need = claudeSignInNeed(entry);
+    const reason = need && need.reason !== "authFailed" ? need.reason : /time limit|expired/i.test(latest.error.message || "") ? "expired" : "authFailed";
+    const expiry = claudeExpiry(entry);
+    openClaudeSignIn({ reason, expiresAt: expiry?.ended ? expiry.at : null, email: typeof entry?.email === "string" ? entry.email : "", threadId: current, turnId: latest.turnId });
+  }, [state.turnErrors, state.turnErrorAt, current, model, boot?.connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (side !== 0 || !boot?.connected || onboarding || claudeSignIn || claudeDismissed.current) return;
+    const prompt = claudeSignInPrompt(boot.account, { model });
+    const key = claudePromptKey(prompt);
+    if (!prompt || claudePrompted.current.has(key)) return;
+    claudePrompted.current.add(key);
+    openClaudeSignIn(prompt);
+  }, [boot?.account, boot?.connected, model, onboarding, claudeSignIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeClaudeSignIn = () => {
+    if (Number.isFinite(boot?.auth?.signedInAt) && boot.auth.signedInAt >= claudeMountedAt.current && !claudeSignInNeed(claudeAccountEntry(boot?.account))) {
+      claudeDismissed.current = false; claudePrompted.current = new Set([...claudePrompted.current].filter((key) => key.startsWith("turn:")));
+    } else claudeDismissed.current = true;
+    setClaudeSignIn(null);
+  };
   // Home card's Sign in, the composer warning's Sign in and the send gate: a native core's browser sign-in starts here,
-  // a bridge core's (one of several providers) is chosen in Settings › Preferences › Account.
+  // a bridge core's (one of several providers) is chosen in Settings › Preferences › Account — except Claude Code sessions,
+  // which open the Claude re-sign-in dialog directly.
   function startCoreSignIn() {
+    const claudeNeed = isClaudeAgentModel(model) ? claudeSignInNeed(claudeAccountEntry(boot?.account)) : null;
+    if (claudeNeed && signInPrompt?.action !== "login") {
+      const entry = claudeAccountEntry(boot?.account), expiry = claudeExpiry(entry);
+      openClaudeSignIn({ reason: claudeNeed.reason, expiresAt: expiry?.ended ? expiry.at : null, email: typeof entry?.email === "string" ? entry.email : "" });
+      return;
+    }
     if (signInPrompt?.action === "login") {
+      const phase = boot?.auth?.phase || "idle";
+      if (phase === "waiting") { call("account-auth", { operation: "open" }).catch((e) => setError(e.message)); return; }
+      if (phase !== "idle") return;
       call("login", { type: signInBrowser?.type || "chatgpt", ...(signInBrowser?.provider ? { codeDesktop: { provider: signInBrowser.provider } } : {}) }).catch((e) => setError(e.message));
       return;
     }
@@ -5594,6 +5707,158 @@ function App({ side = 0, initialSession = null }) {
   // changes ("Message Codex"), reload for the new copy. An active Bypass rides along to the new connection only
   // (main.cjs bypassCarry, one shot), for the scope it was confirmed in (this folder and session, as the Bypass scope
   // key holds them); the reloaded page applies it, so this page doesn't consume it first.
+  // Multi-core sidebar: open another core's session, move/continue a session in another core, or start in a core/provider.
+  async function openForeignSession(id, core, { confirmed = false } = {}) {
+    if (!confirmed) {
+      const listing = await call("cores", { op: "list" }).catch(() => null);
+      const row = listing?.cores?.find?.((entry) => entry.id === core);
+      if (listing && !row?.installed) {
+        const offers = row?.name ? null : await call("extensions", { op: "list" }).catch(() => null);
+        const name = row?.name ?? offers?.bundled?.find?.((entry) => entry.id === core)?.name ?? coreLabel(core);
+        setError(t("Set up {core} in Settings › Cores to open this session.", { core: name }));
+        return;
+      }
+    }
+    if (!confirmed && (hasLiveWork(latestState.current) || sendingRef.current)) { setActionDialog({ kind: "switch-core", id, core }); return; }
+    const storage = globalThis.sessionStorage;
+    savePendingForeignOpen(storage, { id, core });
+    try {
+      const { b, reload } = await switchCore(core);
+      if (reload) return;
+      clearPendingForeignOpen(storage);
+      if (b?.connected && coreEngine(b.core) === core) navigate(id);
+    } catch (e) {
+      clearPendingForeignOpen(storage);
+      setError(e?.message || String(e));
+    }
+  }
+  async function loadMoveCores({ fresh = false } = {}) {
+    const cache = moveCoresCache.current;
+    if (!fresh && cache.listing && Date.now() - cache.at < 60000) return cache.listing;
+    cache.loading ??= call("cores", { op: "list" }).then((listing) => { cache.listing = listing; cache.at = Date.now(); setMoveListing(listing); return listing; })
+      .finally(() => { cache.loading = null; });
+    return cache.loading;
+  }
+  function sessionCoreOf(id) {
+    const row = sessionsRef.current.find((entry) => entry.id === id);
+    if (!row || row.archived || childThreads.current.has(id)) return null;
+    return foreignCoreOf(row, sessionsCoreRef.current) ?? sessionsCoreRef.current ?? null;
+  }
+  function moveModelGroups(core) {
+    return moveModelMenu(core === sessionsCoreRef.current ? models : coreCatalog(globalThis.localStorage, core));
+  }
+  async function moveSessionToCore(id, to, { confirmed = false, model = null, modelName = null, point = null } = {}) {
+    const from = sessionCoreOf(id);
+    if (!from || !to || from === to) return;
+    if (moveRunning.current) {
+      const msg = t("A conversation is already moving to another core.");
+      if (toasts) toasts.add(msg, { variant: "warning" }); else setError(msg);
+      return;
+    }
+    const listing = await loadMoveCores().catch(() => null);
+    const target = moveTargets(listing, from, coreLabel).find((core) => core.id === to);
+    if (!target) {
+      const msg = t("Set up {core} in Settings › Cores to continue this conversation there.", { core: coreLabel(to) });
+      if (toasts) toasts.add(msg, { variant: "danger" }); else setError(msg);
+      return;
+    }
+    if (point && !model) {
+      const groups = moveModelGroups(to);
+      if (groups) { openMenu("move-model", null, { id, core: to, name: target.name, groups }, undefined, point); return; }
+    }
+    if (!confirmed && (hasLiveWork(latestState.current) || sendingRef.current)) { setActionDialog({ kind: "move-core", id, core: to, model, modelName }); return; }
+    const row = sessionsRef.current.find((entry) => entry.id === id);
+    await driveCoreMove(newMove({ id, from, to, toName: target.name, title: row?.name || row?.preview || null, model, modelName }), sessionsCoreRef.current);
+  }
+  async function startInCore(core, { confirmed = false } = {}) {
+    if (!core) return;
+    if (core === sessionsCoreRef.current) { navigate(null); setTimeout(() => textarea.current?.focus(), 0); return; }
+    if (!confirmed && (hasLiveWork(latestState.current) || sendingRef.current)) { setActionDialog({ kind: "switch-core", id: null, core }); return; }
+    navigate(null);
+    try { await switchCore(core); } catch (e) { setError(e?.message || String(e)); }
+  }
+  function startInModelProvider(provider, recent) {
+    const pick = providerStartModel(models, provider, recent);
+    if (!pick) return;
+    navigate(null);
+    if (currentRef.current !== null) return;
+    setModel(pick.model);
+    setEffort((value) => pick.supportedReasoningEfforts?.some((level) => level.reasoningEffort === value) ? value : pick.defaultReasoningEffort || value);
+    setTimeout(() => textarea.current?.focus(), 0);
+  }
+  function addCoreToSidebar(id) {
+    if (sessionsCoreRef.current && sessionsCoreRef.current !== id) addSidebarCore(globalThis.localStorage, sessionsCoreRef.current);
+    setSidebarCores(addSidebarCore(globalThis.localStorage, id));
+    setExtraGroupBy("core");
+    void loadMoveCores({ fresh: true }).catch(() => {});
+  }
+  function removeCoreFromSidebar(id) {
+    setSidebarCores(removeSidebarCore(globalThis.localStorage, id));
+  }
+  async function driveCoreMove(move, running) {
+    moveRunning.current = true;
+    const status = (step) => { if (toasts) toasts.add(moveStatusText(step, move, coreLabel), { variant: "neutral", timeout: 0, key: "core-move" }); };
+    try {
+      const result = await runCoreMove({ move, running, call, switchCore, storage: globalThis.sessionStorage, nameOf: coreLabel, onStep: status });
+      if (result.pending) return;
+      importDone(result);
+      if (move.model) await updateSessionMetadata(result.threadId, { model: move.model }).catch(() => {});
+      await refreshSession(result.threadId);
+      navigate(result.threadId);
+      const name = move.modelName ? `${move.toName || coreLabel(move.to)} · ${move.modelName}` : move.toName || coreLabel(move.to);
+      const title = t("Continuing in {core}. The original stays in {from}.", { core: name, from: coreLabel(move.from) });
+      const description = importedNotice(result, name);
+      if (toasts) toasts.add(description ? { title, description } : title, { variant: "neutral", key: "core-move" });
+    } catch (e) {
+      const message = t("Couldn’t move the conversation: {error}", { error: t(e?.message || String(e)) });
+      const detail = typeof e?.detail === "string" && e.detail ? t(e.detail) : "";
+      if (toasts) toasts.add(detail ? { title: message, description: detail } : message, { variant: "danger", key: "core-move" }); else setError(detail ? `${message}\n${detail}` : message);
+    } finally { moveRunning.current = false; }
+  }
+  function moveModelItems(sessionId, core, name, groups) {
+    const go = (model, modelName) => { closeMenu(); void moveSessionToCore(sessionId, core, { model, modelName }); };
+    return <>
+      <SourceMenu.Group>
+        <SourceMenu.Item data-move-model="" onClick={() => go(null, null)}>{t("{core}’s default model", { core: name })}</SourceMenu.Item>
+      </SourceMenu.Group>
+      <SourceMenu.Separator />
+      <SourceMenu.Group>
+        {groups.map((group) => <SourceMenu.Submenu key={group.id}>
+          <SourceMenu.SubmenuTrigger label={group.name} data-move-provider={group.id}>{group.name}</SourceMenu.SubmenuTrigger>
+          <SourceMenu.Popup label={group.name}>
+            <SourceMenu.Group>
+              {group.models.map((entry) => <SourceMenu.Item key={entry.model} data-move-model={entry.model} onClick={() => go(entry.model, entry.name)}>{entry.name}</SourceMenu.Item>)}
+            </SourceMenu.Group>
+          </SourceMenu.Popup>
+        </SourceMenu.Submenu>)}
+      </SourceMenu.Group>
+    </>;
+  }
+  function moveCoreSubmenu(session) {
+    const from = session?.id ? sessionCoreOf(session.id) : null;
+    const targets = from ? moveTargets(moveListing, from, coreLabel) : [];
+    if (!targets.length) return null;
+    const logo = (id) => <span className="smenu-icon"><SidebarCoreLogo core={id} size={16} /></span>;
+    return <>
+      <SourceMenu.Separator />
+      <SourceMenu.Submenu>
+        <SourceMenu.SubmenuTrigger label={t("Continue in")}>{t("Continue in")}</SourceMenu.SubmenuTrigger>
+        <SourceMenu.Popup label={t("Continue in")}>
+          <SourceMenu.Group>
+            {targets.map((core) => {
+              const groups = moveModelGroups(core.id);
+              if (groups) return <SourceMenu.Submenu key={core.id}>
+                <SourceMenu.SubmenuTrigger label={core.name} leading={logo(core.id)} data-move-core={core.id}>{core.name}</SourceMenu.SubmenuTrigger>
+                <SourceMenu.Popup label={core.name}>{moveModelItems(session.id, core.id, core.name, groups)}</SourceMenu.Popup>
+              </SourceMenu.Submenu>;
+              return <SourceMenu.Item key={core.id} data-move-core={core.id} leading={logo(core.id)}
+                onClick={() => { closeMenu(); void moveSessionToCore(session.id, core.id); }}>{core.name}</SourceMenu.Item>;
+            })}
+          </SourceMenu.Group>
+        </SourceMenu.Popup>
+      </SourceMenu.Submenu>
+    </>;
+  }
   async function switchCore(id, { requireConnected = false } = {}) {
     const carry = bypassMode.permission === "bypass" ? { carryBypass: true, carryCwd: cwd || "", carrySession: current || null } : null;
     const next = await call("cores", { op: "select", id, ...carry });
@@ -5674,6 +5939,42 @@ function App({ side = 0, initialSession = null }) {
   const dismissedRecentFolders = boot?.config?.dismissedRecentFolders;
   const recentFoldersEnabled = mode === "code" && !current && sessionsLoaded;
   const codeSessions = useMemo(() => surfaceSessions(sessions, "code", sessionMetadata), [sessions, sessionMetadata]);
+  // Multi-core sidebar: core lookup, sidebar core list, and persisted per-core catalogs for cross-core model selection.
+  const navCoreOfSession = useMemo(() => {
+    const running = sessionsCoreRef.current;
+    const cores = new Map(codeSessions.map((session) => [session.id, foreignCoreOf(session, running) ?? running]));
+    return (id) => cores.get(id) ?? null;
+  }, [codeSessions, sessionsLoaded]);
+  const installedCores = useMemo(() => (Array.isArray(moveListing?.cores) ? new Set(moveListing.cores.filter((core) => core.installed === true).map((core) => core.id)) : null), [moveListing]);
+  const navCores = useMemo(() => sidebarCoreList({ running: sessionsCoreRef.current ?? null, sessions: codeSessions, coreOf: (session) => navCoreOfSession(session.id),
+    added: sidebarCores, installed: installedCores, nameOf: coreLabel }), [codeSessions, sessionsLoaded, navCoreOfSession, sidebarCores, installedCores]);
+  useEffect(() => { if (boot?.connected && (sidebarCores.length || navCores.length > 1)) void loadMoveCores().catch(() => {}); }, [boot?.connected, sidebarCores.length, navCores.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (boot?.connected && models.length) rememberCoreCatalog(globalThis.localStorage, coreEngine(boot.core), models); }, [boot?.connected, boot?.core, models]);
+  const sidebarMultiCore = useMemo(() => {
+    if (mode !== "code") return null;
+    const groupByCore = navCores.length > 1;
+    const groupByModel = modelMenuByProvider && modelProviderGroups(models, model) !== null;
+    const activeExtra = extraGroupBy === "core" && groupByCore ? "core" : extraGroupBy === "model" && groupByModel ? "model" : null;
+    return {
+      showCoreLogos: navCores.length > 1,
+      coreOf: (session) => navCoreOfSession(typeof session === "string" ? session : session?.id),
+      foreignCoreOf: (session) => foreignCoreOf(session, sessionsCoreRef.current),
+      coreList: navCores,
+      extraGroupBy: activeExtra,
+      groupByCore,
+      groupByModel,
+      onExtraGroupBy: setExtraGroupBy,
+      onNewSessionForModel: startInModelProvider,
+      onNewSessionForCore: (core) => void startInCore(core),
+      onOpenImportCore: () => { setMenu(null); setActionDialog({ kind: "import-core" }); },
+      loadMoveTargets: async (from) => moveTargets(await loadMoveCores(), from, coreLabel),
+      moveTargetsFor: (session) => {
+        const from = session?.id ? sessionCoreOf(session.id) : null;
+        return from ? moveTargets(moveListing, from, coreLabel).map((core) => ({ ...core, modelGroups: moveModelGroups(core.id) })) : [];
+      },
+      onMoveToCore: (id, core, options) => void moveSessionToCore(id, core, options),
+    };
+  }, [mode, navCores, modelMenuByProvider, models, model, extraGroupBy, navCoreOfSession, moveListing, setExtraGroupBy]); // eslint-disable-line react-hooks/exhaustive-deps
   // The sidebar's list keeps its identity across renders: a fresh filter per render re-ran the sidebar's [sessionById]
   // effects on every keystroke, and their queued updates chained into React #185 under fast typing.
   const sidebarSessions = useMemo(() => surfaceSessions(sessions, mode, sessionMetadata), [sessions, mode, sessionMetadata]);
@@ -6216,7 +6517,18 @@ function App({ side = 0, initialSession = null }) {
           onFork={(target) => sessionAction("fork", target).catch(actionFailed("fork"))} forkUnavailable={unsupportedCommand("fork", commandContext) || undefined}
           onDelete={() => requestSessionDelete(menu.data)}
           onRename={() => { const id = menu.data.id; setTimeout(() => setTitleRenameRequest((last) => ({ id, token: (last?.token ?? 0) + 1 })), RENAME_START_DELAY_MS); }} />;
+      case "move-model":
+        return <>
+          <SourceMenu.Group><SourceMenu.GroupLabel>{t("Continue in {core} with", { core: menu.data.name })}</SourceMenu.GroupLabel></SourceMenu.Group>
+          {moveModelItems(menu.data.id, menu.data.core, menu.data.name, menu.data.groups)}
+        </>;
       case "session":
+        if (foreignCoreOf(menu.data, sessionsCoreRef.current)) return <>
+          <SourceSidebarForeignSessionMenu session={menu.data} core={foreignCoreOf(menu.data, sessionsCoreRef.current)}
+            metadata={sessionMetadata[menu.data.id]} onClose={closeMenu} onOpen={(target) => navigate(target.id)}
+            onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} />
+          {moveCoreSubmenu(menu.data)}
+        </>;
         return <>
           {transcriptViewSubmenu(menu.data?.id)}
           <SourceMenu.Separator />
@@ -6225,6 +6537,7 @@ function App({ side = 0, initialSession = null }) {
             onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
             onDelete={() => requestSessionDelete(menu.data)}
             onRename={() => setRename(renameDialogFor(menu.data))} />
+          {moveCoreSubmenu(menu.data)}
         </>;
       case "account":
         // sidebar-rows.js:16155-16432 $B (J.Popup side top, pw's w-[17rem]): tV Header (IO identity, then
@@ -6995,6 +7308,7 @@ function App({ side = 0, initialSession = null }) {
         section={section}
         // Customize opens its real pages (Settings › Customize: Skills, Connectors, Plugins), not an empty surface.
         setSection={(key) => { if (key === "customize") { setMenu(null); setSettings("customize-skills"); } else { setRoutineSelection(null); setSection(key); } }}
+        multiCore={sidebarMultiCore}
       /></SourceSidebarBoundary>}
       <SourceSplitHost side={side}>
       <main
@@ -7621,12 +7935,12 @@ function App({ side = 0, initialSession = null }) {
       {issuePicker && issueFolder && <SourceGithubIssuePicker open onClose={() => { setIssuePicker(false); requestAnimationFrame(() => textarea.current?.focus()); }} onSelect={pickIssue}
         load={(query) => call("github-issues", { operation: "list", cwd: issueFolder, query })} />}
       {shownBypass.value && <SourceBypassDialog key={`bypass-${shownBypass.key}`} open={shownBypass.open} onExited={shownBypass.onExited} cwd={workdir || cwd} guide={bypassGuide(coreForEngine(boot?.core?.engine))} onConfirm={bypassMode.confirm} onClose={bypassMode.cancel}/> }
-      {menu?.kind === "model" ? <SourceModelMenu key={menu.token ?? "model"} anchor={menu.anchor} models={models} selected={model} defaultModel={boot?.config?.model || null} onSelect={m => { Promise.resolve(chooseModel({model:m.model, effort:m.defaultReasoningEffort})).catch(e=>setError(e.message)); }} fastTier={fastTier} fastMode={fastEnabled} speedTiers={speedTiers} speed={activeTier?.key ?? STANDARD_SPEED} onSpeedChange={value=>changeSpeed(value).catch(e=>setError(e.message))} fastDisabled={fastSaving || sending || !boot?.connected} fastSaving={fastSaving} onFastModeChange={value=>changeFastMode(value).catch(e=>setError(e.message))} onClose={closeMenu} initialHighlight={menu.entry}
+      {menu?.kind === "model" ? <SourceModelMenu key={menu.token ?? "model"} anchor={menu.anchor} models={models} selected={model} groupByProvider={modelMenuByProvider} defaultModel={boot?.config?.model || null} onSelect={m => { Promise.resolve(chooseModel({model:m.model, effort:m.defaultReasoningEffort})).catch(e=>setError(e.message)); }} fastTier={fastTier} fastMode={fastEnabled} speedTiers={speedTiers} speed={activeTier?.key ?? STANDARD_SPEED} onSpeedChange={value=>changeSpeed(value).catch(e=>setError(e.message))} fastDisabled={fastSaving || sending || !boot?.connected} fastSaving={fastSaving} onFastModeChange={value=>changeFastMode(value).catch(e=>setError(e.message))} onClose={closeMenu} initialHighlight={menu.entry}
         effort={menu.anchor?.closest?.("[data-env-bar-host], .sc-composer") && efforts.length > 0 ? { levels: markDefaultEffort(efforts, chosen?.defaultReasoningEffort), value: effort, onPick: pickEffort } : null} /> : menu?.kind === "permission" ? <SourcePermissionMenu key={menu.token ?? "permission"} anchor={menu.anchor} value={effectivePermission} defaultValue={permission} bypassEnabled={bypassMode.available} bypassKept={bypassMode.kept}
         bypassOffer={bypassOffer({ enabled: bypassOptIn && !bypassRefusal, availability: bypassOptIn ? bypassRefusal : bypassRequirements })}
         onEnableBypass={() => { closeMenu(); setSettings("code#bypass"); }} onChange={value => bypassMode.select(value)} onClose={closeMenu} onSelectComplete={() => textarea.current?.focus()} initialHighlight={menu.entry}
         agents={primaryAgents?.rows ?? null} agentValue={agentChoice ?? primaryAgents?.defaultAgent ?? null} defaultAgent={primaryAgents?.defaultAgent ?? null}
-        onAgentChange={(name) => setAgentChoices((choices) => ({ ...choices, [current || ""]: name }))} /> : ["session", "session-title", "titlebar"].includes(menu?.kind) ? <SourceSidebarMenu key={menu.token ?? menu.kind} anchor={menu.anchor} point={menu.point} kind={menu.kind} label={t("Session menu")} onClose={closeMenu} initialHighlight={menu.entry} align={menu.kind === "session-title" ? "start" : undefined}>{menuContent()}</SourceSidebarMenu> : menu?.kind === "account" ? <SourceMenu.Popup key={menu.token ?? "account"} anchor={menu.anchor} side="top" align="start" label={t("Account menu")} className="account-menu" onClose={closeMenu} initialHighlight={menu.entry}>{menuContent()}</SourceMenu.Popup> : menu?.kind === "add" ? <ComposerAddMenuPopup key={menu.token ?? "add"} anchor={menu.anchor} label={t("Add")} className="add-menu" onClose={closeMenu} initialHighlight={menu.entry}>{menuContent()}</ComposerAddMenuPopup> : menu?.kind === "effort" ? <SourceEffortPopover key={menu.token ?? "effort"} anchor={menu.anchor} levels={markDefaultEffort(efforts, chosen?.defaultReasoningEffort)} value={effort}
+        onAgentChange={(name) => setAgentChoices((choices) => ({ ...choices, [current || ""]: name }))} /> : ["session", "session-title", "titlebar", "move-model"].includes(menu?.kind) ? <SourceSidebarMenu key={menu.token ?? menu.kind} anchor={menu.anchor} point={menu.point} kind={menu.kind} label={t("Session menu")} onClose={closeMenu} initialHighlight={menu.entry} align={menu.kind === "session-title" ? "start" : undefined}>{menuContent()}</SourceSidebarMenu> : menu?.kind === "account" ? <SourceMenu.Popup key={menu.token ?? "account"} anchor={menu.anchor} side="top" align="start" label={t("Account menu")} className="account-menu" onClose={closeMenu} initialHighlight={menu.entry}>{menuContent()}</SourceMenu.Popup> : menu?.kind === "add" ? <ComposerAddMenuPopup key={menu.token ?? "add"} anchor={menu.anchor} label={t("Add")} className="add-menu" onClose={closeMenu} initialHighlight={menu.entry}>{menuContent()}</ComposerAddMenuPopup> : menu?.kind === "effort" ? <SourceEffortPopover key={menu.token ?? "effort"} anchor={menu.anchor} levels={markDefaultEffort(efforts, chosen?.defaultReasoningEffort)} value={effort}
         onChange={pickEffort} onClose={closeMenu}
         plan={planEffort ? { ...planEffort, onChange: (value) => { setPlanEffort((old) => old && { ...old, saving: true }); call("plan-effort", { op: "write", value }).then((next) => setPlanEffort({ ...next, saving: false }), (e) => { setPlanEffort((old) => old && { ...old, saving: false }); setError(e.message); }); } } : null} />
       : menu?.kind === "usage" ? <SourceUsagePopover key={menu.token ?? "usage"} anchor={menu.anchor} usage={state.usage[current]} fresh={!current}
@@ -7673,6 +7987,17 @@ function App({ side = 0, initialSession = null }) {
       {shownActionDialog.value?.kind === "sign-out" && <SourceConfirmDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("sign-out")}
         title={t("Sign out")} body={signOutConfirmText(boot?.core)} confirmLabel={t("Confirm sign out")} onClose={() => setActionDialog(null)}
         onConfirm={() => call("account-auth", { operation: "logout", confirmed: true })} />}
+      {shownActionDialog.value?.kind === "switch-core" && <SourceConfirmDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("switch-core")}
+        title={t("Switch to {core}?", { core: coreLabel(shownActionDialog.value.core) })} body={t("A response is running or waiting for your approval. Switching stops {from} and ends it.", { from: coreName(boot?.core) })}
+        confirmLabel={t("Switch")} onClose={() => setActionDialog(null)}
+        onConfirm={() => { const { id, core } = shownActionDialog.value; setActionDialog(null); if (id) void openForeignSession(id, core, { confirmed: true }); else void startInCore(core, { confirmed: true }); }} />}
+      {shownActionDialog.value?.kind === "move-core" && <SourceConfirmDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("move-core")}
+        title={t("Continue in {core}?", { core: coreLabel(shownActionDialog.value.core) })} body={t("A response is running or waiting for your approval. Switching stops {from} and ends it.", { from: coreName(boot?.core) })}
+        confirmLabel={t("Switch")} onClose={() => setActionDialog(null)}
+        onConfirm={() => { const { id, core, model, modelName } = shownActionDialog.value; setActionDialog(null); void moveSessionToCore(id, core, { confirmed: true, model, modelName }); }} />}
+      {shownActionDialog.value?.kind === "import-core" && <ImportCoreDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("import-core")} desktopCall={call}
+        running={boot?.connected ? coreEngine(boot.core) : null} inSidebar={navCores.map((core) => core.id)} removable={sidebarCores}
+        onAdd={addCoreToSidebar} onRemove={removeCoreFromSidebar} onClose={() => setActionDialog(null)} />}
       {/* A core's public share page (OpenCode /share) and OpenCode's /cd with uncommitted changes: the app's
           Claude-styled sheets, not native confirm() boxes (English OK/Cancel). */}
       {shownActionDialog.value?.kind === "share" && <SourceConfirmDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("share")}
@@ -7788,6 +8113,12 @@ function App({ side = 0, initialSession = null }) {
           </form>
         </SourceDialog>
       )}
+      {shownClaudeSignIn.value && <SourceClaudeSignInDialog key={`claude-signin-${shownClaudeSignIn.key}`} open={shownClaudeSignIn.open} onExited={shownClaudeSignIn.onExited}
+        prompt={shownClaudeSignIn.value} auth={boot?.auth} connected={!!boot?.connected}
+        onSignIn={() => call("login", { type: "chatgpt", codeDesktop: { provider: CLAUDE_PROVIDER } })}
+        onAccountAction={(payload) => call("account-auth", payload)}
+        onRetry={shownClaudeSignIn.value.turnId && shownClaudeSignIn.value.threadId === current ? () => { const resend = retryFailedTurn; resend(shownClaudeSignIn.value.turnId); } : undefined}
+        onOpenSettings={() => setSettings("preferences#account")} onClose={closeClaudeSignIn} />}
     </div></SidebarRoutinesProvider>
   );
 }

@@ -55,6 +55,7 @@ import { SidebarStatusLayout } from './generated/code-current/sidebar-status-gly
 import { SectionRespondingIds } from './source-sidebar-section-badge-adapters.jsx';
 import { foldedBadgeRows, withPendingSectionFolds, withPendingSectionMoves } from './sidebar-sections-layout.mjs';
 import { SidebarRoutineRows } from './source-sidebar-routines.jsx';
+import { SidebarCoreLogo } from './source-sidebar-core-logo.jsx';
 import { t } from '../electron/i18n/index.mjs';
 
 /** bC Fe: a bucket's section element classes (2.42304.0 shared-22). `source-session-group` keeps the host's hooks. */
@@ -280,13 +281,17 @@ function RoutinesSection({ host, folded }) {
 /** A Sessions (or Pinned) bucket: bC without a manual section (W: fadeLabel; kind "group" for a sub-bucket). */
 function HostBucket({ bucket, host, folded, trailing, label, pinned = false, foldable = true, empty }) {
   const rows = host.renderRows(bucket);
-  const hint = emptyHint(bucket, host, empty);
+  const hint = emptyHint(bucket, host, bucket.core && bucket.sessions.length === 0 ? t('Drag a chat here to continue it in {core}', { core: bucket.label }) : empty);
   const badge = useFoldedBadge(bucket.sessions, foldable && folded);
+  const shownLabel = bucket.core
+    ? <span className="inline-flex items-center gap-1.5 min-w-0"><SidebarCoreLogo core={bucket.core} size={14} /><span className="truncate">{label ?? bucket.label}</span></span>
+    : (label ?? bucket.label);
   return <div className={SECTION_CLASS} data-group-key={bucket.key} data-pinned-list={pinned ? '' : undefined}
+    data-core-section={bucket.core || undefined} data-core-running={bucket.running ? '' : undefined}
     data-flush-heading={bucket.flushHeading ? '' : undefined} {...sectionHoverHandlers}>
     <Shift dragKey={`label:${bucket.key}`} host={host} ref={pinned ? host.pinnedAnchor : undefined}>
       <SidebarGroupLabel collapsed={foldable ? folded : undefined} onToggle={foldable ? () => host.toggle(bucket.key) : undefined}
-        trailing={trailing} kind={bucket.heading} badge={badge} fadeLabel rowless={folded || (bucket.sessions.length === 0 && hint === null)}>{label ?? bucket.label}</SidebarGroupLabel>
+        trailing={trailing} kind={bucket.heading} badge={badge} fadeLabel rowless={folded || (bucket.sessions.length === 0 && hint === null)}>{shownLabel}</SidebarGroupLabel>
     </Shift>
     <BucketRows bucket={bucket} folded={folded} pinned={pinned} rows={rows} hint={hint} />
     {pinned && host.pinnedHint}

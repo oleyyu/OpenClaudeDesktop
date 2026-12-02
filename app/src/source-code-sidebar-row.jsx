@@ -9,7 +9,7 @@ import { CodeSessionStatusMark, CodeSessionStatusAnnouncement } from './source-s
 
 // The outer host owns selection, drag and persistence. The original KT owns
 // row geometry, labels, control slots, inline rename and focus restoration.
-export function SourceCodeSidebarRow({ view, details, title, label, pinned, selected, shown,
+export function SourceCodeSidebarRow({ view, details, title, label, pinned, selected, shown, coreIcon,
   menu, menuOpen, anyMenuOpen, contextMenuOpen, dragging, renameRequested, onRenameStarted, onRename, onKeyDown, ...props }) {
   const startEditRef = useRef(null);
   useLayoutEffect(() => {
@@ -29,7 +29,7 @@ export function SourceCodeSidebarRow({ view, details, title, label, pinned, sele
         <CurrentSidebarRow {...props} variant="session" selected={selected}
           className={view.archived ? "text-muted opacity-50" : undefined}
           aria-current={shown ? 'page' : undefined}
-          icon={pinned ? <SidebarCdsIcon name="Code"/> : null}
+          icon={coreIcon ?? (pinned ? <SidebarCdsIcon name="Code"/> : null)}
           rightDecoration={decoration ?? (tail === undefined ? undefined : null)}
           tail={tail ?? (decoration === null ? undefined : null)} tailBesideControls
           coveredCell={sidebarPrCoveredControl(details.pr)}

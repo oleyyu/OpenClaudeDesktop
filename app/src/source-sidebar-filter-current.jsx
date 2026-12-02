@@ -33,6 +33,7 @@ import { sessionListNotAtDefaults, sessionListResetSteps, CODE_ROUTINES_SECTION_
 import { useCodeRoutineRows, useRoutinesSectionShown } from './source-sidebar-routines.jsx';
 import { hasCodeRoutines } from './sidebar-routines-model.mjs';
 import { hd as routinesCopy } from './generated/routines-shared/shared-16-B0xHzPjj.mjs';
+import { t } from '../electron/i18n/index.mjs';
 
 export { sidebarNestedCommands, sidebarViewAllValue } from './sidebar-filter-current-model.mjs';
 
@@ -52,7 +53,7 @@ export function writeSessionsEmptyGroups(emptyGroups) {
  * ascending / metadata / empty groups); `listRef`: the list element (gU moves focus to its first heading after a
  * keyboard regroup).
  */
-export function SourceCodeSidebarFilter({ preferences, listRef }) {
+export function SourceCodeSidebarFilter({ preferences, listRef, extraGroupBy = null, groupByCore = false, groupByModel = false, onExtraGroupBy = null }) {
   const { handle, hasBody, triggerProps } = useLazyMenu();
   const [state, setState] = useState(CLOSED_FILTER_STATE);
   useSidebarRegroupFocus(listRef, state);
@@ -79,7 +80,8 @@ export function SourceCodeSidebarFilter({ preferences, listRef }) {
     <span className={trailingControlClass(state.open, false)}>
       {SidebarFilterTrigger({ handle, triggerProps: marked, open: state.open, label: intl.formatMessage(sidebarFilterMessages.groupAndSort), comfortable, sm: false, id })}
     </span>
-    {hasBody && <SessionListFilterMenu handle={handle} open={state.open} onOpenChange={onOpenChange} onRegroup={onRegroup} preferences={preferences} />}
+    {hasBody && <SessionListFilterMenu handle={handle} open={state.open} onOpenChange={onOpenChange} onRegroup={onRegroup} preferences={preferences}
+      extraGroupBy={extraGroupBy} groupByCore={groupByCore} groupByModel={groupByModel} onExtraGroupBy={onExtraGroupBy} />}
   </>;
 }
 
@@ -97,20 +99,35 @@ export function SourceCodeSidebarFilter({ preferences, listRef }) {
  *   dt  "not at defaults" (sU shows Reset disabled while !dt), ft the reset.
  * mt's telemetry (claudeai.desktop.sidebar_settings.opened) and We's are not sent (D17).
  */
-export function SessionListFilterMenu({ handle, open, onOpenChange, onRegroup, preferences }) {
+export function SessionListFilterMenu({ handle, open, onOpenChange, onRegroup, preferences, extraGroupBy = null, groupByCore = false, groupByModel = false, onExtraGroupBy = null }) {
   const prefs = normalizeSidebarPreferences(preferences);
   const intl = useStartIntl(), direction = useDirection();
   const statusGrouping = useStatusGrouping();
   const { overlayEnabled } = useSidebarOverlayGate();
   const desktop = useIsDesktopApp();
-  const groupOptions = useMemo(() => sidebarCurrentGroupOptions({ intl, statusGrouping, customDisabled: overlayEnabled }), [intl, statusGrouping, overlayEnabled]);
+  const groupOptions = useMemo(() => {
+    const base = sidebarCurrentGroupOptions({ intl, statusGrouping, customDisabled: overlayEnabled });
+    if (!groupByCore && !groupByModel) return base;
+    const noneIdx = base.findIndex(([value]) => value === 'none');
+    const extras = [...(groupByCore ? [['core', t('Core')]] : []), ...(groupByModel ? [['model', t('Model')]] : [])];
+    return noneIdx >= 0 ? [...base.slice(0, noneIdx), ...extras, ...base.slice(noneIdx)] : [...base, ...extras];
+  }, [intl, statusGrouping, overlayEnabled, groupByCore, groupByModel]);
   const sortOptions = useSidebarSortOptions();
   const { groupBy, sortBy, ascending, showMetadata: metadata, showEmptyGroups: emptyGroups } = prefs;
-  const shown = groupByShown(groupBy, overlayEnabled);
+  const shown = extraGroupBy || groupByShown(groupBy, overlayEnabled);
   const fallback = groupByShown(defaultGroupBy('code', desktop), overlayEnabled);
   // nt: `fe(e)` (ip; its `V("active")` for Status is moot: the sections layout lists active sessions only), then the
   // regroup when the group-by changed.
-  const onGroupBy = (next, keyboard = false) => { writeSessionsGroupBy('code', next); if (groupBy !== next) onRegroup?.(keyboard); };
+  const onGroupBy = (next, keyboard = false) => {
+    if (next === 'core' || next === 'model') {
+      onExtraGroupBy?.(next);
+      if (shown !== next) onRegroup?.(keyboard);
+      return;
+    }
+    onExtraGroupBy?.(null);
+    writeSessionsGroupBy('code', next);
+    if (shown !== next) onRegroup?.(keyboard);
+  };
   const onSortBy = (next) => writeSessionsSortBy('code', next);
   const onAscending = (next) => writeSessionsAscending(sortAscendingStored(sortBy, next));
   // ft, in its order: Sort by recency, Descending, Empty groups off, the regroup, then the cleared group-by (ap).
@@ -128,6 +145,7 @@ export function SessionListFilterMenu({ handle, open, onOpenChange, onRegroup, p
     if (steps.descending) onAscending(false);
     if (steps.emptyGroupsOff) writeSessionsEmptyGroups(false);
     if (steps.regroup) onRegroup?.(event?.detail === 0);
+    onExtraGroupBy?.('reset');
     clearSessionsGroupBy('code');
   };
   return <CdsDropdown.Root handle={handle} open={open} onOpenChange={(next, details) => onOpenChange(next, details?.trigger?.id)}>

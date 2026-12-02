@@ -50,6 +50,8 @@ import { modelAcceptsImages } from "./composer-attachments-model.mjs";
 import { splitTransferItems } from "./generated/code-composer/composer-intake-split.mjs";
 import { routeComposerIntake } from "./generated/code-composer/composer-intake-route.mjs";
 import { ComposerAttachmentTiles } from "./source-composer-tiles.jsx";
+import { useComposerDictation } from "./use-composer-dictation.js";
+import { ComposerDictationButton } from "./source-composer-dictation.jsx";
 import { BRANCH_EMPTY_MESSAGE, BRANCH_SEARCH_PLACEHOLDER, BRANCH_TOOLTIP, branchTriggerLabel, enterSelection, filterBranches } from "./branch-picker-model.mjs";
 import { SourcePopover, SourcePopoverClose, SourcePopoverTitle } from "./source-popover";
 import "./source-composer.css";
@@ -793,6 +795,8 @@ export function SourceComposer({
   const clusterWidths = useCallback(({ leading }) => {
     card.current?.style.setProperty(shelfStartProperty, `${Math.max(0, leading - shelfStartInset)}px`);
   }, []);
+  const dictation = useComposerDictation({ editorRef: editor, enabled: !disabled && !sending });
+  const dictationButton = dictation.shown ? <ComposerDictationButton dictation={dictation} iconSize={18} /> : null;
   const hasAttachmentContent = attachments.length > 0 || contextPills.length > 0;
   return (
     <div className="composer-zone sc-zone" data-embedded={embedded || undefined} data-code-layout={singleRowCard ? "presets" : undefined} data-epitaxy-chat-column data-toast-safe-region="">
@@ -965,7 +969,7 @@ export function SourceComposer({
           <ComposerShellParts.Actions
             leading={singleRowCard ? <ComposerAddTrigger {...CARD_ADD_TRIGGER} open={menuKind === "add"} tooltipOpen={menuKind ? false : undefined}
               onOpen={(entry, event) => onMenu("add", event.currentTarget, undefined, entry)} /> : undefined}
-            trailing={bashMode ? <CdsBadge aria-hidden variant="pro" size="sm" title={t("Run as a shell command")}>{t("bash")}</CdsBadge> : undefined}
+            trailing={(bashMode || dictationButton) ? <>{bashMode && <CdsBadge aria-hidden variant="pro" size="sm" title={t("Run as a shell command")}>{t("bash")}</CdsBadge>}{dictationButton}</> : undefined}
             send={
               /* 2.42304.0 c227f4d5e lM (generated composer-send-cell.mjs): Send/Stop crossfade (Ij) in the presets card's
                  code-prompt-trailing-controls > code-prompt-send-cell with the invisible size-control placeholder, Send only
