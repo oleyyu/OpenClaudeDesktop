@@ -1,21 +1,21 @@
 {
   "output": "src/workflow-compiler.js",
-  "sha256": "0bdc45d48b3d41d024890ebdc377e636ac62a3ce80820e70080a9f77e12bf5f9",
+  "sha256": "139207767b36aad458ca5cb5560e7a647a2470abe8ada6bce1fd3d77f86e45cd",
   "dependencies": {
     "acorn": "8.17.0",
     "acorn-walk": "8.3.5"
   },
   "sources": [
     {
-      "path": "vendor/deepseek-harness/node_modules/.pnpm/acorn-walk@8.3.5/node_modules/acorn-walk/dist/walk.mjs",
+      "path": "../../claude-ui-lab/vendor/deepseek-harness/node_modules/.pnpm/acorn-walk@8.3.5/node_modules/acorn-walk/dist/walk.mjs",
       "sha256": "24bc7ea73dcc319360090f4849746b7493bf234f951ea99ae0b89105981b1b42"
     },
     {
-      "path": "vendor/deepseek-harness/node_modules/.pnpm/acorn@8.17.0/node_modules/acorn/dist/acorn.mjs",
+      "path": "../../claude-ui-lab/vendor/deepseek-harness/node_modules/.pnpm/acorn@8.17.0/node_modules/acorn/dist/acorn.mjs",
       "sha256": "1cbcbf252a5800e496dc505c706f309a9dd4e1789392e12963c77ae9497ff6f7"
     },
     {
-      "path": "vendor/deepseek-harness/packages/workflow/workflow-ptc/src/compiler.ts",
+      "path": "../../claude-ui-lab/vendor/deepseek-harness/packages/workflow/workflow-ptc/src/compiler.ts",
       "sha256": "a1218eb71d14075d16fccc3c1ffa21f29874c19420cbebc588a135a8c9a0c3fe"
     }
   ],
