@@ -89,15 +89,26 @@ var bm = $e({
     defaultMessage: "Trying once more, for up to {minutes} min",
     id: "iSdfGbzP5l",
   },
+  nextTry: { defaultMessage: "Next try {time}", id: "0J9Ff9aSC+" },
+  still: { defaultMessage: "Still trying", id: "7QMroj6ni1" },
 });
 function xm(e, t) {
   return e.noResponse && e.maxRetries === 1
     ? t.formatMessage(bm.once, {
         minutes: Math.ceil(e.noResponse.retryWaitMs / 6e4),
       })
-    : t.formatMessage(bm.counted, {
-        attempt: e.attempt,
-        maxRetries: e.maxRetries,
-      });
+    : e.delayMs >= 6e4 && e.delayMs < 864e5
+      ? t.formatMessage(bm.nextTry, {
+          time: t.formatTime(e.receivedAt + e.delayMs, {
+            hour: "numeric",
+            minute: "2-digit",
+          }),
+        })
+      : e.attempt > e.maxRetries
+        ? t.formatMessage(bm.still)
+        : t.formatMessage(bm.counted, {
+            attempt: e.attempt,
+            maxRetries: e.maxRetries,
+          });
 }
 export { ym as apiRetryLabel, xm as apiRetryCountText, Mp };

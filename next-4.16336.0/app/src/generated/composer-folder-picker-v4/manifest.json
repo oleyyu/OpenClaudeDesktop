@@ -1,0 +1,666 @@
+{
+  "referenceVersion": "4.16336.0",
+  "referenceSnapshot": "snapshots/claude-4.16336.0-20261104",
+  "generator": "scripts/extract-composer-folder-picker-v4.mjs",
+  "adapterModule": "src/source-composer-folder-picker-adapters.jsx",
+  "linkedAreas": [
+    "routines-shared-v4",
+    "code-composer-v4",
+    "files-changes-v4",
+    "session-rail-kit-v4",
+    "r3b-tasks"
+  ],
+  "sharedGraph": "cds-core",
+  "modules": [
+    {
+      "target": "shared-92.mjs",
+      "source": "shared-92-BOgyxePb.js",
+      "sourceSha256": "ef73b1ca0bd064d1d7e606cdedd6c457cb99ffb02f93b7f8b00d8226941a3ada",
+      "sha256": "d698dd78a995a8e7fbeba3356eeca4c7d96705a5965133de323ad5059bbda3ee",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "Sb",
+          "sha256": "3e7aa4c78d4e43fb6e477ce9bedc7f7c300b3b884d29bafa81eac92ce23f225d"
+        },
+        {
+          "name": "Nb",
+          "sha256": "4d6a92c80aa4199079e9777d92c1e5a362e7f3e77532bf936e555ee790aa82c6"
+        },
+        {
+          "name": "xC",
+          "sha256": "5cae0c42daa5766de705d60ca487cbfcf8fc075a16c9a63750f8be409f08a99d"
+        },
+        {
+          "name": "SC",
+          "sha256": "ea64488b411ec4f78a9873bc6e0e27d1f1f81fd497c17a2d8e4b24677549f09b"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "Ab",
+          "from": "../cds-core/shared-92.mjs",
+          "name": "Ab",
+          "via": "shared-92-BOgyxePb.js#Ab",
+          "kind": "shared-graph",
+          "original": "Ab"
+        },
+        {
+          "local": "Y",
+          "from": "../cds-core/shared-92.mjs",
+          "name": "Y",
+          "via": "shared-92-BOgyxePb.js#Y",
+          "kind": "shared-graph",
+          "original": "Y"
+        },
+        {
+          "local": "ab",
+          "from": "../cds-core/shared-92.mjs",
+          "name": "isFizzyLakePartEnabled",
+          "via": "shared-92-BOgyxePb.js#ab",
+          "kind": "shared-graph",
+          "original": "ab"
+        },
+        {
+          "local": "ue",
+          "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+          "name": "wI",
+          "via": "shared-0-CnnWnVrT.js:Gp",
+          "kind": "linked",
+          "original": "wI"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "xC"
+      ],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "shared-5.mjs",
+      "source": "shared-5-u8kha2eH.js",
+      "sourceSha256": "7e36ddc101d5b0a8b4427f9b882472b1f01636a60aa22fbb6062f45292f4e7e7",
+      "sha256": "403f11b5dab2f89d14a6a40a9e66154e2d80e198060c0482f313d82ab26fa88d",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "zJ",
+          "sha256": "1113cb63a01250e0dd85c9c1026d8e9f186ba134383808949d91a5d150570810"
+        },
+        {
+          "name": "BJ",
+          "sha256": "6cd3247cd3f07301ad98924af4653135bd5469e199976890bc8de96238916900"
+        },
+        {
+          "name": "VJ",
+          "sha256": "ba1929c3f0ec840f09c0f395e5a6a8ffc0d5cc4e4d1ede5027c18fb08db12c9c"
+        },
+        {
+          "name": "UJ",
+          "sha256": "263188ff78323a362d5b89463b1c0ad3a912be1865f748c59cff5aef1a20a1fb"
+        },
+        {
+          "name": "WJ",
+          "sha256": "9aa688d84b6b90e93dcb73f7a5f9cf4e632682a0705f9b13c068908a70230a38"
+        },
+        {
+          "name": "GJ",
+          "sha256": "c8f2c50f6c59dfe37f99530b28dd436b3db1d64a21d47724eb2cb4c5d296b7e1"
+        },
+        {
+          "name": "KJ",
+          "sha256": "aa87d051c3808bc293618e79a68ce18a9a32497f153d315672ec5482433f9679"
+        },
+        {
+          "name": "qJ",
+          "sha256": "061e083c8a054be21f232fd116059ecb36b5ca88472bf1cb03073ed4d1451c8a"
+        },
+        {
+          "name": "JJ",
+          "sha256": "8b734aa594a140be2a72344d4472da4b8d40f1afc2a323b2df2142460f6425ff"
+        },
+        {
+          "name": "YJ",
+          "sha256": "0650f1a8bd0c24fe6cd07051189eb4433ce1a4cbf341c1f9a7e76fbd9f0c189e"
+        },
+        {
+          "name": "XJ",
+          "sha256": "cb5d07604ffe14d431bc5e35ed2af1f38c9e502cb744d8b7030d5d189394901f"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "E",
+          "from": "react",
+          "name": "createContext",
+          "via": "vendor-frame-BckkO60Y.js:no",
+          "kind": "react"
+        },
+        {
+          "local": "HJ",
+          "from": "../../source-composer-folder-picker-adapters.jsx",
+          "name": "loadCoworkFolderPickerPopup",
+          "via": "shared-5-u8kha2eH.js#HJ",
+          "kind": "adapter",
+          "original": "HJ"
+        },
+        {
+          "local": "J0",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J0",
+          "via": "shared-frame-CJdE5Ria.js:cm",
+          "kind": "linked",
+          "original": "J0"
+        },
+        {
+          "local": "J1",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J1",
+          "via": "shared-frame-CJdE5Ria.js:lm",
+          "kind": "linked",
+          "original": "J1"
+        },
+        {
+          "local": "J3",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J3",
+          "via": "shared-frame-CJdE5Ria.js:dm",
+          "kind": "linked",
+          "original": "J3"
+        },
+        {
+          "local": "J9",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J9",
+          "via": "shared-frame-CJdE5Ria.js:hm",
+          "kind": "linked",
+          "original": "J9"
+        },
+        {
+          "local": "K0",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K0",
+          "via": "shared-frame-CJdE5Ria.js:gm",
+          "kind": "linked",
+          "original": "K0"
+        },
+        {
+          "local": "K1",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K1",
+          "via": "shared-frame-CJdE5Ria.js:_m",
+          "kind": "linked",
+          "original": "K1"
+        },
+        {
+          "local": "K3",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K3",
+          "via": "shared-frame-CJdE5Ria.js:ym",
+          "kind": "linked",
+          "original": "K3"
+        },
+        {
+          "local": "O",
+          "from": "react",
+          "name": "useContext",
+          "via": "vendor-frame-BckkO60Y.js:po",
+          "kind": "react"
+        },
+        {
+          "local": "Re",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "cdsMenuItemClass",
+          "via": "shared-frame-CJdE5Ria.js:tc",
+          "kind": "shared-graph",
+          "original": "yT"
+        },
+        {
+          "local": "d",
+          "from": "react/jsx-runtime",
+          "name": "jsx",
+          "via": "vendor-frame-BckkO60Y.js:Ga",
+          "kind": "react"
+        },
+        {
+          "local": "m",
+          "from": "react/jsx-runtime",
+          "name": "jsxs",
+          "via": "vendor-frame-BckkO60Y.js:Ka",
+          "kind": "react"
+        },
+        {
+          "local": "oe",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsSkeleton",
+          "via": "shared-frame-CJdE5Ria.js:Ou",
+          "kind": "shared-graph",
+          "original": "Eg"
+        },
+        {
+          "local": "ra",
+          "from": "../cds-core/shared-123.mjs",
+          "name": "W$",
+          "via": "shared-123-1Hc1RTKl.js:Et",
+          "kind": "shared-graph",
+          "original": "W$"
+        },
+        {
+          "local": "u",
+          "from": "../cds-core/vendor-frame.mjs",
+          "name": "clsx",
+          "via": "vendor-frame-BckkO60Y.js:Fa",
+          "kind": "shared-graph",
+          "original": "ke"
+        },
+        {
+          "local": "ue",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsDropdown",
+          "via": "shared-frame-CJdE5Ria.js:Vs",
+          "kind": "shared-graph",
+          "original": "UD"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "GJ",
+        "WJ",
+        "XJ",
+        "YJ"
+      ],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "cowork-folder-picker.mjs",
+      "source": "shared-8-BqfCbkJd.js",
+      "sourceSha256": "d9aa7c7f690b43147e921fbef5473f2311a1474e316c44e6db5ef07e9fede5bc",
+      "sha256": "95fec669e1cfa73503a6c315def89e65568820ca1bb29474025d4ae632c4e855",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "oU",
+          "sha256": "1cf6be83e44f288d11ad35177edc4de440611e0b712eb3b2e2acab2a50ed3ccc"
+        },
+        {
+          "name": "sU",
+          "sha256": "1ba89949a967d3858e7ef793f2090ea4f3e358d438cfcb00e6f01e14d3688000"
+        },
+        {
+          "name": "FY",
+          "sha256": "e621de245c627db3a9931bbd04b5ff8c3aa1f0f2f81f1714bc6f9d5a91876620"
+        },
+        {
+          "name": "IY",
+          "sha256": "7de18b0a80432a33224c39534a3350416873f4bfa5fadf61aa033f1036366ad9"
+        },
+        {
+          "name": "LY",
+          "sha256": "c351974a06880326d469a8db05fb560a23c96b3dabe5542e059f32934cd45e22"
+        },
+        {
+          "name": "RY",
+          "sha256": "a3c96e7c215888fc0a298ef733e8a54b56ce4458fa9d52eda679a45a33311bc8"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "Af",
+          "from": "./shared-5.mjs",
+          "name": "YJ",
+          "via": "shared-5-u8kha2eH.js:T",
+          "kind": "generated"
+        },
+        {
+          "local": "B",
+          "from": "react",
+          "name": "useId",
+          "via": "vendor-frame-BckkO60Y.js:vo",
+          "kind": "react"
+        },
+        {
+          "local": "E",
+          "from": "react/jsx-runtime",
+          "name": "Fragment",
+          "via": "vendor-frame-BckkO60Y.js:Wa",
+          "kind": "react"
+        },
+        {
+          "local": "I2",
+          "from": "../code-composer-v4/chunk-shared-frame.mjs",
+          "name": "I2",
+          "via": "shared-frame-CJdE5Ria.js:im",
+          "kind": "linked",
+          "original": "I2"
+        },
+        {
+          "local": "I5",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "I5",
+          "via": "shared-frame-CJdE5Ria.js:sm",
+          "kind": "linked",
+          "original": "I5"
+        },
+        {
+          "local": "J0",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J0",
+          "via": "shared-frame-CJdE5Ria.js:cm",
+          "kind": "linked",
+          "original": "J0"
+        },
+        {
+          "local": "J1",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J1",
+          "via": "shared-frame-CJdE5Ria.js:lm",
+          "kind": "linked",
+          "original": "J1"
+        },
+        {
+          "local": "J2",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J2",
+          "via": "shared-frame-CJdE5Ria.js:um",
+          "kind": "linked",
+          "original": "J2"
+        },
+        {
+          "local": "J3",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J3",
+          "via": "shared-frame-CJdE5Ria.js:dm",
+          "kind": "linked",
+          "original": "J3"
+        },
+        {
+          "local": "J4",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J4",
+          "via": "shared-frame-CJdE5Ria.js:fm",
+          "kind": "linked",
+          "original": "J4"
+        },
+        {
+          "local": "J5",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J5",
+          "via": "shared-frame-CJdE5Ria.js:pm",
+          "kind": "linked",
+          "original": "J5"
+        },
+        {
+          "local": "J9",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "J9",
+          "via": "shared-frame-CJdE5Ria.js:hm",
+          "kind": "linked",
+          "original": "J9"
+        },
+        {
+          "local": "K0",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K0",
+          "via": "shared-frame-CJdE5Ria.js:gm",
+          "kind": "linked",
+          "original": "K0"
+        },
+        {
+          "local": "K1",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K1",
+          "via": "shared-frame-CJdE5Ria.js:_m",
+          "kind": "linked",
+          "original": "K1"
+        },
+        {
+          "local": "K2",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K2",
+          "via": "shared-frame-CJdE5Ria.js:vm",
+          "kind": "linked",
+          "original": "K2"
+        },
+        {
+          "local": "K3",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K3",
+          "via": "shared-frame-CJdE5Ria.js:ym",
+          "kind": "linked",
+          "original": "K3"
+        },
+        {
+          "local": "K4",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K4",
+          "via": "shared-frame-CJdE5Ria.js:bm",
+          "kind": "linked",
+          "original": "K4"
+        },
+        {
+          "local": "K5",
+          "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "K5",
+          "via": "shared-frame-CJdE5Ria.js:xm",
+          "kind": "linked",
+          "original": "K5"
+        },
+        {
+          "local": "Mu",
+          "from": "../r3b-tasks/path-basename.mjs",
+          "name": "pathBasename",
+          "via": "shared-92-BOgyxePb.js:_p",
+          "kind": "linked",
+          "original": "mk"
+        },
+        {
+          "local": "Pe",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsIcon",
+          "via": "shared-frame-CJdE5Ria.js:lf",
+          "kind": "shared-graph",
+          "original": "Bs"
+        },
+        {
+          "local": "Q",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsDropdown",
+          "via": "shared-frame-CJdE5Ria.js:Vs",
+          "kind": "shared-graph",
+          "original": "UD"
+        },
+        {
+          "local": "Se",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsTooltip",
+          "via": "shared-frame-CJdE5Ria.js:cd",
+          "kind": "shared-graph",
+          "original": "Kp"
+        },
+        {
+          "local": "T",
+          "from": "react",
+          "name": "useState",
+          "via": "vendor-frame-BckkO60Y.js:To",
+          "kind": "react"
+        },
+        {
+          "local": "Te",
+          "from": "../routines-shared-v4/shared-frame-CJdE5Ria.mjs",
+          "name": "bs",
+          "via": "shared-frame-CJdE5Ria.js:df",
+          "kind": "linked",
+          "original": "bs"
+        },
+        {
+          "local": "Up",
+          "from": "../../source-composer-folder-picker-adapters.jsx",
+          "name": "HostFormattedMessage",
+          "via": "vendor-intl-BJgYK7RA.js:l",
+          "kind": "adapter",
+          "original": "Gt"
+        },
+        {
+          "local": "Wp",
+          "from": "../../source-composer-folder-picker-adapters.jsx",
+          "name": "useHostIntl",
+          "via": "vendor-intl-BJgYK7RA.js:p",
+          "kind": "adapter",
+          "original": "q"
+        },
+        {
+          "local": "Yf",
+          "from": "./shared-5.mjs",
+          "name": "WJ",
+          "via": "shared-5-u8kha2eH.js:w",
+          "kind": "generated"
+        },
+        {
+          "local": "Z5",
+          "from": "../code-composer-v4/chunk-shared-frame.mjs",
+          "name": "Z5",
+          "via": "shared-frame-CJdE5Ria.js:Em",
+          "kind": "linked",
+          "original": "Z5"
+        },
+        {
+          "local": "b",
+          "from": "react/jsx-runtime",
+          "name": "jsxs",
+          "via": "vendor-frame-BckkO60Y.js:Ka",
+          "kind": "react"
+        },
+        {
+          "local": "bo",
+          "from": "../cds-core/shared-123.mjs",
+          "name": "H$",
+          "via": "shared-123-1Hc1RTKl.js:wt",
+          "kind": "shared-graph",
+          "original": "H$"
+        },
+        {
+          "local": "ff",
+          "from": "./shared-5.mjs",
+          "name": "GJ",
+          "via": "shared-5-u8kha2eH.js:C",
+          "kind": "generated"
+        },
+        {
+          "local": "fu",
+          "from": "./shared-92.mjs",
+          "name": "xC",
+          "via": "shared-92-BOgyxePb.js:$g",
+          "kind": "generated"
+        },
+        {
+          "local": "g",
+          "from": "react/jsx-runtime",
+          "name": "jsx",
+          "via": "vendor-frame-BckkO60Y.js:Ga",
+          "kind": "react"
+        },
+        {
+          "local": "ga",
+          "from": "../session-rail-kit-v4/shared-123-1Hc1RTKl.mjs",
+          "name": "v$",
+          "via": "shared-123-1Hc1RTKl.js:It",
+          "kind": "linked",
+          "original": "v$"
+        },
+        {
+          "local": "gt",
+          "from": "../../source-composer-folder-picker-adapters.jsx",
+          "name": "coworkFolderBridge",
+          "via": "shared-0-CnnWnVrT.js:Nh",
+          "kind": "adapter",
+          "original": "BO"
+        },
+        {
+          "local": "le",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "useCdsIconSize",
+          "via": "shared-frame-CJdE5Ria.js:Rd",
+          "kind": "shared-graph",
+          "original": "qu"
+        },
+        {
+          "local": "mf",
+          "from": "./shared-5.mjs",
+          "name": "XJ",
+          "via": "shared-5-u8kha2eH.js:D",
+          "kind": "generated"
+        },
+        {
+          "local": "oe",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsButton",
+          "via": "shared-frame-CJdE5Ria.js:Id",
+          "kind": "shared-graph",
+          "original": "Xu"
+        },
+        {
+          "local": "z",
+          "from": "react",
+          "name": "cloneElement",
+          "via": "vendor-frame-BckkO60Y.js:to",
+          "kind": "react"
+        }
+      ],
+      "exports": {
+        "LY": "CoworkFolderPicker"
+      },
+      "sharedExports": [],
+      "heldByViewTabs": []
+    }
+  ],
+  "callSites": [
+    {
+      "source": "shared-8-BqfCbkJd.js",
+      "role": "shared-8 UY: the Cowork picker renders LY without an outline, placeholder eTP2WIUJLu",
+      "sourceSha256": "d9aa7c7f690b43147e921fbef5473f2311a1474e316c44e6db5ef07e9fede5bc",
+      "raw": true,
+      "features": [
+        "showOutline:!1,multiSelect:",
+        "defaultMessage:\"Work in a project or folder\",id:\"eTP2WIUJLu\""
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-8-BqfCbkJd.js#LY",
+      "why": "port-with-citation 6.28899.6:shared-49-Ucjo_u1E.js#zx (sha256 8e6a58bf57899450): composer-19 badge text colour",
+      "fromSha256": "8ad4d968aafe2af24d611058f37a82bda125bc12ed89acaadae81008ebbdc742",
+      "toSha256": "497dab6aaad06d29f0e40984093ff728136e83c9a3ae4ef3b539055e1133b331",
+      "from": "leading-none text-oncolor-100 ring-1 ring-bg-000",
+      "to": "leading-none text-on-accent ring-1 ring-bg-000"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#LY",
+      "why": "port-with-citation 6.28899.6:shared-49-Ucjo_u1E.js#zx (sha256 8e6a58bf57899450): composer-19 outlined wrapper border",
+      "fromSha256": "ca4642887fdb473195a002e37f5fd730380277595bc6b0e95f2ea4e774f4c16f",
+      "toSha256": "681a7b405e3927efce4bf2aeabbb4744b77bc3f977619344c4b18a6ceadcfcee",
+      "from": "className:`relative ${ne?\"border border-border-300 bg-surface-3 text-secondary\":\"\"}`",
+      "to": "className:`relative ${ne?\"border bg-surface-3 text-secondary\":\"\"}`"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#LY",
+      "why": "port-with-citation 6.28899.6:shared-49-Ucjo_u1E.js#zx (sha256 8e6a58bf57899450): composer-19 outlined trigger border",
+      "fromSha256": "bd31194433bb80ba9b089cc4407c94339b20e59281a5b1f5beba4dc836ae3ac4",
+      "toSha256": "0879e3ce606de7e96b209a36e7cd23f45ad473aa510f51ea2c14e8d17a6f98de",
+      "from": "justify-between ${ne?\"border border-border-300 bg-surface-3 text-secondary\":ue}",
+      "to": "justify-between ${ne?\"border bg-surface-3 text-secondary\":ue}"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#LY",
+      "why": "port-with-citation 6.28899.6:shared-49-Ucjo_u1E.js#zx (sha256 8e6a58bf57899450): composer-19 \"Added {name}\" status after a project pick",
+      "fromSha256": "55e6f71389fc4433b6380336d73175db05ff5c346734b1a65cb51938b1bab5a3",
+      "toSha256": "f2b7066d7b815ea6fecb8137e4f8aeaf82b742ef306bb5514ecd329e775e77d0",
+      "from": "menuOpen:pe,onClose:we}",
+      "to": "menuOpen:pe,focusAfterProjectPick:e=>{let t=Z.formatMessage({defaultMessage:\"Added {name}\",id:\"u1vrTXK3EB\"},{name:e});ot(e=>e===t?`${t}\\u00a0`:t)},onClose:we}"
+    }
+  ],
+  "publicAssets": []
+}

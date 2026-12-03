@@ -9,6 +9,7 @@
 // across passes, runs effects after a pass and renders again until nothing changes. It descends into the host and
 // generated components and stops at ChatComposerNotices (its `items` are what Rde hands RM). The card itself is then
 // drawn with react-dom/server. Nothing of the official chunk is executed; the generated slices are.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

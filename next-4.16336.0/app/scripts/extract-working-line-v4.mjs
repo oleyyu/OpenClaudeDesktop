@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as v4 from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -415,9 +416,50 @@ async function assertPreloadCalls(manifest) {
   }
 }
 const quiet = async run => { const log = console.log; console.log = () => {}; try { return await run(); } finally { console.log = log; } };
+// claude-6.28899.6-1to1-20261130 lane chat (r2-fix + r3-waveA, FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites): cds-core
+// stays 4.16336.0, so these cited 6.28899.6 changes to the MessageActions compound (4.16 shared-2 m7 -> 6 shared-26 $x) are
+// reproduced on the 4.16336.0 cut. The Chat and Code transcripts both draw this compound.
+//   chat-05: RetryAction (4.16 r7 -> 6 Hx) shows ArrowsClockwise (in icons.json since the Foundation step).
+//   chat-06: (1) U5 fizzy-lake muted button colour selector inside unthemed islands (c6a992d55-8S23x7Br.css);
+//   (2) Q5 (6 Lx) runs Ix (`data-cds-own-fade` transitionend toggle on `--cds-message-actions-opacity` for
+//   `[data-cds-reveal-on-hover]:not([data-cds-tooltip-pending])`, used by Timestamp revealOnHover);
+//   (3) $5 (6 Rx) guards deferred pointer hover reveal with `E === null` (ne() context).
+export const PORTS_6 = [
+  { item: 'chat-05', official: 'shared-26-HtKWSjuR.js#Hx', binding: 'shared-2-CsjIBQD8.js#r7',
+    from: 'icon:"ArrowClockwise"', to: 'icon:"ArrowsClockwise"', why: 'Retry shows the two-arrow ArrowsClockwise icon' },
+  { item: 'chat-06', official: 'shared-26-HtKWSjuR.js#Lx', binding: 'shared-2-CsjIBQD8.js#U5',
+    from: 'stacks:[&_button:not(:where([data-cds-theme],[data-cds-theme]_*))]:[--cds-text-muted:var(--cds-fizzy-lake-color-plain-secondary)]!',
+    to: 'stacks:[&_button:not(:where([data-cds-theme]_*:not([data-cds-unthemed]_*)))]:[--cds-text-muted:var(--cds-fizzy-lake-color-plain-secondary)]!',
+    why: 'fizzy-lake muted button colour, also inside an unthemed island of a themed subtree' },
+  { item: 'chat-06', official: 'shared-26-HtKWSjuR.js#Lx', binding: 'shared-2-CsjIBQD8.js#Q5',
+    from: 'Q5=g(function(e,t){',
+    to: 'Q5=((_e,_r)=>g(function(e,t){',
+    evidence: ['Lx=x(function(e,t){', 'Ix(D,n)'],
+    why: 'capture outer useEffect/useRef before Q5 inner locals shadow v/T' },
+  { item: 'chat-06', official: 'shared-26-HtKWSjuR.js#Ix', binding: 'shared-2-CsjIBQD8.js#Q5',
+    from: '{ref:b,onKeyDown:S,onFocus:C}=ue(),w=se(b,t),',
+    to: '{ref:b,onKeyDown:S,onFocus:C}=ue(),_ref=_r(null);_e(()=>{let _n=_ref.current;if(!n||!_n)return;let _h=ev=>{if(ev.target===_n&&ev.propertyName==="--cds-message-actions-opacity")for(let _c of _n.children)_n.ownerDocument.defaultView?.getComputedStyle(_c).getPropertyValue("opacity"),_c.toggleAttribute("data-cds-own-fade",_c.matches("[data-cds-reveal-on-hover]:not([data-cds-tooltip-pending])"))};return _n.addEventListener("transitionend",_h),()=>{_n.removeEventListener("transitionend",_h);for(let _c of _n.children)_c.removeAttribute("data-cds-own-fade")}},[_ref,n]);let w=se(b,t,_ref),',
+    evidence: ['e.propertyName==="--cds-message-actions-opacity"', '[data-cds-reveal-on-hover]:not([data-cds-tooltip-pending])', 'n.addEventListener("transitionend",r)'],
+    why: 'Ix hook toggles data-cds-own-fade on revealOnHover children after toolbar opacity transition' },
+  { item: 'chat-06', official: 'shared-26-HtKWSjuR.js#Lx', binding: 'shared-2-CsjIBQD8.js#Q5',
+    from: 'return J2($,44,D,R)?K2($,44,D,R,s(Y5.Provider,{value:D,children:R})):$[46]})',
+    to: 'return J2($,44,D,R)?K2($,44,D,R,s(Y5.Provider,{value:D,children:R})):$[46]}))(v,T)',
+    evidence: ['return J2($,44,j,B)?K2($,44,j,B,l(Nx.Provider,{value:j,children:B})):$[46]})'],
+    why: 'close useEffect/useRef capture wrapper for Q5 Ix hook' },
+  { item: 'chat-06', official: 'shared-26-HtKWSjuR.js#Rx', binding: 'shared-2-CsjIBQD8.js#$5',
+    from: 'let $=J9(40),n,r,i;',
+    to: 'let $=J9(42),n,r,i;',
+    evidence: ['let $=J9(42),n,r,o;'],
+    why: 'Rx memo cache sized for E===null pointer guard' },
+  { item: 'chat-06', official: 'shared-26-HtKWSjuR.js#Rx', binding: 'shared-2-CsjIBQD8.js#$5',
+    from: 'ce=J1($,24,p)?K1($,24,p,e=>{p?.(e),O(!0)}):$[25],le=J1($,26,h)?K1($,26,h,e=>{h?.(e),Du(e)&&O(!0)}):$[27],ue=J0($,28)?K0($,28,s("span",{"aria-hidden":!0,className:"h-control w-px"})):$[28],de=n??v,pe=J2($,29,H,de)?K2($,29,H,de,s("button",{type:"button",className:"sr-only","aria-label":de,onFocus:H,onClick:H})):$[31];return J5($,32,t,g,pe,ie,ae,ce,le)?K5($,32,t,g,pe,ie,ae,ce,le,l("div",{...g,ref:t,"data-cds":"MessageActions","data-deferred":"",...ie,className:ae,onPointerEnter:ce,onPointerOver:le,children:[ue,pe]})):$[39]',
+    to: 'ce=J2($,24,E,p)?K2($,24,E,p,e=>{p?.(e),E===null&&O(!0)}):$[26],le=J2($,27,E,h)?K2($,27,E,h,e=>{h?.(e),E===null&&Du(e)&&O(!0)}):$[29],ue=J0($,30)?K0($,30,s("span",{"aria-hidden":!0,className:"h-control w-px"})):$[30],de=n??v,pe=J2($,31,H,de)?K2($,31,H,de,s("button",{type:"button",className:"sr-only","aria-label":de,onFocus:H,onClick:H})):$[33];return J5($,34,t,g,pe,ie,ae,ce,le)?K5($,34,t,g,pe,ie,ae,ce,le,l("div",{...g,ref:t,"data-cds":"MessageActions","data-deferred":"",...ie,className:ae,onPointerEnter:ce,onPointerOver:le,children:[ue,pe]})):$[41]',
+    evidence: ['D===null&&k(!0)', 'D===null&&za(e)&&k(!0)', 'J5($,34,t,g,pe,oe,se,ce,le)'],
+    why: 'Rx guards deferred pointer hover reveal when ne() context is present' },
+];
 export async function extractWorkingLineV4({ check = false, dryRun = false } = {}) {
   const located = await locateRootsV4();
-  const cfg = { ...WORKING_LINE_V4, artifacts: () => ({ 'roots.json': rootsJson(located) }) };
+  const cfg = { ...WORKING_LINE_V4, depsFromRewrittenText: true, rewrites: await ports6(PORTS_6), artifacts: () => ({ 'roots.json': rootsJson(located) }) };
   // The engine stops on the state it sees (D46); the closure it would emit is then checked for the state it does not.
   const planned = await quiet(() => runSlicer(cfg, { dryRun: true }));
   const unseen = await heldStateV4(planned);

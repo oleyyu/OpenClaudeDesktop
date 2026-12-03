@@ -333,7 +333,7 @@ function zE(e) {
   let $ = J9(11),
     { icon: t, children: n, trailing: r } = e,
     i;
-  i = `[&>button]:h-6.5 [&>button]:w-full [&>button]:max-w-none [&>button]:flex-1 [&>button]:justify-start [&>button]:ps-8 [&>button]:pe-xs ${Xs}`;
+  i = `[&>button]:h-6.5 [&>button]:w-full [&>button]:max-w-none [&>button]:flex-1 [&>button]:justify-start [&>button]:ps-8 [&>button]:pe-xs [&>[data-cds-disabled-reason-wrapper]>button]:h-6.5 [&>[data-cds-disabled-reason-wrapper]>button]:w-full [&>[data-cds-disabled-reason-wrapper]>button]:max-w-none [&>[data-cds-disabled-reason-wrapper]>button]:flex-1 [&>[data-cds-disabled-reason-wrapper]>button]:justify-start [&>[data-cds-disabled-reason-wrapper]>button]:ps-8 [&>[data-cds-disabled-reason-wrapper]>button]:pe-xs ${Xs} [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:h-list-row [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:ps-[calc(var(--rail-row-pad,var(--cds-pad-xs))+--spacing(5)+var(--rail-word-gap,var(--cds-gap-xs)))] [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:pe-[var(--rail-row-pad,var(--cds-pad-xs))]`;
   let a = r ? sE : void 0,
     o = J1($, 0, a)
       ? K1(

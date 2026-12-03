@@ -10,11 +10,12 @@ var rM = [
   "share",
   "organize",
   "settings",
+  "machine",
   "view",
   "staff",
   "panes",
+  "report",
   "remove",
-  "removeGroup",
 ];
 function iM(e) {
   let $ = J9(2),

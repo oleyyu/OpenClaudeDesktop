@@ -274,7 +274,7 @@ export async function moduleReachability(scans) {
 
 // generated/<area>/ -> the extract-*.mjs that writes it, and the reference version
 // recorded by its manifest/provenance (per output when present).
-async function generatedOwners() {
+export async function generatedOwners() {
   const owners = new Map();
   for (const name of (await fs.readdir(path.join(root, 'scripts'))).filter(n => /^extract-.+\.mjs$/.test(n)).sort()) {
     const text = await fs.readFile(path.join(root, 'scripts', name), 'utf8');
@@ -303,7 +303,10 @@ async function generatedOwners() {
 
 // Prior snapshots, newest first. 3.6556.2 joined when the design pin moved to 4.16336.0: regions and host code still on
 // 3.6556.2 name utilities its c6a992d55 shipped and 4.16336.0 dropped (styles-audit §6).
+// 4.16336.0 joined when the design pin moved to 6.28899.6 (foundation F1); most of its dropped utilities are carried by
+// public/assets/official-4.16-restated.css (scripts/restate-official-4.16-css.mjs), whose classes count as present here.
 const BASELINES = [
+  ['4.16336.0', 'snapshots/claude-4.16336.0-20261104', 'c6a992d55-_JRfOmTh.css'],
   ['3.6556.2', 'snapshots/claude-3.6556.2-20261025-192807', 'c6a992d55-Che1orl5.css'],
   ['2.42304.0', 'installed-2.42304.0-20261017', 'c6a992d55-sXiDGMFQ.css'],
   ['2.37337.1', 'installed-2.37337.1-20261015', 'c6a992d55-CNGsCU46.css'],
@@ -358,6 +361,17 @@ export async function prepareStyleCompatibility({check = false, dryRun = false} 
     ast.walkDecls(d => { if (d.prop.startsWith('--')) currentVariables.add(d.prop); });
     stylesheets.push({file, sha256: sha(text)});
   }
+  // The host restatement of 4.16336.0 entry-sheet rules (restate-official-4.16-css.mjs; prepare-ui.mjs writes it first):
+  // the classes and tokens it carries are present, and the compact: variants it drops on purpose (6.28899.6 has one
+  // density scale) are not carried over from an older baseline either.
+  const restatedCss = await fs.readFile(path.join(root, 'public/assets/official-4.16-restated.css'), 'utf8');
+  const restated = JSON.parse(await fs.readFile(path.join(root, 'public/official-4.16-restated.json'), 'utf8'));
+  if (sha(restatedCss) !== restated.outputSha256) throw Error('public/assets/official-4.16-restated.css differs from its manifest; run scripts/restate-official-4.16-css.mjs');
+  const restatedAst = postcss.parse(restatedCss);
+  restatedAst.walkRules(rule => selectorClasses(rule.selector).forEach(c => currentClasses.add(c)));
+  restatedAst.walkDecls(d => { if (d.prop.startsWith('--')) currentVariables.add(d.prop); });
+  for (const {className} of restated.droppedCompact) currentClasses.add(className);
+  stylesheets.push({file: 'public/assets/official-4.16-restated.css (host restatement)', sha256: sha(restatedCss)});
   const sources = [];
   for (const file of (await fs.readdir(path.join(root, 'src'), {recursive:true})).map(f => f.split(path.sep).join('/')).sort()) {
     if (!SOURCE_FILE.test(file)) continue;

@@ -1,3 +1,4 @@
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -80,7 +81,9 @@ test('viewer frame: fh root, ph header with the official leading / actions group
   const oo = official('cca654f75-Dbgl694v.js'), ht = official('c2bb74286-CQLOwqIZ.js');
   assert.ok(oo.includes('l("div",{className:"draggable flex min-w-0 flex-auto items-center",children:t})'));
   assert.ok(ht.includes('"-mx-2 flex min-w-0 flex-auto items-center justify-end gap-1 overflow-x-clip px-2"'));
-  assert.match(html, /<h2 [^>]*data-testid="frame-artifact-title"[^>]*>Research report<\/h2>/);
+  // library-28 (6.28899.6 c2bb74286-BRDvOrXl.js#W): ArtifactTitle wraps text in CdsOverflowTooltip with match-parent class, no title/dir on h2.
+  // was: assert.match(html, /<h2 [^>]*data-testid="frame-artifact-title"[^>]*>Research report<\/h2>/);
+  assert.match(html, /<h2 [^>]*data-testid="frame-artifact-title"[^>]*><span[^>]*data-cds="OverflowTooltip"[^>]*\[text-align:-webkit-match-parent\] supports-\[text-align:match-parent\]:\[text-align:match-parent\][^>]*>Research report<\/span><\/h2>/);
   for (const label of ['Back to artifacts', 'Pin', 'Reload', 'Open conversation', 'Open in default app', 'Close'])
     assert.match(html, new RegExp(`<button[^>]*aria-label="${label}"`), label);
   // The body element is cr alone (cca654f75 `l("div",{className:kn`); the host viewer fills it from an inner column.
@@ -97,7 +100,9 @@ test('viewer frame: fh root, ph header with the official leading / actions group
 
 test('library page: Ns shell, Pc primary action and the official "More options" trigger on cards and rows', () => {
   const html = renderToStaticMarkup(h(library.SourceArtifactLibrary, { call: pending, onCreate() {}, onSession() {} }));
-  assert.ok(html.startsWith('<div class="surface-artifact-library cds-root " data-density="comfortable">'), html.slice(0, 120));
+  // U-ALL-FIX-1126 library-vertical-scroll: the list page is its own vertical scroller (the official page scrolls in the frame's
+  // main column), no horizontal bar (was: 'surface-artifact-library cds-root ' with nothing after it).
+  assert.ok(html.startsWith('<div class="surface-artifact-library cds-root min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]" data-density="comfortable">'), html.slice(0, 160));
   assert.match(html, /Artifacts/);
   assert.match(html, /<button[^>]*data-cds="Button"[^>]*>(?:(?!<\/button>).)*New artifact/);
   assert.doesNotMatch(html, /Your artifacts will be listed here/, 'loading state, no empty-library copy');

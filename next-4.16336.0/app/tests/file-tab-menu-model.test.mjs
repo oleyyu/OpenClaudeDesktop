@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FILE_TAB_LABELS,tabDetail,tabRelativePath,insertFileTab,fileTabsToRight} from '../src/file-tab-menu-model.mjs';
+import {FILE_TAB_LABELS,tabDetail,tabRelativePath,insertFileTab,fileTabsToRight,fileTabContextMenuItems} from '../src/file-tab-menu-model.mjs';
 // W14-code r4 closeout R4DC-N7: the test-only tabMenuItems / tabTooltip / moveFileTab exports are gone (the Files tab strip
 // is the generated panes-tabs-current he / te / lt).
 test('file tab labels',()=>{
@@ -43,4 +43,31 @@ test('close-right follows the current tab order, hides at the last tab and ignor
  assert.deepEqual(fileTabsToRight([tabs[0],tabs[2],tabs[1]],'c'),['b']);
  assert.deepEqual(fileTabsToRight(tabs,'c'),[]);
  assert.deepEqual(fileTabsToRight(tabs,'missing'),[]);
+});
+test('fileTabContextMenuItems builds the 5-section menu with Find, Reload, Reorder, Move to, and Open in new window',()=>{
+ const fileEntries=[
+  {kind:'item',action:'attach',label:'Attach as context'},
+  {kind:'submenu',label:'Copy',items:[{kind:'item',action:'copy',label:'Filename',value:'a.md'}]},
+  {kind:'separator'},
+  {kind:'item',action:'show-in-finder',label:'Show in Finder'},
+  {kind:'item',action:'reveal-in-tree',label:'Show in file tree'},
+ ];
+ const entries=fileTabContextMenuItems({
+  tab:{path:'docs/a.md',preview:true},index:1,count:3,previewTabs:true,fileEntries,
+  canFind:true,canReload:true,reloading:false,canReorder:true,canMoveTo:true,canPopOut:true,
+ });
+ assert.deepEqual(entries.map(e=>e.kind==='separator'?'---':e.label),[
+  'Close tab','Close other tabs','Close all tabs','Keep open',
+  '---','Attach as context','Copy','---','Show in Finder','Show in file tree',
+  '---','Find in file','Reload file',
+  '---','Reorder','Move to','Open in new window',
+ ]);
+ const findItem=entries.find(e=>e.action==='find-in-file');
+ assert.equal(findItem.shortcut,'cmd+f');
+ const reorder=entries.find(e=>e.label==='Reorder');
+ assert.deepEqual(reorder.items.map(i=>[i.label,i.toIndex,i.disabled]),[
+  ['Move left',0,false],['Move right',2,false],['Move to start',0,false],['Move to end',2,false],
+ ]);
+ const solo=fileTabContextMenuItems({tab:{path:'docs/a.md',preview:false},index:0,count:1,previewTabs:true,canReorder:true});
+ assert.deepEqual(solo.map(e=>e.label),['Close tab']);
 });

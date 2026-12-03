@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -215,7 +216,8 @@ test('toolcards-06: See all reveals the first file the Changes diff lists, else 
     const log = recorder();
     const files = [file('/w/a.js'), file('/w/b.js', 2, 0)];
     act(() => root.render(card({ edits: edits(files), fileInChanges: p => p === '/w/b.js', onUndo: log.undo }, log)));
-    assert.match(visible(container), /^Edited 2 filesUndoa\.js\+1−1b\.js\+2−0See all\+3−1$/);
+    // claude-6.28899.6-1to1-20261130 code-10 (fix2): 6.28899.6 cac57de41 uQ passes hideZeroSide, so b.js reads +2, not +2−0.
+    assert.match(visible(container), /^Edited 2 filesUndoa\.js\+1−1b\.js\+2See all\+3−1$/);
     // 3.6556.2 c60636ac6 Qe: each count carries its screen reader text (FormattedList of the plural messages).
     assert.deepEqual(srOnly(container), ['1 addition, 1 deletion', '2 additions, 0 deletions', '3 additions, 1 deletion']);
     click(buttonNamed(container, 'See all'));
@@ -229,7 +231,7 @@ test('toolcards-06: See all reveals the first file the Changes diff lists, else 
     act(() => root.render(card({ edits: edits(files), fileInChanges: () => false }, log)));
     assert.equal(buttonNamed(container, 'See all'), undefined, 'T is false: the See all row keeps only the totals');
     // TR-T1 (3.6556.2 B0e): that static totals row is labelled Total (MJ2jZQxQnT).
-    assert.match(visible(container), /b\.js\+2−0Total\+3−1$/);
+    assert.match(visible(container), /b\.js\+2Total\+3−1$/);
     click(buttonNamed(container, 'a.js'));
     assert.deepEqual(log.calls, [['open', '/w/a.js']]);
     // No Changes pane for this session: same, and no diff opener.
@@ -405,4 +407,24 @@ test('toolcards-16: with turnStatusRows the tool group\'s held running key takes
   assert.match(fs.readFileSync(path.join(app, 'src/generated/transcript-rows/turn-mark.mjs'), 'utf8'), /var To = \{ restKey: wo, fallHoldMs: 650 \};/);
   assert.match(fs.readFileSync(path.join(app, 'src/generated/transcript-rows/group-status.mjs'), 'utf8'), /t\?\.runningIds\?\.some\(l\)/);
   assert.equal(occurrences(fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8'), 'liveRunningToolIds'), 0, 'the live running ids come from the transcript scope (transcript-rows-model.mjs)');
+});
+
+// claude-6.28899.6-1to1-20261130 code-09 / code-11 (scripts/code-6-ports.mjs, 6.28899.6 c96d752d0 kHe / xHe / fHe / L0e):
+// (a multi-file card's title; one file shows its row alone) the title says Created when every file's first call is a Write that created it, Changed when only some are; rows and
+// the expand toggle carry the official test ids.
+test('code-09: the card title is Created / Changed / Edited by the files\' first calls (6.28899.6 xHe)', async () => {
+  const created = path => ({ path, additions: 2, deletions: 0, calls: [{ id: `call:${path}`, name: 'Write', toolUseResult: { type: 'create' } }] });
+  await withDom(({ container, root }) => {
+    const log = recorder();
+    act(() => root.render(card({ edits: edits([created('/w/new.css'), created('/w/b.css')]), onUndo: log.undo }, log)));
+    assert.match(visible(container), /^Created 2 files/);
+    act(() => root.render(card({ edits: edits([created('/w/new.css'), file('/w/a.js')]), onUndo: log.undo }, log)));
+    assert.match(visible(container), /^Changed 2 files/);
+    act(() => root.render(card({ edits: edits([file('/w/a.js'), file('/w/b.js')]), onUndo: log.undo }, log)));
+    assert.match(visible(container), /^Edited 2 files/);
+    assert.ok(container.findAll(node => node.getAttribute?.('data-testid') === 'turn-output-row').length >= 1, 'fHe rows: data-testid="turn-output-row"');
+  });
+  const all = (await import('../electron/i18n/zh-CN/index.mjs')).default;
+  for (const key of ['{n, plural, one {Created a file} other {Created # files}}', '{n, plural, one {Changed a file} other {Changed # files}}'])
+    assert.equal(typeof all[key], 'string', key);
 });

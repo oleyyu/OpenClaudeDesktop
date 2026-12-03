@@ -4,6 +4,7 @@ import { useGrowthBookFeature as go } from "../../source-routine-cowork-adapters
 import { useCurrentAccount as Z } from "../../source-routines-shared-adapters.jsx";
 import {
   Ob,
+  VC,
   Vs,
   aH,
   gd,
@@ -114,7 +115,6 @@ function Ab() {
 function nC() {
   return q + VC;
 }
-var VC = 0;
 var UI;
 var mL = !1;
 function hL() {
@@ -187,7 +187,6 @@ export {
   rb,
   Ab,
   nC,
-  VC,
   UI,
   mL,
   hL,

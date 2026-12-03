@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { SourceMenu } from "./source-menu.jsx";
 import { SourceTranscriptSelection } from "./source-transcript-selection.jsx";
 import { SourceTableScope } from "./source-response-table.jsx";
@@ -18,7 +18,9 @@ import { COMPOSER_MARLIN_DESIGN } from "./composer-marlin.mjs"; // marlin-chin U
 import { SourceChatDisclaimer, SourceChatMessageMenu, chatMessageMenuAttach, messageSelectionText } from "./source-chat-message-actions.jsx"; // w13-chatui-message-actions
 import { ChatMarkdownSurface } from "./source-chat-markdown.jsx"; // w13-chatui-markdown-code
 // chat-conversation r2-02: the Chat column's msg-* insets (shared-2 vJ's _J), which kw / jw and the toolbar inset read.
-import { CHAT_COLUMN_MESSAGE_INSETS, ChatJumpToLatest } from "./generated/chat-messages-v4/index.mjs";
+import { CHAT_COLUMN_MESSAGE_INSETS } from "./generated/chat-messages-v4/index.mjs";
+import { SourceChatJumpHolder } from "./source-chat-jump-holder.jsx"; // chat-conversation r4-02
+import { ChatLiveSparkScope } from "./source-chat-footer.jsx"; // chat-conversation r4-03
 import { ChatThinkingSurface } from "./source-chat-thinking.jsx"; // w13-chatui-thinking-search
 import "./source-transcript.css";
 // host-wiring code-b: the jump chip's CaretDown is the 4.16336.0 cds-core CdsIcon (shared-frame-CJdE5Ria Bs → lf, semantic facade).
@@ -103,7 +105,9 @@ export const SourceTranscript = forwardRef(function SourceTranscript(
     return feedHost.current?.reveal.get()?.(itemId) === true;
   }
   const feed = useTranscriptFeedNav({ viewportRef: scroll.viewportRef, contentRef: scroll.contentRef, api: scroll.api, responding, enabled: feedClaims === 0,
-    resolveMessage: (id) => actions.current?.resolveMessage?.(id), onEscape: onFeedEscape, landsFocus /* W14-code r2 DC-07 */ });
+    resolveMessage: (id) => actions.current?.resolveMessage?.(id), onEscape: onFeedEscape, landsFocus /* W14-code r2 DC-07 */,
+    // U-ALL-FIX-1126 feed keys: a Chat conversation's feed keys are ca2ef848d sL's `navigation: tL` (use-transcript-feed-nav.js).
+    navigation: messageActions?.surface === "chat" ? "chat" : "n9" });
   // holdAllRows(): true when every row is already mounted (no feed list, or it already holds them all), false when the
   // list was just told to (its rows mount on the next render; a DOM search should wait a frame).
   useImperativeHandle(ref, () => ({ ...scroll.api,
@@ -113,6 +117,12 @@ export const SourceTranscript = forwardRef(function SourceTranscript(
     releaseRows: () => { feedHost.current.holdAll.set(false); },
     openFind: () => findBarRef?.current?.open(), stepFind: (forward) => findBarRef?.current?.step(forward) }), [scroll.api, findBarRef]);
   const [menu, setMenu] = useState(null);
+  // chat-conversation r4-03: the live-row spark's scope (ca2ef848d Zle's setSparkRowAnchor / ele's sparkRowAnchor + getScrollElement).
+  const [sparkAnchor, setSparkAnchor] = useState(null);
+  const scrollViewportRef = scroll.viewportRef;
+  const getScrollElement = useCallback(() => scrollViewportRef.current, [scrollViewportRef]);
+  const sparkScope = useMemo(() => ({ anchor: sparkAnchor, setAnchor: setSparkAnchor, responding: !!responding, getScrollElement }),
+    [sparkAnchor, responding, getScrollElement]);
   useEffect(() => { setMenu(null); }, [sessionKey]);
 
   // scroll-messages-current.js:33411-33640 SY: a right-click on a user or
@@ -285,36 +295,33 @@ export const SourceTranscript = forwardRef(function SourceTranscript(
     return () => document.removeEventListener("keydown", onKey);
   }, [canAttach, sessionKey]);
 
-  // The viewport's column: the feed's instructions, the edge fades, the rows' content (rows, the Chat disclaimer, the end
-  // sentinel the jump chip's range reads).
-  const viewportBody = <>
-        {feed.instructions}
-        <div
-          aria-hidden="true"
-          data-testid="transcript-fade-top"
-          className="scroll-fade-strip-top [--cds-scroll-fade-size:var(--epitaxy-top-fade-height)] [--cds-scroll-fade-strip-color:var(--epitaxy-transcript-surface,var(--cds-surface-1))]"
-        />
+  const isChat = messageActions?.surface === "chat";
+  const sizerNode = (
         <div
           ref={scroll.contentRef}
           // W14-code r6 review fix R6T-01: in ooe's inner column (`flex min-h-full flex-col`) the rows grow, as Aat's
           // `f("div", {className: "grow", children: qt.element})`.
-          className={`${official ? "source-transcript-content grow" : "source-transcript-content"}${messageActions?.surface === "chat" ? ` ${CHAT_COLUMN_MESSAGE_INSETS}` : ""}`}
+          className={`${official ? "source-transcript-content grow" : "source-transcript-content"}${isChat ? ` ${CHAT_COLUMN_MESSAGE_INSETS}` : ""}`}
           data-testid="transcript-sizer"
           data-transcript-spacing={sessionKey && ready ? "regular" : undefined}
+          // U-ALL-FIX-1126 Q12: a Chat conversation's rows sit in ca2ef848d's `$9 { className: l("pt-1", rowsProps.className) }`.
+          data-chat-transcript={isChat ? "" : undefined}
         >
           {/* w13-chatui-thinking-search: a Chat conversation's thinking/search rows are c05b96c7f Gg/Wg and shared-130 uq TurnStatus steps (SourceChatThinking). */}
           {/* W14-code r4 ct-feed R4T-09: the Code feed list's host (this scroller), source-code-feed.jsx. */}
-          <TranscriptFeedHostContext.Provider value={feedHost.current}><ChatThinkingSurface.Provider value={messageActions?.surface === "chat"}>
+          <TranscriptFeedHostContext.Provider value={feedHost.current}><ChatThinkingSurface.Provider value={isChat}>
           {/* cb6930dae ho / c26fb8b6b Ye: the rows' scope (turnStatusRows, live scope, turn mark broker). W14-code r4 gates-r4-11:
               `statusRows` is cf74bc599's rendererChrome (the Code session; the /btw pane is Code's too), false for Chat / Cowork. */}
+          <ChatLiveSparkScope.Provider value={isChat ? sparkScope : null}>{/* chat-conversation r4-03 */}
           <TranscriptRowsScope sessionKey={sessionKey} turnId={turnScope?.turnId ?? null} items={turnScope?.items ?? null} itemPhases={turnScope?.itemPhases ?? null}
             turnStats={turnScope?.turnStats ?? null} responding={responding} awaiting={pendingInput} statusRows={statusRows}>
             {/* w13-chatui-markdown-code: the rows of a Chat conversation answer with c18fe02d2 ChatMarkdown (SourceChatMarkdown). */}
-            <ChatMarkdownSurface.Provider value={messageActions?.surface === "chat" ? openChatLink : null}>{children}</ChatMarkdownSurface.Provider></TranscriptRowsScope>
+            <ChatMarkdownSurface.Provider value={isChat ? openChatLink : null}>{children}</ChatMarkdownSurface.Provider></TranscriptRowsScope>
+          </ChatLiveSparkScope.Provider>
           </ChatThinkingSurface.Provider></TranscriptFeedHostContext.Provider>
           {/* w13-chatui-message-actions: ca2ef848d U9, the disclaimer where a Chat conversation ends — the classic arm only
               (`!zo && …`); with marlin (U-MARLIN, src/composer-marlin.mjs) it is the chin's inline H9. */}
-          {sessionKey && messageActions?.surface === "chat" && !COMPOSER_MARLIN_DESIGN && <SourceChatDisclaimer conversationUuid={messageActions.threadId} onOpenLink={messageActions.onOpenLink} incognito={!!messageActions.incognito} />}
+          {sessionKey && isChat && !COMPOSER_MARLIN_DESIGN && <SourceChatDisclaimer conversationUuid={messageActions.threadId} onOpenLink={messageActions.onOpenLink} incognito={!!messageActions.incognito} />}
           <div
             ref={scroll.endRef}
             className="source-transcript-end"
@@ -322,6 +329,25 @@ export const SourceTranscript = forwardRef(function SourceTranscript(
             data-testid="transcript-end-sentinel"
           />
         </div>
+  );
+  // The viewport's column: the feed's instructions, the edge fades, the rows' content (rows, the Chat disclaimer, the end
+  // sentinel the jump chip's range reads).
+  // claude-6.28899.6-1to1 chat-18: 6.28899.6 c04a1223c-DVf1fCeh.js renders Xc[data-testid="chat-column"] with
+  // className="mx-auto flex w-full flex-1 flex-col" inside cds-root[data-testid="chat-column-body"] > [data-autoscroll-container],
+  // preceded by c8688ed97-B5g8CfVE.js#lf (<div hidden data-chat-title-row-lifted="" />) so c8688ed97-D0HNmte4.css applies
+  // symmetrical max-width: calc(var(--transcript-width, 48rem) + 1.5rem), padding-inline: .75rem and scrollbar-gutter: stable both-edges.
+  const viewportBody = <>
+        {feed.instructions}
+        <div
+          aria-hidden="true"
+          data-testid="transcript-fade-top"
+          className="scroll-fade-strip-top [--cds-scroll-fade-size:var(--epitaxy-top-fade-height)] [--cds-scroll-fade-strip-color:var(--epitaxy-transcript-surface,var(--cds-surface-1))]"
+        />
+        {isChat ? (
+          <div data-testid="chat-column" className="mx-auto flex w-full flex-1 flex-col">
+            {sizerNode}
+          </div>
+        ) : sizerNode}
         <div
           aria-hidden="true"
           data-testid="transcript-fade-bottom"
@@ -345,14 +371,33 @@ export const SourceTranscript = forwardRef(function SourceTranscript(
       onContextMenuCapture={onFileContextMenuCapture}
       {...frameHandlers}
     >
-      {official ? ooe.render(viewportBody) : <div
+      {official ? ooe.render(viewportBody) : isChat ? (
+        <>
+          <div hidden data-chat-title-row-lifted="" />
+          <div className="cds-root flex min-h-0 flex-1 flex-col" data-testid="chat-column-body">
+            <div
+              ref={scroll.viewportRef}
+              className="transcript supports-[animation-timeline:scroll()]:[--epitaxy-top-fade-height:32px]"
+              data-autoscroll-container=""
+              // ca1d33d05 ft: the code conversation (its feed) is the "conversation" region. F6 never lands on it (bn drops
+              // it); while it shows, D gives "main" up to the session title's "header" stop.
+              data-focus-region="conversation"
+              // w13-close-chat-messages: a Chat conversation is ca2ef848d's chatLayout, whose rn also registers "lastMessage".
+              data-focus-region-last-message=""
+              {...interactionHandlers}
+              {...feed.feedProps}
+              onContextMenu={onContextMenu}
+            >
+              {viewportBody}
+            </div>
+          </div>
+        </>
+      ) : <div
         ref={scroll.viewportRef}
         className="transcript supports-[animation-timeline:scroll()]:[--epitaxy-top-fade-height:32px]"
         // ca1d33d05 ft: the code conversation (its feed) is the "conversation" region. F6 never lands on it (bn drops
         // it); while it shows, D gives "main" up to the session title's "header" stop.
         data-focus-region="conversation"
-        // w13-close-chat-messages: a Chat conversation is ca2ef848d's chatLayout, whose rn also registers "lastMessage".
-        data-focus-region-last-message={messageActions?.surface === "chat" ? "" : undefined}
         {...interactionHandlers}
         {...feed.feedProps}
         onContextMenu={onContextMenu}
@@ -369,13 +414,12 @@ export const SourceTranscript = forwardRef(function SourceTranscript(
       {/* chat-conversation r3-01: a Chat conversation's control is ca2ef848d uL's JO (cf854d0e8 t, generated
           ChatJumpToLatest): `u(JO, {visible, onClick, isStreaming, workingMark, placementClassName: "bottom-5
           -translate-y-[var(--composer-banners-h,0px)]"})`, no working mark (Yle: turnStatusOwnsSpark is off). Official
-          holds it in a `relative h-0` div on the composer dock's top edge; here the frame's bottom edge is that edge. */}
+          holds it in a `relative h-0` div on the composer dock's top edge; here the frame's bottom edge is that edge.
+          r4-02: that holder with its transcript-bottom-fade / backing / gap nodes is source-chat-jump-holder.jsx. */}
       {sessionKey && messageActions?.surface === "chat" && (
-        <div className="contents" data-transcript-jump-wrap="" onWheel={(event) => scroll.api.forwardWheel(event)}>
-          <ChatJumpToLatest visible={!!scroll.showJump} isStreaming={!!responding}
-            placementClassName="bottom-5 -translate-y-[var(--composer-banners-h,0px)]"
-            onClick={() => scroll.api.jumpToLatest({ behavior: "smooth" })} />
-        </div>
+        <SourceChatJumpHolder visible={!!scroll.showJump} showFade={!!scroll.showFade && !scroll.following} isStreaming={!!responding}
+          getScrollElement={getScrollElement} onWheel={(event) => scroll.api.forwardWheel(event)}
+          onJump={() => scroll.api.jumpToLatest({ behavior: "smooth" })} />
       )}
       {sessionKey && messageActions?.surface !== "chat" && (
         <div className="contents" data-transcript-jump-wrap="" onWheel={(event) => scroll.api.forwardWheel(event)}>

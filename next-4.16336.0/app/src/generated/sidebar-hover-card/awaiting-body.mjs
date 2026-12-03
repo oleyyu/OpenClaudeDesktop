@@ -356,18 +356,20 @@ var _e = c((e) => {
   }
   let h = m;
   if (!s)
-    return t.sessionStatus === "requires_action"
+    return t.sessionStatus === "requires_action" ||
+      t.messageWaitsForPerson === !0
       ? J0($, 15)
         ? K0($, 15, r(U, {}))
         : $[15]
-      : J2($, 16, o, i)
-        ? K2($, 16, o, i, r(ve, { sessionRef: o, summaryText: i }))
-        : $[18];
+      : r(ve, {
+          sessionRef: o,
+          summaryText: i,
+          tasksStopped:
+            t.tasksStopped === !0 && t.sessionStatus !== "requires_action",
+        });
   switch (s.kind) {
     case "ask_user_question":
-      return J2($, 19, s, d)
-        ? K2($, 19, s, d, r(ye, { gate: s, send: d }))
-        : $[21];
+      return r(ye, { sessionId: t.id, gate: s, send: d });
     case "exit_plan_mode":
       return J1($, 22, s) ? K1($, 22, s, r(q, { gate: s })) : $[23];
     case "tool_permission":
@@ -401,7 +403,7 @@ var _e = c((e) => {
 });
 var ve = c((e) => {
   let $ = J9(17),
-    { sessionRef: n, summaryText: o } = e,
+    { sessionRef: n, summaryText: o, tasksStopped: _ts } = e,
     { sendWithOutcome: s } = z("hover_reply"),
     { addError: c } = p(),
     l = J3($, 0, c, s, n)
@@ -437,25 +439,18 @@ var ve = c((e) => {
       : $[3],
     u = o && o.length > W ? o.slice(0, W) + "\u2026" : o,
     d = a(),
-    f = J0($, 4)
-      ? K0($, 4, r(O, { defaultMessage: "Claude asked", id: "py0WKACDyF" }))
-      : $[4],
-    m = J1($, 5, u)
-      ? K1(
-          $,
-          5,
-          u,
-          u === void 0
-            ? r(O, { defaultMessage: "Awaiting input", id: "tM90hqjWj0" })
-            : r(t, {
-                fallback: u,
-                children: r(de, { links: !1, children: u }),
-              }),
-        )
-      : $[6],
-    h = J2($, 7, d, m)
-      ? K2($, 7, d, m, r(Q, { bodyId: d, eyebrow: f, children: m }))
-      : $[9],
+    f = _ts
+      ? r(O, { defaultMessage: "Scheduled tasks stopped", id: "CCW/IPUAiI" })
+      : r(O, { defaultMessage: "Claude asked", id: "py0WKACDyF" }),
+    m = _ts
+      ? r(O, {
+          defaultMessage: "Send a message to start them again.",
+          id: "wbK7NxJ1qS",
+        })
+      : u === void 0
+        ? r(O, { defaultMessage: "Awaiting input", id: "tM90hqjWj0" })
+        : r(t, { fallback: u, children: r(de, { links: !1, children: u }) }),
+    h = r(Q, { bodyId: d, eyebrow: f, children: m }),
     g = `${n.id}\n${o ?? ""}`,
     _ = J3($, 10, l, d, g)
       ? K3(
@@ -482,7 +477,8 @@ var ve = c((e) => {
 });
 var ye = c((e) => {
   let $ = J9(45),
-    { gate: t, send: n } = e,
+    { sessionId: _sid, gate: t, send: n } = e,
+    _intl = ne(),
     o = J1($, 0, t.input) ? I1($, 0, t.input ?? {}, t.input) : $[1],
     s = (J1($, 2, o) ? K1($, 2, o, te(o)) : $[3]).questions,
     c = J1($, 4, s) ? K1($, 4, s, s.map(Se).filter(Boolean)) : $[5],
@@ -491,7 +487,9 @@ var ye = c((e) => {
   J2($, 6, t.headline, c)
     ? ((l =
         c.join(`
-`) || B(t.headline)),
+`) ||
+        B(t.headline) ||
+        _intl.formatMessage({ defaultMessage: "Question", id: "kgOBETYqoW" })),
       (d = Array.from(l)),
       K3($, 6, t.headline, c, l, d))
     : ((l = $[8]), (d = $[9]));
@@ -547,8 +545,13 @@ var ye = c((e) => {
                   {
                     size: "sm",
                     variant: "secondary",
+                    className:
+                      "h-auto min-h-control max-w-full whitespace-normal text-start",
                     onClick: () => y(e.label, "question_option"),
-                    children: B(e.label),
+                    children: r("span", {
+                      className: "py-0.75 wrap-anywhere",
+                      children: B(e.label),
+                    }),
                   },
                   e.label,
                 ),
@@ -565,7 +568,12 @@ var ye = c((e) => {
               $,
               36,
               g
-                ? r(Z, { onSubmit: b, describedById: x })
+                ? r(Z, {
+                    onSubmit: b,
+                    draftKey: [_sid, t.tool?.id, ...c].join(`
+`),
+                    describedById: x,
+                  })
                 : r("span", {
                     className: "text-footnote text-muted-as-secondary",
                     children: r(O, {
@@ -621,7 +629,16 @@ var q = c((e) => {
     o = J0($, 2)
       ? K0($, 2, r(O, { defaultMessage: "Plan ready", id: "yKjBeNZsMS" }))
       : $[2],
-    s = J1($, 3, t.headline) ? I1($, 3, k(C(T(t.headline))), t.headline) : $[4],
+    s = J1($, 3, t.headline)
+      ? I1(
+          $,
+          3,
+          t.headline
+            ? k(C(T(t.headline)))
+            : r(O, { defaultMessage: "Ready to start?", id: "GiPi33+IQr" }),
+          t.headline,
+        )
+      : $[4],
     c = J1($, 5, s) ? K1($, 5, s, r(Q, { eyebrow: o, children: s })) : $[6],
     l = J1($, 7, a)
       ? K1(
@@ -671,49 +688,50 @@ function Y(e) {
 var X = new Map();
 var Z = c((e) => {
   let $ = J9(34),
-    { onSubmit: t, unsentKey: n, describedById: a } = e,
+    { onSubmit: t, draftKey: _dk, unsentKey: _uk, describedById: a } = e,
+    _d = _dk === void 0 ? "" : _dk,
+    n = _uk === void 0 ? _d : _uk,
     o = ne(),
-    s = J1($, 0, n) ? K1($, 0, n, () => Y(n) ?? "") : $[1],
-    [c, p] = l(s),
-    m = J0($, 2) ? K0($, 2, () => p("")) : $[2];
+    s = J2($, 0, _d, n)
+      ? K2($, 0, _d, n, () => new Map([[_d, Y(n) ?? ""]]))
+      : $[2],
+    [_dm, _sdm] = l(s),
+    c = _dm.get(_d) ?? "",
+    m = () => _sdm(new Map());
   L(m);
-  let h = J3($, 3, t, c, n)
-      ? K3($, 3, t, c, n, () => {
-          let e = c.trim();
-          if (!e) return;
-          n && J.delete(n);
-          let r = Symbol("submit");
-          n && X.set(n, r);
-          let i = f(),
-            a = t(e);
-          (p(""),
-            Promise.resolve(a)
-              .catch(() => {
-                (n && X.get(n) !== r) ||
-                  (f() === i &&
-                    (n && J.set(n, { text: e, at: Date.now(), sweepEpoch: i }),
-                    p((t) => (t === "" ? e : t))));
-              })
-              .finally(() => {
-                n && X.get(n) === r && X.delete(n);
-              }));
-        })
-      : $[6],
-    g = J1($, 7, h)
-      ? K1($, 7, h, (e) => {
-          ((e.key !== "Escape" || e.nativeEvent.isComposing) &&
-            e.stopPropagation(),
-            e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing &&
-              (e.preventDefault(), h()));
-        })
-      : $[8],
-    _ = J1($, 9, n)
-      ? K1($, 9, n, (e) => {
-          (n && J.delete(n), p(e.target.value));
-        })
-      : $[10],
+  let h = () => {
+      let e = c.trim();
+      if (!e) return;
+      n && J.delete(n);
+      let r = Symbol("submit");
+      n && X.set(n, r);
+      let i = f(),
+        a = t(e);
+      (_sdm((e) => new Map(e).set(_d, "")),
+        n &&
+          !a &&
+          J.set(n, { text: e, at: Date.now(), sweepEpoch: i, sent: !0 }),
+        Promise.resolve(a)
+          .catch(() => {
+            (n && X.get(n) !== r) ||
+              (f() === i &&
+                (n && J.set(n, { text: e, at: Date.now(), sweepEpoch: i }),
+                _sdm((t) => (t.get(_d) ? t : new Map(t).set(_d, e)))));
+          })
+          .finally(() => {
+            n && X.get(n) === r && X.delete(n);
+          }));
+    },
+    g = (e) => {
+      ((e.key !== "Escape" || e.nativeEvent.isComposing) && e.stopPropagation(),
+        e.key === "Enter" &&
+          !e.shiftKey &&
+          !e.nativeEvent.isComposing &&
+          (e.preventDefault(), h()));
+    },
+    _ = (e) => {
+      (n && J.delete(n), _sdm((t) => new Map(t).set(_d, e.target.value)));
+    },
     v = J1($, 11, o)
       ? K1(
           $,
@@ -763,7 +781,7 @@ var Z = c((e) => {
             bare: !0,
             placeholder: v,
             "aria-label": y,
-            className: "block text-body",
+            className: "block",
             style: b,
           }),
         )

@@ -4,7 +4,7 @@
   "generator": "scripts/extract-turn-plan-v4.mjs",
   "adapterModule": "src/source-turn-box-adapters.jsx",
   "sharedGraph": "cds-core",
-  "sharedGraphManifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd",
+  "sharedGraphManifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9",
   "isolatedGraph": {
     "productionOutputs": [
       "src/generated/turn-plan",
@@ -24,56 +24,56 @@
       "target": "lazy-value.mjs",
       "source": "shared-0-CnnWnVrT.js",
       "sha256": "5021cd985ae80c5d04b12bae7a6418e5fc06e02233804aed779851192bf007ea",
-      "manifestSha256": "c688c59960a0542885a98d1626187fd2170cc1c2854fb916f6b815d2e1367d20"
+      "manifestSha256": "d3a4e6dfd71016ab54bbc467a9b98d391dd1ffd0bfb4d72ccd5a83364f22fa5e"
     },
     {
       "area": "r3b-tasks",
       "target": "invisible-character.mjs",
       "source": "shared-212-BHMAi0oa.js",
-      "sha256": "17d3834759e6184ce3ac53757ff66046a7f8fb4a3d987f3e7d33a43547e455c5",
-      "manifestSha256": "c688c59960a0542885a98d1626187fd2170cc1c2854fb916f6b815d2e1367d20"
+      "sha256": "f0066212bab46559a592b12e7fd0a409d3fe6aa400b0f3122eb7abf0f5835663",
+      "manifestSha256": "d3a4e6dfd71016ab54bbc467a9b98d391dd1ffd0bfb4d72ccd5a83364f22fa5e"
     },
     {
       "area": "r3b-tasks",
       "target": "command-prefix.mjs",
       "source": "c8f38bf1f-B4N4qS0l.js",
-      "sha256": "917f904939b6cc26a620ddf3f5e620c8bb8bba0ea08f7ece1038f8f46e6da45e",
-      "manifestSha256": "c688c59960a0542885a98d1626187fd2170cc1c2854fb916f6b815d2e1367d20"
+      "sha256": "a3e488286067080577d72a71a28ac6854c9ec1c6dc195774f6dd1e274839ead3",
+      "manifestSha256": "d3a4e6dfd71016ab54bbc467a9b98d391dd1ffd0bfb4d72ccd5a83364f22fa5e"
     },
     {
       "area": "routines-shared-v4",
       "target": "shared-0-CnnWnVrT.mjs",
       "source": "shared-0-CnnWnVrT.js",
       "sha256": "5cb964df052f0ab09f1e6f702db927472a2a42aa8692b41f64ddbba4c069bfec",
-      "manifestSha256": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+      "manifestSha256": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
     },
     {
       "area": "routines-shared-v4",
       "target": "shared-62-DoCqVpIq.mjs",
       "source": "shared-62-DoCqVpIq.js",
       "sha256": "c8ecddfaa6eb1094ac98571fe6a980356915815bbc59ffb1c71eb4159824d24f",
-      "manifestSha256": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+      "manifestSha256": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
     },
     {
       "area": "routines-shared-v4",
       "target": "shared-25-D-aF0gt9.mjs",
       "source": "shared-25-D-aF0gt9.js",
       "sha256": "b6bef78c09bc166f5478fefdbe4f00e9cb4b8c01e3fc663450a148acb9ec46fa",
-      "manifestSha256": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+      "manifestSha256": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
     },
     {
       "area": "routines-shared-v4",
       "target": "shared-26-B-POtn5S.mjs",
       "source": "shared-26-B-POtn5S.js",
       "sha256": "12df0eb8acf8cd4e2c8ac20fea345dc4b99ec91a6e0448d0764c3fb0a0a6f34e",
-      "manifestSha256": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+      "manifestSha256": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
     },
     {
       "area": "routines-shared-v4",
       "target": "vendor-intl-BJgYK7RA.mjs",
       "source": "vendor-intl-BJgYK7RA.js",
       "sha256": "c76602c4442a3a9b64fd7ca61f1bcf2d587b1df5a1d28454f3230f7e4e859b8c",
-      "manifestSha256": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+      "manifestSha256": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
     }
   ],
   "modules": [
@@ -177,7 +177,10 @@
         "zG",
         "RG",
         "LG",
-        "WG"
+        "WG",
+        "pC",
+        "xN",
+        "bN"
       ]
     },
     {
@@ -623,6 +626,62 @@
         "zq"
       ],
       "heldByCdsCore": [
+        "WA",
+        "VA",
+        "BA",
+        "zA",
+        "UA",
+        "HA",
+        "fj",
+        "vj",
+        "pj",
+        "lj",
+        "hj",
+        "gj",
+        "_j",
+        "mj",
+        "Lj",
+        "dj",
+        "Sj",
+        "bj",
+        "yj",
+        "ZA",
+        "YA",
+        "LA",
+        "JA",
+        "qA",
+        "GA",
+        "KA",
+        "xj",
+        "Ij",
+        "Rj",
+        "Bj",
+        "sj",
+        "ij",
+        "nj",
+        "rj",
+        "RA",
+        "oj",
+        "aj",
+        "XA",
+        "QA",
+        "tj",
+        "Tj",
+        "uj",
+        "wj",
+        "Ej",
+        "Mj",
+        "kj",
+        "Dj",
+        "Oj",
+        "jj",
+        "Cj",
+        "Aj",
+        "Fj",
+        "Pj",
+        "Nj",
+        "$A",
+        "ej",
         "pq",
         "mq",
         "FJ",
@@ -1308,7 +1367,10 @@
       "sharedExports": [
         "vq"
       ],
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "vq",
+        "hq"
+      ]
     },
     {
       "target": "shared-39.mjs",
@@ -1349,10 +1411,384 @@
       "heldByCdsCore": []
     },
     {
+      "target": "shared-frame.mjs",
+      "source": "shared-frame-CJdE5Ria.js",
+      "sourceSha256": "b6a5f61e0f243a48215fab7f3d65958d693d715e565f57af4e0ff35ae14697bc",
+      "sha256": "ddcf431343367c7e61a00bfb093aa60fd4913896c62c19c9660275fc9e3a31d0",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "J9",
+          "sha256": "ca7ddb6034a5a5374320a12a4daca9ac6443bce6f91d7df5d979795e575805fb"
+        },
+        {
+          "name": "J1",
+          "sha256": "90115ec6fab3fa87e5595ba8510be0d8358228a2ebaa4f401f3f57cc68da1c02"
+        },
+        {
+          "name": "J2",
+          "sha256": "59d967dff21fbdf7fdd4cc4a9fb5c16c477c0c8d716bbdf2b812ed4ba8993eb4"
+        },
+        {
+          "name": "J3",
+          "sha256": "a3a151da51d4962a782d5de1c3f201d436f6f005690149fd8e54064016e76c22"
+        },
+        {
+          "name": "J4",
+          "sha256": "f413d19ac30f7bb64a90764af85cd29c66a8824d1a15e7a5b94d4a36e6b005c5"
+        },
+        {
+          "name": "J5",
+          "sha256": "101acb075573001f1756e985e6a9198860130b55bd62c9b50a2cd8eba6a0dfef"
+        },
+        {
+          "name": "K1",
+          "sha256": "3ba1df1b203477e5f87a3385a3cca1c53d9c5b253a9c765e72bdc6ac93e0dfc5"
+        },
+        {
+          "name": "K2",
+          "sha256": "7d4968137ebec422b65baa77806c57a6be36ff55d62953d1e2321748c0ab4751"
+        },
+        {
+          "name": "K3",
+          "sha256": "aedf510a103c06562de3370ca0eaf1572c6d6f7725ab1b51730bfb0ec71e8f5f"
+        },
+        {
+          "name": "K4",
+          "sha256": "6b31ef4b8b3ba1c4ff286ba20697b1a4969bcc3e2605ddecf752480f0cc8c3d1"
+        },
+        {
+          "name": "K5",
+          "sha256": "8dd1688fcd9c8fa0fc20a0dac16b580576133b6739eb1810b05f049bddb0ed8a"
+        },
+        {
+          "name": "I1",
+          "sha256": "fe77ba5764038938f55b53c60f9327bb1d7b7a5ba7a175f3cfb0d30bee4d6475"
+        },
+        {
+          "name": "Vm",
+          "sha256": "7817f9706e8f7f9994467a520fd395ebfb68916070ef1d3bf3c61466b70a332d"
+        },
+        {
+          "name": "Hm",
+          "sha256": "96846d9aa78c0f2c729907ebe98917648d1347d0e78013a4a2d644a7d685b1ac"
+        },
+        {
+          "name": "Um",
+          "sha256": "3185aafd61848ee1c50060ec7077b67e27ad1c21af1e2d5ee1538fdeee270517"
+        },
+        {
+          "name": "Wm",
+          "sha256": "0c80511f0986c0515bae267488be047ad73b3f38e26389ccd3b92eb642a75be1"
+        },
+        {
+          "name": "Gm",
+          "sha256": "9d4a0f48b666f9d23d577bb1e2bd26b9e231dcdcf322dbc4210c6a41c2dbfd08"
+        }
+      ],
+      "imports": [
+        {
+          "local": "Bm",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "Bm",
+          "via": "shared-frame-CJdE5Ria.js#Bm",
+          "kind": "shared-graph",
+          "original": "Bm",
+          "linkedSha256": "67fb7caaa22d1172e7c07f8e1405eb57407da9b29ddc07343be7a7bb742f8336"
+        },
+        {
+          "local": "Je",
+          "from": "react/compiler-runtime",
+          "name": "c",
+          "via": "vendor-frame-BckkO60Y.js:ko",
+          "kind": "react"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "Hm",
+        "I1",
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "J5",
+        "J9",
+        "K1",
+        "K2",
+        "K3",
+        "K4",
+        "K5",
+        "Um",
+        "Wm"
+      ],
+      "heldByCdsCore": [
+        "J9",
+        "J3",
+        "K3",
+        "Hm",
+        "Vm",
+        "Um",
+        "Wm",
+        "Gm",
+        "J1",
+        "I1",
+        "K1",
+        "J2",
+        "K2",
+        "J5",
+        "J4",
+        "K4",
+        "K5"
+      ]
+    },
+    {
+      "target": "shared-212.mjs",
+      "source": "shared-212-BHMAi0oa.js",
+      "sourceSha256": "839d794782807b9e4aff3cca942f6b14ab442de2eacfb978578086d4d5eae178",
+      "sha256": "637e6deef0341e37a01fe48091e88314ed3ddc70a8c3e4e84951f0f9d7f977da",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "Xu",
+          "sha256": "b645bd48877451615f30a99bd6d8ece39e4ed8cdb96589d30d361fe2f805150d"
+        },
+        {
+          "name": "Zu",
+          "sha256": "b99ad6916a8bb09abe86404886a5a4b01d085128fc1ad436b6d92528c7001607"
+        },
+        {
+          "name": "Qu",
+          "sha256": "1cf63c17ff06f0d73160d05e722d226659dcc3089ff264f75a589f0e43a7948e"
+        },
+        {
+          "name": "$u",
+          "sha256": "d395646f24e30605fe755653a809fed974466863480c21d664eb9c8211abf1fc"
+        },
+        {
+          "name": "ed",
+          "sha256": "51c0e80718379777ccb4755d94a55cd76834953f2834b08afc242fb9af27d3b5"
+        },
+        {
+          "name": "td",
+          "sha256": "54bb472085befc7efa48fb2ae8ca2d24426ad71002de0843c9ef120f4185ee8a"
+        },
+        {
+          "name": "nd",
+          "sha256": "ec8e997f796036e58b9046ac5bc351eef8fba6f968fa68def540e601b4f42fbd"
+        },
+        {
+          "name": "rd",
+          "sha256": "53f3da3c010bb964da379c3369417e744d80816c46f29a90fd1e99f08705b2af"
+        },
+        {
+          "name": "ld",
+          "sha256": "2ed0c3b1190d7e75793f012520a1713ec2928b2be1a87a8360943ff030bd2fff"
+        },
+        {
+          "name": "ud",
+          "sha256": "069e3c0bd266c00b4fb09a6227b07564cceaada5699f1e0712c0204cd272b0b1"
+        },
+        {
+          "name": "dd",
+          "sha256": "212726b0a5301ae3eb54a8fff1dbde518926fef54e277a3c89ad3f4be0d6ecad"
+        },
+        {
+          "name": "fd",
+          "sha256": "7962941c389ea631276ad049c6ea441f926e9a3179f5c5f6a5e282bc4736a4fd"
+        },
+        {
+          "name": "pd",
+          "sha256": "ea429a11471a7dcc638bd5906127bea0a92ccadc224de47d4e7acd0aa1c788c7"
+        },
+        {
+          "name": "Od",
+          "sha256": "a3d5508af220d3591ddabd42e83bce4933473fe7cd20c8da445e00f67b98af89"
+        },
+        {
+          "name": "kd",
+          "sha256": "7dfeffa201e0c7afb936a81533772c1b0a8b83a6ddf58bc7cbe9c13612336fef"
+        },
+        {
+          "name": "Ad",
+          "sha256": "3ed26317512da51011b73c7cba19e98fb5b70f3d0ebd9591c6c27d90a2cf90be"
+        },
+        {
+          "name": "jd",
+          "sha256": "e6ee8cf04886f4cae0fd2dc8c8b07564ced232c66083cfc5bb4619dda6c966dc"
+        },
+        {
+          "name": "Md",
+          "sha256": "43da0d76cc970f55d6b12a8d3e0dc56fe868aa75acb6a0a273f22caf8928003e"
+        },
+        {
+          "name": "Nd",
+          "sha256": "8031b7c091ef0a8ea834ae493fa483288134072c7a2b030e10b13509498c4dbf"
+        },
+        {
+          "name": "Pd",
+          "sha256": "d7cacc813abcb7a9f0c056c50d0455fff18b9b2281d67ae67f48acd86aeca247"
+        },
+        {
+          "name": "Ld",
+          "sha256": "2ff683e6ed4794aba671f4ebc9307c15ca8099ee16ada7f41114cd72f811826c"
+        },
+        {
+          "name": "Rd",
+          "sha256": "b48892c3fcaf9570c0eb135139a5b27aa73eb12211779cc24197917f40457199"
+        },
+        {
+          "name": "zd",
+          "sha256": "02249a8df759b55333fe840bd251631ca0f1fed656b01ef3e264821c14e428d2"
+        },
+        {
+          "name": "Hd",
+          "sha256": "1b7e2e15490fdf197ecf985208ff8ae9e8c8c95c3164a192043c7d530b73d321"
+        },
+        {
+          "name": "Ud",
+          "sha256": "263454bebfcc97d76697178c9ed193f8eb662736a70c15721e1047ef9ab77e89"
+        },
+        {
+          "name": "Wd",
+          "sha256": "64e5b569a737d98e9c7ccfd24dccd4fc4925a0f2581b59ccf6f1a28fc34240f6"
+        },
+        {
+          "name": "Gd",
+          "sha256": "e3be8b84c62051202ecec95abe8718d5187a62812061cddef7f09861844cbcac"
+        },
+        {
+          "name": "Kd",
+          "sha256": "6cf9a85fa73bd3acbf8718935f4fa393012dc937f8c7136084849722d8542d4b"
+        },
+        {
+          "name": "qd",
+          "sha256": "e4cea5b7dd56ddbc69807ea2921eed24a8ee4a4c7577dfd5e06e0d1e4c544923"
+        },
+        {
+          "name": "$d",
+          "sha256": "4e68b7fdae9de8f6ee1645894d4715c38b2fac8284065c64b7c9ba41998287a6"
+        },
+        {
+          "name": "ef",
+          "sha256": "3576186774e047a70bb1e7179dc0f58b5e06ec739da4c3ec276f5c68dc22463f"
+        },
+        {
+          "name": "tf",
+          "sha256": "c6b43e63a0266ba23483fca849f6ba232bc427aa3238aeb2102d4adf9554286f"
+        },
+        {
+          "name": "nf",
+          "sha256": "38c6fd688457229eb0ece65f9993dac8bf56f94cdfef6bbaad712021bcb20054"
+        },
+        {
+          "name": "rf",
+          "sha256": "b42bfbcd074946b3c2c8eb8c9eed6f53ea06526e51cedbaaf2101eb35dbf3cf9"
+        },
+        {
+          "name": "af",
+          "sha256": "6897aaf3ef060b22c76b1132a3fedac3b5f36ce2a1aa6dba5781684441a7ef23"
+        },
+        {
+          "name": "ff",
+          "sha256": "300135628ea6a617309afa1a798ccf221bc4e0c9f780419d0048e6cfc7401273"
+        },
+        {
+          "name": "Cv",
+          "sha256": "43efdc21fbd92c5c4f3be7a567720753cb6689c4ce724733d65bcc3d6ba7c297"
+        }
+      ],
+      "imports": [
+        {
+          "local": "Id",
+          "from": "../cds-core/shared-212.mjs",
+          "name": "Id",
+          "via": "shared-212-BHMAi0oa.js#Id",
+          "kind": "shared-graph",
+          "original": "Id",
+          "linkedSha256": "4a8768d8655c771ffe1552ac329f11ea129c58d6e1caf4daf0e0a5942efcf4ea"
+        },
+        {
+          "local": "Vd",
+          "from": "../cds-core/shared-212.mjs",
+          "name": "Vd",
+          "via": "shared-212-BHMAi0oa.js#Vd",
+          "kind": "shared-graph",
+          "original": "Vd",
+          "linkedSha256": "f06bdb4add33718b27021e9de39f0342666c4c300cdce11517ee152759ff7034"
+        },
+        {
+          "local": "ee",
+          "from": "./shared-frame.mjs",
+          "name": "Wm",
+          "via": "shared-frame-CJdE5Ria.js:Bu",
+          "kind": "generated"
+        },
+        {
+          "local": "k",
+          "from": "./shared-frame.mjs",
+          "name": "Um",
+          "via": "shared-frame-CJdE5Ria.js:Uu",
+          "kind": "generated"
+        },
+        {
+          "local": "te",
+          "from": "./shared-frame.mjs",
+          "name": "Hm",
+          "via": "shared-frame-CJdE5Ria.js:Wu",
+          "kind": "generated"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "Cv",
+        "ff"
+      ],
+      "heldByCdsCore": [
+        "Cv",
+        "ff",
+        "af",
+        "tf",
+        "ef",
+        "$d",
+        "nf",
+        "rf",
+        "Kd",
+        "Wd",
+        "Pd",
+        "Md",
+        "Nd",
+        "dd",
+        "qd",
+        "Gd",
+        "pd",
+        "fd",
+        "ld",
+        "ud",
+        "rd",
+        "nd",
+        "Zu",
+        "td",
+        "$u",
+        "Qu",
+        "ed",
+        "jd",
+        "Ad",
+        "kd",
+        "Od",
+        "Ud",
+        "Xu",
+        "Hd",
+        "Ld",
+        "zd",
+        "Rd"
+      ]
+    },
+    {
       "target": "cd4f82e77.mjs",
       "source": "cd4f82e77-Cuw99s6A.js",
       "sourceSha256": "6c4b5c43081de716da4a8747387b1866604204510f3a79675c997455d336d97c",
-      "sha256": "00d39449438b24a3e3467fc1405b9e06090d2ab18360409ff67eec1a6b4d62de",
+      "sha256": "96b7301f43675b9ff4a4347d3599b8ce090e5a75a90502fad4a9698f976891ca",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1471,11 +1907,10 @@
       "imports": [
         {
           "local": "ae",
-          "from": "../r3b-tasks/invisible-character.mjs",
+          "from": "./shared-212.mjs",
           "name": "Cv",
           "via": "shared-212-BHMAi0oa.js:mb",
-          "kind": "linked",
-          "original": "Cv"
+          "kind": "generated"
         },
         {
           "local": "ie",
@@ -1912,138 +2347,6 @@
       "heldByCdsCore": []
     },
     {
-      "target": "shared-frame.mjs",
-      "source": "shared-frame-CJdE5Ria.js",
-      "sourceSha256": "b6a5f61e0f243a48215fab7f3d65958d693d715e565f57af4e0ff35ae14697bc",
-      "sha256": "ddcf431343367c7e61a00bfb093aa60fd4913896c62c19c9660275fc9e3a31d0",
-      "referenceVersion": "4.16336.0",
-      "bindings": [
-        {
-          "name": "J9",
-          "sha256": "ca7ddb6034a5a5374320a12a4daca9ac6443bce6f91d7df5d979795e575805fb"
-        },
-        {
-          "name": "J1",
-          "sha256": "90115ec6fab3fa87e5595ba8510be0d8358228a2ebaa4f401f3f57cc68da1c02"
-        },
-        {
-          "name": "J2",
-          "sha256": "59d967dff21fbdf7fdd4cc4a9fb5c16c477c0c8d716bbdf2b812ed4ba8993eb4"
-        },
-        {
-          "name": "J3",
-          "sha256": "a3a151da51d4962a782d5de1c3f201d436f6f005690149fd8e54064016e76c22"
-        },
-        {
-          "name": "J4",
-          "sha256": "f413d19ac30f7bb64a90764af85cd29c66a8824d1a15e7a5b94d4a36e6b005c5"
-        },
-        {
-          "name": "J5",
-          "sha256": "101acb075573001f1756e985e6a9198860130b55bd62c9b50a2cd8eba6a0dfef"
-        },
-        {
-          "name": "K1",
-          "sha256": "3ba1df1b203477e5f87a3385a3cca1c53d9c5b253a9c765e72bdc6ac93e0dfc5"
-        },
-        {
-          "name": "K2",
-          "sha256": "7d4968137ebec422b65baa77806c57a6be36ff55d62953d1e2321748c0ab4751"
-        },
-        {
-          "name": "K3",
-          "sha256": "aedf510a103c06562de3370ca0eaf1572c6d6f7725ab1b51730bfb0ec71e8f5f"
-        },
-        {
-          "name": "K4",
-          "sha256": "6b31ef4b8b3ba1c4ff286ba20697b1a4969bcc3e2605ddecf752480f0cc8c3d1"
-        },
-        {
-          "name": "K5",
-          "sha256": "8dd1688fcd9c8fa0fc20a0dac16b580576133b6739eb1810b05f049bddb0ed8a"
-        },
-        {
-          "name": "I1",
-          "sha256": "fe77ba5764038938f55b53c60f9327bb1d7b7a5ba7a175f3cfb0d30bee4d6475"
-        },
-        {
-          "name": "Vm",
-          "sha256": "7817f9706e8f7f9994467a520fd395ebfb68916070ef1d3bf3c61466b70a332d"
-        },
-        {
-          "name": "Hm",
-          "sha256": "96846d9aa78c0f2c729907ebe98917648d1347d0e78013a4a2d644a7d685b1ac"
-        },
-        {
-          "name": "Um",
-          "sha256": "3185aafd61848ee1c50060ec7077b67e27ad1c21af1e2d5ee1538fdeee270517"
-        },
-        {
-          "name": "Wm",
-          "sha256": "0c80511f0986c0515bae267488be047ad73b3f38e26389ccd3b92eb642a75be1"
-        },
-        {
-          "name": "Gm",
-          "sha256": "9d4a0f48b666f9d23d577bb1e2bd26b9e231dcdcf322dbc4210c6a41c2dbfd08"
-        }
-      ],
-      "imports": [
-        {
-          "local": "Bm",
-          "from": "../cds-core/shared-frame.mjs",
-          "name": "Bm",
-          "via": "shared-frame-CJdE5Ria.js#Bm",
-          "kind": "shared-graph",
-          "original": "Bm",
-          "linkedSha256": "67fb7caaa22d1172e7c07f8e1405eb57407da9b29ddc07343be7a7bb742f8336"
-        },
-        {
-          "local": "Je",
-          "from": "react/compiler-runtime",
-          "name": "c",
-          "via": "vendor-frame-BckkO60Y.js:ko",
-          "kind": "react"
-        }
-      ],
-      "exports": {},
-      "sharedExports": [
-        "Hm",
-        "I1",
-        "J1",
-        "J2",
-        "J3",
-        "J4",
-        "J5",
-        "J9",
-        "K1",
-        "K2",
-        "K3",
-        "K4",
-        "K5",
-        "Um",
-        "Wm"
-      ],
-      "heldByCdsCore": [
-        "J9",
-        "J3",
-        "K3",
-        "Hm",
-        "Vm",
-        "Um",
-        "Wm",
-        "Gm",
-        "J1",
-        "I1",
-        "K1",
-        "J2",
-        "K2",
-        "J5",
-        "J4",
-        "K4",
-        "K5"
-      ]
-    },
-    {
       "target": "shared-183.mjs",
       "source": "shared-183-B2N6Zy4J.js",
       "sourceSha256": "ef19933e2d466d6f2024d69a025682fee0a0ce82c175d4afd30b1109920e4001",
@@ -2474,7 +2777,9 @@
       "sharedExports": [
         "Xo"
       ],
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "Xo"
+      ]
     },
     {
       "target": "c35f1c8fe.mjs",
@@ -3140,203 +3445,6 @@
       "exports": {},
       "sharedExports": [
         "n"
-      ],
-      "heldByCdsCore": []
-    },
-    {
-      "target": "shared-212.mjs",
-      "source": "shared-212-BHMAi0oa.js",
-      "sourceSha256": "839d794782807b9e4aff3cca942f6b14ab442de2eacfb978578086d4d5eae178",
-      "sha256": "55b054364247001e083df2c846bf9c477e79de1a50f40b2981bcb38da312b952",
-      "referenceVersion": "4.16336.0",
-      "bindings": [
-        {
-          "name": "Xu",
-          "sha256": "b645bd48877451615f30a99bd6d8ece39e4ed8cdb96589d30d361fe2f805150d"
-        },
-        {
-          "name": "Zu",
-          "sha256": "b99ad6916a8bb09abe86404886a5a4b01d085128fc1ad436b6d92528c7001607"
-        },
-        {
-          "name": "Qu",
-          "sha256": "1cf63c17ff06f0d73160d05e722d226659dcc3089ff264f75a589f0e43a7948e"
-        },
-        {
-          "name": "$u",
-          "sha256": "d395646f24e30605fe755653a809fed974466863480c21d664eb9c8211abf1fc"
-        },
-        {
-          "name": "ed",
-          "sha256": "51c0e80718379777ccb4755d94a55cd76834953f2834b08afc242fb9af27d3b5"
-        },
-        {
-          "name": "td",
-          "sha256": "54bb472085befc7efa48fb2ae8ca2d24426ad71002de0843c9ef120f4185ee8a"
-        },
-        {
-          "name": "nd",
-          "sha256": "ec8e997f796036e58b9046ac5bc351eef8fba6f968fa68def540e601b4f42fbd"
-        },
-        {
-          "name": "rd",
-          "sha256": "53f3da3c010bb964da379c3369417e744d80816c46f29a90fd1e99f08705b2af"
-        },
-        {
-          "name": "ld",
-          "sha256": "2ed0c3b1190d7e75793f012520a1713ec2928b2be1a87a8360943ff030bd2fff"
-        },
-        {
-          "name": "ud",
-          "sha256": "069e3c0bd266c00b4fb09a6227b07564cceaada5699f1e0712c0204cd272b0b1"
-        },
-        {
-          "name": "dd",
-          "sha256": "212726b0a5301ae3eb54a8fff1dbde518926fef54e277a3c89ad3f4be0d6ecad"
-        },
-        {
-          "name": "fd",
-          "sha256": "7962941c389ea631276ad049c6ea441f926e9a3179f5c5f6a5e282bc4736a4fd"
-        },
-        {
-          "name": "pd",
-          "sha256": "ea429a11471a7dcc638bd5906127bea0a92ccadc224de47d4e7acd0aa1c788c7"
-        },
-        {
-          "name": "Od",
-          "sha256": "a3d5508af220d3591ddabd42e83bce4933473fe7cd20c8da445e00f67b98af89"
-        },
-        {
-          "name": "kd",
-          "sha256": "7dfeffa201e0c7afb936a81533772c1b0a8b83a6ddf58bc7cbe9c13612336fef"
-        },
-        {
-          "name": "Ad",
-          "sha256": "3ed26317512da51011b73c7cba19e98fb5b70f3d0ebd9591c6c27d90a2cf90be"
-        },
-        {
-          "name": "jd",
-          "sha256": "e6ee8cf04886f4cae0fd2dc8c8b07564ced232c66083cfc5bb4619dda6c966dc"
-        },
-        {
-          "name": "Md",
-          "sha256": "43da0d76cc970f55d6b12a8d3e0dc56fe868aa75acb6a0a273f22caf8928003e"
-        },
-        {
-          "name": "Nd",
-          "sha256": "8031b7c091ef0a8ea834ae493fa483288134072c7a2b030e10b13509498c4dbf"
-        },
-        {
-          "name": "Pd",
-          "sha256": "d7cacc813abcb7a9f0c056c50d0455fff18b9b2281d67ae67f48acd86aeca247"
-        },
-        {
-          "name": "Fd",
-          "sha256": "4d9277882f042e055e9cdea34106f4ebe6ff3639b62bb1c8bda5ab1a1eee00ca"
-        },
-        {
-          "name": "Id",
-          "sha256": "4a8768d8655c771ffe1552ac329f11ea129c58d6e1caf4daf0e0a5942efcf4ea"
-        },
-        {
-          "name": "Ld",
-          "sha256": "2ff683e6ed4794aba671f4ebc9307c15ca8099ee16ada7f41114cd72f811826c"
-        },
-        {
-          "name": "Rd",
-          "sha256": "b48892c3fcaf9570c0eb135139a5b27aa73eb12211779cc24197917f40457199"
-        },
-        {
-          "name": "zd",
-          "sha256": "02249a8df759b55333fe840bd251631ca0f1fed656b01ef3e264821c14e428d2"
-        },
-        {
-          "name": "Bd",
-          "sha256": "acd66eda7d288be9a0198078ac65e3b226fab09bdec3692e7b4dd345136b23d4"
-        },
-        {
-          "name": "Vd",
-          "sha256": "f06bdb4add33718b27021e9de39f0342666c4c300cdce11517ee152759ff7034"
-        },
-        {
-          "name": "Hd",
-          "sha256": "1b7e2e15490fdf197ecf985208ff8ae9e8c8c95c3164a192043c7d530b73d321"
-        },
-        {
-          "name": "Ud",
-          "sha256": "263454bebfcc97d76697178c9ed193f8eb662736a70c15721e1047ef9ab77e89"
-        },
-        {
-          "name": "Wd",
-          "sha256": "64e5b569a737d98e9c7ccfd24dccd4fc4925a0f2581b59ccf6f1a28fc34240f6"
-        },
-        {
-          "name": "Gd",
-          "sha256": "e3be8b84c62051202ecec95abe8718d5187a62812061cddef7f09861844cbcac"
-        },
-        {
-          "name": "Kd",
-          "sha256": "6cf9a85fa73bd3acbf8718935f4fa393012dc937f8c7136084849722d8542d4b"
-        },
-        {
-          "name": "qd",
-          "sha256": "e4cea5b7dd56ddbc69807ea2921eed24a8ee4a4c7577dfd5e06e0d1e4c544923"
-        },
-        {
-          "name": "$d",
-          "sha256": "4e68b7fdae9de8f6ee1645894d4715c38b2fac8284065c64b7c9ba41998287a6"
-        },
-        {
-          "name": "ef",
-          "sha256": "3576186774e047a70bb1e7179dc0f58b5e06ec739da4c3ec276f5c68dc22463f"
-        },
-        {
-          "name": "tf",
-          "sha256": "c6b43e63a0266ba23483fca849f6ba232bc427aa3238aeb2102d4adf9554286f"
-        },
-        {
-          "name": "nf",
-          "sha256": "38c6fd688457229eb0ece65f9993dac8bf56f94cdfef6bbaad712021bcb20054"
-        },
-        {
-          "name": "rf",
-          "sha256": "b42bfbcd074946b3c2c8eb8c9eed6f53ea06526e51cedbaaf2101eb35dbf3cf9"
-        },
-        {
-          "name": "af",
-          "sha256": "6897aaf3ef060b22c76b1132a3fedac3b5f36ce2a1aa6dba5781684441a7ef23"
-        },
-        {
-          "name": "ff",
-          "sha256": "300135628ea6a617309afa1a798ccf221bc4e0c9f780419d0048e6cfc7401273"
-        }
-      ],
-      "imports": [
-        {
-          "local": "ee",
-          "from": "./shared-frame.mjs",
-          "name": "Wm",
-          "via": "shared-frame-CJdE5Ria.js:Bu",
-          "kind": "generated"
-        },
-        {
-          "local": "k",
-          "from": "./shared-frame.mjs",
-          "name": "Um",
-          "via": "shared-frame-CJdE5Ria.js:Uu",
-          "kind": "generated"
-        },
-        {
-          "local": "te",
-          "from": "./shared-frame.mjs",
-          "name": "Hm",
-          "via": "shared-frame-CJdE5Ria.js:Wu",
-          "kind": "generated"
-        }
-      ],
-      "exports": {},
-      "sharedExports": [
-        "ff"
       ],
       "heldByCdsCore": []
     },

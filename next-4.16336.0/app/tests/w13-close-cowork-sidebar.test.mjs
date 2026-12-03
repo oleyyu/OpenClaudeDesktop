@@ -2,6 +2,7 @@
 // buckets and shared-21 PJ's Cowork "Group and sort" menu (cwui-46 remainder), the sections layout's Pinned coachmark and
 // the shared-52 maybeShowDragPinHint rule, and the hub multi-selection menu (chatui-sidebar-star-02). Each check pins the
 // official raw text (read, never executed) and the model, markup or wiring the host produces. Source only.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -387,23 +388,33 @@ test('model + host: the Chat title menu entries, keys and markup', () => {
 
 test('wiring: the Chat title opens its own menu (main.jsx session-title for mode chat, titlebar caret)', () => {
   const main = src('src/main.jsx'), bar = src('src/source-titlebar.jsx');
-  assert.ok(bar.includes('const titleMenuSurface = surface === "code" || surface === "chat";'));
+  // U-ALL-FIX-1126 ruling 6 (sidebar-titlebar new#6): the Cowork title opens the CDS title menu as well
+  // (was: 'const titleMenuSurface = surface === "code" || surface === "chat";').
+  assert.ok(bar.includes('const titleMenuSurface = surface === "code" || surface === "chat" || surface === "cowork";'));
   assert.ok(bar.includes('const sessionMenuKind = titleMenuSurface ? "session-title" : "session";'));
-  assert.ok(bar.includes('const sessionMenuLabel = titleMenuSurface ? sessionMenuTriggerLabel(title) : t("Session options");'));
+  // sidebar-titlebar r4-01: ca2ef848d $ie → N5 words the Cowork trigger too.
+  assert.ok(bar.includes('const sessionMenuLabel = sessionMenuTriggerLabel(title);'));
   assert.ok(bar.includes('aria-haspopup="menu" aria-expanded={menuKind === sessionMenuKind && !menuAtPointer}'));
   assert.ok(main.includes('if (mode === "chat") {\n          const target = menu.data;'));
-  assert.ok(main.includes('return <SourceChatTitleMenu session={target}'));
+  // sidebar-titlebar r4-03: ca2ef848d eae's title menu is the CDS Dropdown / ContextMenu (SourceTitlebar titleMenu), so the rows
+  // are CDS parts (cds) and the project block is ChatTitleProjectItems; main.jsx's host popup skips the Chat title menu.
+  assert.ok(main.includes('return <SourceChatTitleMenu cds session={target}'));
+  // U-ALL-FIX-1126 ruling 6: Cowork's title menu is the same CDS titleMenu (was: `mode === "chat"` alone in both lines).
+  assert.ok(main.includes('titleMenu={(mode === "chat" || mode === "cowork") && session ? { items: menu?.kind === "session-title" ? menuContent() : null'));
+  assert.ok(main.includes(': menu?.kind === "session-title" && (mode === "chat" || mode === "cowork") ? null'));
+  assert.ok(bar.includes('<CdsDropdown.Root open={menuKind === sessionMenuKind && !menuAtPointer}'));
+  assert.ok(bar.includes('<CdsContextMenu.Root open={menuKind === sessionMenuKind && menuAtPointer}'));
   assert.ok(main.includes('onRename={() => setRename(renameDialogFor(target))}'));
   assert.ok(main.includes('onDelete={() => { setTimeout(() => setActionDialog({ kind: "delete-chat", target }), CHAT_TITLE_DELETE_DELAY_MS); }}'));
   assert.ok(main.includes('onSchedule={() => setDraft(t(CHAT_TITLE_MENU_MESSAGES.schedulePrompt.defaultMessage))}'));
   assert.ok(main.includes('onTurnIntoSkill={() => { setDraft(TURN_INTO_SKILL_PROMPT); setMentions([]); setAttachments([]); }}'));
-  assert.ok(main.includes('<SourceChatProjectMenuItems kind="cowork" projects={projects}'));
+  assert.ok(main.includes('<ChatTitleProjectItems projects={projects}'));
   assert.ok(main.includes('{shownActionDialog.value?.kind === "delete-chat" && <SourceConfirmDialog'));
   assert.ok(main.includes('onConfirm={() => sessionAction("delete", shownActionDialog.value.target)} />}'));
   assert.ok(main.includes('align={menu.kind === "session-title" && mode !== "chat" ? "start" : undefined}'), 'F5 K.Popup align "end"');
 });
 
-test('host: the Chat title caret is worded by w5 and opens session-title; Cowork keeps "Session options"', async () => {
+test('host: the Chat and Cowork title carets are worded by N5; the Chat one opens session-title', async () => {
   const T = await server.ssrLoadModule('/src/source-titlebar.jsx');
   const render = (props) => renderToStaticMarkup(h(T.SourceTitlebar, { section: 'new', session: { id: 'a', name: 'A title', cwd: '/tmp/work' }, onRename() {}, ...props }));
   const caret = (html) => html.match(/<button[^>]*aria-haspopup="menu"[^>]*aria-label="[^"]*"[^>]*>|<button[^>]*aria-label="[^"]*"[^>]*aria-haspopup="menu"[^>]*>/g) ?? [];
@@ -412,6 +423,17 @@ test('host: the Chat title caret is worded by w5 and opens session-title; Cowork
   assert.match(chat, /aria-expanded="false"/);
   assert.doesNotMatch(chat, /\stitle=/, 'a CDS tooltip, not a native title');
   assert.ok(caret(render({ surface: 'chat', menuKind: 'session-title' })).some((tag) => tag.includes('More options for A title') && tag.includes('aria-expanded="true"')));
-  assert.ok(caret(render({ surface: 'cowork' })).some((tag) => tag.includes('aria-label="Session options"')));
+  // sidebar-titlebar r4-01 / r4-02: $ie's trigger (N5), and both titles are eae / $ie's split (h2 > ghost cds Button).
+  assert.ok(caret(render({ surface: 'cowork' })).some((tag) => tag.includes('aria-label="More options for A title"') && tag.includes(' -ms-2')));
+  assert.doesNotMatch(render({ surface: 'cowork' }), /Session options/);
+  // U-ALL-FIX-1126 fix2 Q2: a local (chatIn3p) Chat session's title is $ie too (qie `S ? $ie : eae`, S = onRename).
+  for (const [surface, kind, label] of [['chat', 'session', 'A title, rename session'], ['cowork', 'session', 'A title, rename session']]) {
+    const html = render({ surface });
+    assert.match(html, new RegExp(`<div class="flex min-w-0 shrink items-center" data-testid="${kind}-title-split"><h2 class="flex min-w-0 shrink" aria-labelledby="([^"]+)"><button[^>]*data-cds="Button"[^>]*data-cds-ghost=""[^>]*>`));
+    const button = html.match(/<h2 class="flex min-w-0 shrink"[^>]*>(<button[^>]*>)/)[1];
+    assert.ok(button.includes(`aria-label="${label}"`) && button.includes('!shrink min-w-0 [&amp;&gt;span]:min-w-0 cursor-text'), button);
+    assert.match(html, /<span id="[^"]+" dir="auto" class="min-w-0 truncate">A title<\/span>/);
+    assert.doesNotMatch(html, /session-title st-title/);
+  }
   assert.ok(src('src/source-titlebar.jsx').includes('onMenu?.(sessionMenuKind, event.currentTarget, session, entry);'));
 });

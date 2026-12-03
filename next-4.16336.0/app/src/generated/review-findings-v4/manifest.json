@@ -324,7 +324,7 @@
       "target": "review-finding-card.mjs",
       "source": "c44d00c7f-DNez7133.js",
       "sourceSha256": "9c480e082273de5440edd9667025e423ecef58ac226c421f9eacf161871fd6bf",
-      "sha256": "4f487a11aa6559e7fc026ad78cca6c55ce69a6719e20d853beace1efebcb901a",
+      "sha256": "35c45e8804bf1fbc5ef0e6cfdbf6d392b44b443d9a7d21e23b34e40ba2b164f6",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -686,6 +686,12 @@
           "loose": "id:`finding-${t.id}-${n}`,filePath:e.file,side:\"additions\",startLine:e.line??1,endLine:e.line??1,line:e.line,body:e.summary,detail:e.failure_scenario,source:\"finding\",category:e.category,verdict:e.verdict,createdAt:D"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c44d00c7f-DNez7133.js#Pl",
+      "why": "6.28899.6 c165e649d-lqVKtekY.js#Uc (code-26): add forced-colors highlight border on active ReviewFindingCard"
     }
   ]
 }

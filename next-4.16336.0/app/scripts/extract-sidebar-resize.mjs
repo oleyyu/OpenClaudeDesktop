@@ -24,6 +24,8 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
+// shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto these 3.6556.2 roots (scripts/shell-6-ports.mjs).
+import { sidebarResizePorts } from './shell-6-ports.mjs';
 import { viewTabsManifestFor } from './view-tabs-compat.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -249,6 +251,7 @@ export async function sliceOriginalModules({ modules: specs, adapters: adapterTa
   const emitted = []; // modules already generated in this run: { spec }
   const manifestModules = [];
   const files = {};
+  const appliedRewrites = [];
   const read = name => readSource(name, cache, sourceDirectory);
   for (const spec of specs) {
     const src = await read(spec.source);
@@ -309,7 +312,19 @@ export async function sliceOriginalModules({ modules: specs, adapters: adapterTa
       await add(name);
     }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, p]) => (p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p)));
+    // Ported 6.28899.6 changes (scripts/shell-6-ports.mjs sidebarResizePorts, keyed '<chunk>#<local>'): each `from` must
+    // occur exactly once in the prettier-formatted declaration; recorded in the manifest (`rewrites`).
+    const rewritten = (name, p) => {
+      let text = declarationText(src, p);
+      for (const r of sidebarResizePorts[`${spec.source}#${name}`] ?? []) {
+        const count = text.split(r.from).length - 1;
+        if (count !== 1) throw Error(`${spec.target}: rewrite of ${name} occurs ${count} times, expected 1`);
+        text = text.split(r.from).join(r.to);
+        appliedRewrites.push({ binding: `${spec.source}#${name}`, from: r.from, to: r.to, why: r.why });
+      }
+      return text;
+    };
+    const blocks = order.map(([name, p]) => (p.isVariableDeclarator() ? `var ${rewritten(name, p)};` : rewritten(name, p)));
     const groups = new Map();
     for (const [local, entry] of imports) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -328,7 +343,8 @@ export async function sliceOriginalModules({ modules: specs, adapters: adapterTa
     });
     emitted.push({ spec });
   }
-  return { files, modules: manifestModules };
+  for (const key of Object.keys(sidebarResizePorts)) if (specs.some(m => m.source === key.split('#')[0]) && !appliedRewrites.some(r => r.binding === key)) throw Error(`sidebar-resize: rewrite of ${key} was not applied`);
+  return { files, modules: manifestModules, rewrites: appliedRewrites };
 }
 
 export async function extractSidebarResize({ check = false, output = defaultOutput } = {}) {
@@ -336,8 +352,9 @@ export async function extractSidebarResize({ check = false, output = defaultOutp
     referenceVersion, referenceSnapshot, generator: 'scripts/extract-sidebar-resize.mjs',
     adapterModule: 'src/source-sidebar-resize-adapters.jsx', modules: [],
   };
-  const { files, modules: records } = await sliceOriginalModules({ modules, adapters });
+  const { files, modules: records, rewrites } = await sliceOriginalModules({ modules, adapters });
   manifest.modules = records;
+  if (rewrites.length) manifest.rewrites = rewrites;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (check) {
     const present = (await fs.readdir(output).catch(() => [])).sort(), expected = Object.keys(files).sort();

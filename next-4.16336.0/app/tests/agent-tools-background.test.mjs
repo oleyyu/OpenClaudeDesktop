@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import { registerCodexPack } from './codex-pack.mjs';
 registerCodexPack();
 // Claude Code's background tools that OpenClaude Desktop serves to a core without them: Monitor / MonitorStop
@@ -363,11 +364,8 @@ test('WebFetch asks per site (once or for the session), checks every redirect, a
 
 test('only cores without their own get Monitor, the cron tools and WebFetch; the server lists and calls them', async (t) => {
   const natives = Object.fromEntries(allCores().map((core) => [core.id, coreCapabilities({ engine: core.engine }).nativeTools]));
-  for (const id of ['deepseek', 'gemini', 'kimi', 'minimax', 'qwen', 'opencode', 'mimo', 'zcode']) assert.ok(natives[id].includes('WebFetch'), `${id} fetches pages itself`);
+  for (const id of ['deepseek', 'opencode']) assert.ok(natives[id].includes('WebFetch'), `${id} fetches pages itself`);
   assert.ok(!natives.codex.includes('WebFetch'), 'Codex: only with web search off (main.cjs)');
-  assert.ok(natives.qwen.includes('Monitor') && natives.kimi.includes('CronCreate') && natives.mimo.includes('CronCreate'));
-  // ZCode's own Cron* need a host automation service the bridge withholds, so ZCode gets the app's scheduler.
-  assert.ok(!natives.zcode.includes('CronCreate'), 'ZCode gets OpenClaude Desktop CronCreate');
   let core = 'codex';
   const sessions = { 'thread-b': tmp() };
   const host = createAgentToolsHost({ toolsDir: TOOLS_DIR, tmpRoot: tmp(), logger: { warn() {}, log() {} },
@@ -380,10 +378,8 @@ test('only cores without their own get Monitor, the cron tools and WebFetch; the
   t.after(() => { host.stop(); schedules.dispose(); });
   const names = () => host.listTools().map((entry) => entry.name);
   for (const name of ['Monitor', 'MonitorStop', 'CronCreate', 'CronList', 'CronDelete', 'WebFetch']) assert.ok(names().includes(name), `${name} is served to a core without it`);
-  core = 'qwen';
-  assert.ok(!names().includes('Monitor') && !names().includes('MonitorStop') && !names().includes('CronCreate') && !names().includes('CronList') && !names().includes('WebFetch'));
-  core = 'zcode';
-  assert.ok(names().includes('Monitor') && names().includes('CronCreate') && names().includes('CronDelete'), 'ZCode gets Monitor and the app scheduler');
+  core = 'opencode';
+  assert.ok(!names().includes('WebFetch'), 'OpenCode keeps its own WebFetch');
   core = 'codex';
   const child = spawn(process.execPath, [SERVER], { env: { PATH: process.env.PATH, ...host.launchEnv(), CODE_DESKTOP_AGENT_SESSION: 'thread-b' }, stdio: ['pipe', 'pipe', 'pipe'] });
   t.after(() => child.kill());

@@ -1,6 +1,7 @@
 // V3-w13-surfaces-shortcuts (surf-22, surf-23): the Keyboard shortcuts dialog off the Code route is 3.6556.2 c518a31cc
 // Ne (General, "In chats", "In tasks"), and the command palette's placeholder is c2771e1f6 yr's chat copy off Code.
 // Source only: the official chunks are read as text (never executed); the host renders through react-dom/server.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

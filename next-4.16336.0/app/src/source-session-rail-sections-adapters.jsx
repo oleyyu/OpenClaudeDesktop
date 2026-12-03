@@ -29,6 +29,7 @@ import { hostGrowthBookFlag } from "./host-growthbook.mjs";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useErrors, useIntl } from "./source-session-rail-kit-adapters.jsx";
 import { localizeBridgeText } from "./bridge-text-model.mjs";
+import { restorableRunningTaskIds, settledStoppingTaskIds } from "./background-tasks-model.mjs";
 
 export const SessionRailSectionsHostContext = createContext(null);
 const useHost = () => useContext(SessionRailSectionsHostContext);
@@ -85,13 +86,20 @@ export function useOpenTasksPane() {
 // taskRowsStore (which keys a missing session the same way), the store the Background tasks pane keeps the same
 // per-session stops in, so a stop pressed in either place is busy in both.
 export function useRailStoppingIds(sessionRef, kind) {
-  const store = rowsStoreOf(useHost());
+  const host = useHost();
+  const store = rowsStoreOf(host);
   const key = sessionRef?.id;
   const read = () => store.stopping(key, kind);
   const ids = useSyncExternalStore(store.subscribe, read, read);
   const has = useCallback(id => store.stopping(key, kind).has(id), [store, key, kind]);
   const mark = useCallback(id => { store.markStopping(key, kind, id); }, [store, key, kind]);
   const release = useCallback(id => { store.releaseStopping(key, kind, id); }, [store, key, kind]);
+  const servers = kind === "server" ? host?.servers : undefined;
+  useEffect(() => {
+    if (kind !== "server" || !Array.isArray(servers) || !ids.size) return;
+    const settled = [...ids].filter(id => !servers.some(server => server.serverId === id && server.status !== "error" && server.status !== "stopped"));
+    if (settled.length) store.releaseStopping(key, "server", settled);
+  }, [kind, servers, ids, store, key]);
   return useMemo(() => ({ ids, has, mark, release }), [ids, has, mark, release]);
 }
 
@@ -99,9 +107,40 @@ export function useRailStoppingIds(sessionRef, kind) {
 // out of "{count} finished". Here dismissedTasksStore (localStorage "codeDesktop.dismissedTasks"): the ids the Tasks
 // pane's Clear finished tasks dismissed, the same ES / wS / TS store.
 export function useDismissedTaskIds(sessionId) {
-  const store = dismissedStoreOf(useHost());
+  const host = useHost();
+  const store = dismissedStoreOf(host);
+  const rowsStore = rowsStoreOf(host);
   const read = () => store.dismissed(sessionId);
   const list = useSyncExternalStore(store.subscribe, read, read);
+  const readStopping = () => rowsStore.stopping(sessionId, "task");
+  const stoppingTasks = useSyncExternalStore(rowsStore.subscribe, readStopping, readStopping);
+  const hostTasks = Array.isArray(host?.hostTasks) ? host.hostTasks : host?.tasks;
+  const monitorsLoaded = host?.monitorsLoaded;
+  const flags = host?.taskStatusFlags ?? null;
+  const restorableKey = useMemo(
+    () => (Array.isArray(hostTasks) ? restorableRunningTaskIds(hostTasks, {
+      snapshot: flags?.backgroundSnapshot ?? null,
+      starts: flags?.backgroundStarts ?? null,
+      sharedKnown: flags?.sharedTerminals ?? null,
+      backgroundFresh: flags?.backgroundFresh !== false,
+    }).join("\0") : ""),
+    [hostTasks, flags?.backgroundSnapshot, flags?.backgroundStarts, flags?.sharedTerminals, flags?.backgroundFresh],
+  );
+  useEffect(() => {
+    if (!sessionId || !restorableKey) return;
+    store.restore?.(sessionId, restorableKey.split("\0"));
+  }, [sessionId, restorableKey, store]);
+  useEffect(() => {
+    if (!sessionId || !Array.isArray(hostTasks) || !stoppingTasks.size) return;
+    const settled = settledStoppingTaskIds(stoppingTasks, hostTasks, {
+      connected: flags?.connected !== false,
+      backgroundSettled: flags?.backgroundSettled !== false,
+      workflowsLoaded: flags?.workflowsLoaded !== false,
+      monitorsLoaded,
+      sessionLoaded: flags?.sessionLoaded !== false,
+    });
+    if (settled.length) rowsStore.releaseStopping(sessionId, "task", settled);
+  }, [sessionId, hostTasks, stoppingTasks, monitorsLoaded, flags?.connected, flags?.backgroundSettled, flags?.workflowsLoaded, flags?.sessionLoaded, rowsStore]);
   return useMemo(() => new Set(list), [list]);
 }
 
@@ -117,7 +156,7 @@ export function useServerStop(sessionRef) {
   const { ids, has, mark, release } = useRailStoppingIds(sessionRef, "server");
   const servers = host?.servers, stop = host?.stopServer;
   useEffect(() => {
-    if (!servers) return;
+    if (!Array.isArray(servers) || !ids.size) return;
     for (const id of ids) if (!servers.some(server => server.serverId === id && server.status !== "error" && server.status !== "stopped")) release(id);
   }, [servers, ids, release]);
   const handleStopServer = useCallback(server => {
@@ -166,15 +205,30 @@ export function useTaskStop({ sessionRef, tasks }) {
   const { addError } = useErrors();
   const { ids, has, mark, release } = useRailStoppingIds(sessionRef, "task");
   const stop = host?.stopTask;
+  const statusTasks = Array.isArray(host?.hostTasks) ? host.hostTasks : tasks;
+  const monitorsLoaded = host?.monitorsLoaded;
+  const flags = host?.taskStatusFlags ?? null;
   useEffect(() => {
-    for (const id of ids) if (tasks.find(task => task.taskId === id)?.status !== "running") release(id);
-  }, [tasks, ids, release]);
+    if (!Array.isArray(statusTasks) || !ids.size) return;
+    const settled = settledStoppingTaskIds(ids, statusTasks, {
+      connected: flags?.connected !== false,
+      backgroundSettled: flags?.backgroundSettled !== false,
+      workflowsLoaded: flags?.workflowsLoaded !== false,
+      monitorsLoaded,
+      sessionLoaded: flags?.sessionLoaded !== false,
+    });
+    if (settled.length) release(settled);
+  }, [statusTasks, ids, release, monitorsLoaded, flags?.connected, flags?.backgroundSettled, flags?.workflowsLoaded, flags?.sessionLoaded]);
   const handleStop = useCallback(taskId => {
     if (has(taskId) || typeof stop !== "function") return;
     mark(taskId);
-    Promise.resolve().then(() => stop(taskId)).catch(() => {
+    Promise.resolve().then(() => stop(taskId)).then(res => {
+      if (res?.status === "alreadyFinished") release(taskId);
+    }).catch(() => {
       release(taskId);
-      addError(intl.formatMessage({ defaultMessage: "Couldn’t stop the task — check your connection and try again.", id: "TFDx1BtHLl" }));
+      // panes-09: 6.28899.6 c8424baec (the shared stop handler both the rail and the tasks pane use) words it
+      // "Couldn’t stop the task. Check your connection and try again." (DP2JES5yK7); 4.16 TFDx1BtHLl is gone.
+      addError(intl.formatMessage({ defaultMessage: "Couldn’t stop the task. Check your connection and try again.", id: "DP2JES5yK7" }));
     });
   }, [has, stop, mark, release, addError, intl]);
   return { handleStop, stoppingTaskIds: ids, confirmDialog: null };
@@ -265,13 +319,26 @@ export function railServerRows(previewState) {
 // `agentToolUseId`, so the row opens that agent's view (w10-ccres-rail-openers).
 const TASK_TYPES = Object.freeze({ bash: "local_bash", agent: "local_agent", workflow: "local_workflow" });
 const time = value => (Number.isFinite(value) ? value : undefined);
-const spawnToolUseId = task => (task.kind === "agent" && typeof task.sourceItem?.id === "string" && task.sourceItem.id ? task.sourceItem.id : undefined);
+const spawnToolUseId = task => (task.kind === "agent"
+  ? (typeof task.sourceItem?.id === "string" && task.sourceItem.id
+    ? task.sourceItem.id
+    : typeof task.toolUseId === "string" && task.toolUseId
+      ? task.toolUseId
+      : undefined)
+  : undefined);
 export function railTaskRows(tasks) {
   if (!Array.isArray(tasks)) return NONE;
   return tasks.filter(task => typeof task?.id === "string").map(task => {
     const toolUseId = spawnToolUseId(task);
+    const name = typeof task.name === "string" && task.name
+      ? task.name
+      : task.kind === "workflow"
+        ? (typeof task.run?.title === "string" && task.run.title ? task.run.title : typeof task.run?.name === "string" && task.run.name ? task.run.name : undefined)
+        : undefined;
+    const description = typeof task.description === "string" && task.description ? task.description : (name ?? "");
     return {
-      taskId: task.id, status: task.status, description: typeof task.description === "string" ? task.description : "",
+      taskId: task.id, status: task.status, description,
+      ...(name ? { name } : {}),
       taskType: typeof task.taskType === "string" ? task.taskType : TASK_TYPES[task.kind], startedAt: time(task.startedAt), completedAt: time(task.completedAt),
       ...(toolUseId ? { toolUseId } : {}),
     };
@@ -279,14 +346,14 @@ export function railTaskRows(tasks) {
 }
 // c227f4d5e mQ (the rail's openTasks): `let{taskId:s,agent:l,finished:u}=e;` … `l===void 0?s===void 0?n("tasks"):r(s):
 // i("tasks",{kind:"subagent",...l},{fromRoot:!0})`. Host: a sub-agent row ({ toolUseId, description }, railTaskRows) finds
-// its agent task (by task id, else by the spawn call's item id), resets the Tasks tile to its root and pushes that agent's
-// view (main's openAgent, the Tasks pane's own push); anything else focuses the task (or none) and opens the Tasks tile.
-// `finished` expands the finished group as before. main.jsx passes its tile store and openers.
+// its agent task (by task id, else by the spawn call's item id or child thread id), resets the Tasks tile to its root
+// and pushes that agent's view (main's openAgent, the Tasks pane's own push); anything else focuses the task (or none)
+// and opens the Tasks tile. `finished` expands the finished group as before. main.jsx passes its tile store and openers.
 export function openRailTask({ taskId, agent, finished } = {}, { tasks, changeTileView, openAgent, setTaskFocus, openPane }) {
   const agents = Array.isArray(tasks) ? tasks.filter(task => task?.kind === "agent") : NONE;
-  const agentTask = agent ? agents.find(task => task.id === taskId) ?? agents.find(task => task.sourceItem?.id === agent.toolUseId) : undefined;
+  const agentTask = agent ? agents.find(task => task.id === taskId) ?? agents.find(task => (task.sourceItem?.id || task.threadId) === agent.toolUseId) : undefined;
   changeTileView({ taskViews: [], ...(finished ? { finishedExpanded: true } : {}) });
-  if (agentTask?.sourceItem) { openAgent(agentTask.sourceItem, agentTask.threadId); return; }
+  if (agentTask?.threadId) { openAgent(agentTask.sourceItem || {}, agentTask.threadId); return; }
   if (taskId) setTaskFocus(taskId);
   openPane("tasks");
 }

@@ -147,7 +147,7 @@ test("ledgerStats: every readable day is an activity day in date order, hours ar
 test("main.cjs serves the home stats from codeDesktop/stats/read, keeps the last result, and falls back to the ledger", async () => {
   const fs = await import("node:fs/promises");
   const main = await fs.readFile(new URL("../electron/main.cjs", import.meta.url), "utf8");
-  assert.match(main, /core\?\.capabilities\?\.codeStats === true\) \{\n\s+const stats = await owner\.request\("codeDesktop\/stats\/read", \{\}\);/);
+  assert.match(main, /core\?\.capabilities\?\.codeStats === true\) \{\n\s+const connection = owner\.connection;\n\s+if \(owner !== client \|\| !connection \|\| connection\.closed\) throw coreError\(owner, "The \{core\} connection changed\. Try again\."\);\n\s+const stats = await owner\.request\("codeDesktop\/stats\/read", \{\}, 120000, connection\);/);
   assert.match(main, /config\.codeStats = stats; config\.codeStatsCore = coreKey; save\(\);/);
   assert.match(main, /const coreKey = statsCoreKey\(resolveCore\(\)\);/);
   assert.match(main, /return ledgerStats\(config\.activity\);/);

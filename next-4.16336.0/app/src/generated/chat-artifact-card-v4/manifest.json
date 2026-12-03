@@ -500,7 +500,7 @@
       "target": "cc1aae219.mjs",
       "source": "cc1aae219-BbSf__8R.js",
       "sourceSha256": "d3fa3ea4f4d7c91c4f9bf37c572230a56cf672f7deadf2078e9adbb9959299e5",
-      "sha256": "5b33eb78d18237707f5e472fbc6fa71ca439d0a36751dfa88213763323e18e3e",
+      "sha256": "22721a6bdeee2138f7a13c6d42356abc88d8515bbcbb66d3e26efe7d56585eb4",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -821,6 +821,16 @@
         "O as ug",
         "m(ug,{versionNum:O,preview:A,versionCount:k,properties:M,stopped:L,isStreaming:i,isEdit:oe,isNotLastEdit:K,onOpenArtifact:se,openTestId:\"artifact-card-open\",isExpanded:P})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cc1aae219-BbSf__8R.js#c1",
+      "why": "6.28899.6 cc1aae219-DxWzxIKS.js#dR (chat-11): non-last multi-edit step: invisible zero-height holder",
+      "fromSha256": "470f36b5b86f4cb04a8de849a673c044f5d16f69934ad9d967eb69b572196862",
+      "toSha256": "d594444a1c544104c52f617327000d49aa62c1ed0e98591bbb56085bb8b602c6",
+      "from": "re=c===\"multi_edit_not_last\"&&(te?\"hidden\":\"h-0\")",
+      "to": "re=c===\"multi_edit_not_last\"&&(te?\"hidden\":\"invisible h-0\")"
     }
   ],
   "publicAssets": []

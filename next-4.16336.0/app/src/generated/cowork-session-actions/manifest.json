@@ -109,7 +109,7 @@
       "target": "rewind-messages.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "fdf1a319ea67908f30573933d5641cf166013cc6d2183e2e472b173be8f198fa",
+      "sha256": "ad879182d945337d92b8061e059eb62ccb36e13389e7dec65f59ceeb937ee43c",
       "bindings": [
         {
           "name": "eP",
@@ -125,7 +125,9 @@
         },
         {
           "name": "rP",
-          "sha256": "baa8d87120167a4d10bd2c172358c1d773efd639876c9e3ba037730fcc377cb9"
+          "sha256": "3b5b0839a90e42e18d4a89ade379b464b0c6652c5915d0b3bbae0cef2ae02c4d",
+          "officialSha256": "baa8d87120167a4d10bd2c172358c1d773efd639876c9e3ba037730fcc377cb9",
+          "rewritten": true
         },
         {
           "name": "zF",
@@ -199,6 +201,26 @@
           "e.findLastHumanBubble()"
         ]
       }
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#rP",
+      "from": "switch(e.kind){case\"sent\":return null;",
+      "to": "switch(e.kind){case\"sent\":return null;case\"too_long\":return{message:n.formatMessage({defaultMessage:\"This message is too large to send. You can send fewer or smaller files, or shorten it.\",id:\"pCRs7Ycjjt\"}),options:{messageForLogging:\"Cowork message text too long\",errorContext:{tags:{source:\"cowork_message_text_too_long\"}}}};",
+      "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#Wy (cowork-12): a rewind whose resend is too large shows the too-long toast (shared-18 Qd/IC inlined)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#rP",
+      "from": "options:{messageForLogging:\"Cowork message text too long\",errorContext:{tags:{source:\"cowork_message_text_too_long\"}}}}",
+      "to": "options:{messageForLogging:\"Cowork message text too long\",errorContext:{tags:{source:\"cowork_message_text_too_long\"}}}}",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#IC (cowork-12): citation of the inlined toast object IC"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#rP",
+      "from": "{defaultMessage:\"This message is too large to send. You can send fewer or smaller files, or shorten it.\",id:\"pCRs7Ycjjt\"}",
+      "to": "{defaultMessage:\"This message is too large to send. You can send fewer or smaller files, or shorten it.\",id:\"pCRs7Ycjjt\"}",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#PC (cowork-12): citation of the inlined message PC.tooLong"
     }
   ]
 }

@@ -90,6 +90,18 @@ function rP(e, t, n) {
   switch (e.kind) {
     case "sent":
       return null;
+    case "too_long":
+      return {
+        message: n.formatMessage({
+          defaultMessage:
+            "This message is too large to send. You can send fewer or smaller files, or shorten it.",
+          id: "pCRs7Ycjjt",
+        }),
+        options: {
+          messageForLogging: "Cowork message text too long",
+          errorContext: { tags: { source: "cowork_message_text_too_long" } },
+        },
+      };
     case "timeout":
       return {
         message: n.formatMessage({

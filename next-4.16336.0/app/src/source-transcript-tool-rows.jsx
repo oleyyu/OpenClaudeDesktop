@@ -31,6 +31,7 @@ import { CurrentSessionIdContext } from "./generated/files-changes/session-conte
 import { TranscriptToolScope } from "./transcript-tool-scope.mjs";
 import { sdkToolRun } from "./transcript-sdk-tools.mjs";
 import { showsThinking } from "./transcript-view-model.mjs";
+import { t } from "../electron/i18n/index.mjs";
 
 /** Engine items the host draws with its own card inside an original group (see the header). */
 export const HOST_CARD_TYPES = new Set(["collabAgentToolCall", "computerUse", "imageView", "imageGeneration", "sleep", "hookPrompt"]);
@@ -42,6 +43,12 @@ function hostEngineToolRow(Original) {
     const scope = useContext(TranscriptToolScope);
     const item = props.tool?.hostItem;
     if (item && HOST_CARD_TYPES.has(item.type) && scope.renderHostRow) return scope.renderHostRow(item, props) ?? null;
+    if (props.tool?.unknown) {
+      return <div className="contents" data-tool-status="unknown">
+        <Original {...props} />
+        <span className="text-footnote text-muted-as-secondary" data-tool-unknown-label="">{t("Status unavailable")}</span>
+      </div>;
+    }
     return <Original {...props} />;
   }
   surfaceRows.set(Original, HostEngineToolRow);

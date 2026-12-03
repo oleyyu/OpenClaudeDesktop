@@ -1,3 +1,4 @@
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -8,7 +9,6 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { viewportLabel, viewportRows } from '../src/preview-model.mjs';
-import { durableEffort } from '../src/model-menu-model.mjs';
 import { TILE_CONFIG, chatContentInset, coveredWidth, fromSpec, resolveLayout, withChatMinimum } from '../src/tile-layout-model.mjs';
 import { forkMarkersFor } from '../src/fork-marker-model.mjs';
 import { reduce } from '../src/state.js';
@@ -51,18 +51,14 @@ test('Viewport: a size the agent set that matches no preset is a checked Custom 
   assert.match(pane, /if \(!row\.keep\) (onViewport\(row\.value\)|call\('preview-emulate', \{ preset: row\.value \}\))/, 'choosing Custom keeps the size');
 });
 
-test('ultracode lasts this app run only: the session keeps the level under it', () => {
-  const deepseek = [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }];
-  assert.equal(durableEffort('ultracode', deepseek, true), 'xhigh');
-  const codex = [{ reasoningEffort: 'medium' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }, { reasoningEffort: 'ultra' }];
-  assert.equal(durableEffort('ultra', codex, true), 'xhigh', 'Codex ultra is ultracode while workflows are on');
-  assert.equal(durableEffort('ultra', codex, false), 'ultra', 'with workflows off it is the model’s own level');
-  assert.equal(durableEffort('ultra', [{ reasoningEffort: 'medium' }, { reasoningEffort: 'ultra' }], true), 'medium');
-  assert.equal(durableEffort('high', codex, true), 'high');
+test('ultracode (6.28899.6) is the session\'s own switch in its metadata; the effort level is saved as picked', () => {
   const main = read('src/main.jsx');
-  assert.match(main, /const saved = next\.effort \? durableEffort\(next\.effort, levels, workflowState\.enabled\) : null;/);
-  assert.match(main, /return updateSessionMetadata\(id, \{ model: next\.model, \.\.\.\(saved \? \{ effort: saved \} : \{\}\) \}\);/);
-  assert.match(main, /const running = sessionUltracode\.current\.get\(id\);/);
+  assert.match(main, /const ultracodeOn = ultracodeOffered && \(current \? sessionMetadata\[current\]\?\.ultracode === true : homeUltracode\);/);
+  assert.match(main, /updateSessionMetadata\(id, \{ ultracode: !!on \}\)/);
+  assert.match(main, /const dropUltracode = sessionMetadata\[id\]\?\.ultracode === true && !ultracodeAvailable\(levels, true\);/, 'a model without xhigh turns it off');
+  assert.doesNotMatch(main, /durableEffort|sessionUltracode/);
+  const host = read('electron/main.cjs');
+  assert.match(host, /if \(typeof p\.patch\?\.ultracode === "boolean"\) patch\.ultracode = p\.patch\.ultracode \|\| undefined;/, 'main keeps it while on');
 });
 
 test('the chat tile’s content stays in the part its neighbour does not cover', () => {

@@ -52,7 +52,8 @@ function aa(e) {
           6,
           o,
           t("bdi", {
-            className: "min-w-0 overflow-hidden text-ellipsis whitespace-pre",
+            dir: "ltr",
+            className: "min-w-0 shrink-[100000] truncate",
             children: o,
           }),
         )
@@ -86,7 +87,7 @@ function aa(e) {
         d,
         r("span", {
           dir: "ltr",
-          className: "inline-flex min-w-0 max-w-full [text-decoration:inherit]",
+          className: "inline-flex max-w-full align-bottom",
           children: [c, d],
         }),
       )
@@ -98,7 +99,8 @@ function oa(e, n) {
     {
       children: [
         t("bdi", {
-          className: "min-w-[1em] overflow-hidden text-ellipsis whitespace-pre",
+          dir: "ltr",
+          className: "min-w-0 shrink-[100000] truncate",
           children: e,
         }),
         t("span", { className: "shrink-0 whitespace-pre", children: " / " }),
@@ -140,7 +142,7 @@ var po = {
   webPage: { icon: "Globe", hue: "yellow" },
   audio: { icon: "Speaker", hue: "aqua" },
   video: { icon: "Play", hue: "magenta" },
-  archive: { icon: "Archive", hue: "gray" },
+  archive: { icon: "File", hue: "gray" },
 };
 function mo(e) {
   return po[e];
@@ -154,7 +156,6 @@ var ho = {
   Code: "code",
   Image: "image",
   Globe: "webPage",
-  Archive: "archive",
 };
 function go(e, t) {
   let n = t?.toLowerCase() ?? "";
@@ -164,6 +165,8 @@ function go(e, t) {
       ? "video"
       : q.includes(n)
         ? "audio"
-        : ho[e];
+        : ["zip", "tar", "gz", "rar", "7z", "bz2", "xz", "tgz"].includes(n)
+          ? "archive"
+          : ho[e];
 }
 export { aa, co, go, lo, mo, na };

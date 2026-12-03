@@ -2311,7 +2311,7 @@ var Aye = C(function (e) {
       o = !a || e.includes(a) ? e : [...e.slice(0, -1), a];
     ((j = A),
       (N = "epitaxy-start-card"),
-      (P = `flex w-full min-w-0 flex-col items-center gap-3 ${t ? "p-px" : ""}`),
+      (P = `relative flex w-full min-w-0 flex-col items-center gap-3 ${t ? "p-px" : ""}`),
       J1($, 24, k) ? ((F = k ? H5("") : null), K1($, 24, k, F)) : (F = $[25]),
       (I = k
         ? h("ul", {

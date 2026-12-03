@@ -40,8 +40,21 @@ const ACCESS = ["read-only", "workspace-write", "danger-full-access"];
  *        where a session's ultracode/size reminder state outlives the app (main.cjs: config.sessionMetadata): the core's
  *        history still holds "Ultracode is on" after a relaunch, so turning it off then must still say so
  */
-function createWorkflowToolService({ workflowService, getConfig, updateConfig, settings, dataRoot, home, requestApproval, startTurn, notify = () => {}, core = () => ({}), validateAccess = async () => {}, workflowTool = () => null, bypassAllowed = () => true, reminderStore = null, customPrompt = () => false }) {
-  const turns = new Map(); // threadId → {params, permission, mode, active}
+function createWorkflowToolService({ workflowService, getConfig, updateConfig, settings, dataRoot, home, requestApproval, startTurn, notify = () => {}, core = () => ({}), validateAccess = async () => {}, workflowTool = () => null, bypassAllowed = () => true, reminderStore = null, customPrompt = () => false, currentCore = () => null, ownsSession = null }) {
+  const turns = new Map(); // threadId → {params, permission, mode, active, core}
+  const activeCore = () => { try { const value = currentCore(); return typeof value === "string" && value ? value : null; } catch { return null; } };
+  const sessionAllowed = (threadId, expectedCore = activeCore()) => {
+    if (typeof threadId !== "string" || !threadId) return false;
+    if (typeof ownsSession === "function") {
+      try { if (!ownsSession(threadId, expectedCore)) return false; } catch { return false; }
+    } else {
+      const ids = getConfig?.()?.threadIds;
+      if (Array.isArray(ids) && !ids.includes(threadId)) return false;
+    }
+    const entry = turns.get(threadId);
+    if (expectedCore && entry?.core && entry.core !== expectedCore) return false;
+    return true;
+  };
   const reminders = new Map(); // threadId → ultracode/size state (also kept in reminderStore, read once per launch)
   const reminderState = (threadId) => {
     if (reminders.has(threadId)) return reminders.get(threadId);
@@ -134,7 +147,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     // this turn relays to its agents. Claude relays only a request of at most 4000 characters.
     await recordUserRequest(params.threadId, typedOf(input).typed);
     // active from now: a notification never starts beside a turn that is about to start (turnFailed undoes it).
-    turns.set(params.threadId, { params: structuredClone(options), permission: typeof turn.permission === "string" ? turn.permission : previous?.permission, mode: typeof turn.mode === "string" ? turn.mode : previous?.mode, active: true });
+    turns.set(params.threadId, { params: structuredClone(options), permission: typeof turn.permission === "string" ? turn.permission : previous?.permission, mode: typeof turn.mode === "string" ? turn.mode : previous?.mode, active: true, core: activeCore() ?? previous?.core ?? null });
     await orphanNotices(params);
     if (Array.isArray(params.input) && workflowService.completionNotices) {
       const notices = await workflowService.completionNotices(params.threadId);
@@ -187,13 +200,42 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     return [...input, reminderItem([reminderTexts(tool).keyword])];
   }
 
+  function clearSession(threadId) {
+    if (typeof threadId !== "string" || !threadId) return;
+    const queued = pending.get(threadId);
+    if (Array.isArray(queued)) for (const text of queued) completionFiles.delete(text);
+    turns.delete(threadId);
+    pending.delete(threadId);
+    deliveredTexts.delete(threadId);
+    requests.delete(threadId);
+    automated.delete(threadId);
+    budgets.delete(threadId);
+    turnOutput.delete(threadId);
+    budgetLedgers.delete(threadId);
+    reminders.delete(threadId);
+  }
+  function clearForCoreSwitch(nextCore = null) {
+    const target = typeof nextCore === "string" && nextCore ? nextCore : null;
+    const ids = new Set([...turns.keys(), ...pending.keys(), ...deliveredTexts.keys(), ...requests.keys(), ...automated, ...budgets.keys(), ...turnOutput.keys(), ...budgetLedgers.keys()]);
+    for (const threadId of ids) {
+      const entry = turns.get(threadId);
+      if (!target || !entry?.core || entry.core !== target) clearSession(threadId);
+    }
+  }
+
   function observe(event) {
     // The core's connection dropped (a crash, a restart, a core switch): its running turns ended with it and no
     // turn/completed follows. No session is busy any more — else a finished workflow's notification would wait for a
     // turn that never ends. Nothing is started while the core is away; what waits goes out once it is back.
     if (event?.kind === "connection") {
       if (event.connected === false) { for (const [threadId, entry] of turns) if (entry.active) turns.set(threadId, { ...entry, active: false }); }
-      else if (event.connected === true) { for (const [threadId, list] of pending) if (list.length) void flush(threadId).catch(() => {}); }
+      else if (event.connected === true) {
+        const nextCore = (typeof event.core?.id === "string" && event.core.id) || (typeof event.core?.engine === "string" && event.core.engine) || activeCore();
+        for (const threadId of new Set([...turns.keys(), ...pending.keys()])) {
+          if (!sessionAllowed(threadId, nextCore)) clearSession(threadId);
+        }
+        for (const [threadId, list] of pending) if (list.length) void flush(threadId).catch(() => {});
+      }
       return;
     }
     const p = event?.params;
@@ -324,7 +366,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       scriptFile = path.join(dataRoot, sessionId, "workflows", "scripts", `${model.workflowSlug(parsed.meta.name)}-${runId}.js`);
     }
     const turnModel = typeof entry?.params?.model === "string" && entry.params.model ? entry.params.model : config.model;
-    // Codex's 'ultra' (the ultracode tier on its models) adds Codex's own automatic task delegation: workflow agents
+    // Codex's 'ultra' level adds Codex's own automatic task delegation: workflow agents
     // run at xhigh instead, so a run never stacks a second orchestration under every one of its agents.
     const sessionEffort = typeof entry?.params?.effort === "string" && entry.params.effort ? entry.params.effort : undefined;
     const turnEffort = sessionEffort === "ultra" ? "xhigh" : sessionEffort;
@@ -397,6 +439,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
   async function flush(threadId) {
     const list = pending.get(threadId);
     if (!list?.length || delivering.has(threadId) || turns.get(threadId)?.active) return false;
+    if (!sessionAllowed(threadId)) { clearSession(threadId); return false; }
     const entry = turns.get(threadId);
     if (!entry?.params) return false; // never a turn here: delivered after the session's next turn
     delivering.add(threadId);
@@ -416,7 +459,8 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       }
       return true;
     } catch (error) {
-      pending.set(threadId, [...texts, ...(pending.get(threadId) ?? [])]);
+      if (sessionAllowed(threadId) && turns.get(threadId) === entry) pending.set(threadId, [...texts, ...(pending.get(threadId) ?? [])]);
+      else for (const text of texts) completionFiles.delete(text);
       console.warn("Workflow notification not delivered yet:", error?.message ?? error);
       return false;
     } finally { delivering.delete(threadId); }
@@ -432,10 +476,10 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
    * piles copies of its prompt into one later turn.
    */
   async function notice(threadId, { notification, prompt } = {}) {
-    if (typeof threadId !== "string" || !threadId) return false;
+    if (typeof threadId !== "string" || !threadId || !sessionAllowed(threadId)) return false;
     let text = typeof prompt === "string" && prompt ? prompt : null;
     if (!text && typeof notification === "string" && notification) text = (await load("workflow-tool-model.mjs")).notificationMessage(notification);
-    if (!text) return false;
+    if (!text || !sessionAllowed(threadId)) return false;
     const list = pending.get(threadId) ?? [];
     list.push(text);
     pending.set(threadId, list);
@@ -449,14 +493,14 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     return false;
   }
   /** Whether the session has no turn running or being delivered (and has had a turn in this run, so one can start). */
-  const idle = (threadId) => { const entry = turns.get(threadId); return !!entry?.params && !entry.active && !delivering.has(threadId); };
+  const idle = (threadId) => { const entry = turns.get(threadId); return sessionAllowed(threadId) && !!entry?.params && !entry.active && !delivering.has(threadId); };
 
   /** The core refused a turn/start: the session is idle again. */
   function turnFailed(threadId) { const entry = turns.get(threadId); if (entry) { const { orphans: _kept, completionFiles: _undelivered, ...rest } = entry; turns.set(threadId, { ...rest, active: false }); } }
 
   /** The session's last turn/start options as sent (its sandbox, permissions, model…), or null before its first turn. */
   const turnOptions = (threadId) => { const params = turns.get(threadId)?.params; return params ? structuredClone(params) : null; };
-  return { turnStart, keywordInput, userInput, turnFailed, observe, launch, stop, settled, flush, notice, idle, sessionAccess, permissionOf: (threadId) => turns.get(threadId)?.permission ?? null, turnOptions, pendingFor: (threadId) => [...(pending.get(threadId) ?? [])] };
+  return { turnStart, keywordInput, userInput, turnFailed, observe, launch, stop, settled, flush, notice, idle, clearSession, clearForCoreSwitch, sessionAccess, permissionOf: (threadId) => turns.get(threadId)?.permission ?? null, turnOptions, pendingFor: (threadId) => [...(pending.get(threadId) ?? [])] };
 }
 
 module.exports = { createWorkflowToolService };

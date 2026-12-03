@@ -2334,11 +2334,6 @@ var jF = q(
 function MF(e) {
   return WM(e, { anyValue: !0 });
 }
-function NF(e) {
-  if (!e) return null;
-  let t = Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(e) ? e : `${e}Z`);
-  return Number.isNaN(t) ? null : t;
-}
 function FF(e, t, n) {
   let r,
     i = new Promise((e, i) => {
@@ -3198,7 +3193,6 @@ export {
   Mu,
   My,
   NA,
-  NF,
   NY,
   NZ,
   Nu,

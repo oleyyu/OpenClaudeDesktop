@@ -131,13 +131,36 @@ function mT(e) {
                 ? "doc"
                 : ["mermaid", "mmd"].includes(t)
                   ? "diagram"
-                  : ["jsx", "tsx"].includes(t)
-                    ? "code"
-                    : ["svg"].includes(t) || gn.includes(t)
-                      ? "image"
-                      : wn.includes(t)
-                        ? "code"
-                        : null
+                  : ["svg"].includes(t) || gn.includes(t)
+                    ? "image"
+                    : new Set(
+                          "js.jsx.gs.ts.tsx.py.rb.go.rs.c.cpp.h.hpp.java.kt.swift.sh.bash.zsh.json.yaml.yml.toml.xml.html.css.scss.sql.graphql.proto.lua.r".split(
+                            ".",
+                          ),
+                        ).has(t) ||
+                        new Set([
+                          "mjs",
+                          "cjs",
+                          "mts",
+                          "cts",
+                          "pyi",
+                          "pyw",
+                          "cs",
+                          "php",
+                          "pl",
+                          "dart",
+                          "scala",
+                          "groovy",
+                          "ex",
+                          "hs",
+                          "clj",
+                          "vue",
+                          "less",
+                          "htm",
+                          "xhtml",
+                        ]).has(t)
+                      ? "code"
+                      : null
     : null;
 }
 var hT =
@@ -178,7 +201,7 @@ function kT(e) {
 function AT(e) {
   if (!e) return null;
   if (e === "skill" || e === "plugin") return "skill";
-  if (Yw.has(e)) return "archive";
+  if (Yw.has(e)) return "doc";
   if (CT.has(e)) return "preso";
   if (yT.has(e)) return "data";
   if (bT.has(e)) return "sheet";
@@ -212,7 +235,6 @@ var jT = {
   sheet: "Spreadsheet",
   preso: "Slides",
   image: "Image",
-  archive: "Archive",
   skill: "Scroll",
 };
 var NT = { 12: "sm", 14: "sm", 16: "md", 20: "md" };

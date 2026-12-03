@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -95,8 +96,10 @@ const asked = (status, answers) => ({ id: 'ask', type: 'dynamicToolCall', namesp
   contentItems: answers === undefined ? null : [{ type: 'inputText', text: JSON.stringify({ answers }) }] });
 test('an answered question renders the vZ receipt: question / answer pairs, no row trigger', () => {
   const html = message(asked('completed', [{ id: 'lang', selected: ['Go'], custom: 'mostly' }, { id: 'name', selected: [] }]));
-  assert.equal(html, '<div class="source-message sqr" data-transcript-item-id="ask" data-cds="QuestionReceipt"><div class="sqr-pair"><div class="sqr-question">Which language?</div><div class="sqr-answer">Go, mostly</div></div>'
-    + '<div class="sqr-pair"><div class="sqr-question">Package name?</div><div class="sqr-answer">Skipped</div></div></div>');
+  // claude-6.28899.6-1to1-20261130 code-20 (fix2): the answer is 6.28899.6 cAe's scroller (source-question-receipt-6.jsx).
+  const answer = 'max-h-[250px] overflow-y-auto whitespace-pre-wrap text-body text-secondary [overflow-wrap:anywhere] [unicode-bidi:plaintext]';
+  assert.equal(html, `<div class="source-message sqr" data-transcript-item-id="ask" data-cds="QuestionReceipt"><div class="sqr-pair"><div class="sqr-question">Which language?</div><div class="${answer}">Go, mostly</div></div>`
+    + `<div class="sqr-pair"><div class="sqr-question">Package name?</div><div class="${answer}">Skipped</div></div></div>`);
   assert.doesNotMatch(html, /source-step-trigger|sgt-input-key|questions:/);
   // A history receipt never plays the live enter fade.
   assert.doesNotMatch(html, /data-enter/);
@@ -186,8 +189,24 @@ function planReview(extra = {}) {
   runtime.reconcile([request]);
   return render(SourceApproval, { runtime, request, respond: async () => ({}), getVisibleThreadId: () => 'T', ...extra });
 }
-// V3-W14-approvals: cc32965c2 Fs — the CDS Buttons' content spans, and the buttons drawing a keycap.
-const labels = html => [...html.matchAll(/<span class="inline-flex min-w-0 items-center gap-1 ">([^<]*)/g)].map(match => match[1]).filter(Boolean);
+// claude-6.28899.6-1to1-20261130 code-39 (cc32965c2-BtwUANAc.js#Hh): Reject/Revise are ghost iconOnly buttons
+// (aria-label), Accept & primary SplitDropdownButton wrap labels in ApprovalAdaptiveLabel (data-approval-whole).
+// was: text-only span matching `<span class="inline-flex min-w-0 items-center gap-1 ">([^<]*)`.
+const labels = html => {
+  const out = [];
+  for (const m of html.matchAll(/<button[^>]*>/g)) {
+    const tag = m[0];
+    if (/data-approval-action="(reject|revise-open)"/.test(tag)) {
+      const aria = /aria-label="([^"]+)"/.exec(tag)?.[1];
+      if (aria) out.push(aria);
+    }
+  }
+  for (const m of html.matchAll(/data-approval-whole=""[^>]*>([^<]+)<\/span>|<span class="inline-flex min-w-0 items-center gap-1 ">([^<]+)/g)) {
+    const text = (m[1] || m[2] || '').trim();
+    if (text) out.push(text);
+  }
+  return out;
+};
 const caps = html => html.split('<button').slice(1).filter(button => button.slice(0, button.indexOf('</button>')).includes('data-cds="Shortcut"'))
   .map(button => /data-approval-action="([^"]+)"/.exec(button)?.[1] ?? 'split');
 
@@ -199,15 +218,21 @@ test('R07 plan review renders the plan card: heading, Open plan, Reject / Revise
   assert.match(html, /<span class="shrink-0 self-center"><span data-cds="TextLink"[^>]*>Open plan<\/span><\/span>/);
   assert.doesNotMatch(html, /sq-card|sq-option|Approve this plan|sac-|spc-/);
   assert.deepEqual(labels(html), ['Reject', 'Revise…', 'Accept', 'Accept and allow edits']);
-  assert.match(html, /<div class="epitaxy-approval-actions flex flex-wrap justify-between gap-x-1 gap-y-\[8px\] \[&amp;&gt;div\]:grow"><div class="flex gap-\[8px\]">.*data-approval-action="reject".*data-approval-action="revise-open".*<\/div><div class="flex flex-wrap justify-end gap-\[8px\]"><span class="contents" data-approval-allow="">.*data-approval-action="accept".*data-cds="SplitDropdownButton"/);
-  assert.deepEqual(caps(html), ['revise-open', 'accept', 'split']);
+  // claude-6.28899.6-1to1-20261130 code-39 (cc32965c2-BtwUANAc.js#Hh): epitaxy-approval-footer + tight-md (acceptEdits),
+  // left ghost iconOnly X/Edit buttons, right ApprovalAllowArm wrapping plain Accept + SplitDropdownButton.
+  // was: epitaxy-approval-actions flex flex-wrap justify-between gap-x-1 gap-y-[8px] [&>div]:grow, text buttons, caps ['revise-open','accept','split'].
+  assert.match(html, /<div class="epitaxy-approval-footer flex min-w-0 items-center justify-between gap-sm epitaxy-approval-tight-md"><div class="flex shrink-0 gap-xs">.*data-approval-action="reject".*data-approval-action="revise-open".*<\/div><div class="flex min-w-0 justify-end gap-sm"><span class="contents" data-approval-allow="">.*data-approval-action="accept".*data-cds="SplitDropdownButton"/);
+  // 6.28899.6 Hh: only the primary SplitDropdownButton draws a visible Shortcut keycap; Revise… and plain Accept expose aria-keyshortcuts (was: ['revise-open','accept','split']).
+  assert.deepEqual(caps(html), ['split']);
+  assert.match(html, /aria-keyshortcuts="Escape"[^>]*data-approval-action="revise-open"/);
+  assert.match(html, /aria-keyshortcuts="Meta\+Shift\+Enter Control\+Shift\+Enter"[^>]*data-approval-action="accept"/);
   // Yi: the primary is a split button (every accept option, `se.map`) whose caret opens 'More accept options'.
   assert.match(html, /data-cds="SplitDropdownButton" role="group" aria-label="Accept and allow edits"/);
   assert.match(html, /aria-label="More accept options"[^>]*aria-haspopup="menu"/);
   assert.doesNotMatch(html, /Plan feedback|textarea/);
-  // Ps labels follow the target; Manual keeps the split labelled 'Accept'; Bypass shows only while it is available.
-  assert.deepEqual(labels(planReview({ planTarget: 'auto' })), ['Reject', 'Revise…', 'Accept', 'Accept and auto mode']);
-  assert.deepEqual(labels(planReview({ planTarget: 'bypass' })), ['Reject', 'Revise…', 'Accept', 'Accept and auto mode']);
+  // claude-6.28899.6-1to1-20261130 code-39 (cc32965c2-BtwUANAc.js#Ih): auto label is 'Accept and use auto mode' (was: 'Accept and auto mode').
+  assert.deepEqual(labels(planReview({ planTarget: 'auto' })), ['Reject', 'Revise…', 'Accept', 'Accept and use auto mode']);
+  assert.deepEqual(labels(planReview({ planTarget: 'bypass' })), ['Reject', 'Revise…', 'Accept', 'Accept and use auto mode']);
   assert.deepEqual(labels(planReview({ planTarget: 'bypass', bypassAvailable: true })), ['Reject', 'Revise…', 'Accept', 'Accept and bypass permissions']);
   assert.deepEqual(labels(planReview({ planTarget: 'ask' })), ['Reject', 'Revise…', 'Accept']);
   assert.match(planReview({ planTarget: 'ask' }), /data-cds="SplitDropdownButton" role="group" aria-label="Accept"/);

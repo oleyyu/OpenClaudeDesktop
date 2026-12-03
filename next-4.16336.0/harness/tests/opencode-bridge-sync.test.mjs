@@ -189,8 +189,8 @@ test('MiMo exec: the script is one row and every tool it called is an item of it
   assert.equal(failed.success, false)
 })
 
-test('MiMo exec live: nested calls start and complete on their own, the turn diff follows the nested edit, approvals find the nested call', async () => {
-  const { bridge } = bridgeFor('mimo')
+test('exec live: nested calls start and complete on their own, the turn diff follows the nested edit, approvals find the nested call', async () => {
+  const { bridge } = bridgeFor('opencode')
   const thread = new LiveThread(bridge, { info: { id: 'ses_m', directory: '/w' } })
   const events = []
   thread.emit = (method, params) => events.push({ method, params })
@@ -214,7 +214,7 @@ test('MiMo exec live: nested calls start and complete on their own, the turn dif
 
 // ------------------------------------------------------------------ MiMo working window
 
-test('MiMo working window: limit.input, compaction.max_context (wildcards, K/M/%), clamped to the provider cap', async () => {
+test('working window: limit.input, compaction.max_context (wildcards, K/M/%), OpenCode keeps limit.context', async () => {
   assert.equal(parseQuantity('300K'), 300000)
   assert.equal(parseQuantity('1.5M'), 1500000)
   assert.equal(parseQuantity('25%', 1000000), 250000)
@@ -230,17 +230,7 @@ test('MiMo working window: limit.input, compaction.max_context (wildcards, K/M/%
   assert.equal(workingWindow(entry({ context: 1000000 }), { maxContext: { 'other/*': '200K' } }), 1000000)
   assert.equal(workingWindow(entry({ context: 0 })), null)
 
-  const mimo = bridgeFor('mimo', async (method, route) => (route === '/config' ? { compaction: { max_context: { 'dummy/*': '200K' } } } : {}))
   const providers = { providers: [{ id: 'dummy', name: 'Dummy', models: { m: { id: 'm', name: 'M', limit: { context: 1000000, output: 8000 } } } }], default: { dummy: 'm' } }
-  mimo.bridge.catalog = new ModelCatalog(async () => providers)
-  const listed = (await mimo.bridge.handle('model/list', {})).data
-  assert.equal(listed[0].contextWindow, 200000)
-  await mimo.bridge.loadCompaction('/w')
-  await mimo.bridge.catalog.load()
-  const thread = new LiveThread(mimo.bridge, { info: { id: 'ses_w', directory: '/w' } })
-  thread.model = 'dummy/m'
-  assert.equal(thread.tokenUsage().modelContextWindow, 200000)
-
   // OpenCode keeps limit.context (what its own TUI counts against).
   const opencode = bridgeFor('opencode', async (method, route) => (route === '/config' ? { compaction: { max_context: '200K' } } : {}))
   opencode.bridge.catalog = new ModelCatalog(async () => providers)

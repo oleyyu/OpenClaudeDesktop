@@ -9,6 +9,7 @@
 // - sh7-03: the auto-review denial's Approve once confirms in the CDS confirmation dialog (shared-frame ab), not
 //   window.confirm.
 // Nothing of the official chunk is executed; the generated slices are (react-dom/server and a small hook harness).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -159,7 +160,9 @@ test('generated oL: the band frame, gauge glyphs and words row are the original'
 
 test('r7c-03: in the region the stack div (and RM) render with no item; outside it nothing', () => {
   const inRegion = renderToStaticMarkup(h(Sleep.SourceCodeNoticeRegion, { session: 'r7-a' }, h(Notices.SourceSessionNotices, { notices: [], inColumn: true })));
-  assert.match(inRegion, /^<div class="-mb-1\.5 compact:-mb-1\.5 comfortable:-mb-2" data-cds-dock-group="" data-code-column-notices="">/);
+  // composer-20 (6.28899.6 cc43287c9#EXe): no density overrides; className is "-mb-2".
+  // was: assert.match(inRegion, /^<div class="-mb-1\.5 compact:-mb-1\.5 comfortable:-mb-2" data-cds-dock-group="" data-code-column-notices="">/);
+  assert.match(inRegion, /^<div class="-mb-2" data-cds-dock-group="" data-code-column-notices="">/);
   assert.match(inRegion, /data-cds="ChatComposerNotices"/);
   assert.match(inRegion, /role="status" aria-live="polite" aria-atomic="false"/);
   assert.equal(renderToStaticMarkup(h(Notices.SourceSessionNotices, { notices: [], inColumn: true })), '');
@@ -173,16 +176,18 @@ const value = { suspendedAt: Date.UTC(2026, 0, 1, 9, 30), wakeAt: Date.UTC(2026,
 test('gate off: the sleep band (k_) draws inline as oL — no Code slot, no k_ card', async () => {
   Model.sleepInterruptionStore.observe({ kind: 'desktop-sleep-interruption', threadId: 'r7-s', sleepInterruption: value });
   try {
-    // Walk the bands without a region or a sink: k_ reaches InlineCodeBand, which draws oL (captured, then drawn).
+    // Walk the bands without a region or a sink: k_ reaches InlineCodeBand, which draws 6.28899.6 KS InlineBand (panes-17b).
+    // was: new Map([[InlineBand, ...]]) with 3.6556.2 generated/session-rail/inline-band.mjs.
     let props = null, regionCard = false;
     const { CodeBandCard } = await load('/src/generated/session-rail/code-band.mjs');
+    const { InlineBand: InlineBandV6 } = await load('/src/source-session-rail-adapters.jsx');
     harness(h(Sleep.SourceSessionBands, { sessionId: 'r7-s', scopeStore: Sleep.createSessionBandsScopeStore(), config: {}, saveSettings() {}, sendContinue: async () => {} }),
-      new Map([[InlineBand, (p) => { props = p; }], [CodeBandCard, () => { regionCard = true; }]])).unmount();
+      new Map([[InlineBandV6, (p) => { props = p; }], [CodeBandCard, () => { regionCard = true; }]])).unmount();
     assert.equal(regionCard, false);
     assert.equal(props.kind, 'notice', 'Qg: `i(Fs, {kind: "notice", ...r, ...n})`');
-    const html = renderToStaticMarkup(h(InlineBand, props));
+    const html = renderToStaticMarkup(h(InlineBandV6, props));
     assert.doesNotMatch(html, /code-sleep-card/, 'not the region card');
-    assert.match(html, /role="status" aria-live="polite"/, 'oL: role status, polite (no hub tool approval body)');
+    assert.match(html, /role="status" aria-live="polite"/, 'KS: role status, polite (no hub tool approval body, not voiced)');
     assert.match(html, /class="flex flex-wrap items-baseline gap-x-2\.5 gap-y-0\.75"/);
     assert.match(html, /class="min-w-0 text-primary">Your computer went to sleep while DeepSeek was working\./);
     assert.match(html, />Continue</);

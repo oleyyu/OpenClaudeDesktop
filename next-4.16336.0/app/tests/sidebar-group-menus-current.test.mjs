@@ -12,6 +12,7 @@
 // (SB-04 / SB-05), the folder buckets' Save as environment (SB-06), drops Reset order (SB-07), the Archive all confirm is
 // rO's (CI-04) and the blank-area Select all inside Pinned selects Pinned only (SB-17).
 // Nothing opens a window: generator manifest, controlled renders over a hook dispatcher (D21), SSR markup, pure functions.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

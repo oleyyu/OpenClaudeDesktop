@@ -2,6 +2,7 @@
 // aside), UF (focus frame, Xe turn list / empty notice, Ze error p, nt composer row), HF user turns around shared-2 r8
 // (UserMessage), VF/mP answers, _F status, and the pane chrome of c4db265df rn (`N_`). Class constants come from the
 // generated side-chat-chrome.mjs; the error row is one bare p (no role, no Retry) and an empty answer shows nothing.
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -21,6 +22,10 @@ const read = name => fs.readFile(new URL(name, sliced), 'utf8');
 const FF = 'px-lg pt-md pb-[24px]';
 const EMPTY_OUTER = `flex-1 min-h-0 ${FF}`;
 const EMPTY_NOTICE = 'bg-alpha-1 rounded p-lg text-footnote leading-normal text-muted-as-secondary text-pretty select-text';
+// panes-08: 6.28899.6 c9bd7af9c-CB9eJenD.js#XM's empty state — the scroll column, c0b46114c#x (BandFrame) role=note with
+// the Info icon, and the note text "Claude sees this session. Nothing here is added to it." (4gvc9E404E).
+const EMPTY6_OUTER = 'flex min-h-0 flex-1 flex-col overflow-y-auto px-md pb-sm';
+const EMPTY6_TEXT = 'block text-muted-as-secondary text-pretty select-text';
 const LIST = `flex-1 min-h-0 overflow-y-auto flex flex-col gap-[var(--chat-turn-gap)] ${FF}`;
 const ERROR = 'px-lg pb-1.25 text-footnote text-danger select-text shrink-0';
 // B10: a failed question's error in the turn list, where its answer would be (no idle spark, not against the composer).
@@ -31,6 +36,9 @@ const FRAME = 'flex flex-1 min-h-0 flex-col outline-none';
 const WINDOW_FRAME = 'epitaxy-pane-window flex flex-1 min-h-0 flex-col outline-none';
 const UF_BODY = 'flex flex-col flex-1 min-h-0';
 const COMPOSER_ROW = 'shrink-0 px-md pb-md';
+// panes-08: 6.28899.6 c9bd7af9c-CB9eJenD.js#ZM:14840 composer wrapper adds flex flex-col gap-2.
+// was: COMPOSER_ROW ('shrink-0 px-md pb-md')
+const COMPOSER6_ROW = 'shrink-0 px-md pb-md flex flex-col gap-2';
 const USER_TURN = 'epitaxy-user-turn flex w-full flex-col min-w-0 ms-auto items-end gap-sm';
 const USER_ROW = 'group/message-row flex w-full min-w-0 flex-col gap-xs font-sans ms-auto items-end';
 const BUBBLE = 'relative flex min-w-0 flex-col gap-xs rounded-[var(--cds-message-bubble-radius)] px-[var(--cds-message-bubble-pad-x)] py-[var(--cds-message-bubble-pad-y)] text-heading font-normal break-words select-text text-primary max-w-[var(--cds-message-bubble-measure)] bg-[var(--cds-bg-user-message)]';
@@ -144,7 +152,9 @@ test('SSR: the floating panel is qF > UF > N_, with the empty notice; the window
   assert.doesNotMatch(html, /draggable absolute inset-0|data-top-left|data-top-right/);
   assert.match(html, /aria-label="Close side chat" aria-keyshortcuts="[^"]+;"/);
   assert.doesNotMatch(html, /aria-label="Clear side chat"/);
-  assert.match(html, new RegExp(`<div class="${esc(PANE_BODY)}"><div class="${esc(UF_BODY)}"><div class="${esc(EMPTY_OUTER)}"><div class="${esc(EMPTY_NOTICE)}">Chat about this session without touching the main thread\\. Claude sees the full context, and nothing here is added to the session\\.</div></div><div class="ssc-composer ${esc(COMPOSER_ROW)}" data-approval-hotkey-scope="[^"]+">`));
+  assert.match(html, new RegExp(`<div class="${esc(PANE_BODY)}"><div class="${esc(UF_BODY)}"><div class="${esc(EMPTY6_OUTER)}"><div role="note" class="[^"]*\\bepitaxy-band-enter mt-auto shrink-0"><span class="flex h-\\[1lh\\] shrink-0 items-center">[^]*?</span><div class="flex min-w-0 flex-1 flex-wrap gap-x-sm gap-y-sm items-start"><div class="min-w-0 max-w-full flex-auto"><span class="${esc(EMPTY6_TEXT)}">Claude sees this session\\. Nothing here is added to it\\.</span></div></div></div></div><div class="ssc-composer ${esc(COMPOSER6_ROW)}" data-approval-hotkey-scope="[^"]+">`));
+  assert.match(html, /<div role="note" class="flex gap-\[5px\] w-full p-\[8px\] rounded-\[10px\] bg-alpha-1 items-start min-h-\[calc\(var\(--cds-h-control\)\+16px\)\] py-\[calc\(\(var\(--cds-h-control\)\+16px-1lh\)\/2\)\] text-body epitaxy-band-enter mt-auto shrink-0">/);
+  assert.doesNotMatch(html, /Chat about this session without touching/);
   assert.doesNotMatch(html, /overflow-y-auto flex flex-col|text-danger/);
   const windowed = render({ threadId: 'markup-empty-window', windowed: true, windowControls: { onDock() {}, onTogglePin() {}, alwaysOnTop: true } });
   assert.match(windowed, new RegExp(`^<div tabindex="-1" data-escape-owner="" class="ssc-root ${esc(WINDOW_FRAME)}" data-windowed="" data-open="true"><div data-cds="Surface"[^>]*class="[^"]*\\brounded-none shadow-none\\b[^"]*"`));
@@ -154,24 +164,28 @@ test('SSR: the floating panel is qF > UF > N_, with the empty notice; the window
   assert.doesNotMatch(windowed, /epitaxy-root|<aside/);
 });
 
-test('SSR: HF user turns, VF answers straight in div.select-text, _F status, and the error where the answer would be', () => {
+test('SSR: HF user turns, VF answers straight in div.select-text, _F status, and error p after the turn list', () => {
   assert.equal(store.importThread('markup-turns', { messages: [{ role: 'user', text: 'what?' }, { role: 'assistant', text: 'ANSWER_TEXT' }, { role: 'user', text: 'again?' }], error: 'Side question failed.', retry: 'again?' }), true);
   const html = render({ threadId: 'markup-turns', onPopOut() {} });
   assert.match(html, new RegExp(`<div class="${esc(LIST)}"><div class="${esc(USER_TURN)}"><div data-cds="UserMessage" data-text-size="md" class="${esc(USER_ROW)}"><div class="${esc(BUBBLE)}"><div id="[^"]+" class=""><div class="cds-user-message-body"><div class="${esc(SEGMENTS)}"><p class="[^"]*">what\\?</p></div></div></div></div></div></div>`));
   assert.match(html, /<div class="select-text"><div class="source-markdown"><p>ANSWER_TEXT<\/p><\/div><\/div>/);
-  // B10: the error closes the turn list in the status line's place; the composer-side p is only for a thread with no turns.
-  assert.ok(html.includes(`<p class="${LIST_ERROR}" data-side-error="">Side question failed.</p></div>`));
-  assert.doesNotMatch(html, new RegExp(esc(ERROR)));
-  assert.doesNotMatch(html, /class="ssc-status"/);
+  // panes-08: 6.28899.6 c9bd7af9c-CB9eJenD.js#ZM:14758 renders `ut` (`C && p.${ERROR}`) unconditionally after the turn
+  // list (`lt`) and before the composer (`St`), leaving the status row inside the turn list.
+  // was: B10 placed `<p class="${LIST_ERROR}" data-side-error="">Side question failed.</p></div>` in the turn list, replacing status.
+  assert.match(html, new RegExp(`</div><p class="${esc(ERROR)}">Side question failed\\.</p><div class="ssc-composer ${esc(COMPOSER6_ROW)}"`));
+  assert.doesNotMatch(html, /data-side-error/);
+  assert.match(html, /class="ssc-status"/);
   // W14-code r8 css8-side-chat-status-handrow: _F's aria-hidden div holds Go (c96d752d0 U6, the generated WorkingLine) directly.
   assert.equal(store.importThread('markup-turns-ok', { messages: [{ role: 'user', text: 'what?' }, { role: 'assistant', text: 'ANSWER_TEXT' }] }), true);
   const answered = render({ threadId: 'markup-turns-ok' });
-  assert.match(answered, /<div class="ssc-status" data-side-status="idle"><span role="status" class="sr-only"><\/span><div aria-hidden="true"><div class="flex flex-col"( data-turn-working="[^"]*")?>/);
+  // 6.28899.6 WorkingLine adds data-testid="code-working-line" and min-h-control on the outer div.
+  // was: /<div class="ssc-status" data-side-status="idle"><span role="status" class="sr-only"><\/span><div aria-hidden="true"><div class="flex flex-col"( data-turn-working="[^"]*")?>/
+  assert.match(answered, /<div class="ssc-status" data-side-status="idle"><span role="status" class="sr-only"><\/span><div aria-hidden="true"><div data-testid="code-working-line" data-turn-working="false" class="flex min-h-control flex-col">/);
   assert.doesNotMatch(answered, /source-transcript-status|sts-row|data-side-error/);
   assert.match(html, /aria-label="Clear side chat"/);
   assert.match(html, /aria-label="Open in new window" data-side-chat-popout=""/);
   assert.doesNotMatch(html, /role="alert"|>Retry<|ArrowClockwise|ssc-error|ssc-answer-text|overflow-wrap:anywhere\]"><div class="source-markdown/);
-  assert.doesNotMatch(html, new RegExp(esc(EMPTY_NOTICE)));
+  assert.doesNotMatch(html, new RegExp(esc(EMPTY6_TEXT)));
 });
 
 test('SSR: an empty answer shows nothing, as CF appends the empty response without an error (store still keeps retry)', () => {

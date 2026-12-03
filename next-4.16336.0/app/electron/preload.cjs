@@ -8,6 +8,12 @@ try { appearance = ipcRenderer.sendSync("desktop:appearance") ?? null; } catch {
 // exposeInMainWorld("desktopHomePath",e)` inside a try): main answers the same homePath with the first-paint payload, so
 // it is in place before cd8a7d7c0 evaluates its home store u = $v(l()) (src/generated/code-routines-v4).
 try { if (typeof appearance?.homePath === "string" && appearance.homePath !== "") contextBridge.exposeInMainWorld("desktopHomePath", appearance.homePath); } catch {}
+// U-ALL-FIX-1126 Q3 (chatIn3p = A): window.desktopBootFeatures (4.16336.0 mainView.js exposes the main process's boot
+// appFeatures under this name) carries chatIn3p supported, read once at load by cds-core / frame-sidebar shared-123
+// `cb = globalThis.desktopBootFeatures?.chatIn3p?.status === "supported"` (and code-transcript shared-52 tk): local Chat
+// sessions are sessionType "chat". Only this entry: the rest of the host's appFeatures reach the renderer through the
+// AppFeatures bridge (host-app-features.mjs hostSupportedFeaturesV4), as before.
+try { contextBridge.exposeInMainWorld("desktopBootFeatures", { chatIn3p: { status: "supported" } }); } catch {}
 // Electron prefixes every rejection with its transport ("Error invoking remote method 'desktop:call': Error: …"):
 // unwrapped here, once, so no component ever shows it (src/action-error-model.mjs cleanErrorReason, the same pattern).
 const IPC_PREFIX = /^Error invoking remote method '[^']+': (?:Error: )?/gm;

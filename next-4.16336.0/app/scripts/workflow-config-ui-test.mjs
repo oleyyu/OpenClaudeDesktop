@@ -7,7 +7,7 @@ import { fillComposer } from "./composer-test-helpers.mjs";
 // Dynamic workflows configuration and behavior, modeled on Claude Code 2.1.280, on the isolated Codex protocol
 // fixture: Settings › Code › Dynamic workflows (layout in light, dark and narrow; Advanced collapsed by default; a
 // numeric row saves and clears), the "ultracode" keyword (highlight, notice, alt+w, the turn's hidden reminder),
-// ultracode mode (xhigh + its standing reminder, on/off) and a model-started run through OpenClaude Desktop's Workflow tool
+// the Ultracode switch (its standing reminder, on/off; the level stays the picked one) and a model-started run through OpenClaude Desktop's Workflow tool
 // (agent-tools MCP server → approval → background run → <task-notification> back to the model as a new turn).
 // Never opens user sessions, writes the clipboard or shows native dialogs (the approval sheet is stubbed in main).
 const project = path.resolve(import.meta.dirname, "../..");
@@ -141,24 +141,26 @@ try {
   assert.equal(ignoredTurn.params.input.length, 1, "alt+w: no reminder");
   checks.push("Keyword: highlighted, notice, alt+w toggles without typing, reminder only when not ignored, hidden in the transcript");
 
-  // --- Ultracode mode: xhigh + the standing reminder, then off
+  // --- Ultracode (6.28899.6 switch): the picked level stays, the standing reminder, then off
   const send = async (text) => { await idle(); const at = (await turnStarts()).length; await fillComposer(page, editor, text); await page.locator('[data-testid="code-prompt-send"]:not([inert] *)').click(); const turn = await poll(async () => (await turnStarts())[at], `turn ${text}`); await idle(); return turn; };
   const runCommand = async (text) => { await fillComposer(page, editor, text); await page.locator('[data-testid="code-prompt-send"]:not([inert] *)').click(); };
+  await runCommand("/effort high");
   await runCommand("/effort ultracode");
-  await page.locator('.sc-workflow-notice[data-workflow-notice="ultracode"]').waitFor();
-  assert.match(await page.locator(".sc-workflow-notice").textContent(), /ultracode · xhigh effort \+ dynamic workflows for maximum thoroughness/);
-  assert.equal(await page.locator(".sc-effort-trigger").getAttribute("data-top-tier"), "");
+  await poll(async () => /· Ultracode/.test(await page.locator(".sc-model-trigger").first().innerText()), "the pill's · Ultracode tail");
+  assert.equal(await page.locator('.sc-workflow-notice[data-workflow-notice="ultracode"]').count(), 0, "no status row (6.28899.6 Desktop has none)");
   const on = await send("fixture:complete first ultracode-mode task");
-  assert.equal(on.params.effort, "xhigh", "ultracode runs at xhigh");
+  assert.equal(on.params.effort, "high", "the picked level is what the core runs");
   assert.match(on.params.input[1]?.text ?? "", /Ultracode is on: optimize for the most exhaustive, correct answer/);
   const still = await send("fixture:complete second task");
   assert.equal(still.params.input.length, 1, "the full reminder is not repeated before 10 turns");
-  assert.ok(!("effort" in await preferences()) || (await preferences()).effort !== "ultracode", "never saved as the default");
-  await runCommand("/effort high");
-  await poll(async () => !(await page.locator('.sc-workflow-notice[data-workflow-notice="ultracode"]').count()), "ultracode status gone");
+  assert.equal((await preferences()).sessionMetadata?.[RC]?.ultracode, true, "the session keeps its switch");
+  await runCommand("/effort medium");
+  assert.match(await page.locator(".sc-model-trigger").first().innerText(), /· Ultracode/, "picking a level keeps it on");
+  await runCommand("/effort ultracode off");
+  await poll(async () => !/Ultracode/.test(await page.locator(".sc-model-trigger").first().innerText()), "the pill's tail gone");
   const off = await send("fixture:complete after ultracode");
   assert.match(off.params.input[1]?.text ?? "", /Ultracode is off — the Workflow tool's standard opt-in rule applies again\./);
-  checks.push("Ultracode: status line, effort xhigh, full reminder once, exit reminder, never persisted");
+  checks.push("Ultracode: switch via /effort, pill tail, picked level kept, full reminder once, exit reminder, saved per session");
 
   // --- The model's Workflow tool on the fixture core, through the agent-tools MCP server
   const script = 'export const meta={name:"ui-run",description:"UI workflow",phases:[{title:"Go"}]};\nphase("Go"); return await agent("FAST")';

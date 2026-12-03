@@ -1,5 +1,6 @@
 // B14 D4/D5: the Changes pane renders line comments as inline cards (c44d00c7f ha/ga) under their row, with the
 // Ca gutter "+" ('Add comment on this line') and the yo body menu trigger. Node-only SSR of the actual component.
+import './support/official-dom-at-load.mjs'; // cds-core/vendor-markdown reads `document` at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';

@@ -1,3 +1,4 @@
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ const local = rel => fs.readFileSync(path.join(app, rel), 'utf8');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 test('cds-core pin: the reviewed wave-6 manifest', () => {
-  assert.equal(CDS_CORE_MANIFEST_SHA256, 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd');
+  assert.equal(CDS_CORE_MANIFEST_SHA256, '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9');
   assert.equal(sha(fs.readFileSync(path.join(app, 'src/generated/cds-core/manifest.json'))), CDS_CORE_MANIFEST_SHA256);
 });
 
@@ -207,6 +208,23 @@ test('SSR: exiting keeps the band mounted with the exit class and inert (wO: `in
   const bare = renderToStaticMarkup(h(gen.QueuedMessageBar, { entries: [entry('q1', 'run the tests')], exiting: true, onExited: noop }));
   assert.equal(plain(bare), '1 message queued run the tests');
   assert.deepEqual(labels(bare), []);
+});
+
+test('SSR: 6.28899.6 held mode (notSent) and steerStartsTurn wording (c81c42cdb-BIXGF71Y.js)', () => {
+  const single = renderToStaticMarkup(h(gen.QueuedMessageBar, {
+    entries: [entry('h1', 'ship after retry')], notSent: true, steerStartsTurn: true,
+    onCancel: noop, onEdit: noop, onSteer: noop,
+  }));
+  assert.ok(plain(single).startsWith('1 message ship after retry'), plain(single));
+  assert.doesNotMatch(plain(single), /queued/);
+  assert.deepEqual(labels(single), ['Send now', 'Edit in composer', 'Remove message']);
+  const note = /aria-label="Send now" aria-describedby="([^"]+)"/.exec(single)?.[1];
+  assert.ok(note);
+  assert.match(single, new RegExp(`<span id="${note}" hidden="">Claude starts a new response with this message\\.</span>`));
+  const multi = renderToStaticMarkup(h(gen.QueuedMessageBar, {
+    entries: [entry('h1', 'first'), entry('h2', 'second')], notSent: true, onCancel: noop, onEdit: noop,
+  }));
+  assert.equal(plain(multi), '2 messages first');
 });
 
 test('staged double output: the 3.6556.2 queued-bar graph is self-consistent and still 3.6556.2', () => {

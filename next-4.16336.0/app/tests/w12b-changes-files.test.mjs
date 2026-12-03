@@ -3,6 +3,7 @@
 // on CdsCombobox (cccc2cf0a CC), the editor's selection bar (cbd02b8f2 li > ceb49ada3 t), its context menu without Copy
 // file contents (cd2efac6e), the silent failed copy (cd2efac6e eg) and the danger hover on Delete comment (c82eca2bd ke).
 // Official chunks are read as text only.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

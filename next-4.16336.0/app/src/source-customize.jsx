@@ -1109,7 +1109,7 @@ function LocalConfig({ definition }) {
 // reloads the tools ("Tools list refreshed" / "Couldn’t refresh tools list.
 // You can try again.", c08e79e85 Sn); a failed removal is c5fb58ef0's "Failed
 // to remove server". Raw reasons go to the console only. Exported for tests.
-export function connectorActions({ call, store, toasts, threadId = null, onOpenExternal, onEditConfig, copy = customizeCore() }) {
+export function connectorActions({ call, store, toasts, threadId = null, cwd = null, onOpenExternal, onEditConfig, copy = customizeCore() }) {
   const reload = async () => { await call({ operation: "mcp-reload" }); await store.loadMcp({ force: true }); };
   const run = async (label, fn, failure, success) => {
     try { await fn(); }
@@ -1127,15 +1127,15 @@ export function connectorActions({ call, store, toasts, threadId = null, onOpenE
     reconnect: (row) => run(`reconnect ${row.name}`, reload, CONNECTOR_TOASTS.connectFailed),
     refresh: (row) => run(`refresh ${row.name}`, reload, CONNECTOR_TOASTS.refreshFailed, CONNECTOR_TOASTS.refreshed),
     signIn: (row) => run(`sign in to ${row.name}`, async () => {
-      const result = await call({ operation: "mcp-login", name: row.name, threadId: threadId ?? null });
+      const result = await call({ operation: "mcp-login", name: row.name, threadId: threadId ?? null, ...(cwd ? { cwd } : {}) });
       await onOpenExternal(result.authorizationUrl);
     }, CONNECTOR_TOASTS.connectFailed),
     signOut: (row) => run(`sign out of ${row.name}`, async () => {
-      await call({ operation: "mcp-logout", name: row.name, threadId: threadId ?? null });
+      await call({ operation: "mcp-logout", name: row.name, threadId: threadId ?? null, ...(cwd ? { cwd } : {}) });
       await store.loadMcp({ force: true });
     }, t("Couldn’t sign out of {name}.", { name: row.title ?? row.name }), t("Signed out of {name}.", { name: row.title ?? row.name })),
     remove: (row) => run(`remove ${row.name}`, async () => {
-      await call({ operation: "mcp-remove", name: row.name, threadId: threadId ?? null });
+      await call({ operation: "mcp-remove", name: row.name, threadId: threadId ?? null, ...(cwd ? { cwd } : {}) });
       await store.loadMcp({ force: true });
     }, CONNECTOR_TOASTS.removeFailed, copy.connectorRemoved(row.name)),
     // Edit config opens the core's own file; its failure is app copy (main.cjs editConfigTarget).
@@ -1357,7 +1357,7 @@ function ConnectorsPage({ store, threadId, cwd, onOpenExternal, call, onNavigate
     try { return await fn(); }
     finally { setBusy(""); }
   }
-  const actions = connectorActions({ call, store, toasts, threadId, onOpenExternal, onEditConfig, copy });
+  const actions = connectorActions({ call, store, toasts, threadId, cwd, onOpenExternal, onEditConfig, copy });
   const reconnectAll = () => act("reconnect-all", actions.reconnectAll);
   const reconnect = (row) => act(`reconnect:${row.name}`, () => actions.reconnect(row));
   const refresh = (row) => act(`refresh:${row.name}`, () => actions.refresh(row));

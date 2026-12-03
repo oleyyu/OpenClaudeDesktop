@@ -1,6 +1,7 @@
 // Customize / Usage parity with Claude Desktop 2.2553.1: the assistant named in ported copy follows the running core,
 // the Add skill / Add plugin menus, the custom connector and marketplace dialogs, the plugin detail header, the Hooks
 // page in the Customize page shell, the single search focus ring and the Usage page's daily-usage note.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

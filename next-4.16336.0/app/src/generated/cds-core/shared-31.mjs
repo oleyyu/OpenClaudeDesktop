@@ -271,6 +271,12 @@ function xp(e, t, n) {
         : { type: e, scheduledTask: t, sessionId: n },
     );
 }
+var __ = "antCitation";
+var v_ = String.raw`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:,[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})*`;
+var y_ = new RegExp(String.raw`:${__}\[\]\{citations="${v_}"\}`, "g");
+function lv(e) {
+  return e.replace(y_, "");
+}
 var DS = 1;
 var OS = new WeakMap();
 var kS = Yi((e, t) => ({
@@ -377,6 +383,9 @@ function eC(e) {
 }
 var tC = new Map();
 var aC = new WeakMap();
+var Ww = w(null);
+var Gw = w(null);
+var Kw = w(!1);
 var uT = w(void 0);
 var CT = w(void 0);
 var AT = Yi(() => ({ body: null }));
@@ -387,8 +396,10 @@ export {
   Df,
   Ef,
   Fc,
+  Gw,
   Ic,
   Il,
+  Kw,
   Ll,
   OS,
   Of,
@@ -397,11 +408,13 @@ export {
   Tf,
   Tu,
   Vl,
+  Ww,
   ZS,
   aC,
   cp,
   eC,
   kS,
+  lv,
   mp,
   tC,
   uT,

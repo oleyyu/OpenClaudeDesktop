@@ -10,8 +10,9 @@
  *   external_directory allow, which the plan agent itself doesn't grant); the folders v2 no longer allows by itself
  *   (tool-output, shell output, skills, references: external_directory allow); `execute * deny` (Code Mode off: MCP
  *   and app tools are direct tools, so an approval's source.id names the real call); turned-off skills by name and
- *   id; the user's own config denies (and the exceptions carved out of them) after the bridge's; the tool selection's
- *   denies under v2's names; `question * deny` when nobody answers; `subagent * deny` for a workflow agent.
+ *   id (and OpenCode's own browser skill for a thread whose selection turns off every browser tool: session.js
+ *   rulesV2); the user's own config denies (and the exceptions carved out of them) after the bridge's; the tool
+ *   selection's denies under v2's names; `question * deny` when nobody answers; `subagent * deny` for a workflow agent.
  *
  * A rule whose action ends on `resource '*' effect deny` takes the tool out of the request (core/src/tool.ts
  * whollyDisabled): the selection, `question`, `subagent` and `execute` denies do. Under claude-agent a changed tool
@@ -30,6 +31,31 @@ export const READ_TOOLS_V2 = Object.freeze(['read', 'glob', 'grep', 'todowrite',
 const RENAMED = { bash: 'shell', task: 'subagent', apply_patch: 'edit', multiedit: 'edit', write: 'edit', patch: 'edit' }
 // Agent.Info.default's base rules (schema/src/agent.ts): every agent's, so not what makes one agent different.
 const AGENT_BASE = ['*\u0000*\u0000allow', 'read\u0000*.env\u0000ask', 'read\u0000*.env.*\u0000ask', 'read\u0000*.env.example\u0000allow']
+
+/**
+ * OpenCode 2.2.5's browser tools (packages/plugin-browser: Browser.Operations, each registered under the `browser`
+ * permission), as a model request names them. They drive the OpenCode desktop app's browser, which only that app
+ * attaches to a session: here every call answers "[browser.disconnected] No desktop browser is connected".
+ */
+export const BROWSER_TOOLS_V2 = Object.freeze(['browser_back', 'browser_check', 'browser_click', 'browser_console', 'browser_cpu_analyze', 'browser_cpu_start', 'browser_cpu_stop', 'browser_dialog', 'browser_drag', 'browser_evaluate',
+  'browser_files_drop', 'browser_files_get', 'browser_files_list', 'browser_files_upload', 'browser_fill', 'browser_fill_form', 'browser_find', 'browser_forward', 'browser_frames', 'browser_heap_compare', 'browser_heap_object',
+  'browser_heap_query', 'browser_heap_snapshot', 'browser_heap_summary', 'browser_hover', 'browser_lighthouse', 'browser_navigate', 'browser_network_get', 'browser_network_list', 'browser_press', 'browser_preview', 'browser_reload',
+  'browser_screenshot', 'browser_scroll', 'browser_select', 'browser_snapshot', 'browser_stop', 'browser_tabs_close', 'browser_tabs_focus', 'browser_tabs_list', 'browser_tabs_open', 'browser_trace_analyze', 'browser_trace_start',
+  'browser_trace_stop', 'browser_wait'])
+/**
+ * The skill that plugin registers beside its tools (plugin-browser/src/skill.ts: id `browser`, name "Browser", embedded
+ * at /builtin/browser.md), "listed only while a desktop browser is attached, like the tools themselves": the plugin
+ * denies `browser *` and `skill browser` on every agent together, and the bridge's ruleset (`* * ask`, `skill * allow`)
+ * lifts both. A skill of the user's own under that id is a file somewhere else, and is not this one.
+ */
+export const BROWSER_SKILL_V2 = Object.freeze({ id: 'browser', path: '/builtin/browser.md' })
+export const isKernelBrowserSkillV2 = (skill) => skill?.id === BROWSER_SKILL_V2.id && skill?.path === BROWSER_SKILL_V2.path
+/** Whether a tool selection (tools.js) turns off every browser tool: the `browser` action itself, or each tool by name. */
+export function browserGroupOffV2(selection) {
+  const disabled = Array.isArray(selection?.disabled) ? selection.disabled : null
+  if (!disabled) return false
+  return disabled.includes('browser') || BROWSER_TOOLS_V2.every((name) => disabled.includes(name))
+}
 
 const rule = (action, effect, resource = '*') => ({ action, resource, effect })
 const isRule = (entry) => !!entry && typeof entry.action === 'string' && typeof entry.resource === 'string' && ['allow', 'ask', 'deny'].includes(entry.effect)

@@ -152,10 +152,10 @@ var NT = x((e) => {
           d,
           f(
             "w-full flex items-center justify-between gap-3 px-3 py-3",
-            "border-b-0.5 border-border-300 first:rounded-t-lg",
+            "border-b-0.5 first:rounded-t-lg",
             "transition-colors duration-150",
             !d && [
-              "hover:bg-surface-0 active:bg-neutral-30",
+              "hover:bg-fill-ghost-hover active:bg-neutral-30",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-100",
             ],
             d && "cursor-default pointer-events-none",
@@ -420,11 +420,7 @@ var FT = x((e) => {
           $,
           5,
           y,
-          f(
-            "-mx-3 mt-auto border-t-0.5 border-border-300",
-            "transition-opacity duration-200",
-            y,
-          ),
+          f("-mx-3 mt-auto border-t-0.5", "transition-opacity duration-200", y),
         )
       : $[6],
     x = J0($, 7)
@@ -446,7 +442,7 @@ var FT = x((e) => {
           8,
           f(
             "p-0.75 rounded-md transition-colors duration-150",
-            "text-secondary hover:text-primary hover:bg-surface-0",
+            "text-secondary hover:text-primary hover:bg-fill-ghost-hover",
             "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-100",
           ),
         )
@@ -546,7 +542,7 @@ var FT = x((e) => {
     ? ((k = f(
         "w-full flex items-center justify-between gap-2 px-3 py-2",
         "text-xs text-muted-as-secondary hover:text-secondary-control",
-        "transition-colors duration-150 hover:bg-surface-0",
+        "transition-colors duration-150 hover:bg-fill-ghost-hover",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-100",
       )),
       (A = p("span", {

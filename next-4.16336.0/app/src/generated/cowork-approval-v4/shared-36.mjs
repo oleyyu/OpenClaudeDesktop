@@ -16,7 +16,7 @@ import {
 import { jsx as f } from "react/jsx-runtime";
 function bb(e) {
   let $ = J9(9),
-    { size: t, className: n, children: r } = e,
+    { size: t, className: n, children: r, "aria-hidden": ah } = e,
     i = t === void 0 ? 20 : t,
     a = i * 0.27,
     o = J2($, 0, i, a)
@@ -33,9 +33,7 @@ function bb(e) {
           ),
         )
       : $[4];
-  return J3($, 5, r, o, s)
-    ? K3($, 5, r, o, s, f("div", { style: o, className: s, children: r }))
-    : $[8];
+  return f("div", { "aria-hidden": ah, style: o, className: s, children: r });
 }
 function xb(e) {
   let $ = J9(17),
@@ -76,7 +74,8 @@ function xb(e) {
           $,
           11,
           l,
-          f("p", {
+          f("span", {
+            dir: "auto",
             className: "font-sans shrink-0 leading-tight",
             children: l,
           }),

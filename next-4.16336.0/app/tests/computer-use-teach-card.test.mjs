@@ -2,6 +2,7 @@
 // 20261021.md §2.1): its model (computer-use-model.mjs computerUseTeachRequest, approval-card-model.mjs), its keys (⌘↵
 // Start guide, ⌘. Deny) and its markup (computer-use-approval-card.jsx ComputerUseTeachCardBody inside
 // SourceApprovalCardView's teach branch), class string for class string. The step rows' official verbs too.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

@@ -4,6 +4,7 @@
 //   TF-O1       the starting owner: `le=!ae&&!N&&ce?oe:void 0`, `ue=!G&&le===void 0`, FW `{id:i,type:"starting"}`, which
 //               c73f45bc3 x_ reads as the landing (c5da7eb42 Am → Dm) with Files kept (`y=Rs(t?.type==="starting")`).
 // Source-only: official chunks are read as text, the titlebar renders through react-dom/server. No Electron, no browser.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

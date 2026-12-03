@@ -77,23 +77,37 @@ export const USAGE_V2 = {
     const sessions = await this.listSessions({})
     const ids = new Set()
     const folds = []
+    const stale = []
     let complete = true
     for (const info of sessions) {
       if (!info?.id) continue
       if (this.store.get(info.id).hidden) { complete = false; continue }
       ids.add(info.id)
       const updated = info.time?.updated ?? 0
-      let fold = this.usageCache.get(info.id, updated)
-      if (!fold) {
-        try {
-          fold = foldSessionV2(await readMessages(api, info.id), info)
-          this.usageCache.set(info.id, updated, fold)
-        } catch (error) { this.log(`usage ${info.id}: ${error?.message ?? error}`); complete = false; continue }
+      const fold = this.usageCache.get(info.id, updated)
+      if (fold) folds.push(fold)
+      else stale.push({ info, updated })
+    }
+    // Start the diagnostic stats fetch concurrently with any uncached message reads (only when no session is hidden).
+    const statsPromise = complete
+      ? api.get('/api/experimental/session/stats', { query: { tools: 'none' } }).catch((error) => { this.log(`usage stats: ${error?.message ?? error}`); return null })
+      : null
+    if (stale.length) {
+      let next = 0
+      const worker = async () => {
+        while (next < stale.length) {
+          const { info, updated } = stale[next++]
+          try {
+            const fold = foldSessionV2(await readMessages(api, info.id), info)
+            this.usageCache.set(info.id, updated, fold)
+            folds.push(fold)
+          } catch (error) { this.log(`usage ${info.id}: ${error?.message ?? error}`); complete = false }
+        }
       }
-      folds.push(fold)
+      await Promise.all(Array.from({ length: Math.min(8, stale.length) }, worker))
     }
     this.usageCache.prune(ids)
-    if (complete) await this.usageCheckV2(folds.reduce((sum, fold) => sum + num(fold.tokens), 0))
+    if (complete) await this.usageCheckV2(folds.reduce((sum, fold) => sum + num(fold.tokens), 0), statsPromise)
     return folds
   },
 
@@ -101,9 +115,14 @@ export const USAGE_V2 = {
    * The folded total against v2's own count (GET /api/experimental/session/stats, no tool rows): equal unless a fold
    * went wrong (a fork counted twice, a message type miscounted). Kept as v2.usageCheck; a difference is logged.
    */
-  async usageCheckV2(folded) {
+  async usageCheckV2(folded, statsPromise = null) {
     let stats = null
-    try { stats = await (await this.v2Api()).get('/api/experimental/session/stats', { query: { tools: 'none' } }) } catch (error) { this.log(`usage stats: ${error?.message ?? error}`); return null }
+    if (statsPromise) {
+      stats = await statsPromise
+    } else {
+      try { stats = await (await this.v2Api()).get('/api/experimental/session/stats', { query: { tools: 'none' } }) } catch (error) { this.log(`usage stats: ${error?.message ?? error}`); return null }
+    }
+    if (!stats) return null
     const server = tokenTotal(stats?.tokens)
     const check = { folded, server, matches: Math.abs(folded - server) <= Math.max(1, server * 0.001) }
     this.v2.usageCheck = check

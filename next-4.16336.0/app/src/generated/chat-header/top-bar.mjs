@@ -307,7 +307,7 @@ var Xw = f((e) => {
                   children: [
                     i(md, {}),
                     i("span", {
-                      className: "text-sm select-none",
+                      className: "text-body-medium select-none",
                       children: i(X, { ...c.incognito }),
                     }),
                   ],

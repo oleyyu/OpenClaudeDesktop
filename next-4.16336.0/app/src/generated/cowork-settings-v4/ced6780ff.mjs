@@ -14,6 +14,7 @@ import {
   useCoworkGlobalInstructionsProfile as ye,
 } from "../../source-cowork-settings-v4-adapters.jsx";
 import { safeLocalStorage as g, iT as x } from "../cds-core/shared-0.mjs";
+import { yg as I } from "../cds-core/shared-183.mjs";
 import {
   CdsTextLink as d,
   CdsTextArea as ee,
@@ -57,7 +58,6 @@ import {
   K5,
   Z3,
 } from "../routines-shared-v4/shared-frame-CJdE5Ria.mjs";
-import { settingsModalStore as I } from "../settings-nav/settings-store.mjs";
 import { c as me } from "./c8fc92342.mjs";
 import { t as G } from "./ceec168b4.mjs";
 import { p as fe, d as pe } from "./cfd4cc7c0.mjs";

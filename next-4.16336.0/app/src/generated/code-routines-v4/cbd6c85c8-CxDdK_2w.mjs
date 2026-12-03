@@ -9,7 +9,6 @@ import {
   RoutineScopeTabs as Qu,
   RoutineTemplatesGrid as _d,
   createWithClaudePrompt as Zn,
-  lazySurface as _t,
   refetchWhenOnline as Ss,
   remoteRoutineDeleteBody as sa,
   removeSearchParams as vn,
@@ -54,6 +53,7 @@ import {
 } from "../../source-routines-shared-adapters.jsx";
 import { s as n } from "../cds-core/browser-preload-helper.mjs";
 import { useEventCallback as he } from "../cds-core/shared-0.mjs";
+import { W$ as _t } from "../cds-core/shared-123.mjs";
 import { CdsPictogram as _n } from "../cds-core/shared-183.mjs";
 import { wH as pi } from "../cds-core/shared-2.mjs";
 import { toggledSet as Ee } from "../cds-core/shared-25.mjs";
@@ -1443,7 +1443,7 @@ function hd(e) {
           id: n,
           "aria-label": S,
           className:
-            "mb-3 grid auto-rows-fr grid-cols-1 gap-3 md:mb-6 md:grid-cols-2 md:gap-6",
+            "mb-3 md:mb-6 grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(calc(19rem*var(--cds-rem-scale,1)),40%)),1fr))]",
           children: C,
         }),
       )
@@ -2579,6 +2579,7 @@ function xd(e) {
             jr,
             o("div", {
               tabIndex: -1,
+              role: "group",
               className: "flex flex-col gap-lg outline-none",
               children: [jr, Cr],
             }),
@@ -2723,7 +2724,7 @@ function xd(e) {
         zr,
         Hr,
         a("div", {
-          className: `h-full overflow-y-auto ${ur}`,
+          className: "h-full overflow-y-auto [scrollbar-gutter:stable]",
           children: o(Lo, {
             contentGap: "lg",
             title: Mr,

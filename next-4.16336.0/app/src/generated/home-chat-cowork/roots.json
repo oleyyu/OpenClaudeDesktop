@@ -1,7 +1,7 @@
 {
   "referenceVersion": "4.16336.0",
   "referenceSnapshot": "snapshots/claude-4.16336.0-20261104",
-  "cdsCoreManifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd",
+  "cdsCoreManifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9",
   "sourcePins": {
     "shared-23-BRmsPtuN.js": "f52e23053cdcb6378fb347c14ff7a6243e4d89a5dfb63cf27d4b2217d2cb01c9",
     "ce266b9be-DwMu7QWG.js": "7bc02618202f1a5008ca76f4041c55e75d1cc07267529a16658992d3535e2e86",

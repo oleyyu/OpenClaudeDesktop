@@ -48,8 +48,129 @@ export const chatComposerChin = Object.freeze({
     movedClass: "order-last",
   },
 });
-// shared-36-fqRFYwOb.js PT: an external conversation's reply placeholder, otherwise "Write a message…".
+// shared-36-fqRFYwOb.js PT: an external conversation's reply placeholder, otherwise "Write a message…"; ahead of both, replyDirectly
+// while a question card waits (isAnsweringQuestion) and agentMode for a session conversation (isAgentMode).
 export const chatComposerChinMessages = Object.freeze({
   reply: { defaultMessage: "Reply", id: "9HU8vwHwVV" },
   writeMessage: { defaultMessage: "Write a message\u2026", id: "CI9xffp7fP" },
+  agentMode: {
+    defaultMessage: "Reply at any time, even when Claude is working",
+    id: "2eHqp+TzbJ",
+  },
+  replyDirectly: {
+    defaultMessage: "Or reply directly\u2026",
+    id: "NwUAfHUQN1",
+  },
+});
+// shared-19-UalAfDtn.js the hub home chin (kw unified → Mw / Aw / jw / cw / aw; kw's Cowork leading): see extract-chat-composer.mjs.
+export const chatHubChin = Object.freeze({
+  chin: { open: true, attribute: "data-chorus-chin-open", value: "" },
+  row: { className: "flex min-w-0 flex-1 items-center gap-2" },
+  pickers: {
+    className:
+      "flex min-w-0 flex-1 items-center gap-1 [&>button]:shrink-0 [&>span>button]:shrink-0",
+    iconsPad: "ps-[3px]",
+  },
+  spacer: { className: "-ms-1 min-w-0 flex-1 self-stretch" },
+  end: { className: "flex shrink-0 items-center", placement: "onpage" },
+  projectSlot: {
+    attribute: "data-home-project-slot",
+    className: "min-w-0 shrink-[999] empty:hidden",
+    hideIcon: true,
+    plainTrigger: true,
+    selectionChip: true,
+    projectsState: "projects",
+  },
+  permissionSlot: {
+    attribute: "data-hub-permission-slot",
+    className:
+      "relative grid shrink-0 place-items-center [&>*]:col-start-1 [&>*]:row-start-1",
+    sizerClass: "invisible flex",
+  },
+  sessionTrigger: {
+    variant: "session",
+    placement: "chin",
+    align: "end",
+    triggerSize: "inherit",
+    hideIcon: true,
+    hideCaret: true,
+    excludeBypass: true,
+  },
+  cowork: {
+    wrapperClass: "min-w-0",
+    hideIcon: true,
+    hideCaret: true,
+    plainTrigger: true,
+    selectionChip: true,
+    permission: {
+      variant: "new-task",
+      placement: "chin",
+      triggerSize: "inherit",
+      hideIcon: true,
+      hideCaret: true,
+    },
+  },
+});
+export const chatHubChinMessages = Object.freeze({
+  projectOrFolder: { defaultMessage: "Project or folder", id: "AMkAhMgTSc" },
+  project: { defaultMessage: "Project", id: "k36uSwr4q5" },
+});
+// shared-19-UalAfDtn.js ow (= shared-8-BqfCbkJd.js tq("cowork", { auto }) over eq.cowork): the hub permission slot's sizers and menu modes.
+export const chatHubPermissionModes = Object.freeze(["default", "auto"]);
+// shared-8-BqfCbkJd.js kJ / wq / Tq / iq / nq: the hub permission trigger and menu (session: Chat's aw; newTask: Cowork's dl
+// "new-task"). popup.className + inlineWidthClass (inline descriptions) or widthClass; fallback: nq's first mode !== skip.
+export const chatHubPermission = Object.freeze({
+  sizer: { envType: "local", sessionType: "hub", compact: true },
+  session: {
+    sessionType: "hub",
+    inlineDescriptions: true,
+    side: "bottom",
+    tooltipSide: "bottom",
+    align: "end",
+  },
+  newTask: {
+    sessionType: "cowork",
+    inlineDescriptions: false,
+    side: "bottom",
+    tooltipSide: "bottom",
+    align: "start",
+  },
+  icons: { default: "Hand", auto: "Fastforward" },
+  trigger: {
+    wrapperClass: "inline-flex",
+    textClass: "truncate",
+    tooltipClass: "max-w-[400px]",
+  },
+  popup: {
+    sideOffset: 4,
+    className: "min-w-[200px]",
+    inlineWidthClass: "max-w-[288px]",
+    widthClass: "max-w-[360px]",
+  },
+  item: {
+    checkedRole: "radio",
+    iconSize: 20,
+    tooltipSide: "inline-end",
+    multiline: true,
+  },
+  fallback: { skip: "auto" },
+});
+export const chatHubPermissionMessages = Object.freeze({
+  permissionMode: { defaultMessage: "Permission mode", id: "gOtSUIHPxN" },
+  manual: { defaultMessage: "Manual", id: "tyocYVS5Ma" },
+  auto: { defaultMessage: "Auto", id: "NXI/XLSYwc" },
+  manuallyApprove: { defaultMessage: "Manually approve", id: "jBDj0CUO5X" },
+  automaticallyApprove: {
+    defaultMessage: "Automatically approve",
+    id: "3AfgKEM6TG",
+  },
+  manualDescription: {
+    defaultMessage: "Claude asks before using new tools or opening new sites.",
+    id: "eCi+UKsOdD",
+  },
+  autoDescription: {
+    defaultMessage:
+      "Claude runs on its own and pauses to ask if anything looks unsafe.",
+    id: "8WnXxpx/gr",
+  },
 });

@@ -1,15 +1,12 @@
 # ACP bridge for OpenClaude Desktop
 
-One bridge that makes an [Agent Client Protocol](https://agentclientprotocol.com) agent look like a Codex
-app-server (protocol v0.155.1, JSON-RPC lines on stdio), so OpenClaude Desktop can run it as a core. It drives four
-official agents, each through a small adapter:
+A bridge that makes an [Agent Client Protocol](https://agentclientprotocol.com) agent look like a Codex
+app-server (protocol v0.155.1, JSON-RPC lines on stdio), so OpenClaude Desktop can run it as a core. It drives
+Antigravity (`agy acp`):
 
-| Core | Agent | Release pinned | Launch |
-| --- | --- | --- | --- |
-| `gemini` | [Gemini CLI](https://github.com/google-gemini/gemini-cli) (Apache-2.0) | 0.62.0, npm `@google/gemini-cli` (self-contained bundle) | `gemini --acp` |
-| `qwen` | [Qwen Code](https://github.com/QwenLM/qwen-code) (Apache-2.0) | 0.24.7, npm `@qwen-code/qwen-code` (self-contained bundle) | `qwen --acp` |
-| `kimi` | [Kimi Code](https://github.com/MoonshotAI/kimi-code) (MIT) | 2.1.1, GitHub release single binary per arch | `kimi acp` |
-| `minimax` | [MiniMax Code](https://github.com/MiniMax-AI/minimax-code) (MIT) | 0.6.2, GitHub release archive | `mcode acp` |
+| Core | Agent | Launch |
+| --- | --- | --- |
+| `antigravity` | [Antigravity](https://antigravity.google) | `agy acp` |
 
 Zero runtime dependencies; Node 22+. Entry: `node bin/app-server.mjs app-server --stdio`.
 

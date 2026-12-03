@@ -201,13 +201,16 @@
       "roots": {
         "Ht": "r"
       },
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "Ht",
+        "Vt"
+      ]
     },
     {
       "target": "code-block-support.mjs",
       "source": "shared-31-C9BqSSuD.js",
       "sourceSha256": "7b554823056e9df24d9b258e505fd0d0a2fc1e3bdd8e35d9bcf8c16fdaf0ef7d",
-      "sha256": "ac75f05a6360fd655be43986ce5cbb4d4e209cb1b8a28aaa75286ecfcd374d43",
+      "sha256": "3c80cbd703fe8a46e72206ca4cae8915475f270615503f832da697675c6bea45",
       "bindings": [
         {
           "name": "__",
@@ -224,44 +227,23 @@
         {
           "name": "lv",
           "sha256": "1ed947efa519f12a9b62bafa61bcdbcdd8bec004a9b6b8282d6526367f233559"
-        },
-        {
-          "name": "Ww",
-          "sha256": "fe6d24fd6faa25ff099ff2b409410a11625d6a10d6843a10d858261cf7810f80"
-        },
-        {
-          "name": "Gw",
-          "sha256": "28f147f1dedd0c3448158a059a50d94b7dfce6bddae949f7035fd7ad5958e07a"
-        },
-        {
-          "name": "Kw",
-          "sha256": "5ee8549ccf50ba53f544c7898a7148487dd262c4a9fb5bbcc71ad9bc5bc757e7"
         }
       ],
-      "imports": [
-        {
-          "local": "w",
-          "from": "react",
-          "name": "createContext",
-          "via": "vendor-frame-BckkO60Y.js:no",
-          "kind": "react"
-        }
-      ],
+      "imports": [],
       "exports": {
         "lv": "stripCitationDirectives",
-        "Kw": "CodeBlockFindOmittedContext",
-        "Ww": "CodeBlockHeaderActionsContext",
-        "Gw": "CodeBlockCopyCallbackContext",
         "__": "antCitationDirective"
       },
       "roots": {
         "lv": "Ur",
-        "Kw": "Et",
-        "Ww": "Tt",
-        "Gw": "wt",
         "__": "Wr"
       },
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "lv",
+        "y_",
+        "__",
+        "v_"
+      ]
     },
     {
       "target": "stable-callback.mjs",
@@ -347,7 +329,10 @@
       "roots": {
         "Se": "NT"
       },
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "Se",
+        "be"
+      ]
     },
     {
       "target": "clipboard.mjs",
@@ -718,7 +703,7 @@
       "target": "code-block.mjs",
       "source": "shared-11-CNsu0Zu8.js",
       "sourceSha256": "a176ca9aedcd99e1f220eb51011771daaa53e93433131f3a2c43722136c9dd98",
-      "sha256": "447fcf148642a7a4f3459742d0a11997a56916843d33fa8b8cd4c086a9449af4",
+      "sha256": "14e2808d2bae36ee25490394b073bdab3f69306699ea61e7e9938d6ccae1e5d4",
       "bindings": [
         {
           "name": "ii",
@@ -805,16 +790,8 @@
           "sha256": "5cb7b43c329ef274a6b5e4a353683c0ea0c92b1452a2bcbd1ea7d3256813dfad"
         },
         {
-          "name": "Ms",
-          "sha256": "0106da489b0d1c91f30e120b7a2023d29ddd6eb4013b4cc6e1f8fe7d47154b40"
-        },
-        {
           "name": "Ns",
           "sha256": "a97789b19a83061616c32b7c980697663ba63faccd73b29e040d3d384d6f193c"
-        },
-        {
-          "name": "Em",
-          "sha256": "8ad7c88e42ec66cf60ab386cac47732c6cdbb3e6755b31e09e3e096eb6d95763"
         },
         {
           "name": "Dm",
@@ -839,10 +816,6 @@
         {
           "name": "Yg",
           "sha256": "fcda57092ace8cf1776ce7716fa5b758f431358506f96dbb3a113c17bb294a85"
-        },
-        {
-          "name": "Xg",
-          "sha256": "8f53c40cb9862b4bd1bc5ad00094b65fd9c8b9c28e08147678c940d2d96842d8"
         },
         {
           "name": "Zg",
@@ -1037,19 +1010,23 @@
         },
         {
           "local": "ht",
-          "from": "./code-block-support.mjs",
-          "name": "CodeBlockFindOmittedContext",
+          "from": "../cds-core/shared-31.mjs",
+          "name": "Kw",
           "via": "shared-31-C9BqSSuD.js:Et",
-          "kind": "generated",
-          "original": "Kw"
+          "kind": "shared-graph",
+          "original": "Kw",
+          "publicName": "ctx_shared31_Kw",
+          "linkedSha256": "198dc17b6cf334a7eabc11eb3908d7bd5cdbd01852d8f5778c61ae1a3d1e1e62"
         },
         {
           "local": "_t",
-          "from": "./code-block-support.mjs",
-          "name": "CodeBlockHeaderActionsContext",
+          "from": "../cds-core/shared-31.mjs",
+          "name": "Ww",
           "via": "shared-31-C9BqSSuD.js:Tt",
-          "kind": "generated",
-          "original": "Ww"
+          "kind": "shared-graph",
+          "original": "Ww",
+          "publicName": "ctx_shared31_Ww",
+          "linkedSha256": "160e26fecac63466b7b16bdc430ebdeabceca4890165fd56195db862d7c8803e"
         },
         {
           "local": "Nt",
@@ -1181,11 +1158,14 @@
           "linkedSha256": "9cf5a9c289add47d6ae395661d7a1679077c9a6dc0ccd9c8205537637349ac91"
         },
         {
-          "local": "w",
-          "from": "react",
-          "name": "createContext",
-          "via": "vendor-frame-BckkO60Y.js:no",
-          "kind": "react"
+          "local": "Ms",
+          "from": "../cds-core/shared-11.mjs",
+          "name": "Ms",
+          "via": "shared-11-CNsu0Zu8.js#Ms",
+          "kind": "shared-graph",
+          "original": "Ms",
+          "publicName": "ctx_shared11_Ms",
+          "linkedSha256": "57ae30a87eee63ff2130cf0b1dc27f7c8b38d1df9817a1a6c0edb46bee50210f"
         },
         {
           "local": "rl",
@@ -1195,6 +1175,16 @@
           "kind": "host",
           "original": "rl",
           "replacedSha256": "9a7518a91ee68aa4c6de7bfa12a018987997e5aa8c66991892a947bfdb3fe9ef"
+        },
+        {
+          "local": "Em",
+          "from": "../cds-core/shared-11.mjs",
+          "name": "Em",
+          "via": "shared-11-CNsu0Zu8.js#Em",
+          "kind": "shared-graph",
+          "original": "Em",
+          "publicName": "ctx_shared11_Em",
+          "linkedSha256": "1188833da5f8173f7c73617870e11150da44c2d0bfe69b3f22097170fd25ac01"
         },
         {
           "local": "Ug",
@@ -1216,20 +1206,44 @@
         },
         {
           "local": "bt",
-          "from": "./code-block-support.mjs",
-          "name": "CodeBlockCopyCallbackContext",
+          "from": "../cds-core/shared-31.mjs",
+          "name": "Gw",
           "via": "shared-31-C9BqSSuD.js:wt",
-          "kind": "generated",
-          "original": "Gw"
+          "kind": "shared-graph",
+          "original": "Gw",
+          "publicName": "ctx_shared31_Gw",
+          "linkedSha256": "695ffeb483a46125f95ea4a8c8d8e607315ab091303df7d37ab5e1244180a8c8"
+        },
+        {
+          "local": "Xg",
+          "from": "../cds-core/shared-11.mjs",
+          "name": "Xg",
+          "via": "shared-11-CNsu0Zu8.js#Xg",
+          "kind": "shared-graph",
+          "original": "Xg",
+          "publicName": "state_shared11_Xg",
+          "linkedSha256": "df7ef07b23536b6ac4db57b584e7b9f5efc48adf2e0ccedd97ac2ff90e876e47"
+        },
+        {
+          "local": "codeReadsAsTable",
+          "from": "../../source-chat-code-block-shape.mjs",
+          "name": "codeReadsAsTable",
+          "via": "6.28899.6 shared-5-psTP1UDv.js#kp",
+          "kind": "port6-host"
+        },
+        {
+          "local": "codeLinesInOwnDirection",
+          "from": "../../source-chat-code-block-shape.mjs",
+          "name": "codeLinesInOwnDirection",
+          "via": "6.28899.6 shared-5-psTP1UDv.js#xp",
+          "kind": "port6-host"
         }
       ],
       "exports": {
         "Qg": "ChatMarkdownComponents",
         "Jg": "ChatCodeBlock",
         "Ns": "useCodeBlockTheme",
-        "Dm": "useCodeBlockStreaming",
-        "Em": "CodeBlockStreamingContext",
-        "Ms": "CodeBlockModeFallbackContext"
+        "Dm": "useCodeBlockStreaming"
       },
       "roots": {
         "Qg": "vn",
@@ -1237,7 +1251,137 @@
         "Ns": "$n",
         "Dm": "Cn"
       },
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "Qg",
+        "Jg",
+        "mi",
+        "pi",
+        "ii",
+        "yi",
+        "fi",
+        "ai",
+        "oi",
+        "si",
+        "ci",
+        "li",
+        "ui",
+        "di",
+        "vi",
+        "hi",
+        "gi",
+        "_i",
+        "bi",
+        "Ns",
+        "As",
+        "js",
+        "Dm",
+        "Wg",
+        "Kg",
+        "qg",
+        "Yg",
+        "Zg",
+        "Si",
+        "xi",
+        "$g"
+      ],
+      "rewrites": [
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the language id may carry # + - (c#, c++, objective-c)",
+          "fromSha256": "7407ba900f1c356e4a10f66b3218b7f2a4a3ddebc7bf2a56bfeb3cf4c1580401",
+          "toSha256": "4969b1f15b9cebd62cc22fde693f35e8ffc7df431c9ba8e1707d684f85dbeeca",
+          "from": "/language-(\\w+)/.exec(t || \"\")",
+          "to": "/language-(\\w[\\w#+-]*)/.exec(t || \"\")"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the code size reads --msg-code-block-size; a block over 32 lines may break across printed pages",
+          "fromSha256": "58d36c7b51bfca75b8d34847823a4284562e755a18797768f528e6807ee03461",
+          "toSha256": "e3735145c36dff2682a9690060345459481552c6903527b4d05f13ae99b313eb",
+          "from": "\"code-block__code !my-0 !rounded-[var(--msg-block-radius,0.5rem)] !text-sm !leading-relaxed p-3.5\"",
+          "to": "s(\"code-block__code !my-0 !rounded-[var(--msg-block-radius,0.5rem)] !text-[length:var(--msg-code-block-size,0.875rem)] !leading-relaxed p-3.5\", g.split(\"\\n\", 33).length > 32 && \"print:!break-inside-auto print:overflow-clip\")"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the focusable block hides its outline only for keyboard focus",
+          "fromSha256": "ea55bf35654d4c08304d46727f7a23de4c5878cda4e5bb56ad06526beebf8c3d",
+          "toSha256": "fdc89cdbcffe3e5150a18673df452b7d6324023ba0c1b58d75649de00188bc2d",
+          "from": "\"focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100\"",
+          "to": "\"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-100\""
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the copy button holder is static until the block is hovered / focused (sticky after a 300ms delay when it leaves)",
+          "fromSha256": "26b913b1a528679b2a806fc10da9a001684bc62a1ad6d4cb6816b0704bb9333e",
+          "toSha256": "e0555442dbd1eba7606d2e45844289fabfbcc32b54252a8c8a736d98010c075b",
+          "from": "\"sticky opacity-0 group-hover/copy:opacity-100 group-focus-within/copy:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100 top-2 py-2 h-12 w-0 float-right\"",
+          "to": "\"static opacity-0 transition-[position] transition-discrete duration-0 delay-300 group-hover/copy:sticky group-hover/copy:opacity-100 group-hover/copy:delay-0 group-focus-within/copy:sticky group-focus-within/copy:opacity-100 group-focus-within/copy:delay-0 pointer-coarse:sticky pointer-coarse:opacity-100 [@media(hover:none)]:sticky [@media(max-resolution:1.99dppx)]:sticky [@media(hover:none)]:opacity-100 top-2 py-2 h-12 w-0 float-right\""
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the language caption stays with its code when printed",
+          "fromSha256": "5de98ef6356f1ad0bb4a0467d4c46a552b476823292dcc06c17314d7ff7720b3",
+          "toSha256": "1c31dc2c533585a1ba02de625a2b6d1ebdf404315239ed521b16a42d72c1f3f2",
+          "from": "\"text-secondary text-caption-regular font-sans p-3.5 pb-0\"",
+          "to": "\"text-secondary text-caption-regular font-sans p-3.5 pb-0 print:break-after-avoid\""
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): a printed long block clips instead of scrolling",
+          "fromSha256": "571d611f7d69ebd973dd2c04a53ebe7e3fec5fd69d1bdeb8824e3be624f6544b",
+          "toSha256": "edc3ee11a74891d95f94cf46f7cc99576cb532ebc26445dda1ac1b7220e105b6",
+          "from": "className: \"overflow-x-auto\",",
+          "to": "className: s(\"overflow-x-auto\", g.split(\"\\n\", 33).length > 32 && \"print:overflow-x-clip\"),"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): a header-less (no language) block reserves the copy button corner with a floated ::before (l = flagShowCodeHeader, p = the language match; both fixed for a block, so the memo slot keeps its deps)",
+          "fromSha256": "ec65523ffe38241cb8d01f776576ba8f70b2fdb8d4a2fa4a719b841d3318403a",
+          "toSha256": "3f470c6dea32e7c2f78303c9175811a77d41275ad2a90a4fa1a0b5f2403fc6f0",
+          "from": "className: s(F, f && [\"w-max min-w-full\", P]),",
+          "to": "className: s(F, f && [\"w-max min-w-full\", P], !f && l && !p && \"before:float-end before:h-5 before:w-8\"),"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): a wide diagram scrolls inside a headed block",
+          "fromSha256": "1037f46650e6e9b07ffd5396b68ffa2725a35f8d5f269028c99e25cbcd02f30c",
+          "toSha256": "89ff565fbe99d53070e9a1f3299df845b4eb17558cbfc4747c4371c057980462",
+          "from": "c(Ug, { code: g, mode: b, autoLabelDirection: !0 })",
+          "to": "c(Ug, { code: g, mode: b, autoLabelDirection: !0, scrollsWhenWide: l })"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the code block tests its text for RTL prose lines (xp) and a plain-text table (kp)",
+          "fromSha256": "9a9a27ce5093abc785eca741a40d48128cdddc237f36933543298ce1f6fc3ae4",
+          "toSha256": "10a285d4a7dc57c15bc1cd71975944664bf45e8532346db6546cee6b64346971",
+          "from": "P = T ? \"pe-20\" : \"pe-14\",",
+          "to": "P = T ? \"pe-20\" : \"pe-14\", ownDirection = !f && codeLinesInOwnDirection(g, h), readsAsTable = !f && l && !h && !ownDirection && codeReadsAsTable(g),"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): a table-shaped fence is drawn as wide as its widest line (wrapping again in print); RTL prose lines keep their own direction",
+          "fromSha256": "d65f61e76fcab27d3e80ce1d4747fe84b6d40517c3aaba92b96e3eb05254b454",
+          "toSha256": "44db6d577c27177657b65188284eecccc08c9947938a1df506f1871550258eef",
+          "from": "codeTagClassName: f ? \"!text-primary\" : void 0,",
+          "to": "codeTagClassName: f ? \"!text-primary\" : readsAsTable ? \"not-print:flow-root not-print:w-max print:!whitespace-pre-wrap pe-3.5\" : void 0, linesInOwnDirection: ownDirection,"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): a no-language fence wraps unless it reads as a table; RTL prose lines always wrap",
+          "fromSha256": "d9a92288b058ba011ab6ef1b527a4236725659add9e30055e4fa9bdc5525650d",
+          "toSha256": "24345216b217746182ca8c29fd9ff2795e12bebe199c7df73cfe55474f0a2bea",
+          "from": "wrapLongLines: !f && !p,",
+          "to": "wrapLongLines: !f && ((!p && !readsAsTable) || ownDirection),"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Yg",
+          "why": "6.28899.6 shared-5-psTP1UDv.js#Oy (chat-13): chip inline code is the neutral .cds-inline-code (c6a992d55-8S23x7Br.css), not the red text-danger-000 chip",
+          "fromSha256": "b3d8d3d2474c4bbf21a55631ca7652c38c26d95ace38da0aa9e60c9874c40ae0",
+          "toSha256": "5a952b5081cc5141eb733ae35d4a546e76c3b7f2b64ae4ac47fb5bfc8a1c9fd0",
+          "from": "\"bg-text-200/5 border border-0.5 border-border-300 text-danger-000 whitespace-pre-wrap rounded-[0.4rem] px-1 py-px text-[0.9rem]\"",
+          "to": "\"cds-inline-code\""
+        }
+      ]
     }
   ],
   "hosts": [

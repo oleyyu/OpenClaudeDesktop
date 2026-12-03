@@ -55,6 +55,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -63,7 +64,7 @@ const ADAPTER_FILE = 'src/source-session-rail-sections-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const SECTIONS = 'cf74bc599-BytvntCE.js';
 
@@ -346,6 +347,40 @@ async function cdsCorePin() {
   return now;
 }
 
+// claude-6.28899.6-1to1-20261130 panes lane (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites): cds-core
+// stays 4.16336.0, so these cited 6.28899.6 changes to the rail's server / background-task cards are reproduced on the
+// 4.16336.0 cut. `from` is exact once in the 4.16 minified declaration; every `evidence` fragment occurs in the named
+// 6.28899.6 declaration. Not ported: 6 wraps each row's stop button in cf74bc599#uA (the same ghost xs StopFilled Button
+// plus the row's focus-return ref) — the rendered button is unchanged; zW's task `label` / `drawing` fields have no host
+// source (railTaskRows sends neither).
+const OPEN_IN_BROWSER_6 = 'a.formatMessage({defaultMessage:"Open {name} in Browser",id:"UH4Po59ttY"},{name:d})';
+const SELECTED_6 = '"bg-fill-ghost-selected hover:bg-fill-ghost-selected active:bg-fill-ghost-selected hover:layers-1-fill-ghost-hover active:layers-1-fill-ghost-hover"';
+export const PORTS_6 = [
+  // panes-13: 6 #$W (4.16 aP) always says "Open {name} in Browser" (its inBrowser prop is gone; "Open {name} in Preview"
+  // rrBTXINTfh is in no 6 chunk) and keeps the current server's selected fill under hover / press.
+  { item: 'panes-13', official: 'cf74bc599-URt2ijZk.js#$W', binding: `${SECTIONS}#aP`,
+    from: 'label:n?s.formatMessage({defaultMessage:"Open {name} in Browser",id:"UH4Po59ttY"},{name:f}):s.formatMessage({defaultMessage:"Open {name} in Preview",id:"rrBTXINTfh"},{name:f})',
+    to: 'label:s.formatMessage({defaultMessage:"Open {name} in Browser",id:"UH4Po59ttY"},{name:f})', evidence: [`label:${OPEN_IN_BROWSER_6}`],
+    why: 'server row label is always Browser' },
+  { item: 'panes-13', official: 'cf74bc599-URt2ijZk.js#$W', binding: `${SECTIONS}#aP`,
+    from: 'r&&"bg-fill-ghost-selected")', to: `r&&${SELECTED_6})`, evidence: [`n&&${SELECTED_6}`], why: 'selected server row keeps its fill on hover / press' },
+  // panes-13: 6 #eG (4.16 oP) — the server list is a role=group.
+  { item: 'panes-13', official: 'cf74bc599-URt2ijZk.js#eG', binding: `${SECTIONS}#oP`,
+    from: 'o("div",{ref:s,tabIndex:-1,className:"flex flex-col outline-none",', to: 'o("div",{ref:s,tabIndex:-1,role:"group",className:"flex flex-col outline-none",',
+    evidence: ['m("div",{ref:a,tabIndex:-1,role:"group",className:"flex flex-col outline-none",'], why: 'servers list role=group' },
+  // panes-14: 6 #zW (4.16 HN) — a sub-agent task row (agentToolUseId) is labelled "View transcript for {description}"
+  // (Mf532BYrge). The 4.16 memo slots (16, 17: intl, title) are kept; agentToolUseId is fixed for a row's task.
+  { item: 'panes-14', official: 'cf74bc599-URt2ijZk.js#zW', binding: `${SECTIONS}#HN`,
+    from: 'Z1($,16,a.formatMessage({defaultMessage:"Open {name} in Background tasks",id:"fFubbBep+3"},{name:t.title}),a)',
+    to: 'Z1($,16,t.kind==="task"&&t.agentToolUseId!==void 0?a.formatMessage({defaultMessage:"View transcript for {description}",id:"Mf532BYrge"},{description:t.title}):a.formatMessage({defaultMessage:"Open {name} in Background tasks",id:"fFubbBep+3"},{name:t.title}),a)',
+    evidence: ['t.kind==="task"&&t.agentToolUseId!==void 0?a.formatMessage({defaultMessage:"View transcript for {description}",id:"Mf532BYrge"},{description:t.title}):a.formatMessage({defaultMessage:"Open {name} in Background tasks",id:"fFubbBep+3"},{name:t.title})'],
+    why: 'sub-agent task row label' },
+  // panes-14: 6 #BW (4.16 UN) — the task list is a role=group.
+  { item: 'panes-14', official: 'cf74bc599-URt2ijZk.js#BW', binding: `${SECTIONS}#UN`,
+    from: 'c("div",{ref:u,tabIndex:-1,className:"flex flex-col outline-none",children:[y,x]})', to: 'c("div",{ref:u,tabIndex:-1,role:"group",className:"flex flex-col outline-none",children:[y,x]})',
+    evidence: ['c("div",{ref:u,tabIndex:-1,role:"group",className:"flex flex-col outline-none",children:[x,S]})'], why: 'background tasks list role=group' },
+];
+
 export function sessionRailSectionsV4Config() {
   return {
     name: 'session rail sections (4.16336.0)', generator: 'extract-session-rail-sections-v4.mjs', output: path.join(root, SESSION_RAIL_SECTIONS_V4_OUTPUT),
@@ -369,6 +404,7 @@ export async function extractSessionRailSectionsV4({ check = false, dryRun = fal
   for (const area of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
   const cfg = {
     ...sessionRailSectionsV4Config(),
+    rewrites: await ports6(PORTS_6),
     async artifacts(m) {
       return {
         'index.mjs': `// Semantic names for the session-rail-sections roots (${official.referenceVersion}); generated by extract-session-rail-sections-v4.mjs.\n`

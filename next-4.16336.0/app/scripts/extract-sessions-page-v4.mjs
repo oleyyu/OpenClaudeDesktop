@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { sessionsPageV4Ports } from './shell-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -39,7 +40,7 @@ const ADAPTER_FILE = 'src/source-sessions-page-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PAGE = 'cbd6c85c8-CxDdK_2w.js';
 const S0 = 'shared-0-CnnWnVrT.js', S1 = 'shared-1-D1bGaTaN.js', S2 = 'shared-2-CsjIBQD8.js', S3 = 'shared-3-IQTrO7Gx.js', S8 = 'shared-8-BqfCbkJd.js';
@@ -419,6 +420,8 @@ export async function extractSessionsPageV4({ check = false, dryRun = false } = 
   for (const l of LINKED_AREAS) { const area = typeof l === 'string' ? l : l.area; linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json'))); }
   const cfg = {
     ...sessionsPageV4Config(),
+    // shell-22 / shell-23 (6.28899.6 cbd6c85c8#fh, shared-1#Op, c39a247c4#Wn), recorded in manifest.json `rewrites`.
+    rewrites: sessionsPageV4Ports,
     async artifacts(m) {
       // Every adapter is used (an unused entry would hide a binding that moved).
       const used = new Set(m.modules.flatMap(mod => mod.imports.filter(i => i.kind === 'adapter').map(i => `${i.via.includes('#') ? i.via.split('#')[0] : i.via.split(':')[0]}#${i.original}`)));

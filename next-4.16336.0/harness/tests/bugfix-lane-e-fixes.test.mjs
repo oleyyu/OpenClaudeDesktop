@@ -1,20 +1,14 @@
-// Lane E fixes (analysis/bugcheck-20261115): custom provider metadata in the OpenCode/MiMo overlay, MiMo sign-out
-// under a running chat, MiMo's prediction with Prompt suggestions off, ZCode sign-out honesty, DeepSeek duplicate ids.
+// Lane E fixes (analysis/bugcheck-20261115): custom provider metadata in the OpenCode overlay, held restart on idle ask,
+// DeepSeek duplicate ids.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { PassThrough } from 'node:stream'
 import { providerOverlay, providerModelInfo } from '../packages/opencode-bridge/src/config.js'
-import { FLAVORS } from '../packages/opencode-bridge/src/flavor.js'
-import { Bridge, LiveThread } from '../packages/opencode-bridge/src/index.js'
+import { LiveThread } from '../packages/opencode-bridge/src/index.js'
 import { ModelCatalog } from '../packages/codex-app-server/src/models.js'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
 const { validateProvider } = await import(path.join(root, 'app/electron/prefs/model-settings.mjs'))
-const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lane-e-')))
-const until = async (check, what) => { for (let i = 0; i < 100; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 10)) } assert.fail(`timed out: ${what}`) }
 
 // ------------------------------------------------------------------ opencode-custom-provider-metadata-dropped
 
@@ -46,55 +40,6 @@ test('1.x overlay: modelInfo still describes a model; the user’s marks win ove
   assert.deepEqual(providerOverlay([{ ...provider, imageModels: undefined, contextWindows: undefined }], {}).fake.models.a.limit, { context: 200000, output: 8000 })
 })
 
-// ------------------------------------------------------------------ mimo-signout-busy-no-restart
-
-async function mimoBridge(threadState) {
-  const home = tmp()
-  const data = path.join(home, 'data')
-  const auth = path.join(data, 'mimocode', 'auth.json')
-  fs.mkdirSync(path.dirname(auth), { recursive: true })
-  fs.writeFileSync(auth, JSON.stringify({ xiaomi: { type: 'api', key: 'FAKE-KEY' } }))
-  const bridge = new Bridge({ flavor: FLAVORS.mimo, binary: '', stateDir: path.join(home, 'state'), env: { HOME: home, XDG_DATA_HOME: data }, input: new PassThrough(), output: new PassThrough(), log: () => {} })
-  bridge.notify = () => {}
-  bridge.mergedConfig = async () => ({})
-  const events = []
-  const server = () => ({ version: 'fake', stop: async () => { events.push('stop') } })
-  bridge.server = server()
-  bridge.ensureServer = async () => { if (!bridge.server) { events.push('spawn'); bridge.server = server() } }
-  bridge.api = async (method, route) => {
-    events.push(`${method} ${route}`)
-    if (method === 'DELETE' && route === '/auth/xiaomi') fs.writeFileSync(auth, '{}')
-    return {}
-  }
-  const thread = { busy: false, activeTurn: null, pending: new Map(), ...threadState }
-  bridge.threads.set('t1', thread)
-  return { bridge, thread, events, cleanup: () => fs.rmSync(home, { recursive: true, force: true }) }
-}
-
-test('MiMo sign-out while a chat runs, or only its ask waits: MiMo restarts once nothing runs', async () => {
-  for (const state of [{ busy: true }, { pending: new Map([['ask', {}]]) }]) {
-    const { bridge, thread, events, cleanup } = await mimoBridge(state)
-    try {
-      assert.deepEqual(await bridge.handle('account/logout', {}), {})
-      assert.ok(events.includes('DELETE /auth/xiaomi'))
-      assert.ok(!events.includes('stop'), 'not restarted under the running chat')
-      assert.equal(bridge.pendingRestart, true)
-      thread.busy = false; thread.pending.clear()
-      bridge.maybePendingReload()
-      await until(() => events.includes('spawn'), 'the restart')
-      assert.deepEqual(events.filter((event) => event === 'stop' || event === 'spawn'), ['stop', 'spawn'])
-      assert.equal(bridge.pendingRestart, false)
-    } finally { cleanup() }
-  }
-  // Idle: restarted right away, nothing held.
-  const { bridge, events, cleanup } = await mimoBridge({})
-  try {
-    await bridge.handle('account/logout', {})
-    assert.deepEqual(events.filter((event) => event === 'stop' || event === 'spawn'), ['stop', 'spawn'])
-    assert.ok(!bridge.pendingRestart)
-  } finally { cleanup() }
-})
-
 test('the last ask of an idle thread answered: a held restart runs', async () => {
   let resolve
   const thread = Object.create(LiveThread.prototype)
@@ -112,37 +57,6 @@ test('the last ask of an idle thread answered: a held restart runs', async () =>
   resolve({})
   await again
   assert.equal(reloads, 1)
-})
-
-// ------------------------------------------------------------------ prompt-suggestions-off-mimo-still-predicts
-
-function mimoRootThread() {
-  const calls = []
-  const thread = Object.create(LiveThread.prototype)
-  Object.assign(thread, {
-    id: 'ses_A', sessionID: 'ses_A', cwd: '/tmp/x', root: null, actor: null, parent: null,
-    reviewRestore: null, busy: true, pending: new Map(), items: new Map(), forceStatus: null, interrupted: false, turnError: null, queue: [],
-    emit() {}, publishStatus() {}, emitItem() {}, startNext() {},
-    bridge: { flavor: FLAVORS.mimo, store: { update() {}, get: () => ({}) }, v2: false, clientName: 'code_desktop_local', log() {}, maybePendingReload() {}, api: async (method, route) => { calls.push(`${method} ${route}`); return { prediction: 'next' } } },
-  })
-  const turn = async () => {
-    thread.activeTurn = { id: 'turn_1', startedMs: Date.now() }
-    thread.projector = { turns: () => [{ id: 'turn_1', status: 'completed', items: [] }] }
-    thread.finishTurn()
-    await new Promise((r) => setTimeout(r, 10))
-  }
-  return { thread, calls, turn }
-}
-
-test('MiMo: Prompt suggestions off (turn/start codeDesktop.promptSuggestions false) makes no /predict request', async () => {
-  const on = mimoRootThread()
-  await on.turn()
-  assert.deepEqual(on.calls, ['POST /session/ses_A/predict'], 'on by default')
-  const off = mimoRootThread()
-  off.thread.promptSuggestions = false
-  await off.turn()
-  await off.turn()
-  assert.deepEqual(off.calls, [])
 })
 
 // ------------------------------------------------------------------ deepseek-duplicate-model-ids

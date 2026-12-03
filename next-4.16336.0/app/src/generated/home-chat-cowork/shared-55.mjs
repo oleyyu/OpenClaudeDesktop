@@ -156,6 +156,11 @@ var $S = m((e) => {
     w = qr(S),
     { track: T } = Ri(),
     E = _r(),
+    _rid = `cw-row-${t.sessionId}`,
+    _pinAlt = yu().formatMessage({
+      defaultMessage: "Pinned",
+      id: "UCOQzs9JSA",
+    }),
     D = o ?? `/cowork/${t.sessionId}`,
     O = t.title ?? "Local task",
     k = Pa(),
@@ -198,14 +203,14 @@ var $S = m((e) => {
             T,
           )
         : $[18],
-    z = u ? "gap-2 py-2" : "gap-3 py-3",
+    z = u ? "gap-2 py-2 @max-3xs:flex-wrap @max-3xs:gap-y-0" : "gap-3 py-3",
     B = J1($, 19, z)
       ? K1(
           $,
           19,
           z,
           i(
-            "relative flex items-center px-2",
+            "relative isolate flex items-center px-2",
             z,
             "hover:bg-fill-ghost-hover hover:rounded-lg",
             "group",
@@ -222,8 +227,8 @@ var $S = m((e) => {
           a(Dt, {
             href: D,
             onClick: R,
-            "aria-label": O,
-            className: "absolute inset-0 rounded-lg",
+            "aria-labelledby": `${_rid}-status ${_rid}-title ${_rid}-star ${_rid}-time`,
+            className: "absolute inset-0 rounded-lg -outline-offset-2",
           }),
         )
       : $[24],
@@ -258,6 +263,7 @@ var $S = m((e) => {
                     $,
                     27,
                     a("div", {
+                      id: `${_rid}-status`,
                       className: "flex-shrink-0 flex justify-center w-7",
                       children:
                         L && E
@@ -265,6 +271,7 @@ var $S = m((e) => {
                               name: "Pin",
                               size: "md",
                               className: "text-muted-as-secondary",
+                              alt: _pinAlt,
                             })
                           : a($s, {
                               sessionId: t.sessionId,
@@ -292,12 +299,18 @@ var $S = m((e) => {
           )
         : $[36],
     G = n ? "text-primary" : "text-secondary",
-    K = J1($, 37, G)
-      ? K1($, 37, G, i("min-w-0 truncate", "text-sm", G))
-      : $[38],
-    ee = J2($, 39, K, O)
-      ? K2($, 39, K, O, a("span", { className: K, children: O }))
-      : $[41],
+    K = i(
+      "min-w-0 truncate",
+      "text-body",
+      u && "@max-3xs:whitespace-normal @max-3xs:wrap-anywhere",
+      G,
+    ),
+    ee = a("span", {
+      id: `${_rid}-title`,
+      "aria-hidden": !0,
+      className: K,
+      children: O,
+    }),
     q =
       J1($, 42, E) || J1($, 43, t.isStarred)
         ? I1(
@@ -309,7 +322,10 @@ var $S = m((e) => {
               !E &&
                 t.isStarred &&
                 a(J, {
+                  id: `${_rid}-star`,
                   name: "StarFilled",
+                  alt: _pinAlt,
+                  "aria-hidden": !0,
                   size: "sm",
                   className: "text-muted-as-secondary",
                 }),
@@ -384,7 +400,7 @@ var $S = m((e) => {
           M,
           !u &&
             s("span", {
-              className: "text-xs text-muted-as-secondary",
+              className: "text-caption text-muted-as-secondary",
               children: [
                 x &&
                   (_
@@ -397,6 +413,8 @@ var $S = m((e) => {
                         id: "sj1qWyUHZh",
                       })),
                 a("span", {
+                  id: `${_rid}-time`,
+                  "aria-hidden": !0,
                   className: i(
                     "first-letter:capitalize",
                     x &&
@@ -450,6 +468,7 @@ var $S = m((e) => {
                               render: a(j, {
                                 variant: "secondary",
                                 size: "sm",
+                                "aria-describedby": `${_rid}-title`,
                                 children: a(Q, {
                                   defaultMessage: "Review",
                                   id: "R+J5oxt1Fc",
@@ -462,7 +481,8 @@ var $S = m((e) => {
                               sideOffset: 8,
                               collisionPadding: 16,
                               padding: "none",
-                              className: "max-w-[30rem]",
+                              className:
+                                "max-w-[min(30rem,var(--available-width))]",
                               children: a(h, {
                                 fallback: s("div", {
                                   className:
@@ -492,6 +512,9 @@ var $S = m((e) => {
                     : a(j, {
                         variant: "secondary",
                         size: "sm",
+                        href: D,
+                        onClick: R,
+                        "aria-describedby": `${_rid}-title`,
                         className: i(
                           "relative z-10 pointer-events-none",
                           u && "-my-0.5",
@@ -503,8 +526,10 @@ var $S = m((e) => {
                       })
                   : u
                     ? a("span", {
+                        id: `${_rid}-time`,
+                        "aria-hidden": !0,
                         className:
-                          "pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100",
+                          "pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100 @max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100",
                         children: a(gu, {
                           value: M,
                           numeric: "auto",

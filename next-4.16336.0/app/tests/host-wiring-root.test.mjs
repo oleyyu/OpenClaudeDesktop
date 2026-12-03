@@ -2,6 +2,7 @@
 // window root and inside the Code composer's 3.6556.2 root, and renders its own Button / Icon from the cds-core facade,
 // while the 3.6556.2 regions keep reading the view-tabs Contexts the old providers give them. Official chunks are read as
 // text only; the SSR half runs the generated graphs under the host React through Vite (configFile false + plugin-react).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

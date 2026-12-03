@@ -306,7 +306,7 @@ function Vb(e) {
           2,
           n,
           p("div", {
-            className: "-mx-2 -my-1 min-h-0 overflow-hidden px-2 py-1",
+            className: "-mx-3 -my-1 min-h-0 overflow-hidden px-3 py-1",
             children: n,
           }),
         )
@@ -348,7 +348,7 @@ var Hb = x((e) => {
     ? ((u = f(
         "flex items-center justify-between w-full py-1.5 px-1 -mx-1 rounded",
         "text-xs text-secondary-control",
-        "hover:bg-surface-0 transition-colors",
+        "hover:bg-fill-ghost-hover transition-colors",
       )),
       (d = p("span", { children: p(zr, { id: "6psu7" }) })),
       ($[15] = u),
@@ -404,7 +404,7 @@ var Hb = x((e) => {
           28,
           x,
           p("div", {
-            className: "min-h-0 overflow-hidden",
+            className: "min-h-0 overflow-hidden -me-2 pe-2",
             children: p("div", { className: "mt-1", children: x }),
           }),
         )
@@ -430,9 +430,7 @@ function Qb(e) {
     r = n !== void 0 && n,
     i = su(),
     a = r || void 0,
-    o = J0($, 0)
-      ? K0($, 0, p(Y, { name: "Download", size: "sm", bold: !0 }))
-      : $[0],
+    o = J0($, 0) ? K0($, 0, p(Y, { name: "Download", size: "md" })) : $[0],
     s = J1($, 1, i)
       ? K1(
           $,
@@ -1515,6 +1513,7 @@ var IS = x((e) => {
     R = P ? gS(t, l) : null,
     z = m && !!n,
     B = T(),
+    B6id = T(),
     V = E(!1),
     H = A || z,
     U = H
@@ -1522,7 +1521,12 @@ var IS = x((e) => {
           role: "button",
           tabIndex: 0,
           "aria-current": o ? "true" : void 0,
-          ...(z ? { "aria-disabled": !0, "aria-describedby": B } : {}),
+          "aria-disabled": z ? !0 : void 0,
+          "aria-describedby":
+            (m || t.hostPath !== void 0) &&
+            [F, yp(t.hostPath ?? t.filePath)].filter(Boolean).join(". ")
+              ? B
+              : void 0,
           "aria-label": R?.kind
             ? l.formatMessage(
                 { defaultMessage: "{kind}: {name}", id: "PRYI66q65J" },
@@ -1553,8 +1557,10 @@ var IS = x((e) => {
         ? "auto"
         : void 0,
     ee = P ? "px-2 -mx-2" : "px-1 -mx-1",
-    te = A && "group cursor-interactive",
-    ne = o ? "bg-neutral-30 rounded-md" : A && "hover:bg-fill-ghost-hover",
+    te = f(A && "group cursor-interactive", j && "group/folder"),
+    ne = o
+      ? "current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover rounded-md forced-colors:relative"
+      : A && "hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover",
     re = J3($, 30, ee, te, ne)
       ? K3(
           $,
@@ -1676,7 +1682,7 @@ var IS = x((e) => {
           G,
           J,
           oe,
-          p("span", { ...U, className: J, dir: G, children: oe }),
+          p("span", { id: B6id, ...U, className: J, dir: G, children: oe }),
         )
       : $[63],
     ce = J4($, 64, C.tooltipSideOffset, ie, se, I)
@@ -1714,15 +1720,16 @@ var IS = x((e) => {
             }),
         )
       : $[72],
-    fe = J2($, 73, F, B)
-      ? K2(
-          $,
-          73,
-          F,
-          B,
-          F !== null && p("span", { id: B, className: "sr-only", children: F }),
-        )
-      : $[75],
+    fe = (() => {
+      let _d =
+        ((m || t.hostPath !== void 0) &&
+          [F, yp(t.hostPath ?? t.filePath)].filter(Boolean).join(". ")) ||
+        null;
+      return (
+        _d !== null &&
+        p("span", { id: B, className: "sr-only", hidden: H, children: _d })
+      );
+    })(),
     pe = J2($, 76, g, S)
       ? K2(
           $,
@@ -1747,11 +1754,12 @@ var IS = x((e) => {
               variant: "ghost",
               size: "sm",
               className:
-                "!size-5 text-muted-as-secondary flex-shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity",
+                "!size-5 text-muted-as-secondary flex-shrink-0 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 transition-opacity",
               "aria-label": l.formatMessage({
                 defaultMessage: "Show in Folder",
                 id: "qJzHPN7NHs",
               }),
+              "aria-describedby": B6id,
               onClick: M,
             }),
         )
@@ -1771,6 +1779,7 @@ var IS = x((e) => {
         me,
         p(de, {
           children: h("div", {
+            "data-testid": "activity-row",
             role: "presentation",
             onClick: k,
             ...x,
@@ -1976,7 +1985,7 @@ function VS(e) {
           10,
           s,
           p("span", {
-            className: "text-muted-as-tertiary text-xs",
+            className: "text-muted-as-secondary text-xs",
             children: s,
           }),
         )
@@ -2007,32 +2016,32 @@ function VS(e) {
     : $[18];
 }
 var HS =
-  "relative inline-flex rounded-full bg-page [box-shadow:0_0_0_2px_var(--cds-page-bg)] ms-[calc(-1*var(--chip-stack-overlap))]";
+  "relative inline-flex rounded-full bg-ground ring-2 ring-ground ms-[calc(-1*var(--chip-stack-overlap))]";
 var US =
   "group/chip [z-index:var(--chip-rest-z)] hover:[z-index:var(--chip-raised-z)] has-[:focus-visible]:[z-index:var(--chip-raised-z)]";
 function WS(e) {
   let $ = J9(8),
-    { name: t, rtl: n, isFile: r } = e,
-    i = r !== void 0 && r,
-    a = n ? "rtl" : "ltr",
-    o = J2($, 0, t, a) ? K2($, 0, t, a, lp(t, a)) : $[2],
-    s = i && o;
+    { name: t, rtl: n, isFile: r } = e;
+  if (r !== void 0 && r)
+    return p("span", {
+      className: "ms-1 me-0.5 text-body",
+      children: p(sp, { name: t }),
+    });
+  let a = n ? "rtl" : "ltr",
+    o = J2($, 0, t, a) ? K2($, 0, t, a, lp(t, a)) : $[2];
   return o
-    ? J2($, 5, s, t)
-      ? K2(
+    ? J1($, 5, t)
+      ? K1(
           $,
           5,
-          s,
           t,
           p("span", {
             className: "ms-1 me-0.5 flex min-w-0 text-body",
-            children: s
-              ? p(sp, { name: t })
-              : p("span", {
-                  dir: "auto",
-                  className: "min-w-0 truncate",
-                  children: t,
-                }),
+            children: p("span", {
+              dir: "auto",
+              className: "min-w-0 truncate",
+              children: t,
+            }),
           }),
         )
       : $[7]
@@ -2084,8 +2093,8 @@ var KS = x((e) => {
     x = J1($, 15, b) ? K1($, 15, b, f(HS, US, "cursor-interactive", b)) : $[16],
     S = n && "min-w-0 px-1.5",
     C = i
-      ? "border-stronger bg-surface-1"
-      : "border-alpha-2 bg-surface-2 group-hover/chip:bg-fill-ghost-hover focus-visible:bg-fill-ghost-hover",
+      ? "border-stronger bg-surface-1 forced-colors:border-2 forced-colors:border-[color:Highlight]"
+      : "border-alpha-2 bg-surface-2 group-hover/chip:bg-fill-ghost-hover focus-visible:bg-fill-ghost-selected",
     T = J2($, 17, S, C)
       ? K2(
           $,
@@ -2190,7 +2199,6 @@ var qS = x((e) => {
           5,
           f(
             "isolate flex flex-nowrap items-center py-1.5",
-            "[--cds-page-bg:var(--panel-card-surface,var(--df-sidebar-bg,var(--cds-surface-1)))]",
             "[--chip-stack-overlap:6px]",
             "ps-[var(--chip-stack-overlap)]",
           ),
@@ -2696,11 +2704,6 @@ var SC = x((e) => {
           6,
           p(ie.Header, {
             showClose: !1,
-            description: p(Q, {
-              defaultMessage:
-                "Use this to give Claude instructions for working in this folder.",
-              id: "VOHzFFMkVd",
-            }),
             children: p(Q, {
               defaultMessage: "Folder instructions",
               id: "dqW6sjmil4",
@@ -2724,7 +2727,13 @@ var SC = x((e) => {
               l,
               p(
                 CC,
-                { sessionId: i, folderPath: r, onCancel: s, onSaved: n },
+                {
+                  isOpen: t,
+                  sessionId: i,
+                  folderPath: r,
+                  onCancel: s,
+                  onSaved: n,
+                },
                 u,
               ),
             ],
@@ -2736,125 +2745,233 @@ var SC = x((e) => {
     : $[16];
 });
 function CC(e) {
-  let $ = J9(29),
-    { sessionId: t, folderPath: n, onCancel: r, onSaved: i } = e,
+  let { isOpen: op, sessionId: t, folderPath: n, onCancel: r, onSaved: i } = e,
     a = su(),
     o = ai(),
     { addError: s } = Oi(),
-    [c, l] = _(""),
+    fref = E(null),
     u = E(""),
+    base = E(""),
     [d, f] = _(!0),
+    [cf, setCf] = _(),
     [m, g] = _(!1),
-    y = `${n}/CLAUDE.md`,
-    b,
-    x;
-  (J3($, 0, o, y, t)
-    ? ((b = () => {
-        o.track({ event_key: "cowork.memory_editor.opened", session_id: t });
-        let e = !1;
-        return (
-          bC({
-            sessionId: t,
-            claudeMdPath: y,
-            analytics: o,
-            setContent: (e) => {
-              ((u.current = e), l(e));
-            },
-            setIsLoading: f,
-            isCancelled: () => e,
-          }),
-          () => {
-            e = !0;
-          }
-        );
+    openRef = E(op !== !1);
+  openRef.current = op !== !1;
+  let y = `${n}/CLAUDE.md`,
+    vid = T(),
+    showText = (txt) => {
+      ((base.current = txt), (u.current = txt));
+      let el = fref.current;
+      el && ((el.value = txt), (el.scrollTop = el.scrollHeight));
+    };
+  S(() => {
+    o.track({ event_key: "cowork.memory_editor.opened", session_id: t });
+    let cancelled = !1;
+    return (
+      bC({
+        sessionId: t,
+        claudeMdPath: y,
+        analytics: o,
+        setContent: showText,
+        setIsLoading: f,
+        isCancelled: () => cancelled,
       }),
-      (x = [t, y, o]),
-      K4($, 0, o, y, t, b, x))
-    : ((b = $[3]), (x = $[4])),
-    S(b, x));
-  let C = J5($, 5, s, o, y, i, t)
-      ? K5($, 5, s, o, y, i, t, () =>
-          xC({
-            sessionId: t,
-            claudeMdPath: y,
-            content: u.current,
-            analytics: o,
-            addError: s,
-            onClose: i,
-            setIsSaving: g,
-          }),
-        )
-      : $[10],
-    w = J3($, 11, a, d, c)
-      ? K3(
-          $,
-          11,
-          a,
-          d,
-          c,
-          p("div", {
-            children: d
-              ? p("div", {
-                  className:
-                    "flex items-center justify-center h-64 text-muted-as-secondary",
-                  children: p(Q, {
-                    defaultMessage: "Loading...",
-                    id: "gjBiyjshwX",
-                  }),
-                })
-              : p("textarea", {
-                  defaultValue: c,
-                  onChange: (e) => {
-                    u.current = e.target.value;
+      () => {
+        cancelled = !0;
+      }
+    );
+  }, [t, y, o]);
+  let doSave = (replaces) => {
+      g(!0);
+      Promise.resolve(
+        Te?.writeLocalFile?.(
+          t,
+          encodeURIComponent(y),
+          u.current,
+          replaces !== void 0 ? { replaces } : void 0,
+        ),
+      )
+        .then(
+          (res) => {
+            if (
+              res &&
+              typeof res == "object" &&
+              res.code === "changed_on_disk"
+            ) {
+              if (openRef.current && fref.current) {
+                setCf((prev) => ({
+                  onDisk: res.onDisk ?? "",
+                  refusals: (prev?.refusals ?? 0) + 1,
+                }));
+                return;
+              }
+              s(
+                a.formatMessage(
+                  {
+                    defaultMessage:
+                      "Your changes to {name} weren\u2019t saved because the file changed on disk. Reopen the file to see the latest version.",
+                    id: "+0+47o3Ngm",
                   },
-                  "aria-label": a.formatMessage({
-                    defaultMessage: "Instructions",
-                    id: "Cntk+3fYyG",
-                  }),
-                  className:
-                    "w-full h-96 p-3 font-mono text-sm rounded-lg border bg-surface-1 text-primary resize-y focus:outline-none focus:ring-2 focus:ring-brand-100",
-                  placeholder: a.formatMessage({
-                    defaultMessage: `Example:
+                  { name: "CLAUDE.md" },
+                ),
+                {
+                  messageForLogging: "folder instructions conflict after close",
+                  errorContext: { tags: { source: "memory_editor_conflict" } },
+                },
+              );
+              return;
+            }
+            if (!res)
+              throw l(
+                Error("File system is not available"),
+                "File system is not available",
+                "literal",
+              );
+            (o.track({
+              event_key: "cowork.memory_editor.saved",
+              session_id: t,
+              content_length: u.current.length,
+            }),
+              i());
+          },
+          (err) => {
+            if (err?.code === "changed_on_disk") {
+              if (openRef.current && fref.current) {
+                setCf((prev) => ({
+                  onDisk: err.onDisk ?? "",
+                  refusals: (prev?.refusals ?? 0) + 1,
+                }));
+                return;
+              }
+              s(
+                a.formatMessage(
+                  {
+                    defaultMessage:
+                      "Your changes to {name} weren\u2019t saved because the file changed on disk. Reopen the file to see the latest version.",
+                    id: "+0+47o3Ngm",
+                  },
+                  { name: "CLAUDE.md" },
+                ),
+                {
+                  messageForLogging: "folder instructions conflict after close",
+                  errorContext: { tags: { source: "memory_editor_conflict" } },
+                },
+              );
+              return;
+            }
+            (s(
+              au({
+                defaultMessage: "Failed to save changes. You can try again.",
+                id: "ielWbYQkat",
+              }),
+              {
+                error: err,
+                errorContext: { tags: { source: "memory_editor_save" } },
+              },
+            ),
+              o.track({
+                event_key: "cowork.memory_editor.save_failed",
+                session_id: t,
+              }));
+          },
+        )
+        .finally(() => g(!1));
+    },
+    conflictBanner =
+      cf &&
+      h("div", {
+        role: "none",
+        className:
+          "mb-md flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-tint-warning px-3 py-2 text-body",
+        children: [
+          p(
+            "span",
+            {
+              role: "alert",
+              children: p("span", {
+                id: vid,
+                children: p(Q, {
+                  defaultMessage:
+                    "This file changed on disk since you started editing.",
+                  id: "aS2YDxiDxN",
+                }),
+              }),
+            },
+            cf.refusals,
+          ),
+          h("div", {
+            className: "flex items-center gap-2 shrink-0",
+            children: [
+              p(L, {
+                variant: "ghost",
+                disabled: m,
+                "aria-describedby": vid,
+                onClick: () => {
+                  (showText(cf.onDisk), setCf(void 0), fref.current?.focus());
+                },
+                children: p(Q, { defaultMessage: "Discard", id: "nmpevlUATU" }),
+              }),
+              p(L, {
+                variant: "secondary",
+                busy: m,
+                "aria-describedby": vid,
+                onClick: () => doSave(cf.onDisk),
+                children: p(Q, {
+                  defaultMessage: "Save anyway",
+                  id: "ZTFoCug2OL",
+                }),
+              }),
+            ],
+          }),
+        ],
+      }),
+    w = p("div", {
+      children: p("textarea", {
+        ref: fref,
+        readOnly: d,
+        onChange: (ev) => {
+          u.current = ev.target.value;
+        },
+        "aria-label": a.formatMessage({
+          defaultMessage: "Instructions",
+          id: "Cntk+3fYyG",
+        }),
+        "aria-describedby": vid,
+        className:
+          "w-full h-96 p-3 font-mono text-sm rounded-lg border bg-surface-1 text-primary resize-y focus:outline-none focus:ring-2 focus:ring-brand-100",
+        placeholder: d
+          ? a.formatMessage({ defaultMessage: "Loading...", id: "gjBiyjshwX" })
+          : a.formatMessage({
+              defaultMessage: `Example:
 This folder contains marketing campaign briefs written for external agencies
 Tone: direct and professional, not chatty
 Keep deliverables and timelines in a table format`,
-                    id: "RP0HgGFG5M",
-                  }),
-                  spellCheck: !1,
-                }),
-          }),
-        )
-      : $[14],
-    T = J0($, 15)
-      ? K0($, 15, p(Q, { defaultMessage: "Cancel", id: "47FYwba+bI" }))
-      : $[15],
-    D = J1($, 16, r)
-      ? K1($, 16, r, p(L, { variant: "secondary", onClick: r, children: T }))
-      : $[17],
-    O = J0($, 18)
-      ? K0($, 18, p(Q, { defaultMessage: "Save", id: "jvo0vs3nF0" }))
-      : $[18],
-    k = J3($, 19, C, d, m)
-      ? K3(
-          $,
-          19,
-          C,
-          d,
-          m,
-          p(L, {
-            variant: "primary",
-            onClick: C,
-            disabled: d,
-            busy: m,
-            children: O,
-          }),
-        )
-      : $[22],
-    A = J2($, 23, D, k)
-      ? K2($, 23, D, k, h(ie.Footer, { children: [D, k] }))
-      : $[25];
-  return J2($, 26, w, A) ? K2($, 26, w, A, h(v, { children: [w, A] })) : $[28];
+              id: "RP0HgGFG5M",
+            }),
+        spellCheck: !1,
+      }),
+    }),
+    A = h(ie.Footer, {
+      children: [
+        p(L, {
+          variant: "secondary",
+          onClick: r,
+          children: p(Q, { defaultMessage: "Cancel", id: "47FYwba+bI" }),
+        }),
+        p(L, {
+          variant: "primary",
+          onClick: () => doSave(base.current),
+          disabled: d,
+          busy: m,
+          "aria-describedby": vid,
+          children: p(Q, { defaultMessage: "Save", id: "jvo0vs3nF0" }),
+        }),
+      ],
+    }),
+    cd = ie.ConfirmDiscard && p(ie.ConfirmDiscard, { when: !m && "edited" });
+  return h(v, { children: [conflictBanner, w, A, cd] });
 }
+var _useId6 = T;
 var ET = x((e) => {
   let $ = J9(41),
     {
@@ -2903,12 +3020,7 @@ var ET = x((e) => {
   }
   let u = i ? "pb-1" : "-mb-1",
     d = J1($, 16, u)
-      ? K1(
-          $,
-          16,
-          u,
-          f("mt-2 -mx-3 px-3 border-t-0.5 border-border-300 pt-2", u),
-        )
+      ? K1($, 16, u, f("mt-2 -mx-3 px-3 border-t-0.5 pt-2", u))
       : $[17],
     m = i ? 90 : 0,
     g = J1($, 18, m)
@@ -2945,7 +3057,7 @@ var ET = x((e) => {
             onClick: a,
             "aria-expanded": i,
             className:
-              "flex items-center gap-1 w-full py-1.5 px-1 -mx-1 rounded text-caption-regular font-sans text-muted-as-secondary hover:bg-surface-0 transition-colors",
+              "flex items-center gap-1 w-full py-1.5 px-1 -mx-1 rounded text-caption-regular font-sans text-muted-as-secondary hover:bg-fill-ghost-hover transition-colors",
             children: [g, _],
           }),
         )
@@ -2973,7 +3085,7 @@ var ET = x((e) => {
           r,
           o,
           p("div", {
-            className: "min-h-0 overflow-hidden",
+            className: "min-h-0 overflow-hidden -me-2 pe-2",
             children: p("div", {
               className: "ps-5 pt-1",
               children: p(eC, {
@@ -3016,6 +3128,7 @@ var GT = x((e) => {
     v = s !== void 0 && s,
     y = c === void 0 || c,
     b = su(),
+    G6id = _useId6(),
     x = w(e_),
     S = D(),
     { flat: C } = x,
@@ -3108,6 +3221,7 @@ var GT = x((e) => {
                     defaultMessage: "Go to folder",
                     id: "Fk7Y4kOEei",
                   }),
+                  "aria-describedby": G6id,
                   onClick: E,
                 })
               : void 0,
@@ -3123,7 +3237,7 @@ var GT = x((e) => {
             e,
             n,
             p(zb, {
-              label: A,
+              label: p("span", { id: G6id, children: A }),
               isExpanded: y,
               onToggle: l,
               tooltip: e,
@@ -3186,6 +3300,7 @@ var GT = x((e) => {
           47,
           A,
           p("span", {
+            id: G6id,
             className:
               "truncate text-caption-regular font-sans text-muted-as-secondary",
             children: A,
@@ -3243,6 +3358,7 @@ var GT = x((e) => {
                 defaultMessage: "Go to folder",
                 id: "Fk7Y4kOEei",
               }),
+              "aria-describedby": G6id,
               onClick: E,
             }),
         )
@@ -3253,13 +3369,10 @@ var GT = x((e) => {
           61,
           B,
           V,
-          p(P, {
-            density: "compact",
-            children: h("div", {
-              className:
-                "group flex items-center gap-1 py-1.5 px-1 -mx-1 rounded hover:bg-surface-0 transition-colors",
-              children: [B, V],
-            }),
+          h("div", {
+            className:
+              "group flex items-center gap-1 py-1.5 px-1 -mx-1 rounded hover:bg-fill-ghost-hover transition-colors",
+            children: [B, V],
           }),
         )
       : $[63],
@@ -3279,7 +3392,7 @@ var GT = x((e) => {
                 y ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
               ),
               children: h("div", {
-                className: "min-h-0 overflow-hidden ps-5",
+                className: "min-h-0 overflow-hidden ps-5 -me-2 pe-2",
                 children: [u, O && j],
               }),
             }),
@@ -3694,7 +3807,7 @@ function fE(e) {
                   type: "button",
                   onClick: () => g(!0),
                   className:
-                    "flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-surface-0 w-full text-start",
+                    "flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start",
                   children: [
                     p("div", {
                       className:
@@ -3755,7 +3868,7 @@ function fE(e) {
                                       type: "button",
                                       onClick: () => g(!0),
                                       className:
-                                        "flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-surface-0 w-full text-start",
+                                        "flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start focus-visible:-outline-offset-2",
                                       children: [
                                         p("div", {
                                           className:

@@ -4,8 +4,9 @@ const { coreError } = require("./codex.cjs");
 const { t } = require("./i18n/index.mjs");
 
 function interruptTurn(owner, payload) {
-  const { threadId, turnId, expected } = payload || {};
-  if (typeof threadId !== "string" || !threadId || typeof turnId !== "string" || !turnId
+  const { threadId, turnId, threadOnly = false, expected } = payload || {};
+  const allowThreadOnly = threadOnly === true;
+  if (typeof threadId !== "string" || !threadId || (!allowThreadOnly && (typeof turnId !== "string" || !turnId))
     || typeof expected?.connectionId !== "string" || !expected.connectionId
     || !Number.isSafeInteger(expected.connectionEpoch) || expected.connectionEpoch <= 0)
     throw new Error(t("The task identity is unavailable. Reconnect before stopping."));
@@ -26,7 +27,8 @@ function interruptTurn(owner, payload) {
   // (W14-code r4 shell review fix: 3.6556.2's Stop only interrupts the turn and its Goal card has no Resume).
   if (payload.pauseGoal === true)
     Promise.resolve(owner.request("thread/goal/set", { threadId, status: "paused" }, 30000, connection)).catch(() => {});
-  return owner.request("turn/interrupt", { threadId, turnId }, 120000, connection);
+  const params = allowThreadOnly && (typeof turnId !== "string" || !turnId) ? { threadId } : { threadId, turnId };
+  return owner.request("turn/interrupt", params, 120000, connection);
 }
 
 module.exports = { interruptTurn };

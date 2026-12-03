@@ -28,7 +28,23 @@ export const CHANGES_MENU_LABELS = Object.freeze({
   wordDiff: t("Highlight changed words"),
   hideWhitespace: t("Hide whitespace changes"),
   refresh: t("Refresh"),
+  fileListPosition: t("File list position"),
+  // panes-04 (fix2): ce12b3e72 No.files (lzbngN8i0l), the Files pane's twin of the same preference.
+  fileTreePosition: t("File tree position"),
 });
+// panes-04: 6.28899.6 ce12b3e72-zyn4JUf1.js Fo("diff") / Po: the File list position submenu (value
+// "diff-nifty-pudding", hint = the current choice, radio items "diff-nifty-pudding-<auto|left|right>").
+export const FILE_LIST_POSITION_LABELS = Object.freeze({ auto: t("Automatic"), left: t("Left"), right: t("Right") });
+const POSITIONS = ["auto", "left", "right"];
+/** ce12b3e72#Fo(kind): `{value: "<kind>-nifty-pudding", label: No[kind], hint: Po[current], items: radio Po rows}`; kind is
+ *  "diff" (Changes, "File list position") or "files" (Files, "File tree position"). Both write epitaxy-nifty-pudding. */
+export function filePositionMenuItem(kind, position, onPositionChange) {
+  const current = POSITIONS.includes(position) ? position : "auto";
+  return { value: `${kind}-nifty-pudding`, label: kind === "files" ? CHANGES_MENU_LABELS.fileTreePosition : CHANGES_MENU_LABELS.fileListPosition,
+    hint: FILE_LIST_POSITION_LABELS[current],
+    items: POSITIONS.map((choice) => ({ value: `${kind}-nifty-pudding-${choice}`, label: FILE_LIST_POSITION_LABELS[choice],
+      checked: current === choice, checkedRole: "radio", onSelect: () => onPositionChange(choice) })) };
+}
 export const EXPAND_ALL_TOO_LARGE = t("This diff is too large to expand at once. Select a file to expand it.");
 const noop = () => {};
 export function changesMenuSections({ hasPatch = false, layoutSplit = false, canFitSplit = true, wordWrap = true, wordDiff = true, hideWhitespace = false,
@@ -36,10 +52,12 @@ export function changesMenuSections({ hasPatch = false, layoutSplit = false, can
   onFoldAll = noop, onLayoutChange = noop, onWordWrapChange = noop, onWordDiffChange = noop, onHideWhitespaceChange = noop, onRefresh = noop } = {}) {
   const refresh = { key: "diff-refresh", items: [{ value: "diff-refresh", label: CHANGES_MENU_LABELS.refresh, onSelect: () => onRefresh() }] };
   if (!hasPatch) return [refresh];
-  // fileList: {canFit, shown, tree, groupByKind, shortcut, onToggle, onTreeChange, onGroupByKindChange}.
+  // fileList: {canFit, shown, tree, groupByKind, shortcut, onToggle, onTreeChange, onGroupByKindChange, position, onPositionChange}.
   const list = fileList ? [
     ...(fileList.canFit !== false ? [{ value: "diff-file-list", label: CHANGES_MENU_LABELS.showFiles, checked: !!fileList.shown, checkedRole: "checkbox", keepOpen: true,
       shortcut: fileList.shortcut, onSelect: () => fileList.onToggle?.() }] : []),
+    // ce12b3e72 Io: `t = n ? [n] : []; t.push(s, i, p)` (Show files, File list position, Group…, Separate…).
+    ...(fileList.onPositionChange ? [filePositionMenuItem("diff", fileList.position, fileList.onPositionChange)] : []),
     { value: "diff-file-tree", label: CHANGES_MENU_LABELS.groupByFolder, checked: fileList.tree !== false, checkedRole: "checkbox", keepOpen: true,
       onSelect: () => fileList.onTreeChange?.(fileList.tree === false) },
     { value: "diff-group-by-kind", label: CHANGES_MENU_LABELS.groupByKind, checked: !!fileList.groupByKind, checkedRole: "checkbox", keepOpen: true,

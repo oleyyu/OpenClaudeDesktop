@@ -1,6 +1,7 @@
 // w10-ccres-e31-diff (E31 diff browser, panes:C2-7): the Changes pane's Commits section on 3.6556.2 c44d00c7f
 // (Bi / Ni / Fi / Ii) and the ⌥F9 / ⇧⌥F9 PR-comment bindings (Jd Qn). Source-only: official chunks are read as text,
 // never executed; the host components render through Vite SSR.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -210,10 +211,13 @@ test('official 3.6556.2 Changes file header (aa / la / _a / il, the c219730b0 he
   ];
   for (const feature of features) assert.ok(text.includes(feature), feature);
   const host = source('src/source-diff.jsx');
-  for (const literal of ['sdiff-header group/diff-file @container/diff-file relative', 'flex items-center justify-center size-[16px] shrink-0 text-muted-as-secondary',
-    ' -rotate-90 [&:where(:root[dir=rtl]_:dir(rtl))]:rotate-90', '<FileTypeIcon fileName={file.path || path} size="xs" className="shrink-0 text-muted-as-secondary" />',
+  // panes-05: 6.28899.6 c165e649d-lqVKtekY.js#zl/#Al/#Hl updated trigger container to `group/panel-subheader`,
+  // FileTypeIcon to `text-muted-control`, and open-file wrapper to `pointer-events-none absolute inset-y-0 end-0 flex items-center pe-md`
+  // (was: 3.6556.2 `group/diff-file`, `text-muted-as-secondary`, opacity-0 `group-hover/diff-file:opacity-100`).
+  for (const literal of ['sdiff-header group/panel-subheader @container/diff-file relative', 'flex items-center justify-center size-[16px] shrink-0 text-muted-as-secondary',
+    ' -rotate-90 [&:where(:root[dir=rtl]_:dir(rtl))]:rotate-90', '<FileTypeIcon fileName={file.path || path} size="xs" className="shrink-0 text-muted-control" />',
     '<span dir="ltr" className="sdiff-counts flex shrink-0 items-center gap-0.5 text-body tabular-nums">',
-    'sdiff-open-file absolute inset-y-0 end-0 flex items-center pe-md opacity-0 transition-opacity motion-reduce:transition-none group-hover/diff-file:opacity-100 group-focus-within/diff-file:opacity-100 pointer-coarse:opacity-100',
+    'sdiff-open-file pointer-events-none absolute inset-y-0 end-0 flex items-center pe-md',
     'sdiff-view-image pointer-events-none absolute inset-y-0 end-0 flex items-center gap-xs pe-md', "'min-w-0 shrink-[9999] truncate text-body text-muted-as-secondary'",
     'sdiff-renamed flex min-w-0 shrink-[9999] items-baseline gap-1 overflow-hidden whitespace-nowrap text-body text-muted-as-secondary'])
     assert.ok(host.includes(literal), literal);

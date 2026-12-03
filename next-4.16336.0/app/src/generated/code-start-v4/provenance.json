@@ -4,7 +4,7 @@
   "generator": "scripts/extract-code-start-v4.mjs",
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "roots": [
     {
@@ -229,9 +229,9 @@
   },
   "importKinds": {
     "react": 17,
-    "shared-graph": 16,
+    "shared-graph": 18,
     "generated": 68,
-    "linked": 8,
+    "linked": 6,
     "adapter": 16
   },
   "heldByCdsCore": [
@@ -292,6 +292,13 @@
       ]
     },
     {
+      "module": "shared-62.mjs",
+      "source": "shared-62-DoCqVpIq.js",
+      "bindings": [
+        "pC"
+      ]
+    },
+    {
       "module": "shared-0.mjs",
       "source": "shared-0-CnnWnVrT.js",
       "bindings": [
@@ -305,6 +312,24 @@
       "source": "preload-helper-BBljBeZo.js",
       "bindings": [
         "e"
+      ]
+    },
+    {
+      "module": "shared-212.mjs",
+      "source": "shared-212-BHMAi0oa.js",
+      "bindings": [
+        "Av",
+        "Bv",
+        "Fv",
+        "Iv",
+        "Nv",
+        "Pv",
+        "Sv",
+        "bv",
+        "gv",
+        "jv",
+        "vv",
+        "xv"
       ]
     }
   ],
@@ -436,6 +461,18 @@
       "local": "R",
       "name": "asElementNode",
       "via": "shared-frame-CJdE5Ria.js:nm"
+    },
+    {
+      "module": "c5b9e310e.mjs",
+      "local": "a",
+      "name": "kv",
+      "via": "shared-212-BHMAi0oa.js:ob"
+    },
+    {
+      "module": "shared-212.mjs",
+      "local": "kv",
+      "name": "kv",
+      "via": "shared-212-BHMAi0oa.js#kv"
     },
     {
       "module": "start.mjs",

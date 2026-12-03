@@ -228,7 +228,7 @@ function c1(e) {
   if (h || ((r?.is_error || (L && !g.content)) && !g.id)) return null;
   let W = H && (l ? "pt-2" : U ? "pt-4" : "pt-3"),
     ne = H && (d ? "pb-2" : U ? "pb-4" : "pb-3"),
-    re = c === "multi_edit_not_last" && (te ? "hidden" : "h-0"),
+    re = c === "multi_edit_not_last" && (te ? "hidden" : "invisible h-0"),
     G = U && "ps-[var(--msg-block-inset,0.5rem)]",
     ie = J4($, 40, W, ne, re, G)
       ? K4($, 40, W, ne, re, G, p(W, ne, re, G))

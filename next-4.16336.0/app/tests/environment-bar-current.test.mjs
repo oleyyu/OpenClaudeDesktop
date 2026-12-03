@@ -4,6 +4,7 @@
 // gge hysteresis) and its model slot the 4.16336.0 Exe (composer-env-v4/model-effort.mjs). SSR of the composer, the
 // original hooks under a minimal hook dispatcher with fake ResizeObserver / MutationObserver / layout boxes, and the
 // stylesheet; nothing opens a window.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -14,7 +15,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { withMemoCache } from './support/react-memo-cache.mjs';
-import { designEntryStylesheets, legacyGlobalStylesheets } from '../scripts/current-design-assets.mjs';
+import { designEntryStylesheets, designGlobalStylesheets, legacyGlobalStylesheets } from '../scripts/current-design-assets.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const h = React.createElement;
@@ -80,7 +81,8 @@ test("second: the folder chip shows the basename or 'Choose…', the path as its
   assert.match(second, />project<\/span>/);
   assert.equal([...second.matchAll(/data-cds="Icon"/g)].length, 1);
   const empty = slot(home({ workdir: '' }), 'environment-bar-second');
-  assert.match(empty, />Choose…<\/span>/);
+  // composer-16: 6.28899.6 c73f45bc3 hWe's empty label is "Choose folder" (BFbBbXwroR, generated/composer-v6/folder-chip.mjs).
+  assert.match(empty, />Choose folder<\/span>/);
   assert.match(tag(empty, 'environment-bar-folder'), /aria-label="Folder: Choose folder…"/);
   assert.doesNotMatch(tag(empty, 'environment-bar-folder'), /title=/);
   // 4.16336.0 Jge folder slot `shown && !starting && (activeStored === null || cloud without repos)`: a chosen saved (local)
@@ -117,7 +119,8 @@ test('model, mode and ring: vge’s right group holds the Exe model slot, then t
   // `o = bar && !loading`), so the effort group stays empty (empty:hidden). The model trigger is Uye's ghost U with
   // Y5(t, t) "shrink text-secondary" holding X5 (givesWay name, then the tail words).
   const model = slot(html, 'environment-bar-model');
-  assert.match(model, /^<div data-testid="environment-bar-model" class="flex items-center gap-1">/);
+  // composer-14: 6.28899.6 c73f45bc3 p_ model slot is `flex items-center gap-1 empty:hidden`.
+  assert.match(model, /^<div data-testid="environment-bar-model" class="flex items-center gap-1 empty:hidden">/);
   const groups = [...model.matchAll(/<div class="flex empty:hidden rounded [^"]*">/g)];
   assert.equal(groups.length, 2, 'Exe: model and effort u8 groups');
   assert.match(model, /<button type="button" data-cds="Button" data-cds-ghost=""[^>]*class="[^"]* shrink text-secondary sc-model-trigger" aria-label="Model: Fixture High" data-testid="environment-row-model"/);
@@ -221,7 +224,9 @@ test('a0: a content change (signature i0) re-measures while iconOnly; a wrapped 
   fit.chipsRef.current = bar.chips; fit.pickersRef.current = bar.pickers; fit.modeRef.current = bar.mode;
   fit.rowRef(bar.row);
   bar.layout.row.width = 300; bar.fire(); assert.equal(f.render().iconOnly, true);
-  assert.equal(Env.environmentBarSignature(bar.chips, bar.pickers, bar.mode, false), 'This computerproject|AutoFixtureHigh|52|false');
+  // composer-14 r2-fix2: 6.28899.6 c73f45bc3 l_ adds the 20ch font probe's offsetWidth before the wrapped flag.
+  assert.equal(Env.environmentBarSignature(bar.chips, bar.pickers, bar.mode, { offsetWidth: 160 }, false), 'This computerproject|AutoFixtureHigh|52|160|false');
+  assert.equal(Env.environmentBarSignature(bar.chips, bar.pickers, bar.mode, null, false), 'This computerproject|AutoFixtureHigh|52||false');
   // Same width, but the folder changed (MutationObserver): the bar expands, measures again and, still overflowing, collapses
   // with the new need — one state change per pass, ending iconOnly.
   bar.layout.chips.text = 'This computerother';
@@ -236,6 +241,24 @@ test('a0: a content change (signature i0) re-measures while iconOnly; a wrapped 
   wrapped.layout.pickers.offsetTop = 30; wrapped.layout.row.width = 400; wrapped.layout.pickers.left = 600;
   wrapped.fire(); assert.equal(g.render().iconOnly, false, 'the far pickers line does not count once wrapped');
   wrapped.layout.chips.width = 420; wrapped.fire(); assert.equal(g.render().iconOnly, true, 'the chips line overflowing does');
+});
+
+test('composer-14 r2-fix2 (6.28899.6 c73f45bc3 u_): the fit hook hands out a font probe ref, observes it, and refits when it resizes', () => {
+  const f = hookFixture(() => Env.useEnvironmentBarFit());
+  const bar = fakeBar();
+  let fit = f.render();
+  assert.deepEqual(Object.keys(fit), ['iconOnly', 'rowRef', 'chipsRef', 'pickersRef', 'modeRef', 'fontRef']);
+  const font = { offsetWidth: 160 };
+  fit.chipsRef.current = bar.chips; fit.pickersRef.current = bar.pickers; fit.modeRef.current = bar.mode; fit.fontRef.current = font;
+  fit.rowRef(bar.row);
+  assert.deepEqual(bar.observers.resize[0].nodes, [bar.row, bar.mode, font], 'u_: `r.observe(e); for (let e of [c.current, l.current]) e && r.observe(e)`');
+  bar.layout.row.width = 300; bar.fire(); assert.equal(f.render().iconOnly, true);
+  // Below need + 2 (need 400) with the same signature the chips stay icons, even though the pickers would fit now.
+  bar.layout.row.width = 350; bar.layout.pickers.left = 50;
+  bar.fire(); assert.equal(f.render().iconOnly, true, 'held: same content, same font');
+  // The font probe resized (l_'s `r?.offsetWidth`): the kept fit no longer matches, so the bar measures again and fits.
+  font.offsetWidth = 200;
+  bar.fire(); assert.equal(f.render().iconOnly, false, 'a changed font signature re-measures');
 });
 
 test('iconOnly chips (the n0 context): u0 hides its text for sr-only and its tooltip takes over; the place tooltip names the place', () => {
@@ -295,12 +318,15 @@ test('the chips open the host menus through onMenu with the trigger as anchor; A
 // 3.6556.2 rule and names the generated region that draws it).
 function loadedStyles(appRoot) {
   const read = (file) => readFileSync(path.join(appRoot, file), 'utf8');
-  const names = [...designEntryStylesheets, ...legacyGlobalStylesheets];
+  // 6.28899.6 foundation (was: [...designEntryStylesheets, ...legacyGlobalStylesheets] + /assets/legacy-utilities.css):
+  // c3fde7009 moved to designGlobalStylesheets and 4.16 rules still used by legacy slices are served via official-4.16-restated.css.
+  const names = [...designEntryStylesheets, ...designGlobalStylesheets, ...legacyGlobalStylesheets];
   assert.deepEqual([...read('index.html').matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map((m) => m[1]),
-    [...names.map((name) => `/assets/v1/${name}`), '/assets/legacy-utilities.css'], 'index.html stylesheet links');
+    [...names.map((name) => `/assets/v1/${name}`), '/assets/official-4.16-restated.css', '/assets/legacy-utilities.css'], 'index.html stylesheet links');
   const registry = JSON.parse(read('public/style-compatibility.json'));
+  const restated = read('public/assets/official-4.16-restated.css');
   return {
-    official: names.map((name) => read(`public/assets/v1/${name}`)).join('\n'),
+    official: [...names.map((name) => read(`public/assets/v1/${name}`)), restated].join('\n'),
     compat: read('public/assets/legacy-utilities.css'),
     legacyRegions: (token) => (registry.rules.some((rule) => rule.baselineVersion === '3.6556.2' && rule.references.some((ref) => ref.className === token))
       ? registry.legacyDebt.owners.filter((owner) => owner.kind === 'region' && owner.classes.includes(token)).map((owner) => owner.area) : []),

@@ -263,3 +263,49 @@ export function markdownFilePlan(text) {
 export function releaseMarkdownFilePlan(text) {
   if (cachedPlan?.source === text) cachedPlan = null;
 }
+
+function cleanHeadingText(raw) {
+  return raw
+    .replace(/[ \t]+#+[ \t]*$/, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/(\*\*|__|~~)(.*?)\1/g, '$2')
+    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1')
+    .trim();
+}
+
+// Pure Markdown ATX heading extractor for the viewer Outline popover.
+// Skips YAML frontmatter and fenced code blocks; returns 1-based line numbers
+// and 0-based rendered heading indices.
+export function extractMarkdownHeadings(text) {
+  if (typeof text !== 'string' || !text) return [];
+  const frontmatter = splitFrontmatter(text);
+  const lines = text.split(/\r?\n/);
+  let startLine = 0;
+  if (frontmatter?.body != null) {
+    const bodyLines = frontmatter.body.split(/\r?\n/);
+    startLine = Math.max(0, lines.length - bodyLines.length);
+  }
+  const headings = [];
+  let fence = null;
+  for (let i = startLine; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed);
+    if (fenceMatch) {
+      const char = fenceMatch[1][0], len = fenceMatch[1].length;
+      if (!fence) fence = { char, len };
+      else if (fence.char === char && len >= fence.len && trimmed.length === len) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    const match = /^ {0,3}(#{1,6})(?:[ \t]+|$)(.*)$/.exec(line);
+    if (!match) continue;
+    const label = cleanHeadingText(match[2]);
+    if (!label) continue;
+    headings.push({ level: match[1].length, text: label, line: i + 1, index: headings.length });
+  }
+  return headings;
+}

@@ -3,6 +3,7 @@
 // card-shown report, the plan marks and the TurnBoxHost over the real state.js reducer — and DT's "hidden while the
 // next-step row shows" rule against the loaded official stylesheet. SSR for markup (no effects or refs run there, so the
 // placement is fixed by the test), pure functions called directly. No browser, no DOM, no network, no real session.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -238,8 +239,11 @@ const underHidden = (el) => ancestors(el).some((a) => a.attrs.has('hidden'));
 const ruleButton = (el) => { const n = next(el); return !!n?.attrs.has('data-turn-next') && descendants(n).some((d) => d.tag === 'button' && !underHidden(d) && !ancestors(d).some((a) => a.attrs.has('data-turn-dismiss'))); };
 // :has(+[data-turn-next] p:not([hidden] p))
 const ruleText = (el) => { const n = next(el); return !!n?.attrs.has('data-turn-next') && descendants(n).some((d) => d.tag === 'p' && !underHidden(d)); };
-const DT_CLASS = 'flex flex-col gap-1 p-4 [&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden';
-const dtHidden = (html) => { const tree = parse(html); const dt = descendants(tree).find((d) => d.attrs.get('class') === DT_CLASS); assert.ok(dt, 'DT rendered'); return ruleButton(dt) || ruleText(dt); };
+// claude-6.28899.6-1to1-20261130 code-23 (c8abb834a#J/#Xn): the [&:has(+[data-turn-next]...)] hiding classes sit on
+// TurnBox's wrapper div around TurnBoxTodos (was: combined on TurnBoxTodos's `flex flex-col gap-1 p-4` div).
+const DT_WRAP_CLASS = ' [&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden';
+const DT_CLASS = 'flex flex-col gap-1 p-4';
+const dtHidden = (html) => { const tree = parse(html); const dt = descendants(tree).find((d) => d.attrs.get('class') === DT_WRAP_CLASS); assert.ok(dt, 'DT rendered'); return ruleButton(dt) || ruleText(dt); };
 
 test('TB-5 the loaded stylesheet carries both DT rules as display:none', () => {
   // The loaded stylesheet is the current design's c6a992d55 entry sheet (current-design-assets.mjs), linked by index.html.
@@ -251,14 +255,18 @@ test('TB-5 the loaded stylesheet carries both DT rules as display:none', () => {
     + '.\\[\\&\\:has\\(\\+\\[data-turn-next\\]_p\\:not\\(\\[hidden\\]_p\\)\\)\\]\\:hidden:has(+[data-turn-next] p:not([hidden] p)){display:none}';
   assert.equal(count(css, rule), 1);
   assert.equal(count(official('cccc2cf0a-B0D--VZp.js'), '[&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden'), 1);
-  assert.equal(count(fs.readFileSync(path.join(app, 'src/generated/turn-box/turn-box.mjs'), 'utf8'), DT_CLASS), 1);
+  assert.equal(count(fs.readFileSync(path.join(app, 'src/generated/turn-box/turn-box.mjs'), 'utf8'), DT_WRAP_CLASS), 1);
+  assert.equal(count(fs.readFileSync(path.join(app, 'src/generated/turn-box/turn-box.mjs'), 'utf8'), `"${DT_CLASS}"`), 1);
 });
 
 test('TB-5 DT is hidden exactly when the next-step row shows text or a non-dismiss button', () => {
   const todos = [{ id: '0', content: 'Fix the bug', status: 'in_progress' }];
   const host = hostFor(emptyState, {});
   const pair = (row) => renderToStaticMarkup(React.createElement(A.TurnBoxHost.Provider, { value: host },
-    React.createElement('div', null, React.createElement(B.TurnBoxTodos, { todos, stale: false, working: true, parked: false, agentsRunning: 0 }),
+    React.createElement('div', null,
+      React.createElement('div', { className: DT_WRAP_CLASS },
+        React.createElement('div', { className: 'min-h-0 min-w-0' },
+          React.createElement(B.TurnBoxTodos, { todos, stale: false, working: true, parked: false, agentsRunning: 0 }))),
       React.createElement('div', { 'data-turn-next': '', hidden: row.hidden }, row.children))));
   const p = React.createElement('p', null, 'Claude is waiting on you.');
   const button = React.createElement('button', null, 'Create PR');
@@ -463,7 +471,9 @@ test('R4g review: main.jsx\'s App wiring over the reducer — the box shows on a
     }
     const slotHtml = dom.html(transcriptSlot());
     // DT (TurnBoxTodos) with the three steps, live (not the stale "before your last message" card), portalled into the slot.
-    assert.equal(count(slotHtml, DT_CLASS.replace(/&/g, '&amp;').replace(/>/g, '&gt;')), 1, 'DT renders in the transcript tail slot');
+    // claude-6.28899.6-1to1-20261130 code-23 (c8abb834a#J/#Xn): wrapper carries DT_WRAP_CLASS, inner DT carries DT_CLASS (was: combined in DT_CLASS).
+    assert.equal(count(slotHtml, DT_WRAP_CLASS.replace(/&/g, '&amp;').replace(/>/g, '&gt;')), 1, 'DT wrapper renders in the transcript tail slot');
+    assert.equal(count(slotHtml, `class="${DT_CLASS}"`), 1, 'DT renders in the transcript tail slot');
     for (const text of ['Read the code', 'Fix the bug', 'Run the tests']) assert.equal(count(slotHtml, text), 1, text);
     assert.equal(count(slotHtml, 'Plan from before your last message'), 0);
     assert.equal(count(slotHtml, 'data-turn-next=""'), 1);

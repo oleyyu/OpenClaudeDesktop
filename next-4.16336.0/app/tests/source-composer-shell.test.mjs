@@ -4,6 +4,7 @@
 // card in its layouts, a real cascade over the renderer's stylesheets, the original shell's hooks driven under a minimal
 // hook dispatcher with fake observers / frames / events (the --cmp-wrap-h measure, the multiline switch, click-to-focus,
 // the drop hook), the host editor box and the focus / caret handle. Nothing opens a window.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -249,9 +250,11 @@ test('the + trigger under controlled events: a press opens the Add menu at the b
   element().props.onKeyDown(key('ArrowDown', { nativeEvent: { isComposing: true } }));
   element().props.onKeyDown(key('Enter'));
   assert.deepEqual(calls, [], 'open, modified, composing and other keys leave it to the button');
-  // SourceComposer hands the press to main.jsx onMenu("add", the button, no data, the entry), as the chin menus do.
+  // SourceComposer hands the press to main.jsx onMenu("add", the button, no data, the entry), wrapped in ComposerAddMenu (CDS Dropdown) when codeAddMenu is passed.
+  // was: assert.match(source, /leading=\{singleRowCard \? <ComposerAddTrigger \{\.\.\.CARD_ADD_TRIGGER\} open=\{menuKind === "add"\} tooltipOpen=\{menuKind \? false : undefined\}\s+onOpen=\{\(entry, event\) => onMenu\("add", event\.currentTarget, undefined, entry\)\} \/> : undefined\}/);
   const source = fs.readFileSync(path.join(app, 'src/source-composer.jsx'), 'utf8');
-  assert.match(source, /leading=\{singleRowCard \? <ComposerAddTrigger \{\.\.\.CARD_ADD_TRIGGER\} open=\{menuKind === "add"\} tooltipOpen=\{menuKind \? false : undefined\}\s+onOpen=\{\(entry, event\) => onMenu\("add", event\.currentTarget, undefined, entry\)\} \/> : undefined\}/);
+  assert.match(source, /leading=\{singleRowCard \? renderCodeAddControl\(CARD_ADD_TRIGGER\) : undefined\}/);
+  assert.match(source, /<ComposerAddTrigger ref=\{codeAddAnchor\} \{\.\.\.triggerProps\} open=\{menuKind === "add"\} tooltipOpen=\{menuKind \? false : undefined\}\s+onOpen=\{\(entry, event\) => onMenu\("add", event\.currentTarget, undefined, entry\)\} \/>/);
 });
 
 test("the Add menu (jj + Dj) on the host SourceMenu: side top, align start, 'epitaxy-root break-words', GR collision padding; the first row is Dj", () => {
@@ -272,18 +275,26 @@ test("the Add menu (jj + Dj) on the host SourceMenu: side top, align start, 'epi
   assert.match(filesRow, /role="menuitem"[^>]*>.*Add files or photos/);
   assert.equal(unid(filesRow),
     unid(renderToStaticMarkup(h(SourceMenuModule.SourceMenu.Item, { icon: 'Attachment', shortcut: 'cmd+u', onClick: noop }, 'Add files or photos'))));
-  // main.jsx wiring: the popup and the first row are these; every other row is a host capability (xj / pj order), and the
-  // rows the host has nothing behind take the official absent branch (no Linear, no coordinator toggle).
+  // main.jsx wiring (composer-12, 6.28899.6 c953ed1e5#Q): Code "+" menu renders via CDS Dropdown (ComposerAddMenu + ChatAddMenuItems + codeAddMenuEntries).
+  // was: assert.match(main, /menu\?\.kind === "add" \? <ComposerAddMenuPopup ...>/);
+  //      assert.match(main, /<ComposerAddFilesItem shortcut="cmd\+u" onSelect=\{attach\} \/>/);
+  //      rows = ['<ComposerAddFilesItem', 'onClick={addFolderFromMenu}>{t("Add folder")}', ...];
   const main = fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
-  assert.match(main, /menu\?\.kind === "add" \? <ComposerAddMenuPopup key=\{menu\.token \?\? "add"\} anchor=\{menu\.anchor\} label=\{t\("Add"\)\} className="add-menu" onClose=\{closeMenu\} initialHighlight=\{menu\.entry\}>\{menuContent\(\)\}<\/ComposerAddMenuPopup>/);
-  assert.match(main, /<ComposerAddFilesItem shortcut="cmd\+u" onSelect=\{attach\} \/>/);
+  assert.match(main, /codeAddMenu=\{mode === "code" \? \(menu\?\.kind === "add" \? menuContent\(\) : null\) : undefined\}/);
+  assert.match(main, /const codeEntries = codeAddMenuEntries\(\{/);
   assert.ok(!main.includes('t("Add files or photos")'), 'the row label is Dj\'s');
   assert.ok(!/Import Linear issue|onCoordinatorModeChange/.test(main));
-  // w13-chatfn-tools: the connectors row is a local (addConnectorsRow) the Chat + menu shares; the Code menu places it here.
-  const rows = ['<ComposerAddFilesItem', 'onClick={addFolderFromMenu}>{t("Add folder")}', '{t("Import GitHub issue")}', '{t("Slash commands")}', '{addConnectorsRow}', 'data-testid="add-plugins"'];
-  const at = rows.map((row) => main.indexOf(row));
-  assert.ok(at.every((i) => i > 0), rows.filter((_, i) => at[i] < 0).join(', '));
+  const codeBlock = main.slice(main.indexOf('const codeEntries = codeAddMenuEntries({'));
+  const rows = ['attach,', 'addFolder:', 'github:', 'slashCommands:', 'connectors:', 'plugins:'];
+  const at = rows.map((row) => codeBlock.indexOf(row));
+  assert.ok(at.every((i) => i >= 0), rows.filter((_, i) => at[i] < 0).join(', '));
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'Dj, folder, GitHub issue, Slash commands, Connectors, Plugins');
+  // composer-12: verify CDS Dropdown entries and plugin/connector error/loading status copy.
+  const entries = AddMenu.codeAddMenuEntries({ attach: noop, addFolder: noop, slashCommands: noop, pluginsStatus: 'error', onRetryPlugins: noop });
+  assert.equal(entries[0].label, 'Add files or photos');
+  assert.equal(entries.at(-1).label, 'Couldn’t load plugins');
+  assert.equal(entries.at(-1).busyLabel, 'Loading plugins');
+  assert.equal(AddMenu.codeAddStatusRow({ kind: 'couldNotLoadConnectors', busy: true, onRetry: noop }).busyLabel, 'Loading connectors');
 });
 
 test("bash, history, suggestion, compact placeholder and attachments go to uM's parts: Header, Actions trailing, Overlay, Attachments shelf", () => {

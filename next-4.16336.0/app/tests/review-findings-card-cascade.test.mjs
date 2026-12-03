@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // code-26: cds-core reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

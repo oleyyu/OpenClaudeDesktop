@@ -78,7 +78,7 @@ import { Dp as fe } from "./shared-183.mjs";
 import { ID as Se } from "./shared-212.mjs";
 import {
   uT as B,
-  cT as ce,
+  ApprovalActions as ce,
   GG as de,
   mw as le,
   vT as se,
@@ -507,7 +507,7 @@ function Ft(e) {
                     id: o,
                     "data-testid": "approval-file-inputs-unnamed-warning",
                     children: t(p, {
-                      variant: "warning",
+                      variant: "urgent",
                       role: "none",
                       children: t("span", {
                         className: x ? gt : void 0,
@@ -806,8 +806,8 @@ function Zt(l) {
               ? void 0
               : t(H, {
                   defaultMessage:
-                    "Your admin hasn\u2019t enabled this option. Ask them to turn it on in Organization settings \u2192 Cowork.",
-                  id: "fFWsPykd/G",
+                    "Your admin hasn\u2019t enabled this option. Ask them to turn it on in Organization settings \u2192 Capabilities \u2192 Tool approvals.",
+                  id: "K9j0QoAkRz",
                 })),
         )
       : $[8],

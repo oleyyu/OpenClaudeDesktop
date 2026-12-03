@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -126,7 +127,8 @@ const load = async () => {
       server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
   }
   const [card, landing] = await Promise.all([server.ssrLoadModule('/src/source-question-card.jsx'),
-    server.ssrLoadModule('/src/generated/approval-landing/card-landing.mjs')]);
+    // U-ALL-FIX-1126 Q11 (was: the 3.6556.2 approval-landing): the card's landing store is the 4.16336.0 one.
+    server.ssrLoadModule('/src/generated/approval-landing-v4/card-landing.mjs')]);
   return { ...card, ...landing };
 };
 after(() => server?.close());
@@ -317,16 +319,20 @@ test('multiSelect: digits and ↵ toggle, arrows move only the highlight, which 
 
 test('source wiring: the card imports markCardPick from the generated landing and passes the model its state', () => {
   const source = fs.readFileSync(path.join(ROOT, 'src/source-question-card.jsx'), 'utf8');
-  assert.match(source, /import \{ markCardPick \} from "\.\/generated\/approval-landing\/card-landing\.mjs";/);
+  // U-ALL-FIX-1126 Q11 (was: ./generated/approval-landing/): markCardPick is the 4.16336.0 approval-landing-v4 I.
+  assert.match(source, /import \{ markCardPick \} from "\.\/generated\/approval-landing-v4\/card-landing\.mjs";/);
   assert.match(source, /questionCardKeyDown\(event, \{[\s\S]*?\}, markCardPick, root\.current\)/);
   assert.match(source, /event\.nativeEvent\?\.stopImmediatePropagation\?\.\(\);/);
   // W12: CDS parts come through a facade (R6), the card's rows and listeners from the question-card target. host-wiring/chat
   // (4.16336.0): the card's own CDS markup comes from the cds-core facade. chat-cowork-1to1 r2 (cowork-r2-02): the header
   // and rows are 4.16336.0 question-card-v4, so the header's `trailing` Buttons / Icon and the radio mark's top-align class
-  // are cds-core too (no view-tabs facade left); the digit listener stays on the 3.6556.2 landing store with markCardPick.
+  // are cds-core too (no view-tabs facade left). U-ALL-FIX-1126 Q11 (was: question-card/digit-shortcuts.mjs, the 3.6556.2
+  // landing store): the digit listener and the primary button are question-card-v4's, on the 4.16336.0 landing store.
   assert.match(source, /import \{ CdsButton, CdsIcon, CdsTextArea, CdsShortcut, CdsCheckboxIndicator, cdsCheckboxTopAlignClass, cdsClassNames \} from "\.\/cds-core\.mjs";/);
   assert.doesNotMatch(source, /generated\/view-tabs\//);
   assert.match(source, /from "\.\/generated\/question-card-v4\/option-row\.mjs";/);
-  assert.match(source, /from "\.\/generated\/question-card\/digit-shortcuts\.mjs";/);
+  assert.match(source, /from "\.\/generated\/question-card-v4\/digit-shortcuts\.mjs";/);
+  assert.match(source, /from "\.\/generated\/question-card-v4\/primary-button\.mjs";/);
+  assert.doesNotMatch(source, /generated\/(question-card|approval-landing)\//);
   assert.equal(fs.existsSync(path.join(ROOT, 'src/source-question-card.css')), false, 'the host sq-* stylesheet is gone');
 });

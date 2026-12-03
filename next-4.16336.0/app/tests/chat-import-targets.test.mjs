@@ -10,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
-  DEFAULT_CONTEXT_WINDOW, DEFAULT_INSTRUCTIONS, IMPORT_MAX_MESSAGES, INJECT_BATCH, IMPORTED_LEFT_OUT, MINIMAX_GLOBAL_MAX_BYTES, MINIMAX_HANDOFF_MARGIN,
-  SEED_CALLS_MAX_CHARS, boundCalls, fitHandoffInstructions, handoffInstructions, importBudgets, importInto, minimaxHandoffLimit, planStrategies, prepareImport,
+  DEFAULT_CONTEXT_WINDOW, DEFAULT_INSTRUCTIONS, IMPORT_MAX_MESSAGES, INJECT_BATCH, IMPORTED_LEFT_OUT,
+  SEED_CALLS_MAX_CHARS, boundCalls, fitHandoffInstructions, handoffInstructions, importBudgets, importInto, planStrategies, prepareImport,
   responseItemsOf, trimMessages,
 } from '../electron/chat-import/targets.mjs';
 import { redactSecrets, REDACTED } from '../electron/chat-import/redact.mjs';
@@ -178,10 +178,8 @@ test('native on any core reporting threadImport; fork only where the bridge reac
     assert.deepEqual(planStrategies(session(core), { id: core, capabilities: caps }), ['native', 'handoff'], `${core}→${core}: no fork (opening the original writes to it)`);
     assert.deepEqual(planStrategies(session('codex'), { id: core, capabilities: caps }), ['native', 'handoff']);
   }
-  for (const core of ['opencode', 'mimo']) {
-    assert.deepEqual(planStrategies(session(core), { id: core, capabilities: caps }), ['fork', 'native', 'handoff'], `${core}→${core}`);
-    assert.deepEqual(planStrategies(session('claude-code'), { id: core, capabilities: caps }), ['native', 'handoff']);
-  }
+  assert.deepEqual(planStrategies(session('opencode'), { id: 'opencode', capabilities: caps }), ['fork', 'native', 'handoff'], 'opencode→opencode');
+  assert.deepEqual(planStrategies(session('claude-code'), { id: 'opencode', capabilities: caps }), ['native', 'handoff']);
   // ZCode's thread/fork resumes the original first (session/resume writes to it): never a fork, always a new session.
   assert.deepEqual(planStrategies(session('zcode'), { id: 'zcode', capabilities: caps }), ['native', 'handoff'], 'zcode→zcode: no fork');
   assert.deepEqual(planStrategies(session('zcode'), { id: 'zcode', capabilities: {} }), ['handoff'], 'an old ZCode bridge: handoff, still no fork');
@@ -215,10 +213,10 @@ test('native answered with import.mode transcript (OpenCode took it as one conte
   assert.deepEqual(methods(fake), [], 'no thread/start, no rename: the bridge made and named it');
 });
 
-test('same-source fork on OpenCode / MiMo: the bridge forks the session; a refused fork goes native', async () => {
-  const fake = fakeCore('mimo', { threadImport: true, customization: true }, { fork: () => ({ threadId: 'm-fork' }), 'thread/name/set': () => ({}) });
-  const forked = await run(fake, session('mimo'));
-  assert.deepEqual([forked.threadId, forked.strategy], ['m-fork', 'fork']);
+test('same-source fork on OpenCode: the bridge forks the session; a refused fork goes native', async () => {
+  const fake = fakeCore('opencode', { threadImport: true, customization: true }, { fork: () => ({ threadId: 'oc-fork' }), 'thread/name/set': () => ({}) });
+  const forked = await run(fake, session('opencode'));
+  assert.deepEqual([forked.threadId, forked.strategy], ['oc-fork', 'fork']);
   assert.deepEqual(fake.forked, ['s-1']);
   const refused = fakeCore('opencode', { threadImport: true, customization: true }, { fork: () => { throw new Error('This session is not available in OpenCode.'); }, import: () => ({ thread: { id: 'oc-n' } }) });
   const result = await run(refused, session('opencode'), { cwd: '/fallback' });
@@ -239,18 +237,6 @@ test('ZCode session on ZCode: never forked (the fork would resume and write the 
   assert.deepEqual(result.warnings, []);
 });
 
-test('MiniMax handoff: the prepared instructions stay under its AGENTS.md byte bound (UTF-8, CJK three bytes)', async () => {
-  assert.equal(importBudgets(null, 'minimax').handoffBytes, MINIMAX_GLOBAL_MAX_BYTES);
-  assert.equal(importBudgets(null, 'kimi').handoffBytes, undefined);
-  const pairs = Array.from({ length: 200 }, (_, index) => [`问题 ${index} ${'中'.repeat(400)}`, `answer ${index} ${'a'.repeat(400)}`]);
-  const capped = prepareImport(session('codex', pairs), { convert: realConvert, budgets: importBudgets(200_000, 'minimax') });
-  assert.ok(Buffer.byteLength(capped.transcript.instructions) <= MINIMAX_GLOBAL_MAX_BYTES, `${Buffer.byteLength(capped.transcript.instructions)} bytes`);
-  assert.equal(capped.transcript.truncated, true);
-  assert.match(capped.transcript.instructions, /answer 199/, 'the newest is kept');
-  const free = prepareImport(session('codex', pairs), { convert: realConvert, budgets: importBudgets(200_000, 'kimi') });
-  assert.ok(Buffer.byteLength(free.transcript.instructions) > MINIMAX_GLOBAL_MAX_BYTES, 'other cores: the token budget only');
-});
-
 test('fitHandoffInstructions: the transcript loses its OLDEST lines; intro, newest messages and the closing tag stay', () => {
   const lines = Array.from({ length: 400 }, (_, index) => `User: 问题 ${index} ${'中'.repeat(20)}\nAssistant: answer ${index}`).join('\n');
   const instructions = handoffInstructions(session('codex'), lines);
@@ -269,42 +255,6 @@ test('fitHandoffInstructions: the transcript loses its OLDEST lines; intro, newe
   }
   assert.throws(() => fitHandoffInstructions(instructions, 300), /doesn’t fit/);
   assert.throws(() => fitHandoffInstructions('no transcript here '.repeat(100), 100), /doesn’t fit/);
-});
-
-test('minimaxHandoffLimit: 32 KiB less the user\'s AGENTS.md, the prompt, instructions, developer instructions and app-tools guidance', () => {
-  const params = { developerInstructions: 'd'.repeat(1000), codeDesktop: { customization: { instructions: 'i'.repeat(500), systemPrompt: null } } };
-  assert.equal(minimaxHandoffLimit(params, { ownBytes: 0, appToolsBytes: 0 }), MINIMAX_GLOBAL_MAX_BYTES - 1002 - 502 - 2 - MINIMAX_HANDOFF_MARGIN);
-  assert.equal(minimaxHandoffLimit(params, { ownBytes: 8000, appToolsBytes: 1223 }), MINIMAX_GLOBAL_MAX_BYTES - 8002 - 1225 - 1002 - 502 - 2 - MINIMAX_HANDOFF_MARGIN);
-  // A custom system prompt: no app-tools guidance (server.js launchConfig), the prompt counts instead.
-  const custom = { ...params, codeDesktop: { customization: { ...params.codeDesktop.customization, systemPrompt: 'p'.repeat(300) } } };
-  assert.equal(minimaxHandoffLimit(custom, { appToolsBytes: 1223 }), MINIMAX_GLOBAL_MAX_BYTES - 302 - 1002 - 502 - 2 - MINIMAX_HANDOFF_MARGIN);
-  // A user file over the limit by itself is left out by the bridge (mcode ignores it): it takes nothing.
-  assert.equal(minimaxHandoffLimit({}, { ownBytes: 40000 }), MINIMAX_GLOBAL_MAX_BYTES - 2 - MINIMAX_HANDOFF_MARGIN);
-  assert.equal(minimaxHandoffLimit({ developerInstructions: '中'.repeat(100) }), MINIMAX_GLOBAL_MAX_BYTES - 302 - 2 - MINIMAX_HANDOFF_MARGIN, 'UTF-8 bytes');
-});
-
-test('MiniMax handoff at the start: main\'s appendFit sizes the transcript to the decorated params; truncated reported', async () => {
-  const pairs = Array.from({ length: 200 }, (_, index) => [`问题 ${index} ${'中'.repeat(400)}`, `answer ${index} ${'a'.repeat(400)}`]);
-  const prepared = prepareImport(session('codex', pairs), { convert: realConvert, budgets: importBudgets(200_000, 'minimax') });
-  let appended = null;
-  const decorated = { developerInstructions: `${DEFAULT_INSTRUCTIONS}\n${'x'.repeat(4000)}` };
-  const fake = fakeCore('minimax', { customization: true }, { 'thread/start': () => ({ thread: { id: 'mm-1' } }), 'thread/name/set': () => ({}) });
-  const rpc = async (method, params, options) => {
-    if (method === 'thread/start') appended = options.appendFit({ ...params, ...decorated }).text; // as main's requestRpc does
-    return fake.rpc(method, params, options);
-  };
-  const limit = (params) => minimaxHandoffLimit(params, { ownBytes: 12000, appToolsBytes: 1223 });
-  const result = await importInto({ prepared, core: fake.core, rpc, request: fake.request, handoffLimit: limit, now: () => 1 });
-  assert.equal(result.strategy, 'handoff');
-  assert.ok(Buffer.byteLength(appended) <= limit(decorated), `${Buffer.byteLength(appended)} <= ${limit(decorated)}`);
-  assert.ok(12002 + Buffer.byteLength(decorated.developerInstructions) + 2 + Buffer.byteLength(appended) + 1225 <= MINIMAX_GLOBAL_MAX_BYTES, 'the whole AGENTS.md fits');
-  assert.ok(appended.endsWith('</imported_conversation>'));
-  assert.match(appended, /answer 199/);
-  assert.deepEqual(result.warnings, ['truncated']);
-  // A core with no limit: the prepared instructions as they are, no appendFit.
-  const kimi = fakeCore('kimi', { customization: true }, { 'thread/start': () => ({ thread: { id: 'k-1' } }), 'thread/name/set': () => ({}) });
-  await importInto({ prepared, core: kimi.core, rpc: kimi.rpc, request: kimi.request, now: () => 1 });
-  assert.equal(kimi.calls[0][3].appendFit, undefined);
 });
 
 test('budgets: a share of the target model\'s context window, 128k when unknown', () => {
@@ -465,35 +415,6 @@ test('import into another core answers needs-core-switch, as a value', async () 
     assert.equal(result.target, 'deepseek');
     assert.equal(h.seen.rpc.length + h.seen.request.length, 0);
   } finally { h.cleanup(); }
-});
-
-test('a MiniMax handoff import: the user\'s own AGENTS.md (stat only, MINIMAX_DATA_DIR first) and the app-tools guidance shrink the bound', async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-import-mm-'));
-  try {
-    fs.mkdirSync(path.join(home, '.minimax'));
-    fs.writeFileSync(path.join(home, '.minimax', 'AGENTS.md'), 'u'.repeat(10000));
-    fs.mkdirSync(path.join(home, 'moved'));
-    fs.writeFileSync(path.join(home, 'moved', 'AGENTS.md'), 'm'.repeat(3000));
-    const before = fs.statSync(path.join(home, '.minimax', 'AGENTS.md')).mtimeMs;
-    const appTools = Buffer.byteLength(require('../electron/agent-tools-instructions.cjs').INSTRUCTIONS);
-    const s = session('claude-code', Array.from({ length: 30 }, (_, index) => [`q${index} ${'中'.repeat(300)}`, `a${index}`]));
-    for (const [env, own] of [[{}, 10000], [{ MINIMAX_DATA_DIR: path.join(home, 'moved') }, 3000]]) {
-      const h = harness({ home, env, core: { id: 'minimax', capabilities: { customization: true } }, sessions: { 'claude-code:s-1': s }, handlers: { 'thread/start': () => ({ thread: { id: 'mm-7' } }), 'thread/name/set': () => ({}) } });
-      try {
-        await h.chat.call({ op: 'import', key: 'claude-code:s-1', target: 'minimax' });
-        const options = h.seen.rpc[0][2];
-        assert.equal(typeof options.appendFit, 'function');
-        const decorated = { developerInstructions: 'd'.repeat(2000) };
-        const { text: fitted } = options.appendFit(decorated);
-        assert.equal(Buffer.byteLength(fitted) <= MINIMAX_GLOBAL_MAX_BYTES - (own + 2) - 2002 - (appTools + 2) - 2 - MINIMAX_HANDOFF_MARGIN, true, `own ${own}`);
-        assert.ok(fitted.endsWith('</imported_conversation>'));
-      } finally { h.cleanup(); }
-    }
-    assert.equal(fs.statSync(path.join(home, '.minimax', 'AGENTS.md')).mtimeMs, before, 'the user\'s file is only read');
-    // Other cores get no bound.
-    const k = harness({ home, core: { id: 'kimi', capabilities: { customization: true } }, sessions: { 'claude-code:s-1': s }, handlers: { 'thread/start': () => ({ thread: { id: 'k-1' } }), 'thread/name/set': () => ({}) } });
-    try { await k.chat.call({ op: 'import', key: 'claude-code:s-1', target: 'kimi' }); assert.equal(k.seen.rpc[0][2].appendFit, undefined); } finally { k.cleanup(); }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
 test('a handoff import records importedFrom, tells every window, keeps the display prefix and serves it back', async () => {

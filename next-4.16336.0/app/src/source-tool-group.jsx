@@ -1,5 +1,6 @@
 import {isGenericTool,observedGenericTool,genericToolLabel} from './generic-tool-model.mjs';
-import { agentView } from "./agent-model.mjs";
+import { agentAggregateView } from "./agent-model.mjs";
+import { connectionInterrupted } from "./item-observation.mjs";
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from './icons.jsx';
 import { coalesceFileRuns, fileAction, fileGroupPresentation, fileRunCounts, fileRunState, fileToolSummary } from './file-tool-model.mjs';
@@ -58,8 +59,10 @@ function ToolGroupBody({ item, renderItem, pendingApprovalItemIds, transcriptVie
   const presented = tools.map(original => {
     const tool=observedGenericTool(original,agentContext?.state,pathProps.sessionKey);
     if (!agentContext || tool.type !== 'collabAgentToolCall' || tool.tool !== 'spawnAgent') return tool;
-    const view = agentView(agentContext.state, tool);
-    return {...tool, status:({running:'inProgress',completed:'completed',failed:'failed',stopped:'interrupted'})[view.status] || tool.status};
+    if (tool.status === 'declined' || tool.status === 'denied') return tool;
+    const view = agentAggregateView(agentContext.state, tool);
+    if (view.status === 'unknown') return { ...tool, status: 'interrupted', [connectionInterrupted]: true };
+    return {...tool, status:({running:'inProgress',completed:'completed',failed:'failed',stopped:'interrupted',denied:'declined'})[view.status] || tool.status};
   });
   const state = fileRunState(presented, pendingApprovalItemIds), counts = fileRunCounts(tools);
   const summary = fileGroupPresentation(presented);
@@ -76,7 +79,7 @@ function ToolGroupBody({ item, renderItem, pendingApprovalItemIds, transcriptVie
     : held.type==='commandExecution' ? commandRowLabel(held.command,'busy',held.description)
     : computerUseAction(held) ? computerUseLabel(computerUseAction(held),'busy')
     : isGenericTool(held) ? genericToolLabel(held,'busy')
-    : held.type==='collabAgentToolCall'&&agentContext ? {label:t('Running agent'),meta:agentView(agentContext.state,held).name}
+    : held.type==='collabAgentToolCall'&&agentContext ? {label:t('Running agent'),meta:agentAggregateView(agentContext.state,held).name}
     : held.type==='imageGeneration' ? {label:mediaItemRow(held).label} : null;
   const toggle = () => { if(!forcedOpen)toolGroupExpansion.set(expansionKey,!open); };
   // turnStatusRows (GrowthBook __gb__2846116625, on): the group is the 2.42304.0 tool group n0 (c96d752d0 v2e) over the

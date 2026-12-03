@@ -18,7 +18,7 @@ const { createChromeBridgeService } = require('../electron/browser/chrome-bridge
 const { BridgeError } = require('../electron/browser/bridge-client.cjs');
 const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
 const { approvalCopy, createAgentToolApproval, NATIVE_SCRIPT_CHARS } = require('../electron/agent-tool-approval.cjs');
-const NAMES = ['chrome_tabs_context_mcp', 'chrome_tabs_create_mcp', 'chrome_navigate', 'chrome_read_page', 'chrome_find', 'chrome_form_input', 'chrome_computer', 'chrome_javascript_tool', 'chrome_read_console_messages', 'chrome_read_network_requests', 'chrome_browser_batch'];
+const NAMES = ['chrome_tabs_context_mcp', 'chrome_tabs_create_mcp', 'chrome_navigate', 'chrome_read_page', 'chrome_get_page_text', 'chrome_screenshot', 'chrome_resize_window', 'chrome_find', 'chrome_form_input', 'chrome_computer', 'chrome_javascript_tool', 'chrome_read_console_messages', 'chrome_read_network_requests', 'chrome_browser_batch'];
 
 test('the browser group: valid definitions, names no other group uses', async () => {
   assert.equal(group, 'browser');
@@ -381,4 +381,31 @@ test('transcript rows for the console and network reads, alone and as batch step
   assert.deepEqual(row('chrome_read_console_messages', { pattern: 'TypeError' }, 'failed'), { label: 'Couldn’t read console', meta: 'TypeError' });
   assert.deepEqual(row('chrome_read_network_requests', { urlPattern: '/api/' }), { label: 'Read network activity', meta: '/api/' });
   assert.deepEqual(row('chrome_browser_batch', { actions: [{ name: 'navigate', input: { url: 'a.test' } }, { name: 'read_console_messages' }, { name: 'chrome_read_network_requests' }] }), { label: 'Opened, read console, read network activity', meta: '3 steps' });
+});
+
+test('screenshot, get_page_text and resize_window tools: model output and transcript rows', async () => {
+  const ctx = fakeBridge({
+    screenshot: { tabId: 9, data: 'AAAA', mimeType: 'image/jpeg', width: 1280, height: 800 },
+    get_page_text: { tabId: 9, title: 'Docs', url: 'https://docs.test/', text: 'Hello world', truncated: false },
+    resize_window: { tabId: 9, windowId: 3, width: 375, height: 812, preset: 'mobile' },
+  });
+  const shot = await byName.chrome_screenshot.handler({ tabId: 9, quality: 75 }, ctx);
+  assert.deepEqual(shot, {
+    content: [
+      { type: 'image', data: 'AAAA', mimeType: 'image/jpeg' },
+      { type: 'text', text: 'Screenshot size: 1280x800 (tab 9)' },
+    ],
+  });
+  const text = await byName.chrome_get_page_text.handler({ tabId: 9 }, ctx);
+  assert.match(text, /Tab 9: “Docs” https:\/\/docs\.test\//);
+  assert.match(text, /Hello world/);
+  const resized = await byName.chrome_resize_window.handler({ tabId: 9, preset: 'mobile' }, ctx);
+  assert.equal(resized, 'Resized Chrome window 3 (tab 9) to 375×812 (mobile).');
+
+  const row = (tool, args, state = 'completed') => appToolLabel({ type: 'mcpToolCall', server: 'code_desktop', tool, arguments: args }, state);
+  assert.deepEqual(row('chrome_screenshot', {}, 'busy'), { label: 'Taking screenshot', meta: null });
+  assert.deepEqual(row('chrome_screenshot', {}), { label: 'Took screenshot', meta: null });
+  assert.deepEqual(row('chrome_get_page_text', {}), { label: 'Read page text', meta: null });
+  assert.deepEqual(row('chrome_resize_window', { preset: 'tablet' }), { label: 'Resized Chrome', meta: 'tablet' });
+  assert.deepEqual(row('chrome_resize_window', { width: 1024, height: 768 }), { label: 'Resized Chrome', meta: '1024 × 768' });
 });

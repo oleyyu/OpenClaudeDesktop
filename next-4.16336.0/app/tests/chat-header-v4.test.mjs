@@ -1,6 +1,7 @@
 // chat-header 4.16336.0 (scripts/extract-chat-header-v4.mjs, src/chat-header-host.jsx): the Chat incognito top bar row,
 // shared-20 Yw → Xw with Zw → Ix, sliced over the finalized cds-core and frame-sidebar's window chrome, mounted through
 // the production host with synthetic fixture values (no user data). SSR through Vite's module graph; no browser, no network.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -85,7 +86,7 @@ test('boundaries: every capability is answered by the host table; the unreachabl
 test('SSR incognito: Xw\'s row with the 69px traffic-light spacer, the ghost label and Ix\'s Exit X (4.16336.0 ghost Button)', () => {
   const html = bar();
   assert.match(html, /^<div class="flex items-center draggable px-2" style="z-index:30"><div class="flex-1 flex items-center gap-1"><div class="shrink-0" style="width:env\(titlebar-area-x, 0px\)"><\/div><div class="w-\[69px\] shrink-0"><\/div><\/div>/);
-  assert.match(html, /<span class="text-sm select-none">Incognito chat<\/span>/);
+  assert.match(html, /<span class="text-body-medium select-none">Incognito chat<\/span>/); // claude-6.28899.6-1to1 chat-17: index-BGZ9T-YP Fdn
   const button = html.match(/<button[^>]*aria-label="Exit incognito"[^>]*>/)?.[0];
   assert.ok(button);
   assert.ok(button.includes('data-cds-ghost') && button.includes('data-cds-icon-only'));
@@ -131,6 +132,6 @@ test('zh-CN: Exit X label and the incognito copy', () => {
   try {
     const html = bar();
     assert.match(html, /aria-label="退出无痕模式"/);
-    assert.match(html, /<span class="text-sm select-none">无痕聊天<\/span>/);
+    assert.match(html, /<span class="text-body-medium select-none">无痕聊天<\/span>/); // claude-6.28899.6-1to1 chat-17
   } finally { I18n.setLocale('en-US'); }
 });

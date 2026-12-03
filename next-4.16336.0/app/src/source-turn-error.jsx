@@ -3,14 +3,10 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { SourceDisclosure } from "./source-disclosure.jsx";
 import { createClipboardFeedback } from "./clipboard-feedback.mjs";
-import { apiErrorStatusOf, describeTurnError, officialErrorFix, TURN_ERROR_ICONS, turnErrorDetails, turnErrorHint, turnErrorStatus } from "./turn-error-model.mjs";
-// W14-code transcript-rest TR-H1: the Code transcript's error card is the original 3.6556.2 card (cb1a6e506 j, sliced by
-// extract-code-transcript.mjs; c96d752d0 pK draws it as `hC`), its actions the CDS Buttons and Checkbox c3e34355f / pK use.
-import { j as OfficialErrorCard } from "./generated/code-transcript/cb1a6e506-CGO9mb0Y.mjs";
-// host-wiring/chat (4.16336.0): the host card's Buttons (its actions, Dismiss, Copy details) are the cds-core graph's
-// (shared-frame-CJdE5Ria Xu → Id). The official card's actions are values OfficialErrorCard (src/generated/code-transcript,
-// 3.6556.2) renders, so OfficialButton keeps the 3.6556.2 view-tabs Button (ViewTabsCdsButton).
-import { CdsButton as ViewTabsCdsButton } from "./generated/view-tabs/shared-frame-6jtSkIit.js";
+import { apiErrorStatusOf, describeTurnError, officialErrorFix, TURN_ERROR_ICONS, turnErrorCategory, turnErrorDetails, turnErrorHint, turnErrorStatus } from "./turn-error-model.mjs";
+// claude-6.28899.6-1to1-20261130 code-38: host-side 6.28899.6 TurnErrorCard (cb1a6e506-D-cRvWf-.js#se/#ge, ce7ba0094)
+// on cds-core, replacing the 3.6556.2 generated/code-transcript/cb1a6e506-CGO9mb0Y.mjs#j slice.
+import { TurnErrorCard6 as OfficialErrorCard, initFailedHint } from "./source-turn-error-6.jsx";
 import { CdsButton } from "./cds-core.mjs";
 import "./source-turn-error.css";
 import { t } from "../electron/i18n/index.mjs";
@@ -72,9 +68,10 @@ function ErrorIcon({ kind }) {
 // `{title: W.title ?? "Couldn’t complete that" (GNchAA7qYa), body: W.body, retryHelps: W.retryHelps, showRawMessage: !1}`
 // with the icon `nn = W ? "warning" : …`, `announce: "alert"` and no copy/view details, drawn by cb1a6e506 `t` (this
 // file's OfficialErrorCard). Every host composer error (`setError(message)`) is such a literal: its text is the body.
-export function SourceComposerError({ message, title, onDismiss }) {
+export function SourceComposerError({ message, title, onDismiss, onFocusHandBack, actionsBeside = false }) {
   if (!message) return null;
-  return <OfficialErrorCard announce="alert" icon="warning" headline={title ?? t("Couldn’t complete that")} hint={message} onDismiss={onDismiss} />;
+  return <OfficialErrorCard announce="alert" icon="warning" headline={title ?? t("Couldn’t complete that")} hint={message}
+    actionsBeside={actionsBeside} onFocusHandBack={onFocusHandBack} onDismiss={onDismiss} />;
 }
 
 // W14-code r2 R2T-12: the error text as the desktop's error items carry it. A status rides in the text ("API Error (503):
@@ -110,8 +107,12 @@ export function rendererTurnErrors(turnErrors, turnErrorAt = null) {
     if (!error) continue;
     const status = apiErrorStatusOf(error);
     const at = turnErrorAt?.[turnId];
-    out[turnId] = { message: rendererTurnErrorText(error, status), ...(status !== undefined ? { status } : {}),
+    const category = turnErrorCategory(error);
+    const entry = { message: rendererTurnErrorText(error, status), ...(status !== undefined ? { status } : {}),
       ...(Number.isFinite(at) && at > 0 ? { at } : {}) };
+    if (category === "context_length") Object.defineProperty(entry, "category", { value: category, enumerable: false, configurable: true });
+    Object.defineProperty(entry, "rawError", { value: error, enumerable: false, configurable: true });
+    out[turnId] = entry;
   }
   return out;
 }
@@ -122,18 +123,22 @@ const TEXT_STATUS = /(?:API error:?|HTTP(?:\/\d(?:\.\d)?)?|status(?:\s*code)?:?)
  * D-03: a turn_error item's text with its status where k1 finds it: "API Error: 401 {body}". The details box (c7fb5ec3d y)
  * reads the same text back: `API Error:` then `u = /^(\d{3})\s+(?=[A-Z[{(])/` for the muted Status line, and a JSON body's
  * error.message (S) for its message — so a body that does not open with a capital or a bracket is that JSON, as the API's own
- * error bodies are. A text that already names a status (either form) is left as it is.
+ * error bodies are. A text that already names the matching canonical status (either form) is left as it is.
  */
 export function rendererTurnErrorText(error, status) {
   const details = turnErrorDetails(error?.message ? { ...error, message: localizeBridgeText(error.message) } : error);
-  if (!details || status === undefined || TEXT_STATUS.test(details) || /^\s*API Error\s*\(\d{3}\)/i.test(details)) return details;
+  if (!details || status === undefined) return details;
+  const textMatch = TEXT_STATUS.exec(details);
+  const parenMatch = /^\s*API Error\s*\((\d{3})\)/i.exec(details);
+  const embedded = Number(textMatch?.[1] ?? parenMatch?.[1]);
+  if (embedded === status) return details;
   const body = details.replace(/^\s*API Error:?\s*/i, "");
   return `API Error: ${status} ${/^[A-Z[{(]/.test(body) ? body : JSON.stringify({ error: { message: body } })}`;
 }
 
-// c3e34355f's recovery Buttons (shared-frame Eu = CdsButton, no size); `variant` / `onClick` / children as the host's.
+// 6.28899.6 TurnErrorCard recovery Buttons on cds-core (no size override; `variant` / `onClick` / children as the host's).
 function OfficialButton({ size: _size, iconSize: _iconSize, ...props }) {
-  return <ViewTabsCdsButton {...props} />;
+  return <CdsButton {...props} />;
 }
 
 // One failed Codex turn. variant "card" = newest error of the last turn
@@ -161,14 +166,17 @@ function OfficialButton({ size: _size, iconSize: _iconSize, ...props }) {
 // Hn's and pK's category fix (Sign in again, View billing, Open usage settings).
 export function SourceTurnError({ error, turnId, variant = "card", onRetry, onCompact, onViewUsage, onNewSession, onContinue, onOpenSettings, onOpenLink, limitReset = null, autoContinue = null,
   onRewind, onSwitchModel, onSignIn, signInLabel = "", signedInAgain = false, onEditConfig, model = "", onDismiss, onGoBack, onPrefill,
-  official = false, officialSurface = "turn", composer = true }) {
+  official = false, officialSurface = "turn", composer = true, explain, briefDetails, actionsBeside = false, onFocusHandBack }) {
   const base = describeTurnError(error, { canRewind: !!onRewind, signIn: !!onSignIn, model });
   const view = base.category === "rate_limit" ? usageLimitView(base, error, limitReset) : base;
   // A bridge's fixed English sentence (bridge-text-model.mjs) reads in the UI language.
   const details = turnErrorDetails(error?.message ? { ...error, message: localizeBridgeText(error.message) } : error);
   const status = turnErrorStatus(error?.codexErrorInfo);
-  // CS latchOnAction (cf6ae6197): one click on any recovery action hides them all.
-  const [latched, setLatched] = useState(false);
+  // CS latchOnAction (cf6ae6197): one click on any recovery action hides them all,
+  // resetting if a new error arrives or the recovery action fails / is blocked.
+  const errorKey = `${turnId ?? ""}\0${error?.message ?? ""}\0${typeof error?.codexErrorInfo === "string" ? error.codexErrorInfo : JSON.stringify(error?.codexErrorInfo ?? null)}\0${error?.additionalDetails ?? ""}`;
+  const [latchedFor, setLatchedFor] = useState(null);
+  const latched = latchedFor !== null && latchedFor.error === error && latchedFor.key === errorKey;
   // Codex's 'Review findings' view and its explicit 'Acknowledge findings and continue' (misalignment_policy.rs).
   const [reviewing, setReviewing] = useState(false);
   // An auth failure the user has since signed in after reads as a settled marker, card or not.
@@ -180,7 +188,33 @@ export function SourceTurnError({ error, turnId, variant = "card", onRetry, onCo
     <div className="ste-marker-row"><ErrorIcon kind={view.icon}/><span className="ste-marker-label">{view.markerLabel}</span></div>
     <TurnErrorDetails details={details} status={status}/>
   </div>;
-  const latch = (action) => () => { setLatched(true); action(); };
+  const latch = (action) => () => {
+    const token = { error, key: errorKey };
+    setLatchedFor(token);
+    const release = () => {
+      setLatchedFor((prev) => (prev === token ? null : prev));
+    };
+    try {
+      const out = action();
+      if (out === false || (out && typeof out === "object" && out.handled === false)) {
+        release();
+        return out;
+      }
+      if (out && typeof out.then === "function") {
+        return out.then(
+          (res) => {
+            if (res === false || (res && typeof res === "object" && res.handled === false)) release();
+            return res;
+          },
+          () => { release(); },
+        );
+      }
+      return out;
+    } catch {
+      release();
+      return undefined;
+    }
+  };
   // official (TR-H1): c3e34355f's Buttons have no size (`t(p, {variant: B("retry"), onClick, …})`, p = shared-frame Eu
   // CdsButton). The Chat card keeps its own sm buttons.
   // W14-code r6 R6DC-02: the Chat card's sm buttons are shared-frame Uu too (no host replica).
@@ -236,8 +270,9 @@ export function SourceTurnError({ error, turnId, variant = "card", onRetry, onCo
   const actions = goBack || compact || rewind || retry || switchModel || signInButton || usage || settings || platform || newSession || review || acknowledge || auto || links || editConfig || newBudgetSession
     ? <>{auto}{rewind}{compact}{usage}{settings}{platform}{switchModel}{goBack}{retry}{signInButton}{review}{newSession}{acknowledge}{links}{editConfig}{newBudgetSession}</> : null;
   // c96d752d0 pK `nt`: the hint for what the card offers (Try again shown and not yet pressed; else whether a message
-  // can still be sent).
-  const hint = turnErrorHint(view, { retry: !!(onRetry && !latched), composer });
+  // can still be sent). 6.28899.6 ce7ba0094: init_failed with startNotRetryable uses the fixed non-retryable hint.
+  const notRetryableHint = initFailedHint({ startNotRetryable: error?.startNotRetryable === true });
+  const hint = notRetryableHint ?? turnErrorHint(view, { retry: !!(onRetry && !latched), composer });
   const resuming = autoContinue?.armed && limitReset?.resetsAtMs
     ? t("Auto-resuming at {time}", { time: new Date(limitReset.resetsAtMs).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) }) : null;
   // W14-code r4 R4T-08d / btw / Cowork (E95): a failed turn's official card (officialSurface "turn": the Code fallback, a
@@ -245,44 +280,36 @@ export function SourceTurnError({ error, turnId, variant = "card", onRetry, onCo
   // session surfaces above add their category fix. The host's own actions (auto-continue, settings, switch model, rewind,
   // Go back, findings, safety links, config, New session) stay with the Chat card below.
   if (official && officialSurface !== "turn") {
-    // W14-code r4 复核 (turn-cards): the session's error card (officialSurface "session" = c3e34355f Hn: Cowork's tail error,
-    // the /btw notice) and a session error item ("item" = c96d752d0 G2e → pK: the Code thread error) add the category fix
-    // their category row offers (officialErrorFix: Sign in again / View billing / Open usage settings) to dn's recovery.
-    // dn (c3e34355f `a`): a held fix (callerHoldsFix) leaves every recovery Button secondary and after them; otherwise the
-    // one primary (compact, else retry) comes last (`[..._t.filter(mn), ..._t.filter(pn)]`). Hn passes `compactHelps: !1`
-    // and `latchOnAction: !1`; pK compacts and latches.
     const session = officialSurface === "session";
     const billingTarget = view.platformUrl && onOpenLink ? () => onOpenLink(view.platformUrl) : onViewUsage;
-    const fix = officialErrorFix(view, officialSurface, { signIn: !!onSignIn, billing: !!billingTarget, usage: !!onViewUsage, retry: !!onRetry });
     const held = session ? false : latched;
     const take = (action) => session ? action : latch(action);
     const canCompact = !session && view.compactHelps && onCompact && !held;
     const canRetry = view.retryHelps && onRetry && !held;
+    const fix = officialErrorFix(view, officialSurface, { signIn: !!onSignIn, billing: !!billingTarget, usage: !!onViewUsage, retry: !!canRetry });
     const lead = fix ? null : canCompact ? "compact" : canRetry ? "retry" : null;
     const recovery = [
       canCompact && { key: "compact", primary: lead === "compact", node: <OfficialButton variant={lead === "compact" ? "primary" : "secondary"} onClick={take(onCompact)}>{t("Compact session")}</OfficialButton> },
       canRetry && { key: "retry", primary: lead === "retry", node: <OfficialButton variant={lead === "retry" ? "primary" : "secondary"} onClick={take(onRetry)}>{t("Try again")}</OfficialButton> },
     ].filter(Boolean);
-    // Hn `gr` / pK `Ne` / `Ke`: the fix Buttons as the originals draw them (View billing and Sign in again with no size;
-    // c74139e0c `l` with its UsageGaugeMiddle icon).
     const fixNode = fix === "signIn" ? <OfficialButton key="fix" variant="primary" data-error-fix="sign-in" onClick={onSignIn}>{t("Sign in again")}</OfficialButton>
       : fix === "billing" ? <OfficialButton key="fix" variant="primary" data-error-fix="billing" onClick={billingTarget}>{t("View billing")}</OfficialButton>
       : fix === "usageSettings" ? <OfficialButton key="fix" variant="primary" icon="UsageGaugeMiddle" data-error-fix="usage-settings" onClick={onViewUsage}>{t("Open usage settings")}</OfficialButton>
       : null;
     const ordered = [...recovery.filter((entry) => !entry.primary), ...recovery.filter((entry) => entry.primary)]
       .map((entry) => <React.Fragment key={entry.key}>{entry.node}</React.Fragment>);
-    const sessionHint = turnErrorHint(view, { retry: !!canRetry, composer });
+    const sessionHint = notRetryableHint ?? turnErrorHint(view, { retry: !!canRetry, composer });
     return <div className="contents" data-turn-error="card" data-turn-id={turnId} data-error-category={view.category} data-error-surface={officialSurface}>
-      <OfficialErrorCard icon={view.icon} headline={view.headline} hint={sessionHint}
+      <OfficialErrorCard errorKind={view.category} icon={view.icon} headline={view.headline} hint={sessionHint}
         details={(details && turnErrorText(error)) || undefined} detailsIsErrorText
+        explain={explain} briefDetails={briefDetails} actionsBeside={actionsBeside} onFocusHandBack={onFocusHandBack}
         actions={ordered.length || fixNode ? <>{ordered}{fixNode}</> : undefined} onDismiss={onDismiss} />
     </div>;
   }
   if (official) return <div className="contents" data-turn-error="card" data-turn-id={turnId} data-error-category={view.category}>
-    <OfficialErrorCard icon={view.icon} headline={view.headline} hint={hint}
-      // R2T-12: the upstream status Codex reports beside the message (CodexErrorInfo httpStatusCode) rides in the error
-      // text, parsed into k's muted "Status: {status}" line (turnErrorText), not a fact row.
+    <OfficialErrorCard errorKind={view.category} icon={view.icon} headline={view.headline} hint={hint}
       details={(details && turnErrorText(error)) || undefined} detailsIsErrorText
+      explain={explain} briefDetails={briefDetails} actionsBeside={actionsBeside} onFocusHandBack={onFocusHandBack}
       actions={compact || retry ? <>{compact}{retry}</> : undefined} onDismiss={onDismiss} />
   </div>;
   return <div className="source-message ste-card" data-turn-error="card" data-turn-id={turnId} data-error-category={view.category}>

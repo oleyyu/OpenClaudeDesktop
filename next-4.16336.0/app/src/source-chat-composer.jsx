@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 // w10-curchat-composer (CC-01): the Chat / Cowork card is the 3.6556.2 CDS ChatComposer that the Code card already uses —
 // shared-5-Bg6ZMqvt vm (`ChatComposerShell`) with its parts Sm (`{ Header: Mp, Attachments: rs, Actions: hp, PrimaryAction:
 // sf, Chin: Ap, Overlay: jp, Tray: Pp }`), and shared-26-CGuBxVt9 io / lo / Qa (layout context, editorClass,
@@ -7,37 +7,49 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, use
 // MessageAttachments). Both generated files take view-tabs from the concrete file, not the facade (E41).
 // 4.16336.0 (composer host cutover): the shell is shared-5 _m / xm (generated/code-composer-v4, Cm = hh = Object.assign(mh,
 // xm)); its layout context is cds-core's shared-26 Mp (the v4 shell provides that very instance).
-import { ChatComposerShell as Composer, ChatComposerParts, markChatComposerChin } from './generated/code-composer-v4/chat-composer-shell.mjs';
-import { editorClass, editorSizeStyle } from './generated/code-composer-v4/chat-composer-layout.mjs';
+import { ChatComposerShell as Composer, ChatComposerParts, markChatComposerChin, useResolvedPlaceholder, placeholderGhostLines } from './generated/code-composer-v4/chat-composer-shell.mjs';
+import { editorClass, editorSizeStyle, placeholderGhostProps, placeholderProps, resolvePlaceholderFit, stackedEditorClass } from './generated/code-composer-v4/chat-composer-layout.mjs';
+import { placeholderElementTiming } from './generated/code-composer-v4/chat-composer-placeholder-timing.mjs';
 import { ChatComposerLayoutContext as Layout } from './cds-core.mjs';
 import { ideaPreviewClass } from './generated/chat/shared-9-BgdM6Y1f.js';
 // w13-chatui-composer-shell: the reply placeholder (shared-8 XI replyToClaude) and the model trigger's copy and classes
 // (shared-8 $H / NH, kH sliced as splitModelName) come from generated/chat-composer. The trigger is the view-tabs
 // CdsButton / CdsIcon / CdsSpinner that $H renders (W = Eu, we = od, Z = Vu); E41: concrete shared-frame file, not the
 // facade, since this card is in the composer graph.
-import { chatComposerMessages, chatPlaceholderRotation } from './generated/chat-composer/messages.mjs';
+import { chatComposerMessages, chatPlaceholderRotation, chatPlaceholderMotion } from './generated/chat-composer/messages.mjs';
 // relink C2 S1: shared-9 gO / fO's shell literals (holder class, className, heading cardClassName, dropScope / variant / form
 // branches, editorMinLines, the Actions gap shared-3 Lp), picked by extract-chat-composer.mjs.
 import { chatComposerCard } from './generated/chat-composer/card.mjs';
+// chat-home r4-02 fix2: shared-9 av's editor attributes (the aria-placeholder name).
+import { chatComposerEditorImpl, chatComposerRootChain } from './generated/chat-composer/card.mjs';
 // marlin-chin (U-MARLIN): shared-8 GQ / KQ / FQ, shared-36 mC / PT and shared-9 fO's chin literals (extract-chat-composer.mjs).
-import { chatComposerChin, chatComposerChinMessages } from './generated/chat-composer/chin.mjs';
+import { chatComposerChin, chatComposerChinMessages, chatHubChin, chatHubChinMessages } from './generated/chat-composer/chin.mjs';
+import { hubChin as hubChin6 } from './generated/composer-v6/hub-chin.mjs';
+import { chatPlaceholder6 } from './generated/composer-v6/placeholder.mjs';
+import { chatSend6 } from './generated/composer-v6/send.mjs';
+// composer fix2 (U-ALL-FIX-1126 新增第 8 题): shared-8 LY (CoworkFolderPicker), cut by extract-composer-folder-picker-v4.mjs;
+// its host answers (the popup, the native folder dialog) are src/source-composer-folder-picker-adapters.jsx.
+import { CoworkFolderPicker } from './generated/composer-folder-picker-v4/index.mjs';
+import { FolderPickerHostContext } from './source-composer-folder-picker-adapters.jsx';
 import { COMPOSER_MARLIN_DESIGN, CHAT_CONVERSATION_EXTERNAL } from './composer-marlin.mjs';
+// chat-home r4-06: shared-19 kw's open-chin attribute name (picked next to the card block class that reads it).
+import { newPageCardSlot } from './generated/home-chat-cowork/new-page-card-slot.mjs';
 import { modelSelector, modelSelectorMessages, splitModelName } from './generated/chat-composer/model-selector.mjs';
 // 4.16336.0 (composer host cutover): the trigger is the Chin's `trailing` value (ChatComposerParts.Chin = shared-5 jp,
 // src/generated/code-composer-v4), rendered inside that Chin's cds-core CdsButtonIconSizeContext (shared-frame Ku) and the
 // shell's cds-core CdsSurfaceContext, so it is the cds-core Button / Icon / Spinner (one graph inside the shell). The
 // image-limit band's Banner is the cds-core graph's too (shared-frame-CJdE5Ria aj → Qa).
-import { CdsBanner, CdsButton, CdsDropdown, CdsIcon, CdsSpinner, CdsTooltip, cdsClassNames, useIsMacPlatform, ariaKeyShortcuts } from './cds-core.mjs';
+import { CdsBanner, CdsButton, CdsDropdown, CdsIcon, CdsSpinner, CdsTooltip, cdsClassNames, useIsMacPlatform, ariaKeyShortcuts, useCdsPrefersReducedMotion } from './cds-core.mjs';
 // chat-home r1 (send action): shared-8 VR's idle / stop arms as picked literals (generated/chat-composer/send-action.mjs).
 import { chatSendAction, chatSendMessages } from './generated/chat-composer/send-action.mjs';
 import { SourceSettingsButton as Button } from './source-settings-button.jsx';
 // regions-chat review (P2): DU's `H()` is vendor-frame Xn (`F(Yn)?.direction ?? "ltr"`, Base UI's DirectionContext), the
 // same useDirection the sidebar handle reads; the host answers it once, subscribed to the root `dir`, in that adapter.
 import { useDirection } from './source-sidebar-resize-adapters.jsx';
-import { SourceMenu } from './source-menu.jsx';
 import { ChatAddMenu, ChatAddTrigger } from './source-chat-tools-menu.jsx';
-import { Icon } from './icons';
 import { permissionLabel } from './source-permission-menu.jsx';
+// fix4 permission-capsule: the hub chin's permission slot / picker (shared-19 cw / ow, shared-8 kJ → wq → Tq).
+import { HubPermissionPicker, HubPermissionSizers } from './source-composer-hub-permission.jsx';
 import { t } from '../electron/i18n/index.mjs';
 
 const { Actions, Attachments, Chin, Overlay } = ChatComposerParts;
@@ -46,21 +58,81 @@ const { Actions, Attachments, Chin, Overlay } = ChatComposerParts;
 // external conversation (src/composer-marlin.mjs), "Write a message…" otherwise. The classic arm kept shared-8 XI's
 // replyToClaude ("Reply to Claude…"). PT's first arms win over it while dictating: "Connecting..." / "Listening..."
 // (dictationPlaceholder, from the host's dictation status in source-composer.jsx).
-// Cowork keeps the classic copy: its session composer (a local agent route, PT's isAgentMode arm) is not part of U-MARLIN's
-// Chat scope and is unchanged here.
-const replyPlaceholder = (mode) => !COMPOSER_MARLIN_DESIGN || mode !== 'chat' ? t(chatComposerMessages.replyToClaude.defaultMessage)
-  : t((CHAT_CONVERSATION_EXTERNAL ? chatComposerChinMessages.reply : chatComposerChinMessages.writeMessage).defaultMessage);
+// cowork-r4-04: the Cowork session composer is the same gO card (c21f11e6d `Vp {surface: "cowork"}` passes no placeholder),
+// so it reads PT too: "Or reply directly…" while a question card waits (isAnsweringQuestion, both surfaces), then PT's
+// isAgentMode arm — shared-212 fO, the chat input bound to a conversation with a sessionId, which every Cowork session
+// is — "Reply at any time, even when Claude is working". 4.16336.0 has no reader of XI's replyToClaude left.
+const replyPlaceholder = (mode, answeringQuestion) => !COMPOSER_MARLIN_DESIGN ? t(chatComposerMessages.replyToClaude.defaultMessage)
+  : t((answeringQuestion ? chatComposerChinMessages.replyDirectly : mode === 'cowork' ? chatComposerChinMessages.agentMode
+    : CHAT_CONVERSATION_EXTERNAL ? chatComposerChinMessages.reply : chatComposerChinMessages.writeMessage).defaultMessage);
 
-function Editor({ node, measure, disabled, minLines, current, mode, preview, rotating = false, dictationPlaceholder = null }) {
+// composer fix2 (verifier #2): av's empty-editor placeholder — the editor box sits in `div.relative.min-w-0` after
+// `span[data-composer-placeholder][aria-hidden="true"]` {...shared-5 UQ (element timing), ...shared-26 Up's box (br)}
+// whose child is vo = shared-5 Hm around Bm's resolved copy (the editor itself carries no placeholder; its
+// aria-placeholder is the resolved text). For the "grow" fit (Rp: minLines > 1) one invisible ghost per phrase sizes the
+// box (Tr), and the editor box takes the stacked grid class (Wp). Same span / ghosts as the Code card's shell editor.
+// composer-06: 6.28899.6 shared-9-BGHwpAny.js gP passes Qa(minLines, maxHeight) the docked (placement "bottom") cap
+// `min(24rem, 100svh - 9rem)`; its 7rem / 10rem / 7lh branches belong to gates this host does not run.
+const DOCKED_EDITOR_MAX_HEIGHT = 'min(24rem, 100svh - 9rem)';
+function Editor({ node, measure, disabled, minLines, current, mode, preview, empty, rotating = false, phrases = null, dictationPlaceholder = null, answeringQuestion = false }) {
   const layout = useContext(Layout);
   const inputRef = useCallback(input => { node.props.inputRef?.(input); measure(input); }, [node.props.inputRef, measure]);
+  // composer U-ALL-FIX-1126 new#4: on the new page the marlin card's placeholder is gO's `{ phrases }` (the non-typewriter
+  // arm); av's Bm (useResolvedPlaceholder, the very shared-5 binding) rotates it while the editor is empty.
+  const placeholder = current ? dictationPlaceholder ?? replyPlaceholder(mode, answeringQuestion) : rotating ? { phrases } : node.props.placeholder ?? '';
+  // av `Se` (the document is visually empty): the host draft holds no text (the card's draft; the node's value otherwise).
+  const visuallyEmpty = empty ?? !node.props.value;
+  const resolved = useResolvedPlaceholder(placeholder, visuallyEmpty && !preview);
+  const fit = resolvePlaceholderFit(minLines, undefined);
+  const ghosts = (fit === 'grow' ? placeholderGhostLines(placeholder) : [])
+    .map(text => <span key={text} {...placeholderGhostProps({ text, multiline: layout.multiline, reserveTrailing: !layout.columnReservesTrailing })} />);
   // 3.6556.2 lo({startInset, disabled, settled, className}) and Qa(minLines, maxHeight, size = "md") keep the 2.31226.0
   // za / Oa shapes (Qa only adds the "lg" size, which this card never passes).
-  return <div data-cds="ChatComposerEditor" className={editorClass({ startInset: layout.startInset, disabled, settled: true, className: `source-chat-editor${preview ? ' opacity-0' : ''}` })} style={editorSizeStyle(minLines)}>
-    {/* autoHeight off: this ChatComposerEditor box (min-h row-h, max-h-96, overflow-y-auto) sizes and scrolls the editor,
-        as source-composer-shell.jsx does for Code; the editor's own 24px floor made a one-line reply card 47px, not 44. */}
-    {React.cloneElement(node, { inputRef, 'data-cds': undefined, autoHeight: false, placeholder: current ? dictationPlaceholder ?? replyPlaceholder(mode) : rotating ? '' : node.props.placeholder })}
+  return <div className="relative min-w-0">
+    {visuallyEmpty && !preview && resolved.text ? <span data-composer-placeholder="" aria-hidden="true" {...placeholderElementTiming}
+      {...placeholderProps({ multiline: layout.multiline, minLines, placeholderFit: fit, startInset: layout.startInset, disabled, settled: true, reserveTrailing: !layout.columnReservesTrailing })}>
+      <PlaceholderMotion resolved={resolved} />
+    </span> : null}
+    <div data-cds="ChatComposerEditor" className={editorClass({ startInset: layout.startInset, disabled, settled: true, className: cdsClassNames(`source-chat-editor${preview ? ' opacity-0' : ''}`, ghosts.length > 0 && stackedEditorClass) })} style={editorSizeStyle(minLines, current ? DOCKED_EDITOR_MAX_HEIGHT : undefined)}>
+      {/* autoHeight off: this ChatComposerEditor box (min-h row-h, max-h-96, overflow-y-auto) sizes and scrolls the editor,
+          as source-composer-shell.jsx does for Code; the editor's own 24px floor made a one-line reply card 47px, not 44. */}
+      {React.cloneElement(node, { inputRef, 'data-cds': undefined, autoHeight: false, placeholder: undefined,
+        // chat-home r4-02 fix2: shared-9 av (ChatComposerEditorImpl) `placeholder === "" ? {} : {"aria-placeholder": …}`.
+        [chatComposerEditorImpl.ariaPlaceholderAttribute]: COMPOSER_MARLIN_DESIGN && resolved.text && visuallyEmpty ? resolved.text : undefined })}
+      {ghosts}
+    </div>
   </div>;
+}
+
+/**
+ * composer fix2 (verifier #2): shared-5 Hm (export Om, av's vo) — a plain placeholder is its text; a rotating one is
+ * AnimatePresence {mode "wait", initial: false} keyed by phraseSetKey > motion.span keyed by phraseKey {className: Gd once
+ * hasRotated, exit {opacity: 0}, style Lm {opacity: 1}, transition {duration: reducedMotion ? 0 : 0.5, ease "linear"}}
+ * (generated/chat-composer/messages.mjs chatPlaceholderMotion). Host: no framer-motion — "wait" is written out: the leaving
+ * span runs its exit (opacity → exitOpacity over the transition) before the next phrase mounts, which then fades in through
+ * Gd's CSS animation (cds-fade-in, the official sheet c6a992d55). A new phrase set swaps at once: the keyed inner presence
+ * unmounts without propagating its exit. `initial: false`: the first phrase mounts without an entry.
+ */
+function PlaceholderMotion({ resolved }) {
+  const motion = chatPlaceholderMotion;
+  const reduced = useCdsPrefersReducedMotion();
+  const [mounted, setMounted] = useState(resolved);
+  const [leaving, setLeaving] = useState(false);
+  const sameSet = mounted.phraseSetKey === resolved.phraseSetKey;
+  const changed = !sameSet || mounted.phraseKey !== resolved.phraseKey || mounted.text !== resolved.text;
+  const seconds = reduced ? motion.reducedSeconds : motion.durationSeconds;
+  if (changed && (!sameSet || !resolved.rotating || seconds === 0)) { setMounted(resolved); setLeaving(false); }
+  else if (changed && !leaving) setLeaving(true);
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = setTimeout(() => { setMounted(resolved); setLeaving(false); }, seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [leaving, resolved, seconds]);
+  if (!mounted.rotating) return mounted.text;
+  // Lm is the resting style; the exit's transition rides along only while the span leaves.
+  const style = leaving ? { opacity: motion.exitOpacity, transition: `opacity ${seconds}s ${motion.ease}` } : { opacity: motion.styleOpacity };
+  return <span key={`${mounted.phraseSetKey}\0${mounted.phraseKey}`} className={mounted.hasRotated ? motion.enterClass : undefined}
+    style={style}>{mounted.text}</span>;
 }
 
 /**
@@ -172,6 +244,9 @@ export function ChatImageLimitNotice({ notice, conversationId = null, pagesGate 
 
 // shared-9 lD: the new chat's placeholders, [How can I help you today?, Type / for skills].
 const newChatPlaceholders = () => [t(chatComposerMessages.howCanIHelpYouToday.defaultMessage), t(chatComposerMessages.typeForSkills.defaultMessage)];
+// composer U-ALL-FIX-1126 new#4 → fix2: shared-5 Bm (export Am) is not transcribed any more — the Editor calls the very
+// binding (generated/code-composer-v4 useResolvedPlaceholder): phrase[index] every `intervalMs ?? 5e3`, stopping once the
+// list wraps back to the first; a new phrase set or the editor turning empty again restarts at the first.
 /**
  * shared-9 dD, the fade branch uD takes by default (`animation === void 0 ? "fade"`; the caller passes no
  * rotatingPlaceholderAnimation): every oD.fade ms the next placeholder fades in over the leaving one (aria-hidden,
@@ -183,9 +258,14 @@ const newChatPlaceholders = () => [t(chatComposerMessages.howCanIHelpYouToday.de
  * the Overlay escaped the Overlay's start inset / row padding (placeholder 8px left of the caret). No typewriter (reduced
  * motion / the "typewriter" animation is not requested) and no element timing mark (no Datadog).
  */
+// composer U-ALL-FIX-1126 new#4: not mounted on the marlin card any more — gO calls this overlay rotation only on its
+// typewriter arm (`ul = cl && !ll`, rotatingPlaceholderAnimation "typewriter"), which no caller here requests; the default
+// arm is av's Bm (the Editor above). Kept as the transcription of that arm.
 export function RotatingPlaceholder({ placeholders }) {
-  const { intervalMs, grid, itemClass: baseItemClass, inlineItemClass, fadeOutClass, fadeInClass } = chatPlaceholderRotation;
-  const itemClass = `${baseItemClass} ${inlineItemClass}`;
+  const { intervalMs, grid, inlineItemClass, fadeOutClass, fadeInClass } = chatPlaceholderRotation;
+  // composer-04: 6.28899.6 shared-9 HN's item class is "col-start-1 row-start-1 block text-muted" (4.16336.0 eO read the
+  // fizzy-lake placeholder colour first); generated/composer-v6/placeholder.mjs.
+  const itemClass = `${chatPlaceholder6.itemClass} ${inlineItemClass}`;
   const [{ current, previous }, setState] = useState({ current: 0, previous: null });
   const joined = placeholders.join('\0');
   const [seen, setSeen] = useState(joined);
@@ -214,8 +294,9 @@ export function RotatingPlaceholder({ placeholders }) {
 // takes the reply placeholder and the $H trigger (ChatModelTrigger above); the + / tools menus are
 // w13-chatui-composer-tools.
 // Host differences: the model menu's open state is the host's (onMenu('model'); the popup is $H's CDS Dropdown with
-// SourceChatModelMenu's KH, chat-home r1-05); the Cowork chin's "Project or
-// folder" picker (official copy AMkAhMgTSc, shared-19's Cowork folder picker label) opens the host folder menu.
+// SourceChatModelMenu's KH, chat-home r1-05); the Cowork chin's folder
+// picker opens the host folder menu under shared-8 UY → LY's placeholder "Work in a project or folder" (eTP2WIUJLu,
+// cowork-r4-06; the earlier "Project or folder" was host copy).
 // chat-home r1 (send action): shared-36 NT (Gh), the entering class a presence child keeps until its animation ends. Inside
 // VR's wR (AnimatePresence `initial: !1`) the first child mounts without it; a later child (stop → idle) animates in.
 function useEnteringClass(className, skip, presenceInitial) {
@@ -232,9 +313,9 @@ function useEnteringClass(className, skip, presenceInitial) {
 }
 
 /** shared-8 tz: the Send button under its tooltip (skipInitialAnimation: VR's idle arm passes `!0`). */
-function ChatSendButton({ sending, canSend, replyLook, onSend }) {
-  const { button, tooltip, enteringClass, sendSkipsEntry } = chatSendAction;
-  const entering = useEnteringClass(enteringClass, sendSkipsEntry, true);
+function ChatSendButton({ sending, canSend, replyLook, onSend, skipEntry = chatSendAction.sendSkipsEntry }) {
+  const { button, tooltip, enteringClass } = chatSendAction;
+  const entering = useEnteringClass(enteringClass, skipEntry, true);
   const isMac = useIsMacPlatform();
   const label = t(chatSendMessages.sendMessage.defaultMessage);
   // RR's sendShortcut: the host's Enter sends (composer-keys-model), so the shortcut stays "enter" (as before this round).
@@ -251,22 +332,71 @@ function ChatSendButton({ sending, canSend, replyLook, onSend }) {
 }
 
 /**
+ * shared-8 $R as JR's mid-turn stop arm renders it: Tooltip {content: Stop response, shortcut: escapeHint ? "Esc" : void 0,
+ * side bottom} > div.flex > Button {variant: ghost ? "ghost" : "secondary", iconOnly, StopFilled, busy: isLoading}. JR
+ * passes `ghost: !0, isLoading: isStopping, escapeHint: isPrimaryComposer && escapeStops, onClick: ie` (composer fix2,
+ * verifier #3: busy while a stop is pending, the Esc hint only where Escape stops this composer).
+ */
+function ChatStopButton({ onClick, isLoading = false, escapeHint = true }) {
+  const { stopButton } = chatSendAction.midTurn;
+  const label = t(chatSendMessages.stopResponse.defaultMessage);
+  return <CdsTooltip content={label} shortcut={escapeHint ? stopButton.escapeHint : undefined} side={stopButton.tooltipSide}>
+    <div className={stopButton.frameClass}>
+      <CdsButton variant={stopButton.variant} iconOnly icon={stopButton.icon} busy={isLoading} onClick={onClick}
+        aria-label={label} data-testid={stopButton.testId} />
+    </div>
+  </CdsTooltip>;
+}
+
+/**
  * shared-8 VR as shared-9 T_ calls it (`inCdsComposer: !0`). Idle: GR (MR, kR's style, Gh(OR) while entering) > WR (NR) >
  * tz. Sampling: JR → the v4 shell's PrimaryAction {state "busy", midTurnSend "hidden" — the host yields Stop to Send
  * itself once a queued draft can go out (source-composer.jsx showStop)} inside HR, keyed "stop". tz's onClick is VR's onSend:
  * here the card form's submit (Chat / Cowork's form onSubmit runs the host's submit request).
+ * composer fix2 (verifier #3): JR's state is `stopWithheld ? "starting" : isStopping ? "stopping" : "busy"` and its stop
+ * shortcut `isPrimaryComposer && escapeStops ? "Esc" : void 0` (both default true: O = y === void 0 || y). JR's stop
+ * press (ie) swallows a click that lands within AR (midTurn.doubleClick.windowMs) of the last Send press while Send
+ * replaces Stop (reason "send_double_click": the second click of a double-clicked Send hits the Stop that replaced it),
+ * and stamps the stop time otherwise.
  */
-function ChatSendAction({ replyLook, sending, canSend, showStop, onStop }) {
+function ChatSendAction({ replyLook, sending, canSend, showStop, onStop, sampling = false, stopping = false, replacesStop = false,
+  hasContent = false, queueEnabled = false, isPrimaryComposer = true, escapeStops = true }) {
   const firstRender = useRef(true);
   const presenceInitial = firstRender.current;
   useEffect(() => { firstRender.current = false; }, []);
-  const onSend = event => event.currentTarget.form?.requestSubmit();
-  const { stop } = chatSendAction;
-  if (showStop) {
+  const lastSendPressAt = useRef(-Infinity);
+  const lastStopClickAt = useRef(-Infinity);
+  const onSend = event => {
+    if (replacesStop) lastSendPressAt.current = Date.now();
+    event.currentTarget.form?.requestSubmit();
+  };
+  const { stop, midTurn } = chatSendAction;
+  const escapeHint = isPrimaryComposer && escapeStops;
+  const pressStop = () => {
+    const now = Date.now();
+    const doubleClick = replacesStop && now - lastSendPressAt.current < midTurn.doubleClick.windowMs;
+    if (doubleClick) return;
+    if (replacesStop) lastStopClickAt.current = now;
+    onStop?.({ trigger: 'button' });
+  };
+  // composer U-ALL-FIX-1126 (sampling): JR's sendReplacesStopMidTurn arms. gO's Os = relocateControlsToChin (tO: the hub
+  // chin's controls, shared-36 lC = hub && !isLocalAgentRoute) — on for Chat with hub on, off for Cowork (a local agent
+  // route). Chat mid-turn: draft content that can go out → ZR keyed "send" > tz (skipping its entry); else ZR keyed
+  // "stop" > $R (ghost). Cowork falls through to the PrimaryAction cluster below, whose midTurnSend is JR's
+  // `canQueueMessages ? "collapsible" : "hidden"` (isLocalAgentRoute queues) — Stop and Send side by side.
+  if (sampling && replacesStop) {
+    if (hasContent && canSend) return <div key={midTurn.sendKey} className={midTurn.wrapperClass}>
+      <ChatSendButton sending={sending} canSend={canSend} replyLook={replyLook} onSend={onSend} skipEntry={midTurn.sendSkipsEntry} />
+    </div>;
+    return <div key={midTurn.stopKey} className={midTurn.wrapperClass}><ChatStopButton onClick={pressStop} isLoading={stopping} escapeHint={escapeHint} /></div>;
+  }
+  if (sampling) {
     const label = t(chatSendMessages.sendMessage.defaultMessage);
     return <div key={stop.key} className={stop.wrapperClass}>
-      <ChatComposerParts.PrimaryAction state={stop.states.busy} midTurnSend={stop.states.hidden} onStop={() => onStop?.({ trigger: 'button' })}
-        onSend={onSend} sendLabel={label} stopLabel={t(chatSendMessages.stopResponse.defaultMessage)} stopShortcut={stop.escapeHint}
+      {/* composer-03: 6.28899.6 shared-8 c_ adds `"data-mid-turn-send": canQueueMessages ? "" : void 0` (generated/composer-v6/send.mjs). */}
+      <ChatComposerParts.PrimaryAction state={stopping ? stop.states.stopping : stop.states.busy} midTurnSend={queueEnabled ? stop.states.collapsible : stop.states.hidden}
+        {...{ [chatSend6.midTurnSendAttribute]: queueEnabled ? '' : undefined }} onStop={pressStop}
+        onSend={onSend} sendLabel={label} stopLabel={t(chatSendMessages.stopResponse.defaultMessage)} stopShortcut={escapeHint ? stop.escapeHint : undefined}
         sendShortcut="enter" sendDisabled={!canSend} sendBusy={sending} disabledSendVariant={chatSendAction.button.variant}
         sendIcon={replyLook ? chatSendAction.button.replyIcon : chatSendAction.button.icon}
         sendVariant={replyLook ? chatSendAction.button.replyVariant : chatSendAction.button.variant} />
@@ -370,6 +500,111 @@ function ChatMarlinChin({ controls, modelControl, disclaimer }) {
 // shared-8 `Df(GQ)` (Df = shared-5 Bp): the wrapper is the shell's Chin part, so the shell puts it in the chin slot.
 markChatComposerChin(ChatMarlinChin);
 
+const NO_FOLDERS = Object.freeze([]);
+/**
+ * composer fix2 (U-ALL-FIX-1126 新增第 2 / 8 题): shared-19 nw → shared-8 UY → LY (generated CoworkFolderPicker) as the hub
+ * home chin calls it — kw's Cowork leading `nw {hideIcon, hideCaret, plainTrigger, selectionChip, placeholder}` and jw's
+ * Chat project slot `nw {hideIcon, hideCaret, plainTrigger, selectionChip, projectsOnly: state === "projects"}`; UY adds
+ * `showOutline: !1` (pinned raw call site). Host data: the surface folder (main.jsx surfaceFolders[mode] / the session's
+ * workdir) is the one selected folder, browse is the host's native folder dialog (onFolder), and the projects are this
+ * machine's local projects (main.jsx projectPicker: the draft's project, toggled by a pick). No recents service.
+ */
+function HubFolderPicker({ workdir, onFolder, projectPicker, placeholder, hideCaret, iconsOnly = false, disabled = false, focusInput }) {
+  // focusInput: 6.28899.6 shared-49 zx's `bo().focusInput` (composer-19), the host editor's focus.
+  const host = useMemo(() => ({ browse: onFolder, focusInput }), [onFolder, focusInput]);
+  const projects = projectPicker?.projects ?? NO_FOLDERS;
+  const chatProjects = useMemo(() => projects.map(project => ({ uuid: project.id, name: project.name })), [projects]);
+  const selectedId = projectPicker?.selectedId ?? null;
+  const selectedProjects = useMemo(() => new Set(selectedId ? [selectedId] : []), [selectedId]);
+  const selectedFolders = useMemo(() => (workdir ? [workdir] : NO_FOLDERS), [workdir]);
+  return <FolderPickerHostContext.Provider value={host}>
+    <CoworkFolderPicker selectedFolders={selectedFolders} recentTargets={NO_FOLDERS} chatProjects={chatProjects}
+      selectedChatProjectUuids={selectedProjects} onSelectChatProject={projectPicker?.onPick} onBrowse={onFolder}
+      showProjects={chatProjects.length > 0} showOutline={false} isCollapsed={iconsOnly} hideIcon={chatHubChin.cowork.hideIcon}
+      hideCaret={hideCaret} plainTrigger={chatHubChin.cowork.plainTrigger} selectionChip={chatHubChin.cowork.selectionChip}
+      placeholder={placeholder} disabled={disabled} />
+  </FolderPickerHostContext.Provider>;
+}
+
+/**
+ * composer fix2 (Auto capsule, 11-18 ruling) → fix4 permission-capsule (DECISIONS 第 2 遍, official ow): the permission
+ * control the hub chin carries — Chat: Mw's permission slot (lw → cw: `div[data-hub-permission-slot] "relative grid
+ * shrink-0 place-items-center …"` with one invisible inert sizer per mode of ow = el("cowork", { auto: !0 }), i.e.
+ * Manual / Auto, then aw = dl {variant "session", placement "chin", align "end", triggerSize "inherit", hideIcon,
+ * hideCaret, excludeBypass}); Cowork: kw's leading `dl {variant "new-task", placement "chin", triggerSize "inherit",
+ * hideIcon, hideCaret}`. dl's trigger and menu are kJ → wq → Tq's CDS Dropdown (source-composer-hub-permission.jsx, picked
+ * literals in generated/chat-composer/chin.mjs); a pick goes to the host's permission (onPermissionChange). The binding is
+ * the host's effective permission, which every Chat / Cowork turn carries (main.jsx turnOptions) — the host's
+ * hubConversationPermissionBinding.
+ */
+// composer-01 (6.28899.6 shared-19 Vy = Hy, called by hb): the slot class is `k(base, yields ? "shrink-[999] overflow-hidden"
+// : "shrink-0")` with hb's `yields: binding === void 0 && engine.newChatAutoArms !== void 0`. The host always passes its
+// effective permission as the binding (Ry {binding} arm), so the slot never yields here.
+function HubPermissionSlot({ permission, disabled, onChange }) {
+  const permissionSlot = hubChin6.permissionSlot;
+  const yields = permission === undefined && false;
+  return <div {...{ [permissionSlot.attribute]: '' }} className={cdsClassNames(permissionSlot.className, yields ? permissionSlot.yieldsClass : permissionSlot.restClass)}>
+    <HubPermissionSizers />
+    <HubPermissionPicker variant={chatHubChin.sessionTrigger.variant} permission={permission} disabled={disabled} onChange={onChange} />
+  </div>;
+}
+
+/** shared-8 FQ / 6.28899.6 shared-49-Ucjo_u1E.js#Vy on the page (`placement "onpage"`): div "group/chin-end ms-auto flex
+ * min-w-0 items-center" + gap {AK/Wh (the model control), beforeRing, div ring.rest around #jy usage ring (returns null
+ * when local usage gate Dy()/Xv() is off, even with reserveWhenEmpty)}. */
+function HubChinEnd({ modelControl, beforeRing = null }) {
+  const { end } = chatComposerChin;
+  return <div className={cdsClassNames(end.className, end.gap)}>{modelControl}{beforeRing}<div className={end.ring.rest} /></div>;
+}
+
+/**
+ * composer fix2 (U-ALL-FIX-1126 新增第 2 题): shared-19 kw "unified" on the new page. Chat (a target with an engine) → Mw →
+ * Aw: `Chin {ref, open: true, data-chorus-chin-open: ""} > div row > [div pickers (pickersClass; iconsPad in icons mode)
+ * > [jw's project slot div[data-home-project-slot] > nw, the measuring spacer span], div end > FQ {placement "onpage",
+ * beforeRing: Mw's permission slot}]`. Cowork: `Chin {open, data-chorus-chin-open: "", leading: [div.min-w-0 > nw,
+ * dl "new-task"], trailing: FQ}`. Dw's measured collapse (words → words without carets → icons) is not transcribed: the
+ * host keeps "words-and-carets" (no hideCaret on the Chat slot, kw's Cowork picker hides its caret itself).
+ */
+function HubHomeChin({ mode, modelControl, permission, permissionDisabled, onPermission, workdir, onFolder, projectPicker, disabled, focusInput }) {
+  const hub = chatHubChin;
+  const chinOpen = { [hub.chin.attribute]: hub.chin.value };
+  const projectLabel = t(chatHubChinMessages.projectOrFolder.defaultMessage);
+  if (mode === 'cowork') return <Chin open={hub.chin.open} {...chinOpen}
+    leading={<>
+      <div className={hub.cowork.wrapperClass}>
+        <HubFolderPicker workdir={workdir} onFolder={onFolder} projectPicker={projectPicker} placeholder={projectLabel}
+          hideCaret={hub.cowork.hideCaret} disabled={disabled} focusInput={focusInput} />
+      </div>
+      {permission !== undefined && <HubPermissionPicker variant={hub.cowork.permission.variant} permission={permission} disabled={permissionDisabled} onChange={onPermission} />}
+    </>}
+    trailing={<HubChinEnd modelControl={modelControl} />} />;
+  // composer-01 (6.28899.6 shared-19 db, generated/composer-v6/hub-chin.mjs): div row > [ub (no pickers cover here: two
+  // "contents" wrappers) > div pickers (`… ${iconsOnly ? "min-w-min ps-[3px]" : "min-w-0"}`; the host keeps
+  // "words-and-carets") > [the project slot, the create-menu slot (ay: gate-off → nothing), the spacer], div end
+  // ("flex min-w-0 items-center [&_[data-chorus-callout=model-selector]]:min-w-12": the end may shrink now)].
+  const six = hubChin6;
+  return <Chin open={hub.chin.open} {...chinOpen}>
+    <div className={six.row}>
+      <div className={six.pickerFrame}><div className={six.pickerFrame}>
+      <div className={`${six.pickers.className} ${six.pickers.words}`}>
+        <div {...{ [six.projectSlot.attribute]: true }} className={six.projectSlot.className}>
+          <HubFolderPicker workdir={workdir} onFolder={onFolder} projectPicker={projectPicker} placeholder={projectLabel}
+            hideCaret={false} disabled={disabled} focusInput={focusInput} />
+        </div>
+        <span aria-hidden className={six.spacer} />
+      </div>
+      </div></div>
+      <div className={six.end}>
+        <HubChinEnd modelControl={modelControl}
+          beforeRing={permission !== undefined ? <HubPermissionSlot permission={permission} disabled={permissionDisabled} onChange={onPermission} /> : null} />
+      </div>
+    </div>
+  </Chin>;
+}
+
+// The hub home chin is the shell's Chin part too (as ChatMarlinChin), so the shell puts it in the chin slot.
+markChatComposerChin(HubHomeChin);
+
 // w13-close-chat-surface (E73): a Chat card's chin has no folder picker — shared-8 yP() is "disabled" here (its `s = e
 // !== null && a` needs unifiedComposerDesign, shared-78 bp "voyage_composer_marlin", off by D29/R15), so _P() and the
 // project chip are off; shared-8 jZ's chin leading (F, the `M = p && !!m && …` session picker) needs a local session,
@@ -384,16 +619,17 @@ markChatComposerChin(ChatMarlinChin);
 // `E === "incognito" ? p(rm, im, am)`); a new chat's empty editor rotates lD's placeholders (dD, below).
 export function SourceChatComposer({ editorNode, attachments, draft, scope, current, mode, incognito = false,
   previewPrompt, onClearPreview,
-  disabled, busy, sending, canSend, showStop, onStop, submit, onMenu, model, effort, effortLabel,
+  disabled, busy, sending, canSend, showStop, onStop, sampling = showStop, stopping = false, queueEnabled = false, submit, onMenu, model, effort, effortLabel,
   modelsLoading, permission, workdir, folderLabel, onFolder, onDrop, canAttach, addMenuOpen = false, modelMenuOpen = false, modelMenu, addMenu,
-  disclaimer = null, dictationControl = null, dictationPlaceholder = null }) {
-  const [folderAnchor, setFolderAnchor] = useState(null);
+  disclaimer = null, dictationControl = null, dictationPlaceholder = null, answeringQuestion = false, projectPicker = null, onPermissionChange }) {
   const input = useRef(null);
+  const focusInput = useCallback(() => input.current?.focus(), []);
   const minLines = current ? 1 : chatComposerCard.editorMinLines;
   const open = kind => event => onMenu(kind, event.currentTarget);
   const modelAnchor = useRef(null);
   const narrowViewport = useNarrowViewport();
-  const sendAction = <ChatSendAction replyLook={current} sending={sending} canSend={canSend} showStop={showStop} onStop={onStop} />;
+  const sendAction = <ChatSendAction replyLook={current} sending={sending} canSend={canSend} showStop={showStop} onStop={onStop}
+    sampling={sampling} stopping={stopping} replacesStop={mode === 'chat'} hasContent={!!draft?.trim()} queueEnabled={queueEnabled} />;
   // marlin-chin fix2: shared-9 n_'s frame `p = d || disabled || $g(…)` → "opacity-40" + inert. The caller's disabled is fO's
   // `disabled` (the host's composer disabled) and $g's `isSending && !conversation.isSampling && !sawSamplingThisSend` is
   // the host's `sending` (main.jsx: the send request in flight; the running turn is `busy`). n_'s d ("invisible": tap
@@ -431,13 +667,6 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
       onOpenChange={next => { if (next !== addMenuOpen) onMenu('add', addAnchor.current); }}>{addMenu}</ChatAddMenu>
     : <ChatAddTrigger aria-haspopup="menu" aria-expanded={addMenuOpen} isMenuOpen={addMenuOpen} disabled={sending} onClick={open('add')} />;
   const replyLeading = addControl;
-  // A4: the chin's leading slot is shared-shell `flex items-center self-start` (top-aligned), so the folder trigger takes the
-  // control height (sm: 28px, the model trigger's) to sit on the row's centre line; sm's 14px is LY's text-[14px] too.
-  const leading = mode === 'cowork' && <Button variant="ghost" size="sm" className="surface-folder-trigger" aria-label={t('Project or folder')}
-    aria-haspopup="menu" aria-expanded={!!folderAnchor} disabled={sending}
-    onClick={event => setFolderAnchor(folderAnchor ? null : event.currentTarget)}>
-    <span>{folderLabel || (workdir ? workdir.split('/').pop() : t('Project or folder'))}</span><Icon name="CaretDown" size={12} />
-  </Button>;
   // shared-23 / shared-9: lD's placeholders rotate (uD → dD) only on a new chat's empty editor whose placeholder is lD's
   // first (the caller's own copy, e.g. a running hint, is left alone); the preview overlay wins.
   const rotating = !current && !previewPrompt && !draft && editorNode?.props?.placeholder === t(chatComposerMessages.howCanIHelpYouToday.defaultMessage);
@@ -454,7 +683,16 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
   //   `enableScreenDrop ? "page" : "card"`; variant `incognitoModeEnabled ? "incognito" : void 0`; form `isNewConversation ?
   //   "new" : "reply"`. Those literals come from generated/chat-composer/card.mjs (relink C2 S1). The host keeps its hook classes (source-chat-composer, cds-root) and density next to them; mh's editor
   //   contract (focus, trailingNotch "float", render) is written out below for the local textarea editor.
+  // composer U-ALL-FIX-1126 (chat-home-r4-10): gO's root chain around its card holder — `div { role: "presentation",
+  // ...shared-26's dock-group spread }` (key composer-root; its key handlers are the host form's; fix2: the root carries
+  // data-cds-dock-group too, verifier #1) > dO's shared-3 Bp `fieldset.flex.w-full.min-w-0.flex-col`
+  // {data-perf-region: "composer", data-cds-dock-group} > dO's `div.flex.w-full.min-w-0.flex-col` {data-cds-dock-group}
+  // (generated/chat-composer/card.mjs chatComposerRootChain). The host's notices stay above, in its form.
+  const { root: rootChain, fieldset: fieldsetChain, group: groupChain } = chatComposerRootChain;
   return <>
+    <div role={rootChain.role} {...{ [rootChain.dockGroupAttribute]: '' }}>
+    <fieldset className={fieldsetChain.className} {...{ [fieldsetChain.regionAttribute]: fieldsetChain.region, [fieldsetChain.dockGroupAttribute]: '' }}>
+    <div className={groupChain.className} {...{ [groupChain.dockGroupAttribute]: '' }}>
     <div className={chatComposerCard.holderClass} data-composer-card-holder="">
     {/* fO `Ie = Se ? "lg" : void 0`, Se = vf() (shared-33 Bk, context zk): only the new page provides it (shared-23 `zk.Provider
         value: Rk(Ga())`: the marlin gate and not shared-frame Zt "(width < 40rem)"), so U-MARLIN's home card is "lg" and a
@@ -466,9 +704,8 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
       data-density="comfortable" dropScope={chatComposerCard.dropScope.card} onFileDrop={canAttach ? onDrop : undefined}
       editor={{ draftStoreKey: scope, minLines, hasDraftText: () => !!draft.trim(), contentKey: draft,
         focus: () => input.current?.focus(), trailingNotch: 'float',
-        render: ({ onMeasureTarget, disabled }) => <Editor current={current} mode={mode} preview={!!previewPrompt} rotating={rotating} node={editorNode} dictationPlaceholder={dictationPlaceholder} measure={element => { input.current = element; onMeasureTarget(element); }} disabled={disabled} minLines={minLines} /> }}>
+        render: ({ onMeasureTarget, disabled }) => <Editor current={current} mode={mode} preview={!!previewPrompt} rotating={rotating} phrases={newChatPlaceholders()} empty={!draft} node={editorNode} dictationPlaceholder={dictationPlaceholder} answeringQuestion={answeringQuestion} measure={element => { input.current = element; onMeasureTarget(element); }} disabled={disabled} minLines={minLines} /> }}>
       {previewPrompt && <Overlay><p className={ideaPreviewClass}>{previewPrompt}</p></Overlay>}
-      {rotating && <Overlay><RotatingPlaceholder placeholders={newChatPlaceholders()} /></Overlay>}
       {attachments && <Attachments>{attachments}</Attachments>}
       <Actions gap={current ? undefined : chatComposerCard.actionsGap} leading={current ? null : addControl}
         send={sendAction}
@@ -481,11 +718,18 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
               <div className={chatComposerChin.mic.splitClass}>{dictationControl}</div>
             </div>}
           </>} modelControl={modelControl} disclaimer={disclaimer} />
-        : <Chin leading={current ? replyLeading : leading || null} trailing={<>{modelControl}{permissionControl}</>} />}
+        // chat-home r4-06: the new page's chin is shared-19 kw "unified" — `Chin { open: n, "data-chorus-chin-open": n ? "" :
+        // void 0 }`; this host's new-page chin always holds the model control (n true), so the mark is always set there. The
+        // new page's card block reads it below 40rem (`dock:has-[[data-chorus-chin-open]]:pb-…`).
+        // composer fix2 (新增第 2 / 8 题): the new page draws kw's hub arms (HubHomeChin: Chat Mw / Aw / jw + the Auto slot,
+        // Cowork nw + dl "new-task" leading, FQ trailing); a Cowork session keeps the host reply chin.
+        : current ? <Chin leading={replyLeading} trailing={<>{modelControl}{permissionControl}</>} />
+        : <HubHomeChin mode={mode} modelControl={modelControl} permission={permission} permissionDisabled={sending || !permission}
+            onPermission={onPermissionChange} workdir={workdir} onFolder={onFolder} projectPicker={projectPicker} disabled={sending} focusInput={focusInput} />}
     </Composer>
     </div>
-    {folderAnchor && <SourceMenu.Popup anchor={folderAnchor} side="bottom" align="start" label={t('Project or folder')} onClose={() => setFolderAnchor(null)}>
-      <SourceMenu.Item icon="Folder" onClick={() => { setFolderAnchor(null); onFolder?.(); }}>{t('Open folder…')}</SourceMenu.Item>
-    </SourceMenu.Popup>}
+    </div>
+    </fieldset>
+    </div>
   </>;
 }

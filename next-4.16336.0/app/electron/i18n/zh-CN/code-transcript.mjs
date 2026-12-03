@@ -647,4 +647,16 @@ export default {
   "Comment on “{title}”": "关于“{title}”的评论",
   "Artifact comment: {note}": "作品评论：{note}",
   "Comment on “{title}”: {note}": "关于“{title}”的评论：{note}",
+  // claude-6.28899.6-1to1-20261130 code-15 / code-34 (6.28899.6 cf74bc599 feed empty/starting-mcp & held/scroll copy).
+  "Earlier messages aren’t loaded yet": "较早的消息尚未加载",
+  "No loaded messages match (0 of {total}). Earlier messages aren’t loaded yet. Select Load earlier messages to search them too.": "已加载的消息中没有匹配项（共 {total} 条中的 0 条）。较早的消息尚未加载，选择「加载较早的消息」即可一并搜索。",
+  "Nothing sent yet": "尚未发送任何消息",
+  "Setting up your MCP servers on the host…": "正在主机上启动 MCP 服务器…",
+  "Setting up your MCP servers on {host}…": "正在 {host} 上启动 MCP 服务器…",
+  "Scroll to the end of the message to enable Send.": "滚动到消息末尾后即可发送。",
+  "This held message can’t be edited — send it as-is or cancel it.": "这条暂存的消息无法编辑——请直接发送或取消。",
+  "This session is archived, so held messages won’t send. Unarchive it to send them.": "此会话已归档，因此暂存的消息不会发送。取消归档后即可发送。",
+  "You hit your usage limit. Held messages will send when it resets.": "你已达到用量上限。暂存的消息将在重置后发送。",
+  "You hit your usage limit. Send anyway sends held messages now.": "你已达到用量上限。点击「仍然发送」可立即发送暂存的消息。",
+  "{count, plural, one {# held message will send automatically} other {# held messages will send automatically}}": "{count, plural, other {# 条暂存的消息将自动发送}}",
 };

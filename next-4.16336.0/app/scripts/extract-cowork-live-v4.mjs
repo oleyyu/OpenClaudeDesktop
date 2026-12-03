@@ -36,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -43,7 +44,7 @@ export const COWORK_LIVE_V4_OUTPUT = 'src/generated/cowork-live-v4';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6, same pin as cowork-progress-v4).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PANEL = 'c21f11e6d-Cyj5xu_D.js';
 
@@ -286,8 +287,33 @@ export async function extractCoworkLiveV4({ check = false, dryRun = false } = {}
       };
     },
   };
-  return runSlicer(cfg, { check, dryRun });
+  return runSlicer({ ...cfg, rewrites: await ports6(PORTS_6) }, { check, dryRun });
 }
+
+// Cited 6.28899.6 ports (claude-6.28899.6-1to1-20261130, lane cowork; FIDELITY POLICY 3, scripts/official-6-ports.mjs ->
+// runSlicer rewrites). cds-core stays 4.16336.0, so jb / Ib / Lb keep their 4.16 cut.
+// cowork-07: 6.28899.6 ce5658dc8 zl is jb plus a rowOnly arm (site favicon, max-w-[55%] action text, hidden description
+// span, no "Open browser activity" label) that OpenClaude never renders: the activity panel mounts the card arm. On the
+// card arm the only change is the flat row's min-w-0. The live frame (zl `z`, jb `O`) needs the desktop browser state
+// (Ec / Jt ready + active for this session); the host has no such backend, so both take the no-frame branch as before.
+// cowork-08: 6.28899.6 Gl (Lb) drops livePreviewSessionId when shared-25 tA("__gb__419669229", panelShown===false) is on;
+// tA is false without a served GrowthBook and src/host-growthbook.mjs does not serve the gate, so the 4.16 cut already is
+// the gate-off branch (Gl's other change, isFramePrivate:!0 on Cs, has no 4.16 E_ prop to carry it) — no rewrite.
+export const PORTS_6 = [
+  { item: 'cowork-07', official: 'ce5658dc8-Bq4Y0bZt.js#zl', binding: 'c21f11e6d-Cyj5xu_D.js#jb',
+    from: 'h("span",{className:"flex items-center gap-2.5 py-1.5",children:[p("span",{className:qg.glyph',
+    to: 'h("span",{className:"flex min-w-0 items-center gap-2.5 py-1.5",children:[p("span",{className:qg.glyph',
+    evidence: ['i("span",{className:"flex min-w-0 items-center gap-2.5 py-1.5",children:[u("span",{className:Uo.glyph'],
+    why: 'the flat Claude in Chrome row may shrink (min-w-0), so long domains truncate instead of widening the panel' },
+  // cowork-19 (fix pass 2): the browser switcher menu (Sb -> 6 #bl) hovers its rows with the ghost fill.
+  { item: 'cowork-19', official: 'ce5658dc8-Bq4Y0bZt.js#bl', binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'i?"bg-neutral-30 hover:bg-neutral-30":"hover:bg-surface-0"', to: 'i?"bg-neutral-30 hover:bg-neutral-30":"hover:bg-fill-ghost-hover"',
+    evidence: ['r?"bg-neutral-30 hover:bg-neutral-30":"hover:bg-fill-ghost-hover"'], why: 'an unselected browser row hovers with the ghost fill' },
+  { item: 'cowork-19', official: 'ce5658dc8-Bq4Y0bZt.js#bl', binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'className:"w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-surface-0 transition-colors"',
+    to: 'className:"w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-fill-ghost-hover transition-colors"',
+    why: 'the Choose in Chrome row hovers with the ghost fill' },
+];
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--locate')) {

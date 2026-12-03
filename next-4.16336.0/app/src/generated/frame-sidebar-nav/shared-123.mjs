@@ -21,30 +21,24 @@ import {
 import { qB as B, H as Lt, xY as Oe, ky as Pe } from "../cds-core/shared-0.mjs";
 import {
   $u,
-  A$,
   Ay,
   Bj,
   Cw,
-  D$,
   Du,
   ES,
   Fh,
   Fw,
-  H$,
   J,
   JJ,
-  JP,
   Jg,
   Kz,
   Lf,
-  N$,
   Nw,
   RB,
   SB,
   SS,
   Sl,
   Tw,
-  UP,
   Uj,
   Vz,
   Xy,
@@ -62,7 +56,6 @@ import {
   pb,
   td,
   vx,
-  w$,
   ww,
   yb,
   zz,
@@ -78,7 +71,6 @@ import { clsx as v } from "../cds-core/vendor-frame.mjs";
 import { L as Hs, U as Ws } from "../cds-core/vendor-query.mjs";
 import { useQueryClient as G } from "../files-changes-v4/file-browser-query.mjs";
 import { FV, JB, PV, TV, cb, kx, q, vu } from "../frame-sidebar/shared-123.mjs";
-import { lazyValue as vt } from "../r3b-tasks/lazy-value.mjs";
 import { e as h } from "./preload-helper.mjs";
 import {
   z2 as $e,
@@ -94,7 +86,6 @@ import {
   nj as Me,
   Nee as Ot,
   V9 as Qe,
-  $N as Ue,
   x2 as We,
   Y_ as Xe,
   F2 as Yt,
@@ -122,8 +113,6 @@ import {
   bu as gn,
   YL as hn,
   ms as ur,
-  Ay as xn,
-  ky as yr,
 } from "./shared-25-D-aF0gt9.js";
 import {
   qo as Ao,
@@ -135,7 +124,6 @@ import {
   Kl as Qa,
   jA as Qr,
   NA as Ri,
-  cC as To,
   LS as Ui,
   Ko as W,
   Yl as Wa,
@@ -155,7 +143,6 @@ import {
   QC as Os,
   Xo as Po,
   mh as Ss,
-  cg as Wo,
   RS as Xo,
   Bu as Yo,
   Wm as _s,
@@ -183,7 +170,6 @@ import {
   J3,
   J4,
   J5,
-  J8,
   J9,
   K0,
   K1,
@@ -198,20 +184,16 @@ import { tn as nc } from "./vendor-intl.mjs";
 import { w as Us, Y as Xs } from "./vendor-query.mjs";
 import {
   createContext as A,
-  Component as C,
-  Suspense as D,
   use as E,
   useCallback as O,
   useSyncExternalStore as _,
-  lazy as ee,
   useContext as j,
   useEffect as k,
-  useLayoutEffect as ne,
   useRef as te,
   useEffectEvent as w,
   useState as x,
 } from "react";
-import { Fragment as S, jsxs as b, jsx as y } from "react/jsx-runtime";
+import { jsxs as b, jsx as y } from "react/jsx-runtime";
 function ol(e) {
   let t = {
     status: "fulfilled",
@@ -227,13 +209,6 @@ function sl() {
     ? !1
     : navigator.scheduling?.isInputPending?.() === !0;
 }
-function cl() {}
-var ll = Object.freeze({
-  enabled: !1,
-  markResidentAtFirstMount: cl,
-  publishSettled: cl,
-  useColdKick: () => cl,
-});
 function yl(e, t) {
   return new bl(e, t);
 }
@@ -3119,434 +3094,6 @@ function ZS(e, t) {
   let n = t === e ? e.slice() : t;
   for (let t of n) e.push(t);
 }
-var oC = 3e4;
-var sC = 1e4;
-function cC() {
-  return typeof document < "u" && document.visibilityState === "hidden";
-}
-function lC() {}
-function uC(e, t, n) {
-  return fC({
-    action: "page.overlay_open",
-    fallbackKind: e,
-    ...(t !== void 0 && { fallbackReason: t }),
-    ...(n !== void 0 && { overlayHost: n }),
-  });
-}
-var dC = class {
-  constructor(e) {
-    ((this.expectsSettled = !1), (this.config = e));
-  }
-  ensureBuilt() {
-    return (
-      this.built === void 0 &&
-        ((this.built = pC(this.config)),
-        this.expectsSettled && this.built.expectDataSettled()),
-      this.built
-    );
-  }
-  opened() {
-    this.ensureBuilt().opened();
-  }
-  get resolved() {
-    return this.ensureBuilt().resolved;
-  }
-  get rejected() {
-    return this.ensureBuilt().rejected;
-  }
-  get annotate() {
-    return this.ensureBuilt().annotate;
-  }
-  discard() {
-    this.ensureBuilt().discard();
-  }
-  get failedTerminal() {
-    return this.ensureBuilt().failedTerminal;
-  }
-  instanceMounted() {
-    return this.ensureBuilt().instanceMounted();
-  }
-  fallbackCommitted(e, t) {
-    this.ensureBuilt().fallbackCommitted(e, t);
-  }
-  fallbackProbeGone(e) {
-    this.ensureBuilt().fallbackProbeGone(e);
-  }
-  contentCommitted() {
-    this.ensureBuilt().contentCommitted();
-  }
-  kickStarted() {
-    this.ensureBuilt().kickStarted();
-  }
-  kickEnded() {
-    this.ensureBuilt().kickEnded();
-  }
-  expectDataSettled() {
-    this.built === void 0
-      ? (this.expectsSettled = !0)
-      : this.built.expectDataSettled();
-  }
-  dataSettled() {
-    this.ensureBuilt().dataSettled();
-  }
-  get done() {
-    return this.built !== void 0 && this.built.done;
-  }
-};
-function fC(e) {
-  return new dC(e);
-}
-function pC({ action: e, fallbackKind: t, fallbackReason: n, overlayHost: r }) {
-  let i = t !== "caller",
-    a = null,
-    o = !1,
-    s = 0,
-    c = null,
-    l,
-    u,
-    d = null,
-    f = !1,
-    p = null,
-    m = 0,
-    h = null,
-    g,
-    _ = 0,
-    v = null,
-    y = new Set(),
-    b = {};
-  function x(e) {
-    y.delete(e) &&
-      y.size === 0 &&
-      v !== null &&
-      ((_ += performance.now() - v), (v = null));
-  }
-  let S = null,
-    C = null,
-    w = null,
-    T = !1,
-    E = !1,
-    D = !1,
-    O = null,
-    k = null,
-    A = null,
-    j = null,
-    M = !1,
-    ee,
-    te = null,
-    ne = () => D && k === null,
-    re = 0,
-    ie = !1,
-    ae = null,
-    N = null,
-    oe = null,
-    P = !1;
-  function se() {
-    (ae !== null && (clearTimeout(ae), (ae = null)),
-      N !== null && (clearTimeout(N), (N = null)),
-      oe !== null && (oe(), (oe = null)),
-      A !== null && (clearTimeout(A), (A = null)),
-      j !== null && (j(), (j = null)),
-      te !== null && (te(), (te = null)));
-  }
-  function F(y, b, x) {
-    let w = c ?? d;
-    if (P || w === null) return;
-    ((P = !0), se());
-    let T = y === "hidden_at_open" ? null : a,
-      O = h,
-      A = S,
-      j = (e, t) => Math.max(0, Math.round(t - e));
-    try {
-      Lt(e, {
-        duration: u,
-        attributes: {
-          ...l,
-          ...w,
-          ...(t !== void 0 && { fallback_kind: t }),
-          ...(m > 0 &&
-            d !== null && {
-              load_failures: m,
-              ...("preload_source" in d && {
-                preload_source: d.preload_source,
-              }),
-              inline_claimed: f,
-              ...(T !== null && p !== null && { first_failure_ms: j(T, p) }),
-            }),
-          ...(t === "none" && n !== void 0 && { fallback_reason: n }),
-          ...(r !== void 0 && { overlay_host: r }),
-          ended_by: y,
-          was_hidden: ee ?? (o || yr() > s || cC()),
-          ...(T !== null &&
-            i &&
-            (O !== null || A !== null) && {
-              first_mount_suspended: O !== null,
-            }),
-          ...(T !== null &&
-            A !== null && { open_to_content_commit_ms: j(T, A) }),
-          ...(T !== null &&
-            b !== void 0 &&
-            C !== null && { open_to_content_frame_ms: j(T, C) }),
-          ...(T !== null &&
-            b !== void 0 && { open_to_content_paint_ms: j(T, b) }),
-          ...(D && b !== void 0 && x !== void 0 && { data_ended_by: x }),
-          ...(T !== null &&
-            b !== void 0 &&
-            x === "settled" &&
-            k !== null && { open_to_data_settled_ms: j(T, Math.max(b, k)) }),
-          ...(T !== null &&
-            i &&
-            O !== null &&
-            A !== null && { fallback_ms: j(O, A) }),
-          ...(T !== null &&
-            i &&
-            A !== null && {
-              reveal: O === null ? "sync" : E ? "kick" : "retry",
-            }),
-          ...(T !== null &&
-            i &&
-            O !== null &&
-            g !== void 0 && { fallback_visible: g }),
-          ...(T !== null &&
-            i &&
-            O !== null &&
-            A !== null &&
-            g === !0 && {
-              visible_fallback_ms: Math.max(
-                0,
-                Math.round(_ + (v === null ? 0 : A - v)),
-              ),
-            }),
-        },
-      });
-    } catch {}
-  }
-  function ce() {
-    if (((ae = null), !(P || re > 0))) {
-      if (S !== null) {
-        ne() && ((M = !0), w !== null && F("paint", w, "unmount"));
-        return;
-      }
-      ((ie = !0), (c !== null || d !== null) && F("unmount"));
-    }
-  }
-  return {
-    opened() {
-      try {
-        if (a !== null || P) return;
-        ((a = performance.now()), (o = cC()), (s = yr()));
-      } catch {}
-    },
-    resolved: (e, t) => {
-      try {
-        if (P || c !== null) return;
-        if (
-          ((c = e), (u = t), N !== null && (clearTimeout(N), (N = null)), o)
-        ) {
-          F("hidden_at_open");
-          return;
-        }
-        if (ie && re === 0) {
-          F("unmount");
-          return;
-        }
-        if (w !== null) {
-          F("paint", w);
-          return;
-        }
-        N = setTimeout(() => {
-          ((N = null), F("timeout"));
-        }, oC);
-      } catch {}
-    },
-    rejected: (e, t) => {
-      try {
-        if (P || c !== null || ((m += 1), d !== null)) return;
-        if (((d = e), (f = t), (p = performance.now()), o)) {
-          F("hidden_at_open");
-          return;
-        }
-        if (ie && re === 0) {
-          F("unmount");
-          return;
-        }
-        N = setTimeout(() => {
-          ((N = null), F("timeout"));
-        }, oC);
-      } catch {}
-    },
-    annotate(e) {
-      l ??= e;
-    },
-    discard() {
-      try {
-        if (P || c !== null || d !== null) return;
-        ((P = !0), se());
-      } catch {}
-    },
-    failedTerminal: () => {
-      try {
-        !P && d !== null && c === null && F("chunk_error");
-      } catch {}
-    },
-    instanceMounted() {
-      if (P || (S !== null && !ne())) return lC;
-      ((re += 1),
-        (ie = !1),
-        (M = !1),
-        ae !== null && (clearTimeout(ae), (ae = null)));
-      let e = !1;
-      return () => {
-        e ||
-          ((e = !0),
-          --re,
-          re === 0 &&
-            !P &&
-            (S === null || ne()) &&
-            ae === null &&
-            (ae = setTimeout(ce, 500)));
-      };
-    },
-    fallbackCommitted(e, t = b) {
-      P ||
-        S !== null ||
-        (h === null && (h = performance.now()),
-        e === !0
-          ? ((g = !0),
-            y.size === 0 && v === null && (v = performance.now()),
-            y.add(t))
-          : e === !1 && (g === void 0 && (g = !1), x(t)));
-    },
-    fallbackProbeGone(e) {
-      P || S !== null || x(e);
-    },
-    contentCommitted() {
-      if (
-        P ||
-        S !== null ||
-        ((S = performance.now()),
-        (E = T),
-        ae !== null && (clearTimeout(ae), (ae = null)),
-        typeof requestAnimationFrame != "function")
-      )
-        return;
-      let e = () => {
-          if (((oe = null), (w = performance.now()), !D)) {
-            F("paint", w);
-            return;
-          }
-          let e = w;
-          if (((ee = o || yr() > s || cC()), k !== null)) {
-            F("paint", e, "settled");
-            return;
-          }
-          if (M && re === 0) {
-            F("paint", e, "unmount");
-            return;
-          }
-          if (cC()) {
-            F("paint", e, "hidden");
-            return;
-          }
-          N !== null && (clearTimeout(N), (N = null));
-          let t = (t) => {
-            (t.type === "pagehide" || cC()) && F("paint", e, "hidden");
-          };
-          (window.addEventListener("pagehide", t),
-            document.addEventListener("visibilitychange", t),
-            (te = () => {
-              (window.removeEventListener("pagehide", t),
-                document.removeEventListener("visibilitychange", t));
-            }),
-            (A = setTimeout(() => {
-              ((A = null), F("paint", e, "timeout"));
-            }, sC)));
-        },
-        t = 0;
-      ((t = requestAnimationFrame(() => {
-        ((C = performance.now()), (t = requestAnimationFrame(e)));
-      })),
-        (oe = () => cancelAnimationFrame(t)));
-    },
-    kickStarted() {
-      P || S !== null || (T = !0);
-    },
-    kickEnded() {
-      T = !1;
-    },
-    expectDataSettled() {
-      !P && w === null && (D = !0);
-    },
-    dataSettled() {
-      try {
-        if (P || !D || O !== null) return;
-        O = performance.now();
-        let e = () => {
-          ((j = null),
-            (k = performance.now()),
-            w !== null && F("paint", w, "settled"));
-        };
-        if (typeof requestAnimationFrame != "function") {
-          e();
-          return;
-        }
-        j = xn(e);
-      } catch {}
-    },
-    get done() {
-      return P;
-    },
-  };
-}
-function mC(e) {
-  let $ = J9(3),
-    { recorder: t } = e,
-    n,
-    r;
-  return (
-    J1($, 0, t)
-      ? ((n = () => t.instanceMounted()), (r = [t]), K2($, 0, t, n, r))
-      : ((n = $[1]), (r = $[2])),
-    ne(n, r),
-    null
-  );
-}
-function hC(e, t) {
-  let $ = J9(5),
-    [n] = x(gC),
-    r,
-    i;
-  (J3($, 0, t, n, e)
-    ? ((r = () => (
-        e.fallbackCommitted(t, n),
-        () => {
-          e.fallbackProbeGone(n);
-        }
-      )),
-      (i = [e, t, n]),
-      K4($, 0, t, n, e, r, i))
-    : ((r = $[3]), (i = $[4])),
-    ne(r, i));
-}
-function gC() {
-  return {};
-}
-function vC(e) {
-  let $ = J9(3),
-    { recorder: t } = e,
-    n,
-    r;
-  return (
-    J1($, 0, t)
-      ? ((n = () => {
-          t.contentCommitted();
-        }),
-        (r = [t]),
-        K2($, 0, t, n, r))
-      : ((n = $[1]), (r = $[2])),
-    ne(n, r),
-    null
-  );
-}
 function PC(e) {
   return e.replace(/^\/plugins(?=$|[/?#])/i, vo);
 }
@@ -3896,36 +3443,11 @@ var Vw = (e) => {
   });
 };
 var lT = Object.freeze({ hostedOnly: !1, customNoGoogleFavicons: !1 });
-function _E(e) {
-  return e?.filter((e) => !e.hidden) ?? [];
-}
-function SE(e) {
-  return (
-    e?.type === "remote" && e.uuid === "f688f3fc-1d05-5bd1-9c48-9854ec083044"
-  );
-}
-var EE = 40;
-function DE(e, t) {
-  if (!SE({ uuid: e, type: "remote" })) return;
-  let n = t?.title,
-    r = typeof n == "string" ? To(n).replace(/\s+/g, " ").trim() : "";
-  return /[\p{L}\p{N}]/u.test(r) && Array.from(r).length <= EE ? r : void 0;
-}
 function AE(e) {
   return kE.has(e);
 }
-var jE = "hide_from_connectors_list";
-function LE(e) {
-  return AE(e.name) || RE(e);
-}
-function RE(e) {
-  return e.cai_flags?.includes(jE) ?? !1;
-}
 function oD(e) {
   return e?.origin === "direct";
-}
-function uD(e) {
-  return e.additional_install ?? typeof e.owner_account_uuid == "string";
 }
 function _D({ size: e, className: t }) {
   return b("svg", {
@@ -4213,180 +3735,11 @@ var xN = {
     ],
   },
 };
-function vP(e, t) {
-  if (!Object.hasOwn(e, t)) return e;
-  let { [t]: n, ...r } = e;
-  return r;
-}
-function yP(e, t) {
-  let n = e;
-  for (let e of t) n = vP(n, e);
-  return n;
-}
 function bP(e, t) {
   return e !== void 0 && Object.hasOwn(e, t) ? e[t] : void 0;
 }
-var xP = (e) => ({
-  localClients: {},
-  internalToolsOnlyNames: {},
-  nonInternalClaimedNames: {},
-  localTools: {},
-  localAppOnlyTools: {},
-  pluginBridgeTools: {},
-  localPrompts: {},
-  localResources: {},
-  dxts: {},
-  dxtContestNames: {},
-  dxtContestHydrated: !1,
-  dxtEvidenceRefreshing: !1,
-  localIsLoading: !1,
-  setLocalClient: (t, n, r, i) =>
-    e((e) => ({
-      localClients: {
-        ...e.localClients,
-        [t]: { uuid: r ?? t, ...(n && { client: n }), isBuiltIn: i },
-      },
-    })),
-  removeLocalServer: (t) =>
-    e((e) => ({
-      internalToolsOnlyNames: vP(e.internalToolsOnlyNames ?? {}, t),
-      nonInternalClaimedNames: vP(e.nonInternalClaimedNames ?? {}, t),
-      localClients: vP(e.localClients, t),
-      localTools: vP(e.localTools, t),
-      localAppOnlyTools: vP(e.localAppOnlyTools, t),
-      localPrompts: vP(e.localPrompts, t),
-      localResources: vP(e.localResources, t),
-    })),
-  suspendLocalServer: (t) =>
-    e((e) => ({
-      localClients: vP(e.localClients, t),
-      localTools: vP(e.localTools, t),
-      localAppOnlyTools: vP(e.localAppOnlyTools, t),
-      localPrompts: vP(e.localPrompts, t),
-      localResources: vP(e.localResources, t),
-    })),
-  setLocalTools: (t, n, r) =>
-    e((e) =>
-      Bn(bP(e.localTools, t), n) && Bn(bP(e.localAppOnlyTools, t), r)
-        ? e
-        : {
-            localTools: { ...e.localTools, [t]: n },
-            localAppOnlyTools: { ...e.localAppOnlyTools, [t]: r },
-          },
-    ),
-  setNonInternalClaimedName: (t) =>
-    e((e) =>
-      bP(e.nonInternalClaimedNames, t)
-        ? e
-        : {
-            nonInternalClaimedNames: { ...e.nonInternalClaimedNames, [t]: !0 },
-          },
-    ),
-  setInternalToolsOnlyName: (t, n) =>
-    e((e) => {
-      if ((bP(e.internalToolsOnlyNames, t) === !0) === n) return e;
-      if (n)
-        return {
-          internalToolsOnlyNames: { ...e.internalToolsOnlyNames, [t]: !0 },
-        };
-      let { [t]: r, ...i } = e.internalToolsOnlyNames ?? {};
-      return { internalToolsOnlyNames: i };
-    }),
-  setLocalPrompts: (t, n) =>
-    e((e) =>
-      Bn(bP(e.localPrompts, t), n)
-        ? e
-        : { localPrompts: { ...e.localPrompts, [t]: n } },
-    ),
-  setLocalResources: (t, n) =>
-    e((e) =>
-      Bn(bP(e.localResources, t), n)
-        ? e
-        : { localResources: { ...e.localResources, [t]: n } },
-    ),
-  replaceDxtEvidence: (t, n, r) =>
-    e((e) =>
-      e.dxtContestHydrated &&
-      Bn(e.dxts, t) &&
-      Bn(e.dxtContestNames, n) &&
-      Bn(e.dxtNotFileInstalledNames, r)
-        ? e.dxtEvidenceRefreshing
-          ? { dxtEvidenceRefreshing: !1 }
-          : e
-        : {
-            dxts: t,
-            dxtContestNames: n,
-            dxtNotFileInstalledNames: r,
-            dxtContestHydrated: !0,
-            dxtEvidenceRefreshing: !1,
-          },
-    ),
-  markDxtEvidenceRefreshing: () =>
-    e((e) => (e.dxtEvidenceRefreshing ? e : { dxtEvidenceRefreshing: !0 })),
-  setLocalIsLoading: (t) => e({ localIsLoading: t }),
-  setPluginBridgeTools: (t) =>
-    e((e) => (Bn(e.pluginBridgeTools, t) ? e : { pluginBridgeTools: t })),
-});
 function SP(e) {
   return e.replace(/_/g, " ").replace(/^\w/, (e) => e.toUpperCase());
-}
-var VP = /[\u0000-\u0020\u007f]/;
-var HP =
-  /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/\\?#]+)([^?#]*)(?:\?[^#]*)?(?:#[\s\S]*)?$/;
-function WP(e) {
-  if (VP.test(e)) return null;
-  let t = HP.exec(e);
-  if (!t) return null;
-  let n;
-  try {
-    n = new URL(e);
-  } catch {
-    return null;
-  }
-  let [, r = "", i = "", a = ""] = t;
-  if (n.protocol !== `${r.toLowerCase()}:`) return null;
-  let o = i.lastIndexOf("@"),
-    s =
-      i.slice(0, o + 1) +
-      i.slice(o + 1).replace(/[A-Z]/g, (e) => e.toLowerCase()),
-    c = `${n.username || n.password ? `${n.username}${n.password ? `:${n.password}` : ""}@` : ""}${n.host}`,
-    l = UP[n.protocol];
-  return (s !== c && (n.port !== "" || l === void 0 || s !== `${c}:${l}`)) ||
-    (n.pathname !== a && (a !== "" || n.pathname !== "/"))
-    ? null
-    : n;
-}
-function GP(e) {
-  let t = WP(e);
-  return t
-    ? ((t.search = ""),
-      (t.hash = ""),
-      (t.pathname = t.pathname.replace(/\/$/, "") || "/"),
-      t.toString().replace(/\/$/, ""))
-    : e.replace(/\/$/, "");
-}
-function KP(e) {
-  let t = new URL(e);
-  return (
-    (t.hash = ""),
-    (t.pathname = t.pathname.replace(/\/+$/, "") || "/"),
-    t.href
-  );
-}
-function qP(e, t) {
-  if (e === t) return !0;
-  try {
-    return KP(e) === KP(t);
-  } catch {
-    return !1;
-  }
-}
-function YP(e) {
-  return e === void 0 ? void 0 : JP.get(GP(e));
-}
-function ZP(e, t) {
-  let n = YP(e);
-  return n !== void 0 && n === YP(t);
 }
 function fF(e) {
   if (!(!e || !(e.url || e.urlOptions))) return e.iconUrl;
@@ -4405,15 +3758,6 @@ function hF(e) {
 }
 function vF(e, t) {
   return e === void 0 ? !1 : e.hostedOnly || (t && e.customNoGoogleFavicons);
-}
-function CF(e, t) {
-  let n = e.url;
-  if (!n || t.length < 2 || !t.some(uD)) return [];
-  let r = (e) => !e.includes("?"),
-    i = t.filter(
-      (e) => !!e.url && (qP(e.url, n) || (r(e.url) && r(n) && ZP(e.url, n))),
-    );
-  return i.length >= 2 && !i.some(oD) && i.some(uD) ? i : [];
 }
 function RF(e) {
   if (e.startsWith("data:image/") || BF(e)) return !0;
@@ -5711,461 +5055,9 @@ function C$(e) {
       )
     : $[33];
 }
-function E$() {
-  return w$;
-}
-function O$(e) {
-  let t = e.ownerDocument,
-    n = new MutationObserver(() => {
-      let r =
-        t.activeElement === e ||
-        t.activeElement === t.body ||
-        t.activeElement === null;
-      if (!e.isConnected || !e.hasAttribute("data-open") || !r) {
-        n.disconnect();
-        return;
-      }
-      let i = e.querySelector('[role^="menuitem"][tabindex="0"]');
-      i !== null && (n.disconnect(), i.focus({ preventScroll: !0 }));
-    });
-  n.observe(e, {
-    subtree: !0,
-    childList: !0,
-    attributes: !0,
-    attributeFilter: ["tabindex", "data-open"],
-  });
-}
-function k$() {
-  let $ = J9(3),
-    e = te(null),
-    t,
-    n;
-  return (
-    $[0] === J8
-      ? ((t = () => {
-          let t = e.current?.closest('[role="menu"]');
-          return t ? () => O$(t) : void 0;
-        }),
-        (n = []),
-        ($[0] = t),
-        ($[1] = n))
-      : ((t = $[0]), (n = $[1])),
-    ne(t, n),
-    J0($, 2) ? K0($, 2, y("span", { ref: e, hidden: !0 })) : $[2]
-  );
-}
-var j$ = { caught: null, hasError: !1, threw: null, contained: !1 };
-var M$ = class e extends C {
-  constructor(...e) {
-    (super(...e),
-      (this.state = j$),
-      (this.unsubscribe = null),
-      (this.mountedAt = void 0),
-      (this.onStore = () => {
-        this.forceUpdate();
-      }));
-  }
-  static {
-    this.contextType = D$;
-  }
-  static getDerivedStateFromError(e) {
-    return { caught: e, hasError: !0, threw: null, contained: !1 };
-  }
-  static getDerivedStateFromProps(t, n) {
-    if (!n.hasError) return null;
-    let { Lazy: r, dead: i } = t.current();
-    if (n.threw !== null) return r === n.threw ? null : j$;
-    let a = t.ownRejection(n.caught);
-    if (a && !i) return j$;
-    let o = E$();
-    return {
-      threw: r,
-      contained: a && o !== null && e.recoverable(o, t, n.caught),
-    };
-  }
-  static recoverable(e, t, n) {
-    return (
-      Ue(n) &&
-      t.handle.recoveryHost().lastFailure()?.chunkLoad === !0 &&
-      !e.disabled()
-    );
-  }
-  get kit() {
-    let e = E$();
-    if (e === null) throw this.state.caught;
-    return e;
-  }
-  componentDidMount() {
-    ((this.mountedAt = performance.now()), this.syncAnnouncer());
-  }
-  componentDidCatch() {
-    (this.listen(), this.syncAnnouncer());
-  }
-  componentDidUpdate() {
-    (this.state.hasError ? this.listen() : this.unlisten(),
-      this.syncAnnouncer());
-  }
-  componentWillUnmount() {
-    (this.unlisten(),
-      A$.get(this.props.handle) === this && A$.delete(this.props.handle));
-  }
-  syncAnnouncer() {
-    let { handle: e } = this.props,
-      t = A$.get(e),
-      n = this.state.hasError && this.state.contained && this.paints();
-    n && t === void 0
-      ? (A$.set(e, this), this.forceUpdate())
-      : !n && t === this && A$.delete(e);
-  }
-  recovery() {
-    return this.kit.recoveryFor(this.props.handle);
-  }
-  paints() {
-    return this.props.mode === "ui" || this.props.mode === "ui-unsized";
-  }
-  listen() {
-    this.unsubscribe !== null ||
-      !this.state.contained ||
-      ((this.unsubscribe = this.recovery().subscribe(this.onStore, {
-        passive: !this.paints(),
-        detached: this.context,
-      })),
-      this.onStore());
-  }
-  unlisten() {
-    (this.unsubscribe?.(), (this.unsubscribe = null));
-  }
-  render() {
-    let { Lazy: e, generation: t } = this.props.current();
-    if (!this.state.hasError) return this.props.render(e);
-    if (!this.state.contained) throw this.state.caught;
-    let n = this.recovery();
-    return (
-      n.renderFailed(t, this.props.mode, { detached: this.context }),
-      this.renderPhase(n.getSnapshot(), n)
-    );
-  }
-  renderPhase(e, t) {
-    let { mode: n, placeholder: r } = this.props;
-    if (e.phase === "terminal_declined" && n === "silent")
-      throw this.state.caught;
-    if (n === "silent" || n === "fail-open") return null;
-    if (
-      this.kit.isQuietPhase(e.phase) &&
-      !(e.phase === "auto_reload" && this.context)
-    ) {
-      if (n === "ui-unsized") throw t.whileQuiet();
-      let { ContinueHold: e } = this.kit;
-      return r
-        ? b(S, {
-            children: [
-              this.props.within === "menu" ? y(k$, {}) : null,
-              y(e, {
-                since: this.mountedAt,
-                children: y(r, { isLoading: !0 }),
-              }),
-            ],
-          })
-        : null;
-    }
-    let i =
-        e.phase === "waiting"
-          ? e.waitingFor === "reload"
-            ? "waiting-reload"
-            : "waiting"
-          : e.phase === "show_retry"
-            ? "retry"
-            : e.reason === "updated"
-              ? "updated"
-              : "reload",
-      { ErrorView: a } = this.kit;
-    return y(a, {
-      state: i,
-      placeholder: n === "ui" ? r : null,
-      within: this.props.within,
-      busy: e.phase === "reloading" || e.phase === "terminal_declined",
-      announce: A$.get(this.props.handle) === this,
-      onRetry: t.retry,
-      onReload: t.reload,
-    });
-  }
-};
-function P$(e) {
-  let $ = J9(6),
-    { recorder: t, children: n } = e,
-    r = j(N$),
-    i = J2($, 0, r, t) ? K2($, 0, r, t, [...r, t]) : $[2];
-  return J2($, 3, n, i)
-    ? K2($, 3, n, i, y(N$.Provider, { value: i, children: n }))
-    : $[5];
-}
-var I$ =
-  /cannot read propert(?:y|ies) of undefined|of undefined|is undefined|undefined is not an object/i;
 var L$ = Symbol("noFallback");
 function R$(e) {
   return { [L$]: !0, reason: e };
-}
-function z$(e) {
-  return typeof e == "object" && !!e && e[L$] === !0;
-}
-function B$(e) {
-  return typeof e == "object" && e && "default" in e && e.default !== void 0
-    ? e
-    : { default: e };
-}
-function V$(e, t = {}, n) {
-  let r = typeof n == "function" ? void 0 : n,
-    i = typeof n == "function" ? n : n?.resident,
-    a = r?.recorder,
-    o = async () => {
-      let t;
-      try {
-        t = await Fe({ origin: "dynamic" }, e);
-      } catch (e) {
-        throw Ue(e)
-          ? e
-          : e instanceof TypeError && I$.test(e.message)
-            ? h(
-                Error(
-                  "dynamic: loader threw TypeError \u2014 likely vite:preloadError swallowed (import resolved undefined)",
-                  { cause: e },
-                ),
-                "dynamic: loader threw TypeError \u2014 likely vite:preloadError swallowed (import resolved undefined)",
-                "literal",
-              )
-            : e;
-      }
-      if (t == null)
-        throw h(
-          Error(
-            "dynamic: loader resolved null/undefined \u2014 likely vite:preloadError swallowed",
-          ),
-          "dynamic: loader resolved null/undefined \u2014 likely vite:preloadError swallowed",
-          "literal",
-        );
-      return B$(t);
-    },
-    s = t.suspense === !0 ? ll : yl(a),
-    c = (e) => {
-      let t = ee(() => {
-        a?.opened();
-        let n = i?.();
-        if (n != null) return (s.markResidentAtFirstMount(), ol(B$(n)));
-        let r = o();
-        return (
-          e !== void 0 && r.then(void 0, (n) => e(t, n)),
-          s.enabled && r.then(s.publishSettled, s.publishSettled),
-          r
-        );
-      });
-      return t;
-    };
-  if (r === void 0) {
-    let e = c();
-    if (t.suspense) return e;
-    let n = typeof t.loading == "function" ? t.loading : null;
-    return (t) => {
-      "use no memo";
-      return (
-        xl(s),
-        y(D, {
-          fallback: n ? y(n, { isLoading: !0 }) : null,
-          children: y(H$.Provider, { value: void 0, children: y(e, { ...t }) }),
-        })
-      );
-    };
-  }
-  let l = !t.suspense && typeof t.loading == "function" ? t.loading : null,
-    { handle: u, inlineMode: d, within: f, settles: p } = r,
-    m = r.recorder,
-    g = vt(() => {
-      let e = (e) => (p ? y(P$, { recorder: m, children: e }) : e),
-        t = 0,
-        n = new WeakSet(),
-        i = new WeakSet(),
-        a = null,
-        o = (e, o) => {
-          let s = E$();
-          s !== null &&
-            ((u.state === "loaded" && !r.renderable()) ||
-              (n.add(e),
-              typeof o == "object" && o && i.add(o),
-              a === null &&
-                ((a = s.recoveryFor(u)),
-                (t = a.getSnapshot().generation),
-                a.subscribe(d, { passive: !0 }))));
-        },
-        s = c(o);
-      function d() {
-        if (a !== null) {
-          let e = a,
-            r = e.getSnapshot().generation;
-          (r !== t && ((t = r), n.has(s) && (s = c(o))),
-            e.isTerminal() && m.failedTerminal());
-        }
-        n.has(s) && u.state === "loaded" && (s = c(o));
-      }
-      return {
-        withSettled: e,
-        current: () => (d(), { Lazy: s, generation: t, dead: n.has(s) }),
-        ownRejection: (e) => typeof e == "object" && !!e && i.has(e),
-        measuredFallback: b(S, {
-          children: [
-            f === "menu" ? y(k$, {}) : null,
-            y(U$, {
-              recorder: m,
-              children: l ? y(l, { isLoading: !0 }) : null,
-            }),
-          ],
-        }),
-      };
-    });
-  if (t.suspense) {
-    let e = (e) => {
-      "use no memo";
-      let { withSettled: t, current: n, ownRejection: r } = g();
-      return y(M$, {
-        handle: u,
-        mode: "ui-unsized",
-        placeholder: null,
-        within: f,
-        current: n,
-        ownRejection: r,
-        render: (n) =>
-          b(S, {
-            children: [
-              p && !m.done ? y(mC, { recorder: m }) : null,
-              t(y(H$.Provider, { value: void 0, children: y(n, { ...e }) })),
-              m.done ? null : y(vC, { recorder: m }),
-            ],
-          }),
-      });
-    };
-    return ((e.displayName = `RecoverableLazy(${u.id})`), e);
-  }
-  function _(e) {
-    "use no memo";
-    xl(s);
-    let t = !m.done,
-      {
-        withSettled: n,
-        current: r,
-        ownRejection: i,
-        measuredFallback: a,
-      } = g();
-    return b(S, {
-      children: [
-        t ? y(mC, { recorder: m }) : null,
-        y(M$, {
-          handle: u,
-          mode: d,
-          placeholder: l,
-          within: f,
-          current: r,
-          ownRejection: i,
-          render: (r) =>
-            b(D, {
-              fallback: a,
-              children: [
-                n(y(H$.Provider, { value: void 0, children: y(r, { ...e }) })),
-                t ? y(vC, { recorder: m }) : null,
-              ],
-            }),
-        }),
-      ],
-    });
-  }
-  return _;
-}
-function U$(e) {
-  let { recorder: t, children: n } = e;
-  return (hC(t, j(H$)), n);
-}
-function W$(e) {
-  let t = Wo(e.entry),
-    { pick: n } = e,
-    r = (e) => (n === void 0 ? e : n(e)),
-    i = e.options.suspense === !0 ? void 0 : e.options.loading,
-    a = i === void 0 ? "caller" : z$(i) ? "none" : "placeholder",
-    o = uC(a, z$(i) ? i.reason : void 0, e.overlayHost),
-    s = e.settles ?? e.entry.settles === !0;
-  s && o.expectDataSettled();
-  let c = (e) => {
-      o.annotate(e);
-    },
-    l =
-      a === "caller"
-        ? "ui-unsized"
-        : a === "placeholder"
-          ? "ui"
-          : "onChunkError" in e.options &&
-              e.options.onChunkError === "fail-open"
-            ? "fail-open"
-            : "silent",
-    u = (e) =>
-      n === void 0
-        ? typeof e == "function" ||
-          (typeof e == "object" &&
-            !!e &&
-            "default" in e &&
-            e.default !== void 0 &&
-            e.default !== null)
-        : r(e) != null,
-    d = V$(
-      () =>
-        t
-          .loadForRender(o.resolved, {
-            inlineRecoverable: !0,
-            inlineMode: l,
-            rejected: o.rejected,
-            accepts: u,
-          })
-          .then(r),
-      e.options,
-      {
-        handle: t,
-        resident: () => {
-          let e = t.moduleForRender(o.resolved);
-          return e == null ? null : r(e);
-        },
-        renderable: () => {
-          let e = t.recoveryHost().residentModule();
-          try {
-            return e != null && u(e);
-          } catch {
-            return !1;
-          }
-        },
-        recorder: o,
-        settles: s,
-        inlineMode: l,
-        within: e.options.within,
-      },
-    );
-  if (z$(i) && i.reason === "mounted-closed") {
-    let { isOpen: n } = e.options;
-    if (typeof n != "function") {
-      let n = `${e.entry.id}: noFallback("mounted-closed") requires options.isOpen`;
-      return (
-        Ce.error(ye.BOOTSTRAP, n),
-        { Component: d, handle: t, annotateOpen: c }
-      );
-    }
-    return { Component: G$(d, t, n), handle: t, annotateOpen: c };
-  }
-  return { Component: d, handle: t, annotateOpen: c };
-}
-function G$(e, t, n) {
-  function r(r) {
-    "use no memo";
-    let i = n(r),
-      [a, o] = x(i);
-    return (
-      i && !a && o(!0),
-      !i && !a ? (t.preload("direct"), null) : y(e, { ...r })
-    );
-  }
-  return ((r.displayName = `MountedClosed(${t.id})`), r);
 }
 export {
   $O,
@@ -6181,12 +5073,10 @@ export {
   Bp,
   Bu,
   By,
-  CF,
   CY,
   Cb,
   Ch,
   Cx,
-  DE,
   DV,
   D_,
   Df,
@@ -6206,7 +5096,6 @@ export {
   Ih,
   Kj,
   Km,
-  LE,
   Ld,
   MR,
   Mm,
@@ -6241,7 +5130,6 @@ export {
   Vj,
   Vw,
   Vx,
-  W$,
   WF,
   WW,
   Wm,
@@ -6251,7 +5139,6 @@ export {
   ZS,
   Zj,
   _B,
-  _E,
   _L,
   _S,
   __,
@@ -6319,17 +5206,14 @@ export {
   uf,
   vF,
   vG,
-  vP,
   wL,
   wS,
   wY,
   wd,
   wp,
   xN,
-  xP,
   xh,
   xl,
-  yP,
   yh,
   yl,
   yp,

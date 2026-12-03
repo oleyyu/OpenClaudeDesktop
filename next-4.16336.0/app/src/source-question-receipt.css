@@ -15,11 +15,20 @@
 .sqr-question {
   overflow-wrap: break-word; color: var(--cds-text-primary); unicode-bidi: plaintext;
   font-size: var(--cds-font-size-body); line-height: var(--cds-leading-body);
-  font-weight: var(--cds-font-weight-medium, 500);
+  /* claude-6.28899.6-1to1-20261130 code-40: 6.28899.6 cac57de41#lAe uses "text-body font-medium text-primary",
+     where .font-medium resolves through --cds-font-weight-control (435) before --cds-font-weight-medium (500). */
+  font-weight: var(--_cds-font-weight-role, var(--cds-font-weight-control, var(--cds-font-weight-medium, 500)));
 }
 .sqr-answer {
   overflow-wrap: anywhere; color: var(--cds-text-secondary); unicode-bidi: plaintext;
   font-size: var(--cds-font-size-body); line-height: var(--cds-leading-body);
+  /* claude-6.28899.6-1to1-20261130 code-20: 6.28899.6 cac57de41 cAe "max-h-[250px] overflow-y-auto whitespace-pre-wrap". */
+  max-height: 250px; overflow-y: auto; white-space: pre-wrap;
+}
+/* code-20: 6.28899.6 cac57de41 eH draws the ring as "shadow-[0_0_0_1px_var(--cds-border)]" (no card-outline class) plus
+   "forced-colors:not-focus-visible:outline-1 outline-solid outline-[CanvasText]", where box-shadow is not painted. */
+@media (forced-colors: active) {
+  .sqr.sqr.source-message:not(:focus-visible) { outline: 1px solid CanvasText; }
 }
 @keyframes sqr-enter { from { opacity: 0; } to { opacity: 1; } }
 .sqr[data-enter] { animation: sqr-enter .2s ease-out; }

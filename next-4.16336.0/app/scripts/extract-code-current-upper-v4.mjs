@@ -47,7 +47,7 @@ const ADAPTER_FILE = 'src/source-code-current-upper-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const TITLEBAR = 'c73f45bc3-C7dtUSq8.js';
 export const S92 = 'shared-92-BOgyxePb.js';

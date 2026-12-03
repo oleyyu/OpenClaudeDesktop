@@ -108,7 +108,7 @@ test("wiring: main.cjs owns the service, preload exposes only the terminal chann
   assert.match(main, /resolveOwner: \(\{ sessionId, homeWorkspace \}\) => fileSearchRoot\(sessionId, homeWorkspace\)/);
   assert.match(main, /terminalService\.install\(ipcMain, \{ trustedSender: \(event\) => \{ try \{ return !!validSender\(event, "terminal"\); \} catch \{ return false; \} \} \}\);/);
   assert.match(main, /terminalsNow: \(\) => terminalService\.runningCommands\(\)\.length,/);
-  assert.match(main, /const terminalsStopped = terminalService\.dispose\(\);[\s\S]*await Promise\.all\(\[terminalsStopped, previewsStopped\]\);/);
+  assert.match(main, /const terminalsStopped = terminalService\.dispose\(\);[\s\S]*await Promise\.all\(\[terminalsStopped, previewsStopped, monitorsStopped\]\);/);
   const preload = fs.readFileSync(path.join(app, "electron/preload.cjs"), "utf8");
   assert.match(preload, /ipcRenderer\.invoke\("terminal:call", String\(op\), params \?\? \{\}\)/);
   assert.match(preload, /ipcRenderer\.send\("terminal:write", id, data\)/);

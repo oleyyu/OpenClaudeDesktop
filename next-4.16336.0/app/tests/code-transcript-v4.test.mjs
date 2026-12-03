@@ -183,7 +183,11 @@ test('ct-2 (code-transcript:b): V8 / f8 located and pinned, not sliced; the four
   // W8S-T2 review (round-4 settings addendum, wave 8s): cds-core publishes one more, shared-0 g9 (settings_shared0_g9); the other
   // 38 and the two pending owner graphs still hold the renderer, so it stays held.
   // Was: deepEqual(..., ['vendor-zod-fszujTq6.js#k']) and the loop over every need but k.
-  const publishedNeeds = ['shared-0-CnnWnVrT.js#g9', 'vendor-zod-fszujTq6.js#k'];
+  // pass 2 Core (U-ALL-FIX-1126) review: cds-core wave cc3 (prep 11-26) publishes nine more, shared-25 Uy and c851b27a8 ht / qr /
+  // $r / Si / wi / Ti / ki / Ai (wave cc4 adds none of the 40); the other 29 and the two pending owner graphs still hold the
+  // renderer, so it stays held. (was: ['shared-0-CnnWnVrT.js#g9', 'vendor-zod-fszujTq6.js#k'])
+  const publishedNeeds = ['shared-25-D-aF0gt9.js#Uy', 'shared-0-CnnWnVrT.js#g9', 'vendor-zod-fszujTq6.js#k',
+    ...['ht', 'qr', '$r', 'Si', 'wi', 'Ti', 'ki', 'Ai'].map(n => `c851b27a8-Chd9-72r.js#${n}`)];
   assert.deepEqual(CDS_CORE_WRITER_NEEDS.filter(w => published.has(w)), publishedNeeds);
   for (const w of CDS_CORE_WRITER_NEEDS.filter(w => !publishedNeeds.includes(w))) assert.ok(!published.has(w), `${w} is published by cds-core now: slice the renderer`);
 });

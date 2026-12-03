@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test from "node:test";
 import assert from "node:assert/strict";
 import { effortName, effortId, hasTopTierEffort, isThinkingToggle, isTopTierEffort, modelMenuSections } from "../src/model-menu-model.mjs";
@@ -26,9 +27,10 @@ test("the primary/overflow split keeps the first four; explicit catalog sections
 });
 
 test("effort names are the capitalized ids", () => {
-  assert.deepEqual(["low", "high", "max", "xhigh", "ultra", ""].map((id) => effortName(id)), ["Low", "High", "Max", "Extra high", "Ultra", ""]);
+  assert.deepEqual(["low", "high", "max", "xhigh", "ultra", ""].map((id) => effortName(id)), ["Low", "High", "Max", "Extra", "Ultra", ""]);
   setLocale("zh-CN");
-  try { assert.deepEqual(["max", "ultra"].map((id) => effortName(id)), ["最高", "极致"]); } finally { setLocale("en-US"); }
+  // 'Extra' is also the theme radius choice (超圆): the effort name goes by its own id.
+  try { assert.deepEqual(["max", "ultra", "xhigh"].map((id) => effortName(id)), ["最高", "极致", "超高"]); } finally { setLocale("en-US"); }
 });
 
 // Kimi's thinking option: off/on on a boolean thinking model, or off plus the model's efforts (acp-server

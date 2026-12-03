@@ -298,14 +298,14 @@
   "hostAdapterSha256": "a53cb3c0581bab9c8b8a2426dd79c761729bcf4628dd0aa8da8b60264863c1a2",
   "cdsCore": {
     "manifest": "app/src/generated/cds-core/manifest.json",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "settingsNav": {
     "manifest": "app/src/generated/settings-nav/manifest.json",
-    "manifestSha256": "435f5b7252e981860470a2e95daf50f60eb6fe14bf70caf26cace55915d2da8d"
+    "manifestSha256": "f485e77f5458fb49dcc5c0168a8293e48c4deb339f46d0d0137783428986c774"
   },
   "settingsPages": {
     "manifest": "app/src/generated/settings-pages-v4/manifest.json",
-    "manifestSha256": "f6a0579888ca74f8a97bff68f33c0b800665bf168a43e6071df964a58485f8f2"
+    "manifestSha256": "6a60c43061eb5838283ae3c808f73a9e4994af7995b8f318a0a8f2956f2ce780"
   }
 }

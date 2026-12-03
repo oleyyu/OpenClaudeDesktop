@@ -736,21 +736,16 @@ var qet = M(function (e) {
           i && f(Ket, { ...r, steps: o, stepsOpen: s, onStepsOpenChange: c }),
         )
       : $[9],
-    C = J1($, 10, t)
-      ? K1(
-          $,
-          10,
-          t,
-          typeof t == "string" &&
-            f("span", {
-              className: l(
-                "block select-text whitespace-normal break-words ps-[var(--cds-assistant-message-text-inset,0px)] text-footnote text-muted-as-secondary tabular-nums",
-                "ms-[calc(20px_+_12px)]",
-              ),
-              children: t,
-            }),
-        )
-      : $[11];
+    C =
+      typeof t == "string" &&
+      f("span", {
+        className: l(
+          "block select-text whitespace-normal break-words text-footnote text-muted-as-secondary tabular-nums",
+          "ps-[var(--cds-assistant-message-text-inset,0px)]",
+          r.state !== "done" && !r.markHeld && "ms-[calc(20px_+_12px)]",
+        ),
+        children: t,
+      });
   return J5($, 12, a, v, y, b, x, S, C)
     ? K5(
         $,

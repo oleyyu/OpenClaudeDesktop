@@ -15694,7 +15694,7 @@ var kI = M(function (e) {
         m,
         h,
         _("div", {
-          className: "flex w-full min-w-0 flex-col gap-5 compact:gap-4",
+          className: "flex w-full min-w-0 flex-col gap-5",
           children: [m, h],
         }),
       )
@@ -17619,6 +17619,10 @@ function FRe(e) {
                     defaultMessage: "More actions",
                     id: "S8/4ZI1Fhf",
                   }),
+                  busyLabel: i.formatMessage({
+                    defaultMessage: "Working\u2026",
+                    id: "hsvAwBKpgC",
+                  }),
                   side: "bottom",
                   align: "end",
                   collisionPadding: Lc,
@@ -17765,6 +17769,10 @@ function zRe(e) {
           variant: "ghost",
           iconOnly: !0,
           "aria-label": h,
+          busyLabel: i.formatMessage({
+            defaultMessage: "Stopping\u2026",
+            id: "NACfNicI6z",
+          }),
           side: "bottom",
           align: "end",
           collisionPadding: Lc,
@@ -24429,7 +24437,7 @@ var GG = M(function (e) {
     l = b(),
     d = r
       ? {
-          text: "text-body",
+          text: "epitaxy-notice-row epitaxy-reply-size-line text-body",
           sentence: "min-w-0 text-secondary",
           dot: "text-secondary",
         }
@@ -24444,6 +24452,7 @@ var GG = M(function (e) {
       K2($, 0, t, p, m))
     : ((p = $[1]), (m = $[2])),
     D(p, m));
+  if (t.bare === !0) return i;
   let h = (e) => () => {
       let t = c.current;
       (!e.keepsLine && t?.contains(t.ownerDocument.activeElement) && s(),
@@ -24454,7 +24463,9 @@ var GG = M(function (e) {
       ? K1($, 3, r, r ? {} : { [Lv]: "", "data-find-omitted": "" })
       : $[4],
     y = ee(
-      !r && "epitaxy-hint-fade-in",
+      r
+        ? "ps-[var(--cds-assistant-message-text-inset,0px)]"
+        : "epitaxy-hint-fade-in",
       "flex min-w-0 flex-wrap items-baseline gap-x-1.5",
       d.text,
     ),
@@ -24468,14 +24479,14 @@ var GG = M(function (e) {
           a,
           i,
           a === void 0
-            ? i
+            ? f("span", { id: l, children: i })
             : f(Xe.Trigger, {
                 type: "button",
                 openOnHover: !0,
                 delay: 300,
                 className:
                   "cds-reset rounded text-start outline-none focus-visible:outline-hidden focus-visible:shadow-focus",
-                children: i,
+                children: f("span", { id: l, children: i }),
               }),
         )
       : $[7],
@@ -24490,7 +24501,6 @@ var GG = M(function (e) {
           S,
           C,
           f("span", {
-            id: l,
             role: x,
             "aria-live": S,
             "aria-atomic": C,
@@ -31715,7 +31725,14 @@ function u1(e) {
     i = r !== void 0 && r,
     a = J1($, 0, i) ? K1($, 0, i, i ? a1(P0e) : N0e) : $[1];
   return J3($, 2, t, n, a)
-    ? K3($, 2, t, n, a, f(dC, { added: t, removed: n, className: a }))
+    ? K3(
+        $,
+        2,
+        t,
+        n,
+        a,
+        f(dC, { added: t, removed: n, hideZeroSide: !0, className: a }),
+      )
     : $[5];
 }
 function F0e() {
@@ -31866,6 +31883,7 @@ function b1(e) {
             e,
             f("button", {
               type: "button",
+              "data-testid": "turn-output-row",
               onClick: a,
               className: e,
               children: C,
@@ -31898,7 +31916,6 @@ function b1(e) {
             w,
             e,
             f(se, {
-              lazy: !0,
               content: e,
               align: "start",
               className: kC.className,
@@ -32091,6 +32108,7 @@ var L0e = M(function (e) {
           p,
           f("button", {
             type: "button",
+            "data-testid": "turn-output-toggle",
             onClick: r,
             "aria-expanded": n,
             className: s,
@@ -32242,7 +32260,8 @@ function B0e(e) {
           }),
         )
       : $[16],
-    M = `${Zx} text-footnote shrink-0`,
+    M =
+      "text-[color:var(--muted-as-secondary,var(--cds-text-muted))] hover:text-secondary text-footnote shrink-0",
     N = J5($, 17, a, n, x, w, k)
       ? K5(
           $,
@@ -32254,7 +32273,6 @@ function B0e(e) {
           k,
           w
             ? f(se, {
-                lazy: !0,
                 content: a.formatMessage({
                   defaultMessage:
                     "Ask Claude to undo this turn\u2019s file changes",
@@ -32273,17 +32291,42 @@ function B0e(e) {
             : void 0,
         )
       : $[22],
-    P = J1($, 23, D.length)
+    P = J1($, 23, D)
       ? I1(
           $,
           23,
-          f(Q, {
-            defaultMessage:
-              "{n, plural, one {Edited a file} other {Edited # files}}",
-            id: "EQZTQdYSJR",
-            values: { n: D.length },
-          }),
-          D.length,
+          ((t) =>
+            t === "created"
+              ? f(Q, {
+                  defaultMessage:
+                    "{n, plural, one {Created a file} other {Created # files}}",
+                  id: "NEQt2+m0IJ",
+                  values: { n: D.length },
+                })
+              : t === "changed"
+                ? f(Q, {
+                    defaultMessage:
+                      "{n, plural, one {Changed a file} other {Changed # files}}",
+                    id: "I3E+BECGKi",
+                    values: { n: D.length },
+                  })
+                : f(Q, {
+                    defaultMessage:
+                      "{n, plural, one {Edited a file} other {Edited # files}}",
+                    id: "EQZTQdYSJR",
+                    values: { n: D.length },
+                  }))(
+            ((t) =>
+              t === 0 ? "edited" : t === D.length ? "created" : "changed")(
+              D.filter((e) => {
+                let t = e.calls[0];
+                return (
+                  t?.name === "Write" && t.toolUseResult?.type === "create"
+                );
+              }).length,
+            ),
+          ),
+          D,
         )
       : $[24],
     F = J5($, 25, h, r, g, a, x)
@@ -32300,9 +32343,8 @@ function B0e(e) {
               icon: f(W0e, { url: r.url }),
               label: h,
               detail: f(Q, { defaultMessage: "Artifact", id: "PpIQsaWAR2" }),
-              onOpen: g,
+              onOpen: g ?? null,
               action: f(se, {
-                lazy: !0,
                 content: a.formatMessage(
                   { defaultMessage: "Open artifact {label}", id: "ZaxDGV1+zZ" },
                   { label: h },
@@ -32311,6 +32353,7 @@ function B0e(e) {
                   variant: "secondary",
                   size: "xxs",
                   onClick: g,
+                  disabled: g === void 0,
                   className: "shrink-0 text-footnote text-secondary",
                   "aria-label": a.formatMessage(
                     {
@@ -32429,12 +32472,23 @@ function B0e(e) {
           55,
           L,
           e,
-          _("div", { className: `mt-pad-xs ${jhe}`, children: [e, L] }),
+          _("div", {
+            className: `mt-[var(--chat-card-bump,var(--cds-pad-xs))] ${jhe} forced-colors:not-focus-visible:outline-1 forced-colors:not-focus-visible:outline-solid forced-colors:not-focus-visible:-outline-offset-1 forced-colors:not-focus-visible:outline-[CanvasText]`,
+            children: [e, L],
+          }),
         )
       : $[57];
   } else
     R = J1($, 58, L)
-      ? K1($, 58, L, f("div", { className: `mt-pad-xs ${Fx}`, children: L }))
+      ? K1(
+          $,
+          58,
+          L,
+          f("div", {
+            className: `mt-[var(--chat-card-bump,var(--cds-pad-xs))] ${Fx} forced-colors:not-focus-visible:outline-1 forced-colors:not-focus-visible:outline-solid forced-colors:not-focus-visible:-outline-offset-1 forced-colors:not-focus-visible:outline-[CanvasText]`,
+            children: L,
+          }),
+        )
       : $[59];
   return J1($, 60, R) ? K1($, 60, R, f(qe, { children: R })) : $[61];
 }

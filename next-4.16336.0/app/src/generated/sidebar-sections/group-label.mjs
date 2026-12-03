@@ -117,6 +117,26 @@ function cA(e) {
       )
     : $[21];
 }
+var lANoRowSections = new WeakMap();
+function lANoRowRef(e) {
+  if (e === null) return;
+  let t = [];
+  for (let n = e.parentElement; n?.parentElement; n = n.parentElement) {
+    let e = n.parentElement;
+    e.firstElementChild === n &&
+      e.classList.contains("group/section") &&
+      (lANoRowSections.set(e, (lANoRowSections.get(e) ?? 0) + 1),
+      e.setAttribute("data-no-row-section", ""),
+      t.push(e));
+  }
+  return () => {
+    for (let e of t) {
+      let t = (lANoRowSections.get(e) ?? 1) - 1;
+      (lANoRowSections.set(e, t),
+        t === 0 && e.removeAttribute("data-no-row-section"));
+    }
+  };
+}
 function lA(
   {
     className: e,
@@ -130,104 +150,123 @@ function lA(
     fadeLabel: c = !1,
     rowless: l = !1,
   },
-  { label: u, renameField: d, toggleRef: p, noRow: h },
+  { label: u, renameField: d, toggleRef: p, noRow: h, pageRtl: w },
 ) {
-  let g = f(
-      "group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-group-pt)] pe-[calc((var(--df-row-h)-24px)/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted",
-      aA,
+  let E = w && typeof u == "string",
+    T = E ? "auto" : void 0,
+    k = E
+      ? "[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]"
+      : void 0,
+    g = f(
+      "group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted [:where(.dframe-sidebar)_&]:text-primary",
+      "min-h-[calc(var(--df-own-pt,var(--df-group-pt))+var(--df-row-h)-4px)]",
     ),
     _ = o === "group" ? "group" : void 0,
-    v = l ? "" : void 0;
-  if (!n)
-    return y("div", {
-      "data-sidebar-group-label": "",
-      "data-kind": _,
-      "data-rowless": v,
-      "data-no-row": h,
-      className: f(g, e),
-      children: [
-        s,
-        d ??
-          (c
-            ? m("span", {
-                "data-group-name": "",
-                className: "min-w-0 flex-1",
-                children: m($k, { cleared: !0, children: u }),
-              })
-            : m("span", {
-                "data-group-name": "",
-                className: "flex-1 truncate",
-                children: u,
-              })),
-        r,
-      ],
-    });
-  let b = ig("CaretRightFilled"),
-    x = b && qh,
-    S = Qc("panels");
-  return y("div", {
-    "data-sidebar-group-label": "",
-    "data-kind": _,
-    "data-rowless": v,
-    "data-no-row": h,
-    className: f(g, e),
-    children: [
-      s,
-      d ??
-        y("button", {
-          ref: p,
-          type: "button",
-          "data-group-toggle": "",
-          onClick: n,
-          "aria-expanded": !t,
-          className: f(
-            "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
-            vk,
-            "group/label -my-1 -ms-1 flex min-w-0 flex-1 items-center rounded-[var(--df-radius-pill)] py-1 ps-1 text-start hover:text-secondary",
-            b ? "gap-1.25" : "gap-1",
-          ),
-          children: [
-            c
-              ? m("span", {
+    v = l ? "" : void 0,
+    S = h === void 0 ? void 0 : lANoRowRef;
+  return n
+    ? y("div", {
+        ref: S,
+        "data-sidebar-group-label": "",
+        "data-kind": _,
+        "data-rowless": v,
+        "data-no-row": h,
+        className: f(g, e),
+        children: [
+          s,
+          d ??
+            m("h3", {
+              className: "flex min-w-0 flex-1",
+              children: y("button", {
+                ref: p,
+                type: "button",
+                "data-group-toggle": "",
+                onClick: n,
+                "aria-expanded": !t,
+                className: f(
+                  "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
+                  vk,
+                  "group/label -my-1 -ms-1 flex min-w-0 flex-1 items-center rounded-[var(--df-radius-pill)] py-1 ps-1 text-start hover:text-primary",
+                  "gap-1.25",
+                ),
+                children: [
+                  c
+                    ? m("span", {
+                        "data-group-name": "",
+                        className: "min-w-0",
+                        children: m($k, { cleared: !0, children: u }),
+                      })
+                    : m("span", {
+                        "data-group-name": "",
+                        dir: T,
+                        className: f("min-w-0 truncate", k),
+                        children: u,
+                      }),
+                  a != null &&
+                    m("span", {
+                      className:
+                        "flex shrink-0 text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+                      children: a,
+                    }),
+                  m(_e, {
+                    "data-open": t ? void 0 : "",
+                    "data-group-caret": "stays",
+                    name: "CaretDownSmall",
+                    size: "md",
+                    className: f(
+                      "transition-transform duration-fast motion-reduce:transition-none",
+                      t && "-rotate-90 page-rtl:rotate-90",
+                      f(
+                        "group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100",
+                        "opacity-100",
+                      ),
+                    ),
+                    style: {
+                      width: "0.7em",
+                      height: "0.7em",
+                      contain: "layout paint",
+                      pointerEvents: "none",
+                      translate: "0 0.5px",
+                    },
+                  }),
+                  i != null &&
+                    m("span", {
+                      "data-group-badge": "",
+                      className:
+                        "-my-1 ms-auto flex size-6 shrink-0 items-center justify-center",
+                      children: i,
+                    }),
+                ],
+              }),
+            }),
+          r,
+        ],
+      })
+    : y("div", {
+        ref: S,
+        "data-sidebar-group-label": "",
+        "data-kind": _,
+        "data-rowless": v,
+        "data-no-row": h,
+        className: f(g, e),
+        children: [
+          s,
+          d ??
+            (c
+              ? m("h3", {
                   "data-group-name": "",
-                  className: "min-w-0",
+                  className: "min-w-0 flex-1",
                   children: m($k, { cleared: !0, children: u }),
                 })
-              : m("span", {
+              : m("h3", {
                   "data-group-name": "",
-                  className: "min-w-0 truncate",
+                  dir: T,
+                  className: f("flex-1 truncate", k),
                   children: u,
-                }),
-            a != null &&
-              m("span", {
-                "data-group-mark": "",
-                className: "flex shrink-0 text-muted-as-secondary",
-                children: a,
-              }),
-            m(_e, {
-              ...(b ? { customSize: 14 } : { size: "xs" }),
-              name: b ?? "CaretRight",
-              "data-group-caret": S ? "stays" : "",
-              style: x,
-              rotate: t ? 0 : 90,
-              className: f(
-                "shrink-0 transition-transform duration-fast motion-reduce:transition-none group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100",
-                t || S ? "opacity-100" : "opacity-0",
-              ),
-            }),
-            i != null &&
-              m("span", {
-                "data-group-badge": "",
-                style: x && { "--df-group-caret-drop": x.translate },
-                className:
-                  "-my-1 ms-auto flex size-6 shrink-0 items-center justify-center",
-                children: i,
-              }),
-          ],
-        }),
-      r,
-    ],
-  });
+                })),
+          r,
+        ],
+      });
 }
 export {
   oA as SidebarGroupLabel,

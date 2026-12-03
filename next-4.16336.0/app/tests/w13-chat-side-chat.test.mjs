@@ -2,6 +2,7 @@
 // ca2ef848d T1 (src/generated/chat-side-chat), with "Branch to new chat" in its answers. Original-text locks, the host
 // model, the side chat store and the local stream adapter, SSR of the panel, and the main.jsx wiring. Source only: no
 // browser, no network, the official chunks are read as text and never executed.
+import './support/dom-parser-at-load.mjs'; // chat-renderer-v4 (the Chat answer body) builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

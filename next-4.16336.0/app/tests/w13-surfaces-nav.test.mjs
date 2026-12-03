@@ -2,6 +2,7 @@
 // (surface-nav-model.mjs): no Design row (I = EV(t, a) is null without the claude.ai Design entry), no Scheduled in
 // chat (modes ["cowork","code"]), no chat Artifacts (i = Jp() is shared-18 CH() `return !1`), no "New" badge on
 // Projects (N = O && M, hub look off). Research: research/w13-surfaces.md §1.2 O13–O15, surf-09/10/11/12.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

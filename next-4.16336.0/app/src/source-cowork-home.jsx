@@ -158,8 +158,9 @@ export function SourceCoworkHome({ call, sessions, metadata, state, ready, sideb
   useEffect(() => listenHomeReadRequests(window, actions), []);
   const value = useMemo(() => ({ surface: 'cowork', rows: data.rows, readState, ready: ready !== false, permissions: data.permissions,
     scheduledTasks, sidebarCollapsed, ideas, greetings: [], navigate }), [data, readState, ready, scheduledTasks, sidebarCollapsed, ideas, navigate]);
+  // cowork-r2-08 (6.28899.6 shared-23 CoworkHome): official root has no host-added role="region" or aria-label="Cowork tasks".
   return <HomeHost.Provider value={value}>
-    <div className={`surface-cowork-home ${belowSlotClass}`} role="region" aria-label={t('Cowork tasks')} aria-busy={!!clearing}>
+    <div className={`surface-cowork-home ${belowSlotClass}`} aria-busy={!!clearing}>
       <CoworkHome />
       {scheduleError && <p role="alert" className="text-body text-danger px-2">{scheduleError}</p>}
     </div>

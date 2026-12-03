@@ -298,12 +298,10 @@ test('a v2 bridge marks what it writes to threads.json; a 1.x bridge does not', 
 
 // ---------------------------------------------------------------- the Bridge's v2 seam
 
-test('this.v2 exists only for the v2 API: MiMo and OpenCode 1.x keep the 1.x path', () => {
+test('this.v2 exists only for the v2 API: OpenCode 1.x keeps the 1.x path', () => {
   const home = tmp()
-  for (const flavor of [FLAVORS.mimo, FLAVORS.opencode]) {
-    const bridge = new Bridge({ flavor, binary: '', stateDir: path.join(home, flavor.id), env: { HOME: home }, input: new PassThrough(), output: new PassThrough() })
-    assert.equal(bridge.v2, null, flavor.id)
-  }
+  const bridge1 = new Bridge({ flavor: FLAVORS.opencode, binary: '', stateDir: path.join(home, 'opencode'), env: { HOME: home }, input: new PassThrough(), output: new PassThrough() })
+  assert.equal(bridge1.v2, null)
   const { bridge } = v2Bridge(home)
   assert.ok(bridge.v2)
 })

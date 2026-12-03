@@ -22,8 +22,8 @@ import {
   CdsBanner as L,
   CdsButton as M,
   CdsDialog as V,
+  CdsTextAreaField as cdsTextAreaField,
   CdsComboboxField as j,
-  CdsTextArea as z,
 } from "../cds-core/shared-frame.mjs";
 import { qh as ui } from "../frame-sidebar-nav/shared-153.mjs";
 import { zG as tu } from "../frame-sidebar-nav/shared-33.mjs";
@@ -35,7 +35,7 @@ import {
 } from "../routines-shared-v4/shared-25-D-aF0gt9.mjs";
 import { VV as ti } from "./message-links.mjs";
 import { Ja as Ae, SX as Y } from "./shared-0.mjs";
-import { wK as Su, CK as cu, sB as gu, aB as mu } from "./shared-33.mjs";
+import { wK as Su, CK as cu, sB as gu } from "./shared-33.mjs";
 import {
   I1,
   I3,
@@ -534,7 +534,8 @@ function k_(e) {
             $,
             79,
             m("div", {
-              className: "text-secondary border-0.5 rounded-lg p-12 text-sm",
+              className:
+                "text-secondary border-0.5 mt-4 rounded-lg p-12 text-sm",
               children: m(Z, {
                 defaultMessage:
                   "Please use this <link>form</link> to report violative content.",
@@ -579,41 +580,31 @@ function k_(e) {
             xe,
             Le
               ? null
-              : h("div", {
-                  className: "mt-4 flex flex-col",
-                  children: [
-                    m("label", {
-                      id: Se,
-                      htmlFor: xe,
-                      className: "text-muted-as-secondary mb-2 text-sm",
-                      children: m(Z, {
-                        defaultMessage: "Please provide details: (optional)",
-                        id: "sxQgcVModh",
-                      }),
-                    }),
-                    m(z, {
-                      id: xe,
-                      "aria-labelledby": Se,
-                      className: `text-sm ${mu}`,
-                      placeholder:
-                        r?.includes("flag") || r?.includes("sc")
-                          ? O.formatMessage({
-                              defaultMessage:
-                                "What was unsatisfying about this response?",
-                              id: "Bd0x3p/B7y",
-                            })
-                          : O.formatMessage({
-                              defaultMessage:
-                                "What was satisfying about this response?",
-                              id: "yJFWG3mK1I",
-                            }),
-                      ref: F,
-                      defaultValue: N,
-                      onChange: (e) => {
-                        ((k.current = e.target.value), gu(e.currentTarget));
-                      },
-                    }),
-                  ],
+              : m(cdsTextAreaField, {
+                  fieldClassName: "mt-4",
+                  label: O.formatMessage({
+                    defaultMessage: "Please provide details: (optional)",
+                    id: "sxQgcVModh",
+                  }),
+                  className:
+                    "[&[dir=ltr][data-first-letter-dir=ltr]]:[unicode-bidi:plaintext] [&[dir=rtl][data-first-letter-dir=rtl]]:[unicode-bidi:plaintext]",
+                  placeholder:
+                    r?.includes("flag") || r?.includes("sc")
+                      ? O.formatMessage({
+                          defaultMessage:
+                            "What was unsatisfying about this response?",
+                          id: "Bd0x3p/B7y",
+                        })
+                      : O.formatMessage({
+                          defaultMessage:
+                            "What was satisfying about this response?",
+                          id: "yJFWG3mK1I",
+                        }),
+                  ref: F,
+                  defaultValue: N,
+                  onChange: (e) => {
+                    ((k.current = e.target.value), gu(e.currentTarget));
+                  },
                 }),
           )
         : $[89],

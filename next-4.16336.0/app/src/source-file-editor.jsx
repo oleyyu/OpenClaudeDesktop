@@ -207,13 +207,14 @@ export function SourceFileEditor({ editor, settings, line, endLine, scrollNonce,
         view-tabs CdsRoot, density compact, experimental lx, className contents), le is ceb49ada3 t (the SelectionActionBar the
         terminal and the Changes chip render), Ft the editor's context menu being open, Je `useDirection() === "rtl" ? "rtl" : undefined`.
         Z: `{key: "add-to-chat", label: "Attach as context", shortcut: "cmd+shift+l", onSelect: W.attach}` when attaching is possible,
-        then `{key: "add-comment", label: "Add comment", ariaLabel: Tt(P, {start, end}), onSelect: W.comment}` when commenting is. */}
-    {chip&&chipActions.length>0&&createPortal(<CdsRoot density="compact" experimental={CHIP_ROOT_EXPERIMENTAL} className="contents">
+        then `{key: "add-comment", label: "Add comment", ariaLabel: Tt(P, {start, end}), onSelect: W.comment}` when commenting is.
+        6.28899.6 shared-frame-DeSSgTpM.js#ia (CdsRoot) has no density: the roots below pass none (foundation F4). */}
+    {chip&&chipActions.length>0&&createPortal(<CdsRoot experimental={CHIP_ROOT_EXPERIMENTAL} className="contents">
       <div dir={direction==='rtl'?'rtl':undefined} className={menu?'pointer-events-auto invisible':'pointer-events-auto'}><SelectionActionBar actions={chipActions}/></div>
     </CdsRoot>,chip.dom)}
     {/* cbd02b8f2 (the comment widgets): per mounted widget, `createPortal(<oe><div dir={Je} className="font-sans whitespace-normal"
         data-file-comment-card onContextMenu={Aa} onTouchStart={Aa}>{renderComment(id)}</div></oe>, dom)`, oe the compact CdsRoot. */}
-    {commentEnabled&&cards.map(card=><React.Fragment key={card.seq}>{createPortal(<CdsRoot density="compact" experimental={CHIP_ROOT_EXPERIMENTAL} className="contents">
+    {commentEnabled&&cards.map(card=><React.Fragment key={card.seq}>{createPortal(<CdsRoot experimental={CHIP_ROOT_EXPERIMENTAL} className="contents">
       <div dir={direction==='rtl'?'rtl':undefined} className="font-sans whitespace-normal" data-file-comment-card="" onContextMenu={stopEvent} onTouchStart={stopEvent}>{comments.renderComment(card.id)}</div>
     </CdsRoot>,card.dom)}</React.Fragment>)}
     {menu && <SourceMenu.Popup anchor={menu.view.contentDOM} point={menu.point} trigger={null} side="bottom" align="start"

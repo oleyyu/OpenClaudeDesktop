@@ -71,7 +71,13 @@ test('diffgit-06 local: the column is fixed at the start with an end border, a f
   assert.equal(count(local('src/source-diff.jsx') + local('src/source-session.jsx') + local('src/tile-layout-store.mjs') + local('src/main.jsx'), '2446046106'), 0);
   const { HOST_GROWTHBOOK } = await import('../src/host-growthbook.mjs');
   assert.equal(HOST_GROWTHBOOK.__gb__2446046106, undefined);
-  once(local('src/source-sidebar-resize-adapters.jsx'), ['export function useDiffTreeOnRight() {\n  return false;\n}']);
+  // panes-04: 6.28899.6 cbbf81135 `ae` reads "epitaxy-nifty-pudding" ungated (the flag left every 6 chunk); "auto"
+  // keeps the start side (no cadf264af `w` context in the host), so the default stays the gate-off form below.
+  once(local('src/source-sidebar-resize-adapters.jsx'), ["export function useDiffTreeOnRight() {\n  return diffFileListOnRight(useDiffFileListPosition(), useDirection() === 'rtl');\n}"]);
+  const position = await import('../src/diff-file-list-position.mjs');
+  assert.equal(position.readDiffFileListPosition(), 'auto');
+  assert.deepEqual([position.diffFileListOnRight('auto'), position.diffFileListOnRight('left'), position.diffFileListOnRight('right'),
+    position.diffFileListOnRight('right', true)], [false, false, true, false]);
   // DOM order [column | edge | shield | main] in the Jd row (`flex-row-reverse` only with onRight), the column bordered
   // at its end (`We && (Vn ? "border-s" : "border-e")`).
   once(layout, [

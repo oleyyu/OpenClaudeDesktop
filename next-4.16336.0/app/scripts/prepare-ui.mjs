@@ -1,7 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {designVersion,designSnapshot,designIconModule,designIconFont,designEntryStylesheets,designComponentStylesheets,
-  designLegacyVersion,designLegacySnapshot,legacyRegionStylesheets} from "./current-design-assets.mjs";
+  designGlobalStylesheets,designLegacyVersion,designLegacySnapshot,legacyRegionStylesheets,designPriorVersion,designPriorSnapshot,
+  priorRegionStylesheets} from "./current-design-assets.mjs";
+import {restateOfficialCss} from "./restate-official-4.16-css.mjs";
 import { parseAst } from "rolldown/parseAst";
 import {prepareStyleCompatibility} from "./prepare-style-compatibility.mjs";
 import { createHash } from "node:crypto";
@@ -15,7 +17,8 @@ import './build-workflow-schema.mjs';
 // same way: imported together after the 3.6556.2 migration they ran this process out of its 4 GB heap.
 const verifiers = ["verify-chat-ui.mjs", "verify-code-editor.mjs", "verify-code-start.mjs", "verify-code-ui-current.mjs", "verify-view-tabs.mjs",
   "verify-code-editor-current.mjs", "verify-terminal-shell.mjs", "verify-release-notes.mjs"];
-for (const name of [...verifiers, ...(await fs.readdir(import.meta.dirname)).filter((n) => /^verify-gen-[a-z0-9-]+\.mjs$/.test(n)).sort()]) {
+// PREPARE_UI_SKIP_VERIFIERS=1 (asset refresh while the generator gate runs separately, e.g. regions.sh check): skip them.
+for (const name of process.env.PREPARE_UI_SKIP_VERIFIERS === "1" ? [] : [...verifiers, ...(await fs.readdir(import.meta.dirname)).filter((n) => /^verify-gen-[a-z0-9-]+\.mjs$/.test(n)).sort()]) {
   const run = spawnSync(process.execPath, [path.join(import.meta.dirname, name)], { stdio: "inherit" });
   if (run.status !== 0) throw new Error(`${name} failed (${run.signal ?? `exit ${run.status}`})`);
 }
@@ -26,6 +29,15 @@ const source = path.resolve(root, "../reference/current-2.2553.1/ion-dist/assets
 const designSource = path.resolve(root, "../reference", designSnapshot, "ion-dist/assets/v1");
 // Legacy-region dependencies only (current-design-assets.mjs legacyRegionStylesheets): sheets 3.6556.2 regions still name.
 const legacySource = path.resolve(root, "../reference", designLegacySnapshot, "ion-dist/assets/v1");
+// 6.28899.6 pin (foundation F2): sheets the 4.16336.0 regions still name (current-design-assets.mjs priorRegionStylesheets).
+const priorSource = path.resolve(root, "../reference", designPriorSnapshot, "ion-dist/assets/v1");
+// Every earlier-version sheet a region may still name, with the snapshot and version it is copied from.
+const earlierSheets = new Map([
+  ...Object.entries(legacyRegionStylesheets).map(([name, entry]) => [name, { ...entry, version: designLegacyVersion, from: legacySource }]),
+  ...Object.entries(priorRegionStylesheets).map(([name, entry]) => [name, { ...entry, version: designPriorVersion, from: priorSource }]),
+]);
+// Sheets index.html links: the entry sheets and the global component sheets (designComponentStylesheets `global`).
+const linkedSheets = [...designEntryStylesheets, ...designGlobalStylesheets];
 const dest = path.join(root, "public/assets/v1");
 await fs.rm(dest, { recursive: true, force: true });
 await fs.mkdir(dest, { recursive: true });
@@ -38,7 +50,7 @@ async function copyAsset(name, target = path.join(dest, name), from = source, ex
   provenance.push({ source: name, ...(from === source ? {} : { sourceDir: path.relative(root, from) }), output: path.relative(root, target), sourceSha256: digest(bytes), outputSha256: digest(bytes), ...extra });
 }
 // Extract the actual numeric font map, including non-contiguous future glyphs, from the static AST of the pinned module
-// (4.16336.0 shared-frame-CJdE5Ria.js gs = {icons:{…412}, secondary:{…24}, next, wght}); nothing is executed.
+// (6.28899.6 shared-frame-DeSSgTpM.js = {icons:{…470}, secondary:{…9}, next, wght}); nothing is executed.
 const iconSourceName = designIconModule;
 const iconSource = await fs.readFile(path.join(designSource, iconSourceName), "utf8");
 function anthropiconsMaps(code) {
@@ -65,8 +77,9 @@ function anthropiconsMaps(code) {
   return found[0];
 }
 const { icons: glyphs, secondary: secondaryGlyphs } = anthropiconsMaps(iconSource);
-// Pinned 4.16336.0 contract: 412 primary glyphs and 24 secondary layers (styles-audit §5).
-if (Object.keys(glyphs).length !== 412 || Object.keys(secondaryGlyphs).length !== 24 || !glyphs.ArrowReturn || !glyphs.StopCircle)
+// Pinned 6.28899.6 contract: 470 primary glyphs and 9 secondary layers (prep/icon-diff.json; CaretDownFilled /
+// CaretRightFilled dropped, their 4.16336.0 glyphs restated by restate-official-4.16-css.mjs).
+if (Object.keys(glyphs).length !== 470 || Object.keys(secondaryGlyphs).length !== 9 || !glyphs.ArrowReturn || !glyphs.StopCircle || glyphs.CaretDownFilled)
   throw new Error("Anthropicons map changed; trace the source before updating extraction.");
 // The host renders icons through the official CdsIcon (src/icons.jsx → cds-core.mjs), which carries both tables itself;
 // icons.json is the primary table the host and its tests look glyphs up in. No secondary file: nothing in the host reads it.
@@ -136,7 +149,7 @@ const copied = ["claude-spark.svg"];
 const sheetRegions = new Map();
 for (const file of (await fs.readdir(path.join(root, "src/generated"), { recursive: true })).filter((f) => /\.(?:m?js)$/.test(f))) {
   for (const m of (await fs.readFile(path.join(root, "src/generated", file), "utf8")).matchAll(/"assets\/v1\/([\w-]+\.css)"/g)) {
-    if (designEntryStylesheets.includes(m[1])) continue;
+    if (linkedSheets.includes(m[1])) continue;
     if (!sheetRegions.has(m[1])) sheetRegions.set(m[1], new Set());
     sheetRegions.get(m[1]).add(file.split(/[\\/]/)[0]);
   }
@@ -147,7 +160,7 @@ const transcriptSheets = JSON.parse(transcriptSource.match(/\bCODE_TRANSCRIPT_SH
 if (JSON.stringify(transcriptSheets) !== JSON.stringify(["c4a9ee384-Br-fzuOs.css", "c19e90103-CuNz46ca.css"]))
   throw new Error("CODE_TRANSCRIPT_SHEETS changed; update prepare-ui.mjs and current-design-assets.mjs legacyRegionStylesheets");
 const hostLinked = new Set(transcriptSheets);
-const legacyGlobal = Object.keys(legacyRegionStylesheets).filter((name) => legacyRegionStylesheets[name].global);
+const legacyGlobal = [...earlierSheets.keys()].filter((name) => earlierSheets.get(name).global);
 const regionVersion = async (area) => {
   for (const record of ["manifest.json", "provenance.json"]) {
     const data = JSON.parse(await fs.readFile(path.join(root, "src/generated", area, record), "utf8").catch(() => "null"));
@@ -158,36 +171,49 @@ const regionVersion = async (area) => {
 };
 const sheetPlan = [];
 for (const name of designEntryStylesheets) sheetPlan.push({ name, from: designSource, extra: { referenceVersion: designVersion, loading: "entry (index.html)" } });
+// Component sheets ship whether or not a consumer names them yet (the official app loads them with their owners); a global
+// one is linked from index.html after the entry sheets.
+for (const name of Object.keys(designComponentStylesheets)) if (!sheetRegions.has(name))
+  sheetPlan.push({ name, from: designSource, extra: { referenceVersion: designVersion,
+    loading: designGlobalStylesheets.includes(name) ? "global (index.html)" : "on demand (no consumer names it yet)" } });
 const needed = [...new Set([...sheetRegions.keys(), ...hostLinked, ...legacyGlobal])].sort();
 for (const name of needed) {
   const loading = [sheetRegions.has(name) && "lazy (vitePreload)", hostLinked.has(name) && "host link (CODE_TRANSCRIPT_SHEETS)",
     legacyGlobal.includes(name) && "global (index.html)"].filter(Boolean).join("; ");
   const inTarget = await fs.stat(path.join(designSource, name)).then(() => true, () => false);
   if (inTarget) {
-    if (legacyRegionStylesheets[name]) throw new Error(`${name} ships in ${designVersion}; drop it from legacyRegionStylesheets`);
-    const previous = await fs.readFile(path.join(legacySource, name)).catch(() => null);
-    if (previous && !previous.equals(await fs.readFile(path.join(designSource, name)))) throw new Error(`${name} differs between ${designLegacyVersion} and ${designVersion}`);
+    if (earlierSheets.has(name)) throw new Error(`${name} ships in ${designVersion}; drop it from the earlier-version region sheets`);
+    for (const [from, version] of [[legacySource, designLegacyVersion], [priorSource, designPriorVersion]]) {
+      const previous = await fs.readFile(path.join(from, name)).catch(() => null);
+      if (previous && !previous.equals(await fs.readFile(path.join(designSource, name)))) throw new Error(`${name} differs between ${version} and ${designVersion}`);
+    }
     sheetPlan.push({ name, from: designSource, extra: { referenceVersion: designVersion, loading } });
     continue;
   }
-  const legacy = legacyRegionStylesheets[name];
+  const legacy = earlierSheets.get(name);
   if (!legacy) throw new Error(`${name} is named by ${[...(sheetRegions.get(name) ?? ["src/source-code-transcript.jsx"])].join(", ")} but is not in ${designVersion} and not a declared legacy-region dependency`);
   const regions = [...(sheetRegions.get(name) ?? [])].sort();
   if (JSON.stringify(regions) !== JSON.stringify([...legacy.regions].sort())) throw new Error(`${name}: naming regions ${regions.join(",")} differ from the declared ${legacy.regions.join(",")}`);
-  for (const area of regions) if (await regionVersion(area) !== designLegacyVersion) throw new Error(`${name}: region ${area} is not on ${designLegacyVersion}; migrate its sheet reference`);
+  // A 3.6556.2 sheet is held by 3.6556.2 regions; a 4.16336.0 one by regions on 4.16336.0 or 3.6556.2 (never by one already
+  // on the design version: that region names the design version's own sheet).
+  for (const area of regions) {
+    const version = await regionVersion(area);
+    if (legacy.version === designLegacyVersion ? version !== designLegacyVersion : ![designPriorVersion, designLegacyVersion].includes(version))
+      throw new Error(`${name}: region ${area} is ${version ?? "unversioned"}, not on ${legacy.version}; migrate its sheet reference`);
+  }
   if (hostLinked.has(name) !== Boolean(legacy.hostLinks)) throw new Error(`${name}: host link declaration differs from CODE_TRANSCRIPT_SHEETS`);
   // A global legacy sheet is held by the regions its host consumers render (globalRegions); each must still be on
   // 3.6556.2, so migrating one of them fails here until the global link is re-justified or removed.
   if (Boolean(legacy.global) !== Boolean(legacy.globalRegions?.length)) throw new Error(`${name}: a global legacy sheet must declare globalRegions (and only a global one may)`);
   for (const area of legacy.globalRegions ?? []) {
     const version = await regionVersion(area);
-    if (version !== designLegacyVersion) throw new Error(`${name}: global holder region ${area} is ${version ?? "unversioned"}, not ${designLegacyVersion}; drop the global link or re-declare its holders`);
+    if (version !== legacy.version) throw new Error(`${name}: global holder region ${area} is ${version ?? "unversioned"}, not ${legacy.version}; drop the global link or re-declare its holders`);
   }
-  sheetPlan.push({ name, from: legacySource, extra: { referenceVersion: designLegacyVersion, legacyRegion: [...legacy.regions], replacedBy: legacy.replacedBy,
+  sheetPlan.push({ name, from: legacy.from, extra: { referenceVersion: legacy.version, legacyRegion: [...legacy.regions], replacedBy: legacy.replacedBy,
     ...(legacy.hostLinks ? { hostLinks: [...legacy.hostLinks] } : {}),
     ...(legacy.global ? { globalFor: [...legacy.global], globalRegions: [...legacy.globalRegions] } : {}), loading } });
 }
-for (const name of Object.keys(legacyRegionStylesheets)) if (!needed.includes(name)) throw new Error(`${name} is declared as a legacy-region dependency but nothing names it; remove it`);
+for (const name of earlierSheets.keys()) if (!needed.includes(name)) throw new Error(`${name} is declared as a legacy-region dependency but nothing names it; remove it`);
 // integration-1 preload-helper: the view-tabs preload helper's assetsURL is the host's viteAssetUrl
 // (src/view-tabs-asset-url.mjs), which resolves each "assets/v1/<sheet>" dependency against document.baseURI (the
 // href index.html and CODE_TRANSCRIPT_SHEETS links carry, under file:// and the dev server alike) and points a 3.6556.2
@@ -196,9 +222,9 @@ for (const name of Object.keys(legacyRegionStylesheets)) if (!needed.includes(na
 const viewTabsAdapters = await fs.readFile(path.join(root, "src/view-tabs-asset-url.mjs"), "utf8");
 const supersededSheets = JSON.parse(viewTabsAdapters.match(/\bSUPERSEDED_LEGACY_SHEETS = Object\.freeze\((\{[^}]*\})\)/)?.[1] ?? "null");
 if (!supersededSheets) throw new Error("src/view-tabs-asset-url.mjs no longer declares SUPERSEDED_LEGACY_SHEETS as a JSON object literal");
-const replacementOf = (name) => /^[\w-]+\.css\b/.exec(legacyRegionStylesheets[name]?.replacedBy ?? "")?.[0] ?? null;
-const expectedSuperseded = Object.fromEntries(needed.filter((name) => { const legacy = legacyRegionStylesheets[name];
-  return legacy && !legacy.global && !hostLinked.has(name) && sheetRegions.has(name) && designEntryStylesheets.includes(replacementOf(name)); })
+const replacementOf = (name) => /^[\w-]+\.css\b/.exec(earlierSheets.get(name)?.replacedBy ?? "")?.[0] ?? null;
+const expectedSuperseded = Object.fromEntries(needed.filter((name) => { const legacy = earlierSheets.get(name);
+  return legacy && !legacy.global && !hostLinked.has(name) && sheetRegions.has(name) && linkedSheets.includes(replacementOf(name)); })
   .map((name) => [name, replacementOf(name)]));
 if (JSON.stringify(Object.entries(supersededSheets).sort()) !== JSON.stringify(Object.entries(expectedSuperseded).sort()))
   throw new Error(`SUPERSEDED_LEGACY_SHEETS ${JSON.stringify(supersededSheets)} differs from the legacy sheets index.html supersedes ${JSON.stringify(expectedSuperseded)}`);
@@ -225,11 +251,12 @@ await fs.writeFile(
   path.join(root, "public/ui-provenance.json"),
   JSON.stringify(
     {
-      source: `Local Claude Desktop 2.2553.1 installation; design-system CSS, fonts and icon map from ${designVersion}; legacy-region sheets from ${designLegacyVersion}`,
+      source: `Local Claude Desktop 2.2553.1 installation; design-system CSS, fonts and icon map from ${designVersion}; earlier-region sheets from ${designPriorVersion} and ${designLegacyVersion}; host restatement of ${designPriorVersion} entry-sheet rules (official-4.16-restated.json)`,
       designVersion, designSnapshot, designEntryStylesheets,
       designComponentStylesheets: Object.fromEntries(Object.entries(designComponentStylesheets).map(([name, entry]) => [name, { ...entry,
         shipped: sheetPlan.some((plan) => plan.name === name), note: "loaded with its owning official module; not linked from index.html" }])),
-      legacyDebt: sheetPlan.filter((plan) => plan.extra.legacyRegion).map((plan) => ({ stylesheet: plan.name, referenceVersion: designLegacyVersion,
+      designGlobalStylesheets,
+      legacyDebt: sheetPlan.filter((plan) => plan.extra.legacyRegion).map((plan) => ({ stylesheet: plan.name, referenceVersion: plan.extra.referenceVersion,
         legacyRegion: plan.extra.legacyRegion, ...(plan.extra.globalRegions ? { globalRegions: plan.extra.globalRegions } : {}),
         replacedBy: plan.extra.replacedBy, loading: plan.extra.loading,
         // Packaged (file://…/dist/index.html) reachability. The view-tabs preload helper resolves deps with the host's
@@ -241,6 +268,7 @@ await fs.writeFile(
           : Object.hasOwn(supersededSheets, plan.name) ? `superseded: vitePreload resolves to the index.html link ${supersededSheets[plan.name]}`
           : "lazy: vitePreload resolves against document.baseURI" })),
       compatibilityStylesheet: "style-compatibility.json",
+      restatement: "official-4.16-restated.json",
       purpose: "Private local UI study; original assets retain their ownership",
       cssModification: "Only asset URL paths made relative",
       files: [...new Map(provenance.map((entry) => [entry.output, entry])).values()],
@@ -250,6 +278,7 @@ await fs.writeFile(
   ),
 );
 console.log(`Prepared ${new Set(copied).size} original style/font assets`);
+await restateOfficialCss();
 await prepareStyleCompatibility();
 // Package dependency notices alongside the emitted worker, even though the
 // application archive deliberately excludes development node_modules/build.

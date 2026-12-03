@@ -2480,6 +2480,10 @@ function hm(e) {
     ya = !va || ga?.stood !== !1,
     ba = dr.length > 0;
   !ha && (!va || ga?.stood !== ba) && _a({ on: B, stood: ba });
+  let _nearest = va && ha && Xn.length === 0 && K.length > 0;
+  d(() => {
+    _nearest && ko.current?.scrollIntoView?.({ block: "nearest" });
+  }, [_nearest]);
   let xa = Ke ? J.isPlaceholderData : Bn,
     Sa = Xn.length > 0 && xa,
     Ca = Ke ? J.isError : Te && Mt,
@@ -2509,6 +2513,14 @@ function hm(e) {
             view: B,
             searchQuery: K,
             ended: ja,
+            searchStatus:
+              ue.trim() === K
+                ? Ca
+                  ? "failed"
+                  : Ea && !xa && !ha
+                    ? "answered"
+                    : null
+                : null,
           })
         : $[370],
     ),
@@ -2733,7 +2745,12 @@ function hm(e) {
         let n = fr.current ?? pr.current,
           r = (Ao.current || n === null) && re(Le(e)) ? Oo.current : n;
         (r?.focus(),
-          e.activeElement !== r && ko.current !== null && vo(ko.current, yo));
+          e.activeElement !== r &&
+            ko.current !== null &&
+            vo(
+              ko.current,
+              "focus-visible:outline-hidden focus-visible:shadow-focus",
+            ));
       }),
       (Ro = [Fo]),
       K2($, 422, Fo, Io, Ro))
@@ -3021,29 +3038,45 @@ function hm(e) {
                             ),
                             children: Zi,
                           }),
-                      dr.length === 0
-                        ? null
-                        : ii < dr.length
-                          ? a(O, {
-                              ref: gr,
-                              variant: "secondary",
-                              className: $i,
-                              onClick: Y.selectAll,
-                              children: a(Z, {
-                                defaultMessage: "Select all",
-                                id: "94Fg25VD0N",
+                      dr.length > 0 &&
+                        a(O, {
+                          ref: gr,
+                          variant: "secondary",
+                          className: $i,
+                          onClick: ii >= dr.length ? Y.clear : Y.selectAll,
+                          children: o("span", {
+                            className: "grid justify-items-center",
+                            children: [
+                              a("span", {
+                                className: "[grid-area:1/1]",
+                                children:
+                                  ii >= dr.length
+                                    ? a(Z, {
+                                        defaultMessage: "Deselect all",
+                                        id: "Spd88Hdc8Z",
+                                      })
+                                    : a(Z, {
+                                        defaultMessage: "Select all",
+                                        id: "94Fg25VD0N",
+                                      }),
                               }),
-                            })
-                          : a(O, {
-                              ref: gr,
-                              variant: "secondary",
-                              className: $i,
-                              onClick: Y.clear,
-                              children: a(Z, {
-                                defaultMessage: "Deselect all",
-                                id: "Spd88Hdc8Z",
+                              a("span", {
+                                "aria-hidden": !0,
+                                className: "invisible [grid-area:1/1]",
+                                children:
+                                  ii >= dr.length
+                                    ? a(Z, {
+                                        defaultMessage: "Select all",
+                                        id: "94Fg25VD0N",
+                                      })
+                                    : a(Z, {
+                                        defaultMessage: "Deselect all",
+                                        id: "Spd88Hdc8Z",
+                                      }),
                               }),
-                            }),
+                            ],
+                          }),
+                        }),
                       a(Vf, {
                         sessions: ai,
                         pinTask: Vr,
@@ -3085,16 +3118,20 @@ function hm(e) {
                             }),
                           })
                         : ha && ya && B !== "code" && !p
-                          ? a(O, {
-                              variant: "secondary",
-                              disabled: !0,
-                              "aria-hidden": !0,
-                              className: "invisible",
-                              children: a(Z, {
-                                defaultMessage: "Select",
-                                id: "kQAf2d9u+x",
-                              }),
-                            })
+                          ? a(
+                              O,
+                              {
+                                variant: "secondary",
+                                disabled: !0,
+                                "aria-hidden": !0,
+                                className: "invisible",
+                                children: a(Z, {
+                                  defaultMessage: "Select",
+                                  id: "kQAf2d9u+x",
+                                }),
+                              },
+                              "select-place",
+                            )
                           : null,
                   }),
               fi,
@@ -3217,9 +3254,11 @@ function hm(e) {
             }),
         )
       : $[522],
-    cs = Sa
-      ? "opacity-60 transition-opacity duration-fast delay-(--placeholder-reveal-delay)"
-      : void 0,
+    cs = i(
+      "@container [&_tbody_tr]:scroll-mt-(--cds-page-header-scroll-offset)",
+      Sa &&
+        "opacity-60 transition-opacity duration-fast delay-(--placeholder-reveal-delay)",
+    ),
     ls = p ? void 0 : lr,
     us = J5($, 523, ao, pa, ma, So, Ca)
       ? K5(

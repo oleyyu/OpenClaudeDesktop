@@ -3,6 +3,7 @@
 // saved-environment bucket's header menu has New session and Edit environment in that environment, and the bucket takes
 // part in the session list's Move up / Move down order). Checked against 3.6556.2. Nothing opens a window: source locks on
 // the minified chunks, pure helpers, controlled renders over a hook dispatcher (D21 / R5) and SSR markup.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

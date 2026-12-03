@@ -16,13 +16,14 @@ import { useSettledHighlight } from "./use-settled-highlight.mjs";
 import { SourceHighlightedLine } from "./source-diff-code.jsx";
 import { SourceEmptyState } from "./source-transcript-states.jsx";
 import { SourceLoadingPane, SourceSpinner } from "./source-pane-states.jsx";
-import { MARKDOWN_FIRST_CHUNK_CHARS, MARKDOWN_PROGRESSIVE_CHARS, markdownChunkHeight, markdownFilePlan, releaseMarkdownFilePlan } from "./file-markdown-model.mjs";
+import { MARKDOWN_FIRST_CHUNK_CHARS, MARKDOWN_PROGRESSIVE_CHARS, extractMarkdownHeadings, markdownChunkHeight, markdownFilePlan, releaseMarkdownFilePlan } from "./file-markdown-model.mjs";
 import { Frontmatter } from "./generated/files-changes/file-frontmatter-view.mjs";
 import { externalLinkWarnings, fileHighlightLanguage, filePreviewKind, filePreviewUrl, fileViewerLines, fileViewerTooSlow, jumpRange, previewFrameLink, previewLinkWritten, svgPreviewUrl } from "./file-preview-model.mjs";
 import { SourceDialog } from "./source-dialog.jsx";
 import { FILE_MEDIA_KINDS, FILE_CARD_LABELS, addFolderFailedMessage, createFileFailedMessage, fileCardPlan, fileMediaErrorCopy, FOLDER_OFFER_REASONS, filePreviewEmpty, fileTabReason, offeredFolderLabel, VIEW_AS_TEXT_LABEL } from "./file-unavailable-model.mjs";
 import { CodeBlockLabelContext, CodeBlockOverflowContext } from "./code-block-layout-model.mjs";
 import { fileViewerMenu } from "./file-context-menu-model.mjs";
+import { fileViewerMenuItems } from "./file-tab-menu-model.mjs";
 import { SourceMenu } from "./source-menu.jsx";
 import { SourceFileMenuEntries } from "./source-file-menu-entries.jsx";
 import { CONTEXT_MENU_ALIGN_OFFSET, CONTEXT_MENU_SIDE_OFFSET } from "./menu-model.mjs";
@@ -32,7 +33,7 @@ import "./highlight-tokens.css";
 import "./source-file-viewer.css";
 // host-wiring code-a: the Buttons, the find bar's TextInput and its TooltipProvider are the 4.16336.0 cds-core originals
 // (semantic facade), so the find bar's Button tooltips and their provider are one graph.
-import { CdsButton, CdsTextInput, CdsTooltipProvider } from "./cds-core.mjs";
+import { CdsButton, CdsDropdown, CdsPopover, CdsSegmentedControl, CdsTextInput, CdsTooltipProvider } from "./cds-core.mjs";
 import { hasReplacementLoss } from "./generated/code-current/file-text-decoding.mjs";
 import { t } from "../electron/i18n/index.mjs";
 import { hostGrowthBookFlag } from "./host-growthbook.mjs";
@@ -697,11 +698,63 @@ function SourceFileSvg({ path, text, onViewSource, onImageReady }) {
 // The Eye/Code subheader button: 3.6556.2 cd2efac6e `a(T,{size:"base",onClick:Zy,"aria-label":$y,icon:eb,variant:"ghost",
 // iconOnly:!0})` (T = the CDS Button), labelled "Preview" (GD2Vvn5YZe, Eye) while the source shows, otherwise
 // "View source" (khjKGjoVqR, Code); the iconOnly Button shows its aria-label as its own CDS tooltip.
-// W14-code r4 css4-pane-toggle-icon-buttons: the host .source-icon-button.sfv-view-toggle + SourceTooltip are gone.
-function SourceViewToggle({ showingSource, onToggle }) {
-  const label = showingSource ? FILE_VIEWER_LABELS.preview : FILE_VIEWER_LABELS.viewSource;
-  return <CdsButton size="base" onClick={onToggle} aria-label={label} icon={showingSource ? "Eye" : "Code"} variant="ghost" iconOnly
-    data-view-toggle="" onMouseDown={(event) => event.preventDefault()} />;
+// Segmented Preview / View source toggle ([Eye | Code]) matching the subheader toolbar.
+function SourceViewToggle({ showingSource, onChange }) {
+  return <div className="sfv-view-toggle" data-view-toggle="" onMouseDown={(event) => event.preventDefault()}>
+    <CdsSegmentedControl
+      size="xs"
+      aria-label={t("View mode")}
+      value={showingSource ? "source" : "preview"}
+      onChange={(mode) => onChange(mode)}
+      segments={[
+        { value: "preview", icon: "Eye", tooltip: FILE_VIEWER_LABELS.preview },
+        { value: "source", icon: "Code", tooltip: FILE_VIEWER_LABELS.viewSource },
+      ]}
+    />
+  </div>;
+}
+
+function SourceMarkdownOutline({ headings, onSelect }) {
+  const [open, setOpen] = useState(false);
+  const minLevel = useMemo(() => headings.reduce((min, item) => Math.min(min, item.level), 6), [headings]);
+  return <CdsPopover.Root open={open} onOpenChange={setOpen}>
+    <CdsPopover.Trigger render={
+      <CdsButton size="xs" variant="ghost" iconOnly icon="ListBullet" aria-label={t("Outline")} tooltip={t("Outline")}
+        pressed={open} data-file-outline-trigger="" onMouseDown={(event) => event.preventDefault()} />
+    } />
+    <CdsPopover.Popup side="bottom" align="end" sideOffset={4} padding="xs" className="sfv-outline-popover" data-file-outline-popover="">
+      <div className="sfv-outline-header">{t("Outline")}</div>
+      {headings.length === 0
+        ? <div className="sfv-outline-empty">{t("No headings")}</div>
+        : <div className="sfv-outline-list" role="list">
+            {headings.map((heading) => (
+              <button key={`${heading.line}-${heading.index}`} type="button" className="sfv-outline-item"
+                style={{ paddingInlineStart: `${8 + (heading.level - minLevel) * 12}px` }}
+                onClick={() => { setOpen(false); onSelect(heading); }}>
+                <span className="truncate">{heading.text}</span>
+              </button>
+            ))}
+          </div>}
+    </CdsPopover.Popup>
+  </CdsPopover.Root>;
+}
+
+function SourceFileSubheaderMenu({ items }) {
+  if (!items || items.length === 0) return null;
+  return <CdsDropdown.Root>
+    <CdsDropdown.Trigger render={
+      <CdsButton size="xs" variant="ghost" iconOnly icon="DotsHorizontal" aria-label={FILE_VIEWER_LABELS.fileActions}
+        tooltip={FILE_VIEWER_LABELS.fileActions} data-file-subheader-menu="" onMouseDown={(event) => event.preventDefault()} />
+    } />
+    <CdsDropdown.Popup side="bottom" align="end" sideOffset={4}>
+      {items.map((item) => (
+        <CdsDropdown.Item key={item.value} shortcut={item.shortcut} disabled={item.disabled}
+          disabledReason={item.disabledReason} onClick={() => item.onSelect?.()}>
+          {item.label}
+        </CdsDropdown.Item>
+      ))}
+    </CdsDropdown.Popup>
+  </CdsDropdown.Root>;
 }
 
 /**
@@ -751,7 +804,7 @@ function EditableFileViewer({ editor, file, onEdit, ...props }) {
   const invalidUtf8 = typeof file.text === "string" && hasReplacementLoss(file.text, file.size);
   return <SourceFileViewer {...props} file={{ ...file, text: state.text }} editor={editor} editState={state} invalidUtf8={invalidUtf8} />;
 }
-export function SourceFileViewer({ file, presentation = "pane", displayPath, fullPath, line, endLine, scrollNonce, scopeKey, onCopyPath, onViewAsText, renderMarkdown, findRequest = null, contentFind = null, lister = null, showHeader = true, viewMode, onViewModeChange, defaultView, memoryKey = null, settings = DEFAULT_FILE_VIEW_SETTINGS, editor = null, editState = null, invalidUtf8 = false, onAttachFile, onAttachSelection, onDownload, downloading = false, canLoadDocument = false, onCopyImage, onSaveComment, onDeleteComment, fileMenu = null, previewFrame = null, cardActions = null }) {
+export function SourceFileViewer({ file, presentation = "pane", displayPath, fullPath, line, endLine, scrollNonce, scopeKey, onCopyPath, onViewAsText, renderMarkdown, findRequest = null, contentFind = null, lister = null, showHeader = true, viewMode, onViewModeChange, defaultView, memoryKey = null, settings = DEFAULT_FILE_VIEW_SETTINGS, editor = null, editState = null, invalidUtf8 = false, onAttachFile, onAttachSelection, onCopyContents, onReload, reloading = false, onDownload, downloading = false, canLoadDocument = false, onCopyImage, onSaveComment, onDeleteComment, fileMenu = null, previewFrame = null, cardActions = null }) {
   const dirty = !!editor?.dirty;
   const pierreBody = React.useContext(PierreFileViewerContext);
   // cd2efac6e qu = Ku && !Su: a file that is not valid UTF-8 never auto-saves (Ju: its Save/Cancel show while dirty).
@@ -850,6 +903,26 @@ export function SourceFileViewer({ file, presentation = "pane", displayPath, ful
   const menuReturn = useRef(null);
   const [bodyMenu, setBodyMenu] = useState(null);
   const hasText = typeof file.text === "string" && reason !== "binary";
+  const markdownHeadings = useMemo(() => (kind?.kind === "markdown" && hasText ? extractMarkdownHeadings(file.text) : []), [kind?.kind, hasText, file.text]);
+  const jumpToHeading = useCallback((heading) => {
+    if (!heading) return;
+    if (preview?.kind === "markdown") {
+      const nodes = bodyRef.current?.querySelectorAll(".sfv-preview h1, .sfv-preview h2, .sfv-preview h3, .sfv-preview h4, .sfv-preview h5, .sfv-preview h6");
+      const target = nodes?.[heading.index];
+      if (target) { target.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    }
+    if (editorApi.current?.go) { editorApi.current.go(heading.line, 1); return; }
+    const lineNode = bodyRef.current?.querySelector(`[data-line="${heading.line}"]`);
+    lineNode?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [preview?.kind]);
+  const subheaderMenuItems = useMemo(() => fileViewerMenuItems({
+    onFind: searchable ? openFind : null,
+    onCopyContents: hasText && onCopyContents ? onCopyContents : null,
+    onDownload: hasText && downloadAvailable ? () => onDownload(file.text) : null,
+    downloading,
+    onReload: typeof onReload === "function" ? onReload : null,
+    reloading,
+  }), [searchable, openFind, hasText, onCopyContents, downloadAvailable, onDownload, file.text, downloading, onReload, reloading]);
   const bodyMenuEntries = bodyMenu && fileMenu ? fileViewerMenu(fileMenu.entries(file.path, { surface: "file_viewer", unavailable: file.unavailable }),
     { canCopyContents: hasText, canCopyImage: imageReady && typeof onCopyImage === 'function', canDownload: hasText && downloadAvailable, downloading }) : null;
   const openBodyMenu = (event) => {
@@ -931,7 +1004,12 @@ export function SourceFileViewer({ file, presentation = "pane", displayPath, ful
       <SourceFileBreadcrumb displayPath={displayPath} fullPath={fullPath} onCopyPath={onCopyPath} lister={lister} segmentMenu={segmentMenu} />
       {dirty && (!editorSettings.autoSave || editState.error) && <><CdsButton size="xxs" variant="ghost" disabled={editState.saving} onClick={() => editor.discard()}>{t('Cancel')}</CdsButton>
         <CdsButton size="xxs" variant="secondary" busy={editState.saving} disabled={!!editState.error} onClick={() => void editor.save()}>{t('Save')}</CdsButton></>}
-      {canToggle && <SourceViewToggle showingSource={showSource} onToggle={() => { setShowSource(!showSource); onViewModeChange?.(showSource ? "preview" : "source"); }} />}
+      <div className="sfv-subheader-actions">
+        {canToggle && <SourceViewToggle showingSource={showSource} onChange={(mode) => { setShowSource(mode === "source"); onViewModeChange?.(mode); }} />}
+        {canToggle && (kind?.kind === "markdown" && hasText || subheaderMenuItems.length > 0) && <span className="sfv-subheader-sep" aria-hidden="true" />}
+        {kind?.kind === "markdown" && hasText && <SourceMarkdownOutline headings={markdownHeadings} onSelect={jumpToHeading} />}
+        <SourceFileSubheaderMenu items={subheaderMenuItems} />
+      </div>
     </div>}
     {/* cd2efac6e Zd children after the subheader: xb (the UTF-8 banner), wb (Js, find), Tb (Qs, go to line), Eb (the
         save error), then the body. xb: tm = Su && Au && Lu && $p && !(U && Ii !== null), role=status pb, the copy by

@@ -2,6 +2,7 @@
 // pluginLabel, the "{count} skills" subtitle, the max-h-[284px] plugin submenu, the Manage / Browse footer) and the
 // slash list's virtual branch from 30 rows on (ccc334009 N / M over vendor-frame's useVirtualizer, published by
 // extract-view-tabs as useVirtualizer).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

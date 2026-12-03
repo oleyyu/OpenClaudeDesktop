@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  frontmatterLabel, MARKDOWN_PLAIN_LIMITS, markdownBlockBoundaries, markdownChunkHeight, markdownChunks, markdownFilePlan,
+  extractMarkdownHeadings, frontmatterLabel, MARKDOWN_PLAIN_LIMITS, markdownBlockBoundaries, markdownChunkHeight, markdownChunks, markdownFilePlan,
   markdownFileStats, markdownTooSlow, splitFrontmatter,
 } from '../src/file-markdown-model.mjs';
 
@@ -113,4 +113,25 @@ test('Ti: Si gates chunking, the frontmatter is split first, and a tripped chunk
   assert.equal(small.chunks.length, 1, 'at or below Si: one chunk');
   const tooWide = markdownFilePlan(`# Wide\n\n${'x'.repeat(40000)}\n`);
   assert.deepEqual([tooWide.plain, tooWide.chunks.length], [true, 1]);
+});
+
+test('extractMarkdownHeadings skips frontmatter and fenced code blocks and strips inline formatting', () => {
+  const md = [
+    '---',
+    '# not a heading',
+    'title: doc',
+    '---',
+    '# **Main** Title',
+    '```md',
+    '## Inside code fence',
+    '```',
+    '## Section `one` [link](https://example.com) ##',
+    '### Sub-section',
+  ].join('\n');
+  assert.deepEqual(extractMarkdownHeadings(md), [
+    { level: 1, text: 'Main Title', line: 5, index: 0 },
+    { level: 2, text: 'Section one link', line: 9, index: 1 },
+    { level: 3, text: 'Sub-section', line: 10, index: 2 },
+  ]);
+  assert.deepEqual(extractMarkdownHeadings(''), []);
 });

@@ -3,15 +3,14 @@
 import {
   useIntl as Hf,
   FormattedMessage as Vf,
-  ChatWarningMarkdown as f_,
 } from "../../source-chat-messages-v4-adapters.jsx";
-import { CdsButton as V, CdsBanner as ne } from "../cds-core/shared-frame.mjs";
+import { CdsBanner as ne } from "../cds-core/shared-frame.mjs";
 import { clsx as p } from "../cds-core/vendor-frame.mjs";
 import { oo as wg } from "../session-rail-kit-v4/shared-38-DyF0_Fim.mjs";
-import { J1, J2, J3, J4, J5, J9, K1, K2, K3, K4, K5 } from "./shared-frame.mjs";
+import { m7 as Sd } from "../working-line-v4/shared-2.mjs";
+import { J1, J2, J3, J4, J9, K1, K2, K3, K4, K5 } from "./shared-frame.mjs";
 import { memo as w } from "react";
 import { jsxs as _, jsx as m } from "react/jsx-runtime";
-var uj = { a: ({ node: e, ...t }) => m("a", { ...t, className: "underline" }) };
 function dj() {
   let $ = J9(2),
     e = wg("mt-4 mb-1");
@@ -25,7 +24,6 @@ function Vj(e) {
       showWebSearchNudge: t,
       showDriveImagesWarning: n,
       showCodeExecutionOffNudge: r,
-      parentWarningMarkdown: i,
     } = e,
     a = t !== void 0 && t,
     o = n !== void 0 && n,
@@ -34,14 +32,14 @@ function Vj(e) {
     l = dj(),
     u,
     d;
-  J5($, 0, c, i, s, o, a)
+  J4($, 0, c, s, o, a)
     ? ((u = []),
       a &&
         u.push(
           c.formatMessage({
             defaultMessage:
-              "Turn on web search in Search and tools menu. Otherwise, links provided may not be accurate or up to date.",
-            id: "uUjlNFGg26",
+              "Web search is off, so links may not be accurate or up to date.",
+            id: "Av+HIhgcO2",
           }),
         ),
       o &&
@@ -59,24 +57,17 @@ function Vj(e) {
             id: "/uL1gF+0iz",
           }),
         ),
-      i !== void 0 && u.push(i),
       (d = u.reverse().join(" ")),
-      K5($, 0, c, i, s, o, a, u, d))
-    : ((u = $[5]), (d = $[6]));
+      K5($, 0, c, s, o, a, u, d))
+    : ((u = $[4]), (d = $[5]));
   let f = d;
   if (u.length === 0) return null;
-  let p = J1($, 7, f)
-    ? K1($, 7, f, m(f_, { components: uj, children: f }))
-    : $[8];
-  return J2($, 9, l, p)
-    ? K2(
-        $,
-        9,
-        l,
-        p,
-        m(ne, { "data-testid": "message-warning", className: l, children: p }),
-      )
-    : $[11];
+  return m(ne, {
+    "data-testid": "message-warning",
+    className: l,
+    action: e.action,
+    children: f,
+  });
 }
 var tM =
   "ms-[calc(var(--msg-text-inset,0.5rem)_-_6px)] touch:ms-[calc(var(--msg-text-inset,0.5rem)_-_0.625rem*var(--cds-rem-scale,1))]";
@@ -111,15 +102,12 @@ var xM = w(function (e) {
           l,
           d,
           f,
-          m(V, {
-            variant: "ghost",
-            iconOnly: !0,
-            className: "not-touch:!w-6",
-            size: "xs",
-            icon: "CaretLeft",
+          m(Sd.Action, {
             "data-testid": d,
+            "data-version-step": "previous",
+            icon: "CaretLeft",
+            label: f,
             disabled: a,
-            "aria-label": f,
             onClick: l,
           }),
         )
@@ -158,15 +146,12 @@ var xM = w(function (e) {
           u,
           g,
           v,
-          m(V, {
-            variant: "ghost",
-            iconOnly: !0,
-            className: "not-touch:!w-6",
-            size: "xs",
-            icon: "CaretRight",
+          m(Sd.Action, {
             "data-testid": g,
+            "data-version-step": "next",
+            icon: "CaretRight",
+            label: v,
             disabled: o,
-            "aria-label": v,
             onClick: u,
           }),
         )

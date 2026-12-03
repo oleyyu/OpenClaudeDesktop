@@ -417,8 +417,10 @@ export function onPaneHiddenChange(store, listener) {
     if (next.hidden !== previous.hidden) listener(next.hidden);
   });
 }
-// c19e90103 Ix (exported t): the epitaxy Markdown of a todo's content (cb6930dae Lu). Here the host's inline runs, as the
-// plan checklist renders a step (source-plan-checklist.jsx).
+// c19e90103 Ix (exported t): the epitaxy Markdown of a todo's content (cb6930dae Lu). Wrap the inline runs in a block
+// <div> (matching c19e90103's block container, without `.epitaxy-markdown`) so inline-flex detail controls under a step
+// (such as TurnBoxTodos's "N running tasks" or side-session CdsButton with mt-0.5) start on their own line instead of
+// running inline after the step text.
 export function TodoMarkdown({ children }) {
-  return <SourceInlineRuns text={String(children ?? "")} />;
+  return <div><SourceInlineRuns text={String(children ?? "")} /></div>;
 }

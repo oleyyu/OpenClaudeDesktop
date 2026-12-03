@@ -229,7 +229,7 @@ function useArchiveActivityFeeds(ids, desktop) {
 //   onOpenSession(id), onNewSession(), onArchiveSession(id), onOpenTasksPane()
 //   onSend(text) → Promise<boolean>   turn-plan: hT's "flint" send (a next-step reply's message, sent as the user's)
 export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, sessions = EMPTY_SESSIONS, metadata = EMPTY_METADATA,
-  tasks = EMPTY_LIST, desktop = globalThis.desktop, onOpenSession, onNewSession, onArchiveSession, onOpenTasksPane, onSend }) {
+  tasks = EMPTY_LIST, desktop = globalThis.desktop, connected = true, onOpenSession, onNewSession, onArchiveSession, onOpenTasksPane, onSend }) {
   const tails = useRef(new Map());
   // W12c (#27): the family sL walks, their loops / monitors, and whether the open session's background work runs.
   const family = useMemo(() => archiveFamily(currentId, sessions, metadata), [currentId, sessions, metadata]);
@@ -247,16 +247,18 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
       onArchiveSession: has.archive ? (id) => calls.current.onArchiveSession?.(id) : undefined,
       onOpenTasksPane: has.tasks ? () => calls.current.onOpenTasksPane?.() : undefined,
     };
+    const isConnected = connected !== false && state?.connected !== false;
+    const liveApprovals = isConnected ? (state?.approvals ?? EMPTY_LIST) : EMPTY_LIST;
     const ownerOf = (request) => (request?.params?.threadId ? requestOwner(request) : currentId);
-    const waiting = (id) => (state?.approvals ?? []).some((request) => ownerOf(request) === id);
+    const waiting = (id) => liveApprovals.some((request) => ownerOf(request) === id);
     const row = (id) => sessions.find((entry) => entry.id === id);
     const seconds = (value) => (Number.isFinite(value) ? (value < 1e12 ? value * 1000 : value) : null);
     // W12c (#27): the store rows of the family carry their ZI fields (archiveHoldFields); other rows are the card's.
     const members = new Set(family);
     const holdFields = (id) => archiveHoldFields({ running: !!state?.active?.[id],
-      backgroundRunning: id === currentId ? openWorkRunning : backgroundTasks(state ?? {}, id).some((task) => task.status === "running"),
+      backgroundRunning: id === currentId ? openWorkRunning : backgroundTasks(state ?? {}, id, { connected: isConnected }).some((task) => task.status === "running"),
       monitors: feeds.monitors[id], loops: feeds.loops[id], meta: metadata?.[id],
-      requests: (state?.approvals ?? []).filter((request) => ownerOf(request) === id) });
+      requests: liveApprovals.filter((request) => ownerOf(request) === id) });
     let withHold = null;
     const familyRows = (rows) => {
       if (withHold?.rows !== rows) withHold = { rows, value: !(rows ?? EMPTY_SESSIONS).some((entry) => members.has(entry?.sessionId)) ? rows
@@ -270,7 +272,7 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
         if (!id) return EMPTY_TURN_TAIL;
         const items = state?.items?.[id] ?? [];
         const next = codeTurnTail({ items, latestPromptId: latestPromptId ?? undefined, activeTurnId: state?.active?.[id] ?? null,
-          turnErrors: state?.turnErrors?.[id] ?? null, agentLifecycle: state?.agentLifecycle ?? {} });
+          turnErrors: state?.turnErrors?.[id] ?? null, interruptedTurns: state?.interruptedTurns?.[id] ?? null, agentLifecycle: state?.agentLifecycle ?? {} });
         const previous = tails.current.get(id);
         // c1ebb1aa4 Wt keeps the previous tail while Bt holds.
         if (previous && turnTailEqual(previous, next)) return previous;
@@ -300,11 +302,12 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
       openTasksPane: onOpenTasksPane ? () => onOpenTasksPane() : null,
       startNewSession: onNewSession ? () => onNewSession() : undefined,
       archiveSession: onArchiveSession ? (sessionRef) => onArchiveSession(sessionRef.id) : undefined,
+      connected: isConnected,
       // c6b8adeaf ua sendWithOutcome({ref, text, uuid}): only to the open session.
-      send: has.send ? async ({ ref, text }) => (ref?.id === currentId && typeof text === "string" && text ? (await calls.current.onSend?.(text)) === true : false) : undefined,
+      send: has.send && isConnected ? async ({ ref, text }) => (ref?.id === currentId && typeof text === "string" && text ? (await calls.current.onSend?.(text)) === true : false) : undefined,
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, planMarks, currentId, sessions, metadata, family, feeds, openWorkRunning, has.open, has.add, has.archive, has.tasks, has.send]);
+  }, [state, planMarks, currentId, sessions, metadata, family, feeds, openWorkRunning, connected, has.open, has.add, has.archive, has.tasks, has.send]);
 }
 
 // The latest prompt id the transcript publishes (cf74bc599 `n.setState({latestPromptId:ai,…})`, ai = Kl(entries)).
@@ -322,24 +325,27 @@ export function codeTurnBoxSession(current, mode) {
 // host composer off) and tn (a pending plan review is the host's ExitPlanMode approval), over the requests the session
 // shows (main.jsx shownApprovals).
 // R4i-transcript TR1: isReadOnly (NM over the session's archived flag) goes into MM and into lo, as Mte's `on`.
-export function codeTurnBoxRegionProps({ items, running, shownApprovals, isPlanReview, archived = false }) {
+export function codeTurnBoxRegionProps({ items, running, shownApprovals, isPlanReview, archived = false, connected = true }) {
   const planApproval = (shownApprovals ?? []).some((request) => isPlanReview(request));
   const isReadOnly = sessionReadOnly({ isArchived: !!archived });
-  return { isResponding: !!running, latestPromptId: turnBoxLatestPromptId(items),
+  const props = { isResponding: !!running, latestPromptId: turnBoxLatestPromptId(items),
     composerVisible: composerShown({ isReadOnly, isPlanApproval: planApproval }), isPlanApproval: planApproval, isReadOnly };
+  return connected === false ? { ...props, connected: false } : props;
 }
 
 // The box and its next-step row for a placement (cc43287c9 `ps&&Hn?(()=>{…})():null`). Exported for SSR tests, which fix
 // the placement because refs never run there.
 export function SourceTurnBoxMount({ host, scope, placement, sessionRef, isResponding, latestPromptId, composerVisible = true,
-  isPlanApproval = false, isReadOnly = false, composerRef, hasComposerDraft, composerHasAttachments = false, onSessionRemoved,
+  isPlanApproval = false, isReadOnly = false, connected = true, composerRef, hasComposerDraft, composerHasAttachments = false, onSessionRemoved,
   portal }) {
   const canHost = canHostTurnBox(sessionRef);
   const presets = usePresetsGate();
+  const isConnected = connected !== false && host?.connected !== false;
   const flags = turnBoxMountFlags({ canHost, composerVisible, isPlanApproval, isReadOnly, placeable: placement.placeable,
     hasSession: sessionRef != null, nextRowGate: presets });
+  const nextRowShown = flags.nextRow && isConnected;
   // `po=fo||ya` → turnBoxRowExpected (`ya`, the desktop's other row source, has no host counterpart).
-  useEffect(() => { if (scope.getState().turnBoxRowExpected !== flags.nextRow) scope.setState({ turnBoxRowExpected: flags.nextRow }); }, [scope, flags.nextRow]);
+  useEffect(() => { if (scope.getState().turnBoxRowExpected !== nextRowShown) scope.setState({ turnBoxRowExpected: nextRowShown }); }, [scope, nextRowShown]);
   useEffect(() => () => scope.setState({ turnBoxRowExpected: undefined }), [scope]);
   const onCardShownChange = useCallback((shown) => scope.setState({ turnCardShown: shown }), [scope]);
   const onQuestionWithheld = useCallback((value) => { if (scope.getState().turnQuestionWithheld !== value) scope.setState({ turnQuestionWithheld: value }); }, [scope]);
@@ -352,7 +358,7 @@ export function SourceTurnBoxMount({ host, scope, placement, sessionRef, isRespo
   const element = (
     <TurnBox key={`${sessionRef.id}:turn-box`} sessionRef={sessionRef} isResponding={isResponding} latestPromptId={latestPromptId}
       onCardShownChange={onCardShownChange}>
-      {flags.nextRow ? <TurnNextActionsRow key={`${sessionRef.id}:next-actions`} sessionRef={sessionRef} isSsh={false}
+      {nextRowShown ? <TurnNextActionsRow key={`${sessionRef.id}:next-actions`} sessionRef={sessionRef} isSsh={false}
         composerRef={composerRef} eligible={composerVisible} hidden={false} overlayBusy={false} onSessionRemoved={onSessionRemoved}
         openSessionMcpDialog={null} turnHasPendingSuggestion={pendingSuggestion} latestPromptId={latestPromptId}
         hasComposerDraft={hasComposerDraft} ownsShortcuts={false} composerHasAttachments={composerHasAttachments}

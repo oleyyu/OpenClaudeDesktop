@@ -2,6 +2,7 @@
 // (css2-composer-gutter-780), the attachment pending overlay and Customize spinners (css2-spinner-attachment), the plugin
 // install / update toasts (r2-shared-03 / r2-shared-09), the connector workspace trust (r2-shared-14) and the rewind
 // confirm's git colours (DC-12). Source-only: SSR, the official chunks parsed as text, pure models.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

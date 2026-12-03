@@ -145,9 +145,13 @@ export function useErrors() {
   const intl = useStartIntl();
   return useMemo(() => {
     const text = (message) => (typeof message === 'string' ? message : message && intl.formatMessage(message));
+    // library-13b (claude-6.28899.6-1to1-20261130): 6.28899.6 shared-107-D8fgcL1q.js (the ErrorsProvider value) keeps
+    // options.uniqueKey on the toast it adds and the toast region (shared-23-C8IBEf2w.js#rp) folds toasts by
+    // `key:${uniqueKey}`; here the host store's `key` replaces a live toast with the same key in place (src/toast-store.mjs).
     const show = (variant) => (message, options) => {
       if (options?.messageForLogging) console.warn(options.messageForLogging);
-      return toasts?.add?.(text(message), { variant });
+      const key = typeof options?.uniqueKey === 'string' && options.uniqueKey ? options.uniqueKey : undefined;
+      return toasts?.add?.(text(message), key ? { variant, key } : { variant });
     };
     return {
       addError: show('danger'), addApiError: show('danger'), addDanger: show('danger'), addWarning: show('warning'),

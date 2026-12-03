@@ -20,6 +20,10 @@
 // draft?" confirmation; no annotate / replace image flow (the host has none); while the card sends, removal is held (the host takes the entries
 // for the send), as the previous pills' disabled remove did. Ki's project-files rename (c63c52947 Pt, /mnt/project-files/
 // paths) is remote-only: a host file shows `relativePath || name`.
+// composer-17 (6.28899.6 c3dfc423f Wr / Jn, generated/composer-v6/held-text.mjs): the held text pill is "Pasted text"
+// (ITAocR/OSW; aria "Pasted text · {count} …" RTQtdG4UNt) and its removal asks "Remove pasted text?" / "This action
+// cannot be undone." (4.16336.0 c0a74d72b: "Saved draft" / "Remove saved draft?" / "This is the only copy of this text.").
+import { heldText6 } from "./generated/composer-v6/held-text.mjs";
 import React, { useRef, useState } from "react";
 import { ComposerFileTile, ComposerImageTile, ComposerQuoteTile, ComposerVideoTile, videoMimeTypePattern } from "./generated/code-composer-v4/composer-attachment-tiles.mjs";
 // 4.16336.0: the video file-name test (3.6556.2 shared-28 iN) is shared-3 BN, which code-composer-v4 slices into
@@ -84,8 +88,8 @@ export function ComposerAttachmentTiles({ entries = [], contextPills = [], onRem
   // Go's text pill: ko {quiet, opensDialog, Note xs, wideLabel, "Saved draft", the 1ztYc4dAWB count label, Click to edit. /
   // Click to view., the Edit menu item, onClick (close the preview intent, open), onRequestRemove (the confirmation)}.
   const heldPill = (entry) => <AttachmentPill key={entry.id} value={entry.id} quiet opensDialog thumbnail={<CdsIcon name="Note" size="xs" />} wideLabel
-    label={intl.formatMessage({ defaultMessage: "Saved draft", id: "dxXfrwuTJF" })}
-    ariaLabel={intl.formatMessage({ defaultMessage: "Saved draft \u00B7 {count} {chars, plural, one {character} other {characters}}", id: "1ztYc4dAWB" },
+    label={intl.formatMessage(heldText6.label)}
+    ariaLabel={intl.formatMessage(heldText6.ariaLabel,
       { chars: entry.text.length, count: intl.formatNumber(entry.text.length, { notation: "compact", compactDisplay: "long", maximumFractionDigits: 1 }) })}
     detail={onEditHeldText ? intl.formatMessage({ defaultMessage: "Click to edit.", id: "Z3sULMIWJx" }) : intl.formatMessage({ defaultMessage: "Click to view.", id: "UI5mDVwEZ2" })}
     menuItems={<CdsContextMenu.Item onClick={() => openHeld(entry)}>{intl.formatMessage({ defaultMessage: "Edit", id: "wEQDC6Wv3/" })}</CdsContextMenu.Item>}
@@ -133,8 +137,8 @@ export function ComposerAttachmentTiles({ entries = [], contextPills = [], onRem
     {held && <HeldTextDialog key={`${held.id}:${held.opening}`} open={held.open} onOpenChange={(open) => { if (!open) closeHeld(); }} text={held.text}
       onSave={(text) => onEditHeldText?.(held.id, text)} onClosed={() => setHeld(null)} onRemove={() => remove(held.id)} readOnly={!onEditHeldText} />}
     <CdsConfirmationDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }}
-      title={intl.formatMessage({ defaultMessage: "Remove saved draft?", id: "Z6Mb9r9ele" })}
-      description={intl.formatMessage({ defaultMessage: "This is the only copy of this text.", id: "tK3aS6EQE+" })}
+      title={intl.formatMessage(heldText6.removeTitle)}
+      description={intl.formatMessage(heldText6.removeDescription)}
       confirmLabel={intl.formatMessage({ defaultMessage: "Remove", id: "G/yZLul6P1" })} confirmVariant="danger" closeOnConfirm
       onConfirm={() => { if (removing !== null) { remove(removing); closeHeld(); } }} />
     {quoted && quote.anchor && <SourcePopover anchor={quote.anchor} side="top" align="start" sideOffset={8} padding="none" label={quoted.label}

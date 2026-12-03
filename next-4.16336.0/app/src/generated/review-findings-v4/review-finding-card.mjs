@@ -153,7 +153,9 @@ function Pl(e) {
         )
       : $[14],
     b = p || void 0,
-    S = p && "border-accent ring-1 ring-accent",
+    S =
+      p &&
+      "border-accent ring-1 ring-accent forced-colors:border-2 forced-colors:border-[color:Highlight]",
     C = J1($, 15, S)
       ? K1($, 15, S, t("flex flex-col outline-none", ll, S))
       : $[16],
@@ -362,6 +364,7 @@ function Pl(e) {
       )
     : $[60];
 }
+
 var Fl = u(Pl);
 export {
   Fl as ReviewFindingCard,

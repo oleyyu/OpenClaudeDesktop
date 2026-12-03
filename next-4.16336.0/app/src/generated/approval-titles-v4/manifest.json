@@ -609,7 +609,10 @@
         "tD": "tD",
         "uD": "uD"
       },
-      "heldByCdsCore": [],
+      "heldByCdsCore": [
+        "uD",
+        "oD"
+      ],
       "heldByLinked": []
     },
     {
@@ -1309,7 +1312,9 @@
         "pC": "pC",
         "zI": "zI"
       },
-      "heldByCdsCore": [],
+      "heldByCdsCore": [
+        "pC"
+      ],
       "heldByLinked": [
         "routines-shared-v4:RI",
         "routines-shared-v4:IA",

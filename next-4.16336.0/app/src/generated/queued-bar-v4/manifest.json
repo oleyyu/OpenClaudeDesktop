@@ -532,7 +532,7 @@
       "target": "shared-3.mjs",
       "source": "shared-3-IQTrO7Gx.js",
       "sourceSha256": "8e08befdcac208adfcd30309fcc4e292a698b253f7accc2c79bdf44fa202b919",
-      "sha256": "ed4b8cc40b2deae60fb9a31f820cce54731463f1fd5051ca6fe0c6fc6cdeb5d5",
+      "sha256": "e40786ea0a42f38899f8a1b3edd3fd1f020429e90983fa4a229ea8b40fefecd1",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -598,10 +598,6 @@
         {
           "name": "HF",
           "sha256": "e98969ba2e453f3d7591b8d86f2b43d1889354cc4d368568aa4f5595a6c3f9e7"
-        },
-        {
-          "name": "UF",
-          "sha256": "2b8d2c0954101c87da006f09b3e39bcd8cd2cb571c7cb6bd1f65ef492410c400"
         },
         {
           "name": "WF",
@@ -755,6 +751,14 @@
           "original": "lH"
         },
         {
+          "local": "UF",
+          "from": "../cds-core/shared-3.mjs",
+          "name": "UF",
+          "via": "shared-3-IQTrO7Gx.js#UF",
+          "kind": "shared-graph",
+          "original": "UF"
+        },
+        {
           "local": "Ve",
           "from": "../frame-sidebar-nav/shared-0.mjs",
           "name": "ut",
@@ -847,7 +851,31 @@
       "sharedExports": [
         "ZF"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "CF",
+        "GF",
+        "HF",
+        "JF",
+        "KF",
+        "MF",
+        "NF",
+        "OF",
+        "SF",
+        "TF",
+        "VF",
+        "WF",
+        "YF",
+        "ZF",
+        "_F",
+        "eu",
+        "gF",
+        "hF",
+        "qF",
+        "vF",
+        "wF",
+        "xF",
+        "yF"
+      ]
     },
     {
       "target": "shared-2.mjs",
@@ -2227,7 +2255,7 @@
       "target": "queued-bar.mjs",
       "source": "cf74bc599-BytvntCE.js",
       "sourceSha256": "8bb84ff612c95bafa8c6e9dbde405570f6e259c185c0b25839f89eedba4bb10e",
-      "sha256": "8511a039488dfbe605ee8eb51c322eb4637af17206ac2e124393b9c15d4c1c13",
+      "sha256": "f0306202b7afc95fbd6199ce66896ce58681e20d1a93848963e25c5031b6dc13",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2910,6 +2938,144 @@
       "features": [
         "wO as QueuedMessageBar"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cf74bc599-BytvntCE.js#CO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Te (code-22): accept notSent prop on sortable row CO",
+      "fromSha256": "a7e9f411180fde86ead8115be5ff45fc3296589796e2e3585ff03f91ce16b365",
+      "toSha256": "f23807af9fbc6ba1784ca485f5ae79bfffa709167efce2c927021cae0e9e28aa",
+      "from": "{entry:t,onCancel:n,onSteer:r,onEdit:i,steerBusy:a,sortable:s}=e,",
+      "to": "{entry:t,onCancel:n,onSteer:r,onEdit:i,steerBusy:a,sortable:s,notSent:_ns}=e,"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#CO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Te (code-22): include notSent in row menu memo invalidation",
+      "fromSha256": "2e5c667e8c1dda3b7f0397b52daffdd8e4b2e17bc84ede38ea77c6e81e6f83e1",
+      "toSha256": "868e050580263f042b7d03ae82912d1d481806e1cab0c1681a17cc6e24d0d818",
+      "from": "if(J1($,9,_)||J5($,10,t.id,d,n,i,r,f)){",
+      "to": "if(J2($,9,_,_ns)||J5($,10,t.id,d,n,i,r,f)){"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#CO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Te (code-22): use Remove message for held rows in row menu",
+      "fromSha256": "e4b848b6119da38c408cb6d716074e05da314ff9241d4a5ab52f1215577d697c",
+      "toSha256": "7b8451eadfbbabec8d24e9fc5a63d5bbec9828c50068533b1d1bc226ef830d53",
+      "from": "if(n){let e=J1($,35,d)?K1($,35,d,d.formatMessage({defaultMessage:\"Remove from queue\",id:\"pu9H1Nruwc\"})):$[36],",
+      "to": "if(n){let e=_ns?d.formatMessage({defaultMessage:\"Remove message\",id:\"JfjG9hqbVv\"}):d.formatMessage({defaultMessage:\"Remove from queue\",id:\"pu9H1Nruwc\"}),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#CO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Te (code-22): held row actions aria-label and full preview title tooltip",
+      "fromSha256": "18e24df77adf56b1d35cc6db33bf07bca4745ca88254f55447e0b0d619f972b2",
+      "toSha256": "dee80d6585d65e609b419d08f2b803ae85a2b2d0d84c21014674fe919463fe9f",
+      "from": "ne=J1($,45,d)?K1($,45,d,d.formatMessage({defaultMessage:\"Queued message actions\",id:\"BTu5Yx926X\"})):$[46],re=`flex-1 min-w-0 text-body line-clamp-2 select-text ${f?\"text-muted-as-secondary\":\"text-primary\"} ${q}`,ae=J1($,47,t)?K1($,47,t,o(eO,{entry:t})):$[48],oe=J2($,49,re,ae)?K2($,49,re,ae,o(\"span\",{className:re,children:ae})):$[51],",
+      "to": "ne=_ns?d.formatMessage({defaultMessage:\"Held message actions\",id:\"LrQD+rxoxL\"}):d.formatMessage({defaultMessage:\"Queued message actions\",id:\"BTu5Yx926X\"}),re=`flex-1 min-w-0 text-body line-clamp-2 select-text ${f?\"text-muted-as-secondary\":\"text-primary\"} ${q}`,_ti=_ns?$D(t,d):void 0,ae=J1($,47,t)?K1($,47,t,o(eO,{entry:t})):$[48],oe=o(\"span\",{className:re,title:_ti,children:ae}),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#CO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Te (code-22): held row busy remove label and reorder held message aria-label",
+      "fromSha256": "2d0df86cff3f9db2ce8902e2ae6e9897bfb9eed74b8c19b77edde3e92de5b7f1",
+      "toSha256": "821127f396d9f827ca7ebe822cf5882694df9a6fc3cfa000eb56691ba2b08afb",
+      "from": "J=J5($,52,ne,D,L,H,K,d,k,V,h,v,g,p,m,j,f)?K5($,52,ne,D,L,H,K,d,k,V,h,v,g,p,m,j,f,H&&c(\"span\",{className:\"absolute end-1.25 top-1/2 flex -translate-y-1/2 items-center gap-0.5\",children:[f&&o(O,{variant:\"ghost\",iconOnly:!0,size:\"sm\",icon:\"X\",\"aria-label\":d.formatMessage({defaultMessage:\"Remove from queue\",id:\"pu9H1Nruwc\"}),busy:!0,busyLabel:h}),m&&o(sO,{size:\"sm\"}),p&&!f&&!m&&o(O,{variant:\"ghost\",iconOnly:!0,size:\"sm\",icon:\"ArrowReturn\",\"aria-label\":d.formatMessage({defaultMessage:\"Send now\",id:\"drJdjjprFp\"}),busy:!0,busyLabel:g}),v&&o(\"button\",{ref:j,type:\"button\",\"aria-label\":d.formatMessage({defaultMessage:\"Reorder queued message\",id:\"9kugsu9NjU\"}),",
+      "to": "J=H&&c(\"span\",{className:\"absolute end-1.25 top-1/2 flex -translate-y-1/2 items-center gap-0.5\",children:[f&&o(O,{variant:\"ghost\",iconOnly:!0,size:\"sm\",icon:\"X\",\"aria-label\":_Ce(d,_ns),busy:!0,busyLabel:h}),m&&o(sO,{size:\"sm\"}),p&&!f&&!m&&o(O,{variant:\"ghost\",iconOnly:!0,size:\"sm\",icon:\"ArrowReturn\",\"aria-label\":d.formatMessage({defaultMessage:\"Send now\",id:\"drJdjjprFp\"}),busy:!0,busyLabel:g}),v&&o(\"button\",{ref:j,type:\"button\",\"aria-label\":_ns?d.formatMessage({defaultMessage:\"Reorder held message\",id:\"ShcfGE38JX\"}):d.formatMessage({defaultMessage:\"Reorder queued message\",id:\"9kugsu9NjU\"}),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#CO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Te (code-22): close uncached actions span in CO after notSent rewrite",
+      "fromSha256": "3f3cb9e529ab7ac4144437b915e1c4507fe597036043833cf82e3649da327fb0",
+      "toSha256": "8b6d26090e250e31b7351d20ac9ccfda87a318988a9c125ba6479f3136315d2d",
+      "from": "className:`${L?\"pointer-events-none\":\"\"} ${K}`})]})):$[67],",
+      "to": "className:`${L?\"pointer-events-none\":\"\"} ${K}`})]}),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#wO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Z (code-22): add live-region announcement effect, notSent, steerKeepsTurn, steerStartsTurn, and head wrapper on QueuedMessageBar",
+      "fromSha256": "718c33b793fe5b518edfca40aec430422b5405346da7192adcaf66dbcf4260b4",
+      "toSha256": "40924398b75896cbb9f8e5f3c1f01701b620acbd5fa9505c29ccc31c75e2b782",
+      "from": "wO=p(function(e){let $=J9(18),t=e.entries.length;if(t===0)return null;let n;if(t===1){let[t]=e.entries,r=e.lockedIds?.has(t.id)===!0,i=t.seeded===!0,a=r?void 0:e.onCancel,s=r||!SO(t)?void 0:e.onSteer,c=i||r?void 0:e.onEdit,l=e.steerBusy===!0,u=e.steerHeadOnly===!0;n=J1($,0,t)||J5($,1,e.joinTop,a,s,c,l,u)?I5($,1,Z1($,0,o(DO,{entry:t,onCancel:a,onSteer:s,onEdit:c,steerBusy:l,steerStops:u,joinTop:e.joinTop}),t),e.joinTop,a,s,c,l,u):$[7]}else n=J1($,8,e)?K1($,8,e,o(OO,{...e})):$[9];let{exiting:r,onExited:i}=e,a=r!==void 0&&r,s=`${Oy} ${a?\"epitaxy-band-exit\":\"\"}`,c=J2($,10,a,i)?K2($,10,a,i,a?e=>{e.target===e.currentTarget&&i?.()}:void 0):$[12];return J4($,13,n,a,s,c)?K4($,13,n,a,s,c,o(\"div\",{className:s,inert:a,onAnimationEnd:c,children:n})):$[17]})",
+      "to": "wO=p(function(e){let $=J9(18),t=e.entries.length,_i=Sa(),_id=y(),_ann=t===0||e.notSent?\"\":_i.formatMessage({defaultMessage:\"{count, plural, one {# message queued} other {# messages queued}}\",id:\"ezsVmYezso\"},{count:t});h(()=>(e.onAnnounce?.(_id,_ann),()=>e.onAnnounce?.(_id,\"\")),[e.onAnnounce,_id,_ann]);if(t===0)return null;let n;if(t===1){let[t]=e.entries,r=e.lockedIds?.has(t.id)===!0,i=t.seeded===!0,a=r?void 0:e.onCancel,s=r||!SO(t)?void 0:e.onSteer,c=i||r?void 0:e.onEdit,l=e.steerBusy===!0,u=e.steerHeadOnly===!0&&e.steerKeepsTurn!==!0,_st=e.steerStartsTurn===!0;n=o(DO,{entry:t,onCancel:a,onSteer:s,onEdit:c,steerBusy:l,steerStops:u,steerStartsTurn:_st,joinTop:e.joinTop,notSent:e.notSent})}else n=J1($,8,e)?K1($,8,e,o(OO,{...e})):$[9];let{exiting:r,onExited:i}=e,a=r!==void 0&&r,s=`${Oy} ${a?\"epitaxy-band-exit\":\"\"}`,_c=J2($,10,a,i)?K2($,10,a,i,a?e=>{e.target===e.currentTarget&&i?.()}:void 0):$[12],_b=o(\"div\",{className:s,inert:a,onAnimationEnd:_c,children:n});return e.head===void 0?_b:c(\"div\",{className:\"flex w-full flex-col\",children:[e.head,_b]})})"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#EO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Ee (code-22): accept starts prop on Send now button EO",
+      "fromSha256": "36e15c38d442f680d7e0041215e2b0ee0308ad9f853f52b49ff146e8cec6863c",
+      "toSha256": "32c3bb8a9d616f024c0c0b79ff0daf8467af7a2ffeb81e17234c0b6adee27cb9",
+      "from": "{label:t,busy:n,busyLabel:r,stops:i,onPress:a}=e,",
+      "to": "{label:t,busy:n,busyLabel:r,stops:i,starts:_st,onPress:a}=e,"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#EO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Ee (code-22): describe Send now with starts-new-response copy when steerStartsTurn",
+      "fromSha256": "73a7ba73f59682b046717e82e8ad2428eb4384112c85674153958e8403cb4995",
+      "toSha256": "8189d5a753f79932c66a4805459f8da3ea5877b4cd997bfe0ed2a8dd72316a45",
+      "from": "f=J1($,6,i)?K1($,6,i,i?o(Q,{defaultMessage:\"Stops Claude\\u2019s current response.\",id:\"6Wu6VFE8rB\"}):o(Q,{defaultMessage:\"Claude reads this message at its next step.\",id:\"2jgJ/J75kk\"})):$[7],",
+      "to": "f=_st?o(Q,{defaultMessage:\"Claude starts a new response with this message.\",id:\"y9tdCDtgjP\"}):i?o(Q,{defaultMessage:\"Stops Claude\\u2019s current response.\",id:\"6Wu6VFE8rB\"}):o(Q,{defaultMessage:\"Claude reads this message at its next step.\",id:\"2jgJ/J75kk\"}),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#DO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Oe (code-22): accept notSent and steerStartsTurn on single-entry row DO",
+      "fromSha256": "ae58330b8f845b27f4923605573e570f53c93a655e590a8a24380aeaf737d70d",
+      "toSha256": "fde638d9649a7c54bef59ce2e89f7f001b4fe2454fe2cad7d54a67ad0bd32c56",
+      "from": "{entry:t,onCancel:n,onSteer:r,onEdit:i,steerBusy:a,steerStops:s,joinTop:l}=e,u=Sa(),d=J1($,0,u)?K1($,0,u,u.formatMessage({defaultMessage:\"Remove from queue\",id:\"pu9H1Nruwc\"})):$[1],",
+      "to": "{entry:t,onCancel:n,onSteer:r,onEdit:i,steerBusy:a,steerStops:s,steerStartsTurn:_st,joinTop:l,notSent:_ns}=e,u=Sa(),d=_Ce(u,_ns),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#DO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Oe (code-22): render held count, preview title tooltip, and steerStartsTurn in single-entry row DO",
+      "fromSha256": "fa59d08c585d3467b8666d252fc086d74cf31b5bee7ce86aee73a4126f2463e3",
+      "toSha256": "f63bedbd692b3651a2cd12a2f9f76b385d04b26bf573b8699cd36b64b93c93e0",
+      "from": "x=J0($,6)?K0($,6,o(\"span\",{className:\"text-body-medium text-primary shrink-0\",children:o(Q,{defaultMessage:\"{count, plural, one {# message queued} other {# messages queued}}\",id:\"ezsVmYezso\",values:{count:1}})})):$[6],S=J1($,7,t)?K1($,7,t,o(\"span\",{className:\"flex-1 min-w-0 truncate text-body text-muted-as-secondary\",children:o(eO,{entry:t})})):$[8],C=J1($,9,g)?K1($,9,g,g&&o(sO,{size:\"base\"})):$[10],w=J5($,11,t.id,r,v,h,g,f,s)?I5($,11,r&&!g&&o(EO,{label:f,busy:h,busyLabel:v,stops:s,onPress:()=>r(t.id)}),t.id,r,v,h,g,f,s):$[18],",
+      "to": "x=o(\"span\",{className:\"text-body-medium text-primary shrink-0\",children:o(_we,{count:1,notSent:_ns})}),S=o(\"span\",{className:\"flex-1 min-w-0 truncate text-body text-muted-as-secondary\",title:_ns?$D(t,u):void 0,children:o(eO,{entry:t})}),C=J1($,9,g)?K1($,9,g,g&&o(sO,{size:\"base\"})):$[10],w=r&&!g&&o(EO,{label:f,busy:h,busyLabel:v,stops:s,starts:_st,onPress:()=>r(t.id)}),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#OO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#ke (code-22): accept notSent prop on multi-entry bar OO",
+      "fromSha256": "ab17bd5ae376c7b979e8193d9cbc6f38f370d7a4351382b2392a52a62005b46e",
+      "toSha256": "23fde4b4bf0bbd4f9bcddc45efc53ef7204e6826ea861426d28e489facf7eb6f",
+      "from": "{entries:t,lockedIds:n,onCancel:r,onClearAll:i,onSteer:a,onEdit:s,onReorder:u,steerHeadOnly:f,steerBusy:p,joinTop:m}=e,",
+      "to": "{entries:t,lockedIds:n,onCancel:r,onClearAll:i,onSteer:a,onEdit:s,onReorder:u,steerHeadOnly:f,steerBusy:p,joinTop:m,notSent:_ns}=e,"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#OO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#ke (code-22): held collapsed summary omits Next prefix and shows full preview title",
+      "fromSha256": "5b1786ce607610cdf344b892b0dbfcd225fbff4f803bca1fc98c3a03b5061ea0",
+      "toSha256": "5b102bd6235cb52bc3a63aa7978c748cb3ee0f2363e28a390af6d5f4ff187969",
+      "from": "n=J1($,34,U)?K1($,34,U,o(\"span\",{className:\"text-body-medium text-primary shrink-0\",children:o(Q,{defaultMessage:\"{count, plural, one {# message queued} other {# messages queued}}\",id:\"ezsVmYezso\",values:{count:U}})})):$[35],r=J1($,36,t[0])?I1($,36,o(\"span\",{className:\"flex-1 min-w-0 truncate text-body text-muted-as-secondary\",children:o(Q,{defaultMessage:\"Next: {preview}\",id:\"5KO2nai1tW\",values:{preview:o(eO,{entry:t[0]})}})}),t[0]):$[37],",
+      "to": "n=o(\"span\",{className:\"text-body-medium text-primary shrink-0\",children:o(_we,{count:U,notSent:_ns})}),r=o(\"span\",{className:\"flex-1 min-w-0 truncate text-body text-muted-as-secondary\",title:_ns?$D(t[0],g):void 0,children:_ns?o(eO,{entry:t[0]}):o(Q,{defaultMessage:\"Next: {preview}\",id:\"5KO2nai1tW\",values:{preview:o(eO,{entry:t[0]})}})}),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#OO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#ke (code-22): held expanded header count and Collapse held messages aria-label",
+      "fromSha256": "99f7653efefdadf8832e255253cbb2f2e82a72e1ea7662825a849b6e0d5e6a46",
+      "toSha256": "49fece434da8b85c4003ba925bab495af2851f12f70e09c4d932bd1969660507",
+      "from": "re=J1($,43,U)?K1($,43,U,o(\"span\",{className:\"flex-1 min-w-0 text-body-medium text-primary\",children:o(Q,{defaultMessage:\"{count, plural, one {# message queued} other {# messages queued}}\",id:\"ezsVmYezso\",values:{count:U}})})):$[44],ie=J1($,45,g)?K1($,45,g,g.formatMessage({defaultMessage:\"Collapse queued messages\",id:\"KZVLRZPNPH\"})):$[46],",
+      "to": "re=o(\"span\",{className:\"flex-1 min-w-0 text-body-medium text-primary\",children:o(_we,{count:U,notSent:_ns})}),ie=_ns?g.formatMessage({defaultMessage:\"Collapse held messages\",id:\"mIOY8xaueZ\"}):g.formatMessage({defaultMessage:\"Collapse queued messages\",id:\"KZVLRZPNPH\"}),"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#OO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#ke (code-22): held list aria-label and forward notSent to each CO row",
+      "fromSha256": "4e1d0c773cbd55ad3d4bc0e1b892009bedccdfd8ee7215ea30cbf8aed9179e52",
+      "toSha256": "d324752893db4e23657c7107e752932436b2ae193dabe56acbf5a4bdca26732d",
+      "from": "se=J1($,53,g)?K1($,53,g,g.formatMessage({defaultMessage:\"Queued messages\",id:\"wytZxjTMDw\"})):$[54],Y;if(J5($,55,t,M,r,s,u,a,A,k,N,p,f)){let e=J5($,67,M,r,s,u,a,A,k,N,p,f)?K5($,67,M,r,s,u,a,A,k,N,p,f,(e,t)=>c(d,{children:[t>0&&o(\"div\",{role:\"presentation\",\"aria-hidden\":!0,className:\"border-t\"}),o(CO,{entry:e,onCancel:M[t]?void 0:r,onSteer:A[t]&&!M[t]&&(!f||t===N)?a:void 0,onEdit:k[t]||M[t]?void 0:s,steerBusy:p===!0,sortable:!!u&&A[t]&&!M[t]})]},e.id)):$[77];Y=t.map(e),K5($,55,t,M,r,s,u,a,A,k,N,p,f,Y)}else Y=$[66];",
+      "to": "se=_ns?g.formatMessage({defaultMessage:\"Held messages\",id:\"ouLgjvxLcU\"}):g.formatMessage({defaultMessage:\"Queued messages\",id:\"wytZxjTMDw\"}),Y=t.map((e,t)=>c(d,{children:[t>0&&o(\"div\",{role:\"presentation\",\"aria-hidden\":!0,className:\"border-t\"}),o(CO,{entry:e,onCancel:M[t]?void 0:r,onSteer:A[t]&&!M[t]&&(!f||t===N)?a:void 0,onEdit:k[t]||M[t]?void 0:s,steerBusy:p===!0,sortable:!!u&&A[t]&&!M[t],notSent:_ns})]},e.id));"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#jO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#Ce (code-22): add held/queued remove-label helper (_Ce = c81c42cdb#Ce) and count helper (_we = c81c42cdb#we)",
+      "fromSha256": "fbcea18d2c69b68a76dc0c5ed482bb570838e083d8b5f8b9dcb03367f5688507",
+      "toSha256": "66daaa7608989cde73eadd5b62c35f9b89cbd548e620d421245f50982af472f3",
+      "from": "function jO(e){return e.id}",
+      "to": "function jO(e){return e.id}function _Ce(e,t){return t?e.formatMessage({defaultMessage:\"Remove message\",id:\"JfjG9hqbVv\"}):e.formatMessage({defaultMessage:\"Remove from queue\",id:\"pu9H1Nruwc\"})}function _we(e){let{count:t,notSent:n}=e;return n?o(Q,{defaultMessage:\"{count, plural, one {# message} other {# messages}}\",id:\"a1/57EMIB0\",values:{count:t}}):o(Q,{defaultMessage:\"{count, plural, one {# message queued} other {# messages queued}}\",id:\"ezsVmYezso\",values:{count:t}})}"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#jO",
+      "why": "6.28899.6 c81c42cdb-BIXGF71Y.js#we (code-22): verify count-label messages in c81c42cdb#we",
+      "fromSha256": "96db3a29593d8ce51607fe46519a9b47feb9650224b83a3dcadae920083a0397",
+      "toSha256": "96db3a29593d8ce51607fe46519a9b47feb9650224b83a3dcadae920083a0397",
+      "from": "function _we(e){",
+      "to": "function _we(e){"
     }
   ],
   "publicAssets": []

@@ -2125,58 +2125,49 @@ function BOe(e) {
                         }),
                       ],
                     })
-                  : X && !E
-                    ? f("span", {
-                        className: "text-body text-warning shrink-0",
-                        children: f(Q, {
-                          defaultMessage: "Needs approval",
-                          id: "RpqjOZsF2J",
-                        }),
-                      })
-                    : A.meta && !ft
-                      ? M
-                        ? f("a", {
-                            href: M,
-                            target: "_blank",
-                            rel: "noreferrer",
-                            onClick: UOe,
-                            onAuxClick: Ap,
-                            onDragStart: kp,
-                            onKeyDown: jE,
-                            className:
-                              "text-body text-primary truncate min-w-0",
-                            children: A.meta,
-                          })
-                        : ne
-                          ? ae
-                            ? f("span", {
-                                className: "contents",
-                                onClick: pe ? void 0 : HOe,
-                                onKeyDown: pe ? void 0 : jE,
-                                children: f(Uh, {
-                                  fileRef: { path: ie },
-                                  preferDiff: ee && !fe,
+                  : A.meta && !ft
+                    ? M
+                      ? f("a", {
+                          href: M,
+                          target: "_blank",
+                          rel: "noreferrer",
+                          onClick: UOe,
+                          onAuxClick: Ap,
+                          onDragStart: kp,
+                          onKeyDown: jE,
+                          className: "text-body text-primary truncate min-w-0",
+                          children: A.meta,
+                        })
+                      : ne
+                        ? ae
+                          ? f("span", {
+                              className: "contents",
+                              onClick: pe ? void 0 : HOe,
+                              onKeyDown: pe ? void 0 : jE,
+                              children: f(Uh, {
+                                fileRef: { path: ie },
+                                preferDiff: ee && !fe,
+                                className:
+                                  "text-body text-primary truncate min-w-0 hover:underline underline-offset-[3px] focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus",
+                                blockedClassName: "truncate min-w-0",
+                                fallback: f("span", {
                                   className:
-                                    "text-body text-primary truncate min-w-0 hover:underline underline-offset-[3px] focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus",
-                                  blockedClassName: "truncate min-w-0",
-                                  fallback: f("span", {
-                                    className:
-                                      "text-body text-primary truncate min-w-0",
-                                    children: A.meta,
-                                  }),
+                                    "text-body text-primary truncate min-w-0",
                                   children: A.meta,
                                 }),
-                              })
-                            : f("span", {
-                                className:
-                                  "text-body text-primary truncate min-w-0",
                                 children: A.meta,
-                              })
+                              }),
+                            })
                           : f("span", {
-                              className: `text-body truncate min-w-0 ${_t}`,
+                              className:
+                                "text-body text-primary truncate min-w-0",
                               children: A.meta,
                             })
-                      : null,
+                        : f("span", {
+                            className: `text-body truncate min-w-0 ${_t}`,
+                            children: A.meta,
+                          })
+                    : null,
                 we,
                 ae,
                 T,
@@ -2203,24 +2194,7 @@ function BOe(e) {
               className: `text-body truncate min-w-0 ${_t} ${Se ? "" : "-ms-0.75"}`,
               children: rL(Se, ot).trimStart(),
             }),
-      p = J3($, 194, Ce, E, X)
-        ? K3(
-            $,
-            194,
-            Ce,
-            E,
-            X,
-            E && X && !Ce
-              ? f("span", {
-                  className: "text-body text-warning shrink-0",
-                  children: f(Q, {
-                    defaultMessage: "Needs approval",
-                    id: "RpqjOZsF2J",
-                  }),
-                })
-              : null,
-          )
-        : $[197],
+      p = null,
       m = J5($, 198, at, pt, fe, de, Ze, d, tt, ft, $e, nt, he)
         ? K5(
             $,
@@ -4489,8 +4463,16 @@ function Z1e(e) {
                   className:
                     "block min-w-0 truncate text-primary hover:underline underline-offset-[3px] focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus rounded-sm",
                   blockedClassName: "block min-w-0 truncate",
-                  fallback: f("bdi", { children: v.name }),
-                  children: f("bdi", { children: v.name }),
+                  fallback: f("bdi", {
+                    className:
+                      "[&:where(:root[dir=rtl]_*)]:[direction:inherit] [&:where(:root[dir=rtl]_*)]:[unicode-bidi:plaintext]",
+                    children: v.name,
+                  }),
+                  children: f("bdi", {
+                    className:
+                      "[&:where(:root[dir=rtl]_*)]:[direction:inherit] [&:where(:root[dir=rtl]_*)]:[unicode-bidi:plaintext]",
+                    children: v.name,
+                  }),
                 }),
               })
             : void 0),
@@ -4654,19 +4636,11 @@ function Z1e(e) {
                   children: [
                     t > 0 && f("span", { children: ", " }),
                     f("span", {
-                      className: e.isError
-                        ? "text-body text-danger"
-                        : "text-body",
+                      className: "text-body",
                       "data-failed": e.isError || void 0,
                       children: t === 0 ? ixe(e.verb) : e.verb,
                     }),
-                    e.meta &&
-                      _("span", {
-                        "data-tone":
-                          He && (e.failed || e.blocked) ? "danger" : void 0,
-                        className: "data-[tone=danger]:text-danger",
-                        children: [" ", e.meta],
-                      }),
+                    e.meta && _("span", { children: [" ", e.meta] }),
                   ],
                 },
                 `${t}-${e.verb}-${e.meta ?? ""}`,
@@ -4729,22 +4703,7 @@ function Z1e(e) {
                 Tt.diffCounts.deletions,
               )
             : $[348],
-        s = J1($, 349, Tt.isAwaiting)
-          ? I1(
-              $,
-              349,
-              Tt.isAwaiting
-                ? f("span", {
-                    className: "text-body text-warning shrink-0",
-                    children: f(Q, {
-                      defaultMessage: "Needs approval",
-                      id: "RpqjOZsF2J",
-                    }),
-                  })
-                : null,
-              Tt.isAwaiting,
-            )
-          : $[350];
+        s = null;
       n = J3($, 351, a, o, s)
         ? K3($, 351, a, o, s, _(v, { children: [a, o, s] }))
         : $[354];

@@ -17,6 +17,7 @@ import {
 import {
   qB as At,
   yM as Be,
+  UB as Ge,
   safeLocalStorage as K,
   XP as Ye,
   H as _t,
@@ -24,6 +25,7 @@ import {
   ky as we,
 } from "../cds-core/shared-0.mjs";
 import { OB as _i } from "../cds-core/shared-1.mjs";
+import { yg as gc } from "../cds-core/shared-183.mjs";
 import {
   R_ as Bn,
   Wd as Nt,
@@ -36,7 +38,6 @@ import { an as L } from "../cds-core/shared-frame.mjs";
 import { u as rl } from "../cds-core/vendor-query.mjs";
 import { kp as mf } from "../frame-sidebar/shared-212.mjs";
 import { Ay, Cy, wy } from "../frame-sidebar/shared-4.mjs";
-import { settingsModalStore as gc } from "../settings-nav/settings-store.mjs";
 import { e as g } from "./preload-helper.mjs";
 import {
   Wz as $e,
@@ -47,7 +48,6 @@ import {
   uN as Ee,
   DC as Et,
   KM as G,
-  UB as Ge,
   fr as J,
   Dz as Ke,
   PU as Le,

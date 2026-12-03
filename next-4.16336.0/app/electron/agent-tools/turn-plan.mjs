@@ -53,8 +53,18 @@ export function setAvailableNextActions(sessionId, actions) {
   remember(available, sessionId, actions.filter((action) => typeof action === "string" && APP_ACTIONS.has(action)));
   return true;
 }
-/** Forget every session's plan, actions and pending reminder (tests). */
-export function resetTurnPlans() { plans.clear(); available.clear(); turns.clear(); reminders.clear(); }
+/** Forget one session's plan, actions, turn state and pending reminder (rewind, archive, delete). */
+export function clearSession(sessionId) {
+  if (typeof sessionId !== "string" || !sessionId) return;
+  plans.delete(sessionId);
+  available.delete(sessionId);
+  turns.delete(sessionId);
+  userTurns.delete(sessionId);
+  pendingUserTurns.delete(sessionId);
+  reminders.delete(sessionId);
+}
+/** Forget every session's plan, actions and pending reminder (tests, core switch). */
+export function resetTurnPlans() { plans.clear(); available.clear(); turns.clear(); userTurns.clear(); pendingUserTurns.clear(); reminders.clear(); }
 
 const context = (sessionId) => ({
   sessionId,
@@ -85,6 +95,8 @@ export const tools = [{ ...tool(UPDATE_PLAN, "Update task list"), codexBuiltin: 
 
 // ---- the hooks (ft), driven by the session's core notifications.
 const turns = new Map(); // thread → its running turn id
+const userTurns = new Map(); // thread → turn id (or true) that carried a user message
+const pendingUserTurns = new Set(); // threads whose next turn/started belongs to a user turnStart
 const reminders = new Map(); // thread → the turn whose compaction owes a reminder
 const hooksFor = (sessionId) => turnPlanHooks(() => turnPlanFor(sessionId), { timeoutSeconds: 30 });
 const officialName = (item) => {
@@ -108,10 +120,27 @@ const hostNames = (text) => text.split(OFFICIAL_PREFIX).join(HOST_PREFIX);
  * sub-agent's thread is not: the official hooks skip agent_id calls).
  */
 export async function observe(event, { isSession = () => true } = {}) {
+  if (event?.kind === "connection" && event.connected === false) { turns.clear(); userTurns.clear(); pendingUserTurns.clear(); return; }
   const params = event?.params;
   const threadId = typeof params?.threadId === "string" ? params.threadId : null;
   if (!threadId || !isSession(threadId)) return;
-  if (event.method === "turn/started" && typeof params.turn?.id === "string") { turns.set(threadId, params.turn.id); return; }
+  if (event.method === "turn/started" && typeof params.turn?.id === "string") {
+    turns.set(threadId, params.turn.id);
+    if (pendingUserTurns.delete(threadId)) userTurns.set(threadId, params.turn.id);
+    else if (userTurns.get(threadId) !== params.turn.id) userTurns.delete(threadId);
+    return;
+  }
+  if (event.method === "turn/completed") {
+    if (!params.turn?.id || turns.get(threadId) === params.turn.id) turns.delete(threadId);
+    userTurns.delete(threadId);
+    pendingUserTurns.delete(threadId);
+    return;
+  }
+  if ((event.method === "item/started" || event.method === "item/completed") && params.item?.type === "userMessage") {
+    const turnId = (typeof params.turnId === "string" && params.turnId) || turns.get(threadId) || true;
+    userTurns.set(threadId, turnId);
+    return;
+  }
   if (event.method !== "item/completed" || !params.item) return;
   const turnId = (typeof params.turnId === "string" && params.turnId) || turns.get(threadId) || null;
   const name = officialName(params.item);
@@ -120,12 +149,22 @@ export async function observe(event, { isSession = () => true } = {}) {
     await entry.hooks[0]({ hook_event_name: "PostToolUse", tool_name: name, prompt_id: turnId });
     return;
   }
-  if (params.item.type === "contextCompaction" && turnId) remember(reminders, threadId, turnId);
+  if (params.item.type === "contextCompaction" && !failed(params.item) && params.item.status !== "interrupted" && turnId) {
+    const plan = plans.get(threadId);
+    const userTurn = userTurns.get(threadId);
+    const standaloneCompact = userTurn !== turnId && userTurn !== true;
+    // Standalone /compact turns (ACP cores like Antigravity run /compact as its own turn with no userMessage)
+    // preserve the unfinished plan's promptId so SessionStart(compact) still injects the reminder on the next turn.
+    const promptId = standaloneCompact && plan?.promptId && plan.wrappedUpIn !== plan.promptId ? plan.promptId : turnId;
+    remember(reminders, threadId, promptId);
+  }
 }
 /** turn/start params of a session as main is about to send them: the compaction reminder it owes goes first. */
 export async function turnStart(params) {
   const threadId = typeof params?.threadId === "string" ? params.threadId : null;
-  if (!threadId || !reminders.has(threadId)) return params;
+  if (!threadId) return params;
+  if (Array.isArray(params.input) && params.input.length > 0) pendingUserTurns.add(threadId);
+  if (!reminders.has(threadId)) return params;
   const turnId = reminders.get(threadId);
   reminders.delete(threadId);
   const [entry] = hooksFor(threadId).SessionStart;

@@ -3,6 +3,7 @@
 // hook from working-line-v4, cds-core public names), and each adapter's behaviour compared with the 3.6556.2 production
 // adapter of the same name (same export names; every difference asserted here is a 4.16336.0 change).
 // Byte-for-byte regeneration is `node scripts/extract-code-editor-v4.mjs --check` (verify-gen-code-editor-v4.mjs).
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -1,6 +1,7 @@
 // W14-code transcript-rest (plan-w14-code.md): the Code transcript list rows the host draws around the 3.6556.2 renderer
 // (c96d752d0 i9: truncated, forkedFrom → Cet, forkMarker → Tet). SSR in middleware mode, set up as
 // tests/code-transcript-renderer.test.mjs; the official chunks are only read as text (never executed).
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

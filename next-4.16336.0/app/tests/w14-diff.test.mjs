@@ -2,6 +2,7 @@
 // emphasis formulas over the ca7ba268c CDS FileDiff overrides (ua), the c44d00c7f Xu file header (ma over c82eca2bd Ce,
 // style en), the CodeView scroll root (role group "Changes"), the Jd "Diff content unavailable" state, the cccc2cf0a ES
 // findings bar, the shared-6 S_ PR row tint and the cccc2cf0a KE Files tree handles. Source / SSR only.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

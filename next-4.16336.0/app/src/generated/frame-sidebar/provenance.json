@@ -1,6 +1,17 @@
 {
   "referenceVersion": "4.16336.0",
   "referenceSnapshot": "snapshots/claude-4.16336.0-20261104",
+  "portedFrom": {
+    "version": "6.28899.6",
+    "module": "scripts/shell-6-ports.mjs",
+    "bindings": [
+      "shared-22-BACJUrcb.js#KR",
+      "shared-22-BACJUrcb.js#vB",
+      "shared-19-UalAfDtn.js#QF",
+      "shared-140-DfG6VwpK.js#za",
+      "shared-21-CuohtEoj.js#fO"
+    ]
+  },
   "pins": "scripts/frame-sidebar-v4.pins.json",
   "roots": {
     "DesktopFrame": {
@@ -1200,7 +1211,7 @@
     }
   },
   "cdsCore": {
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd",
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9",
     "adapterSha256": "7d63624afd6a3e7eaa2c42803aacdcf1a74ca479ffbed4d9c1f40c60e233ff1e"
   },
   "adapterSha256": "4b86eaea1d5715fcad83857b21d6d217214a21dfc6e8f3478a528f27f37f5ef4",
@@ -1275,13 +1286,14 @@
     "shared-0.mjs": 57,
     "vendor-all-0.mjs": 6,
     "shared-25.mjs": 11,
-    "shared-62.mjs": 7,
-    "sidebar-store.mjs": 9,
+    "shared-62.mjs": 12,
+    "sidebar-store.mjs": 10,
     "shared-1.mjs": 3,
-    "shared-123.mjs": 3,
+    "shared-123.mjs": 6,
     "shared-39.mjs": 2,
     "shared-120.mjs": 12,
     "shared-8.mjs": 1,
+    "shared-212.mjs": 9,
     "vendor-intl.mjs": 1,
     "shared-33.mjs": 1,
     "shared-26.mjs": 1

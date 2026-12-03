@@ -40,12 +40,13 @@ import { transcriptSurfaceClass as HL } from "./transcript-surface.mjs";
 import { pathTooltipPlacement as Hi } from "./path-tooltip-placement.mjs";
 var s8 = O(!1);
 var gge = 2;
-function c8(e, t, n, r) {
+function c8(e, t, n, r, i) {
   return [
     e.textContent,
     t.textContent,
     n ? Math.round(n.getBoundingClientRect().width) : 0,
-    r,
+    r?.offsetWidth,
+    i,
   ].join("|");
 }
 function _ge() {
@@ -57,13 +58,14 @@ function _ge() {
     a = M(null),
     o = M(!1),
     s = M(null),
+    d = M(null),
     c = J0($, 0)
       ? K0($, 0, () => {
           let e = n.current,
             c = r.current,
             l = i.current;
           if (!(!e || !c || !l))
-            for (let n = 0; n < 2; n += 1) {
+            for (let n = 0; n < 4; n += 1) {
               let n = e.getBoundingClientRect();
               if (n.width === 0) return;
               let r = l.offsetTop >= c.offsetTop + c.offsetHeight,
@@ -73,7 +75,7 @@ function _ge() {
                 if (
                   e !== null &&
                   n.width < e.need + gge &&
-                  e.signature === c8(c, l, a.current, r)
+                  e.signature === c8(c, l, a.current, d.current, r)
                 )
                   return;
                 i = !1;
@@ -87,7 +89,7 @@ function _ge() {
                 if (u <= 0.5) return;
                 ((s.current = {
                   need: n.width + u,
-                  signature: c8(c, l, a.current, r),
+                  signature: c8(c, l, a.current, d.current, r),
                 }),
                   (i = !0));
               }
@@ -102,7 +104,8 @@ function _ge() {
             o = i.current;
           if (!e || !t || !o) return;
           let s = new (Rn(e))(c);
-          (s.observe(e), a.current && s.observe(a.current));
+          s.observe(e);
+          for (let e of [a.current, d.current]) e && s.observe(e);
           let l = new (Cn(e))(c);
           return (
             l.observe(e, { subtree: !0, childList: !0, characterData: !0 }),
@@ -119,6 +122,7 @@ function _ge() {
         chipsRef: r,
         pickersRef: i,
         modeRef: a,
+        fontRef: d,
       })
     : $[3];
 }
@@ -149,7 +153,14 @@ function vge(e) {
       model: l,
       ring: u,
     } = e,
-    { iconOnly: d, rowRef: f, chipsRef: g, pickersRef: _, modeRef: v } = _ge(),
+    {
+      iconOnly: d,
+      rowRef: f,
+      chipsRef: g,
+      pickersRef: _,
+      modeRef: v,
+      fontRef,
+    } = _ge(),
     y = J1($, 0, t)
       ? K1(
           $,
@@ -228,7 +239,7 @@ function vge(e) {
           l,
           p("div", {
             "data-testid": "environment-bar-model",
-            className: "flex items-center gap-1",
+            className: "flex items-center gap-1 empty:hidden",
             children: l,
           }),
         )
@@ -258,7 +269,15 @@ function vge(e) {
           h("div", {
             ref: _,
             className: "flex grow items-center justify-end gap-x-1",
-            children: [T, E, u],
+            children: [
+              p("div", {
+                "data-testid": "environment-bar-offer",
+                className: `flex shrink-0 empty:hidden @max-[40rem]:hidden ${l8}`,
+              }),
+              T,
+              E,
+              u,
+            ],
           }),
         )
       : $[26],
@@ -269,11 +288,18 @@ function vge(e) {
           30,
           f,
           O,
-          p("div", {
+          h("div", {
             ref: f,
             "data-testid": "environment-bar-row",
             className: `flex min-h-6 w-full min-w-0 items-center gap-x-1 gap-y-1.5 ${jy.row} ${Ry} ${By}`,
-            children: O,
+            children: [
+              p("span", {
+                ref: fontRef,
+                "aria-hidden": !0,
+                className: "invisible absolute h-0 w-[20ch]",
+              }),
+              O,
+            ],
           }),
         )
       : $[32],

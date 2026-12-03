@@ -543,7 +543,7 @@
       "target": "sidebar-resize-handle.mjs",
       "source": "shared-21-R7LldJ05.js",
       "sourceSha256": "a06452a49264df5f9527c5367dc9b77f265e750ba86c255a5ec8db7c5070bdb0",
-      "sha256": "271b6247f9e8a4c7a447d13005594210e7d81dbd25d47dadbdc06235204dd377",
+      "sha256": "cc23786ff18ed9f8497fd8d58e1c5babd40e78961e3e2d23e8ffc9a096d91cd7",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -1115,7 +1115,7 @@
       "target": "diff-tree-resize-handle.mjs",
       "source": "c44d00c7f-Cr1FDL2F.js",
       "sourceSha256": "31874ce56a3c398f49d0a45143082e60f53a56f163fe23ffe99e3379a36754c0",
-      "sha256": "6ef26bf5545ae98d1b9cc5379150ff67d5c6f24abe2a27ff7951dd7f978112d9",
+      "sha256": "2a8f3ff8dd72df9c9be92ae8917d10b2a5cd7246900404c115a82ccf35d685ff",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -1305,6 +1305,20 @@
         "Lr": "DiffTreeEdgeHandle",
         "Rr": "DiffTreeResizeShield"
       }
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-21-R7LldJ05.js#Sz",
+      "from": "content: C,",
+      "to": "content: void 0,",
+      "why": "6.28899.6 index-BGZ9T-YP.js#cqt (shell-26): the sidebar resize handle tooltip has no content (no \"Hide sidebar\"), only the shortcut and the \"Drag to resize\" detail"
+    },
+    {
+      "binding": "c44d00c7f-Cr1FDL2F.js#Ir",
+      "from": "d = o || (Be(\"panels\") && nt()) ? void 0 : i,",
+      "to": "d = void 0,",
+      "why": "6.28899.6 c165e649d-lqVKtekY.js#Oo (shell-26): the resize handle tooltip has no content (only the shortcut and the \"Drag to resize\" detail)"
     }
   ]
 }

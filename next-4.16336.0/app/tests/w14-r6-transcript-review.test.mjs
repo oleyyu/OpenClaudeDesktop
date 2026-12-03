@@ -5,6 +5,7 @@
 //     Chat / Cowork 与开关关闭时仍是宿主滚动器。
 //   【补做】R6T-REG-01 余项：拆开的长回复，非首段带上它自己画的宿主行 id（itemIds），章节 reveal 落到该段而非回复开头。
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

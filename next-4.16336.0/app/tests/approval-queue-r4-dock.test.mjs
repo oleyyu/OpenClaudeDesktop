@@ -5,6 +5,7 @@
 //  - R4T-08i: the inline approval host tke's outer div around the area and "Also waiting";
 //  - pane-09-toast: no in-card line for a failed send;
 //  - r4pa-c11#frontend: the preview's outside-site card is Wh browser:open_site with Allow once / Always allow.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

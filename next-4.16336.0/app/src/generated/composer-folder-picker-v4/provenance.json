@@ -1,0 +1,502 @@
+{
+  "referenceVersion": "4.16336.0",
+  "referenceSnapshot": "snapshots/claude-4.16336.0-20261104",
+  "generator": "scripts/extract-composer-folder-picker-v4.mjs",
+  "previous": {
+    "host": "src/source-chat-composer.jsx (host ghost Button \"Work in a project or folder\" + SourceMenu folder popup)"
+  },
+  "sharedGraph": {
+    "area": "cds-core",
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
+  },
+  "linkedAreas": {
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
+    "code-composer-v4": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8",
+    "files-changes-v4": "f60bba19c644823576b55ab5537950c062167b10b883c6503b6a669cc8ec2dc7",
+    "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061",
+    "r3b-tasks": "d3a4e6dfd71016ab54bbc467a9b98d391dd1ffd0bfb4d72ccd5a83364f22fa5e"
+  },
+  "roots": [
+    {
+      "file": "shared-8-BqfCbkJd.js",
+      "local": "LY",
+      "name": "CoworkFolderPicker",
+      "export": null,
+      "declarationSha256": "c351974a06880326d469a8db05fb560a23c96b3dabe5542e059f32934cd45e22",
+      "pinned": true
+    }
+  ],
+  "adapters": [
+    {
+      "original": "vendor-intl-BJgYK7RA.js#q",
+      "name": "useHostIntl",
+      "hostAdapter": "src/source-composer-folder-picker-adapters.jsx",
+      "declarationSha256": "edf793bc7b87ae9a38cea39d25d752a5bcfef1d492e06a2219e120311feaaec0",
+      "pinned": true
+    },
+    {
+      "original": "vendor-intl-BJgYK7RA.js#Gt",
+      "name": "HostFormattedMessage",
+      "hostAdapter": "src/source-composer-folder-picker-adapters.jsx",
+      "declarationSha256": "bde2ec1630e0a679fa4135cf75389568e77fa98fdcb08519af8104d5306ff5b5",
+      "pinned": true
+    },
+    {
+      "original": "shared-5-u8kha2eH.js#HJ",
+      "name": "loadCoworkFolderPickerPopup",
+      "hostAdapter": "src/source-composer-folder-picker-adapters.jsx",
+      "declarationSha256": "d48bbb802ef273d2365c998ef80ad138cbae1451af8438a3e656fa39e83e66eb",
+      "pinned": true
+    },
+    {
+      "original": "shared-0-CnnWnVrT.js#BO",
+      "name": "coworkFolderBridge",
+      "hostAdapter": "src/source-composer-folder-picker-adapters.jsx",
+      "declarationSha256": "488875013f25e15f8cb15e1e79a7a68302af07c36824f9bc9b36b345672313d8",
+      "pinned": true
+    }
+  ],
+  "linkedCopies": {},
+  "imports": [
+    {
+      "module": "shared-92.mjs",
+      "local": "Ab",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-92.mjs",
+      "name": "Ab",
+      "via": "shared-92-BOgyxePb.js#Ab"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "Y",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-92.mjs",
+      "name": "Y",
+      "via": "shared-92-BOgyxePb.js#Y"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "ab",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-92.mjs",
+      "name": "isFizzyLakePartEnabled",
+      "via": "shared-92-BOgyxePb.js#ab"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "ue",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "wI",
+      "via": "shared-0-CnnWnVrT.js:Gp"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "E",
+      "kind": "react",
+      "from": "react",
+      "name": "createContext",
+      "via": "vendor-frame-BckkO60Y.js:no"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "HJ",
+      "kind": "adapter",
+      "from": "../../source-composer-folder-picker-adapters.jsx",
+      "name": "loadCoworkFolderPickerPopup",
+      "via": "shared-5-u8kha2eH.js#HJ"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "J0",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J0",
+      "via": "shared-frame-CJdE5Ria.js:cm"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "J3",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J3",
+      "via": "shared-frame-CJdE5Ria.js:dm"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "K0",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K0",
+      "via": "shared-frame-CJdE5Ria.js:gm"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "O",
+      "kind": "react",
+      "from": "react",
+      "name": "useContext",
+      "via": "vendor-frame-BckkO60Y.js:po"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "Re",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "cdsMenuItemClass",
+      "via": "shared-frame-CJdE5Ria.js:tc"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "d",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "m",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsxs",
+      "via": "vendor-frame-BckkO60Y.js:Ka"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "oe",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsSkeleton",
+      "via": "shared-frame-CJdE5Ria.js:Ou"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "ra",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-123.mjs",
+      "name": "W$",
+      "via": "shared-123-1Hc1RTKl.js:Et"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "u",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-frame.mjs",
+      "name": "clsx",
+      "via": "vendor-frame-BckkO60Y.js:Fa"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "ue",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsDropdown",
+      "via": "shared-frame-CJdE5Ria.js:Vs"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "B",
+      "kind": "react",
+      "from": "react",
+      "name": "useId",
+      "via": "vendor-frame-BckkO60Y.js:vo"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "E",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "Fragment",
+      "via": "vendor-frame-BckkO60Y.js:Wa"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "I2",
+      "kind": "linked",
+      "from": "../code-composer-v4/chunk-shared-frame.mjs",
+      "name": "I2",
+      "via": "shared-frame-CJdE5Ria.js:im"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "I5",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "I5",
+      "via": "shared-frame-CJdE5Ria.js:sm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "J0",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J0",
+      "via": "shared-frame-CJdE5Ria.js:cm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "J3",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J3",
+      "via": "shared-frame-CJdE5Ria.js:dm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "J4",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J4",
+      "via": "shared-frame-CJdE5Ria.js:fm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "J5",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J5",
+      "via": "shared-frame-CJdE5Ria.js:pm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "K0",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K0",
+      "via": "shared-frame-CJdE5Ria.js:gm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "K4",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K4",
+      "via": "shared-frame-CJdE5Ria.js:bm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "K5",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K5",
+      "via": "shared-frame-CJdE5Ria.js:xm"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "Mu",
+      "kind": "linked",
+      "from": "../r3b-tasks/path-basename.mjs",
+      "name": "pathBasename",
+      "via": "shared-92-BOgyxePb.js:_p"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "Pe",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsIcon",
+      "via": "shared-frame-CJdE5Ria.js:lf"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "Q",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsDropdown",
+      "via": "shared-frame-CJdE5Ria.js:Vs"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "Se",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsTooltip",
+      "via": "shared-frame-CJdE5Ria.js:cd"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "T",
+      "kind": "react",
+      "from": "react",
+      "name": "useState",
+      "via": "vendor-frame-BckkO60Y.js:To"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "Te",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "bs",
+      "via": "shared-frame-CJdE5Ria.js:df"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "Up",
+      "kind": "adapter",
+      "from": "../../source-composer-folder-picker-adapters.jsx",
+      "name": "HostFormattedMessage",
+      "via": "vendor-intl-BJgYK7RA.js:l"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "Wp",
+      "kind": "adapter",
+      "from": "../../source-composer-folder-picker-adapters.jsx",
+      "name": "useHostIntl",
+      "via": "vendor-intl-BJgYK7RA.js:p"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "Z5",
+      "kind": "linked",
+      "from": "../code-composer-v4/chunk-shared-frame.mjs",
+      "name": "Z5",
+      "via": "shared-frame-CJdE5Ria.js:Em"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "b",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsxs",
+      "via": "vendor-frame-BckkO60Y.js:Ka"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "bo",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-123.mjs",
+      "name": "H$",
+      "via": "shared-123-1Hc1RTKl.js:wt"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "g",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "ga",
+      "kind": "linked",
+      "from": "../session-rail-kit-v4/shared-123-1Hc1RTKl.mjs",
+      "name": "v$",
+      "via": "shared-123-1Hc1RTKl.js:It"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "gt",
+      "kind": "adapter",
+      "from": "../../source-composer-folder-picker-adapters.jsx",
+      "name": "coworkFolderBridge",
+      "via": "shared-0-CnnWnVrT.js:Nh"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "le",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "useCdsIconSize",
+      "via": "shared-frame-CJdE5Ria.js:Rd"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "oe",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsButton",
+      "via": "shared-frame-CJdE5Ria.js:Id"
+    },
+    {
+      "module": "cowork-folder-picker.mjs",
+      "local": "z",
+      "kind": "react",
+      "from": "react",
+      "name": "cloneElement",
+      "via": "vendor-frame-BckkO60Y.js:to"
+    }
+  ]
+}

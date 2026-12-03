@@ -381,6 +381,7 @@ function Li(e) {
               iconOnly: !0,
               variant: "ghost",
               size: "sm",
+              "data-retry-landing": "",
               icon: i(L, { name: "Edit", size: "sm" }),
               onClick: () => d(!0),
               className: "-me-2",
@@ -407,10 +408,7 @@ function Li(e) {
                   defaultMessage: "Couldn\u2019t load project memory.",
                   id: "nEPQyiuJJL",
                 })
-              : i("span", {
-                  className: "opacity-60",
-                  children: i(Q, { ...a.memoryAfterAFew }),
-                })),
+              : i("span", { children: i(Q, { ...a.memoryAfterAFew }) })),
         )
       : $[26],
     M = J1($, 27, j) ? K1($, 27, j, i(fn, { children: j })) : $[28],
@@ -440,8 +438,7 @@ function Li(e) {
           x,
           !!x &&
             i("p", {
-              className:
-                "text-caption-regular text-muted-as-secondary opacity-60 pt-0.5",
+              className: "text-caption-regular text-muted-as-secondary pt-0.5",
               children: i(Q, {
                 defaultMessage: "Last updated {time}",
                 id: "3g8h6yqCPY",
@@ -588,7 +585,7 @@ function Ki(e) {
         )
       : $[22];
   }
-  let g = t.prompt_template,
+  let g = t.prompt_template?.trim(),
     _ = J3($, 23, n, g, d)
       ? K3(
           $,
@@ -601,6 +598,7 @@ function Ki(e) {
                 iconOnly: !0,
                 variant: "ghost",
                 size: "sm",
+                "data-retry-landing": "",
                 icon: i(L, { name: g ? "Edit" : "Add", size: "sm" }),
                 onClick: () => p("instructions"),
                 className: "-me-2",
@@ -614,6 +612,7 @@ function Ki(e) {
                   iconOnly: !0,
                   variant: "ghost",
                   size: "sm",
+                  "data-retry-landing": "",
                   icon: i(L, { name: "Info", size: "sm" }),
                   onClick: () => p("instructions"),
                   className: "-me-2",
@@ -635,7 +634,6 @@ function Ki(e) {
           g,
           g ||
             i("span", {
-              className: "opacity-60",
               children: i(Q, {
                 defaultMessage:
                   "Add instructions to tailor Claude\u2019s responses",
@@ -653,7 +651,7 @@ function Ki(e) {
           u,
           c,
           t,
-          !u &&
+          !1 &&
             i("div", {
               className: "mt-2",
               children: i(zt, {

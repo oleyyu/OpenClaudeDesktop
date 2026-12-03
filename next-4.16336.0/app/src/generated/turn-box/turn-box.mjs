@@ -288,7 +288,7 @@ var ZA = T(function (e) {
     { isOwnComposer: ne } = tp(r),
     re = `${I ?? ""}\u0000${F?.next?.ask ?? ""}`,
     ie = Nf(D ?? KA, ee && D !== void 0) === !0 || G,
-    ae = cp(t),
+    ae = cp(t) && F?.builtIn !== !0,
     oe = ee && ae,
     se = J4($, 0, G, D, r, U)
       ? K4($, 0, G, D, r, U, () =>
@@ -630,10 +630,8 @@ var ZA = T(function (e) {
     Ot = Dt && Be.length > 0,
     kt = Ot && Ve,
     At = Dt && (He || St || We),
-    jt =
-      J1($, 112, At) || J1($, 113, F?.recap)
-        ? I1($, 113, Z1($, 112, At ? no(F?.recap) : void 0, At), F?.recap)
-        : $[114],
+    aa = At && F?.afterAnswer === !0,
+    jt = At && !aa ? no(F?.recap) : void 0,
     Mt =
       J1($, 115, Dt) || J1($, 116, F?.next?.ask)
         ? I1(
@@ -646,28 +644,17 @@ var ZA = T(function (e) {
     Nt = J3($, 118, ue, B, F)
       ? K3($, 118, ue, B, F, ue ? XA(F, B) : void 0)
       : $[121],
-    Pt = J5($, 122, Mt, kt, St, ut, Et, Ot, We)
-      ? K5(
-          $,
-          122,
-          Mt,
-          kt,
-          St,
-          ut,
-          Et,
-          Ot,
-          We,
-          kt || ((St || We) && Mt !== void 0)
-            ? (Mt ?? "")
-            : Ot
-              ? St
-                ? ej(ut)
-                : Et === void 0
-                  ? ""
-                  : $A(ut, Et)
-              : "",
-        )
-      : $[129],
+    Pt = aa
+      ? ""
+      : kt || ((St || We) && Mt !== void 0)
+        ? (Mt ?? "")
+        : Ot
+          ? St
+            ? ej(ut)
+            : Et === void 0
+              ? ""
+              : $A(ut, Et)
+          : "",
     Ft = !M && Mt !== void 0 && (kt || St),
     Lt =
       z &&
@@ -821,7 +808,12 @@ var ZA = T(function (e) {
           }),
         )
       : $[169];
-  if (M || (Pt === "" && (jt === void 0 || (Be.length === 0 && !St))))
+  if (
+    M ||
+    (Pt === "" &&
+      !(aa && Be.length > 0) &&
+      (jt === void 0 || (Be.length === 0 && !St)))
+  )
     return Jt;
   let X = J3($, 170, St, wt, Bt)
       ? K3($, 170, St, wt, Bt, St || wt ? null : u(ms, { onDismiss: Bt }))
@@ -863,19 +855,22 @@ var ZA = T(function (e) {
                 }),
               }),
         )
-      : $[180];
-  return J5($, 181, wt, Jt, Yt, Xt, Zt)
-    ? K5(
-        $,
-        181,
-        wt,
-        Jt,
-        Yt,
-        Xt,
-        Zt,
-        h("div", { hidden: wt, className: Yt, children: [Xt, Zt, Jt] }),
-      )
-    : $[186];
+      : $[180],
+    xr = aa
+      ? h("div", {
+          className: "flex min-w-0 items-start gap-sm",
+          children: [
+            u("div", { className: "min-w-0 flex-1", children: Jt }),
+            X === null
+              ? null
+              : u("div", {
+                  className: "flex h-control shrink-0 items-center",
+                  children: X,
+                }),
+          ],
+        })
+      : Jt;
+  return h("div", { hidden: wt, className: Yt, children: [Xt, Zt, xr] });
 });
 function QA(e) {
   let $ = J9(5),
@@ -1203,13 +1198,21 @@ var pj = T(function (e) {
                 $,
                 6,
                 f !== null && !c
-                  ? u(vj, {
-                      todos: f.todos,
-                      stale: f.stale,
-                      working: f.working,
-                      parked: g,
-                      parentId: t.type === "local" ? t.id : void 0,
-                      agentsRunning: f.working ? 0 : y,
+                  ? u("div", {
+                      inert: !1,
+                      className:
+                        " [&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden",
+                      children: u("div", {
+                        className: "min-h-0 min-w-0",
+                        children: u(vj, {
+                          todos: f.todos,
+                          stale: f.stale,
+                          working: f.working,
+                          parked: g,
+                          parentId: t.type === "local" ? t.id : void 0,
+                          agentsRunning: f.working ? 0 : y,
+                        }),
+                      }),
                     })
                   : null,
                 y,
@@ -1250,6 +1253,7 @@ var pj = T(function (e) {
             sessionId: t.id,
             isResponding: n,
             spacedByHost: d,
+            holdsRoom: _?.afterAnswer === !0 && ym(_),
             children: [S, w],
           }),
           n,
@@ -1299,7 +1303,13 @@ function hj(e) {
 }
 function gj(e) {
   let $ = J9(11),
-    { sessionId: t, isResponding: n, spacedByHost: r, children: i } = e,
+    {
+      sessionId: t,
+      isResponding: n,
+      spacedByHost: r,
+      holdsRoom: hr,
+      children: i,
+    } = e,
     a = l(null),
     o,
     s;
@@ -1340,9 +1350,22 @@ function gj(e) {
       K2($, 5, t, p, m))
     : ((p = $[6]), (m = $[7])),
     y(p, m));
-  let h = `${r ? "" : "mt-[var(--chat-turn-gap,15px)]"} epitaxy-root motion-safe:animate-fade-in text-body text-primary break-words overflow-clip rounded-card shadow-[inset_0_0_0_1px_var(--cds-ring-color)] [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:hidden`;
+  let dh = hr ? "" : void 0,
+    h = `${r ? "" : "mt-[var(--chat-turn-gap,15px)]"} epitaxy-root motion-safe:animate-fade-in text-body text-primary break-words overflow-clip rounded-card shadow-[inset_0_0_0_1px_var(--cds-ring-color)] ${hr ? "min-h-[calc(var(--cds-h-control)+--spacing(8))] [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:invisible [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:!animate-none" : "[&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:hidden"}`;
   return J2($, 8, i, h)
-    ? K2($, 8, i, h, u("div", { ref: a, className: h, children: i }))
+    ? K2(
+        $,
+        8,
+        i,
+        h,
+        u("div", {
+          ref: a,
+          "data-turn-box": "",
+          "data-holds-room": dh,
+          className: h,
+          children: i,
+        }),
+      )
     : $[10];
 }
 function _j(e) {
@@ -1461,8 +1484,7 @@ function vj(e) {
         _,
         v,
         h("div", {
-          className:
-            "flex flex-col gap-1 p-4 [&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden",
+          className: "flex flex-col gap-1 p-4",
           children: [f, p, _, v],
         }),
       )

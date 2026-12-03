@@ -52,15 +52,32 @@ test('official evidence: the copy and classes this lane follows are in 3.6556.2'
   assert.ok(s6.includes('Yg=`relative h-0 ${Jg}`') && s6.includes('Jg="-mb-1.5 compact:-mb-1.5 comfortable:-mb-2"'));
 });
 
-test('r2-composer-01: the composer error is c3e34355f Hn\'s literal card (cb1a6e506), not the host .inline-error', async () => {
-  const { SourceComposerError } = await load('/src/source-turn-error.jsx');
+test('r2-composer-01: the composer error is c3e34355f Hn\'s literal card (6.28899.6 cb1a6e506#se), not the host .inline-error', async () => {
+  const { SourceComposerError, SourceTurnError } = await load('/src/source-turn-error.jsx');
+  const { TurnErrorCard6, INIT_FAILED_NOT_RETRYABLE_HINT } = await load('/src/source-turn-error-6.jsx');
   const html = render(React.createElement(SourceComposerError, { message: 'Folder is not readable', onDismiss: () => {} }));
-  assert.match(html, /epitaxy-card-outline-layer flex w-fit min-w-\[min\(480px,100%\)\] max-w-full flex-col overflow-clip rounded-card/);
+  // claude-6.28899.6-1to1-20261130 code-38 (cb1a6e506-D-cRvWf-.js#se): class order is `rounded-card flex-col overflow-clip`
+  // and headline uses `text-body-medium`; was: `flex-col overflow-clip rounded-card` and `text-body` (3.6556.2 cb1a6e506 j).
+  assert.match(html, /epitaxy-card-outline-layer flex w-fit min-w-\[min\(480px,100%\)\] max-w-full rounded-card flex-col overflow-clip/);
   assert.match(html, /<span role="alert" class="sr-only">Couldn’t complete that Folder is not readable<\/span>/);
-  assert.match(html, /min-w-0 grow text-body text-primary break-words">Couldn’t complete that</);
+  assert.match(html, /min-w-0 grow text-body-medium text-primary break-words">Couldn’t complete that</);
   assert.match(html, /aria-label="Dismiss"/);
   assert.doesNotMatch(html, /View details|Copy details/, 'a literal has no raw details (showRawMessage !1)');
   assert.equal(render(React.createElement(SourceComposerError, { message: '' })), '');
+  // code-38: 6.28899.6 cb1a6e506#se/#ge + ce7ba0094-LkuoAk4p.js non-retryable hint, data-error-kind/form, explain, briefDetails, actionsBeside.
+  const detailHtml = render(React.createElement(SourceTurnError, {
+    error: { message: 'HTTP 502 upstream reset', codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 502 } }, startNotRetryable: true },
+    turnId: 't-code38', official: true, explain: React.createElement('span', null, 'Explain'), onRetry: () => {},
+  }));
+  assert.match(detailHtml, /data-error-kind="server_error"/);
+  assert.match(detailHtml, /data-error-form="card"/);
+  assert.match(detailHtml, /data-testid="error-details"/);
+  assert.match(detailHtml, /Starting a new session won’t help until the problem that stopped this one is fixed\./);
+  assert.equal(INIT_FAILED_NOT_RETRYABLE_HINT, 'Starting a new session won’t help until the problem that stopped this one is fixed.');
+  const classicHtml = render(React.createElement(TurnErrorCard6, {
+    classic: true, headline: 'Oops', body: 'Try again.', details: 'raw', actions: React.createElement('button', { type: 'button' }, 'Retry'),
+  }));
+  assert.match(classicHtml, /View details/);
   const main = read('src/main.jsx');
   // Code only (r2 review; the transcript's SourceTurnError is `official={mode === "code"}` too): Chat/Cowork keep the host banner.
   assert.match(main, /\{error && \(mode === "code"\n\s+\? <div className="composer-error"><SourceComposerError message=\{error\} onDismiss=\{\(\) => setError\(""\)\} \/><\/div>\n\s+: <div role="alert" className="inline-error composer-error">/);

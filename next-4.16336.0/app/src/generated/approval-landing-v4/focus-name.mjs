@@ -2,7 +2,8 @@
 // Edit the extractor, never this file.
 import { questionStopNameAttribute as e } from "./question-stop-name.mjs";
 var t = "data-fallback-name";
-var n = `[aria-labelledby], [aria-label]:not([${t}])`;
+var n = `h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([${t}])`;
+
 var r = `[${t}]:not([aria-label])`;
 var i = 0;
 function a(e, ...t) {

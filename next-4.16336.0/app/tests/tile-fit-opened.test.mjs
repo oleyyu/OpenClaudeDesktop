@@ -4,6 +4,7 @@
 // `i?.fitOpenedLayout(c, c === o) ?? c` for a pane the layout did not have. Covered here:
 // the store's per-owner host registry, SourceTileLayout's registration under a controlled fake DOM
 // (tests/fixtures/split-tiles-fake-dom.mjs), the measured width / config the host passes, and main.jsx's call site.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

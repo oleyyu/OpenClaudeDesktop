@@ -211,7 +211,8 @@ test('SSR: the "Suggested connectors" card FT (the official markup, generated fo
   assert.ok(html.includes('aria-label="Dismiss suggested connectors"'));
   assert.ok(words.includes('See all connectors') && words.includes('Notion') && words.includes('Linear'), words);
   assert.ok(words.includes('Cowork uses connectors to browse websites, manage tasks, and more.'), words);
-  assert.ok(html.includes('-mx-3 mt-auto border-t-0.5 border-border-300 transition-opacity duration-200 opacity-100'));
+  // claude-6.28899.6-1to1 cowork-06 (6.28899.6 ce5658dc8 Tm/FT): the footer border takes the default border colour.
+  assert.ok(html.includes('-mx-3 mt-auto border-t-0.5 transition-opacity duration-200 opacity-100'));
 });
 
 test('SSR zh-CN: the section title and the empty body copy are translated', () => {

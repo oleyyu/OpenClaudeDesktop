@@ -1,0 +1,57 @@
+/* Multi-core sidebar: the "Continue in" drop panel at the foot of the session list while a Code row is dragged
+   (source-sidebar-core-drop.jsx). Its rows are the official pin drop row's classes; this only places the panel and
+   fades the list behind it into the sidebar's own background. */
+.sccd {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-block: 4px;
+  background: var(--sccd-bg, transparent);
+  box-shadow: 0 -16px 16px -4px var(--sccd-bg, transparent);
+  pointer-events: none;
+  animation: sccd-in 120ms ease-out;
+}
+.sccd-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes sccd-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sccd { animation: none; }
+}
+
+/* Grouped by core: the core section under a dragged chat, lit over its own rows (the official DOM is left as it is). */
+.sccd-section {
+  position: fixed;
+  z-index: 29;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 4px;
+  border-radius: var(--df-radius-pill, 8px);
+  background: color-mix(in srgb, var(--cds-fill-accent, #2c84db) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cds-fill-accent, #2c84db) 45%, transparent);
+  pointer-events: none;
+  animation: sccd-fade 100ms ease-out;
+}
+.sccd-section-label {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cds-fill-accent, #2c84db);
+  color: var(--cds-text-on-accent, #fff);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes sccd-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sccd-section { animation: none; } }

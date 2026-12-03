@@ -62,7 +62,19 @@ function y(e) {
       ? K2($, 10, r, c, n(f.Provider, { value: c, children: r }))
       : $[12];
   return J3($, 13, a, d, p)
-    ? K3($, 13, a, d, p, n("div", { ...a, className: d, children: p }))
+    ? K3(
+        $,
+        13,
+        a,
+        d,
+        p,
+        n("div", {
+          ...a,
+          "data-equation-scope": "",
+          className: d,
+          children: p,
+        }),
+      )
     : $[16];
 }
 export { re as AssistantMessageRoot, y as AssistantMessageText };

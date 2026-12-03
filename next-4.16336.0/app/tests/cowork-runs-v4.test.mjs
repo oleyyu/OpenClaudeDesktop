@@ -152,17 +152,28 @@ test('SSR: a session a scheduled task started (card layout): task title, open-ta
   assert.equal(data.scheduledTaskId, 'task-1');
   const listed = [];
   const html = renderRuns(data, 'thr-b', {}, { onListedChange: v => listed.push(v) });
-  assert.match(html, /^<div class="overflow-hidden shrink-0"><div role="button" tabindex="0" aria-expanded="true"/);
+  // claude-6.28899.6-1to1 cowork-04 (6.28899.6 cc5a62f6f N): the header is role=presentation around a toggle button.
+  assert.match(html, /^<div class="overflow-hidden shrink-0"><div role="presentation" class="w-full flex items-center justify-between p-3 cursor-interactive/);
+  assert.match(html, /<button type="button" aria-expanded="true" data-section-toggle="" data-testid="activity-section-toggle"/);
   assert.ok(html.includes('<span class="truncate">Morning digest</span>'));
   assert.ok(html.includes('<a href="/scheduled-task/task-1" aria-label="Open scheduled task" class="df-link-card inline-flex h-5 w-5 items-center justify-center rounded text-muted-as-secondary hover:text-secondary hover:bg-fill-ghost-hover"'));
-  assert.ok(html.includes('style="max-height:16rem"><ul role="list" class="flex flex-col gap-px">'));
-  const rows = [...html.matchAll(/<li><a href="\/cowork\/([^"]+)" class="([^"]+)">/g)].map(m => [m[1], m[2].endsWith('bg-surface-0 text-primary')]);
+  // cowork-r2-01 (6.28899.6 ce5658dc8#sm): >1 runs wraps ul in role="toolbar" aria-orientation="vertical" aria-label="Runs"
+  // (was: assert.ok(html.includes('style="max-height:16rem"><ul role="list" class="flex flex-col gap-px">'));)
+  assert.ok(html.includes('style="max-height:16rem"><div role="toolbar" aria-orientation="vertical" aria-label="Runs"><ul role="list" class="flex flex-col gap-px">'));
+  const singleData = model.coworkRunsData({ sessionId: 'thr-b', tasks: [task([run('r2', 'thr-b', now - HOUR)])] });
+  const singleHtml = renderRuns(singleData, 'thr-b', {});
+  assert.ok(singleHtml.includes('style="max-height:16rem"><div><ul role="list" class="flex flex-col gap-px">'));
+  const heldHtml = renderRuns(data, 'thr-b', {}, { heldPx: 144 });
+  assert.ok(heldHtml.includes('<ul role="list" class="flex flex-col gap-px" style="min-height:144px">'));
+  // cowork-04 (6.28899.6 ce5658dc8 dm): the current run is aria-current="page" with the ghost-selected fill.
+  const rows = [...html.matchAll(/<li><a href="\/cowork\/([^"]+)"( aria-current="page")? class="([^"]+)">/g)].map(m => [m[1], !!m[2] && m[3].endsWith('current-nav-row bg-fill-ghost-selected text-primary forced-colors:relative')]);
   assert.deepEqual(rows, [['thr-b', true], ['thr-a', false]]);
   assert.match(html, /<span>Run - [^<]+<\/span>/);
   assert.doesNotMatch(html, /Manual/);
   assert.deepEqual(listed, [], 'effects do not run in SSR');
-  // Outside the merged panel the section takes the desktop-frame card (_L, the same answer as cowork-progress-v4).
-  assert.match(renderRuns(data, 'thr-b', { merged: false }), /^<div class="dframe-card rounded-lg bg-\[var\(--df-sidebar-bg,var\(--cds-surface-1\)\)\] \[box-shadow:var\(--df-shadow-card,none\)\] forced-colors:border/);
+  // Outside the merged panel the section takes the desktop-frame card (_L, the same answer as cowork-progress-v4; cowork-03:
+  // 6.28899.6 shared-100 ad sets the card colour as the ground).
+  assert.match(renderRuns(data, 'thr-b', { merged: false }), /^<div class="dframe-card rounded-lg ground-\[var\(--df-sidebar-bg,var\(--cds-surface-1\)\)\] \[box-shadow:var\(--df-shadow-card,none\)\] forced-colors:border/);
 });
 
 test('SSR: flat layout: the panel Section header, the task chip, History rows with aria-current and the sr-only label', () => {
@@ -185,7 +196,7 @@ test('SSR: an unread finished run shows the "Unread completed run" dot; a run st
     tasks: [task([run('r1', 'thr-a', now - 2 * HOUR), run('r2', 'thr-c', now - HOUR, { trigger: 'manual' })])] });
   const html = renderRuns(data, 'thr-a');
   assert.equal([...html.matchAll(/aria-label="Unread completed run"/g)].length, 1);
-  assert.match(html, /href="\/cowork\/thr-c"(?:(?!<\/li>).)*<span class="text-muted-as-secondary"> · Manual<\/span><\/span><span aria-label="Unread completed run" class="size-2 rounded-full bg-fill-accent flex-shrink-0"><\/span>/);
+  assert.match(html, /href="\/cowork\/thr-c"(?:(?!<\/li>).)*<span class="text-muted-as-secondary"> · Manual<\/span><\/span><span aria-label="Unread completed run" class="size-2 rounded-full bg-fill-accent forced-colors:bg-\[color:CanvasText\] flex-shrink-0"><\/span>/);
   assert.match(renderRuns(data, 'thr-a', { flat: true }), /<span aria-label="Unread completed run" class="size-2 shrink-0 rounded-full bg-fill-accent"><\/span>/);
   const running = model.coworkRunsData({ sessionId: 'thr-a', metadata: { 'thr-c': { unread: true } },
     tasks: [task([run('r1', 'thr-a', now - 2 * HOUR), run('r2', 'thr-c', now - HOUR, { status: 'running' })])] });
@@ -207,7 +218,8 @@ test('SSR: Upcoming: future send_later triggers only, the count in the card layo
   const html = renderUpcoming(triggers, now);
   assert.ok(html.includes('data-section-header=""'), 'cowork-progress-v4 CoworkPanelSection');
   assert.ok(html.includes('<span class="inline-flex items-center gap-1.5">Upcoming<span class="text-muted-as-secondary">1</span></span>'));
-  assert.ok(html.includes('style="max-height:12rem"><ul role="list" class="flex flex-col"><li class="flex items-center gap-2.5 py-1.5 px-1 -mx-1 rounded">'));
+  // cowork-02 (6.28899.6 cc5a62f6f N): the section cap adds the 0.25rem of top padding.
+  assert.ok(html.includes('style="max-height:calc(12rem + 0.25rem)"><ul role="list" class="flex flex-col"><li class="flex items-center gap-2.5 py-1.5 px-1 -mx-1 rounded">'));
   assert.ok(html.includes('class="text-caption text-muted-as-secondary truncate" title="Check the build\nsecond line">Check the build</span>'));
   assert.doesNotMatch(html, /Gone/);
   const flat = renderUpcoming(triggers, now, { flat: true });

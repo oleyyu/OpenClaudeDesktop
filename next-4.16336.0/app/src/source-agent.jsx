@@ -12,7 +12,9 @@ import {t} from '../electron/i18n/index.mjs';
 import {createStickToBottom} from './task-output-follow.mjs';
 import {SourceClearFinishedTasks} from './source-background-tasks.jsx';
 import {attachTabFocusRelease} from './generated/code-current/tab-focus-release.mjs';
-import {f as EmptyState} from './generated/code-routines/cc0a875c8-Ba9KI-Fw.mjs';
+// panes-07 fix2: 6.28899.6 c9bd7af9c imports cc0a875c8-DDCwgnzc.js `t as vu` (6's rebuilt EmptyState); the host port of it
+// replaces the 3.6556.2 code-routines cut.
+import {PanePlaceholder as EmptyState} from './source-pane-placeholder-v6.jsx';
 import {classifyKeyScroll,keyScrollIntentMs} from './generated/code-current/tab-focus-key-scroll.mjs';
 import { usePaneWindowHeaderProps } from "./pane-window-header.jsx";
 // session-page relink SP-2: the pane frame is the 4.16336.0 original c4db265df Tn (generated/session-panels-v4, PaneFrame).
@@ -92,6 +94,8 @@ export function SourceAgentTool({item,context,inGroup,Step,defaultOpen,forcedOpe
               keeps its place ("text-body text-secondary shrink-0", " · N"). */}
           {running && agent.toolCallCount>0 && <><span className="sag-activity">{agent.model?'· ':''}{agent.latestToolName}</span><span className="sag-activity-count">{' '}· {agent.toolCallCount}</span></>}
           {agent.status==='stopped' && <span className="sag-outcome">{t("Stopped")}</span>}
+          {agent.status==='denied' && <span className="sag-outcome">{t("Denied")}</span>}
+          {agent.status==='unknown' && <span className="sag-outcome">{t("Status unavailable")}</span>}
         </>}
         {running && <span className="sr-only">{t("running")}</span>}
         <Icon name="CaretRight" size={16} className="sag-caret"/>
@@ -137,29 +141,46 @@ function AgentTranscript({agent,item,ownerId=null,renderItem,renderRows=null,loa
     {running || loading ? <div role="status" className="flex items-center min-h-5"><SourceSpark size={18} state="thinking"/><span className="sr-only"><StartMessage defaultMessage="Thinking…" id="P1QHV0AhYD"/></span></div>
       : !visible.length && !agent.result && (agent.status==='unknown'
         ? <p className="text-body text-muted-as-secondary"><StartMessage {...NO_ACTIVITY_MESSAGE}/></p>
-        : <p className="text-body text-muted-as-secondary select-text"><StartMessage defaultMessage="No result — task {status, select, failed {failed} stopped {stopped} other {ended}}" id="lEAPaAhXw3" values={{status:agent.status}}/></p>)}
+        // panes-09: 6.28899.6 c9bd7af9c-CB9eJenD.js#dI — div "flex flex-col gap-xs select-text" around p "text-body
+        // text-muted-as-secondary" with yO1FnkKvxl (4.16's "No result — task …" lEAPaAhXw3 is gone); dI's reason line
+        // (text-body text-secondary) has no host source.
+        : <div className="flex flex-col gap-xs select-text"><p className="text-body text-muted-as-secondary"><StartMessage defaultMessage="{status, select, failed {No result. The agent failed.} stopped {No result. The agent was stopped.} other {No result. The agent ended.}}" id="yO1FnkKvxl" values={{status:agent.status}}/></p></div>)}
   </div></div>;
 }
 // W14-code r5pa-07 (E95): 3.6556.2 cccc2cf0a's sub-agent view has no composer (en-US has no "Message {name}…"), so the
 // host's follow-up box for a continuable sub-agent (AgentComposer, onMessage / canMessage, .sag-composer) is gone.
 export function SourceTasksPane({transcriptView="normal",state,sessionId,views=[],onBack,onClose,onOpen,onLoad,renderItem,renderRows=null,headerCenter,controls,background}) {
-  const current=views.at(-1),back=useRef(null),load=useRef(onLoad);load.current=onLoad;
+  const rawCurrent=views.at(-1),back=useRef(null),load=useRef(onLoad);load.current=onLoad;
   // W14-code r4 r4pa-c03: in a pane window (c5638815a wt `isTopLeft: !0`) the header clears the traffic lights; the
   // pane frame takes it as leadingClearance (c4db265df Tn `"data-top-left": ce || void 0`) and drags the window itself
   // (`!V && t("div", {className: "draggable absolute inset-0 -z-[1]", …})`).
   const leadingClearance=usePaneWindowHeaderProps()!==null;
   const [loadState,setLoadState]=useState({id:null,pending:false,error:null});
+  const item=rawCurrent && (state.items[rawCurrent.ownerId || sessionId] || []).find(item=>item.id===rawCurrent.toolId);
+  const agent=rawCurrent && agentView(state,item||{},rawCurrent.threadId);
   useEffect(()=>{
-    if(!current?.threadId)return;
-    let live=true;setLoadState({id:current.threadId,pending:true,error:null});
-    load.current(current.threadId).then(()=>{if(live)setLoadState({id:current.threadId,pending:false,error:null});},error=>{if(live)setLoadState({id:current.threadId,pending:false,error:error.message});});
+    if(!rawCurrent?.threadId)return;
+    let live=true;setLoadState({id:rawCurrent.threadId,pending:true,error:null});
+    load.current(rawCurrent.threadId).then(()=>{if(live)setLoadState({id:rawCurrent.threadId,pending:false,error:null});},error=>{if(live)setLoadState({id:rawCurrent.threadId,pending:false,error:error.message});});
     return()=>{live=false;};
-  },[current?.threadId,state.approvalConnectionEpoch]);
+  },[rawCurrent?.threadId,state.approvalConnectionEpoch]);
+  const prevStatusRef=useRef({id:null,status:null});
+  useEffect(()=>{
+    const tid=rawCurrent?.threadId ?? null, nextStatus=agent?.status ?? null;
+    const prev=prevStatusRef.current;
+    prevStatusRef.current={id:tid,status:nextStatus};
+    if(!tid || prev.id !== tid)return;
+    const wasLive=prev.status==='running' || prev.status==='unknown';
+    const isTerminal=nextStatus==='completed' || nextStatus==='failed' || nextStatus==='stopped' || nextStatus==='denied';
+    if(!wasLive || !isTerminal)return;
+    let live=true;
+    Promise.resolve(load.current(tid)).catch(error=>{if(live)setLoadState(cur=>cur.id===tid?{...cur,error:error?.message||String(error)}:cur);});
+    return()=>{live=false;};
+  },[rawCurrent?.threadId,agent?.status]);
   // Opening a sub-agent view focuses the pane frame's back button (Tn backRef, its `Q` CaretLeft Button); leaving the last
   // view unmounts it, and Tn's own effect (At: the back button had focus → focus the pane content) takes over.
-  useLayoutEffect(()=>{if(current?.threadId)back.current?.focus({preventScroll:true});},[current?.threadId]);
-  const item=current && (state.items[current.ownerId || sessionId] || []).find(item=>item.id===current.toolId);
-  const agent=current && agentView(state,item||{},current.threadId);
+  useLayoutEffect(()=>{if(rawCurrent?.threadId)back.current?.focus({preventScroll:true});},[rawCurrent?.threadId]);
+  const current=rawCurrent && agent?.name && agent.name !== t('Agent') && agent.name !== rawCurrent.description ? { ...rawCurrent, description: agent.name } : rawCurrent;
   const spawns=(state.items[sessionId] || []).filter(item=>item.type==='collabAgentToolCall' && item.tool==='spawnAgent');
   // rw (cccc2cf0a :12505-12522, mounted :13790): "Clear finished tasks" leads the header's trailing controls while
   // the task list shows (not under a sub-agent view), disabled rather than hidden when nothing has finished.

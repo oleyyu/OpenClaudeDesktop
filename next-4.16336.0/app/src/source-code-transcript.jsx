@@ -43,6 +43,9 @@ import { TurnErrorRecoveryProvider } from "./generated/code-transcript/c227f4d5e
 // fix-r2 U-35: c96d752d0 Aat's table expand store (`[An] = I(Xm)`), its context (`f(Jm.Provider, {value: An, …})`) and
 // the expanded table dialog (`f(Ym, {store: An})`): c19e90103 Fg / Ig / zg.
 import { TableExpandDialog, TableExpandStoreContext, createTableExpandStore } from "./generated/code-transcript/c19e90103-BQFzF8EA.mjs";
+// claude-6.28899.6-1to1-20261130 code-01: provide the no-transport lookup context (c5da7eb42 RN) so hooks calling TB()
+// inside CodeTranscriptRenderer do not emit "[EPITAXY] useTransport called outside an EpitaxyTransportProvider".
+import { EpitaxyTransportContext } from "./generated/code-transcript/c5da7eb42-XijZdwf1.mjs";
 // W14-code transcript-rest TM-1 / TM-12: the list rows of c96d752d0 i9 the host's list draws (fork rows, the truncated note)
 // and the desktop's sessions store they read (shared-8 og), filled from the host's sessions.
 import { og as desktopSessionsStore } from "./generated/transcript-rows/rows-shared-8-Db1QN4mf.mjs";
@@ -54,6 +57,7 @@ import { CodeTranscriptSessionLinks, McpAppToolMatcherContext, SessionRenameCont
 import { useToolRunHost } from "./source-session.jsx";
 import { ToolRow } from "./generated/transcript-rows/group-status.mjs";
 import { SourceArtifacts, SourceDeliverables, itemDeliverables } from "./source-deliverables.jsx";
+import { SourceTurnError } from "./source-turn-error.jsx";
 import { observedGenericTool } from "./generic-tool-model.mjs";
 import { hookRunOutcome } from "./state.js";
 import { forkMarkerPlacements, officialSessionRecords } from "./code-transcript-sessions.mjs";
@@ -72,6 +76,7 @@ import { TranscriptToolScope } from "./transcript-tool-scope.mjs";
 import { useStartIntl } from "./source-code-start-adapters.jsx";
 import { showsThinking } from "./transcript-view-model.mjs";
 import { codeTranscriptEntries, localUserEntries, scheduledPromptEvent } from "./code-transcript-entries.mjs";
+import { stabilizeTranscriptEntries } from "./code-transcript-entry-cache.mjs";
 import { hostGrowthBookFlag } from "./host-growthbook.mjs";
 import { TranscriptLiveScopeContext } from "./generated/transcript-rows/turn-mark.mjs";
 import { chapterStore, chaptersByAnchor, seedChapterTitle, sessionChapterState } from "./session-chapters-model.mjs";
@@ -80,6 +85,7 @@ import { localMediaUrl } from './local-media-url.mjs';
 
 const NO_CHAPTERS = Object.freeze([]);
 const NO_TASKS = Object.freeze([]);
+const NO_TRANSPORT = () => null;
 
 /**
  * W14-code r2 R2T-01: the contained image loader of a session (c5259f582's `containedImageLoader`, read by c96d752d0 fF
@@ -188,9 +194,27 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   // R2T-12: the caller derives the failed turns the renderer draws every render (source-turn-error rendererTurnErrors); kept
   // while their content is the same.
   const turnErrorsRef = useRef({ key: "", value: null });
-  const turnErrorsKey = turnErrors && Object.keys(turnErrors).length ? JSON.stringify(turnErrors) : "";
+  const turnErrorsKey = turnErrors && Object.keys(turnErrors).length
+    ? JSON.stringify(Object.entries(turnErrors).map(([k, v]) => [k, v, v?.category ?? null]))
+    : "";
   if (turnErrorsRef.current.key !== turnErrorsKey) turnErrorsRef.current = { key: turnErrorsKey, value: turnErrorsKey ? turnErrors : null };
   turnErrors = turnErrorsRef.current.value;
+  // R4-ERR-01: context_length turns cannot express Compact / non-retryable recovery inside generated U1 (compactHelps:!1),
+  // so route them to the host SourceTurnError official card while keeping all other categories in rendererTurnErrors.
+  const { rendererTurnErrors, contextLengthErrors } = useMemo(() => {
+    if (!turnErrors) return { rendererTurnErrors: null, contextLengthErrors: null };
+    let renderer = null, ctx = null;
+    for (const [tid, entry] of Object.entries(turnErrors)) {
+      if (entry?.category === "context_length") {
+        if (!ctx) ctx = {};
+        ctx[tid] = entry;
+      } else {
+        if (!renderer) renderer = {};
+        renderer[tid] = entry;
+      }
+    }
+    return { rendererTurnErrors: renderer, contextLengthErrors: ctx };
+  }, [turnErrors]);
   // R2T-11: the turns' settled background tasks (task-event-model backgroundTaskEventsByTurn, Map turnId → events), kept
   // while their content is the same.
   const taskEventsRef = useRef({ key: "", value: null });
@@ -209,11 +233,18 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   liveRunningToolIds ??= scopeLive?.liveRunningToolIds ?? null;
   // R3T-NEW-02: the session's hook runs that blocked or failed (state.hookRuns) as the transcript's hook_notice items.
   const hookNotices = useMemo(() => codeHookNotices(hookRuns), [hookRuns]);
-  const all = useMemo(() => given ?? codeTranscriptEntries(items ?? [], { view: transcriptView, responding, activeTurnId,
-    liveRunningToolIds: liveRunningToolIds ?? new Set(), awaitingIds: pendingApprovalItemIds ?? new Set(), turnErrors: turnErrors ?? {}, hostRow, promptBlocks, subagents, taskEvents,
-    // R3T-REG-05: a session the window does not own keeps its tools' own states (cccc2cf0a PP).
-    ownStatus: !ownedSession, turnTimes, hookNotices, officialWorkflow }),
-  [given, items, transcriptView, responding, activeTurnId, liveRunningToolIds, pendingApprovalItemIds, turnErrors, hostRow, promptBlocks, subagents, taskEvents,
+  const stableAllRef = useRef({ sessionId: null, entries: null });
+  const all = useMemo(() => {
+    const raw = given ?? codeTranscriptEntries(items ?? [], { view: transcriptView, responding, activeTurnId,
+      liveRunningToolIds: liveRunningToolIds ?? new Set(), awaitingIds: pendingApprovalItemIds ?? new Set(), turnErrors: rendererTurnErrors ?? {}, hostRow, promptBlocks, subagents, taskEvents,
+      // R3T-REG-05: a session the window does not own keeps its tools' own states (cccc2cf0a PP).
+      ownStatus: !ownedSession, turnTimes, hookNotices, officialWorkflow });
+    const prev = stableAllRef.current.sessionId === sessionId ? stableAllRef.current.entries : null;
+    const stabilized = stabilizeTranscriptEntries(prev, raw);
+    stableAllRef.current = { sessionId, entries: stabilized };
+    return stabilized;
+  },
+  [sessionId, given, items, transcriptView, responding, activeTurnId, liveRunningToolIds, pendingApprovalItemIds, rendererTurnErrors, hostRow, promptBlocks, subagents, taskEvents,
     ownedSession, turnTimes, hookNotices, officialWorkflow]);
   // R2T-TM3: `subagents` (code-transcript-entries codeSubagents) as cea7057eb L's Map(toolId → status).
   const taskStatuses = useMemo(() => new Map([...(subagents ?? new Map())].map(([id, entry]) => [id, entry.status])), [subagents]);
@@ -249,7 +280,18 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   const isPinnedNow = React.useCallback(() => messagesRef.current?.isPinned() ?? true, []);
   const snapshot = useStreamSnapshot(sessionId ?? null, streamOn, isPanelActive, isPinnedNow, showThinking);
   const liveSnapshot = streamOn && streamRow && snapshot?.messageId === streamRow.id ? snapshot : null;
-  const rendererBase = useMemo(() => (liveSnapshot ? withStreamTail(built, liveSnapshot.messageId) : built), [built, liveSnapshot?.messageId]);
+  const stableBaseRef = useRef({ sessionId: null, entries: null });
+  const rendererBase = useMemo(() => {
+    const raw = liveSnapshot ? withStreamTail(built, liveSnapshot.messageId) : built;
+    if (raw === built) {
+      stableBaseRef.current = { sessionId, entries: null };
+      return built;
+    }
+    const prev = stableBaseRef.current.sessionId === sessionId ? stableBaseRef.current.entries : null;
+    const stabilized = stabilizeTranscriptEntries(prev, raw);
+    stableBaseRef.current = { sessionId, entries: stabilized };
+    return stabilized;
+  }, [sessionId, built, liveSnapshot?.messageId]);
   const streamed = useMemo(() => (liveSnapshot && rendererBase !== built ? applyStreamSnapshot(rendererBase, liveSnapshot, true) : built),
     [rendererBase, built, liveSnapshot]);
   // dw: `{entries: Ke, liveTexts: qe, liveTextStore: Je} = Ml(Ge, Pe)` with Pe (holdLiveText) on.
@@ -313,8 +355,8 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   const recoveryRef = useRef(null);
   recoveryRef.current = host.recovery ?? null;
   const retryOffered = typeof host.recovery?.onRetry === "function", compactOffered = typeof host.recovery?.onCompact === "function";
-  const onRetryTurn = React.useCallback(() => { recoveryRef.current?.onRetry?.(); }, []);
-  const onCompactTurn = React.useCallback(() => { recoveryRef.current?.onCompact?.(); }, []);
+  const onRetryTurn = React.useCallback(() => recoveryRef.current?.onRetry?.(), []);
+  const onCompactTurn = React.useCallback(() => recoveryRef.current?.onCompact?.(), []);
   // R2T-11: dX's click / R3's onOpenTask (c227f4d5e mQ: `{taskId, agent, finished}`) → host.openTask(event), the host's
   // Background tasks pane focused on that task; read through a ref.
   const openTaskRef = useRef(null);
@@ -391,13 +433,11 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   const resolver = usePathResolver(cwd || null, null, null);
   const session = useMemo(() => (sessionId ? { sessionId } : null), [sessionId]);
   const index = useMemo(() => entryIndexById(entries), [entries]);
-  let at = 0;
   const linked = typeof lineage?.openSession === "function";
   const forkMarkers = useMemo(() => forkMarkerPlacements(all, lineage?.forkMarks, (entry) => entry.turnId ?? entry.row?.turnId ?? null),
     [all, lineage?.forkMarks]);
   // i9 `case "forkMarker"`: Tet after the fork point's turn, `t9(Et, f(Tet, {childIds, linked}))`. W14-code r5 R5T-03:
   // inset as the renderer's (t9 → e9, the assistant text inset, `data-code-own-row`), as the sleep notice is.
-  const marker = (index) => forkMarkers.has(index) ? <TranscriptInsetRow><ForkMarkerRow childIds={forkMarkers.get(index)} linked={linked} /></TranscriptInsetRow> : null;
   // W14-code r4 ct-feed R4T-09: each row is an object `{id, kind, article, itemIds, render()}` — drawn in place (the
   // host's frame, transcript_hold_place off) or through the desktop's feed list (src/source-code-feed.jsx). `article`:
   // an entry's row (Aat's `o9`), `itemIds`: the host's engine rows it draws (a chapter's reveal).
@@ -408,80 +448,162 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
     // W14-code r8 R8T-REG-01: an anchor the stream's snapshot named is read back as its engine item (Lg).
     return at < 0 ? undefined : engineItemIdOf(own?.pinAnchorIds?.[at]?.[0], (id) => actionItemIds(all).has(id));
   }, [fragments, all]);
-  const feedRows = listed.map((entry, entryIndex) => {
-    if (entry.author === "host") {
-      // TA-3: a scheduled prompt is the event row (c96d752d0 IF → PF), the turn's footer and after-rows the host's.
-      const fired = scheduledPromptEvent(entry.row);
-      if (fired) return { id: `host:${entry.id}`, kind: "other", article: false, itemIds: [entry.row.id], render: () => <>
-        <div className="contents" data-transcript-item-id={entry.row.id}><ScheduledPromptRow item={fired} /></div>
-        {renderAfter?.(entry.row) ?? null}{marker(entryIndex)}</> };
-      return { id: `host:${entry.id}`, kind: "other", article: false, itemIds: entry.row?.id ? [entry.row.id] : [],
-        render: () => <>{renderHostRow?.(entry.row) ?? null}{marker(entryIndex)}</> };
+  const renderHostRowRef = useRef(renderHostRow);
+  renderHostRowRef.current = renderHostRow;
+  const renderAfterRef = useRef(renderAfter);
+  renderAfterRef.current = renderAfter;
+  const agentStateRef = useRef(host.agentState ?? null);
+  agentStateRef.current = host.agentState ?? null;
+  const hasRenderAfter = typeof renderAfter === "function";
+  const feedRows = useMemo(() => {
+    let pos = 0;
+    const drawMarker = (entryIndex) => forkMarkers.has(entryIndex)
+      ? <TranscriptInsetRow><ForkMarkerRow childIds={forkMarkers.get(entryIndex)} linked={linked} /></TranscriptInsetRow> : null;
+    const lastEntryIndexByTurn = new Map();
+    let latestTurnId = null;
+    const orphanContextErrorsBefore = new Map(); // listedIdx (or -1 for lead, listed.length for tail) -> [turnId]
+    if (contextLengthErrors) {
+      listed.forEach((entry, idx) => {
+        const tid = entry.turnId ?? entry.row?.turnId ?? null;
+        if (tid) { lastEntryIndexByTurn.set(tid, idx); latestTurnId = tid; }
+      });
+      const orphanTids = Object.keys(contextLengthErrors).filter((tid) => !lastEntryIndexByTurn.has(tid));
+      if (orphanTids.length) {
+        // Determine chronological turn order from raw items (including skipped items like failed contextCompaction).
+        const itemTurns = [];
+        const seenItemTurn = new Set();
+        for (const shown of Array.isArray(items) ? items : []) {
+          const members = Array.isArray(shown?.toolGroup) && shown.toolGroup.length ? shown.toolGroup : [shown];
+          for (const one of members) {
+            const tid = one?.turnId ?? null;
+            if (tid && !seenItemTurn.has(tid)) { seenItemTurn.add(tid); itemTurns.push(tid); }
+          }
+        }
+        for (const tid of itemTurns) {
+          if (lastEntryIndexByTurn.has(tid) || Object.hasOwn(contextLengthErrors, tid)) latestTurnId = tid;
+        }
+        const pushOrphan = (slot, tid) => {
+          const bucket = orphanContextErrorsBefore.get(slot);
+          if (bucket) bucket.push(tid); else orphanContextErrorsBefore.set(slot, [tid]);
+        };
+        for (const tid of orphanTids) {
+          const at = itemTurns.indexOf(tid);
+          if (at < 0) {
+            pushOrphan(listed.length, tid);
+            latestTurnId = tid;
+            continue;
+          }
+          let anchorAfter = -1;
+          for (let i = at - 1; i >= 0; i--) {
+            if (lastEntryIndexByTurn.has(itemTurns[i])) { anchorAfter = lastEntryIndexByTurn.get(itemTurns[i]); break; }
+          }
+          pushOrphan(anchorAfter >= 0 ? anchorAfter : -1, tid);
+        }
+      }
     }
-    const position = at++, turnKey = rendererTurnKey(entries[position] ?? entry, position, index);
-    // d7 / renderRow: an entry past the renderer's (bat's `rat`: after the streaming entry) has no rendererSlotKey, so the
-    // feed's i9 draws it with gat → kI (DI): a message waiting for the running turn, or a send still going out.
-    if (position >= baseEntries.length && entry.author === "user") return { id: `local:${entry.id}`, kind: "user", article: true, entryIndex: position, itemIds: [entry.id],
-      render: () => <LocalUserRow entry={entries[position] ?? entry} sessionId={sessionId} sessionRef={sessionRef} onAttachAsContext={attachOffered ? attach : undefined} /> };
-    // The turn's own chrome after it: the host's tool extras, what it draws after the turn's rows, a fork marker.
-    const after = () => <>
-      <CodeToolExtras entry={entry} sessionKey={sessionId ?? null} state={host.agentState ?? null} />
-      {renderAfter ? (entry.rows ?? []).map((row) => <React.Fragment key={`after:${row.id}`}>{renderAfter(row)}</React.Fragment>) : null}
-      {marker(entryIndex)}
-    </>;
-    const itemId = entry.rows?.[0]?.id ?? entry.id;
-    // W14-code r7 R7T-02: i9's Fork after this turn (`Rt = j !== void 0 && Lt !== void 0 && !ot ? () => j(Lt) : void 0`,
-    // ot the turn in flight), for M7 around a reply's rows.
-    const forkAfterTurn = rendererHost.onForkAfterAssistantTurn && !(responding && entry.turnId && entry.turnId === activeTurnId)
-      ? () => rendererHost.onForkAfterAssistantTurn(position) : undefined;
-    const user = entry.author === "user";
-    return { id: turnKey, kind: entry.author === "user" ? "user" : "assistant", article: true, entryIndex: position, itemIds: [entry.id, ...(entry.rows ?? []).map((row) => row.id)],
-      // W14-code r6 review fix: the host rows a later part of a split reply draws (its own itemIds in the feed list; the turn's
-      // first row stays with the first part).
-      partItemIds: (part) => partRowIds(part, entry).filter((id) => id !== itemId && id !== entry.id),
-      // W14-code r7 R7T-02: i9 `case "user"` / `case "assistant"` with a rendererSlotKey put M7 around the turn's l3 —
-      // a prompt: `f(M7, {entry, turnKey: Xe, userChaptersByAfterId: k, onPinChapter: void 0, onUnpinChapter: void 0,
-      // rendererPinAnchorOf: void 0, onForkAfterTurn: void 0, onForkAtMessage: A, onRewindToMessage: F, onAttachAsContext:
-      // H, viewerAccountId: ie, children})`; a reply: `onPinChapter: G, onUnpinChapter: K, rendererPinAnchorOf: q,
-      // onForkAfterTurn: Rt, onForkAtMessage: void 0, onRewindToMessage: void 0` — so a right-click on the turn opens
-      // TA's menu (DA) with the message's actions (EA). The child stays the host's row element (its engine row id, which
-      // the follow release, the reveal and the restore anchor read): i9's `div[data-take-back-entry]` with j7's row gap
-      // ("none": `[&>[data-transcript-row]]:!mt-0`) relies on Aat's row wrapper giving the gap above (Vnt's
-      // gapAboveClass), which the host's list does not draw, so the turn keeps its own margin.
-      render: () => <>
-        <RendererRowActions entry={entries[position] ?? entry} turnKey={turnKey} userChaptersByAfterId={userChaptersByAfterId}
-          onPinChapter={user ? undefined : rendererHost.onPinChapter} onUnpinChapter={user ? undefined : rendererHost.onUnpinChapter}
-          rendererPinAnchorOf={user ? undefined : pinAnchorOf} onForkAfterTurn={user ? undefined : forkAfterTurn}
-          onForkAtMessage={user ? rendererHost.onForkAtMessage : undefined} onRewindToMessage={user ? rendererHost.onRewindToMessage : undefined}
-          onAttachAsContext={attachOffered ? attach : undefined} viewerAccountId={undefined}>
-          <div className="contents" data-transcript-item-id={itemId} data-code-message-menu=""><RendererTurnRow turnKey={turnKey} opensTranscript={false} /></div>
-        </RendererRowActions>
-        {after()}
-      </>,
-      // W14-code r5 R5T-04 / gates-r5-04: a part of the reply Aat's row model split (lP's rendererItem row), drawn as i9
-      // `case "rendererItem"` draws it; the turn's chrome after the last.
-      // W14-code r6 R6T-REG-01: i9's whole part — `f(M7, {entry, turnKey, userChaptersByAfterId: k, onPinChapter: G,
-      // onUnpinChapter: K, rendererPinAnchorOf: q, onForkAfterTurn: Rt, onForkAtMessage: void 0, onRewindToMessage: void 0,
-      // onAttachAsContext: H, viewerAccountId: ie, children: _("div", {...j7(kt, Bt), children: [Bt, f(e7e, {turnKey,
-      // itemKey, opensTranscript: Tt})]})})` with kt = Aat's `rendererRowGap` for a part (`pN(t) && !t.isFirst ? "own" :
-      // "none"`, O9e: `{"data-row-gap": e, className: D9e[e]}`) and no flash (Bt null). Every part names its host row
-      // (the follow release, the host's message menu and the restore anchor find rows by it): the engine row of the item
-      // the part draws (TM over the entry's items), else the turn's first.
-      renderPart: (part) => {
-        const gap = part.isFirst ? "none" : "own";
-        return <>
-          <RendererRowActions entry={entries[position] ?? entry} turnKey={part.turnKey} userChaptersByAfterId={userChaptersByAfterId}
-            onPinChapter={rendererHost.onPinChapter} onUnpinChapter={rendererHost.onUnpinChapter} rendererPinAnchorOf={pinAnchorOf}
-            onForkAfterTurn={forkAfterTurn}
-            onForkAtMessage={undefined} onRewindToMessage={undefined} onAttachAsContext={attachOffered ? attach : undefined} viewerAccountId={undefined}>
-            <div data-row-gap={gap} className={ROW_GAP_CLASS[gap]} data-transcript-item-id={partRowId(part, entry, itemId)} data-code-message-menu="">
-              <RendererItemRow turnKey={part.turnKey} itemKey={part.itemKey} opensTranscript={false} />
-            </div>
+    const renderContextErrorCard = (turnId) => {
+      const err = contextLengthErrors?.[turnId];
+      if (!err) return null;
+      const rawError = err.rawError ?? { message: err.message, codexErrorInfo: "contextWindowExceeded" };
+      const readOnly = !!host.recovery?.readOnly;
+      const isCard = !responding && turnId === latestTurnId;
+      return <SourceTurnError key={`ctx-err:${turnId}`} error={rawError} turnId={turnId} variant={isCard ? "card" : "marker"}
+        official officialSurface="turn" composer={!readOnly}
+        onCompact={isCard && !readOnly && compactOffered ? onCompactTurn : undefined} />;
+    };
+    const drawContextError = (entryIndex, turnId) => {
+      if (!contextLengthErrors || !turnId || lastEntryIndexByTurn.get(turnId) !== entryIndex) return null;
+      return renderContextErrorCard(turnId);
+    };
+    const makeOrphanContextRows = (slot) => (orphanContextErrorsBefore.get(slot) || []).map((tid) => ({
+      id: `ctx-err:${tid}`, kind: "other", article: false, itemIds: [],
+      render: () => renderContextErrorCard(tid),
+    }));
+    const mapped = listed.map((entry, entryIndex) => {
+      if (entry.author === "host") {
+        // TA-3: a scheduled prompt is the event row (c96d752d0 IF → PF), the turn's footer and after-rows the host's.
+        const fired = scheduledPromptEvent(entry.row);
+        if (fired) return { id: `host:${entry.id}`, kind: "other", article: false, itemIds: [entry.row.id], render: () => <>
+          <div className="contents" data-transcript-item-id={entry.row.id}><ScheduledPromptRow item={fired} /></div>
+          {renderAfterRef.current?.(entry.row) ?? null}{drawContextError(entryIndex, entry.row?.turnId ?? null)}{drawMarker(entryIndex)}</> };
+        return { id: `host:${entry.id}`, kind: "other", article: false, itemIds: entry.row?.id ? [entry.row.id] : [],
+          render: () => <>{renderHostRowRef.current?.(entry.row) ?? null}{drawContextError(entryIndex, entry.row?.turnId ?? null)}{drawMarker(entryIndex)}</> };
+      }
+      const position = pos++, turnKey = rendererTurnKey(entries[position] ?? entry, position, index);
+      // d7 / renderRow: an entry past the renderer's (bat's `rat`: after the streaming entry) has no rendererSlotKey, so the
+      // feed's i9 draws it with gat → kI (DI): a message waiting for the running turn, or a send still going out.
+      if (position >= baseEntries.length && entry.author === "user") return { id: `local:${entry.id}`, kind: "user", article: true, entryIndex: position, itemIds: [entry.id],
+        render: () => <LocalUserRow entry={entries[position] ?? entry} sessionId={sessionId} sessionRef={sessionRef} onAttachAsContext={attachOffered ? attach : undefined} /> };
+      // The turn's own chrome after it: the host's tool extras, what it draws after the turn's rows, a fork marker.
+      const after = () => <>
+        <CodeToolExtras entry={entry} sessionKey={sessionId ?? null} state={agentStateRef.current} />
+        {hasRenderAfter ? (entry.rows ?? []).map((row) => <React.Fragment key={`after:${row.id}`}>{renderAfterRef.current?.(row)}</React.Fragment>) : null}
+        {drawContextError(entryIndex, entry.turnId ?? null)}
+        {drawMarker(entryIndex)}
+      </>;
+      const itemId = entry.rows?.[0]?.id ?? entry.id;
+      // W14-code r7 R7T-02: i9's Fork after this turn (`Rt = j !== void 0 && Lt !== void 0 && !ot ? () => j(Lt) : void 0`,
+      // ot the turn in flight), for M7 around a reply's rows.
+      const forkAfterTurn = rendererHost.onForkAfterAssistantTurn && !(responding && entry.turnId && entry.turnId === activeTurnId)
+        ? () => rendererHost.onForkAfterAssistantTurn(position) : undefined;
+      const user = entry.author === "user";
+      return { id: turnKey, kind: entry.author === "user" ? "user" : "assistant", article: true, entryIndex: position, itemIds: [entry.id, ...(entry.rows ?? []).map((row) => row.id)],
+        // W14-code r6 review fix: the host rows a later part of a split reply draws (its own itemIds in the feed list; the turn's
+        // first row stays with the first part).
+        partItemIds: (part) => partRowIds(part, entry).filter((id) => id !== itemId && id !== entry.id),
+        // W14-code r7 R7T-02: i9 `case "user"` / `case "assistant"` with a rendererSlotKey put M7 around the turn's l3 —
+        // a prompt: `f(M7, {entry, turnKey: Xe, userChaptersByAfterId: k, onPinChapter: void 0, onUnpinChapter: void 0,
+        // rendererPinAnchorOf: void 0, onForkAfterTurn: void 0, onForkAtMessage: A, onRewindToMessage: F, onAttachAsContext:
+        // H, viewerAccountId: ie, children})`; a reply: `onPinChapter: G, onUnpinChapter: K, rendererPinAnchorOf: q,
+        // onForkAfterTurn: Rt, onForkAtMessage: void 0, onRewindToMessage: void 0` — so a right-click on the turn opens
+        // TA's menu (DA) with the message's actions (EA). The child stays the host's row element (its engine row id, which
+        // the follow release, the reveal and the restore anchor read): i9's `div[data-take-back-entry]` with j7's row gap
+        // ("none": `[&>[data-transcript-row]]:!mt-0`) relies on Aat's row wrapper giving the gap above (Vnt's
+        // gapAboveClass), which the host's list does not draw, so the turn keeps its own margin.
+        render: () => <>
+          <RendererRowActions entry={entries[position] ?? entry} turnKey={turnKey} userChaptersByAfterId={userChaptersByAfterId}
+            onPinChapter={user ? undefined : rendererHost.onPinChapter} onUnpinChapter={user ? undefined : rendererHost.onUnpinChapter}
+            rendererPinAnchorOf={user ? undefined : pinAnchorOf} onForkAfterTurn={user ? undefined : forkAfterTurn}
+            onForkAtMessage={user ? rendererHost.onForkAtMessage : undefined} onRewindToMessage={user ? rendererHost.onRewindToMessage : undefined}
+            onAttachAsContext={attachOffered ? attach : undefined} viewerAccountId={undefined}>
+            <div className="contents" data-transcript-item-id={itemId} data-code-message-menu=""><RendererTurnRow turnKey={turnKey} opensTranscript={false} /></div>
           </RendererRowActions>
-          {part.isLast ? after() : null}
-        </>;
-      } };
-  });
+          {after()}
+        </>,
+        // W14-code r5 R5T-04 / gates-r5-04: a part of the reply Aat's row model split (lP's rendererItem row), drawn as i9
+        // `case "rendererItem"` draws it; the turn's chrome after the last.
+        // W14-code r6 R6T-REG-01: i9's whole part — `f(M7, {entry, turnKey, userChaptersByAfterId: k, onPinChapter: G,
+        // onUnpinChapter: K, rendererPinAnchorOf: q, onForkAfterTurn: Rt, onForkAtMessage: void 0, onRewindToMessage: void 0,
+        // onAttachAsContext: H, viewerAccountId: ie, children: _("div", {...j7(kt, Bt), children: [Bt, f(e7e, {turnKey,
+        // itemKey, opensTranscript: Tt})]})})` with kt = Aat's `rendererRowGap` for a part (`pN(t) && !t.isFirst ? "own" :
+        // "none"`, O9e: `{"data-row-gap": e, className: D9e[e]}`) and no flash (Bt null). Every part names its host row
+        // (the follow release, the host's message menu and the restore anchor find rows by it): the engine row of the item
+        // the part draws (TM over the entry's items), else the turn's first.
+        renderPart: (part) => {
+          const gap = part.isFirst ? "none" : "own";
+          return <>
+            <RendererRowActions entry={entries[position] ?? entry} turnKey={part.turnKey} userChaptersByAfterId={userChaptersByAfterId}
+              onPinChapter={rendererHost.onPinChapter} onUnpinChapter={rendererHost.onUnpinChapter} rendererPinAnchorOf={pinAnchorOf}
+              onForkAfterTurn={forkAfterTurn}
+              onForkAtMessage={undefined} onRewindToMessage={undefined} onAttachAsContext={attachOffered ? attach : undefined} viewerAccountId={undefined}>
+              <div data-row-gap={gap} className={ROW_GAP_CLASS[gap]} data-transcript-item-id={partRowId(part, entry, itemId)} data-code-message-menu="">
+                <RendererItemRow turnKey={part.turnKey} itemKey={part.itemKey} opensTranscript={false} />
+              </div>
+            </RendererRowActions>
+            {part.isLast ? after() : null}
+          </>;
+        } };
+    });
+    if (!orphanContextErrorsBefore.size) return mapped;
+    const combined = [...makeOrphanContextRows(-1)];
+    mapped.forEach((row, idx) => {
+      combined.push(row);
+      if (orphanContextErrorsBefore.has(idx)) combined.push(...makeOrphanContextRows(idx));
+    });
+    if (orphanContextErrorsBefore.has(listed.length)) combined.push(...makeOrphanContextRows(listed.length));
+    return combined;
+  }, [listed, items, entries, index, baseEntries.length, sessionId, sessionRef, attachOffered, attach, hasRenderAfter,
+    forkMarkers, linked, rendererHost, responding, activeTurnId, userChaptersByAfterId, pinAnchorOf, contextLengthErrors, host.recovery?.readOnly, compactOffered, onCompactTurn]);
   // The list's lead rows: i9 `case "truncated"` (the history is partial), then `case "forkedFrom"` (Cet), then the
   // caller's (W14-code r4 ct-lead-slot: host.leadRows — the session's start row, cf74bc599 `So = Vx({…occasion: "start"})`
   // → Mx at the list's lead).
@@ -493,21 +615,29 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   </>;
   // R2T-07: bat's failedSendEntries after every entry (d7 `[...e, ...t]`), i9 → gat → mat → kI with DI's `failedSend
   // {sentAt, onRetry, onDiscard}` ("Not delivered · {time}", Retry, Discard).
-  const failedRows = local.failed.map(({ entry, sentAt }) => ({ id: `failed:${entry.id}`, kind: "user", article: true, itemIds: [entry.id],
+  const failedRows = useMemo(() => local.failed.map(({ entry, sentAt }) => ({ id: `failed:${entry.id}`, kind: "user", article: true, itemIds: [entry.id],
     render: () => <LocalUserRow entry={entry} sessionId={sessionId} onAttachAsContext={attachOffered ? attach : undefined}
       failedSend={{ sentAt: sentAt === null ? undefined : intl.formatTime(sentAt),
-        onRetry: () => localRef.current.handlers.get(entry.id)?.onRetry?.(), onDiscard: () => localRef.current.handlers.get(entry.id)?.onDiscard?.() }} /> }));
+        onRetry: () => localRef.current.handlers.get(entry.id)?.onRetry?.(), onDiscard: () => localRef.current.handlers.get(entry.id)?.onDiscard?.() }} /> })),
+  [local.failed, sessionId, attachOffered, attach, intl]);
   // W14-code r4 ct-feed R4T-09: transcript_hold_place (4175257006, Uon always on) is the switch — on, the rows go through
   // the desktop's feed list inside the host's scroller (a session this window owns, in a SourceTranscript frame that
   // offers it); off, they are drawn in place and the host's scroller and feed navigation are the whole feed (rollback).
   const feedHost = useContext(TranscriptFeedHostContext);
   const feedOn = feedHost !== null && ownedSession && hostGrowthBookFlag("__gb__4175257006");
-  const listRows = feedOn ? [
-    ...(host.truncated || (lineage?.forkedFrom && sessionId) || host.leadRows ? [{ id: "lead", kind: "other", article: false, itemIds: [], render: () => lead }] : []),
+  const leadRef = useRef(lead);
+  leadRef.current = lead;
+  const noticesRef = useRef(host.transcriptNotices ?? null);
+  noticesRef.current = host.transcriptNotices ?? null;
+  const hasLead = !!(host.truncated || (lineage?.forkedFrom && sessionId) || host.leadRows);
+  const hasNotices = !!host.transcriptNotices;
+  const listRows = useMemo(() => (feedOn ? [
+    ...(hasLead ? [{ id: "lead", kind: "other", article: false, itemIds: [], render: () => leadRef.current }] : []),
     ...feedRows, ...failedRows,
-    ...(host.transcriptNotices ? [{ id: "notices", kind: "other", article: false, itemIds: [], render: () => host.transcriptNotices }] : []),
-  ] : null;
+    ...(hasNotices ? [{ id: "notices", kind: "other", article: false, itemIds: [], render: () => noticesRef.current }] : []),
+  ] : null), [feedOn, hasLead, hasNotices, feedRows, failedRows]);
   return <QueryClientProvider client={fileBrowserQueryClient}>
+    <EpitaxyTransportContext.Provider value={NO_TRANSPORT}>
     <SessionScopeContext.Provider value={session}>
       <CurrentSessionIdContext.Provider value={sessionId ?? null}>
         <SessionFileOpenerProvider value={fileOpener}>
@@ -566,11 +696,16 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
         </SessionFileOpenerProvider>
       </CurrentSessionIdContext.Provider>
     </SessionScopeContext.Provider>
+    </EpitaxyTransportContext.Provider>
   </QueryClientProvider>;
 }
 
-// c96d752d0 D9e (O9e's class by row gap): `{own: "", none: "[&>[data-transcript-row]]:!mt-0", item: mse}`.
-const ROW_GAP_CLASS = Object.freeze({ own: undefined, none: "[&>[data-transcript-row]]:!mt-0" });
+// claude-6.28899.6-1to1-20261130 code-33 (6.28899.6 cac57de41#r1e `_8`): own keeps the row's own top margin unless its
+// body was emptied into the tail outlet (`data-turn-mark-left-empty`).
+const ROW_GAP_CLASS = Object.freeze({
+  own: "[&>[data-transcript-row]:has(>[data-turn-key]>*>[data-turn-mark-left-empty])]:!mt-0",
+  none: "[&>[data-transcript-row]]:!mt-0",
+});
 
 /**
  * W14-code r6 R6T-REG-01: the host row a part of a split reply (lP's rendererItem row) draws — the item the part's key
@@ -646,6 +781,8 @@ export function CodeToolExtras({ entry, sessionKey = null, state = null }) {
     for (const tool of item.tools ?? []) {
       const hostItem = tool.hostItem;
       if (!hostItem) continue;
+      if (tool.unknown)
+        cards.push(<div key={`unknown:${tool.id}`} className="source-message text-footnote text-muted-as-secondary" data-transcript-item-id={hostItem.id} data-tool-status="unknown">{t("Status unavailable")}</div>);
       if (itemDeliverables(hostItem) && !(tool.name === "SendUserFile" && tool.toolUseResult?.attachments?.length))
         cards.push(<SourceDeliverables key={`deliverables:${tool.id}`} item={hostItem} sessionKey={sessionKey} failed={hostItem.status === "failed" || hostItem.success === false} />);
       // W14-code r3 gen-final-3: group-status K1 already draws a SendUserMessage / SendUserFile row's attached files

@@ -90,27 +90,31 @@ test('SSR, an ordinary session: Progress, Outputs (the working folder), Context 
   const html = render({ plan, items: [fileItem] });
   // chat-cowork-1to1 r1 (cowork-r1-08): 4.16336.0 xE puts no cds-root on the aside (gs = f(ps, ms, "relative z-20", …)).
   // chat-cowork-1to1 r2 (cowork-r2-04): docked and shown, xE spreads `fs` = { "data-gives-way-to-viewer": "" } first.
-  assert.match(html, /^<aside data-gives-way-to-viewer="" data-activity-peek-zone="" class="h-full flex-shrink-0 relative z-20" style="width:20rem" aria-label="Session activity panel">/);
-  // Closed, xE still renders the aside: width 0, inert, aria-hidden and overflow-hidden (`(!qe || !cn) && !ht && !Qt`).
+  // claude-6.28899.6-1to1 cowork-09 (6.28899.6 ce5658dc8 xh): every arm's aside carries data-testid and data-plain-cover, the
+  // backdrop data-plain-cover, and the overlay arm caps the aside and its column at 100%.
+  assert.match(html, /^<aside data-testid="activity-panel" data-plain-cover="" data-gives-way-to-viewer="" data-activity-peek-zone="" class="h-full flex-shrink-0 relative z-20" style="width:20rem" aria-label="Session activity panel">/);
+  // Closed, xE still renders the aside: width 0, inert, aria-hidden and overflow-hidden (`(!qe || !cn) && !ht && !Qt`);
+  // 6.28899.6 xh also rests its motion while hidden (cowork-21: data-motion-rest="", zd = !di && !ji).
   assert.match(render({ plan, items: [fileItem], shown: false }),
-    /^<aside data-activity-peek-zone="" class="h-full flex-shrink-0 relative z-20 overflow-hidden" style="width:0" inert="" aria-hidden="true" aria-label="Session activity panel">/);
+    /^<aside data-testid="activity-panel" data-plain-cover="" data-activity-peek-zone="" class="h-full flex-shrink-0 relative z-20 overflow-hidden" style="width:0" inert="" aria-hidden="true" data-motion-rest="" aria-label="Session activity panel">/);
   // The narrow overlay arm: the backdrop `as` has no attribute of its own; closed, no backdrop and no shadow / border.
   const narrow = render({ plan, items: [fileItem], overlay: true });
-  assert.match(narrow, /^<div class="absolute inset-0 z-10 bg-neutral-50\/20" aria-hidden="true"><\/div><aside data-activity-peek-zone="" class="h-full flex-shrink-0 absolute end-\[var\(--df-ceded-gutter,0px\)\] top-0 z-20 bg-surface-3 stacks:bg-surface-2 shadow-xl border-s border-strong" style="width:20rem"/);
+  assert.match(narrow, /^<div data-plain-cover="" class="absolute inset-0 z-10 bg-neutral-50\/20" aria-hidden="true"><\/div><aside data-testid="activity-panel" data-plain-cover="" data-activity-peek-zone="" class="h-full flex-shrink-0 absolute end-\[var\(--df-ceded-gutter,0px\)\] top-0 z-20 bg-surface-3 stacks:bg-surface-2 shadow-xl border-s border-strong" style="width:20rem;max-width:100%"/);
   assert.match(render({ plan, items: [fileItem], overlay: true, shown: false }),
-    /^<aside data-activity-peek-zone="" class="h-full flex-shrink-0 absolute end-\[var\(--df-ceded-gutter,0px\)\] top-0 z-20 bg-surface-3 stacks:bg-surface-2 overflow-hidden" style="width:0" inert=""/);
+    /^<aside data-testid="activity-panel" data-plain-cover="" data-activity-peek-zone="" class="h-full flex-shrink-0 absolute end-\[var\(--df-ceded-gutter,0px\)\] top-0 z-20 bg-surface-3 stacks:bg-surface-2 overflow-hidden" style="width:0;max-width:100%" inert=""/);
   assert.ok(html.includes('<div class="flex flex-col pe-[var(--df-pane-trailing-gutter,8px)] h-full ps-2 pt-0 pb-2" style="width:20rem">'));
   assert.ok(html.includes('class="overflow-y-auto flex-1 min-h-0 -ms-8 -me-2 ps-8 pe-2 pointer-events-none"'));
   assert.ok(html.includes('class="flex flex-col gap-3 pt-2 pb-4 pointer-events-auto"'));
   // $h with chrome Qp, not shrinking (ht false), the card layout's dividers.
   // chat-cowork-1to1 r2 (cowork-r2-03): 4.16336.0 xE's Tm is shared-120 Xn, Nc plus the shared-frame Sm forced-colors border.
-  assert.ok(html.includes('divide-y divide-alpha-1 overflow-hidden shrink-0 dframe-card rounded-lg bg-[var(--df-sidebar-bg,var(--cds-surface-1))] [box-shadow:var(--df-shadow-card,none)] forced-colors:border forced-colors:border-solid forced-colors:border-[color:CanvasText]"'), html.slice(0, 900));
+  assert.ok(html.includes('divide-y divide-alpha-1 overflow-hidden shrink-0 dframe-card rounded-lg ground-[var(--df-sidebar-bg,var(--cds-surface-1))] [box-shadow:var(--df-shadow-card,none)] forced-colors:border forced-colors:border-solid forced-colors:border-[color:CanvasText]"'), html.slice(0, 900));
   assert.deepEqual(sectionTitles(html), ['Progress', 'Receipts', 'Context']);
   // The card layout (cc5a62f6f S, flat false): "p-3" headers with "text-sm" titles, not the flat "px-4 pt-4 pb-3".
   assert.ok(html.includes('font-medium text-primary text-sm'));
   assert.ok(!html.includes('px-4 pt-4 pb-3'));
   // gt(e.length, e.length > 0 ? "24rem" : "12rem") for Progress, gt(ki) = 24rem for Outputs.
-  assert.deepEqual([...html.matchAll(/max-height:(\d+rem)/g)].map(m => m[1]), ['24rem', '24rem']);
+  // cowork-02 (6.28899.6 cc5a62f6f N): the caps add the 0.25rem of top padding.
+  assert.deepEqual([...html.matchAll(/max-height:calc\((\d+rem) \+ 0\.25rem\)/g)].map(m => m[1]), ['24rem', '24rem']);
   assert.ok(!html.includes('Runs') && !html.includes('Upcoming') && !html.includes('Claude in Chrome') && !html.includes('Computer use'));
   assert.ok(text(html).includes('Track tools and referenced files used in this task.'), 'TT empty state');
   // wi "always": the caret is not hover-only.
@@ -120,7 +124,7 @@ test('SSR, an ordinary session: Progress, Outputs (the working folder), Context 
 test('SSR, no todos and no outputs: Progress takes gt(0, "12rem"), Outputs shows bT in the folder', () => {
   const html = render({ plan: [], items: [] });
   assert.deepEqual(sectionTitles(html), ['Progress', 'Receipts', 'Context']);
-  assert.deepEqual([...html.matchAll(/max-height:(\d+rem)/g)].map(m => m[1]), ['12rem', '24rem']);
+  assert.deepEqual([...html.matchAll(/max-height:calc\((\d+rem) \+ 0\.25rem\)/g)].map(m => m[1]), ['12rem', '24rem']);
   // AT's expansion state: Progress (sn) starts closed until todos arrive, Outputs (mn) until the session has outputs
   // (one folder), Context (gn = !collapseEmptyContext) open.
   assert.deepEqual([...html.matchAll(/aria-expanded="(true|false)"/g)].map(m => m[1]), ['false', 'false', 'true']);
@@ -184,7 +188,8 @@ test('title-row toggle: shared-16 Oc as KM mounts it (Activity panel, pressed, S
   assert.ok(c21.includes('{enabled:h,code:"KeyS",boundStore:um,toggle:m}'), 'cN');
   assert.ok(sb.includes('e.code!==n||!e.shiftKey||e.altKey||(Oo()?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&(e.preventDefault(),e.stopPropagation()'), 'Sb');
   const main = local('src/main.jsx');
-  assert.ok(main.includes('const activityKeyBound = mode !== "code" && !!current && section === "new";'));
+  // sidebar-titlebar r4-06: only Cowork has the panel (c21f11e6d passes Lre its activityPanelToggleSlot), so only Cowork binds the key.
+  assert.ok(main.includes('const activityKeyBound = mode === "cowork" && !!current && section === "new";'));
   assert.ok(main.includes('if (event.repeat || event.defaultPrevented || event.code !== "KeyS" || !event.shiftKey || event.altKey) return;'));
   assert.ok(main.includes('if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || !splitActiveRef.current) return;'));
   assert.ok(main.includes('document.addEventListener("keydown", activityKey, true);'));

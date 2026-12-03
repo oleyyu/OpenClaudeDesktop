@@ -55,7 +55,36 @@ function uninstallNativeHost({ manifestDir = chromeManifestDir(), launcherPath =
   for (const file of [path.join(manifestDir, `${HOST_NAME}.json`), launcherPath]) { try { fs.unlinkSync(file); } catch {} }
 }
 
-module.exports = { installNativeHost, uninstallNativeHost, chromeManifestDir, defaultLauncherPath, HOST_SCRIPT };
+function getNativeHostStatus({ manifestDir = chromeManifestDir(), launcherPath = defaultLauncherPath() } = {}) {
+  const manifestPath = path.join(manifestDir, `${HOST_NAME}.json`);
+  let manifest = null;
+  let installed = false;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const targetPath = typeof manifest?.path === "string" ? manifest.path : "";
+    const origins = Array.isArray(manifest?.allowed_origins) ? manifest.allowed_origins : [];
+    installed = manifest?.name === HOST_NAME
+      && origins.includes(`chrome-extension://${EXTENSION_ID}/`)
+      && !!targetPath
+      && fs.existsSync(targetPath);
+  } catch {
+    installed = false;
+  }
+  return { installed, manifestPath, launcherPath, extensionId: EXTENSION_ID, hostName: HOST_NAME };
+}
+
+function defaultExtensionDir() {
+  const candidates = [
+    path.resolve(__dirname, "..", "..", "..", "claude-ext"),
+    ...(process.resourcesPath ? [path.join(process.resourcesPath, "claude-ext")] : []),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, "manifest.json"))) return dir;
+  }
+  return candidates[0];
+}
+
+module.exports = { installNativeHost, uninstallNativeHost, getNativeHostStatus, defaultExtensionDir, chromeManifestDir, defaultLauncherPath, HOST_SCRIPT };
 
 if (require.main === module) {
   if (process.argv.includes("--uninstall")) {

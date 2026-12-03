@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -61,7 +62,8 @@ test('r4pa-01: Finished is open by default while nothing runs or a finished row 
 test('r4pa-05: the empty task list is the official EmptyState (cc0a875c8), not the host .sbt-empty', () => {
   assert.equal(count(official('cccc2cf0a-DhZC33Gc'), 'FM=u(nd,{icon:"AgentsSimple",title:u(Z,{defaultMessage:"Background tasks appear here",id:"y+3yULewki"})})'), 1);
   const tasks = local('src/source-background-tasks.jsx');
-  assert.match(tasks, /import \{f as EmptyState\} from '\.\/generated\/code-routines\/cc0a875c8-Ba9KI-Fw\.mjs';/);
+  // panes-07 fix2 (6.28899.6): c9bd7af9c KN is cc0a875c8-DDCwgnzc.js#t, the host port source-pane-placeholder-v6.jsx.
+  assert.match(tasks, /import \{PanePlaceholder as EmptyState\} from '\.\/source-pane-placeholder-v6\.jsx';/);
   assert.match(tasks, /<EmptyState icon="AgentsSimple" title=\{t\('Background tasks appear here'\)\}\/>/);
   assert.doesNotMatch(tasks, /sbt-empty/);
   assert.doesNotMatch(local('src/source-background-tasks.css').replace(/\/\*[\s\S]*?\*\//g, ''), /\.sbt-empty/);

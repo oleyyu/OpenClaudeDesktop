@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -175,7 +176,9 @@ test('cds-core: publicNames linked by hash, held pure bindings re-cut by hash, n
   // 92 since cds-core wave 8a (R4-K1 addendum A, identity family), which publishes six module-load values of shared-0 this
   // graph cut again by hash (AF / EF / PT / ZF / jF / kF: identity_shared0_*): linked, no longer cut here; the pure CF / DF /
   // OF / SF / TF / wF / xF only they reached are not cut either (was 86).
-  assert.equal(links, 92);
+  // 93 since library-05 (6.28899.6 cf8745532-D5r-Zj7U.js#y): cf8745532 links CdsOverflowTooltip (shared-frame-CJdE5Ria.js#dm) for bidi middle-ellipsis titles.
+  // was: assert.equal(links, 92);
+  assert.equal(links, 93);
   assert.deepEqual(Object.fromEntries(manifest.modules.filter(m => m.heldByCdsCore.length).map(m => [m.target, m.heldByCdsCore])), {
     'preload-helper-BBljBeZo.mjs': ['e'],
     'rolldown-runtime-C3OYiQ02.mjs': ['a', 'c', 'e', 'i', 'l', 'n', 'o', 'r', 't'],
@@ -188,15 +191,23 @@ test('cds-core: publicNames linked by hash, held pure bindings re-cut by hash, n
     // cds-core wave 8a (R4-K1): AF / EF / PT / ZF / jF / kF are publicNames now (linked, above) and CF / DF / OF / SF / TF / wF /
     // xF, which only they reached, are not cut (was: the wave-8s list with 'AF', 'CF', 'DF', 'EF', 'OF', 'PT', 'SF', 'TF', 'ZF',
     // 'jF', 'kF', 'wF', 'xF').
-    'shared-0-CnnWnVrT.mjs': ['$F', 'BF', 'BT', 'Bu', 'CI', 'D6', 'E6', 'FF', 'JF', 'LO', 'MF', 'NF', 'NV', 'Or', 'PF', 'QF',
-      'RF', 'SV', 'T6', 'Tl', 'U', 'VF', 'XF', 'Y', 'YF', '_I', '_e', '_u', 'aI', 'bF', 'cI', 'dF', 'eI', 'gu', 'iI', 'ju',
-      'kr', 'lF', 'me', 'nI', 'oI', 'q', 'rI', 'sI', 'tI', 'uF', 'vI', 've', 'wI', 'yI', 'yu', 'zF', 'zu'],
+    // cds-core wave cc3 (prep) holds the pure shared-0 FH / M6 / NH / P6 / k6 and wave cc4 (pass 2 Core) HT / LT / RT / eE /
+    // nE / rE / tE (unpublished, closure of their publicNames), cut again here by hash (was: the list without those twelve).
+    'shared-0-CnnWnVrT.mjs': ['$F', 'BF', 'BT', 'Bu', 'CI', 'D6', 'E6', 'FF', 'FH', 'HT', 'JF', 'LO', 'LT', 'M6', 'MF', 'NF',
+      'NH', 'NV', 'Or', 'P6', 'PF', 'QF', 'RF', 'RT', 'SV', 'T6', 'Tl', 'U', 'VF', 'XF', 'Y', 'YF', '_I', '_e', '_u', 'aI',
+      'bF', 'cI', 'dF', 'eE', 'eI', 'gu', 'iI', 'ju', 'k6', 'kr', 'lF', 'me', 'nE', 'nI', 'oI', 'q', 'rE', 'rI', 'sI', 'tE',
+      'tI', 'uF', 'vI', 've', 'wI', 'yI', 'yu', 'zF', 'zu'],
+    // cds-core wave cc3 (prep) holds the pure shared-123 SD / _D / bD / vD / xD, cut again here by hash (was: none).
+    'shared-123-1Hc1RTKl.mjs': ['SD', '_D', 'bD', 'vD', 'xD'],
     'shared-153-DMw2VzSq.mjs': ['_g'],
     'shared-2-CsjIBQD8.mjs': ['aE', 'oE'],
     // cds-core wave 8d (R4-Q1 addendum D, stage 14d) also holds the pure shared-25 VB (unpublished, closure of the wave-8d
-    // publicNames), cut again here by hash (was: ['Ci', 'FW', 'MW', 'NW', 'Si', 'ga', 'ha', 'wi', 'xi']).
-    'shared-25-D-aF0gt9.mjs': ['Ci', 'FW', 'MW', 'NW', 'Si', 'VB', 'ga', 'ha', 'wi', 'xi'],
+    // publicNames), cut again here by hash (was: ['Ci', 'FW', 'MW', 'NW', 'Si', 'ga', 'ha', 'wi', 'xi']); wave cc3 (prep) also
+    // holds Co / io (was: the list without them).
+    'shared-25-D-aF0gt9.mjs': ['Ci', 'Co', 'FW', 'MW', 'NW', 'Si', 'VB', 'ga', 'ha', 'io', 'wi', 'xi'],
     'shared-33-DtdykY0y.mjs': ['Cb'],
+    // cds-core wave cc3 (prep) holds the pure shared-6 $k / Qk / eA / iA / nA / rA / tA, cut again here by hash (was: none).
+    'shared-6-2QYRw_Wv.mjs': ['$k', 'Qk', 'eA', 'iA', 'nA', 'rA', 'tA'],
     'shared-60-DmOyT7JJ.mjs': ['Q'],
     'shared-62-DoCqVpIq.mjs': ['Cv', 'Ev', 'Ko', 'Sv', 'xv'],
     'shared-frame-CJdE5Ria.mjs': ['I1', 'I2', 'I3', 'I5', 'J0', 'J1', 'J2', 'J3', 'J4', 'J5', 'J8', 'J9', 'K0', 'K1', 'K2', 'K3', 'K4', 'K5', 'Qt', 'Yt', 'Z1', 'Z2', 'Z3', 'Z5', 'Zt', 'bs', 'en', 'nn', 'on', 'tn'],

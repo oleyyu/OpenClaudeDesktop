@@ -31,7 +31,7 @@ import { mergeConfigEntries, skillResourcesV2 } from './config.js'
 import { v2Paths } from './db.js'
 import { toV1Session } from './history.js'
 import { newSessionId } from './live.js'
-import { sessionRulesV2 } from './rules.js'
+import { BROWSER_SKILL_V2, browserGroupOffV2, isKernelBrowserSkillV2, sessionRulesV2 } from './rules.js'
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const DIRS_TTL_MS = 60000
@@ -48,6 +48,10 @@ export const BRIDGE_V2 = {
   async rulesV2({ permission, tools = null, cwd, workflowAgent = false }) {
     const [userRules, externalDirs] = await Promise.all([this.userRulesV2(cwd), this.externalDirsV2(cwd)])
     const skills = skillResourcesV2(this.disabledSkills(), this.config.skillIdMap())
+    // Every browser tool off for the thread: OpenCode's own browser skill is not listed either (nothing it describes
+    // can be called, and it tells the model to load it before the first browser call). Only the skill the folder's
+    // list shows to be OpenCode's (rules.js BROWSER_SKILL_V2), read with the folders above.
+    if (browserGroupOffV2(tools) && this.externalDirCacheV2?.get(cwd)?.browserSkill === true) skills.push(BROWSER_SKILL_V2.id)
     return sessionRulesV2({
       home: this.homeDir(), dataDir: this.dataDir(), externalDirs, appToolsPrefix: this.appTools ? appToolsPrefix(this.appTools) : '',
       tools, flavor: this.flavor, skills, userRules, noUser: neverAsks(permission) || workflowAgent, workflowAgent,
@@ -76,7 +80,7 @@ export const BRIDGE_V2 = {
       ...references.map((reference) => (typeof reference?.path === 'string' ? reference.path : null)),
     ].filter((dir) => typeof dir === 'string' && path.isAbsolute(dir) && dir !== path.parse(dir).root)
     const value = [...new Set(dirs)]
-    ;(this.externalDirCacheV2 ??= new Map()).set(cwd, { value, at: Date.now() })
+    ;(this.externalDirCacheV2 ??= new Map()).set(cwd, { value, at: Date.now(), browserSkill: skills.some(isKernelBrowserSkillV2) })
     return value
   },
 

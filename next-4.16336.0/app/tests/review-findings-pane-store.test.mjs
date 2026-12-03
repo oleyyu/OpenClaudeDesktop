@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -357,7 +358,8 @@ test('the card and the pane share one store: walkthrough, current finding, fixes
     // and consumes the scroll target.
     scrolled.length = 0;
     click(rowButtons(card)[2]);
-    click(buttonNamed(card, 'View in diff'));
+    // code-26: 6.28899.6 cac57de41#MFe/#JK "View in Changes" / "Walk through in Changes" (was: "View in diff" / "Walk through in diff").
+    click(buttonNamed(card, 'View in Changes'));
     assert.equal(storeState().currentFindingBySession[sessionKey], 'finding-rf-sync-2');
     assert.deepEqual(storeState().seededFindingsToolIdsBySession[sessionKey], ['rf-sync'], 'the card\'s walkthrough marks it seeded');
     assert.equal(barStatus(pane), 'Finding 3 of 3');
@@ -366,8 +368,8 @@ test('the card and the pane share one store: walkthrough, current finding, fixes
     assert.deepEqual(scrolled, [['finding-rf-sync-2', { block: 'center' }]]);
     assert.equal(storeState().scrollTargetBySession[sessionKey], undefined, 'the pane took the scroll target');
     assert.deepEqual(calls, [['changes']]);
-    // Walk through in diff starts again at the first finding, on both.
-    click(buttonNamed(card, 'Walk through in diff'));
+    // Walk through in Changes starts again at the first finding, on both.
+    click(buttonNamed(card, 'Walk through in Changes'));
     assert.equal(barStatus(pane), 'Finding 1 of 3');
     assert.deepEqual(currentSlot(pane), ['finding-rf-sync-0']);
     await settle();

@@ -57,7 +57,7 @@ export function itemLines(item) {
  * The main session as plain text, newest kept when it is too long.
  * @returns {{text: string, messages: number, truncated: boolean}}
  */
-export function sessionTranscript(turns, max = SIDE_QUESTION_MAX_CONTEXT) {
+export function sessionTranscript(turns, max = SIDE_QUESTION_MAX_CONTEXT, { maxBytes = null } = {}) {
   const lines = []
   let messages = 0
   for (const turn of turns ?? []) for (const item of turn?.items ?? []) {
@@ -68,12 +68,25 @@ export function sessionTranscript(turns, max = SIDE_QUESTION_MAX_CONTEXT) {
   }
   let text = lines.join('\n\n'), truncated = false
   if (text.length > max) { text = `[earlier part omitted]\n\n${text.slice(text.length - max)}`; truncated = true }
+  // A byte budget too (an agent that cuts its input by bytes: CJK text is 3 bytes a character), newest kept.
+  if (Number.isFinite(maxBytes) && maxBytes > 0 && Buffer.byteLength(text) > maxBytes) {
+    const head = '[earlier part omitted]\n\n'
+    const body = truncated ? text.slice(head.length) : text
+    const room = Math.max(0, maxBytes - Buffer.byteLength(head))
+    const bytes = Buffer.from(body)
+    text = `${head}${bytes.subarray(bytes.length - room).toString('utf8').replace(/^�+/, '')}`
+    truncated = true
+  }
   return { text, messages, truncated }
 }
 
-/** The single user message: transcript, earlier side Q&A, then the question. */
+/**
+ * The single user message: the question, transcript, earlier side Q&A, then the question again. Named first as well, so
+ * an agent that cuts a long message's end (Antigravity keeps about 192 KB of it) still knows what was asked.
+ */
 export function sideQuestionPrompt({ transcript, history = [], question }) {
-  const parts = [`<session_transcript>\n${transcript || '(the session has no messages yet)'}\n</session_transcript>`]
+  const parts = [`Side question (answer it from the session transcript below): ${question}`,
+    `<session_transcript>\n${transcript || '(the session has no messages yet)'}\n</session_transcript>`]
   const earlier = history.filter((entry) => entry && typeof entry.question === 'string' && typeof entry.answer === 'string')
   if (earlier.length) parts.push(`<earlier_side_questions>\n${earlier.map((entry) => `Q: ${entry.question}\nA: ${entry.answer}`).join('\n\n')}\n</earlier_side_questions>`)
   parts.push(`Side question: ${question}`)

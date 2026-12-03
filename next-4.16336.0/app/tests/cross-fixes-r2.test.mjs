@@ -111,16 +111,16 @@ test('a sub-agent whose thread says it can’t be stopped alone (MiMo’s actors
 
 test('the Terminal pane’s shims: an agent the app installed answers by name, under the app’s Node', () => {
   const data = tmp('core-shims-');
-  const entry = path.join(data, 'cores', 'qwen', '1.0.0', 'package', 'cli-entry.js');
+  const entry = path.join(data, 'cores', 'opencode', '1.0.0', 'package', 'cli-entry.js');
   fs.mkdirSync(path.dirname(entry), { recursive: true });
   fs.writeFileSync(entry, '#!/usr/bin/env node\n');
-  fs.writeFileSync(path.join(data, 'cores', 'qwen', 'manifest.json'), JSON.stringify({ version: '1.0.0', binary: 'package/cli-entry.js', runner: 'node' }));
+  fs.writeFileSync(path.join(data, 'cores', 'opencode', 'manifest.json'), JSON.stringify({ version: '1.0.0', binary: 'package/cli-entry.js', runner: 'node' }));
   const manager = createCoreManager({ dataDir: () => data, getConfig: () => ({}), save: () => {}, home: path.join(data, 'home'), env: {}, nodeBinary: () => "/Apps/OpenClaude Desktop's.app/node", fetchImpl: () => { throw new Error('no network'); } });
   const dir = manager.terminalShims(path.join(data, 'terminal-bin'));
-  const shim = fs.readFileSync(path.join(dir, 'qwen'), 'utf8');
+  const shim = fs.readFileSync(path.join(dir, 'opencode'), 'utf8');
   assert.match(shim, /^#!\/bin\/sh\n/);
   assert.ok(shim.includes(`ELECTRON_RUN_AS_NODE=1 exec '/Apps/OpenClaude Desktop'\\''s.app/node' '${entry}' "$@"`), shim);
-  assert.equal(fs.statSync(path.join(dir, 'qwen')).mode & 0o111, 0o111);
+  assert.equal(fs.statSync(path.join(dir, 'opencode')).mode & 0o111, 0o111);
   fs.writeFileSync(path.join(dir, 'stale'), 'x');
   manager.terminalShims(dir);
   assert.equal(fs.existsSync(path.join(dir, 'stale')), false, 'a shim for something no longer installed goes');

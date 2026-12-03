@@ -4,6 +4,7 @@
 // marks, mounted: Select element asks, Discard closes the sketch and turns picking on, a stopped server drops it.
 // The pane is mounted in the R3b fake DOM (tests/fixtures/preview-r3b-dom.mjs) over a stub bridge; the sketch canvas is
 // drawn on through React's own pointer handlers, with a recording 2D context on <canvas>. Nothing is started or opened.
+import { releaseLoadDocument } from './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,6 +35,7 @@ before(async () => {
   M = await server.ssrLoadModule('/src/preview-model.mjs');
   V = await server.ssrLoadModule('/src/generated/view-tabs/index.js');
   C = await server.ssrLoadModule('/src/cds-core.mjs');
+  releaseLoadDocument(); // U-ALL-FIX-1126 integration: the renders below run without a DOM, as before cds-core wave cc3
 });
 after(() => server?.close());
 

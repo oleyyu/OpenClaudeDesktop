@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load (vendor-markdown.mjs)
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -60,8 +61,9 @@ test("Qo: only a non-link or an ok link opens", () => {
 test("ca7840910 B (was ce9ca5630 g): one 1px border guide per ancestor level from the root icon's centre", () => {
   assert.deepEqual(fileTreeGuideStyle(0), {});
   assert.deepEqual(fileTreeGuideStyle(3), {
-    "--file-tree-guides": "repeating-linear-gradient(var(--file-tree-guides-to, to right), var(--cds-border) 0 1px, transparent 1px 10px)",
-    "--file-tree-guides-x": "14px", backgroundPosition: "14px 0", backgroundRepeat: "no-repeat", backgroundSize: "30px 100%",
+    // panes-25: 6.28899.6 c621b1e2d u(e) at sm: a 12px step from 8 + 16 / 2 = 16px.
+    "--file-tree-guides": "repeating-linear-gradient(var(--file-tree-guides-to, to right), var(--cds-border) 0 1px, transparent 1px 12px)",
+    "--file-tree-guides-x": "16px", backgroundPosition: "16px 0", backgroundRepeat: "no-repeat", backgroundSize: "36px 100%",
   });
   assert.equal(REVEAL_FLASH_MS, 1200);
 });
@@ -89,10 +91,11 @@ test("3.6556.2 c621b1e2d: i reads the fizzy-lake panels part, off in this build;
   // cc-rest-files: the 2.42304.0 density copy (code-current file-tree-density.mjs) is retired; the table is cdsIconSizes.
   assert.equal(fs.existsSync(path.resolve(import.meta.dirname, "..", "src/generated/code-current/file-tree-density.mjs")), false);
   assert.equal(JSON.parse(read("src/generated/code-current/manifest.json")).modules.some((m) => m.target === "file-tree-density.mjs"), false);
-  // xs geometry: 8px pad, 6 + 4 = 10px per level, guides from 8 + 6 = 14px.
-  assert.deepEqual(treeIndent(0), { paddingInlineStart: 8 });
-  assert.deepEqual(treeIndent(2), { paddingInlineStart: 28 });
-  assert.deepEqual(fileTreeRowStyle(0), { paddingInlineStart: 8 });
+  // claude-6.28899.6-1to1 panes-25: the host geometry is 6.28899.6 c621b1e2d (src/file-tree-style-v6.mjs): sm, 8px pad,
+  // 8 + 4 = 12px per level, paddingInlineEnd 8, guides from 8 + 8 = 16px. The 3.6556.2 generated cut below stays xs.
+  assert.deepEqual(treeIndent(0), { paddingInlineStart: 8, paddingInlineEnd: 8 });
+  assert.deepEqual(treeIndent(2), { paddingInlineStart: 32, paddingInlineEnd: 8 });
+  assert.deepEqual(fileTreeRowStyle(0), { paddingInlineStart: 8, paddingInlineEnd: 8 });
   for (const depth of [1, 3]) assert.deepEqual(fileTreeRowStyle(depth), { ...treeIndent(depth), ...fileTreeGuideStyle(depth) });
   assert.equal(Style.guideGradient(2),
     "linear-gradient(var(--file-tree-guides-to, to right), transparent 20px, var(--cds-border) 20px 21px, transparent 21px)");

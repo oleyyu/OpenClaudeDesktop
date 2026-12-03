@@ -5,16 +5,16 @@
   "scope": "settings page primitives (shared-1 II/jI/GI), General › Appearance (c0db37792 Hn; cbc28252c E wording overlay not sliced, see generator header), the Claude Code page code looks (cda9efc49 R Code appearance + M Appearance part all, the desktop c71860c77-puomdTO2 Ea `x && !C` groups; c51ac4bf6 row layer; FileDiff ca7ba268c Va answered by the host preview; round 4: the simple-nav GeneralCodeLooks c296a7a55 root is gone) and the Claude Code page setting groups (c8b630735 ot: the host renders parts local and notifications; desktop bridges AppPreferences / FilePickers / DesktopInfo answered by the host) and the Developer page (c71860c77-Cuocl2LF i: c8828a060 F > B > oe; the claude.settings MCP bridge answered by the host from the core's local MCP configuration); the General page shell zn (Profile: vendor-motion D1; Notifications: local-sessions store D1; Tasks / Memory: vendor-query skipToken identity — round4/settings/general/report.json), the Claude Code page shell c71860c77 Ea and the System page are not sliced here",
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": [
     {
       "area": "settings-nav",
-      "manifestSha256": "435f5b7252e981860470a2e95daf50f60eb6fe14bf70caf26cace55915d2da8d"
+      "manifestSha256": "f485e77f5458fb49dcc5c0168a8293e48c4deb339f46d0d0137783428986c774"
     },
     {
       "area": "files-changes-v4",
-      "manifestSha256": "708013539535ccec0498a3f2272b037af2628234eca68c6d1f94353c24b2848b"
+      "manifestSha256": "f60bba19c644823576b55ab5537950c062167b10b883c6503b6a669cc8ec2dc7"
     }
   ],
   "roots": [
@@ -423,6 +423,7 @@
   ],
   "heldCopiesOfCdsCore": [
     "preload-helper-BBljBeZo.js#e",
+    "preload-helper-BBljBeZo.js#n",
     "shared-0-CnnWnVrT.js#$F",
     "shared-0-CnnWnVrT.js#BF",
     "shared-0-CnnWnVrT.js#Bu",
@@ -465,6 +466,7 @@
     "shared-0-CnnWnVrT.js#uF",
     "shared-0-CnnWnVrT.js#vI",
     "shared-0-CnnWnVrT.js#wI",
+    "shared-0-CnnWnVrT.js#y4",
     "shared-0-CnnWnVrT.js#yI",
     "shared-0-CnnWnVrT.js#yu",
     "shared-0-CnnWnVrT.js#zF",
@@ -522,10 +524,19 @@
     "shared-36-fqRFYwOb.js#hm",
     "shared-36-fqRFYwOb.js#mm",
     "shared-36-fqRFYwOb.js#pm",
+    "shared-11-CNsu0Zu8.js#Cs",
+    "shared-11-CNsu0Zu8.js#Ds",
+    "shared-11-CNsu0Zu8.js#Es",
+    "shared-11-CNsu0Zu8.js#Os",
+    "shared-11-CNsu0Zu8.js#Ss",
+    "shared-11-CNsu0Zu8.js#Ts",
+    "shared-11-CNsu0Zu8.js#ws",
     "shared-62-DoCqVpIq.js#QS",
     "shared-62-DoCqVpIq.js#ao",
     "shared-7-D2e77H6v.js#Xp",
     "shared-7-D2e77H6v.js#Yp",
+    "shared-183-B2N6Zy4J.js#Bg",
+    "shared-183-B2N6Zy4J.js#Mg",
     "shared-39-ZCs0lAwB.js#Dl"
   ],
   "linkedPublicNames": [

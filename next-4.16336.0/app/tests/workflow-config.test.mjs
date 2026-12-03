@@ -11,7 +11,7 @@ import { findKeywordMatches, ultracodeMatches, hasUltracodeKeyword, withoutSyste
 import * as tool from '../electron/workflow-tool-model.mjs';
 import { settingsPatch } from '../electron/preferences.mjs';
 import { workflowsSupported, workflowEngine, workflowEngineChoice, hasNativeWorkflowEngine, commandUnavailable, sessionCommands } from '../src/session-command-model.mjs';
-import { withUltracodeLevel, coreEffort } from '../src/model-menu-model.mjs';
+import { ultracodeAvailable, coreEffort } from '../src/model-menu-model.mjs';
 import { concurrencyCap } from '../third-party/codex-workflows-runner/src/runtime.js';
 import { frameWorkflowPrompt, promptProvenance, prefixStaggerMs, PrefixStagger } from '../third-party/codex-workflows-runner/src/provenance.js';
 import { dictionary } from '../electron/i18n/index.mjs';
@@ -132,15 +132,16 @@ test('reminders: keyword, ultracode full → sparse after 10 turns → exit once
   assert.equal(withoutSystemReminders(`fix it ultracode\n${item.text}`), 'fix it ultracode');
 });
 
-test('ultracode effort: the top tier is ultracode with workflows on; xhigh models gain it and run at xhigh', () => {
+test('ultracode (6.28899.6): a switch offered with workflows on for models that reach xhigh; the level stays the core\'s', () => {
   const xhigh = [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }];
-  assert.deepEqual(withUltracodeLevel(xhigh, true).map((level) => level.reasoningEffort), ['low', 'high', 'xhigh', 'ultracode']);
-  assert.equal(withUltracodeLevel(xhigh, false), xhigh);
+  assert.equal(ultracodeAvailable(xhigh, true), true);
+  assert.equal(ultracodeAvailable(xhigh, false), false, 'workflows off: no switch');
   const deepseek = [{ reasoningEffort: 'off' }, { reasoningEffort: 'high' }, { reasoningEffort: 'max' }];
-  assert.equal(withUltracodeLevel(deepseek, true), deepseek, 'no xhigh: no ultracode');
-  const codex = [{ reasoningEffort: 'xhigh' }, { reasoningEffort: 'ultra', description: 'Maximum reasoning' }];
-  assert.equal(withUltracodeLevel(codex, true).length, 2); assert.match(withUltracodeLevel(codex, true)[1].description, /ultracode/);
-  assert.equal(coreEffort('ultracode'), 'xhigh'); assert.equal(coreEffort('ultra'), 'ultra'); assert.equal(coreEffort('high'), 'high');
+  assert.equal(ultracodeAvailable(deepseek, true), false, 'no xhigh: no switch');
+  assert.equal(ultracodeAvailable([{ reasoningEffort: 'high' }, { reasoningEffort: 'ultra' }], true), true, 'Codex ultra reaches past xhigh');
+  assert.equal(ultracodeAvailable(['low', 'xhigh'], true), true, 'plain id lists too');
+  assert.equal(ultracodeAvailable(null, true), false);
+  assert.equal(coreEffort('ultracode'), 'xhigh', 'a legacy ultracode level runs at xhigh'); assert.equal(coreEffort('ultra'), 'ultra'); assert.equal(coreEffort('high'), 'high');
 });
 
 test('Workflow tool input: Claude\'s validation order and messages', () => {

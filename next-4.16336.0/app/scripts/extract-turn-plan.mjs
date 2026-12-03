@@ -43,6 +43,10 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
+// claude-6.28899.6-1to1-20261130 lane code (fix2, code-20): cited 6.28899.6 ports onto the 3.6556.2 question receipt
+// (cb6930dae Da), plus the host components they name (FIDELITY POLICY 3; the bindings keep their official sha256 and the
+// manifest records each rewrite with its citation).
+import { turnPlanPortImports, turnPlanPorts } from './code-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 // 3.6556.2 migration: the main-process side (electron/generated/turn-plan, the ccd_turn server the agent tools serve)
@@ -469,6 +473,15 @@ export async function extractTurnPlan({ check = false, dryRun = false } = {}) {
     return local;
   };
   for (const st of state.values()) for (const entry of st.imports.values()) if (entry.kind === 'generated') entry.name = exportName(entry.chunk, entry.local);
+  const portRewrites = await turnPlanPorts(), appliedRewrites = [];
+  for (const [file, locals] of Object.entries(turnPlanPortImports)) {
+    const st = state.get(key('renderer', file));
+    if (!st) throw Error(`port imports name ${file}, which is not a listed chunk`);
+    for (const [local, entry] of Object.entries(locals)) {
+      if (st.imports.has(local)) throw Error(`${st.spec.target}: port import ${local} is already bound`);
+      st.imports.set(local, { from: entry.from, name: entry.name, via: `claude-6.28899.6 port: ${entry.official}`, kind: 'port' });
+    }
+  }
   const unused = [...state.values()].filter((st) => st.selected.size === 0).map((st) => st.spec.source);
   if (unused.length) throw Error(`listed chunks the closure never enters: ${unused.join(', ')}`);
   const order = [], mark = new Map();
@@ -494,6 +507,12 @@ export async function extractTurnPlan({ check = false, dryRun = false } = {}) {
     const blocks = decls.map(([name, entry]) => {
       let text = emittedText(src, entry);
       for (const r of [...(st.rewrites.get(name) ?? [])].sort((a, b) => b.start - a.start)) text = text.slice(0, r.start) + r.alias + text.slice(r.end);
+      for (const r of spec.side === 'renderer' ? portRewrites[`${spec.source}#${name}`] ?? [] : []) {
+        const count = text.split(r.from).length - 1;
+        if (count !== 1) throw Error(`${spec.target}: rewrite of ${spec.source}#${name}: ${JSON.stringify(r.from.slice(0, 80))} occurs ${count} times, expected 1`);
+        text = text.split(r.from).join(r.to);
+        appliedRewrites.push({ binding: `${spec.source}#${name}`, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to), from: r.from, to: r.to });
+      }
       return text;
     });
     const groups = new Map();
@@ -536,6 +555,9 @@ export async function extractTurnPlan({ check = false, dryRun = false } = {}) {
     }
     manifests[site.main ? 'main' : 'renderer'].callSites.push({ source: site.source, role: site.role, sourceSha256: sha(src.bytes), raw: true, features: site.features });
   }
+  for (const binding of Object.keys(portRewrites)) for (const r of portRewrites[binding])
+    if (!appliedRewrites.some((a) => a.binding === binding && a.from === r.from)) throw Error(`rewrite of ${binding} was not applied (binding not sliced)`);
+  if (appliedRewrites.length) manifests.renderer.rewrites = appliedRewrites;
   for (const side of ['renderer', 'main']) files[side]['manifest.json'] = JSON.stringify(manifests[side], null, 2) + '\n';
   if (!dryRun) {
     for (const side of ['renderer', 'main']) {

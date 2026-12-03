@@ -3,6 +3,7 @@
 // options: Sh, metrics: Ph, style: Ch})})`, oi = c64baa838 _n, li = c19e90103 Uc), sliced once by transcript-rows, behind
 // the host switch local_pierre_file_viewer (false: the host's numbered rows, tests/file-viewer.test.mjs). Source / SSR only:
 // pierre draws its rows in the diffs-container shadow root on the client, so the rows themselves need the GUI check.
+import { releaseLoadDocument } from './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,7 +20,7 @@ const chunk = (name) => fs.readFileSync(path.join(official.ionSource, name), 'ut
 const has = (text, features) => { for (const feature of features) assert.ok(text.includes(feature), feature); };
 const h = React.createElement;
 
-let server, V, rows, gutter, outside;
+let server, V, rows, gutter, outside, Session;
 before(async () => {
   server = await createServer({ configFile: false, root: app, plugins: [react()],
     server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
@@ -27,6 +28,10 @@ before(async () => {
   rows = await server.ssrLoadModule('/src/generated/transcript-rows/rows-cd2efac6e-Be7wcc4w.mjs');
   gutter = await server.ssrLoadModule('/src/generated/transcript-rows/rows-cc3bc2027-CqmDBxcX.mjs');
   outside = await server.ssrLoadModule('/src/generated/transcript-rows/outside-handlers.mjs');
+  // pass 2 Core (U-ALL-FIX-1126): source-session.jsx's graph (chat-renderer-v4's vendor-markdown) also reads document at load, so
+  // it loads here with the load-time document, before the release. (was: loaded lazily inside the session test)
+  Session = await server.ssrLoadModule('/src/source-session.jsx');
+  releaseLoadDocument(); // U-ALL-FIX-1126 integration: the renders below run without a DOM, as before cds-core wave cc3
 });
 after(async () => { await server?.close(); });
 
@@ -120,7 +125,7 @@ test('official: Lu puts a local session\'s read-only text in qi (readOnly: !Au) 
 });
 
 test('session: a file the local session cannot write is the read-only editor; no session keeps pierre', async () => {
-  const S = await server.ssrLoadModule('/src/source-session.jsx');
+  const S = Session;
   const tab = { path: 'src/app.js', text: 'a\n\tb\n' };
   const panel = renderToStaticMarkup(h(S.SourceFilePanel, { sessionId: 's', cwd: '/tmp/work', tab: 'files', onViewChange: () => {},
     view: { fileTabs: [tab], activePath: tab.path, treeShown: false, treeHiddenWhileEmpty: false } }));

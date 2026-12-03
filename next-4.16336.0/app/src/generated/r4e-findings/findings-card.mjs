@@ -247,10 +247,15 @@ var UQe = M(function (e) {
                               defaultMessage: "Fixing\u2026",
                               id: "3+PQeIWE6u",
                             })
-                          : f(Q, {
-                              defaultMessage: "Dismissed",
-                              id: "1MnSfoOO6s",
-                            }),
+                          : n === "unchanged"
+                            ? f(Q, {
+                                defaultMessage: "No change needed",
+                                id: "/sZiHK3SsB",
+                              })
+                            : f(Q, {
+                                defaultMessage: "Dismissed",
+                                id: "1MnSfoOO6s",
+                              }),
                     }),
           }),
         )
@@ -355,17 +360,19 @@ var UQe = M(function (e) {
                           ? f(J, {
                               variant: "secondary",
                               size: "xxs",
-                              className: "text-footnote text-secondary",
+                              className:
+                                "ms-auto shrink-0 text-footnote text-secondary",
                               onClick: y,
                               children: f(Q, {
-                                defaultMessage: "View in diff",
-                                id: "uOq9zQkJel",
+                                defaultMessage: "View in Changes",
+                                id: "pDzdTKDJTu",
                               }),
                             })
                           : a === "unanchored"
                             ? f(ke, {
                                 variant: "neutral",
                                 size: "xs",
+                                className: "ms-auto",
                                 children: f(Q, {
                                   defaultMessage: "Not in the current diff",
                                   id: "opVfIoOutS",
@@ -384,6 +391,7 @@ var UQe = M(function (e) {
     ? K3($, 44, O, k, x, _("li", { className: x, children: [O, k] }))
     : $[47];
 });
+
 var EQ = M(function (e) {
   let $ = J9(167),
     { tool: t, sessionRef: n, fallback: r, onPrefillComposer: i } = e,
@@ -1014,8 +1022,8 @@ var EQ = M(function (e) {
                 onClick: Z,
                 className: "shrink-0 text-footnote text-secondary",
                 children: f(Q, {
-                  defaultMessage: "Walk through in diff",
-                  id: "nR3Fy0tqZk",
+                  defaultMessage: "Walk through in Changes",
+                  id: "u57NwkzDu4",
                 }),
               })
             : null,
@@ -1053,8 +1061,14 @@ var EQ = M(function (e) {
                       children: [
                         f(Ex, {}),
                         f("div", {
+                          role: "group",
+                          "aria-label": a.formatMessage({
+                            defaultMessage: "Findings",
+                            id: "+s3nI3RZtU",
+                          }),
+                          "data-slot": "findings",
                           className:
-                            "grid w-full min-w-0 grid-cols-[minmax(0,max-content)_1fr] gap-y-0.75",
+                            "-mx-pad-xs grid min-w-0 grid-cols-[minmax(0,max-content)_1fr] gap-y-0.75 px-xs",
                           children: BQe(x.findings).map((e, n) =>
                             _(
                               "div",
@@ -1137,6 +1151,7 @@ var EQ = M(function (e) {
       )
     : $[166];
 });
+
 function WQe(e) {
   return e.hasSidePanes;
 }

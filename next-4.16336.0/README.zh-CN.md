@@ -9,7 +9,7 @@
 [English](README.md) · **简体中文**
 
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)
-![内核](https://img.shields.io/badge/内核-DeepSeek%20·%20Codex%20·%20Kimi%20·%20Gemini%20·%20更多-4D6BFE)
+![内核](https://img.shields.io/badge/内核-DeepSeek%20·%20Codex%20·%20OpenCode%20·%20Antigravity-4D6BFE)
 ![简体中文](https://img.shields.io/badge/界面-简体中文%20%2F%20English-D97757)
 [![MIT License](https://img.shields.io/badge/许可证-MIT-2EA44F)](LICENSE)
 
@@ -30,7 +30,7 @@
 
 - **界面和交互一致**：侧栏、输入框与环境栏、对话区（加载行、工具行、diff）、任务清单与下一步框、会话右栏与 Context 明细、设置、菜单和快捷键。
 - **功能一致**：权限模式、计划、侧边对话、定时任务、动态工作流、终端、预览、文件与改动面板、MCP、Skills、插件、Hooks。
-- **AI 你来选**：内置 DeepSeek Harness，也支持 Codex、Kimi、Qwen、MiniMax、Gemini、OpenCode、ZCode、MiMo，或任何 OpenAI 兼容接口。每个模型可以单独设显示名、上下文窗口和图片输入。
+- **AI 你来选**：内置 DeepSeek Harness，也支持 Codex、OpenCode、Antigravity，或任何 OpenAI 兼容接口。每个模型可以单独设显示名、上下文窗口和图片输入。
 - **不需要 Claude 账号**：直接向你选的服务商付费，设置和记录都留在你的 Mac 上。
 
 ## 版本

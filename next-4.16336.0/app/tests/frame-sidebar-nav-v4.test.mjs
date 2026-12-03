@@ -26,6 +26,7 @@
 // test now (was `{ todo: BLOCKED_ORDER }`). The SSR renders stay todo for a different reason: the official nav is
 // client-rendered (shared-39 Xf and others call useSyncExternalStore without getServerSnapshot, which React's server
 // renderer rejects), so it is verified in the isolated-profile Electron GUI instead (surfaces-prod-3/sidebar/prestage-r4).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -346,7 +347,7 @@ test('LocalSessions: getSessionList waits for the loaded list; events follow mai
   const main = read('src/main.jsx');
   assert.match(main, /localSessions: navLocalSessions,/);
   assert.match(main, /localSessionsState: sessionsLoaded \? "loaded" : initSettled && !loading \? "failed" : "loading",/);
-  assert.match(main, /const navLocalSessions = useMemo\(\(\) => codeSessions\.map\(\(session\) => officialLocalSession\(session, sessionMetadata\[session\.id\], officialSessionLive\(session, \{ active: state\.active, approvals: state\.approvals, threadParents: state\.threadParents \}\)\)\),\n    \[codeSessions, sessionMetadata, state\.active, state\.approvals, state\.threadParents\]\);/);
+  assert.match(main, /const navLocalSessions = useMemo\(\(\) => codeSessions\.map\(\(session\) => officialLocalSession\(session, sessionMetadata\[session\.id\], officialSessionLive\(session, \{ active: state\.active, threadStatus: state\.threadStatus, approvals: state\.approvals, threadParents: state\.threadParents \}, \{ connected: boot\?\.connected !== false \}\)\)\),\n    \[codeSessions, sessionMetadata, state\.active, state\.threadStatus, state\.approvals, state\.threadParents, boot\?\.connected\]\);/);
 });
 
 // The row's status dot (shared-57 lC → shared-20 hN → SidebarStatusGlyph: .status-dot 6px, muted while running, warning while

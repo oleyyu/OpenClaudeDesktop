@@ -576,7 +576,9 @@ var Le = o(function (e) {
         Q,
       ));
   } else ((X = $[48]), (Z = $[49]), (Q = $[50]));
-  let Ze = J1($, 64, X) ? K1($, 64, X, r("ul", { children: X })) : $[65];
+  let Ze = J1($, 64, X)
+    ? K1($, 64, X, r("ul", { role: "list", children: X }))
+    : $[65];
   return J3($, 66, Z, Q, Ze)
     ? K3($, 66, Z, Q, Ze, i("div", { className: Z, children: [Q, Ze] }))
     : $[69];

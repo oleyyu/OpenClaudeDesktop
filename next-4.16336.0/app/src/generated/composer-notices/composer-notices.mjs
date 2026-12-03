@@ -220,8 +220,10 @@ function kM(e) {
 function AM(e, t) {
   let n = e.ownerDocument,
     r = n.activeElement;
-  (e.contains(r) || (t && (r === null || r === n.body))) &&
-    MM(e)?.focus({ preventScroll: !0 });
+  if (e.contains(r) || (t && (r === null || r === n.body))) {
+    let t = MM(e);
+    t !== null && noticesLandFocus(t);
+  }
 }
 function jM(e) {
   let t = e.ownerDocument;
@@ -232,8 +234,29 @@ function jM(e) {
     !e.isConnected &&
       n?.isConnected === !0 &&
       (r === null || r === t.body) &&
-      n.focus({ preventScroll: !0 });
+      noticesLandFocus(n);
   });
+}
+function noticesLandFocus(e) {
+  let t = e.ownerDocument,
+    n = () => {
+      t.activeElement !== e &&
+        (e.removeEventListener("blur", n),
+        t.removeEventListener("focusin", n),
+        e.removeAttribute("role"),
+        e.removeAttribute("aria-label"),
+        e.removeAttribute("tabindex"));
+    };
+  (e.setAttribute("tabindex", "-1"),
+    e.setAttribute("role", "group"),
+    e.setAttribute(
+      "aria-label",
+      e.getAttribute("data-cds-landing-label") ?? "",
+    ),
+    e.addEventListener("blur", n),
+    t.addEventListener("focusin", n),
+    e.focus({ preventScroll: !0 }),
+    n());
 }
 function MM(e) {
   return e.closest('[data-cds="ChatComposerNotices"]');
@@ -252,7 +275,7 @@ var NM = class extends f {
     return null;
   }
 };
-var PM = { learnMore: "Learn more" };
+var PM = { learnMore: "Learn more", notices: "Notices" };
 function FM(e) {
   let $ = J9(54),
     {
@@ -291,9 +314,16 @@ function FM(e) {
     let e = p.tone === "warning" ? "warning" : "neutral",
       n = p.action,
       r = p.link,
-      a = o !== void 0 && !i && t.dismissible !== !1,
+      a = o === void 0 || t.dismissible === !1 ? 0 : i ? 1 : 2,
       l = J3($, 5, t.key, o, a)
-        ? I3($, 5, o !== void 0 && a ? () => o(t.key) : void 0, t.key, o, a)
+        ? I3(
+            $,
+            5,
+            a === 0 ? void 0 : a === 1 ? noticeLeavingDismiss : () => o(t.key),
+            t.key,
+            o,
+            a,
+          )
         : $[8],
       u = J3($, 9, p.linkText, s, r)
         ? I3(
@@ -322,7 +352,7 @@ function FM(e) {
               ? d(O, {
                   variant: "secondary",
                   onClick: n.onClick,
-                  busy: n.busy === !0,
+                  busy: typeof n.busy == "boolean" ? n.busy : void 0,
                   children: n.label,
                 })
               : null,
@@ -390,12 +420,27 @@ function FM(e) {
         })
       : $[34],
     I = i ? Lt + " pointer-events-none" : b ? void 0 : Bt,
-    L = f && "relative z-0 bg-page",
+    L = f && "relative z-0 bg-ground",
     R =
       f &&
       r &&
       "before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:-z-[1] before:h-10 before:content-[''] before:page-fade-b-soft",
-    z = J3($, 35, I, L, R) ? K3($, 35, I, L, R, l(Gt, I, qt, L, R)) : $[38],
+    z = J3($, 35, I, L, R)
+      ? K3(
+          $,
+          35,
+          I,
+          L,
+          R,
+          l(
+            Gt,
+            I,
+            "in-data-cds-dock-masked:relative in-data-cds-dock-masked:z-0 in-data-cds-dock-masked:bg-ground in-data-cds-dock-masked:before:pointer-events-none in-data-cds-dock-masked:before:absolute in-data-cds-dock-masked:before:inset-x-0 in-data-cds-dock-masked:before:bottom-full in-data-cds-dock-masked:before:-z-[1] in-data-cds-dock-masked:before:h-10 in-data-cds-dock-masked:before:content-[''] in-data-cds-dock-masked:before:page-fade-b-soft",
+            L,
+            R,
+          ),
+        )
+      : $[38],
     B =
       J1($, 39, i) || J2($, 40, t.key, a)
         ? I2(
@@ -443,6 +488,7 @@ function FM(e) {
       )
     : $[53];
 }
+function noticeLeavingDismiss() {}
 function IM(e, t, n) {
   let r = t.map((e) => ({ notice: e, exiting: !1 })),
     i = new Set(e.map((e) => e.notice.key));
@@ -465,7 +511,7 @@ function LM(e, t) {
   );
 }
 var RM = b(function (e, t) {
-  let $ = J9(47),
+  let $ = J9(50),
     {
       items: n,
       onDismiss: r,
@@ -479,6 +525,7 @@ var RM = b(function (e, t) {
     f = a !== void 0 && a,
     p = o !== void 0 && o,
     m = j(),
+    noticesLabel = D("notices", PM.notices),
     h = J1($, 0, n) ? K1($, 0, n, n ?? []) : $[1],
     g = J1($, 2, h) ? K1($, 2, h, EM(h)) : $[3],
     _ = J1($, 4, g) ? K1($, 4, g, () => IM([], g, !1)) : $[5],
@@ -497,7 +544,7 @@ var RM = b(function (e, t) {
     T = J1($, 12, x)
       ? K1($, 12, x, JSON.stringify(x.filter(zM).map(BM)))
       : $[13],
-    D,
+    de,
     O;
   (J1($, 14, T)
     ? ((O = () => {
@@ -507,10 +554,10 @@ var RM = b(function (e, t) {
         }, 300);
         return () => clearTimeout(e);
       }),
-      (D = [T]),
-      K2($, 14, T, D, O))
-    : ((D = $[15]), (O = $[16])),
-    y(O, D));
+      (de = [T]),
+      K2($, 14, T, de, O))
+    : ((de = $[15]), (O = $[16])),
+    y(O, de));
   let A = E(i),
     N = J1($, 17, g) ? K1($, 17, g, JSON.stringify(g.map(UM))) : $[18],
     ee = J0($, 19) ? K0($, 19, new Set()) : $[19],
@@ -540,11 +587,16 @@ var RM = b(function (e, t) {
     : ((z = $[26]), (B = $[27])),
     M(z, B));
   let V = J0($, 28) ? K0($, 28, { [Rt]: "" }) : $[28],
-    H = J1($, 29, c) ? K1($, 29, c, k("w-full", c)) : $[30],
+    noticesLanding = J1($, 29, noticesLabel)
+      ? K1($, 29, noticesLabel, { "data-cds-landing-label": noticesLabel })
+      : $[30],
+    H = J1($, 31, c)
+      ? K1($, 31, c, k("group/notices w-full outline-none", c))
+      : $[32],
     te;
-  if (J4($, 31, p, f, r, x)) {
-    let e = J3($, 36, p, f, r)
-      ? K3($, 36, p, f, r, (e, t) =>
+  if (J4($, 33, p, f, r, x)) {
+    let e = J3($, 38, p, f, r)
+      ? K3($, 38, p, f, r, (e, t) =>
           d(
             FM,
             {
@@ -558,27 +610,30 @@ var RM = b(function (e, t) {
             e.notice.key,
           ),
         )
-      : $[39];
-    ((te = x.map(e)), K4($, 31, p, f, r, x, te));
-  } else te = $[35];
-  let U = J1($, 40, te)
+      : $[41];
+    ((te = x.map(e)), K4($, 33, p, f, r, x, te));
+  } else te = $[37];
+  let U = J1($, 42, te)
     ? K1(
         $,
-        40,
+        42,
         te,
         d("div", {
           role: "status",
           "aria-live": "polite",
           "aria-atomic": "false",
+          className:
+            "relative after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:bottom-[var(--cds-gap-xs)] after:rounded-composer after:content-[''] group-focus-visible/notices:after:z-[1] group-focus-visible/notices:after:shadow-focus group-focus-visible/notices:after:outline-hidden",
           children: te,
         }),
       )
-    : $[41];
-  return J4($, 42, t, H, U, l)
-    ? K4(
+    : $[43];
+  return J5($, 44, t, noticesLanding, H, U, l)
+    ? K5(
         $,
-        42,
+        44,
         t,
+        noticesLanding,
         H,
         U,
         l,
@@ -586,13 +641,13 @@ var RM = b(function (e, t) {
           ref: t,
           "data-cds": "ChatComposerNotices",
           ...V,
-          tabIndex: -1,
+          ...noticesLanding,
           className: H,
           "data-testid": l,
           children: U,
         }),
       )
-    : $[46];
+    : $[49];
 });
 function zM(e) {
   return e.exiting;

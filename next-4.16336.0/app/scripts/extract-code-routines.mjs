@@ -59,6 +59,7 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official3 from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -454,14 +455,15 @@ const target4 = (() => {
     'cd1ced056-C3u39bl_.js': {
       r: { name: 'UpsertScheduledTaskModalSurface', features: ['id: "scheduled_task_upsert_modal",', 'pick: (e) => e.UpsertScheduledTaskModal,'], boundary: B('cd1ced056-BUYB9IOz.js', 'r') },
     },
-    'shared-60-DmOyT7JJ.js': {
-      De: { name: 'SlashCommandChip', features: ['if (o.unresolved) {', 'onChipClick: u,'], boundary: B('shared-13-DBkfWBVo.js', 'P') },
-    },
+    // prep 11-26 (cds-core wave cc3 relink): shared-60 De (SlashCommandChip), shared-123 W$ (the tiered lazy-entry factory) and
+    // shared-36 Db (ConnectorFavicon) are held by cds-core now (HumanTextBlock's closure) and published (SlashCommandChip,
+    // defineLazyEntry, ConnectorFavicon), so this graph links them instead of answering them. Was: adapters
+    // De SlashCommandChip (B shared-13 P), W$ lazySurface (B shared-104 ss), Db ConnectorFavicon (B shared-7 Hk). The chip still
+    // never draws (useSlashCommandCatalog stays the empty host catalog); W$'s loads keep their pinned lazyImports.
     'shared-33-DtdykY0y.js': {
       Tq: { name: 'useSlashCommandCatalog', features: ['source: "mcp",'], boundary: B('shared-5-Bg6ZMqvt.js', 'Dz') },
     },
     'shared-123-1Hc1RTKl.js': {
-      W$: { name: 'lazySurface', features: ['let t = Wo(e.entry),', 'i = e.options.suspense === !0 ? void 0 : e.options.loading,'], boundary: B('shared-104-CTONUSaz.js', 'ss') },
       fR: { name: 'useCodeScheduledTasksGate', features: ['t = V("chilling_sloth_clocks"),', 'hE("ccdScheduledTasksEnabled", i);'], boundary: B('shared-78-D5Fw2h0a.js', 'WK') },
       Rv: { name: 'useWslRoutinesSupported', features: ['return K()?.wslRoutines?.status === "supported";'], boundary: B('shared-78-D5Fw2h0a.js', 'wT') },
       xC: { name: 'useAccountSettingsSettled', features: ['let e = bC(),', 't = St().data !== void 0;'], boundary: B('shared-78-D5Fw2h0a.js', 'xD') },
@@ -543,7 +545,6 @@ const target4 = (() => {
       eb: { name: 'resolveRunMcpServers', features: ['filterFilesystem: !0', 'return { mcpServers: a, remoteMcpServers: o, enabledMcpTools: s };'], boundary: B('shared-6-sd9jbJqs.js', 'EF') },
       FI: { name: 'EffortControlSlot', features: ['import("./c8e04f916-DxnnNQyG.js")', 'default: e?.EffortControl ?? II'], boundary: B('shared-7-DBAgAi5H.js', 'lw') },
     },
-    'shared-36-fqRFYwOb.js': { Db: { name: 'ConnectorFavicon', features: ['"data-testid": "connector-icon-globe-fallback",'], boundary: B('shared-7-DBAgAi5H.js', 'Hk') } },
     'ce2cf86ad-BYMiwAYw.js': {
       R: { name: 'useEnsureWorkspaceTrust', features: ['async (t, n, r) => (await e(t, n, r)) === "accepted"'], boundary: B('ce2cf86ad-DV2C6-s-.js', 'I') },
       G: { name: 'useStartLocalSession', features: ['let { remote: r, attachments: a, ...o } = t,'], boundary: B('ce2cf86ad-DV2C6-s-.js', 'U') },
@@ -589,12 +590,82 @@ const target4 = (() => {
   // predicates (invisible-character.mjs: j_ M_ yv Cv Dv kv) and exports kv as isHiddenCharacter. The mention escaper this
   // graph cuts (shared-212 Pv / Fv / Iv) reaches only kv, so kv is linked from r3b-tasks (one copy) instead of cutting
   // kv and the five bindings behind it again (r3b-tasks-subtask tasks-05).
-  const linkedGraphs = {
-    'shared-212-BHMAi0oa.js#kv': { area: 'r3b-tasks', target: 'invisible-character.mjs', exportName: 'isHiddenCharacter' },
+  // pass 2 Core (cds-core wave cc4): cds-core now holds kv (the shared-212 closure of the composer draft state it publishes) and
+  // publishes it as isHiddenCharacter, so kv is linked from cds-core (one copy), not from r3b-tasks.
+  // (was: 'shared-212-BHMAi0oa.js#kv': { area: 'r3b-tasks', target: 'invisible-character.mjs', exportName: 'isHiddenCharacter' })
+  const linkedGraphs = {};
+  // ── 6.28899.6 ports (claude-6.28899.6-1to1-20261130 library lane; port-with-citation, FIDELITY POLICY 3) ────────────
+  // cds-core stays on 4.16336.0, so code-routines-v4 keeps its 4.16336.0 closure and provenance; each port below
+  // reproduces a 6.28899.6 change verified against the cited 6.28899.6 declaration via ports6().
+  const CD75_6 = 'cd75b47e6-CkRhdr3A.js';
+  const CBD6 = 'cbd6c85c8-DhJmjDyn.js';
+  const CFC6 = 'cfc18e0f4-C_Dr7nA2.js';
+  const CD75_4 = 'cd75b47e6-BcflIwff.js';
+  const CBD4 = 'cbd6c85c8-CxDdK_2w.js';
+  const CFC4 = 'cfc18e0f4-C_rkZ1o0.js';
+  const portImports6 = {
+    [CD75_4]: {
+      _useRef6: { kind: 'react', from: 'react', name: 'useRef', via: 'react#useRef' },
+      _GalleryPage6: { kind: 'adapter', from: adapterModuleFor('src/source-code-routines-v4-adapters.jsx'), name: 'GalleryPage6', via: `${CD75_6}#k` },
+      _GalleryListingScroll6: { kind: 'adapter', from: adapterModuleFor('src/source-code-routines-v4-adapters.jsx'), name: 'GalleryListingScroll6', via: `${CD75_6}#j` },
+      _scrollListingTop6: { kind: 'adapter', from: adapterModuleFor('src/source-code-routines-v4-adapters.jsx'), name: 'scrollListingTop6', via: `${CD75_6}#A` },
+    },
   };
+  const ports6List = [
+    // library-06: 6.28899.6 cd75b47e6-CkRhdr3A.js#fe + #k (GalleryPageLayout):
+    // destructure listing / listingTopRef, add data-page-under-frame / data-scrolls-under-page-header,
+    // render tall-frame dframe-row-over-unpinned-header bg-ground row, render GalleryPage6 (data-header-unpinned,
+    // bg-ground, stuck-mark / level-mark, unpinned scroll-mt, contentVisibility hidden cache) & GalleryListingScroll6.
+    { item: 'library-06', official: `${CD75_6}#fe`, binding: `${CD75_4}#C`,
+      from: 'function C(e){let $=J9(24),r,i,a;J1($,0,e)?({children:i,banner:r,...a}=e,K3($,0,e,r,i,a)):(r=$[1],i=$[2],a=$[3]);let o=m(),c=h()?"div":"main",l=a.header===!1?void 0:"",u=s(1),d=o!=="compact",f=J2($,4,r,l)?K2($,4,r,l,r&&t("div",{"data-scrolls-under-page-header":l,children:r})):$[6],p=J0($,7)?K0($,7,{"--list-header-scroll-offset":`var(${ee})`}):$[7],g=J3($,8,c,i,l)?K3($,8,c,i,l,t(c,{"data-scrolls-under-page-header":l,className:"flex flex-1 flex-col",style:p,children:i})):$[11],_=J5($,12,o,a,d,f,g)?K5($,12,o,a,d,f,g,t(x,{band:o,translucentHeader:d,banner:f,...a,children:g})):$[17],v=J1($,18,u)||J1($,19,a.header)?I1($,19,Z1($,18,a.header===!1?t("div",{"aria-hidden":!0,className:S,style:{zIndex:u}}):null,u),a.header):$[20];return J2($,21,_,v)?K2($,21,_,v,n("div",{className:"flex flex-1 flex-col",children:[v,_]})):$[23]}',
+      to: 'function C(e){let{children:i,banner:r,listing:_listing6,listingTopRef:_listingTopRef6,...a}=e,o=m(),c=h()?"div":"main",l=a.header===!1?void 0:"",u=s(1),_p21=s(21),_underFrame=a.header===void 0&&o!=="tall"?o:void 0,_ownSentinel=_useRef6(null),_sentinel=a.topSentinelRef??_ownSentinel,_runScroll=()=>{_listingTopRef6?.current?_scrollListingTop6(_listingTopRef6.current):_sentinel.current?.scrollIntoView({block:"nearest"})},d=o!=="compact",f=r&&t("div",{"data-scrolls-under-page-header":l,children:r}),p={"--list-header-scroll-offset":`var(${ee})`},g=t(c,{"data-scrolls-under-page-header":l,className:"flex flex-1 flex-col",style:p,children:i}),_=t(_GalleryPage6,{band:o,translucentHeader:d,banner:f,...a,topSentinelRef:_sentinel,children:g}),_unpinnedScroll=a.header==="unpinned"?"":void 0,v=a.header===!1?t("div",{"aria-hidden":!0,className:S,style:{zIndex:u}}):null,_tallFrameRow=_underFrame==="tall-frame"?t("div",{"aria-hidden":!0,className:"dframe-row-over-unpinned-header sticky top-0 order-first -mb-[48px] hidden h-[48px] shrink-0 bg-ground",style:{zIndex:_p21}}):null,_scrollTracker=t(_GalleryListingScroll6,{listing:_listing6,run:_runScroll});return n("div",{className:"flex flex-1 flex-col","data-scrolls-under-page-header":_unpinnedScroll,"data-page-under-frame":_underFrame,children:[v,_,_tallFrameRow,_scrollTracker]})}',
+      evidence: ['"data-page-under-frame":', 'dframe-row-over-unpinned-header sticky top-0 order-first -mb-[48px] hidden h-[48px] shrink-0 bg-ground'],
+      why: '6.28899.6 cd75b47e6#fe + #k: unpinned header, data-page-under-frame, tall-frame bg-ground row, listingTopRef scroll restoration, GalleryPage6' },
+
+    // library-37: 6.28899.6 cbd6c85c8-DhJmjDyn.js#ff + shared-160-Cypm9y__.js#af: auto-fill routine grid with mb-3 md:mb-6.
+    { item: 'library-37', official: `${CBD6}#ff`, binding: `${CBD4}#hd`,
+      from: 'className:"mb-3 grid auto-rows-fr grid-cols-1 gap-3 md:mb-6 md:grid-cols-2 md:gap-6"',
+      to: 'className:"mb-3 md:mb-6 grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(calc(19rem*var(--cds-rem-scale,1)),40%)),1fr))]"',
+      evidence: ['`mb-3 md:mb-6 ${Mn}`'],
+      why: '6.28899.6 cbd6c85c8#ff: responsive auto-fill routine grid with mb-3 md:mb-6' },
+
+    // library-37: 6.28899.6 cbd6c85c8-DhJmjDyn.js#vf: stable scrollbar gutter and role="group" on embedded list group.
+    { item: 'library-37', official: `${CBD6}#vf`, binding: `${CBD4}#xd`,
+      from: 'className:`h-full overflow-y-auto ${ur}`',
+      to: 'className:"h-full overflow-y-auto [scrollbar-gutter:stable]"',
+      evidence: ['"h-full overflow-y-auto [scrollbar-gutter:stable]"'],
+      why: '6.28899.6 cbd6c85c8#vf: page scroller uses h-full overflow-y-auto [scrollbar-gutter:stable]' },
+    { item: 'library-37', official: `${CBD6}#vf`, binding: `${CBD4}#xd`,
+      from: '{tabIndex:-1,className:"flex flex-col gap-lg outline-none"',
+      to: '{tabIndex:-1,role:"group",className:"flex flex-col gap-lg outline-none"',
+      evidence: ['tabIndex:-1,role:"group",className:"flex flex-col gap-lg outline-none"'],
+      why: '6.28899.6 cbd6c85c8#vf: embedded routines container sets role="group"' },
+
+    // library-37: 6.28899.6 cfc18e0f4-C_Dr7nA2.js#tt + #rt: detail lastRunFailed, urgent host-wait variant, worktreeFailed message.
+    { item: 'library-37', official: `${CFC6}#tt`, binding: `${CFC4}#W`,
+      from: 'X=G?.wantsPerson?"needsInput":st==="tooLate"||Ve(s,M)?"didNotRun":Ae(s),',
+      to: 'X=G?.wantsPerson?"needsInput":st==="tooLate"||Ve(s,M)?"didNotRun":(s.lastRunFailed||g?.[0]?.runFailed===!0)?"lastRunFailed":Ae(s),',
+      evidence: ['"lastRunFailed"'],
+      why: '6.28899.6 cfc18e0f4#tt: surface lastRunFailed status in local routine detail' },
+    { item: 'library-37', official: `${CFC6}#tt`, binding: `${CFC4}#W`,
+      from: 'variant:K.onlyPerson?"warning":"neutral",role:K.onlyPerson?"alert":"status"',
+      to: 'variant:K.onlyPerson?"urgent":"neutral",role:K.onlyPerson?"alert":"status"',
+      evidence: ['variant:q.onlyPerson?"urgent":"neutral",role:q.onlyPerson?"alert":"status"'],
+      why: '6.28899.6 cfc18e0f4#tt: host-wait banner uses urgent variant when onlyPerson' },
+    { item: 'library-37', official: `${CFC6}#tt`, binding: `${CFC4}#W`,
+      from: '(K.cause==="keyChanged"||K.cause==="keyNotTrusted")&&e("span",{children:e(E,{...U.keyCaution,values:{host:k}})}),',
+      to: '(K.cause==="keyChanged"||K.cause==="keyNotTrusted")&&e("span",{children:e(E,{...U.keyCaution,values:{host:k}})}),K.cause==="worktreeFailed"&&e("span",{children:e(E,{defaultMessage:"To see why, start a session in this routine\\u2019s folder with Worktree on.",id:"LpC5r4r3gb"})}),',
+      evidence: ['q.cause==="worktreeFailed"'],
+      why: '6.28899.6 cfc18e0f4#tt: host-wait banner adds worktreeFailed guidance' },
+    { item: 'library-37', official: `${CFC6}#rt`, binding: `${CFC4}#Qe`,
+      from: '{status:n}=t,r=n==="active",i=J1($,0,r)?K1($,0,r,r?e(y,{name:"CheckCircle",size:"xs",className:"text-success"}):void 0):$[1],a=r?U.active:n==="completed"?U.ran:n==="needsInput"?Be.needsInput:n==="didNotRun"?Be.didNotRun:U.paused,',
+      to: '{status:n,label:_lbl6}=t,r=n==="active"&&_lbl6===void 0,i=J1($,0,r)?K1($,0,r,r?e(y,{name:"CheckCircle",size:"xs",className:"text-success"}):void 0):$[1],a=_lbl6??(r?U.active:n==="completed"?U.ran:n==="needsInput"?Be.needsInput:n==="didNotRun"?Be.didNotRun:n==="lastRunFailed"?{defaultMessage:"Last run failed",id:"TxaiQRBffd"}:U.paused),',
+      evidence: ['t==="lastRunFailed"?M.lastRunFailed:H.paused'],
+      why: '6.28899.6 cfc18e0f4#rt: LocalStatusChip supports label override and lastRunFailed status' },
+  ];
   return { official, output: path.join(root, 'src/generated/code-routines-v4'), adapterFile: 'src/source-code-routines-v4-adapters.jsx', sharedGraph: 'cds-core', linkedArea: 'routines-shared-v4', uniqueRoots: true,
     isolatedGraph: { productionOutput: 'src/generated/code-routines', productionSwitchNotBeforeBatch: 11, heldBy: legacyConsumers },
-    roots, lazyImports, vendorCopies, memberStatements, adapterTable, rawCallSites, allowedGlobals, linkedGraphs };
+    roots, lazyImports, vendorCopies, memberStatements, adapterTable, rawCallSites, allowedGlobals, linkedGraphs, ports6List, portImports6 };
 })();
 
 export const contracts = Object.freeze({ [official3.referenceVersion]: legacy, [official4.referenceVersion]: target4 });
@@ -1163,6 +1234,8 @@ export async function extractCodeRoutines({ check = false, survey = false, extra
     throw error;
   }
   // Emit one module per source chunk.
+  const rewrites6 = contract.ports6List ? await ports6(contract.ports6List) : {};
+  const appliedRewrites = [];
   const files = {};
   const manifest = {
     referenceVersion, referenceSnapshot, generator: 'scripts/extract-code-routines.mjs', adapterModule: adapterFile,
@@ -1210,6 +1283,10 @@ export async function extractCodeRoutines({ check = false, survey = false, extra
         imports.set(dep, { ...spec, via: key });
       }
     }
+    for (const [local, spec] of Object.entries(contract.portImports6?.[file] ?? {})) {
+      if (locals.has(local) || imports.has(local)) throw Error(`portImports6 ${file}#${local} collides with a binding`);
+      imports.set(local, { ...spec });
+    }
     for (const [local, entry] of order) {
       const init = entry.kind === 'var' ? entry.node.init : null;
       if (init?.type !== 'CallExpression' || init.callee.type !== 'Identifier') continue;
@@ -1239,6 +1316,12 @@ export async function extractCodeRoutines({ check = false, survey = false, extra
       let text = emittedText(src, entry);
       const pins = lazyImports[`${file}#${local}`];
       if (pins) for (const target of Object.keys(pins)) text = text.split(`import("./${target}")`).join(`import("./${moduleName(target)}")`);
+      for (const r of rewrites6[`${file}#${local}`] ?? []) {
+        const hits = text.split(r.from).length - 1;
+        if (hits !== 1) throw Error(`rewrite ${file}#${local}: expected 1 match for ${JSON.stringify(r.from.slice(0, 80))}, got ${hits}`);
+        text = text.split(r.from).join(r.to);
+        appliedRewrites.push({ binding: `${file}#${local}`, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to) });
+      }
       return text;
     });
     let exportText = `export { ${order.map(([l]) => l).join(', ')} };`;
@@ -1265,6 +1348,11 @@ export async function extractCodeRoutines({ check = false, survey = false, extra
     });
   }
   if (unboundGlobals.length) throw Error(`unbound globals:\n${unboundGlobals.join('\n')}`);
+  if (Object.keys(rewrites6).length) {
+    const expectedCount = Object.values(rewrites6).reduce((n, list) => n + list.length, 0);
+    if (appliedRewrites.length !== expectedCount) throw Error(`rewrites6: applied ${appliedRewrites.length}/${expectedCount}`);
+    manifest.rewrites = appliedRewrites;
+  }
   const state = new Map();
   const walk = (name, trail) => {
     if (state.get(name) === 'done') return;

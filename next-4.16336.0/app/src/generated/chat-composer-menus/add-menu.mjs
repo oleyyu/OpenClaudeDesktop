@@ -6,6 +6,7 @@ const chatAddMenuMessages = Object.freeze({
     id: "OnsnuZtVJO",
   },
   addFilesOrPhotos: { defaultMessage: "Add files or photos", id: "vVSGqeakjA" },
+  addFolder: { defaultMessage: "Add folder", id: "lhYeghbH/7" },
   takeAScreenshot: { defaultMessage: "Take a screenshot", id: "fVVgugcqfW" },
   couldNotCaptureScreen: {
     defaultMessage: "Could not capture screen.",
@@ -53,11 +54,18 @@ const chatAddMenu = Object.freeze({
   separators: { tools: "separator-tools", modes: "separator-modes" },
   items: {
     uploadFile: { type: "button", icon: "Attachment", focusesNothing: true },
+    addFolder: { type: "button", icon: "FolderPlus" },
     screenshot: { type: "button", icon: "Camera" },
     project: { type: "submenu", icon: "Projects", maxVisibleItems: 8.5 },
     projectRow: { type: "checkbox", icon: "Projects", closeOnClick: true },
     projectNotice: { type: "button", disabled: true },
-    webSearch: { type: "checkbox", icon: "Globe", closeOnClick: true },
+    webSearch: {
+      type: "checkbox",
+      icon: "Globe",
+      closeOnClick: true,
+      saysNewState: true,
+      focusesNothing: true,
+    },
     webSearchBlocked: {
       type: "checkbox",
       icon: "Lock",
@@ -65,7 +73,13 @@ const chatAddMenu = Object.freeze({
       disabled: true,
       closeOnClick: false,
     },
-    research: { type: "checkbox", icon: "Research", closeOnClick: true },
+    research: {
+      type: "checkbox",
+      icon: "Research",
+      closeOnClick: true,
+      saysNewState: true,
+      focusesNothing: true,
+    },
   },
   popup: {
     align: "start",

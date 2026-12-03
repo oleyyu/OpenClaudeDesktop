@@ -3,6 +3,7 @@
 // and every chin trigger is the official one (tQ in vQ, the CDS ModelSelector pill, EffortControl's trigger, yZ's ring
 // button over the shared-8 KV ring), built from view-tabs CDS components and generated originals. SSR, element props,
 // a CDS-Tooltip props probe, a real cascade over the renderer's stylesheets and the shipped chunks; nothing opens a window.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

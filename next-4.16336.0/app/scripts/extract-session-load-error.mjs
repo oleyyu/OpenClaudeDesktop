@@ -310,6 +310,8 @@ export async function extractSessionLoadError({ check = false, output: outputDir
   const output = path.resolve(root, outputDir);
   const cache = new Map();
   const graph = await sharedGraph();
+  const { sessionLoadErrorPorts } = await import('./code-6-ports.mjs');
+  const portRewrites = await sessionLoadErrorPorts();
   const emitted = [];
   const manifest = {
     referenceVersion, referenceSnapshot, generator: 'scripts/extract-session-load-error.mjs',
@@ -420,7 +422,20 @@ export async function extractSessionLoadError({ check = false, output: outputDir
       await add(name, name);
     }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, entry]) => emittedText(src, entry));
+    // claude-6.28899.6-1to1-20261130 lane code (code-25): cited 6.28899.6 ports on this 4.16336.0 cut (scripts/code-6-ports.mjs
+    // sessionLoadErrorPorts, ports6: '<chunk>#<local>' -> [{ from, to, why }]); each `from` must occur exactly once in the
+    // raw declaration, and every applied rewrite is recorded in the manifest. The area's provenance stays 4.16336.0.
+    const appliedRewrites = [];
+    const blocks = order.map(([name, entry]) => {
+      let text = emittedText(src, entry);
+      for (const rw of portRewrites[`${spec.source}#${name}`] ?? []) {
+        const count = text.split(rw.from).length - 1;
+        if (count !== 1) throw Error(`${spec.target}: rewrite for ${spec.source}#${name} matches ${count} times, expected 1: ${rw.why}`);
+        text = text.replace(rw.from, () => rw.to);
+        appliedRewrites.push({ binding: `${spec.source}#${name}`, from: rw.from, to: rw.to, why: rw.why });
+      }
+      return text;
+    });
     const groups = new Map();
     for (const [local, entry] of imports) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -445,6 +460,7 @@ export async function extractSessionLoadError({ check = false, output: outputDir
         ...(e.original ? { original: e.original } : {}), ...(e.linkedSha256 ? { linkedSha256: e.linkedSha256 } : {}) })),
       exports: spec.exports,
       ...(spec.locate ? { locate: spec.locate } : {}),
+      ...(appliedRewrites.length ? { rewrites: appliedRewrites } : {}),
       heldByCdsCore,
     });
     emitted.push({ spec });

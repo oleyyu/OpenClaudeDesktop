@@ -5,6 +5,7 @@
 //  tasks-02  the sub-agent / task list content-visibility variant is a GrowthBook gate (__gb__81656526 read through
 //            shared-25 Zs = `.on`); with no GrowthBook the host stays on the gate-off branch.
 //  cov1-03 / cov11-01  pinned evidence that the changes live only in the Code (CCD) routine form / Run now path.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

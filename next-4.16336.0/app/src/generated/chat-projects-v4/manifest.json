@@ -760,7 +760,7 @@
       "target": "cbef3b9e7.mjs",
       "source": "cbef3b9e7-CCVzzPIb.js",
       "sourceSha256": "df4a5003682cb686a46fd99be004bfe6014f5bdc23385facef3f8036a18f371c",
-      "sha256": "6a08e24103e4566f79fca45e521825d304fe8c55430367fe79c0a6712335d331",
+      "sha256": "421b1f394220e2f8a6418bb239d681d1032f78b915051eae79bf5549109ec794",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -983,7 +983,11 @@
         "Wh",
         "YU"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Hh",
+        "Vh",
+        "mh"
+      ]
     },
     {
       "target": "c444bcdd7.mjs",
@@ -1077,7 +1081,7 @@
       "target": "shared-140.mjs",
       "source": "shared-140-DfG6VwpK.js",
       "sourceSha256": "c23715333142677854aedb06a57a4993941dbe8da6b7dba8f687d7d8428433d3",
-      "sha256": "e4e2648fa0ae63c51efbdaac9afa0e64e3968ce0d8a5cee81bb5c0acf16e5010",
+      "sha256": "732cd17833e48c40908115c10263cc79d4e825e317e74ad5ed4ffaace41e7a6c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1507,13 +1511,15 @@
       "sharedExports": [
         "xb"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "xb"
+      ]
     },
     {
       "target": "c9b54eb90.mjs",
       "source": "c9b54eb90-D0FvVL5w.js",
       "sourceSha256": "58231569c0a4989f2d2ffcb91ff668f153953fda794ebd98fa00223b499bb261",
-      "sha256": "8b6b43519757335fc47b16073493c7bfb2a96ca44f84200f70fc885be3ac8edb",
+      "sha256": "b42ed7836339914f2f9abbfbf57ec2d31b87c94b0631b1e0749052e23756f062",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2698,7 +2704,9 @@
         "gI",
         "zG"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "zG"
+      ]
     },
     {
       "target": "c9260427e.mjs",
@@ -2876,7 +2884,7 @@
       "target": "cf2f34ee4.mjs",
       "source": "cf2f34ee4-CGe8SQnD.js",
       "sourceSha256": "5b2837b88463e1dcc0d195bf46adf911133fc2db849eb0410bdb95505d53eef4",
-      "sha256": "1ab25a0c369d72a149ace4bd8057c3bc29e4efa70a9b92ef18527f8f32408184",
+      "sha256": "1a6222485a35ee0d55c2efe5346dedd35d7f9b69f3dd8db2db590aedd2fd17e5",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3807,7 +3815,9 @@
       "sharedExports": [
         "pC"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "pC"
+      ]
     },
     {
       "target": "shared-2.mjs",
@@ -4322,7 +4332,7 @@
       "target": "c71dee58b.mjs",
       "source": "c71dee58b-CV9X9s_h.js",
       "sourceSha256": "109f4f2a443cdafe3fa8f05477dd0ee90cb9eba245447813816246f0cb590211",
-      "sha256": "1f207e3318d8d3aa68579076bdf0d2983af6d6445177708694ea6aa59612bbbb",
+      "sha256": "0e5214cd20619970fdeee17c8af88d801d3abb13b47e1412c00f70681772eb97",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5172,6 +5182,232 @@
       "features": [
         "t(ot,{isOpen:h,onClose:P,spaceId:a.id,spaceName:a.name,spaceDescription:a.description})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cbef3b9e7-CCVzzPIb.js#s",
+      "why": "6.28899.6 cbef3b9e7#s: the announce prop (library-43).",
+      "fromSha256": "e7e7378fda1b6c122919c4f42185219a3268f5631ed4dedb1741da2d6c4a9f83",
+      "toSha256": "8cf5a38199ca4f9d3dbc077f2a759521a2c077ca611e343e30d963a59916746e",
+      "from": "ctaBusyLabel:C}=s,",
+      "to": "ctaBusyLabel:C,announce:__announce}=s,"
+    },
+    {
+      "binding": "cbef3b9e7-CCVzzPIb.js#s",
+      "why": "6.28899.6 cbef3b9e7#s: `M = w ?? (D === \"error\" && !j)` (library-43).",
+      "fromSha256": "596b5ec034c954673094718309aa70cc33bbae70f5843dc29e5e09bc8d6a8667",
+      "toSha256": "a187e970a805c87f0d12e8dab40ebe892e2bcf70981ddce0a1575784f5e949d1",
+      "from": "A=S!==void 0&&S,",
+      "to": "A=S!==void 0&&S,__alert=__announce??(E===\"error\"&&!A),"
+    },
+    {
+      "binding": "cbef3b9e7-CCVzzPIb.js#s",
+      "why": "6.28899.6 cbef3b9e7#s: `R = P && M ? <div role=\"alert\">{P}</div> : P` (library-43).",
+      "fromSha256": "e471e615752e0c6dca1810f19f93e177d95f5e634bbf0017e737844fbad19e89",
+      "toSha256": "c03f2ae6e26d584d814de0b59747399824183e33fd158b7c6e02e197c1f7c6b2",
+      "from": "I=J1($,12,d)?",
+      "to": "__F=F&&__alert?t(\"div\",{role:\"alert\",children:F}):F,I=J1($,12,d)?"
+    },
+    {
+      "binding": "cbef3b9e7-CCVzzPIb.js#s",
+      "why": "6.28899.6 cbef3b9e7#s: the headline slot is R (library-43).",
+      "fromSha256": "423666e4f26d20d720315b5fa11028b22e29fe0f3c0e61cacc7513e0a1696cce",
+      "toSha256": "cf3ecacaee0cbf325ccb1c733a48c628f21a689a3243ed50418b818c74f22b09",
+      "from": "J5($,21,P,F,I,L,N)?K5($,21,P,F,I,L,N,n(r,{className:N,children:[P,F,I,L]}))",
+      "to": "J5($,21,P,__F,I,L,N)?K5($,21,P,__F,I,L,N,n(r,{className:N,children:[P,__F,I,L]}))"
+    },
+    {
+      "binding": "shared-140-DfG6VwpK.js#ts",
+      "why": "6.28899.6 shared-140#Gh: one ref, no pending read, no open counter (library-44).",
+      "fromSha256": "58015815f02cb77a130b07caae238be3a3c2429f39133c7a5d1a5c396f4431b1",
+      "toSha256": "4067069d730370220f4052ce72b6ecac0464d9244c4d013c9b9f64b01bf5f971",
+      "from": "{mutateAsync:p,isPending:m}=ht(i,s),h=S(null),g=S(null),[_,v]=u(0),",
+      "to": "{mutateAsync:p}=ht(i,s),h=S(null),"
+    },
+    {
+      "binding": "shared-140-DfG6VwpK.js#ts",
+      "why": "6.28899.6 shared-140#Gh: no open counter (library-44).",
+      "fromSha256": "dcb2170a5af15d614aee551f5531e9212b372c45e556590ede0b40dc08ff4dc2",
+      "toSha256": "accb05ba56928995778b22deaa149d2c067deaeee9c0e2f879314e6d72f7c910",
+      "from": "t&&(b(r),v(ns),w(r.trim()!==\"\"),O(!1))",
+      "to": "t&&(b(r),w(r.trim()!==\"\"),O(!1))"
+    },
+    {
+      "binding": "shared-140-DfG6VwpK.js#ts",
+      "why": "6.28899.6 shared-140#Gh k: `let r = m.current?.value.trim(); !r || !t || (p(…), s?.(r), n())` (library-44).",
+      "fromSha256": "32d2f2049efb133312380201eb9e94b782cb72e65d896054144b049993c69097",
+      "toSha256": "d2ba05b6daf1a6a9a1f04efccfd1419a424cbecaeef80fd8a7f188dd87ecd728",
+      "from": "N=J5($,9,n,c,l,_,p,y)?K5($,9,n,c,l,_,p,y,e=>{e.preventDefault();let t=g.current,r=t?.openCount===_?t.name:y,i=(h.current?.value??r).trim();i&&(p({name:i}).then(()=>l?.(!0),()=>l?.(!1)),c?.(i),n())}):$[15]",
+      "to": "N=e=>{e.preventDefault();let r=h.current?.value.trim();!r||!t||(p({name:r}).then(()=>l?.(!0),()=>l?.(!1)),c?.(r),n())}"
+    },
+    {
+      "binding": "shared-140-DfG6VwpK.js#ts",
+      "why": "6.28899.6 shared-140#Gh j: the change only tracks emptiness (library-44).",
+      "fromSha256": "6ddc683c45fcfa55772bb5f712ffdf273d14b396762503c3e3f1fb108afb26eb",
+      "toSha256": "49b656ab97e046b9b2bf57ef7e60939679a5542d63e039df4e1b8cae93955f4b",
+      "from": "F=J1($,18,_)?K1($,18,_,e=>{g.current={openCount:_,name:e.target.value},w(e.target.value.trim()!==\"\")}):$[19]",
+      "to": "F=J0($,18)?K0($,18,e=>w(e.target.value.trim()!==\"\")):$[18]"
+    },
+    {
+      "binding": "shared-140-DfG6VwpK.js#ts",
+      "why": "6.28899.6 shared-140#Gh P: Cancel is never disabled (library-44).",
+      "fromSha256": "35164c8ebcc7b54e0c790d9f6f1ae9fe33e5bc82c4eebf95d5bf7d30eb0081ad",
+      "toSha256": "2399bcfe185133bd19a881a9188e7c6e9c6968af229c37336a0350d0f5f30415",
+      "from": "z=J1($,28,m)?K1($,28,m,a(I.Close,{render:a(A,{disabled:m,children:ee})})):$[29]",
+      "to": "z=J0($,28)?K0($,28,a(I.Close,{render:a(A,{children:ee})})):$[28]"
+    },
+    {
+      "binding": "shared-140-DfG6VwpK.js#ts",
+      "why": "6.28899.6 shared-140#Gh: `F = !y` (library-44).",
+      "fromSha256": "3e57f2292e06fafaf314f22802c09bc806188ac80d28c585c215a746b4604507",
+      "toSha256": "ba45db14326ff0de639860b8c27ec9698f8537a458687a50ad33845c3780f020",
+      "from": "B=m||!C,",
+      "to": "B=!C,"
+    },
+    {
+      "binding": "c9b54eb90-D0FvVL5w.js#Ie",
+      "why": "6.28899.6 cb107efad#ct: text-body (library-12).",
+      "fromSha256": "333c13049421c89e03147893c17c6b8a807fcfc9020a75118bffad89aa562435",
+      "toSha256": "df87d624b8739cf41dcbc89f61803cd7b7b5d898412ea38c74ea4f40cd2ff686",
+      "from": "r(\"h3\",{className:\"text-secondary text-sm mb-2\",children:r(Z,{defaultMessage:\"Tools\"",
+      "to": "r(\"h3\",{className:\"text-secondary text-body mb-2\",children:r(Z,{defaultMessage:\"Tools\""
+    },
+    {
+      "binding": "c9b54eb90-D0FvVL5w.js#Ie",
+      "why": "6.28899.6 cb107efad#ct: text-body (library-12).",
+      "fromSha256": "85c844a7b89e8b130704782d7f2286ce2f9f57586b9a5949c8aa2a238b46b7ab",
+      "toSha256": "437c2dd1e53a9c57fa3f917e77b246160c324bd04b1de8c8214f1e6c8609e859",
+      "from": "r(\"h3\",{className:\"text-secondary text-sm mb-2\",children:r(Z,{defaultMessage:\"Connectors\"",
+      "to": "r(\"h3\",{className:\"text-secondary text-body mb-2\",children:r(Z,{defaultMessage:\"Connectors\""
+    },
+    {
+      "binding": "c9b54eb90-D0FvVL5w.js#We",
+      "why": "6.28899.6 c9b54eb90#E: the description ends with \"These work alongside your <link>instructions for Claude</link>.\" (library-13).",
+      "fromSha256": "d5c916d69fb4504779cb1db39683b7c5c958f2372e20b9db3c6e994af405c8b0",
+      "toSha256": "4ec5002bf34f2d949c3940f2945ebcbdb187a15c5c620d4c95797eaaadd7ddbd",
+      "from": "r(Z,{...x.instructionsWorkAlongside,values:K})",
+      "to": "r(Z,{defaultMessage:\"These work alongside your <link>instructions for Claude</link>.\",id:\"uQIXv73nBK\",values:K})"
+    },
+    {
+      "binding": "c9b54eb90-D0FvVL5w.js#We",
+      "why": "6.28899.6 c9b54eb90#E: `import { Dh as _ } from \"./shared-206-DmJmFrn0.js\"`, the polite live region (_x), not a toast (library-13 / library-13b).",
+      "fromSha256": "4f30b1907a884711c703d648901dd808661b7d3c62a777cf1317eb7f21cfb4ca",
+      "toSha256": "6a06e35e41c564e0cd804b15bcf77ff142e7d2af1addf69e47d42b1891e77adf",
+      "from": "{addError:R}=I()",
+      "to": "{addError:R,announce:__savedToast}=I()"
+    },
+    {
+      "binding": "c9b54eb90-D0FvVL5w.js#We",
+      "why": "6.28899.6 c9b54eb90#E: a background save that lands announces \"Saved instructions\" (`_(…, \"project-instructions\", {inFrontWindow: !0})`) (library-13 / library-13b).",
+      "fromSha256": "732d0d56b2695495387f45164861e2a27c140cc25caef023940a358ecf06774a",
+      "toSha256": "40169f720949bc81c84e3325b7b69d00c225bf5eee9c4cb9bf517ac5fb856d86",
+      "from": "B({prompt_template:e}).catch(e=>{ee(f.uuid),v(n)||V(e)})",
+      "to": "B({prompt_template:e}).then(()=>{v(n)||__savedToast(S.formatMessage({defaultMessage:\"Saved instructions\",id:\"LiA4o5y3Gk\"}),\"project-instructions\",{inFrontWindow:!0})},e=>{ee(f.uuid),v(n)||V(e)})"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Li",
+      "why": "6.28899.6 cdeaafbfc#xo: the edit button is a retry landing (library-12).",
+      "fromSha256": "6f5ca8fb05f7541d7128db016f4559ec85ada54c4bcf324f743194c29a4de264",
+      "toSha256": "27be7fe3c8a53378deaf107ffd9361e23cdb4e6d46051813fb04030f32c3a93e",
+      "from": "icon:i(L,{name:\"Edit\",size:\"sm\"}),onClick:()=>d(!0)",
+      "to": "\"data-retry-landing\":\"\",icon:i(L,{name:\"Edit\",size:\"sm\"}),onClick:()=>d(!0)"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Li",
+      "why": "6.28899.6 cdeaafbfc#xo: no opacity-60 on the empty memory text (library-12).",
+      "fromSha256": "0b88968917a8b10d28cf364aab2c868d558d1e46761990501c1d7dd119914207",
+      "toSha256": "efeb151fb3b09bc5225ef1923a10ee79ff7cf626411f7f7b14ea9fc3043f804e",
+      "from": "i(\"span\",{className:\"opacity-60\",children:i(Q,{...a.memoryAfterAFew})})",
+      "to": "i(\"span\",{children:i(Q,{...a.memoryAfterAFew})})"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Li",
+      "why": "6.28899.6 cdeaafbfc#xo: no opacity-60 on \"Last updated\" (library-12).",
+      "fromSha256": "5012def9f570834c4bc5efec94ff78169f5b8757e43016be1898ad4b9f36405b",
+      "toSha256": "bc194419659096b8ea0c87586f8c34c282b5a616b59cfdb37379fd9794a9f11c",
+      "from": "\"text-caption-regular text-muted-as-secondary opacity-60 pt-0.5\"",
+      "to": "\"text-caption-regular text-muted-as-secondary pt-0.5\""
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Ki",
+      "why": "6.28899.6 cdeaafbfc#Ao reads the trimmed instructions (library-12).",
+      "fromSha256": "42115f13a965d3cfb502846cf4651dac10d52fdedb34880cf4a41d1bac943f29",
+      "toSha256": "7c956721086db5e78e0ae43c26cd1d6983cfc5d3f04fbe6e6307c60053a79551",
+      "from": "let g=t.prompt_template,",
+      "to": "let g=t.prompt_template?.trim(),"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Ki",
+      "why": "6.28899.6 cdeaafbfc#Ao: the edit button is a retry landing (library-12).",
+      "fromSha256": "61a32cba752b7eadf37345bdb731ddbd22cf53752f28a1b8ced9d558d8caae2c",
+      "toSha256": "121436b890cf2c2755aa5827334b0c3b2992fbeedc4522c089641ae6ff730897",
+      "from": "icon:i(L,{name:g?\"Edit\":\"Add\",size:\"sm\"})",
+      "to": "\"data-retry-landing\":\"\",icon:i(L,{name:g?\"Edit\":\"Add\",size:\"sm\"})"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Ki",
+      "why": "6.28899.6 cdeaafbfc#Ao: the view button is a retry landing (library-12).",
+      "fromSha256": "c7e1993e55eaa3aef7e62683f664c8ea646b969e237e2b910996c0acd3b017a8",
+      "toSha256": "ff83aff6d43172bddadf2cde2eadeaa754aa777d6d5e3a04cc06811888aa368e",
+      "from": "icon:i(L,{name:\"Info\",size:\"sm\"})",
+      "to": "\"data-retry-landing\":\"\",icon:i(L,{name:\"Info\",size:\"sm\"})"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Ki",
+      "why": "6.28899.6 cdeaafbfc#Ao: the placeholder has no opacity-60 (library-12).",
+      "fromSha256": "db6bc610f3e98c3bf65fce9c30df70ed7034cc0dc7015ac83a7760d283e13b12",
+      "toSha256": "6c08b845c7ef8eb7a209865a388a2c062be81aa50a95e69c0bdf7b895636fb27",
+      "from": "i(\"span\",{className:\"opacity-60\",children:i(Q,{defaultMessage:\"Add instructions",
+      "to": "i(\"span\",{children:i(Q,{defaultMessage:\"Add instructions"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Ki",
+      "why": "6.28899.6 cdeaafbfc#Ao renders `o && <div class=\"mt-2\"><o.Rail/></div>` only for a tools prop (4.16336.0: the always-drawn zt strip); the host passes no tools (library-12).",
+      "fromSha256": "97ed27323ebf7701d6b58ad4a58ac70eb2898c0f91edd7d5132345c5cfab5888",
+      "toSha256": "d8f1c72f838b5d357527e57204e8dff3838ec8005559b04a558c7f2888fc40b1",
+      "from": "!u&&i(\"div\",{className:\"mt-2\",",
+      "to": "!1&&i(\"div\",{className:\"mt-2\","
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#mc",
+      "why": "6.28899.6 c71dee58b#Es: the title row carries data-project-title-row (library-11).",
+      "fromSha256": "8db0488e522fe11d7e229fa3873619a458cf4f6b9c3c88c9a23ec0a6f10ab565",
+      "toSha256": "ed0c1b5c59d1cbe466ee8b73a294ee768424f5a32f1585ca8ca83010a107e0ef",
+      "from": "c(_r,{contentStartInset:e,",
+      "to": "c(_r,{\"data-project-title-row\":\"\",contentStartInset:e,"
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#Ll",
+      "why": "6.28899.6 c71dee58b#ml: the table head is invisible (library-10).",
+      "fromSha256": "278bf6c9a35500e14ef4005797e49e12d1a45ec0c40566f5e5b7c850174d7bc2",
+      "toSha256": "0c4f4fb17dfccd2937d20c5e52f7b21eea869332a2514ac706facd1b5fdc93e3",
+      "from": "\"w-full [&_thead]:!border-0",
+      "to": "\"w-full [&_thead]:invisible [&_thead]:!border-0"
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#iu",
+      "why": "6.28899.6 c71dee58b#Vl: the plain heading is text-body (library-10).",
+      "fromSha256": "82960bbce8df822c03b40fbe09c503bcc6a076fee9374bf194407f0ca1c57420",
+      "toSha256": "0f4ea4c9b3f80b63feb8e85170cb969d2a9d90588172e84ab1c044ac6d9339d1",
+      "from": "if(!a)return J1($,0,t)?K1($,0,t,c(\"h2\",{className:\"text-sm text-muted-as-secondary\"",
+      "to": "if(!a)return J1($,0,t)?K1($,0,t,c(\"h2\",{className:\"text-body text-muted-as-secondary\""
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#iu",
+      "why": "6.28899.6 c71dee58b#Vl: the collapsible heading is text-body (library-10).",
+      "fromSha256": "19413b32d45ff7439c2d15e9565acfe6e253f260ab5de17ed9b850db9ff43636",
+      "toSha256": "359edf48d90e869cd77517cc88d2598ec4b47757983df89cf1b070fb563c7dbe",
+      "from": "u=J1($,2,t)?K1($,2,t,c(\"h2\",{className:\"text-sm text-muted-as-secondary\"",
+      "to": "u=J1($,2,t)?K1($,2,t,c(\"h2\",{className:\"text-body text-muted-as-secondary\""
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#iu",
+      "why": "6.28899.6 c71dee58b#Vl: the Show / Hide hint is text-caption (library-10).",
+      "fromSha256": "5a8ddb7dc79ef7e92ec6327e190bb87d16789a74590282a7425c053b7b822992",
+      "toSha256": "e3a36b17bbf561c1df1459199183284b7355d6ef826bf1a1266bbeca68ad79bf",
+      "from": "\"text-xs text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity\"",
+      "to": "\"text-caption text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity\""
     }
   ],
   "publicAssets": []

@@ -768,7 +768,12 @@ function SY(e) {
             variant: "ghost",
             size: Y,
             tooltip: !1,
-            className: "pointer-events-auto",
+            className:
+              "pointer-events-auto [scroll-margin-top:var(--list-header-scroll-offset)]",
+            busyLabel: A.formatMessage({
+              defaultMessage: "Updating\u2026",
+              id: "K0sz9Z7ade",
+            }),
             "aria-label": re,
             onClick: wY,
             onMouseDown: CY,
@@ -802,8 +807,12 @@ function SY(e) {
               E &&
                 !B &&
                 m(le.Item, {
-                  icon: "Play",
-                  disabled: r || !t.prompt,
+                  busy: r,
+                  busyLabel: A.formatMessage({
+                    defaultMessage: "Starting\u2026",
+                    id: "RFCwI6lJ1a",
+                  }),
+                  disabled: !r && !t.prompt,
                   onClick: () => {
                     K() || n();
                   },
@@ -833,7 +842,6 @@ function SY(e) {
                 L &&
                 !B &&
                 m(le.Item, {
-                  icon: t.enabled ? "Pause" : "Toggle",
                   disabled: R !== void 0,
                   disabledReason: R ?? null,
                   onClick: t.enabled ? () => void J() : () => void ne(),
@@ -859,7 +867,6 @@ function SY(e) {
           _ &&
             m(le.Item, {
               "data-testid": "toggle-scheduled-task-pin-trigger",
-              icon: _.pinned ? "PinSlash" : "Pin",
               onClick: _.onToggle,
               children: _.pinned
                 ? m(Z, { defaultMessage: "Unpin", id: "opNVQCTN4x" })
@@ -877,7 +884,6 @@ function SY(e) {
             m(le.Item, {
               "data-testid": "toggle-scheduled-task-read-trigger",
               onClick: q,
-              icon: h.isUnread ? "Eye" : "EyeSlash",
               children: h.isUnread
                 ? h.marksSeveral
                   ? m(Z, {
@@ -899,7 +905,6 @@ function SY(e) {
             !B &&
             m(le.Item, {
               "data-testid": "rename-scheduled-task-trigger",
-              icon: "Edit",
               onClick: () => setTimeout(a, 100),
               children: m(Z, { defaultMessage: "Rename", id: "FPJlgifNwD" }),
             }),
@@ -914,7 +919,6 @@ function SY(e) {
           a,
           !B &&
             m(le.Item, {
-              icon: a ? "Settings" : "Edit",
               onClick: () => setTimeout(i, 100),
               children: m(Z, { defaultMessage: "Edit", id: "wEQDC6Wv3/" }),
             }),
@@ -939,7 +943,6 @@ function SY(e) {
                     : void 0,
                   children: m("div", {
                     children: m(le.Item, {
-                      icon: "Cloud",
                       disabled: !G.ok || w,
                       disabledReason: G.ok
                         ? null
@@ -994,7 +997,6 @@ function SY(e) {
                 (!B || h) && m(le.Separator, {}),
                 m(le.Item, {
                   variant: "danger",
-                  icon: "Trash",
                   disabled: C,
                   onClick: () => setTimeout(o, 100),
                   children: m(Z, {

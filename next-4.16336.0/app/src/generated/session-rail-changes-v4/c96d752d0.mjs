@@ -146,7 +146,7 @@ function hje(e) {
     R(n, r));
 }
 var EE = k("band");
-var gje = { purple: "text-git-merged", yellow: "text-git-queued" };
+var gje = { purple: "text-git-merged", yellow: "text-git-modified" };
 var DE = k(!1);
 function _je(e) {
   let $ = J9(63),
@@ -577,7 +577,7 @@ function Dje(e) {
     : $[21];
 }
 var BE = {
-  opened: { text: "text-git-opened", hover: "hover:text-git-opened" },
+  opened: { text: "text-git-added", hover: "hover:text-git-added" },
   draft: { text: "text-git-draft", hover: "hover:text-git-draft" },
   merged: { text: "text-git-merged", hover: "hover:text-git-merged" },
   closed: { text: "text-git-closed", hover: "hover:text-git-closed" },
@@ -585,7 +585,7 @@ var BE = {
     text: "text-git-conflicting",
     hover: "hover:text-git-conflicting",
   },
-  queued: { text: "text-git-queued", hover: "hover:text-git-queued" },
+  queued: { text: "text-git-modified", hover: "hover:text-git-modified" },
 };
 var Oje = {
   open: { name: "GitPullRequest", tint: BE.opened },
@@ -598,7 +598,7 @@ var Oje = {
   queued: { name: "GitMergeQueue", tint: BE.queued },
 };
 var VE = { merged: "purple", queued: "yellow" };
-var HE = { purple: "text-git-merged", yellow: "text-git-queued" };
+var HE = { purple: "text-git-merged", yellow: "text-git-modified" };
 function UE({ status: e }) {
   switch (e) {
     case "failed":
@@ -876,6 +876,7 @@ var qE = w((e) => {
       onDismiss: ee,
       dismissReserved: te,
       order: ne,
+      seated: _st,
     } = e,
     re = u === void 0 ? ove : u,
     ie = Vu(),
@@ -1037,7 +1038,7 @@ var qE = w((e) => {
           : $[58]),
       r !== void 0 && !se)
     ) {
-      let t = ue ? e.tint.text : `text-muted-as-secondary ${e.tint.hover}`,
+      let t = `${ue ? e.tint.text : `text-muted-as-secondary ${e.tint.hover}`}${_st ? " cursor-interactive df-link-card before:absolute before:inset-0 before:content-['']" : ""}`,
         n = `${zE} ${t}`,
         r = J1($, 59, S) ? K1($, 59, S, f("bdi", { children: S })) : $[60],
         i = J3($, 61, _, n, r)
@@ -1198,8 +1199,7 @@ var qE = w((e) => {
                     ? f("span", {
                         role: "img",
                         "aria-label": WE(ie, F),
-                        className:
-                          "inline-flex size-5 shrink-0 items-center justify-center",
+                        className: "inline-flex h-5 shrink-0 items-center",
                         children: f(UE, { status: F }),
                       })
                     : null)),
@@ -1445,6 +1445,7 @@ var qE = w((e) => {
                     defaultMessage: "View changes",
                     id: "GjvELmv6Lt",
                   }),
+                  open: T.added > 0 || T.removed > 0 ? void 0 : !1,
                   children: f(Z, {
                     ...k,
                     dir: "ltr",
@@ -2596,7 +2597,7 @@ function rMe(e) {
   let $ = J9(65),
     { row: t, order: n } = e,
     r = t.accent ? (t.pr?.state === "queued" ? "yellow" : "purple") : void 0,
-    i = r === "yellow" ? "text-git-queued" : "text-git-merged",
+    i = r === "yellow" ? "text-git-modified" : "text-git-merged",
     a = r ? `${i} opacity-60` : "text-muted-as-secondary",
     o = t.action === "commit" || t.action === "none",
     s = t.repoName !== null,
@@ -2713,7 +2714,8 @@ function rMe(e) {
             f("span", {
               className: `${cD} gap-1 px-md`,
               children: h("span", {
-                className: "contents tabular-nums text-body-medium",
+                className:
+                  "contents tabular-nums text-body-medium [font-feature-settings:'case']",
                 children: [
                   h("span", {
                     className: "text-git-added",

@@ -48,6 +48,8 @@ function coreCounts(value) {
     mcpTools: list(value?.mcpTools, (t) => (typeof t.name === "string" && typeof t.serverName === "string" && positive(t.tokens) ? { name: t.name, serverName: t.serverName, tokens: Math.round(t.tokens), isLoaded: t.isLoaded !== false } : null)),
     agents: list(value?.agents, (a) => (typeof a.agentType === "string" && positive(a.tokens) ? { agentType: a.agentType, source: typeof a.source === "string" ? a.source : "", tokens: Math.round(a.tokens) } : null)),
     measure: typeof value?.measure === "string" ? value.measure : null,
+    ...(positive(value?.autoCompactThreshold) ? { autoCompactThreshold: Math.round(value.autoCompactThreshold) } : {}),
+    ...(typeof value?.autocompactSource === "string" && value.autocompactSource ? { autocompactSource: value.autocompactSource } : {}),
   };
 }
 
@@ -68,20 +70,31 @@ function createContextUsageService({ getClient, getConfig, coreSupports, session
   async function host({ client, threadId, cwd }) {
     const categories = {}, mcpTools = [], memoryFiles = [], sources = {};
     const add = (key, tokens) => { if (positive(tokens)) { categories[key] = { tokens: (categories[key]?.tokens ?? 0) + Math.round(tokens), estimated: true }; sources[key] = "host"; } };
-    // The app's project instructions are a Memory files row; a preview that carries them has them taken out of its text.
-    let project = null;
-    try { project = await projectInstructions(cwd); } catch { project = null; }
-    const projectText = typeof project?.text === "string" ? project.text.trim() : "";
     let serverText = "";
     try { serverText = String(appServerInstructions(client) ?? "").trim(); } catch { serverText = ""; }
     if (serverText) add("mcpServerInstructions", estimateText(`## ${APP_SERVER}\n${serverText}`));
-    if (coreSupports(client.serverInfo, "systemPromptPreview")) {
-      try {
-        let text = await systemPromptText({ threadId, cwd });
+    // Run the independent host probes in parallel so one slow probe (e.g. MCP probe or CLI preview) never stalls the rest.
+    const [project, promptRaw, mcpListed, skillsListed, coreFiles] = await Promise.all([
+      Promise.resolve().then(() => projectInstructions?.(cwd)).catch(() => null),
+      coreSupports(client.serverInfo, "systemPromptPreview")
+        ? Promise.resolve().then(() => systemPromptText?.({ threadId, cwd })).catch(() => null)
+        : Promise.resolve(null),
+      client.request("mcpServerStatus/list", { detail: "toolsAndAuthOnly", ...(threadId ? { threadId } : {}) }, LIST_TIMEOUT).catch(() => null),
+      client.request("skills/list", cwd ? { cwds: [cwd] } : {}, LIST_TIMEOUT).catch(() => null),
+      Promise.resolve().then(() => instructionFiles?.(cwd)).catch(() => []),
+    ]);
+    // The app's project instructions are a Memory files row; a preview that carries them has them taken out of its text.
+    const projectText = typeof project?.text === "string" ? project.text.trim() : "";
+    if (promptRaw !== null && promptRaw !== undefined) {
+      const exact = record(promptRaw) ? promptRaw.exact !== false : true;
+      const custom = record(promptRaw) ? promptRaw.custom === true : false;
+      let text = typeof promptRaw === "string" ? promptRaw : typeof promptRaw?.text === "string" ? promptRaw.text : "";
+      // Skip non-exact placeholder strings (e.g. "(the agent's built-in system prompt)") when no custom prompt is set.
+      if (text && (exact || custom)) {
         // a bridge that appends the server's instructions to its prompt: they are their own row, not System prompt
-        for (const part of [projectText, serverText]) if (part && typeof text === "string") text = text.split(part).join("");
+        for (const part of [projectText, serverText]) if (part) text = text.split(part).join("");
         add("systemPrompt", estimateText(text));
-      } catch { /* no preview now: no row */ }
+      }
     }
     try {
       const lists = sessionToolLists?.(threadId);
@@ -96,28 +109,24 @@ function createContextUsageService({ getClient, getConfig, coreSupports, session
         mcpTools.push({ name: tool.name, serverName: APP_SERVER, tokens, isLoaded: false });
       }
     } catch { /* the app's tools server is not up */ }
-    try {
-      const listed = await client.request("mcpServerStatus/list", { detail: "toolsAndAuthOnly", ...(threadId ? { threadId } : {}) }, LIST_TIMEOUT);
-      for (const server of Array.isArray(listed?.data) ? listed.data : []) {
-        if (typeof server?.name !== "string" || server.name === APP_SERVER) continue;
-        for (const tool of serverTools(server)) {
-          if (typeof tool.name !== "string" || !hasSchema(tool)) continue;
-          const tokens = estimateJson(toolDefinition(tool));
-          add("mcpTools", tokens);
-          mcpTools.push({ name: tool.name, serverName: server.name, tokens, isLoaded: true });
-        }
+    for (const server of Array.isArray(mcpListed?.data) ? mcpListed.data : []) {
+      if (typeof server?.name !== "string" || server.name === APP_SERVER) continue;
+      for (const tool of serverTools(server)) {
+        if (typeof tool.name !== "string" || !hasSchema(tool)) continue;
+        const tokens = estimateJson(toolDefinition(tool));
+        add("mcpTools", tokens);
+        mcpTools.push({ name: tool.name, serverName: server.name, tokens, isLoaded: true });
       }
-    } catch { /* no MCP listing: the user's servers are not counted */ }
-    try {
-      const listed = await client.request("skills/list", cwd ? { cwds: [cwd] } : {}, LIST_TIMEOUT);
+    }
+    {
       let tokens = 0;
-      for (const entry of Array.isArray(listed?.data) ? listed.data : [])
+      for (const entry of Array.isArray(skillsListed?.data) ? skillsListed.data : [])
         for (const skill of Array.isArray(entry?.skills) ? entry.skills : [])
           if (skill?.enabled !== false && typeof skill?.name === "string") tokens += estimateText(`- ${skill.name}: ${typeof skill.description === "string" ? skill.description : ""}\n`);
       add("skills", tokens);
-    } catch { /* no skills listing */ }
+    }
     const files = [];
-    try { for (const file of (await instructionFiles(cwd)) ?? []) if (file?.exists && typeof file.path === "string") files.push({ path: file.path, type: file.scope === "global" ? "User" : "Project" }); } catch {}
+    for (const file of Array.isArray(coreFiles) ? coreFiles : []) if (file?.exists && typeof file.path === "string") files.push({ path: file.path, type: file.scope === "global" ? "User" : "Project" });
     for (const file of files) {
       let text = "";
       try { text = readFile(file.path); } catch { continue; }
@@ -143,8 +152,60 @@ function createContextUsageService({ getClient, getConfig, coreSupports, session
     if (coreSupports(client.serverInfo, "contextUsage")) {
       try {
         const counts = coreCounts(await client.request("codeDesktop/contextUsage/read", { threadId }, LIST_TIMEOUT));
-        if (Object.keys(counts.categories).length > 0)
-          return { ...counts, sources: Object.fromEntries(Object.keys(counts.categories).map((key) => [key, "core"])) };
+        if (Object.keys(counts.categories).length > 0) {
+          const sources = Object.fromEntries(Object.keys(counts.categories).map((key) => [key, "core"]));
+          // Enrich with deferred code_desktop tools (waiting behind load_tools) when the core didn't report them.
+          if (!counts.categories.mcpToolsDeferred) {
+            try {
+              const deferred = sessionToolLists?.(threadId)?.deferred ?? [];
+              let deferredTokens = 0;
+              for (const tool of deferred) {
+                const tokens = estimateJson(toolDefinition(tool));
+                if (positive(tokens)) {
+                  deferredTokens += tokens;
+                  counts.mcpTools.push({ name: tool.name, serverName: APP_SERVER, tokens, isLoaded: false });
+                }
+              }
+              if (positive(deferredTokens)) {
+                counts.categories.mcpToolsDeferred = { tokens: deferredTokens, estimated: true };
+                sources.mcpToolsDeferred = "host";
+              }
+            } catch {}
+          }
+          // Enrich with project/user instruction files when a core doesn't report memoryFiles on its own (e.g. Antigravity).
+          if (!counts.categories.memoryFiles && counts.memoryFiles.length === 0 && counts.measure === "antigravity-gen-metadata") {
+            const [project, coreFiles] = await Promise.all([
+              Promise.resolve().then(() => projectInstructions?.(folder)).catch(() => null),
+              Promise.resolve().then(() => instructionFiles?.(folder)).catch(() => []),
+            ]);
+            let memTokens = 0;
+            for (const file of Array.isArray(coreFiles) ? coreFiles : []) {
+              if (!file?.exists || typeof file.path !== "string") continue;
+              let text = "";
+              try { text = readFile(file.path); } catch { continue; }
+              const tokens = estimateText(text);
+              if (!positive(tokens)) continue;
+              memTokens += tokens;
+              counts.memoryFiles.push({ path: file.path, type: file.scope === "global" ? "User" : "Project", tokens });
+            }
+            const projectText = typeof project?.text === "string" ? project.text.trim() : "";
+            const projectTokens = estimateText(projectText);
+            if (positive(projectTokens)) {
+              memTokens += projectTokens;
+              counts.memoryFiles.push({ path: typeof project.path === "string" ? project.path : ".code-desktop/instructions.md", type: "Project", tokens: projectTokens });
+              if (counts.categories.systemPrompt) {
+                const remaining = counts.categories.systemPrompt.tokens - projectTokens;
+                if (remaining > 0) counts.categories.systemPrompt.tokens = remaining;
+                else delete counts.categories.systemPrompt;
+              }
+            }
+            if (positive(memTokens)) {
+              counts.categories.memoryFiles = { tokens: memTokens, estimated: true };
+              sources.memoryFiles = "host";
+            }
+          }
+          return { ...counts, sources };
+        }
       } catch { /* the bridge could not measure: estimate instead */ }
     }
     return host({ client, threadId, cwd: folder });

@@ -13,21 +13,52 @@
 .ss-settings-dialog[data-usage=true] .sl-pane[data-customize=false]>.ss-content.sl-content:before{top:calc(-1.5rem * var(--cds-rem-scale,1));margin:calc(-1.5rem * var(--cds-rem-scale,1)) calc(-1.5rem * var(--cds-rem-scale,1)) calc(1.5rem * var(--cds-rem-scale,1) - 8px)}
 .source-usage{min-width:0;color:var(--cds-text-primary)}
 .source-usage h3{margin:0}
-.su-heading{display:flex;align-items:baseline;gap:calc(.75rem * var(--cds-rem-scale,1));margin-bottom:calc(2rem * var(--cds-rem-scale,1))}
-.su-heading>span{color:var(--cds-text-secondary);overflow-wrap:anywhere}
-.su-limits{border-top:1px solid var(--cds-alpha-1)}
-.su-row{--usage-bg:var(--cds-bg-accent);--usage-fill:var(--cds-fill-accent);display:grid;grid-template-columns:calc(14rem * var(--cds-rem-scale,1)) minmax(0,1fr) calc(5rem * var(--cds-rem-scale,1));column-gap:calc(1rem * var(--cds-rem-scale,1));align-items:center;padding-block:calc(1rem * var(--cds-rem-scale,1))}
-.su-row[data-variant=warning]{--usage-bg:var(--cds-bg-warning);--usage-fill:var(--cds-fill-warning)}
-.su-row[data-variant=danger]{--usage-bg:var(--cds-bg-danger);--usage-fill:var(--cds-fill-danger)}
-.su-row-copy{min-width:0;overflow-wrap:anywhere}
-.su-row-copy p,.su-section>p{margin:calc(.375rem * var(--cds-rem-scale,1)) 0 0;color:var(--cds-text-secondary);font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);overflow-wrap:anywhere}
-.su-meter{height:calc(.25rem * var(--cds-rem-scale,1));overflow:hidden;border-radius:9999px;background:var(--usage-bg);box-shadow:inset 0 0 0 1px var(--cds-alpha-1)}
-.su-meter[data-empty]{background:var(--cds-bg-neutral)}
+/* claude.ai Settings › Usage (live page measured 2026-11-27): the header (mb-md flex items-baseline gap-sm; the plan in
+   text-footnote text-secondary), then sections (mb-xl) whose rows sit in a settings-group-dividers list (py-md, a 1px
+   alpha-1 rule between rows). A plan meter row is flex-wrap with gap-x-lg / gap-y-sm: a w-52 label column (text-body
+   over a text-footnote text-secondary reset line, gap-xs), then a flex-1 min-w-48 value (a 4px rounded-full track
+   tinted 12% of its fill, gap-md, and a min-w-20 tabular text-footnote value in text-secondary). */
+.su-heading{display:flex;align-items:baseline;gap:calc(.75rem * var(--cds-rem-scale,1));margin-bottom:calc(1rem * var(--cds-rem-scale,1))}
+.su-heading>span{font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary);white-space:nowrap}
+.su-block{margin-bottom:calc(2.5rem * var(--cds-rem-scale,1))}
+.source-usage>section.su-block:last-of-type{margin-bottom:0}
+.su-block-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:calc(1.75rem * var(--cds-rem-scale,1));margin-bottom:calc(1rem * var(--cds-rem-scale,1))}
+.su-block-heading>span{flex-shrink:0;font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body);color:var(--cds-text-secondary);white-space:nowrap}
+.su-block-heading>strong{flex-shrink:0;font-size:var(--cds-font-size-heading);line-height:var(--cds-leading-heading);font-weight:var(--cds-font-weight-header,var(--cds-font-weight-semibold));--cds-font-axis-wght:var(--cds-font-axis-wght-header,var(--cds-font-axis-wght-semibold));font-variation-settings:var(--font-opsz-axis,) var(--cds-font-axis-wght,) "GRAD" var(--cds-font-grad,0);overflow-wrap:anywhere;text-align:end}
+.su-block-title{display:flex;flex-direction:column;gap:calc(.25rem * var(--cds-rem-scale,1));min-width:0}
+.su-block-title>p{margin:0;font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary);overflow-wrap:anywhere}
+.su-group>*{margin:0;padding-block:calc(.75rem * var(--cds-rem-scale,1))}
+.su-group>*+*{border-top:1px solid var(--cds-alpha-1)}
+.su-limits{display:flex;flex-direction:column;gap:calc(1.75rem * var(--cds-rem-scale,1))}
+.su-row{--usage-fill:var(--cds-fill-accent);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:calc(1.75rem * var(--cds-rem-scale,1));row-gap:calc(.75rem * var(--cds-rem-scale,1))}
+.su-row[data-variant=warning]{--usage-fill:var(--cds-fill-warning)}
+.su-row[data-variant=danger]{--usage-fill:var(--cds-fill-danger)}
+.su-row-copy{display:flex;flex-direction:column;gap:calc(.5rem * var(--cds-rem-scale,1));width:calc(13rem * var(--cds-rem-scale,1));flex-shrink:0;min-width:0;overflow-wrap:anywhere}
+.su-row-label{font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body);color:var(--cds-text-primary)}
+.su-row-detail{display:flex;flex-direction:column;font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary)}
+/* 'This week ⌄' (claude.ai pace-week-toggle): a bare button, font-control weight, the caret 16px text-secondary 8px
+   after the label, turning over in 150ms. The panel opens over 200ms (cubic-bezier(.165,.84,.44,1)), with the folded
+   rows 16px below the main row and 28px apart. A closed panel is hidden once it has finished closing. */
+.su-row-toggle{display:inline-flex;align-items:center;gap:calc(.5rem * var(--cds-rem-scale,1));width:fit-content;max-width:100%;padding:0;border:0;border-radius:calc(.5rem * var(--cds-rem-scale,1));background:none;color:inherit;font:inherit;font-weight:var(--cds-font-weight-control,var(--cds-font-weight-medium,500));text-align:start;cursor:var(--cds-cursor-interactive,pointer)}
+.su-row-toggle>.su-row-label{font-weight:inherit}
+.su-row-toggle [data-cds=Icon]{display:inline-flex;flex-shrink:0;color:var(--cds-text-secondary)}
+.su-row-toggle>[data-cds=Icon]{transition:transform .15s cubic-bezier(.4,0,.2,1)}
+.su-row-toggle[aria-expanded=true]>[data-cds=Icon]{transform:rotate(180deg)}
+.su-row-toggle:focus-visible{outline:none;box-shadow:var(--cds-focus-shadow)}
+.su-row-panel{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s cubic-bezier(.165,.84,.44,1)}
+.su-row-panel[data-open]{grid-template-rows:1fr}
+.su-row-panel-clip{min-height:0;overflow:hidden}
+.su-row-panel:not([data-open])>.su-row-panel-clip{visibility:hidden;transition:visibility 0s .2s}
+.su-row-panel-rows{display:flex;flex-direction:column;gap:calc(1.75rem * var(--cds-rem-scale,1));padding-top:calc(1rem * var(--cds-rem-scale,1))}
+.su-row-value{display:flex;flex:1;align-items:center;gap:calc(1rem * var(--cds-rem-scale,1));min-width:calc(12rem * var(--cds-rem-scale,1))}
+.su-row-value>.su-meter{flex:1;min-width:0}
+.su-section>p{margin:calc(.375rem * var(--cds-rem-scale,1)) 0 0;color:var(--cds-text-secondary);font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);overflow-wrap:anywhere}
+.su-meter{height:calc(.25rem * var(--cds-rem-scale,1));overflow:hidden;border-radius:9999px;background:color-mix(in srgb,var(--usage-fill,var(--cds-fill-accent)) 12%,transparent)}
 .su-indicator{height:100%;width:100%;border-radius:inherit;background:var(--usage-fill);transform:translateX(calc(var(--usage-direction,-1) * (100% - min(100%,max(var(--usage-percent),4px)))));transition:transform var(--cds-dur-base,.2s) var(--cds-ease-out,ease-out)}
 .su-indicator:dir(rtl){--usage-direction:1}
-.su-percent{text-align:end;white-space:nowrap;font-size:var(--cds-font-size-footnote);color:var(--cds-text-secondary);font-variant-numeric:tabular-nums}
+.su-percent{min-width:calc(5rem * var(--cds-rem-scale,1));text-align:end;white-space:nowrap;font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary);font-variant-numeric:tabular-nums}
+/* A limit that is used up reads in text-danger ('100% used'); a warning stays secondary, its bar alone turning amber. */
 .su-row[data-variant=danger] .su-percent{color:var(--cds-text-danger)}
-.su-row[data-variant=warning] .su-percent{color:var(--cds-text-warning)}
 .su-section{margin-top:calc(2.5rem * var(--cds-rem-scale,1))}
 .su-section-heading{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
 .su-section-heading strong{font-weight:580;overflow-wrap:anywhere;text-align:end}
@@ -39,14 +70,14 @@
 .su-note,.su-footer>span,.su-empty,.su-loading{color:var(--cds-text-secondary)}
 .su-footer>.su-updated{color:var(--cds-text-muted)}
 /* The empty limits list keeps a row's block padding under the list's top rule (it sat flush against the rule). */
-.su-empty{margin:0;padding-block:calc(1rem * var(--cds-rem-scale,1))}
+.su-empty{margin:0}
 .su-daily tfoot :is(th,td){border-bottom:0}
 .su-error{color:var(--cds-text-danger);overflow-wrap:anywhere;margin-top:20px}
 .su-loading{border-top:1px solid var(--cds-alpha-1);padding-top:16px}
 .su-skeleton{display:flex;align-items:center;gap:32px;height:72px}
 .su-skeleton i{display:block;width:192px;height:16px;background:var(--cds-alpha-1);border-radius:4px}
 .su-skeleton i+i{flex:1;height:4px}
-@media(max-width:767px){.su-row{grid-template-columns:minmax(0,1fr) auto;row-gap:12px}.su-row-copy{grid-column:1/-1}.su-meter{grid-column:1}.su-percent{grid-column:2}.su-heading{margin-bottom:24px}.su-section-heading{flex-wrap:wrap}.su-section-heading strong{margin-inline-start:auto}}
+@media(max-width:767px){.su-row-copy{width:100%}.su-heading{margin-bottom:calc(1rem * var(--cds-rem-scale,1))}.su-section-heading{flex-wrap:wrap}.su-section-heading strong{margin-inline-start:auto}}
 @media(prefers-reduced-motion:reduce){.su-indicator{transition:none}}
 html[data-reduce-motion="true"] .su-indicator { transition: none; }
 
@@ -103,37 +134,56 @@ html[data-reduce-motion="true"] .su-indicator { transition: none; }
 @media(max-width:520px){.su-tiles{grid-template-columns:minmax(0,1fr)}}
 /* SourceTimestamp is display:flex (AO); keep it on the label's line. */
 .su-footer>.su-updated{display:inline-flex;align-items:center;gap:.25em;white-space:nowrap}
-/* Limit notice: Claude's inline callout (rounded-lg, tinted background, footnote body) above the meters. Tones use the
-   CDS danger/accent backgrounds, so light and dark follow the theme tokens. */
-.su-notice{display:flex;align-items:flex-start;justify-content:space-between;gap:calc(1rem * var(--cds-rem-scale,1));margin:calc(-1rem * var(--cds-rem-scale,1)) 0 calc(1.5rem * var(--cds-rem-scale,1));padding:calc(.75rem * var(--cds-rem-scale,1)) calc(1rem * var(--cds-rem-scale,1));border-radius:calc(var(--cds-radius,.5rem) + .125rem);background:var(--cds-bg-accent);box-shadow:inset 0 0 0 1px var(--cds-alpha-1);color:var(--cds-text-primary)}
-.su-notice[data-tone=danger]{background:var(--cds-bg-danger);box-shadow:inset 0 0 0 1px var(--cds-border-danger,var(--cds-alpha-1))}
-.su-notice-copy{min-width:0;overflow-wrap:anywhere}
-.su-notice-copy p{margin:calc(.25rem * var(--cds-rem-scale,1)) 0 0;font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary)}
+/* The plan group's first row: the limit notice or the pace line, as claude.ai's 'Heads up. …' row (flex flex-col
+   items-start gap-md: a text-heading-semibold line, then size lg buttons in a flex-wrap gap-sm row). */
+:is(.su-lead,.su-notice){display:flex;flex-direction:column;align-items:flex-start;gap:calc(1rem * var(--cds-rem-scale,1))}
+.su-notice-copy{display:flex;flex-direction:column;gap:calc(.25rem * var(--cds-rem-scale,1));min-width:0;overflow-wrap:anywhere}
+.su-notice-copy p{margin:0;font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body);color:var(--cds-text-secondary)}
 .su-notice-copy .su-notice-result{color:var(--cds-text-primary)}
-.su-notice-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;flex-shrink:0}
-/* Credits: the balance is the group's value; a spend limit is one more meter row inside the group. */
-.su-credits .su-section-heading strong[data-state=none]{color:var(--cds-text-secondary);font-weight:500}
-.su-credit-limit{margin-top:calc(.75rem * var(--cds-rem-scale,1))}
+.su-notice-actions{display:flex;flex-wrap:wrap;align-items:center;gap:calc(.75rem * var(--cds-rem-scale,1))}
+/* The site's CDS buttons on this page: a flat alpha fill without ring or shadow, font-control weight; size md is 28px with
+   9px sides and an 8px radius, size lg 40px with 16px sides, a 10px radius and 15/22 type. */
+.source-usage .source-settings-button[data-variant=secondary] .ssb-paint{background:var(--cds-alpha-1);box-shadow:none}
+.source-usage .source-settings-button[data-variant=secondary]:hover .ssb-paint{background:var(--cds-alpha-2)}
+.source-usage .source-settings-button[data-variant=secondary]{padding-inline:calc(.5625rem * var(--cds-rem-scale,1));font-weight:var(--cds-font-weight-control,var(--cds-font-weight-body,400))}
+.source-usage .source-settings-button.su-button-lg{height:calc(2.5rem * var(--cds-rem-scale,1));padding-inline:calc(1rem * var(--cds-rem-scale,1));border-radius:calc(.625rem * var(--cds-rem-scale,1));font-size:calc(.9375rem * var(--cds-rem-scale,1));line-height:calc(1.375rem * var(--cds-rem-scale,1))}
+/* Credits: the balance is the heading's value; a spend limit is a meter row whose value is the amount. */
+.su-credits .su-block-heading>strong[data-state=none]{color:var(--cds-text-secondary)}
+.su-credit-limit .su-percent{min-width:0}
 p.su-credit-limit{color:var(--cds-text-secondary)}
-/* Earned resets: the count, a start button, then an inline confirmation panel (radio cards when there is a choice). */
-.su-reset-start{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:calc(.75rem * var(--cds-rem-scale,1))}
-.su-reset-hint,.su-reset-note{font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary)}
-.su-reset-confirm{margin-top:calc(.75rem * var(--cds-rem-scale,1));padding:calc(1rem * var(--cds-rem-scale,1));border-radius:calc(var(--cds-radius,.5rem) + .125rem);background:var(--cds-surface-1,transparent);box-shadow:inset 0 0 0 1px var(--cds-border-strong,var(--cds-alpha-2))}
+/* Limit resets: each kind is a settings row with 24px above and below (the site's py-md row inside a py-md list item),
+   its title text-body font-medium with an icon caret (24px, 4px padding, 8px radius, muted), the expiry in
+   text-primary over the description in text-secondary (gap-1), the button at the end (justify-between gap-lg). */
+.su-group>.su-reset-row{padding-block:calc(1.5rem * var(--cds-rem-scale,1))}
+/* The Limit resets list has no rules between its rows (a plain py-md group, unlike the plan's settings-group-dividers). */
+.su-resets>.su-group>*+*{border-top:0}
+.su-reset-main{display:flex;align-items:center;justify-content:space-between;gap:calc(1.75rem * var(--cds-rem-scale,1))}
+.su-reset-copy{display:flex;flex:1;flex-direction:column;justify-content:center;gap:calc(.25rem * var(--cds-rem-scale,1));min-width:0;overflow-wrap:anywhere}
+.su-reset-title{display:inline-flex;flex-wrap:wrap;align-items:center;column-gap:calc(.375rem * var(--cds-rem-scale,1));font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body);color:var(--cds-text-primary)}
+.su-reset-name{font-weight:var(--cds-font-weight-control,var(--cds-font-weight-medium,500))}
+.su-reset-toggle{display:inline-grid;place-items:center;width:calc(1.5rem * var(--cds-rem-scale,1));height:calc(1.5rem * var(--cds-rem-scale,1));margin-block:calc(-.125rem * var(--cds-rem-scale,1));margin-inline-start:calc(-.25rem * var(--cds-rem-scale,1));padding:0;border:0;border-radius:calc(.5rem * var(--cds-rem-scale,1));background:none;color:var(--cds-text-secondary);cursor:var(--cds-cursor-interactive,default)}
+.su-reset-toggle:hover{background:var(--cds-alpha-1)}
+.su-reset-toggle:focus-visible{outline:none;box-shadow:var(--cds-focus-shadow)}
+.su-reset-toggle>[data-cds=Icon]{display:inline-flex;transition:transform .15s cubic-bezier(.4,0,.2,1)}
+.su-reset-toggle[aria-expanded=true]>[data-cds=Icon]{transform:rotate(180deg)}
+.su-reset-detail{display:flex;flex-direction:column;font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body);color:var(--cds-text-secondary)}
+.su-reset-expiry{color:var(--cds-text-primary)}
+.su-reset-dates{margin:calc(.25rem * var(--cds-rem-scale,1)) 0 0;padding:0;list-style:none;font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote)}
+.su-reset-footnote,.su-reset-empty{font-size:var(--cds-font-size-caption,12px);line-height:var(--cds-leading-caption,17px);color:var(--cds-text-secondary)}
+.su-reset-empty{font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body)}
+.su-reset-note{font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary)}
+.su-reset-confirm{margin-top:calc(1rem * var(--cds-rem-scale,1));padding:calc(1rem * var(--cds-rem-scale,1));border-radius:calc(var(--cds-radius,.5rem) + .125rem);background:var(--cds-surface-1,transparent);box-shadow:inset 0 0 0 1px var(--cds-border-strong,var(--cds-alpha-2))}
 .su-reset-confirm h4{margin:0 0 calc(.75rem * var(--cds-rem-scale,1))}
-.su-reset-options{display:flex;flex-direction:column;gap:8px}
-.su-reset-option{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--cds-radius,.5rem);box-shadow:inset 0 0 0 1px var(--cds-alpha-2);transition:box-shadow var(--cds-dur-base,.2s) var(--cds-ease-out,ease-out),background-color var(--cds-dur-base,.2s) var(--cds-ease-out,ease-out)}
-.su-reset-option[data-checked]{box-shadow:inset 0 0 0 1px var(--cds-border-accent,var(--cds-fill-accent));background:var(--cds-bg-accent-muted,transparent)}
-.su-reset-option input{margin:3px 0 0;accent-color:var(--cds-fill-accent)}
-.su-reset-option input:focus-visible{outline:none;box-shadow:var(--cds-focus-shadow);border-radius:50%}
+.su-reset-option{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--cds-radius,.5rem);box-shadow:inset 0 0 0 1px var(--cds-alpha-2)}
 .su-reset-option-copy{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 .su-reset-option-title{font-weight:500;color:var(--cds-text-primary)}
 .su-reset-option-detail{font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary)}
 .su-reset-note{margin:calc(.75rem * var(--cds-rem-scale,1)) 0 0}
 .su-reset-error{margin:8px 0 0;color:var(--cds-text-danger);font-size:var(--cds-font-size-footnote)}
 .su-reset-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:calc(1rem * var(--cds-rem-scale,1))}
-.su-section>p.su-reset-result{color:var(--cds-text-primary)}
-@media(max-width:767px){.su-notice{flex-direction:column}.su-notice-actions{justify-content:flex-start}}
-@media(prefers-reduced-motion:reduce){.su-reset-option{transition:none}}
+.su-resets>p.su-reset-result{margin:calc(.5rem * var(--cds-rem-scale,1)) 0 0;color:var(--cds-text-primary)}
+@media(max-width:767px){.su-reset-main{flex-direction:column;align-items:stretch}.su-reset-main>.source-settings-button{align-self:flex-start}}
+@media(prefers-reduced-motion:reduce){:is(.su-reset-toggle,.su-row-toggle)>[data-cds=Icon],.su-row-panel,.su-row-panel>.su-row-panel-clip{transition:none}}
 /* Tokens counted on this Mac (LocalUsage): no cost column; the daily table's caption is a muted label above it. */
 /* One column grid for every model row (li display:contents), so each bar starts at the same x whatever its label's
    width; the bars are the plan meters' 4px Track/Indicator on bg-accent. */
@@ -150,15 +200,8 @@ p.su-credit-limit{color:var(--cds-text-secondary)}
 .su-models.su-cost-models{display:grid;grid-template-columns:fit-content(calc(11rem * var(--cds-rem-scale,1))) minmax(calc(2.5rem * var(--cds-rem-scale,1)),1fr) auto;align-items:center;column-gap:8px;row-gap:6px}
 .su-models.su-cost-models[data-priced]{grid-template-columns:fit-content(calc(11rem * var(--cds-rem-scale,1))) minmax(calc(2.5rem * var(--cds-rem-scale,1)),1fr) auto calc(4.75rem * var(--cds-rem-scale,1))}
 .su-models.su-cost-models li{display:contents}
-/* Settings › Usage under its nav page: the page title already says Usage, so "Your usage" under it only repeated it;
-   the plan (when the core names one) stays as the page's first line. With no limit rows the empty note sits right
-   under the title instead of under a bare rule. The standalone Usage dialog (no page title) keeps the heading. */
-.sl-content>.sl-page-title~.source-usage>.su-heading>h3{display:none}
-.sl-content>.sl-page-title~.source-usage>.su-heading:not(:has(>span)){display:none}
-.sl-content>.sl-page-title~.source-usage>.su-limits:has(>.su-empty:only-child){border-top:0}
-.sl-content>.sl-page-title~.source-usage>.su-limits>.su-empty:only-child{padding-top:0}
-/* The same with no limit rows in the standalone dialog (its heading stays): no bare rule under "Your usage" with 32px of
-   space above it; the note sits under the heading at the gap-md step (16px). */
-.source-usage>.su-heading:has(~.su-limits>.su-empty:only-child){margin-bottom:var(--cds-gap-md,16px)}
-.source-usage>.su-limits:has(>.su-empty:only-child){border-top:0}
-.source-usage>.su-limits>.su-empty:only-child{padding-top:0}
+/* Settings › Usage under its nav page: claude.ai opens the page with 'Your usage' and the plan beside it, with no page
+   title above, so the shell's 'Usage' title gives way to that header. With no limit rows the empty note sits right under the
+   heading (the group's top padding dropped). */
+.sl-content>.sl-page-title:has(~.source-usage){display:none}
+.su-plan>.su-group>.su-limits:only-child:has(>.su-empty:only-child){padding-top:0}

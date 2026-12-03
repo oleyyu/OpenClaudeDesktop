@@ -163,11 +163,31 @@ export function editableDraft(entry) {
   return { text, attachments };
 }
 
+const NON_STEERABLE_CORES = new Set(["antigravity"]);
+
+/**
+ * Whether the active core supports mid-turn `turn/steer`. Honors explicit bridge
+ * capabilities (`capabilities.steer` / `capabilities.unsupportedMethods`) and falls
+ * back to known non-steerable ACP cores (Antigravity).
+ */
+export function canSteerCore(core) {
+  if (!core || typeof core !== "object") return true;
+  const caps = core.capabilities;
+  if (caps && typeof caps === "object") {
+    if (caps.steer === false) return false;
+    if (Array.isArray(caps.unsupportedMethods) && caps.unsupportedMethods.includes("turn/steer")) return false;
+    if (caps.steer === true) return true;
+  }
+  const id = typeof core.id === "string" ? core.id.toLowerCase() : "";
+  if (NON_STEERABLE_CORES.has(id)) return false;
+  return true;
+}
+
 // 'Send now' (cf74bc599 nS/oS onSteer, cc43287c9 :38930-38946 queueBarSendNow): while a turn runs, a queued entry
 // can be promoted into a steer of that turn. Offered for an unlocked entry of the open session's running turn, one
 // promotion at a time (the steerBusy lock). Idle sessions have no turn to steer: the queue starts the next turn itself.
-export function canSendNow(queue, id, { turnId = null, connected = true, archived = false, steeringId = null } = {}) {
-  if (!turnId || !connected || archived || steeringId) return false;
+export function canSendNow(queue, id, { turnId = null, connected = true, archived = false, steeringId = null, steerable = true } = {}) {
+  if (!turnId || !connected || archived || steeringId || !steerable) return false;
   if (!queue?.entries?.some((entry) => entry.id === id)) return false;
   return !(queue.lockedIds || []).includes(id);
 }

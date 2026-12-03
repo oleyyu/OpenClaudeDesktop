@@ -211,6 +211,7 @@ function ae(
       ...(u ? [{ ...u, meterSeries: null, color: ee(u) }] : []),
       ...o.map((e) => ({ ...e, meterSeries: null, color: ee(e) })),
     ],
+    sinceRoomAt: r !== null && !x ? a.length : null,
     meterCategories: [
       ...y.map((e, t) => ({ id: `used-${t}`, label: e.name })),
       ...(_ ? [{ id: "other", label: t, color: "reference" }] : []),
@@ -276,6 +277,7 @@ var ce = o(function (n) {
     P = y || A ? v : j,
     {
       legend: F,
+      sinceRoomAt: sr,
       meterCategories: I,
       meterValues: z,
       barTotal: B,
@@ -383,7 +385,24 @@ var ce = o(function (n) {
         (r = se),
         (u = P),
         (o = "flex flex-col gap-1.5 pb-1.5"),
-        (s = b.length > 0 && e(de, { children: e(g, { children: S(b) }) })),
+        (s = ((_r) =>
+          _r.length > 0 && e(de, { children: e(g, { children: _r }) }))(
+          sr === null
+            ? S(b)
+            : S(b).toSpliced(
+                sr,
+                0,
+                e(
+                  "div",
+                  {
+                    "data-testid": "context-since-room",
+                    "aria-hidden": !0,
+                    className: w ? ve : _e,
+                  },
+                  "since-room",
+                ),
+              ),
+        )),
         (c =
           y.length > 0 &&
           e("div", { className: "flex flex-col", children: S(y) })),
@@ -506,7 +525,7 @@ var ce = o(function (n) {
                   className: "text-secondary shrink-0",
                 }),
                 e("span", {
-                  className: "text-body text-primary shrink-0",
+                  className: "text-body text-primary min-w-0",
                   children: e(L, {
                     defaultMessage: "Context window",
                     id: "4JvX9ZTEQB",
@@ -514,7 +533,7 @@ var ce = o(function (n) {
                 }),
                 e("span", {
                   className:
-                    "text-footnote text-muted-as-secondary tabular-nums truncate flex-1 text-end",
+                    "text-footnote text-muted-as-secondary tabular-nums whitespace-nowrap flex-1 text-end",
                   children: e(L, {
                     defaultMessage: "{used} / {max} ({pct}%)",
                     id: "bkyoeRV4fO",
@@ -572,7 +591,7 @@ var ce = o(function (n) {
                 }),
                 e("span", {
                   className:
-                    "text-primary shrink-0 tabular-nums w-[44px] text-end",
+                    "text-primary shrink-0 tabular-nums min-w-[44px] text-end whitespace-nowrap",
                   children: c ? "\u2014" : `${s.toFixed(1)}%`,
                 }),
               ],
@@ -843,14 +862,14 @@ var ye =
 var be =
   "group-hover/press:text-secondary group-focus-visible/press:text-secondary group-active/press:text-secondary";
 var xe = "flex w-3 shrink-0 items-center justify-center";
-var Se = "w-11 shrink-0 text-end tabular-nums";
+var Se = "min-w-11 shrink-0 text-end tabular-nums whitespace-nowrap";
 var Ce = {
   popover: {
     root: "flex flex-col gap-0.5 mt-sm",
     toggle: "flex items-center gap-1 text-footnote text-start",
     leadSlot: "size-[10px] shrink-0 flex items-center justify-center",
     caret:
-      "text-disabled transition-transform duration-fast motion-reduce:transition-none",
+      "text-disabled contrast-more:text-secondary transition-transform duration-fast motion-reduce:transition-none",
     label: "text-secondary flex-1",
     count: "text-muted shrink-0 tabular-nums w-[44px] text-end",
     list: "flex flex-col gap-0.5",
@@ -1259,13 +1278,14 @@ function Ye(n) {
     k = x === void 0 ? "popover" : x,
     A = R(),
     j = !T && (c !== null || l),
-    M = k === "rail",
+    M = k !== "popover",
+    _rP = k === "railInPopover",
     N = M ? "px-xs" : "px-lg",
     P = (M ? !T : j) && o && c === null,
     F = d(null),
     z = M && o,
     B = z && c === null && !w && (l || E),
-    V = Je(F, z, B),
+    V = Je(F, z && !_rP, B && !_rP),
     H = J3($, 0, i, M, r)
       ? K3($, 0, i, M, r, M ? e(Qe, { summary: r, contextPct: i }) : null)
       : $[3],
@@ -1287,7 +1307,7 @@ function Ye(n) {
               "aria-expanded": j ? o : void 0,
               disabled: !j,
               className:
-                "group flex items-center gap-2 px-lg py-xs min-h-[20px] text-start outline-none focus-visible:shadow-focus rounded",
+                "group flex items-center gap-2 px-lg py-xs min-h-[20px] text-start outline-none focus-visible:shadow-focus focus-visible:outline-hidden rounded",
               children: [
                 e("span", {
                   className: "text-footnote text-muted-as-secondary",
@@ -1376,7 +1396,7 @@ function Ye(n) {
           O,
           O !== null &&
             e("div", {
-              className: `${M ? "px-xs" : "px-3"} pb-[3px] text-footnote text-secondary`,
+              className: `${N} py-xs text-footnote text-secondary`,
               children: e(ze, { notice: O }),
             }),
         )
@@ -1422,6 +1442,7 @@ function Ye(n) {
           w,
           D,
           P &&
+            (!_rP || l || B || (D && !w && !E)) &&
             e("div", {
               className: `mt-pad-xs ${N} pb-xs flex min-h-6 items-center text-footnote text-secondary`,
               children:
@@ -1452,7 +1473,20 @@ function Ye(n) {
           ref: F,
           className: "flex flex-col",
           style: U,
-          children: [W, q, J, Y, X, Z],
+          children: [
+            W,
+            q,
+            V > 0 && Z,
+            V > 0 &&
+              e("div", {
+                "data-testid": "context-held-room",
+                className: "grow",
+              }),
+            J,
+            Y,
+            X,
+            !(V > 0) && Z,
+          ],
         }),
       )
     : $[56];
@@ -1610,8 +1644,8 @@ function $e(n) {
           c,
           e("span", {
             id: c,
-            className: "flex-1 min-w-0 truncate text-secondary",
-            children: s,
+            className: "flex flex-1 min-w-0 text-secondary",
+            children: e(b, { children: s }),
           }),
         )
       : $[2],

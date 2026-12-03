@@ -2,6 +2,7 @@
 // segment's mode (shared-21 rT over shared-78 DY) and name (shared-21 cT / Vw); the host's own "More ▸ Chat / Cowork"
 // menu is gone, and startup restore / switchMode never land on a surface the original does not list.
 // Research: analysis/claude-3.6556.2-migrate-20261025/research/w13-surfaces.md §1.1 O5–O7, surf-02/03/04/05/16/29.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

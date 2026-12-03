@@ -5,12 +5,28 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
+  /* claude-6.28899.6-1to1-20261130 code-16 (6.28899.6 cac57de41#S5, cf74bc599:7685): Code transcript region exposes
+     --epitaxy-sticky-prompt-end (0px when no sticky prompt bubble is mounted) alongside --epitaxy-suggested-task-end so
+     sticky headers and floating pills inside the Code transcript resolve the variable consistently. */
+  --epitaxy-sticky-prompt-end: 0px;
 }
-.source-transcript-frame > .transcript {
+.source-transcript-frame > .transcript,
+.source-transcript-frame > [data-testid="chat-column-body"] > .transcript {
   /* Keep source fade strips at scrollport width; the column owns its gutters. */
   padding: 0;
   overflow-anchor: none;
   scroll-behavior: auto;
+}
+/* claude-6.28899.6-1to1 chat-18: Chat column layout (c04a1223c chat-column inside c8688ed97 chat-column-body >
+   [data-autoscroll-container]). Official c8688ed97-D0HNmte4.css sets symmetrical max-width: calc(var(--transcript-width,48rem) + 1.5rem)
+   and padding-inline: .75rem at width>=48rem; below 48rem keep symmetrical 1rem padding-inline, and drop the Code tile
+   gutter padding on the inner sizer so left/right gutters stay symmetrical at every width. */
+[data-testid="chat-column"] {
+  padding-inline: 1rem;
+  max-width: calc(var(--transcript-width, var(--local-transcript-width, 48rem)) + 2rem);
+}
+[data-testid="chat-column"] > .source-transcript-content[data-chat-transcript] {
+  padding-inline: 0;
 }
 .source-transcript-content {
   /* Match the source typography scope so inherited turn-gap uses the actual

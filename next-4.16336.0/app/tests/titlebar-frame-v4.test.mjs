@@ -3,6 +3,7 @@
 // for the shared-31 slot store Kl (D1), with frame-sidebar's own useIsDesktopApp boundary re-exported (the frame store
 // shared-92 Y is linked from cds-core since SB-0; was: "frameStore / useIsDesktopApp boundaries re-exported").
 // SSR through Vite's module graph; no browser.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

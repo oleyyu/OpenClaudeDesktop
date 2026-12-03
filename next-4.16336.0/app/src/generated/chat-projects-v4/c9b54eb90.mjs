@@ -440,7 +440,7 @@ function Ie(n) {
                         className: "rounded-lg border p-4",
                         children: [
                           r("h3", {
-                            className: "text-secondary text-sm mb-2",
+                            className: "text-secondary text-body mb-2",
                             children: r(Z, {
                               defaultMessage: "Tools",
                               id: "nUT0LvZVOx",
@@ -469,7 +469,7 @@ function Ie(n) {
                         className: "rounded-lg border p-4",
                         children: [
                           r("h3", {
-                            className: "text-secondary text-sm mb-2",
+                            className: "text-secondary text-body mb-2",
                             children: r(Z, {
                               defaultMessage: "Connectors",
                               id: "2mMJRvsAg1",
@@ -642,7 +642,7 @@ function We(e) {
   let N = t !== void 0,
     F = J1($, 3, N) ? K1($, 3, N, { when: N, mode: "latest" }) : $[4],
     L = te(t, F),
-    { addError: R } = I(),
+    { addError: R, announce: __savedToast } = I(),
     { mutateAsync: B } = se(f.uuid),
     ee = ae(),
     V = J2($, 5, R, S)
@@ -685,9 +685,22 @@ function We(e) {
                   ((O.current = !0),
                     w(T.current),
                     u(),
-                    B({ prompt_template: e }).catch((e) => {
-                      (ee(f.uuid), v(n) || V(e));
-                    }));
+                    B({ prompt_template: e }).then(
+                      () => {
+                        v(n) ||
+                          __savedToast(
+                            S.formatMessage({
+                              defaultMessage: "Saved instructions",
+                              id: "LiA4o5y3Gk",
+                            }),
+                            "project-instructions",
+                            { inFrontWindow: !0 },
+                          );
+                      },
+                      (e) => {
+                        (ee(f.uuid), v(n) || V(e));
+                      },
+                    ));
                   return;
                 }
                 D(!0);
@@ -731,7 +744,12 @@ function We(e) {
       ? I2(
           $,
           26,
-          r(Z, { ...x.instructionsWorkAlongside, values: K }),
+          r(Z, {
+            defaultMessage:
+              "These work alongside your <link>instructions for Claude</link>.",
+            id: "uQIXv73nBK",
+            values: K,
+          }),
           x.instructionsWorkAlongside,
           K,
         )

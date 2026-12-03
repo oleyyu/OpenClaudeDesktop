@@ -97,7 +97,8 @@ test('manifest: 4.16336.0 snapshot, cds-core shared graph, linked areas, chunk a
   assert.equal(manifest.generator, 'scripts/extract-cowork-settings-v4.mjs');
   assert.equal(manifest.adapterModule, 'src/source-cowork-settings-v4-adapters.jsx');
   assert.equal(manifest.sharedGraph, 'cds-core');
-  assert.deepEqual(manifest.linkedAreas, ['frame-sidebar-nav', 'settings-nav', 'cowork-scheduled-v4', 'routines-shared-v4']);
+  // wave cc3 (chat-cowork 11-26 prep): settings-nav left: yg is cds-core's (was: ['frame-sidebar-nav', 'settings-nav', 'cowork-scheduled-v4', 'routines-shared-v4']).
+  assert.deepEqual(manifest.linkedAreas, ['frame-sidebar-nav', 'cowork-scheduled-v4', 'routines-shared-v4']);
   assert.equal(provenance.sharedGraph.manifestSha256, CDS_CORE_MANIFEST_SHA256);
   assert.equal(sha(fs.readFileSync(path.join(app, 'src/generated/cds-core/manifest.json'))), CDS_CORE_MANIFEST_SHA256);
   for (const [area, pinned] of Object.entries(provenance.linkedAreas))
@@ -176,11 +177,14 @@ test('D1: bindings the linked areas hold are imported from them, never cut again
   const linked = manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'linked').map(i => i.from.split('/')[1]));
   for (const area of manifest.linkedAreas) assert.ok(linked.includes(area), `links ${area}`);
   // The 3.6556.2 shared-78 K context reader (4.16336.0 shared-123 q) is cowork-scheduled-v4's; the settings modal store
-  // (shared-183 yg) settings-nav's.
+  // (shared-183 yg) cds-core's since wave cc3 (was: settings-nav's).
   const q = manifest.modules.flatMap(m => m.imports).filter(i => i.kind === 'linked' && i.from.startsWith('../cowork-scheduled-v4/shared-123'));
   assert.ok(q.length > 0, 'shared-123 is linked from cowork-scheduled-v4');
+  // wave cc3 (chat-cowork 11-26 prep): shared-183 yg is cds-core's one copy, read as a shared-graph import; nothing is linked
+  // from settings-nav any more (was: ['../settings-nav/settings-store.mjs#settingsModalStore']).
   const store = manifest.modules.flatMap(m => m.imports).filter(i => i.kind === 'linked' && i.from.startsWith('../settings-nav/'));
-  assert.deepEqual([...new Set(store.map(i => `${i.from}#${i.name}`))], ['../settings-nav/settings-store.mjs#settingsModalStore'], 'shared-183 yg from settings-nav');
+  assert.deepEqual([...new Set(store.map(i => `${i.from}#${i.name}`))], [], 'nothing from settings-nav');
+  assert.ok(manifest.modules.flatMap(m => m.imports).some(i => i.kind === 'shared-graph' && i.from === '../cds-core/shared-183.mjs' && i.name === 'yg'), 'shared-183 yg from cds-core');
   // No stateful module binding is held twice: shared-8 PC (the only createContext this graph cuts outside the page chunks)
   // is held by no linked area.
   for (const key of own) if (/^shared-8-/.test(key)) assert.ok(!held.has(key), key);

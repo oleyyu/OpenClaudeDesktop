@@ -218,13 +218,18 @@ function Dr(e) {
     { checked: n, className: r } = e,
     i = n ? "" : void 0,
     a = n ? void 0 : "",
-    o = `epitaxy-radio-mark ${r ?? ""}`,
+    o = `epitaxy-radio-mark forced-colors:data-[checked]:!border forced-colors:data-[checked]:!border-solid forced-colors:data-[checked]:!border-[color:Highlight] ${r ?? ""}`,
     s = J1($, 0, n)
       ? K1(
           $,
           0,
           n,
-          n ? t("span", { className: "epitaxy-radio-mark-dot" }) : null,
+          n
+            ? t("span", {
+                className:
+                  "epitaxy-radio-mark-dot forced-colors:!bg-[color:CanvasText]",
+              })
+            : null,
         )
       : $[1];
   return J4($, 2, i, a, o, s)
@@ -263,13 +268,14 @@ function Vr(e) {
 var Hr = "px-lg";
 var Ur = `epitaxy-answer-option flex w-full items-start gap-md ${Hr} py-lg text-start`;
 function Wr(e) {
-  let $ = J9(12),
+  let $ = J9(17),
     {
       option: n,
       index: r,
       isSelected: i,
-      isMultiSelect: a,
+      isMultiSelect: _m,
       disabled: o,
+      look: _k,
       onSelect: s,
     } = e,
     c = J2($, 0, r, s)
@@ -277,18 +283,81 @@ function Wr(e) {
           Vr(e) || s(r);
         })
       : $[2],
-    l = J2($, 3, a, i)
-      ? K2($, 3, a, i, t(a ? ne : Dr, { checked: i, className: f }))
-      : $[5];
-  return J5($, 6, o, i, n, c, l)
+    l = J2($, 3, _m, i)
+      ? K2($, 3, _m, i, t(_m ? ne : Dr, { checked: i, className: f }))
+      : $[5],
+    _s = J1($, 6, _k)
+      ? K1(
+          $,
+          6,
+          _k,
+          _k !== void 0 &&
+            ((c) => {
+              let [n, r, i, a] = c ?? [];
+              return t("svg", {
+                "aria-hidden": !0,
+                "data-testid": "look-thumbnail",
+                viewBox: "0 0 60 40",
+                className:
+                  "block h-10 w-15 shrink-0 rounded bg-surface-1 text-muted-as-secondary shadow-card-ring forced-color-adjust-none",
+                style: { backgroundColor: n },
+                children: [
+                  t("rect", {
+                    x: "6.5",
+                    y: "9.5",
+                    width: "22",
+                    height: "3.5",
+                    rx: "1.75",
+                    fill: i ?? "currentColor",
+                  }),
+                  t("rect", {
+                    x: "6.5",
+                    y: "17.5",
+                    width: "16",
+                    height: "1.5",
+                    fill: i ?? "currentColor",
+                    opacity: "0.45",
+                  }),
+                  t("rect", {
+                    x: "6.5",
+                    y: "25.5",
+                    width: "12",
+                    height: "5",
+                    rx: "2.5",
+                    fill: a ?? "currentColor",
+                  }),
+                  t("rect", {
+                    x: "33",
+                    y: "8",
+                    width: "21",
+                    height: "24",
+                    rx: "3",
+                    fill: r ?? "currentColor",
+                    opacity: r ? void 0 : "0.3",
+                  }),
+                  t("circle", {
+                    cx: "43.5",
+                    cy: "20",
+                    r: "4.85",
+                    fill: a ?? "currentColor",
+                  }),
+                ],
+              });
+            })(_k),
+        )
+      : $[7],
+    _l = J2($, 8, l, _s)
+      ? K2($, 8, l, _s, _s ? t(a, { children: [l, _s] }) : l)
+      : $[10];
+  return J5($, 11, o, i, n, c, _l)
     ? K5(
         $,
-        6,
+        11,
         o,
         i,
         n,
         c,
-        l,
+        _l,
         t(hr, {
           option: n,
           disabled: o,
@@ -297,10 +366,10 @@ function Wr(e) {
           className: Ur,
           textClassName: "gap-xs",
           descriptionClassName: "text-body text-secondary",
-          lead: l,
+          lead: _l,
         }),
       )
-    : $[11];
+    : $[16];
 }
 export {
   Wr as QuestionAnswerOption,

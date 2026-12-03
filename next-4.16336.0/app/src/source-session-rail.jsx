@@ -46,7 +46,7 @@
 //   opens the host's saved environment dialog on it. `y` (PN, the scope store's cloud editor opener) is never set here.
 // Not followed (see the w6-rail-host report): `computer`, `addFolder` ("Add repository…", needs the meta query), the
 // plan, artifacts and Nm's plan-drawn context. W14-code r4 shell fr4-12a: the goal is followed now (host.goal, host.editGoal).
-import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SessionRailOverlay, SessionRailOpener, RailShownStoreProvider, useRailShown, useRailWheelHandoff } from "./generated/session-rail-kit/rail-shell.mjs";
 import { useRailFits, RAIL_CHAT_GEOMETRY_CLASS, RAIL_GUTTER_CLASS, RAIL_TITLEBAR_INSET_CLASS, RAIL_CONTAINER_CLASS,
   RAIL_BAND_PADDING_CLASS, RAIL_OVERFLOW_ATTRIBUTE, releaseFlatComposerMenu,
@@ -63,7 +63,7 @@ import { SessionRailHostContext, useIntl } from "./source-session-rail-kit-adapt
 // (session-rail-context-v4 rC). Was: SessionRail / NO_PLUGIN_SECTIONS from ./generated/session-rail/rail-view.mjs,
 // RailSaveEnvironmentRow / RailSaveEnvironmentLink from ./generated/session-rail/save-environment.mjs, RailEditEnvironmentButton
 // from ./generated/session-rail/environment-edit.mjs, SessionRailContext from ./generated/session-rail-context/context-card.mjs.
-import { SessionRail, NO_PLUGIN_SECTIONS, RailSaveEnvironmentLink, RailSaveEnvironmentRow, RailEditEnvironmentButton } from "./generated/session-rail-v4/index.mjs";
+import { SessionRail, NO_PLUGIN_SECTIONS, RailSaveEnvironmentLink, RailEditEnvironmentButton } from "./generated/session-rail-v4/index.mjs";
 import { RailFlatContext as RailFlatContextV4 } from "./generated/session-rail-kit-v4/index.mjs";
 import { SessionRailContext } from "./generated/session-rail-context-v4/index.mjs";
 import { RepoNameChip } from "./generated/session-rail/repo-name-chip.mjs";
@@ -89,7 +89,7 @@ import { normalizeOutputPath } from "./generated/code-current/file-output-normal
 import { isSideSessionNotesPath } from "./generated/code-current/file-output-paths.mjs";
 import { itemDeliverables } from "./deliverable-records.mjs";
 import { loadLocalSessionRecord, railMetaFromRecord, railLazyPendingArgs, railRecordFacts } from "./session-rail-meta-model.mjs";
-import { monitorTasks } from "./background-tasks-model.mjs";
+import { monitorTasks, restorableRunningTaskIds, settledStoppingTaskIds } from "./background-tasks-model.mjs";
 import { taskRowsStore, dismissedTasksStore } from "./source-background-tasks.jsx";
 import { connectorRows, connectorLabel } from "./generated/session-rail/rail-derive.mjs";
 import { useSaveEnvironmentSetup, SessionStartLine, requestSaveEnvironment, recordSaveEnvironmentOutcome } from "./generated/session-rail/save-environment.mjs";
@@ -305,6 +305,7 @@ export function SessionRailRow({ rail, host, children }) {
   const desktop = host?.desktop;
   const monitors = useSessionFeed(sessionId, desktop, "monitor-state", "monitors", "monitors");
   const jobs = useSessionFeed(sessionId, desktop, "schedule-state", "schedules", "jobs");
+  useReconcileRailTaskStores(sessionId, host?.tasks, monitors, jobs, host?.preview?.snapshot, host?.taskStatusFlags);
   const transcriptRef = host?.transcriptRef;
   // jre's `ut` (the transcript scroller): the wheel over the rail scrolls it (cc43287c9 yH).
   const scrollRef = useMemo(() => ({ get current() { return transcriptRef?.current?.getViewport?.() ?? null; } }), [transcriptRef]);
@@ -784,8 +785,11 @@ export function SessionRailHostView({ sessionRef: e, scopeStore: t, readOnly: o 
     sessionKey={e.id}
     connectors={ke}
     environmentAction={kn}
-    // V3-w6-rail-host: TN `An = bn && !l && (!_e || bn.savedAs !== void 0) ? $x : void 0`.
-    saveEnvironment={St && !o && (!K || St.savedAs !== undefined) ? <RailSaveEnvironmentRow scopeStore={t} sessionId={e.id} setup={St} /> : undefined}
+    // panes-18: 6.28899.6 cf74bc599-URt2ijZk.js's SessionRail takes no saveEnvironment (its props list environmentAction,
+    // environmentSave, …) and 4.16's stacked RailSaveEnvironmentRow (Bookmark "Save as environment" / "Saved as environment
+    // “{name}”") is in no 6 chunk; only #wP, the environment row's "Save" link (environmentSave below), is left. The
+    // "Started on {place}" line moved to the session transcript's lead (cf74bc599 zR `lead: ls` → kN).
+    saveEnvironment={undefined}
     environmentSave={St && !o && c && !K ? <RailSaveEnvironmentLink scopeStore={t} sessionId={e.id} setup={St} /> : undefined}
     remoteControl={at}
     // W14-code r4 shell fr4-12a: TN `onEditGoal: ct` (AA: `/goal ${editText}` into an empty composer) and `onGoalShown: lt`
@@ -858,6 +862,49 @@ function useSessionMcpCounts(sessionId, source, cwd) {
  * - A task the host cannot stop (`stoppable: false`, or an agent run without a turn) refuses, so the row's stop shows the
  *   official failure; the Tasks pane hides Stop for them.
  */
+function useReconcileRailTaskStores(sessionId, coreTasks, monitors, jobs, previewSnapshot, taskStatusFlags = null) {
+  const stoppingTasks = useSyncExternalStore(taskRowsStore.subscribe, () => taskRowsStore.stopping(sessionId, "task"), () => taskRowsStore.stopping(sessionId, "task"));
+  const stoppingServers = useSyncExternalStore(taskRowsStore.subscribe, () => taskRowsStore.stopping(sessionId, "server"), () => taskRowsStore.stopping(sessionId, "server"));
+  const stoppingLoops = useSyncExternalStore(taskRowsStore.subscribe, () => taskRowsStore.stopping(sessionId, "loop"), () => taskRowsStore.stopping(sessionId, "loop"));
+  const hostTasks = useMemo(() => [...(Array.isArray(coreTasks) ? coreTasks : []), ...monitorTasks(monitors ?? [])], [coreTasks, monitors]);
+  const ownSnapshot = sessionId && previewSnapshot?.sessionId === sessionId ? previewSnapshot : null;
+  const restorableKey = useMemo(
+    () => restorableRunningTaskIds(hostTasks, {
+      snapshot: taskStatusFlags?.backgroundSnapshot ?? null,
+      starts: taskStatusFlags?.backgroundStarts ?? null,
+      sharedKnown: taskStatusFlags?.sharedTerminals ?? null,
+      backgroundFresh: taskStatusFlags?.backgroundFresh !== false,
+    }).join("\0"),
+    [hostTasks, taskStatusFlags?.backgroundSnapshot, taskStatusFlags?.backgroundStarts, taskStatusFlags?.sharedTerminals, taskStatusFlags?.backgroundFresh],
+  );
+  useEffect(() => {
+    if (!sessionId || !restorableKey) return;
+    dismissedTasksStore.restore(sessionId, restorableKey.split("\0"));
+  }, [sessionId, restorableKey]);
+  useEffect(() => {
+    if (!sessionId || !stoppingTasks.size) return;
+    const settled = settledStoppingTaskIds(stoppingTasks, hostTasks, {
+      connected: taskStatusFlags?.connected !== false,
+      backgroundSettled: taskStatusFlags?.backgroundSettled !== false,
+      workflowsLoaded: taskStatusFlags?.workflowsLoaded !== false,
+      monitorsLoaded: monitors !== null,
+      sessionLoaded: taskStatusFlags?.sessionLoaded !== false,
+    });
+    if (settled.length) taskRowsStore.releaseStopping(sessionId, "task", settled);
+  }, [sessionId, hostTasks, stoppingTasks, monitors, taskStatusFlags?.connected, taskStatusFlags?.backgroundSettled, taskStatusFlags?.workflowsLoaded, taskStatusFlags?.sessionLoaded]);
+  useEffect(() => {
+    if (!sessionId || jobs === null || !stoppingLoops.size) return;
+    const settled = [...stoppingLoops].filter((id) => !jobs.some((job) => job?.id === id));
+    if (settled.length) taskRowsStore.releaseStopping(sessionId, "loop", settled);
+  }, [sessionId, jobs, stoppingLoops]);
+  useEffect(() => {
+    if (!sessionId || !ownSnapshot || !Array.isArray(ownSnapshot.servers) || !stoppingServers.size) return;
+    const rows = railServerRows(ownSnapshot);
+    const settled = [...stoppingServers].filter((id) => !rows.some((server) => server.serverId === id && server.status !== "error" && server.status !== "stopped"));
+    if (settled.length) taskRowsStore.releaseStopping(sessionId, "server", settled);
+  }, [sessionId, ownSnapshot, stoppingServers]);
+}
+
 function useSectionsHost(mount, sessionRef, meta, archived) {
   const host = mount?.host ?? {};
   const sessionId = sessionRef.id;
@@ -890,16 +937,23 @@ function useSectionsHost(mount, sessionRef, meta, archived) {
   }), [previewAvailable, previewServerId, openSidePanes, ownSnapshot, call, sessionId, openPane]);
   const stopTask = host.stopTask, openTasks = host.openTasks;
   const stops = useMemo(() => railSectionStops({ call, sessionId, tasks: () => tasksRef.current, stopTask }), [call, sessionId, stopTask]);
+  const taskStatusFlags = host.taskStatusFlags ?? null;
   return useMemo(() => ({
-    meta: sectionMeta, servers, tasks, sidePanes, ...stops,
+    meta: sectionMeta, servers, tasks, hostTasks, sidePanes, ...stops,
+    monitorsLoaded: monitors !== null,
+    taskStatusFlags,
     openTasksPane: typeof openTasks === "function" ? openTasks : null,
     rowsStore: taskRowsStore, dismissedStore: dismissedTasksStore,
-  }), [sectionMeta, servers, tasks, sidePanes, stops, openTasks]);
+  }), [sectionMeta, servers, tasks, hostTasks, sidePanes, stops, monitors, taskStatusFlags, openTasks]);
 }
 
 /** The Background tasks rows the rail lists: the host tasks without the unknown ones (see useSectionsHost). */
 export function railSectionTasks(hostTasks) {
-  return railTaskRows((hostTasks ?? []).filter((task) => task.status !== "unknown"));
+  return railTaskRows((hostTasks ?? []).filter((task) => task.status !== "unknown").map((task) => (
+    task?.kind === "agent" && !task.sourceItem?.id && !task.toolUseId && typeof task.threadId === "string" && task.threadId
+      ? { ...task, toolUseId: task.threadId }
+      : task
+  )));
 }
 
 /**
@@ -915,7 +969,7 @@ export function railSectionStops({ call, sessionId, tasks, stopTask }) {
       const task = tasks().find((entry) => entry.id === taskId);
       if (!task) throw Error("unknown task");
       if (task.monitorId) { if (!call) throw Error("no desktop"); return call("monitor-stop", { sessionId, id: task.monitorId }); }
-      if (task.stoppable === false || (task.kind !== "bash" && task.kind !== "workflow" && !task.turnId)) throw Error("not stoppable");
+      if (task.stoppable === false || (task.kind !== "bash" && task.kind !== "workflow" && !task.turnId && task.stoppable !== true)) throw Error("not stoppable");
       if (typeof stopTask !== "function") throw Error("no stop");
       return stopTask(task);
     },

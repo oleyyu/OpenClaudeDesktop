@@ -46,6 +46,12 @@ const json = async (p) => JSON.parse(await fs.readFile(p, "utf8"));
 const staging = path.join(pilot, "staging/src/generated/cds-core");
 const facadeFile = path.join(app, "src/cds-core.mjs");
 const el = React.createElement;
+// wave cc3: vendor-markdown carries the official micromark character-reference element `var ee = document.createElement("i")`
+// at load (vendor-markdown-CoTLcoVs.js#ee, HumanTextBlock's closure); the renderer has a document, Node does not. Stub contract
+// only (the shape chat-markdown-v4.test.mjs already installs), set before any graph module is imported.
+globalThis.document ??= { cookie: "", body: { nodeType: 1 }, head: { appendChild() {} }, createElement: () => ({ relList: { supports: () => false }, setAttribute() {}, style: {} }),
+  querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}, removeEventListener() {},
+  documentElement: { dataset: {}, getAttribute: () => null, hasAttribute: () => false } };
 const ROOTS = ["CdsButton", "CdsIcon", "CdsSpinner", "CdsBadge", "CdsRoot", "CdsTooltipProvider", "CdsTextInputField", "CdsTextAreaField",
   "CdsPage", "CdsBanner", "CdsTabs", "CdsTextLink",
   // wave 2 (overlays, menus, dialogs, form-controls, display); names follow the 3.6556.2 view-tabs facade.
@@ -100,13 +106,23 @@ const WAVE8D = pins.merge.wave8d.publicNames;
 // wave cc2 (cds-integrate/merge-pins-wavecc2.mjs, chat-cowork-1to1-20261117 r2 Core step, stage 15cc): 11 names (vendor-frame Fp
 // BaseMenuCheckboxItem, shared-3 Bd UserMessage, its closure state shared-2 km / zm / W8 / Q8 / Y5 / X5, writers Bm / G8, shared-3 ll).
 const WAVECC2 = pins.merge.wavecc2.publicNames;
+// wave cc3 (cds-integrate/merge-pins-wavecc3.mjs, chat-cowork-1to1-20261126 prep step, stage 16cc3): 149 names (shared-60 ft
+// HumanTextBlock, the c851b27a8 latex writers, the 136 module states ft's closure brings, and the three pure bindings code-routines-v4
+// links: shared-123 W$ defineLazyEntry, shared-60 De SlashCommandChip, shared-36 Db ConnectorFavicon).
+const WAVECC3 = pins.merge.wavecc3.publicNames;
+// wave cc4 (cds-integrate/merge-pins-wavecc4.mjs, chat-cowork-1to1-20261126 pass 2 Core step, stage 17cc4): 86 names (c68c4283d Nu
+// trackHoverQuickReplySent, the 65 module states the shell / composer / library lane closures share, the 12 module states their
+// closure brings in, shared-212 kv isHiddenCharacter, and the shared-0 writers AB / jB / MB / NB / UB with IB / RB: write integrity).
+const WAVECC4 = pins.merge.wavecc4.publicNames;
 
 test("generator --check: production output is current", async () => {
   const manifest = await extract({ check: true });
   // wave 8c (R4-K1 addendum C, wave8c/union.json: the 10527 kept identical, + 6: rO / eD / BH, BH's pure closure and the writer w_; Es was held); was: 10527
   // wave 8d (R4-Q1 addendum D, wave8d/union.json: the 10533 kept identical, + 80: Pu's closure); was: 10533
   // wave cc2 (wavecc2/union.json: the 10613 kept identical, + 173: Bd's closure; Fp was held); was: 10613
-  assert.equal(manifest.modules.reduce((n, m) => n + m.bindings.length, 0), 10786); // wave 8a/8b (R4-K1, wave8ab/union.json: the 10522 kept identical, + 5 bindings the wave-8b names reach in shared-92 / shared-8 / shared-4 / c227f4d5e; wave 8a adds none); wave 8s: 10522 (W8S-M1, wave8s/union.json); wave 8: 9746 (wave8/union.json); wave 7: 7321
+  // wave cc3 (wavecc3/union.json: the 10786 kept identical, + 1829: HumanTextBlock's closure, shared-40, vendor-utils); was: 10786
+  // wave cc4 (wavecc4/union.json: the 12615 kept identical, + 451: the closure of the 86 wave-cc4 names); was: 12615
+  assert.equal(manifest.modules.reduce((n, m) => n + m.bindings.length, 0), 13066); // wave 8a/8b (R4-K1, wave8ab/union.json: the 10522 kept identical, + 5 bindings the wave-8b names reach in shared-92 / shared-8 / shared-4 / c227f4d5e; wave 8a adds none); wave 8s: 10522 (W8S-M1, wave8s/union.json); wave 8: 9746 (wave8/union.json); wave 7: 7321
 });
 
 test("manifest: 4.16336.0 snapshot, pinned source hashes, module bytes, no view-tabs graph", async () => {
@@ -118,8 +134,11 @@ test("manifest: 4.16336.0 snapshot, pinned source hashes, module bytes, no view-
   assert.equal(manifest.adapterModule, "src/cds-core-adapter.mjs");
   assert.equal(manifest.sharedGraph, null);
   assert.deepEqual(manifest.publicAssets, []);
-  assert.equal(manifest.modules.length, 164); // wave 8s (W8S-M1: + the 24 wave-8s chunk modules, pins.merge.wave8s.newModules); wave 8: 140 (+ vendor-datadog, c91b42814, c78048286); wave 7: 137
-  assert.deepEqual((await fs.readdir(output)).sort(), [...manifest.modules.map((m) => m.target), "manifest.json", "provenance.json"].sort());
+  // wave cc3: + shared-40 / vendor-utils (pins.merge.wavecc3 newModules); was: 164
+  assert.equal(manifest.modules.length, 166); // wave 8s (W8S-M1: + the 24 wave-8s chunk modules, pins.merge.wave8s.newModules); wave 8: 140 (+ vendor-datadog, c91b42814, c78048286); wave 7: 137
+  // wave cc3: plus one file per absent lazy chunk (manifest.absentChunks: a ChunkLoadError thrower, or a re-export of the host
+  // module that answers it); was: modules + manifest + provenance only.
+  assert.deepEqual((await fs.readdir(output)).sort(), [...manifest.modules.map((m) => m.target), ...manifest.absentChunks.map((c) => c.chunk), "manifest.json", "provenance.json"].sort());
   for (const m of manifest.modules) {
     assert.equal(m.referenceVersion, "4.16336.0", m.target);
     assert.equal(m.sourceSha256, pins.sources[m.source], m.source);
@@ -166,7 +185,11 @@ test("production equals the merged staging graph binding for binding; bytes diff
     // (wave 8: the eleven without shared-18.mjs).
     // wave 8d (R4-Q1) adds shared-25.mjs (go / Z) and shared-39.mjs (su): the session-presets host boundaries (was: the twelve
     // without them).
-    ["browser-preload-helper.mjs", "c6b8adeaf.mjs", "c89efce1a.mjs", "c8ae173c6.mjs", "c9c7785eb.mjs", "ce58a0513.mjs", "shared-0.mjs", "shared-1.mjs", "shared-18.mjs", "shared-25.mjs", "shared-39.mjs", "shared-55.mjs", "shared-62.mjs", "vendor-frame.mjs"]);
+    // wave cc3: HumanTextBlock's closure reads the existing adapter exports from shared-11 / shared-12 / shared-183 / shared-3 /
+    // shared-60 / shared-9 too (adapter bytes unchanged; was: the fourteen without them).
+    // wave cc4: the shared-212 state closure reads the existing GrowthBook exports hostGrowthBookFeature / hostGrowthBookIsOn
+    // (adapter bytes unchanged; was: the twenty without shared-212.mjs).
+    ["browser-preload-helper.mjs", "c6b8adeaf.mjs", "c89efce1a.mjs", "c8ae173c6.mjs", "c9c7785eb.mjs", "ce58a0513.mjs", "shared-0.mjs", "shared-1.mjs", "shared-11.mjs", "shared-12.mjs", "shared-18.mjs", "shared-183.mjs", "shared-212.mjs", "shared-25.mjs", "shared-3.mjs", "shared-39.mjs", "shared-55.mjs", "shared-60.mjs", "shared-62.mjs", "shared-9.mjs", "vendor-frame.mjs"]);
 });
 
 test("host adapter is the reviewed framework boundary; provenance records roots, contexts and the adapter", async () => {
@@ -221,7 +244,9 @@ test("host adapter is the reviewed framework boundary; provenance records roots,
 // wave 8c (R4-K1 addendum C): title was "… 397 wave-8s, 260 wave-8a and 6 wave-8b names, each an exported binding of the generated graph".
 // wave 8d (R4-Q1 addendum D): title was "… 6 wave-8b and 5 wave-8c names, each an exported binding of the generated graph".
 // wave cc2: title was "… 5 wave-8c and 11 wave-8d names, each an exported binding of the generated graph".
-test("publicNames: 107 pinned roots and twelve Contexts, then the 288 wave-4, 50 wave-5, 96 wave-5b, 1747 wave-6, 77 wave-7, 153 wave-8, 397 wave-8s, 260 wave-8a, 6 wave-8b, 5 wave-8c, 11 wave-8d and 11 wave-cc2 names, each an exported binding of the generated graph", async () => {
+// wave cc3: title was "… 11 wave-8d and 11 wave-cc2 names, each an exported binding of the generated graph".
+// wave cc4: title was "… 11 wave-cc2 and 149 wave-cc3 names, each an exported binding of the generated graph".
+test("publicNames: 107 pinned roots and twelve Contexts, then the 288 wave-4, 50 wave-5, 96 wave-5b, 1747 wave-6, 77 wave-7, 153 wave-8, 397 wave-8s, 260 wave-8a, 6 wave-8b, 5 wave-8c, 11 wave-8d, 11 wave-cc2, 149 wave-cc3 and 86 wave-cc4 names, each an exported binding of the generated graph", async () => {
   const manifest = await json(path.join(output, "manifest.json"));
   // The 64 earlier names keep their order; the stage-3 roots and Contexts follow, then the wave-4, wave-5, wave-5b and wave-6 names.
   const wave4Names = WAVE4.map((e) => e.name), wave5Names = WAVE5.map((e) => e.name), wave5bNames = WAVE5B.map((e) => e.name), wave6Names = WAVE6.map((e) => e.name), wave7Names = WAVE7.map((e) => e.name), wave8Names = WAVE8.map((e) => e.name), wave8sNames = WAVE8S.map((e) => e.name); // wave 8s (W8S-M1)
@@ -229,9 +254,11 @@ test("publicNames: 107 pinned roots and twelve Contexts, then the 288 wave-4, 50
   const wave8cNames = WAVE8C.map((e) => e.name); // wave 8c (R4-K1 addendum C)
   const wave8dNames = WAVE8D.map((e) => e.name); // wave 8d (R4-Q1 addendum D)
   const wavecc2Names = WAVECC2.map((e) => e.name); // wave cc2 (chat-cowork r2 Core step)
+  const wavecc3Names = WAVECC3.map((e) => e.name); // wave cc3 (chat-cowork 11-26 prep step)
+  const wavecc4Names = WAVECC4.map((e) => e.name); // wave cc4 (chat-cowork 11-26 pass 2 Core step)
   // wave 8c: the next two lists were [..., ...wave8aNames, ...wave8bNames] (the wave-8c names follow).
   assert.deepEqual(Object.keys(manifest.publicNames), [...Object.keys(pins.roots).filter((n) => !ROOTS3.includes(n) && !wave4Names.includes(n)), ...CONTEXTS,
-    ...ROOTS3, ...CONTEXTS3, ...wave4Names, ...wave5Names, ...wave5bNames, ...wave6Names, ...wave7Names, ...wave8Names, ...wave8sNames, ...wave8aNames, ...wave8bNames, ...wave8cNames, ...wave8dNames, ...wavecc2Names]); // wave cc2: appended last (wave 8d: ended with ...wave8dNames); wave 8d: appended last (wave 8c: ended with ...wave8cNames); wave 8a/8b (R4-K1): appended last (wave 8s: ended with ...wave8sNames); wave 8s (W8S-M1): appended last (wave 8: ended with ...wave8Names)
+    ...ROOTS3, ...CONTEXTS3, ...wave4Names, ...wave5Names, ...wave5bNames, ...wave6Names, ...wave7Names, ...wave8Names, ...wave8sNames, ...wave8aNames, ...wave8bNames, ...wave8cNames, ...wave8dNames, ...wavecc2Names, ...wavecc3Names, ...wavecc4Names]); // wave cc4: appended last (wave cc3: ended with ...wavecc3Names); wave cc3: appended last (wave cc2: ended with ...wavecc2Names); wave cc2: appended last (wave 8d: ended with ...wave8dNames); wave 8d: appended last (wave 8c: ended with ...wave8cNames); wave 8a/8b (R4-K1): appended last (wave 8s: ended with ...wave8sNames); wave 8s (W8S-M1): appended last (wave 8: ended with ...wave8Names)
   assert.deepEqual(pins.merge.wave3.roots, ROOTS3);
   assert.deepEqual(pins.merge.wave3.contexts, CONTEXTS3);
   assert.equal(ROOTS.length + ROOTS3.length, 107);
@@ -248,8 +275,10 @@ test("publicNames: 107 pinned roots and twelve Contexts, then the 288 wave-4, 50
   assert.equal(wave8cNames.length, 5); // wave 8c (R4-K1 addendum C)
   assert.equal(wave8dNames.length, 11); // wave 8d (R4-Q1 addendum D: 13 decisions, settings_shared62_AS / settings_shared25_ki dropped on replay)
   assert.equal(wavecc2Names.length, 11); // wave cc2 (wavecc2/inputs/decisions.json: Fp, Bd and Bd's 9 closure states / writers)
-  assert.deepEqual(Object.keys(manifest.publicNames).sort(), [...ROOTS, ...ROOTS3, ...CONTEXTS, ...CONTEXTS3, ...wave4Names, ...wave5Names, ...wave5bNames, ...wave6Names, ...wave7Names, ...wave8Names, ...wave8sNames, ...wave8aNames, ...wave8bNames, ...wave8cNames, ...wave8dNames, ...wavecc2Names].sort()); // wave cc2: + ...wavecc2Names; wave 8d: + ...wave8dNames; wave 8a/8b (R4-K1; wave 8s: without ...wave8aNames, ...wave8bNames); wave 8s (W8S-M1; wave 8: without ...wave8sNames)
-  for (const dir of ["wave3", "wave4", "wave5", "wave5b", "wave6", "wave7", "wave8", "wave8s", "wave8a", "wave8b", "wave8c", "wave8d", "wavecc2"]) { // wave cc2: + its frozen stage-14d owner (was: ended with "wave8d"); wave 8d: + its frozen stage-13c owner (was: ended with "wave8c"); wave 8c: + its frozen stage-12b owner (was: ended with "wave8b"); wave 8a/8b (R4-K1): + their frozen stage-10s / 11a owners; wave 8s (W8S-M1): + its frozen stage-9 owner
+  assert.equal(wavecc3Names.length, 149); // wave cc3 (wavecc3/inputs/decisions.json: ft, 9 c851b27a8 writers, 136 closure states, W$ / De / Db)
+  assert.equal(wavecc4Names.length, 86); // wave cc4 (wavecc4/inputs/decisions.json: Nu, 65 shared states, 12 closure states, kv, 7 shared-0 writers / states)
+  assert.deepEqual(Object.keys(manifest.publicNames).sort(), [...ROOTS, ...ROOTS3, ...CONTEXTS, ...CONTEXTS3, ...wave4Names, ...wave5Names, ...wave5bNames, ...wave6Names, ...wave7Names, ...wave8Names, ...wave8sNames, ...wave8aNames, ...wave8bNames, ...wave8cNames, ...wave8dNames, ...wavecc2Names, ...wavecc3Names, ...wavecc4Names].sort()); // wave cc4: + ...wavecc4Names; wave cc3: + ...wavecc3Names; wave cc2: + ...wavecc2Names; wave 8d: + ...wave8dNames; wave 8a/8b (R4-K1; wave 8s: without ...wave8aNames, ...wave8bNames); wave 8s (W8S-M1; wave 8: without ...wave8sNames)
+  for (const dir of ["wave3", "wave4", "wave5", "wave5b", "wave6", "wave7", "wave8", "wave8s", "wave8a", "wave8b", "wave8c", "wave8d", "wavecc2", "wavecc3", "wavecc4"]) { // wave cc4: + its frozen stage-16cc3 owner (was: ended with "wavecc3"); wave cc3: + its frozen stage-15cc owner (was: ended with "wavecc2"); wave cc2: + its frozen stage-14d owner (was: ended with "wave8d"); wave 8d: + its frozen stage-13c owner (was: ended with "wave8c"); wave 8c: + its frozen stage-12b owner (was: ended with "wave8b"); wave 8a/8b (R4-K1): + their frozen stage-10s / 11a owners; wave 8s (W8S-M1): + its frozen stage-9 owner
     const before = await json(path.join(app, `../analysis/claude-4.16336.0-migrate-20261104/cds-integrate/${dir}/before/prod-manifest.json`));
     for (const [name, entry] of Object.entries(before.publicNames)) assert.deepEqual(manifest.publicNames[name], entry, `${name} moved`);
   }
@@ -258,7 +287,7 @@ test("publicNames: 107 pinned roots and twelve Contexts, then the 288 wave-4, 50
     assert.equal(m.source, entry.file, name);
     const binding = m.bindings.find((b) => b.name === entry.local);
     assert.ok(binding, name);
-    const w4 = WAVE4.find((e) => e.name === name), w5 = WAVE5.find((e) => e.name === name) ?? WAVE5B.find((e) => e.name === name) ?? WAVE6.find((e) => e.name === name) ?? WAVE7.find((e) => e.name === name) ?? WAVE8.find((e) => e.name === name) ?? WAVE8S.find((e) => e.name === name) ?? WAVE8A.find((e) => e.name === name) ?? WAVE8B.find((e) => e.name === name) ?? WAVE8C.find((e) => e.name === name) ?? WAVE8D.find((e) => e.name === name) ?? WAVECC2.find((e) => e.name === name); // wave cc2: + WAVECC2; wave 8d: + WAVE8D; wave 8c: + WAVE8C; wave 8a/8b (R4-K1: + WAVE8A, WAVE8B); wave 8s (W8S-M1)
+    const w4 = WAVE4.find((e) => e.name === name), w5 = WAVE5.find((e) => e.name === name) ?? WAVE5B.find((e) => e.name === name) ?? WAVE6.find((e) => e.name === name) ?? WAVE7.find((e) => e.name === name) ?? WAVE8.find((e) => e.name === name) ?? WAVE8S.find((e) => e.name === name) ?? WAVE8A.find((e) => e.name === name) ?? WAVE8B.find((e) => e.name === name) ?? WAVE8C.find((e) => e.name === name) ?? WAVE8D.find((e) => e.name === name) ?? WAVECC2.find((e) => e.name === name) ?? WAVECC3.find((e) => e.name === name) ?? WAVECC4.find((e) => e.name === name); // wave cc4: + WAVECC4; wave cc3: + WAVECC3; wave cc2: + WAVECC2; wave 8d: + WAVE8D; wave 8c: + WAVE8C; wave 8a/8b (R4-K1: + WAVE8A, WAVE8B); wave 8s (W8S-M1)
     if (w4) assert.deepEqual([w4.file, w4.local], [entry.file, entry.local], name);
     // A wave-5 / 5b / 6 / 7 / 8 name is a pinned binding (pins.publicBindings: declaration hash, export name), never a root.
     if (w5) {
@@ -343,7 +372,14 @@ test("host React SSR: one CdsRoot around the twelve wave-1 roots (of 107), Conte
 test("import graph from the facade closes inside cds-core and the host adapter, one React, no view-tabs", async () => {
   const allowedBare = new Set(["react", "react/jsx-runtime", "react/compiler-runtime", "react-dom"]);
   const seen = new Set(), bare = new Set(), dynamic = [];
+  // wave cc3: an absent lazy chunk the official code imports is a file of cds-core (manifest.absentChunks). Three KaTeX chunks of
+  // c851b27a8 re-export the official slices the chat-renderer-v4 graph emits under the same chunk name (pins.absentChunks host):
+  // those host modules are leaves here (that graph's own closure is checked by its own tests), never followed.
+  const manifest = await json(path.join(output, "manifest.json"));
+  const absentHosts = new Set(manifest.absentChunks.filter((c) => c.host).map((c) => path.resolve(output, c.host.module)));
+  const hostsReached = new Set();
   const visit = async (file) => {
+    if (absentHosts.has(file)) return void hostsReached.add(path.relative(app, file));
     if (seen.has(file)) return;
     seen.add(file);
     const ast = parseAst(await fs.readFile(file, "utf8"));
@@ -381,11 +417,21 @@ test("import graph from the facade closes inside cds-core and the host adapter, 
   assert.deepEqual(parseAst(await fs.readFile(path.join(app, "src/host-session-presets.mjs"), "utf8")).body.filter((n) => n.type === "ImportDeclaration" || n.source), []); // wave 8d
   assert.deepEqual([...seen].map((f) => path.relative(app, f)).filter((rel) => HOST_LEAVES.includes(rel)).sort(), [...HOST_LEAVES].sort());
   // wave 8: every module of the graph is reached, now with vendor-datadog.mjs and its two lazy chunks (wave 7: 137).
-  assert.equal([...seen].filter((f) => path.relative(app, f).startsWith("src/generated/cds-core/")).length, 164); // wave 8s (W8S-M1: + 24 chunk modules); wave 8: 140
+  // wave cc3: 166 modules (+ shared-40, vendor-utils) and the 11 absent-chunk files; was: 164 modules, no absent chunks.
+  const targets = new Set(manifest.modules.map((m) => m.target)), chunks = new Set(manifest.absentChunks.map((c) => c.chunk));
+  const inside = [...seen].map((f) => path.relative(app, f)).filter((rel) => rel.startsWith("src/generated/cds-core/")).map((rel) => path.basename(rel));
+  assert.equal(inside.filter((t) => targets.has(t)).length, 166); // wave 8s (W8S-M1: + 24 chunk modules); wave 8: 140
+  assert.deepEqual(inside.filter((t) => !targets.has(t)).sort(), [...chunks].sort());
+  assert.deepEqual([...hostsReached].sort(), ["src/generated/chat-renderer-v4/c6369e48b-jalMQaq2.js", "src/generated/chat-renderer-v4/ca129fbf3-HnH_eJBK.js", "src/generated/chat-renderer-v4/cf1a02a1a-A3V2xzb_.js"]);
   for (const spec of bare) assert.ok(allowedBare.has(spec), spec);
   // wave 8 (pins.merge.wave8.dynamicImports): shared-0's lazy profiler chunk c78048286 and vendor-datadog's c91b42814.
-  assert.deepEqual(dynamic.sort(), [["src/generated/cds-core/shared-0.mjs", "./c78048286-BYKo118F.js"], ["src/generated/cds-core/shared-frame.mjs", "./c86ccec3d-CSD9PqcP.js"],
-    ["src/generated/cds-core/shared-frame.mjs", "./cf2613ee5-Btwr9m9F.js"], ["src/generated/cds-core/vendor-datadog.mjs", "./c91b42814-CWEg9hC3.js"]]);
+  // wave cc3: plus each absent chunk from the module of each official importer (manifest.absentChunks importers); was: the four.
+  const targetOf = new Map(manifest.modules.map((m) => [m.source, m.target]));
+  const absentEdges = manifest.absentChunks.flatMap((c) => c.importers.map((i) => JSON.stringify([`src/generated/cds-core/${targetOf.get(i.split("#")[0])}`, `./${c.chunk}`])));
+  assert.deepEqual([...new Set(dynamic.map((d) => JSON.stringify(d)))].sort(), [...new Set([
+    ...[["src/generated/cds-core/shared-0.mjs", "./c78048286-BYKo118F.js"], ["src/generated/cds-core/shared-frame.mjs", "./c86ccec3d-CSD9PqcP.js"],
+      ["src/generated/cds-core/shared-frame.mjs", "./cf2613ee5-Btwr9m9F.js"], ["src/generated/cds-core/vendor-datadog.mjs", "./c91b42814-CWEg9hC3.js"]].map((d) => JSON.stringify(d)),
+    ...absentEdges])].sort());
   // Exactly one React: the generated graph and the app resolve the same package files.
   for (const id of allowedBare) assert.equal(require.resolve(id, { paths: [output] }), require.resolve(id), id);
 });

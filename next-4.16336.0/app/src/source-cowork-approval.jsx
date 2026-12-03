@@ -110,12 +110,30 @@ export function coworkApprovalTool(request, item) {
 // grant) and that marks the rule as one for the task's later runs.
 export const SCHEDULED_DECISION = "scheduled";
 
-/** The approvalData (ca44d5dae ex `zi`) of a local request: which rungs wt shows and what each sends. */
-export function coworkApprovalData(decisions, { scheduledRun = false, submit, disableKeyboardShortcuts = false, busyAction = null } = {}) {
+/** The approvalData (6.28899.6 ca44d5dae-CV2xbV_1.js#Qb; 4.16 ca44d5dae ex `zi`) of a local request: which rungs wt shows and what each sends. */
+export function coworkApprovalData(decisions, {
+  scheduledRun = false,
+  submit,
+  disableKeyboardShortcuts = false,
+  busyAction = null,
+  cardDecisionLabels,
+  decisionLabels,
+  otherRoad,
+  approveKeysOff,
+  allowOnceWithheld,
+  declineByDefault,
+  allowOnceByClickOnly,
+  phiWarning,
+} = {}) {
   const session = decisions.session ? (telemetry) => submit(decisions.session, telemetry) : undefined;
+  const mergedDecisionLabels = cardDecisionLabels ? { ...decisionLabels, ...cardDecisionLabels } : decisionLabels;
+  const declineDefault = Boolean(declineByDefault || allowOnceWithheld || allowOnceByClickOnly);
   return {
     showAlwaysAllowed: !!decisions.persistent,
     ...(decisions.persistent && { alwaysAllowHint: decisions.persistent.label }),
+    ...(cardDecisionLabels !== undefined && { cardDecisionLabels }),
+    ...(mergedDecisionLabels !== undefined && { decisionLabels: mergedDecisionLabels }),
+    ...(otherRoad !== undefined && { otherRoad }),
     approvalRequired: true,
     disabled: false,
     wasDenied: false,
@@ -128,6 +146,11 @@ export function coworkApprovalData(decisions, { scheduledRun = false, submit, di
     onAllowForThisTask: session,
     ...(scheduledRun && decisions.session && { onAllowForAllScheduledRuns: (telemetry) => submit(SCHEDULED_DECISION, telemetry) }),
     disableKeyboardShortcuts,
+    ...(approveKeysOff && { approveKeysOff: true }),
+    ...(allowOnceWithheld && { allowOnceWithheld: true }),
+    ...(declineDefault && { declineByDefault: true }),
+    ...(allowOnceByClickOnly && { allowOnceByClickOnly: true }),
+    ...(phiWarning !== undefined && { phiWarning }),
     ...(busyAction && busyAction === decisions.once && { allowOnceBusy: true }),
   };
 }
@@ -161,8 +184,21 @@ export function SourceCoworkToolApproval({ runtime, request, item, getVisibleThr
     else if (result.status === "error") onError({ request, ticket: result.ticket, message: result.message });
   };
   const tool = coworkApprovalTool(request, item);
-  const approvalData = coworkApprovalData(decisions, { scheduledRun: inScheduledRun, submit, disableKeyboardShortcuts: !isActive,
-    busyAction: view.busy ? view.busyAction : null });
+  const meta = plain(request?.params?.codeDesktop) ?? {};
+  const approvalData = coworkApprovalData(decisions, {
+    scheduledRun: inScheduledRun,
+    submit,
+    disableKeyboardShortcuts: !isActive,
+    busyAction: view.busy ? view.busyAction : null,
+    cardDecisionLabels: meta.cardDecisionLabels,
+    decisionLabels: meta.decisionLabels,
+    otherRoad: meta.otherRoad,
+    approveKeysOff: meta.approveKeysOff,
+    allowOnceWithheld: meta.allowOnceWithheld,
+    declineByDefault: meta.declineByDefault,
+    allowOnceByClickOnly: meta.allowOnceByClickOnly,
+    phiWarning: meta.phiWarning,
+  });
   // wt's root carries the card markers itself (`data-approval-card-root`, shared-156 bq): no host wrapper.
   return <ToolApprovalCard key={ticket.key} toolName={tool.toolName} rawToolName={tool.rawToolName} integrationName={tool.integrationName}
     headline={tool.headline} input={tool.input} glyph={tool.glyph} approvalData={approvalData} onCollapse={noop} />;

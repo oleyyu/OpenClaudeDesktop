@@ -4,10 +4,10 @@
   "generator": "scripts/extract-session-rail-kit.mjs (4.16336.0 contract: scripts/extract-session-rail-kit-v4.mjs)",
   "adapterModule": "src/source-session-rail-kit-adapters.jsx",
   "sharedGraph": "cds-core",
-  "sharedGraphManifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd",
+  "sharedGraphManifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9",
   "linkedAreas": {
-    "files-changes-v4": "708013539535ccec0498a3f2272b037af2628234eca68c6d1f94353c24b2848b",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+    "files-changes-v4": "f60bba19c644823576b55ab5537950c062167b10b883c6503b6a669cc8ec2dc7",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
   },
   "pendingLinks": {
     "code-current-v4": [
@@ -992,7 +992,7 @@
       "target": "c227f4d5e-DGDdGBTz.mjs",
       "source": "c227f4d5e-DGDdGBTz.js",
       "sourceSha256": "5fd91f00568b82a2c636e6dd557e9f3386cc96fbeafad9d38e6c79cd9fd1a7bc",
-      "sha256": "aaeb0c354882e34f04b73fd2a76df85479635f16626676687d0cbaa48acb9765",
+      "sha256": "0dc79b9d03ce3fd7f6eb6e06a0c161ce25c397c96b6e0208b840281a3e6aa1c2",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2630,7 +2630,7 @@
       "target": "cdbb20c70-MNoYKqNP.mjs",
       "source": "cdbb20c70-MNoYKqNP.js",
       "sourceSha256": "62edbc8fe60afb2049df581f17b5239f0df31010c05e463d299dc0b2c63854be",
-      "sha256": "f585010d4c4fc996ade82da28037e9c7ce8d5d45d354f515a91a2f353bfda64b",
+      "sha256": "66954d20c9ffcc9fbd6aa69bf5aa721a6b28077ff8cb5d9b154e9b73e37b5ab2",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3222,6 +3222,13 @@
           "name": "y6",
           "kind": "generated",
           "via": "c227f4d5e-DGDdGBTz.js#y6"
+        },
+        {
+          "local": "DisclosureCaret6",
+          "from": "../../source-session-rail-kit-adapters.jsx",
+          "name": "DisclosureCaret",
+          "kind": "port-adapter",
+          "via": "port:cdbb20c70-MNoYKqNP.js#M"
         }
       ],
       "heldByCdsCore": []
@@ -4445,6 +4452,33 @@
       ]
     }
   ],
+  "rewrites": [
+    {
+      "binding": "c227f4d5e-DGDdGBTz.js#zE",
+      "why": "6.28899.6 c73f45bc3-VNFl2JQP.js#pu (panes-12): a disabled-reason wrapped row button gets the same height / width / padding as a bare one, plain and lined",
+      "fromSha256": "2f92dc69c8df5e73d18d16a61e667322455b9443f04b68c7a7d6f02ce80b2e55",
+      "toSha256": "4df66fbe6e827a89143d56ac9a2fc2b66cb5aec6a5dd6390a5ad38dd4239d856",
+      "from": "[&>button]:ps-8 [&>button]:pe-xs ${Xs}`",
+      "to": "[&>button]:ps-8 [&>button]:pe-xs [&>[data-cds-disabled-reason-wrapper]>button]:h-6.5 [&>[data-cds-disabled-reason-wrapper]>button]:w-full [&>[data-cds-disabled-reason-wrapper]>button]:max-w-none [&>[data-cds-disabled-reason-wrapper]>button]:flex-1 [&>[data-cds-disabled-reason-wrapper]>button]:justify-start [&>[data-cds-disabled-reason-wrapper]>button]:ps-8 [&>[data-cds-disabled-reason-wrapper]>button]:pe-xs ${Xs} [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:h-list-row [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:ps-[calc(var(--rail-row-pad,var(--cds-pad-xs))+--spacing(5)+var(--rail-word-gap,var(--cds-gap-xs)))] [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:pe-[var(--rail-row-pad,var(--cds-pad-xs))]`"
+    },
+    {
+      "binding": "cdbb20c70-MNoYKqNP.js#M",
+      "why": "6.28899.6 c73f45bc3-VNFl2JQP.js#eg (panes-11): RailCard header caret is DisclosureCaret (shared-frame hO) beside the title, not CaretRightFilled rotated by the card",
+      "fromSha256": "aabce44e2e87e380b3ec146fe25e189de6b999fc965119d6dc16a696d0fa9d68",
+      "toSha256": "5446089b1db372954d6be19b2fa7e9271db2b47f06ea40717f081b2d9737f0b8",
+      "from": "e(u,{name:be.name,size:be.headSize,rotate:o,className:U,style:be.dropStyle})",
+      "to": "e(DisclosureCaret6,{open:P,besideText:!0,className:U})"
+    }
+  ],
+  "portImports": [
+    {
+      "chunk": "cdbb20c70-MNoYKqNP.js",
+      "local": "DisclosureCaret6",
+      "from": "../../source-session-rail-kit-adapters.jsx",
+      "name": "DisclosureCaret",
+      "why": "6.28899.6 shared-frame-DeSSgTpM.js#hO (exported ua), ported with citation in src/source-disclosure-caret-v6.jsx (not in 4.16 cds-core publicNames)"
+    }
+  ],
   "sharedAdapterModule": "src/source-routines-shared-adapters.jsx",
   "sharedAdapterGraph": "routines-shared-v4",
   "sharedAdapters": [
@@ -4456,10 +4490,10 @@
   "sharedGraphModules": {
     "c227f4d5e.mjs": "11a72908775005c020acb9ca39a1a12ef2f8dc3f429acb9e65625f4003168549",
     "ce574895a.mjs": "c8734e27b1043e4e5d43451a33908eb6c44c21f6de46f037b5810097b0950326",
-    "shared-0.mjs": "5713ad9f5eb640772707ffb3e7854f9b4cbb42688a159018a46d60c4845e23a2",
-    "shared-25.mjs": "fdd6c48ae5afe8b641caa601cc1d314be287d94ccffd8de16edd75abcdf70524",
-    "shared-38.mjs": "0065b57d163262862b3d8b309e0adc3863e8aa690090488a4815903955b8fd82",
-    "shared-92.mjs": "fc6acf52994d1fbb9a0fc48acd3029bcfeb60354ec1b4cb0d5ec83a070c4752b",
+    "shared-0.mjs": "4748716788b7174d6e08b5898a78b008ef0d1c5f02f4f31be9c2d175dac7f504",
+    "shared-25.mjs": "ba09ffd22874bb99d604d8080d782e549855bd61be57c4df212722356681187d",
+    "shared-38.mjs": "5ea985642f90b5633e46286cac31006c9796313133283aa3f00183d1d24c9771",
+    "shared-92.mjs": "208072add2a94035c03d48fa36c4d87f1f40a727f73e0759c8456fe65aa918a0",
     "shared-frame.mjs": "b1997a3e0d10ea243a4a9e44f1d417a6df34cb6c224711390f2386026a6a349e",
     "vendor-frame.mjs": "a923a956696beb9f7f50cba5751272a523b9ec050223fa066e370498d5fa9969"
   },

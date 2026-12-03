@@ -7,10 +7,11 @@
 // Nothing here re-creates a view-tabs React context: the two context reads (Direction, CDS features) are answered from
 // the same host facts the view-tabs consumers are fed from. The React Compiler helpers, tailwind-merge (cdsClassNames)
 // and the fizzy-lake part gate are the generated modules' own imports of the view-tabs public names, not answered here.
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useSyncExternalStore } from 'react';
 import { SourceTooltip } from './source-tooltip.jsx';
 import { useStartIntl } from './source-code-start-adapters.jsx';
 import { hostGrowthBookFlag } from './host-growthbook.mjs';
+import { diffFileListOnRight, useDiffFileListPosition, TileRowEndContext } from './diff-file-list-position.mjs';
 // The host's width model (the clamp main.jsx persists with), not generated/sidebar-resize/sidebar-width.mjs: that module
 // imports this one (its selectors read the store), and a top-level read across the cycle would depend on load order.
 import { SIDEBAR_WIDTH, clampSidebarWidth } from './sidebar-width-model.mjs';
@@ -171,9 +172,11 @@ export function DiffTreeResizeTooltip(props) {
 export function diffTreeCanHide() {
   return !hostGrowthBookFlag('__gb__91451196');
 }
-/** c219730b0 gn: the column on the right, only while `S("__gb__2446046106")` is on (then the "epitaxy-nifty-pudding"
- *  preference, "auto" following the Rt context). The flag is not in the host GrowthBook table (a test pins that), so gn
- *  answers false and the column stays on the left (inline-start); the host stores no side preference. */
+/** c219730b0 gn: the column on the right. 4.16336.0 read the "epitaxy-nifty-pudding" preference only while
+ *  `S("__gb__2446046106")` was on; panes-04: 6.28899.6 cbbf81135 `ae` (ce12b3e72 `li`) reads it ungated, the flag is gone
+ *  from every 6 chunk, and the Changes settings menu sets it (File list position). See diff-file-list-position.mjs. */
 export function useDiffTreeOnRight() {
-  return false;
+  // panes-04 (r2): "auto" answers cadf264af `w` (TileRowEndContext: the pane's tile is a row end, cc4128723 _o).
+  const rowEnd = useContext(TileRowEndContext);
+  return diffFileListOnRight(useDiffFileListPosition(), useDirection() === 'rtl', rowEnd);
 }

@@ -44,6 +44,7 @@ import {
   forwardRef as g,
   Fragment as m,
   useSyncExternalStore as o,
+  useEffect as v,
   useContext as x,
 } from "react";
 import { jsxs as l, Fragment as p, jsx as s } from "react/jsx-runtime";
@@ -65,151 +66,180 @@ function n5(e) {
   return o(t === null ? e5 : t.subscribe, t === null ? t5 : t.getSnapshot, t5);
 }
 var U5 =
-  "stacks:[&_button:not(:where([data-cds-theme],[data-cds-theme]_*))]:[--cds-text-muted:var(--cds-fizzy-lake-color-plain-secondary)]!";
+  "stacks:[&_button:not(:where([data-cds-theme]_*:not([data-cds-unthemed]_*)))]:[--cds-text-muted:var(--cds-fizzy-lake-color-plain-secondary)]!";
 var W5 = "touch:[--cds-h-control--xs:calc(2rem*var(--cds-rem-scale,1))]";
 var G5 = "touch:h-[calc(1.5rem*var(--cds-rem-scale,1))]";
 var q5 =
   "touch:h-auto touch:min-h-[calc(1.5rem*var(--cds-rem-scale,1))] touch:gap-y-[calc(0.5rem*var(--cds-rem-scale,1))] touch:*:-my-[calc(0.25rem*var(--cds-rem-scale,1))]";
-var Q5 = g(function (e, t) {
-  let $ = J9(47),
-    n,
-    r,
-    i,
-    a,
-    o,
-    c,
-    l,
-    u,
-    d,
-    f,
-    p;
-  if (J1($, 0, e)) {
-    let {
-      size: t,
-      alwaysVisible: s,
-      reveal: m,
-      label: h,
-      placement: g,
-      overflowLabel: _,
-      wrap: v,
-      className: y,
-      onKeyDown: b,
-      onFocus: x,
-      children: S,
-      ...C
-    } = e;
-    ((d = t),
-      (n = s),
-      (f = m),
-      (a = h),
-      (l = _),
-      (p = v),
-      (i = y),
-      (c = b),
-      (o = x),
-      (r = S),
-      (u = C),
-      K5($, 0, e, n, r, i, a, o, c, l, u, d, f, p));
-  } else
-    ((n = $[1]),
-      (r = $[2]),
-      (i = $[3]),
-      (a = $[4]),
-      (o = $[5]),
-      (c = $[6]),
-      (l = $[7]),
-      (u = $[8]),
-      (d = $[9]),
-      (f = $[10]),
-      (p = $[11]));
-  let m = f === void 0 ? "fade" : f,
-    h = p !== void 0 && p,
-    g = oe("messageActions", "Message actions"),
-    _ = oe("moreOptions", "More options"),
-    v = x(X5),
-    y = J4($, 12, r, _, v, l)
-      ? K4($, 12, r, _, v, l, v ? d7(r, l ?? _) : r)
-      : $[16],
-    { ref: b, onKeyDown: S, onFocus: C } = ue(),
-    w = se(b, t),
-    T = J2($, 17, c, S)
-      ? K2($, 17, c, S, (e) => {
-          (c?.(e), S(e));
-        })
-      : $[19],
-    E = J2($, 20, o, C)
-      ? K2($, 20, o, C, (e) => {
-          (o?.(e), C(e));
-        })
-      : $[22],
-    D = d ?? "xs",
-    O = n ? "" : void 0,
-    k = v ? "beside" : void 0,
-    A = a ?? g,
-    j = J1($, 23, D) ? K1($, 23, D, P(D)) : $[24],
-    M = h && "touch:flex-wrap",
-    N = D === "xs" && W5,
-    F = D === "xs" && (h ? q5 : G5),
-    I = J4($, 25, i, M, N, F)
-      ? K4(
-          $,
-          25,
-          i,
-          M,
-          N,
-          F,
-          fe(
-            "flex items-center select-none",
+var Q5 = ((_e, _r) =>
+  g(function (e, t) {
+    let $ = J9(47),
+      n,
+      r,
+      i,
+      a,
+      o,
+      c,
+      l,
+      u,
+      d,
+      f,
+      p;
+    if (J1($, 0, e)) {
+      let {
+        size: t,
+        alwaysVisible: s,
+        reveal: m,
+        label: h,
+        placement: g,
+        overflowLabel: _,
+        wrap: v,
+        className: y,
+        onKeyDown: b,
+        onFocus: x,
+        children: S,
+        ...C
+      } = e;
+      ((d = t),
+        (n = s),
+        (f = m),
+        (a = h),
+        (l = _),
+        (p = v),
+        (i = y),
+        (c = b),
+        (o = x),
+        (r = S),
+        (u = C),
+        K5($, 0, e, n, r, i, a, o, c, l, u, d, f, p));
+    } else
+      ((n = $[1]),
+        (r = $[2]),
+        (i = $[3]),
+        (a = $[4]),
+        (o = $[5]),
+        (c = $[6]),
+        (l = $[7]),
+        (u = $[8]),
+        (d = $[9]),
+        (f = $[10]),
+        (p = $[11]));
+    let m = f === void 0 ? "fade" : f,
+      h = p !== void 0 && p,
+      g = oe("messageActions", "Message actions"),
+      _ = oe("moreOptions", "More options"),
+      v = x(X5),
+      y = J4($, 12, r, _, v, l)
+        ? K4($, 12, r, _, v, l, v ? d7(r, l ?? _) : r)
+        : $[16],
+      { ref: b, onKeyDown: S, onFocus: C } = ue(),
+      _ref = _r(null);
+    _e(() => {
+      let _n = _ref.current;
+      if (!n || !_n) return;
+      let _h = (ev) => {
+        if (
+          ev.target === _n &&
+          ev.propertyName === "--cds-message-actions-opacity"
+        )
+          for (let _c of _n.children)
+            (_n.ownerDocument.defaultView
+              ?.getComputedStyle(_c)
+              .getPropertyValue("opacity"),
+              _c.toggleAttribute(
+                "data-cds-own-fade",
+                _c.matches(
+                  "[data-cds-reveal-on-hover]:not([data-cds-tooltip-pending])",
+                ),
+              ));
+      };
+      return (
+        _n.addEventListener("transitionend", _h),
+        () => {
+          _n.removeEventListener("transitionend", _h);
+          for (let _c of _n.children) _c.removeAttribute("data-cds-own-fade");
+        }
+      );
+    }, [_ref, n]);
+    let w = se(b, t, _ref),
+      T = J2($, 17, c, S)
+        ? K2($, 17, c, S, (e) => {
+            (c?.(e), S(e));
+          })
+        : $[19],
+      E = J2($, 20, o, C)
+        ? K2($, 20, o, C, (e) => {
+            (o?.(e), C(e));
+          })
+        : $[22],
+      D = d ?? "xs",
+      O = n ? "" : void 0,
+      k = v ? "beside" : void 0,
+      A = a ?? g,
+      j = J1($, 23, D) ? K1($, 23, D, P(D)) : $[24],
+      M = h && "touch:flex-wrap",
+      N = D === "xs" && W5,
+      F = D === "xs" && (h ? q5 : G5),
+      I = J4($, 25, i, M, N, F)
+        ? K4(
+            $,
+            25,
+            i,
             M,
             N,
             F,
-            "[&_button]:text-muted",
-            "[&_button:hover:not([aria-pressed=true])]:text-primary",
-            U5,
-            i,
-          ),
-        )
-      : $[29],
-    L = J1($, 30, y) ? K1($, 30, y, s(ce, { children: y })) : $[31],
-    R = J5($, 32, E, T, u, m, w, I, L, O, k, A, j)
-      ? K5(
-          $,
-          32,
-          E,
-          T,
-          u,
-          m,
-          w,
-          I,
-          L,
-          O,
-          k,
-          A,
-          j,
-          s("div", {
-            ref: w,
-            "data-cds": "MessageActions",
-            "data-reveal": m,
-            "data-always-visible": O,
-            "data-placement": k,
-            role: "toolbar",
-            "aria-label": A,
-            ...j,
-            tabIndex: -1,
-            onKeyDown: T,
-            onFocus: E,
-            className: I,
-            ...u,
-            children: L,
-          }),
-        )
-      : $[43];
-  return J2($, 44, D, R)
-    ? K2($, 44, D, R, s(Y5.Provider, { value: D, children: R }))
-    : $[46];
-});
+            fe(
+              "flex items-center select-none",
+              M,
+              N,
+              F,
+              "[&_button]:text-muted",
+              "[&_button:hover:not([aria-pressed=true])]:text-primary",
+              U5,
+              i,
+            ),
+          )
+        : $[29],
+      L = J1($, 30, y) ? K1($, 30, y, s(ce, { children: y })) : $[31],
+      R = J5($, 32, E, T, u, m, w, I, L, O, k, A, j)
+        ? K5(
+            $,
+            32,
+            E,
+            T,
+            u,
+            m,
+            w,
+            I,
+            L,
+            O,
+            k,
+            A,
+            j,
+            s("div", {
+              ref: w,
+              "data-cds": "MessageActions",
+              "data-reveal": m,
+              "data-always-visible": O,
+              "data-placement": k,
+              role: "toolbar",
+              "aria-label": A,
+              ...j,
+              tabIndex: -1,
+              onKeyDown: T,
+              onFocus: E,
+              className: I,
+              ...u,
+              children: L,
+            }),
+          )
+        : $[43];
+    return J2($, 44, D, R)
+      ? K2($, 44, D, R, s(Y5.Provider, { value: D, children: R }))
+      : $[46];
+  }))(v, T);
 var $5 = g(function (e, t) {
-  let $ = J9(40),
+  let $ = J9(42),
     n,
     r,
     i;
@@ -309,24 +339,24 @@ var $5 = g(function (e, t) {
     ae = J1($, 22, d)
       ? K1($, 22, d, fe("flex items-center select-none", d))
       : $[23],
-    ce = J1($, 24, p)
-      ? K1($, 24, p, (e) => {
-          (p?.(e), O(!0));
+    ce = J2($, 24, E, p)
+      ? K2($, 24, E, p, (e) => {
+          (p?.(e), E === null && O(!0));
         })
-      : $[25],
-    le = J1($, 26, h)
-      ? K1($, 26, h, (e) => {
-          (h?.(e), Du(e) && O(!0));
+      : $[26],
+    le = J2($, 27, E, h)
+      ? K2($, 27, E, h, (e) => {
+          (h?.(e), E === null && Du(e) && O(!0));
         })
-      : $[27],
-    ue = J0($, 28)
-      ? K0($, 28, s("span", { "aria-hidden": !0, className: "h-control w-px" }))
-      : $[28],
+      : $[29],
+    ue = J0($, 30)
+      ? K0($, 30, s("span", { "aria-hidden": !0, className: "h-control w-px" }))
+      : $[30],
     de = n ?? v,
-    pe = J2($, 29, H, de)
+    pe = J2($, 31, H, de)
       ? K2(
           $,
-          29,
+          31,
           H,
           de,
           s("button", {
@@ -337,11 +367,11 @@ var $5 = g(function (e, t) {
             onClick: H,
           }),
         )
-      : $[31];
-  return J5($, 32, t, g, pe, ie, ae, ce, le)
+      : $[33];
+  return J5($, 34, t, g, pe, ie, ae, ce, le)
     ? K5(
         $,
-        32,
+        34,
         t,
         g,
         pe,
@@ -361,7 +391,7 @@ var $5 = g(function (e, t) {
           children: [ue, pe],
         }),
       )
-    : $[39];
+    : $[41];
 });
 var e7 = g((e, t) => {
   let $ = J9(8),
@@ -522,7 +552,7 @@ var r7 = g((e, t) => {
           ref: t,
           variant: "ghost",
           iconOnly: !0,
-          icon: "ArrowClockwise",
+          icon: "ArrowsClockwise",
           "aria-label": l,
           size: u,
           className: n,

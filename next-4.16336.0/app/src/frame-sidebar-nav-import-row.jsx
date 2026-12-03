@@ -7,6 +7,8 @@
 // data-roving-item so the official arrow-key focus (shared-140 / shared-18) walks onto it. It stays outside the official
 // row ids (no data-nav-item), which the nav looks up by value. React leaves foreign siblings alone; an observer puts the
 // row back under Customize whenever the nav re-renders that list.
+// Multi-core sidebar: an "Import Core" row follows it (onOpenCore, source-import-core.jsx: add another agent core to the
+// sidebar), drawn the same way in the same host container.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../electron/i18n/index.mjs";
@@ -14,11 +16,13 @@ import { t } from "../electron/i18n/index.mjs";
 const CUSTOMIZE_ROW = '[data-testid="nav-pin-rows"] > [data-nav-item="customize"]';
 // The cds icon font's ArrowInSquare (generated/cds-core shared-frame icon map: ArrowInSquare 57355).
 const IMPORT_GLYPH = String.fromCodePoint(57355);
+// The cds icon font's Atom (the same map: Atom 57368), for the agent cores.
+const CORE_GLYPH = String.fromCodePoint(57368);
 
-export function NavImportRow({ onOpen }) {
+export function NavImportRow({ onOpen, onOpenCore }) {
   const [slot, setSlot] = useState(null);
   const hostRef = useRef(null);
-  const enabled = typeof onOpen === "function";
+  const enabled = typeof onOpen === "function" || typeof onOpenCore === "function";
   useEffect(() => {
     if (!enabled || typeof document === "undefined") return undefined;
     const host = hostRef.current ??= document.createElement("div");
@@ -40,14 +44,20 @@ export function NavImportRow({ onOpen }) {
     return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); host.remove(); setSlot(null); };
   }, [enabled]);
   if (!enabled || !slot || !hostRef.current) return null;
-  return createPortal(
-    <button type="button" data-row="" data-roving-item="" data-row-main-button="" data-row-nav="" data-host-nav-item="import"
-      className={slot.className} onClick={(event) => onOpen(event.currentTarget)}>
+  const row = (id, label, glyph, open) => (
+    <button key={id} type="button" data-row="" data-roving-item="" data-row-main-button="" data-row-nav="" data-host-nav-item={id}
+      className={slot.className} onClick={(event) => open(event.currentTarget)}>
       <span className="df-leading-slot">
-        <span data-cds="Icon" aria-hidden="true" ref={(node) => { if (node) node.setAttribute("style", slot.iconStyle); }}>{IMPORT_GLYPH}</span>
+        <span data-cds="Icon" aria-hidden="true" ref={(node) => { if (node) node.setAttribute("style", slot.iconStyle); }}>{glyph}</span>
       </span>
-      <span className="flex min-w-0 flex-1 items-center"><span className="min-w-0 truncate">{t("Import Chats")}</span></span>
-    </button>,
+      <span className="flex min-w-0 flex-1 items-center"><span className="min-w-0 truncate">{label}</span></span>
+    </button>
+  );
+  return createPortal(
+    <>
+      {typeof onOpen === "function" && row("import", t("Import Chats"), IMPORT_GLYPH, onOpen)}
+      {typeof onOpenCore === "function" && row("import-core", t("Import Core"), CORE_GLYPH, onOpenCore)}
+    </>,
     hostRef.current,
   );
 }

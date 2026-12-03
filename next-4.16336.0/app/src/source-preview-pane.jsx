@@ -6,8 +6,10 @@ import { SourcePreviewSettingsMenu, SourcePreviewClearDataDialog, useAutoOpenFil
 import { SourcePreviewAllowedSites } from "./source-preview-allowed-sites.jsx";
 import { usePreviewCopyUrl } from "./source-preview-copy-url.jsx";
 import { SourceSpinner } from "./source-pane-states.jsx";
-// 3.6556.2 cf580efe9 `import { t as Zt } from "./cc0a875c8-Ba9KI-Fw.js"` (EmptyState): the generated slice.
-import { EmptyState } from "./generated/r3b-transcript/empty-state.mjs";
+// panes-07 (fix2): 6.28899.6 cf580efe9-CNaaXue_.js imports cc0a875c8-DDCwgnzc.js `t as Ft` (EmptyState), which 6 rebuilt as
+// a grid shell around a [data-pane-placeholder] scroll column; the port is source-pane-placeholder-v6.jsx (the 3.6556.2
+// cut generated/r3b-transcript/empty-state.mjs is no longer used here). Its actions are the cds-core Button (6's `C`).
+import { PanePlaceholder as EmptyState } from "./source-pane-placeholder-v6.jsx";
 import { assistantName } from "./persona-store.mjs";
 import { addServerErrorText, candidateRow, detectedCandidates, detectionActive, detectionKey, serverTriggerVisible, shouldHandOffFocus } from "./preview-detection-model.mjs";
 import { SourceAnsiText } from "./source-ansi-text.jsx";
@@ -16,10 +18,8 @@ import { SourcePreviewServerMenu } from "./source-preview-server-menu.jsx";
 import { SourcePreviewCloseTabsDialog, SourcePreviewTabs } from "./source-preview-tabs.jsx";
 import { ownsSelectedElement } from './preview-element-attachments.mjs';
 // host-wiring code-b: the Buttons, Icon, Spinner and the Discard your annotations? CdsConfirmationDialog the pane draws in its
-// own markup are the 4.16336.0 cds-core originals (shared-frame-CJdE5Ria, semantic facade). The `actions` handed to the
-// generated EmptyState (src/generated/r3b-transcript, 3.6556.2) are rendered inside that region, so they stay the 3.6556.2
-// view-tabs Button (ViewTabsCdsButton).
-import { CdsButton as ViewTabsCdsButton } from "./generated/view-tabs/index.js";
+// own markup are the 4.16336.0 cds-core originals (shared-frame-CJdE5Ria, semantic facade). panes-07 (fix2): the
+// EmptyState `actions` are those too now (the 6.28899.6 EmptyState port has no view-tabs region).
 import { CdsButton, CdsConfirmationDialog, CdsIcon, CdsSpinner } from "./cds-core.mjs";
 import { devServerLogTone, devServerLogToneClasses } from "./generated/code-editor/preview-log-lines.mjs";
 import { SourcePreviewSketch } from "./source-preview-sketch.jsx";
@@ -214,7 +214,7 @@ export function PreviewBrowserToolsOff({ onTurnOn }) {
     <div className="absolute inset-0" data-preview-start="setting-off">
       <EmptyState role="status" icon="Globe" title={t("Browser tools are turned off")}
         body={t("They let {assistant} start your dev server and open pages here. Once they’re on, {assistant} can use them in new sessions on your computer.", { assistant })}
-        actions={onTurnOn ? <ViewTabsCdsButton variant="secondary" onClick={onTurnOn}>{t("Turn on Browser tools")}</ViewTabsCdsButton> : null} />
+        actions={onTurnOn ? <CdsButton variant="secondary" onClick={onTurnOn}>{t("Turn on Browser tools")}</CdsButton> : null} />
     </div>
   );
 }
@@ -233,8 +233,6 @@ function StartPage({ state, rows, onStart, onStop, onOpen, onSetUp, starting, ca
   return <ServerList launch={launch} rows={rows} starting={starting} onStart={onStart} onStop={onStop} onOpen={onOpen} />;
 }
 
-// shared-78 JT (frontend_preview_external_domains): off on this host, as titlebar-controls-model's C.
-const PREVIEW_OPENS_EXTERNAL_DOMAINS = false;
 
 // W14-code r6 r6pa-05 (E84): 3.6556.2 cf580efe9 pa (list) / fa (row) in their own utility class strings: a bordered
 // rounded list (at most 5 rows until "See all"), each row Cache icon · name (truncates) · the `:${port}` detail in
@@ -357,8 +355,10 @@ export function PreviewStartFailedCard({ logLine, onCopyLog, actions = null, met
 export function PreviewStoppedCard({ serverLabel, onRestart, restartPending = false, onDismiss, onClose, caption, className = "", contentClassName = "" }) {
   if (!serverLabel) {
     return (
-      <EmptyState role="status" icon="Cache" title={t("Preview server stopped")} body={t("Close and reopen the preview to start it again.")}
-        actions={onClose ? <ViewTabsCdsButton variant="secondary" onClick={onClose}>{t("Close")}</ViewTabsCdsButton> : null} />
+      // panes-07 (fix2): 6 cf580efe9 (Kd, `Z` without a server label): body "Close and reopen the Browser to start it again."
+      // (CzCebFlixl), Close is `C {variant: "secondary", className: Ns}` with Ns = "text-secondary".
+      <EmptyState role="status" icon="Cache" title={t("Preview server stopped")} body={t("Close and reopen the Browser to start it again.")}
+        actions={onClose ? <CdsButton variant="secondary" className="text-secondary" onClick={onClose}>{t("Close")}</CdsButton> : null} />
     );
   }
   return (
@@ -371,7 +371,7 @@ export function PreviewStoppedCard({ serverLabel, onRestart, restartPending = fa
           <CdsButton size="xxs" variant="secondary" busy={restartPending} aria-label={t("Restart {serverName}", { serverName: serverLabel })}
             onClick={onRestart} onMouseDown={(event) => event.preventDefault()} className="shrink-0">{t("Restart")}</CdsButton>
         </div>
-        <p className="m-0 text-center text-caption text-muted-as-secondary">{caption ?? t("The dev server stopped. Restart it, or close the preview.")}</p>
+        <p className="m-0 text-center text-caption text-muted-as-secondary">{caption ?? t("The dev server stopped. Restart it, or close the Browser.")}</p>
         {onDismiss && <CdsButton size="xs" variant="ghost" onClick={onDismiss} className="self-center">{t("Show start page")}</CdsButton>}
       </div>
     </div>
@@ -882,9 +882,13 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
     : failureLogLine(failure.error?.code === "identity" ? failureMessage : failureText, failure.error);
   // cf580efe9 Hr: the meta is unconditional (r4pa-c05) — the agent's own preview_start got the error in its tool result,
   // a start from here sends it (previewFailureReports) — except for a port another session's server holds.
+  // panes-03b: 6.28899.6 cf580efe9 start-failed `l = i.unsent ? "" : r === void 0 ? Ur.askClaudeSent : <port held>`, with
+  // Ur.askClaudeSent "Asked Claude" (2FLp7nySwV, cd73de370) in place of 4.16's "Error details were sent to Claude". The
+  // host always sends the failure (no `unsent` start), so the empty meta and the unsent "Ask Claude" link (KsA5dxbgQZ) never
+  // show here. The 6 stopped card caption (ya.caption, 9cc3QrQFdP) names the Browser.
   const failureMeta = !failure ? undefined
     : failureHeld !== undefined ? t("Port {port} is already in use by a dev server in another session. Stop that server, then try again.", { port: failureHeld })
-      : t("Error details were sent to {assistant}", { assistant: assistantName() });
+      : t("Asked {assistant}", { assistant: assistantName() });
   const copyFailure = useCallback(async () => {
     try { await navigator.clipboard.writeText(failureText); return "written"; } catch { return "failed"; }
   }, [failureText]);
@@ -892,7 +896,7 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
   const stopped = surface === "stopped" ? (hold?.surface === "stopped" ? hold.server : stoppedServer(state)) : null;
   const paneHeight = pane.current?.clientHeight ?? 0;
   return (
-    <aside ref={pane} className="source-file-panel detail-panel spv-pane" aria-label={t("Preview")} data-preview-surface={surface} data-sketching={sketch ? "" : undefined} data-page-tools={toolsOpen ? '' : undefined}
+    <aside ref={pane} className="source-file-panel detail-panel spv-pane" aria-label={t("Browser")} data-preview-surface={surface} data-sketching={sketch ? "" : undefined} data-page-tools={toolsOpen ? '' : undefined}
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
         const command = previewDOMTabKey(event, /Mac/.test(navigator.platform));
@@ -970,15 +974,13 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
         onCancel={() => setTabClose(null)} onKeepRunning={() => { if (tabClose) void closeTab(tabClose.tabId, tabClose.others, 'keep'); }}
         onStopServer={() => { if (tabClose) void closeTab(tabClose.tabId, tabClose.others, 'stop'); }} />
       {/* W14-code r6 css6-preview-focus-sentinel: cf580efe9 `c` — a block-level sr-only sentinel in the pane column before
-          the viewport body, with the "Browser page" copy when `I` (shared-78 JT: frontend_preview_external_domains, which
-          the host has no GrowthBook for — titlebar-controls-model C) and "Preview page" otherwise. */}
+          the viewport body. 6.28899.6 cf580efe9-CNaaXue_.js renders it with "Browser page — press Enter…" (x6xKayd6jl)
+          unconditionally; its "Preview page" form and the frontend_preview_external_domains switch are gone. */}
       {wantsPage && (
         <button ref={skip} type="button" data-preview-focus-sentinel=""
           className="sr-only focus:not-sr-only focus:block focus:w-full focus:shrink-0 focus:bg-alpha-2 focus:text-start focus:text-caption focus:text-primary focus:shadow-focus"
           onClick={() => call("preview-focus").catch(() => {})}>
-          {PREVIEW_OPENS_EXTERNAL_DOMAINS
-            ? t("Browser page — press Enter to move into it. Inside, press F6 or Ctrl+F6 to move back out.")
-            : t("Preview page — press Enter to move into it. Inside, press F6 or Ctrl+F6 to move back out.")}
+          {t("Browser page — press Enter to move into it. Inside, press F6 or Ctrl+F6 to move back out.")}
         </button>
       )}
       <div className="spv-body">

@@ -4,8 +4,14 @@ import {
   hostGrowthBookValue as Ku,
   hostGrowthBookIsOn as Ru,
 } from "../../cds-core-adapter.mjs";
-import { e as c, s as u } from "./browser-preload-helper.mjs";
-import { J0, J2, J9, K0, K3 } from "./shared-frame.mjs";
+import {
+  e as c,
+  r as l,
+  n as o,
+  t as s,
+  s as u,
+} from "./browser-preload-helper.mjs";
+import { J0, J1, J2, J3, J5, J9, K0, K1, K2, K3, K5 } from "./shared-frame.mjs";
 import { m as pe } from "./vendor-all-0.mjs";
 import {
   z as C,
@@ -23,6 +29,7 @@ import { R as ie } from "./vendor-query.mjs";
 import {
   createContext as _,
   useEffect as h,
+  useInsertionEffect as m,
   useState as p,
   useContext as v,
   useRef as y,
@@ -89,10 +96,36 @@ function ye(e, t) {
     : ((n = $[2]), (r = $[3])),
     h(n, r));
 }
+function be(e, t) {
+  let $ = J9(4),
+    n,
+    r;
+  (J2($, 0, e, t)
+    ? ((n = () => {
+        e.current = t;
+      }),
+      (r = [e, t]),
+      K3($, 0, e, t, n, r))
+    : ((n = $[2]), (r = $[3])),
+    m(n, r));
+}
 function xe(e) {
   let $ = J9(1),
     t = y(e);
   ye(t, e);
+  let n = J0($, 0)
+      ? K0($, 0, () => (...e) => {
+          let n = e;
+          return t.current(...n);
+        })
+      : $[0],
+    [r] = p(n);
+  return r;
+}
+function Se(e) {
+  let $ = J9(1),
+    t = y(e);
+  be(t, e);
   let n = J0($, 0)
       ? K0($, 0, () => (...e) => {
           let n = e;
@@ -129,6 +162,12 @@ function we(e) {
   );
 }
 var Te = new Set();
+function De(e) {
+  for (let t of Te)
+    try {
+      t(e);
+    } catch {}
+}
 var Oe = ["api", "v1", "v2", "edge-api"];
 var ke = /^[._~-]*[a-z0-9][a-z0-9._~-]*$/;
 function Ae(e) {
@@ -178,6 +217,18 @@ function Ze(e) {
   for (; r > n && t.charCodeAt(r - 1) <= 32; ) r--;
   return n === 0 && r === t.length ? t : t.slice(n, r);
 }
+var Qe = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+function $e(e) {
+  return Qe.test(Ze(e));
+}
+function et(e) {
+  if (!$e(e)) return null;
+  try {
+    return new URL(e);
+  } catch {
+    return null;
+  }
+}
 var tt = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var nt = /^[A-Za-z0-9_-]*$/;
 var rt = {
@@ -205,6 +256,37 @@ function dt(e) {
   let t = lt.exec(e)?.[1];
   if (t !== void 0) return ut(t)?.uuid;
 }
+var ft = /^(?:bridge|chat|connect|manage)\/*$/i;
+function pt(e) {
+  try {
+    return ft.test(decodeURI(e));
+  } catch {
+    return !1;
+  }
+}
+function mt(e) {
+  let t = et(e);
+  if (
+    t === null ||
+    t.protocol !== "https:" ||
+    t.username !== "" ||
+    t.password !== "" ||
+    !(it.includes(t.host) || at.includes(t.host))
+  )
+    return;
+  let n = st.find((e) => t.pathname.startsWith(e)),
+    r = n === void 0 ? -1 : t.pathname.indexOf("/", n.length);
+  if (r === -1) return;
+  let i = t.pathname.slice(0, r);
+  if (!(dt(i) === void 0 || pt(t.pathname.slice(r + 1))))
+    return ((t.pathname = i), t.href);
+}
+var ht = /^[A-Za-z0-9_-]{16,64}$/;
+function gt(e) {
+  return typeof e == "string" && ht.test(e) ? e : void 0;
+}
+var _t =
+  /^\/design\/p\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
 var vt = (e) => ({ k: "lit", v: e });
 var yt = { k: "seg" };
 var bt = { k: "shape" };
@@ -248,6 +330,19 @@ var Et = Tt(
     ".",
   ),
 );
+var Dt = Tt([
+  "join/org/:seg",
+  "join/:seg",
+  "enterprise/order/:seg",
+  "user-profiles/enrollment/:seg",
+  "offers/:seg",
+  "referral/:seg",
+  "team-promo/:seg",
+  "provision/:seg",
+  "claude-code/onboard/:seg",
+  "artifacts/invite/:seg",
+  "invitation/:seg",
+]);
 var Ot = [];
 var kt = new Map();
 var At = Et;
@@ -578,6 +673,7 @@ function $t(e) {
   let o = n.toString();
   return t && o.startsWith(Zt) ? o.slice(8) : o;
 }
+var en = "open_in_browser";
 var tn = new Set([
   "claude.ai",
   "www.claude.ai",
@@ -624,6 +720,16 @@ function cn(e) {
     nn(e)
   );
 }
+function ln(e) {
+  let t = an(e);
+  return (
+    t === "claude.ai" ||
+    t.endsWith(".claude.ai") ||
+    t === "claude.com" ||
+    t.endsWith(".claude.com") ||
+    sn(t)
+  );
+}
 function un(e) {
   return e.endsWith(".ai")
     ? `${e.slice(0, -2)}com`
@@ -631,6 +737,42 @@ function un(e) {
       ? `${e.slice(0, -3)}ai`
       : null;
 }
+var fn = [
+  "/login",
+  "/logout",
+  "/oauth",
+  "/magic-link",
+  "/sso-callback",
+  "/partner-callback",
+  "/partner-onboarding",
+  "/partner-setup",
+  "/cai",
+  "/redirect",
+  "/health",
+  "/lti",
+  "/api/lti",
+  "/edge-api/preview-redirect",
+  "/onboarding",
+  "/connect",
+];
+var pn = [
+  "/upgrade",
+  "/invites",
+  "/join",
+  "/setup-2fa",
+  "/age-verification",
+  "/create/team/invites",
+  "/create/team/billing",
+  "/create/enterprise/review",
+  "/labs-verification/email",
+  "/create/team/pending",
+  "/settings/billing",
+  "/admin-settings/billing",
+  "/settings/connectors",
+  "/customize",
+  "/plugins",
+  "/settings/mcp/auth_mismatch",
+];
 var mn = new Set([
   "returnTo",
   "freeReturnTo",
@@ -640,11 +782,359 @@ var mn = new Set([
   "origin",
 ]);
 var hn = new Set([...mn, "redirectTo", "returnUrl"]);
+function bn(e) {
+  let t = e.toLowerCase();
+  return t === "/join" || t.startsWith("/join/");
+}
+function xn(e) {
+  return (e.hash !== "" && Wn(e.pathname, bn)) ||
+    (Wn(e.pathname, wn) && (e.hash !== "" || e.searchParams.get("r"))) ||
+    (e.hash !== "" && Wn(e.pathname, Tn)) ||
+    (e.hash !== "" && Wn(e.pathname, En)) ||
+    (Wn(e.pathname, Dn) && (e.hash !== "" || e.searchParams.get("pending")))
+    ? !0
+    : Wn(e.pathname, Sn);
+}
+function Sn(e) {
+  let t = e
+    .split("/")
+    .slice(1)
+    .map((e) => j(e).toLowerCase())
+    .filter((e) => e !== "");
+  if (t.length === 0) return !1;
+  for (let e of Dt) if (Cn(e, t)) return !0;
+  return !1;
+}
+function Cn(e, t) {
+  let n = 0;
+  for (let r of e) {
+    if (r.k === "splat") return t.length > n;
+    if (n >= t.length || (r.k === "lit" && t[n] !== r.v)) return !1;
+    n++;
+  }
+  return !0;
+}
+function wn(e) {
+  let t = e.toLowerCase();
+  return t === "/certification" || t.startsWith("/certification/");
+}
+function Tn(e) {
+  let t = e.toLowerCase();
+  return t === "/enterprise/order" || t.startsWith("/enterprise/order/");
+}
+function En(e) {
+  let t = e.toLowerCase();
+  return t === "/connector-consent" || t.startsWith("/connector-consent/");
+}
+function Dn(e) {
+  let t = e.toLowerCase();
+  return (
+    t === "/settings/claude-approvals/github/finish" ||
+    t.startsWith("/settings/claude-approvals/github/finish/")
+  );
+}
 var kn = new Set([
   "console.anthropic.com",
   "console-staging.anthropic.com",
   "anthropic.com",
 ]);
+function An(e) {
+  let t = e.searchParams.get("directory");
+  if (t === null) return !1;
+  let n = t.toLowerCase();
+  return n.startsWith("settings") || n.startsWith("customize");
+}
+function jn(e) {
+  return e.replace(/%[0-9a-fA-F]{2}/g, (e) => {
+    try {
+      return decodeURIComponent(e);
+    } catch {
+      return e;
+    }
+  });
+}
+function Mn(e) {
+  let t = [e.toLowerCase()];
+  try {
+    t.push(decodeURIComponent(e).toLowerCase());
+  } catch {}
+  t.push(jn(e).toLowerCase());
+  for (let e of t)
+    if (
+      e === "#settings" ||
+      e.startsWith("#settings/") ||
+      e === "#customize" ||
+      e.startsWith("#customize/")
+    )
+      return !0;
+  return !1;
+}
+function Nn(e) {
+  return Bn(e, Ln);
+}
+var Pn = [
+  "auth_start",
+  "open_outline_auth",
+  "redirect_status",
+  "max_payment_success",
+  "redirect_url",
+];
+function Fn(e) {
+  return Pn.some((t) => e.searchParams.has(t));
+}
+function In(e) {
+  return Wn(e.pathname, Gn) || Mn(e.hash) || An(e) || Fn(e);
+}
+var Ln = { consumesDestination: In, keys: mn };
+function Bn(e, t) {
+  let n = [e],
+    r = 0;
+  for (; n.length > 0; ) {
+    if (++r > Hn) return !0;
+    let e = n.shift();
+    if (e === void 0) break;
+    if (t.consumesDestination(e)) {
+      if (e.search.length > Jn) return !0;
+      for (let [r, i] of e.searchParams.entries()) {
+        if (!t.keys.has(r) || !i) continue;
+        let e = [i];
+        try {
+          let t = JSON.parse(i);
+          if (typeof t == "string" && t !== i) e.push(t);
+          else if (Array.isArray(t))
+            for (let n of t)
+              e.push(typeof n == "object" && n ? JSON.stringify(n) : String(n));
+        } catch {}
+        for (let r of e) if (Vn(r, n, t)) return !0;
+      }
+    }
+  }
+  return !1;
+}
+function Vn(e, t, n) {
+  let r = new Set();
+  for (let i of ["https://r.invalid", "http://r.invalid"]) {
+    let a;
+    try {
+      a = new URL(e, i);
+    } catch {
+      return !0;
+    }
+    if (Un(a.pathname) || xn(a)) return !0;
+    let o = a.pathname.replace(/\\/g, "/").replace(/^\/+/, "/"),
+      s;
+    try {
+      s = new URL(o + a.search + a.hash, i);
+    } catch {
+      return !0;
+    }
+    if (xn(s)) return !0;
+    if (n.consumesDestination(s)) {
+      let e = s.pathname + s.search + s.hash;
+      r.has(e) || (r.add(e), t.push(s));
+    }
+  }
+  return !1;
+}
+var Hn = 20;
+function Un(e) {
+  return Wn(e, Xn);
+}
+function Wn(e, t) {
+  if (e.length > Jn || e.includes("?") || e.includes("#")) return !0;
+  let n = { text: e, inert: Array.from({ length: e.length }, () => !1) },
+    r = new Set([Yn(n)]),
+    i = [n],
+    a = 0;
+  for (; i.length > 0; ) {
+    if (++a > qn) return !0;
+    let e = i.shift();
+    if (e === void 0) break;
+    if (t(e.text)) return !0;
+    for (let t of ur) {
+      let n = t(e);
+      if (n === Kn) return !0;
+      if (n !== null) {
+        let e = Yn(n);
+        r.has(e) || (r.add(e), i.push(n));
+      }
+    }
+  }
+  return !1;
+}
+function Gn(e) {
+  let t = e.toLowerCase();
+  return pn.some((e) => t === e || t.startsWith(`${e}/`));
+}
+var Kn = Symbol("failClosed");
+var qn = 200;
+var Jn = 4096;
+function Yn(e) {
+  let t = e.inert.map((e) => (e ? "1" : "0")).join("");
+  return `${e.text}\u0000${t}`;
+}
+function Xn(e) {
+  let t = e.toLowerCase();
+  return fn.some((e) => t === e || t.startsWith(`${e}/`));
+}
+var Zn = /[0-9a-fA-F]/;
+var Qn = new TextDecoder("utf-8", { fatal: !0, ignoreBOM: !0 });
+function $n(e, t) {
+  let { text: n, inert: r } = e,
+    i = "",
+    a = [],
+    o = !1,
+    s = [],
+    c = () => {
+      if (s.length === 0) return !0;
+      let e;
+      try {
+        e = Qn.decode(new Uint8Array(s));
+      } catch {
+        return !1;
+      }
+      if (((s = []), e.includes("?") || e.includes("#"))) return !1;
+      i += e;
+      for (let t = 0; t < e.length; t++) a.push(!0);
+      return ((o = !0), !0);
+    };
+  for (let e = 0; e < n.length; e++) {
+    let o = n[e];
+    if (o !== "%" || r[e]) {
+      if (!c()) return Kn;
+      ((i += o), a.push(r[e] ?? !1));
+      continue;
+    }
+    let l = n[e + 1],
+      u = n[e + 2];
+    if (
+      !(
+        l !== void 0 &&
+        u !== void 0 &&
+        !r[e + 1] &&
+        !r[e + 2] &&
+        Zn.test(l) &&
+        Zn.test(u)
+      )
+    )
+      return Kn;
+    let d = `${l}${u}`.toUpperCase();
+    if (t.keepSlash === !0 && d === "2F") {
+      if (!c()) return Kn;
+      ((i += n.slice(e, e + 3)), a.push(!1, !1, !1), (e += 2));
+      continue;
+    }
+    (s.push(Number.parseInt(d, 16)), (e += 2));
+  }
+  return c() ? (o ? { text: i, inert: a } : null) : Kn;
+}
+function er(e) {
+  let { text: t, inert: n } = e,
+    r = "",
+    i = [],
+    a = !1,
+    o = !1;
+  for (let e = 0; e < t.length; e++) {
+    let s = t[e];
+    if (o) {
+      if (s === "/") o = !1;
+      else {
+        a = !0;
+        continue;
+      }
+    }
+    if (s === ";") {
+      ((o = !0), (a = !0));
+      continue;
+    }
+    ((r += s), i.push(n[e] ?? !1));
+  }
+  return a ? { text: r, inert: i } : null;
+}
+function tr(e) {
+  let { text: t, inert: n } = e,
+    r = "",
+    i = [],
+    a = !1;
+  for (let e = 0; e < t.length; e++) {
+    let o = t[e];
+    if ((o === "\\" && ((o = "/"), (a = !0)), o === "/" && r.endsWith("/"))) {
+      a = !0;
+      continue;
+    }
+    ((r += o), i.push(n[e] ?? !1));
+  }
+  return a ? { text: r, inert: i } : null;
+}
+function nr(e) {
+  let { text: t, inert: n } = e,
+    r = 0,
+    i = t.length;
+  for (; r < i && t.charCodeAt(r) <= 32; ) r++;
+  for (; i > r && t.charCodeAt(i - 1) <= 32; ) i--;
+  let a = "",
+    o = [];
+  for (let e = r; e < i; e++) {
+    let r = t.charCodeAt(e);
+    r !== 9 && r !== 10 && r !== 13 && ((a += t[e]), o.push(n[e] ?? !1));
+  }
+  return a === t ? null : { text: a, inert: o };
+}
+function rr(e) {
+  let { text: t, inert: n } = e,
+    r = t.length;
+  for (;;)
+    if (r > 0 && cr(t.charCodeAt(r - 1))) --r;
+    else if (r >= 3 && ir.test(t.slice(r - 3, r))) r -= 3;
+    else if (r >= 9 && ar.test(t.slice(r - 9, r))) r -= 9;
+    else break;
+  let i = t.slice(0, r);
+  return r === t.length || sr(i) ? null : { text: i, inert: n.slice(0, r) };
+}
+var ir = /^%(?:[01][0-9a-f]|7f)$/i;
+var ar = /^%e2%80%a[89]$/i;
+var or = /%(?:[01][0-9a-f]|7f)|%e2%80%a[89]/i;
+function sr(e) {
+  for (let t = 0; t < e.length; t++) if (cr(e.charCodeAt(t))) return !0;
+  return or.test(e);
+}
+function cr(e) {
+  return e < 32 || e === 127 || e === 8232 || e === 8233;
+}
+function lr(e) {
+  let { text: t, inert: n } = e;
+  if (!t.startsWith("/")) return null;
+  let r = [],
+    i = { text: "", inert: [] },
+    a = !1,
+    o = () => {
+      let e = i.text.toLowerCase().replace(/%2e/g, ".");
+      (e === "." ? (a = !0) : e === ".." ? ((a = !0), r.pop()) : r.push(i),
+        (i = { text: "", inert: [] }));
+    };
+  for (let e = 1; e < t.length; e++) {
+    let r = t[e];
+    if (r === "/") {
+      o();
+      continue;
+    }
+    ((i.text += r), i.inert.push(n[e] ?? !1));
+  }
+  if ((o(), !a)) return null;
+  let s = "",
+    c = [];
+  for (let e of r) ((s += "/"), c.push(!1), (s += e.text), c.push(...e.inert));
+  return (s === "" && ((s = "/"), c.push(!1)), { text: s, inert: c });
+}
+var ur = [
+  (e) => $n(e, {}),
+  (e) => $n(e, { keepSlash: !0 }),
+  er,
+  tr,
+  nr,
+  rr,
+  lr,
+];
 var dr = "/code";
 var fr = "/epitaxy";
 var pr = "/claude-code-desktop";
@@ -777,6 +1267,24 @@ function Lr(e) {
       "Refusing to navigate to non-http(s) URL scheme",
       "literal",
     );
+}
+function zr(e) {
+  if (typeof e != "string" || e === "") return null;
+  let t;
+  try {
+    t = new URL(e);
+  } catch {
+    return null;
+  }
+  if (t.protocol !== "https:" && t.protocol !== "http:") return null;
+  let n = t.hostname.endsWith(".") ? t.hostname.slice(0, -1) : t.hostname;
+  return (
+    t.searchParams.has("open_in_browser") &&
+      tn.has(n) &&
+      (Un(t.pathname) || t.pathname.includes(";") || Nn(t) || xn(t)) &&
+      t.searchParams.delete(en),
+    t.href
+  );
 }
 var Ur = [
   "/api/",
@@ -1032,10 +1540,109 @@ var Ai =
 function ji(e) {
   return !e.includes("%") && Ai.test(ei(e));
 }
+function Mi(e) {
+  return _i(e) && !ji(e);
+}
+function qi(e) {
+  return we(e).startsWith("/perks/");
+}
+var Ji = "cf_challenge_fragment";
+var Yi = "cf_challenge_page";
+var Xi = 3e5;
 var Qi = !1;
 var $i = !1;
 var ea = !1;
+function ta(e) {
+  let t = we(e);
+  return (
+    t === "/join" ||
+    t.startsWith("/join/") ||
+    t === "/appeal-status" ||
+    t === "/connector-consent" ||
+    t === "/enterprise/order" ||
+    t === "/partner-login/aws" ||
+    t === "/partner-login/gcp"
+  );
+}
+function na(e) {
+  if (typeof e != "object" || !e) return !1;
+  let t = e;
+  return (
+    typeof t.path == "string" &&
+    typeof t.hash == "string" &&
+    (t.search === void 0 || typeof t.search == "string") &&
+    typeof t.at == "number"
+  );
+}
+function ra(e, t, n, r) {
+  try {
+    let i = { path: t, hash: n, search: r, at: Date.now() };
+    return (sessionStorage.setItem(e, JSON.stringify(i)), !0);
+  } catch {
+    return !1;
+  }
+}
+function ia(e) {
+  try {
+    let t = sessionStorage.getItem(e);
+    if (t === null) return null;
+    sessionStorage.removeItem(e);
+    let n = JSON.parse(t);
+    return na(n) && Date.now() - n.at <= Xi ? n : null;
+  } catch {
+    return null;
+  }
+}
+function aa(e) {
+  return /\\|;|%5c|%3b|%25|%3f|%23/i.test(e) ||
+    /%(?:[01][0-9a-f]|2[de]|3[0-9]|4[1-9a-f]|5[0-9af]|6[1-9a-f]|7[0-9aef])/i.test(
+      e,
+    ) ||
+    /^\/[^/]*%2f/i.test(e)
+    ? !0
+    : e
+        .replace(/\/$/, "")
+        .split(/\/|%2f/i)
+        .slice(1)
+        .some((e) => e === "" || e === "." || e === "..");
+}
+function oa(e, t) {
+  return aa(e) || _i(`${e}${t}`);
+}
+var sa = /^[A-Za-z0-9 \-._~+/:,=]*$/;
+var ca = /^[A-Za-z0-9 \-._~+/:,]*$/;
+var la = /^\/(?!\/)[A-Za-z0-9\-._~/]*$/;
 var ua = new Set(["returnTo", "next"]);
+function da(e) {
+  return new URLSearchParams(`v=${e}`).get("v") ?? e;
+}
+function fa(e) {
+  let t = e.indexOf("?"),
+    n = t === -1 ? e : e.slice(0, t);
+  if (!la.test(n) || e.includes("#")) return null;
+  if (t === -1) return e;
+  let r = pa(e.slice(t + 1), !1);
+  return r === null ? null : `${n}?${r}`;
+}
+function pa(e, t = !0) {
+  let n = [];
+  for (let r of e.split("&")) {
+    let e = r.indexOf("="),
+      i = e === -1 ? r : r.slice(0, e),
+      a = da(i);
+    if (!ca.test(a)) return null;
+    let o = e === -1 ? "" : da(r.slice(e + 1));
+    if (sa.test(o)) {
+      n.push(r);
+      continue;
+    }
+    let s = t && ua.has(a) ? fa(o) : null;
+    s === o
+      ? n.push(r)
+      : n.push(`${i}=${s === null ? "" : encodeURIComponent(s)}`);
+  }
+  return n.join("&");
+}
 var ma = new Set([
   "gclid",
   "gbraid",
@@ -1066,7 +1673,85 @@ var ha = new Map([
   ["reauth", "1"],
   ["reauth_reason", "recent_sign_in"],
 ]);
+var ga = "/login";
+var _a = "/oauth/authorize";
 var va = new Set(["client_id", "state"]);
+function ya(e) {
+  let t = e.indexOf("?"),
+    n = t === -1 ? e : e.slice(0, t);
+  if (n !== _a || e.includes("#")) return null;
+  if (t === -1) return e;
+  let r = [];
+  for (let n of e.slice(t + 1).split("&")) {
+    let e = n.indexOf("="),
+      t = e === -1 ? n : n.slice(0, e),
+      i = da(t);
+    if (!ca.test(i)) return null;
+    let a = va.has(i),
+      o = e === -1 || (a && sa.test(da(n.slice(e + 1))));
+    r.push(o ? n : `${t}=`);
+  }
+  return `${n}?${r.join("&")}`;
+}
+function ba(e, t) {
+  let n = [];
+  for (let r of e.split("&")) {
+    let e = r.indexOf("="),
+      i = e === -1 ? r : r.slice(0, e),
+      a = da(i);
+    if (!ca.test(a)) return null;
+    let o = e === -1 ? "" : da(r.slice(e + 1)),
+      s = ma.has(a) || ($i && t === _a && va.has(a));
+    if (e === -1 || (s && sa.test(o)) || ($i && ha.get(a) === o)) {
+      n.push(r);
+      continue;
+    }
+    let c = $i && a === "returnTo" && t === ga ? ya(o) : null;
+    c === null
+      ? n.push(`${i}=`)
+      : n.push(c === o ? r : `${i}=${encodeURIComponent(c)}`);
+  }
+  return n.join("&");
+}
+function xa() {
+  try {
+    return new URL("/", window.location.href).href;
+  } catch {
+    return `${window.location.origin}/`;
+  }
+}
+function Sa() {
+  let { href: e, pathname: t, search: n } = window.location,
+    r = t.replace(/^\/{2,}/, "/");
+  if (oa(r, n)) return `/api/challenge_redirect?to=${encodeURIComponent(xa())}`;
+  let i = e.indexOf("#"),
+    a = i === -1 ? e : e.slice(0, i),
+    o = i === -1 ? "" : e.slice(i);
+  if (qi(t))
+    return (
+      ea && ra(Yi, `${r}${n}`, o) && window.addEventListener("pageshow", wa),
+      `/api/challenge_redirect?to=${encodeURIComponent(xa())}`
+    );
+  let s = n ? n.slice(1) : "",
+    c = s === "" ? "" : Qi ? ba(s, t) : pa(s);
+  if (c === null || (c !== s && !a.endsWith(n)))
+    return `/api/challenge_redirect?to=${encodeURIComponent(xa())}`;
+  let l = c === s ? n : `?${c}`,
+    u = ta(t),
+    d = !u && o.length > 1 ? o : "",
+    f = l === n ? void 0 : n,
+    p = Qi && (d !== "" || f !== void 0) && ra(Ji, `${t}${l}`, d, f);
+  if (Qi && !p && f !== void 0) {
+    let e = pa(s) ?? c;
+    l = e === s ? n : `?${e}`;
+  }
+  let m = l === n ? a : `${a.slice(0, a.length - n.length)}${l}`,
+    h = u || (p && d !== "") ? m : `${m}${o}`;
+  return `/api/challenge_redirect?to=${encodeURIComponent(h)}`;
+}
+function wa(e) {
+  e.persisted && ia(Yi);
+}
 var Oa = new Set(
   "AT.BE.BG.HR.CY.CZ.DK.EE.FI.FR.DE.GR.HU.IE.IT.LV.LT.LU.MT.NL.PL.PT.RO.SK.SI.ES.SE.IS.LI.NO.RE.GP.MQ.GF.YT.BL.MF.PM.WF.PF.NC.AW.CW.SX.FO.GL.AX.GB.UK.AI.BM.IO.VG.KY.FK.GI.MS.PN.SH.TC.GG.JE.IM.CA.BR.IN.CH.KR".split(
     ".",
@@ -1135,6 +1820,7 @@ function Va(e) {
       marketing: Ba(t, "marketing") === "granted",
     });
 }
+var Ya = "incognito";
 var Xa = 6e4;
 var M = (function (e) {
   return (
@@ -1215,6 +1901,45 @@ function io(e) {
       : e === "auth"
         ? M.AUTH_LAST_ACTIVE_ORG
         : M.LAST_ACTIVE_ORG;
+}
+function ao(e) {
+  return e === "admin" || e === "auth";
+}
+var lo = [
+  "/login",
+  "/logout",
+  "/magic-link",
+  "/partner-callback",
+  "/partner-onboarding",
+  "/partner-setup",
+  "/sso-callback",
+  "/connect",
+  "/idv-complete",
+  "/create/team/start",
+  "/create/enterprise/start",
+  "/create/team/verify",
+  "/create/enterprise/verify",
+  "/certification",
+  "/appeal-status",
+  "/cloud-appeal/",
+  "/connector-consent",
+  "/ccr-agent-proxy-oauth-done",
+  "/ccr-token-vault-oauth-done",
+  "/ccr-token-vault-oauth-confirm",
+  "/oauth/vault/callback",
+  "/link-check",
+  "/linked-institutions/return",
+  "/linked-institutions/resume",
+  "/google-callback",
+];
+var uo = ["/connected-apps"];
+var fo = /^\/team-promo\/[^/]+\/(start|verify)$/;
+function po(e) {
+  let t = we(e);
+  return fo.test(t)
+    ? !0
+    : !uo.some((e) => t === e || t.startsWith(`${e}/`)) &&
+        lo.some((e) => t.startsWith(e));
 }
 function mo(e, t, n) {
   if (e) return kr(e) && !ho(t, n) ? e : "unknown";
@@ -1331,6 +2056,9 @@ function Ro(e, t = {}) {
 var zo = null;
 var Bo = new Set();
 var Vo = new Set();
+function Ho(e) {
+  return Bo.has(e);
+}
 function Wo() {
   let e = document.cookie;
   return (
@@ -2159,6 +2887,7 @@ var qu = new Set([
   "knowledge-work-plugins",
 ]);
 var Ju = new Set([...qu, "first-party-plugins"]);
+var fd = /[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,7}\.[A-Za-z][\w-]{0,62}/;
 var Zd = new Set(
   "AskUserQuestion.Bash.BashOutput.Edit.ExitPlanMode.Glob.Grep.JavaScript.KillBash.MultiEdit.NotebookEdit.Read.REPL.SendUserMessage.Skill.Task.TaskCreate.TaskGet.TaskList.TaskStop.TaskUpdate.Tmux.TodoWrite.ToolSearch.WebFetch.WebSearch.Workflow.Write.unknown".split(
     ".",
@@ -2335,6 +3064,10 @@ function pf(e, t) {
   } catch {
     return "[scrub-error]";
   }
+}
+var mf = new RegExp(fd.source, "g");
+function hf(e) {
+  return e.replace(mf, "<email>");
 }
 var bf = `)].,;:'"}`;
 var xf = String.raw`(?:\\?\/|%2f)`;
@@ -3206,6 +3939,11 @@ function wh(e) {
   }
   return t.fill("", n);
 }
+function Eh(e) {
+  let t = wh(e),
+    n = Oh(e, t);
+  return Sh(Hm, t) || (n !== void 0 && n.reportsGoUnnamed !== !0);
+}
 function Dh(e, t) {
   try {
     return typeof e == "string"
@@ -3219,6 +3957,13 @@ function Oh(e, t) {
   return dh.find(
     ({ path: n, param: r, value: i }) => Sh([n], t) && Dh(e, r).includes(i),
   );
+}
+function kh(e) {
+  let t = Oh(e, wh(e));
+  return t && new URLSearchParams([[t.param, t.value]]).toString();
+}
+function Mh(e) {
+  return Nh(e) || Sh(Gm, wh(e));
 }
 function Nh(e) {
   let t = wh(e),
@@ -3416,7 +4161,15 @@ var d_ = new Set();
 function p_(e) {
   return s_.has(e) && c_.test(e);
 }
+var v_ = /^[a-z]+(?:_[a-z0-9]+)*$/;
+var y_ = /\d{3}/;
 var b_ = new Set();
+function x_(e) {
+  return e.length >= 3 && e.length <= 39 && v_.test(e) && !y_.test(e);
+}
+function S_(e) {
+  for (let t of e) x_(t) && b_.add(t);
+}
 var pv = "::shadow ";
 var mv = new Set([
   "data-dd-action-name",
@@ -5729,6 +6482,9 @@ function mC(e) {
 function hC() {
   return !dC && lC;
 }
+function gC() {
+  return uC && yC();
+}
 function yC() {
   try {
     return B.getInternalContext() !== void 0;
@@ -6179,6 +6935,46 @@ function Zw(e, t = {}) {
     };
   i ? d() : Dw(d, { asDefault: !0, ready: s?.ready });
 }
+function Qw() {
+  if (typeof window > "u") return !1;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return !0;
+  }
+}
+var $w = /^[a-p]{32}\.chromiumapp\.org$/;
+function eT(e) {
+  if (!e || e.pathname !== "/oauth/authorize") return !1;
+  let t = new URLSearchParams(e.search);
+  if (t.get("prompt") !== "none") return !1;
+  let n = t.get("redirect_uri");
+  if (!n) return !1;
+  try {
+    let e = new URL(n);
+    return e.protocol === "https:" && $w.test(e.hostname);
+  } catch {
+    return !1;
+  }
+}
+function tT() {
+  try {
+    let e =
+      typeof performance < "u" &&
+      typeof performance.getEntriesByType == "function"
+        ? performance.getEntriesByType("navigation")[0]
+        : void 0;
+    if (e !== void 0) return new URL(e.name);
+  } catch {}
+  return typeof location < "u" ? location : void 0;
+}
+var nT = (() => {
+  try {
+    return !Qw() && eT(tT());
+  } catch {
+    return !1;
+  }
+})();
 var U = class extends Error {
   constructor(e, t, n, r, i, a, o, s) {
     (super(e),
@@ -6281,14 +7077,160 @@ function oT({
     { hasBodyMessage: !1, rawBody: r },
   );
 }
+function sT(e) {
+  return (
+    e.fromApiEnvelope &&
+    e.type === "permission_error" &&
+    e.errorCode === "account_session_invalid"
+  );
+}
+var cT = /\bhtml\b/i;
+var lT = /\bjson\b/i;
+function uT(e, t, n, r) {
+  if (
+    (r === "DELETE" || e.status === 204 || e.status === 205) &&
+    t.length === 0
+  )
+    return { json: {} };
+  try {
+    return { json: JSON.parse(t) };
+  } catch {
+    let i = e.headers.get("content-type") ?? "",
+      a = lT.test(i),
+      o = () => new iT(e.status, n, r, t, e.headers);
+    return !e.ok && !a
+      ? { json: {}, unparsed: "edge_page", edgeError: o() }
+      : e.ok && t.length === 0
+        ? { json: {}, unparsed: "empty_ok" }
+        : a
+          ? { json: {}, unparsed: "parse_failed" }
+          : {
+              json: {},
+              unparsed: "intercepted_ok",
+              edgeError: cT.test(i) ? o() : void 0,
+            };
+  }
+}
+function fT(e, t) {
+  let n = e.extra.details;
+  if (!n || typeof n != "object" || Array.isArray(n)) return;
+  let r = n[t];
+  return typeof r == "string" && r.length > 0 ? r : void 0;
+}
 var yT = 0;
 var TT = new WeakMap();
 var PT = ["sonnet", "opus", "haiku", "fable", "mythos"];
+function LT(e) {
+  let t = e.charAt(0).toUpperCase() + e.slice(1),
+    n = e.length <= 3 ? 1 : 3;
+  return e.length <= n ? t : t.slice(0, n) + "*".repeat(e.length - n);
+}
+function RT(e) {
+  let t = /-1m\b|\[1m\]/i,
+    n = t.test(e) ? "1M" : void 0,
+    r = e.replace(t, ""),
+    i = r.match(
+      /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?![\d.])(-fast)?(?:-(\d{8}|latest))?/,
+    );
+  if (i) {
+    let [, e, t, r, a, o] = i;
+    return {
+      base: `${e.charAt(0).toUpperCase() + e.slice(1)} ${r && r !== "0" ? `${t}.${r}` : t}`,
+      suffix: a ? "Fast" : void 0,
+      ctx: n,
+      internal: !1,
+      family: e,
+      major: Number(t),
+      minor: r === void 0 ? null : Number(r),
+      snapshot: o,
+    };
+  }
+  let a = r.match(
+    /^claude-(\d{1,2})(?:-(\d{1,2}))?-(opus|sonnet|haiku)(?:-(\d{8}|latest))?$/,
+  );
+  if (a) {
+    let [, e, t, r, i] = a,
+      o = r.charAt(0).toUpperCase() + r.slice(1);
+    return {
+      base: `${t && t !== "0" ? `${e}.${t}` : e} ${o}`,
+      suffix: void 0,
+      ctx: n,
+      internal: !1,
+      family: r,
+      major: Number(e),
+      minor: t === void 0 ? null : Number(t),
+      snapshot: i,
+    };
+  }
+  let o = r.match(
+    /^(?:claude-)?(honly-)?([a-z]+)-v(\d+)(?:-(\d{1,2})\b)?((?:-[a-z][a-z0-9]*)*)/,
+  );
+  if (o) {
+    let [, e, t, r, i, a] = o,
+      s = [],
+      c = [];
+    for (let t of (e ? `-honly${a}` : a).split("-"))
+      !t ||
+        t === "prod" ||
+        (/^r\d+$/.test(t)
+          ? c.push(t)
+          : s.push(t.charAt(0).toUpperCase() + t.slice(1)));
+    return {
+      base: `${LT(t)} ${i && i !== "0" ? `${r}.${i}` : r}`,
+      suffix: [...s, ...c].join(" ") || void 0,
+      ctx: n,
+      internal: !0,
+    };
+  }
+  return null;
+}
 function BT(e) {
   return e.replace(/\[[^\]]+\]$/, "").replace(/-20\d{6}$/, "");
 }
+function HT(e) {
+  let t = e
+      .replace(/^arn:aws[a-z-]*:bedrock:[^/]+\//, "")
+      .replace(/^(?:[a-z][a-z0-9-]*\.)?anthropic\./, ""),
+    n = t !== e || /^claude-(?:[a-z]+-)?\d/.test(t);
+  return t
+    .replace(/\[[^\]]+\]$/, "")
+    .replace(/-v\d+(?::\d+)?$/, n ? "" : "$&")
+    .replace(/@\d{8}$/, "")
+    .replace(/-\d{8}$/, "");
+}
 var JT = new Set(["default", "best", "opusplan", ...PT]);
+var eE = /-1m\b|\[1m\]/i;
+var tE =
+  /^claude-(?:[a-z]+-\d{1,2}(?:-\d{1,2})?|\d{1,2}(?:-\d{1,2})?-[a-z]+)(?:-fast)?(?:-(?:\d{8}|latest))?$/;
+var nE =
+  /^(?:claude-)?(?:honly-)?[a-z]+-v\d+(?:-\d{1,2})?(?:-[a-z][a-z0-9]*)*$/;
+function rE(e) {
+  let t = e.replace(eE, "");
+  return !tE.test(t) && !nE.test(t) ? null : RT(e);
+}
+function lE(e) {
+  let t = e;
+  for (let e = ""; t !== e; )
+    ((e = t), (t = HT(t.replace(eE, "").replace(/-latest$/, ""))));
+  return tE.test(t) ? t : null;
+}
+var mE = "unrecognized_model";
 var hE = new Set(["default"]);
+var gE = 16;
+function _E() {
+  return null;
+}
+function vE(e, t = _E()) {
+  if (hE.has(e)) return e;
+  let n = lE(e);
+  if (n === null || n.split("-").some((e) => e.length > gE)) return mE;
+  if (t === null || t.size === 0) return n;
+  let r = rE(n)?.family;
+  return r !== void 0 && t.has(r) ? n : mE;
+}
+function yE(e) {
+  if (e !== void 0) return typeof e == "string" ? vE(e) : mE;
+}
 var bE =
   /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;
 var xE = 36;
@@ -6300,6 +7242,29 @@ function CE(e) {
     SE.test(e) &&
     !((typeof e != "string" || e.length >= xE) && bE.test(e))
   );
+}
+var wE = () =>
+  "5xx.account_mismatch.api_error.app_start_error.authentication_error.billing.billing_error.bootstrap_error.bootstrap_transport_error.bridge_offline.chunk_load.client_error.conflict.content_filter_blocked.conversation_too_large.deadline.edge_blocked.empty_reply.http_403.http_404.http_429.http_4xx.http_5xx.idp_error.incomplete_stream.internal.invalid_request.invalid_request_error.malformed.model_gated.network.network_error.no_active_organization.not_found.not_found_error.other.overloaded.overloaded_error.permission_error.permission_mode_required.policy_deny.rate_limit.rate_limit_error.render_crash.self_hosted_client_certificate_rejected.self_hosted_credential_failed.self_hosted_credential_rejected.self_hosted_credential_unavailable.self_hosted_desktop_too_old.self_hosted_host_too_old.self_hosted_invalid_create_body.self_hosted_invalid_path.self_hosted_no_capabilities.self_hosted_not_navigable.self_hosted_redirected.self_hosted_restart_to_connect.self_hosted_sign_in_changed.self_hosted_sign_in_required.self_hosted_timeout.self_hosted_unexpected_response.self_hosted_unlicensed.self_hosted_unreachable.server_error.session_start_failed.source_warnings.stream_error.timed_out.timeout_error.tool_error.unavailable.unknown.unrecognized_error_type.upstream_unavailable.user_error.verification_required.workspace_device_verification_required.workspace_reauth_required.workspace_upgrade_required.after_event_id_not_found.card_error.channel_disable_write_disabled_error.channel_plugin_write_disabled_error.channel_tier1_allowlist_unavailable_error.channel_tier1_write_disabled_error.coach_attachment_error.coach_client_tool_declaration_error.coach_findings_denied_error.coach_session_conflict_error.conflict_error.epoch_conflict.github_upstream_unavailable.invalid_client.invalid_grant.invalid_scope.invalid_status_transition.memory_path_conflict_error.memory_precondition_failed.memory_precondition_failed_error.model_visible_tool_error.project_conversion_refused_error.request_too_large.session_not_active.source_revision_not_on_remote_error.source_revision_stale_on_remote_error.unauthorized_client.unsupported_grant_type.user_profile_already_linked.work_order_not_redeemable.edge_http.edge_mitigated.forbidden.foreign_reply.model_not_available.model_not_available_unlisted.model_not_selectable.model_not_selectable_unlisted.overloaded_unlisted.provider_error.rate_limit_unlisted.region_unavailable.render_error.reply_timed_out.user_error_unlisted.worker_offline".split(
+    ".",
+  );
+var TE = [
+  "model_not_available",
+  "model_not_selectable",
+  "overloaded",
+  "rate_limit",
+  "user_error",
+];
+var EE = Tl(() => new Set(wE()));
+var DE = "unrecognized_error_type";
+function OE(e) {
+  return typeof e == "string" && EE().has(e);
+}
+function kE(e) {
+  if (e == null || e === "") return;
+  if (OE(e)) return e;
+  let t = typeof e == "string" && CE(e) ? e.toLowerCase() : "",
+    n = TE.find((e) => t.startsWith(e));
+  return n === void 0 ? DE : `${n}_unlisted`;
 }
 var Hee = (function (e) {
   return (
@@ -8002,6 +8967,149 @@ function KL() {
 }
 var qL = new Map();
 var JL = new Map();
+var rR = {
+  login: "auth.login",
+  signup: "auth.signup",
+  logout: "auth.logout",
+  phoneCodeSent: "auth.phone_code_send",
+  conversationCreated: "chat.conversation_create",
+  incognitoConversationCreated: "chat.incognito_conversation_create",
+  conversationOpened: "chat.conversation_open",
+  notificationOpened: "chat.notification_open",
+  conversationSearch: "chat.conversation_search",
+  fileUpload: "chat.file_upload",
+  fileDownload: "chat.file_download",
+  draftFilesRestore: "chat.draft_files_restore",
+  lostFileMark: "chat.lost_file_mark",
+  fileOpenRefused: "chat.file_open_refused",
+  projectCreated: "chat.project_create",
+  projectFileUpload: "chat.project_file_upload",
+  messageSent: "chat.message_send",
+  messageStreamCompleted: "chat.message_stream_complete",
+  turnCompleted: "chat.turn_complete",
+  hubSendFailing: "chat.hub_send_failing",
+  hubSendThrottled: "chat.hub_send_throttled",
+  modelSwitched: "chat.model_switch",
+  connectorAdded: "chat.connector_add",
+  pluginAdd: "chat.plugin_add",
+  pluginRemove: "chat.plugin_remove",
+  paidConversion: "page.paid_conversion",
+  projectsLoaded: "page.projects_load",
+  recentsLoaded: "page.recents_load",
+  upgradeLoaded: "page.upgrade_load",
+  onboardingStarted: "page.onboarding_start",
+  onboardingCompleted: "page.onboarding_complete",
+  planUpgraded: "billing.plan_upgrade",
+  subscriptionCanceled: "billing.subscription_cancel",
+  orgCreated: "team.org_create",
+  inviteSent: "team.invite_send",
+  enterpriseOrgCreated: "enterprise.org_create",
+  coworkMessageSend: "cowork.message_send",
+  coworkConversationCreate: "cowork.conversation_create",
+  coworkTabLoad: "cowork.tab_load",
+  coworkDispatchLoad: "cowork.dispatch_load",
+  coworkConversationOpen: "cowork.conversation_open",
+  coworkProjectsLoad: "cowork.projects_load",
+  coworkProjectCreate: "cowork.project_create",
+  coworkElevatedAuthStepUp: "cowork.elevated_auth_step_up",
+  coworkStaleLoginReturn: "cowork.stale_login_return",
+  coworkPasskeyEnrollOffer: "cowork.passkey_enroll_offer",
+  codeSessionCreate: "code.session_create",
+  codeSessionResume: "code.session_resume",
+  codeSessionDurability: "code.session_durability",
+  coworkArtifactOpen: "cowork.artifact_open",
+  coworkFileAttach: "cowork.file_attach",
+  coworkArtifactRender: "cowork.artifact_render",
+  codeArtifactRender: "code.artifact_render",
+  coworkMessageReply: "cowork.message_reply",
+  codeMessageReply: "code.message_reply",
+  coworkSessionStart: "cowork.session_start",
+  codeMessageSend: "code.message_send",
+  codeTurnComplete: "code.turn_complete",
+  coworkTurnComplete: "cowork.turn_complete",
+  codeTabLoad: "code.tab_load",
+  codeChannelCreate: "code.channel_create",
+  codeChannelMessageSend: "code.channel_message_send",
+  codeChannelStreamOpen: "code.channel_stream_open",
+  codeChannelThreadOpen: "code.channel_thread_open",
+  codeChannelHomeOpen: "code.channel_home_open",
+  codeChannelHomeReturn: "code.channel_home_return",
+  codeChannelThreadWalk: "code.channel_thread_walk",
+  codeChannelSessionsLoad: "code.channel_sessions_load",
+  codeChannelPanelCrash: "code.channel_panel_crash",
+  codeChannelStreamReconnect: "code.channel_stream_reconnect",
+  codeChannelWorkingState: "code.channel_working_state",
+  codeChannelPaneRender: "code.channel_pane_render",
+  codeChannelOpenSettle: "code.channel_open_settle",
+  codeChannelArtifactOpen: "code.channel_artifact_open",
+  codeChannelArtifactReveal: "code.channel_artifact_reveal",
+  codeChannelOverviewTabSwitch: "code.channel_overview_tab_switch",
+  codeChannelDialogOpen: "code.channel_dialog_open",
+  codeChannelTurnStop: "code.channel_turn_stop",
+  codeChannelThreadResolve: "code.channel_thread_resolve",
+  codeChannelFileAttach: "code.channel_file_attach",
+  artifactsScreenshotCapture: "artifacts.screenshot_capture",
+  artifactsFileSign: "artifacts.file_sign",
+  artifactsLinkLoadShown: "artifacts.link_load_shown",
+  artifactsLinkLoadInputReady: "artifacts.link_load_input_ready",
+  artifactsChatLookup: "artifacts.chat_lookup",
+  artifactsDraftChatMade: "artifacts.draft_chat_made",
+  artifactsChatBeside: "artifacts.chat_beside",
+  artifactsChatBesideLeft: "artifacts.chat_beside_left",
+  artifactsPageChatPressed: "artifacts.page_chat_pressed",
+  codeSessionListCompared: "code.session_list_compared",
+  mcpAppWidgetRender: "mcp_app.widget_render",
+  mcpConnectorConnect: "mcp.connector_connect",
+  mcpConnectorToolsList: "mcp.connector_tools_list",
+  mcpConnectorSessionRecreate: "mcp.connector_session_recreate",
+  coworkMcpToolCall: "cowork.mcp_tool_call",
+  voiceSessionStart: "voice.session_start",
+  voiceTurnComplete: "voice.turn_complete",
+  voiceTurnResponded: "voice.turn_responded",
+  voiceSessionEnd: "voice.session_end",
+  voiceRouteFallback: "voice.route_fallback",
+  voiceRouteMark: "voice.route_mark",
+  voiceDictation: "voice.dictation",
+  voiceReadAloud: "voice.read_aloud",
+  securityLoaded: "page.security_load",
+  securitySettingsLoaded: "page.security_settings_load",
+  securityGithubAccessIssue: "security.github_access_issue",
+  securityScanCreated: "security.scan_create",
+  securityFindingsLoaded: "security.findings_load",
+  securityFixCreated: "security.fix_create",
+  securityFindingTriaged: "security.finding_triage",
+  siteTestPageLoaded: "page.site_test_load",
+  siteTestRunDispatched: "site_test.run_dispatch",
+  siteTestSpecSaved: "site_test.spec_save",
+  siteTestTargetVerified: "site_test.target_verify",
+  siteTestTargetCreated: "site_test.target_create",
+  portalProgramsLoad: "portal.programs_load",
+  portalApplyStart: "portal.apply_start",
+  portalApplyStepAdvance: "portal.apply_step_advance",
+  portalApplySubmit: "portal.apply_submit",
+  portalStatusLoad: "portal.status_load",
+  adminBootstrapLoad: "admin.bootstrap_load",
+  adminOrganizationsLoad: "admin.organizations_load",
+  appCrash: "app.crash",
+  gatedPageFailureShown: "app.gated_page_failure_shown",
+  appBootstrap: "app.bootstrap",
+  navigationLoop: "client.navigation_loop",
+  renderLoop: "client.render_loop",
+  ssoCallbackError: "auth.sso_callback_error",
+  accountSwitch: "auth.account_switch",
+  accountSwitchReady: "auth.account_switch_ready",
+  accountAdd: "auth.account_add",
+  accountMismatch409: "auth.account_mismatch_409",
+  accountOverlayShown: "auth.account_overlay_shown",
+  sessionExpired: "auth.session_expired",
+};
+var iR = () =>
+  "login_link_not_found.login_link_already_used.login_link_expired.invalid_encoded_email.expired_code.email_already_registered.account_banned.account_not_visible.organization_not_visible.phone_number_temp_blocked.too_many_attempts.sso_required.sso_blocking_account_creation.sso_blocking_login.sso_login_enforced.org_creation_blocked.no_new_orgs_for_parent.oauth_client_blocks_new_accounts.domain_not_verified.mismatched_domain.tenant_restriction_violation.ip_not_in_allowed_range.ip_allowlist_not_supported.organization_disabled.console_blocked_on_device.invalid_state.google_invalid_grant.apple_login_expired.apple_email_required.apple_login_not_configured.signups_disabled_in_region.signups_disabled.invite_invalid.no_console_account.subscription_past_due.free_user_project_limit.project_limit_reached.plan_required.kyc_pending.chalk_teacher_revoked.public_projects_disabled.multiple_active_subscriptions.billing_type_not_supported.conflicting_schedule.address_changed.unpaid_invoices_exist.subscription_payment_processing.exceeded_max_image_limit_per_chat.exceeded_max_uploads_per_message.compaction_skipped_no_messages.compaction_skipped_insufficient_expected_savings.compaction_skipped_no_valid_horizon.compaction_skipped_exceeds_context_limit.compaction_skipped_too_few_messages.compaction_skipped_forbidden_taint.compaction_skipped_input_too_large.wiggle_container_in_use.reply_still_running.project_archived.project_upgraded.chat_conversation_not_found.conversation_upgraded.setup_card_error.card_declined.insufficient_funds.expired_card.incorrect_cvc.payment_incomplete.generic_decline.try_again_later.do_not_honor.transaction_not_allowed.lost_card.stolen_card.pickup_card.fraudulent.merchant_blacklist.restricted_card.revocation_of_authorization.revocation_of_all_authorizations.security_violation.stop_payment_order.call_issuer.card_not_supported.currency_not_supported.invalid_account.new_account_information_available.no_action_taken.not_permitted.service_not_allowed.card_velocity_exceeded.withdrawal_count_limit_exceeded.invalid_amount.invalid_pin.incorrect_pin.incorrect_number.invalid_number.invalid_cvc.incorrect_zip.invalid_expiry_month.invalid_expiry_year.invalid_address.setup_validation_error.plan_ineligible.no_billing_address.setup_intent_authentication_failure.payment_intent_authentication_failure.3ds_authentication_failed.three_ds_not_authenticated.payment_mandate_inactive.tax_id_invalid.raven_payment_flow_banned.purchase_not_allowed.promo_ineligible.referral_limit_reached.already_subscribed.subscription_not_active.mobile_subscription_active.mobile_subscription_billing_retry.empty_result.CoworkCreateClockSkewError".split(
+    ".",
+  );
+var aR = Tl(() => new Set(iR()));
+var oR = 5;
+var sR = "_retry_loop";
 var cR = new Map();
 var lR = new Set(["prompt_too_long"]);
 var uR = new Set([
@@ -8026,6 +9134,201 @@ var dR = new Set([
   "chat.file_download",
   "artifacts.file_sign",
 ]);
+function fR(e, t, n) {
+  let r = n === void 0 ? e : `${e}|${t.error_code ?? ""}|${n}`,
+    i = n === void 0 ? oR : 1;
+  if (I()) return { report: t, suppress: !1 };
+  let a = cR.get(r) ?? 0;
+  if (a > i) return { report: t, suppress: !0 };
+  let o = a + 1;
+  if ((cR.set(r, o), o <= i)) return { report: t, suppress: !1 };
+  let s = t.error_code,
+    c = s && CE(s) ? s.slice(0, 53) : s;
+  return {
+    report: {
+      ...t,
+      error_code: c ? `${c}${sR}` : "retry_loop",
+      error_subcode: t.error_subcode ?? s,
+    },
+    suppress: !1,
+  };
+}
+function pR(e, t, n, r, i, a) {
+  mR(rR[e], t, n, r, i, a);
+}
+function mR(e, t, n = {}, r = {}, i, a) {
+  if (nT) return;
+  let o = performance.timeOrigin + performance.now();
+  if (I() || (i !== void 0 && I(o - i, o))) return;
+  if (
+    (r.model !== void 0 && (r = { ...r, model: yE(r.model) }),
+    r.conversation_id !== void 0)
+  ) {
+    let { conversation_id: e, ...t } = r,
+      n = II(e);
+    r = { ...t, ...(n !== void 0 && { conversation_id: n }) };
+  }
+  if (r.session_id !== void 0) {
+    let { session_id: e, ...t } = r,
+      n = BI(e);
+    r = { ...t, ...(n !== void 0 && { session_id: n }) };
+  }
+  if (r.checkout_journey_id !== void 0) {
+    let { checkout_journey_id: e, ...t } = r,
+      n = LI(e);
+    r = { ...t, ...(n !== void 0 && { checkout_journey_id: n }) };
+  }
+  if (r.attempt_count !== void 0) {
+    let { attempt_count: e, ...t } = r;
+    r = {
+      ...t,
+      ...(typeof e == "number" &&
+        Number.isFinite(e) &&
+        e >= 1 && { attempt_count: Math.round(e) }),
+    };
+  }
+  if (r.message_id !== void 0) {
+    let { message_id: e, ...t } = r,
+      n = RI(e);
+    r = { ...t, ...(n !== void 0 && { message_id: n }) };
+  }
+  if (r.send_attempt !== void 0) {
+    let { send_attempt: e, ...t } = r;
+    r = {
+      ...t,
+      ...(typeof e == "number" &&
+        Number.isFinite(e) &&
+        e >= 1 && { send_attempt: Math.round(e) }),
+    };
+  }
+  let s = (e) =>
+      (typeof n.error_code == "string" && e().has(n.error_code)) ||
+      (typeof n.error_subcode == "string" && e().has(n.error_subcode)),
+    c =
+      s(aR) ||
+      ((e === rR.messageSent || e === rR.turnCompleted) && s(() => lR)) ||
+      (e === rR.planUpgraded && s(() => uR));
+  if (t !== "failure" && cR.size > 0 && !I()) {
+    let t = `${e}|`;
+    for (let n of cR.keys()) (n === e || n.startsWith(t)) && cR.delete(n);
+  }
+  try {
+    if (
+      t === "failure" &&
+      !c &&
+      n.error_type !== "user_error" &&
+      (a?.dedupeKey !== void 0 || !dR.has(e))
+    ) {
+      let t = fR(e, n, a?.dedupeKey);
+      if (t.suppress) return;
+      n = t.report;
+    }
+  } catch {}
+  let l = {
+    ...n,
+    ...r,
+    ...(r.message_count !== void 0 && {
+      conversation_size_bucket: wc(r.message_count),
+    }),
+    ...(c && { error_type: "user_error" }),
+    outcome: t,
+  };
+  if (
+    (l.model !== void 0 && (l.model = yE(l.model)), l.session_id !== void 0)
+  ) {
+    let e = BI(l.session_id);
+    e === void 0 ? delete l.session_id : (l.session_id = e);
+  }
+  if (l.conversation_id !== void 0) {
+    let e = II(l.conversation_id);
+    e === void 0 ? delete l.conversation_id : (l.conversation_id = e);
+  }
+  if (l.checkout_journey_id !== void 0) {
+    let e = LI(l.checkout_journey_id);
+    e === void 0 ? delete l.checkout_journey_id : (l.checkout_journey_id = e);
+  }
+  if (l.message_id !== void 0) {
+    let e = RI(l.message_id);
+    e === void 0 ? delete l.message_id : (l.message_id = e);
+  }
+  let u = kE(l.error_type);
+  u === void 0 ? delete l.error_type : (l.error_type = u);
+  let d = {
+      action: e,
+      outcome: t,
+      event_timestamp: new Date().toISOString(),
+      error_type: u,
+      error_code: n.error_code,
+      variant: n.variant,
+      product_surface: n.product_surface,
+      chat_kind: n.chat_kind,
+      verdict: n.verdict,
+      app_key: n.app_key,
+      model: r.model,
+      duration_ms: i,
+      conversation_id: r.conversation_id,
+      session_id: r.session_id,
+      checkout_journey_id: r.checkout_journey_id,
+      attempt_count: r.attempt_count,
+      message_id: r.message_id,
+      send_attempt: r.send_attempt,
+      chunk_id: r.chunk_id,
+      chunk_ext: r.chunk_ext,
+      chunk_load_origin: r.chunk_load_origin,
+      chunk_load_tag: r.chunk_load_tag,
+      preload_entry_id: r.preload_entry_id,
+      preload_source: r.preload_source,
+      preload_render_joined: r.preload_render_joined,
+      reload_ordinal: r.reload_ordinal,
+      reload_decision: r.reload_decision,
+      contained_in: r.contained_in,
+      recovery_leg: r.recovery_leg,
+      reload_wait_ms: r.reload_wait_ms,
+      ...(!I(performance.timeOrigin, performance.timeOrigin + 1e3) && {
+        document_age_ms: r.document_age_ms,
+        load_elapsed_ms: r.load_elapsed_ms,
+      }),
+      visibility_state: r.visibility_state,
+      navigator_online: r.navigator_online,
+      clock_drift_ms: r.clock_drift_ms,
+      has_focus: r.has_focus,
+      user_activated: r.user_activated,
+      viewport_width: r.viewport_width,
+      viewport_height: r.viewport_height,
+      outer_width: r.outer_width,
+      outer_height: r.outer_height,
+      screen_width: r.screen_width,
+      screen_height: r.screen_height,
+      device_pixel_ratio: r.device_pixel_ratio,
+    },
+    f = a?.occurrenceKind;
+  H(e, {
+    ...(i !== void 0 && { duration: i }),
+    attributes: l,
+    ...(f !== void 0 && {
+      attributesAtSend: () => {
+        let e = gC() ? DC(f) : void 0;
+        return e === void 0 ? void 0 : { occurrence_in_document: e };
+      },
+    }),
+  });
+  let p = performance.timeOrigin + performance.now();
+  Dw(
+    () => {
+      if (
+        !(
+          I(p) ||
+          I() ||
+          (i !== void 0 && Number.isFinite(i) && i >= 0 && I(p - i, p))
+        )
+      )
+        try {
+          UL(d);
+        } catch {}
+    },
+    { beforeViewChange: !1, asDefault: !0 },
+  );
+}
 var gR = new Set(["model_cap_exceeded", "no_usage_error"]);
 var _R = new Set([
   "payment_intent_payment_attempt_failed",
@@ -8111,6 +9414,95 @@ function fB(e) {
     Number.isFinite(t) && (n === void 0 || t < n) && (n = t);
   }
   return n === void 0 ? void 0 : Math.max(Math.round(n), 0);
+}
+var yB = null;
+var bB = null;
+var xB = !1;
+var SB = null;
+var CB = null;
+function wB(e) {
+  e !== SB && ((SB = e), FB());
+}
+function TB(e, t) {
+  (wB(e),
+    (CB = null),
+    (yB = performance.now()),
+    t === "emptied"
+      ? (bB = null)
+      : (t === "filled" || bB === null) && (bB = yB));
+}
+function kB() {
+  let e = { firstInputAt: bB, sawPaste: xB };
+  return (FB(), e);
+}
+function AB(e) {
+  return ((CB = e ? null : kB()), CB);
+}
+function jB() {
+  CB = null;
+}
+function MB() {
+  CB !== null && (NB(CB), (CB = null));
+}
+function NB(e) {
+  (e.firstInputAt !== null &&
+    (bB === null || e.firstInputAt < bB) &&
+    (bB = e.firstInputAt),
+    (xB ||= e.sawPaste));
+}
+function FB() {
+  ((bB = null), (xB = !1));
+}
+var IB = null;
+var LB = null;
+var RB = null;
+function zB(e) {
+  return (
+    (e.initiatorType === "fetch" || e.initiatorType === "xmlhttprequest") &&
+    e.responseEnd > 0 &&
+    e.name.startsWith(`${location.origin}/`)
+  );
+}
+function BB(e) {
+  return e.name.startsWith(`${location.origin}/api/`);
+}
+function VB(e) {
+  return e.transferSize === 0 && e.decodedBodySize > 0;
+}
+function HB(e) {
+  return (
+    Nh(e.name) ||
+    I(
+      performance.timeOrigin + e.startTime,
+      performance.timeOrigin + e.responseEnd,
+    )
+  );
+}
+function UB() {
+  if (
+    RB === null &&
+    !(
+      typeof PerformanceObserver > "u" ||
+      !PerformanceObserver.supportedEntryTypes?.includes("resource")
+    )
+  )
+    try {
+      let e = new PerformanceObserver((e) => {
+        for (let t of e.getEntries())
+          zB(t) &&
+            (!VB(t) && t.responseEnd > (LB ?? 0) && (LB = t.responseEnd),
+            BB(t) &&
+              t.responseEnd > (IB ?? 0) &&
+              !HB(t) &&
+              (IB = t.responseEnd));
+      });
+      (e.observe({ type: "resource", buffered: !0 }), (RB = e));
+    } catch {
+      RB = null;
+    }
+}
+function GB(e) {
+  if (!(LB === null || LB > e)) return Math.round(e - LB);
 }
 var qB = P(JB, N.O11Y_INTERNALS);
 function JB(e, t) {
@@ -8266,6 +9658,9 @@ function jV(e, t) {
   }
   ((TV = e), n && wV());
 }
+function MV() {
+  return EV;
+}
 function NV(e) {
   return !Number.isInteger(e) || e < 0 || e > Y() || DV > e;
 }
@@ -8306,6 +9701,31 @@ function QV(e) {
 function iH() {
   return VV.stale;
 }
+function aH(e) {
+  return (
+    HV.add(e),
+    () => {
+      HV.delete(e);
+    }
+  );
+}
+var cH = "account_mismatch";
+var lH = class extends U {
+  constructor(e, t, n) {
+    (super(
+      n?.message ?? "This browser switched to another account",
+      cH,
+      n?.statusCode ?? 409,
+      n?.extra ?? {},
+      n?.errorCode ?? null,
+      e,
+      t,
+      { hasBodyMessage: n?.hasBodyMessage, rawBody: n?.rawBody },
+    ),
+      (this.name = "AccountMismatchError"),
+      (this.response = n));
+  }
+};
 var dH = ["conversation_open", "cowork_session_open", "code_session_open"];
 function fH(e) {
   return dH.includes(e);
@@ -8339,7 +9759,33 @@ function vH(e, t, { surface: n = "conversation_open" } = {}) {
   return (i.set(e, _H(t, a)), r);
 }
 var jH = _(null);
+function NH() {
+  return v(jH);
+}
 var PH = new Map();
+function FH(e) {
+  let $ = J9(12),
+    { version: t, platform: n } = J1($, 0, e)
+      ? K1($, 0, e, e === void 0 ? {} : e)
+      : $[1],
+    r = NH();
+  if (typeof window > "u")
+    return J3($, 2, n, r, t)
+      ? K3($, 2, n, r, t, !!r && wI(r, { version: t, platform: n }))
+      : $[5];
+  let i = `${t ?? ""}\0${n ?? ""}`,
+    a = J1($, 6, i) ? K1($, 6, i, PH.get(i)) : $[7];
+  if (a !== void 0) return a;
+  let o;
+  return (
+    J3($, 8, i, n, t)
+      ? ((o = wI(window.navigator.userAgent, { version: t, platform: n })),
+        PH.set(i, o),
+        K3($, 8, i, n, t, o))
+      : (o = $[11]),
+    o
+  );
+}
 function QH(e) {
   return e?.capabilities?.includes("taint:hybrid_3p") ?? !1;
 }
@@ -8656,6 +10102,75 @@ var xY = {
 var SY = new Map(
   Object.keys(xY).map((e) => [e, Object.freeze({ type: e, ...xY[e] })]),
 );
+function TY(e) {
+  return e
+    .replace(/\+/g, " ")
+    .replace(/(?:%[0-9a-f]{2})+/gi, (e) =>
+      new TextDecoder("utf-8", { ignoreBOM: !0 }).decode(
+        Uint8Array.from(e.slice(1).split("%"), (e) => Number.parseInt(e, 16)),
+      ),
+    );
+}
+function EY(e) {
+  return Array.from(e)
+    .filter((e) => e > "" && e !== "")
+    .join("");
+}
+function DY(e) {
+  let t = e;
+  for (let e = 0; e < 3; e++)
+    if (((t = TY(t)), EY(t).toLowerCase().endsWith("client_secret"))) return !0;
+  return !1;
+}
+function OY(e, t) {
+  try {
+    let n = e.startsWith("?") ? "?" : "",
+      r = [],
+      i = !1;
+    for (let a of e.slice(n.length).split("&")) {
+      let e = a.indexOf("="),
+        n = e === -1 ? a : a.slice(0, e);
+      if (DY(n)) {
+        i = !0;
+        continue;
+      }
+      if (e !== -1 && t > 0 && EY(TY(n)) === "returnTo") {
+        let o = TY(a.slice(e + 1)).replace(/[\t\n\r]/g, ""),
+          s = o.indexOf("?"),
+          c = o.indexOf("#"),
+          l = c === -1 ? o.length : c;
+        if (s !== -1 && s < l) {
+          let e = o.slice(s, l),
+            a = OY(e, t - 1);
+          if (a !== e) {
+            i = !0;
+            try {
+              r.push(
+                `${n}=${encodeURIComponent(o.slice(0, s) + a + o.slice(l))}`,
+              );
+            } catch {}
+            continue;
+          }
+        }
+      }
+      r.push(a);
+    }
+    return i ? (r.length === 0 ? "" : n + r.join("&")) : e;
+  } catch {
+    return "";
+  }
+}
+function kY(e) {
+  return OY(e, 2);
+}
+function AY(e) {
+  let t = we(e);
+  return (
+    t === "/enterprise/order" ||
+    t.startsWith("/enterprise/order/") ||
+    t.startsWith("/enterprise/order#")
+  );
+}
 var NY = !1;
 var PY = new Set();
 function FY(e) {
@@ -8673,6 +10188,21 @@ function YY(e) {
   }
 }
 var eX = null;
+var nX = Symbol("deferredForGuard");
+function iX() {
+  return eX;
+}
+function sX(e) {
+  Object.defineProperty(e, nX, { value: !0 });
+}
+var lX = Symbol("stoodAside");
+function uX(e) {
+  Object.defineProperty(e, lX, { value: !0 });
+}
+var fX = Symbol("refusedQuietly");
+function pX(e) {
+  Object.defineProperty(e, fX, { value: !0 });
+}
 var xX = (function (e) {
   return (
     (e.CLAUDE_AI = "CLAUDE_AI"),
@@ -8983,7 +10513,47 @@ function jZ(e) {
   let t = kZ();
   t && e.set("Accept-Language", t);
 }
+var NZ = "bootstrap_cf_challenge_at";
+function PZ(e) {
+  let t = we(e);
+  return (
+    t.startsWith("/lti/") ||
+    t === "/certification" ||
+    t === "/oauth/vault/callback" ||
+    t === "/login/sso-providers"
+  );
+}
 var FZ = null;
+function LZ(e) {
+  return PZ(e) || FZ?.(we(e)) === !0;
+}
+function RZ(e) {
+  let t = we(e);
+  return (
+    (po(t) && t !== "/login") || t.startsWith("/export/") || qi(t) || LZ(t)
+  );
+}
+function zZ(e, t = Date.now()) {
+  if (RZ(e)) return !1;
+  try {
+    let e = sessionStorage.getItem(NZ),
+      n = e === null ? NaN : Number(e);
+    return Number.isFinite(n) && n <= t && t - n <= 6e4
+      ? !1
+      : (sessionStorage.setItem(NZ, String(t)),
+        sessionStorage.getItem(NZ) === String(t));
+  } catch {
+    return !1;
+  }
+}
+var BZ = class extends Error {
+  constructor() {
+    (super("Bootstrap blocked by a Cloudflare challenge"),
+      (this.code = "bootstrap_cf_challenged"),
+      o(this, "Bootstrap blocked by a Cloudflare challenge"),
+      (this.name = "BootstrapChallengedError"));
+  }
+};
 var lQ = (function (e) {
   return (
     (e.SESSIONS_MARKER = "consoleSessions"),
@@ -9025,6 +10595,19 @@ function CQ(e = is, t = typeof document > "u" ? "" : document.cookie) {
     ? { value: void 0, copies: 0, shape: o }
     : { value: r, source: i, copies: a[i].copies, shape: o };
 }
+function wQ(e = is, t = typeof document > "u" ? "" : document.cookie) {
+  let n = BQ(e),
+    { value: r, source: i } = IQ(e, n),
+    a = PQ(t, n);
+  return {
+    value: r,
+    ambiguous:
+      r === '""' ||
+      a.lc.copies > 1 ||
+      Ho(n.lc) ||
+      (i !== "lc" && (a.v3lc.copies > 1 || Ho(n.v3lc))),
+  };
+}
 var TQ = new Set([
   M.SESSION_KEY_LC,
   M.SESSION_KEY_V3_LC,
@@ -9038,6 +10621,54 @@ function EQ(e = typeof document > "u" ? "" : document.cookie) {
     .filter((e) => TQ.has(e.split("=")[0]))
     .sort()
     .join("; ");
+}
+function DQ(e) {
+  try {
+    let t = e ?? document.cookie;
+    return FQ(PQ(t, BQ(zQ(t))));
+  } catch {
+    return { lc_shape: "unreadable", v3lc_shape: "unreadable" };
+  }
+}
+function OQ(e) {
+  try {
+    let t = e ?? document.cookie,
+      n = BQ(zQ(t)),
+      r = { lc: [], v3lc: [] };
+    for (let e of t.split(";")) {
+      let t = e.trim(),
+        i = t.indexOf("="),
+        a = i === -1 ? t : t.slice(0, i),
+        o = a === n.lc ? "lc" : a === n.v3lc ? "v3lc" : void 0;
+      o !== void 0 && r[o].push(i === -1 ? "" : t.slice(i + 1));
+    }
+    return {
+      state: "read",
+      source: RQ(r.lc[0], r.v3lc[0]).source,
+      held: [...r.lc, ...r.v3lc].some(LQ),
+      lc: [...r.lc].sort(),
+      v3lc: [...r.v3lc].sort(),
+    };
+  } catch {
+    return { state: "unreadable" };
+  }
+}
+function kQ(e, t) {
+  if (e.state === "unreadable" || t.state === "unreadable")
+    return e.state === t.state ? void 0 : "marker_unreadable";
+  if (!t.held) return;
+  let n = (n) =>
+    e[n].length === t[n].length && e[n].every((e, r) => e === t[n][r]);
+  if (e.source !== void 0) return n(e.source) ? void 0 : "marker_different";
+  if (!(n("lc") && n("v3lc")))
+    return e.held ? "marker_different" : "marker_appeared";
+}
+function AQ() {
+  try {
+    bQ();
+  } catch {}
+  let e = OQ();
+  return () => kQ(e, OQ()) !== void 0;
 }
 var jQ = 4;
 function PQ(e, t) {
@@ -9076,6 +10707,16 @@ function RQ(e, t) {
       ? { value: t, source: "v3lc" }
       : { value: void 0 };
 }
+function zQ(e) {
+  return {
+    get: (t) => {
+      for (let n of e.split(";")) {
+        let [e, ...r] = n.trim().split("=");
+        if (e === t) return r.join("=");
+      }
+    },
+  };
+}
 function BQ(e) {
   let t = (t) => e.get(t);
   return { lc: dQ(M.SESSION_KEY_LC, t), v3lc: dQ(M.SESSION_KEY_V3_LC, t) };
@@ -9086,6 +10727,9 @@ var WQ;
 var GQ;
 var KQ = new Set();
 var qQ;
+function JQ() {
+  return WQ;
+}
 function YQ(e, t) {
   if (typeof window > "u") return;
   if (((WQ = e), (qQ = void 0), typeof e == "string")) {
@@ -9100,6 +10744,13 @@ function YQ(e, t) {
     r = void 0;
   }
   GQ = n === r ? n : void 0;
+}
+function ZQ() {
+  try {
+    return GQ !== void 0 && EQ() === GQ;
+  } catch {
+    return !1;
+  }
 }
 var e$ = "rq-cache-confirmed-account-session";
 function t$(e, t) {
@@ -9124,12 +10775,50 @@ function n$(e, t) {
       localStorage.setItem(e$, n);
   } catch {}
 }
+function r$(e, t) {
+  if (typeof window > "u") return !1;
+  try {
+    let n = localStorage.getItem(e$);
+    if (!n) return !1;
+    let r = JSON.parse(n);
+    return typeof r == "object" && !!r && r.account === e && r.marker === t;
+  } catch {
+    return !1;
+  }
+}
+function i$() {
+  if (!(typeof window > "u"))
+    try {
+      let e = localStorage.getItem(e$),
+        t = e ? JSON.parse(e) : void 0;
+      return typeof t == "object" &&
+        t &&
+        "account" in t &&
+        "marker" in t &&
+        typeof t.account == "string" &&
+        typeof t.marker == "string" &&
+        t.account !== "" &&
+        t.marker !== ""
+        ? { account: t.account, marker: t.marker }
+        : void 0;
+    } catch {
+      return;
+    }
+}
 var a$ = new Set();
 function o$() {
   for (let e of a$)
     try {
       e();
     } catch {}
+}
+function f$() {
+  if (typeof window > "u") return null;
+  try {
+    return localStorage.getItem(UQ);
+  } catch {
+    return null;
+  }
 }
 var p$ = new WeakMap();
 var _$ = new WeakMap();
@@ -9144,6 +10833,7 @@ function T$() {
 var k$ = "__forced_logout_marker";
 var A$ = "__forced_logout_gate";
 var j$ = "__forced_logout_witness";
+var N$ = 1e4;
 var L$;
 var R$ = new Set();
 function z$() {
@@ -9186,6 +10876,23 @@ function K$({ sessionRefusedByServer: e = !1 } = {}) {
 function X$() {
   return ((L$ = Date.now()), (B$ += 1), z$(), B$);
 }
+function Z$() {
+  return B$;
+}
+function $$() {
+  if (L$ === void 0) return 0;
+  let e = Date.now() - L$;
+  return e < 0 || e >= N$ ? 0 : N$ - e;
+}
+function e1() {
+  return $$() > 0;
+}
+function r1() {
+  return L$ !== void 0;
+}
+function i1(e) {
+  return Z$() === e && (o1(), !0);
+}
 function o1() {
   L$ = void 0;
   try {
@@ -9194,12 +10901,143 @@ function o1() {
       sessionStorage.removeItem(j$));
   } catch {}
 }
+function c1() {
+  if (H$ === void 0) return !1;
+  let e = Date.now() - H$;
+  return e >= 0 && e < N$;
+}
+var l1 = "/cic/";
+function d1(e) {
+  return (
+    e.startsWith(l1) ||
+    e.startsWith("/mobile/") ||
+    (typeof document < "u" &&
+      document.documentElement.hasAttribute("data-artifact-composed"))
+  );
+}
+function f1(e = typeof window > "u" ? "" : window.location.pathname) {
+  return e1() ? !0 : d1(e) && c1();
+}
 var p1 = null;
 function h1() {
   let e = p1;
   e && (e(), (H$ = Date.now()));
 }
+var g1 = class extends Error {
+  constructor(e, t) {
+    (super(
+      t === void 0
+        ? `${e} read resolved with no body`
+        : `${e} returned 2xx with a body that is not a page of results`,
+    ),
+      (this.name = "UnreadableListPageError"));
+  }
+};
+var y1 = 1e3;
+var b1 = 1e4;
+var x1 = 6e4;
+var S1 = 6e4;
+var C1 = 500;
+var w1 = 1e4;
 var T1 = new Map();
+var E1 = !1;
+var D1 = () => typeof process < "u" && !!({}.VITEST ?? {}.JEST_WORKER_ID);
+var O1 = () => typeof window < "u" && (E1 || !D1());
+function k1(e) {
+  return new Promise((t) => setTimeout(t, e));
+}
+function A1(e) {
+  return e * (1 + 0.25 * Math.random());
+}
+function j1(e, t = 0) {
+  let n = Math.min(y1 * 2 ** (e - 1), b1),
+    r = Math.max(n, t),
+    i = Math.min(r, b1),
+    a = A1(i) - i;
+  return Math.min(r + a, x1);
+}
+function M1(e, t, n) {
+  if (n === void 0) return j1(e, t);
+  let r = e - 2;
+  return r < 1 ? 0 : j1(r, t);
+}
+function N1(e) {
+  if (!(e instanceof U) || e instanceof iT) return;
+  let t = e.statusCode;
+  return F1(e) ? void 0 : t;
+}
+function P1(e) {
+  let t = e.extra?.headers,
+    n = t instanceof Headers ? t.get("retry-after") : void 0;
+  if (!n) return;
+  let r = Number(n);
+  return Number.isFinite(r) && r > 0 ? r * 1e3 : void 0;
+}
+function F1(e) {
+  return e instanceof U
+    ? e.statusCode >= 500 || e.statusCode === 429
+    : e instanceof TypeError || e instanceof g1;
+}
+function L1(e) {
+  return O1() && T1.has(e);
+}
+function R1(e) {
+  return e.clientErrorStatus !== void 0 && Date.now() - e.streakClockAt >= w1;
+}
+async function B1(e, t) {
+  if (!O1()) return !1;
+  let n = !1;
+  for (;;) {
+    let r = T1.get(e),
+      i = r !== void 0 && R1(r),
+      a = r && !i ? r.nextAllowedAt - Date.now() : 0;
+    if (a <= 0)
+      return (
+        (n && t?.()?.aborted) ||
+          (r &&
+            !i &&
+            Date.now() - r.nextAllowedAt < S1 &&
+            (r.nextAllowedAt =
+              Date.now() + M1(r.failures, r.floorMs, r.clientErrorStatus))),
+        n
+      );
+    ((n = !0), await k1(a));
+  }
+}
+function V1(e, t) {
+  if (!O1()) return;
+  if (t === void 0) {
+    T1.delete(e);
+    return;
+  }
+  let n = N1(t);
+  if (n === void 0 && !F1(t)) return;
+  let r = T1.get(e),
+    i = r && Date.now() - r.nextAllowedAt < S1 ? r : void 0,
+    a =
+      i !== void 0 &&
+      i.clientErrorStatus === n &&
+      (n === void 0 || Date.now() - i.streakClockAt < w1),
+    o = (a ? i.failures : 0) + 1,
+    s = Math.max(t instanceof U ? (P1(t) ?? 0) : 0, a ? i.floorMs : 0),
+    c = Math.max(a ? i.nextAllowedAt : 0, Date.now() + M1(o, s, n));
+  if (
+    (T1.set(e, {
+      failures: o,
+      nextAllowedAt: c,
+      floorMs: s,
+      streakClockAt: c,
+      ...(n !== void 0 && { clientErrorStatus: n }),
+    }),
+    T1.size > C1)
+  ) {
+    let e,
+      t = 1 / 0;
+    for (let [n, r] of T1)
+      r.nextAllowedAt < t && ((t = r.nextAllowedAt), (e = n));
+    e !== void 0 && T1.delete(e);
+  }
+}
 var Y1 = (e) => {
   let { account: t, featureFlagsOrgUuid: n } = e ?? {},
     r = n?.toLowerCase();
@@ -9208,6 +11046,14 @@ var Y1 = (e) => {
     !!t?.memberships &&
     !t.memberships.some((e) => e.organization?.uuid?.toLowerCase() === r)
   );
+};
+var r0 = class extends Error {
+  constructor() {
+    (super("Bootstrap response carried no account field"),
+      (this.code = "bootstrap_no_verdict"),
+      o(this, "Bootstrap response carried no account field"),
+      (this.name = "BootstrapNoVerdictError"));
+  }
 };
 var y0 = new Map([
   ["billing:cost:get", "billing:org-cost:get"],
@@ -9257,19 +11103,205 @@ var u2 = new Map();
 var L2 = new Set();
 var V2 = new WeakMap();
 var h4 = _(void 0);
+var y4 = () => {
+  let e = v(h4);
+  if (!e)
+    throw c(
+      Error(
+        "useConfiguration must be called from within ConfigurationProvider",
+      ),
+      "useConfiguration must be called from within ConfigurationProvider",
+      "literal",
+    );
+  return e;
+};
+var C4 = 1e3;
+var w4 = (e) => e * (1 + 0.25 * Math.random());
+async function T4(e) {
+  if (e.status !== 503 || typeof e.clone != "function") return;
+  let t;
+  try {
+    t = JSON.parse(await e.clone().text());
+  } catch {
+    return;
+  }
+  let n = oT({
+    status: e.status,
+    response: t,
+    fallbackMessage: "Request failed",
+    headers: e.headers,
+  });
+  return n.fromApiEnvelope &&
+    n.errorCode === "session_device_binding_unavailable"
+    ? n
+    : void 0;
+}
+async function E4(
+  e,
+  t,
+  {
+    body: n,
+    signal: r,
+    method: i,
+    shouldResend: a,
+    unrecorded: o,
+    replayable: s = !0,
+  },
+) {
+  if (!s || (typeof ReadableStream < "u" && n instanceof ReadableStream))
+    return e;
+  let c = await T4(e);
+  if (c === void 0) return e;
+  let l = Math.max(C4, P1(c) ?? 0);
+  if (l > 5e3) return e;
+  let u = w4(l),
+    d = { method: i ?? "GET" },
+    f = !o();
+  if (
+    (f &&
+      H("auth.device_binding_retry", {
+        attributes: { ...d, wait_ms: Math.round(u) },
+      }),
+    await NJ(u, r ?? void 0),
+    a !== void 0 && !a())
+  )
+    return e;
+  let p = await t();
+  return (
+    f &&
+      H("auth.device_binding_retry_result", {
+        attributes: {
+          ...d,
+          status: p.status,
+          refused_again: (await T4(p)) !== void 0,
+        },
+      }),
+    p
+  );
+}
 var D4;
 function O4(e) {
   D4 = e;
 }
 var A4 = "X-Expected-Account";
+function j4(e) {
+  return e.type === "account_mismatch" || e.errorCode === "account_mismatch";
+}
+function M4(e) {
+  let t = (e ?? "GET").toUpperCase();
+  return t !== "GET" && t !== "HEAD";
+}
+var N4 = [
+  /^\/api\/auth\/accounts\/[^/]+\/activate$/,
+  /^\/api\/auth\/accounts\/add-intent$/,
+  /^\/api\/auth\/logout$/,
+];
+function P4(e) {
+  let t = e.replace(/[?#].*$/, "");
+  return N4.some((e) => e.test(t));
+}
 function F4() {
   if (!T$()) return;
   let e = OV();
   return e === void 0 ? void 0 : FX(e);
 }
+function R4(e, t) {
+  if (iH() && M4(t) && !P4(e) && T$()) throw new lH(e, t);
+}
 var z4 = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 var B4 = new Set();
+function V4(e, t, n) {
+  let r = (n ?? "").toUpperCase(),
+    i = z4.has(r) ? r : "other",
+    a = `${e}:${i}`;
+  B4.has(a) ||
+    Nh(t) ||
+    (B4.add(a),
+    H("auth.cross_account_write_refused", {
+      attributes: { check: e, method: i },
+    }));
+}
+function H4(e, t, n) {
+  if (T$() && M4(t) && !P4(e) && NV(n))
+    throw (V4("flag_on_only", e, t), new lH(e, t));
+}
+function U4(e, t, n) {
+  if (n !== Y() && M4(t) && !P4(e) && NV(n))
+    throw (V4("always", e, t), new lH(e, t));
+}
 var W4 = new Set();
+function q4(e) {
+  for (let t of W4)
+    try {
+      t(e);
+    } catch {}
+}
+function X4(e, t, n, r, { notify: i = !0 } = {}) {
+  if (!(!T$() || !j4(n)))
+    return (
+      r === MV() && qV("mismatch_409"),
+      i && q4({ path: e.replace(/[?#].*$/, ""), method: t }),
+      new lH(e, t, n)
+    );
+}
+function Q4(e) {
+  try {
+    return JSON.parse(e);
+  } catch {
+    return;
+  }
+}
+async function $4(e, t, n) {
+  if (n.status !== 409 || !T$() || typeof n.clone != "function") return;
+  let r;
+  try {
+    r = await n.clone().text();
+  } catch {
+    return;
+  }
+  let i = oT({
+    status: n.status,
+    response: Q4(r),
+    rawBody: r,
+    fallbackMessage: "Request failed",
+    endpoint: e,
+    method: t,
+  });
+  return j4(i) ? i : void 0;
+}
+var o3 = "auth:last-signout";
+var s3 = ["explicit", "forced", "account_switch"];
+function l3(e) {
+  if (e === null) return null;
+  try {
+    let t = JSON.parse(e);
+    if (typeof t != "object" || !t) return null;
+    let n = "at" in t ? t.at : void 0,
+      r = "kind" in t ? t.kind : void 0;
+    if (typeof n != "number" || !Number.isFinite(n)) return null;
+    let i = s3.find((e) => e === r);
+    return i === void 0 ? { at: n } : { at: n, kind: i };
+  } catch {
+    return null;
+  }
+}
+function u3() {
+  try {
+    return l3(ys.getItem(o3));
+  } catch {
+    return null;
+  }
+}
+var d3 = "signed-out-at";
+function f3() {
+  try {
+    let e = ys.getItem(d3),
+      t = e === null ? NaN : Number(e);
+    return Number.isFinite(t) && t > 0 ? t : null;
+  } catch {
+    return null;
+  }
+}
 var p3 = "__post_login_settle";
 var m3 = 2e3;
 var h3 = 8e3;
@@ -9300,6 +11332,9 @@ function x3() {
   let t = Date.now() - e;
   return Math.abs(t) < 6e4 ? e : null;
 }
+function S3() {
+  return x3();
+}
 function C3() {
   return x3() !== null;
 }
@@ -9324,18 +11359,352 @@ var A3;
 var j3;
 var M3 = !1;
 var N3;
+function P3(e) {
+  try {
+    let { lc_shape: t, v3lc_shape: n } = DQ(e);
+    return { lc_shape: t, v3lc_shape: n };
+  } catch {
+    return { lc_shape: "unreadable", v3lc_shape: "unreadable" };
+  }
+}
+var F3 = P3();
 function V3() {
   try {
     O3 && (j3 = performance.now());
   } catch {}
 }
+function H3(e, t) {
+  if (e === void 0) return;
+  let n = t - e;
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : void 0;
+}
+function U3(e) {
+  let t = u3(),
+    n = t ? H3(t.at, e) : void 0;
+  return t === null || n === void 0
+    ? {}
+    : {
+        browser_signout_age_ms: n,
+        ...(t.kind !== void 0 && { browser_signout_kind: t.kind }),
+        ...(N3 !== void 0 && { browser_signout_since_load: t.at >= N3 }),
+      };
+}
+function W3(e, t, n) {
+  n !== void 0 && (e[t] = n);
+}
+function G3() {
+  let e = { lc_shape_at_boot: F3.lc_shape, restored_from_bfcache: M3 };
+  if (!O3) return e;
+  try {
+    let t = performance.now(),
+      n = Date.now();
+    (W3(e, "document_age_ms", H3(0, t)),
+      W3(e, "document_wall_age_ms", H3(N3, n)),
+      document.visibilityState === "visible"
+        ? W3(e, "foreground_age_ms", H3(k3, t))
+        : W3(e, "hidden_for_ms", H3(A3, t)),
+      W3(e, "last_ok_response_age_ms", H3(j3, t)),
+      Object.assign(e, U3(n)),
+      W3(e, "was_discarded", PN()));
+  } catch {}
+  return e;
+}
+function X3(e) {
+  return { ...e, ...P3(), ...G3() };
+}
+var Q3 = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i;
+var $3 = /\/undefined(?=\/|$)/;
+var e6 = /\/null(?=\/|$)/;
+var t6 = /\/undefined(?=\/|$)/g;
+var n6 = /\/null(?=\/|$)/g;
+function r6(e) {
+  return e.replace(Q3, "").replace(/[?#].*$/, "");
+}
+function i6(e) {
+  if (typeof e != "string" || !(e.startsWith("/") || Q3.test(e))) return null;
+  let t = r6(e);
+  return t.includes("//")
+    ? "empty_segment"
+    : $3.test(t)
+      ? "undefined_segment"
+      : e6.test(t)
+        ? "null_segment"
+        : null;
+}
+function a6(e, t, n) {
+  let r = t.findIndex(
+      (e, t) => t >= n && (e === "" || e === "undefined" || e === "null"),
+    ),
+    i = Ht(e),
+    a = 1 / 0;
+  if (r !== -1) {
+    if (i === e) {
+      a = r + 2;
+      let t = g6(e, !0),
+        n = Ht(t);
+      n !== t && (i = n);
+    } else {
+      let e = t.slice(1, r).filter((e) => e !== "").length,
+        n = t[r] === "" ? 0 : 1,
+        i = +(r + 1 < t.length && t[r + 1] !== "");
+      a = 1 + e + n + i;
+    }
+  }
+  let o = i.split("/"),
+    s = o.length > a;
+  return { body: L(g6(s ? o.slice(0, a).join("/") : i, s)), cut: s, uncut: i };
+}
+var o6 = "/\u2026";
+var s6 = /^\{(?:undefined|null)?\}$/;
+var c6 = /^[a-z0-9_-]{1,39}$/;
+var l6 = /^(?:<[a-z-]{1,39}>|\{[a-z]{0,39}\}|\[[a-z-]{1,39}\]|:redacted)?$/;
+function u6(e, t, n) {
+  let r = t.split("/"),
+    i = 0;
+  for (
+    ;
+    i < e.length &&
+    (r[i] === e[i] || (n && !c6.test(e[i] ?? "") && l6.test(r[i] ?? "/")));
+
+  )
+    i += 1;
+  let a = e[i];
+  return a !== void 0 && s6.test(a) && r[i]?.startsWith(a) ? i + 1 : i;
+}
+function d6(e) {
+  let t = { type: "action", context: { endpoint: e } };
+  try {
+    oS(t);
+  } catch {
+    return "";
+  }
+  let n = t.context.endpoint;
+  return typeof n == "string" ? n : "";
+}
+function f6(e, t) {
+  try {
+    new URL(t, "http://_");
+  } catch {
+    let t = e.findIndex((e, t) => t > 0 && e !== "{}");
+    return t === -1 ? e.length : t;
+  }
+  let n = $t(t);
+  if (typeof n != "string" || n === t) return e.length;
+  let r = n.split("/"),
+    i = r.indexOf(":redacted"),
+    a = new Set(i === -1 ? r : r.slice(0, i)),
+    o = e.findIndex((e) => c6.test(e) && !a.has(e));
+  return o === -1 ? e.length : o;
+}
+function p6(e) {
+  let t = r6(e),
+    n = t.split("/"),
+    r = 1;
+  for (; r < n.length && n[r] === ""; ) r += 1;
+  return { pathname: t, first: r, ...a6(t, n, r) };
+}
+function m6({ body: e, cut: t }) {
+  return e + (t ? o6 : "");
+}
+function h6(e) {
+  let { pathname: t, first: n, body: r, cut: i, uncut: a } = e,
+    o = r.split("/"),
+    s = i ? u6(o, L(g6(a, !1)), !1) : o.length,
+    c = o.findIndex((e) => !c6.test(e) && !l6.test(e));
+  (c !== -1 && (s = Math.min(s, c)), n > 1 && (s = Math.min(s, f6(o, t))));
+  let l = m6(e);
+  return (
+    (s = Math.min(s, u6(o, d6(l), !0))),
+    s === o.length ? l : o.slice(0, s).join("/") + o6
+  );
+}
+function g6(e, t) {
+  return e
+    .replace(t ? /\/(?=\/|$)/g : /\/(?=\/)/g, "/{}")
+    .replace(t6, "/{undefined}")
+    .replace(n6, "/{null}");
+}
 var _6 = new Set();
+var v6 = 20;
+function y6(e, t) {
+  let n = i6(e);
+  if (n !== null)
+    try {
+      if (_6.size >= v6) return;
+      let r = (t ?? "GET").toUpperCase(),
+        i = p6(e),
+        a = m6(i),
+        o = `${r} ${a}`;
+      if (_6.has(o)) return;
+      _6.add(o);
+      let s = r6(e).replace(/^\/+/, "/"),
+        c = [s, g6(s, !0), g6(s, !1)].some((e) =>
+          e
+            .split("/")
+            .some((e, t, n) => t > 0 && Nh(n.slice(0, t + 1).join("/"))),
+        ),
+        l = Eh(a);
+      if (c && !l) {
+        H("app.malformed_api_path", { attributes: { kind: n } });
+        return;
+      }
+      let u = h6(i);
+      if (l && u !== a) return;
+      H("app.malformed_api_path", {
+        attributes: { kind: n, method: r, endpoint: u },
+      });
+    } catch {}
+}
+function w6(e, ...t) {
+  let n = e,
+    r = n[0] ?? n.raw[0] ?? "";
+  for (let [e, i] of t.entries())
+    r += String(i) + (n[e + 1] ?? n.raw[e + 1] ?? "");
+  return r;
+}
 var T6 =
   /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\uFFFC\u{1D159}\u{13441}\u{13442}\u{16910}\u{16FE4}\uFDD0-\uFDEF\uFFFE\uFFFF\u{1FFFE}\u{1FFFF}\u{2FFFE}\u{2FFFF}\u{3FFFE}\u{3FFFF}\u{4FFFE}\u{4FFFF}\u{5FFFE}\u{5FFFF}\u{6FFFE}\u{6FFFF}\u{7FFFE}\u{7FFFF}\u{8FFFE}\u{8FFFF}\u{9FFFE}\u{9FFFF}\u{AFFFE}\u{AFFFF}\u{BFFFE}\u{BFFFF}\u{CFFFE}\u{CFFFF}\u{DFFFE}\u{DFFFF}\u{EFFFE}\u{EFFFF}\u{FFFFE}\u{FFFFF}\u{10FFFE}\u{10FFFF}]/u;
 var E6 = Object.freeze([10240, 65532, 119129, 78913, 78914, 92432, 94180]);
 var D6 = E6.map((e) => `\\u{${e.toString(16)}}`).join("");
+var k6 = Tl(() => new RegExp(String.raw`(?![\t\n])${T6.source}`, "gu"));
+function A6(e) {
+  return T6.test(e);
+}
+var M6 =
+  /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 var N6 = new Set([8204, 8205, 8206, 8207, 1564]);
+function P6(e, t) {
+  let n = t?.keepLegibilityJoiners === !0,
+    r = t?.keepNameShaping === !0;
+  return e.replace(k6(), (e) => {
+    let t = e.codePointAt(0) ?? 0;
+    return (n && (t === 8204 || t === 8205 || t === 65038 || t === 65039)) ||
+      (r && N6.has(t))
+      ? e
+      : t <= 31
+        ? String.fromCharCode(9216 + t)
+        : t === 127
+          ? "\u2421"
+          : "\uFFFD";
+  });
+}
+function F6(e) {
+  return e
+    .replace(/\p{Cs}/gu, "\uFFFD")
+    .replace(/[^\x21-\x7E]/gu, (e) => encodeURIComponent(e));
+}
+var R6 = 4;
+var z6 = Tl(() => /\p{M}/u);
+function B6(e, t) {
+  if (W6(e.normalize("NFD"), t + 1) <= t) return e;
+  let n = e;
+  for (let e = 0; e <= R6; e++) {
+    let r = Array.from(new Intl.Segmenter().segment(n), (e) => e.segment),
+      i = "";
+    for (let [n, a] of r.entries()) {
+      let o = G6(a, t, e === R6);
+      i += o === a ? a : H6(o, r[n + 1]);
+    }
+    if (i === n) break;
+    n = i;
+  }
+  return n;
+}
+var V6 = Tl(
+  () => /^[\u200D\p{Emoji_Modifier}\u{E0020}-\u{E007F}\uFF9E\uFF9F]$/u,
+);
+function H6(e, t) {
+  let n = e;
+  for (
+    ;
+    t !== void 0 &&
+    n !== "" &&
+    new Intl.Segmenter().segment(n + t).containing(n.length)?.index !==
+      n.length;
+
+  ) {
+    let e = n.length,
+      t = U6(n, e);
+    if (z6().test(t)) e -= t.length;
+    else for (let r = t; e > 0 && V6().test(r); r = U6(n, e)) e -= r.length;
+    if (e === n.length) break;
+    n = n.slice(0, e);
+  }
+  return n;
+}
+function U6(e, t) {
+  let n = e.charCodeAt(t - 1),
+    r = e.charCodeAt(t - 2);
+  return n >= 56320 && n <= 57343 && r >= 55296 && r <= 56319
+    ? e.slice(t - 2, t)
+    : e.slice(t - 1, t);
+}
+function W6(e, t = 1 / 0) {
+  let n = 0;
+  for (let r of e) if (z6().test(r) && ++n >= t) break;
+  return n;
+}
+function G6(e, t, n = !1) {
+  if (W6(e.normalize("NFD")) <= t) return e;
+  let r = 0;
+  for (let t of e) z6().test(t) || (r += W6(t.normalize("NFD")));
+  let i = !1,
+    a = "";
+  for (let o of e) {
+    if (z6().test(o)) {
+      let e = W6(o.normalize("NFD"));
+      if (((i ||= n || r + e > t), i)) continue;
+      r += e;
+    }
+    a += o;
+  }
+  return a;
+}
+var V8 = (e) => {
+  if (e instanceof U) {
+    if (e.errorCode) return e.errorCode;
+    if (
+      e.extra?.details &&
+      typeof e.extra.details == "object" &&
+      "error_code" in e.extra.details &&
+      typeof e.extra.details.error_code == "string"
+    )
+      return e.extra.details.error_code;
+  }
+  if (e instanceof Error && "code" in e && e.code !== void 0 && e.code !== null)
+    return String(e.code);
+};
 var K8 = new Set();
+function Y8(e) {
+  let t = kh(e),
+    n = t === void 0 ? "" : `?${t}`,
+    r = ff(e, t === void 0 ? void 0 : new Set());
+  if (r.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(r)) {
+    let e = $t(r);
+    return (typeof e == "string" ? e : r) + n;
+  }
+  return Ht(r) + n;
+}
+function X8(e, t) {
+  return Z8(e) ? {} : t;
+}
+function Z8(e) {
+  let t = e !== void 0 && Eh(Y8(e));
+  return Nh(e) && !t;
+}
+function t5(e) {
+  return Xf(hf(Ef(Dy(Ey(by(_y(e)))))));
+}
+function n5(e) {
+  return e instanceof U && !(e instanceof iT);
+}
+var r5 = /^[A-Za-z0-9_.-]{1,80}$/;
+function i5(e) {
+  return typeof e == "string" && r5.test(e) ? e : void 0;
+}
+function a5(e) {
+  return i5(e)?.slice(0, 39);
+}
 var o5 = new Map([
   [1, "canceled"],
   [2, "unknown"],
@@ -9354,8 +11723,52 @@ var o5 = new Map([
   [15, "data_loss"],
   [16, "unauthenticated"],
 ]);
+function s5(e) {
+  return e.name === "ConnectError" && "code" in e && typeof e.code == "number"
+    ? o5.get(e.code)
+    : void 0;
+}
+function c5(e) {
+  let t,
+    n = s5(e);
+  if (n5(e)) {
+    let n = Number(e.statusCode) || 0,
+      r = a5(V8(e)),
+      i = a5(e.type),
+      a = i === i5(e.type) ? i : void 0;
+    ((t = l(Error, w6`API error ${n}`)),
+      Z8(e.endpoint)
+        ? (t.dd_fingerprint = `api_error:${n}`)
+        : r === void 0
+          ? a !== void 0 &&
+            ((t.dd_context = { error_type: a }),
+            (t.dd_fingerprint = `api_error:${n}:${a.toLowerCase()}`))
+          : ((t.dd_context = { error_code: r }),
+            (t.dd_fingerprint = `api_error:${n}:${r}`)));
+  } else
+    n === void 0
+      ? ((t = Error(t5(e.message))), t.message === e.message && Ak(e, t))
+      : (t = l(Error, w6`Connect error ${n}`));
+  if (((t.name = e.name), e instanceof U && Z8(e.endpoint)))
+    return ((t.stack = `${t.name}: ${t.message}`), t);
+  let r = `${e.name}: ${e.message}`;
+  return (
+    e.stack === void 0 || e.message === ""
+      ? (t.stack = e.stack)
+      : e.stack.startsWith(r)
+        ? (t.stack = `${t.name}: ${t.message}${e.stack.slice(r.length)}`)
+        : (t.stack = e.stack.replace(e.message, () => t.message)),
+    t
+  );
+}
+function l5(e, t) {
+  if (!Z8(e)) return t;
+  let n = c5(t);
+  return ((n.stack = `${n.name}: ${n.message}`), n);
+}
 var v5 = new WeakMap();
 var y5 = new Set();
+var P5 = "/api/";
 var R5;
 var z5 = !1;
 var B5 = 0;
@@ -9366,6 +11779,78 @@ function Q5() {
 }
 function $5() {
   (Q5(), (R5 = void 0), (z5 = !1), (B5 = 0), W5());
+}
+function i7(e) {
+  R5 !== void 0 && e.startsWith(P5) && $5();
+}
+function h7(e) {
+  let t = U3(e),
+    n = t.browser_signout_age_ms,
+    r = f3(),
+    i = r !== null && r <= e ? Math.round(e - r) : void 0;
+  if (n === void 0 && i === void 0) return {};
+  let a = S3();
+  return {
+    ...t,
+    ...(i !== void 0 && { browser_signout_end_age_ms: i }),
+    ...(a !== null &&
+      n !== void 0 && {
+        browser_signout_after_signin_ms: Math.round(e - n - a),
+      }),
+    ...(a !== null &&
+      i !== void 0 && {
+        browser_signout_end_after_signin_ms: Math.round(e - i - a),
+      }),
+  };
+}
+function g7(e) {
+  let {
+    sentInSettleWindow: t,
+    body: n,
+    orgScoped: r,
+    savedOrgCookie: i,
+    place: a,
+  } = e;
+  t &&
+    typeof n == "object" &&
+    n &&
+    "account" in n &&
+    n.account === null &&
+    H("auth.settle_accountless", {
+      attributes: {
+        endpoint: "bootstrap",
+        method: "GET",
+        ...DQ(),
+        ...h7(Date.now()),
+        org_scoped: r,
+        saved_org_cookie: i,
+        place: a,
+      },
+    });
+}
+function _7(e, t) {
+  if (ao(e)) return !1;
+  try {
+    let n = io(e),
+      r = new Set();
+    for (let e of (t ?? document.cookie).split(";")) {
+      let t = e.indexOf("=");
+      if (t !== -1 && e.slice(0, t).trim() === n) {
+        let n = v7(e.slice(t + 1).trim());
+        kr(n) && r.add(n.toLowerCase());
+      }
+    }
+    return r.size === 1;
+  } catch {
+    return !1;
+  }
+}
+function v7(e) {
+  try {
+    return decodeURIComponent(e);
+  } catch {
+    return;
+  }
 }
 var O7 = new WeakMap();
 var B7 = [
@@ -9399,6 +11884,13 @@ var U7 = new Set([
   "_optimisticResults",
 ]);
 var o9 = null;
+function c9(e) {
+  try {
+    return o9?.(e) === !0;
+  } catch {
+    return !0;
+  }
+}
 var l9 = 6e5;
 var Wee = 20;
 var u9 = 0;
@@ -9481,12 +11973,494 @@ async function g9(e, t, n, r) {
   return c;
 }
 var _9 = new WeakSet();
+function v9(e) {
+  _9.add(e);
+}
 var y9 = new Set();
+function Xee(e) {
+  for (let t of y9) {
+    let n = t(e);
+    if (n) return n;
+  }
+}
+function Zee() {
+  try {
+    return (
+      performance.getEntriesByName("claude:root_path_rewritten", "mark")
+        .length > 0 ||
+      performance.getEntriesByName("claude:login_path_rewritten", "mark")
+        .length > 0
+    );
+  } catch {
+    return !1;
+  }
+}
+function C9(e) {
+  try {
+    return JSON.parse(e);
+  } catch {
+    return;
+  }
+}
+var w9 = null;
+var $ee = "update_overage_spend_limit";
+var ete = 5e3;
 var T9 = new Map();
+function tte(e, t, n) {
+  return `${(e ?? "GET").toUpperCase()} ${t} ${n}`;
+}
+function nte(e, t) {
+  let n = T9.get(e);
+  if (n === void 0) return !1;
+  let r = Date.now();
+  return r - n > ete
+    ? (T9.delete(e), !1)
+    : ((t ?? "GET").toUpperCase() === "GET" && T9.set(e, r), !0);
+}
+function rte(e) {
+  let t = e && typeof e == "object" && "reason" in e ? e.reason : void 0;
+  return t === "cancelled" || t === "paused";
+}
+function E9(e) {
+  let t = typeof e == "string" ? C9(e) : void 0;
+  if (!ky(t)) return;
+  if (!("client_attestation" in t)) return "as_is";
+  let n = t.client_attestation;
+  if (!ky(n)) return;
+  let r = n.hcaptcha_token;
+  return typeof r == "string" && r !== ""
+    ? { json: t, token: r }
+    : n.hcaptcha_mint_error === "gate_off" && Object.keys(n).length === 1
+      ? "as_is"
+      : void 0;
+}
+function ite({
+  replayable: e,
+  resendAfterStepUp: t,
+  callerMounted: n,
+  signal: r,
+  body: i,
+}) {
+  return e === !1 || t === !1 || !n?.() || r?.aborted
+    ? !1
+    : i == null || (t === !0 && E9(i) !== void 0);
+}
 function D9(e, t, n, r) {
   (dZ(e, t, n, r), jZ(e));
   let i = F4();
   i !== void 0 && e.set(A4, i);
+}
+function O9() {
+  let $ = J9(3),
+    { applicationType: e } = y4(),
+    t = ss();
+  return J2($, 0, e, t)
+    ? K2($, 0, e, t, async (n, r) => {
+        let {
+            replayable: i,
+            resendAfterStepUp: a,
+            callerMounted: o,
+            ...s
+          } = r === void 0 ? {} : r,
+          c = i === void 0 || i;
+        y6(n, s.method);
+        let l = MV(),
+          u = !1,
+          d = c && M4(s.method) ? AQ() : void 0,
+          f = async (r) => {
+            let i = r !== void 0 && r;
+            (dV() && (await pV()), R4(n, s.method));
+            let a = new Headers(s.headers);
+            (!a.has("Content-Type") &&
+              !(s.body instanceof FormData) &&
+              a.set("Content-Type", "application/json"),
+              D9(a, e, t, n),
+              (l = MV()),
+              i && (u = !0));
+            let o = u ? m9({ headers: a }) : void 0,
+              c = await fetch(n, {
+                ...s,
+                headers: a,
+                credentials: "include",
+                ...o,
+              });
+            return o ? c : await g9(n, s, c, () => f(!0));
+          },
+          p = await E4(await f(), f, {
+            body: s.body,
+            signal: s.signal,
+            method: s.method,
+            shouldResend: () => MV() === l && !d?.(),
+            unrecorded: () => Nh(n),
+            replayable: c,
+          });
+        if (M4(s.method))
+          try {
+            let e = await $4(n, s.method, p);
+            e && X4(n, s.method, e, l, { notify: !1 });
+          } catch {}
+        return p;
+      })
+    : $[2];
+}
+var k9 = "Cloudflare challenge detected, redirecting...";
+function A9(e, t, n, r, i, a) {
+  let $ = J9(10),
+    o = n === void 0 ? "json" : n,
+    l = r !== void 0 && r,
+    u = a !== void 0 && a,
+    { applicationType: d } = y4(),
+    f = O9(),
+    p = i === void 0;
+  return J5($, 0, t, d, f, e, i, l, o, u, p)
+    ? K5($, 0, t, d, f, e, i, l, o, u, p, async function (n, r, a) {
+        let l = a === void 0 ? 0 : a,
+          m = Y(),
+          h = typeof window > "u" ? null : window.location.pathname,
+          g,
+          _,
+          v = !1,
+          y = !1,
+          b,
+          x = r;
+        for (;;) {
+          if (
+            (R4(n, r.method),
+            y6(n, r.method),
+            y && m !== Y() && U4(n, r.method, m),
+            (l > 0 || y) && H4(n, r.method, m),
+            g && _)
+          ) {
+            let e = OQ(),
+              t = kQ(g, e);
+            if (t)
+              throw (
+                Nh(n) ||
+                  H("auth.settle_retry_declined", {
+                    attributes: {
+                      method: r.method ?? null,
+                      attempts: l - 1,
+                      reason: t,
+                      resent_without_session_marker: v,
+                    },
+                  }),
+                uX(_),
+                _
+              );
+            g.state === "read" &&
+              g.held &&
+              e.state === "read" &&
+              !e.held &&
+              (v = !0);
+          }
+          let a = MV(),
+            S = Y();
+          (W$(), g === void 0 && M4(r.method) && (g = OQ()));
+          let C = eZ(n) && C3(),
+            w = C && _7(d),
+            T = () => (i ? i(n, x, f) : f(n, x)),
+            E;
+          if (b) {
+            let { via: e, json: t, live: n, pressAgain: i, refusal: o } = b;
+            b = void 0;
+            let s = await e(
+              (e) => (
+                (x = {
+                  ...r,
+                  body: JSON.stringify({ ...t, client_attestation: e }),
+                }),
+                (a = MV()),
+                (S = Y()),
+                W$(),
+                T()
+              ),
+              n,
+            );
+            if (s.status !== "sent") throw (i(), v9(o), o);
+            E = s.value;
+          } else E = await T();
+          if (
+            (E.ok && !Nh(n) && V3(),
+            E.headers.get("cf-mitigated") === "challenge")
+          ) {
+            if (eZ(n) && !zZ(window.location.pathname)) throw new BZ();
+            if (LZ(window.location.pathname))
+              throw s(Error(k9), [
+                "Cloudflare challenge detected, redirecting...",
+              ]);
+            let e = Sa();
+            throw (
+              De(e),
+              (window.location.href = e),
+              s(Error(k9), ["Cloudflare challenge detected, redirecting..."])
+            );
+          }
+          let D = await E.text();
+          if (o === "text") {
+            if (!E.ok) {
+              if (T$()) {
+                let t = X4(
+                  n,
+                  r.method,
+                  oT({
+                    status: E.status,
+                    response: C9(D),
+                    rawBody: D,
+                    fallbackMessage: e,
+                    headers: E.headers,
+                    endpoint: n,
+                    method: r.method,
+                  }),
+                  a,
+                );
+                if (t) throw t;
+              }
+              if (t !== E.status)
+                throw oT({
+                  status: E.status,
+                  response: void 0,
+                  rawBody: D,
+                  fallbackMessage: e,
+                  headers: E.headers,
+                  endpoint: n,
+                  method: r.method,
+                });
+            }
+            return D;
+          }
+          let { json: ee, unparsed: O, edgeError: te } = uT(E, D, n, r.method);
+          if (O) {
+            let e = Mh(n),
+              i = {
+                status: E.status,
+                ok: E.ok,
+                ...X8(n, { endpoint: Y8(n), method: r.method }),
+                ...(!e && { body_length: D.length }),
+                content_type: E.headers.get("content-type"),
+                redirected: E.redirected,
+              };
+            if (
+              (O === "edge_page"
+                ? qB(
+                    l5(
+                      n,
+                      c(
+                        Error("api_edge_response"),
+                        "api_edge_response",
+                        "literal",
+                      ),
+                    ),
+                    i,
+                  )
+                : (O === "parse_failed" && E.status,
+                  qB(
+                    l5(
+                      n,
+                      O === "empty_ok"
+                        ? c(
+                            Error("api_response_empty_ok_body"),
+                            "api_response_empty_ok_body",
+                            "literal",
+                          )
+                        : O === "intercepted_ok"
+                          ? c(
+                              Error("api_response_intercepted_ok"),
+                              "api_response_intercepted_ok",
+                              "literal",
+                            )
+                          : c(
+                              Error("api_response_parse_failed"),
+                              "api_response_parse_failed",
+                              "literal",
+                            ),
+                    ),
+                    i,
+                  )),
+              te && (E.ok || t !== E.status))
+            )
+              throw te;
+          }
+          if ((E.ok && p && i7(n), !E.ok)) {
+            let i = oT({
+              status: E.status,
+              response: ee,
+              rawBody: D,
+              fallbackMessage: e,
+              headers: E.headers,
+              endpoint: n,
+              method: r.method,
+            });
+            if (
+              E.status === 403 &&
+              i.fromApiEnvelope &&
+              i.errorCode === "action_verification_required" &&
+              !u &&
+              w9 !== null
+            ) {
+              if (y) throw i;
+              let e = fT(i, "challenge_id"),
+                t = fT(i, "surface") ?? "",
+                a = tte(r.method, n, t);
+              if (e && !nte(a, r.method)) {
+                let o = () =>
+                    h !== null &&
+                    h === window.location.pathname &&
+                    !(g && kQ(g, OQ())),
+                  s = () => M4(r.method) && ite(r) && o(),
+                  c = () => !NV(m),
+                  l = r.body ? E9(r.body) : void 0,
+                  u = typeof l == "object" ? l : void 0,
+                  d,
+                  f = (e) =>
+                    !s() || !(e || (t === $ee && !u))
+                      ? !1
+                      : ((d = u && Xee(u.token)), !u || d !== void 0),
+                  p = () => {
+                    r.callerMounted?.() && !r.signal?.aborted && o() && c();
+                  },
+                  _ = {
+                    challengeId: e,
+                    factor: fT(i, "factor") ?? "email_code",
+                    surface: t,
+                    status: fT(i, "status") ?? "pending",
+                    expiresAt: fT(i, "expires_at") ?? null,
+                    endpoint: Y8(n),
+                    method: r.method ?? null,
+                    originPath: h,
+                    canResend: f,
+                  };
+                try {
+                  let e = await w9(_);
+                  if (e && f(!0)) {
+                    if (!u) {
+                      y = !0;
+                      continue;
+                    }
+                    if (d) {
+                      ((y = !0),
+                        (b = {
+                          via: d,
+                          json: u.json,
+                          live: () => s() && c(),
+                          pressAgain: p,
+                          refusal: i,
+                        }));
+                      continue;
+                    }
+                  }
+                  (e && p(), v9(i));
+                } catch (e) {
+                  rte(e) && T9.set(a, Date.now());
+                }
+                throw i;
+              }
+            }
+            if (sT(i)) {
+              let o = D3(l);
+              if (o !== null && r.replayable !== !1) {
+                (l === 0 &&
+                  H("auth.settle_retry", {
+                    attributes: {
+                      ...X8(n, { endpoint: Y8(n), method: r.method ?? null }),
+                      ...DQ(),
+                    },
+                  }),
+                  await NJ(o),
+                  (l += 1),
+                  (_ = i));
+                continue;
+              }
+              l > 0 &&
+                H("auth.settle_retry_exhausted", {
+                  attributes: {
+                    ...X8(n, {
+                      endpoint: Y8(n),
+                      ...(g && { resent_without_session_marker: v }),
+                    }),
+                    attempts: l,
+                    ...DQ(),
+                  },
+                });
+              let s = window.location.pathname,
+                c = t === E.status ? ee : void 0,
+                u = e === "Mutation error" && t !== E.status,
+                f = () => {
+                  if (u) throw (pX(i), i);
+                  return c;
+                };
+              if (po(s)) return f();
+              if (o !== null) throw (uX(i), i);
+              let p = we(s),
+                m = p === "/join" || p === "/join/org",
+                h = c9(s)
+                  ? "/"
+                  : d === "claude-dot" &&
+                      /^\/join\/(?!org(?:\/|$))[^/]+$/.test(p)
+                    ? "/join"
+                    : `${m ? p : s === "/new" && Zee() ? "/" : s}${kY(window.location.search)}`,
+                y = `/login?from=logout&reauth=1&returnTo=${encodeURIComponent(h)}`,
+                b = `/logout?involuntary=1&returnTo=${encodeURIComponent(y)}`,
+                x = d1(s),
+                C = T$();
+              if (
+                (!(dV() || (C && S !== Y())) && !f1(s) && h1(),
+                d === "claude-dot" && (AY(s) || qi(s)))
+              )
+                return f();
+              if (dV() || (C && a !== MV())) throw (uX(i), i);
+              if (iX()?.(b) === !0) throw (sX(i), i);
+              if (e1()) return f();
+              if (x) throw i;
+              let w = X3({
+                error_code: i.errorCode,
+                status: E.status,
+                ...X8(n, { endpoint: Y8(n), method: r.method ?? null }),
+              });
+              (H("auth.forced_logout", { attributes: w }),
+                eP("auth_forced_logout", l5(n, i), {
+                  recovered: !0,
+                  fallback: "logout_redirect",
+                  extra: w,
+                }),
+                K$({ sessionRefusedByServer: !0 }));
+              let T = X$();
+              if ((await Promise.resolve(), dV() || (C && a !== MV()) || !r1()))
+                throw (i1(T), uX(i), i);
+              return Z$() === T
+                ? (De(b), (window.location.href = b), f())
+                : f();
+            }
+            let o = X4(n, r.method, i, a);
+            if (o) throw o;
+            if (t !== E.status) throw i;
+            if (eZ(n) && !i.fromApiEnvelope) throw new r0();
+          }
+          return (
+            E.ok &&
+              l > 0 &&
+              H("auth.settle_retry_recovered", {
+                attributes: {
+                  ...X8(n, {
+                    endpoint: Y8(n),
+                    ...(g && { resent_without_session_marker: v }),
+                  }),
+                  attempts: l,
+                },
+              }),
+            C &&
+              E.ok &&
+              g7({
+                sentInSettleWindow: C,
+                body: ee,
+                orgScoped: n.split("?", 1)[0].endsWith("/app_start"),
+                savedOrgCookie: w,
+                place: "hook",
+              }),
+            ee
+          );
+        }
+      })
+    : $[9];
 }
 var ate = 1e3;
 var j9 = NaN;
@@ -9526,22 +12500,29 @@ export {
   _s as getWindowStorage,
   $5,
   $M,
+  $N,
   $O,
   $P,
   $S,
   $d,
+  $e,
   $i,
   $m,
   $y,
   A3,
+  A6,
+  A9,
+  AB,
   AF,
   Ac,
   At,
   Ay,
   B,
   B$,
+  B1,
   B4,
   B5,
+  B6,
   B7,
   BL,
   BT,
@@ -9553,6 +12534,7 @@ export {
   Bw,
   By,
   C3,
+  CB,
   CJ,
   CK,
   CL,
@@ -9578,6 +12560,7 @@ export {
   DV,
   DZ,
   Db,
+  De,
   Do,
   Dw,
   Dz,
@@ -9593,7 +12576,10 @@ export {
   Ew,
   Ex,
   Ez,
+  F6,
   F9,
+  FB,
+  FH,
   FN,
   FW,
   FY,
@@ -9605,6 +12591,7 @@ export {
   Fv,
   Fy,
   G,
+  GB,
   GM,
   GO,
   GQ,
@@ -9625,6 +12612,7 @@ export {
   Hm,
   Hw,
   I,
+  IB,
   IJ,
   IW,
   Ib,
@@ -9637,6 +12625,7 @@ export {
   JC,
   JL,
   JM,
+  JQ,
   JS,
   JT,
   JV,
@@ -9658,8 +12647,10 @@ export {
   Kv,
   L,
   L$,
+  L1,
   L2,
   L9,
+  LB,
   LF,
   LJ,
   LL,
@@ -9672,20 +12663,26 @@ export {
   Ly,
   M,
   M3,
+  M6,
   M9,
+  MB,
   ML,
   Ma,
+  Mi,
   Mo,
   Mt,
   Mw,
   N,
   N3,
   N6,
+  NB,
+  NI,
   NJ,
   NV,
   NY,
   Na,
   Nb,
+  Nn,
   O0,
   O3,
   O4,
@@ -9698,6 +12695,7 @@ export {
   Ote,
   Ow,
   P,
+  P6,
   PC,
   PH,
   PK,
@@ -9718,6 +12716,7 @@ export {
   Q9,
   QB,
   QM,
+  QP,
   QV,
   Qd,
   Qi,
@@ -9726,12 +12725,14 @@ export {
   R$,
   R5,
   R9,
+  RB,
   RJ,
   RL,
   Rc,
   Rw,
   S0,
   SA,
+  SB,
   SC,
   SI,
   SJ,
@@ -9740,7 +12741,9 @@ export {
   SV,
   SY,
   SZ,
+  S_,
   Sc,
+  Se,
   So,
   Sp,
   Sw,
@@ -9748,6 +12751,7 @@ export {
   T1,
   T6,
   T9,
+  TB,
   TC,
   TJ,
   TO,
@@ -9763,16 +12767,20 @@ export {
   U,
   U$,
   U7,
+  UB,
   UK,
   UL,
+  UQ,
   Uc,
   Um,
+  Un,
   Ur,
   Ut,
   Uw,
   Uz,
   V,
   V$,
+  V1,
   V2,
   V3,
   V5,
@@ -9797,6 +12805,7 @@ export {
   WQ,
   WS,
   WV,
+  Wh,
   Wm,
   Wo,
   Wr,
@@ -9818,6 +12827,7 @@ export {
   YN,
   YQ,
   YY,
+  Ya,
   Yc,
   Ym,
   Yv,
@@ -9827,7 +12837,9 @@ export {
   ZB,
   ZF,
   ZM,
+  ZN,
   ZP,
+  ZQ,
   ZV,
   Zd,
   Ze,
@@ -9845,8 +12857,11 @@ export {
   _o,
   _p,
   _r,
+  _t,
+  _u,
   a$,
   aG,
+  aH,
   aL,
   aN,
   aV,
@@ -9855,6 +12870,7 @@ export {
   ac,
   ah,
   at,
+  bB,
   bC,
   bL,
   bQ,
@@ -9907,8 +12923,11 @@ export {
   ea,
   eee,
   eh,
+  en,
+  et,
   ex,
   ey,
+  f$,
   f9,
   fB,
   fC,
@@ -9928,6 +12947,8 @@ export {
   gj,
   go,
   gs,
+  gt,
+  gu,
   h1,
   h4,
   hE,
@@ -9942,6 +12963,7 @@ export {
   hn,
   hr,
   hu,
+  i$,
   iF,
   iH,
   iL,
@@ -9955,6 +12977,7 @@ export {
   it,
   j3,
   j9,
+  jB,
   jF,
   jH,
   jV,
@@ -9974,6 +12997,7 @@ export {
   ky,
   kz,
   lC,
+  lH,
   lL,
   lQ,
   lR,
@@ -9984,6 +13008,7 @@ export {
   lh,
   lk,
   lm,
+  ln,
   mC,
   mG,
   mL,
@@ -9994,6 +13019,7 @@ export {
   mn,
   mp,
   ms,
+  mt,
   mv,
   my,
   nG,
@@ -10029,6 +13055,7 @@ export {
   pA,
   pL,
   pQ,
+  pR,
   pV,
   pW,
   pb,
@@ -10051,6 +13078,7 @@ export {
   qr,
   qu,
   qv,
+  r$,
   rC,
   rG,
   rL,
@@ -10095,6 +13123,7 @@ export {
   uh,
   uk,
   ul,
+  ut,
   v3,
   v5,
   vG,
@@ -10106,11 +13135,14 @@ export {
   va,
   vi,
   vk,
+  vr,
   vs,
   wA,
+  wB,
   wC,
   wI,
   wJ,
+  wQ,
   wS,
   wZ,
   wc,
@@ -10118,6 +13150,7 @@ export {
   wf,
   wo,
   ww,
+  xB,
   xC,
   xI,
   xL,
@@ -10126,6 +13159,7 @@ export {
   xX,
   xY,
   xZ,
+  xn,
   xo,
   xs,
   xt,
@@ -10135,6 +13169,7 @@ export {
   y3,
   y5,
   y9,
+  yB,
   yG,
   yL,
   yM,
@@ -10154,7 +13189,9 @@ export {
   zL,
   zV,
   zb,
+  zk,
   zo,
+  zr,
   zu,
   zw,
   zy,

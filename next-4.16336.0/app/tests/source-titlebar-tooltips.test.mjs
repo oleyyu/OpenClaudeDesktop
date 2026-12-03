@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -245,17 +246,19 @@ test('home-07: the Code draft title is hidden while the first send spawns', () =
 // (`e === "remote" ? fy() && n : t`, cy() = `!!ce && V(sy) && !$v()`, ce = globalThis["claude.web"].Launch): the host has no
 // Launch bridge, so D is false — vl.preview "Play" (cc44b66a7 M), "Preview", ⇧⌘P. Other surfaces keep Globe + Browser
 // (the Cowork view's yE counterpart). Icons render client-side, so the glyph is checked through the spec and SY's Dp call.
-test('topbar-04: Code preview toggle is Play + Preview + ⇧⌘P (gate off: no Launch bridge), other surfaces Globe + Browser', async () => {
+// shell lane 6.28899.6 (shell-09): 6 c73f45bc3-VNFl2JQP.js draws the preview row with Ro.preview (cc44b66a7-BqwO_Xn6.js#e
+// preview:"Globe") and the ungated label "Browser" (E3oB+tM0Ou); the shortcut stays ⇧⌘P (externalPreviewAvailable off).
+test('topbar-04: Code preview toggle is Globe + Browser + ⇧⌘P on 6.28899.6 (gate off: no Launch bridge), other surfaces Globe + Browser', async () => {
   const M = await server.ssrLoadModule('/src/titlebar-controls-model.mjs');
   for (const session of [true, false]) {
     const [preview] = M.titlebarToggleSpecs({ session, previewAvailable: true }).filter((spec) => spec.pane === 'preview');
-    assert.deepEqual(preview, { pane: 'preview', icon: 'Play', label: 'Preview', shortcut: 'cmd+shift+p', active: false });
+    assert.deepEqual(preview, { pane: 'preview', icon: 'Globe', label: 'Browser', shortcut: 'cmd+shift+p', active: false });
   }
   const [cowork] = M.titlebarToggleSpecs({ surface: 'cowork', session: true, previewAvailable: true });
   assert.deepEqual([cowork.icon, cowork.label], ['Globe', 'Browser']);
   for (const props of [{}, { session: null }, { previewRunning: true }]) {
-    const button = toggleButton(render({ previewAvailable: true, ...props }), 'Preview');
-    assert.match(button, /aria-label="Preview" aria-keyshortcuts="(?:Meta|Control)\+Shift\+p"/);
+    const button = toggleButton(render({ previewAvailable: true, ...props }), 'Browser');
+    assert.match(button, /aria-label="Browser" aria-keyshortcuts="(?:Meta|Control)\+Shift\+p"/);
     assert.doesNotMatch(button, /dev server running/);
   }
   assert.match(toggleButton(render({ surface: 'cowork', previewAvailable: true }), 'Browser'), /aria-label="Browser" aria-keyshortcuts="(?:Meta|Control)\+Shift\+p"/);
@@ -333,12 +336,16 @@ test('Code title bar: CaretDown session menu beside the title and the View optio
   const trailing = html.slice(html.indexOf('epitaxy-titlebar-end'));
   assert.match(trailing, /aria-label="View options"/);
   assert.doesNotMatch(html, /Session options/);
-  // Other surfaces keep their own CaretDown 'Session options' and no Code caret.
+  // Other surfaces keep their own CaretDown and no Code caret. sidebar-titlebar r4-01: ca2ef848d $ie words the Cowork
+  // trigger through N5 ("More options for {label}", rKQPgfPvWS); the host's "Session options" is gone.
   const cowork = lead(render({ surface: 'cowork' }));
   assert.doesNotMatch(cowork, /st-session-caret/);
-  assert.match(cowork, /aria-label="Session options"/);
+  assert.match(cowork, /aria-label="More options for A title"/);
+  assert.doesNotMatch(cowork, /Session options/);
   const source = fs.readFileSync(path.resolve(import.meta.dirname, '../src/source-titlebar.jsx'), 'utf8');
-  assert.match(source, /<SourceTooltip content=\{\(\) => titleTooltipContent\(titleButton\.current, title\)\}>/);
+  // sidebar-titlebar r4-02: only the Code title (Mp) has the title / "Rename" tooltip; ca2ef848d eae / $ie's title button has none.
+  assert.match(source, /<SourceTooltip content=\{\(\) => onRename \? titleTooltipContent\(titleButton\.current, title\) : /);
+  assert.doesNotMatch(source, /<SourceTooltip content=\{\(\) => titleTooltipContent\(titleButton\.current, title\)\}>/);
   assert.match(source, /onContextMenu=\{openSessionContextMenu\}/);
   assert.match(source, /onMenu\?\.\(sessionMenuKind, event\.currentTarget, session, undefined, \{ x: event\.clientX, y: event\.clientY \}\)/);
 });

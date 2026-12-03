@@ -38,7 +38,7 @@ test("rows by provider in the catalog's provider order, unknown providers after,
 test("the five boundaries are answered by the host table through frame-sidebar-nav-groups.jsx", () => {
   const generator = read("scripts/extract-frame-sidebar-nav.mjs"), host = read("src/frame-sidebar-nav-host.jsx"), adapter = read("src/frame-sidebar-nav-adapter.mjs");
   const groups = read("src/frame-sidebar-nav-groups.jsx"), body = read("src/frame-sidebar-nav-body.jsx");
-  for (const name of ["sessionsSectionGroupBy", "writeListGroupBy", "clearListGroupBy", "useGroupByOptions", "renderSessionGroups"]) {
+  for (const name of ["sessionsSectionGroupBy", "writeListGroupBy", "clearListGroupBy", "useGroupByOptions", "renderSessionGroups", "CodeHeaderFilterControl"]) {
     assert.match(generator, new RegExp(`name: '${name}'`));
     assert.match(adapter, new RegExp(`export function ${name}\\(`));
     assert.match(host, new RegExp(`${name}: \\["host", groupAnswer\\("${name}"\\)\\]`));

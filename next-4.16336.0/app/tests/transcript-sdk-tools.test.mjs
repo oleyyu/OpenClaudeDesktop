@@ -38,6 +38,9 @@ test('engine item types map to the official SDK tool names', () => {
     [{ type: 'dynamicToolCall', namespace: null, tool: 'mcp__linear__get_issue' }, 'mcp__linear__get_issue'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'todo_write' }, 'TodoWrite'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'todowrite' }, 'TodoWrite'],
+    [{ type: 'dynamicToolCall', namespace: null, tool: 'update_steps' }, 'TodoWrite'],
+    [{ type: 'dynamicToolCall', namespace: null, tool: 'Run update_steps' }, 'TodoWrite'],
+    [{ type: 'dynamicToolCall', namespace: null, tool: 'write_todos' }, 'TodoWrite'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'skill' }, 'Skill'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'exit_plan_mode' }, 'ExitPlanMode'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'plan_exit' }, 'ExitPlanMode'],
@@ -71,6 +74,14 @@ test('inputs carry what the rows read (file_path, command, pattern, url, query, 
   assert.deepEqual(sdkToolInput({ type: 'webSearch', query: 'q', action: { type: 'search' } }), { query: 'q' });
   assert.deepEqual(sdkToolInput({ type: 'dynamicToolCall', namespace: null, tool: 'skill', arguments: { name: 'pdf' } }), { name: 'pdf', skill: 'pdf' });
   assert.deepEqual(sdkToolInput({ type: 'dynamicToolCall', namespace: null, tool: 'run_code', arguments: { code: 'x()' } }), { code: 'x()', command: 'x()' });
+  assert.deepEqual(sdkToolInput({ type: 'dynamicToolCall', namespace: null, tool: 'update_steps', arguments: { steps: [{ title: 'Inspect', status: 'done' }, { title: 'Edit', status: 'in_progress' }] } }).todos, [
+    { content: 'Inspect', status: 'completed' },
+    { content: 'Edit', status: 'in_progress' },
+  ]);
+  assert.deepEqual(sdkToolInput({ type: 'dynamicToolCall', namespace: null, tool: 'write_todos', arguments: { todos: [{ description: 'Scan', status: 'completed' }, { description: 'Fix', status: 'pending' }] } }).todos, [
+    { content: 'Scan', status: 'completed' },
+    { content: 'Fix', status: 'pending' },
+  ]);
   assert.deepEqual(sdkToolInput({ type: 'mcpToolCall', server: 's', tool: 't', arguments: '{"a":1}' }), { a: 1 });
   assert.deepEqual(sdkToolOf(cmd()), { name: 'Bash', input: { command: 'ls -la' } });
 });

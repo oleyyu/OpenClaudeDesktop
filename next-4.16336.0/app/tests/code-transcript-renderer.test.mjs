@@ -2,6 +2,7 @@
 // by the 3.6556.2 CodeTranscriptRenderer (generated/code-transcript, scripts/extract-code-transcript.mjs) over the host's
 // engine items (src/code-transcript-entries.mjs, src/source-code-transcript.jsx). SSR in middleware mode; the official
 // chunks are only read as text (never executed).
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -183,7 +184,7 @@ test('SSR: the official rows — UserMessage, AssistantMessage with alluvium pro
 
 test('SSR: a turn error is the official card (c96d752d0 turn_error, error_during_execution)', () => {
   const html = strip(render({ turnErrors: { t2: { message: 'Something broke' } } }));
-  assert.match(html, /(?:Claude|DeepSeek) couldn’t process that message/);
+  assert.match(html, /Claude couldn’t process that message/);
   assert.match(html, /Try sending your message again\./);
   assert.match(html, /View details/);
 });

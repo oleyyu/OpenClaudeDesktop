@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,15 +41,20 @@ test('the v4 graph pins the official 4.16336.0 roots, pending roots, adapter and
   assert.equal(provenance.sharedGraph.manifestSha256, sha(local('src/generated/cds-core/manifest.json')));
   assert.deepEqual(provenance.roots.map(r => `${r.file}#${r.local}:${r.name}:${r.export}`).sort(), [
     'c6369e48b-jalMQaq2.js#h:remarkMath:default',
+    'c89efce1a-CleBUUAy.js#Mu:StandardMarkdown:s',
     'ca129fbf3-HnH_eJBK.js#at:rehypeKatexGuardedAndChecked:rehypeKatexGuardedAndChecked',
     'ca129fbf3-HnH_eJBK.js#it:rehypeKatexChecked:rehypeKatexChecked',
-  ]);
+    // U-ALL-FIX-1126 Q16 / r4-06 (transcript lane): EP and Mu are emitted roots now (EP is module-private in cc1aae219).
+    'cc1aae219-BbSf__8R.js#EP:ChatTextMarkdown:null',
+  ].sort());
   // c851b27a8 ki imports "./c6369e48b-jalMQaq2.js" and reads `.default`: the module keeps the chunk's name and alias.
   const remark = manifest.modules.find(m => m.source === 'c6369e48b-jalMQaq2.js');
   assert.equal(remark.target, 'c6369e48b-jalMQaq2.js');
   assert.deepEqual(remark.exports, { h: 'default' });
+  // was: Ai, Mu and EP pending (their closure wrote cds-core-held state); since wave cc3 cds-core publishes Ai's writers and
+  // only Ai stays pending (cds-core owns it; EP / Mu import it from there).
   assert.deepEqual(provenance.pendingRoots.map(r => `${r.file}#${r.local}:${r.name}`).sort(), [
-    'c851b27a8-Chd9-72r.js#Ai:loadLatexPlugins', 'c89efce1a-CleBUUAy.js#Mu:StandardMarkdown', 'cc1aae219-BbSf__8R.js#EP:ChatTextMarkdown',
+    'c851b27a8-Chd9-72r.js#Ai:loadLatexPlugins',
   ]);
   for (const r of [...provenance.roots, ...provenance.pendingRoots]) {
     assert.equal(r.pinned, true, `${r.file}#${r.local} pinned`);
@@ -56,7 +62,11 @@ test('the v4 graph pins the official 4.16336.0 roots, pending roots, adapter and
     assert.ok(src.includes(r.local), `${r.file} has ${r.local}`);
   }
   for (const r of provenance.pendingRoots) assert.match(r.blockedBy, /cds-core/);
-  assert.deepEqual(provenance.adapters.map(a => [a.original, a.name, a.pinned]), [['shared-0-CnnWnVrT.js#eP', 'reportHandledError', true]]);
+  // was: eP only; EP / Mu's closure adds react-intl useIntl / FormattedMessage (vendor-intl q / Gt: the host i18n, as
+  // chat-side-chat-v4), shared-0 H (o11y log, a no-op) and shared-123 PD (the source favicon, CdsIcon Globe).
+  assert.deepEqual(provenance.adapters.map(a => [a.original, a.name, a.pinned]), [['shared-0-CnnWnVrT.js#eP', 'reportHandledError', true],
+    ['vendor-intl-BJgYK7RA.js#q', 'useIntl', true], ['vendor-intl-BJgYK7RA.js#Gt', 'FormattedMessage', true],
+    ['shared-0-CnnWnVrT.js#H', 'logO11yInternals', true], ['shared-123-1Hc1RTKl.js#PD', 'ChatSourceFavicon', true]]);
   for (const m of manifest.modules) {
     assert.equal(m.sourceSha256, sha(official(path.basename(m.source))), `${m.target} source bytes`);
     assert.equal(m.sha256, sha(local(`${OUT}/${m.target}`)), `${m.target} bytes`);

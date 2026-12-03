@@ -6,6 +6,7 @@
 //  2. SSR of SourceApprovalCardView in the states a store can be in (held, unlaid, read, not gated);
 //  3. a controlled mount of the generated ApprovalReadRows in a small fake DOM (rAF, IntersectionObserver,
 //     ResizeObserver, getComputedStyle, geometry) feeding the model, the way the card wires it.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -149,7 +150,9 @@ const card = (request, snapshot) => {
 };
 // V3-W14-approvals: the decisions are shared-10 IS (CDS Buttons), named by data-testid approval-action-<key>.
 const allowButtons = html => [...html.matchAll(/<button[^>]*data-testid="approval-action-(accept[^"]*)"[^>]*>/g)].map(match => match[0]);
-const ROW = '<div class="flex flex-wrap gap-x-md gap-y-sm items-start epitaxy-approval-actions justify-end">';
+// claude-6.28899.6-1to1-20261130 code-27 (cc32965c2-BtwUANAc.js#WD): epitaxy-approval-footer + tight-lg (3 allows).
+// was: '<div class="flex flex-wrap gap-x-md gap-y-sm items-start epitaxy-approval-actions justify-end">'
+const ROW = '<div class="flex flex-wrap gap-x-md gap-y-sm items-start justify-between epitaxy-approval-footer epitaxy-approval-tight-lg">';
 
 test('SSR, before any report: the rows sit in UDe and the q block, the allows open, the live region empty', () => {
   const html = card(toolApproval());
@@ -170,7 +173,9 @@ test('SSR, held (the card scroller cannot show the rows whole): every allow is d
   assert.match(html, /<div class="flex flex-col gap-1 rounded bg-alpha-1 px-lg py-md"><span aria-hidden="true" class="text-footnote text-muted-as-secondary">What Claude sent<\/span><div role="group"/);
   // No aria-live replay while held; the hint line shows (not invisible).
   assert.equal(html.includes('aria-live'), false);
-  assert.ok(html.includes(`<p aria-hidden="true" data-testid="approval-read-hint" class="epitaxy-approval-read-hint text-footnote text-muted-as-secondary text-end text-balance">Scroll through what Claude sent to allow it.</p>${ROW}`));
+  // claude-6.28899.6-1to1-20261130 code-27 (cc32965c2-BtwUANAc.js#WD): redesigned footer omits epitaxy-approval-read-hint.
+  // was: class="epitaxy-approval-read-hint text-footnote text-muted-as-secondary text-end text-balance"
+  assert.ok(html.includes(`<p aria-hidden="true" data-testid="approval-read-hint" class="text-footnote text-muted-as-secondary text-end text-balance">Scroll through what Claude sent to allow it.</p>${ROW}`));
   const allows = allowButtons(html);
   assert.equal(allows.length, 3);
   // cc32965c2 z_: `{ disabled, disabledReason }` — the CDS Button's disabled-reason wrapper around each held allow.
@@ -225,18 +230,18 @@ test('the dev server card renders the original title and description line', () =
 test('source and CSS: the official strings, the generated component, no local colors for the gate', () => {
   const view = fs.readFileSync(path.join(app, 'src/source-approval-card.jsx'), 'utf8');
   assert.match(view, /import \{ ApprovalReadRows \} from "\.\/generated\/code-current\/approval-read-gate\.mjs";/);
+  // claude-6.28899.6-1to1-20261130 code-27 / code-28: WD redesigned footer read-hint omits epitaxy-approval-read-hint;
+  // c2d1aeb56-Cxyn2WAU.js "c9bddf7be" carries both the legacy read-hint centering and the new footer(-inline) rules.
+  // was: 'epitaxy-approval-read-hint text-footnote text-muted-as-secondary text-end text-balance' and 3.6556.2 c2d1aeb56-BwMYdDs2.js.
   for (const text of ['"flex flex-col gap-1 rounded bg-alpha-1 px-lg py-md"', '"text-footnote text-muted-as-secondary"', '"flex flex-col gap-sm"',
-    'epitaxy-approval-read-hint text-footnote text-muted-as-secondary text-end text-balance', 'aria-live="polite" className="sr-only"'])
+    'text-footnote text-muted-as-secondary text-end text-balance', 'aria-live="polite" className="sr-only"'])
     assert.ok(view.includes(text), text);
   const css = fs.readFileSync(path.join(app, 'src/source-approval-card.css'), 'utf8');
-  // The one official gate rule: c2d1aeb56's injected style "c9bddf7be" (V3-W14-approvals: the whole injection, verbatim),
-  // whose last rule centres the hint in the 420px card query. Comments are stripped so the provenance note does not
-  // count; nothing else may style the gate by hand.
   const cssRules = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  const frame = fs.readFileSync(path.resolve(app, '../reference/snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/c2d1aeb56-BwMYdDs2.js'), 'utf8');
+  const frame = fs.readFileSync(path.resolve(app, '../reference/snapshots/claude-6.28899.6-20261130/ion-dist/assets/v1/c2d1aeb56-Cxyn2WAU.js'), 'utf8');
   const injected = /\("c9bddf7be","([^"]+)"\)/.exec(frame)?.[1];
-  assert.ok(injected?.endsWith('@container (width<=420px){.epitaxy-approval-read-hint{text-align:center}}'), 'the official injection');
-  assert.ok(cssRules.includes(injected), 'the injection, verbatim');
+  assert.ok(injected?.includes('@container (width<=420px){.epitaxy-approval-read-hint{text-align:center}}'), 'the official 6.28899.6 injection');
+  assert.ok(cssRules.includes(injected), 'the 6.28899.6 injection, verbatim');
   assert.equal(cssRules.match(/approval-read/g)?.length, 1, 'only the official hint rule names the gate');
   assert.equal(/held-look|What Claude/.test(cssRules), false, 'no hand-written gate styles');
   // The original wording in the 2.42304.0 chunk.

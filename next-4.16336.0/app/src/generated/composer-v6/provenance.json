@@ -1,0 +1,21 @@
+{
+  "referenceVersion": "6.28899.6",
+  "referenceSnapshot": "snapshots/claude-6.28899.6-20261130",
+  "generator": "scripts/extract-composer-v6.mjs",
+  "roots": [
+    "shared-19-CxubpVir.js#db",
+    "shared-19-CxubpVir.js#ub",
+    "shared-19-CxubpVir.js#fb",
+    "shared-19-CxubpVir.js#Vy",
+    "shared-19-CxubpVir.js#hb",
+    "shared-9-BGHwpAny.js#HN",
+    "shared-9-BGHwpAny.js#eN",
+    "shared-48-y2tWIU7X.js#Ry",
+    "shared-8-DsNRSgHE.js#c_",
+    "cc43287c9-BsXlqBzT.js#hWe",
+    "c3dfc423f-BJ7qyHuv.js#Wr",
+    "c3dfc423f-BJ7qyHuv.js#Jn",
+    "shared-49-Ucjo_u1E.js#zx",
+    "c2bf50d9e-Da01Hx6f.js#o"
+  ]
+}

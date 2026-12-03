@@ -30,7 +30,12 @@ import { s as t } from "../cds-core/browser-preload-helper.mjs";
 import { useEventCallback as fe } from "../cds-core/shared-0.mjs";
 import { jg as nt } from "../cds-core/shared-1.mjs";
 import { U as Pi } from "../cds-core/shared-120.mjs";
-import { gq as St, id as Tt, ad as zt } from "../cds-core/shared-123.mjs";
+import {
+  gq as St,
+  id as Tt,
+  W$ as bt,
+  ad as zt,
+} from "../cds-core/shared-123.mjs";
 import { Oc, ec, lo, oh, tc } from "../cds-core/shared-140.mjs";
 import { jC as gt } from "../cds-core/shared-153.mjs";
 import { Ph as On } from "../cds-core/shared-183.mjs";
@@ -107,7 +112,6 @@ import {
   YS as Mt,
   fv as Pt,
   kh as Rt,
-  W$ as bt,
   _L as kt,
   R$ as vt,
   nS as xt,

@@ -13,6 +13,7 @@ import {
 import { s as n } from "../cds-core/browser-preload-helper.mjs";
 import { S0 as Se } from "../cds-core/shared-0.mjs";
 import { U as Rf } from "../cds-core/shared-120.mjs";
+import { W$ as ir } from "../cds-core/shared-123.mjs";
 import { Tc as pp } from "../cds-core/shared-39.mjs";
 import { bv as El } from "../cds-core/shared-8.mjs";
 import { Y as ps, vx as vs } from "../cds-core/shared-92.mjs";
@@ -49,7 +50,6 @@ import { Sn as Qf, yn as Wf } from "./shared-120.mjs";
 import {
   AB as Xn,
   GJ as Zn,
-  W$ as ir,
   Ch as pr,
   R$ as rr,
   wY as wr,

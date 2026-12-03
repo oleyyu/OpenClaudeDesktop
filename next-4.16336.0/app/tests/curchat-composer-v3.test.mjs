@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -124,10 +125,15 @@ for (const [name, props, form] of [['new chat', {}, 'new'], ['new cowork', { mod
   ['reply', { current: true }, 'reply']]) {
   test(`${name}: the ChatComposer root and parts are the 4.16336.0 shell's`, () => {
     const outer = render(props);
-    // gD: the card holder div (shared-9 `data-composer-card-holder`, "relative in-data-cds-dock-masked:bg-page") first.
+    // gD: the card holder div (shared-9 `data-composer-card-holder`, "relative in-data-cds-dock-masked:bg-page"), inside
+    // gO's root chain (composer U-ALL-FIX-1126 chat-home-r4-10 + fix2 verifier #1: div[role=presentation][data-cds-dock-group]
+    // > fieldset[data-perf-region=composer][data-cds-dock-group] > div[data-cds-dock-group]); the old "holder first"
+    // assertion predates that chain.
+    const chain = '<div role="presentation" data-cds-dock-group=""><fieldset class="flex w-full min-w-0 flex-col" data-perf-region="composer" data-cds-dock-group=""><div class="flex w-full min-w-0 flex-col" data-cds-dock-group="">';
+    assert.ok(outer.startsWith(chain), 'gO / dO root chain first');
     const holder = '<div class="relative in-data-cds-dock-masked:bg-page" data-composer-card-holder="">';
-    assert.ok(outer.startsWith(holder), 'gD holder first');
-    const html = outer.slice(holder.length);
+    assert.ok(outer.slice(chain.length).startsWith(holder), 'gD holder inside the chain');
+    const html = outer.slice(chain.length + holder.length);
     assert.ok(html.startsWith('<div data-cds="ChatComposer"'), '_m root right inside');
     assert.match(html, /^<div data-cds="ChatComposer" data-cds-dock-group=""/, '_m root carries the dock group attribute');
     if (form === 'reply') assert.match(html, /^<div[^>]*data-form="reply"/);
@@ -145,7 +151,13 @@ for (const [name, props, form] of [['new chat', {}, 'new'], ['new cowork', { mod
       assert.ok(!html.includes(official4Runs.flowRow));
     }
     assert.ok(html.includes(official4Runs.chin), 'jp chin root');
-    assert.ok(html.includes(official4Runs.chinTrailing), 'jp chin trailing slot (model / permission)');
+    // composer fix2 (U-ALL-FIX-1126 新增第 2 题): the new Chat page's chin is shared-19 Aw — `Chin {open, children: div row}`,
+    // no leading / trailing slot (the model and the permission slot sit in the row's FQ end); Cowork and replies keep the
+    // trailing slot. (Before the hub chin every card had the trailing slot.)
+    if (name === 'new chat') {
+      assert.ok(!html.includes(official4Runs.chinTrailing), 'Aw: no jp trailing slot');
+      assert.ok(html.includes('<div class="flex min-w-0 flex-1 items-center gap-2">'), 'Aw row');
+    } else assert.ok(html.includes(official4Runs.chinTrailing), 'jp chin trailing slot (model / permission)');
     assert.doesNotMatch(html, /pr-\[var\(--cmp-trail-w,0px\)\]/);
     assert.doesNotMatch(html, /absolute bottom-0 (?:left|right)-0 /, 'no 2.31226.0 physical-inset action columns');
     assert.doesNotMatch(html, /data-cds="ChatComposerAttachments"/);
@@ -179,9 +191,13 @@ test('the chin keeps the host controls: Cowork folder or Add leading, model (+ C
     const chin = html.slice(html.indexOf('data-cds="ChatComposerChin"'));
     return [...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(match => match[1]);
   };
-  // w13-close-chat-surface (E73): a Chat chin has no folder picker (shared-8 yP "disabled"); Cowork keeps it.
+  // composer fix2 (U-ALL-FIX-1126 新增第 2 题, hub): the new page chin is kw's hub arms — Chat: FQ {model, beforeRing: Mw's
+  // permission slot}; Cowork: leading [LY (no aria-label), dl "new-task"], trailing FQ. (The old E73 lists encoded the
+  // pre-hub chin: nothing for Chat, the host folder button first for Cowork.)
+  // 6.28899.6 shared-48 Ry (composer-02): the permission trigger is named by aria-labelledby → a hidden "Permission mode: {mode}" span, not aria-label.
   assert.deepEqual(labels(render({})), ['Model: Fixture']);
-  assert.deepEqual(labels(render({ mode: 'cowork' })), ['Project or folder', 'Model: Fixture', 'Permission mode']);
+  assert.match(render({}), /<span hidden="" id="[^"]*-permission-label">Permission mode: [^<]+<\/span>/);
+  assert.deepEqual(labels(render({ mode: 'cowork' })), ['Model: Fixture']);
   // w13-chatui-composer-tools: the Add control is shared-8 kF (w13-chat-composer-tools.test.mjs).
   assert.deepEqual(labels(render({ current: true })), ['Add files, connectors, and more', 'Model: Fixture']);
 });

@@ -33,6 +33,8 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import * as official from './official-4.16336.0.mjs';
+// shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto these 4.16336.0 roots (each cites its 6 chunk#local).
+import { frameSidebarNavPorts } from './shell-6-ports.mjs';
 import { boundaries as frameBoundaries } from './extract-frame-sidebar-v4.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
@@ -93,6 +95,10 @@ export const roots = [
   // Sk exactly as Ck does, and draws the "model" grouping as ET buckets, one per model provider.
   { semantic: 'SessionListRenderers', file: S22, local: 'Sk', export: null, features: ['custom: { cowork: bk, code: bk },', 'none: xk,'] },
   { semantic: 'SessionBucket', file: S22, local: 'ET', export: null, features: ['groupLabel: n,', 'newSessionTarget: E,'] },
+  // Multi-core sidebar: the official Code filter controls UI() renders, kept as roots so the host CodeHeaderFilterControl
+  // boundary can place the other-cores visibility icon button right beside the official funnel button.
+  { semantic: 'CodeSessionListFilter', file: 'shared-57-grpFrBWt.js', local: 'v_', export: 'lr', features: ['layout: "sessionList"', 'Bg.groupAndSort'] },
+  { semantic: 'CodeClassicFilter', file: 'shared-57-grpFrBWt.js', local: 'Wg', export: 'gr', features: ['layout: r,', 'Filter (active)'] },
 ];
 
 // ---- round-4 navfix (real-tree defect, round4/real-b/integration/compare.json defects.sidebarOverlayBoundary) ----------------
@@ -279,6 +285,10 @@ export const boundaries = [
   { key: 'shared-1-D1bGaTaN.js#MP', name: 'useIncognitoMode', kind: 'hook', reads: ['incognitoModeEnabled', 'setIncognitoModeEnabled'], host: 'host incognito (chat-incognito-model.mjs)' },
   { key: 'shared-7-D2e77H6v.js#zg', name: 'useHomeEffectiveErrorCategory', kind: 'hook', reads: [], host: 'host home error category (none: null)' },
   { key: 'shared-2-CsjIBQD8.js#WH', name: 'markHomeSessionUnread', kind: 'hook', reads: ['sessionId'], host: 'host unread model (main.jsx sessionMetadata unread)' },
+  // Multi-core sidebar (src/foreign-sessions-model.mjs): shared-57 rC, the session row's vmMark (uC `h = rC(t.id)` → the row's
+  // nameSuffix; official `var rC = () => void 0`, nothing drawn). The host answers undefined while the Code list holds one
+  // core's sessions (the official row), and the row's agent core logo once it holds several (main.jsx sessionCoreMark).
+  { key: 'shared-57-grpFrBWt.js#rC', name: 'sessionVmMark', kind: 'hook', reads: ['sessionId'], host: 'multi-core sidebar: the row core logo, else the official undefined (main.jsx sessionCoreMark)' },
   { key: 'shared-123-1Hc1RTKl.js#v$', name: 'useDialogPreloadProps', kind: 'hook', reads: [], host: 'host dialogs are bundled: the official no-preload handler set' },
   { key: 'shared-140-DfG6VwpK.js#pd', name: 'EmojiShortcodeField', kind: 'component', reads: ['value', 'onChange'], host: 'host text field (rename / project name inputs)' },
   { key: 'shared-26-B-POtn5S.js#hp', name: 'dynamicImport', kind: 'hook', reads: ['load'], host: 'lazy official chunks are not shipped: the official pending state' },
@@ -385,6 +395,9 @@ export const boundaries = [
   { key: 'shared-39-ZCs0lAwB.js#Nm', name: 'clearListGroupBy', kind: 'hook', reads: ['mode'], host: 'Group by › Model: clears the host flag, then the official reset' },
   { key: 'shared-57-grpFrBWt.js#a_', name: 'useGroupByOptions', kind: 'hook', reads: [], host: 'Group by › Model: the official options, Model added while offered' },
   { key: `${S22}#Ck`, name: 'renderSessionGroups', kind: 'hook', reads: ['groupBy', 'ctx'], host: 'Group by › Model: provider buckets for "model", else the official Sk dispatch' },
+  // Multi-core sidebar: the Code header's filter control slot (shared-22 UI): places the other-cores visibility icon button
+  // beside the official funnel button (CodeSessionListFilter / CodeClassicFilter).
+  { key: `${S22}#UI`, name: 'CodeHeaderFilterControl', kind: 'component', reads: [], host: 'multi-core sidebar: other-cores visibility toggle alongside the official Code filter control (frame-sidebar-nav-groups.jsx)' },
 ];
 
 export function localAdapters(pins) {
@@ -403,6 +416,8 @@ export function sliceConfig(pins) {
     generatedRoot, output,
     adapterModule: '../../frame-sidebar-nav-adapter.mjs', adapterFile: 'src/frame-sidebar-nav-adapter.mjs',
     adapters: {}, localAdapters: localAdapters(pins), sharedGraph: 'cds-core', linkedAreas, linkedCopies, modules, absentChunks,
+    // Ported 6.28899.6 changes (scripts/shell-6-ports.mjs): recorded in manifest.json `rewrites`; the slice stays 4.16336.0.
+    rewrites: frameSidebarNavPorts,
     // round-4 addendum C (W8C-P1): the PerformanceMetricsProvider closure reads it behind a typeof guard (shared-4 yE:
     // `typeof PerformanceObserver<"u"&&…&&typeof PerformanceEventTiming<"u"&&"interactionId"in PerformanceEventTiming.prototype`,
     // the Event Timing support probe; same global and reason as the cds-core wave-8 extraGlobals entry for vendor-datadog).
@@ -534,6 +549,7 @@ export async function extractFrameSidebarNav(options = {}) {
   return runSlicer({ ...sliceConfig(pins),
     artifacts: async m => ({ 'provenance.json': JSON.stringify({
       referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot,
+      portedFrom: { version: '6.28899.6', module: 'scripts/shell-6-ports.mjs', bindings: Object.keys(frameSidebarNavPorts) },
       pins: 'scripts/frame-sidebar-nav.pins.json', links: 'scripts/frame-sidebar-nav-links.json', roots: pins.roots, boundaries: pins.boundaries, cdsCore: pins.cdsCore, adapterSha256: sha(adapter),
       sharedGraphImports: [...new Set(m.modules.flatMap(x => x.imports.filter(i => i.kind === 'shared-graph').map(i => `${i.name} <- ${i.via}`)))].sort(),
       heldByCdsCore: Object.fromEntries(m.modules.filter(x => x.heldByViewTabs.length).map(x => [x.target, x.heldByViewTabs.length])),

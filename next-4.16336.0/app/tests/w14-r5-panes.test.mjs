@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -81,7 +82,10 @@ test('r5-shared-08: a stop that fails is a danger toast (c6b8adeaf addError TFDx
   const chunk = official('c6b8adeaf-bLEQVSWL');
   assert.ok(chunk.includes('defaultMessage:"Couldn\\u2019t stop the task \\u2014 check your connection and try again.",id:"TFDx1BtHLl"}),{messageForLogging:"epitaxy: task stop failed"}'));
   const source = local('src/source-background-tasks.jsx');
-  assert.ok(source.includes("toasts?.add?.(t('Couldn’t stop the task — check your connection and try again.'),{variant:'danger'})"));
+  // claude-6.28899.6-1to1 panes-09: 6.28899.6 c8424baec rewords it (DP2JES5yK7); the toast stays a danger toast.
+  const six = fs.readFileSync(path.join(app, '..', 'reference/snapshots/claude-6.28899.6-20261130/ion-dist/assets/v1/c8424baec-B7f6ZBwe.js'), 'utf8');
+  assert.ok(six.includes('defaultMessage:"Couldn\\u2019t stop the task. Check your connection and try again.",id:"DP2JES5yK7"}),{messageForLogging:"epitaxy: task stop failed"}'));
+  assert.ok(source.includes("toasts?.add?.(t('Couldn’t stop the task. Check your connection and try again.'),{variant:'danger'})"));
   assert.ok(!source.includes("setNotice(t('Couldn’t stop the task"));
 });
 

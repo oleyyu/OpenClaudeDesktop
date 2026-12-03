@@ -1,11 +1,11 @@
 // Original 4.16336.0 wire attachment question/parser (c4d199b75-BFt-qsGU.js) and Unicode-safe selection limit (c96d752d0-D9VB6ArX.js).
-import { isHiddenCharacter as $r3b_tasks_invisible_character_isHiddenCharacter } from "../r3b-tasks/invisible-character.mjs";
+import { kv as $cds_core_shared_212_kv } from "../cds-core/shared-212.mjs";
 import { Tl as $routines_shared_v4_shared_0_CnnWnVrT_Tl } from "../routines-shared-v4/shared-0-CnnWnVrT.mjs";
 // c4d199b75-BFt-qsGU.js
 const { Se: sideChatContextQuestion, B: parseSideChatQuestion } = (() => {
   // shared-212-BHMAi0oa.js
   const $c_shared_212_BHMAi0oa = (() => {
-    const kv = $r3b_tasks_invisible_character_isHiddenCharacter;
+    const kv = $cds_core_shared_212_kv;
     const z = $routines_shared_v4_shared_0_CnnWnVrT_Tl;
     var vv = /^[\s\u0085\u115F\u1160\u3164\uFFA0\u3002\u3001\uFF1F\uFF01]$/;
     var bv = z(() => /^\p{M}$/u);

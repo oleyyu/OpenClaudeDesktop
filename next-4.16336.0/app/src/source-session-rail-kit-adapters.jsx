@@ -106,3 +106,8 @@ export function LazySessionRailHost(props) {
   return Host ? <Host {...props} /> : null;
 }
 export const sessionRailLazyHandle = Object.freeze({ preload() {}, warm() {}, enqueueIdle() {} });
+
+// claude-6.28899.6-1to1-20261130 panes-11 (scripts/extract-session-rail-kit-v4.mjs PORTS_6 / portImports): the 4.16
+// RailCard (cdbb20c70 M) draws its header disclosure with 6.28899.6 shared-frame hO (DisclosureCaret), which 4.16
+// cds-core does not publish; the cited port lives in source-disclosure-caret-v6.jsx.
+export { DisclosureCaret } from "./source-disclosure-caret-v6.jsx";

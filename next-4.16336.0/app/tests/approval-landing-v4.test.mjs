@@ -89,8 +89,14 @@ test('both contracts regenerate byte for byte; the 3.6556.2 graph and its consum
       .map(n => readFileSync(path.join(app, 'src/generated', area, n), 'utf8')).join('\n');
     assert.match(text, /from "\.\.\/approval-landing\//, area); assert.doesNotMatch(text, /approval-landing-v4/, area);
   }
-  for (const file of readdirSync(path.join(app, 'src')).filter(n => /\.(m?js|jsx)$/.test(n)))
-    assert.doesNotMatch(readFileSync(path.join(app, 'src', file), 'utf8'), /approval-landing-v4/, `host ${file} is not cut over`);
+  // U-ALL-FIX-1126 Q11 (was: no host file imports approval-landing-v4): the host's cards on the landing store moved to the
+  // 4.16336.0 graph together (Chat / Cowork approval landing ruling); no host file imports the 3.6556.2 landing any more.
+  const cutOver = ['source-approval-card.jsx', 'source-btw-pane.jsx', 'source-plan-card.jsx', 'source-question-card.jsx'];
+  for (const file of readdirSync(path.join(app, 'src')).filter(n => /\.(m?js|jsx)$/.test(n))) {
+    const text = readFileSync(path.join(app, 'src', file), 'utf8');
+    assert.doesNotMatch(text, /generated\/approval-landing\//, `host ${file} still imports the 3.6556.2 landing`);
+    if (cutOver.includes(file)) assert.match(text, /generated\/approval-landing-v4\//, `host ${file} is cut over`);
+  }
 });
 
 test('each root is the 4.16336.0 binding its chunk exports under the proved alias, or the slot\'s private helper', () => {
@@ -291,9 +297,11 @@ test('ae / o / s: the next card\'s root takes focus with the ring; a real aria-l
   const { approvalCardRoot } = landing;
   const { focusWithRing, ringClasses, ringClassesPositioned } = ring;
   const { doc, element } = fakeWindow();
-  // cd8405c1a a reads `e.matches(...)` for its two selectors (4.16336.0 data-fallback-name).
+  // cd8405c1a a reads `e.matches(...)` for its two selectors (4.16336.0 data-fallback-name + code-30 6.28899.6 shared-1#mM h1..h6).
   const withMatches = el => Object.assign(el, { matches(selector) {
-    if (selector === '[aria-labelledby], [aria-label]:not([data-fallback-name])') return el.hasAttribute('aria-labelledby') || (el.hasAttribute('aria-label') && !el.hasAttribute('data-fallback-name'));
+    // code-30: 6.28899.6 shared-1#mM prepends h1..h6 (was: '[aria-labelledby], [aria-label]:not([data-fallback-name])').
+    if (selector === 'h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])')
+      return /^H[1-6]$/.test(el.tagName) || el.hasAttribute('aria-labelledby') || (el.hasAttribute('aria-label') && !el.hasAttribute('data-fallback-name'));
     if (selector === '[data-fallback-name]:not([aria-label])') return el.hasAttribute('data-fallback-name') && !el.hasAttribute('aria-label');
     throw Error(`unexpected selector ${selector}`);
   } });
@@ -302,6 +310,10 @@ test('ae / o / s: the next card\'s root takes focus with the ring; a real aria-l
   assert.equal(approvalCardRoot(element('div', { style: { display: 'contents' }, children: [hidden, root] })), root);
   const inner = element('section'), wrapper = element('div', { style: { display: 'contents' }, children: [inner] });
   assert.equal(approvalCardRoot(element('div', { style: { display: 'contents' }, children: [wrapper] })), inner);
+  // code-30: 6.28899.6 c8d7a2567#Zp skips children carrying data-not-a-card-landing.
+  const skipped = element('div', { attributes: { 'data-not-a-card-landing': '' } });
+  assert.equal(approvalCardRoot(element('div', { style: { display: 'contents' }, children: [skipped, inner] })), inner);
+  assert.equal(approvalCardRoot(element('div', { style: { display: 'contents' }, children: [skipped] })), null);
   assert.equal(approvalCardRoot(element('div')), null);
   assert.equal(ringClasses, 'focus-visible:outline-hidden focus-visible:shadow-focus');
   assert.match(ringClassesPositioned, /focus-visible:after:shadow-focus/);
@@ -310,7 +322,8 @@ test('ae / o / s: the next card\'s root takes focus with the ring; a real aria-l
   const card = withMatches(element('section', { style: { position: 'relative' }, children: [name] }));
   focusWithRing(card, ringClassesPositioned);
   assert.equal(doc.activeElement, card);
-  assert.deepEqual(card.focused, [{ focusVisible: true }]);
+  // code-30: 6.28899.6 shared-1#yM forwards preventScroll (was: [{ focusVisible: true }]).
+  assert.deepEqual(card.focused, [{ focusVisible: true, preventScroll: false }]);
   assert.equal(card.getAttribute('tabindex'), '-1');
   assert.equal(card.getAttribute('role'), 'group');
   assert.equal(card.getAttribute('aria-labelledby'), name.id, 'named by its marked parts');

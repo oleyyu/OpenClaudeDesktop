@@ -5,40 +5,130 @@ import {
   hostWindowState as Bn,
   hostGrowthBookFeature as xt,
 } from "../../cds-core-adapter.mjs";
+import { s as g, e as m } from "./browser-preload-helper.mjs";
 import {
   N as B,
   T6 as Ct,
+  Nn as Dn,
+  Mi as Dt,
   yM as Et,
   Iu as Ft,
   kr as H,
   yi as In,
+  pr as Je,
   sY as Ke,
   _i as Se,
   Rc as U,
   ji as _e,
+  tn as _t,
   Ze as be,
   ju as ce,
+  Un as cr,
   on as fn,
   iF as gr,
   wI as ke,
   bi as lt,
+  Uc as ot,
   Tl as q,
+  xn as qn,
   sn as rn,
   vi as rt,
+  ln as ur,
+  en as vn,
   WM as we,
   E6 as wr,
+  M6 as xr,
+  $e as yr,
+  zr as ze,
 } from "./shared-0.mjs";
 import { so as Ui, Ai as wi } from "./shared-25.mjs";
-import { I2, J2, J9 } from "./shared-frame.mjs";
+import { I2, J1, J2, J9, K2 } from "./shared-frame.mjs";
 import { v as _a, te as ma, re as va } from "./vendor-all-0.mjs";
-import { createContext as D, useContext as k, useState as x } from "react";
+import {
+  createContext as D,
+  useEffect as T,
+  useSyncExternalStore as _,
+  useContext as k,
+  useState as x,
+} from "react";
+var ka = "https://www.google.com/s2/favicons";
+var Aa = [16, 32, 48, 64, 96, 128];
+function ja(e, t, { listedOnly: n = !1 } = {}) {
+  try {
+    let r = new URL(e).hostname;
+    if (!t) return n ? void 0 : r.replace(/^www\./, "");
+    let i = t(r);
+    return n && !i.listed ? void 0 : (i.domain ?? void 0);
+  } catch {
+    return;
+  }
+}
 var Ma;
 var Na;
 var Pa;
 var Fa = new Set();
 var Ia = 3;
+var La = 500;
 var Ra = Ia;
 var za = 0;
+var Va = () =>
+  ot({ origin: "background", tag: "psl" }, () =>
+    g(() => import("./cd668e25e-CRav9CGS.js"), []),
+  ).then(
+    (e) => {
+      ((Na = e.parseHostIcann), (Ma = e.parseHost));
+      for (let e of Fa) e();
+    },
+    () => {
+      if (((za += 1), !(za >= Ra)))
+        return new Promise((e) => {
+          setTimeout(() => {
+            e(Va());
+          }, La * za);
+        });
+    },
+  );
+function Ha() {
+  return typeof window > "u" ? Promise.resolve() : ((Pa ??= Va()), Pa);
+}
+function Ua() {
+  return Ma !== void 0;
+}
+function Wa(e) {
+  return (
+    Fa.add(e),
+    () => {
+      Fa.delete(e);
+    }
+  );
+}
+function Ga() {
+  let $ = J9(3),
+    e = _(Wa, Ua, Ka),
+    t,
+    n;
+  return (
+    J1($, 0, e)
+      ? ((t = () => {
+          e || Ha();
+        }),
+        (n = [e]),
+        K2($, 0, e, t, n))
+      : ((t = $[1]), (n = $[2])),
+    T(t, n),
+    e
+  );
+}
+function Ka() {
+  return !1;
+}
+function Ja(e, t = 32, { skipPrivateSuffixHosts: n = !1 } = {}) {
+  if ((Ha(), !Ma)) return;
+  let r = Aa.find((e) => e >= t * 2) ?? Aa[Aa.length - 1],
+    i = ja(e, Ma, { listedOnly: !0 });
+  if (i && !(n && ja(e, Na, { listedOnly: !0 }) !== i))
+    return `${ka}?domain=${i}&sz=${r}`;
+}
 var Xa = /(macintosh|macintel|macppc|mac68k|macos)/i;
 function Za() {
   if (typeof window > "u") return !1;
@@ -58,6 +148,14 @@ function ho() {
   return typeof window > "u"
     ? !1
     : /Apple Computer/.test(window.navigator.vendor);
+}
+var _o = 20;
+function vo(e) {
+  if (e.naturalWidth >= _o) return !1;
+  let t = e.currentSrc || e.src;
+  return t.startsWith("https://www.google.com/s2/favicons")
+    ? Number(new URL(t).searchParams.get("sz")) >= 32
+    : !1;
 }
 var bo = "cshk";
 var xo = "[1-9A-HJ-NP-Za-km-z]{22}";
@@ -85,6 +183,24 @@ var Ko = (function (e) {
     e
   );
 })({});
+function os(e) {
+  let t = e.indexOf(":");
+  return t === -1 ? e : e.slice(0, t);
+}
+var ps = "plugin:";
+function ms(e) {
+  let t = e.match(/^plugin:([^:]+):(.+)$/);
+  if (!t) return null;
+  let [, n, r] = t;
+  return { pluginName: n, connectorName: r };
+}
+var hs =
+  "engineering.data.it-security.product.design.marketing.sales.customer-support.finance.legal.hr.operations.healthcare-life-sciences.financial-services.education.nonprofit.retail-ecommerce.travel-hospitality.media-entertainment.government.travel.research.health-fitness.music.food.shopping.sports.jobs-career.home.learning.personal-finance.faith.family-relationships.games.writing.other.code.databases.servers-cloud.logs-errors.files-documents.ai-models-agents.pipelines-jobs.websites.tickets-tasks.email-messages.designs-media.reference-docs.dependencies-packages.notes-memory.books.contacts-leads.pull-requests.puzzles.events.apis.claude-history.claude-settings".split(
+    ".",
+  );
+function gs(e) {
+  return hs.includes(e);
+}
 var _s = {
   productivity: "Productivity",
   communication: "Communication",
@@ -118,6 +234,9 @@ var ys = new Map([
   ["technology", "developer-tools"],
   ["islamic-religious-content", "other"],
 ]);
+function bs(e) {
+  return Object.hasOwn(_s, e) ? e : ys.get(e);
+}
 var xs = {
   object_acted_on: [
     { slug: "code", label: "Code" },
@@ -310,6 +429,23 @@ var Rs = tc();
 var Bs = [...Ms, ...Ns, ...Rs.map((e) => e.word)];
 var Vs = new Set(Bs);
 var Hs = new Map(Rs.map((e) => [e.word, e]));
+var Us = {
+  "data-analytics": "data",
+  analytics: "data",
+  "developer-tools": "code",
+  "consumer-health": "health",
+  "health-life-sciences": "life-sciences",
+  creative: "design",
+};
+function Gs(e) {
+  let t = e.trim().toLowerCase(),
+    n = bs(t) ?? t,
+    r = Us[n] ?? n;
+  return Vs.has(r) ? r : null;
+}
+function Js(e) {
+  return Ys(e) !== null;
+}
 function Ys(e) {
   return Hs.get(e) ?? null;
 }
@@ -324,6 +460,243 @@ function tc() {
 function nc(e) {
   return `${Ls[e.axis]}-${e.slug}`;
 }
+var rc = [
+  "trending",
+  "new",
+  "verified",
+  "community",
+  "custom",
+  "in-chat-ui",
+  "desktop-extensions",
+  "managed-auth",
+];
+function ic(e) {
+  return rc.find((t) => t === e) ?? null;
+}
+var ac = "featured";
+var dc = ["all", "all-plugins"];
+var fc = ["skills", "plugins"];
+function pc(e) {
+  let t = dc.find((t) => t === e);
+  if (t !== void 0) return { kind: "reserved-scope", scope: { kind: t } };
+  let n = ic(e);
+  if (n !== null) return { kind: "reserved-type", type: n };
+  if (mc(e)) return { kind: "reserved-bundles" };
+  if (e === "connectors") return { kind: "reserved-connectors" };
+  let r = fc.find((t) => t === e);
+  if (r !== void 0) return { kind: "reserved-overlay-section", section: r };
+  if (e.toLowerCase() === "manage") return { kind: "reserved-manage" };
+  let i = Gs(e);
+  return i === null
+    ? { kind: "slug", slug: e }
+    : { kind: "category", category: i };
+}
+function mc(e) {
+  return e === "featured" || e === "bundles";
+}
+var vc = "yours";
+var yc = "my-organization";
+var bc = "categories";
+var xc = "new";
+var Tc = ["trending", "new", "most-installed", "most-used"];
+var Ec = {
+  skills: {
+    trending: "trending",
+    new: "new-skills",
+    "most-installed": "most-installed",
+    "most-used": "most-used",
+  },
+  plugins: {
+    trending: "trending",
+    new: "new-plugins",
+    "most-installed": "most-installed",
+    "most-used": "most-used",
+  },
+};
+function Dc(e, t) {
+  return e === "connectors" ? t : Ec[e][t];
+}
+function Oc(e, t, n = {}) {
+  let r = t.indexOf("id");
+  if (r === -1) {
+    let r = jc(e, t, n);
+    return r === null ? null : { pages: r, item: null };
+  }
+  let i = t[r + 1];
+  return i === void 0 || i === ""
+    ? null
+    : {
+        pages: jc(e, t.slice(0, r), n) ?? [],
+        item: { id: i, tail: t.slice(r + 2) },
+      };
+}
+function jc(e, t, n) {
+  if (t.length === 0) return [];
+  let r = Mc(e, t, n);
+  if (r === null) return null;
+  let i = t.slice(r.consumed);
+  if (i.length === 0) return [r.page];
+  let a =
+      e === "connectors" &&
+      (r.page.kind === "category" ||
+        r.page.kind === "bundle" ||
+        r.page.kind === "all"),
+    o = i.length === 1 ? ic(i[0]) : null;
+  return !a || o === null ? null : [r.page, { kind: "type", type: o }];
+}
+function Mc(e, t, n) {
+  let [r, i] = t;
+  if (r === void 0) return null;
+  if (mc(r) && e === "connectors")
+    return i === void 0 || i === ""
+      ? null
+      : { page: { kind: "bundle", bundleId: i }, consumed: 2 };
+  if (
+    e === "plugins" &&
+    n.unifiedPluginsUi === !0 &&
+    r === "categories" &&
+    i !== void 0 &&
+    Js(i)
+  )
+    return { page: { kind: "taxonomy-category", category: i }, consumed: 2 };
+  let a = Nc(e, r, n);
+  return a === null ? null : { page: a, consumed: 1 };
+}
+function Nc(e, t, n) {
+  if (t === "yours") return { kind: "yours" };
+  if (t === yc) return { kind: "my-organization" };
+  if (e === "connectors") return Fc(t);
+  if (e === "plugins" && t === "categories" && n.unifiedPluginsUi === !0)
+    return { kind: "categories" };
+  if (e === "plugins" && t === "all" && n.unifiedPluginsUi === !0)
+    return { kind: "all" };
+  let r = Pc(e, t);
+  return r === null
+    ? gs(t)
+      ? { kind: "category", category: t }
+      : null
+    : { kind: "curated", group: r };
+}
+function Pc(e, t) {
+  return Tc.find((n) => Ec[e][n] === t) ?? null;
+}
+function Fc(e) {
+  let t = pc(e);
+  switch (t.kind) {
+    case "reserved-scope":
+      return t.scope.kind === "all" ? { kind: "all" } : null;
+    case "reserved-type":
+      return { kind: "type", type: t.type };
+    case "category":
+      return { kind: "category", category: t.category };
+    default:
+      return null;
+  }
+}
+function Ic(e, t) {
+  return t.flatMap((t) => {
+    switch (t.kind) {
+      case "yours":
+        return [vc];
+      case "all":
+        return ["all"];
+      case "my-organization":
+        return [yc];
+      case "categories":
+        return [bc];
+      case "curated":
+        return [Dc(e, t.group)];
+      case "category":
+        return [t.category];
+      case "taxonomy-category":
+        return [bc, t.category];
+      case "type":
+        return [t.type];
+      case "bundle":
+        return [ac, t.bundleId];
+    }
+  });
+}
+function Lc(e, t) {
+  let n = Ic(e, t.pages);
+  return t.item === null ? n : [...n, "id", t.item.id, ...t.item.tail];
+}
+var Rc = [{ kind: "yours" }];
+function zc(e) {
+  switch (e.kind) {
+    case "plugin":
+      return e.backendId;
+    case "skill":
+      return e.skillId;
+    case "name_UNSAFE_LEGACY":
+      return e.name;
+  }
+}
+function Uc(e, t, n, r = []) {
+  return Lc(e, { pages: t, item: { id: zc(n), tail: r } });
+}
+function Kc(e) {
+  return e[0] === vc;
+}
+function Jc(e) {
+  return e === "skills" || e === "commands";
+}
+function Xc(e) {
+  let t = e.indexOf("id");
+  return t !== -1 && !(t >= 2 && Jc(e[t - 1]));
+}
+function Zc(e, t, n = {}) {
+  let [r, ...i] = t;
+  if (r === void 0 || r === "id") return [...t];
+  if (
+    r === "all" &&
+    e !== "connectors" &&
+    (i.length !== 0 || Oc(e, t, n) === null)
+  )
+    return Zc(e, i, n);
+  if (r === "yours") {
+    let e = i.indexOf("id");
+    return e === -1 ? [r] : [r, ...i.slice(e)];
+  }
+  return e === "connectors"
+    ? Qc(t)
+    : r === "discover"
+      ? i.length === 0
+        ? []
+        : ["id", ...i]
+      : r === xc
+        ? i[0] === "upload"
+          ? [...t]
+          : []
+        : (t.includes("id") ? Xc(t) : Oc(e, t, n) !== null)
+          ? [...t]
+          : [vc, "id", ...t];
+}
+function Qc(e) {
+  let [t, ...n] = e;
+  if (t === "directory") return $c(n);
+  let r = Oc("connectors", e);
+  return r === null
+    ? [vc, "id", ...e]
+    : r.pages[0]?.kind === "bundle"
+      ? [ac, ...n]
+      : [...e];
+}
+function $c(e) {
+  let t = [],
+    n = [...e];
+  return (
+    n[0] === "all" && (t.push(n[0]), (n = n.slice(1))),
+    mc(n[0]) && n[1] !== void 0
+      ? (t.push(ac, n[1]), (n = n.slice(2)))
+      : n[0] !== void 0 &&
+        pc(n[0]).kind === "category" &&
+        (t.push(n[0]), (n = n.slice(1))),
+    n[0] !== void 0 && ic(n[0]) !== null && (t.push(n[0]), (n = n.slice(1))),
+    n[0] === void 0 ? t : n[0] === "id" ? [...t, ...n] : [...t, "id", ...n]
+  );
+}
+var Ul = "/task/new";
 var Jl = new Set(["agent", "tasks", "project", "projects"]);
 function Yl(e) {
   return nu(e) !== null;
@@ -333,6 +706,18 @@ function nu(e) {
   let t = e.slice(8).split(/[/?#]/)[0];
   return !t || Jl.has(t) ? null : t;
 }
+var xu = "/cowork-artifact";
+var Fu = Je;
+function Ru(e) {
+  return Uu(e) || e.startsWith("/space/") || e.startsWith("/cowork/project/");
+}
+function Uu(e) {
+  return e === Ul || e === `${Ul}/`;
+}
+function Yu(e) {
+  return e.startsWith(Fu);
+}
+var od = "/customize/plugins";
 var Ed = [
   "project_band",
   "toast",
@@ -371,7 +756,36 @@ function Id(e) {
 function Rd(e) {
   return e.replace(/^(session_|cse_)/, "");
 }
+var Bd = "spa_chunk_reload_log";
+function Wd(e, t) {
+  let n = e.getItem(Bd);
+  if (n === null) return [];
+  let r;
+  try {
+    r = JSON.parse(n);
+  } catch {
+    return [];
+  }
+  return Array.isArray(r)
+    ? r
+        .filter(
+          (e) =>
+            typeof e == "number" &&
+            Number.isFinite(e) &&
+            e - t < 1e4 &&
+            t - e < 18e5,
+        )
+        .slice(-3)
+    : [];
+}
 var Gd = null;
+function Xd() {
+  try {
+    return Wd(window.sessionStorage, Date.now()).length;
+  } catch {
+    return 0;
+  }
+}
 var rf = 3e4;
 var af = 0;
 var of;
@@ -400,6 +814,20 @@ function pf(e) {
   let t = [];
   for (let n of e.matchAll(new RegExp(ff.source, "g"))) t.push(n[1]);
   return t;
+}
+function mf(e) {
+  try {
+    return ff.exec(String(e))?.[1];
+  } catch {
+    return;
+  }
+}
+function hf(e) {
+  try {
+    return /\bimport\(/.test(String(e));
+  } catch {
+    return !0;
+  }
 }
 var gf = new RegExp(
   String.raw`(?:^|[;\s}]|\*/)(?:import|export)(?:[^"'()]*?\bfrom)?\s*["'](\./[^"'/?#]+-${df}\.m?js)["']`,
@@ -446,6 +874,9 @@ function Af(e) {
       : xf.has(a) || Cf.test(a)
         ? { chunk_id: a, chunk_ext: o }
         : { chunk_id: "unparsed", chunk_ext: o };
+}
+function Pf(e) {
+  return Af(e instanceof Error ? e.message : typeof e == "string" ? e : void 0);
 }
 function Ff() {
   return typeof document < "u" && document.visibilityState === "hidden";
@@ -533,6 +964,31 @@ function op() {
     return "seen";
   }
 }
+function sp() {
+  return np && Uf;
+}
+function cp() {
+  return Kf === "asking";
+}
+function lp(e) {
+  if (Kf !== "asking") {
+    let t = !0;
+    return (
+      Promise.resolve().then(() => {
+        t && e();
+      }),
+      () => {
+        t = !1;
+      }
+    );
+  }
+  return (
+    Yf.add(e),
+    () => {
+      Yf.delete(e);
+    }
+  );
+}
 function up(e) {
   return (
     Wf.add(e),
@@ -579,6 +1035,7 @@ var _h = [
   "zip",
 ];
 var Ch = ["docx", "doc", "pptx", "rtf", "epub", "odt"];
+var jg = new WeakMap();
 var y_ = [
   "untrusted_device",
   "session_stale_relogin",
@@ -709,6 +1166,66 @@ var ZS = {
   alias: (...e) => YS((t) => t.alias(...e)),
 };
 var QS = ZS.track;
+var $S = new WeakMap();
+function nC(e, t) {
+  let n = $S.get(e);
+  return n === void 0 ? ($S.set(e, t), t) : n;
+}
+function cC(e) {
+  let t = e,
+    n = "",
+    r = 0;
+  for (; t !== n && r < 10; )
+    ((n = t),
+      (t = t.normalize("NFKC")),
+      (t = t.replace(/[\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{DI}]/gu, (e) =>
+        e === "\u200C" || e === "\u200D" || e === "\uFE0E" || e === "\uFE0F"
+          ? e
+          : "",
+      )),
+      (t = t.replace(/[\p{Cc}]/gu, (e) =>
+        e ===
+          `
+` ||
+        e === "	" ||
+        e === "\r"
+          ? e
+          : "",
+      )),
+      (t = t
+        .replace(/[\u200B\u200E\u200F]/g, "")
+        .replace(/[\u202A-\u202E]/g, "")
+        .replace(/[\u2066-\u2069]/g, "")
+        .replace(/[\uFEFF]/g, "")
+        .replace(/[\uE000-\uF8FF]/g, "")
+        .replace(/[\uFE00-\uFE0D]/g, "")
+        .replace(/[\u180B-\u180F]/g, "")
+        .replace(/\u034F|\u115F|\u1160|\u17B4|\u17B5|\u3164|\uFFA0/g, "")
+        .replace(/[\u{E0000}-\u{E01EF}]/gu, "")),
+      r++);
+  if (r >= 10)
+    throw m(
+      Error("Unicode sanitization reached maximum iterations", {
+        cause: { inputLength: e.length, maxIterations: 10 },
+      }),
+      "Unicode sanitization reached maximum iterations",
+      "literal",
+    );
+  return t;
+}
+var dC = "third_party_analytics";
+var fC = (e) => {
+  if (e === void 0) return !1;
+  try {
+    let t = (e.features ?? []).find((e) => e.feature === dC);
+    return t !== void 0 && t.status !== "available";
+  } catch {
+    return !0;
+  }
+};
+function pC(e) {
+  return e.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+}
 function mC() {
   return IS();
 }
@@ -730,6 +1247,12 @@ function OC(e, t) {
   return r === null || !Object.is(r.value, e) ? (i({ value: e }), !0) : !1;
 }
 var Gw = D(!1);
+function Kw() {
+  return k(Gw);
+}
+function OT() {
+  return ZS;
+}
 var ZT = [
   "current_user_access",
   "cowork_settings",
@@ -1029,6 +1552,7 @@ var pM = (e, t) =>
 var mM = (e) =>
   (e.hostname === "claude.com" || e.hostname === "www.claude.com") &&
   e.pathname === "/cai/oauth/authorize";
+var hM = (e) => AM(e, uM(), LM).some((e) => Se(e.href));
 var gM = (e) => _M(e, uM());
 var _M = (e, t) => kM(e, t).some((e) => rt(e.href));
 var vM = (e) => yM(e, uM());
@@ -1150,6 +1674,92 @@ function VM(e) {
 function HM(e, t) {
   return OM(e) ? null : fM(e) ? nM(e, t) : e;
 }
+var UM = (e) => !yr(e) && !/^[/\\?#]/.test(be(e));
+function WM(e, t) {
+  if (typeof e != "string" || UM(e)) return null;
+  let n = be(e),
+    r = /^data:/i.test(n);
+  if (!r && e.length > 16384) return null;
+  let i;
+  try {
+    i = new URL(n, GM());
+  } catch {
+    return null;
+  }
+  if (i.hostname.length > jM) return null;
+  if (r) return e;
+  if (
+    ((i.protocol === "https:" || i.protocol === "http:") &&
+      ur(i.hostname) &&
+      !fM(i.href) &&
+      Se(i.href)) ||
+    hM(e)
+  )
+    return null;
+  let a = HM(e, t);
+  return a !== null && UM(a) ? null : a;
+}
+var GM = () => {
+  try {
+    return new URL(uM()).href;
+  } catch {
+    return lM;
+  }
+};
+function KM(e) {
+  let t = ze(e);
+  return t === null ? null : VM(t);
+}
+var qM = (e) =>
+  !e.includes("%") &&
+  !e.includes(";") &&
+  (e === "/docs" || e.startsWith("/docs/")) &&
+  e.split("/").every((e) => !e.startsWith(".."));
+function YM(e) {
+  let t = typeof window > "u" ? void 0 : window.location.origin,
+    n;
+  try {
+    n = new URL(e, t);
+  } catch {
+    return XM(String(e));
+  }
+  return (
+    n.searchParams.has("open_in_browser") && n.searchParams.delete(vn),
+    t !== void 0 && n.origin === t
+      ? !n.pathname.includes(";") &&
+        !n.pathname.includes("%") &&
+        n.pathname.split("/").every((e) => !e.startsWith("..")) &&
+        !Dt(n.pathname) &&
+        !cr(n.pathname) &&
+        !Dn(n) &&
+        !qn(n) &&
+        ((n.username = ""), (n.password = ""), n.searchParams.set(vn, "1"))
+      : (((n.protocol === "https:" || n.protocol === "http:") &&
+          _t.has(n.hostname) &&
+          qM(n.pathname)) ||
+          ((n.protocol === "https:" || n.protocol === "http:") &&
+            _t.has(n.hostname) &&
+            !n.hostname.startsWith("www.") &&
+            n.hostname !== "preview.claude.com" &&
+            n.search === "" &&
+            n.hash === "" &&
+            !n.pathname.includes(";") &&
+            !n.pathname.includes("%") &&
+            n.pathname.split("/").every((e) => !e.startsWith("..")) &&
+            !Dt(n.pathname) &&
+            !cr(n.pathname) &&
+            !Dn(n) &&
+            !qn(n))) &&
+        ((n.protocol = "https:"),
+        (n.username = ""),
+        (n.password = ""),
+        n.searchParams.set(vn, "1")),
+    n.toString()
+  );
+}
+function XM(e) {
+  return X(e, [vn]);
+}
 var pN = new Set([
   "Adlm",
   "Arab",
@@ -1163,8 +1773,16 @@ var pN = new Set([
   "Thaa",
 ]);
 var mN = new Map();
+var bN = q(() => RegExp("\\p{Bidi_Control}", "u"));
+function xN(e) {
+  return xr.test(e) || bN().test(e);
+}
 var NN = null;
 var qN = D(void 0);
+var gP = "__gb__254483703";
+function vP() {
+  return xt(gP) === !0;
+}
 var yP = "__gb__2406162393";
 function xP() {
   return xt(yP) === !0;
@@ -1195,12 +1813,31 @@ var OF = new Map([
   ["\u17B4", 0],
   ["\u17B5", 0],
 ]);
+function MF(e) {
+  return WM(e, { anyValue: !0 });
+}
+function NF(e) {
+  if (!e) return null;
+  let t = Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(e) ? e : `${e}Z`);
+  return Number.isNaN(t) ? null : t;
+}
 var RF = null;
 function HF(e) {
   typeof document < "u" && (RF = e);
 }
 var kI = new Set();
 var oL = new Set(["\u200C", "\u200D", "\uFE0E", "\uFE0F"]);
+function vB(e) {
+  let t = e.split("-");
+  return t.length === 0 || (t.length === 1 && t[0] === "")
+    ? e
+    : ((t[0] = t[0].charAt(0).toUpperCase() + t[0].slice(1)), t.join(" "));
+}
+function yB(e) {
+  return typeof e == "string" ? vB(e) : e.displayName || vB(e.name);
+}
+var TB = String.raw`[\p{L}\p{Nl}\p{Nd}][\p{L}\p{Mn}\p{Mc}\p{Nl}\p{Nd}_-]*`;
+var DB = q(() => RegExp(`^\\/(${TB}(?::${TB})?)`, "u"));
 var pG = new Set([
   "[Request interrupted by user]",
   "[Request interrupted by user for tool use]",
@@ -1344,15 +1981,19 @@ async function GQ(e, t) {
 export {
   Za as isMacUserAgent,
   OC as useValueChanged,
+  $S,
   AQ,
   AS,
+  Aa,
   Af,
   Aj,
   CM,
   Cf,
   Ch,
+  DB,
   DQ,
   DX,
+  Dc,
   Df,
   Dj,
   Eb,
@@ -1365,47 +2006,62 @@ export {
   Ff,
   GQ,
   GS,
+  Ga,
   Gd,
   Gj,
   Gw,
   HF,
   HZ,
+  Ha,
   Hf,
   Hs,
   Id,
   If,
   JG,
   JS,
+  Ja,
+  Jc,
   Jl,
+  KM,
   KS,
+  Kc,
   Kf,
   Kj,
   Ko,
+  Kw,
+  LS,
   Lf,
+  MF,
   MM,
   MQ,
   Ma,
   Mb,
   Mj,
+  NF,
   NM,
   NN,
   NQ,
   Na,
   OF,
+  OM,
   OQ,
+  OT,
   OX,
   Of,
   Oj,
   PQ,
   Pa,
+  Pf,
   Pj,
   QD,
   QS,
   Qf,
   RF,
   Ra,
+  Rc,
   Rd,
   Rj,
+  Ru,
   S_,
   Sb,
   Sj,
@@ -1413,19 +2069,28 @@ export {
   TM,
   Tf,
   Tj,
+  UM,
+  Uc,
   Uf,
   Uj,
   VM,
+  Va,
   Vs,
   WQ,
   Wf,
+  XM,
   XS,
+  Xc,
+  Xd,
   Xf,
+  YM,
   YS,
   Yf,
   Yl,
   Ys,
+  Yu,
   ZS,
+  Zc,
   Zk,
   _K,
   _X,
@@ -1438,20 +2103,26 @@ export {
   b_,
   bf,
   bj,
+  cC,
   cQ,
   cf,
+  cp,
   dQ,
   df,
   eE,
   eh,
+  fC,
+  fM,
   fQ,
   gf,
   gh,
   hC,
+  hf,
   ho,
   ip,
   jO,
   jQ,
+  jg,
   jm,
   kI,
   kQ,
@@ -1460,35 +2131,52 @@ export {
   kj,
   lQ,
   lf,
+  lp,
   mC,
   mN,
+  mf,
   mh,
+  ms,
+  nC,
   nJ,
+  nM,
   np,
   nu,
   oK,
   oL,
+  od,
   of,
+  os,
+  pC,
   pG,
   pN,
   pQ,
   pf,
   ph,
+  ps,
+  qM,
   qN,
   qS,
   qj,
   rQ,
   sQ,
   sf,
+  sp,
   to,
   uM,
   up,
+  vP,
+  vc,
   vf,
+  vo,
   wj,
+  xN,
   xP,
   xQ,
   xf,
   xj,
+  xu,
+  yB,
   yF,
   y_,
   ys,

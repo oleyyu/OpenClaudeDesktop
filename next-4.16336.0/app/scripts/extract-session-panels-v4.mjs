@@ -42,6 +42,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import * as official from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -228,13 +229,28 @@ export async function pinInit() {
   return pins;
 }
 
+// claude-6.28899.6-1to1-20261130 panes-20 (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites): 6.28899.6
+// shared-59-Bm8eZtUy.js#W_ (4.16 shared-20 h_, tileShellStyle) takes a boolean 4th argument (default false) and grounds
+// every tile on the page: `"--tile-shell-ground": r ? \`var(--tile-page-ground, ${U_})\` : U_`, U_ = "var(--df-bg-page,
+// var(--cds-surface-1))" (#U_). 4.16's m_(r) ("chat" → page ground, a pane kind that stands on the page → U_, else the
+// pane ground var(--tile-pane-ground, var(--cds-surface-2))) is gone. Callers pass `isChat` (cc43287c9 `Jc(…, t, …)`, t =
+// `e.id === "chat"`).
+const PAGE_GROUND_6 = 'var(--df-bg-page, var(--cds-surface-1))';
+export const PORTS_6 = [
+  { item: 'panes-20', official: 'shared-59-Bm8eZtUy.js#W_', binding: `${S20}#h_`, from: 'function h_(e,t,n,r,i=!1,a="0px")', to: 'function h_(e,t,n,r=!1,i=!1,a="0px")',
+    evidence: ['(e,t,n,r=!1,i=!1,a="0px")'], why: 'the ground argument is a boolean, false by default' },
+  { item: 'panes-20', official: 'shared-59-Bm8eZtUy.js#W_', binding: `${S20}#h_`, from: '"--tile-shell-ground":m_(r)',
+    to: `"--tile-shell-ground":r?\`var(--tile-page-ground, ${PAGE_GROUND_6})\`:"${PAGE_GROUND_6}"`,
+    evidence: ['"--tile-shell-ground":r?`var(--tile-page-ground, ${U_})`:U_'], why: `every tile shell stands on the page ground (U_ = "${PAGE_GROUND_6}")` },
+];
+
 export async function extractSessionPanelsV4(options = {}) {
   const pins = await readPins();
   await preflight(pins);
   const adapter = adapterSource();
   if (options.check) { if (await fs.readFile(adapterPath, 'utf8').catch(() => null) !== adapter) throw Error('src/session-panels-v4-adapter.mjs differs from the generator'); }
   else if (!options.dryRun) await fs.writeFile(adapterPath, adapter);
-  return runSlicer({ ...sliceConfig(),
+  return runSlicer({ ...sliceConfig(), rewrites: await ports6(PORTS_6),
     artifacts: async m => ({ 'provenance.json': JSON.stringify({
       referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot,
       pins: 'scripts/session-panels-v4.pins.json', roots: pins.roots, also: pins.also,

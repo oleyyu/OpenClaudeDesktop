@@ -2,6 +2,7 @@
 // actions), the dialog's "+ Add" folder Select (cd8823d73 ge, ca690a791 fn), the Clawd position (home-env-07: O7) and
 // the field controls' clear button (shared-frame tx over $l). Source-only: official chunks, SSR markup and controlled
 // events through a hook dispatcher; no browser, pixels or desktop app.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

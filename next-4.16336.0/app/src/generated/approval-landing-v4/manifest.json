@@ -126,7 +126,7 @@
       "target": "focus-name.mjs",
       "source": "cd8405c1a-DmdA7k6H.js",
       "sourceSha256": "bae88bfe1dbcd241494275e5e0a1b2d6a4e7b54ac70527d4a635b18a2ea26009",
-      "sha256": "770f2fef3f5698b86886c95a3cb29b4d8a3735d07900d1a86d2375cc212e083e",
+      "sha256": "a83c7256bb8230ad94d0893643f3f6e27d06884a3c67b03c554f7682ec1c735d",
       "bindings": [
         {
           "name": "t",
@@ -180,7 +180,7 @@
       "target": "focus-ring.mjs",
       "source": "c37aeaf53-Cm_eXF4J.js",
       "sourceSha256": "5f1ae02c54efc9bb093d2850cd1f7f911ae2a1c245aec86e61ced5d2a244dbd2",
-      "sha256": "372bfdfc00c0873ba867b3f8cf5c67a74eb94cbba976c790abffa6abfa861105",
+      "sha256": "26848932a2e88d96b80531d5e04874bdc6f850a38373cacf9fc93abd54a42cb5",
       "bindings": [
         {
           "name": "r",
@@ -504,7 +504,7 @@
       "target": "card-landing.mjs",
       "source": "c6dc54e94-Ci7MQEoh.js",
       "sourceSha256": "b4c72556bb8eae15fbc5eb6e9b115b901247ca8e1a88660524499b260870af47",
-      "sha256": "466d94ddded1c108454b658374936d2efe4007088d309427d69ed19669c0eb41",
+      "sha256": "a31f7f4d30a7974a10048e36384098831dfc1f37aa7b7d0e1660a3670ce0198f",
       "bindings": [
         {
           "name": "ae",
@@ -996,6 +996,24 @@
       },
       "heldByCdsCore": [],
       "heldByLinked": []
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cd8405c1a-DmdA7k6H.js#n",
+      "why": "6.28899.6 shared-1-uKWXuHc9.js#mM (code-30): skip heading elements h1-h6 in nameByMarkedParts selector"
+    },
+    {
+      "binding": "c37aeaf53-Cm_eXF4J.js#o",
+      "why": "6.28899.6 shared-1-uKWXuHc9.js#yM (code-30): accept optional preventScroll option on focusWithRing"
+    },
+    {
+      "binding": "c37aeaf53-Cm_eXF4J.js#o",
+      "why": "6.28899.6 shared-1-uKWXuHc9.js#yM (code-30): forward preventScroll to element.focus in focusWithRing"
+    },
+    {
+      "binding": "c6dc54e94-Ci7MQEoh.js#ae",
+      "why": "6.28899.6 c8d7a2567-B7Y7deuv.js#Zp (code-30): skip children carrying data-not-a-card-landing in approvalCardRoot"
     }
   ]
 }

@@ -55,7 +55,7 @@ const ADAPTER_FILE = 'src/source-cowork-settings-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PAGE = 'c71860c77-iq75iE8v.js';
 
@@ -210,11 +210,16 @@ const linkedCopies = {
   // status (frame-sidebar-nav slices it unexported)').
   'shared-0-CnnWnVrT.js#G0': 'pure: builds the feature status object for a status string through the W0 cache it imports (frame-sidebar-nav slices it unexported)',
   'shared-25-D-aF0gt9.js#EZ': 'pure: the string "org_member_display_info" (frame-sidebar-nav slices it unexported)',
-  'shared-183-B2N6Zy4J.js#Ng': 'pure: the string "cowork_backend", the deep-link param value (settings-nav slices it unexported)',
+  // wave cc3 (chat-cowork-1to1-20261126 prep): settings-nav no longer slices shared-183 (cds-core holds yg and its closure), so
+  // Ng is this graph's own cut of a pure string, not a copy of a linked area's binding (was: 'shared-183-B2N6Zy4J.js#Ng': 'pure:
+  // the string "cowork_backend", the deep-link param value (settings-nav slices it unexported)').
 };
 
 // Order matters (runSlicer: a later area that exports a binding wins): routines-shared-v4 last, as the common owner.
-const LINKED_AREAS = ['frame-sidebar-nav', 'settings-nav', 'cowork-scheduled-v4', 'routines-shared-v4'];
+// wave cc3 (chat-cowork-1to1-20261126 prep): settings-nav left the list: the settings modal store shared-183 yg is cds-core's
+// (store_shared183_yg, a shared-graph import) and nothing else is linked from settings-nav (was: ['frame-sidebar-nav',
+// 'settings-nav', 'cowork-scheduled-v4', 'routines-shared-v4']).
+const LINKED_AREAS = ['frame-sidebar-nav', 'cowork-scheduled-v4', 'routines-shared-v4'];
 const target = file => `${/^(shared-\d+|shared-frame|vendor-[a-z]+|c[0-9a-f]+)-/.exec(file)[1]}.mjs`;
 // The chunks the closure enters, one generated module each (listing a chunk the closure never enters, or entering one not
 // listed, stops generation). Found with --dry-run (WORKING_LINE_EXPLORE=1).

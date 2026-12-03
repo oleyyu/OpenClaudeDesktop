@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -55,7 +56,7 @@ test('official ey call site, rows, labels and file menu (cccc2cf0a ND / vE, cd2e
 
 test('host wiring: SourceFileTabs passes ey\'s props to the ViewTabBar; the hand-made strip is gone', () => {
   const tabs = src('source-file-tabs.jsx');
-  assert.match(tabs, /<SourceViewTabBar ref=\{strip\} className="min-w-0 flex-1" aria-label=\{t\("Open files"\)\} tabs=\{rows\} activeId=\{activePath \?\? ""\}\n\s+onActivate=\{activate\} onReselect=\{reselect\} onKeep=\{previewTabs \? onKeep : undefined\} onClose=\{onClose\}\n\s+onCloseOthers=\{onCloseOthers\} onCloseToRight=\{onCloseToRight\} onReorder=\{onReorder\} onCloseAll=\{onCloseAll\}\n\s+renderTabMenuItems=\{renderTabMenuItems\} labels=\{FILE_TAB_LABELS\} minTabWidth=\{104\} \/>/);
+  assert.match(tabs, /<SourceViewTabBar ref=\{strip\} className="min-w-0 flex-1" aria-label=\{t\("Open files"\)\} tabs=\{rows\} activeId=\{activePath \?\? ""\}\n\s+onActivate=\{activate\} onReselect=\{reselect\} onKeep=\{previewTabs \? onKeep : undefined\} onClose=\{onClose\}\n\s+onCloseOthers=\{onCloseOthers\} onCloseToRight=\{onCloseToRight\} onReorder=\{onReorder\} onCloseAll=\{onCloseAll\}\n\s+onTabContextMenu=\{openTabContextMenu\}\n\s+renderTabMenuItems=\{renderTabMenuItems\} labels=\{FILE_TAB_LABELS\} minTabWidth=\{104\} \/>/);
   assert.match(tabs, /fileMenu\.entries\(path, \{ surface: "file_tab", unavailable:/);
   assert.match(tabs, /<CdsDropdown\.Popup side=\{direction === "rtl" \? "left" : "right"\} align="start" sideOffset=\{-4\}>/);
   assert.match(tabs, /import \{ CdsDropdown, useDirection \} from "\.\/generated\/view-tabs\/index\.js";/);
@@ -108,7 +109,7 @@ test('rows: basename, folder detail, preview only with preview tabs, deleted, jo
 test('menu items: vE\'s items, then the reveal section as a separated Group (bc)', () => {
   const entries = [{ kind: 'item', action: 'attach', label: 'Attach as context' }, { kind: 'submenu', label: 'Copy', items: [] },
     { kind: 'separator' }, { kind: 'item', action: 'show-in-finder', label: 'Show in Finder' },
-    { kind: 'separator' }, { kind: 'item', action: 'reveal-in-tree', label: 'Reveal in file tree', value: 'a.txt' }];
+    { kind: 'separator' }, { kind: 'item', action: 'reveal-in-tree', label: 'Show in file tree', value: 'a.txt' }]; // a list that still separates it (legacy)
   const sections = T.fileTabMenuSections(entries);
   assert.deepEqual(sections.items, entries.slice(0, 4));
   assert.deepEqual(sections.extraSections, [{ key: 'reveal', items: [entries[5]] }]);

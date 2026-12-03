@@ -14,6 +14,27 @@ export const chatComposerCard = Object.freeze({
   editorMinLines: 2,
   actionsGap: "tight",
 });
+// shared-9-BgdM6Y1f.js gO's root (role presentation, key composer-root) > dO > shared-3-IQTrO7Gx.js Bp (export Nc, the composer fieldset with
+// shared-0's data-perf-region "composer") > dO's group div; both carry shared-26's dock-group attribute (chat-home-r4-10).
+export const chatComposerRootChain = Object.freeze({
+  root: {
+    tag: "div",
+    role: "presentation",
+    dockGroupAttribute: "data-cds-dock-group",
+  },
+  fieldset: {
+    tag: "fieldset",
+    className: "flex w-full min-w-0 flex-col",
+    regionAttribute: "data-perf-region",
+    region: "composer",
+    dockGroupAttribute: "data-cds-dock-group",
+  },
+  group: {
+    tag: "div",
+    className: "flex w-full min-w-0 flex-col",
+    dockGroupAttribute: "data-cds-dock-group",
+  },
+});
 // shared-9-BgdM6Y1f.js BD (the classic editor): its root attributes and default aria-label (Ce?.ariaLabel ?? …); the testid and the
 // kind attribute are shared-1-D1bGaTaN.js mp / yp.
 export const chatComposerEditor = Object.freeze({
@@ -29,4 +50,29 @@ export const chatComposerEditor = Object.freeze({
   ariaRequired: "false",
   ariaInvalid: "false",
   ariaDescribedby: "claude-code-nudge-body",
+});
+// shared-9-BgdM6Y1f.js gD (the marlin editor, gO's inlineLayout arm → fO → gD): its root attributes — no role (the tiptap view sets
+// "textbox"), no aria-multiline / -required / -invalid; the host-shape value is shared-2 Ov ("hub" | "legacy"), the
+// draft-persisted one String(storePersistsDrafts).
+export const chatComposerMarlinEditor = Object.freeze({
+  testId: "chat-input",
+  kindAttribute: "data-composer-editor",
+  kind: "marlin",
+  hostShapeAttribute: "data-chat-host-shape",
+  draftPersistedAttribute: "data-draft-persisted",
+  hostShape: { hub: "hub", legacy: "legacy" },
+  ariaLabel: {
+    defaultMessage: "Write your prompt to Claude",
+    id: "uxkiTeN6WU",
+  },
+  ariaDescribedby: "claude-code-nudge-body",
+});
+// shared-9-BgdM6Y1f.js av (ChatComposerEditorImpl, the editor gD's props reach): {role, aria-multiline, aria-required,
+// aria-invalid, ...(placeholder === "" ? {} : {[ariaPlaceholderAttribute]: placeholder}), ...extraEditorAttributes}.
+export const chatComposerEditorImpl = Object.freeze({
+  role: "textbox",
+  ariaMultiline: "true",
+  ariaRequired: "false",
+  ariaInvalid: "false",
+  ariaPlaceholderAttribute: "aria-placeholder",
 });

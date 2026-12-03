@@ -38,6 +38,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import * as official from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -250,7 +251,15 @@ export async function extractChatHeader(options = {}) {
   const adapter = adapterSource();
   if (options.check) { if (await fs.readFile(adapterPath, 'utf8').catch(() => null) !== adapter) throw Error('src/chat-header-adapter.mjs differs from the generator boundaries'); }
   else if (!options.dryRun) await fs.writeFile(adapterPath, adapter);
-  return runSlicer({ ...sliceConfig(pins),
+  // claude-6.28899.6-1to1-20261130 chat-17 (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites): 6.28899.6
+  // index-BGZ9T-YP.js Fdn (the top bar row, 4.16 Xw) sets the incognito label in text-body-medium. Its other change, the sidebar
+  // toggle + Back / Forward group leaving the row, is not drawn here either way: Xw draws that group only when not incognito
+  // (`!T && …`) and the host mounts the top bar only while incognito. cds-core stays 4.16336.0, so index is not cut.
+  const rewrites = await ports6([{ item: 'chat-17', official: 'index-BGZ9T-YP.js#Fdn', binding: `${S20}#Xw`,
+    from: 'i("span",{className:"text-sm select-none",children:i(X,{...c.incognito})})',
+    to: 'i("span",{className:"text-body-medium select-none",children:i(X,{...c.incognito})})',
+    evidence: ['k("span",{className:"text-body-medium select-none",children:k(fx,{...i.incognito})})'], why: 'incognito label type size' }]);
+  return runSlicer({ ...sliceConfig(pins), rewrites,
     artifacts: async m => ({ 'provenance.json': JSON.stringify({
       referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot, migrationComplete: false,
       scope: 'Chat desktop top bar while incognito (Yw / Xw), its incognito toggle (Zw / Ix); the incognito frame and shell grid stay host code',

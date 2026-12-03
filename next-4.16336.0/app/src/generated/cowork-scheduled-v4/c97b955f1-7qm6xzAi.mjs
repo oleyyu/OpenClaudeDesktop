@@ -1502,45 +1502,20 @@ function Xa(e) {
     Bu = yu && Ac,
     Vu = Ge() ? "hub" : "cowork",
     Hu = J3($, 80, O, Ru, Bu)
-      ? K3(
-          $,
-          80,
-          O,
-          Ru,
-          Bu,
-          Ru && Bu
-            ? {
-                label: O.formatMessage({
-                  defaultMessage: "Project or folder",
-                  id: "AMkAhMgTSc",
-                }),
-                placeholder: O.formatMessage({
+      ? K3($, 80, O, Ru, Bu, {
+          label: O.formatMessage({
+            defaultMessage: "Folder",
+            id: "ukQpDs7M+0",
+          }),
+          placeholder: O.formatMessage(
+            Ru && Bu
+              ? {
                   defaultMessage: "Work in a project or folder",
                   id: "eTP2WIUJLu",
-                }),
-              }
-            : Bu
-              ? {
-                  label: O.formatMessage({
-                    defaultMessage: "Project",
-                    id: "k36uSwr4q5",
-                  }),
-                  placeholder: O.formatMessage({
-                    defaultMessage: "Work in a project",
-                    id: "bNgYGVAxfX",
-                  }),
                 }
-              : {
-                  label: O.formatMessage({
-                    defaultMessage: "Folder",
-                    id: "ukQpDs7M+0",
-                  }),
-                  placeholder: O.formatMessage({
-                    defaultMessage: "Work in a folder",
-                    id: "lhSvii8BAv",
-                  }),
-                },
-        )
+              : { defaultMessage: "Work in a folder", id: "lhSvii8BAv" },
+          ),
+        })
       : $[83],
     Uu = d(),
     Wu = d(),
@@ -1997,33 +1972,28 @@ function Xa(e) {
           }),
         )
       : $[210],
-    $p = J2($, 211, Yp, Xp)
-      ? K2(
-          $,
-          211,
-          Yp,
-          Xp,
-          Xp &&
-            r(_, {
-              icon: "Warning",
-              content: Yp,
-              "aria-label": Yp,
-              className: ja,
-            }),
-        )
-      : $[213],
-    em = J1($, 214, $p)
-      ? K1(
-          $,
-          214,
-          $p,
-          r("span", {
-            role: "status",
-            className: "inline-flex items-center",
-            children: $p,
-          }),
-        )
-      : $[215],
+    $p =
+      Xp &&
+      r(_, {
+        variant: "warning",
+        content: Yp,
+        "aria-label": O.formatMessage({
+          defaultMessage: "Warning about the saved model",
+          id: "tO89WRDdW8",
+        }),
+        className: ja,
+      }),
+    em = i("span", {
+      className: "inline-flex items-center",
+      children: [
+        r("span", {
+          role: "status",
+          className: "sr-only",
+          children: Xp && r("span", { children: Yp }),
+        }),
+        $p,
+      ],
+    }),
     tm = J5($, 216, lu, Ap, H, Dp, sp, I, Iu, Al, Kp)
       ? K5(
           $,
@@ -10011,8 +9981,8 @@ var R = En({
   },
   other: {
     defaultMessage:
-      "To change the instructions, model, permissions, or folders, use the Claude desktop app on that computer.",
-    id: "ubiEXb3Qa/",
+      "To change the instructions, model, permissions, or folders, use the Claude desktop app on the computer this task runs on.",
+    id: "+yMUBkpOBY",
   },
   here: {
     defaultMessage:

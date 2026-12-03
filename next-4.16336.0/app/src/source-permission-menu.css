@@ -11,7 +11,7 @@
    (shared-frame :1888-2000): inline-flex items-center gap-1 align-middle
    h-control-nested whitespace-nowrap rounded-chip px-sm font-sans text-caption
    font-medium leading-[round(1.25em,1px)] min-w-0 bg-neutral text-secondary; xxs is
-   data-step=1 (16px / 4px / 10px through .cds-root [data-step="1"]) and its text span
+   data-size=xxs (16px / 4px / 10px through 6.28899.6 .cds-root [data-size=xxs]) and its text span
    Ma: leading-[0.75rem] py-[0.125em] -my-[0.125em], truncated. */
 .sp-permission-badge {
   display: inline-flex; min-width: 0; align-items: center; gap: 4px; vertical-align: middle;

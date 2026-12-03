@@ -146,6 +146,20 @@ export function openSessionPaneTile(tileStore, sessionId, kind, { paneWindow = f
   return next;
 }
 
+// chat-cowork-1to1 fix4（窄屏覆盖层）: while the drawer lies over the chat (tile-layout-model drawerOverChat), the
+// Cowork activity overlay and the Files tile (the host's stand-in for xE's SELECT_FILE drawer) are never up together
+// (4.16336.0 c21f11e6d xE):
+//  - the panel toggle opening the overlay over an open drawer closes the drawer first (Dn, `bt` branch:
+//    dm({ selectedItem, closeDrawer, dispatchChatResource }), then `ut ? ft(!0) : gt(!0)`) → "close-files";
+//  - a file opened while the overlay is up closes the overlay (Vi / Zo start with `ft(!1)`), and the overlay is not
+//    shown over an open drawer (`cn = ht && !(X && bt) || …`) → "close-overlay".
+// `before` / `now` are { overlay: the narrow overlay is shown, filesOpen }. A drawer beside the chat (wide rows, new#7)
+// gets no step.
+export function coworkOverlayDrawerStep({ before, now, overChat } = {}) {
+  if (!overChat || !now?.overlay || !now?.filesOpen) return null;
+  return before?.overlay ? "close-overlay" : "close-files";
+}
+
 // R3-composer /copy [N] (cc43287c9 case "copy-reply"): a refusal returns false so executeCommand returns before
 // clearCommand() and keeps the draft; a ran copy clears the draft and, if the clipboard write fails, restores '/copy N'
 // only into this session's empty composer.

@@ -13,15 +13,15 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "cowork-progress-v4": "e5501ac28f6c72be0c01e5278e0b22159f48d63e1a3a61349e0c4eca8bd504a7",
-    "cowork-runs-v4": "36747ecf18d29dbe605aa00ab14dbb71e5da94489ed6f4df52b792c190b3bc4f",
-    "cowork-session-states-v4": "ea737624026a8cba9e1df161889c05b0a7250355af5dc3a16deba39537353dc6",
-    "cowork-session-actions": "66ab43b3aba5bb460e83e5273a5d9bf5d1d6d5b0176282194995f626d3284f77",
-    "cowork-live-v4": "12017680f7224cad4104cd89b5424b0c8174a9295b1394ce4eadc732b336fc24",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+    "cowork-progress-v4": "6a9ee1f9b09f60b505ecf45c019a033b9ec894a687c778c3b4976b8395b7af7b",
+    "cowork-runs-v4": "56eff3e445558023f1f756c10f4d7540583d3c5ffacb44ac4c412583852aab24",
+    "cowork-session-states-v4": "1b1a0a7fa64a7294430e595c27f4408c5f84c29aa725d120f589709cdf990bab",
+    "cowork-session-actions": "f478abae12a18977971dd0117a0c521a869d73364ea4fee13466790010589778",
+    "cowork-live-v4": "49ec33c0edcc1020faa5b2ebe4dc41e3040f5279d2aa764fc96e0b7fac0e867c",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
   },
   "requiredLinks": {
     "c21f11e6d-Cyj5xu_D.js#eC": "cowork-progress-v4",

@@ -39,12 +39,15 @@ import { isKeyboardActivatedClick as d } from "./keyboard-click.mjs";
 function ae(e) {
   let t = l(e),
     n = (e) => t.getComputedStyle(e).display !== "contents",
-    r =
-      [...e.querySelectorAll("[data-approval-card-root]")].find(n) ??
-      e.firstElementChild;
-  for (; r !== null && !n(r); ) r = r.firstElementChild;
-  return o(r);
+    r = [...e.querySelectorAll("[data-approval-card-root]")].find(n),
+    i = (e) =>
+      [...e.children].find((e) => !e.hasAttribute("data-not-a-card-landing")) ??
+      null,
+    a = r ?? i(e);
+  for (; a !== null && !n(a); ) a = i(a);
+  return o(a);
 }
+
 var j = new WeakMap();
 var M = new WeakSet();
 function N(e) {

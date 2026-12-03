@@ -66,6 +66,10 @@ var bl = G({
     defaultMessage: "read a session\u2019s transcript",
     id: "FoopaUpOk9",
   },
+  readCloudSession: {
+    defaultMessage: "read the transcript of your cloud session",
+    id: "O0A7LM4iia",
+  },
   searchTranscripts: {
     defaultMessage: "search your sessions",
     id: "oSznB5N/ly",
@@ -186,6 +190,7 @@ var bl = G({
     id: "WZhwJPlmnT",
   },
 });
+
 var xl = G({
   createScheduledTask: {
     defaultMessage: "create a scheduled task",
@@ -553,6 +558,20 @@ var Q = G({
     defaultMessage: "read a session\u2019s transcript",
     id: "FoopaUpOk9",
   },
+  readCloud: {
+    defaultMessage: "read the transcript of your cloud session",
+    id: "rIa6+pX90K",
+  },
+  readCloudTitle: {
+    defaultMessage:
+      "Allow Claude to <b>read the transcript of your cloud session</b> <glued>{session}?</glued>",
+    id: "WhVXysUBHT",
+  },
+  readCloudNote: {
+    defaultMessage:
+      "Claude will see that session\u2019s title, its replies there, and the names of tools it used.",
+    id: "TDBs7hX3zp",
+  },
   search: { defaultMessage: "search your sessions for", id: "fBC6DfTHL3" },
   searchTitle: {
     defaultMessage:
@@ -564,6 +583,7 @@ var Q = G({
     id: "mRvx14td9V",
   },
 });
+
 var iu = G({
   fixOn: {
     defaultMessage: "turn on auto-fix for pull request",
@@ -1161,16 +1181,16 @@ var Ju = G({
   commandLabel: { defaultMessage: "Command", id: "9WyylR0I6U" },
   folderLabel: { defaultMessage: "Folder", id: "ukQpDs7M+0" },
   commandHint: {
-    defaultMessage: "Scroll through the whole command to allow it.",
-    id: "+Lza2Qv6u1",
+    defaultMessage: "Scroll through the command to allow it.",
+    id: "eUgKQCWU5j",
   },
   folderHint: {
-    defaultMessage: "Scroll through the whole folder path to allow it.",
-    id: "6erz4C70D+",
+    defaultMessage: "Scroll through the folder path to allow it.",
+    id: "vhhCQQt8ib",
   },
   rowsHint: {
-    defaultMessage: "Scroll through what Claude sent to allow it.",
-    id: "5yDiNk/eg2",
+    defaultMessage: "Scroll to the end to allow this.",
+    id: "QZEbNJ4N/I",
   },
   inOpenTab: {
     defaultMessage: "In your open tab named {title}",
@@ -1181,6 +1201,7 @@ var Ju = G({
     id: "ZGr6xKQ8Eq",
   },
 });
+
 var Yu = G({
   own_shell_rule: {
     defaultMessage: "Your Claude Code settings have a rule for shell commands.",

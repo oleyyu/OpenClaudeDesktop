@@ -29,7 +29,7 @@ import { SettingsCdsLayers } from './settings-layers.jsx';
 // 4.16336.0 settings-nav (scripts/extract-settings-nav-v4.mjs): the official rail (shared-55 z_), stacked tabs (ev),
 // group rows (J_) and the official settings modal store (shared-183 yg, one copy) over the host's SettingsNavHost value.
 import { SettingsNavRail, SettingsNavStacked, SettingsNavGroup } from './generated/settings-nav/settings-nav.mjs';
-import { settingsModalStore } from './generated/settings-nav/settings-store.mjs';
+import { store_shared183_yg as settingsModalStore } from './cds-core.mjs'; // shared-183 yg: cds-core's one copy (wave cc3; was: generated/settings-nav/settings-store.mjs settingsModalStore)
 import { SettingsNavHostProvider } from './settings-nav-adapter.mjs';
 import { resolveHostTab, hostTabForSection, isLocalSection, UNTARGETED_SECTION } from './settings-tab-compat.mjs';
 import { holdModalInert } from './modal-inert.mjs';
@@ -37,6 +37,7 @@ import { settingsSearch, settingsHeading, sandboxFacts, mcpStatus, desktopErrors
 import { settingsCore, accountCore, accountGroupTitle, engineCopy } from './settings-core-copy.mjs';
 import { workflowSettingsGroup } from './source-settings-workflows.jsx';
 import { computerUseSettingsGroup, useComputerUseGrants, useComputerUseInstalledApps, useComputerUsePreferredMode, useComputerUseProbe } from './source-settings-computer-use.jsx';
+import { chromeExtensionSettingsGroup, useChromeBridgeStatus } from './source-settings-chrome-extension.jsx';
 import { ListBadge } from './source-customize-list.jsx';
 import { coreName, coreForEngine, coreCapabilities, coreSupports } from '../electron/core-registry.mjs';
 import { SettingsSearchResults } from './source-settings-search.jsx';
@@ -246,7 +247,7 @@ export function SourceSettings({ open = true, ...props }) {
   const presence = useModalPresence(open);
   return presence.present ? <SettingsContent {...props} presence={presence}/> : null;
 }
-function SettingsContent({ presence, config, model, effort, permission, boot, busy, coreBusy, initialSection, surface = 'code', readUsage, usageActions, desktopCall, customize, onSave, onFolder, onReconnect, onSwitchCore, onQuickSetup, onLogin, onAccountAction, onRefreshAccount, onReveal, onClose }) {
+function SettingsContent({ presence, config, model, effort, permission, boot, busy, coreBusy, initialSection, surface = 'code', readUsage, initialUsage = null, usageActions, desktopCall, customize, onSave, onFolder, onReconnect, onSwitchCore, onQuickSetup, onLogin, onAccountAction, onRefreshAccount, onReveal, onClose }) {
   // initialSection 'tab' or 'tab#rowId' (the Mode menu's Bypass 'Enable' opens 'code#bypass': the page, then the row's anchor highlight).
   const [section,anchorRow]=String(initialSection??'').split('#');
   const [tab,setTab]=useState(()=>hostTabOf(initialSection)), [query,setQuery]=useState(''), [pending,setPending]=useState(''), [error,setError]=useState(''), [build,setBuild]=useState(null), [focus,setFocus]=useState(null);
@@ -447,6 +448,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   // W14-code r2-shared-11: one probe for the teach row and the Accessibility / Screen recording rows; Denied apps' installed apps.
   const computerUseProbe=useComputerUseProbe(desktopCall,visibleHosts.has('general')),computerUseTeachStatus=computerUseProbe.teachStatus;
   const computerUseInstalledApps=useComputerUseInstalledApps(desktopCall,visibleHosts.has('general'));
+  const chromeBridge=useChromeBridgeStatus(desktopCall,visibleHosts.has('general'));
   const linksInPreview=useSyncExternalStore(previewLinksStore.subscribe,previewLinksStore.getSnapshot,previewLinksStore.getSnapshot);
   // V3-w10-shell-auto-open-pref: c71860c77-C3tXoNVw Or's Auto-open row (auto-open-files-model.mjs). V3-w11-sweep-shell-b:
   // before the first read it is drawn as Or's `invisible` placeholder (`className: f ? void 0 : "invisible"`).
@@ -467,7 +469,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const claudeCodeSave=React.useCallback(patch=>{if(patch.allowBypassPermissions===true&&!bypass.allowed&&!bypassChecking)return Promise.reject(Error(t(bypass.reason)));return appearanceSave(patch);},[appearanceSave,bypass.allowed,bypass.reason,bypassChecking]);
   const claudeCodePickDirectory=React.useCallback(async()=>{const picked=await desktopCall('desktop-worktree-folder');if(!picked?.worktreeDirectory)return undefined;await onSave({worktreeLocation:picked.worktreeLocation});setDesktopRevision(n=>n+1);return [picked.worktreeDirectory];},[desktopCall,onSave]);
   const claudeCodeDeepLink=React.useMemo(()=>section==='code'&&anchorRow==='bypass'?{param:'highlight',value:'bypass_permissions',highlight:elementId=>{const target=presence.popup.current?.querySelector(`#${CSS.escape(elementId)}`);if(target)highlightSettingsTarget(target,()=>{});}}:null,[section,anchorRow,presence.popup]);
-  const accountRows=useAccountSettings({snapshot:boot?.account,auth:boot?.auth,connected:boot?.connected,busy,engine:boot?.connected?engine:accountCore(boot,config),onLogin,onAccountAction,onRefreshAccount,onOpenExternal:url=>desktopCall('external',{url})});
+  const accountRows=useAccountSettings({snapshot:boot?.account,auth:boot?.auth,connected:boot?.connected,busy,engine:boot?.connected?engine:accountCore(boot,config),onLogin,onAccountAction,onRefreshAccount,onOpenExternal:url=>desktopCall('external',{url}),onModelSettings:payload=>desktopCall('model-settings',payload),onReconnect});
   const groups=[
     // Round 4 (settings lane general): General keeps the official c0db37792 zn order — Profile (zn's first group, Et =
     // c547d6690 gr) then Appearance (Hn). The official Profile reads / saves the claude.ai account profile and reaches
@@ -525,6 +527,8 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     // OpenClaude Desktop's own session rows, after the official groups (as the official page's account-scoped behavior
     // group `zn {part:"behavior"}` follows them, also titled Sessions): DeepSeek workflow rows, prompt suggestions, sandbox.
     {tab:'code',title:'Sessions',rows:[
+      ...(((typeof navigator!=='undefined'&&/Mac/i.test(navigator.platform||''))||(typeof process!=='undefined'&&process.platform==='darwin'))
+        ?[booleanRow('keepAwakeLidClosed',t('Keep computer awake when lid is closed'),t('When keeping a session or computer awake, also prevent your Mac from sleeping after closing the lid. Automatically restores sleep if the system overheats.'),{checked:shownValue('keepAwakeLidClosed',config.keepAwakeLidClosed)===true})]:[]),
       // c71860c77:2188-2212 YlYBASRBOt with DeepSeek substituted; the <link> to Anthropic's security page has no
       // DeepSeek counterpart, so the link element is dropped.
       // c71860c77:2180-2245: the Dynamic workflows switch comes straight after Bypass; OpenClaude Desktop's extra workflow rows
@@ -707,7 +711,10 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
       row('storage',t('Storage'),t('See how much space Claude uses on this computer.'),<SourceSettingsButton size="sm" onClick={()=>setStorage(true)}>{t('Manage')}</SourceSettingsButton>),
     ]},
     // After the desktop snapshot, as System's own rows (no extra skeleton rows while it loads).
-    ...(desktop!==null?[computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,permissions:computerUseProbe.permissions,installedApps:computerUseInstalledApps,onOpenSystemSettings:kind=>{void Promise.resolve(desktopCall('computer-use:open-system-settings',{kind})).catch(()=>{});},onLearnMore:url=>{void Promise.resolve(desktopCall('external',{url})).catch(()=>{});},preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))})]:[]),
+    ...(desktop!==null?[
+      computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,permissions:computerUseProbe.permissions,installedApps:computerUseInstalledApps,onOpenSystemSettings:kind=>{void Promise.resolve(desktopCall('computer-use:open-system-settings',{kind})).catch(()=>{});},onLearnMore:url=>{void Promise.resolve(desktopCall('external',{url})).catch(()=>{});},preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))}),
+      chromeExtensionSettingsGroup({row,shownValue,config,save,bridge:chromeBridge,busy}),
+    ]:[]),
     {tab:'developer',title:'Local MCP servers',rows:[
       row('mcp-config',t('Configuration'),local.mcp,<button disabled={!boot?.connected} onClick={()=>action('mcp-config',()=>desktopCall('desktop-edit-config'))}>{t('Edit config')}</button>),
       ...(desktop?.servers||[]).map(server=>row('mcp-'+server.name,server.name,(server.toolsError&&t(server.toolsError))||`${tn(Object.keys(server.tools||{}).length,'{count} tool','{count} tools')} · ${server.authStatus}`,<span>{t(mcpStatus(server))}</span>)),
@@ -838,7 +845,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
         {id==='developer'&&<CdsLayerProvider base={500}><SettingsDeveloperPage theme={shownValue('theme',config.theme??'system')} motion={shownValue('motion',prefs.motion)} interfaceFont={shownValue('interfaceFont',prefs.interfaceFont)} desktop={desktop} removeServer={developerRemoveServer} revealConfig={developerRevealConfig}/></CdsLayerProvider>}
         {hostEntry?.customize&&id===tab?customizePage:null}
         {hostEntry?.page&&<hostEntry.page {...pageProps}/>}
-        {id==='usage'&&<SourceUsage key={usageIdentity} readUsage={readUsage} consumeResetCredit={usageActions?.consumeResetCredit} sendCreditsNudge={usageActions?.sendCreditsNudge} engine={engine} models={models} onOpenLink={url=>Promise.resolve(desktopCall('external',{url})).catch(()=>{})}/>}
+        {id==='usage'&&<SourceUsage key={usageIdentity} readUsage={readUsage} initialData={initialUsage?.data??null} initialUpdatedAt={initialUsage?.updatedAt??null} consumeResetCredit={usageActions?.consumeResetCredit} sendCreditsNudge={usageActions?.sendCreditsNudge} engine={engine} models={models} onOpenLink={url=>Promise.resolve(desktopCall('external',{url})).catch(()=>{})}/>}
       </>}
       {list.map(renderGroup)}
     </React.Fragment>;
@@ -850,7 +857,6 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const advancedGroupsHere=pageHosts.some(id=>groups.some(group=>group.tab===id&&group.advanced));
   const advancedForced=advancedHosts.includes(tab)||(!!highlight&&groups.some(group=>(group.advanced&&pageHosts.includes(group.tab)||advancedHosts.includes(group.tab))&&group.rows.some(row=>row.id===highlight.id)));
   const openEntry=entry=>{const id=entry.mode==='tabs'&&entry.hosts.includes(tab)?tab:entry.hosts[0]??entry.advanced?.[0];if(!id)return;const hostEntry=tabs.find(item=>item.id===id);const refocus=hostEntry?customizeNavFocus(hostEntry):null;selectTab(id);setFocus(refocus);};
-  const modelsEntry=navItems.find(entry=>entry.id==='models');
   const pageBody=usagePage?hostBody('usage'):<>
     <h2 className="sl-page-title">{t(shownEntry.label)}</h2>
     {shownEntry.mode==='tabs'&&shownEntry.hosts.length>1&&<div className="sl-subtabs" role="tablist" aria-label={t(shownEntry.label)}>
@@ -875,7 +881,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
         {searchField}
         <div className="sl-nav-list scroll-fade-x scroll-fade-size-16">{navItems.map((entry,index)=>entry.sep?<hr key={`sep-${index}`} className="sl-sep"/>:
           <button key={entry.id} type="button" className="sl-nav-item" data-testid={`settings-nav-${entry.id}`} aria-current={entry.id===shownEntry.id?'page':undefined} onClick={()=>openEntry(entry)}><Icon name={entry.icon} size={20}/><span>{t(entry.label)}</span></button>)}</div>
-        {modelsEntry&&<button type="button" className="sl-nav-footer" onClick={()=>openEntry(modelsEntry)}><span>{t('API keys')}</span><Icon name="ArrowUpRight" size={16}/></button>}
+        <button type="button" className="sl-nav-footer" onClick={()=>window.open('https://github.com/oleyyu/OpenClaudeDesktop','_blank','noopener,noreferrer')}><span>{t('GitHub Repo')}</span><Icon name="ArrowUpRight" size={16}/></button>
       </nav>}
       <div ref={pane} className="ss-pane sl-pane" data-customize="false">
         <div className="ss-content sl-content" key={shownEntry.id+(shownEntry.mode==='tabs'?':'+tab:'')} data-page={tab} data-entry={shownEntry.id}><SlDedupeHeadings/>{error&&<p className="ss-error" role="alert">{error}</p>}{pageBody}

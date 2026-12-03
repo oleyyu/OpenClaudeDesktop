@@ -1,3 +1,4 @@
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -132,7 +133,7 @@ test('chrome: Account / Usage | Appearance … | Desktop app nav with separators
   assert.equal(nav.includes('>Privacy<'), false, 'no Privacy nav item');
   assert.equal((nav.match(/aria-current="page"/g) || []).length, 1);
   assert.match(nav, /<button type="button" class="sl-nav-item" data-testid="settings-nav-appearance" aria-current="page">/);
-  assert.match(nav, /<\/div><button type="button" class="sl-nav-footer"><span>API keys<\/span><span[^>]*data-cds="Icon"[^>]*>[^<]*<\/span><\/button>$/, 'API keys footer after the list');
+  assert.match(nav, /<\/div><button type="button" class="sl-nav-footer"><span>GitHub Repo<\/span><span[^>]*data-cds="Icon"[^>]*>[^<]*<\/span><\/button>$/, 'GitHub Repo footer after the list');
   // The page: the entry's title over the host page; 'preferences' is drawn on the Appearance entry.
   assert.match(html, /<\/nav><div class="ss-pane sl-pane" data-customize="false"><div class="ss-content sl-content" data-page="preferences" data-entry="appearance"><span hidden=""><\/span><h2 class="sl-page-title">Appearance<\/h2>/);
   // The official rail and the local groups are gone.

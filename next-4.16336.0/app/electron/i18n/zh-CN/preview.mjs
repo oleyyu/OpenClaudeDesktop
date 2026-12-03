@@ -69,6 +69,8 @@ export default {
   "The last page this preview showed before the app closed": "应用关闭前此预览显示的最后一个页面",
   "Preview server stopped": "预览服务器已停止",
   "Close and reopen the preview to start it again.": "关闭并重新打开预览以再次启动它。",
+  // panes-07 fix2: 6.28899.6 cf580efe9 CzCebFlixl (the Preview → Browser rename).
+  "Close and reopen the Browser to start it again.": "关闭并重新打开浏览器以再次启动它。",
   "Setting up preview": "正在设置预览",
   "{name} · {host}": "{name} · {host}",
   "Copy error log": "复制错误日志",
@@ -194,6 +196,9 @@ export default {
   // W14-code r2-shared-07: c518a31cc Ve (wld+KBThBq), the shortcuts dialog's ⌘R row.
   "Reload page in preview": "在预览中重新加载页面",
   "The dev server stopped. Restart it, or close the preview.": "开发服务器已停止。请重新启动它，或关闭预览。",
+  // claude-6.28899.6-1to1 panes-03b: 6.28899.6 cf580efe9 ya.caption (9cc3QrQFdP) and Ur.askClaudeSent (2FLp7nySwV).
+  "The dev server stopped. Restart it, or close the Browser.": "开发服务器已停止。请重新启动它，或关闭浏览器。",
+  "Asked {assistant}": "已询问 {assistant}",
   "Restart": "重新启动",
   "Restart {serverName}": "重新启动 {serverName}",
   "Annotation tool": "标注工具",

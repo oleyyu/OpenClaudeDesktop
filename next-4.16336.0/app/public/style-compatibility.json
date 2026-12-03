@@ -1,6 +1,11 @@
 {
-  "currentVersion": "4.16336.0",
+  "currentVersion": "6.28899.6",
   "baselines": [
+    {
+      "version": "4.16336.0",
+      "source": "snapshots/claude-4.16336.0-20261104/ion-dist/assets/v1/c6a992d55-_JRfOmTh.css",
+      "sha256": "e704135f9b14bd261438f0c2f3b4a5eb604a92418c8edee4c9d5580cba70e161"
+    },
     {
       "version": "3.6556.2",
       "source": "snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/c6a992d55-Che1orl5.css",
@@ -19,28 +24,40 @@
   ],
   "currentStylesheets": [
     {
-      "file": "shared-frame-BRemtw6F.css",
-      "sha256": "b2e2c88a748ea2603199b40a2ab58124ed843750ef36a1f8b57c2631760259a0"
+      "file": "shared-frame-kvmio2lb.css",
+      "sha256": "1b9f37a74234069ce6819f9eb18ba535fbabde6d0a925d58b8202a6b3e1304c7"
     },
     {
-      "file": "shared-styles-C9nbzN1z.css",
-      "sha256": "97e65601ccfc00a8fbea1fb7c1aab3658e79b100a6346746eb3dd5f57ae96687"
+      "file": "shared-styles-DyIGYKNa.css",
+      "sha256": "7e9c21d882e0d9f02636b4c8fe93c6650693d7d6ee2900cb4f5f1b421ed6167d"
     },
     {
-      "file": "c6a992d55-_JRfOmTh.css",
-      "sha256": "e704135f9b14bd261438f0c2f3b4a5eb604a92418c8edee4c9d5580cba70e161"
+      "file": "c6a992d55-8S23x7Br.css",
+      "sha256": "e897afaa5438bbfb9175772d90c1d56b67fc26eccbfdaf773ce0e760c082f987"
     },
     {
-      "file": "c8e31bf58-C7gq8dUF.css",
-      "sha256": "0ccba0932c352ddc088837007b8403b0bbe565e3f9f78f99f2f47a896356368f"
+      "file": "c8e31bf58-BnVQtMtN.css",
+      "sha256": "8c58947bb93cc18765e44384617e69e88af8f4afca1678b228f2dab4d855d179"
     },
     {
-      "file": "c3fde7009-Dl-p803_.css",
-      "sha256": "21cdbbc308f823fbac5ab23a5addbdcf2dc6e88c6793dc0edb4dafd37b26d689"
+      "file": "c3fde7009-jzmGlzHV.css",
+      "sha256": "8b3598e19b69a999714d97316c7c6f442f7f7e50822e65bc07d02a9709eee33e"
+    },
+    {
+      "file": "c8688ed97-D0HNmte4.css",
+      "sha256": "b095f56b5117b7e91948ee299db2c0b800ac9f78e8c0dd7ad759370d326aa354"
+    },
+    {
+      "file": "c6d95df57-DXZzEwLm.css",
+      "sha256": "1200fc2dc08c17cf14d56df610d49f20e026041a38071cb3f36ff0a4bd23ca94"
+    },
+    {
+      "file": "public/assets/official-4.16-restated.css (host restatement)",
+      "sha256": "940f6d5afc585846addfed8fd29ea4392d7de944dbcf655d83857ce2916bf0e9"
     }
   ],
   "output": "assets/legacy-utilities.css",
-  "outputSha256": "a7f5e55a5303bc8fc06b1a626c89efc9ca1784ea1414f7af6ba656224f088399",
+  "outputSha256": "68600730c539859de5ddb0be4581778e7fe09bbd7aac69d27554387559284ed6",
   "note": "Only absent utilities whose exact class token is still named by a src string literal, template fragment or CSS selector, plus their missing theme tokens. Hits list the owning file/binding, its generator and source version; reachable is informational (rules are never dropped for it). Remove as owning modules migrate.",
   "scanner": {
     "mode": "class-token",
@@ -128,7 +145,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -137,7 +154,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -166,7 +182,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -175,7 +191,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -204,7 +219,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -213,7 +228,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -242,7 +256,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -251,7 +265,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -280,7 +293,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -289,7 +302,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -318,7 +330,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -327,7 +339,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -356,7 +367,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -365,7 +376,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -394,7 +404,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -403,7 +413,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -432,7 +441,7 @@
           "bg-editor-highlight-magenta",
           "bg-editor-highlight-violet",
           "bg-editor-highlight-yellow",
-          "bg-git-modified",
+          "bg-git-opened",
           "bg-tint-aqua-opaque",
           "bg-tint-blue-opaque",
           "bg-tint-magenta-opaque",
@@ -441,7 +450,6 @@
           "border-editor-comment",
           "border-pro",
           "fill-pro",
-          "text-git-modified",
           "z-toast"
         ]
       },
@@ -676,37 +684,6 @@
       "fragmentSha256": "4b0241e86a51f229d97f2184ca3f4e58294434e7916caad1064b4e24b168db27"
     },
     {
-      "selector": ".ms-pad-xs",
-      "references": [
-        {
-          "className": "ms-pad-xs",
-          "hits": [
-            {
-              "file": "src/generated/code-transcript/code-transcript.mjs",
-              "binding": "b1e",
-              "generator": "scripts/extract-code-transcript-v4.mjs",
-              "sourceVersion": "3.6556.2",
-              "reachable": true
-            },
-            {
-              "file": "src/generated/code-transcript/code-transcript.mjs",
-              "binding": "k1e",
-              "generator": "scripts/extract-code-transcript-v4.mjs",
-              "sourceVersion": "3.6556.2",
-              "reachable": true
-            }
-          ]
-        }
-      ],
-      "baseline": "snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/c6a992d55-Che1orl5.css",
-      "baselineVersion": "3.6556.2",
-      "start": 105362,
-      "end": 105411,
-      "sha256": "a6d84b54f047c90237cd8f4dcca96331f3415afbadd5ecfef627727710068876",
-      "contexts": [],
-      "fragmentSha256": "a6d84b54f047c90237cd8f4dcca96331f3415afbadd5ecfef627727710068876"
-    },
-    {
       "selector": ".me-\\[calc\\(\\(40px-var\\(--cds-h-control\\)\\)\\/2-var\\(--cds-pad-md\\)\\)\\]",
       "references": [
         {
@@ -717,7 +694,7 @@
               "binding": "_",
               "generator": "scripts/extract-session-rail-v4.mjs",
               "sourceVersion": "3.6556.2",
-              "reachable": true
+              "reachable": false
             }
           ]
         }
@@ -889,30 +866,6 @@
       "fragmentSha256": "f29461896d691b0ed02d6f94371d5a72801ca6f4a336f41d9f8f685e5e2bf61b"
     },
     {
-      "selector": ".max-w-28",
-      "references": [
-        {
-          "className": "max-w-28",
-          "hits": [
-            {
-              "file": "src/generated/code-transcript/code-transcript.mjs",
-              "binding": "l1e",
-              "generator": "scripts/extract-code-transcript-v4.mjs",
-              "sourceVersion": "3.6556.2",
-              "reachable": true
-            }
-          ]
-        }
-      ],
-      "baseline": "snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/c6a992d55-Che1orl5.css",
-      "baselineVersion": "3.6556.2",
-      "start": 181232,
-      "end": 181278,
-      "sha256": "e9e618960d2d6eb0ac9dd37711519e3a27e51bf47503a10686126c88d384a141",
-      "contexts": [],
-      "fragmentSha256": "e9e618960d2d6eb0ac9dd37711519e3a27e51bf47503a10686126c88d384a141"
-    },
-    {
       "selector": ".max-w-\\[calc\\(100\\%_-_var\\(--cmp-lead-w\\)\\)\\]",
       "references": [
         {
@@ -935,30 +888,6 @@
       "sha256": "c76d7a929c91f1e9ff806b49af9c747628cb2f2f9ec1ee462535aff53a5c0c4a",
       "contexts": [],
       "fragmentSha256": "c76d7a929c91f1e9ff806b49af9c747628cb2f2f9ec1ee462535aff53a5c0c4a"
-    },
-    {
-      "selector": ".scale-90",
-      "references": [
-        {
-          "className": "scale-90",
-          "hits": [
-            {
-              "file": "src/generated/code-composer/composer-glyph.mjs",
-              "binding": "p",
-              "generator": "scripts/extract-code-composer.mjs",
-              "sourceVersion": "3.6556.2",
-              "reachable": false
-            }
-          ]
-        }
-      ],
-      "baseline": "snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/c6a992d55-Che1orl5.css",
-      "baselineVersion": "3.6556.2",
-      "start": 209476,
-      "end": 209579,
-      "sha256": "35512b8e608ba79f43a3a7a0206a9f48ee2221b059673eb05d48fe12e989c0a9",
-      "contexts": [],
-      "fragmentSha256": "35512b8e608ba79f43a3a7a0206a9f48ee2221b059673eb05d48fe12e989c0a9"
     },
     {
       "selector": ".bg-\\[color-mix\\(in_srgb\\,var\\(--cds-surface-3\\)_70\\%\\,transparent\\)\\]",
@@ -1182,30 +1111,6 @@
       "sha256": "aabf00565a175863fc6f04676e44abee7d414ad6408f68b4610e09a4398f56d3",
       "contexts": [],
       "fragmentSha256": "aabf00565a175863fc6f04676e44abee7d414ad6408f68b4610e09a4398f56d3"
-    },
-    {
-      "selector": ".pt-\\[var\\(--df-group-pt\\)\\]",
-      "references": [
-        {
-          "className": "pt-[var(--df-group-pt)]",
-          "hits": [
-            {
-              "file": "src/generated/sidebar-sections/group-label.mjs",
-              "binding": "lA",
-              "generator": "scripts/extract-sidebar-sections.mjs",
-              "sourceVersion": "3.6556.2",
-              "reachable": true
-            }
-          ]
-        }
-      ],
-      "baseline": "snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/c6a992d55-Che1orl5.css",
-      "baselineVersion": "3.6556.2",
-      "start": 381642,
-      "end": 381702,
-      "sha256": "17a96a061d456e9bf2b52c4bf4851b04a1829f772fda31bb5b24bc17352aa369",
-      "contexts": [],
-      "fragmentSha256": "17a96a061d456e9bf2b52c4bf4851b04a1829f772fda31bb5b24bc17352aa369"
     },
     {
       "selector": ".pr-\\[96px\\]",
@@ -1535,13 +1440,6 @@
               "generator": "scripts/extract-pierre-changes-v4.mjs",
               "sourceVersion": "3.6556.2",
               "reachable": true
-            },
-            {
-              "file": "src/source-diff.jsx",
-              "binding": "ChangesFileHeader",
-              "generator": "host",
-              "sourceVersion": null,
-              "reachable": true
             }
           ]
         },
@@ -1554,13 +1452,6 @@
               "generator": "scripts/extract-pierre-changes-v4.mjs",
               "sourceVersion": "3.6556.2",
               "reachable": true
-            },
-            {
-              "file": "src/source-diff.jsx",
-              "binding": "ChangesFileHeader",
-              "generator": "host",
-              "sourceVersion": null,
-              "reachable": true
             }
           ]
         },
@@ -1572,13 +1463,6 @@
               "binding": "_a",
               "generator": "scripts/extract-pierre-changes-v4.mjs",
               "sourceVersion": "3.6556.2",
-              "reachable": true
-            },
-            {
-              "file": "src/source-diff.jsx",
-              "binding": "ChangesFileHeader",
-              "generator": "host",
-              "sourceVersion": null,
               "reachable": true
             }
           ]
@@ -1604,13 +1488,6 @@
               "generator": "scripts/extract-pierre-changes-v4.mjs",
               "sourceVersion": "3.6556.2",
               "reachable": true
-            },
-            {
-              "file": "src/source-diff.jsx",
-              "binding": "ChangesFileHeader",
-              "generator": "host",
-              "sourceVersion": null,
-              "reachable": true
             }
           ]
         },
@@ -1623,13 +1500,6 @@
               "generator": "scripts/extract-pierre-changes-v4.mjs",
               "sourceVersion": "3.6556.2",
               "reachable": true
-            },
-            {
-              "file": "src/source-diff.jsx",
-              "binding": "ChangesFileHeader",
-              "generator": "host",
-              "sourceVersion": null,
-              "reachable": true
             }
           ]
         },
@@ -1641,13 +1511,6 @@
               "binding": "_a",
               "generator": "scripts/extract-pierre-changes-v4.mjs",
               "sourceVersion": "3.6556.2",
-              "reachable": true
-            },
-            {
-              "file": "src/source-diff.jsx",
-              "binding": "ChangesFileHeader",
-              "generator": "host",
-              "sourceVersion": null,
               "reachable": true
             }
           ]
@@ -1877,37 +1740,6 @@
         }
       ],
       "fragmentSha256": "de1dfd13df66de538393eddd0195102cfa45039da031edd2fddf13dd26210d34"
-    },
-    {
-      "selector": ".placeholder\\:text-\\[var\\(--diff-widget-muted\\,var\\(--cds-text-muted\\)\\)\\]::placeholder",
-      "references": [
-        {
-          "className": "placeholder:text-[var(--diff-widget-muted,var(--cds-text-muted))]",
-          "hits": [
-            {
-              "file": "src/generated/pierre-changes/pierre-c82eca2bd-CImI7zNG.mjs",
-              "binding": "ke",
-              "generator": "scripts/extract-pierre-changes-v4.mjs",
-              "sourceVersion": "3.6556.2",
-              "reachable": true
-            },
-            {
-              "file": "src/generated/pierre-changes/pierre-changes.mjs",
-              "binding": "Zs",
-              "generator": "scripts/extract-pierre-changes-v4.mjs",
-              "sourceVersion": "3.6556.2",
-              "reachable": true
-            }
-          ]
-        }
-      ],
-      "baseline": "snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/c6a992d55-Che1orl5.css",
-      "baselineVersion": "3.6556.2",
-      "start": 662242,
-      "end": 662383,
-      "sha256": "5c955e6ed48449155f2c7c8182565de9c67438620ba12fa19920259531c5b58c",
-      "contexts": [],
-      "fragmentSha256": "5c955e6ed48449155f2c7c8182565de9c67438620ba12fa19920259531c5b58c"
     },
     {
       "selector": ".placeholder\\:text-text-500\\/70::placeholder",
@@ -3213,7 +3045,7 @@
               "binding": "IS",
               "generator": "scripts/extract-cowork-approval-v4.mjs",
               "sourceVersion": "3.6556.2",
-              "reachable": true
+              "reachable": false
             }
           ]
         }
@@ -3843,8 +3675,8 @@
   ],
   "tokens": [],
   "legacyDebt": {
-    "rules": 118,
-    "regionRules": 109,
+    "rules": 113,
+    "regionRules": 104,
     "tokens": [],
     "owners": [
       {
@@ -3927,7 +3759,6 @@
         ],
         "files": [
           "src/generated/code-composer/chat-composer-shell.mjs",
-          "src/generated/code-composer/composer-glyph.mjs",
           "src/generated/code-composer/composer-tokens.mjs"
         ],
         "classes": [
@@ -3961,10 +3792,9 @@
           "compact:pt-1",
           "compact:pt-3",
           "compact:py-3",
-          "max-w-[calc(100%_-_var(--cmp-lead-w))]",
-          "scale-90"
+          "max-w-[calc(100%_-_var(--cmp-lead-w))]"
         ],
-        "rules": 32,
+        "rules": 31,
         "baselines": [
           "3.6556.2"
         ]
@@ -4068,13 +3898,11 @@
           "[@media(pointer:coarse)]:block",
           "compact:pb-4",
           "epitaxy-task-row-secondary",
-          "max-w-28",
           "me-pad-xs",
-          "ms-pad-xs",
           "pe-[calc(var(--cds-h-control)+2*var(--cds-pad-xs))]",
           "pe-[calc(var(--cds-h-control)+var(--cds-gap-xs))]"
         ],
-        "rules": 21,
+        "rules": 19,
         "baselines": [
           "3.6556.2"
         ]
@@ -4158,10 +3986,9 @@
           "enabled:hover:bg-[linear-gradient(var(--cds-alpha-2),var(--cds-alpha-2))]",
           "group-focus-within/diff-file:opacity-100",
           "group-hover/diff-file:opacity-100",
-          "group/diff-file",
-          "placeholder:text-[var(--diff-widget-muted,var(--cds-text-muted))]"
+          "group/diff-file"
         ],
-        "rules": 4,
+        "rules": 3,
         "baselines": [
           "3.6556.2"
         ]
@@ -4237,10 +4064,9 @@
           "src/generated/sidebar-sections/group-label.mjs"
         ],
         "classes": [
-          "min-h-[calc(var(--df-group-pt)+(var(--df-row-h)-8px)+4px)]",
-          "pt-[var(--df-group-pt)]"
+          "min-h-[calc(var(--df-group-pt)+(var(--df-row-h)-8px)+4px)]"
         ],
-        "rules": 2,
+        "rules": 1,
         "baselines": [
           "3.6556.2"
         ]
@@ -4328,12 +4154,9 @@
           "src/source-diff.jsx"
         ],
         "classes": [
-          "enabled:hover:bg-[linear-gradient(var(--cds-alpha-2),var(--cds-alpha-2))]",
-          "group-focus-within/diff-file:opacity-100",
-          "group-hover/diff-file:opacity-100",
-          "group/diff-file"
+          "enabled:hover:bg-[linear-gradient(var(--cds-alpha-2),var(--cds-alpha-2))]"
         ],
-        "rules": 3,
+        "rules": 1,
         "baselines": [
           "3.6556.2"
         ]
@@ -4597,7 +4420,7 @@
           ]
         }
       ],
-      "note": "Rules no earlier-version generated region holds: only host files name these dropped utilities. Not region migration debt; rewrite the host call sites to official 4.16336.0 classes/tokens."
+      "note": "Rules no earlier-version generated region holds: only host files name these dropped utilities. Not region migration debt; rewrite the host call sites to official 6.28899.6 classes/tokens."
     }
   },
   "targetVersionUnresolved": []

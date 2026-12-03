@@ -19,9 +19,10 @@ function ChangeCounts({ additions, deletions }) {
   </span>;
 }
 
-// cc43287c9 ap = shared-18 fx: the Code pane's CdsRoot (density compact, experimental lx, className contents).
+// cc43287c9 ap = shared-18 fx: the Code pane's CdsRoot (density compact, experimental lx, className contents). 6.28899.6
+// shared-frame-DeSSgTpM.js#ia (CdsRoot) has no density: no density is passed (foundation F4).
 function CodePaneRoot({ children }) {
-  return <CdsRoot density="compact" experimental={codePaneExperimental} className="contents">{children}</CdsRoot>;
+  return <CdsRoot experimental={codePaneExperimental} className="contents">{children}</CdsRoot>;
 }
 
 const MODES = ["stash", "commit", "discard"];

@@ -21,7 +21,7 @@
 //     failure is an ensureResumed RPC error, never a card. Terminal rows carry no result / errors text either, so l() is
 //     false too and "repeatPrompt" / "refillPrompt" are unreachable.
 //   - lastPrompt.sentAt is undefined: a Codex userMessage has no timestamp (only the unreachable repeatPrompt reads it).
-import { decideErrorRetry } from "./generated/retry-decision/retry-decision.mjs";
+import { decideErrorRetry, retryWouldSend, unansweredPromptUuid } from "./generated/retry-decision/retry-decision.mjs";
 import { retryNudgeMessages, cannedNudges } from "./generated/retry-decision/retry-nudge-messages.mjs";
 import { isEmptyComposerText } from "./prompt-history-model.mjs";
 import { t } from "../electron/i18n/index.mjs";
@@ -101,21 +101,43 @@ export function lastRetryPrompt(items, canned = []) {
 //     was running when it arrived, c06cf64bb `t.pendingTurn!==null||t.errorKilledTurn`); a killed turn that is no longer
 //     active ends in a failed terminal row.
 // error is the message text (the bucket's error is a string; d only asks whether it is null).
-export function retryTurnState(items, turnErrors, { turnId = null, threadError = null, killedTurn = false, active = null, canned = [] } = {}) {
+// claude-6.28899.6-1to1-20261130 code-24 (6.28899.6 shared-73-DfCPGdCT.js#iT / cd1e71115-CWfeARTh.js#jr):
+// SSH resume missed categories set both nudgePointsAtNothing and noFailureBehindCard.
+const SSH_RESUME_MISSED = new Set(["ssh_resume_missed", "ssh_resume_still_missed"]);
+
+export function retryTurnState(items, turnErrors, { turnId = null, threadError = null, killedTurn = false, active = null, canned = [],
+  heldInput = [], streamLost = false, shownCategory = null, notYetRead = [], hasLiveProcess = false } = {}) {
   const thread = !!threadError;
   const failure = thread ? threadError : turnId && own(turnErrors, turnId) && turnErrors[turnId] ? turnErrors[turnId] : null;
   const errorKilledTurn = failure !== null && (thread ? killedTurn === true : true);
   // A still-running killed turn has no terminal row at all; one that stopped running is the thread's latest turn.
   const killedTurnId = thread && errorKilledTurn && !active ? latestTurnId(items) : null;
+  const messages = projectRetryMessages(items, turnErrors, { active, killedTurnId });
+  const lastPrompt = lastRetryPrompt(items, canned);
+  const sshResumeMissed = SSH_RESUME_MISSED.has(shownCategory ?? "");
+  const nudgePointsAtNothing =
+    shownCategory === "cli_resume_not_found" ||
+    shownCategory === "worktree_resume_refused" ||
+    sshResumeMissed ||
+    (shownCategory === "process_interrupted" &&
+      lastPrompt !== undefined &&
+      Array.isArray(notYetRead) &&
+      notYetRead.includes(lastPrompt.uuid) &&
+      lastPrompt.uuid === unansweredPromptUuid(messages) &&
+      !hasLiveProcess);
+  const noFailureBehindCard = shownCategory === "ssh_signed_out" || sshResumeMissed;
   return {
     error: failure === null ? null : typeof failure.message === "string" ? failure.message : "",
     errorKilledTurn,
     errorRejectedPrompt: null,
-    heldInput: [],
-    messages: projectRetryMessages(items, turnErrors, { active, killedTurnId }),
+    heldInput: Array.isArray(heldInput) ? heldInput : [],
+    messages,
     desktopSession: true,
-    conversationLost: false,
-    lastPrompt: lastRetryPrompt(items, canned),
+    conversationLost: shownCategory === "cli_resume_not_found" || shownCategory === "worktree_resume_refused",
+    nudgePointsAtNothing,
+    noFailureBehindCard,
+    streamLost: Boolean(streamLost),
+    lastPrompt,
   };
 }
 
@@ -150,8 +172,19 @@ export function retryNudgeInput(text) {
 // result: "nudge" | "nudgeBesideDraft" | "focus" (reachable on this host), or "resend" | "repeatPrompt" | "refillPrompt" |
 // "deliver" (unreachable, see the header). `now` is d's third argument (Date.now() by default).
 export function errorCardRetryDecision({ items, turnErrors, turnId = null, threadError = null, killedTurn = false, active = null,
-  draft = "", attachments = [], translate = t, now } = {}) {
-  const state = retryTurnState(items, turnErrors, { turnId, threadError, killedTurn, active, canned: retryCannedNudges(translate) });
+  draft = "", attachments = [], heldInput = [], streamLost = false, shownCategory = null, notYetRead = [], hasLiveProcess = false,
+  translate = t, now } = {}) {
+  const state = retryTurnState(items, turnErrors, { turnId, threadError, killedTurn, active, canned: retryCannedNudges(translate),
+    heldInput, streamLost, shownCategory, notYetRead, hasLiveProcess });
   const input = composerRetryInput(draft, attachments);
   return now === undefined ? decideErrorRetry(state, input) : decideErrorRetry(state, input, now);
+}
+
+// claude-6.28899.6-1to1-20261130 code-24 (6.28899.6 cd1e71115-CWfeARTh.js#Mr): what Try again would send
+// ("ownWords" | "nothing" | "heldMessage" | "nudge") for the host's projected retry state.
+export function errorCardRetryWouldSend({ items, turnErrors, turnId = null, threadError = null, killedTurn = false, active = null,
+  heldInput = [], streamLost = false, shownCategory = null, notYetRead = [], hasLiveProcess = false, translate = t } = {}) {
+  const state = retryTurnState(items, turnErrors, { turnId, threadError, killedTurn, active, canned: retryCannedNudges(translate),
+    heldInput, streamLost, shownCategory, notYetRead, hasLiveProcess });
+  return retryWouldSend(state);
 }

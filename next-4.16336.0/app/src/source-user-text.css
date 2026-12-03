@@ -144,7 +144,7 @@
   -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 3rem), transparent);
   mask-image: linear-gradient(to bottom, black calc(100% - 3rem), transparent);
 }
-/* Ghost xxs flush Button (data-step=1 tokens: 20px control, 6px pad-md, 5px
+/* Ghost xxs flush Button (data-size=xxs tokens, 6.28899.6 .cds-root [data-size=xxs]: 20px control, 6px pad-md, 5px
    radius, 12px/17px body, all times rem-scale) aligned to the column start. */
 .suc-show-more {
   position: relative;

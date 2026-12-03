@@ -4,6 +4,7 @@
 // "Load the rest of this message" 才有行可指。宿主自己的行（lead、host 行、失败发送、尾部通知）照旧作为不透明行。
 // transcript_hold_place（__gb__4175257006）关 → 回到宿主原样逐回合绘制（回退）。ooe 滚动器未切（见 r5-transcript.md）。
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

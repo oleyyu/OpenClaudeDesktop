@@ -141,7 +141,7 @@
       "target": "todo-list.mjs",
       "source": "cb6930dae-Dw_4c1QI.js",
       "sourceSha256": "950bd57f3a1576827fbcec5c9d003598664d58f243b9886124f935f29f6d8259",
-      "sha256": "382fa76fa8ad777d005f2b41c9002f3084e7a11d075892388ed259d96e9359d5",
+      "sha256": "2d661a3824861d0893a174a73f917547508246334bf40b19ae5861aaa404e428",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -1271,7 +1271,7 @@
       "target": "chip-text.mjs",
       "source": "cd4f82e77-CAMIsQ30.js",
       "sourceSha256": "220d43dbdc2b6c5d52db7b28625ee8e01af7921d3f1abc8ca841f4f7f1ec4800",
-      "sha256": "37970e61c4b57dc0f2a148b86b72e904e9f1f45e815b0336cdb5af21b00527cd",
+      "sha256": "121dc1b79566776a108fb3a6d806cfb886a19bac8373350236312b466096a88e",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -3874,7 +3874,7 @@
       "target": "turn-box.mjs",
       "source": "cccc2cf0a-DhZC33Gc.js",
       "sourceSha256": "821cbb54743d9b600ada60e61c362d4c74570cad409bb3b199e8fcf960933c51",
-      "sha256": "5cc93e7287ba6374fa1577bdb3edd4f4c642210e5a6dcc0121a4d59592a4ddd8",
+      "sha256": "f8be004f7de1c690610aaf1d645f3167fa469fead88b7ef086c8b98b3d55f276",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -5011,6 +5011,128 @@
       "names": {
         "Df": "Jr"
       }
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cb6930dae-Dw_4c1QI.js#Ld",
+      "why": "6.28899.6 cb6930dae-lsuY_fBl.js#Dg (code-19): TodoList adds epitaxy-step-words, --cds-prose-code-color:currentColor, tasksListMarks (gap-3, group/done-step, data-crossed-out-step), fold (grid-rows + inert + py-1, no ul gap-xs), listRef, and mutedDone active-step highlight (cb6930dae#Dg/#Eg/#Tg, c59d3223f#Yn/#Zn)",
+      "fromSha256": "96098cf76b3a990a035d10b60d6ef3f319e481cac5ddc46647ae2e71f331c868",
+      "toSha256": "53f2c2b05cc0c9139ca844c3757446adec7f3b8b8db361252134cbb6d38a0b4e",
+      "from": "function Ld(e){let $=J9(14),{todos:t,mutedDone:n,spin:r,unpadded:a,spinnerClassName:o,detail:c}=e,l=n!==void 0&&n,u=r===void 0||r,d=`flex flex-col gap-xs text-body select-text ${a!==void 0&&a?\"\":\"py-xs\"}`,f;if(J5($,0,c,l,u,o,t)){let e=J4($,6,c,l,u,o)?K4($,6,c,l,u,o,e=>s(\"li\",{className:`flex items-start gap-1 ${e.status===\"completed\"?l?\"text-secondary [--code-chip-ink:currentColor]\":\"line-through decoration-1 text-secondary\":\"text-primary\"}`,children:[i(Ta,{status:e.status,mutedDone:l,spin:u,spinnerClassName:o}),s(\"div\",{className:\"epitaxy-markdown-inherit-color min-w-0 flex-1\",children:[i(In,{children:e.content}),c?.(e)]})]},e.id)):$[10];f=t.map(e),K5($,0,c,l,u,o,t,f)}else f=$[5];return J2($,11,d,f)?K2($,11,d,f,i(\"ul\",{role:\"list\",className:d,children:f})):$[13]}",
+      "to": "function Ld(e){let{todos:t,mutedDone:n,spin:r,unpadded:a,spinnerClassName:o,tasksListMarks:tm,fold:fd,detail:c,listRef:lr}=e,l=n!==void 0&&n,u=r===void 0||r,g=a!==void 0&&a,_=tm!==void 0&&tm,d=`flex flex-col ${fd===void 0?\"gap-xs \":\"\"}text-body select-text${g?\"\":\" py-xs\"}`,hl=(()=>{let m=t.filter(e=>e.status===\"in_progress\"),p=t.find(e=>e.status===\"pending\"),h=m.length>0?m:p&&[p];return new Set((_||!l||!h?t:h).map(e=>e.id))})(),f=t.map((e,idx)=>{let done=e.status===\"completed\",cross=_&&done,struck=done&&!l,dim=!struck&&(done?!_:!hl.has(e.id)),rowCls=[\"flex items-start\",_?\"gap-3\":\"gap-1\",struck&&\"line-through decoration-1\",_&&done&&\"group/done-step\",struck||dim?\"text-secondary\":\"text-primary\",dim&&\"[--cds-prose-code-color:currentColor]\"].filter(Boolean).join(\" \"),folded=fd!==void 0&&!fd.open&&(idx<fd.from||idx>=fd.to),md=i(In,{children:e.content}),words=_?i(\"div\",{\"data-crossed-out-step\":cross?\"\":void 0,className:cross?\"group-hover/done-step:text-inherit group-hover/done-step:no-underline group-hover/done-step:[--cds-prose-code-color:inherit] group-focus-within/done-step:text-inherit group-focus-within/done-step:no-underline group-focus-within/done-step:[--cds-prose-code-color:inherit] line-through decoration-current/60 [--cds-prose-code-color:currentColor] text-muted-as-tertiary\":void 0,children:md}):md,body=[i(Ta,{status:e.status,mutedDone:l,spin:u,spinnerClassName:o}),s(\"div\",{className:\"epitaxy-markdown-inherit-color epitaxy-step-words min-w-0 flex-1\",children:[words,!folded&&c?.(e)]})];return fd===void 0?s(\"li\",{className:rowCls,children:body},e.id):i(\"li\",{className:`grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-base ease-out motion-reduce:transition-none ${folded?\"grid-rows-[0fr] opacity-0\":\"grid-rows-[1fr]\"}`,inert:folded,children:i(\"div\",{className:\"min-h-0 overflow-y-clip\",children:s(\"div\",{className:`${rowCls} py-1`,children:body})})},e.id)});return i(\"ul\",{ref:lr,role:\"list\",className:d,children:f})}"
+    },
+    {
+      "binding": "cb6930dae-Dw_4c1QI.js#Ld",
+      "why": "6.28899.6 cb6930dae-lsuY_fBl.js#Eg (code-19): pins 6.28899.6 cb6930dae#Eg step row classes (gap-3, group/done-step, --cds-prose-code-color:currentColor)",
+      "fromSha256": "2a2c22f7d724b428e1654dc173c3cda007a34ee79a79c256dc0f8f31e62f5c25",
+      "toSha256": "2a2c22f7d724b428e1654dc173c3cda007a34ee79a79c256dc0f8f31e62f5c25",
+      "from": "\"[--cds-prose-code-color:currentColor]\"",
+      "to": "\"[--cds-prose-code-color:currentColor]\""
+    },
+    {
+      "binding": "cb6930dae-Dw_4c1QI.js#Ld",
+      "why": "6.28899.6 cb6930dae-lsuY_fBl.js#Tg (code-19): pins 6.28899.6 cb6930dae#Tg fold transition classes",
+      "fromSha256": "3b11e4142696b388e0fb482916c6f4cbc0466129d9fd4f5895a723510362bc68",
+      "toSha256": "3b11e4142696b388e0fb482916c6f4cbc0466129d9fd4f5895a723510362bc68",
+      "from": "grid-rows-[0fr] opacity-0",
+      "to": "grid-rows-[0fr] opacity-0"
+    },
+    {
+      "binding": "cb6930dae-Dw_4c1QI.js#Ld",
+      "why": "6.28899.6 c59d3223f-BB18H9wh.js#Zn (code-19): pins 6.28899.6 c59d3223f#Zn crossed-out step class string",
+      "fromSha256": "cca315567ee4deebd4ebc28f21a7708d8e8d7c65470db7fea57db17b8e409b15",
+      "toSha256": "cca315567ee4deebd4ebc28f21a7708d8e8d7c65470db7fea57db17b8e409b15",
+      "from": "line-through decoration-current/60 [--cds-prose-code-color:currentColor] text-muted-as-tertiary",
+      "to": "line-through decoration-current/60 [--cds-prose-code-color:currentColor] text-muted-as-tertiary"
+    },
+    {
+      "binding": "cd4f82e77-CAMIsQ30.js#He",
+      "why": "6.28899.6 c25f560cb-BEJlEmqM.js#l (code-23): resolve_conflicts prompt falls back to \"This pull request\" or \"PR #N\" when number/url is absent",
+      "fromSha256": "18267d8de09cf358a1a1f59593df53d5cacf537ba430524117eb88c0e337a7e3",
+      "toSha256": "dc03e1b79c428f7909e3c118523a68a935604f273ccd79d4ad10c566a585fb63",
+      "from": "function He(e,t){return`PR #${e} (${t}) has merge conflicts with its base branch. Merge the base branch in, resolve the conflicts, and push.`}",
+      "to": "function He(e,t){let n=\"This pull request\";return Number.isSafeInteger(e)&&e>0&&(n=t===void 0?`PR #${e}`:`PR #${e} (${t})`),`${n} has merge conflicts with its base branch. Merge the base branch in, resolve the conflicts, and push.`}"
+    },
+    {
+      "binding": "cd4f82e77-CAMIsQ30.js#j",
+      "why": "6.28899.6 c25f560cb-BEJlEmqM.js#u (code-23): chip-text PR/git action messages add viewChanges (\"View changes\") and update commit message id",
+      "fromSha256": "2ac966ac490adcf0df30ac0b1978d8993d45f1069b324539f6b1ae44023e8e56",
+      "toSha256": "c0deaef77c8d3be9714979973ab02eb978c10e43dc082575ff402dd8967030fa",
+      "from": "commit:{defaultMessage:\"Commit changes\",id:\"PQy14pRnLi\"}})",
+      "to": "commit:{defaultMessage:\"Commit changes\",id:\"nel443WXTI\"},viewChanges:{defaultMessage:\"View changes\",id:\"GjvELmv6Lt\"}})"
+    },
+    {
+      "binding": "cd4f82e77-CAMIsQ30.js#Ze",
+      "why": "6.28899.6 c25f560cb-BEJlEmqM.js#de (code-23): chip prompt sanitization regex includes Arabic/Mongolian/Egyptian format controls from 6.28899.6",
+      "fromSha256": "ead1c180773fcfbbd09fb7ee5beec38445674c5f3077d3021e2663c238820094",
+      "toSha256": "15c881f7b52f65892316edbfa8df3986f5d82050313a73253e636ecbd215601f",
+      "from": "/[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800\\uFFFC\\u{1D159}\\u{13441}\\u{13442}\\u{16910}\\u{16FE4}]/u",
+      "to": "/[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u0890\\u0891\\u180F\\u2800\\uFFFC\\u{1D159}\\u{13430}-\\u{1343F}\\u{13441}\\u{13442}\\u{16910}\\u{16FE4}]/u"
+    },
+    {
+      "binding": "cccc2cf0a-DhZC33Gc.js#ZA",
+      "why": "6.28899.6 c8abb834a-CHwiGwRv.js#jn (code-23): NextActionsRow treats builtIn wrap-up replies as composer-loading rather than direct-send",
+      "fromSha256": "789a2fff8334391727af92e4e3e3c95c8c40a2465449f5ba93e0cf9a1d7e48a3",
+      "toSha256": "8248031e0f8115ec488a34f2da9186787204f8634b5e0935b0ceaad27818bdf8",
+      "from": "ae=cp(t),oe=ee&&ae,",
+      "to": "ae=cp(t)&&F?.builtIn!==!0,oe=ee&&ae,"
+    },
+    {
+      "binding": "cccc2cf0a-DhZC33Gc.js#ZA",
+      "why": "6.28899.6 c8abb834a-CHwiGwRv.js#jn (code-23): NextActionsRow suppresses recap and ask when wrapUp.afterAnswer is true",
+      "fromSha256": "9ea800f35911a237d38963ac1dfe7045ba12dde4d2892d0b8de48b9de597af43",
+      "toSha256": "b35bd1eb16eba1e0faead90be83d2a2049efb4f28be35fe9347cc38b99c3e616",
+      "from": "At=Dt&&(He||St||We),jt=J1($,112,At)||J1($,113,F?.recap)?I1($,113,Z1($,112,At?no(F?.recap):void 0,At),F?.recap):$[114],Mt=J1($,115,Dt)||J1($,116,F?.next?.ask)?I1($,116,Z1($,115,Dt?no(F?.next?.ask):void 0,Dt),F?.next?.ask):$[117],Nt=J3($,118,ue,B,F)?K3($,118,ue,B,F,ue?XA(F,B):void 0):$[121],Pt=J5($,122,Mt,kt,St,ut,Et,Ot,We)?K5($,122,Mt,kt,St,ut,Et,Ot,We,kt||(St||We)&&Mt!==void 0?Mt??\"\":Ot?St?ej(ut):Et===void 0?\"\":$A(ut,Et):\"\"):$[129]",
+      "to": "At=Dt&&(He||St||We),aa=At&&F?.afterAnswer===!0,jt=At&&!aa?no(F?.recap):void 0,Mt=J1($,115,Dt)||J1($,116,F?.next?.ask)?I1($,116,Z1($,115,Dt?no(F?.next?.ask):void 0,Dt),F?.next?.ask):$[117],Nt=J3($,118,ue,B,F)?K3($,118,ue,B,F,ue?XA(F,B):void 0):$[121],Pt=aa?\"\":kt||(St||We)&&Mt!==void 0?Mt??\"\":Ot?St?ej(ut):Et===void 0?\"\":$A(ut,Et):\"\""
+    },
+    {
+      "binding": "cccc2cf0a-DhZC33Gc.js#ZA",
+      "why": "6.28899.6 c8abb834a-CHwiGwRv.js#jn (code-23): NextActionsRow renders afterAnswer chips beside the dismiss button in a control-height row",
+      "fromSha256": "8544b7c3efd813c840cc137f9b584e76fd8f8dcd025846341db75a724aedd120",
+      "toSha256": "3f32cc93a034593d8e5ca4162f56382cf716b68194849790c749e91145742686",
+      "from": "if(M||Pt===\"\"&&(jt===void 0||Be.length===0&&!St))return Jt;let X=J3($,170,St,wt,Bt)?K3($,170,St,wt,Bt,St||wt?null:u(ms,{onDismiss:Bt})):$[173],Yt=wt?void 0:\"flex min-w-0 flex-col gap-md\",Xt=J2($,174,X,jt)?K2($,174,X,jt,jt===void 0?null:u(QA,{dismiss:X,children:u(\"p\",{dir:\"auto\",className:\"text-body text-secondary select-text break-words\",children:jt})})):$[176],Zt=J3($,177,Pt,X,jt)?K3($,177,Pt,X,jt,Pt===\"\"?null:u(QA,{dismiss:jt===void 0?X:null,children:u(\"p\",{dir:\"auto\",className:\"text-body text-primary select-text break-words\",children:Pt})})):$[180];return J5($,181,wt,Jt,Yt,Xt,Zt)?K5($,181,wt,Jt,Yt,Xt,Zt,h(\"div\",{hidden:wt,className:Yt,children:[Xt,Zt,Jt]})):$[186]",
+      "to": "if(M||Pt===\"\"&&!(aa&&Be.length>0)&&(jt===void 0||Be.length===0&&!St))return Jt;let X=J3($,170,St,wt,Bt)?K3($,170,St,wt,Bt,St||wt?null:u(ms,{onDismiss:Bt})):$[173],Yt=wt?void 0:\"flex min-w-0 flex-col gap-md\",Xt=J2($,174,X,jt)?K2($,174,X,jt,jt===void 0?null:u(QA,{dismiss:X,children:u(\"p\",{dir:\"auto\",className:\"text-body text-secondary select-text break-words\",children:jt})})):$[176],Zt=J3($,177,Pt,X,jt)?K3($,177,Pt,X,jt,Pt===\"\"?null:u(QA,{dismiss:jt===void 0?X:null,children:u(\"p\",{dir:\"auto\",className:\"text-body text-primary select-text break-words\",children:Pt})})):$[180],xr=aa?h(\"div\",{className:\"flex min-w-0 items-start gap-sm\",children:[u(\"div\",{className:\"min-w-0 flex-1\",children:Jt}),X===null?null:u(\"div\",{className:\"flex h-control shrink-0 items-center\",children:X})]}):Jt;return h(\"div\",{hidden:wt,className:Yt,children:[Xt,Zt,xr]})"
+    },
+    {
+      "binding": "cccc2cf0a-DhZC33Gc.js#pj",
+      "why": "6.28899.6 c8abb834a-CHwiGwRv.js#J (code-23): TurnBox wraps TurnBoxTodos in the plan-exit / next-row hiding wrapper (c8abb834a#J)",
+      "fromSha256": "2e0c50c1e675272c07ff0f3d6364dd668f5d72f0be9607d35b1eab5ae3d397d8",
+      "toSha256": "e4b292d3c5be168db9c6ead64da0c29488b4264568ba12465f21534fd3171302",
+      "from": "f!==null&&!c?u(vj,{todos:f.todos,stale:f.stale,working:f.working,parked:g,parentId:t.type===\"local\"?t.id:void 0,agentsRunning:f.working?0:y}):null",
+      "to": "f!==null&&!c?u(\"div\",{inert:!1,className:\" [&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden\",children:u(\"div\",{className:\"min-h-0 min-w-0\",children:u(vj,{todos:f.todos,stale:f.stale,working:f.working,parked:g,parentId:t.type===\"local\"?t.id:void 0,agentsRunning:f.working?0:y})})}):null"
+    },
+    {
+      "binding": "cccc2cf0a-DhZC33Gc.js#pj",
+      "why": "6.28899.6 c8abb834a-CHwiGwRv.js#J (code-23): TurnBox forwards holdsRoom to TurnBoxCard when an afterAnswer wrap-up wants action",
+      "fromSha256": "69187f655c9ad0f4302fc243caaa36f766fb0bf79bc361dcee5d01f64e068be9",
+      "toSha256": "60ff5edd796e31f4aa8501917d728df98ade6d444450ff152c5b86c7e2138f78",
+      "from": "h(gj,{sessionId:t.id,isResponding:n,spacedByHost:d,children:[S,w]})",
+      "to": "h(gj,{sessionId:t.id,isResponding:n,spacedByHost:d,holdsRoom:_?.afterAnswer===!0&&ym(_),children:[S,w]})"
+    },
+    {
+      "binding": "cccc2cf0a-DhZC33Gc.js#gj",
+      "why": "6.28899.6 c8abb834a-CHwiGwRv.js#Kn (code-23): TurnBoxCard takes holdsRoom",
+      "fromSha256": "3f07cd17d0ae58b3c7a2ed4e3518c2dd44231e69ae847f396d41639904fb66b6",
+      "toSha256": "b3e228557bc78751fbb2b058e83261c5e790755dbd67939faa32498b78fe636c",
+      "from": "{sessionId:t,isResponding:n,spacedByHost:r,children:i}=e,",
+      "to": "{sessionId:t,isResponding:n,spacedByHost:r,holdsRoom:hr,children:i}=e,"
+    },
+    {
+      "binding": "cccc2cf0a-DhZC33Gc.js#gj",
+      "why": "6.28899.6 c8abb834a-CHwiGwRv.js#Kn (code-23): TurnBoxCard marks data-turn-box and data-holds-room and holds min-height while holdsRoom is active",
+      "fromSha256": "84b00e6e31b1d2dabdf786c0f0c6c3b4be19d108342872529e958e5c5ad1b47b",
+      "toSha256": "d948f84a8980a3a01a6dee1d244300fdfd78c27cddc5e118fdff3bd495e49170",
+      "from": "let h=`${r?\"\":\"mt-[var(--chat-turn-gap,15px)]\"} epitaxy-root motion-safe:animate-fade-in text-body text-primary break-words overflow-clip rounded-card shadow-[inset_0_0_0_1px_var(--cds-ring-color)] [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:hidden`;return J2($,8,i,h)?K2($,8,i,h,u(\"div\",{ref:a,className:h,children:i})):$[10]",
+      "to": "let dh=hr?\"\":void 0,h=`${r?\"\":\"mt-[var(--chat-turn-gap,15px)]\"} epitaxy-root motion-safe:animate-fade-in text-body text-primary break-words overflow-clip rounded-card shadow-[inset_0_0_0_1px_var(--cds-ring-color)] ${hr?\"min-h-[calc(var(--cds-h-control)+--spacing(8))] [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:invisible [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:!animate-none\":\"[&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:hidden\"}`;return J2($,8,i,h)?K2($,8,i,h,u(\"div\",{ref:a,\"data-turn-box\":\"\",\"data-holds-room\":dh,className:h,children:i})):$[10]"
+    },
+    {
+      "binding": "cccc2cf0a-DhZC33Gc.js#vj",
+      "why": "6.28899.6 c8abb834a-CHwiGwRv.js#Xn (code-23): TurnBoxTodos moves the next-row hiding selector up to TurnBox wrapper (c8abb834a#Xn)",
+      "fromSha256": "d7478ade29b56fb9ac5fbb76ef84725274db5d7aca66598e201196da85b483be",
+      "toSha256": "0e885aa08d4d4e946029a0f3686f575df74632ef2f0eae96476158a22f857b22",
+      "from": "className:\"flex flex-col gap-1 p-4 [&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden\"",
+      "to": "className:\"flex flex-col gap-1 p-4\""
     }
   ]
 }

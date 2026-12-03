@@ -36,7 +36,14 @@ import { EmptyState as gf } from "./empty-state.mjs";
 import { preventMouseDown as uh } from "./prevent-mouse-down.mjs";
 var Hb = y(function (e) {
   let $ = J9(39),
-    { sessionRef: t, title: n, isArchived: r, onSessionRemoved: i } = e,
+    {
+      sessionRef: t,
+      title: n,
+      isArchived: r,
+      ageLimitedByOrg: ag,
+      folderMissing: fm,
+      onSessionRemoved: i,
+    } = e,
     a = Yr(),
     o =
       J1($, 0, i) || J1($, 1, t.id)
@@ -52,7 +59,8 @@ var Hb = y(function (e) {
       isArchiving: m,
       isDeleting: h,
     } = oy(l),
-    g = vn(),
+    g = vn() || ag === !0,
+    fmCanStart = fm !== !0,
     _ = Mo(),
     v = J0($, 7) ? K0($, 7, sa()) : $[7],
     y = v && _.knownAllowed,
@@ -65,28 +73,30 @@ var Hb = y(function (e) {
       : $[9],
     C,
     w;
-  J1($, 10, g)
-    ? ((C = g
-        ? s(Q, {
-            defaultMessage: "Earlier messages may have expired",
-            id: "P7+Kxh5tAi",
-          })
-        : s(Q, {
-            defaultMessage: "Session not found on disk",
-            id: "OcN2GyDiz5",
-          })),
-      (w = g
+  ((C = g
+    ? s(Q, {
+        defaultMessage: "Earlier messages may have expired",
+        id: "P7+Kxh5tAi",
+      })
+    : s(Q, { defaultMessage: "Session not found on disk", id: "OcN2GyDiz5" })),
+    (w = g
+      ? fmCanStart
         ? s(Q, {
             defaultMessage:
               "This session\u2019s history may have been removed under your organization\u2019s retention policy. Send a message to start fresh in this directory, or archive or delete the session.",
             id: "LVXhsS1mg5",
           })
         : s(Q, {
+            defaultMessage:
+              "This session\u2019s history may have been removed under your organization\u2019s retention policy. You can archive or delete the session.",
+            id: "SwQACuOjup",
+          })
+      : fmCanStart
+        ? s(Q, {
             defaultMessage: "Send a message to start fresh in this directory.",
             id: "VJ5vi2nLRk",
-          })),
-      K2($, 10, g, C, w))
-    : ((C = $[11]), (w = $[12]));
+          })
+        : null));
   let E = J5($, 13, y, S, b, a, _)
       ? K5(
           $,
@@ -134,10 +144,7 @@ var Hb = y(function (e) {
                   defaultMessage: "Archive session",
                   id: "WIm4/6845I",
                 }),
-                children: s(Q, {
-                  defaultMessage: "Archive",
-                  id: "NOMnBofwOT",
-                }),
+                children: s(Q, { defaultMessage: "Archive", id: "NOMnBofwOT" }),
               }),
         )
       : $[23],

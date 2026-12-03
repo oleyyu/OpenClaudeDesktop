@@ -5,6 +5,7 @@
 // Jr tooltip that splits paths at "/" under a 480px cap (diffgit-05), F7's belowPane anchor (hi / Ds, diffgit-09) and the
 // per-file whitespace pause (Ca, diffgit-11). Generator provenance, SSR, a hook dispatcher, controlled DOM stand-ins and
 // the lightningcss cascade fixture; no browser, no Electron.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

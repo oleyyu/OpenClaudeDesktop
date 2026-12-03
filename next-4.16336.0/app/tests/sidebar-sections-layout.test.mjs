@@ -4,6 +4,7 @@
 // rule (shared-22 KO), and the store the original pieces call is bridged to main's sidebar-state. Nothing opens a
 // window: the pure layout model, SSR markup of the real SourceSidebar, its handlers taken from a controlled render (a
 // hook dispatcher, D21), and the bridged store with a recording handler.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -234,7 +235,8 @@ test('SSR: Pinned → manual sections → Sessions, every heading the original u
   assert.equal((body.match(/data-group-toggle="" aria-expanded="true"/g) || []).length, 3);
   assert.match(body, /class="group\/labelrow df-label-inset flex w-full items-center/);
   assert.match(body, /<span data-group-name="" class="min-w-0"><span dir="auto" class="dframe-fade-label [^"]*"[^>]*>(?:<[^>]+>)*Research</, 'uD fadeLabel (aD)');
-  assert.match(body, /data-group-caret=""/);
+  // shell-30: lA is ported to 6.28899.6 shared-18 Cj, whose DisclosureCaret is marked data-group-caret="stays".
+  assert.match(body, /data-group-caret="stays"/);
   assert.doesNotMatch(body, /source-group-heading|source-group-toggle|source-create-group|Ungrouped|>Custom</);
   // bC: the manual section is a group list with its label; its trailing is eO then the "+".
   // R4g-sidebar SB3 (X7-06): the section element is yx's CdsContextMenu.Trigger render, so Base UI adds its touch-callout style.

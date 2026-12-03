@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -340,8 +341,9 @@ test('custom group headers: no DotsVertical trigger, the empty copy invites a dr
   // w11-gate-sidebar: the session list layout groups with 3.6556.2 shared-22 OE's F = bE (w10-shell-sidebar-folder): a row
   // whose folder is not a repo is an {unsaved: {kind: "local"}} place group, `bE … {kind:"unsaved",unsaved:mE(e)}`, headed
   // "This computer" (shared-46 VL); Other (LE) only fills without F, so there is no Other bucket here.
+  // shell-30: the label's toggle sits in an h3 (6.28899.6 shared-18 Cj).
   const other = render({ sessions: [thread('s1', { cwd: '/tmp/plain' })], repoIdentities: { '/tmp/plain': { isRepo: false } }, onProject() {}, onSessionAction() {} });
-  assert.match(other, /data-group-key="project:kind::local"><div class="df-drag-shiftable" data-drag-key="label:project:kind::local"><div data-sidebar-group-label="" data-kind="group"[^>]*><button[^>]*data-group-toggle=""[^>]*><span data-group-name=""[^>]*><span[^>]*>(?:<[^>]+>)*This computer</);
+  assert.match(other, /data-group-key="project:kind::local"><div class="df-drag-shiftable" data-drag-key="label:project:kind::local"><div data-sidebar-group-label="" data-kind="group"[^>]*><h3[^>]*><button[^>]*data-group-toggle=""[^>]*><span data-group-name=""[^>]*><span[^>]*>(?:<[^>]+>)*This computer</);
   assert.doesNotMatch(other, /data-group-key="project:__no_project__"|>Other</);
   assert.doesNotMatch(other, /New session in Other/);
   const source = readFileSync(path.resolve(import.meta.dirname, '../src/source-sidebar.jsx'), 'utf8');

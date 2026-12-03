@@ -3,6 +3,7 @@
 // the popup edges; S3 "Open in {browserName}" (c8ae173c6 / main Ctr-Etr-Dtr); S5 the code theme grid has no py-md;
 // S7 the language picker has no reload note. Source only: official chunks are read as text, never run; dialogs render
 // with Vite SSR. No window, no GUI.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

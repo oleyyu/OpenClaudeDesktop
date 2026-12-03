@@ -32,7 +32,11 @@ import { installHostWindowState } from "./host-window-state.mjs";
 import { installHostSessionPresets } from "./host-session-presets.mjs";
 import { DesktopFrame, SidebarDockRootMarks, SidebarGlassLayer } from "./generated/frame-sidebar/frame.mjs";
 import { SidebarCollapsedTrigger } from "./generated/frame-sidebar/frame-chrome.mjs";
+// U-ALL-FIX-1126 Q4: shared-11 pn (useWindowChrome, sliced by this area) for the account menu's collisionPadding (shared-19 Ph).
+import { useWindowChrome } from "./generated/frame-sidebar/window-chrome.mjs";
 import { HOST_GROWTHBOOK, growthBookFlagKey } from "./host-growthbook.mjs";
+// U-ALL-FIX-1126 Q5: the hub-look GrowthBook features answer here too (useGrowthBookFlagWhen, useGrowthBookFeature).
+import { hubLookFlag } from "./frame-sidebar-hub-look.mjs";
 import { StartMessage, useStartIntl } from "./source-code-start-adapters.jsx";
 // shared-21 _O (SidebarHistoryNav) is sliced by the titlebar lane (scripts/extract-titlebar-v4.mjs), which also answers the
 // official history store (BrowserNavigation) from main.jsx's history: this boundary links that slice.
@@ -171,6 +175,8 @@ const inactiveLogo = Object.freeze({ onLogoClick: () => undefined, isBouncingLog
 // shared-25 go (useFeatureValue): a flag the host table does not list is not in the payload, `source: "unknownFeature"`,
 // which shared-25 jo reads as inPayload false (shared-8 DS: the collapsed edge strip shows unless the flag says off).
 const growthBookFeature = (key) => {
+  const hub = hubLookFlag(key);
+  if (hub !== undefined) return { value: hub, on: hub === true, off: hub !== true, source: "force" };
   const flag = growthBookFlagKey(key);
   if (!Object.hasOwn(HOST_GROWTHBOOK, flag)) return { value: null, on: false, off: true, source: "unknownFeature" };
   const value = HOST_GROWTHBOOK[flag];
@@ -261,8 +267,27 @@ function useAccountAvatar() {
 // align, className}` (QF passes align "start", className "w-[17rem]"). The host keeps its own item set (main.jsx
 // menuContent's account case, CdsDropdown parts: account.menuItems) and its open state (menu kind "account"); the open
 // state goes back through onOpenChange (QF: setOverflowMenuOpen and the profile-menu telemetry). r2-03.
+// U-ALL-FIX-1126 Q4: qF passes `collisionPadding: xe` to Y.Popup, `xe = be > 0 ? {top: be} : void 0` with be = shared-19 Ph():
+// `needsTrafficLightPadding ? 45 : dt() ? (incognito ? 45 : 36) : 0`, dt = shared-0 IH (Windows / Linux desktop): on macOS
+// 45 unless the window is full screen (pn: mac desktop && !fullscreen), then none.
+export function accountMenuCollisionTop({ needsTrafficLightPadding = false, windowsOrLinux = false, incognito = false } = {}) {
+  return needsTrafficLightPadding ? 45 : windowsOrLinux ? (incognito ? 45 : 36) : 0;
+}
+// xF's Learn more submenu: `Y.Popup {className: "min-w-[208px]", collisionAvoidance: Je, collisionPadding: d}` with Je =
+// `{side: "shift"}` and d = the same padding qF hands the menu. main.jsx renders the submenu popup through this part; the
+// padding reaches it through AccountMenuCollisionContext, which AccountMenu provides around its items.
+const AccountMenuCollisionContext = createContext(undefined);
+const ACCOUNT_SUBMENU_COLLISION_AVOIDANCE = Object.freeze({ side: "shift" });
+export function AccountSubmenuPopup({ className = "min-w-[208px]", children, ...rest }) {
+  const collisionPadding = useContext(AccountMenuCollisionContext);
+  return <CdsDropdown.Popup className={className} collisionAvoidance={ACCOUNT_SUBMENU_COLLISION_AVOIDANCE} collisionPadding={collisionPadding} {...rest}>{children}</CdsDropdown.Popup>;
+}
 function AccountMenu({ trigger, align = "end", className, onOpenChange }) {
   const account = useAccount();
+  const { needsTrafficLightPadding } = useWindowChrome();
+  const host = useHost();
+  const collisionTop = accountMenuCollisionTop({ needsTrafficLightPadding, windowsOrLinux: host.platform === "windows" || host.platform === "linux", incognito: !!host.incognito });
+  const collisionPadding = useMemo(() => (collisionTop > 0 ? { top: collisionTop } : undefined), [collisionTop]);
   const open = !!account.menuOpen;
   const seen = useRef(open);
   useEffect(() => {
@@ -276,7 +301,9 @@ function AccountMenu({ trigger, align = "end", className, onOpenChange }) {
   return (
     <CdsDropdown.Root open={open} onOpenChange={(next) => account.setMenuOpen?.(next)}>
       <CdsDropdown.Trigger render={trigger} aria-expanded={open} />
-      <CdsDropdown.Popup side="top" align={align} className={className}>{items.current}</CdsDropdown.Popup>
+      <CdsDropdown.Popup side="top" align={align} collisionPadding={collisionPadding} className={className}>
+        <AccountMenuCollisionContext.Provider value={collisionPadding}>{items.current}</AccountMenuCollisionContext.Provider>
+      </CdsDropdown.Popup>
     </CdsDropdown.Root>
   );
 }
@@ -391,8 +418,8 @@ export const HOST_ANSWERS = {
   useDesktopNavButtons: ["gate", () => true],
   useSidebarBootPlaceholderReport: ["gap", noEffect], // JT: native boot placeholder report
   useMobileUpsellEnabled: ["gate", () => false],
-  // collapsed trigger fO
-  useSidebarAttentionIndicator: ["gap", () => false], // lO: update banner / unread counts of the official stores
+  // collapsed trigger fO (shell-07: 6 index#DGt/#IWt attention state "newItems" | { tabStatus } drives CdsPulse & aria-label)
+  useSidebarAttentionIndicator: ["host", () => useHost().sidebarAttention],
   runSidebarViewTransition: ["host", (callback) => callback()],
   // fO's toggle: Y's own toggleCollapsed (narrow / docked: the peek; else the stored preference), which main.jsx follows.
   useSidebarToggle: ["host", (source) => stable(sidebarToggleBySource, source, () => () => officialFrameStore.getState().toggleCollapsed())],
@@ -450,7 +477,7 @@ export const HOST_ANSWERS = {
   removeCrashReportTag: ["gap", noEffect], // rj
   // GrowthBook / i18n
   useGrowthBookFeature: ["host", growthBookPayloadFeature], // shared-25 go: asked by payload key (yu id)
-  growthBookValue: ["host", (key, fallback) => { const flag = growthBookFlagKey(key); return Object.hasOwn(HOST_GROWTHBOOK, flag) ? HOST_GROWTHBOOK[flag] : fallback; }],
+  growthBookValue: ["host", (key, fallback) => { const hub = hubLookFlag(key); if (hub !== undefined) return hub; const flag = growthBookFlagKey(key); return Object.hasOwn(HOST_GROWTHBOOK, flag) ? HOST_GROWTHBOOK[flag] : fallback; }],
   useIntl: ["host", () => useStartIntl()],
   FormattedMessage: ["host", StartMessage],
 };

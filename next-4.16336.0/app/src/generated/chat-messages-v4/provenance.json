@@ -9,13 +9,13 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "frame-sidebar-nav": "68234d18dc9801360202fb0acedecc9c69b9d55ddfcaf51eed5247c6715b465d",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649",
-    "working-line-v4": "a8643190175e64a76ad6b902c7071978a35e8bbca3aae07bc90f0b7e3f8e94a1",
-    "session-rail-kit-v4": "d503708edd688b20c3a92e35cfcd097c048a90deda862533044d2973cd6043e2"
+    "frame-sidebar-nav": "fa4a04e1e716285cc8985f270a00844074dc90faad91b64d628679a338fed8c4",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
+    "working-line-v4": "6b011475f4bcf5d4c8a0ea4644ec345a3d4ae92f3c6def0e8f76856ba980762b",
+    "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061"
   },
   "roots": [
     {
@@ -56,6 +56,14 @@
       "name": "ChatFooterSpark",
       "export": null,
       "declarationSha256": "2b737ed03c5831ecb5aa9be5c26eb4bfacc9262a2023512c33f34f0562f909e0",
+      "pinned": true
+    },
+    {
+      "file": "ca2ef848d-DA54buzo.js",
+      "local": "dB",
+      "name": "ChatLiveRowSpark",
+      "export": null,
+      "declarationSha256": "f26cd2d63f61f4a24255ec25068e18013eb81e903bba13f23fc9d8803eede51a",
       "pinned": true
     },
     {
@@ -135,10 +143,6 @@
     {
       "key": "ca2ef848d-DA54buzo.js#W$",
       "sha256": "c00815f441f430699bad9770e99618e0ba43990f5db70415f5fa11ee85aeb1e6"
-    },
-    {
-      "key": "ca2ef848d-DA54buzo.js#U$",
-      "sha256": "f6f5b687086ad86159adfface2dc3f1f4a94be096f2b2a57206f91a5dd553ae7"
     },
     {
       "key": "c49573414-CW4mWVDA.js#nt",
@@ -316,6 +320,13 @@
       "name": "useChatConversationMessage",
       "hostAdapter": "src/source-chat-messages-adapters.jsx",
       "declarationSha256": "9a802187cea05b39fbade31e874ad1bc2916cd75b44b960b15c760d637988bb8",
+      "pinned": true
+    },
+    {
+      "original": "ca2ef848d-DA54buzo.js#U$",
+      "name": "chatSparkGreeting",
+      "hostAdapter": "src/source-chat-messages-v4-adapters.jsx",
+      "declarationSha256": "f6f5b687086ad86159adfface2dc3f1f4a94be096f2b2a57206f91a5dd553ae7",
       "pinned": true
     },
     {
@@ -568,11 +579,11 @@
     },
     {
       "module": "message-row.mjs",
-      "local": "V",
-      "kind": "shared-graph",
-      "from": "../cds-core/shared-frame.mjs",
-      "name": "CdsButton",
-      "via": "shared-frame-CJdE5Ria.js:Id"
+      "local": "Sd",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-2.mjs",
+      "name": "m7",
+      "via": "shared-2-CsjIBQD8.js:t"
     },
     {
       "module": "message-row.mjs",
@@ -589,14 +600,6 @@
       "from": "react/jsx-runtime",
       "name": "jsxs",
       "via": "vendor-frame-BckkO60Y.js:Ka"
-    },
-    {
-      "module": "message-row.mjs",
-      "local": "f_",
-      "kind": "adapter",
-      "from": "../../source-chat-messages-v4-adapters.jsx",
-      "name": "ChatWarningMarkdown",
-      "via": "vendor-markdown-CoTLcoVs.js:c"
     },
     {
       "module": "message-row.mjs",
@@ -637,6 +640,14 @@
       "from": "../session-rail-kit-v4/shared-38-DyF0_Fim.mjs",
       "name": "oo",
       "via": "shared-38-DyF0_Fim.js:w"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "_d",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "ownerWindow",
+      "via": "shared-25-D-aF0gt9.js#_d"
     },
     {
       "module": "shared-8.mjs",
@@ -696,6 +707,14 @@
     },
     {
       "module": "disclaimer.mjs",
+      "local": "F",
+      "kind": "react",
+      "from": "react",
+      "name": "useLayoutEffect",
+      "via": "vendor-frame-BckkO60Y.js:xo"
+    },
+    {
+      "module": "disclaimer.mjs",
       "local": "H",
       "kind": "shared-graph",
       "from": "../cds-core/shared-frame.mjs",
@@ -725,6 +744,14 @@
       "from": "../../source-chat-messages-v4-adapters.jsx",
       "name": "useIncognitoChat",
       "via": "shared-36-fqRFYwOb.js:oi"
+    },
+    {
+      "module": "disclaimer.mjs",
+      "local": "N",
+      "kind": "react",
+      "from": "react",
+      "name": "useRef",
+      "via": "vendor-frame-BckkO60Y.js:wo"
     },
     {
       "module": "disclaimer.mjs",
@@ -760,6 +787,14 @@
     },
     {
       "module": "disclaimer.mjs",
+      "local": "U$",
+      "kind": "adapter",
+      "from": "../../source-chat-messages-v4-adapters.jsx",
+      "name": "chatSparkGreeting",
+      "via": "ca2ef848d-DA54buzo.js#U$"
+    },
+    {
+      "module": "disclaimer.mjs",
       "local": "Zy",
       "kind": "adapter",
       "from": "../../source-chat-messages-v4-adapters.jsx",
@@ -789,6 +824,14 @@
       "from": "react",
       "name": "useSyncExternalStore",
       "via": "vendor-frame-BckkO60Y.js:Eo"
+    },
+    {
+      "module": "disclaimer.mjs",
+      "local": "d",
+      "kind": "react",
+      "from": "react-dom",
+      "name": "createPortal",
+      "via": "vendor-frame-BckkO60Y.js:Ia"
     },
     {
       "module": "disclaimer.mjs",
@@ -1232,6 +1275,14 @@
     },
     {
       "module": "feedback-form.mjs",
+      "local": "cdsTextAreaField",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsTextAreaField",
+      "via": "shared-frame-CJdE5Ria.js:Xi"
+    },
+    {
+      "module": "feedback-form.mjs",
       "local": "h",
       "kind": "react",
       "from": "react/jsx-runtime",
@@ -1344,14 +1395,6 @@
     },
     {
       "module": "feedback-form.mjs",
-      "local": "z",
-      "kind": "shared-graph",
-      "from": "../cds-core/shared-frame.mjs",
-      "name": "CdsTextArea",
-      "via": "shared-frame-CJdE5Ria.js:Va"
-    },
-    {
-      "module": "feedback-form.mjs",
       "local": "zr",
       "kind": "adapter",
       "from": "../../source-chat-messages-v4-adapters.jsx",
@@ -1408,6 +1451,14 @@
     },
     {
       "module": "retry-action.mjs",
+      "local": "useRetryActionPress",
+      "kind": "adapter",
+      "from": "../../source-chat-messages-v4-adapters.jsx",
+      "name": "useRetryActionPress",
+      "via": "port6 6 cc1aae219#tS kf(\"retry\") -> c15d0fe8c#Ag (src/source-chat-messages-v4-adapters.jsx, ported with citation)"
+    },
+    {
+      "module": "retry-action.mjs",
       "local": "y",
       "kind": "react",
       "from": "react/jsx-runtime",
@@ -1461,6 +1512,14 @@
       "from": "react",
       "name": "useEffect",
       "via": "vendor-frame-BckkO60Y.js:go"
+    },
+    {
+      "module": "jump-to-latest.mjs",
+      "local": "keepEditableFocusOnMouseDown",
+      "kind": "adapter",
+      "from": "../../source-chat-messages-v4-adapters.jsx",
+      "name": "keepEditableFocusOnMouseDown",
+      "via": "port6 6 cf854d0e8 u over shared-25 VN (src/source-chat-messages-v4-adapters.jsx, ported with citation)"
     },
     {
       "module": "jump-to-latest.mjs",

@@ -22,6 +22,8 @@
 //   export const surfaces = ["chat"]          (optional: the product surfaces — chat / cowork / code — whose sessions are
 //                                              offered the module's tools; without it, every surface. A session's surface
 //                                              is the app's sessionSurface service (host.provide), unknown = code. A
+//                                              server that names no session (one per folder: OpenCode) is listed by the
+//                                              folder it runs in; its calls by the session each one names. A
 //                                              list read for the app itself with no connection still shows every tool.)
 // A handler's ctx is { sessionId, cwd, requestApproval, signal, log, ...services } where services are what the app
 // provided with host.provide(name, (session, ctx) => value) — preview (preview-service.cjs), terminals (terminal-service),
@@ -58,7 +60,7 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
-const { INSTRUCTIONS } = require("./agent-tools-instructions.cjs");
+const { INSTRUCTIONS, instructionsFor } = require("./agent-tools-instructions.cjs");
 
 const SERVER_NAME = "code_desktop";
 // The tool a core that can't defer tools loads the deferred groups with (deferredGroups below).
@@ -129,11 +131,21 @@ function validTool(tool) {
  *        whether the running core is served a tool at all (both tools/list and tools/call): a tool that stands in for a
  *        Claude tool the core already has (its nativeTools capability) is left out, so the agent never sees two of the
  *        same. server.session: the identity the asking server names (a thread id or a start token), else null.
- * @param {() => string[]} [options.deferredGroups]  groups a core that can’t defer tools itself (DeepSeek, OpenCode, MiMo: no
+ * @param {(server: {session: string|null, surface: string, folder: string|null}) => string[]} [options.deferredGroups]
+ *        groups a core that can’t defer tools itself (DeepSeek, OpenCode, MiMo: no
  *        tool search) is not offered until the model loads them with load_tools: every tool definition goes out with
  *        each model request there, so the rarely used, long ones (Workflow, Monitor, CronCreate…) wait until needed.
  *        Loaded per server (OpenCode runs one per folder), remembered by the server's session and folder so a restarted
  *        server keeps them; tools/list_changed tells the core, and load_tools answers once the core has listed again.
+ *        Asked per connection, with the session it names (a thread id, else null), its session's surface (surfaceOf:
+ *        chat / cowork / code) and the folder it runs in: a Cowork session's connection also waits for the Code-only
+ *        groups (cowork-runtime/prompt-budget.mjs deferredGroupsFor).
+ * @param {(server: {session: string|null, surface: string, folder: string|null}) => boolean} [options.stableLoadTool]
+ *        whether a connection's load_tools keeps one definition whatever was loaded: it names every group the
+ *        connection can load (a loaded one too: asking again answers "Already loaded") and stays listed once nothing
+ *        is left. Such a core sends every tool definition with each model request and its provider caches a request by
+ *        its prefix, so a definition that changes with each load rewrites everything after it. Default: no — the tool
+ *        names what is left to load and leaves the list once nothing is (prompt-budget.mjs stableLoadTool: Cowork).
  * @param {(session: {id, cwd}, tool: string) => (string|null)} [options.refuseCall]  a reason the session can't use
  *        this tool right now (a Codex review, which runs read-only and never asks), else null: the call fails with it
  *        and no approval card opens.
@@ -153,7 +165,9 @@ function createAgentToolsHost({
   isToolListed = () => true,
   requestApproval = async () => false,
   refuseCall = () => null,
+  isSubAgent = () => false,
   deferredGroups = () => [],
+  stableLoadTool = () => false,
   prefersSharedTool = () => false,
   serverScript = path.join(__dirname, "agent-tools-server.mjs"),
   command = process.execPath,
@@ -220,18 +234,22 @@ function createAgentToolsHost({
   // The thread a server identity names (a start token is followed to the thread it was bound to), or null.
   const threadOf = (identity) => (typeof identity === "string" && identity ? (START_TOKEN.test(identity) ? startTokens.get(identity) ?? null : identity) : null);
   // The surface of the session a server identity names: the app's sessionSurface service, asked with { id: the thread
-  // (null for a start token not bound yet), identity }. No identity, no service or an unknown answer: code.
-  const surfaceOf = (identity) => {
+  // (null for a start token not bound yet), identity }. No service or an unknown answer: code.
+  // A server that names no session (one for every session of a folder: OpenCode) is asked with the folder it runs in
+  // instead ({ id: null, identity: null, cwd }), for its list only: a folder that is one session's own (a Cowork
+  // session's host-cwd) is listed that session's surface. Neither an identity nor a folder: code.
+  const surfaceOf = (identity, folder = null) => {
     const factory = services.get("sessionSurface");
     const named = typeof identity === "string" && identity ? identity : null;
-    if (!factory || !named) return "code";
+    if (!factory || (!named && !folder)) return "code";
     let value = null;
-    try { value = factory({ id: threadOf(named), identity: named }); } catch { value = null; }
+    try { value = factory(named ? { id: threadOf(named), identity: named } : { id: null, identity: null, cwd: folder }); } catch { value = null; }
     return SURFACES.includes(value) ? value : "code";
   };
-  const servedToSurface = ({ surfaces }, identity = null) => !surfaces || surfaces.includes(surfaceOf(identity));
-  /** What a connection's list offers: served to the core (servedToCore) and to its session's surface. */
-  const offered = (entry, identity = null) => servedToCore(entry, identity) && servedToSurface(entry, identity);
+  const servedToSurface = ({ surfaces }, identity = null, folder = null) => !surfaces || surfaces.includes(surfaceOf(identity, folder));
+  /** What a connection's list offers: served to the core (servedToCore) and to its session's surface (folder: the
+   * connection's own, see surfaceOf). */
+  const offered = (entry, identity = null, folder = null) => servedToCore(entry, identity) && servedToSurface(entry, identity, folder);
   /** The tool a session is served under an entry's name: a sharesName tool when prefersSharedTool picks it for that
    * session (its group on) or when the entry's own group is off, else the entry itself. */
   const servedEntry = (entry, identity = null) => {
@@ -246,24 +264,38 @@ function createAgentToolsHost({
     if (!isGroupEnabled(entry.group)) return alternates.find((alternate) => isGroupEnabled(alternate.group)) ?? entry;
     return entry;
   };
-  const deferred = () => { try { const list = deferredGroups(); return new Set(Array.isArray(list) ? list.filter((group) => typeof group === "string") : []); } catch { return new Set(); } };
+  // The groups one connection waits for (deferredGroups is told whose list it is: the same answer every time for a
+  // session, so its list moves only when the model loads a group).
+  const serverOf = (connection) => ({ session: threadOf(connection?.identity), surface: surfaceOf(connection?.identity, connection?.folder ?? null), folder: connection?.folder ?? null });
+  const deferred = (connection = null) => {
+    try {
+      const list = deferredGroups(serverOf(connection));
+      return new Set(Array.isArray(list) ? list.filter((group) => typeof group === "string") : []);
+    } catch { return new Set(); }
+  };
+  /** Whether a connection's load_tools keeps one definition whatever was loaded (stableLoadTool). */
+  const keepsLoadTool = (connection) => { try { return !!connection && stableLoadTool(serverOf(connection)) === true; } catch { return false; } };
   // What each deferrable group gives, for load_tools' description (the model decides from it what to load).
   const GROUP_SUMMARIES = {
+    preview: "preview_start, preview_stop, preview_list, preview_logs, navigate, read_page, get_page_text, screenshot, click, type, press, find, preview_inspect, read_console_messages, read_network_requests…: start a dev server and open, read and operate its pages in the app's Preview pane",
+    terminal: "list_terminal_tabs, read_terminal, run_in_terminal, open_terminal_tab, stop_terminal_tab: read the app's Terminal pane and run a command in it (the user approves each one)",
     workflow: "Workflow: run a dynamic multi-agent workflow (load it before calling Workflow: the user said \"ultracode\", asked for a workflow, or ultracode is on)",
     monitor: "Monitor: run a command in the background and get each line it prints as it arrives",
     schedule: "CronCreate, CronList, CronDelete: schedule a prompt for later or on a repeating schedule (\"remind me at 3pm\", \"every 10 minutes\")",
     findings: "ReportFindings: report code-review findings as a typed list the app shows",
     notebook: "NotebookEdit: edit, insert or delete a cell of a Jupyter notebook",
     web: "WebFetch: fetch a web page and read its content",
-    sessions: "tools that read the user's other sessions",
+    sessions: "list_sessions, get_session, list_events, set_session_title: read the user's other sessions (one they @-mention) and name this one",
     host: "tools that open a file in the user's editor or show it in Finder",
     window: "get_window_layout, open_session_in, close_split, set_sidebar_collapsed: read the app's window layout and arrange where this session shows",
-    browser: "chrome_navigate, chrome_read_page, chrome_find, chrome_form_input, chrome_computer, chrome_javascript_tool, chrome_read_console_messages, chrome_read_network_requests, chrome_browser_batch, chrome_tabs_create_mcp, chrome_tabs_context_mcp: read, debug and operate pages in the user's own Chrome (Claude in Chrome)",
+    browser: "chrome_navigate, chrome_read_page, chrome_screenshot, chrome_computer, chrome_javascript_tool…: read, debug, screenshot and operate pages in the user's Chrome (Claude in Chrome)",
   };
   // load_tools groups by server: identity (a session, or none for a server shared by a folder) and the server's folder.
   const loads = new Map(); // key → Set<group>
+  /** The folder a server says it runs in (its hello's cwd), or null. */
+  const folderOf = (cwd) => (typeof cwd === "string" && path.isAbsolute(cwd) && cwd.length <= 4096 && !cwd.includes("\0") ? cwd : null);
   function rememberedLoads(identity, cwd) {
-    const folder = typeof cwd === "string" && path.isAbsolute(cwd) && cwd.length <= 4096 && !cwd.includes("\0") ? cwd : null;
+    const folder = folderOf(cwd);
     if (!folder) return new Set();
     const key = `${identity ?? ""}\u0000${folder}`;
     let set = loads.get(key);
@@ -272,20 +304,28 @@ function createAgentToolsHost({
     while (loads.size > MAX_REMEMBERED_LOADS) loads.delete(loads.keys().next().value);
     return set;
   }
-  /** The groups a connection is still waiting to load (listed, deferred and not yet loaded), in load order. */
-  function pendingGroups(connection) {
+  /** The deferred groups a connection can load (listed, deferred, offered to it), in load order; pending: only the ones
+   * it hasn't loaded yet. */
+  function loadableGroups(connection, { pending = false } = {}) {
     if (!connection) return [];
     const listed = typeof isGroupListed === "function" ? isGroupListed : isGroupEnabled;
-    const defer = deferred();
+    const defer = deferred(connection);
     const groups = [];
-    for (const entry of tools.values()) if (defer.has(entry.group) && !connection.loaded?.has(entry.group) && listed(entry.group) && offered(entry, connection.identity) && !groups.includes(entry.group)) groups.push(entry.group);
+    for (const entry of tools.values()) if (defer.has(entry.group) && !(pending && connection.loaded?.has(entry.group)) && listed(entry.group) && offered(entry, connection.identity, connection.folder) && !groups.includes(entry.group)) groups.push(entry.group);
     return groups;
   }
-  function loadToolDefinition(groups) {
+  /** The groups a connection is still waiting to load (listed, deferred and not yet loaded), in load order. */
+  const pendingGroups = (connection) => loadableGroups(connection, { pending: true });
+  /** load_tools for the groups it names. stable: the definition of a connection whose load_tools never changes with what
+   * was loaded (keepsLoadTool): its wording holds before and after a load. */
+  function loadToolDefinition(groups, { stable = false } = {}) {
+    const list = groups.map((group) => `- ${group}: ${GROUP_SUMMARIES[group] ?? "more OpenClaude Desktop tools"}`).join("\n");
     return {
       name: LOAD_TOOL,
       title: "Load more OpenClaude Desktop tools",
-      description: `Load more of OpenClaude Desktop's tools into this session. To keep each request small, these aren't loaded yet:\n${groups.map((group) => `- ${group}: ${GROUP_SUMMARIES[group] ?? "more OpenClaude Desktop tools"}`).join("\n")}\nCall this with the groups you need before using their tools; they are available from your next step.`,
+      description: stable
+        ? `Load more of OpenClaude Desktop's tools into this session. To keep each request small, these groups are loaded only when you ask for them:\n${list}\nCall this with the groups you need before using their tools; they are available from your next step, and a group stays loaded for the rest of the session.`
+        : `Load more of OpenClaude Desktop's tools into this session. To keep each request small, these aren't loaded yet:\n${list}\nCall this with the groups you need before using their tools; they are available from your next step.`,
       inputSchema: { type: "object", properties: { groups: { type: "array", items: { type: "string", enum: groups }, minItems: 1, description: "The groups to load." } }, required: ["groups"], additionalProperties: false },
       annotations: { title: "Load more OpenClaude Desktop tools", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     };
@@ -318,9 +358,9 @@ function createAgentToolsHost({
    */
   function listTools(connection = null, { record = false } = {}) {
     const listed = typeof isGroupListed === "function" ? isGroupListed : isGroupEnabled;
-    const defer = connection ? deferred() : new Set();
+    const defer = connection ? deferred(connection) : new Set();
     // A list for the app itself (no connection) shows every surface's tools; a connection's, its session's surface only.
-    const served = [...tools.values()].map((entry) => servedEntry(entry, connection?.identity)).filter((entry) => listed(entry.group) && (connection ? offered(entry, connection.identity) : servedToCore(entry, null)) && (!defer.has(entry.group) || connection.loaded?.has(entry.group)));
+    const served = [...tools.values()].map((entry) => servedEntry(entry, connection?.identity)).filter((entry) => listed(entry.group) && (connection ? offered(entry, connection.identity, connection.folder) : servedToCore(entry, null)) && (!defer.has(entry.group) || connection.loaded?.has(entry.group)));
     if (record && connection) connection.listedShared = new Map(served.filter(({ tool }) => shared.has(tool.name)).map(({ tool, group }) => [tool.name, group]));
     const out = served.map(({ tool }) => ({
       name: tool.name,
@@ -329,8 +369,10 @@ function createAgentToolsHost({
       inputSchema: tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} },
       ...(tool.annotations && typeof tool.annotations === "object" ? { annotations: tool.annotations } : {}),
     }));
-    const pending = pendingGroups(connection);
-    if (pending.length) out.push(loadToolDefinition(pending));
+    // load_tools: what is left to load; for a connection that keeps one definition (keepsLoadTool), every group it can load.
+    const stable = keepsLoadTool(connection);
+    const groups = stable ? loadableGroups(connection) : pendingGroups(connection);
+    if (groups.length) out.push(loadToolDefinition(groups, { stable }));
     return out;
   }
   /** context-breakdown (session rail Context card): the tool definitions a session's code_desktop server lists to its
@@ -341,7 +383,7 @@ function createAgentToolsHost({
     const connection = [...connections].find((entry) => named(entry.identity) === threadId) ?? { identity: threadId, loaded: new Set() };
     const listed = typeof isGroupListed === "function" ? isGroupListed : isGroupEnabled;
     const pending = new Set(pendingGroups(connection));
-    const deferredTools = [...tools.values()].filter((entry) => pending.has(entry.group) && listed(entry.group) && offered(entry, connection.identity))
+    const deferredTools = [...tools.values()].filter((entry) => pending.has(entry.group) && listed(entry.group) && offered(entry, connection.identity, connection.folder))
       .map(({ tool }) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} } }));
     return { tools: listTools(connection), deferred: deferredTools };
   }
@@ -357,7 +399,7 @@ function createAgentToolsHost({
     }
     connection.loaded ??= new Set();
     for (const group of chosen) connection.loaded.add(group);
-    const names = [...tools.values()].filter((entry) => chosen.includes(entry.group) && offered(entry, connection.identity)).map(({ tool }) => tool.name);
+    const names = [...tools.values()].filter((entry) => chosen.includes(entry.group) && offered(entry, connection.identity, connection.folder)).map(({ tool }) => tool.name);
     const result = { content: [{ type: "text", text: `Loaded ${chosen.join(", ")}: ${names.join(", ")}. They are available from your next step.` }] };
     // The result waits for the core to read the list again: OpenCode re-lists in its tools/list_changed handler while
     // the next step's tools are already being resolved, so a result sent at once reaches a step without the tools
@@ -391,17 +433,25 @@ function createAgentToolsHost({
   }
 
   const ids = (value) => (typeof value === "string" && value && value.length <= 200 ? value : null);
-  /** The thread the core says is calling (Codex _meta.threadId), else null: information only (see the header). */
-  const callerOf = (meta) => ids(meta?.threadId);
-  function context(session, signal, meta = {}) {
+  /** The thread/conversation/agent the core says is calling (_meta.threadId / conversationId / agentId), else null. */
+  const callerOf = (meta) => ids(meta?.threadId) ?? ids(meta?.conversationId) ?? ids(meta?.conversation_id) ?? ids(meta?.agentId) ?? ids(meta?.agent_id);
+  const subAgentCall = (meta, sessionId, connection = null) => {
     const caller = callerOf(meta);
+    if (meta?.subAgent === true || meta?.subagent === true || connection?.subAgent === true) return true;
+    if (ids(meta?.agentId) || ids(meta?.agent_id)) return true;
+    if (caller && caller !== sessionId) return true;
+    try { return isSubAgent({ sessionId, caller, meta, connection }) === true; } catch { return false; }
+  };
+  function context(session, signal, meta = {}, connection = null) {
+    const caller = callerOf(meta);
+    const subAgent = subAgentCall(meta, session.id, connection);
     const ctx = {
       sessionId: session.id,
       cwd: session.cwd ?? null,
       signal,
       // The core's own names for this call, when it sends them (Codex: _meta.callId / _meta.itemId), and the thread
-      // calling (thread; subAgent: a sub-agent thread of the session, Codex's spawn_agent, not the session's own).
-      call: { callId: ids(meta?.callId), itemId: ids(meta?.itemId), thread: caller, subAgent: !!caller && caller !== session.id },
+      // calling (thread; subAgent: a sub-agent thread/conversation of the session, not the session's own).
+      call: { callId: ids(meta?.callId), itemId: ids(meta?.itemId), thread: caller, subAgent },
       requestApproval: (request = {}, options = {}) => requestApproval(session, request, { ...options, signal: options?.signal ?? signal, call: options?.call ?? ctx.call }),
       log: (...args) => logger.log?.("[agent tools]", session.id, ...args),
     };
@@ -421,7 +471,7 @@ function createAgentToolsHost({
     // A surface's tools (a module's `surfaces`) answer that surface's sessions only, whatever list the core holds.
     if (!servedToSurface(entry, typeof identity === "string" && identity ? identity : session.id)) throw new Error(`${name} isn’t available in this session.`);
     const caller = callerOf(meta);
-    if (entry.tool.mainOnly === true && caller && caller !== session.id)
+    if (entry.tool.mainOnly === true && subAgentCall(meta, session.id, connection))
       throw new Error(`${name} is for the main conversation only: a sub-agent can’t use it. Finish your task and report back; the main agent can use ${name} if it is needed.`);
     const refusal = refuseCall(session, name);
     if (typeof refusal === "string" && refusal) throw new Error(refusal);
@@ -432,7 +482,7 @@ function createAgentToolsHost({
     const record = { controller, session: session.id, caller };
     pendingCalls.add(record);
     try {
-      const result = toolResult(await entry.tool.handler(args && typeof args === "object" ? args : {}, context(session, controller.signal, meta)));
+      const result = toolResult(await entry.tool.handler(args && typeof args === "object" ? args : {}, context(session, controller.signal, meta, connection)));
       rememberImages(session.id, name, result);
       return result;
     } catch (error) {
@@ -489,7 +539,7 @@ function createAgentToolsHost({
     const callControllers = new Map(); // channel request id → the call's AbortController
     const send = (message) => { if (!socket.destroyed) socket.write(JSON.stringify(message) + "\n"); };
     let closed = null;
-    const entry = { socket, send, get identity() { return identity; }, closed: new Promise((resolve) => { closed = resolve; }), listWaiters: new Set(), loaded: null };
+    const entry = { socket, send, get identity() { return identity; }, closed: new Promise((resolve) => { closed = resolve; }), listWaiters: new Set(), loaded: null, folder: null, subAgent: false };
     socket.setEncoding("utf8");
     const authTimer = setTimeout(() => { if (!authed) socket.destroy(); }, 5000);
     socket.on("data", (chunk) => {
@@ -513,8 +563,14 @@ function createAgentToolsHost({
           // What this server's model already loaded with load_tools: kept per identity and folder, so a server the core
           // restarts (OpenCode disposes its instance on a config change) starts with the groups the model was told it has.
           entry.loaded = rememberedLoads(identity, message?.cwd);
+          // The folder it runs in: what a server that names no session is listed by (surfaceOf).
+          entry.folder = folderOf(message?.cwd);
+          entry.subAgent = message?.subAgent === true;
           connections.add(entry);
-          send({ type: "welcome" });
+          // The welcome names the session's instructions when they aren't the ones the server sends by itself (a Cowork
+          // session's: agent-tools-instructions.cjs); the server answers its core's initialize with them.
+          const instructions = instructionsFor(surfaceOf(identity, entry.folder));
+          send({ type: "welcome", ...(instructions !== INSTRUCTIONS ? { instructions } : {}) });
           continue;
         }
         // notifications/cancelled from the core, relayed for one call of this connection.

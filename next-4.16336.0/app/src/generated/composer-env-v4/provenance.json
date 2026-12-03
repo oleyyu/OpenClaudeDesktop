@@ -4,7 +4,7 @@
   "generator": "scripts/extract-composer-env-v4.mjs",
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linked": {
     "area": "code-composer-v4",
@@ -12,7 +12,7 @@
       "environment-bar.mjs",
       "path-tooltip-placement.mjs"
     ],
-    "manifestSha256": "8bc461c9b527667c1f1a21a7c06600bd549fda04b0af793429305de8580ca20d"
+    "manifestSha256": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8"
   },
   "labelContext": {
     "area": "code-routines-v4",
@@ -222,6 +222,16 @@
       "name": "placeTooltip.call",
       "root": "$3",
       "sha256": "183774dba0d105cbf51d7b6167391284a05a6370a2e2c226949634aefb2e2f14"
+    }
+  ],
+  "ports6": [
+    {
+      "item": "composer-15",
+      "cite": "6.28899.6:cc43287c9-BsXlqBzT.js#hqe",
+      "declarationSha256": "aaaf380198cdfc8e96955fee727a81d7e9e65f107305c184f10efd17dccd33ec",
+      "field": "modelTrigger.warningIcon.className",
+      "from": "text-warning stacks:text-fill-warning",
+      "to": "text-fill-warning"
     }
   ],
   "imports": [

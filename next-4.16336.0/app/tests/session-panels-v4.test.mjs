@@ -5,6 +5,7 @@
 // CdsPanelLabelContext / CdsPanelResizeHandle, with shared-20 f_ / u_ / p_, and shared-120 Je as CdsPanePanelsContext):
 // the render checks below read cds-core's one copy. The Background tasks pane (src/source-agent.jsx) is drawn by
 // PaneFrame. SSR through Vite's module graph; no browser.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -668,7 +668,7 @@
       "target": "top-bar.mjs",
       "source": "shared-20-DUEo90UF.js",
       "sourceSha256": "28c50cf76aa77031056343ebb0dcd4505ffe22671779d25852ebc47ff0cbfccc",
-      "sha256": "c03a1e567605b49a7bcc00a34fe4f5d83a2452972e47b08c72ffceb395a7e17f",
+      "sha256": "029476d03371b2a28fc28942f33a01652026829d6b89a083cd4d271544d38b47",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1128,5 +1128,15 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "shared-20-DUEo90UF.js#Xw",
+      "why": "6.28899.6 index-BGZ9T-YP.js#Fdn (chat-17): incognito label type size",
+      "fromSha256": "71af50038a75bdd87d818e18699dc868cda0c147747bbefa514e9262ec8899a0",
+      "toSha256": "02926ab70534e54b24357ddabbafb9105f76956c3cd23de1787be1204b63cfe0",
+      "from": "i(\"span\",{className:\"text-sm select-none\",children:i(X,{...c.incognito})})",
+      "to": "i(\"span\",{className:\"text-body-medium select-none\",children:i(X,{...c.incognito})})"
+    }
+  ],
   "publicAssets": []
 }

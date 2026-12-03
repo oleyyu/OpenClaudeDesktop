@@ -46,6 +46,7 @@ import {
   ownerWindow as Me,
   getResizeObserverClass as Re,
 } from "../cds-core/shared-25.mjs";
+import { Db as qa } from "../cds-core/shared-36.mjs";
 import {
   CdsTextLink as D,
   I4,
@@ -209,7 +210,6 @@ import { zy as ri, xy as ti, FI as yi } from "./shared-20.mjs";
 import { useStableArray as Pe, bq as Xe } from "./shared-25.mjs";
 import { vx as la } from "./shared-3.mjs";
 import { Pb as fo } from "./shared-33.mjs";
-import { Db as qa } from "./shared-36.mjs";
 import { kg as Uo, kl as zo } from "./shared-39.mjs";
 import { Sl as cn, ms as rn } from "./shared-62.mjs";
 import { SH as wr } from "./shared-92.mjs";

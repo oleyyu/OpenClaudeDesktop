@@ -43,6 +43,7 @@ import { createHash } from 'node:crypto';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -52,7 +53,7 @@ const ADAPTER_FILE = 'src/source-question-card-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const QUESTION = 'c9ed5627b-DLvwQtiq.js';
 export const ANSWER = 'c2f6611a3-Dcq4MBgv.js';
@@ -448,8 +449,57 @@ export async function extractQuestionCardV4({ check = false, dryRun = false } = 
     const area = linkedAreaName(a);
     linked[area] = { manifestSha256: sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json'))), ...(typeof a === 'string' ? {} : { modules: a.modules }) };
   }
+  // claude-6.28899.6-1to1-20261130 code-21 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+  // - cac57de41#_Ee (4.16 c2f6611a3#Dr): forced-colors border/dot classes on QuestionRadioMark.
+  // - cac57de41#OEe + shared-33#hC (4.16 c2f6611a3#Wr): optional `look` colors swatch lead on QuestionAnswerOption.
+  // - cc32965c2#xO + shared-33#hC (4.16 c9ed5627b#_t): pointer check uses `!ye(e.nativeEvent)` and optional `look` lead.
+  // - cc32965c2#AO (4.16 c9ed5627b#Tt): also stopPropagation on plain Enter when custom `send` binding is active (arg `t`).
+  const lookSwatch = (jsxFn) =>
+    `((c)=>{let[n,r,i,a]=c??[];return ${jsxFn}("svg",{"aria-hidden":!0,"data-testid":"look-thumbnail",viewBox:"0 0 60 40",className:"block h-10 w-15 shrink-0 rounded bg-surface-1 text-muted-as-secondary shadow-card-ring forced-color-adjust-none",style:{backgroundColor:n},children:[${jsxFn}("rect",{x:"6.5",y:"9.5",width:"22",height:"3.5",rx:"1.75",fill:i??"currentColor"}),${jsxFn}("rect",{x:"6.5",y:"17.5",width:"16",height:"1.5",fill:i??"currentColor",opacity:"0.45"}),${jsxFn}("rect",{x:"6.5",y:"25.5",width:"12",height:"5",rx:"2.5",fill:a??"currentColor"}),${jsxFn}("rect",{x:"33",y:"8",width:"21",height:"24",rx:"3",fill:r??"currentColor",opacity:r?void 0:"0.3"}),${jsxFn}("circle",{cx:"43.5",cy:"20",r:"4.85",fill:a??"currentColor"})]})})`;
+  const rewrites = await ports6([
+    {
+      item: 'code-21',
+      official: 'cac57de41-C_2Dz0RV.js#_Ee',
+      binding: `${ANSWER}#Dr`,
+      from: 'o=`epitaxy-radio-mark ${r??""}`,s=J1($,0,n)?K1($,0,n,n?t("span",{className:"epitaxy-radio-mark-dot"}):null):$[1]',
+      to: 'o=`epitaxy-radio-mark forced-colors:data-[checked]:!border forced-colors:data-[checked]:!border-solid forced-colors:data-[checked]:!border-[color:Highlight] ${r??""}`,s=J1($,0,n)?K1($,0,n,n?t("span",{className:"epitaxy-radio-mark-dot forced-colors:!bg-[color:CanvasText]"}):null):$[1]',
+      evidence: [
+        'forced-colors:data-[checked]:!border forced-colors:data-[checked]:!border-solid forced-colors:data-[checked]:!border-[color:Highlight]',
+        'epitaxy-radio-mark-dot forced-colors:!bg-[color:CanvasText]',
+      ],
+      why: 'radio mark forced-colors highlight border and CanvasText dot',
+    },
+    {
+      item: 'code-21',
+      official: 'cac57de41-C_2Dz0RV.js#OEe',
+      binding: `${ANSWER}#Wr`,
+      from: 'let $=J9(12),{option:n,index:r,isSelected:i,isMultiSelect:a,disabled:o,onSelect:s}=e,c=J2($,0,r,s)?K2($,0,r,s,e=>{Vr(e)||s(r)}):$[2],l=J2($,3,a,i)?K2($,3,a,i,t(a?ne:Dr,{checked:i,className:f})):$[5];return J5($,6,o,i,n,c,l)?K5($,6,o,i,n,c,l,t(hr,{option:n,disabled:o,onClick:c,pressed:i,className:Ur,textClassName:"gap-xs",descriptionClassName:"text-body text-secondary",lead:l})):$[11]',
+      to: `let $=J9(17),{option:n,index:r,isSelected:i,isMultiSelect:_m,disabled:o,look:_k,onSelect:s}=e,c=J2($,0,r,s)?K2($,0,r,s,e=>{Vr(e)||s(r)}):$[2],l=J2($,3,_m,i)?K2($,3,_m,i,t(_m?ne:Dr,{checked:i,className:f})):$[5],_s=J1($,6,_k)?K1($,6,_k,_k!==void 0&&${lookSwatch('t')}(_k)):$[7],_l=J2($,8,l,_s)?K2($,8,l,_s,_s?t(a,{children:[l,_s]}):l):$[10];return J5($,11,o,i,n,c,_l)?K5($,11,o,i,n,c,_l,t(hr,{option:n,disabled:o,onClick:c,pressed:i,className:Ur,textClassName:"gap-xs",descriptionClassName:"text-body text-secondary",lead:_l})):$[16]`,
+      evidence: ['look:', 'lead:'],
+      why: 'accept look swatch lead (shared-33-BnmCH4hK.js#hC) on QuestionAnswerOption',
+    },
+    {
+      item: 'code-21',
+      official: 'cc32965c2-BtwUANAc.js#xO',
+      binding: `${QUESTION}#_t`,
+      from: 'let $=J9(16),{option:n,index:r,isSelected:i,isHighlighted:a,isMultiSelect:o,showDigitHint:s,onRowMouseDown:c,endsDragSelect:l,onOptionClick:d}=t,f=J3($,0,l,r,d)?K3($,0,l,r,d,e=>{l(e)||d(r,!ye(e.nativeEvent)&&!ie(e.nativeEvent))}):$[3],ee=o?i:void 0,p=`flex items-center gap-sm rounded-[5px] px-md py-md text-start ${i?mt:a?"bg-alpha-2":"bg-alpha-1 hover:bg-alpha-2"}`,ne=J4($,4,r,o,i,s)?K4($,4,r,o,i,s,o?e("span",{"data-size":"sm",className:"flex shrink-0",children:e(u,{checked:i})}):s?e("span",{className:"pointer-events-none flex pointer-coarse:hidden",children:e(te,{keys:String(r+1)})}):null):$[8];return J5($,9,c,n,f,ee,p,ne)?K5($,9,c,n,f,ee,p,ne,e(Qe,{option:n,onMouseDown:c,onClick:f,pressed:ee,className:p,textClassName:"gap-0.5",descriptionClassName:"text-footnote text-muted-as-secondary",children:ne})):$[15]',
+      to: `let $=J9(19),{option:n,index:r,isSelected:i,isHighlighted:a,isMultiSelect:o,showDigitHint:s,look:_k,onRowMouseDown:c,endsDragSelect:l,onOptionClick:d}=t,f=J3($,0,l,r,d)?K3($,0,l,r,d,e=>{l(e)||d(r,!ye(e.nativeEvent))}):$[3],ee=o?i:void 0,p=\`flex items-center gap-sm rounded-[5px] px-md py-md text-start \${i?mt:a?"bg-alpha-2":"bg-alpha-1 hover:bg-alpha-2"}\`,_m=J1($,4,_k)?K1($,4,_k,_k!==void 0&&${lookSwatch('e')}(_k)):$[5],ne=J4($,6,r,o,i,s)?K4($,6,r,o,i,s,o?e("span",{"data-size":"sm",className:"flex shrink-0",children:e(u,{checked:i})}):s?e("span",{className:"pointer-events-none flex pointer-coarse:hidden",children:e(te,{keys:String(r+1)})}):null):$[10];return J5($,11,c,n,f,ee,p,_m,ne)?K5($,11,c,n,f,ee,p,_m,ne,e(Qe,{option:n,onMouseDown:c,onClick:f,pressed:ee,className:p,textClassName:"gap-0.5",descriptionClassName:"text-footnote text-muted-as-secondary",lead:_m,children:ne})):$[18]`,
+      evidence: ['look:', 'l(e)||u(n,!Ve(e.nativeEvent))', 'lead:m'],
+      why: 'use single pointer check !ye(e.nativeEvent) and optional look swatch lead (shared-33-BnmCH4hK.js#hC)',
+    },
+    {
+      item: 'code-21',
+      official: 'cc32965c2-BtwUANAc.js#AO',
+      binding: `${QUESTION}#Tt`,
+      from: 'function Tt(e){h(e),(e.key==="ArrowUp"||e.key==="ArrowDown")&&e.stopPropagation()}',
+      to: 'function Tt(e,t){h(e),(e.key==="ArrowUp"||e.key==="ArrowDown"||e.key==="Enter"&&!e.metaKey&&!e.ctrlKey&&t===!0)&&e.stopPropagation()}',
+      evidence: ['e.key==="ArrowUp"||e.key==="ArrowDown"||e.key==="Enter"&&!e.metaKey&&!e.ctrlKey&&Ge("send")'],
+      why: 'stop propagation on plain Enter when custom send keybinding is configured',
+    },
+  ]);
   const cfg = {
     ...questionCardV4Config(specs),
+    rewrites,
     async artifacts(m) {
       const used = new Set(m.modules.flatMap(mod => mod.imports.filter(i => i.kind === 'adapter').map(i => i.name)));
       const unused = Object.values(HOST_ADAPTERS).map(a => a.name).filter(n => !used.has(n));

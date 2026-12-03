@@ -154,7 +154,7 @@ test('host source: TN\'s xn / Sn / kn in the stand-in, pu in SessionRailSaveEnvi
   pin(view, [
     // 4.16336.0 rail cutover: the button is c73f45bc3 _C (session-rail-v4); the editable test (fu) stays the 3.6556.2 export.
     'import { isRailEditableEnvironment } from "./generated/session-rail/environment-edit.mjs";',
-    'import { SessionRail, NO_PLUGIN_SECTIONS, RailSaveEnvironmentLink, RailSaveEnvironmentRow, RailEditEnvironmentButton } from "./generated/session-rail-v4/index.mjs";',
+    'import { SessionRail, NO_PLUGIN_SECTIONS, RailSaveEnvironmentLink, RailEditEnvironmentButton } from "./generated/session-rail-v4/index.mjs";',
     'const y = useStore(t, (state) => state.openEditEnvironment);',
     'const xn = e.type === "local" && !o && isRailEditableEnvironment(K) ? K.id : null;',
     'const Sn = useCallback(() => t.setState({ editEnvironmentRequest: xn }), [t, xn]);',

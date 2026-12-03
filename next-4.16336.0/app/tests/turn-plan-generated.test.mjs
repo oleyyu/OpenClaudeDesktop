@@ -34,7 +34,12 @@ test('extract-turn-plan --check: the generated modules match the official chunks
   // Every renderer module is an original chunk slice; the only host imports are the turn box's adapters (intl and
   // turnBoxAtReplies), React and the shared view-tabs graph (compiler helpers).
   const kinds = new Set(manifests.renderer.modules.flatMap((m) => m.imports.map((i) => i.kind)));
-  assert.deepEqual([...kinds].sort(), [...kinds].filter((k) => ['adapter', 'generated', 'react', 'view-tabs', 'linked'].includes(k)).sort());
+  assert.deepEqual([...kinds].sort(), [...kinds].filter((k) => ['adapter', 'generated', 'react', 'view-tabs', 'linked', 'port'].includes(k)).sort());
+  // claude-6.28899.6-1to1-20261130 code-20 (fix2): the only `port` imports are the two 6.28899.6 receipt components Da
+  // names, and every rewrite is a cited 6.28899.6 port of cb6930dae Da (the binding keeps its official sha256).
+  assert.deepEqual(manifests.renderer.modules.flatMap((m) => m.imports.filter((i) => i.kind === 'port').map((i) => `${m.target}:${i.from}#${i.name}`)).sort(),
+    ['cb6930dae.mjs:../../source-question-receipt-6.jsx#ReceiptAnswer', 'cb6930dae.mjs:../../source-question-receipt-6.jsx#ReceiptQuestionText']);
+  assert.ok(manifests.renderer.rewrites.length === 3 && manifests.renderer.rewrites.every((r) => r.binding === 'cb6930dae-Dw_4c1QI.js#Da' && /^6\.28899\.6 cac57de41-C_2Dz0RV\.js#(eH|lAe) \(code-20\)/.test(r.why)));
   // D1 (w13-close-gen-dedup, w12-carry-01): shared-156's display-safety helpers are code-routines' one copy, so no
   // shared-156 module here; VX comes from that plain module. shared-0's Pa / AL / ML (and the jL ML reads) are
   // routines-shared's one copy (no import at all, plain node loads it), so shared-0.mjs no longer slices them.

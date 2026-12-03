@@ -56,23 +56,29 @@ var Q = a(function (e) {
     s;
   a || (s = J0($, 0) ? K0($, 0, _()) : $[0]);
   let c = `shrink-0 ${o} ${i ?? ""}`,
-    l = s?.name ?? "CaretRight",
-    u = n ? 90 : 0,
+    l = "CaretDownSmall",
+    u = n ? "" : "-rotate-90 page-rtl:rotate-90",
     f = s?.dropStyle,
-    p = J3($, 1, l, u, f)
+    p = J3($, 1, l, n, f)
       ? K3(
           $,
           1,
           l,
-          u,
+          n,
           f,
           t(d, {
+            "data-open": n ? "" : void 0,
             name: l,
-            customSize: 14,
-            rotate: u,
+            size: "md",
             className:
-              "transition-transform duration-fast motion-reduce:transition-none",
-            style: f,
+              `transition-transform duration-fast motion-reduce:transition-none ${u}`.trim(),
+            style: {
+              width: "0.7em",
+              height: "0.7em",
+              contain: "layout paint",
+              pointerEvents: "none",
+              ...f,
+            },
           }),
         )
       : $[4];

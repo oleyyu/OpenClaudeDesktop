@@ -1,0 +1,218 @@
+import { t } from "../electron/i18n/index.mjs";
+import { fileTabContextMenuItems, tabDetail, tabRelativePath } from "./file-tab-menu-model.mjs";
+
+export const UNIFIED_TAB_ICONS = Object.freeze({
+  "new-tab": "Globe",
+  preview: "Globe",
+  tasks: "AgentsSimple",
+  file: "File",
+  changes: "FileDiff",
+  terminal: "Terminal",
+  plan: "Documentation",
+});
+
+const PANE_TAB_DEFS = Object.freeze({
+  preview: { kind: "preview", labelKey: "New tab", icon: "Globe" },
+  tasks: { kind: "tasks", labelKey: "Background tasks", icon: "AgentsSimple" },
+  changes: { kind: "changes", labelKey: "Changes", icon: "FileDiff" },
+  terminal: { kind: "terminal", labelKey: "Terminal", icon: "Terminal" },
+  plan: { kind: "plan", labelKey: "Plan", icon: "Documentation" },
+});
+
+const basename = (path) => String(path ?? "").split(/[\\/]/).filter(Boolean).at(-1) || String(path ?? "");
+
+export const fileTabId = (path) => `file:${path}`;
+export const isFileTabId = (id) => typeof id === "string" && id.startsWith("file:");
+export const pathFromFileTabId = (id) => (isFileTabId(id) ? id.slice(5) : null);
+
+/**
+ * Builds the ordered list of unified multi-type tabs across pane kinds
+ * (New tab / Preview, Background tasks, Changes, Terminal, Plan) and open files.
+ */
+export function buildUnifiedTabs({
+  openPanes = [],
+  fileTabs = [],
+  customOrder = [],
+  cwd = null,
+  previewTabs = true,
+  includeNewTab = false,
+} = {}) {
+  const paneSet = openPanes instanceof Set ? openPanes : new Set(Array.isArray(openPanes) ? openPanes : []);
+  const byId = new Map();
+  const defaultOrder = [];
+
+  if (includeNewTab && !paneSet.has("preview")) {
+    const id = "pane:new-tab";
+    byId.set(id, {
+      id,
+      kind: "new-tab",
+      pane: "preview",
+      label: t("New tab"),
+      icon: UNIFIED_TAB_ICONS["new-tab"],
+      closable: true,
+    });
+    defaultOrder.push(id);
+  }
+
+  for (const paneKey of ["preview", "tasks", "changes", "terminal", "plan"]) {
+    if (!paneSet.has(paneKey)) continue;
+    const def = PANE_TAB_DEFS[paneKey];
+    const id = `pane:${paneKey}`;
+    byId.set(id, {
+      id,
+      kind: def.kind,
+      pane: paneKey,
+      label: t(def.labelKey),
+      icon: def.icon,
+      closable: true,
+    });
+    defaultOrder.push(id);
+  }
+
+  const files = Array.isArray(fileTabs) ? fileTabs : [];
+  for (const file of files) {
+    if (!file?.path) continue;
+    const id = fileTabId(file.path);
+    byId.set(id, {
+      id,
+      kind: "file",
+      pane: "files",
+      path: file.path,
+      label: basename(file.path),
+      detail: tabDetail(file.path, cwd),
+      relativePath: tabRelativePath(file.path, cwd),
+      icon: UNIFIED_TAB_ICONS.file,
+      preview: previewTabs && file.preview === true,
+      deleted: file.unavailable === "missing",
+      unavailable: file.unavailable,
+      closable: true,
+    });
+    defaultOrder.push(id);
+  }
+
+  const ordered = [];
+  const seen = new Set();
+  for (const id of Array.isArray(customOrder) ? customOrder : []) {
+    const tab = byId.get(id);
+    if (tab && !seen.has(id)) {
+      seen.add(id);
+      ordered.push(tab);
+    }
+  }
+  for (const id of defaultOrder) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      ordered.push(byId.get(id));
+    }
+  }
+  return ordered;
+}
+
+/** Pure reorder of any tab inside the unified tab strip (clamped). */
+export function reorderUnifiedTab(tabs, tabId, toIndex) {
+  const ids = (Array.isArray(tabs) ? tabs : []).map((tab) => (typeof tab === "string" ? tab : tab.id));
+  const from = ids.indexOf(tabId);
+  if (from === -1) return ids;
+  const to = Math.max(0, Math.min(toIndex, ids.length - 1));
+  if (to === from) return ids;
+  const next = ids.slice();
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
+/**
+ * Right-click context menu items for any tab in the unified strip.
+ * File tabs get the full 5-section menu; non-file tabs get Close / Reorder / Move to / Open in new window.
+ */
+export function unifiedTabContextMenuItems({
+  tab = null,
+  index = -1,
+  count = 0,
+  previewTabs = true,
+  fileEntries = [],
+  canFind = false,
+  canReload = false,
+  reloading = false,
+  canReorder = false,
+  canMoveTo = false,
+  canPopOut = false,
+  findShortcut = "cmd+f",
+} = {}) {
+  if (!tab) return [];
+  if (tab.kind === "file") {
+    return fileTabContextMenuItems({
+      tab,
+      index,
+      count,
+      previewTabs,
+      fileEntries,
+      canFind,
+      canReload,
+      reloading,
+      canReorder,
+      canMoveTo,
+      canPopOut,
+      findShortcut,
+    });
+  }
+
+  const entries = [
+    { kind: "item", action: "close", label: t("Close tab") },
+    ...(count > 1 ? [
+      { kind: "item", action: "close-others", label: t("Close other tabs") },
+      { kind: "item", action: "close-all", label: t("Close all tabs") },
+    ] : []),
+  ];
+
+  const windowOps = [];
+  if (canReorder && count > 1 && index >= 0) {
+    windowOps.push({
+      kind: "submenu",
+      label: t("Reorder"),
+      items: [
+        { kind: "item", action: "reorder", toIndex: index - 1, label: t("Move left"), disabled: index <= 0 },
+        { kind: "item", action: "reorder", toIndex: index + 1, label: t("Move right"), disabled: index >= count - 1 },
+        { kind: "item", action: "reorder", toIndex: 0, label: t("Move to start"), disabled: index <= 0 },
+        { kind: "item", action: "reorder", toIndex: count - 1, label: t("Move to end"), disabled: index >= count - 1 },
+      ],
+    });
+  }
+  if (canMoveTo) {
+    windowOps.push({
+      kind: "submenu",
+      label: t("Move to"),
+      items: [
+        { kind: "item", action: "move-to", edge: "left", label: t("Left") },
+        { kind: "item", action: "move-to", edge: "right", label: t("Right") },
+        { kind: "item", action: "move-to", edge: "top", label: t("Top") },
+        { kind: "item", action: "move-to", edge: "bottom", label: t("Bottom") },
+      ],
+    });
+  }
+  if (canPopOut) {
+    windowOps.push({ kind: "item", action: "open-in-new-window", label: t("Open in new window") });
+  }
+  if (windowOps.length > 0) {
+    entries.push({ kind: "separator" }, ...windowOps);
+  }
+  return entries;
+}
+
+/** Items for the `+` button menu in the unified tab bar. */
+export function unifiedCreateMenuItems({
+  canOpenBrowser = true,
+  canOpenTasks = true,
+  canOpenFiles = true,
+  canOpenChanges = true,
+  canOpenTerminal = true,
+  canOpenPlan = false,
+} = {}) {
+  return [
+    canOpenBrowser && { kind: "preview", label: t("New tab"), icon: UNIFIED_TAB_ICONS.preview },
+    canOpenTasks && { kind: "tasks", label: t("Background tasks"), icon: UNIFIED_TAB_ICONS.tasks },
+    canOpenFiles && { kind: "files", label: t("Open file…"), icon: UNIFIED_TAB_ICONS.file },
+    canOpenChanges && { kind: "changes", label: t("Changes"), icon: UNIFIED_TAB_ICONS.changes },
+    canOpenTerminal && { kind: "terminal", label: t("Terminal"), icon: UNIFIED_TAB_ICONS.terminal },
+    canOpenPlan && { kind: "plan", label: t("Plan"), icon: UNIFIED_TAB_ICONS.plan },
+  ].filter(Boolean);
+}

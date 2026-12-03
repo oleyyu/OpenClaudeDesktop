@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // cds-core/vendor-markdown reads `document` at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,8 +26,9 @@ after(async () => { await server?.close(); });
 const actions = { root: '/repo', onCopy() {}, onOpenFile() {}, onAttachFile() {} };
 const render = (value, props = {}) => renderToStaticMarkup(React.createElement(SourceDiff, { value, placement: 'changes', fileActions: actions, ...props }));
 // Each FileDiff section's header (the aa trigger div) up to its body.
-// 3.6556.2 c44d00c7f (w10-ccres-e31-diff): the trigger is `group/diff-file @container/diff-file relative`.
-const headers = (html) => [...html.matchAll(/<div class="sdiff-header group\/diff-file @container\/diff-file relative"[\s\S]*?(?=<div id=|<\/section>)/g)].map((match) => match[0]);
+// panes-05: 6.28899.6 c165e649d-lqVKtekY.js#zl trigger is `group/panel-subheader @container/diff-file relative`
+// (was: 3.6556.2 c44d00c7f `group/diff-file @container/diff-file relative`).
+const headers = (html) => [...html.matchAll(/<div class="sdiff-header group\/panel-subheader @container\/diff-file relative"[\s\S]*?(?=<div id=|<\/section>)/g)].map((match) => match[0]);
 const labelsOf = (header) => [...header.matchAll(/class="sdiff-row-label [^"]*">([^<]*)</g)].map((match) => match[1]);
 
 const MODIFIED = 'diff --git a/src/app.js b/src/app.js\nindex 1..2 100644\n--- a/src/app.js\n+++ b/src/app.js\n@@ -1 +1 @@\n-export const answer = 1;\n+export const answer = 2;\n';
@@ -75,12 +77,14 @@ test('Changes placement header follows aa: chevron svg, file-type icon, path too
   // W14 diff: c44d00c7f Xu `${ma} aria-disabled:cursor-default`, ma over c82eca2bd Ce, style {backgroundColor: en}.
   assert.ok(header.includes('class="sdiff-file-toggle epitaxy-panel-subheader flex items-center gap-[4px] shrink-0 px-md bg-alpha-1 h-[calc(2rem*var(--cds-rem-scale,1))] bg-[linear-gradient(var(--cds-alpha-1),var(--cds-alpha-1))] enabled:hover:bg-[linear-gradient(var(--cds-alpha-2),var(--cds-alpha-2))] w-full select-none text-left focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus disabled:cursor-default aria-disabled:cursor-default"'));
   assert.match(header, /<span aria-hidden="true" class="sdiff-chevron flex items-center justify-center size-\[16px\] shrink-0 text-muted-as-secondary"><svg width="16" height="16" viewBox="0 0 16 16" class="transition-transform duration-fast motion-reduce:transition-none"><path d="M3\.47 5\.47a\.75\.75 0 0 1 1\.06 0L8 8\.94l3\.47-3\.47a\.75\.75 0 1 1 1\.06 1\.06l-4 4a\.75\.75 0 0 1-1\.06 0l-4-4a\.75\.75 0 0 1 0-1\.06" fill="currentColor"><\/path><\/svg><\/span>/);
-  // aa: c280f9bbb wt (FileTypeIcon) for the path, size xs, text-muted-as-secondary (not the host fileKindIcon glyph).
-  assert.match(header, /<\/svg><\/span><span data-cds="Icon" style="font-size:calc\(0\.75rem \* var\(--cds-rem-scale, 1\)\);[^"]*" class="shrink-0 text-muted-as-secondary" aria-hidden="true">[^<]*<\/span><span class="sdiff-path /);
+  // panes-05: 6.28899.6 c165e649d-lqVKtekY.js#Al/#Hl — FileTypeIcon `text-muted-control` (was: text-muted-as-secondary),
+  // path ink `text-primary` (was: text-secondary), open-file wrapper `pointer-events-none absolute inset-y-0 end-0 flex items-center pe-md`
+  // (was: opacity-0 group-hover/diff-file:opacity-100).
+  assert.match(header, /<\/svg><\/span><span data-cds="Icon" style="font-size:calc\(0\.75rem \* var\(--cds-rem-scale, 1\)\);[^"]*" class="shrink-0 text-muted-control" aria-hidden="true">[^<]*<\/span><span class="sdiff-path /);
   assert.doesNotMatch(header, /sdiff-file-kind/);
-  assert.match(header, /<span class="sdiff-path flex min-w-0 text-body text-secondary"><span dir="ltr" class="flex min-w-0 items-baseline gap-1 overflow-hidden whitespace-nowrap"><span class="max-w-full shrink-0 truncate">app\.js<\/span><span class="sdiff-path-directory flex min-w-0 text-footnote text-muted data-\[clipped\]:opacity-0"><span dir="ltr" class="flex min-w-0 overflow-hidden whitespace-nowrap"><span class="min-w-0 truncate">src<\/span><\/span><\/span><\/span><\/span>/);
+  assert.match(header, /<span class="sdiff-path flex min-w-0 text-body text-primary"><span dir="ltr" class="flex min-w-0 items-baseline gap-1 overflow-hidden whitespace-nowrap"><span class="max-w-full shrink-0 truncate">app\.js<\/span><span class="sdiff-path-directory flex min-w-0 text-footnote text-muted data-\[clipped\]:opacity-0"><span dir="ltr" class="flex min-w-0 overflow-hidden whitespace-nowrap"><span class="min-w-0 truncate">src<\/span><\/span><\/span><\/span><\/span>/);
   assert.match(header, /<span dir="ltr" class="sdiff-counts flex shrink-0 items-center gap-0\.5 text-body tabular-nums"><span class="text-git-added">\+1<\/span><span class="text-git-removed">−1<\/span><\/span><span aria-hidden="true" data-size="xs" class="w-control shrink-0"><\/span><\/button>/);
-  assert.match(header, /<span class="sdiff-open-file absolute inset-y-0 end-0 flex items-center pe-md opacity-0 transition-opacity motion-reduce:transition-none group-hover\/diff-file:opacity-100 group-focus-within\/diff-file:opacity-100 pointer-coarse:opacity-100">/);
+  assert.match(header, /<span class="sdiff-open-file pointer-events-none absolute inset-y-0 end-0 flex items-center pe-md">/);
   // W14-code r6 pierre (r6pa-04 / R6DC-02): Ze is c44d00c7f _a's shared-frame CDS Button (`n(T, {size: "xs", variant: "ghost",
   // icon: "ArrowUpRight", iconOnly: !0, "aria-label": o, tooltipSide: "bottom", onClick: s})`), no longer the host replica.
   assert.match(header, /<button type="button" data-cds="Button" data-cds-icon-only="" data-cds-ghost="" data-size="xs"[^>]*aria-label="Open file"/);
@@ -104,7 +108,8 @@ test('Changes placement labels come only from W; Renamed from uses the basename 
   assert.deepEqual(labelsOf(cleared), ['No longer executable']);
   assert.deepEqual(labelsOf(symlink), []);
   assert.deepEqual(labelsOf(binary), ['Binary file']);
-  assert.match(binary, /<span data-cds="Icon" style="[^"]*" class="shrink-0 text-muted-as-secondary" aria-hidden="true">/);
+  // panes-05: 6.28899.6 c165e649d-lqVKtekY.js#Al FileTypeIcon uses text-muted-control (was: text-muted-as-secondary).
+  assert.match(binary, /<span data-cds="Icon" style="[^"]*" class="shrink-0 text-muted-control" aria-hidden="true">/);
   // We renders the counts unconditionally; a binary patch has 0/0 text lines (aa passes additions/deletions as is).
   assert.match(binary, /<span dir="ltr" class="sdiff-counts flex shrink-0 items-center gap-0\.5 text-body tabular-nums"><span class="text-git-added">\+0<\/span><span class="text-git-removed">−0<\/span><\/span>/);
 });

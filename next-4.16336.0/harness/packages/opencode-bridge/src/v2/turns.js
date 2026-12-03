@@ -27,7 +27,9 @@
  * with no turn open) is a turn that ends with it.
  *
  * turn/start, a steer, review and compact first check that the bridge's plugin is active in the folder
- * (bridgePluginGuardV2, v2/extensions.js): refused with the reason otherwise, never run without it.
+ * (bridgePluginGuardV2, v2/extensions.js): refused with the reason otherwise, never run without it. turn/start and
+ * review then wait, once per folder and bounded, for the folder's MCP servers (mcpReadyV2): a folder loaded just now
+ * connects them in the background, and a prompt sent meanwhile ran without their tools.
  *
  * Approvals, questions and the plan card (permission.* / form.*, a Plan turn's end) are v2/asks.js's.
  *
@@ -122,8 +124,12 @@ export const THREAD_V2 = {
   async beginTurnV2(params) {
     if (isRecord(params.outputSchema)) throw invalidParams(`${this.flavor.name} 2.x has no structured output for a turn.`)
     await this.applyParams(params)
+    // A folder whose location lost the ChatGPT sign-in is reloaded before anything else reads it (v2/chatgpt-location.js).
+    await this.bridge.chatgptLocationV2(this.cwd, splitModel(this.turnModel() ?? '')).catch((error) => this.bridge.log(`chatgpt location ${this.id}: ${error?.message}`))
     // Fail closed: no turn where the bridge's plugin (sandbox profile, prompt, edit guard, policy) isn't active.
     await this.bridge.bridgePluginGuardV2(this.cwd)
+    // A folder loaded just now is still connecting its MCP servers: its first prompt waits for their tools (bounded).
+    await this.bridge.mcpReadyV2(this.cwd)
     await this.applyRules().catch((error) => this.bridge.log(`rules ${this.id}: ${error?.message}`))
     await this.bridge.catalog.load().catch(() => {})
     const prompt = promptInputV2(params.input)
@@ -282,6 +288,7 @@ export const THREAD_V2 = {
     if (this.busy || this.activeTurn) throw new RpcError(-32600, 'Wait for the current turn to finish before starting a review.')
     await this.applyParams(params)
     await this.bridge.bridgePluginGuardV2(this.cwd)
+    await this.bridge.mcpReadyV2(this.cwd)
     await this.bridge.catalog.load().catch(() => {})
     // Read-only whatever the session's mode (capabilities.reviewReadOnly): the bridge's 'review' mode until it ends.
     const restore = isReadOnlyMode(this.permission.mode) ? null : this.permission

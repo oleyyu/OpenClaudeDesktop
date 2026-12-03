@@ -913,7 +913,7 @@
       "target": "findings-card.mjs",
       "source": "c96d752d0-CWv_7-n9.js",
       "sourceSha256": "f7d5200fa26eaa42b4fa9dbad4533222628692ca02e0bb73becfaa33d12a576c",
-      "sha256": "10d471d44251f6e3fe0158e0fa717bebdca559f2ecc950f12b88b397b1f30ce5",
+      "sha256": "9d5f1595f0e5477e99d99a2c25e0ea5ee14d89c61569691ef4f9c733a32827e0",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -1698,6 +1698,24 @@
           "loose": "tI.setReviewFixingWatermark(e,r)"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#UQe",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#MFe (code-26): render No change needed badge for unchanged finding status"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#UQe",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#MFe (code-26): rename View in diff to View in Changes and right-align action/badge"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#EQ",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#JK (code-26): rename Walk through in diff to Walk through in Changes"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#EQ",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#JK (code-26): label Findings group and match 6.28899.6 grid padding"
     }
   ]
 }

@@ -67,6 +67,7 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official3 from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -401,6 +402,33 @@ export async function extractReviewFindings({ check = false, version = official3
     modules: [], callSites: [],
   };
   const files = {};
+  // claude-6.28899.6-1to1-20261130 code-26 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+  // Cited 6.28899.6 c165e649d-lqVKtekY.js#Uc port on 4.16336.0 review-findings-v4 (forced-colors highlight border on current finding).
+  const rewrites = cds ? await ports6([
+    {
+      item: 'code-26',
+      official: 'c165e649d-lqVKtekY.js#Uc',
+      binding: 'c44d00c7f-DNez7133.js#Pl',
+      from: 'S = p && "border-accent ring-1 ring-accent",',
+      to: 'S = p && "border-accent ring-1 ring-accent forced-colors:border-2 forced-colors:border-[color:Highlight]",',
+      evidence: ['"border-accent ring-1 ring-accent forced-colors:border-2 forced-colors:border-[color:Highlight]"'],
+      why: 'add forced-colors highlight border on active ReviewFindingCard',
+    },
+  ]) : {};
+  const appliedRewrites = [];
+  const rewriteDecl = async (file, name, text) => {
+    const key = `${file}#${name}`;
+    const list = rewrites[key];
+    if (!list) return text;
+    let out = await format(text, { parser: 'babel' });
+    for (const r of list) {
+      const hits = out.split(r.from).length - 1;
+      if (hits !== 1) throw Error(`review-findings rewrite ${key} (${r.why}): matched ${hits} times, expected 1`);
+      out = out.replace(r.from, r.to);
+      appliedRewrites.push({ binding: key, why: r.why });
+    }
+    return out;
+  };
   for (const spec of contract.modules) {
     const src = await readSource(source, spec.source, cache);
     const program = scoped(src);
@@ -490,7 +518,11 @@ export async function extractReviewFindings({ check = false, version = official3
     // conflict is reported at once.
     if (stateConflicts.length) { emitted.push({ spec }); continue; }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, p]) => p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p));
+    const blocks = [];
+    for (const [name, p] of order) {
+      const rawDecl = p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p);
+      blocks.push(await rewriteDecl(spec.source, name, rawDecl));
+    }
     const groups = new Map();
     for (const [local, entry] of imports) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -534,6 +566,7 @@ export async function extractReviewFindings({ check = false, version = official3
     assertFeatures(official, `call site ${site.source} (raw)`, bytes.toString(), site.features);
     manifest.callSites.push({ source: site.source, role: site.role, sourceSha256: sha(bytes), raw: true, features: site.features });
   }
+  if (appliedRewrites.length) manifest.rewrites = appliedRewrites;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (check) {
     const present = (await fs.readdir(output).catch(() => [])).sort(), expected = Object.keys(files).sort();

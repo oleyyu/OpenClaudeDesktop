@@ -46,6 +46,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -55,7 +56,7 @@ const ADAPTER_FILE = 'src/source-queued-bar-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const BAR = 'cf74bc599-BytvntCE.js';
 export const SCOPE_BODY = 'cc43287c9-dzfX-J5i.js';
@@ -336,8 +337,177 @@ export async function extractQueuedBarV4({ check = false, dryRun = false } = {})
   }
   const linked = {};
   for (const area of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
+  // claude-6.28899.6-1to1-20261130 code-22 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+  // Cited 6.28899.6 c81c42cdb-BIXGF71Y.js ports on 4.16336.0 cf74bc599-BytvntCE.js queued-bar.mjs:
+  // - #Ce/#we: remove-label and count-label helpers for held (`notSent`) vs queued mode.
+  // - #Te (4.16 CO): `notSent` prop (Held message actions / Reorder held message / Remove message / full preview title).
+  // - #Z (4.16 wO): `notSent`, `steerKeepsTurn`, `steerStartsTurn`, `head`, and live-region announcement (`onAnnounce` / `W`).
+  // - #Ee (4.16 EO): `starts` (`steerStartsTurn`) description "Claude starts a new response with this message.".
+  // - #Oe (4.16 DO): `notSent` and `steerStartsTurn` on single-entry row.
+  // - #ke (4.16 OO): `notSent` on multi-entry bar (Held messages, Collapse held messages, no "Next: " prefix, preview title).
+  const C6 = 'c81c42cdb-BIXGF71Y.js';
+  const rewrites = await ports6([
+    {
+      item: 'code-22',
+      official: `${C6}#Ce`,
+      binding: `${BAR}#jO`,
+      from: 'function jO(e){return e.id}',
+      to: 'function jO(e){return e.id}function _Ce(e,t){return t?e.formatMessage({defaultMessage:"Remove message",id:"JfjG9hqbVv"}):e.formatMessage({defaultMessage:"Remove from queue",id:"pu9H1Nruwc"})}function _we(e){let{count:t,notSent:n}=e;return n?o(Q,{defaultMessage:"{count, plural, one {# message} other {# messages}}",id:"a1/57EMIB0",values:{count:t}}):o(Q,{defaultMessage:"{count, plural, one {# message queued} other {# messages queued}}",id:"ezsVmYezso",values:{count:t}})}',
+      evidence: ['defaultMessage:"Remove message",id:"JfjG9hqbVv"', 'defaultMessage:"Remove from queue",id:"pu9H1Nruwc"'],
+      why: 'add held/queued remove-label helper (_Ce = c81c42cdb#Ce) and count helper (_we = c81c42cdb#we)',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#we`,
+      binding: `${BAR}#jO`,
+      from: 'function _we(e){',
+      to: 'function _we(e){',
+      evidence: ['defaultMessage:"{count, plural, one {# message} other {# messages}}",id:"a1/57EMIB0"', 'defaultMessage:"{count, plural, one {# message queued} other {# messages queued}}",id:"ezsVmYezso"'],
+      why: 'verify count-label messages in c81c42cdb#we',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Te`,
+      binding: `${BAR}#CO`,
+      from: '{entry:t,onCancel:n,onSteer:r,onEdit:i,steerBusy:a,sortable:s}=e,',
+      to: '{entry:t,onCancel:n,onSteer:r,onEdit:i,steerBusy:a,sortable:s,notSent:_ns}=e,',
+      evidence: ['notSent:f'],
+      why: 'accept notSent prop on sortable row CO',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Te`,
+      binding: `${BAR}#CO`,
+      from: 'if(J1($,9,_)||J5($,10,t.id,d,n,i,r,f)){',
+      to: 'if(J2($,9,_,_ns)||J5($,10,t.id,d,n,i,r,f)){',
+      evidence: ['J5($,10,a.id,p,f,o,c,s,m)'],
+      why: 'include notSent in row menu memo invalidation',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Te`,
+      binding: `${BAR}#CO`,
+      from: 'if(n){let e=J1($,35,d)?K1($,35,d,d.formatMessage({defaultMessage:"Remove from queue",id:"pu9H1Nruwc"})):$[36],',
+      to: 'if(n){let e=_ns?d.formatMessage({defaultMessage:"Remove message",id:"JfjG9hqbVv"}):d.formatMessage({defaultMessage:"Remove from queue",id:"pu9H1Nruwc"}),',
+      evidence: ['Ce(p,f)'],
+      why: 'use Remove message for held rows in row menu',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Te`,
+      binding: `${BAR}#CO`,
+      from: 'ne=J1($,45,d)?K1($,45,d,d.formatMessage({defaultMessage:"Queued message actions",id:"BTu5Yx926X"})):$[46],re=`flex-1 min-w-0 text-body line-clamp-2 select-text ${f?"text-muted-as-secondary":"text-primary"} ${q}`,ae=J1($,47,t)?K1($,47,t,o(eO,{entry:t})):$[48],oe=J2($,49,re,ae)?K2($,49,re,ae,o("span",{className:re,children:ae})):$[51],',
+      to: 'ne=_ns?d.formatMessage({defaultMessage:"Held message actions",id:"LrQD+rxoxL"}):d.formatMessage({defaultMessage:"Queued message actions",id:"BTu5Yx926X"}),re=`flex-1 min-w-0 text-body line-clamp-2 select-text ${f?"text-muted-as-secondary":"text-primary"} ${q}`,_ti=_ns?$D(t,d):void 0,ae=J1($,47,t)?K1($,47,t,o(eO,{entry:t})):$[48],oe=o("span",{className:re,title:_ti,children:ae}),',
+      evidence: ['defaultMessage:"Held message actions",id:"LrQD+rxoxL"', 'f?_e(a,p):void 0', 'title:ge'],
+      why: 'held row actions aria-label and full preview title tooltip',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Te`,
+      binding: `${BAR}#CO`,
+      from: 'J=J5($,52,ne,D,L,H,K,d,k,V,h,v,g,p,m,j,f)?K5($,52,ne,D,L,H,K,d,k,V,h,v,g,p,m,j,f,H&&c("span",{className:"absolute end-1.25 top-1/2 flex -translate-y-1/2 items-center gap-0.5",children:[f&&o(O,{variant:"ghost",iconOnly:!0,size:"sm",icon:"X","aria-label":d.formatMessage({defaultMessage:"Remove from queue",id:"pu9H1Nruwc"}),busy:!0,busyLabel:h}),m&&o(sO,{size:"sm"}),p&&!f&&!m&&o(O,{variant:"ghost",iconOnly:!0,size:"sm",icon:"ArrowReturn","aria-label":d.formatMessage({defaultMessage:"Send now",id:"drJdjjprFp"}),busy:!0,busyLabel:g}),v&&o("button",{ref:j,type:"button","aria-label":d.formatMessage({defaultMessage:"Reorder queued message",id:"9kugsu9NjU"}),',
+      to: 'J=H&&c("span",{className:"absolute end-1.25 top-1/2 flex -translate-y-1/2 items-center gap-0.5",children:[f&&o(O,{variant:"ghost",iconOnly:!0,size:"sm",icon:"X","aria-label":_Ce(d,_ns),busy:!0,busyLabel:h}),m&&o(sO,{size:"sm"}),p&&!f&&!m&&o(O,{variant:"ghost",iconOnly:!0,size:"sm",icon:"ArrowReturn","aria-label":d.formatMessage({defaultMessage:"Send now",id:"drJdjjprFp"}),busy:!0,busyLabel:g}),v&&o("button",{ref:j,type:"button","aria-label":_ns?d.formatMessage({defaultMessage:"Reorder held message",id:"ShcfGE38JX"}):d.formatMessage({defaultMessage:"Reorder queued message",id:"9kugsu9NjU"}),',
+      evidence: ['defaultMessage:"Reorder held message",id:"ShcfGE38JX"', 'Ce(p,f)'],
+      why: 'held row busy remove label and reorder held message aria-label',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Te`,
+      binding: `${BAR}#CO`,
+      from: 'className:`${L?"pointer-events-none":""} ${K}`})]})):$[67],',
+      to: 'className:`${L?"pointer-events-none":""} ${K}`})]}),',
+      evidence: ['className:`${B?"pointer-events-none":""} ${fe}`'],
+      why: 'close uncached actions span in CO after notSent rewrite',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Z`,
+      binding: `${BAR}#wO`,
+      from: 'wO=p(function(e){let $=J9(18),t=e.entries.length;if(t===0)return null;let n;if(t===1){let[t]=e.entries,r=e.lockedIds?.has(t.id)===!0,i=t.seeded===!0,a=r?void 0:e.onCancel,s=r||!SO(t)?void 0:e.onSteer,c=i||r?void 0:e.onEdit,l=e.steerBusy===!0,u=e.steerHeadOnly===!0;n=J1($,0,t)||J5($,1,e.joinTop,a,s,c,l,u)?I5($,1,Z1($,0,o(DO,{entry:t,onCancel:a,onSteer:s,onEdit:c,steerBusy:l,steerStops:u,joinTop:e.joinTop}),t),e.joinTop,a,s,c,l,u):$[7]}else n=J1($,8,e)?K1($,8,e,o(OO,{...e})):$[9];let{exiting:r,onExited:i}=e,a=r!==void 0&&r,s=`${Oy} ${a?"epitaxy-band-exit":""}`,c=J2($,10,a,i)?K2($,10,a,i,a?e=>{e.target===e.currentTarget&&i?.()}:void 0):$[12];return J4($,13,n,a,s,c)?K4($,13,n,a,s,c,o("div",{className:s,inert:a,onAnimationEnd:c,children:n})):$[17]})',
+      to: 'wO=p(function(e){let $=J9(18),t=e.entries.length,_i=Sa(),_id=y(),_ann=t===0||e.notSent?"":_i.formatMessage({defaultMessage:"{count, plural, one {# message queued} other {# messages queued}}",id:"ezsVmYezso"},{count:t});h(()=>(e.onAnnounce?.(_id,_ann),()=>e.onAnnounce?.(_id,"")),[e.onAnnounce,_id,_ann]);if(t===0)return null;let n;if(t===1){let[t]=e.entries,r=e.lockedIds?.has(t.id)===!0,i=t.seeded===!0,a=r?void 0:e.onCancel,s=r||!SO(t)?void 0:e.onSteer,c=i||r?void 0:e.onEdit,l=e.steerBusy===!0,u=e.steerHeadOnly===!0&&e.steerKeepsTurn!==!0,_st=e.steerStartsTurn===!0;n=o(DO,{entry:t,onCancel:a,onSteer:s,onEdit:c,steerBusy:l,steerStops:u,steerStartsTurn:_st,joinTop:e.joinTop,notSent:e.notSent})}else n=J1($,8,e)?K1($,8,e,o(OO,{...e})):$[9];let{exiting:r,onExited:i}=e,a=r!==void 0&&r,s=`${Oy} ${a?"epitaxy-band-exit":""}`,_c=J2($,10,a,i)?K2($,10,a,i,a?e=>{e.target===e.currentTarget&&i?.()}:void 0):$[12],_b=o("div",{className:s,inert:a,onAnimationEnd:_c,children:n});return e.head===void 0?_b:c("div",{className:"flex w-full flex-col",children:[e.head,_b]})})',
+      evidence: [
+        'n===0||e.notSent?"":r.formatMessage({defaultMessage:"{count, plural, one {# message queued} other {# messages queued}}",id:"ezsVmYezso"},{count:n})',
+        'u=e.steerHeadOnly===!0&&e.steerKeepsTurn!==!0,d=e.steerStartsTurn===!0',
+        'e.head===void 0?o:t("div",{className:"flex w-full flex-col",children:[e.head,o]})',
+      ],
+      why: 'add live-region announcement effect, notSent, steerKeepsTurn, steerStartsTurn, and head wrapper on QueuedMessageBar',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Ee`,
+      binding: `${BAR}#EO`,
+      from: '{label:t,busy:n,busyLabel:r,stops:i,onPress:a}=e,',
+      to: '{label:t,busy:n,busyLabel:r,stops:i,starts:_st,onPress:a}=e,',
+      evidence: ['stops:c,starts:l,onPress:d'],
+      why: 'accept starts prop on Send now button EO',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Ee`,
+      binding: `${BAR}#EO`,
+      from: 'f=J1($,6,i)?K1($,6,i,i?o(Q,{defaultMessage:"Stops Claude\\u2019s current response.",id:"6Wu6VFE8rB"}):o(Q,{defaultMessage:"Claude reads this message at its next step.",id:"2jgJ/J75kk"})):$[7],',
+      to: 'f=_st?o(Q,{defaultMessage:"Claude starts a new response with this message.",id:"y9tdCDtgjP"}):i?o(Q,{defaultMessage:"Stops Claude\\u2019s current response.",id:"6Wu6VFE8rB"}):o(Q,{defaultMessage:"Claude reads this message at its next step.",id:"2jgJ/J75kk"}),',
+      evidence: ['defaultMessage:"Claude starts a new response with this message.",id:"y9tdCDtgjP"'],
+      why: 'describe Send now with starts-new-response copy when steerStartsTurn',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Oe`,
+      binding: `${BAR}#DO`,
+      from: '{entry:t,onCancel:n,onSteer:r,onEdit:i,steerBusy:a,steerStops:s,joinTop:l}=e,u=Sa(),d=J1($,0,u)?K1($,0,u,u.formatMessage({defaultMessage:"Remove from queue",id:"pu9H1Nruwc"})):$[1],',
+      to: '{entry:t,onCancel:n,onSteer:r,onEdit:i,steerBusy:a,steerStops:s,steerStartsTurn:_st,joinTop:l,notSent:_ns}=e,u=Sa(),d=_Ce(u,_ns),',
+      evidence: ['steerStartsTurn:l,joinTop:u,notSent:d', 'Ce(p,d)'],
+      why: 'accept notSent and steerStartsTurn on single-entry row DO',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#Oe`,
+      binding: `${BAR}#DO`,
+      from: 'x=J0($,6)?K0($,6,o("span",{className:"text-body-medium text-primary shrink-0",children:o(Q,{defaultMessage:"{count, plural, one {# message queued} other {# messages queued}}",id:"ezsVmYezso",values:{count:1}})})):$[6],S=J1($,7,t)?K1($,7,t,o("span",{className:"flex-1 min-w-0 truncate text-body text-muted-as-secondary",children:o(eO,{entry:t})})):$[8],C=J1($,9,g)?K1($,9,g,g&&o(sO,{size:"base"})):$[10],w=J5($,11,t.id,r,v,h,g,f,s)?I5($,11,r&&!g&&o(EO,{label:f,busy:h,busyLabel:v,stops:s,onPress:()=>r(t.id)}),t.id,r,v,h,g,f,s):$[18],',
+      to: 'x=o("span",{className:"text-body-medium text-primary shrink-0",children:o(_we,{count:1,notSent:_ns})}),S=o("span",{className:"flex-1 min-w-0 truncate text-body text-muted-as-secondary",title:_ns?$D(t,u):void 0,children:o(eO,{entry:t})}),C=J1($,9,g)?K1($,9,g,g&&o(sO,{size:"base"})):$[10],w=r&&!g&&o(EO,{label:f,busy:h,busyLabel:v,stops:s,starts:_st,onPress:()=>r(t.id)}),',
+      evidence: ['i(we,{count:1,notSent:d})', 'd?_e(n,p):void 0', 'stops:c,starts:l'],
+      why: 'render held count, preview title tooltip, and steerStartsTurn in single-entry row DO',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#ke`,
+      binding: `${BAR}#OO`,
+      from: '{entries:t,lockedIds:n,onCancel:r,onClearAll:i,onSteer:a,onEdit:s,onReorder:u,steerHeadOnly:f,steerBusy:p,joinTop:m}=e,',
+      to: '{entries:t,lockedIds:n,onCancel:r,onClearAll:i,onSteer:a,onEdit:s,onReorder:u,steerHeadOnly:f,steerBusy:p,joinTop:m,notSent:_ns}=e,',
+      evidence: ['joinTop:x,notSent:S'],
+      why: 'accept notSent prop on multi-entry bar OO',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#ke`,
+      binding: `${BAR}#OO`,
+      from: 'n=J1($,34,U)?K1($,34,U,o("span",{className:"text-body-medium text-primary shrink-0",children:o(Q,{defaultMessage:"{count, plural, one {# message queued} other {# messages queued}}",id:"ezsVmYezso",values:{count:U}})})):$[35],r=J1($,36,t[0])?I1($,36,o("span",{className:"flex-1 min-w-0 truncate text-body text-muted-as-secondary",children:o(Q,{defaultMessage:"Next: {preview}",id:"5KO2nai1tW",values:{preview:o(eO,{entry:t[0]})}})}),t[0]):$[37],',
+      to: 'n=o("span",{className:"text-body-medium text-primary shrink-0",children:o(_we,{count:U,notSent:_ns})}),r=o("span",{className:"flex-1 min-w-0 truncate text-body text-muted-as-secondary",title:_ns?$D(t[0],g):void 0,children:_ns?o(eO,{entry:t[0]}):o(Q,{defaultMessage:"Next: {preview}",id:"5KO2nai1tW",values:{preview:o(eO,{entry:t[0]})}})}),',
+      evidence: ['i(we,{count:U,notSent:S})', 'S?i(ve,{entry:r[0]}):i(C,{defaultMessage:"Next: {preview}",id:"5KO2nai1tW"'],
+      why: 'held collapsed summary omits Next prefix and shows full preview title',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#ke`,
+      binding: `${BAR}#OO`,
+      from: 're=J1($,43,U)?K1($,43,U,o("span",{className:"flex-1 min-w-0 text-body-medium text-primary",children:o(Q,{defaultMessage:"{count, plural, one {# message queued} other {# messages queued}}",id:"ezsVmYezso",values:{count:U}})})):$[44],ie=J1($,45,g)?K1($,45,g,g.formatMessage({defaultMessage:"Collapse queued messages",id:"KZVLRZPNPH"})):$[46],',
+      to: 're=o("span",{className:"flex-1 min-w-0 text-body-medium text-primary",children:o(_we,{count:U,notSent:_ns})}),ie=_ns?g.formatMessage({defaultMessage:"Collapse held messages",id:"mIOY8xaueZ"}):g.formatMessage({defaultMessage:"Collapse queued messages",id:"KZVLRZPNPH"}),',
+      evidence: ['defaultMessage:"Collapse held messages",id:"mIOY8xaueZ"'],
+      why: 'held expanded header count and Collapse held messages aria-label',
+    },
+    {
+      item: 'code-22',
+      official: `${C6}#ke`,
+      binding: `${BAR}#OO`,
+      from: 'se=J1($,53,g)?K1($,53,g,g.formatMessage({defaultMessage:"Queued messages",id:"wytZxjTMDw"})):$[54],Y;if(J5($,55,t,M,r,s,u,a,A,k,N,p,f)){let e=J5($,67,M,r,s,u,a,A,k,N,p,f)?K5($,67,M,r,s,u,a,A,k,N,p,f,(e,t)=>c(d,{children:[t>0&&o("div",{role:"presentation","aria-hidden":!0,className:"border-t"}),o(CO,{entry:e,onCancel:M[t]?void 0:r,onSteer:A[t]&&!M[t]&&(!f||t===N)?a:void 0,onEdit:k[t]||M[t]?void 0:s,steerBusy:p===!0,sortable:!!u&&A[t]&&!M[t]})]},e.id)):$[77];Y=t.map(e),K5($,55,t,M,r,s,u,a,A,k,N,p,f,Y)}else Y=$[66];',
+      to: 'se=_ns?g.formatMessage({defaultMessage:"Held messages",id:"ouLgjvxLcU"}):g.formatMessage({defaultMessage:"Queued messages",id:"wytZxjTMDw"}),Y=t.map((e,t)=>c(d,{children:[t>0&&o("div",{role:"presentation","aria-hidden":!0,className:"border-t"}),o(CO,{entry:e,onCancel:M[t]?void 0:r,onSteer:A[t]&&!M[t]&&(!f||t===N)?a:void 0,onEdit:k[t]||M[t]?void 0:s,steerBusy:p===!0,sortable:!!u&&A[t]&&!M[t],notSent:_ns})]},e.id));',
+      evidence: ['defaultMessage:"Held messages",id:"ouLgjvxLcU"', 'notSent:S'],
+      why: 'held list aria-label and forward notSent to each CO row',
+    },
+  ]);
   const cfg = {
     ...queuedBarV4Config(),
+    rewrites,
     async artifacts(m) {
       return {
         'index.mjs': `// Semantic names for the queued-bar roots (${official.referenceVersion}); generated by extract-queued-bar-v4.mjs.\n`

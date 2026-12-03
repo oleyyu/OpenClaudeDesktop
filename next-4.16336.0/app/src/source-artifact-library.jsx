@@ -55,7 +55,8 @@ export function SourceArtifactLibrary({ call, onCreate, onSession, onPreviewChan
     {incomplete && <CdsBanner variant="warning" className="mb-6">{t('Some artifacts couldn’t be loaded. The list below may be incomplete.')}</CdsBanner>}
     {error && <p role="alert" className="text-body text-danger-000 mb-4">{error}</p>}
   </>;
-  return <div ref={root} className={`surface-artifact-library cds-root ${selectedRecord ? 'surface-artifact-open' : ''}`} data-density="comfortable">
+  // library-fix (vertical scroll): the listing is its own scroller inside the overflow-less .conversation column.
+  return <div ref={root} className={`surface-artifact-library cds-root ${selectedRecord ? 'surface-artifact-open' : 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]'}`} data-density="comfortable">
     {selectedRecord?.source === 'chat' ? <SourceChatArtifactPanel key={selectedRecord.key} call={call} threadId={selectedRecord.threadId} artifactId={selectedRecord.artifactId} onClose={close} onNotice={message => setError(message)} /> :
     selectedRecord ? <SourceArtifactViewer key={selectedRecord.key} record={selectedRecord} call={call} onClose={close} onSession={onSession} onPin={pin} actionError={error} navigation={viewerNavigation} windowActions={viewerWindowActions} /> :
     <ArtifactLibraryPage title={t('Artifacts')} items={items} isLoading={loading} searchQuery={query} layout={layout}

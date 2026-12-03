@@ -1,6 +1,7 @@
 // W12 diff-scope-tree: the Changes scope trigger (3.6556.2 cccc2cf0a $S / rC / QS / iC, c03935b01 $n) and the Changed
 // files tree's memory (c44d00c7f Ho / Xo / Ko and the Ta / Aa / Na maps, Jo's unmount focus hand-back). Original text
 // pinned from the 3.6556.2 snapshot (parsed, never executed), generated slices exercised directly, SSR for the markup.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -20,15 +20,15 @@ test('Eje config: shared-20 f_(!0) with paddingTop 0 and no dock reserve', () =>
   assert.deepEqual({ ...lineViewportVars() }, { '--titlebar-end-inset': 'calc(0.5rem * var(--cds-rem-scale, 1))', '--tiles-border': '0px' });
 });
 
-test('Eje tile style: chat keeps 8px start / bottom (end per gutter), panes stand edge to edge on their official ground', () => {
+test('Eje tile style: chat keeps 8px start / bottom (end per gutter), panes stand edge to edge on the 6.28899.6 page ground', () => {
   assert.deepEqual(lineTileStyle('chat', { start: undefined, end: 'shave' }), { padding: '0px 0px 8px 8px', '--tiles-padding': '8px', '--tile-shell-ground': 'var(--tile-page-ground, var(--df-bg-page, var(--cds-surface-1)))' });
   assert.deepEqual(lineTileStyle('chat', { start: 'shave', end: undefined }), { padding: '0px 8px 8px 0px', '--tiles-padding': '8px', '--tile-shell-ground': 'var(--tile-page-ground, var(--df-bg-page, var(--cds-surface-1)))' });
-  // shared-20 db: tasks / session / runs stand on the page ground; terminal / file / diff / preview / plan on the pane ground.
+  // panes-20: 6.28899.6 shared-59 W_ grounds every pane tile on the page (U_); only chat reads --tile-page-ground first.
   assert.equal(lineTileStyle('tasks', {})['--tile-shell-ground'], 'var(--df-bg-page, var(--cds-surface-1))');
   assert.equal(lineTileStyle('tasks', {}).padding, '0px 0px 0px 0px');
   assert.equal(lineTileStyle('session', {}).padding, '0px 0px 8px 0px');
   for (const id of ['terminal', 'files', 'changes', 'preview', 'plan'])
-    assert.equal(lineTileStyle(id, {})['--tile-shell-ground'], 'var(--tile-pane-ground, var(--cds-surface-2))', id);
+    assert.equal(lineTileStyle(id, {})['--tile-shell-ground'], 'var(--df-bg-page, var(--cds-surface-1))', id);
   assert.equal(officialTileKind('files'), 'file');
   assert.equal(officialTileKind('changes'), 'diff');
   assert.equal(lineTileStyle('chat', {}, true).padding, '0px 8px 8px 8px');

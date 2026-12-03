@@ -41,11 +41,13 @@ async function withRail(fn) {
   globalThis.window = { addEventListener() {}, removeEventListener() {}, localStorage: undefined, matchMedia: undefined, navigator: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' }, location: { pathname: '/' } };
   try {
     railModules ??= { adapters: await server.ssrLoadModule('/src/source-session-rail-changes-adapters.jsx'),
-      chip: await server.ssrLoadModule('/src/generated/session-rail-kit/branch-chip.mjs') };
-    const { adapters, chip } = railModules;
+      chip: await server.ssrLoadModule('/src/generated/session-rail-kit/branch-chip.mjs'),
+      kitV4: await server.ssrLoadModule('/src/generated/session-rail-kit-v4/index.mjs') };
+    const { adapters, chip, kitV4 } = railModules;
     const rail = ({ verb, ...props }) => renderToStaticMarkup(React.createElement(chip.ChangesRowLayoutContext.Provider, { value: 'row' },
-      React.createElement(adapters.SessionRailChanges, { diffOpenable: true, onOpenChanges: noop, onToggleChanges: noop,
-        verb: verb && { mode: 'commit', onClick: noop, disabled: verb.disabled, disabledReason: verb.disabledReason }, ...props })));
+      React.createElement(kitV4.ChangesRowLayoutContext.Provider, { value: 'row' },
+        React.createElement(adapters.SessionRailChanges, { diffOpenable: true, onOpenChanges: noop, onToggleChanges: noop,
+          verb: verb && { mode: 'commit', onClick: noop, disabled: verb.disabled, disabledReason: verb.disabledReason }, ...props }))));
     const band = ({ verb = commitAction(dirty), ...props }) => renderToStaticMarkup(React.createElement(adapters.SessionBandChanges, { onOpenChanges: noop, onToggleChanges: noop,
       repoMenuItems: REPO_ITEMS, branchMenuItems: [{ label: 'Open in terminal', separatorBefore: true, onSelect: noop }],
       verb: verb && { onClick: noop, disabled: verb.disabled, disabledReason: verb.disabledReason }, ...props }));
@@ -147,7 +149,9 @@ test('band stale hold (Sje gje / sAe): the held row is the generated aAe over c0
     + `<div data-prbar-stale="" aria-hidden="true" inert="" class="${ROW_CLASS} shrink-0 pointer-events-none opacity-60" style="order:1">`), html.slice(0, 500));
   assert.doesNotMatch(html, /<button|aria-haspopup|data-cds-tooltip/);
   assert.match(html, /<span class="truncate">repo<\/span>/);
-  assert.match(html, /<span class="contents tabular-nums text-body-medium"><span class="text-git-added">\+3<\/span><span class="text-git-removed">−1<\/span><\/span>/);
+  // panes-16: 6.28899.6 c96d752d0#Is adds [font-feature-settings:'case'] on PrBarStaleRow diff counts.
+  // was: /<span class="contents tabular-nums text-body-medium"><span class="text-git-added">\+3<\/span><span class="text-git-removed">−1<\/span><\/span>/
+  assert.match(html, /<span class="contents tabular-nums text-body-medium \[font-feature-settings:&#x27;case&#x27;\]"><span class="text-git-added">\+3<\/span><span class="text-git-removed">−1<\/span><\/span>/);
   assert.match(html, />Commit changes<\/span><\/div><\/div><\/div><\/nav>$/);
   assert.equal(hold({ status: { isRepo: false } }), '');
   assert.deepEqual(adapters.bandHoldSnapshot(dirty), { id: { cwd: '/work/space/repo', repo: 'repo', branch: 'feature/a-rather-long-branch-name', history: null }, repoName: 'repo',
@@ -174,7 +178,9 @@ test('rail: the Commit verb keeps the composer\'s focus (c96d752d0 Fke wraps it 
 test('rail: the counts are the generated c60636ac6 Xe (sr-only unit list + aria-hidden +/−); Commit is the generated CDS Button; SourceGitRail is retired', async () => {
   await withRail((rail) => {
     const html = rail({ status: dirty, verb: commitAction(dirty) });
-    assert.match(html, /<span class="tabular-nums inline-flex shrink-0 gap-1 text-body"><span class="sr-only">3 additions, 1 deletion<\/span><span aria-hidden="true" class="contents"><span class="text-git-added">\+3<\/span><span class="text-git-removed">−1<\/span><\/span><\/span>/);
+    // 4.16336.0 / 6.28899.6 DiffCounts adds dir="ltr" on the counts span.
+    // was: /<span class="tabular-nums inline-flex shrink-0 gap-1 text-body"><span class="sr-only">3 additions, 1 deletion<\/span><span aria-hidden="true" class="contents"><span class="text-git-added">\+3<\/span><span class="text-git-removed">−1<\/span><\/span><\/span>/
+    assert.match(html, /<span dir="ltr" class="tabular-nums inline-flex shrink-0 gap-1 text-body"><span class="sr-only">3 additions, 1 deletion<\/span><span aria-hidden="true" class="contents"><span class="text-git-added">\+3<\/span><span class="text-git-removed">−1<\/span><\/span><\/span>/);
     assert.match(html, /<button type="button" data-cds="Button" data-size="xs" class="[^"]* min-w-0 shrink-0">.*<span class="truncate">Commit changes<\/span><\/span><\/button>/);
     assert.doesNotMatch(html, /\saria-busy="|sg-spinner/, 'a commit turn never makes the verb busy (rB: no busy label for commit)');
     assert.doesNotMatch(html, /data-git-counts|sgr-/);
@@ -296,21 +302,22 @@ test('B08 review: the gh lookup warning (cd5a31703 FB H) shows in every mode', a
 
 test('r6 git css6-archived-discard: c9543da06 yu kept-worktree sentence and ghost Discard changes over worktree-status / worktree-remove', async () => {
   const B = await server.ssrLoadModule('/src/source-archived-banner.jsx');
-  // Without a kept dirty worktree the banner is the r2 yu row (no sentence, no Discard).
+  // Without a kept dirty worktree the banner is the bare words (no sentence, no Discard). panes-17 (6.28899.6 fix2): the
+  // render is 6 cc4128723#Ts (words "This session is archived." 7pk7KaKsvl in Zb's aria-atomic span, Buttons without size).
   const plain = renderToStaticMarkup(React.createElement(B.SourceArchivedBanner, { onUnarchive: noop, sessionId: 's', call: async () => null, confirmDiscard: async () => true }));
-  assert.match(plain, /<span class="text-primary">This session is archived\. Unarchive it to keep working in this session\.<\/span>/);
+  assert.match(plain, /<span aria-atomic="true">This session is archived\.<\/span>/);
   assert.doesNotMatch(plain, /Discard changes/);
   // yu `b`: one worktree, or the folders' conjunction list (Re = the folder name).
   assert.equal(B.keptWorktreeSentence([]), null);
   assert.equal(B.keptWorktreeSentence(['/w/a']), 'Its worktree still has uncommitted changes on disk.');
   assert.equal(B.keptWorktreeSentence(['/w/a', '/w/b']), 'Worktrees for a and b still have uncommitted changes on disk.');
   const kept = renderToStaticMarkup(React.createElement(B.ArchivedBannerContent, { folders: ['/w/a'], onUnarchive: noop, onDiscard: noop }));
-  assert.match(kept, /<span class="text-primary">This session is archived\. Unarchive it to keep working in this session\. Its worktree still has uncommitted changes on disk\.<\/span>/);
-  // yu O: lo > S {variant ghost, size sm, className shrink-0} "Discard changes" after Unarchive.
-  assert.match(kept, /Unarchive<\/span><\/button><\/span><span class="flex h-\[1lh\] shrink-0 items-center"><button type="button" data-cds="Button" data-cds-ghost="" data-size="sm" class="[^"]*shrink-0[^"]*">(?:(?!<\/button>).)*Discard changes/);
+  assert.match(kept, /<span aria-atomic="true">This session is archived\. Its worktree still has uncommitted changes on disk\.<\/span>/);
+  // Ts j: T {variant ghost} "Discard changes" right after Unarchive (M = Fragment [A, j]).
+  assert.match(kept, /Unarchive<\/span><\/button><button type="button" data-cds="Button" data-cds-ghost=""[^>]*>(?:(?!<\/button>).)*Discard changes/);
   const busy = renderToStaticMarkup(React.createElement(B.ArchivedBannerContent, { folders: ['/w/a'], discarding: true, onUnarchive: noop, onDiscard: noop }));
   assert.match(busy, /<span role="status" class="sr-only">Discarding changes…<\/span>/);
-  assert.match(busy, /<button type="button" disabled="" data-cds="Button" data-size="sm"[^>]*>(?:(?!<\/button>).)*Unarchive/, 'yu: Unarchive is disabled while discarding');
+  assert.match(busy, /<button type="button" disabled="" data-cds="Button"[^>]*>(?:(?!<\/button>).)*Unarchive/, 'Ts: Unarchive is disabled while discarding');
   // shared-46 Mo outcomes: busy → Erym+s6Q28, error → cq1aNrCAVL.
   assert.equal(B.discardOutcomeMessage({ removed: true }), null);
   assert.equal(B.discardOutcomeMessage({ removed: false, inUse: true }), 'Couldn’t discard changes because the worktree is in use. Try again shortly.');

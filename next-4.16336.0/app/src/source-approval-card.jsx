@@ -13,8 +13,11 @@ import { nq as J } from "./generated/approval-titles/shared-18-D3y8YMFN.mjs";
 // (cc32965c2 `Ot as fr`, the row its tool card Sv renders), sliced by extract-cowork-approval.mjs; IS draws each decision
 // as the CDS Button (shortcut keycap, busy spinner, disabled-reason tooltip). OS is the allow arming kS wraps (cc32965c2
 // `Ft as ir`). The title is shared-5 bL (cc32965c2 `tt as Lt`), sliced by extract-question-card.mjs.
-import { FS as ApprovalActions, IS as ApprovalActionButton, OS as useApprovalAllowArm } from "./generated/cowork-approval/shared-10-D6FXWZph.mjs";
-import { QuestionCardHeader as ApprovalTitle } from "./generated/question-card/card-header.mjs";
+// U-ALL-FIX-1126 Q11 (cowork-r4-11): the 4.16336.0 decision row — shared-26 cT (export Vf; 3.6556.2 shared-10 FS),
+// lT (3.6556.2 IS) and eT (export Xf; 3.6556.2 OS), cut by extract-cowork-approval-v4.mjs — and the 4.16336.0 card header
+// (shared-33 rG; 3.6556.2 bL).
+import { ApprovalActions, ApprovalActionButton, useApprovalAllowArm } from "./generated/cowork-approval-v4/index.mjs";
+import { QuestionCardHeader as ApprovalTitle } from "./generated/question-card-v4/card-header.mjs";
 // host-wiring/chat (4.16336.0): the url / form elicitation cards' own Buttons, the link Card, the folded-detail Collapsible,
 // the token warning's TextLink and the class joins are the cds-core graph's (shared-frame-CJdE5Ria Xu → Id, Bh → Nu, LA,
 // Lg → Eu, Q). 4.16336.0 cc32965c2 calls them as before (Card {size:"sm"} without the new `outlined`; $b's Collapsible
@@ -28,8 +31,8 @@ import { Icon } from "./icons";
 import { usePersona } from "./use-persona.js";
 import { useCardHotkeys } from "./use-card-hotkeys.js";
 import { approvalIdentity, isPlanReviewRequest, queuedApprovals, visibleApprovals } from "./approval-draft-model.mjs";
-import { useApprovalCardLanding } from "./generated/approval-landing/card-landing.mjs";
-import { revealClickGuard, useRevealSettled } from "./generated/approval-landing/reveal-guard.mjs";
+import { useApprovalCardLanding } from "./generated/approval-landing-v4/card-landing.mjs";
+import { revealClickGuard, useRevealSettled } from "./generated/approval-landing-v4/reveal-guard.mjs";
 import { assistantName } from "./persona-store.mjs";
 import { hostGrowthBookFlag } from "./host-growthbook.mjs";
 import { ComputerUseAccessList, ComputerUseAccessNote, ComputerUseAccessTitle, ComputerUseTakeoverTitle, ComputerUseTeachCardBody } from "./computer-use-approval-card.jsx";
@@ -76,12 +79,68 @@ export function chordOf(shortcut) {
   if (!/^[A-Z]/.test(shortcut)) return shortcut;
   return shortcut.split(" ")[0].split("+").map(key => CHORD_KEYS[key] ?? key.toLowerCase()).join("+");
 }
+// claude-6.28899.6-1to1-20261130 code-27 (6.28899.6 ccbc7e432-B49W6Hmz.js#X, cc32965c2-BtwUANAc.js#WD):
+// Responsive label that swaps data-approval-whole for data-approval-short under @container tight-lg/md/sm rules
+// (source-approval-card.css c2d1aeb56-Cxyn2WAU.js "c9bddf7be").
+export function ApprovalAdaptiveLabel({ whole, short, least, iconAt }) {
+  if (short === undefined && least === undefined) return whole;
+  const shortClass = least === undefined ? "hidden" : "hidden [@container_(max-width:300px)]:!hidden";
+  return <>
+    <span data-approval-whole="">{whole}</span>
+    <span data-approval-short="" data-approval-icon={iconAt === "short" ? "" : undefined} aria-hidden="true" className={shortClass}>{short ?? whole}</span>
+    {least !== undefined ? <span data-approval-icon={iconAt === "least" ? "" : undefined} aria-hidden="true" className="hidden [@container_(max-width:300px)]:inline">{least}</span> : null}
+  </>;
+}
+// 6.28899.6 cc32965c2-BtwUANAc.js#WD (:426-444, :1384, :1461): short button labels shown in tight containers.
+export function approvalShortLabel(action) {
+  if (!action) return undefined;
+  if (action.shortLabel !== undefined) return action.shortLabel;
+  if (action.key === "acceptForSession" || action.key === "session" || action.label === t("Allow for this session")) return t("Allow session");
+  if (action.label === t("Allow for all tasks")) return t("Allow all tasks");
+  if (action.label === t("Always allow for this website")) return t("Always allow");
+  return undefined;
+}
+// 6.28899.6 cc32965c2-BtwUANAc.js#WD (:675-691): the three scroll-to-allow read-gate hints.
+export function approvalReadHints() {
+  return {
+    request: t("Scroll through this request to allow it."),
+    up: t("Scroll up to see what you’re allowing."),
+    title: t("Scroll the title to its end to allow this."),
+  };
+}
+// 6.28899.6 cc32965c2-BtwUANAc.js#WD (:703-706): (max-height: 420px) viewport check, latched per request identity so
+// the title moves into the scrollable body on short viewports (unless reasonLeads).
+function useShortViewport(identity) {
+  const [short, setShort] = useState(() => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(max-height: 420px)").matches : false));
+  const [latched, setLatched] = useState(null);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    const mq = window.matchMedia("(max-height: 420px)");
+    const update = () => setShort(mq.matches);
+    update();
+    mq.addEventListener?.("change", update);
+    return () => mq.removeEventListener?.("change", update);
+  }, []);
+  if (short && latched !== identity) setLatched(identity);
+  return short || latched === identity;
+}
+// 6.28899.6 cc32965c2-BtwUANAc.js#$p: notice banner (detailWarning / Warnings region).
+export function ApprovalNotice({ id, testId, plain = false, children }) {
+  const icon = plain ? "Info" : "Warning";
+  return <div id={id} data-testid={testId} className="flex items-start gap-xs rounded-lg bg-alpha-1 px-md py-sm text-footnote text-secondary">
+    <Icon name={icon} size={16} className={`mt-px shrink-0 ${plain ? "text-muted-as-secondary" : "text-warning"}`} />
+    <div data-approval-read-line="" className="flex min-w-0 flex-1 flex-col gap-0.5 select-text break-words">{children}</div>
+  </div>;
+}
 export function approvalDecision(action, { busy = false, busyAction = null, enabled = true, onAction, shortcut, keycap, disabledReason } = {}) {
   const spinning = busy && busyAction === action.key;
   const held = typeof disabledReason === "string" ? disabledReason !== "" : disabledReason != null;
   const chord = keycap ?? chordOf(shortcut);
+  const short = approvalShortLabel(action);
   return {
-    key: action.key, label: action.label, variant: action.primary ? "primary" : "secondary",
+    key: action.key,
+    label: short !== undefined ? <ApprovalAdaptiveLabel whole={action.label} short={short} /> : action.label,
+    variant: action.primary ? "primary" : "secondary",
     onClick: () => { if (!busy && enabled && !held) onAction?.(action.key); },
     ...(spinning ? { busy: true } : busy ? { held: true } : null),
     ...(!enabled && !busy ? { disabled: true } : held ? { disabled: true, disabledReason } : null),
@@ -212,9 +271,9 @@ export const CARD_FOCUS_OUTLINE = "focus-visible:outline-1 focus-visible:outline
 // and queue depth 0 (`x = p ? 0 : s`). c16f2c953 o (variant "host") draws it as one div with these classes.
 export const APPROVAL_CARD_SHELL = "epitaxy-approval-card relative isolate flex flex-col rounded-card p-[12px] gap-[12px] max-h-[60vh] origin-top @container animate-code-approval-promote group-data-[skip-approval-enter]/approval-dock:animate-none motion-reduce:animate-none";
 export const APPROVAL_CARD_OUTLINE = "epitaxy-card-outline";
-// c2d1aeb56 Y (cc32965c2 `r as lo`) over J (`i as so`): the body, a scroll clamp that is a focusable "Request details"
-// group while it scrolls.
-export const APPROVAL_CARD_BODY = "epitaxy-scroll-clamp scroll-fade-y focus-visible:outline-hidden focus-visible:shadow-focus epitaxy-approval-body flex min-h-0 flex-col gap-[12px] overflow-y-auto -mx-[12px] px-[12px] -mt-[4px] pt-[4px] -mb-[8px] pb-[8px] [&>*]:shrink-0";
+// c2d1aeb56 Y (6.28899.6 c2d1aeb56-Cxyn2WAU.js#U over #H): the body, a scroll clamp that is a focusable "Request details"
+// group while it scrolls, empty:hidden and shrinking cleanly when .epitaxy-approval-notices follows.
+export const APPROVAL_CARD_BODY = "epitaxy-scroll-clamp scroll-fade-y focus-visible:outline-hidden focus-visible:shadow-focus epitaxy-approval-body flex min-h-0 flex-col gap-[12px] overflow-y-auto -mx-[12px] px-[12px] -mt-[4px] pt-[4px] -mb-[8px] pb-[8px] [&>*]:shrink-0 empty:hidden [&:has(~.epitaxy-approval-notices)]:shrink-[1000] [&:has(~.epitaxy-approval-notices)]:min-h-9 [&:has(~.epitaxy-approval-notices):has([data-approval-value])]:min-h-18";
 // cc32965c2 Sv: the tool card's className `oa = y("gap-[24px]", co, Kn === "card" && "w-full max-w-[480px]")` and its
 // body `a(lo, { className: "gap-[24px]" })` (tailwind-merge: gap-[24px] replaces V's and Y's gap-[12px]).
 export const TOOL_CARD_SHELL = cdsClassNames(APPROVAL_CARD_SHELL, APPROVAL_CARD_OUTLINE, "gap-[24px]", CARD_FOCUS_OUTLINE, "w-full max-w-[480px]");
@@ -459,8 +518,12 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   // hotkey clock (Cp armKey ut) does not.
   const clickArmKey = useMemo(() => readGate.held ? { identity, look: "held" } : identity, [identity, readGate.held]);
   const hotkeyArmed = useHotkeyArming(root, identity, isActive);
-  const overflow = useOverflowFocus(body, `${model.detail?.text ?? ""}:${model.reason ?? ""}:${JSON.stringify(model.context)}:${JSON.stringify([model.servedText, model.changeTarget, model.changeGroups, model.footnote])}`);
+  const overflow = useOverflowFocus(body, `${model.detail?.text ?? ""}:${model.reason ?? ""}:${JSON.stringify(model.context)}:${JSON.stringify([model.servedText, model.changeTarget, model.changeGroups, model.footnote, model.detailWarning])}`);
   const reasonOverflow = useOverflowFocus(reason, model.reason ?? "");
+  // claude-6.28899.6-1to1-20261130 code-27 (cc32965c2-BtwUANAc.js#WD :703-706, :1772-1775): (max-height: 420px) moves
+  // the title inside the scrollable body unless reasonLeads is set; on taller viewports in card mode the title stays pinned above the body.
+  const shortViewport = useShortViewport(identity);
+  const titleInBody = shortViewport ? model.reasonLeads !== true : false;
   // cc32965c2 bs: the requested schema with its required booleans taken out of `required` (`b = y.filter(e => !_(e))`,
   // `x = {...h, required: b}`) and kept apart (`S = y.filter(_)`, each sent as false when left unchecked); Do's values.
   const intl = useIntl();
@@ -634,7 +697,16 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   // Deny with feedback (OpenCode's declineFeedback, no official counterpart): the toggle leads the row (FS endDecisions).
   const feedbackToggle = model.declineFeedback && !feedbackOpen
     ? <button type="button" className="sac-feedback-toggle" disabled={!actionable || busy} onClick={() => setFeedbackOpen(true)}>{t("Add feedback")}</button> : null;
-  const footer = model.supported ? <ApprovalActions actionsRef={actions} className="epitaxy-approval-actions justify-end" armKey={clickArmKey}
+  // claude-6.28899.6-1to1-20261130 code-27 (cc32965c2-BtwUANAc.js#WD :1677-1685): epitaxy-approval-footer(-inline) + tight-lg/md/sm.
+  const longWords = !String(intl?.locale ?? "en").toLowerCase().startsWith("en");
+  const hasSessionOrSiteAllow = allowDecisions.some(d => d.key === "acceptForSession" || d.key === "session" || d.key === "site-keep" || d.key === "served-lasting" || d.persistent);
+  const tightClass = allowDecisions.length >= 3 || longWords
+    ? "epitaxy-approval-tight-lg"
+    : hasSessionOrSiteAllow
+      ? "epitaxy-approval-tight-md"
+      : "epitaxy-approval-tight-sm";
+  const footerClass = cdsClassNames(model.actionsInline ? "epitaxy-approval-footer-inline" : "epitaxy-approval-footer", tightClass);
+  const footer = model.supported ? <ApprovalActions actionsRef={actions} className={footerClass} armKey={clickArmKey}
       deny={denyDecision} allows={allowDecisions} hideHintsAfterFrameFocus
       endDecisions={feedbackToggle ? { lead: feedbackToggle } : undefined} /> : null;
   const shell = (props, children) => <section ref={root} data-approval-presentation="card" data-approval-card-root=""
@@ -716,7 +788,7 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
         {/* D23: the original wording keeps "Claude" (the app the site opens outside of). */}
         {url ? t("This opens a site outside Claude.") : t("Don’t enter passwords or verification codes here.")}</p>
       {(linkError || error) && <p role="alert" className="sac-error">{linkError || error}</p>}
-      <div ref={actions} className={`epitaxy-approval-actions flex flex-wrap justify-end gap-x-md gap-y-sm ${NARROW_STACK}`}>
+      <div ref={actions} className="epitaxy-approval-footer flex min-w-0 items-center justify-end gap-sm">
         {url ? <>
           <CdsButton type="button" variant="secondary" data-approval-action={model.deny.key} busy={pressed(model.deny.key)} busyLabel={t("Sending…")}
             disabled={off || (busy && !pressed(model.deny.key))} onClick={press(model.deny.key)}>{model.deny.label}</CdsButton>
@@ -776,10 +848,23 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
     </div> : null,
     linkError ? <p key="link-error" role="alert" className="sac-error">{linkError}</p> : null,
   ].filter(block => block !== null && block !== false && block !== undefined);
+  const readHints = approvalReadHints();
+  const readHintText = readGate.disabledReason || (model.readHintKind === "up" ? readHints.up : model.readHintKind === "title" ? readHints.title : readHints.request);
+  const detailWarningNotice = model.detailWarning
+    ? <div className="epitaxy-approval-notices flex min-h-0 shrink flex-col gap-sm overflow-y-auto [&>*]:shrink-0 -mt-3">
+        <ApprovalNotice testId="approval-detail-warning">{Y(model.detailWarning)}</ApprovalNotice>
+      </div>
+    : null;
   return shell({ className: cdsClassNames("source-message", TOOL_CARD_SHELL, className) }, <>
-    <div ref={body} className={TOOL_CARD_BODY} {...scrollRegionProps(t("Request details"), overflow)}>
-      {blocks.length ? <div className="flex flex-col gap-[10px]">{titleRow}<div className="flex flex-col gap-[12px]">{blocks}</div></div> : titleRow}
+    {!titleInBody && blocks.length > 0 ? titleRow : null}
+    <div ref={body} className={cdsClassNames(TOOL_CARD_BODY, !titleInBody && blocks.length > 0 && "-mt-[18px]")} {...scrollRegionProps(t("Request details"), overflow)}>
+      {blocks.length
+        ? (titleInBody
+            ? <div className="flex flex-col gap-[10px]">{titleRow}<div className="flex flex-col gap-[12px]">{blocks}</div></div>
+            : <div className="flex flex-col gap-[12px]">{blocks}</div>)
+        : titleRow}
     </div>
+    {detailWarningNotice}
     {error && <p role="alert" className="sac-error">{error}</p>}
     {model.declineFeedback && feedbackOpen && <div className="sac-feedback">
       <label htmlFor={feedbackId} className="sr-only">{t("What should {name} do instead?", { name: assistantName() })}</label>
@@ -792,7 +877,7 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
       ? <div className="flex flex-col gap-sm">
           {readGate.liveRegion && <p aria-live="polite" className="sr-only">{readGate.liveText}</p>}
           {readGate.hintShown && <p aria-hidden="true" data-testid="approval-read-hint"
-            className={`epitaxy-approval-read-hint text-footnote text-muted-as-secondary text-end text-balance${readGate.hintInvisible ? " invisible" : ""}`}>{readGate.disabledReason}</p>}
+            className={`text-footnote text-muted-as-secondary text-end text-balance${readGate.hintInvisible ? " invisible" : ""}`}>{readHintText}</p>}
           {footer}
         </div>
       : footer}
@@ -828,7 +913,8 @@ export function SourceApprovalCard({ runtime, request, item, getVisibleThreadId,
 //        hasDraft: m, chordActsAnywhere: st === "plan" || st === "computer_use_app_list", row: wt ? F : null, toComposer: k })
 //   and renders [Ct, Lt (the watch), ot === null ? null : div{ ref: at ? It : void 0, style: { display: "contents" } }].
 // qj, its watch Kj, the landing Hj / Zw and the window guard Gj are the generated originals
-// (scripts/extract-approval-landing.mjs), now from 3.6556.2: c9ed5627b A / it / E / k with c6dc54e94 I (the area that
+// (scripts/extract-approval-landing.mjs; since U-ALL-FIX-1126 Q11 its 4.16336.0 output approval-landing-v4 — 3.6556.2
+// c9ed5627b A / it / E / k with c6dc54e94 I are 4.16336.0 B / z / ae / N; the area that
 // mounts A is cc32965c2: `wt=bo()&&ne!==void 0`, the same card / takesFocus / chordActsAnywhere).
 // W14-code r4 gates-r4-05 (E81 / E95, D43 is UI): __gb__1616707004 (c9ed5627b `function et(){return p("__gb__1616707004")}`)
 // is not in the desktop's Uon, so the 3P desktop runs A with `at` false — no landing on the next card, no hand-back to the
@@ -885,7 +971,7 @@ const noDraft = () => false;
 // pt-[var(--chat-turn-gap)]" : "contents"` (n = cardPending), with `"data-skip-approval-enter": g || void 0` where
 // `g = p && !m` and `p && !n && !m && h(!0)` (card presentation: the enter animation is skipped until the host has once
 // been without a pending card). The reveal click guard is tke's `O = mpe(x)` spread on that div, `x = Ng(key, !0)`
-// (c227f4d5e uD / ED, src/generated/approval-landing/reveal-guard.mjs): for 400ms after the key changes, pointer clicks
+// (c227f4d5e uD / ED, 4.16336.0 Jst / ect: src/generated/approval-landing-v4/reveal-guard.mjs): for 400ms after the key changes, pointer clicks
 // inside the host are swallowed (inlineHostRevealKey gives the key).
 export const INLINE_APPROVAL_HOST_PENDING = "flex w-full flex-col gap-[var(--chat-turn-gap)] pt-[var(--chat-turn-gap)]";
 // tke's guard key: r === null ? (u === y ? null : u) : the template ${r}:${v}:${d}, with r = occupant (cc43287c9 y4: the cluster's

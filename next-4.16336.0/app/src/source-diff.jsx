@@ -160,6 +160,8 @@ function DiffLine({ row, lines, wordRanges, side, onComment = null, rowTargets =
   const target = onComment || rowTargets ? rowCommentTarget(row, side || 'unified') : null;
   return <div className={`sdiff-row ${row.type}${side ? ' sdiff-split-side' : ''}`} data-kind={row.type} data-side={side} data-old-line={row.oldLine ?? undefined} data-new-line={row.newLine ?? undefined} data-commentable={target && onComment ? '' : undefined}
     data-comment-side={target?.side} data-comment-line={target?.line} data-column={target ? side || 'unified' : undefined}>
+    {/* panes-05: verified against 6.28899.6 c165e649d-lqVKtekY.js#Fu ("Add comment on this line", bCILK82Hiw);
+        comment card textarea uses "Comment on line {line}" / "Comment on lines {start}–{end}" (cb39f8c62). */}
     {target && onComment && <button type="button" style={GUTTER_ADD_STYLE} className={`sdiff-gutter-add ${GUTTER_ADD_CLASS}`} aria-label={t("Add comment on this line")}
       onClick={() => onComment(target)}><CdsIcon name="Add" size="sm" bold /></button>}
     <div className="sdiff-line-number" aria-hidden="true">{number}</div>
@@ -368,10 +370,9 @@ function ChangesFileHeader({ file, path, expanded, hasBody, bodyId, onToggle, ac
   // B34 c44d00c7f Ia/La (Es :5246, :5283): an image file without a text body gets 'View image' (only where the
   // comparison can read images, Aa), left of Open file; the toggle reserves its w-control slot (tn reserveImageAction).
   const imageAction = !!imageViewer && real && diffImageButtonShown(file.path, hasBody);
-  // 3.6556.2 c44d00c7f (the c219730b0 header moved in: aa / la / _a / il): the trigger is also the diff-file container
-  // (`group/diff-file @container/diff-file relative`); the chevron and the file-type icon are text-muted-as-secondary, the
-  // chevron turns -90deg (+90deg under RTL) while collapsed, the counts are dir="ltr", and the overlays sit at end-0 / pe-md.
-  return <div ref={headerRef} className="sdiff-header group/diff-file @container/diff-file relative" data-diff-file-header=""
+  // panes-05: 6.28899.6 c165e649d-lqVKtekY.js#zl/#Al/#Hl — trigger container `group/panel-subheader @container/diff-file relative`,
+  // FileTypeIcon `shrink-0 text-muted-control`, path ink `text-primary`, open-file button wrapper `pointer-events-none absolute inset-y-0 end-0 flex items-center pe-md`.
+  return <div ref={headerRef} className="sdiff-header group/panel-subheader @container/diff-file relative" data-diff-file-header=""
     onContextMenu={onCopy ? (event) => { event.preventDefault(); event.stopPropagation(); setMenu({ x: event.clientX, y: event.clientY }); } : undefined}>
     {/* aa :3717-3723: onClick/aria-expanded only with a body, else aria-disabled. */}
     <button ref={toggleRef} type="button" className={`sdiff-file-toggle ${CHANGES_HEADER_BUTTON_CLASS}`} data-sticky="" style={CHANGES_HEADER_STYLE} aria-disabled={hasBody ? undefined : true}
@@ -383,9 +384,9 @@ function ChangesFileHeader({ file, path, expanded, hasBody, bodyId, onToggle, ac
         </svg>
       </span>
       {/* aa: c280f9bbb wt (FileTypeIcon) for the file path, size xs. */}
-      <FileTypeIcon fileName={file.path || path} size="xs" className="shrink-0 text-muted-as-secondary" />
+      <FileTypeIcon fileName={file.path || path} size="xs" className="shrink-0 text-muted-control" />
       <SourceTooltip content={headerTooltip(file, path)} delay={150} multiline side="bottom" hoverable={false}>
-        <span className="sdiff-path flex min-w-0 text-body text-secondary"><DiffPathLabel path={path} /></span>
+        <span className="sdiff-path flex min-w-0 text-body text-primary"><DiffPathLabel path={path} /></span>
       </SourceTooltip>
       {previous !== undefined && <RenamedFrom path={path} previous={previous} />}
       {labels.map((label) => <span key={label.row} className={`sdiff-row-label ${ROW_LABEL_CLASS}`}>{label.row}</span>)}
@@ -405,9 +406,11 @@ function ChangesFileHeader({ file, path, expanded, hasBody, bodyId, onToggle, ac
       </span>
       {onOpenFile && <span aria-hidden="true" data-size="xs" className="w-control shrink-0" />}
     </span>}
-    {onOpenFile && <span className="sdiff-open-file absolute inset-y-0 end-0 flex items-center pe-md opacity-0 transition-opacity motion-reduce:transition-none group-hover/diff-file:opacity-100 group-focus-within/diff-file:opacity-100 pointer-coarse:opacity-100">
-      {/* c44d00c7f _a: `n(T, {size: "xs", variant: "ghost", icon: "ArrowUpRight", iconOnly: !0, "aria-label": o, tooltipSide: "bottom", onClick: s})`. */}
-      <CdsButton size="xs" variant="ghost" icon="ArrowUpRight" iconOnly aria-label={t("Open file")} tooltipSide="bottom" onClick={() => onOpenFile(file.path)} />
+    {onOpenFile && <span className="sdiff-open-file pointer-events-none absolute inset-y-0 end-0 flex items-center pe-md">
+      {/* panes-05: 6.28899.6 c165e649d-lqVKtekY.js#Hl standalone open-file button wrapper. */}
+      <span className="pointer-events-auto flex">
+        <CdsButton size="xs" variant="ghost" icon="ArrowUpRight" iconOnly aria-label={t("Open file")} tooltipSide="bottom" onClick={() => onOpenFile(file.path)} />
+      </span>
     </span>}
     {menu && <SourceMenu.Popup anchor={headerRef.current} trigger={toggleRef.current} point={menu} side="bottom" align="start"
       sideOffset={CONTEXT_MENU_SIDE_OFFSET} alignOffset={CONTEXT_MENU_ALIGN_OFFSET} layer="contextmenu" dataCds="ContextMenu" contextMenuGuard="always"

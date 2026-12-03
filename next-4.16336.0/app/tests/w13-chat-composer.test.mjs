@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { extractChatComposer } from '../scripts/extract-chat-composer.mjs';
-import { chatComposerMessages, chatPlaceholderRotation } from '../src/generated/chat-composer/messages.mjs';
+import { chatComposerMessages, chatPlaceholderRotation, chatPlaceholderMotion } from '../src/generated/chat-composer/messages.mjs';
 import { modelSelector, modelSelectorMessages, splitModelName, modelSelectorPopupClass, modelSelectorSubmenuPopupClass } from '../src/generated/chat-composer/model-selector.mjs';
 import zh from '../electron/i18n/zh-CN/index.mjs';
 
@@ -61,8 +62,17 @@ test('the generator is current (--check)', async () => {
     'VR', 'GR', 'WR', 'tz', 'JR', 'OR', 'MR', 'NR', 'PR', 'kR',
     // chat-cowork-1to1 r3 chat-home-r3-05: + BD (the classic editor's attributes, card.mjs chatComposerEditor).
     'BD',
+    // chat-home r4-02 fix2: + av (ChatComposerEditorImpl, the editor gD's attributes reach; card.mjs chatComposerEditorImpl).
+    'av',
     // marlin-chin (U-MARLIN): + GQ / KQ / HQ / lC / mC / PT / tO (the marlin chin, chin.mjs) and t_ / n_ / k_ (its chin-mic slot).
-    'GQ', 'KQ', 'HQ', 'lC', 'mC', 'PT', 'tO', 't_', 'n_', 'k_'].sort());
+    'GQ', 'KQ', 'HQ', 'lC', 'mC', 'PT', 'tO', 't_', 'n_', 'k_',
+    // composer U-ALL-FIX-1126: + Ov (host shape) / Bp / dO (root chain) / Bm (phrases) and $R (JR's mid-turn ghost Stop).
+    'Ov', 'Bp', 'dO', 'Bm', '$R',
+    // composer fix2: + Aw / jw / cw / aw / Mw (the hub home chin, chin.mjs chatHubChin) and Hm (av's placeholder motion).
+    'Aw', 'jw', 'cw', 'aw', 'Mw', 'Hm',
+    // fix4 permission-capsule: + ow (shared-19, cw's sizer list) and eq / tq / nq / iq / wq / Tq / kJ (shared-8, the mode
+    // list, its labels and dl's trigger / menu; chin.mjs chatHubPermissionModes / chatHubPermission).
+    'ow', 'eq', 'tq', 'nq', 'iq', 'wq', 'Tq', 'kJ'].sort());
   // The real 4.16336.0 locals the features locate.
   assert.deepEqual(Object.fromEntries(Object.entries(manifest.roots).map(([key, root]) => [key, `${root.source}#${root.local}`])), {
     XI: 'shared-8-BqfCbkJd.js#gI', lD: 'shared-9-BgdM6Y1f.js#QD', kH: 'shared-8-BqfCbkJd.js#CU', ZH: 'shared-8-BqfCbkJd.js#GU',
@@ -70,11 +80,14 @@ test('the generator is current (--check)', async () => {
     KH: 'shared-8-BqfCbkJd.js#BU', dn: 'c6eb5f8cf-DNzkXANb.js#_n', oD: 'shared-9-BgdM6Y1f.js#YD', dD: 'shared-9-BgdM6Y1f.js#eO',
     WH: 'shared-8-BqfCbkJd.js#RU', jH: 'shared-8-BqfCbkJd.js#TU', wE: 'shared-33-DtdykY0y.js#rS', TE: 'shared-33-DtdykY0y.js#iS',
     hE: 'shared-33-DtdykY0y.js#Jx', FQ: 'shared-8-BqfCbkJd.js#FQ', AK: 'shared-8-BqfCbkJd.js#AK', chinEnd: 'shared-19-UalAfDtn.js#kw',
-    gO: 'shared-9-BgdM6Y1f.js#gO', fO: 'shared-9-BgdM6Y1f.js#fO', gD: 'shared-9-BgdM6Y1f.js#gD', BD: 'shared-9-BgdM6Y1f.js#BD',
+    gO: 'shared-9-BgdM6Y1f.js#gO', fO: 'shared-9-BgdM6Y1f.js#fO', gD: 'shared-9-BgdM6Y1f.js#gD', BD: 'shared-9-BgdM6Y1f.js#BD', av: 'shared-9-BgdM6Y1f.js#av',
     ...Object.fromEntries(['VR', 'GR', 'WR', 'tz', 'JR', 'OR', 'MR', 'NR', 'PR', 'kR'].map((k) => [k, `shared-8-BqfCbkJd.js#${k}`])),
     ...Object.fromEntries(['GQ', 'KQ', 'HQ'].map((k) => [k, `shared-8-BqfCbkJd.js#${k}`])),
     ...Object.fromEntries(['lC', 'mC', 'PT'].map((k) => [k, `shared-36-fqRFYwOb.js#${k}`])),
-    ...Object.fromEntries(['tO', 't_', 'n_', 'k_'].map((k) => [k, `shared-9-BgdM6Y1f.js#${k}`])) });
+    ...Object.fromEntries(['tO', 't_', 'n_', 'k_'].map((k) => [k, `shared-9-BgdM6Y1f.js#${k}`])),
+    Ov: 'shared-2-CsjIBQD8.js#Ov', Bp: 'shared-3-IQTrO7Gx.js#Bp', dO: 'shared-9-BgdM6Y1f.js#dO', Bm: 'shared-5-u8kha2eH.js#Bm', $R: 'shared-8-BqfCbkJd.js#$R',
+    ...Object.fromEntries(['Aw', 'jw', 'cw', 'aw', 'Mw'].map((k) => [k, `shared-19-UalAfDtn.js#${k}`])), Hm: 'shared-5-u8kha2eH.js#Hm',
+    ow: 'shared-19-UalAfDtn.js#ow', ...Object.fromEntries(['eq', 'tq', 'nq', 'iq', 'wq', 'Tq', 'kJ'].map((k) => [k, `shared-8-BqfCbkJd.js#${k}`])) });
   for (const root of Object.values(manifest.roots))
     assert.equal(root.sourceSha256, createHash('sha256').update(fs.readFileSync(path.join(v1, 'assets/v1', root.source))).digest('hex'), root.source);
   // The RTL label's two class constants, resolved through shared-8's imports.
@@ -83,8 +96,18 @@ test('the generator is current (--check)', async () => {
       sendTestId: 'shared-1-D1bGaTaN.js:Ab=hp', sendMotionStyle: 'shared-36-fqRFYwOb.js:_r=MT',
       // chat-home-r3-05: BD's data-testid (shared-1 mp "chat-input") and kind attribute (yp "data-composer-editor").
       editorTestId: 'shared-1-D1bGaTaN.js:Mb=mp', editorKindAttribute: 'shared-1-D1bGaTaN.js:Pb=yp',
+      // chat-home r4-02: gD's (marlin editor) host-shape and draft-persisted attribute names (shared-1 bp / xp).
+      editorHostShapeAttribute: 'shared-1-D1bGaTaN.js:Db=bp', editorDraftPersistedAttribute: 'shared-1-D1bGaTaN.js:Nb=xp',
       // marlin-chin: mC's gap constant (a private numeric binding of shared-36).
-      marlinBandGap: 'shared-36-fqRFYwOb.js:undefined=pC' });
+      marlinBandGap: 'shared-36-fqRFYwOb.js:undefined=pC',
+      // composer U-ALL-FIX-1126: $R's testid (shared-1 gp "chat-input-stop"); the root chain's dock-group attribute (shared-26
+      // am) and Bp's data-perf-region name (shared-0 e_, read through yb's table).
+      stopTestId: 'shared-1-D1bGaTaN.js:jb=gp', composerDockGroupAttribute: 'shared-26-B-POtn5S.js:yy=am',
+      composerRegionAttribute: 'shared-0-CnnWnVrT.js:yb=e_',
+      // composer fix2 (verifier #1): gO's root div spreads the same shared-26 am dock-group attribute.
+      composerRootDockGroupAttribute: 'shared-26-B-POtn5S.js:yy=am',
+      // fix4 permission-capsule: eq.cowork's base mode (shared-8 $K "default", a private string binding).
+      hubPermissionBase: 'shared-8-BqfCbkJd.js:undefined=$K' });
   assert.deepEqual(manifest.modules.map((m) => m.target), ['card.mjs', 'chin.mjs', 'messages.mjs', 'model-selector.mjs', 'send-action.mjs']);
 });
 
@@ -157,10 +180,12 @@ test('new chat: the chin trailing is $H\'s model-selector-dropdown trigger with 
   assert.match(alone, /class="opacity-75 @max-\[280px\]:!hidden"/);
   assert.ok(alone.indexOf('Fixture') < alone.indexOf('opacity-75'), 'iconPosition end');
   assert.match(alone, /<div class="inline-flex min-w-0 text-xs leading-none items-baseline">/);
-  // The chin's buttons: the model trigger only; no host "Model" label left. w13-close-chat-surface (E73): the Chat chin's
-  // folder picker is gone (shared-8 yP "disabled"; w13-close-chat-surface.test.mjs), Cowork keeps it (below).
+  // The chin's named buttons: the model trigger, then Mw's permission slot trigger. composer fix2 (U-ALL-FIX-1126 新增第 2
+  // 题 + the 11-18 Auto ruling): the old assertion (['Model: Fixture'] only, E73's "no folder picker in the Chat chin")
+  // encoded the pre-hub chin; kw's unified Chat arm is Mw → Aw: jw's project slot (LY, no aria-label: its label is the
+  // visible picker text) and FQ {beforeRing: the permission slot}.
   const chin = html.slice(html.indexOf('data-cds="ChatComposerChin"'));
-  assert.deepEqual([...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(m => m[1]), ['Model: Fixture']);
+  assert.deepEqual([...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(m => m[1]), ['Model: Fixture']); // composer-02: permission named by aria-labelledby (6.28899.6 shared-48 Ry)
 });
 
 test('the label splits the version tail and appends the thinking label with " · "', () => {
@@ -210,27 +235,39 @@ test('loading and no-model states use $H\'s copy', () => {
   assert.match(triggerOf(render({ sending: true, canSend: true, draft: 'x' })).tag, / disabled=""/);
 });
 
-test('reply placeholder is "Reply to Claude…"; a new chat rotates lD\'s placeholders (dD fade) over the empty editor', () => {
+test('reply placeholder is "Reply to Claude…"; a new chat\'s empty editor shows lD\'s phrases (gO {phrases} → av → Bm)', () => {
   // U-MARLIN (2026-11-18): a Chat conversation's marlin card takes shared-36 PT's "Reply" (an external conversation); the
   // old non-marlin assertion was XI's "Reply to Claude…" (persona: "Reply to DeepSeek…"). Cowork keeps the classic copy.
-  assert.match(render({ current: true }), /placeholder="Reply"/);
+  assert.match(render({ current: true }), /aria-placeholder="Reply"/);
   assert.doesNotMatch(render({ current: true }), /placeholder="Reply to DeepSeek…"/);
-  assert.match(render({ mode: 'cowork', current: true }), /placeholder="Reply to DeepSeek…"/);
-  // w13-close-chat-composer (composer-shell-02): the editor's own placeholder steps aside for dD's overlay.
+  // cowork-r4-04: the Cowork session card reads PT too — isAgentMode's arm, and "Or reply directly…" while a question waits
+  // (the old assertion was XI's "Reply to DeepSeek…", which 4.16336.0 no longer reads anywhere).
+  assert.match(render({ mode: 'cowork', current: true }), /aria-placeholder="Reply at any time, even when DeepSeek is working"/);
+  assert.match(render({ mode: 'cowork', current: true, answeringQuestion: true }), /aria-placeholder="Or reply directly…"/);
+  assert.match(render({ current: true, answeringQuestion: true }), /aria-placeholder="Or reply directly…"/);
+  // composer U-ALL-FIX-1126 new#4 (DECISIONS 本轮第 4 题 A): the old assertion encoded the host's dD overlay over an empty
+  // editor placeholder (gO's typewriter-off overlay arm). Ruled: gO's `xl = ll ? { phrases: $s } : …` reaches av, whose
+  // shared-5 Bm rotates the phrases inside the editor itself and sets aria-placeholder — no ChatComposerOverlay.
+  // composer fix2 (verifier #2): av draws the copy in `span[data-composer-placeholder][aria-hidden]` (UQ timing, Up box)
+  // around Hm, not in the editor's own placeholder — the old `contentEditable placeholder="…"` assertion encoded the host
+  // editor's ::after copy; the editor keeps only aria-placeholder.
   const fresh = render({});
-  assert.match(fresh, /contentEditable="true" placeholder=""/);
-  // 4.16336.0 eO colours the placeholder with the fizzy-lake token (3.6556.2 dD: text-muted).
-  // rl-composer verify: gO's inlineLayout arm (the fO → gD card) calls the rotation bare and inline inside ro.Overlay, so
-  // eO draws only its grid (the Overlay carries the start inset / row padding / type size) and each span truncates.
-  assert.match(fresh, /<div data-cds="ChatComposerOverlay"[^>]*><div class="grid grid-cols-\[minmax\(0,1fr\)\]"><span class="col-start-1 row-start-1 block text-\[var\(--cds-fizzy-lake-color-placeholder,var\(--cds-text-muted\)\)\] truncate">How can I help you today\?<\/span><\/div><\/div>/);
-  assert.doesNotMatch(fresh, /data-cds="ChatComposerOverlay"[^>]*><div class="[^"]*absolute inset-0/, 'no absolute frame inside the Overlay');
+  assert.match(fresh, /<span data-composer-placeholder="" aria-hidden="true" elementtiming="composer-placeholder-text" class="pointer-events-none select-none absolute start-0 top-0[^"]*"><span style="opacity:1">How can I help you today\?<\/span><\/span>/);
+  assert.doesNotMatch(fresh, /contentEditable="true" placeholder=/);
+  assert.match(fresh, /aria-placeholder="How can I help you today\?"/);
+  // Rp: minLines 2 is the "grow" fit — one ghost per phrase sizes the box, which takes Wp's stacked grid.
+  assert.match(fresh, /data-composer-placeholder-ghost="How can I help you today\?"[\s\S]*data-composer-placeholder-ghost="Type \/ for skills"/);
+  assert.deepEqual(chatPlaceholderMotion, { attribute: 'data-composer-placeholder', attributeValue: '', ariaHidden: 'true', presenceMode: 'wait', presenceInitial: false,
+    exitOpacity: 0, styleOpacity: 1, durationSeconds: 0.5, reducedSeconds: 0, ease: 'linear', enterClass: 'motion-safe:animate-[cds-fade-in_0.5s_linear]' });
+  assert.ok(official('shared-5-u8kha2eH.js').includes('d(yc.span,{className:r,exit:i,style:Lm,transition:o,children:t.text},t.phraseKey)'), 'Hm');
+  assert.doesNotMatch(fresh, /data-cds="ChatComposerOverlay"/);
   const shared9 = official('shared-9-BgdM6Y1f.js');
-  assert.match(shared9, /if\(\(?(\w+)=null,(\w+)\)\)?\{[\s\S]{0,2000}?\w+&&\w+\(\w+,\{children:\w+\(\$?\w+,\{placeholders:\$?\w+,isVisible:!0,animation:\w+,inline:\2,inlineMultiline:\w+,bare:!0,markComposerTiming:!0\}\)\}\)[\s\S]{0,800}?\1=\w+\(\w+\.Overlay,\{children:\[/, 'gO: the card arm rotates bare + inline inside ro.Overlay');
+  assert.match(shared9, /(\w+)=\w+&&\w+!=="typewriter",[\s\S]{0,6000}?\1\?\{phrases:\$?\w+\}:\w+\|\|\w+\?"":\w+/, 'gO: the non-typewriter arm hands {phrases} to the editor');
   // A draft, a preview or the caller's own placeholder leave the editor's placeholder alone.
-  assert.doesNotMatch(render({ draft: 'x' }), /col-start-1 row-start-1 block/);
+  assert.doesNotMatch(render({ draft: 'x' }), /aria-placeholder="How can I help you today\?"/);
   const custom = render({ editorNode: React.createElement(Input, { className: 'sc-input', contentEditable: true, placeholder: 'Other' }) });
-  assert.match(custom, /placeholder="Other"/);
-  assert.doesNotMatch(custom, /col-start-1 row-start-1 block/);
+  assert.match(custom, /aria-placeholder="Other"/);
+  assert.doesNotMatch(custom, /aria-placeholder="How can I help you today\?"/);
 });
 
 test('dD: lD\'s placeholders and oD\'s fade interval are the 4.16336.0 originals; the rotation stops after one lap', () => {
@@ -278,7 +315,13 @@ test('the chin has no Chat / Cowork switch; the reply chin keeps Add + the model
   assert.deepEqual([...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(m => m[1]), ['Add files, connectors, and more', 'Model: Fixture']);
   const cowork = render({ mode: 'cowork' });
   const coworkChin = cowork.slice(cowork.indexOf('data-cds="ChatComposerChin"'));
-  assert.deepEqual([...coworkChin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(m => m[1]), ['Project or folder', 'Model: Fixture', 'Permission mode']);
+  // composer fix2 (新增第 2 / 8 题): kw's Cowork leading is [div.min-w-0 > nw → LY (plain trigger, no aria-label; its text is
+  // the folder name or kw's "Project or folder"), dl "new-task"], trailing FQ (the model). The old assertion (host button
+  // 'Work in a project or folder' first, the permission button after the model) encoded the host chin.
+  assert.deepEqual([...coworkChin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(m => m[1]), ['Model: Fixture']); // composer-02: permission named by aria-labelledby (6.28899.6 shared-48 Ry)
+  assert.match(coworkChin, /<span data-picker-label="true" class="truncate">fixture<\/span>/);
+  const unset = render({ mode: 'cowork', workdir: undefined });
+  assert.match(unset.slice(unset.indexOf('data-cds="ChatComposerChin"')), /<span data-picker-label="true" class="truncate">Project or folder<\/span>/);
 });
 
 test('zh-CN carries the new copy', () => {

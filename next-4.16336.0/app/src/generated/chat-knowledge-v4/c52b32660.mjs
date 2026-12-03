@@ -7,17 +7,23 @@ import {
   useKnowledgeSearchRollout as ce,
   useIntl as k,
   useKnowledgeCapacity as le,
+  KnowledgeDocPreview as pe,
   useKnowledgeTokens as se,
 } from "../../source-chat-knowledge-v4-adapters.jsx";
+import { getMutationObserverClass as h } from "../cds-core/shared-25.mjs";
 import {
   CdsTextLink as c,
   CdsTooltip as d,
   CdsButton as l,
+  CdsDialog as u,
 } from "../cds-core/shared-frame.mjs";
 import { clsx as e, useDirection as s } from "../cds-core/vendor-frame.mjs";
+import { ownerWindowOrGlobal as _ } from "../files-changes-v4/owner-window.mjs";
 import { Cb as ue } from "../routines-shared-v4/shared-33-DtdykY0y.mjs";
 import { sidebarMessages as y } from "../sessions-page-v4/shared-123.mjs";
 import {
+  I1,
+  I3,
   J1,
   J2,
   J3,
@@ -29,9 +35,96 @@ import {
   K3,
   K4,
   K5,
+  Z1,
 } from "../working-line-v4/shared-frame.mjs";
+import { i as J } from "./c90ba2a6f.mjs";
+import { _$ as v } from "./shared-153.mjs";
 import { cb as K } from "./shared-33.mjs";
+import { useEffect as a, useRef as o, useState as r } from "react";
 import { jsxs as n, jsx as t } from "react/jsx-runtime";
+function Y(e) {
+  let $ = J9(25),
+    { doc: i, isOpen: a, onClose: o } = e,
+    [s, c] = r("normal"),
+    l = J1($, 0, o)
+      ? K1($, 0, o, (e) => {
+          e || (c("normal"), o());
+        })
+      : $[1],
+    d = J1($, 2, i.file_name) ? I1($, 2, v(i.file_name), i.file_name) : $[3],
+    f = d.isHtml || d.isSvg || d.isMermaid || d.isCsv || d.isTsv,
+    p = f || d.isMarkdown,
+    m = J1($, 4, i.file_name)
+      ? I1(
+          $,
+          4,
+          t(u.Header, { showClose: !0, children: i.file_name }),
+          i.file_name,
+        )
+      : $[5],
+    h = J2($, 6, p, s)
+      ? K2(
+          $,
+          6,
+          p,
+          s,
+          p &&
+            t("div", {
+              className: "flex justify-end",
+              children: t(J, { viewing: s, onViewingChange: c }),
+            }),
+        )
+      : $[8],
+    g = f ? "rich" : "code",
+    _ =
+      J1($, 9, i) || J1($, 10, d.fileMimeType) || J3($, 11, d.fileSyntax, g, s)
+        ? I3(
+            $,
+            11,
+            Z1(
+              $,
+              10,
+              Z1(
+                $,
+                9,
+                t("div", {
+                  className:
+                    "h-[70vh] overflow-hidden rounded border bg-surface-0",
+                  children: t(pe, {
+                    doc: i,
+                    displayFileType: g,
+                    language: d.fileSyntax,
+                    viewing: s,
+                    fileName: i.file_name,
+                    mimeType: d.fileMimeType,
+                    noAutoScroll: !0,
+                  }),
+                }),
+                i,
+              ),
+              d.fileMimeType,
+            ),
+            d.fileSyntax,
+            g,
+            s,
+          )
+        : $[14],
+    y = J2($, 15, h, _)
+      ? K2(
+          $,
+          15,
+          h,
+          _,
+          n("div", { className: "flex flex-col gap-sm", children: [h, _] }),
+        )
+      : $[17],
+    b = J2($, 18, m, y)
+      ? K2($, 18, m, y, n(u.Popup, { size: "3xl", children: [m, y] }))
+      : $[20];
+  return J3($, 21, l, a, b)
+    ? K3($, 21, l, a, b, t(u.Root, { open: a, onOpenChange: l, children: b }))
+    : $[24];
+}
 function be(r) {
   let $ = J9(60),
     { size: i, projectUuid: a, tooltipContent: o } = r,
@@ -66,15 +159,7 @@ function be(r) {
       : $[3],
     D = c === "small" && "w-24",
     A = J1($, 4, D)
-      ? K1(
-          $,
-          4,
-          D,
-          e(
-            "bg-neutral-30 rounded-full p-px border-border-300 border-0.5 relative",
-            D,
-          ),
-        )
+      ? K1($, 4, D, e("bg-neutral-30 rounded-full p-px border-0.5 relative", D))
       : $[5],
     j = Math.max(2, Math.min(100, x)),
     M = J1($, 6, j) ? K1($, 6, j, K(j)) : $[7],
@@ -90,7 +175,7 @@ function be(r) {
           F,
           ne,
           e(
-            "h-1.5 w-full rounded-full transition-[transform,background-color] rtl:[--_dir:1]",
+            "h-1.5 w-full rounded-full transition-[transform,background-color] rtl:[--_dir:1] forced-colors:bg-[color:Highlight]",
             P,
             F,
             ne,
@@ -123,7 +208,7 @@ function be(r) {
             m >= (g || 0) &&
             t("div", {
               className:
-                "absolute top-1/2 w-1.5 h-1.5 bg-fill-primary rounded-full mix-blend-normal",
+                "absolute top-1/2 w-1.5 h-1.5 bg-fill-primary forced-colors:bg-[color:HighlightText] rounded-full mix-blend-normal",
               style: b
                 ? { right: `${w}%`, transform: "translate(50%, -50%)" }
                 : { left: `${w}%`, transform: "translate(-50%, -50%)" },
@@ -200,7 +285,7 @@ function be(r) {
                   iconOnly: !0,
                   icon: "Info",
                   tooltip: !1,
-                  href: "https://support.anthropic.com/en/articles/9517075-what-are-projects",
+                  href: "https://support.claude.com/articles/9517075-what-are-projects",
                   target: "_blank",
                   "aria-label": u.formatMessage({
                     defaultMessage: "Learn more about project knowledge",
@@ -232,7 +317,8 @@ function be(r) {
                   className: "flex gap-1 items-center",
                   children: [
                     t("div", {
-                      className: "w-1.5 h-1.5 bg-fill-primary rounded-full",
+                      className:
+                        "w-1.5 h-1.5 bg-fill-primary forced-colors:bg-[color:CanvasText] rounded-full",
                     }),
                     t(O, { defaultMessage: "Search mode", id: "BIYQtyYBdw" }),
                   ],
@@ -271,4 +357,93 @@ function xe(e) {
     children: e,
   });
 }
-export { be as KnowledgeCapacityBar };
+var De = '[role="checkbox"]';
+function Oe(e) {
+  return [...(e?.children ?? [])].filter((e) => e.querySelector(De));
+}
+function ke(e) {
+  return e.querySelector(`${De}[aria-checked="true"]`) !== null;
+}
+function Ae(e) {
+  let $ = J9(12),
+    {
+      isInSelectionMode: t,
+      gridRef: n,
+      toolbarRef: r,
+      addFilesButtonRef: i,
+    } = e,
+    s = o(t),
+    c = o(void 0),
+    l = J3($, 0, i, n, r)
+      ? K3($, 0, i, n, r, (e, t) => {
+          let { activeElement: a, body: o } = e,
+            s = t === void 0 ? [] : t;
+          if (
+            a === null ||
+            a === o ||
+            [r.current, ...s].some((e) => e?.contains(a))
+          ) {
+            let e = c.current?.isConnected
+                ? c.current
+                : Oe(n.current).find((e) => !s.includes(e)),
+              t = i?.current,
+              r =
+                e?.querySelector(De) ??
+                (t?.matches(":disabled")
+                  ? t.closest("[data-cds-disabled-reason-wrapper]")
+                  : t);
+            (r?.focus({ preventScroll: !0 }),
+              r?.matches(":focus-visible") &&
+                (e ?? r).scrollIntoView({ block: "nearest" }));
+          }
+        })
+      : $[3],
+    u,
+    d;
+  return (
+    J3($, 4, n, t, l)
+      ? ((u = () => {
+          if (s.current === t) return;
+          s.current = t;
+          let e = n.current;
+          e && (t && (c.current = Oe(e).find(ke)), l(e.ownerDocument));
+        }),
+        (d = [t, n, l]),
+        K4($, 4, n, t, l, u, d))
+      : ((u = $[7]), (d = $[8])),
+    a(u, d),
+    J2($, 9, n, l)
+      ? K2($, 9, n, l, () => {
+          let e = n.current,
+            t = [...(e?.children ?? [])],
+            r = t.filter(ke),
+            i = r.length > 0 ? r : t.filter(je),
+            a = i[0];
+          if (!e || !a) return;
+          let o = t.indexOf(a),
+            s = (e) => !i.includes(e) && e.querySelector(De) !== null,
+            u = t.slice(o).find(s) ?? t.slice(0, o).findLast(s),
+            d = e.ownerDocument,
+            f = _(e),
+            p = h(e);
+          return () => {
+            c.current = u;
+            let e = d.activeElement?.closest('[role="alertdialog"]'),
+              t = new p(() => {
+                e?.isConnected ||
+                  (t.disconnect(), f.queueMicrotask(() => l(d, i)));
+              });
+            t.observe(d.body, { childList: !0, subtree: !0 });
+          };
+        })
+      : $[11]
+  );
+}
+function je(e) {
+  return e.contains(e.ownerDocument.activeElement);
+}
+export {
+  be as KnowledgeCapacityBar,
+  Ae as useKnowledgeRemovalFocus,
+  Y as KnowledgeFilePreviewDialog,
+};

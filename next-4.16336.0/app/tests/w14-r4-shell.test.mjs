@@ -4,6 +4,7 @@
 //   fr4-08                  the transcript's lead is the start line (cf74bc599 Mx over Vx "start").
 //   sleep-band-slot         the in-transcript sleep notice is c96d752d0 i9's "sessionNotice" row (t9 → e9 around GG).
 //   trust-dialog-persona    c165c93f1 B's "Claude Code may read, write, or execute files…" names the assistant (E83).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

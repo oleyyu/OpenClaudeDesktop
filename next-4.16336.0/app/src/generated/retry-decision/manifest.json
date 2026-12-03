@@ -494,7 +494,7 @@
       "target": "retry-decision.mjs",
       "source": "cee72b629-BMo5PDZM.js",
       "sourceSha256": "4a8f4bc1f3d9e419c1d7903cfa0c3d91f71466ebe6d598d77f58f1c18ac398c5",
-      "sha256": "3a2c5f14d65da16ec6c9f12861d4b19afb0aeeaddccc795b053a75fb0be254cd",
+      "sha256": "351c2cff335056036524e01e077d432df2cfe3425c642d881f69b12c20aef84b",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -520,6 +520,10 @@
         {
           "name": "f",
           "sha256": "f5f6fe1f840f7c2de59571d8e6ab5c678a6e4529e0b55f7947ae17e3c7db8044"
+        },
+        {
+          "name": "m",
+          "sha256": "0f7b237b51a425249f6ced18e6734ee8dd50359f2caa4ac2a4495bcdbf7cf33c"
         },
         {
           "name": "g",
@@ -563,6 +567,7 @@
       "exports": {
         "f": "decideErrorRetry",
         "g": "rejectedDraftRetryState",
+        "m": "retryWouldSend",
         "s": "lastTurnFailed",
         "c": "unansweredPromptUuid",
         "u": "conversationNotFound",
@@ -725,6 +730,24 @@
       "names": {
         "t": "Ln"
       }
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cee72b629-BMo5PDZM.js#s",
+      "why": "6.28899.6 cef1e6037-CXdI0X7S.js#Pt (code-24): add lastTerminalFailed helper (_G = cef1e6037#Pt) for streamLost and noFailureBehindCard guards"
+    },
+    {
+      "binding": "cee72b629-BMo5PDZM.js#f",
+      "why": "6.28899.6 cd1e71115-CWfeARTh.js#kr (code-24): heldInput always delivers, streamLost returns reconnect, accept nudgePointsAtNothing alongside conversationLost"
+    },
+    {
+      "binding": "cee72b629-BMo5PDZM.js#f",
+      "why": "6.28899.6 cd1e71115-CWfeARTh.js#kr (code-24): focus instead of nudging when noFailureBehindCard and no failed terminal row"
+    },
+    {
+      "binding": "cee72b629-BMo5PDZM.js#m",
+      "why": "6.28899.6 cd1e71115-CWfeARTh.js#Mr (code-24): retryWouldSend maps reconnect to nothing and deliver to heldMessage"
     }
   ]
 }

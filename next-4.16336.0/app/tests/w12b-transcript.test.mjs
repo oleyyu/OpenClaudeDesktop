@@ -2,6 +2,7 @@
 // event's tense sentence (c96d752d0 sXe), the Recap card's plain text (c96d752d0 OLe, shared-11 qE) and the user's own
 // '!' command as the user entry c19e90103 Dg (c96d752d0 `ii === "bash"`). SSR in middleware mode, official chunks only
 // read as text (never executed).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -125,7 +126,10 @@ test('W12b-TR-4: the user\'s own ! command is the user entry c19e90103 Dg, not a
   assert.match(done, /^<div class="source-message source-user-shell flex flex-col gap-sm w-full" data-transcript-item-id="u1" data-turn-start="true"><div class="epitaxy-code-size relative max-w-full w-full select-text">/);
   assert.match(done, /class="relative epitaxy-diff epitaxy-fence rounded-lg overflow-clip"/);
   assert.match(done, /<div class="group\/body relative mt-1\.25 first:mt-0"><div class="rounded-lg epitaxy-card-outline-overlay overflow-clip max-h-100 overflow-y-auto px-md py-1\.25"/);
-  assert.match(done, /<pre class="text-code text-secondary whitespace-pre-wrap break-words">/);
+  // claude-6.28899.6-1to1-20261130 code-32 (scripts/code-6-ports.mjs, 6.28899.6 c19e90103-M-1VADm0 Xg): the fence and
+  // the command's own output are left to right (`dir:"ltr"`).
+  assert.match(done, /<div dir="ltr" class="relative epitaxy-diff epitaxy-fence rounded-lg overflow-clip"/);
+  assert.match(done, /<pre dir="ltr" class="text-code text-secondary whitespace-pre-wrap break-words">/);
   assert.match(done, /a\.txt\nb\.txt/);
   assert.match(done, /aria-label="Copy"/);
   assert.doesNotMatch(done, /You ran|Ran a command|Open in terminal/);

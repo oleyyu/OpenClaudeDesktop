@@ -4,6 +4,7 @@
 // composer); the 3.6556.2 graph (src/generated/code-composer) stays byte-identical and keeps serving the ten 3.6556.2
 // areas that link it by original identity and four pure-constant host consumers; the w14-code-composer tests keep pinning it. Official code is never executed here: generated modules are imported through
 // Vite SSR, the chunks only read as text.
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

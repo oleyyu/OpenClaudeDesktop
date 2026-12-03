@@ -56,7 +56,7 @@
       "target": "c21f11e6d.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "afe9d84c645ee13437df260819772068f42b4c7659705ec6ff42d156ed008ae0",
+      "sha256": "344d051f8cf2bc94012d76cc743d82ec8915849daeac9618755d9591356b712c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -540,6 +540,48 @@
         "Xe=O.length>0;if(!T||!Xe||y||He||ze||Le.length===0||Ke)return null;",
         "p(FT,{isReady:Ze,hasAppeared:E,setHasAppeared:D,connectors:Ye,clickedConnectors:C,isPending:Qe,handleDismiss:De,handleAddConnector:Oe,handleSeeAllConnectors:Ae,isCycling:Je,showDescription:qe})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#NT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Cm (cowork-06): connector rows draw their divider in the default border colour",
+      "fromSha256": "f7c8b36a4eb9299519a0ec66f83e1da1e05a79fecb20c9a5fe2ec5af37f80614",
+      "toSha256": "ee4178cf75082baba2c54ace8b07df2e81dc17d74381d8661c7f5025e887361a",
+      "from": "\"border-b-0.5 border-border-300 first:rounded-t-lg\"",
+      "to": "\"border-b-0.5 first:rounded-t-lg\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#NT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Cm (cowork-06): connector rows hover with the ghost fill",
+      "fromSha256": "79acdc8b084259ced07fcc64395e6b0ddaf1e150b22d93f394910b9102853d4e",
+      "toSha256": "24dca23c9d9789441419185aa286ef8caa41613ec125f42eaf79e57dd3038f7c",
+      "from": "\"hover:bg-surface-0 active:bg-neutral-30\"",
+      "to": "\"hover:bg-fill-ghost-hover active:bg-neutral-30\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Tm (cowork-06): the suggested-connectors card top border uses the default border colour",
+      "fromSha256": "fb68da40c2e7f1b8441f6ecc6b47782a7113b42209a3fbd38414dfcada1996cd",
+      "toSha256": "092b0bb828e6b8201256c615c5e3f3f4ebc3941d93e0e7536c83ffecfefd0fa6",
+      "from": "\"-mx-3 mt-auto border-t-0.5 border-border-300\"",
+      "to": "\"-mx-3 mt-auto border-t-0.5\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Tm (cowork-06): the dismiss button hovers with the ghost fill",
+      "fromSha256": "408872143f1e3df1b09516b8b85633ad435716e548cb87e6e985be8d7d36ab79",
+      "toSha256": "8e45359c8b221598861529b65202f2c760801dc3442a591d4e20652fdd1ca85f",
+      "from": "\"text-secondary hover:text-primary hover:bg-surface-0\"",
+      "to": "\"text-secondary hover:text-primary hover:bg-fill-ghost-hover\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Tm (cowork-06): suggested connector rows hover with the ghost fill",
+      "fromSha256": "07686cd058edad8f220a5d65e6de717f4d998e36649ca1da547f2211c0c12d09",
+      "toSha256": "168d0ebcaddcefc3f717cdc8342421dd3fb81914d829adde8994b8f6d7f25ced",
+      "from": "\"transition-colors duration-150 hover:bg-surface-0\"",
+      "to": "\"transition-colors duration-150 hover:bg-fill-ghost-hover\""
     }
   ],
   "publicAssets": []

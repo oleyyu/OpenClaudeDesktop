@@ -1,3 +1,4 @@
+import './support/dom-parser-at-load.mjs'; // chat-renderer-v4 (the Chat answer body) builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -95,7 +96,9 @@ test('SSR: the answer root is the Chat prose (Prose with the font-claude-respons
   assert.match(html, /^<div class="contents"><div data-cds="Prose"/);
   const root = html.match(/<div data-cds="Prose"[^>]*>/)?.[0] ?? '';
   assert.match(root, /data-cds="Prose"/);
-  assert.match(root, /class="prose"/);
+  // was: class="prose" (3.6556.2 Prose). U-ALL-FIX-1126 r4-06: the answer is 4.16336.0 chat-renderer-v4, whose cds-core Prose
+  // adds the stacks list-marker rule to the class.
+  assert.match(root, /class="prose stacks:\[&amp;_li:not\(:where\(\[data-cds-theme\],\[data-cds-theme\]_\*\)\)::marker\]:\[--cds-text-secondary:var\(--cds-text-primary\)\]"/);
   // tx ex(): a custom body font also sets the heading display font to the heading variable.
   assert.match(root, /style="--_prose-font-body:var\(--font-claude-response, var\(--cds-font-voice\)\);--_prose-font-heading-display:var\(--_prose-font-heading\)"/);
   assert.match(html, /<p dir="ltr">Hello <strong>world<\/strong><\/p>/);
@@ -108,16 +111,19 @@ test('SSR: a fence is shared-10 Eb with its language caption, copy button and co
   assert.match(frame, /role="group"/);
   assert.match(frame, /aria-label="python code"/);
   assert.match(frame, /tabindex="0"/);
-  assert.match(frame, /class="relative group\/copy bg-bg-000\/50 border-0\.5 border-border-400 rounded-\[var\(--msg-block-radius,0\.5rem\)\] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100"/);
-  assert.match(html, /<div class="text-secondary font-small p-3\.5 pb-0">python<\/div>/);
-  assert.match(html, /class="sticky opacity-0 group-hover\/copy:opacity-100 group-focus-within\/copy:opacity-100 pointer-coarse:opacity-100 \[@media\(hover:none\)\]:opacity-100 top-2 py-2 h-12 w-0 float-right"/);
+  // claude-6.28899.6-1to1 chat-14 (shared-5 Ty): focus-visible:outline-hidden, the static → sticky copy holder, the caption print rule, the size variable.
+  assert.match(frame, /class="relative group\/copy bg-bg-000\/50 border-0\.5 border-border-400 rounded-\[var\(--msg-block-radius,0\.5rem\)\] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-100"/);
+  // was: text-secondary font-small (3.6556.2 shared-10 Eb). 4.16336.0 shared-11: text-caption-regular font-sans.
+  assert.match(html, /<div class="text-secondary text-caption-regular font-sans p-3\.5 pb-0 print:break-after-avoid">python<\/div>/);
+  assert.match(html, /class="static opacity-0 transition-\[position\] transition-discrete duration-0 delay-300 group-hover\/copy:sticky [^"]*top-2 py-2 h-12 w-0 float-right"/);
   const copy = html.match(/<button [^>]*data-testid="code-block-copy"[^>]*>/)?.[0] ?? '';
   assert.match(copy, /aria-label="Copy to clipboard"/);
   assert.match(copy, /data-cds="Button"/);
   assert.match(html, /<span role="status" class="sr-only"><\/span>/);
-  assert.match(html, /<div class="overflow-x-auto"><pre class="code-block__code !my-0 !rounded-\[var\(--msg-block-radius,0\.5rem\)\] !text-sm !leading-relaxed p-3\.5"[^>]*><code class="language-python" style="[^"]*white-space:pre">print\(1\)<\/code><\/pre><\/div>/);
-  // Bu's light code rule (Ru) colours the plain text until the host's shiki tokens arrive.
-  assert.match(html, /<code class="language-python" style="color:hsl\(220, 20%, 10%\);background:transparent;font-family:var\(--font-mono\);white-space:pre">/);
+  assert.match(html, /<div class="overflow-x-auto"><pre class="code-block__code !my-0 !rounded-\[var\(--msg-block-radius,0\.5rem\)\] !text-\[length:var\(--msg-code-block-size,0\.875rem\)\] !leading-relaxed p-3\.5"[^>]*><code class="language-python" style="[^"]*white-space:pre">print\(1\)<\/code><\/pre><\/div>/);
+  // was: Bu's light code rule (Ru) inline colours on the plain text (3.6556.2). The 4.16336.0 shared-11 rl leaves a pending
+  // block uncoloured (only white-space), the highlighter paints it once ready.
+  assert.match(html, /<code class="language-python" style="white-space:pre">print\(1\)<\/code>/);
   // No Code-transcript fence markup in a Chat answer.
   assert.doesNotMatch(html, /scb-block|scb-copy|data-code-text/);
 });
@@ -126,7 +132,8 @@ test('SSR: a fence without a language wraps long lines and has no caption; an em
   const plain = render('```\nlong line\n```');
   assert.match(plain, /aria-label="Code"/);
   assert.doesNotMatch(plain, /text-secondary font-small p-3\.5 pb-0/);
-  assert.match(plain, /<pre class="code-block__code [^"]*" style="color:hsl\(220, 20%, 10%\);background:transparent;font-family:var\(--font-mono\)"><code style="color:hsl\(220, 20%, 10%\);background:transparent;font-family:var\(--font-mono\);white-space:pre-wrap">long line<\/code><\/pre>/);
+  // was: Ru inline colours on pre and code (3.6556.2); 4.16336.0 rl: no inline colours while pending.
+  assert.match(plain, /<pre class="code-block__code [^"]*"><code style="white-space:pre-wrap">long line<\/code><\/pre>/);
   const empty = render('```js\n```');
   assert.match(empty, /<pre dir="ltr"><code dir="ltr" class="language-js"><\/code><\/pre>/);
   assert.doesNotMatch(empty, /code-block-copy/);
@@ -169,7 +176,8 @@ test('wiring: the transcript marks Chat rows for ChatMarkdown; Code rows keep th
   const opened = [];
   const inChat = renderToStaticMarkup(h(chat.ChatMarkdownSurface.Provider, { value: href => opened.push(href) },
     h(chat.ChatSurfaceAnswer, { text: 'Hi', fallback })));
-  assert.match(inChat, /^<div class="contents"><div data-cds="Prose" class="prose"[^>]*><div class="[^"]*standard-markdown"><p dir="ltr">Hi<\/p><\/div><\/div><\/div>$/);
+  // was: class="prose" (3.6556.2); 4.16336.0 Prose adds the stacks marker rule.
+  assert.match(inChat, /^<div class="contents"><div data-cds="Prose" class="prose[^"]*"[^>]*><div class="[^"]*standard-markdown"><p dir="ltr">Hi<\/p><\/div><\/div><\/div>$/);
   // The assistant row (source-session.jsx SourceMessage, agentMessage/plan branch) answers through ChatSurfaceAnswer; the
   // Chat answer and the Code fallback read the same text, localized by localizeBridgeNote once the row has settled.
   const session = local('src/source-session.jsx');

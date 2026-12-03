@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -158,8 +159,10 @@ test('generator: the check passes, every module and call site is pinned to the 4
   // or a sibling module: nothing else, and no 3.6556.2 view-tabs.
   const all = manifest.modules.flatMap(m => m.imports);
   assert.deepEqual([...new Set(all.map(i => i.kind))].sort(), ['adapter', 'generated', 'react', 'shared-graph']);
+  // pass 2 Core (U-ALL-FIX-1126): cds-core wave cc3 (prep 11-26) publishes the reload blocker registry shared-123 Wc
+  // (state_shared123_Wc), so reload-blockers.mjs links it instead of cutting it. (was: the three links without Wc)
   assert.deepEqual(all.filter(i => i.kind === 'shared-graph').map(i => `${i.via}=${i.from}:${i.name}`), ['shared-frame-CJdE5Ria.js:Id=../cds-core/shared-frame.mjs:CdsButton',
-    'shared-62-DoCqVpIq.js#Gd=../cds-core/shared-62.mjs:Gd', 'shared-62-DoCqVpIq.js:$_=../cds-core/shared-62.mjs:sf']);
+    'shared-62-DoCqVpIq.js#Gd=../cds-core/shared-62.mjs:Gd', 'shared-123-1Hc1RTKl.js#Wc=../cds-core/shared-123.mjs:Wc', 'shared-62-DoCqVpIq.js:$_=../cds-core/shared-62.mjs:sf']);
   assert.ok(!all.some(i => /view-tabs/.test(i.from)));
   assert.deepEqual(all.filter(i => i.kind === 'adapter').map(i => `${i.via}=${i.name}`).sort(), [
     'cc6e9624e-QSsNXeYh.js:a=forgetRowExpansion', 'cd14a8022-DdgywyOs.js:u=forgetScrollAnchors', 'shared-0-CnnWnVrT.js:Rx=growthBookValue',
@@ -197,8 +200,11 @@ test('cds-core (sharedGraph): CdsButton and markPageUnloading are linked, the co
   // The linked names: cds-core publishes shared-frame Xu as CdsButton, (wave 5) shared-62 sf as markPageUnloading and
   // (wave 6) shared-62 Gd as state_shared62_Gd; each declaration hash is the one linked.
   const linkedImports = manifest.modules.flatMap(m => m.imports).filter(i => i.kind === 'shared-graph');
-  assert.deepEqual(linkedImports.map(i => i.original), ['Xu', 'Gd', 'sf']);
-  const [link, mark, unload] = linkedImports;
+  // pass 2 Core: and (wave cc3) shared-123 Wc as state_shared123_Wc. (was: ['Xu', 'Gd', 'sf'], [link, mark, unload])
+  assert.deepEqual(linkedImports.map(i => i.original), ['Xu', 'Gd', 'Wc', 'sf']);
+  const [link, mark, registry, unload] = linkedImports;
+  assert.deepEqual(cds.publicNames.state_shared123_Wc, { file: 'shared-123-1Hc1RTKl.js', local: 'Wc', target: 'shared-123.mjs', exportName: 'Wc' });
+  assert.equal(registry.linkedSha256, held.get('shared-123-1Hc1RTKl.js#Wc'));
   assert.deepEqual(cds.publicNames.state_shared62_Gd, { file: 'shared-62-DoCqVpIq.js', local: 'Gd', target: 'shared-62.mjs', exportName: 'Gd' });
   assert.equal(mark.linkedSha256, held.get('shared-62-DoCqVpIq.js#Gd'));
   assert.deepEqual(cds.publicNames.CdsButton, { file: 'shared-frame-CJdE5Ria.js', local: 'Xu', target: 'shared-frame.mjs', exportName: 'CdsButton' });
@@ -214,16 +220,21 @@ test('cds-core (sharedGraph): CdsButton and markPageUnloading are linked, the co
     assert.deepEqual(own.sort(), [...m.heldByCdsCore].sort(), m.target);
     for (const b of m.bindings.filter(b => held.has(`${m.source}#${b.name}`))) assert.equal(b.sha256, held.get(`${m.source}#${b.name}`), `${m.target} ${b.name}`);
   }
-  assert.deepEqual(manifest.modules.filter(m => m.heldByCdsCore.length).map(m => m.target), ['compiler-helpers.mjs']);
+  // pass 2 Core (U-ALL-FIX-1126): cds-core wave cc3 also holds the pure registry readers shared-123 Xc / Zc (functions, d1-lib
+  // pure), cut again in reload-blockers.mjs as the same declarations. (was: ['compiler-helpers.mjs'])
+  assert.deepEqual(manifest.modules.filter(m => m.heldByCdsCore.length).map(m => m.target), ['compiler-helpers.mjs', 'reload-blockers.mjs']);
+  assert.deepEqual(manifest.modules.find(m => m.target === 'reload-blockers.mjs').heldByCdsCore.slice().sort(), ['Xc', 'Zc']);
   const helpers = fs.readFileSync(path.join(directory, 'compiler-helpers.mjs'), 'utf8');
   assert.doesNotMatch(helpers, /new (Weak)?(Map|Set)\b|createContext/);
   // The module state this area does slice (reload blocker registry, beforeunload holders) is in chunks cds-core does not
   // hold. The page-unloading marks (shared-62 af / of, written by sf and by the official pagehide / pageshow registration)
   // are cds-core's since wave 5: linked through sf, never cut here; the chunk reload mark shared-62 Gd is cds-core's since
   // wave 6 (chunk-reload-state imports it).
-  for (const key of ['shared-62-DoCqVpIq.js#af', 'shared-62-DoCqVpIq.js#of', 'shared-62-DoCqVpIq.js#sf', 'shared-62-DoCqVpIq.js#Gd'])
+  // pass 2 Core: the reload blocker registry shared-123 Wc is cds-core's since wave cc3 (reload-blockers.mjs imports it); the
+  // beforeunload holders (unload-veto s) are still cut here. (was: Wc cut in reload-blockers.mjs, not held by cds-core)
+  for (const key of ['shared-62-DoCqVpIq.js#af', 'shared-62-DoCqVpIq.js#of', 'shared-62-DoCqVpIq.js#sf', 'shared-62-DoCqVpIq.js#Gd', 'shared-123-1Hc1RTKl.js#Wc'])
     assert.ok(held.has(key) && !manifest.modules.some(m => m.bindings.some(b => `${m.source}#${b.name}` === key)), key);
-  for (const [target, names] of [['reload-blockers.mjs', ['Wc']], ['unload-veto.mjs', ['s']]]) {
+  for (const [target, names] of [['unload-veto.mjs', ['s']]]) {
     const m = manifest.modules.find(x => x.target === target);
     for (const name of names) assert.ok(m.bindings.some(b => b.name === name) && !held.has(`${m.source}#${name}`), `${target} ${name}`);
   }
@@ -312,7 +323,8 @@ test('Zo (claimPaneRetry): the original once-per-chunk sessionStorage claim (unr
 test('xG renders the original error page: the message, Try again, no Back to landing page', () => {
   const html = renderToStaticMarkup(h(Session.SessionLoadError, { error: Error('boom'), reset() {}, sessionId: 's1' }));
   assert.match(html, /^<div class="min-h-screen flex flex-col items-center justify-center px-4"><div class="text-center max-w-md">/);
-  assert.match(html, new RegExp(`<div class="text-danger mb-6 text-lg font-medium">${MESSAGE.replace('.', '\\.')}</div>`));
+  // 6.28899.6 shared-59-Bm8eZtUy.js#_j (code-25, cited port on the 4.16336.0 cut): text-heading font-semibold.
+  assert.match(html, new RegExp(`<div class="text-danger mb-6 text-heading font-semibold">${MESSAGE.replace('.', '\\.')}</div>`));
   assert.equal(occurrences(html, '<button'), 1);
   assert.match(html, />Try again<\/button>|>Try again</);
   assert.doesNotMatch(html, /Back to landing page|mb-6 text-sm text-secondary/);

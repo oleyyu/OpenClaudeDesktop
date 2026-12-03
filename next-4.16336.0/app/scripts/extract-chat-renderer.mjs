@@ -52,6 +52,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as v3 from './official-3.6556.2.mjs';
 import { runSlicer } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const CC1 = 'cc1aae219-CeSwM-tp.js', C89 = 'c89efce1a-C_nlrFif.js', C851 = 'c851b27a8-BxvTOAx3.js', KATEX = 'cf1a02a1a-A3V2xzb_.js';
@@ -159,8 +160,17 @@ function assertKatexVersion() {
   if (!official || official !== local) throw Error(`katex: ${KATEX} inlines ${official}, node_modules has ${local}`);
 }
 
-export function extractChatRenderer(options) {
+// claude-6.28899.6-1to1-20261130 chat-22 (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites): the Markdown
+// renderer's CSS module is 6.28899.6 shared-styles-B9XYWzDM.js e (_ta2es_), whose rules the app loads from
+// shared-styles-DyIGYKNa.css (contain, the word fade-in, and 6's [data-reduce-motion=true] stop). This 3.6556.2 cut (still the
+// StandardMarkdown of source-artifact-chat-preview.jsx) named the 3.6556.2 _4za3l_ module, kept alive only by restated rules.
+// The provenance stays 3.6556.2; chat-renderer-v4 carries the same port (chat-15).
+const PORTS_6 = ['animating_4za3l_10', 'wordAnimating_4za3l_12', 'fadeInText_4za3l_1', 'blocks_4za3l_47'].map(name => ({
+  item: 'chat-22', official: 'shared-styles-B9XYWzDM.js#e', binding: 'shared-styles-WTvdnI3p.js#e',
+  from: `"_${name}"`, to: `"_${name.replace('_4za3l_', '_ta2es_')}"`, why: 'renderer CSS module class (same rules, loaded sheet)' }));
+
+export async function extractChatRenderer(options) {
   assertKatexVersion();
-  return runSlicer(CHAT_RENDERER, options);
+  return runSlicer({ ...CHAT_RENDERER, rewrites: await ports6(PORTS_6) }, options);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await extractChatRenderer({ check: process.argv.includes('--check'), dryRun: process.argv.includes('--dry-run') });

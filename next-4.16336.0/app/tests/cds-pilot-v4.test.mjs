@@ -483,7 +483,9 @@ test("every emitted declaration has the original v4 AST and exact source interva
   // wave 8c (R4-K1 addendum C): 10527 + 6 (cds-integrate/wave8c/union.json: every stage-12b binding kept identical); was: 10527.
   // wave 8d (R4-Q1 addendum D): 10533 + 80 (cds-integrate/wave8d/union.json: every stage-13c binding kept identical); was: 10533.
   // wave cc2 (chat-cowork r2 Core step): 10613 + 173 (cds-integrate/wavecc2/union.json: every stage-14d binding kept identical); was: 10613.
-  assert.equal(count, 10786);
+  // wave cc3 (chat-cowork 11-26 prep): 10786 + 1829 (cds-integrate/wavecc3/union.json: every stage-15cc binding kept identical); was: 10786.
+  // wave cc4 (chat-cowork 11-26 pass 2 Core): 12615 + 451 (cds-integrate/wavecc4/union.json: every stage-16cc3 binding kept identical); was: 12615.
+  assert.equal(count, 13066);
   // TextInput clear (ww) and text insertion at the selection (PD) set the native value via
   // `(Object.getOwnPropertyDescriptor(...)?.set)?.call(...)`; wave 2 adds CheckboxRow's label click guard (c09817156 m,
   // `(d(e.target)?.closest(...))?.matches(...)`) and a Base UI vendor declaration (ty). Prettier drops the parentheses
@@ -537,8 +539,14 @@ test("isolated graph owns its Contexts, host framework and required Base UI regi
   // ri -> the sheets namespace; wave 3 (cds-surface-additions): sM -> the animated Spark's sprite strips; wave 8 (W8-M1,
   // pins.merge.wave8.dynamicImports): shared-0 NS -> the RUM profiler trace encoder c78048286 and vendor-datadog om -> its
   // profiler c91b42814 (wave 7: the first two only).
-  assert.deepEqual(proof.dynamicImports.map((d) => `${d.local} ${d.specifier}`).sort(), ["NS ./c78048286-BYKo118F.js", "om ./c91b42814-CWEg9hC3.js",
-    "ri ./c86ccec3d-CSD9PqcP.js", "sM ./cf2613ee5-Btwr9m9F.js"]);
+  // wave cc3 (pins.absentChunks): HumanTextBlock's closure imports 11 lazy chunks cds-core does not ship (shared-60 Ee, shared-11
+  // Hc / Vc / zc / ig / dg / ag, shared-62 Va, c851b27a8 ki), each emitted as an absent-chunk file; was: the four above only.
+  assert.deepEqual(proof.dynamicImports.map((d) => `${d.local} ${d.specifier}`).sort(), ["Ee ./cbf7e9ff7-CPMIcj50.js", "Hc ./c5a058668-CqAY_lyZ.js", "NS ./c78048286-BYKo118F.js",
+    "Va ./cd668e25e-CRav9CGS.js", "Vc ./c5a058668-CqAY_lyZ.js", "ag ./ce48a1d68-DkWA6BjJ.js", "dg ./cc4b74920-ZoAH86D5.js", "ig ./c763d2034-CMITHAe9.js",
+    "ki ./c6369e48b-jalMQaq2.js", "ki ./ca129fbf3-HnH_eJBK.js", "ki ./cf1a02a1a-A3V2xzb_.js", "om ./c91b42814-CWEg9hC3.js", "ri ./c86ccec3d-CSD9PqcP.js",
+    "sM ./cf2613ee5-Btwr9m9F.js", "zc ./c2a6d07ee-DMz3SVeU.js", "zc ./c52c5309a-BtVcklhE.js"]);
+  assert.deepEqual(proof.dynamicImports.filter((d) => !["NS", "om", "ri", "sM"].includes(d.local)).map((d) => d.specifier.slice(2)).sort(),
+    Object.keys(JSON.parse(await fs.readFile(path.join(pilot, "pins.json"), "utf8")).absentChunks).flatMap((c) => proof.dynamicImports.filter((d) => d.specifier === `./${c}`).map(() => c)).sort());
   // Wave 4 (cds-wave4/components): react-intl's useIntl / FormattedMessage (vendor-intl p / l) are host boundaries
   // answered by the adapter's host i18n block. Since wave 5 the chunk's defineMessages identity (tn, `function tn(e){return
   // e}`, which the shared-60 / shared-5 / shared-123 message tables call) is its one sliced binding: no react-intl runtime.
@@ -1009,8 +1017,14 @@ test("independent official traversal finds exactly the 146-root, published-state
   // wave cc2 (chat-cowork r2 Core step, merge-pins-wavecc2.mjs, cds-integrate/wavecc2/union.json publicNames 3209 -> 3220): the 11
   // wave-cc2 bindings (vendor-frame Fp, shared-3 Bd and Bd's closure state), appended in the same order (was: 2802; the list ended
   // with ...pins5.merge.wave8d.publicNames).
-  assert.equal(Object.keys(pins5.publicBindings).length, 2813);
-  assert.deepEqual(Object.keys(pins5.publicBindings), [...pins5.merge.wave5.publicNames, ...pins5.merge.wave5b.publicNames, ...pins5.merge.wave6.publicNames, ...pins5.merge.wave7.publicNames, ...pins5.merge.wave8.publicNames, ...pins5.merge.wave8s.publicNames, ...pins5.merge.wave8a.publicNames, ...pins5.merge.wave8b.publicNames, ...pins5.merge.wave8c.publicNames, ...pins5.merge.wave8d.publicNames, ...pins5.merge.wavecc2.publicNames].map((e) => e.name));
+  // wave cc3 (chat-cowork 11-26 prep, merge-pins-wavecc3.mjs, cds-integrate/wavecc3/union.json publicNames 3220 -> 3369): the 149
+  // wave-cc3 bindings (HumanTextBlock, the c851b27a8 latex writers, the closure state, defineLazyEntry / SlashCommandChip /
+  // ConnectorFavicon), appended in the same order (was: 2813; the list ended with ...pins5.merge.wavecc2.publicNames).
+  // wave cc4 (chat-cowork 11-26 pass 2 Core, merge-pins-wavecc4.mjs, cds-integrate/wavecc4/union.json publicNames 3369 -> 3455): the
+  // 86 wave-cc4 bindings (c68c4283d Nu, the shared lane-closure state, its closure state, shared-212 kv, the shared-0 writers),
+  // appended in the same order (was: 2962; the list ended with ...pins5.merge.wavecc3.publicNames).
+  assert.equal(Object.keys(pins5.publicBindings).length, 3048);
+  assert.deepEqual(Object.keys(pins5.publicBindings), [...pins5.merge.wave5.publicNames, ...pins5.merge.wave5b.publicNames, ...pins5.merge.wave6.publicNames, ...pins5.merge.wave7.publicNames, ...pins5.merge.wave8.publicNames, ...pins5.merge.wave8s.publicNames, ...pins5.merge.wave8a.publicNames, ...pins5.merge.wave8b.publicNames, ...pins5.merge.wave8c.publicNames, ...pins5.merge.wave8d.publicNames, ...pins5.merge.wavecc2.publicNames, ...pins5.merge.wavecc3.publicNames, ...pins5.merge.wavecc4.publicNames].map((e) => e.name));
   for (const [name, b] of Object.entries(pins5.publicBindings)) {
     assert.equal(sha(sources.get(b.file).code.slice(b.start, b.end)), b.sha256, name);
     visit(b.file, b.local);
@@ -1054,7 +1068,9 @@ test("independent official traversal finds exactly the 146-root, published-state
   // wave 8c (R4-K1 addendum C, cds-integrate/wave8c/union.json bindings 10527 -> 10533; was: 10527).
   // wave 8d (R4-Q1 addendum D, cds-integrate/wave8d/union.json bindings 10533 -> 10613; was: 10533).
   // wave cc2 (chat-cowork r2 Core step, cds-integrate/wavecc2/union.json bindings 10613 -> 10786; was: 10613).
-  assert.equal(selected.size, 10786);
+  // wave cc3 (chat-cowork 11-26 prep, cds-integrate/wavecc3/union.json bindings 10786 -> 12615; was: 10786).
+  // wave cc4 (chat-cowork 11-26 pass 2 Core, cds-integrate/wavecc4/union.json bindings 12615 -> 13066; was: 12615).
+  assert.equal(selected.size, 13066);
   assert.deepEqual([...adapters].sort(), [...boundary, ...growthBook, ...hostIntl, ...localAdapters].sort());
   const proof = JSON.parse(await fs.readFile(path.join(pilot, "provenance.json"), "utf8"));
   const bindings = new Map(proof.modules.flatMap(m => m.bindings.map(b => [b.id, b])));

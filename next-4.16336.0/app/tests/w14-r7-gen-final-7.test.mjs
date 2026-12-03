@@ -1,4 +1,5 @@
 // W14-code r7 gen-final-7: the closing lane's D1 de-duplication and dead-code cleanup after the seven r7 lanes.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -125,12 +126,15 @@ test('review fix: cc43287c9 Dle `$i = yte({onRequestComposerFocus, isPanelActive
   });
 });
 
-test('review fix: the archived banner is the generated band frame (c9543da06 yu → uo / lo), no hand-copied shared-6 classes', async () => {
-  const yu = officialChunk('c9543da06-BaufrsQl.js');
-  assert.ok(yu.includes('import{a as co,i as lo,r as uo}from"./c0b46114c-Tzv34BiL.js"'));
-  assert.ok(officialChunk('c0b46114c-Tzv34BiL.js').includes('_ as r') && officialChunk('c0b46114c-Tzv34BiL.js').includes('y as i'));
+// panes-17 (6.28899.6 fix2): 6.28899.6 cc4128723#Ts imports c5b2ed0bc `n as ma` (#p) instead of a BandFrame; the banner is
+// that stand-in div around the generated composer Banner (shared-26 rw = 4.16336.0 uH, composer-notices-v4).
+test('review fix: the archived banner is 6.28899.6 Ts over the generated composer band, no hand-copied shared-6 classes', async () => {
+  const v6 = (name) => readFileSync(path.join(root, '../reference/snapshots/claude-6.28899.6-20261130/ion-dist/assets/v1', name), 'utf8');
+  assert.ok(v6('cc4128723-pipkrHIE.js').includes('import{n as ma,t as ha}from"./c5b2ed0bc-BDhSb2BE.js"'));
   const banner = read('src/source-archived-banner.jsx');
-  assert.ok(banner.includes('import { BandFrame, BandActionCell } from "./generated/session-rail/band-frame.mjs";'));
+  assert.ok(banner.includes('import { ChatComposerBand } from "./generated/composer-notices-v4/index.mjs";'));
+  const bannerCode = banner.split('\n').filter((line) => !/^\s*\/\//.test(line)).join('\n');
+  assert.doesNotMatch(bannerCode, /generated\/session-rail\/band-frame\.mjs|source-band-frame-v6/);
   assert.doesNotMatch(banner, /const (?:BAND_ROW_CLASS|BAND_TOP_ALIGNED_CLASS|ARCHIVED_BANNER_CLASS) =|"[^"\n]*min-h-\[40px\][^"\n]*"/);
   await ssr(async (server) => {
     const React = (await import('react')).default;
@@ -138,8 +142,9 @@ test('review fix: the archived banner is the generated band frame (c9543da06 yu 
     const B = await server.ssrLoadModule('/src/source-archived-banner.jsx');
     const noop = () => {};
     const html = renderToStaticMarkup(React.createElement(B.ArchivedBannerContent, { folders: ['/w/a'], onUnarchive: noop, onDiscard: noop }));
-    // Same markup as the hand-built row it replaces: C_("neutral"), T_, text-body, f, then yu's children and the two lo cells.
-    assert.ok(html.startsWith('<div role="note" data-composer-stand-in="" class="flex gap-[5px] w-full min-h-[40px] p-[8px] rounded-[10px] bg-alpha-1 items-start py-[calc((40px-1lh)/2)] text-body epitaxy-band-enter"><div class="flex min-w-0 flex-1 flex-wrap gap-x-sm gap-y-sm items-start"><div class="min-w-0 flex-[1_1_32ch]"><span class="text-primary">This session is archived. Unarchive it to keep working in this session. Its worktree still has uncommitted changes on disk.</span></div><div class="flex min-w-0 max-w-full shrink-0 flex-wrap items-start gap-x-sm gap-y-sm"><span class="flex h-[1lh] shrink-0 items-center"><button'), html);
-    assert.equal((html.match(/<span class="flex h-\[1lh\] shrink-0 items-center"><button/g) || []).length, 2);
+    // c5b2ed0bc#f's stand-in div, then Zb's aria-atomic words (Ts I + the kept-worktree sentence) and Ts's two Buttons.
+    assert.ok(html.startsWith('<div data-composer-stand-in="" role="note" class="w-full epitaxy-band-enter rounded-composer">'), html);
+    assert.ok(html.includes('<span aria-atomic="true">This session is archived. Its worktree still has uncommitted changes on disk.</span>'), html);
+    assert.equal((html.match(/<button type="button"/g) || []).length, 2);
   });
 });

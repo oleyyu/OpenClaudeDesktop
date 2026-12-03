@@ -7,6 +7,7 @@
 // - The image viewer is the view-tabs CdsDialog (shared-frame Zc: Root / Popup 2xl / Header showClose).
 // - The selection chip is ceb49ada3 Tt (generated code-current terminal-action-bar.mjs) in `div.absolute.isolate`.
 // Nothing here opens a window: original text, generator output, SSR, and the original drag logic under a fake DOM.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

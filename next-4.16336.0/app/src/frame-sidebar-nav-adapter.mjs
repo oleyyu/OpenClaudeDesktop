@@ -54,6 +54,7 @@ export function useShortcut(...args) { return cap("useShortcut")(...args); } // 
 export function useIncognitoMode(...args) { return cap("useIncognitoMode")(...args); } // shared-1-D1bGaTaN.js#MP (hook)
 export function useHomeEffectiveErrorCategory(...args) { return cap("useHomeEffectiveErrorCategory")(...args); } // shared-7-D2e77H6v.js#zg (hook)
 export function markHomeSessionUnread(...args) { return cap("markHomeSessionUnread")(...args); } // shared-2-CsjIBQD8.js#WH (hook)
+export function sessionVmMark(...args) { return cap("sessionVmMark")(...args); } // shared-57-grpFrBWt.js#rC (hook)
 export function useDialogPreloadProps(...args) { return cap("useDialogPreloadProps")(...args); } // shared-123-1Hc1RTKl.js#v$ (hook)
 export function EmojiShortcodeField(props) { return React.createElement(cap("EmojiShortcodeField"), props); } // shared-140-DfG6VwpK.js#pd (component)
 export function dynamicImport(...args) { return cap("dynamicImport")(...args); } // shared-26-B-POtn5S.js#hp (hook)
@@ -125,3 +126,4 @@ export function writeListGroupBy(...args) { return cap("writeListGroupBy")(...ar
 export function clearListGroupBy(...args) { return cap("clearListGroupBy")(...args); } // shared-39-ZCs0lAwB.js#Nm (hook)
 export function useGroupByOptions(...args) { return cap("useGroupByOptions")(...args); } // shared-57-grpFrBWt.js#a_ (hook)
 export function renderSessionGroups(...args) { return cap("renderSessionGroups")(...args); } // shared-22-BACJUrcb.js#Ck (hook)
+export function CodeHeaderFilterControl(props) { return React.createElement(cap("CodeHeaderFilterControl"), props); } // shared-22-BACJUrcb.js#UI (component)

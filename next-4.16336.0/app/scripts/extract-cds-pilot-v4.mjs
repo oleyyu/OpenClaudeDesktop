@@ -3217,6 +3217,325 @@ function withWavecc2(modules) {
   return out;
 }
 // ---- end wave cc2 ----
+// ---- wave cc3 (cds-integrate/merge-pins-wavecc3.mjs, stage 16cc3; chat-cowork-1to1-20261126 prep step, U-ALL-FIX-1126 Q16) ----
+// cds-wavecc3: the official HumanTextBlock (shared-60 ft, the UserMessage body), the c851b27a8 latex load / placeholder writers and
+// every module state ft's closure newly brings into cds-core are published under their own local (linkExports; named in
+// extract-cds-core-v4.mjs publicNames from pins.merge.wavecc3), in fragment order; two new chunks (shared-40, vendor-utils).
+// WAVECC3_ABSENT_CHUNKS: the lazy chunks the closure imports (runSlicer absentChunks; pins.absentChunks, each with its reason).
+const WAVECC3_LINK_EXPORTS = [
+  ["shared-60-DmOyT7JJ.js", "ft"], // HumanTextBlock (pure pure)
+  ["c851b27a8-Chd9-72r.js", "Ai"], // writer_c851b27a8_Ai (writer state-writer)
+  ["c851b27a8-Chd9-72r.js", "ki"], // writer_c851b27a8_ki (writer state-writer)
+  ["c851b27a8-Chd9-72r.js", "Ti"], // writer_c851b27a8_Ti (writer state-writer)
+  ["c851b27a8-Chd9-72r.js", "wi"], // writer_c851b27a8_wi (writer state-writer)
+  ["c851b27a8-Chd9-72r.js", "Si"], // writer_c851b27a8_Si (writer state-writer)
+  ["c851b27a8-Chd9-72r.js", "Ei"], // writer_c851b27a8_Ei (writer state-writer)
+  ["c851b27a8-Chd9-72r.js", "$r"], // writer_c851b27a8_$r (writer state-writer)
+  ["c851b27a8-Chd9-72r.js", "qr"], // writer_c851b27a8_qr (writer state-writer)
+  ["c851b27a8-Chd9-72r.js", "ht"], // writer_c851b27a8_ht (writer state-writer)
+  ["shared-25-D-aF0gt9.js", "Uy"], // writer_shared25_Uy (writer state-writer)
+  ["shared-62-DoCqVpIq.js", "Va"], // writer_shared62_Va (writer state-writer)
+  ["shared-62-DoCqVpIq.js", "Ha"], // writer_shared62_Ha (writer state-writer)
+  ["shared-33-DtdykY0y.js", "fC"], // state_shared33_fC (state collection)
+  ["shared-33-DtdykY0y.js", "pC"], // ctx_shared33_pC (state context)
+  ["shared-92-BOgyxePb.js", "Ls"], // state_shared92_Ls (state reassigned)
+  ["shared-92-BOgyxePb.js", "Rs"], // state_shared92_Rs (state collection)
+  ["shared-123-1Hc1RTKl.js", "Wc"], // state_shared123_Wc (state collection)
+  ["shared-31-C9BqSSuD.js", "Ww"], // ctx_shared31_Ww (state context)
+  ["shared-31-C9BqSSuD.js", "Gw"], // ctx_shared31_Gw (state context)
+  ["shared-31-C9BqSSuD.js", "Kw"], // ctx_shared31_Kw (state context)
+  ["shared-183-B2N6Zy4J.js", "yg"], // store_shared183_yg (state zustand-store)
+  ["shared-183-B2N6Zy4J.js", "X"], // store_shared183_X (state zustand-store)
+  ["shared-9-BgdM6Y1f.js", "ky"], // state_shared9_ky (state reassigned)
+  ["shared-9-BgdM6Y1f.js", "Ay"], // state_shared9_Ay (state reassigned)
+  ["shared-9-BgdM6Y1f.js", "jy"], // writer_shared9_jy (writer state-writer)
+  ["shared-9-BgdM6Y1f.js", "My"], // writer_shared9_My (writer state-writer)
+  ["shared-9-BgdM6Y1f.js", "Qy"], // state_shared9_Qy (state collection)
+  ["shared-9-BgdM6Y1f.js", "Ob"], // state_shared9_Ob (state reassigned)
+  ["shared-9-BgdM6Y1f.js", "kb"], // writer_shared9_kb (writer state-writer)
+  ["shared-9-BgdM6Y1f.js", "Ab"], // state_shared9_Ab (state reassigned)
+  ["shared-9-BgdM6Y1f.js", "jb"], // writer_shared9_jb (writer state-writer)
+  ["shared-9-BgdM6Y1f.js", "Mb"], // state_shared9_Mb (state reassigned)
+  ["shared-9-BgdM6Y1f.js", "Nb"], // writer_shared9_Nb (writer state-writer)
+  ["shared-9-BgdM6Y1f.js", "Gb"], // state_shared9_Gb (state collection)
+  ["shared-9-BgdM6Y1f.js", "Kb"], // writer_shared9_Kb (writer state-writer)
+  ["shared-9-BgdM6Y1f.js", "qb"], // state_shared9_qb (state reassigned)
+  ["shared-9-BgdM6Y1f.js", "Jb"], // state_shared9_Jb (state collection)
+  ["shared-11-CNsu0Zu8.js", "Ci"], // state_shared11_Ci (state collection)
+  ["shared-11-CNsu0Zu8.js", "Ti"], // state_shared11_Ti (state collection)
+  ["shared-11-CNsu0Zu8.js", "Di"], // state_shared11_Di (state collection)
+  ["shared-11-CNsu0Zu8.js", "Hi"], // state_shared11_Hi (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "ea"], // state_shared11_ea (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "ta"], // state_shared11_ta (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "na"], // state_shared11_na (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "ra"], // state_shared11_ra (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "ia"], // state_shared11_ia (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "aa"], // state_shared11_aa (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "oa"], // state_shared11_oa (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "sa"], // state_shared11_sa (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "ca"], // state_shared11_ca (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "la"], // state_shared11_la (state collection)
+  ["shared-11-CNsu0Zu8.js", "ua"], // state_shared11_ua (state collection)
+  ["shared-11-CNsu0Zu8.js", "da"], // state_shared11_da (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "fa"], // state_shared11_fa (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "Ca"], // writer_shared11_Ca (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "wa"], // writer_shared11_wa (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Ta"], // writer_shared11_Ta (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "La"], // state_shared11_La (state collection)
+  ["shared-11-CNsu0Zu8.js", "Ra"], // state_shared11_Ra (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "za"], // writer_shared11_za (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Ua"], // state_shared11_Ua (state collection)
+  ["shared-11-CNsu0Zu8.js", "$a"], // state_shared11_$a (state collection)
+  ["shared-11-CNsu0Zu8.js", "eo"], // state_shared11_eo (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "io"], // writer_shared11_io (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "ao"], // writer_shared11_ao (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "oo"], // writer_shared11_oo (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "so"], // state_shared11_so (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "lo"], // writer_shared11_lo (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "fo"], // writer_shared11_fo (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "bo"], // state_shared11_bo (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "xo"], // state_shared11_xo (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "So"], // state_shared11_So (state collection)
+  ["shared-11-CNsu0Zu8.js", "Co"], // state_shared11_Co (state collection)
+  ["shared-11-CNsu0Zu8.js", "wo"], // state_shared11_wo (state collection)
+  ["shared-11-CNsu0Zu8.js", "To"], // state_shared11_To (state collection)
+  ["shared-11-CNsu0Zu8.js", "Eo"], // state_shared11_Eo (state collection)
+  ["shared-11-CNsu0Zu8.js", "Do"], // state_shared11_Do (state collection)
+  ["shared-11-CNsu0Zu8.js", "Oo"], // state_shared11_Oo (state collection)
+  ["shared-11-CNsu0Zu8.js", "ko"], // state_shared11_ko (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "Ao"], // state_shared11_Ao (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "jo"], // state_shared11_jo (state collection)
+  ["shared-11-CNsu0Zu8.js", "Mo"], // state_shared11_Mo (state collection)
+  ["shared-11-CNsu0Zu8.js", "Fo"], // writer_shared11_Fo (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Vo"], // writer_shared11_Vo (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Yo"], // state_shared11_Yo (state reassigned+mutable-array)
+  ["shared-11-CNsu0Zu8.js", "Xo"], // state_shared11_Xo (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "Zo"], // state_shared11_Zo (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "$o"], // writer_shared11_$o (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "es"], // writer_shared11_es (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "ns"], // state_shared11_ns (state collection)
+  ["shared-11-CNsu0Zu8.js", "us"], // state_shared11_us (state collection)
+  ["shared-11-CNsu0Zu8.js", "ys"], // state_shared11_ys (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "bs"], // state_shared11_bs (state mutable-array)
+  ["shared-11-CNsu0Zu8.js", "xs"], // writer_shared11_xs (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Ms"], // ctx_shared11_Ms (state context)
+  ["shared-11-CNsu0Zu8.js", "$s"], // state_shared11_$s (state collection)
+  ["shared-11-CNsu0Zu8.js", "ec"], // state_shared11_ec (state collection)
+  ["shared-11-CNsu0Zu8.js", "nc"], // state_shared11_nc (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "rc"], // state_shared11_rc (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "ic"], // writer_shared11_ic (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "ac"], // writer_shared11_ac (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "uc"], // state_shared11_uc (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "dc"], // state_shared11_dc (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "fc"], // state_shared11_fc (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "pc"], // state_shared11_pc (state collection)
+  ["shared-11-CNsu0Zu8.js", "mc"], // state_shared11_mc (state collection)
+  ["shared-11-CNsu0Zu8.js", "hc"], // state_shared11_hc (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "bc"], // state_shared11_bc (state collection)
+  ["shared-11-CNsu0Zu8.js", "xc"], // state_shared11_xc (state collection)
+  ["shared-11-CNsu0Zu8.js", "Cc"], // state_shared11_Cc (state collection)
+  ["shared-11-CNsu0Zu8.js", "wc"], // state_shared11_wc (state collection)
+  ["shared-11-CNsu0Zu8.js", "Ec"], // state_shared11_Ec (state collection)
+  ["shared-11-CNsu0Zu8.js", "Oc"], // store_shared11_Oc (state closure-store)
+  ["shared-11-CNsu0Zu8.js", "kc"], // store_shared11_kc (state closure-store)
+  ["shared-11-CNsu0Zu8.js", "Pc"], // writer_shared11_Pc (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "zc"], // writer_shared11_zc (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Vc"], // writer_shared11_Vc (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Hc"], // writer_shared11_Hc (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Em"], // ctx_shared11_Em (state context)
+  ["shared-11-CNsu0Zu8.js", "sh"], // state_shared11_sh (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "ch"], // writer_shared11_ch (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Ph"], // state_shared11_Ph (state collection)
+  ["shared-11-CNsu0Zu8.js", "$h"], // state_shared11_$h (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "eg"], // state_shared11_eg (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "tg"], // writer_shared11_tg (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "ng"], // writer_shared11_ng (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "rg"], // state_shared11_rg (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "ig"], // writer_shared11_ig (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "lg"], // state_shared11_lg (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "dg"], // writer_shared11_dg (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "gg"], // state_shared11_gg (state collection)
+  ["shared-11-CNsu0Zu8.js", "_g"], // state_shared11__g (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "xg"], // writer_shared11_xg (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Sg"], // writer_shared11_Sg (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "wg"], // state_shared11_wg (state collection)
+  ["shared-11-CNsu0Zu8.js", "Tg"], // state_shared11_Tg (state reassigned)
+  ["shared-11-CNsu0Zu8.js", "kg"], // writer_shared11_kg (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Ag"], // writer_shared11_Ag (writer state-writer)
+  ["shared-11-CNsu0Zu8.js", "Bg"], // state_shared11_Bg (state collection)
+  ["shared-11-CNsu0Zu8.js", "Xg"], // state_shared11_Xg (state collection)
+  ["shared-11-CNsu0Zu8.js", "C_"], // state_shared11_C_ (state collection)
+  ["shared-2-CsjIBQD8.js", "qz"], // state_shared2_qz (state reassigned)
+  ["shared-2-CsjIBQD8.js", "Yz"], // writer_shared2_Yz (writer state-writer)
+  ["shared-26-B-POtn5S.js", "bG"], // ctx_shared26_bG (state context)
+  ["shared-3-IQTrO7Gx.js", "UF"], // state_shared3_UF (state collection-nested)
+  // prep 11-26 relink (decisions request 3): code-routines-v4 answered these three with adapters; cds-core now holds them
+  // (ft's closure), so they are published for the area to link.
+  ["shared-123-1Hc1RTKl.js", "W$"], // defineLazyEntry (pure pure)
+  ["shared-60-DmOyT7JJ.js", "De"], // SlashCommandChip (pure pure)
+  ["shared-36-fqRFYwOb.js", "Db"], // ConnectorFavicon (pure pure)
+];
+const WAVECC3_MODULES = [{"source":"shared-40-Caqkqnhw.js","target":"shared-40.mjs","exports":{}},{"source":"vendor-utils-h7KXFLrg.js","target":"vendor-utils.mjs","exports":{}}];
+export const WAVECC3_ABSENT_CHUNKS = {
+  "cbf7e9ff7-CPMIcj50.js": "Skill chip details modal (shared-60 Ee lazy entry skill_chip_details_modal, tier T3, loading mounted-closed): its own dialog surface with a separate closure; not shipped by cds-core, so opening it takes the lazy entry failure path.",
+  "cd668e25e-CRav9CGS.js": "Public suffix list parser (shared-62 Va, background psl load): not shipped by cds-core; Va rejection branch retries with backoff, then leaves parseHost unset (official failure branch: hosts are not classified).",
+  "c763d2034-CMITHAe9.js": "Mermaid diagram chunk (shared-11 ig meter / dg renderer / ag theme), loaded only by the Mermaid diagram the code block draws behind claude_ai_markdown_mermaid_render, which the host does not serve (off): never requested.",
+  "cc4b74920-ZoAH86D5.js": "Mermaid diagram chunk (shared-11 ig meter / dg renderer / ag theme), loaded only by the Mermaid diagram the code block draws behind claude_ai_markdown_mermaid_render, which the host does not serve (off): never requested.",
+  "ce48a1d68-DkWA6BjJ.js": "Mermaid diagram chunk (shared-11 ig meter / dg renderer / ag theme), loaded only by the Mermaid diagram the code block draws behind claude_ai_markdown_mermaid_render, which the host does not serve (off): never requested.",
+  "c5a058668-CqAY_lyZ.js": "shiki syntax highlighter chunk loaded by shared-11 Hc / Vc / zc (worker and in-page engines); not shipped by cds-core: the official catch branch marks the language \"failed\" and the code block draws plain code (Hc / Vc `catch{Ac(…,{status:\"failed\"})}`). Area graphs that draw assistant answers keep their own highlighter answer (chat-markdown-v4 ChatSyntaxHighlighter).",
+  "c2a6d07ee-DMz3SVeU.js": "shiki syntax highlighter chunk loaded by shared-11 Hc / Vc / zc (worker and in-page engines); not shipped by cds-core: the official catch branch marks the language \"failed\" and the code block draws plain code (Hc / Vc `catch{Ac(…,{status:\"failed\"})}`). Area graphs that draw assistant answers keep their own highlighter answer (chat-markdown-v4 ChatSyntaxHighlighter). (cds-core slices c2a6d07ee statically as c2a6d07ee.mjs; the lazy file name is not that module)",
+  "c52c5309a-BtVcklhE.js": "shiki syntax highlighter chunk loaded by shared-11 Hc / Vc / zc (worker and in-page engines); not shipped by cds-core: the official catch branch marks the language \"failed\" and the code block draws plain code (Hc / Vc `catch{Ac(…,{status:\"failed\"})}`). Area graphs that draw assistant answers keep their own highlighter answer (chat-markdown-v4 ChatSyntaxHighlighter).",
+  "cf1a02a1a-A3V2xzb_.js": {
+    "why": "KaTeX path of c851b27a8 ki (loadLatexPlugins Ai): answered by the official slices of the same chunk that the chat-renderer-v4 graph emits under the chunk name (one copy; cf1a02a1a is KaTeX copied byte for byte there, ca129fbf3 its rehype-katex plugin, c6369e48b remark-math), so `import(\"./<chunk>.js\")` resolves to official code.",
+    "host": {
+      "module": "../chat-renderer-v4/cf1a02a1a-A3V2xzb_.js",
+      "exports": [
+        "n",
+        "t"
+      ]
+    }
+  },
+  "ca129fbf3-HnH_eJBK.js": {
+    "why": "KaTeX path of c851b27a8 ki (loadLatexPlugins Ai): answered by the official slices of the same chunk that the chat-renderer-v4 graph emits under the chunk name (one copy; cf1a02a1a is KaTeX copied byte for byte there, ca129fbf3 its rehype-katex plugin, c6369e48b remark-math), so `import(\"./<chunk>.js\")` resolves to official code.",
+    "host": {
+      "module": "../chat-renderer-v4/ca129fbf3-HnH_eJBK.js",
+      "exports": [
+        "rehypeKatexChecked",
+        "rehypeKatexGuardedAndChecked"
+      ]
+    }
+  },
+  "c6369e48b-jalMQaq2.js": {
+    "why": "KaTeX path of c851b27a8 ki (loadLatexPlugins Ai): answered by the official slices of the same chunk that the chat-renderer-v4 graph emits under the chunk name (one copy; cf1a02a1a is KaTeX copied byte for byte there, ca129fbf3 its rehype-katex plugin, c6369e48b remark-math), so `import(\"./<chunk>.js\")` resolves to official code.",
+    "host": {
+      "module": "../chat-renderer-v4/c6369e48b-jalMQaq2.js",
+      "exports": [
+        "default"
+      ]
+    }
+  }
+};
+function withWavecc3(modules) {
+  const out = modules.map((m) => ({ ...m, ...(m.linkExports ? { linkExports: [...m.linkExports] } : {}), ...(m.carryStatements ? { carryStatements: [...m.carryStatements] } : {}) }));
+  for (const spec of WAVECC3_MODULES) {
+    if (out.some((x) => x.source === spec.source || x.target === spec.target)) throw Error(`wave cc3: ${spec.source} / ${spec.target} already listed`);
+    out.push({ source: spec.source, target: spec.target, exports: { ...spec.exports } });
+  }
+  for (const [source, local] of WAVECC3_LINK_EXPORTS) {
+    const m = out.find((x) => x.source === source);
+    if (!m) throw Error(`wave cc3: ${source} is not a cds-core module`);
+    if (m.exports?.[local] !== undefined) throw Error(`wave cc3: ${source}#${local} is exported as ${m.exports[local]}`);
+    if (m.linkExports?.includes(local)) throw Error(`wave cc3: ${source}#${local} is already a linkExport`);
+    m.linkExports = [...(m.linkExports ?? []), local];
+  }
+  return out;
+}
+// ---- end wave cc3 ----
+// ---- wave cc4 (cds-integrate/merge-pins-wavecc4.mjs, stage 17cc4; chat-cowork-1to1-20261126 pass 2 Core step, U-ALL-FIX-1126 第 2 遍) ----
+// cds-wavecc4: c68c4283d Nu (the awaiting hover card's quick-reply analytics call), the module state the shell / composer / library
+// lane closures would each cut, and the module state that closure brings into cds-core, published under their own local
+// (linkExports; named in extract-cds-core-v4.mjs publicNames from pins.merge.wavecc4), in fragment order. Their closures land in
+// existing modules: no new chunks, absent chunks, statements, adapters or globals.
+const WAVECC4_LINK_EXPORTS = [
+  ["c68c4283d-FxwfdZSA.js", "Nu"], // trackHoverQuickReplySent (pure pure)
+  ["shared-0-CnnWnVrT.js", "SB"], // state_shared0_SB (state reassigned)
+  ["shared-0-CnnWnVrT.js", "TB"], // writer_shared0_TB (writer state-writer)
+  ["shared-0-CnnWnVrT.js", "wB"], // writer_shared0_wB (writer state-writer)
+  ["shared-123-1Hc1RTKl.js", "fc"], // state_shared123_fc (state collection)
+  ["shared-123-1Hc1RTKl.js", "pc"], // state_shared123_pc (state collection)
+  ["shared-212-BHMAi0oa.js", "$h"], // writer_shared212_$h (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "$x"], // state_shared212_$x (state reassigned)
+  ["shared-212-BHMAi0oa.js", "AS"], // state_shared212_AS (state collection)
+  ["shared-212-BHMAi0oa.js", "Bh"], // state_shared212_Bh (state reassigned)
+  ["shared-212-BHMAi0oa.js", "FC"], // ctx_shared212_FC (state context)
+  ["shared-212-BHMAi0oa.js", "GS"], // state_shared212_GS (state collection)
+  ["shared-212-BHMAi0oa.js", "Gg"], // state_shared212_Gg (state collection)
+  ["shared-212-BHMAi0oa.js", "Hh"], // writer_shared212_Hh (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "IC"], // state_shared212_IC (state reassigned)
+  ["shared-212-BHMAi0oa.js", "Ih"], // state_shared212_Ih (state collection)
+  ["shared-212-BHMAi0oa.js", "Jh"], // writer_shared212_Jh (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "Kh"], // state_shared212_Kh (state reassigned)
+  ["shared-212-BHMAi0oa.js", "LC"], // writer_shared212_LC (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "Nm"], // state_shared212_Nm (state collection)
+  ["shared-212-BHMAi0oa.js", "Ru"], // state_shared212_Ru (state collection)
+  ["shared-212-BHMAi0oa.js", "Sh"], // state_shared212_Sh (state reassigned)
+  ["shared-212-BHMAi0oa.js", "Tg"], // state_shared212_Tg (state reassigned)
+  ["shared-212-BHMAi0oa.js", "Vh"], // state_shared212_Vh (state collection)
+  ["shared-212-BHMAi0oa.js", "WS"], // state_shared212_WS (state reassigned)
+  ["shared-212-BHMAi0oa.js", "Wg"], // state_shared212_Wg (state collection)
+  ["shared-212-BHMAi0oa.js", "Xh"], // state_shared212_Xh (state reassigned)
+  ["shared-212-BHMAi0oa.js", "YS"], // state_shared212_YS (state collection)
+  ["shared-212-BHMAi0oa.js", "Zg"], // state_shared212_Zg (state collection)
+  ["shared-212-BHMAi0oa.js", "_f"], // state_shared212__f (state collection)
+  ["shared-212-BHMAi0oa.js", "_h"], // writer_shared212__h (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "aC"], // state_shared212_aC (state collection)
+  ["shared-212-BHMAi0oa.js", "aS"], // writer_shared212_aS (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "bh"], // state_shared212_bh (state reassigned)
+  ["shared-212-BHMAi0oa.js", "eS"], // state_shared212_eS (state reassigned)
+  ["shared-212-BHMAi0oa.js", "eg"], // state_shared212_eg (state reassigned)
+  ["shared-212-BHMAi0oa.js", "gf"], // state_shared212_gf (state collection)
+  ["shared-212-BHMAi0oa.js", "hh"], // state_shared212_hh (state reassigned)
+  ["shared-212-BHMAi0oa.js", "hx"], // state_shared212_hx (state collection)
+  ["shared-212-BHMAi0oa.js", "iS"], // writer_shared212_iS (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "ig"], // writer_shared212_ig (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "kg"], // writer_shared212_kg (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "lC"], // writer_shared212_lC (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "nS"], // state_shared212_nS (state reassigned)
+  ["shared-212-BHMAi0oa.js", "og"], // state_shared212_og (state reassigned)
+  ["shared-212-BHMAi0oa.js", "ou"], // state_shared212_ou (state collection)
+  ["shared-212-BHMAi0oa.js", "qh"], // state_shared212_qh (state collection)
+  ["shared-212-BHMAi0oa.js", "rC"], // state_shared212_rC (state collection-nested)
+  ["shared-212-BHMAi0oa.js", "rS"], // writer_shared212_rS (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "sg"], // writer_shared212_sg (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "tS"], // state_shared212_tS (state reassigned)
+  ["shared-212-BHMAi0oa.js", "tg"], // writer_shared212_tg (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "wg"], // state_shared212_wg (state collection)
+  ["shared-212-BHMAi0oa.js", "yf"], // state_shared212_yf (state closure-store)
+  ["shared-25-D-aF0gt9.js", "CS"], // writer_shared25_CS (writer state-writer)
+  ["shared-25-D-aF0gt9.js", "HS"], // state_shared25_HS (state reassigned)
+  ["shared-25-D-aF0gt9.js", "SS"], // writer_shared25_SS (writer state-writer)
+  ["shared-25-D-aF0gt9.js", "US"], // writer_shared25_US (writer state-writer)
+  ["shared-25-D-aF0gt9.js", "Ub"], // state_shared25_Ub (state collection)
+  ["shared-25-D-aF0gt9.js", "_S"], // state_shared25__S (state collection)
+  ["shared-25-D-aF0gt9.js", "bS"], // writer_shared25_bS (writer state-writer)
+  ["shared-25-D-aF0gt9.js", "hx"], // writer_shared25_hx (writer state-writer)
+  ["shared-25-D-aF0gt9.js", "pS"], // state_shared25_pS (state reassigned)
+  ["shared-25-D-aF0gt9.js", "px"], // state_shared25_px (state reassigned)
+  ["shared-62-DoCqVpIq.js", "$S"], // state_shared62_$S (state collection)
+  ["shared-62-DoCqVpIq.js", "jg"], // state_shared62_jg (state collection)
+  ["shared-0-CnnWnVrT.js", "yB"], // state_shared0_yB (state reassigned)
+  ["shared-0-CnnWnVrT.js", "bB"], // state_shared0_bB (state reassigned)
+  ["shared-0-CnnWnVrT.js", "xB"], // state_shared0_xB (state reassigned)
+  ["shared-0-CnnWnVrT.js", "CB"], // state_shared0_CB (state reassigned)
+  ["shared-0-CnnWnVrT.js", "FB"], // writer_shared0_FB (writer state-writer)
+  ["shared-0-CnnWnVrT.js", "LB"], // state_shared0_LB (state reassigned)
+  ["shared-25-D-aF0gt9.js", "vS"], // state_shared25_vS (state reassigned)
+  ["shared-25-D-aF0gt9.js", "VC"], // state_shared25_VC (state reassigned)
+  ["shared-212-BHMAi0oa.js", "Fd"], // state_shared212_Fd (state reassigned)
+  ["shared-212-BHMAi0oa.js", "Id"], // writer_shared212_Id (writer state-writer)
+  ["shared-212-BHMAi0oa.js", "Bd"], // state_shared212_Bd (state reassigned)
+  ["shared-212-BHMAi0oa.js", "Vd"], // writer_shared212_Vd (writer state-writer)
+  ["shared-0-CnnWnVrT.js", "AB"], // writer_shared0_AB (writer state-writer)
+  ["shared-0-CnnWnVrT.js", "jB"], // writer_shared0_jB (writer state-writer)
+  ["shared-0-CnnWnVrT.js", "MB"], // writer_shared0_MB (writer state-writer)
+  ["shared-0-CnnWnVrT.js", "NB"], // writer_shared0_NB (writer state-writer)
+  ["shared-0-CnnWnVrT.js", "UB"], // writer_shared0_UB (writer state-writer)
+  ["shared-0-CnnWnVrT.js", "IB"], // state_shared0_IB (state reassigned)
+  ["shared-0-CnnWnVrT.js", "RB"], // state_shared0_RB (state reassigned)
+  ["shared-212-BHMAi0oa.js", "kv"], // isHiddenCharacter (pure pure)
+];
+function withWavecc4(modules) {
+  const out = modules.map((m) => ({ ...m, ...(m.linkExports ? { linkExports: [...m.linkExports] } : {}), ...(m.carryStatements ? { carryStatements: [...m.carryStatements] } : {}) }));
+  for (const [source, local] of WAVECC4_LINK_EXPORTS) {
+    const m = out.find((x) => x.source === source);
+    if (!m) throw Error(`wave cc4: ${source} is not a cds-core module`);
+    if (m.exports?.[local] !== undefined) throw Error(`wave cc4: ${source}#${local} is exported as ${m.exports[local]}`);
+    if (m.linkExports?.includes(local)) throw Error(`wave cc4: ${source}#${local} is already a linkExport`);
+    m.linkExports = [...(m.linkExports ?? []), local];
+  }
+  return out;
+}
+// ---- end wave cc4 ----
 export const config = {
   name: "CDS pilot v4",
   generator: "extract-cds-pilot-v4.mjs",
@@ -3250,6 +3569,8 @@ export const config = {
       l: { local: "Gt", name: "HostFormattedMessage", features: ["var Gt = a(Wt, Ut);"], also: { Wt: ["textComponent:", "{ ignoreTag: f }", "Array.isArray(p) ? p : [p]"] } },
     },
   },
+  // wave cc3: the lazy chunks the published closure imports (pins.absentChunks; runSlicer absentChunks).
+  absentChunks: WAVECC3_ABSENT_CHUNKS,
   localAdapters: {
     [`${official.vendorFrame}#i`]: {
       name: "loadHostReact",
@@ -3281,7 +3602,7 @@ export const config = {
   // the lanes' union minus locals already exported as roots (overlays' _m is CdsTooltipProvider, display's Xu is
   // CdsButton).
   // wave 4: the lists below plus WAVE4_ADDITIONS / WAVE4_MODULES (withWave4, generated block above).
-  modules: withWavecc2(withWave8d(withWave8c(withWave8b(withWave8a(withWave8s(withWave8(withWave7(withWave6(withWave5b(withWave5(withWave4([
+  modules: withWavecc4(withWavecc3(withWavecc2(withWave8d(withWave8c(withWave8b(withWave8a(withWave8s(withWave8(withWave7(withWave6(withWave5b(withWave5(withWave4([
     {
       source: official.sharedFrame,
       target: "shared-frame.mjs",
@@ -3583,7 +3904,7 @@ export const config = {
     // name `animations` (sM reads `e?.animations`), like c86ccec3d; c04b2e418 is the Separator chunk.
     { source: "cf2613ee5-Btwr9m9F.js", target: "cf2613ee5-Btwr9m9F.js", exports: { e: "animations" }, features: { e: ["thinking: {", "frameCount: 7,", "speed: 40"] } },
     { source: "c04b2e418-B9im5gUL.js", target: "c04b2e418.mjs", exports: { o: "CdsSeparator" }, features: { o: ['"data-cds": "Separator"', "orientation: l", "ref: o,"] } },
-  ])))))))))))),
+  ])))))))))))))),
   // wave 8: platform globals the official o11y runtime reads (WAVE8_EXTRA_GLOBALS, generated block above).
   extraGlobals: WAVE8_EXTRA_GLOBALS,
 };

@@ -5,6 +5,15 @@ var L = h({
   making: { defaultMessage: "Making a visual", id: "FCiFNJRE4k" },
   made: { defaultMessage: "Made a visual", id: "OqPdl0DErl" },
   failed: { defaultMessage: "Failed to make a visual", id: "Cu1XDgmR8h" },
+  readingGuide: {
+    defaultMessage: "Reading visual guidelines",
+    id: "StOn07IGR0",
+  },
+  readGuide: { defaultMessage: "Read visual guidelines", id: "E7+gw728+6" },
+  readGuideFailed: {
+    defaultMessage: "Failed to read visual guidelines",
+    id: "OT6MBNxbP+",
+  },
   title: { defaultMessage: "Visual from Claude", id: "K+i5p4K9jr" },
 });
 export { L as h, L as VISUAL_MESSAGES };

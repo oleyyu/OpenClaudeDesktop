@@ -18,7 +18,30 @@
  *                          appended; per-model temperature / maxTokens; the default and final prompt are recorded for
  *                          the preview. claude-agent runs Claude Code's own preset and only appends: there the custom
  *                          prompt is its agent role (options.claudeCodeAgent) and the instructions go in
- *                          options.claudeCodeInstructions; it takes no temperature
+ *                          options.claudeCodeInstructions; it takes no temperature. Before any of that, the session's
+ *                          prompt budget switches (runtime `tools` and `skillCatalog`, written only when set): the
+ *                          turned-off tools still in the step's list leave it (dropDisabledTools: the ruleset can't
+ *                          take out a tool v2 checks under another action than its name, as every browser_* tool is
+ *                          under `browser`), and "compact" lists each skill by id with the first sentence of its
+ *                          description (compactSkillCatalog), the same bytes at every step. Last, `stablePrefix`
+ *                          (not under claude-agent), in two forms:
+ *                            "tools" or true: the step's tools keep the order the session first saw them in
+ *                              (stableToolOrder; <state>/runtime/tools/<id>.json, the session's own, so it outlives
+ *                              the agent server and the bridge, and both forms read and write the same file).
+ *                              OpenCode sorts its tools by name, so one that appears mid-session (load_tools, a server
+ *                              connecting late) would land between the others and change every definition after it.
+ *                              Under "tools" nothing else happens: the system prompt and the messages are a session's
+ *                              without the hint, byte for byte
+ *                            true only: what only this session has also leaves the system prompt (OpenCode's date and
+ *                              environment sources and whatever follows them, and the paragraphs of the instructions
+ *                              that name an absolute path: splitSessionText) and opens the first user message in a
+ *                              <system-reminder>, which OpenCode's prompt tells the model to follow. Every session then
+ *                              sends the same system prompt and tool definitions, so a provider's prefix cache can
+ *                              serve one session's to the next whichever of the two it lays out first (Chat
+ *                              Completions providers put the tools after the system prompt: a folder named in it ends
+ *                              the shared prefix before any tool). With no user message to open, the text stays last
+ *                              in the system prompt; a part another plugin rewrote is left as it is. Where the model
+ *                              reads its folder changes with this form, which no real model has been checked with
  *   permission evaluate    the session's policy (runtime `policy`: mode, planDirs, agentDirs, roots, grants, noUser):
  *                          a read-only mode refuses file edits outside the plan folders, saved "always" rules
  *                          included; an allow only a saved "always" rule gives (a TUI's, same data folder: v2 adds
@@ -44,6 +67,114 @@ export const PLUGIN_ID = 'code-desktop'
 export const PLUGIN_ENTRY = 'index.js'
 /** The instruction sources (session/context.ts) a custom system prompt keeps. */
 export const KEPT_INSTRUCTIONS = Object.freeze(['core/codemode', 'core/mcp-guidance', 'core/skill-guidance'])
+
+/**
+ * A skill's description in the compact catalog: the first sentence of its first line, at most `max` characters (cut
+ * between words, then an ellipsis). The same description always gives the same text.
+ * This function, compactSkillCatalog and dropDisabledTools are copied into the generated plugin as they are written
+ * here (toString), so each uses only its arguments (the plugin hands compactSkillCatalog this function itself).
+ */
+export function shortSkillDescription(description, max = 160) {
+  const line = String(description ?? '').split(/\r?\n/).map((part) => part.trim()).find(Boolean) ?? ''
+  const text = line.replace(/\s+/g, ' ')
+  // A sentence ends at . ! ? before a space (not after an abbreviation or a lone letter), or at a CJK full stop.
+  const ends = /[.!?](?=\s)|[\u3002\uff01\uff1f]/g
+  let sentence = text
+  for (let match; (match = ends.exec(text));) {
+    if (match[0] === '.' && /(?:^|[\s(])(?:e\.g|i\.e|etc|vs|cf|[A-Za-z])$/.test(text.slice(0, match.index))) continue
+    sentence = text.slice(0, match.index + 1)
+    break
+  }
+  if (sentence.length <= max) return sentence
+  let cut = sentence.slice(0, max - 1)
+  // Never half of a surrogate pair.
+  if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1)
+  const space = cut.lastIndexOf(' ')
+  if (space >= max / 2) cut = cut.slice(0, space)
+  return cut.replace(/[\s,;:\u3001\uff0c\uff1b\uff1a(\uff08-]+$/, '') + '\u2026'
+}
+
+/**
+ * codeDesktop.skillCatalog "compact": OpenCode 2.x's skill list in a system text (core/src/skill/instructions.ts:
+ * <available_skills> with a five-line <skill> entry each: id, name, description) with one line per skill,
+ *   <skill id="…" name="…">first sentence of the description</skill>      (name only when it isn't the id)
+ * and one line before the list saying the descriptions are shortened. Every skill stays, in OpenCode's order, under
+ * the id the skill tool loads it by. Everything around the list is kept byte for byte, and a text without the list, or
+ * with one that isn't exactly that shape (another OpenCode's, or this function's own output), is returned as it is.
+ */
+export function compactSkillCatalog(text, shorten = shortSkillDescription) {
+  if (typeof text !== 'string') return text
+  const open = '<available_skills>\n'
+  const close = '\n</available_skills>'
+  const start = text.indexOf(open)
+  const end = start < 0 ? -1 : text.indexOf(close, start)
+  if (end < start + open.length) return text
+  const body = text.slice(start + open.length, end)
+  const entry = / {2}<skill>\n {4}<id>([^\n]*)<\/id>\n {4}<name>([^\n]*)<\/name>\n {4}<description>([\s\S]*?)<\/description>\n {2}<\/skill>(?:\n|$)/y
+  const attribute = (value) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+  const lines = []
+  let at = 0
+  while (at < body.length) {
+    entry.lastIndex = at
+    const match = entry.exec(body)
+    if (!match) return text
+    lines.push('  <skill id="' + attribute(match[1]) + '"' + (match[2] === match[1] ? '' : ' name="' + attribute(match[2]) + '"') + '>' + shorten(match[3]) + '</skill>')
+    at = entry.lastIndex
+  }
+  if (!lines.length) return text
+  const note = 'Each skill is listed by its ID with a shortened description; load a skill to read the rest.\n'
+  return text.slice(0, start) + note + open + lines.join('\n') + close + text.slice(end + close.length)
+}
+
+/**
+ * The session's turned-off tools (tools.js selection `disabled`) still in a step's tool list leave it, by exact name:
+ * v2 takes a tool out of the request by the action it is checked under (core/src/tool.ts whollyDisabled), which for
+ * every browser_* tool is `browser` and for opencode_worktree_remove `edit`, not its name, so the selection's deny rule
+ * never matches those. A dropped tool is not in the request and v2 refuses a call of it ("not available for this
+ * request"). Servers (`disabledServers`) are the ruleset's: their `<server>_*` deny matches every tool of theirs.
+ */
+export function dropDisabledTools(tools, selection) {
+  if (!tools || typeof tools !== 'object' || !selection || typeof selection !== 'object' || !Array.isArray(selection.disabled)) return
+  for (const name of selection.disabled) if (typeof name === 'string' && Object.prototype.hasOwnProperty.call(tools, name)) delete tools[name]
+}
+
+/**
+ * codeDesktop.stablePrefix true: a session's instructions (the user's custom instructions, the app's developer prompt) by
+ * paragraph: `own` the paragraphs that name an absolute path (/a/b, ~/a, C:\a: the session's folders), `fixed` the
+ * others, each in their order. A URL, "and/or" and 1/2 are no paths. Copied into the generated plugin as written here.
+ */
+export function splitSessionText(text) {
+  const fixed = []
+  const own = []
+  for (const paragraph of typeof text === 'string' ? text.split(/\n{2,}/) : []) {
+    if (!paragraph.trim()) continue
+    const path = /(?:^|[\s"'(\[<=])(?:~?\/[^\s"')\]>]|[A-Za-z]:[\\\/][^\s"')\]>])/.test(paragraph)
+    ;(path ? own : fixed).push(paragraph)
+  }
+  return { fixed: fixed.join('\n\n'), own: own.join('\n\n') }
+}
+
+/**
+ * codeDesktop.stablePrefix "tools" or true: a step's tools in the order the session first saw them. `known`: the names seen so far, in
+ * that order (the session's <state>/runtime/tools/<id>.json). The tools already known keep their places, new ones
+ * follow in OpenCode's order, and a known tool missing from this step (turned off) keeps its place for when it is back.
+ * Answers { tools: the same definitions under keys in that order, order: known + the new names, changed: order grew }.
+ * OpenCode builds the request's tool list from the keys of the hook's object (session/model-request.ts) and sorts its
+ * own by name (tool.ts snapshot). A name JavaScript puts first whatever the insertion order (an integer) can't be
+ * placed: the object is then answered as it came. Copied into the generated plugin as written here.
+ */
+export function stableToolOrder(tools, known) {
+  const saved = Array.isArray(known) ? known.filter((name) => typeof name === 'string') : []
+  if (!tools || typeof tools !== 'object' || Array.isArray(tools)) return { tools, order: saved, changed: false }
+  const seen = new Set(saved)
+  const order = [...saved]
+  for (const name of Object.keys(tools)) if (!seen.has(name)) { seen.add(name); order.push(name) }
+  const wanted = order.filter((name) => Object.prototype.hasOwnProperty.call(tools, name))
+  const next = {}
+  for (const name of wanted) next[name] = tools[name]
+  if (Object.keys(next).join('\n') !== wanted.join('\n')) return { tools, order: saved, changed: false }
+  return { tools: next, order, changed: order.length !== saved.length }
+}
 
 export function pluginSourceV2() {
   return `// Generated by OpenClaude Desktop (harness/packages/opencode-bridge/src/v2/plugin.js). Do not edit.
@@ -85,6 +216,57 @@ function keptInstructions(system) {
     for (const source of Array.isArray(sources) ? sources : []) if (source && KEPT.has(source.key) && typeof source.text === "string" && source.text) texts.push(source.text)
   }
   return texts.join("\\n\\n")
+}
+// The prompt budget switches (plugin.js shortSkillDescription, compactSkillCatalog, dropDisabledTools: the same source).
+const shortSkillDescription = ${shortSkillDescription.toString()}
+const compactSkillCatalogWith = ${compactSkillCatalog.toString()}
+const compactSkillCatalog = (text) => compactSkillCatalogWith(text, shortSkillDescription)
+const dropDisabledTools = ${dropDisabledTools.toString()}
+const splitSessionText = ${splitSessionText.toString()}
+const stableToolOrder = ${stableToolOrder.toString()}
+// OpenCode's instruction sources that are one session's (core/src/instructions/builtins.ts): the date and the
+// environment block with the folder. session/context.ts orders the sources from most to least shared, so whatever
+// follows the first of them (the session's own entries) is the session's too.
+const SESSION_SOURCES = new Set(["core/date", "core/environment"])
+// codeDesktop.stablePrefix true: the session's own text out of event.system and into the first user message. Returns the
+// text it put there, or null (nothing to move, or no user message: then it is the system prompt's last part).
+function stabilize(event, instructions) {
+  const joined = (list) => list.map((source) => (source && typeof source.text === "string" ? source.text : "")).join("\\n\\n")
+  const own = []
+  const parts = []
+  for (const part of Array.isArray(event.system) ? event.system : []) {
+    const sources = part && part.metadata && part.metadata.experimental && part.metadata.experimental.instructions
+    const at = Array.isArray(sources) ? sources.findIndex((source) => source && SESSION_SOURCES.has(source.key)) : -1
+    // Only a part whose text is still its sources' (nobody rewrote it) is taken apart.
+    if (at < 0 || part.text !== joined(sources)) { parts.push(part); continue }
+    own.push(joined(sources.slice(at)))
+    if (at > 0) parts.push({ ...part, text: joined(sources.slice(0, at)), metadata: { ...part.metadata, experimental: { ...part.metadata.experimental, instructions: sources.slice(0, at) } } })
+  }
+  const split = splitSessionText(instructions)
+  if (split.fixed) parts.push({ type: "text", text: split.fixed })
+  if (split.own) own.push(split.own)
+  event.system = parts
+  if (!own.length) return null
+  const text = own.join("\\n\\n")
+  const list = Array.isArray(event.messages) ? event.messages : []
+  const index = list.findIndex((message) => message && message.role === "user" && Array.isArray(message.content))
+  if (index < 0) { event.system = [...parts, { type: "text", text }]; return null }
+  // A new message object and a new list: OpenCode's own are not written to. The line break keeps the user's text
+  // apart where a provider's format joins a message's texts.
+  const tail = "<system-reminder>\\n" + text + "\\n</system-reminder>\\n"
+  event.messages = list.map((message, position) => (position === index ? { ...message, content: [{ type: "text", text: tail }, ...message.content] } : message))
+  return tail
+}
+// A system part with its skill list shortened: its text, and the sources a custom prompt keeps (keptInstructions). The
+// part itself when there is nothing to shorten.
+function compactPart(part) {
+  if (!part || typeof part.text !== "string" || part.text.indexOf("<available_skills>") < 0) return part
+  const text = compactSkillCatalog(part.text)
+  if (text === part.text) return part
+  const sources = part.metadata && part.metadata.experimental && part.metadata.experimental.instructions
+  if (!Array.isArray(sources)) return { ...part, text }
+  const instructions = sources.map((source) => (source && typeof source.text === "string" ? { ...source, text: compactSkillCatalog(source.text) } : source))
+  return { ...part, text, metadata: { ...part.metadata, experimental: { ...part.metadata.experimental, instructions } } }
 }
 
 export default {
@@ -182,13 +364,32 @@ export default {
         const id = event.sessionID
         const model = event.model || {}
         const claude = model.providerID === CLAUDE_AGENT
-        const system = Array.isArray(event.system) ? event.system : []
+        let system = Array.isArray(event.system) ? event.system : []
         const before = system.map((part) => (part && typeof part.text === "string" ? part.text : ""))
         const runtime = await config(id, 2000)
         if (!isRecord(event.options)) event.options = {}
+        // The session's prompt budget switches; a session without them is left exactly as OpenCode built it.
+        if (runtime && isRecord(runtime.tools)) dropDisabledTools(event.tools, runtime.tools)
+        // stablePrefix, not under claude-agent (which runs Claude Code's own prompt). "tools" and true: the tools in the
+        // order this session first saw them. true alone (stable, below): the session's own text behind what every
+        // session sends. Any other value is no hint.
+        const stable = !claude && !!runtime && runtime.stablePrefix === true
+        const stableTools = stable || (!claude && !!runtime && runtime.stablePrefix === "tools")
+        if (stableTools && id && isRecord(event.tools)) {
+          const saved = readJson(file("tools", id))
+          const ordered = stableToolOrder(event.tools, saved && saved.order)
+          event.tools = ordered.tools
+          if (ordered.changed) write("tools", id, { order: ordered.order })
+        }
+        if (runtime && runtime.skillCatalog === "compact") {
+          system = system.map(compactPart)
+          event.system = system
+          if (claude && typeof event.options.claudeCodeInstructions === "string") event.options.claudeCodeInstructions = compactSkillCatalog(event.options.claudeCodeInstructions)
+        }
         const vars = { model: model.id || "", provider: model.providerID || "", cwd: (runtime && runtime.cwd) || (ctx.location && ctx.location.directory) || "" }
         const custom = runtime && typeof runtime.systemPrompt === "string" && runtime.systemPrompt ? interpolate(runtime.systemPrompt, vars) : null
         const instructions = runtime && typeof runtime.instructions === "string" && runtime.instructions ? runtime.instructions : null
+        let tail
         if (claude) {
           if (custom) event.options.claudeCodeAgent = custom
           const base = custom ? keptInstructions(system) : event.options.claudeCodeInstructions
@@ -198,7 +399,8 @@ export default {
             const kept = keptInstructions(system)
             event.system = [{ type: "text", text: custom }, ...(kept ? [{ type: "text", text: kept }] : [])]
           }
-          if (instructions) event.system = [...(Array.isArray(event.system) ? event.system : []), { type: "text", text: instructions }]
+          if (stable) tail = stabilize(event, instructions) || undefined
+          else if (instructions) event.system = [...(Array.isArray(event.system) ? event.system : []), { type: "text", text: instructions }]
         }
         const params = paramsFor(runtime && runtime.modelParams, model)
         if (params && typeof params.temperature === "number" && !claude) event.options.temperature = params.temperature
@@ -209,6 +411,8 @@ export default {
             ...previous, at: Date.now(), model: (model.providerID || "") + "/" + (model.id || ""), default: before,
             final: (Array.isArray(event.system) ? event.system : []).map((part) => (part && typeof part.text === "string" ? part.text : "")), custom: Boolean(custom),
             tools: Object.keys(isRecord(event.tools) ? event.tools : {}),
+            // stablePrefix: what went to the first user message instead (gone again once the hint is).
+            tail,
             ...(claude ? { claudeCode: { agent: event.options.claudeCodeAgent ?? null, instructions: event.options.claudeCodeInstructions ?? null } } : {}),
           })
         }

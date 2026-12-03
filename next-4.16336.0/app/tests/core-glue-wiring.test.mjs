@@ -1,3 +1,4 @@
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -69,19 +70,18 @@ test('Dynamic workflows: one group on every core; the engine choice only where t
   const codex = page('code', { boot: { core: { engine: 'codex', capabilities: {} } } });
   assert.match(codex, /Let DeepSeek write scripts that run many agents|Let Codex write scripts that run many agents/);
   assert.match(codex, /no workflow engine of its own, so OpenClaude Desktop runs its workflows/);
-  // Gemini CLI: no outputSchema, no engine of its own — OpenClaude Desktop's engine runs it (JSON fallback).
-  const gemini = page('code', { boot: { core: { engine: 'gemini', capabilities: { structuredOutput: false } } } });
-  assert.match(gemini, /write scripts that run many agents in parallel/);
-  assert.doesNotMatch(gemini, /Not available with Gemini CLI yet/);
-  // ZCode runs workflows natively (capabilities.modelWorkflows): its row offers the engine choice.
-  const zcode = page('code', { boot: { core: { engine: 'zcode', capabilities: { structuredOutput: false } } } });
-  assert.match(zcode, /runs workflows with its own engine and tools/);
-  assert.doesNotMatch(zcode, /Bypass permissions mode, because its workflow agents/);
+  // OpenCode: no engine of its own — OpenClaude Desktop's engine runs it.
+  const opencode = page('code', { boot: { core: { engine: 'opencode', capabilities: { structuredOutput: false } } } });
+  assert.match(opencode, /write scripts that run many agents in parallel/);
+  assert.doesNotMatch(opencode, /Not available with OpenCode yet/);
+  // Antigravity runs workflows natively (capabilities.modelWorkflows): its row offers the engine choice.
+  const agy = page('code', { boot: { core: { engine: 'antigravity', capabilities: { structuredOutput: false } } } });
+  assert.match(agy, /runs workflows with its own engine and tools/);
   // Off: only the master switch; the rest of the group is hidden.
-  const off = page('code', { config: { dynamicWorkflows: false }, boot: { core: { engine: 'gemini', capabilities: { structuredOutput: false } } } });
+  const off = page('code', { config: { dynamicWorkflows: false }, boot: { core: { engine: 'opencode', capabilities: { structuredOutput: false } } } });
   assert.doesNotMatch(off, /Ultracode keyword trigger/);
   i18n.setLocale('zh-CN');
-  try { assert.match(page('code', { boot: { core: { engine: 'gemini', capabilities: { structuredOutput: false } } } }), /工作流引擎/); }
+  try { assert.match(page('code', { boot: { core: { engine: 'opencode', capabilities: { structuredOutput: false } } } }), /工作流引擎/); }
   finally { i18n.setLocale('en-US'); }
 });
 

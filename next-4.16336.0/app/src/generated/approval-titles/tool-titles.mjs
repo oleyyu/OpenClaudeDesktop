@@ -317,7 +317,14 @@ var nu = {
     note: Q.exportNote,
   },
   listEvents: { self: Q.readSelf, action: Q.read, voiced: Q.readVoiced },
+  readCloudSession: {
+    self: Q.readSelf,
+    action: Q.readCloud,
+    voiced: Q.readCloud,
+    note: Q.readCloudNote,
+  },
 };
+
 function ru(e, t, n, r) {
   switch (t.kind) {
     case "archiveSession": {
@@ -345,10 +352,11 @@ function ru(e, t, n, r) {
     case "clearSession":
     case "detachSession":
     case "exportTranscript":
-    case "listEvents": {
+    case "listEvents":
+    case "readCloudSession": {
       let i = ql;
       if (
-        (t.kind === "listEvents"
+        (t.kind === "listEvents" || t.kind === "readCloudSession"
           ? (i = { session_id: ql.session_id, limit: Z(wl), before_uuid: Z(X) })
           : t.kind === "exportTranscript" &&
             (i = { session_id: ql.session_id }),
@@ -593,6 +601,8 @@ function ru(e, t, n, r) {
         : {
             action: e.formatMessage(Q.search),
             meta: Fl(e, t),
+            metaQuoted: !0,
+            titleMessage: { message: Q.searchTitle, object: "query" },
             overrideDescription:
               n.include_archived === !0
                 ? e.formatMessage(Q.searchArchivedToo)
@@ -604,6 +614,7 @@ function ru(e, t, n, r) {
       return null;
   }
 }
+
 var au =
   /^https:\/\/([a-z0-9.-]{1,100})\/([\w.-]{1,100})\/([\w.-]{1,100})\/pull\/(\d{1,10})\/?$/i;
 function ou(e) {
@@ -670,6 +681,9 @@ function su(e, t, n) {
           : {
               action: e.formatMessage(iu[o]),
               meta: i,
+              titleMessage: Object.hasOwn(iu, `${o}Title`)
+                ? { message: iu[`${o}Title`], object: "ref" }
+                : void 0,
               overrideDescription: a.join(" "),
               ownProse: !0,
             }
@@ -690,6 +704,10 @@ function su(e, t, n) {
       return {
         action: e.formatMessage(r ? iu.mergeOn : iu.mergeOff),
         meta: t,
+        titleMessage: {
+          message: r ? iu.mergeOnTitle : iu.mergeOffTitle,
+          object: "ref",
+        },
         overrideDescription: r
           ? e.formatMessage(iu.mergeOnNote, {
               method:
@@ -709,6 +727,10 @@ function su(e, t, n) {
         : {
             action: e.formatMessage(r ? iu.bind : iu.unbind),
             meta: i,
+            titleMessage: {
+              message: r ? iu.bindTitle : iu.unbindTitle,
+              object: "ref",
+            },
             overrideDescription: e.formatMessage(
               r ? iu.bindNote : iu.unbindNote,
             ),
@@ -719,6 +741,7 @@ function su(e, t, n) {
       return null;
   }
 }
+
 function lu(e) {
   return `Deletes the worktree this archived session left on disk, discarding ${typeof e == "number" ? `its ${e} ${e === 1 ? "uncommitted change" : "uncommitted changes"}` : "whatever uncommitted changes it holds"} for good. The session stays archived and its branch is kept.`;
 }
@@ -822,6 +845,10 @@ function _u(e, t, n, r) {
       return {
         action: e.formatMessage(r ? cu.open : cu.reveal),
         ...a,
+        titleMessage: {
+          message: r ? cu.openTitle : cu.revealTitle,
+          object: "file",
+        },
         overrideDescription: r
           ? typeof n.line == "number"
             ? e.formatMessage(cu.openInAtLine, {
@@ -956,12 +983,14 @@ function _u(e, t, n, r) {
             action: e.formatMessage(cu.syncMerge),
             meta: t,
             tail: e.formatMessage(cu.syncMergeTail),
+            titleMessage: { message: cu.syncMergeTitle, object: "branch" },
           };
     }
     default:
       return null;
   }
 }
+
 function yu(e, t, n, r) {
   switch (t.kind) {
     case "setConnectorEnabled": {
@@ -988,6 +1017,7 @@ function yu(e, t, n, r) {
         action: e.formatMessage(s ? vu.on : vu.off),
         meta: o,
         tail: e.formatMessage(vu.inSession),
+        titleMessage: { message: s ? vu.onTitle : vu.offTitle, object: "name" },
         footnote: [
           s
             ? a && z(e.messages, c)
@@ -1006,7 +1036,11 @@ function yu(e, t, n, r) {
       let t = jl(n.server);
       return t === void 0
         ? null
-        : { action: e.formatMessage(vu.reconnect), meta: t };
+        : {
+            action: e.formatMessage(vu.reconnect),
+            meta: t,
+            titleMessage: { message: vu.reconnectTitle, object: "name" },
+          };
     }
     case "connectorsStatus":
       return Al(n, {}) ? { action: e.formatMessage(vu.status) } : null;
@@ -1014,6 +1048,7 @@ function yu(e, t, n, r) {
       return null;
   }
 }
+
 function xu(e, t, n, r) {
   let i = Array.isArray(n.session_titles) ? n.session_titles : [],
     a = (e) => e && i[e.index];
@@ -1034,7 +1069,13 @@ function xu(e, t, n, r) {
           ? {
               action: e.formatMessage(i ? bu.renameSection : bu.renameGroup),
               meta: Fl(e, s),
+              metaQuoted: !0,
               tail: e.formatMessage(bu.renameTail, { name: Fl(e, c ?? "") }),
+              titleMessage: {
+                message: i ? bu.renameSectionTitle : bu.renameGroupTitle,
+                object: "group",
+                values: { name: Fl(e, c ?? "") },
+              },
               redundantReasons: [
                 "Claude wants to rename one of your sidebar groups.",
               ],
@@ -1042,6 +1083,11 @@ function xu(e, t, n, r) {
           : {
               action: e.formatMessage(i ? bu.deleteSection : bu.deleteGroup),
               meta: Fl(e, s),
+              metaQuoted: !0,
+              titleMessage: {
+                message: i ? bu.deleteSectionTitle : bu.deleteGroupTitle,
+                object: "group",
+              },
               footnote: [
                 e.formatMessage(i ? bu.deleteSectionNote : bu.deleteGroupNote),
               ],
@@ -1154,6 +1200,7 @@ function xu(e, t, n, r) {
       return null;
   }
 }
+
 var wu = ve(
   "posts a summary of this conversation and Claude's note of what remains as its first message",
 );
@@ -1312,6 +1359,8 @@ function Vu(e, t, n, r) {
       : {
           action: e.formatMessage(t ? Su.handOffNamed : Su.handOff),
           meta: t && Fl(e, t),
+          metaQuoted: !0,
+          titleMessage: { message: Su.handOffNamedTitle, object: "name" },
           detail: r,
           clampTitle: !0,
         };
@@ -1387,17 +1436,21 @@ function Vu(e, t, n, r) {
       c ? Su.start : u && l === void 0 ? Su.startProposal : Su.startUntitled,
     ),
     meta: c && Fl(e, c),
+    metaQuoted: !0,
+    titleMessage: { message: Su.startTitle, object: "name" },
     detail: l,
     clampTitle: !0,
-    overrideDescription: p.length > 0 ? p.join(" \u00B7 ") : void 0,
+    overrideDescription: p.length > 0 ? p.join(", ") : void 0,
     foldedDetail: m
       ? [
           {
             label: e.formatMessage(Su.backgroundLabel, { lines: In(m) }),
             text: m,
+            ...(a ? { open: !0 } : {}),
           },
         ]
       : void 0,
+    ...(a && { clickOnly: !0 }),
     ...(s.length > 0 && {
       rows: s,
       clickOnly: !0,
@@ -1407,6 +1460,7 @@ function Vu(e, t, n, r) {
     reasonInFullOnly: [Bu()],
   };
 }
+
 var Uu = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 var Wu = 120;
 var Gu = (e) => typeof e == "string" && e.length <= Wu;
@@ -1438,9 +1492,15 @@ function Ku(e, t, n, r) {
         action: e.formatMessage(Hu.change),
         meta: i,
         tail: e.formatMessage(Hu.changeTail, { from: a, to: o }),
+        titleMessage: {
+          message: Hu.changeTitle,
+          object: "name",
+          values: { from: a, to: o },
+        },
         redundantReasons: [`${i}: ${a} \u2192 ${o}`],
       };
 }
+
 function qu(e) {
   if (typeof e.cwd_outside_session != "boolean") return e;
   let { cwd_outside_session: t, ...n } = e;
@@ -1492,6 +1552,12 @@ function nd(e, t, n, r) {
     s = i && typeof n.tab_id == "string" && n.tab_id.trim() !== "";
   if (s && o !== void 0) return null;
   let c = o ? Fl(e, J(o, { singleLine: !0 })) : void 0,
+    g =
+      i &&
+      (n.cwd_outside_session !== !1 || r.awayFromSession === !0) &&
+      o !== void 0
+        ? J(o, { singleLine: !0 })
+        : void 0,
     l = jl(n.title),
     u = l === void 0 ? void 0 : Fl(e, l),
     d = i ? (s ? Qu : Zu) : $u,
@@ -1502,11 +1568,11 @@ function nd(e, t, n, r) {
         f === void 0
           ? e.formatMessage(Ju.inOpenTabUnnamed)
           : e.formatMessage(Ju.inOpenTab, { title: f }))
-    : c !== void 0 && f !== void 0
+    : i && c !== void 0 && g === void 0 && f !== void 0
       ? (p = e.formatMessage(Ju.inFolderTab, { folder: c, title: f }))
-      : c === void 0
-        ? f !== void 0 && (p = e.formatMessage(Ju.inTab, { title: f }))
-        : (p = e.formatMessage(Rl.inFolder, { folder: c }));
+      : i && c !== void 0 && g === void 0
+        ? (p = e.formatMessage(Rl.inFolder, { folder: c }))
+        : f !== void 0 && (p = e.formatMessage(Ju.inTab, { title: f }));
   let m = i ? void 0 : u,
     h = i
       ? a === void 0
@@ -1514,13 +1580,7 @@ function nd(e, t, n, r) {
         : J(a)
       : o === void 0
         ? void 0
-        : J(o, { singleLine: !0 }),
-    g =
-      i &&
-      (n.cwd_outside_session !== !1 || r.awayFromSession === !0) &&
-      o !== void 0
-        ? J(o, { singleLine: !0 })
-        : void 0;
+        : J(o, { singleLine: !0 });
   return h !== void 0 &&
     m !== void 0 &&
     [m, l].some((e) => e === h || Y(e ?? "") === Y(h))
@@ -1528,6 +1588,8 @@ function nd(e, t, n, r) {
     : {
         action: e.formatMessage(i ? Ju.run : Ju.openTab),
         meta: m,
+        metaQuoted: !0,
+        titleMessage: i ? void 0 : { message: Ju.openTabTitle, object: "name" },
         detail: h,
         folderLine: g,
         detailReadGate: {
@@ -1537,7 +1599,6 @@ function nd(e, t, n, r) {
         clampTitle: i,
         detailFirst: !0,
         overrideDescription: p,
-        descriptionAsTooltip: p !== void 0,
         ownProse: p !== void 0 && Y(p).length <= Xu,
         reasonLines: td(e, i, d),
         redundantReasons: [
@@ -1545,6 +1606,7 @@ function nd(e, t, n, r) {
         ],
       };
 }
+
 function ad(e) {
   return Jt(e) ? id : rd;
 }
@@ -1581,6 +1643,8 @@ function sd(e, t, n) {
         : {
             action: e.formatMessage(ad(e).create),
             meta: Fl(e, t),
+            metaQuoted: !0,
+            titleMessage: { message: ad(e).createTitle, object: "name" },
             detail: i,
             clampTitle: !0,
             overrideDescription: Ml(n.description)?.replace(/\n+/g, " "),
@@ -1633,6 +1697,8 @@ function sd(e, t, n) {
         {
           action: e.formatMessage(ad(e).update),
           meta: Fl(e, t),
+          metaQuoted: !0,
+          titleMessage: { message: ad(e).updateTitle, object: "name" },
           rows: a.length > 0 ? a : void 0,
           detail: c,
           clampTitle: !0,
@@ -1659,6 +1725,15 @@ function sd(e, t, n) {
           i ? ad(e).run : t.kind === "listTaskRuns" ? ad(e).runs : ad(e).remove,
         ),
         meta: Fl(e, r),
+        metaQuoted: !0,
+        titleMessage: {
+          message: i
+            ? ad(e).runTitle
+            : t.kind === "listTaskRuns"
+              ? ad(e).runsTitle
+              : ad(e).removeTitle,
+          object: "name",
+        },
         overrideDescription: i ? e.formatMessage(rd.runNote) : void 0,
         ownProse: !0,
       };
@@ -1667,6 +1742,7 @@ function sd(e, t, n) {
       return null;
   }
 }
+
 function cd(e, t, n, r) {
   let i;
   switch (t.server) {
@@ -1778,6 +1854,11 @@ var ld = {
   mcp__ccd_session_mgmt__list_events: {
     server: "ccd_session_mgmt",
     kind: "listEvents",
+    sessionRefs: "session_id",
+  },
+  mcp__ccd_session_mgmt__read_cloud_session: {
+    server: "ccd_session_mgmt",
+    kind: "readCloudSession",
     sessionRefs: "session_id",
   },
   mcp__ccd_session_mgmt__search_session_transcripts: {
@@ -1901,6 +1982,7 @@ var ld = {
     kind: "listTaskRuns",
   },
 };
+
 function ud(e) {
   return Object.hasOwn(ld, e) ? ld[e] : void 0;
 }

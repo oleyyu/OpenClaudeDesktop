@@ -1,6 +1,7 @@
 // The 4.16336.0 start card (scripts/extract-code-start-v4.mjs -> src/generated/code-start-v4) under the host's adapters
 // (src/source-code-start-v4-adapters.jsx) and host model (src/code-start-host-model.mjs, src/source-code-start.jsx).
 // Synthetic fixture data only (folders under /Users/fixture, invented titles).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

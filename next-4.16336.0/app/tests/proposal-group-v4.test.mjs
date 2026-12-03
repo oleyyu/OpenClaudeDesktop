@@ -114,8 +114,11 @@ test('D1: bindings the linked areas hold are imported, never cut again; code-sta
     ...'Av Bv Fv Iv Jv Lv Nv Pv Rv Sv Yv bv gv jv qv vv xv zv'.split(' ').map(n => `shared-212-BHMAi0oa.js#${n}`),
     'shared-55-BRv2XBP7.js#iw', 'shared-55-BRv2XBP7.js#rw'].sort());
   for (const n of 'Cv Dv M_ j_ kv yv'.split(' ')) assert.ok(!own.includes(`shared-212-BHMAi0oa.js#${n}`), `shared-212 ${n} not cut here`);
+  // pass 2 Core (cds-core wave cc4): kv is cds-core's publicName isHiddenCharacter, linked from cds-core (shared-graph), no longer
+  // from r3b-tasks. (was: the list with '../r3b-tasks/invisible-character.mjs:isHiddenCharacter:kv')
   assert.deepEqual([...new Set(manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'linked' && i.from.startsWith('../r3b-tasks/')).map(i => `${i.from}:${i.name}:${i.original}`)))].sort(),
-    ['../r3b-tasks/invisible-character.mjs:isHiddenCharacter:kv', '../r3b-tasks/lazy-value.mjs:lazyValue:Tl', '../r3b-tasks/path-basename.mjs:pathBasename:mk']);
+    ['../r3b-tasks/lazy-value.mjs:lazyValue:Tl', '../r3b-tasks/path-basename.mjs:pathBasename:mk']);
+  assert.ok(manifest.modules.some(m => m.imports.some(i => i.kind === 'shared-graph' && i.original === 'kv' && i.from === '../cds-core/shared-212.mjs')), 'kv <- cds-core');
   const linked = new Set(manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'linked').map(i => i.from.split('/')[1])));
   for (const a of manifest.linkedAreas) assert.ok(linked.has(areaName(a)), `links ${areaName(a)}`);
   // ca0294fab A/M/j/k (state writers) belong to code-start-v4; this graph reaches them only through c5b9e310e k.

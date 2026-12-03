@@ -12,11 +12,13 @@ function m_(e) {
       ? t
       : "var(--tile-pane-ground, var(--cds-surface-2))";
 }
-function h_(e, t, n, r, i = !1, a = "0px") {
+function h_(e, t, n, r = !1, i = !1, a = "0px") {
   return {
     padding: `${a} ${i ? n : e}px ${t}px ${i ? e : n}px`,
     "--tiles-padding": "8px",
-    "--tile-shell-ground": m_(r),
+    "--tile-shell-ground": r
+      ? `var(--tile-page-ground, var(--df-bg-page, var(--cds-surface-1)))`
+      : "var(--df-bg-page, var(--cds-surface-1))",
   };
 }
 var Qy = "var(--wide-title-row-h)";

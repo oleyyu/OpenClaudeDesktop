@@ -1,4 +1,5 @@
 // W14-code round 2, lane "frame": each case pins the 3.6556.2 source it follows, then checks the host.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -128,15 +129,19 @@ test('fr2-02: shared-16 W_ / G_ Discard draft? and closeSplitSide', async () => 
   assert.equal(started + discarded, 0);
 });
 
-test('css2-archived-note: c9543da06 yu stands in for an archived Code session’s composer', async () => {
-  const yu = chunk('c9543da06');
-  assert.ok(yu.includes('defaultMessage:"This session is archived. Unarchive it to keep working in this session.",id:"2Xfm7IN5gs"'));
-  assert.ok(chunk('shared-6').includes('x_="flex items-center gap-[5px] w-full min-h-[40px] p-[8px] rounded-[10px]"'));
+// panes-17 (6.28899.6 fix2): 6.28899.6 replaced 3.6556.2 yu with cc4128723#Ts → c5b2ed0bc#p/#f → shared-6#Zb →
+// shared-26#rw (the composer Banner); the words are "This session is archived." (7pk7KaKsvl).
+test('css2-archived-note: 6.28899.6 cc4128723 Ts stands in for an archived Code session’s composer', async () => {
+  const v6 = (name) => fs.readFileSync(path.join(path.resolve(app, '../reference/snapshots/claude-6.28899.6-20261130/ion-dist/assets/v1'), name), 'utf8');
+  const ts = v6('cc4128723-pipkrHIE.js');
+  assert.ok(ts.includes('defaultMessage:"This session is archived.",id:"7pk7KaKsvl"'));
+  assert.ok(v6('c5b2ed0bc-BDhSb2BE.js').includes('"w-full","epitaxy-band-enter"'));
   const B = await load('/src/source-archived-banner.jsx');
   const html = renderToStaticMarkup(React.createElement(B.SourceArchivedBanner, { onUnarchive() {} }));
-  assert.match(html, /^<div role="note" data-composer-stand-in="" class="[^"]*min-h-\[40px\][^"]*bg-alpha-1[^"]*epitaxy-band-enter">/);
-  assert.match(html, /<span class="text-primary">This session is archived\. Unarchive it to keep working in this session\.<\/span>/);
-  assert.match(html, /<span class="flex h-\[1lh\] shrink-0 items-center"><button type="button" data-cds="Button"[^>]*>.*Unarchive/);
+  assert.match(html, /^<div data-composer-stand-in="" role="note" class="w-full epitaxy-band-enter rounded-composer">/);
+  assert.match(html, /<span aria-atomic="true">This session is archived\.<\/span>/);
+  assert.match(html, /<button type="button" data-cds="Button"[^>]*>(?:(?!<\/button>).)*Unarchive<\/span><\/button>/);
+  assert.doesNotMatch(html, /Unarchive it to keep working|data-size="sm"/);
   const main = local('src/main.jsx');
   assert.ok(main.includes(`{mode === 'chat' && session?.archived && <div className="archive-notice">`));
   assert.ok(main.includes('<SourceArchivedBanner key={`${current}:archived`}'));

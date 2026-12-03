@@ -3,6 +3,7 @@
 // Source only: manifest, the generator's --check, the official chunk text, D1 links and ownership, the store, and SSR of
 // the panel through Vite with the host contexts the production mount provides. No browser, no network; the official
 // chunks are read as text and never executed.
+import './support/dom-parser-at-load.mjs'; // chat-renderer-v4 (the Chat answer body) builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -91,7 +92,9 @@ test('host boundaries: each adapted original pinned; re-exported from its docume
   const adapterText = local('src/source-chat-side-chat-v4-adapters.jsx');
   assert.deepEqual([...adapterText.matchAll(/^export function (\w+)/gm)].map(m => m[1]), ['useChatSideChatToggle']);
   assert.deepEqual([...adapterText.matchAll(/^export \{[^}]*\} from "([^"]+)";/gm)].map(m => m[1]),
-    ['./source-chat-side-chat-adapters.jsx', './source-routines-shared-adapters.jsx', './source-routine-cowork-adapters.jsx', './source-chat-knowledge-adapters.jsx']);
+    // was: './source-chat-side-chat-adapters.jsx' (the 3.6556.2 area's adapters); U-ALL-FIX-1126 Q13 retires that area, its
+    // host pieces (ChatSideChatHost, useShortcut, the transport) moved verbatim to source-chat-side-chat-host.jsx.
+    ['./source-chat-side-chat-host.jsx', './source-routines-shared-adapters.jsx', './source-routine-cowork-adapters.jsx', './source-chat-knowledge-adapters.jsx']);
   // The toggle hook reads this graph's store, never the 3.6556.2 one.
   assert.match(adapterText, /from '\.\/generated\/chat-side-chat-v4\/side-chat-store\.mjs'/);
   assert.doesNotMatch(adapterText, /generated\/chat-side-chat\//);

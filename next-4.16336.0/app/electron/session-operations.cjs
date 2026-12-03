@@ -133,15 +133,21 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
    * interrupted (`interrupt(threadId, turnId)`), its turn/completed (or a dropped connection) awaited for at most
    * `timeoutMs`, and then the usual check runs: a turn that did not end, or another operation still starting, refuses.
    */
-  async function stopForRemoval(id, { interrupt, timeoutMs = 10000 } = {}) {
-    const turnId = active.get(id);
-    if (turnId && typeof interrupt === 'function') {
+  async function stopForRemoval(id, { interrupt, clearQueue, timeoutMs = 10000 } = {}) {
+    const deadline = Date.now() + Math.max(0, timeoutMs);
+    if (typeof clearQueue === 'function') await Promise.resolve(clearQueue(id)).catch(() => {});
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const turnId = active.get(id);
+      if (!turnId || typeof interrupt !== 'function') break;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      if (attempt > 0 && typeof clearQueue === 'function') await Promise.resolve(clearQueue(id)).catch(() => {});
       let timer, done;
       const ended = new Promise((resolve) => {
         done = resolve;
         if (!turnEndWaiters.has(id)) turnEndWaiters.set(id, new Set());
         turnEndWaiters.get(id).add(resolve);
-        timer = setTimeout(resolve, timeoutMs);
+        timer = setTimeout(resolve, remaining);
         timer.unref?.();
       });
       try {
@@ -323,7 +329,7 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
     }
   }
   // activeTurn (w13-close-main-process): the thread's running turn, for a Cowork rewind that stops it first (main.cjs cowork-rewind).
-  return { run, observe, assertAvailable, stopForRemoval, reserveMessage, isActive: id => active.has(id), activeTurn: id => active.get(id) ?? null,
+  return { run, observe, assertAvailable, stopForRemoval, reserveMessage, isActive: id => active.has(id), activeTurn: id => active.get(id) ?? null, hasWork: () => pending.size > 0 || active.size > 0,
     isReviewing: id => typeof id === 'string' && (reviewing.has(id) || (pending.get(id)?.operation === 'review' && pending.get(id)?.dispatched === true)), snapshot: () => [...pending.values()].filter(e => e.operation !== 'message').map(e => ({ threadId:e.threadId, operation:e.operation, phase:e.phase, turnId:e.turnId || null, activeTurnId:e.activeTurnId || null, error:e.error || null })) };
 }
 module.exports = { createSessionOperations, connectionMatches, reviewTarget };

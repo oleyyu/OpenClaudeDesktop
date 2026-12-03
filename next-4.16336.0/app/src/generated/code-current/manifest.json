@@ -398,7 +398,7 @@
       "source": "../../../../snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/shared-18-D3y8YMFN.js",
       "sourceSha256": "ea0ef4b74193e2e73c04b942311076a0922533df2ddb3d333464d22003e3355b",
       "target": "sidebar-row-view.mjs",
-      "sha256": "2e35ba749a927ea2b947afce5538f32083964d577d3937fee12a043a41360c8b",
+      "sha256": "4028d7d93be5a7e6634502f770c9b2420f93b463684991c98bf74386740b696e",
       "bindings": [
         "yk",
         "xk",
@@ -420,6 +420,56 @@
         "eA",
         "tA",
         "rA"
+      ],
+      "rewrites": [
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ek",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#BA (shell-16): 3.6 row base text-secondary -> text-primary"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ek",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#BA (shell-16): 3.6 nav variant adds [.km-list_&]:[&_.df-leading-slot]:text-primary"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 editing row leading slot gains [.km-list_&]:text-primary"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 row label is first child; leading slot moves after it with order-first"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 leading slot follows label in DOM order with order-first"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 row without controls uses --cds-ring-focus-width focus shadow"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 row with controls uses ring-focus-width, drops data-[selected=focused]:text-primary, adds data-[beside-menu] pe"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 row decoration hides on Spinner and menu-at-rest"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 controls stay visible on Spinner and data-menu-at-rest"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 controls box carries data-row-controls"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Ak",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-16): 3.6 selected non-multi-selected row with menu and no trailing action carries data-menu-at-rest"
+        },
+        {
+          "binding": "shared-18-D3y8YMFN.js#Xk",
+          "why": "6.28899.6 shared-18-D9aEQHpt.js#oj (shell-16): 3.6 wide decoration hides on Spinner and menu-at-rest"
+        }
       ]
     },
     {
@@ -709,10 +759,16 @@
       "source": "../../../../snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/shared-46-BIbZBGFq.js",
       "sourceSha256": "ab4d599f5c2e563a1365c06f58ef96edb025106aea10e73a9c329cac899e3540",
       "target": "sidebar-menu-order.mjs",
-      "sha256": "bc0b4e0d75a014b92b349189872e75f98a6074d8a911ab7a282e7e079dbac1e8",
+      "sha256": "e47b427f7ab3f303397f86f74913c3b91d451defc96398e61a1f689edb3ec171",
       "bindings": [
         "EO",
         "DO"
+      ],
+      "rewrites": [
+        {
+          "binding": "shared-46-BIbZBGFq.js#EO",
+          "why": "6.28899.6 shared-140-Bovgbp0D.js#BE (shell-36): 3.6 sidebar menu group order matches 6 shared-140#BE (adds machine and report)"
+        }
       ]
     },
     {

@@ -49,7 +49,7 @@ export function permissionBadges({ value, defaultValue, values = PERMISSION_OPTI
   return badges;
 }
 const BADGE_TEXT = { default: () => t("Default"), recommended: () => t("Recommended") };
-const InlineBadge = ({ kind }) => <>{" "}<span className="sp-permission-badge" data-cds="Badge" data-variant="neutral" data-step="1" data-permission-badge={kind}>
+const InlineBadge = ({ kind }) => <>{" "}<span className="sp-permission-badge" data-cds="Badge" data-variant="neutral" data-size="xxs" data-permission-badge={kind}>
   <span className="sp-permission-badge-text">{BADGE_TEXT[kind]()}</span></span></>;
 const badgedLabel = (label, labelId, kind) => kind
   ? <span className="sp-permission-label-row"><span className="sp-permission-label-text" id={labelId}>{label}</span><InlineBadge kind={kind} /></span>
@@ -60,20 +60,25 @@ export function SourcePermissionMenu({ anchor, value, defaultValue, onChange, on
   bypassKept = false, agents = null, agentValue = null, defaultAgent = null, onAgentChange }) {
   const prefix = useId(), headingId = `${prefix}-heading`, agentHeadingId = `${prefix}-agent-heading`;
   const modeOptions = PERMISSION_OPTIONS.filter(option => option.value !== "bypass" || bypassEnabled);
-  const badges = permissionBadges({ value, defaultValue, values: modeOptions.map((option) => option.value) });
+  // composer-13 (port-with-citation, 6.28899.6 cc43287c9-BsXlqBzT.js#mqe / #t8): opened from the Code environment bar, the
+  // menu is mqe's `K.Popup {side: "bottom", align: "end"}` around t8's group: the label "Permissions · this session"
+  // (cnFuj8Cgy9) and radio rows with their descriptions, without the chin menu's quick-key digits or Default /
+  // Recommended badges. The OpenClaude Bypass opt-in row and the core's Agent group stay (local features).
+  const inBar = !!anchor?.closest?.("[data-env-bar-host]");
+  const badges = inBar ? {} : permissionBadges({ value, defaultValue, values: modeOptions.map((option) => option.value) });
   return (
-    <SourceMenu.Popup anchor={anchor} side="top" align="start" collisionPadding={{ top: 48, right: 8, bottom: 8, left: 8 }}
+    <SourceMenu.Popup anchor={anchor} side={inBar ? "bottom" : "top"} align={inBar ? "end" : "start"} collisionPadding={{ top: 48, right: 8, bottom: 8, left: 8 }}
       labelledBy={headingId} className="sp-permission-menu" onClose={onClose}
       finalFocus={onSelectComplete ? () => { onSelectComplete(); return null; } : undefined}
       initialHighlight={initialHighlight}>
       <SourceMenu.Group aria-labelledby={headingId}>
-        <SourceMenu.GroupLabel id={headingId} className="sp-permission-heading">{t("Mode")}</SourceMenu.GroupLabel>
+        <SourceMenu.GroupLabel id={headingId} className="sp-permission-heading">{inBar ? t("Permissions · this session") : t("Mode")}</SourceMenu.GroupLabel>
         {modeOptions.map((option, index) => {
           const selected = option.value === value, labelId = `${prefix}-${option.value}-label`;
           const descriptionId = `${prefix}-${option.value}-description`, digit = index + 1, badge = badges[option.value];
           return <SourceMenu.Item key={option.value} className="sp-permission-item" checked={selected} checkedRole="radio"
             label={option.label} description={bypassKept && option.value === "bypass" ? t("Turns on when Claude finishes working.") : option.description} labelId={badge ? undefined : labelId} descriptionId={descriptionId}
-            aria-labelledby={labelId} aria-describedby={descriptionId} shortcut={String(digit)} digit={digit}
+            aria-labelledby={labelId} aria-describedby={descriptionId} shortcut={inBar ? undefined : String(digit)} digit={inBar ? undefined : digit}
             data-permission-value={option.value} onClick={() => { if (option.value !== value) onChange?.(option.value); }}>
             {badgedLabel(option.label, labelId, badge)}
           </SourceMenu.Item>;

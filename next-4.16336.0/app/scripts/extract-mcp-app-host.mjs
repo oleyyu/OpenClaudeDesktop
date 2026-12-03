@@ -58,6 +58,34 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
 import { viewTabsManifestFor } from './view-tabs-compat.mjs';
+import { ports6 } from './official-6-ports.mjs';
+
+// 6.28899.6 ports (panes-24): widget host string updates from ca6f8d170-DQk2S9Dl.js#O while keeping
+// referenceVersion 3.6556.2 truthful.
+const PORTS_6 = [
+  {
+    item: 'panes-24',
+    binding: 'c06a5ffab-DMQOdEAi.js#m',
+    official: 'ca6f8d170-DQk2S9Dl.js#O',
+    from: 'defaultMessage:"Couldn\\u2019t copy image. Try again.",id:"Nh3peDP9Fi"',
+    to: 'defaultMessage:`Couldn\\u2019t copy image.\nTry again in a few seconds.`,id:"azFfcjQII9"',
+    why: 'updated clipFailed copy (azFfcjQII9)',
+  },
+  {
+    item: 'panes-24',
+    binding: 'c06a5ffab-DMQOdEAi.js#g',
+    official: 'ca6f8d170-DQk2S9Dl.js#O',
+    from: 'function g(e){return Object.fromEntries(h.filter(([,t])=>r(e.messages,t)).map(([t,r])=>[t,n({id:r,intl:e,dangerouslyVisiblePublicValues:{percent:"{percent}"}})]))}',
+    to: 'function g(e){return void h,void r,void n,{elicitOptOut:e.formatMessage({defaultMessage:"Don\\u2019t ask again",id:"3qjEwUuHJ/"}),elicitKeptInBox:e.formatMessage({defaultMessage:"Your reply was added to the message box instead of being sent. Claude continues once you send it.",id:"r4vaumeObt"}),elicitPrevious:e.formatMessage({defaultMessage:"Previous question",id:"aXluVtf7Ei"}),elicitNext:e.formatMessage({defaultMessage:"Next question",id:"vdq4Hgc2QP"}),elicitLeave:e.formatMessage({defaultMessage:"Finish now and skip the rest",id:"OJuna4erV1"}),elicitCount:e.formatMessage({defaultMessage:"{current} of {total}",id:"stJYEYsqnV"},{current:"{current}",total:"{total}"}),elicitPlace:e.formatMessage({defaultMessage:"Question {current} of {total}",id:"9+B7itc4Ej"},{current:"{current}",total:"{total}"}),openLargerLabel:e.formatMessage({defaultMessage:"View larger",id:"ahEaczOkrl"}),zoomLabel:e.formatMessage({defaultMessage:"Zoom",id:"R/MiDCk/1K"}),zoomOutLabel:e.formatMessage({defaultMessage:"Zoom out",id:"FATKy1VVmv"}),zoomInLabel:e.formatMessage({defaultMessage:"Zoom in",id:"wiDQ6LbCq3"}),zoomStatus:e.formatMessage({defaultMessage:"Zoom {percent}%",id:"LI8xMhWMh7"},{percent:"{percent}"}),cardViewMore:e.formatMessage({defaultMessage:"View more",id:"BghPCBMW7w"}),cardViewLess:e.formatMessage({defaultMessage:"View less",id:"dEjq2ODmrf"}),cardDone:e.formatMessage({defaultMessage:"Done",id:"rq3XkjWsx8"}),cardNow:e.formatMessage({defaultMessage:"Now",id:"e8LAonb4VK"}),cardNext:e.formatMessage({defaultMessage:"Next",id:"/FHbTgA8p3"}),cardPlanned:e.formatMessage({defaultMessage:"Planned",id:"64h0ewgqJq"}),cardCopy:e.formatMessage({defaultMessage:"Copy",id:"s40zRAQdC9"}),cardSend:e.formatMessage({defaultMessage:"Send",id:"xTDXze1/Qc"}),cardMarked:e.formatMessage({defaultMessage:"Marked",id:"aztaBxwyyv"}),cardNotMarked:e.formatMessage({defaultMessage:"Not marked",id:"F2SH+MgsXL"}),cardUpcoming:e.formatMessage({defaultMessage:"Upcoming",id:"Jlbn0/CajG"}),cardIconSun:e.formatMessage({defaultMessage:"Sun",id:"W/HMLkEps0"}),cardIconCloud:e.formatMessage({defaultMessage:"Cloud",id:"6oOwd+1CU8"}),cardIconRain:e.formatMessage({defaultMessage:"Rain",id:"gEt9OY8El5"}),cardIconSnow:e.formatMessage({defaultMessage:"Snow",id:"xDhinmItrI"}),cardIconStorm:e.formatMessage({defaultMessage:"Storm",id:"d2Cn4EuM1x"}),cardIconMoon:e.formatMessage({defaultMessage:"Moon",id:"r8t9jNawtJ"}),cardIconCheck:e.formatMessage({defaultMessage:"Check mark",id:"AIwg1auHqp"}),cardIconX:e.formatMessage({defaultMessage:"X mark",id:"AYyG5lLu0y"}),cardIconWarning:e.formatMessage({defaultMessage:"Warning",id:"aYDPP+xLMO"}),cardIconStar:e.formatMessage({defaultMessage:"Star",id:"SX1Iodm6VN"}),cardViewCountMore:e.formatMessage({defaultMessage:"View {count} more",id:"Bl9rY5tDcQ"},{count:"{count}"})}}',
+    evidence: [
+      'defaultMessage:"Don\\u2019t ask again",id:"3qjEwUuHJ/"',
+      'defaultMessage:"View larger",id:"ahEaczOkrl"',
+      'defaultMessage:"Zoom {percent}%",id:"LI8xMhWMh7"',
+      'defaultMessage:"View {count} more",id:"Bl9rY5tDcQ"',
+    ],
+    why: 'promotes zoom/elicit/card host strings to first-class formatMessage entries',
+  },
+];
 
 const root = path.resolve(import.meta.dirname, '..');
 const { referenceVersion, referenceSnapshot } = official;
@@ -462,8 +490,10 @@ export async function extractMcpAppHost({ check = false } = {}) {
     if (queue.length) { await drain(); changed = true; }
   }
 
+  const portRewrites = await ports6(PORTS_6);
+  const appliedRewrites = [];
   const manifest = { referenceVersion, referenceSnapshot, generator: 'scripts/extract-mcp-app-host.mjs', adapterModule: 'src/source-mcp-app-host-adapters.jsx',
-    modules: [], publicNames: {} };
+    modules: [], publicNames: {}, rewrites: appliedRewrites };
   const files = {};
   const targets = new Set();
   for (const [file, spec] of Object.entries(chunks)) for (const text of spec.keepStatements ?? []) {
@@ -495,6 +525,15 @@ export async function extractMcpAppHost({ check = false } = {}) {
       let text = emittedText(src, u.entry);
       const rewrites = u.local && dynamic.get(`${file}#${u.local}`);
       if (rewrites) for (const [from, to] of Object.entries(rewrites)) text = text.split(`import("./${from}")`).join(`import(${JSON.stringify(`./${to}`)})`);
+      const portList = u.local && portRewrites[`${file}#${u.local}`];
+      if (portList) {
+        for (const r of portList) {
+          const hits = text.split(r.from).length - 1;
+          if (hits !== 1) throw Error(`${file}#${u.local}: rewrite ${JSON.stringify(r.from)} matched ${hits} times`);
+          text = text.replace(r.from, r.to);
+          appliedRewrites.push({ binding: `${file}#${u.local}`, from: r.from, to: r.to, why: r.why });
+        }
+      }
       return text;
     });
     const groups = new Map();

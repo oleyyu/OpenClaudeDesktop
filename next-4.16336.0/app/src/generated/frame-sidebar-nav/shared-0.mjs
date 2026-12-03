@@ -48,6 +48,7 @@ import {
   Hc,
   Hm,
   I,
+  IB,
   Ie,
   JC,
   JL,
@@ -224,6 +225,7 @@ import {
   y0,
   y5,
   y9,
+  yB,
   yR,
   yT,
   safeLocalStorage as ys,
@@ -4889,10 +4891,6 @@ function vB(e) {
         ms_since_bootstrap_settled: Math.round(e - t.startTime),
       };
 }
-var yB = null;
-var bB = null;
-var xB = !1;
-var CB = null;
 function DB(e) {
   if (!(yB === null || yB > e)) return Math.round(e - yB);
 }
@@ -4904,76 +4902,6 @@ function OB(e, t) {
   return n === void 0 && !e.sawPaste
     ? {}
     : { ms_since_first_composer_input: n, composer_saw_paste: e.sawPaste };
-}
-function kB() {
-  let e = { firstInputAt: bB, sawPaste: xB };
-  return (FB(), e);
-}
-function AB(e) {
-  return ((CB = e ? null : kB()), CB);
-}
-function jB() {
-  CB = null;
-}
-function MB() {
-  CB !== null && (NB(CB), (CB = null));
-}
-function NB(e) {
-  (e.firstInputAt !== null &&
-    (bB === null || e.firstInputAt < bB) &&
-    (bB = e.firstInputAt),
-    (xB ||= e.sawPaste));
-}
-function FB() {
-  ((bB = null), (xB = !1));
-}
-var IB = null;
-var LB = null;
-var RB = null;
-function zB(e) {
-  return (
-    (e.initiatorType === "fetch" || e.initiatorType === "xmlhttprequest") &&
-    e.responseEnd > 0 &&
-    e.name.startsWith(`${location.origin}/`)
-  );
-}
-function BB(e) {
-  return e.name.startsWith(`${location.origin}/api/`);
-}
-function VB(e) {
-  return e.transferSize === 0 && e.decodedBodySize > 0;
-}
-function HB(e) {
-  return (
-    Nh(e.name) ||
-    I(
-      performance.timeOrigin + e.startTime,
-      performance.timeOrigin + e.responseEnd,
-    )
-  );
-}
-function UB() {
-  if (
-    RB === null &&
-    !(
-      typeof PerformanceObserver > "u" ||
-      !PerformanceObserver.supportedEntryTypes?.includes("resource")
-    )
-  )
-    try {
-      let e = new PerformanceObserver((e) => {
-        for (let t of e.getEntries())
-          zB(t) &&
-            (!VB(t) && t.responseEnd > (LB ?? 0) && (LB = t.responseEnd),
-            BB(t) &&
-              t.responseEnd > (IB ?? 0) &&
-              !HB(t) &&
-              (IB = t.responseEnd));
-      });
-      (e.observe({ type: "resource", buffered: !0 }), (RB = e));
-    } catch {
-      RB = null;
-    }
 }
 function WB(e) {
   if (!(IB === null || IB > e)) return Math.round(e - IB);
@@ -8596,7 +8524,6 @@ export {
   $z,
   A8,
   A9,
-  AB,
   AG,
   AJ,
   AK,
@@ -8671,7 +8598,6 @@ export {
   Lte,
   Lz,
   M6,
-  MB,
   MG,
   MZ,
   M_,
@@ -8732,7 +8658,6 @@ export {
   U,
   U0,
   U1,
-  UB,
   UH,
   UK,
   Uc,
@@ -8831,7 +8756,6 @@ export {
   iF,
   io,
   j8,
-  jB,
   jD,
   jJ,
   jR,

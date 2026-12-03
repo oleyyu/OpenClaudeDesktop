@@ -1,6 +1,7 @@
 // Codex credits on the Usage page and in the composer usage popover (the user's "Codex Usage Credit" report): the
-// balance group with its monthly credit limit meter, earned resets with an inline confirmation, the limit notice with
+// balance group with its monthly credit limit meter, the Limit resets rows with an inline confirmation, the limit notice with
 // its remedies, and the popover's plan section ('Plan usage limits · Plus', windows, Usage credits).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -37,20 +38,45 @@ test('credits group: balance with Current balance, then the monthly credit limit
   assert.match(unlimited, /aria-label="Fast usage credits"/); assert.match(unlimited, /Your plan includes unlimited credits\./);
 });
 
-test('earned resets: count and a start button; the inline confirmation lists the choices with Cancel first', () => {
+test('limit resets: one row per kind with its expiry and Reset for free; the open row confirms its soonest reset', () => {
+  // claude.ai Settings › Usage 'Limit resets' (2026-11-27): '{title} · {count}', the kind's expiry and description, a
+  // per-row 'Reset for free' button, and the footnote that each button uses the reset that expires first.
   const summary = usagePresentation({ limits }, { locale: 'en-US' }).resetCredits;
-  const closed = el(Usage.ResetCreditsSection, { summary, eligible: true, open: false, onOpen() {}, onClose() {}, onConsume: async () => ({}), onConsumed() {} });
-  assert.match(closed, /aria-label="Usage limit resets"/); assert.match(closed, /You have 2 usage limit resets available\./); assert.match(closed, />Use a reset…<\/span><\/button>/);
-  assert.doesNotMatch(closed, /<button[^>]*disabled=""/);
-  const ineligible = el(Usage.ResetCreditsSection, { summary, eligible: false, open: false, onOpen() {}, onClose() {}, onConsume: async () => ({}), onConsumed() {} });
-  assert.match(ineligible, /<button[^>]*disabled=""/); assert.match(ineligible, /Sign in with ChatGPT to use a reset\./);
-  const open = el(Usage.ResetCreditsSection, { summary, eligible: true, open: true, onOpen() {}, onClose() {}, onConsume: async () => ({}), onConsumed() {} });
-  assert.match(open, /role="group"/); assert.match(open, /Use this reset\?/); assert.match(open, /role="radiogroup" aria-label="Available resets"/);
-  assert.deepEqual([...open.matchAll(/su-reset-option-title">([^<]*)</g)].map(m => m[1]), ['Weekly bonus', 'Full reset'], 'soonest-expiring first');
+  const props = { summary, eligible: true, openKey: null, onOpen() {}, onClose() {}, onConsume: async () => ({}), onConsumed() {} };
+  const closed = el(Usage.ResetCreditsSection, props);
+  assert.match(closed, /aria-label="Limit resets"/); assert.match(closed, />Limit resets<\/h3><span>2 available<\/span>/);
+  assert.deepEqual([...closed.matchAll(/su-reset-name">([^<]*)</g)].map(m => m[1]), ['Weekly bonus · 1', 'Full reset · 1'], 'soonest-expiring kind first');
+  assert.deepEqual([...closed.matchAll(/su-reset-expiry">([^<]*)</g)].map(m => m[1].replace(/ .*/, '')), ['Expires', 'Does']);
+  assert.match(closed, /Clears your current limits\./); assert.match(closed, /Reset your current usage limits\./);
+  assert.equal((closed.match(/>Reset for free</g) || []).length, 2); assert.doesNotMatch(closed, /<button[^>]*disabled=""/);
+  assert.doesNotMatch(closed, /su-reset-toggle/, 'a kind with one reset has no expiry list to open');
+  assert.match(closed, /Each button uses the reset that expires first\./); assert.doesNotMatch(closed, /role="group"/);
+  const ineligible = el(Usage.ResetCreditsSection, { ...props, eligible: false });
+  assert.equal((ineligible.match(/<button[^>]*disabled=""/g) || []).length, 2); assert.match(ineligible, /Sign in with ChatGPT to use a reset\./);
+  const open = el(Usage.ResetCreditsSection, { ...props, openKey: summary.groups[0].key });
+  assert.match(open, /role="group"/); assert.match(open, /Use this reset\?/);
+  assert.deepEqual([...open.matchAll(/su-reset-option-title">([^<]*)</g)].map(m => m[1]), ['Weekly bonus'], 'the open kind’s soonest reset only');
+  assert.equal((open.match(/>Reset for free</g) || []).length, 1, 'the open row trades its button for the confirmation');
   assert.match(open, /This uses one earned reset and can’t be undone\./);
   assert.ok(open.indexOf('>Cancel<') < open.indexOf('>Use reset<'), 'Cancel before Use reset');
-  const empty = el(Usage.ResetCreditsSection, { summary: { available: 0, options: [] }, eligible: true, open: false, onOpen() {}, onClose() {}, onConsume: async () => ({}), onConsumed() {} });
-  assert.match(empty, /No usage limit resets available\./); assert.match(empty, /<button[^>]*disabled=""/);
+  const two = usagePresentation({ limits: { ...limits, rateLimitResetCredits: { availableCount: 2, credits: [
+    { id: 'x', status: 'available', expiresAt: 1790035200, title: 'Weekly reset', description: 'd' }, { id: 'y', status: 'available', expiresAt: 1790640000, title: 'Weekly reset', description: 'd' }] } } }, { locale: 'en-US' }).resetCredits;
+  const grouped = el(Usage.ResetCreditsSection, { ...props, summary: two });
+  assert.match(grouped, /su-reset-name">Weekly reset · 2</); assert.match(grouped, /su-reset-expiry">First expires /);
+  assert.match(grouped, /class="su-reset-toggle" aria-expanded="false" aria-label="Show expiry dates"/); assert.doesNotMatch(grouped, /su-reset-dates/, 'dates stay folded until asked');
+  const empty = el(Usage.ResetCreditsSection, { ...props, summary: { available: 0, options: [], groups: [] } });
+  assert.match(empty, /0 available/); assert.match(empty, /No usage limit resets available\./); assert.doesNotMatch(empty, /<button/);
+});
+
+test('plan rows: a folded model limit opens from its window’s caret; detail lines stack', () => {
+  const p = usagePresentation({ limits: { rateLimitsByLimitId: { codex: { primary: window(10), secondary: window(83, 10080) }, spark: { limitName: 'Spark', secondary: window(100, 10080) }, other: { limitName: 'Other', primary: { usedPercent: 5, windowDurationMins: 60, resetsAt: Math.floor(Date.now() / 1000) + 2 * 3600 } } } } }, { locale: 'en-US' });
+  const html = el(() => React.createElement(React.Fragment, null, ...p.rows.filter(r => !r.parent).map(row => React.createElement(Usage.UsageRow, { key: row.key, row, subRows: p.rows.filter(s => s.parent === row.key) }))));
+  assert.match(html, /<button type="button" class="su-row-toggle" aria-expanded="false" aria-controls="[^"]+"><span id="[^"]+" class="su-row-label">This week<\/span>/);
+  assert.match(html, /class="su-row-panel"><div class="su-row-panel-clip">/, 'the panel starts closed');
+  assert.match(html, /class="su-row-label">Spark<\/span>/, 'the folded row is named for its model alone');
+  assert.doesNotMatch(html, /Separate usage limit for Spark/);
+  assert.match(html, /class="su-row-detail"><span>Separate usage limit for Other<\/span><span>Resets /, 'a row of its own keeps its note, the reset on the next line');
+  assert.equal((html.match(/class="su-row-toggle"/g) || []).length, 1);
 });
 
 test('limit notice: reached state with the reset remedy, and a workspace member nudge', () => {

@@ -1,6 +1,7 @@
 // W14-code round 4, composer lane: the Code editor's name, the draft-group footnote / chip, the skill and mention chips.
 // Official evidence (3.6556.2 snapshot): c227f4d5e wF (Prompt + enterkeyhint), cc43287c9 n7 / i7 / xle / wle / a7 / Cle,
 // shared-9 GS / WS / VS / BS / zS, shared-28 vS.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -48,6 +48,12 @@ export const HOST_GROWTHBOOK = Object.freeze({
   // W14-code r4 sidebar-new fr4-07 (E81; Uon `1002481325:{rule:"always",value:!0}`): the sidebar hover card's edit-type
   // tools (shared-20 DO `ve("__gb__1002481325")`, jO `(c || !EO(e)) && wO(…)`) are offered inline with their diff body.
   __gb__1002481325: true,
+  // claude-6.28899.6-1to1-20261130 lane code (code-37; 6.28899.6 asar index.chunk-nq69RXOm.js Uon
+  // `3328237281:{rule:"always",value:!0}`): read by the 3.6556.2 tool group status row c96d752d0 J$
+  // (generated/transcript-rows/group-status.mjs `jt("__gb__3328237281")`, bb = c06cf64bb Sv, identity), which Z1e uses as
+  // `M = J$() && s?.type === "local"` → peerSendCard. OpenClaude has no peer-session messages, so no row changes; this only
+  // matches the official default.
+  __gb__3328237281: true,
   // Region batch 1 btw-pane (4.16336.0, Uon `1951358650:{rule:"always",value:!0}`): shared-1 sI, read by the /btw and
   // approval-card focus hand-back CI (generated/btw-pane-v4/focus-hand-back.mjs through btw-focus-host.mjs): a
   // keyboard-activated click (mouse-typed, buttons 1, no sourceCapabilities) counts as a keyboard decision.

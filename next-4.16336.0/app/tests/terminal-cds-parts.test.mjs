@@ -3,6 +3,7 @@
 //   - the body context menu: cccc2cf0a iS kf = c0cdf4a08 g (session-rail-changes' RowContextMenu, D1) with cS's items
 //     as view-tabs CdsContextMenu items;
 //   - the close confirmation: cccc2cf0a Zx Ie, CdsRoot density comfortable around CdsConfirmationDialog.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -86,12 +87,14 @@ test('body menu: cccc2cf0a iS kf (c0cdf4a08 g) around the terminal; Le needs a l
   assert.match(host, /import \{ RowContextMenu \} from "\.\/generated\/session-rail-changes\/row-context-menu\.mjs";/);
   // W14-code r6 r6pa-04: Restart / Reload / New terminal are CdsButton too (cccc2cf0a Zx). host-wiring code-b: the pane's own
   // "New terminal" and the close confirmation in its comfortable CdsRoot are the 4.16336.0 cds-core originals (facade);
-  // Restart / Reload are the generated EmptyState's `actions` (r3b-transcript, 3.6556.2) and the cS items are children of
-  // the generated RowContextMenu (session-rail-changes, 3.6556.2), so those stay the view-tabs Button / CdsContextMenu.
-  assert.match(host, /import \{ CdsButton as ViewTabsCdsButton, CdsContextMenu \} from "\.\/generated\/view-tabs\/index\.js";/);
+  // the cS items are children of the generated RowContextMenu (session-rail-changes, 3.6556.2), so the view-tabs
+  // CdsContextMenu stays. panes-07 (6.28899.6 fix2): Restart / Reload sit in the 6 EmptyState port
+  // (source-pane-placeholder-v6.jsx, cc0a875c8-DDCwgnzc.js#u), so they are the cds-core Button (c6bf19e8f's `C`).
+  assert.match(host, /import \{ CdsContextMenu \} from "\.\/generated\/view-tabs\/index\.js";/);
   assert.match(host, /import \{ CdsButton, CdsConfirmationDialog, CdsRoot \} from "\.\/cds-core\.mjs";/);
-  assert.match(host, /actions=\{cover\.action && <ViewTabsCdsButton ref=\{restartButton\}/);
-  assert.match(host, /actions=\{<ViewTabsCdsButton size="sm" variant="secondary" onClick=\{\(\) => window\.location\.reload\(\)\}>/);
+  assert.match(host, /actions=\{cover\.action && <CdsButton ref=\{restartButton\}/);
+  assert.match(host, /actions=\{<CdsButton size="sm" variant="secondary" onClick=\{\(\) => window\.location\.reload\(\)\}>/);
+  assert.doesNotMatch(host, /ViewTabsCdsButton/);
   assert.match(host, /!tabs\.length && <CdsButton size="sm" variant="secondary" onClick=\{\(\) => void newTab\(\)\}>/);
   assert.match(host, /<RowContextMenu\n\s+onContextMenu=\{\(event\) => \{\n\s+const term = viewRef\.current\?\.term;\n\s+if \(!term\) \{ event\.preventDefault\(\); return; \}\n\s+setBodySelection\(term\.getSelection\(\) \|\| ""\);/);
   assert.match(host, /trigger=\{<div ref=\{host\} className="stp-host"/);

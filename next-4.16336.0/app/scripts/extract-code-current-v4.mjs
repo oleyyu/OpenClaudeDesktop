@@ -432,7 +432,11 @@ export async function extractCodeCurrentV4({ check = false, dry = false, survey 
     const p = getBinding(src, local);
     if (isDeclaration(p)) {
       const text = declarationText(src, p);
-      const shared = sharedImport(file, local, text, via);
+      // cds-core is a renderer graph: an electron target (main process, its own realm, d1-lib realm "main") never links it
+      // and cuts its own copy into a chunk-electron module, as it does for a binding cds-core holds without a publicName.
+      // (prep 11-26, cds-core wave cc3 publishes shared-2 qz / Yz, which electron-string-grapheme-limit reaches; was: every
+      // resolution tried sharedImport first.)
+      const shared = electron ? null : sharedImport(file, local, text, via);
       if (shared) return shared;
       const linked = await linkedImport(key, local, text, via);
       if (linked) return linked;
@@ -504,7 +508,9 @@ export async function extractCodeCurrentV4({ check = false, dry = false, survey 
       m.imports.set(name, { from: `./${owner.target}`, name: exportFrom(owner, name), via: key, kind: 'generated', original: name }); return;
     }
     const text = declarationText(src, p);
-    const shared = sharedImport(m.source, name, text, key);
+    // An electron module (main realm) never links the renderer graph cds-core (see resolveDecl; prep 11-26 wave cc3).
+    const mainRealm = !!(m.spec.electron || m.spec.electronChunk);
+    const shared = mainRealm ? null : sharedImport(m.source, name, text, key);
     if (shared) { m.imports.set(name, shared); return; }
     const linked = await linkedImport(key, name, text, key);
     if (linked) { m.imports.set(name, linked); return; }
@@ -519,7 +525,7 @@ export async function extractCodeCurrentV4({ check = false, dry = false, survey 
     const held = holder.get(key);
     if (held && held !== m) { m.imports.set(name, { from: `./${held.target}`, name: exportFrom(held, name), via: key, kind: 'generated', original: name }); return; }
     const state = p.state;
-    const cds = graph.held.get(key);
+    const cds = mainRealm ? undefined : graph.held.get(key); // main realm: its own copy, no D46 split (d1-lib realm "main")
     if (cds) {
       if (state) {
         stateConflicts.push({ binding: key, heldBy: `${graph.area}/${cds.target}`, kind: state, text: text.slice(0, 160), reachedBy: reachedBy(key) });
@@ -634,6 +640,28 @@ export async function extractCodeCurrentV4({ check = false, dry = false, survey 
   }
 
   // Phase 3: emit.
+  // contract.rewrites ('<chunk>#<local>' -> [{ from, to, why }]; claude-6.28899.6-1to1-20261130 shell r2, shell-33): a newer
+  // official build's change ported onto this cut (scripts/official-6-ports.mjs ports6, which checks each port's evidence in
+  // the cited 6.28899.6 declaration; the citation is in `why`). Applied in order to the emitted text only: the binding keeps
+  // its official sha256 (linking / D1 hashes), the manifest records each rewrite. `from` is an exact substring occurring
+  // once, or `sha256:<hex>` of the whole official declaration text (then `to` replaces all of it). Every rewrite must apply.
+  const rewrites = contract.rewrites ?? (contract === rootsContract ? (await import('./shell-6-ports.mjs')).codeCurrentV4Ports : {});
+  const appliedRewrites = [], usedRewrites = new Set();
+  const rewritten = (key, text) => {
+    for (const r of rewrites[key] ?? []) {
+      if (r.from.startsWith('sha256:')) {
+        if (sha(text) !== r.from.slice(7)) throw Error(`rewrite of ${key}: the declaration is not ${r.from}`);
+        text = r.to;
+      } else {
+        const count = text.split(r.from).length - 1;
+        if (count !== 1) throw Error(`rewrite of ${key}: ${JSON.stringify(r.from.slice(0, 80))} occurs ${count} times, expected 1`);
+        text = text.split(r.from).join(r.to);
+      }
+      usedRewrites.add(r);
+      appliedRewrites.push({ binding: key, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to), from: r.from, to: r.to });
+    }
+    return text;
+  };
   const files = {}, unbound = [];
   const manifest = { referenceVersion: official4.referenceVersion, referenceSnapshot: official4.referenceSnapshot, generator: 'scripts/extract-code-current-v4.mjs',
     area: 'code-current:base', sharedGraph: graph.area, sharedGraphManifestSha256: graph.manifestSha256,
@@ -646,7 +674,7 @@ export async function extractCodeCurrentV4({ check = false, dry = false, survey 
     const src = m.source ? await readSource(m.source, cache) : null;
     const sorted = [...m.selected].sort((a, b) => a[1].start - b[1].start);
     const inits = [...m.initializers.values()].sort((a, b) => a.start - b.start);
-    const blocks = [...sorted.map(([, r]) => ({ start: r.start, text: r.isVar ? `var ${r.text};` : r.text })), ...inits.map(i => ({ start: i.start, text: i.text.endsWith(';') ? i.text : `${i.text};` }))]
+    const blocks = [...sorted.map(([name, r]) => { const t = rewritten(`${m.source}#${name}`, r.text); return { start: r.start, text: r.isVar ? `var ${t};` : t }; }), ...inits.map(i => ({ start: i.start, text: i.text.endsWith(';') ? i.text : `${i.text};` }))]
       .sort((a, b) => a.start - b.start).map(b => b.text);
     const groups = new Map();
     for (const [local, entry] of m.imports) {
@@ -684,7 +712,10 @@ export async function extractCodeCurrentV4({ check = false, dry = false, survey 
     });
   }
   if (unbound.length) throw Error(unbound.join('\n'));
-  files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
+  const unused = Object.entries(rewrites).flatMap(([key, list]) => list.filter(r => !usedRewrites.has(r)).map(() => key));
+  if (unused.length) throw Error(`rewrites did not apply: ${[...new Set(unused)].join(', ')}`);
+  if (appliedRewrites.length) manifest.rewrites = appliedRewrites;
+  files['manifest.json'] =JSON.stringify(manifest, null, 2) + '\n';
   if (dry) {
     // nothing written
   } else if (check) {

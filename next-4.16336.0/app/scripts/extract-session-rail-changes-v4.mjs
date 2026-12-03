@@ -39,6 +39,64 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
+
+// claude-6.28899.6-1to1-20261130 panes-16 (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites):
+// Port 6.28899.6 cac57de41-C_2Dz0RV.js#PI/#LI/#JF/#tI/#JI and c96d752d0-Dp6fyNgH.js#Is onto the 4.16336.0 cut:
+// - PR state/accent/CI colors: text-git-opened -> text-git-added, text-git-queued -> text-git-modified
+// - PrBarStaleRow (rMe): text-git-modified for queued accent, [font-feature-settings:'case'] on diff counts
+// - PrBarRow (qE): rail CI wrapper `inline-flex h-5 shrink-0 items-center`, band seated `df-link-card` hit-target,
+//   suppress redundant "View changes" tooltip when diff counts are 0/0.
+export const PORTS_6 = [
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#PI', binding: 'c96d752d0-D9VB6ArX.js#BE',
+    from: 'opened:{text:"text-git-opened",hover:"hover:text-git-opened"}',
+    to: 'opened:{text:"text-git-added",hover:"hover:text-git-added"}',
+    why: 'Open/approved PR state tint uses text-git-added' },
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#PI', binding: 'c96d752d0-D9VB6ArX.js#BE',
+    from: 'queued:{text:"text-git-queued",hover:"hover:text-git-queued"}',
+    to: 'queued:{text:"text-git-modified",hover:"hover:text-git-modified"}',
+    why: 'Queued PR state tint uses text-git-modified' },
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#LI', binding: 'c96d752d0-D9VB6ArX.js#HE',
+    from: 'yellow:"text-git-queued"',
+    to: 'yellow:"text-git-modified"',
+    why: 'Yellow band accent text uses text-git-modified' },
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#JF', binding: 'c96d752d0-D9VB6ArX.js#gje',
+    from: 'yellow:"text-git-queued"',
+    to: 'yellow:"text-git-modified"',
+    why: 'RepoNameChip yellow accent uses text-git-modified' },
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#tI', binding: 'c761aa8b9-CdRbeywV.js#Kr',
+    from: 'color:"var(--cds-text-git-opened)"',
+    to: 'color:"var(--cds-text-git-added)"',
+    why: 'Passed CI dot uses --cds-text-git-added' },
+  { item: 'panes-16', official: 'c96d752d0-Dp6fyNgH.js#Is', binding: 'c96d752d0-D9VB6ArX.js#rMe',
+    from: 'i=r==="yellow"?"text-git-queued":"text-git-merged"',
+    to: 'i=r==="yellow"?"text-git-modified":"text-git-merged"',
+    evidence: ['"text-git-modified":"text-git-merged"'],
+    why: 'PrBarStaleRow queued accent uses text-git-modified' },
+  { item: 'panes-16', official: 'c96d752d0-Dp6fyNgH.js#Is', binding: 'c96d752d0-D9VB6ArX.js#rMe',
+    from: 'className:"contents tabular-nums text-body-medium"',
+    to: 'className:"contents tabular-nums text-body-medium [font-feature-settings:\'case\']"',
+    why: 'PrBarStaleRow diff counts use case font-feature-settings' },
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#JI', binding: 'c96d752d0-D9VB6ArX.js#qE',
+    from: 'dismissReserved:te,order:ne}=e',
+    to: 'dismissReserved:te,order:ne,seated:_st}=e',
+    evidence: ['seated:'],
+    why: 'PrBarRow accepts seated prop for whole-row df-link-card hit target' },
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#JI', binding: 'c96d752d0-D9VB6ArX.js#qE',
+    from: 'let t=ue?e.tint.text:`text-muted-as-secondary ${e.tint.hover}`,n=`${zE} ${t}`',
+    to: 'let t=`${ue?e.tint.text:`text-muted-as-secondary ${e.tint.hover}`}${_st?" cursor-interactive df-link-card before:absolute before:inset-0 before:content-[\'\']":""}`,n=`${zE} ${t}`',
+    evidence: ['cursor-interactive df-link-card before:absolute before:inset-0 before:content-[\'\']'],
+    why: 'Seated PR link spans the full row via df-link-card pseudo-element' },
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#JI', binding: 'c96d752d0-D9VB6ArX.js#qE',
+    from: 'className:"inline-flex size-5 shrink-0 items-center justify-center"',
+    to: 'className:"inline-flex h-5 shrink-0 items-center"',
+    why: 'Rail CI status indicator wrapper drops fixed width (h-5 items-center)' },
+  { item: 'panes-16', official: 'cac57de41-C_2Dz0RV.js#JI', binding: 'c96d752d0-D9VB6ArX.js#qE',
+    from: 'content:ie.formatMessage({defaultMessage:"View changes",id:"GjvELmv6Lt"}),children:',
+    to: 'content:ie.formatMessage({defaultMessage:"View changes",id:"GjvELmv6Lt"}),open:T.added>0||T.removed>0?void 0:!1,children:',
+    evidence: ['open:O.added>0||O.removed>0?void 0:!1'],
+    why: 'Band View changes button suppresses redundant tooltip when 0/0' },
+];
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -47,7 +105,7 @@ const ADAPTER_FILE = 'src/source-session-rail-changes-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const ROWS = 'c96d752d0-D9VB6ArX.js';
 export const SNAPSHOT = 'c03935b01-BylKMWqe.js';
@@ -360,6 +418,7 @@ export async function extractSessionRailChangesV4({ check = false, dryRun = fals
   for (const area of LINKED_AREA_NAMES) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
   const cfg = {
     ...sessionRailChangesV4Config(), linkedAreas: await linkedAreas(),
+    rewrites: await ports6(PORTS_6),
     async artifacts(m) {
       return {
         'index.mjs': `// Semantic names for the session-rail-changes roots (${official.referenceVersion}); generated by extract-session-rail-changes-v4.mjs.\n`

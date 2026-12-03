@@ -79,7 +79,9 @@ import { SidebarResizeHandle as OriginalSidebarResizeHandle } from "./generated/
 import { useSidebarResizeHost } from "./source-sidebar-resize-adapters.jsx";
 import { SourceConfirmationDialog, SourceDialog, SourceDialogFooter, useDialogRetention } from "./source-dialog.jsx";
 import { SourceSwitch } from "./source-switch.jsx";
-import { hiddenSessionsNotice } from "./session-engine-model.mjs";
+import { hiddenSessionsNotice, coreEngine } from "./session-engine-model.mjs";
+import { foreignCoreOf, listedCores, coreLabel } from "./foreign-sessions-model.mjs";
+import { SidebarCoreLogo } from "./source-sidebar-core-logo.jsx";
 import { SourceSidebarPalette } from "./source-sidebar-palette.jsx";
 import { SourceChatRowMenu } from "./source-chat-row-menu.jsx";
 import { SourceChatProjectMenuItems } from "./source-project-knowledge.jsx"; // w13-chatfn-projects
@@ -416,10 +418,14 @@ export function SourceSidebarSessionMenu({
     </SourceMenu.Group></>}
     {/* ce4f4374c Yt && an: a separator above the ke section (Keep computer awake) whenever items precede it.
         sidebar-session-items.js:665-683: a menuitemcheckbox with an xs Switch that stays open, so the change shows. */}
-    {header ? settingsItems && <>
+    {/* shell-36 (6.28899.6 ce4f4374c-DugZR3iz.js#Pn, groups ordered by shared-140#cD over BE = [new, open, edit, share,
+        organize, settings, machine, view, staff, panes, report, remove]): the settings section (Transcript view, zn) comes
+        after Export / organize and before the machine section (Keep computer awake), for the row menu as for the header. */}
+    {settingsItems && <>
       <Divider />
       <SourceMenu.Group>{settingsItems}</SourceMenu.Group>
-    </> : <>
+    </>}
+    {!header && <>
       <Divider />
       <SourceMenu.Group><SessionKeepAwakeItem session={session} metadata={metadata} onAction={onAction} /></SourceMenu.Group>
     </>}
@@ -431,6 +437,20 @@ export function SourceSidebarSessionMenu({
       {archived ? (unarchiving ? t("Unarchiving…") : t("Unarchive")) : t("Archive")}
     </Choice>
     {onDelete && <Choice shortcut="d" variant="danger" onClick={() => { onClose(); onDelete(session); }}>{t("Delete")}</Choice>}
+    </SourceMenu.Group>
+  </div>;
+}
+
+/**
+ * Multi-core sidebar: the row menu of a session another core recorded (foreign-sessions-model.mjs). It opens on its own
+ * core; until then only what the app keeps itself applies (Pin), so the rest of the session menu (rename, archive,
+ * fork, export, delete: the other core's work) is not offered.
+ */
+export function SourceSidebarForeignSessionMenu({ session, core, metadata = {}, onOpen, onAction, onClose }) {
+  return <div className="source-session-menu-contents" data-foreign-core={core}>
+    <SourceMenu.Group>
+      <Choice onClick={() => { onClose(); onOpen(session); }}>{t("Open in {core}", { core: coreLabel(core) })}</Choice>
+      <Choice onClick={() => { onClose(); onAction(metadata.pinned ? "unpin" : "pin", session); }}>{metadata.pinned ? t("Unpin") : t("Pin")}</Choice>
     </SourceMenu.Group>
   </div>;
 }
@@ -1035,6 +1055,10 @@ export function SourceSidebar({
   const routineRunTasks = useRoutineRunTasks();
   const listedSessions = useMemo(() => mode === "code" ? listedSidebarSessions(sourceSessions, sessionMetadata, engine, sideChatRowsShown, routineRunTasks) : sourceSessions, [mode, sourceSessions, sessionMetadata, engine, sideChatRowsShown, routineRunTasks]);
   const folders = useMemo(() => knownFolders ?? groups.map(([cwd]) => cwd), [knownFolders, groups]);
+  // Multi-core sidebar (foreign-sessions-model.mjs): rows of another core carry `foreignCore`; while the Code list holds
+  // more than one core's sessions every row shows its core's logo in the icon slot.
+  const runningCore = typeof engine === "string" ? engine : coreEngine(engine);
+  const multiCore = useMemo(() => mode === "code" && listedCores(listedSessions, runningCore).length > 1, [mode, listedSessions, runningCore]);
   // The list itself is never filtered by text: what is typed searches in the ⌘K palette (source-sidebar-palette.jsx).
   // R3-sections: groupsKeptWhileEmpty (KO keeps a new, still empty section listed) lives in the sections store only.
   const keptWhileEmpty = useSectionsKeptWhileEmpty();
@@ -1460,6 +1484,14 @@ export function SourceSidebar({
       setSelectionState((previous) => selectRange(previous, previous.anchorKey, session.id, visibleOrderRef.current, SELECTION_DOMAIN));
       return;
     }
+    // Another core's row opens on its core in this window: ⌘-click (new window) and ⌥-click (split) would leave the
+    // other window or side on a core that is no longer running.
+    if ((command || event.altKey) && foreignCoreOf(session, runningCore)) {
+      event.preventDefault();
+      setSelectionState(clearSelection);
+      onOpen?.(session.id);
+      return;
+    }
     if (command) {
       event.preventDefault();
       if (windowActions?.onOpenWindow && !sessionArchived(session)) { setSelectionState(clearSelection); windowActions.onOpenWindow(session); }
@@ -1480,6 +1512,8 @@ export function SourceSidebar({
     const multi = selectionRef.current.selectedKeys.size > 1 && isSelected(selectionRef.current, session.id);
     // W14-code r5 fr5-05: shared-21 row menu open `e && … ho(e.length > 1 ? e.map(rte) : [n])` (shared-46 aD): probe the
     // worktrees of the rows it acts on, so an Archive chosen once a dirty read is in asks first (c6b8adeaf `known`).
+    // Multi-core sidebar: another core's row alone takes its own short menu (open there, pin).
+    if (!multi && foreignCoreOf(session, runningCore)) { setMenu({ kind: "foreign-session", session, ...extra }); return; }
     if (mode === "code") prefetchWorktreeProbes(multi ? [...selectionRef.current.selectedKeys] : [session.id]);
     setMenu({ kind: "session", session, multi, ...extra });
   };
@@ -1549,7 +1583,8 @@ export function SourceSidebar({
     // Routines replaces it: then their nav row is the one selected, and clicking the session row goes back to it.
     const shown = current === session.id && (section === undefined || section === "new");
     const selected = shown || isSelected(selection, session.id);
-    const code = mode === 'code', iconless = code && !pinned;
+    const rowForeignCore = foreignCoreOf(session, runningCore);
+    const code = mode === 'code', iconless = code && !pinned && !multiCore;
     const view = code ? currentSidebarSession(session, state, sessionMetadata[session.id], { paneSelected: shown || splitStore.isShown(session.id), showPrStatus: preferences.showPrStatus }) : null;
     const glyph = code ? pinned ? <Icon name="Code" size={16} /> : null
       : <SessionStatus session={session} state={state} unread={sessionMetadata[session.id]?.unread} showPrStatus={preferences.showPrStatus} />;
@@ -1583,7 +1618,7 @@ export function SourceSidebar({
         data-iconless={iconless || undefined} data-status-mark={view.mark || undefined}
         data-unread={sessionMetadata[session.id]?.unread || undefined} data-archived={view.archived || undefined}
         data-nested={nested || undefined} data-child-count={childCount || undefined} data-row-key={session.id} data-jump-hint-row=""
-        data-drag-key={session.id} style={shiftStyle(session.id)}
+        data-drag-key={session.id} style={shiftStyle(session.id)} data-foreign-core={rowForeignCore || undefined}
         onPointerDown={canDragRows ? event => beginDrag(event, { key: session.id, session, label: shownName(session) }) : undefined}
         onContextMenu={event => {
           if (!onSessionAction) return;
@@ -1597,7 +1632,8 @@ export function SourceSidebar({
           // presets gate too. The Pinned list (no wC) and nested rows draw no caret. g1 toggles one family (nS, "row_caret").
           nestedHead={environmentsOn && !nested && !pinned && childCount > 0 ? { id: session.id, hidden: collapsedNested.has(session.id),
             onToggle: () => toggleNested(session.id), guard: guardMultiClick } : undefined}
-          title={<><span className="source-session-title">{shownName(session)}</span>{lineage && <span className="sr-only"> {lineage}</span>}</>}
+          title={<><span className="source-session-title">{shownName(session)}</span>{lineage && <span className="sr-only"> {lineage}</span>}{rowForeignCore && <span className="sr-only">, {coreLabel(rowForeignCore)}</span>}</>}
+          coreIcon={undefined}
           menu={<SidebarCurrentMenuHost>{more}</SidebarCurrentMenuHost>}
           menuOpen={rowMenuOpen} anyMenuOpen={!!menu} contextMenuOpen={rowMenuOpen && !!menu.point} dragging={!!drag}
           renameRequested={renaming === session.id} onRenameStarted={() => setRenaming(null)}
@@ -2212,6 +2248,9 @@ export function SourceSidebar({
           onRun={(action, payload) => (action === "delete" ? requestDelete(sessionsOf(action)) : void runBulk(action, sessionsOf(action), payload))}
           onCreateGroup={onCreateGroup ? () => setGroupDialog({ kind: "create", sessions: sessionsOf("move-to-group") }) : undefined} />;
       })()}
+      {menu.kind === "foreign-session" && <SourceSidebarForeignSessionMenu session={menu.session}
+        core={foreignCoreOf(menu.session, runningCore)} metadata={sessionMetadata[menu.session.id]} onClose={() => setMenu(null)}
+        onOpen={(target) => onOpen?.(target.id)} onAction={runAction} />}
       {menu.kind === "session" && !(mode === "chat" && !menu.multi) && !(mode !== "code" && menu.multi) && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={customGroups}
         state={state} onAction={runAction} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.session.id)}
         unarchiving={!!unarchiving?.has?.(menu.session.id)}

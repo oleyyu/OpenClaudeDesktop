@@ -169,10 +169,16 @@ function PopupImpl({
   submenu, anchor: anchorProp, trigger: triggerProp, point, side, align = "start", sideOffset, alignOffset = 0, collisionPadding = 8,
   layer: layerKind = "menu", label, labelledBy, dataCds = "Menu", className = "", onClose, finalFocus, initialHighlight, children, id: idProp,
   onKeyDown: consumerKeyDown, style, popupRef: externalPopupRef, layerBase: rootLayerBase, onContextMenu: contextMenuHandler, contextMenuGuard,
-  header, footer, maxVisibleItems, stableWhileOpen = false,
+  header, footer, maxVisibleItems, stableWhileOpen = false, density,
 }) {
   const onContextMenu = menuContextMenuHandler(contextMenuGuard, contextMenuHandler);
   const parentTree = useContext(TreeContext);
+  // U-MODEL-MENU-2: the portal's data-density is "compact" unless the root popup names one (the model picker: the official
+  // window's comfortable); its submenus take the root's.
+  const menuDensity = density ?? parentTree?.density ?? "compact";
+  // Naming a density also takes the rest of the 4.16336.0 portal root (shared-frame yl): the window's fizzy-lake parts,
+  // the popover surface and data-cds-popup, under which muted text is the fizzy-lake secondary ink.
+  const officialPortal = density !== undefined || !!parentTree?.officialPortal;
   const nested = !!submenu;
   const coarse = useCoarsePointer();
   const sheet = sheetBranch(coarse, parentTree?.sheet);
@@ -487,9 +493,16 @@ function PopupImpl({
     close: (reason = "item-click") => requestClose(reason),
   }), [highlighted, highlight, requestClose, sheet, nested, depth]);
   const rootClose = nested ? parentTree?.rootClose : requestClose;
-  const treeValue = useMemo(() => ({ layerBase: layer.layerBase, sheet, popups, setCovered, rootClose, depth }), [layer.layerBase, sheet, popups, rootClose, depth]);
-  const portalAttributes = useMemo(() => portalContext(anchor ?? document.body), [anchor]);
-  const portalStyle = { "--cds-portal-z": layer.z, "--cds-layer-base": layer.layerBase };
+  const treeValue = useMemo(() => ({ layerBase: layer.layerBase, sheet, popups, setCovered, rootClose, depth, density: menuDensity, officialPortal }),
+    [layer.layerBase, sheet, popups, rootClose, depth, menuDensity, officialPortal]);
+  const portalAttributes = useMemo(() => ({
+    ...portalContext(anchor ?? document.body), "data-density": menuDensity,
+    ...(officialPortal ? {
+      "data-cds-fizzy-lake": document.documentElement.getAttribute("data-cds-fizzy-lake") ?? undefined,
+      "data-cds-surface": "surface-3", "data-cds-popup": "",
+    } : {}),
+  }), [anchor, menuDensity, officialPortal]);
+  const portalStyle = { "--cds-portal-z": layer.z, "--cds-layer-base": layer.layerBase, ...(officialPortal ? { "--cds-page-bg": "var(--cds-surface-3)" } : {}) };
   const listMaxHeight = menuListMaxHeight(maxVisibleItems, !!header);
   const body = (
     <div className="smenu-body scroll-fade-y" data-after-header={header ? "" : undefined} data-cds-sheet-scroll={sheet ? "" : undefined}
@@ -776,6 +789,8 @@ function MenuSubmenu({ children, onOpenChange, defaultOpen = false, closeParentO
 const MenuSubmenuTrigger = forwardRef(function MenuSubmenuTrigger({ children, trailing, hint, openOnHover: hoverOpens, className = "", onClick, onPointerEnter, onPointerMove, onPointerLeave, onKeyDown, ...rest }, forwardedRef) {
   const submenu = useContext(SubmenuContext);
   const popup = useContext(PopupContext);
+  // shared-frame's CaretRight is CdsIcon size "sm": 12px in compact, 16px in comfortable (the model picker's density).
+  const caretSize = useContext(TreeContext)?.density === "comfortable" ? 16 : 12;
   // cd5e3435c U: a trigger with a hint/trailing passes openOnHover:false (opens on click / ArrowRight only).
   const openOnHover = hoverOpens !== false && !popup?.sheet;
   const setRef = (node) => {
@@ -789,7 +804,7 @@ const MenuSubmenuTrigger = forwardRef(function MenuSubmenuTrigger({ children, tr
       data-popup-open={submenu.open ? "" : undefined} data-submenu-trigger=""
       // The hint (e.g. Viewport's "Mobile · 375 × 812") reads before the caret, which stays pinned to the row's end
       // like every other submenu row's.
-      trailing={<>{trailing}{hint && <span className="smenu-hint" data-numeric={isNumericText(hint) ? "" : undefined}>{hint}</span>}<Icon name="CaretRight" size={12} className="smenu-caret" /></>}
+      trailing={<>{trailing}{hint && <span className="smenu-hint" data-numeric={isNumericText(hint) ? "" : undefined}>{hint}</span>}<Icon name="CaretRight" size={caretSize} className="smenu-caret" /></>}
       onClick={(event) => { onClick?.(event); if (!event.defaultPrevented) submenu.openChild(true); }}
       onPointerEnter={(event) => { onPointerEnter?.(event); if (openOnHover && !event.defaultPrevented) submenu.hoverEnter(event); }}
       onPointerMove={(event) => { onPointerMove?.(event); if (openOnHover && !event.defaultPrevented) submenu.hoverMove(event); }}

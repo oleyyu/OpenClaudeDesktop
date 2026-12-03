@@ -718,6 +718,7 @@ A: \u201C{answer}\u201D
             iconOnly: !0,
             icon: "X",
             "aria-label": re,
+            "data-testid": "side-chat-close",
             onClick: d,
           }),
         )

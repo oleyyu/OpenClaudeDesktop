@@ -3,6 +3,8 @@
 // VR's idle arm: GR (slotClass; enteringClass while it animates in, from Gh / shared-36 NT; kR's motionStyle) > WR
 // (shownClass / hiddenClass) > tz (enteringClass unless sendSkipsEntry) > Tooltip {side} > div frameClass > Button. The
 // stop arm: JR → the shell's PrimaryAction inside HR (stop.wrapperClass, keyed stop.key); its states and the Esc hint.
+// JR's sendReplacesStopMidTurn arms (midTurn): with draft content ZR (wrapperClass) keyed sendKey > tz skipping its entry,
+// else ZR keyed stopKey > $R (Tooltip {tooltipSide, Esc} > div frameClass > ghost StopFilled Button).
 export const chatSendAction = Object.freeze({
   slotClass: "relative flex items-center justify-end",
   enteringClass: "animate-primary-action-in",
@@ -35,6 +37,23 @@ export const chatSendAction = Object.freeze({
       collapsible: "collapsible",
       hidden: "hidden",
     },
+  },
+  midTurn: {
+    wrapperClass: "flex items-center",
+    sendKey: "send",
+    stopKey: "stop",
+    sendSkipsEntry: true,
+    stopButton: {
+      frameClass: "flex",
+      icon: "StopFilled",
+      variant: "ghost",
+      testId: "chat-input-stop",
+      escapeHint: "Esc",
+      tooltipSide: "bottom",
+      busyWhileStopping: true,
+      escapeHintWhen: "isPrimaryComposer && escapeStops",
+    },
+    doubleClick: { windowMs: 500, reason: "send_double_click" },
   },
 });
 export const chatSendMessages = Object.freeze({

@@ -65,6 +65,7 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
 import * as v4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 import { routinesSharedLink } from './routines-shared-compat.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -784,9 +785,73 @@ async function extractTarget(cfg, { check = false, explore = false } = {}) {
   }
   const files = {};
   const sharedUsed = new Map();
+  // claude-6.28899.6-1to1-20261130 code-26 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+  // Cited 6.28899.6 cac57de41-C_2Dz0RV.js#MFe/#JK ports on 3.6556.2 r4e-findings/findings-card.mjs:
+  // - UQe (MFe): "No change needed" badge for unchanged status, "View in Changes" (ms-auto shrink-0), ms-auto on "Not in the current diff".
+  // - EQ (JK): "Walk through in Changes" action, Findings labeled group (`role: "group"`, `aria-label: "Findings"`, `data-slot: "findings"`).
+  const rewrites = !cfg.follow ? await ports6([
+    {
+      item: 'code-26',
+      official: 'cac57de41-C_2Dz0RV.js#MFe',
+      binding: 'c96d752d0-CWv_7-n9.js#UQe',
+      from: '                        n === "fixing"\n                          ? f(Q, {\n                              defaultMessage: "Fixing\\u2026",\n                              id: "3+PQeIWE6u",\n                            })\n                          : f(Q, {\n                              defaultMessage: "Dismissed",\n                              id: "1MnSfoOO6s",\n                            }),',
+      to: '                        n === "fixing"\n                          ? f(Q, {\n                              defaultMessage: "Fixing\\u2026",\n                              id: "3+PQeIWE6u",\n                            })\n                          : n === "unchanged"\n                            ? f(Q, {\n                                defaultMessage: "No change needed",\n                                id: "/sZiHK3SsB",\n                              })\n                            : f(Q, {\n                                defaultMessage: "Dismissed",\n                                id: "1MnSfoOO6s",\n                              }),',
+      evidence: ['n==="unchanged"?h(Q,{defaultMessage:"No change needed",id:"/sZiHK3SsB"})'],
+      why: 'render No change needed badge for unchanged finding status',
+    },
+    {
+      item: 'code-26',
+      official: 'cac57de41-C_2Dz0RV.js#MFe',
+      binding: 'c96d752d0-CWv_7-n9.js#UQe',
+      from: '                              className: "text-footnote text-secondary",\n                              onClick: y,\n                              children: f(Q, {\n                                defaultMessage: "View in diff",\n                                id: "uOq9zQkJel",\n                              }),\n                            })\n                          : a === "unanchored"\n                            ? f(ke, {\n                                variant: "neutral",\n                                size: "xs",\n                                children: f(Q, {',
+      to: '                              className: "ms-auto shrink-0 text-footnote text-secondary",\n                              onClick: y,\n                              children: f(Q, {\n                                defaultMessage: "View in Changes",\n                                id: "pDzdTKDJTu",\n                              }),\n                            })\n                          : a === "unanchored"\n                            ? f(ke, {\n                                variant: "neutral",\n                                size: "xs",\n                                className: "ms-auto",\n                                children: f(Q, {',
+      evidence: [
+        'className:"ms-auto shrink-0 text-footnote text-secondary"',
+        'defaultMessage:"View in Changes",id:"pDzdTKDJTu"',
+        'className:"ms-auto",children:h(Q,{defaultMessage:"Not in the current diff"',
+      ],
+      why: 'rename View in diff to View in Changes and right-align action/badge',
+    },
+    {
+      item: 'code-26',
+      official: 'cac57de41-C_2Dz0RV.js#JK',
+      binding: 'c96d752d0-CWv_7-n9.js#EQ',
+      from: '                children: f(Q, {\n                  defaultMessage: "Walk through in diff",\n                  id: "nR3Fy0tqZk",\n                }),',
+      to: '                children: f(Q, {\n                  defaultMessage: "Walk through in Changes",\n                  id: "u57NwkzDu4",\n                }),',
+      evidence: ['defaultMessage:"Walk through in Changes",id:"u57NwkzDu4"'],
+      why: 'rename Walk through in diff to Walk through in Changes',
+    },
+    {
+      item: 'code-26',
+      official: 'cac57de41-C_2Dz0RV.js#JK',
+      binding: 'c96d752d0-CWv_7-n9.js#EQ',
+      from: '                        f("div", {\n                          className:\n                            "grid w-full min-w-0 grid-cols-[minmax(0,max-content)_1fr] gap-y-0.75",\n                          children: BQe(x.findings).map((e, n) =>',
+      to: '                        f("div", {\n                          role: "group",\n                          "aria-label": a.formatMessage({\n                            defaultMessage: "Findings",\n                            id: "+s3nI3RZtU",\n                          }),\n                          "data-slot": "findings",\n                          className:\n                            "-mx-pad-xs grid min-w-0 grid-cols-[minmax(0,max-content)_1fr] gap-y-0.75 px-xs",\n                          children: BQe(x.findings).map((e, n) =>',
+      evidence: [
+        'slot:"findings",label:a.formatMessage({defaultMessage:"Findings",id:"+s3nI3RZtU"})',
+        '"-mx-pad-xs grid min-w-0 grid-cols-[minmax(0,max-content)_1fr] gap-y-0.75 px-xs"',
+      ],
+      why: 'label Findings group and match 6.28899.6 grid padding',
+    },
+  ]) : {};
+  const appliedRewrites = [];
+  const rewriteDecl = async (file, name, text) => {
+    const key = `${file}#${name}`;
+    const list = rewrites[key];
+    if (!list) return text;
+    let out = await format(text, { parser: 'babel' });
+    for (const r of list) {
+      const hits = out.split(r.from).length - 1;
+      if (hits !== 1) throw Error(`r4e-findings rewrite ${key} (${r.why}): matched ${hits} times, expected 1`);
+      out = out.replace(r.from, r.to);
+      appliedRewrites.push({ binding: key, why: r.why });
+    }
+    return out;
+  };
   for (const { spec, src, selected, imports, heldCopies, owned, exports } of sliced) {
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, entry]) => emittedText(src, entry));
+    const blocks = [];
+    for (const [name, entry] of order) blocks.push(await rewriteDecl(spec.source, name, emittedText(src, entry)));
     const groups = new Map();
     for (const [local, entry] of imports) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -834,6 +899,7 @@ async function extractTarget(cfg, { check = false, explore = false } = {}) {
     }
     manifest.callSites.push({ source: site.source, role: site.role, sourceSha256: sha(bytes), raw: true, features: site.features });
   }
+  if (appliedRewrites.length) manifest.rewrites = appliedRewrites;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   const out = cfg.output;
   if (check) {

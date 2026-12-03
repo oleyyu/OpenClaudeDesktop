@@ -20,7 +20,8 @@
   -webkit-font-smoothing: antialiased;
 }
 /* round2 F3 (zh-CN control weight): CJK text falls through the design-system chain to --font-cjk-sans-sc
-   ("PingFang SC", c6a992d55 :root), whose static faces stop at 100/200/300/400/500/600. CSS matching rounds the
+   ("PingFang SC", c6a992d55 :root; 6.28899.6 c6a992d55-8S23x7Br.css: --font-anthropic-sans → --font-sans-fallbacks →
+   --font-sans-scripts → --font-cjk-sans-fallback → --font-cjk-sans-sc, the same slot), whose static faces stop at 100/200/300/400/500/600. CSS matching rounds the
    CDS in-between weights up — control 435 → Medium, header 520 / badge 540 → Semibold — so Chinese nav rows, menu
    items and composer pills read a full step heavier than the 400 session rows, where Anthropic Sans (variable) moves
    only slightly. This alias family gives each PingFang SC face an explicit weight range (the official Atkinson
@@ -99,6 +100,9 @@ body {
   button {
     cursor: default;
     border: 0;
+    /* chat-conversation r4-01: the shorthand above resets border-color to currentColor; the official preflight keeps
+       c6a992d55 `:not(html){border-color:var(--cds-border)}` on a button that only sets a width (border-0.5: JO). */
+    border-color: var(--cds-border);
     background: transparent;
     padding: 0;
   }

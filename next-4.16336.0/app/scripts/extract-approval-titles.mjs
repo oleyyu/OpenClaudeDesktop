@@ -34,6 +34,7 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const { referenceVersion, referenceSnapshot } = official;
@@ -292,11 +293,273 @@ async function extractLegacy({ check = false } = {}) {
       else if (selected.get(t.file).has(dep) && targetOf(t.file, dep) !== t.target) wanted.get(targetOf(t.file, dep)).add(dep);
     }
   }
+  // claude-6.28899.6-1to1-20261130 code-29 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+  // Cited 6.28899.6 cc32965c2-BtwUANAc.js ports applied on the emitted 3.6556.2 approval-titles declarations
+  // (Vu/Jv, xu/Ov, nd/iy, Ju/ey, sd/cy, ru/sv, nu/ov, ld/uy, bl, Q); referenceVersion stays 3.6556.2.
+  const C6 = 'cc32965c2-BtwUANAc.js';
+  const rewrites = await ports6([
+    {
+      item: 'code-29',
+      official: `${C6}#Jv`,
+      binding: `${rootChunk}#Vu`,
+      from: '          action: e.formatMessage(t ? Su.handOffNamed : Su.handOff),\n          meta: t && Fl(e, t),\n          detail: r,\n          clampTitle: !0,',
+      to: '          action: e.formatMessage(t ? Su.handOffNamed : Su.handOff),\n          meta: t && Fl(e, t),\n          metaQuoted: !0,\n          titleMessage: { message: Su.handOffNamedTitle, object: "name" },\n          detail: r,\n          clampTitle: !0,',
+      evidence: ['metaQuoted:!0,titleMessage:{message:kv.handOffNamedTitle,object:"name"}'],
+      why: 'handOffToSession sets metaQuoted and titleMessage (handOffNamedTitle)',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#Jv`,
+      binding: `${rootChunk}#Vu`,
+      from: '    meta: c && Fl(e, c),\n    detail: l,\n    clampTitle: !0,\n    overrideDescription: p.length > 0 ? p.join(" \\u00B7 ") : void 0,\n    foldedDetail: m\n      ? [\n          {\n            label: e.formatMessage(Su.backgroundLabel, { lines: In(m) }),\n            text: m,\n          },\n        ]\n      : void 0,\n    ...(s.length > 0 && {',
+      to: '    meta: c && Fl(e, c),\n    metaQuoted: !0,\n    titleMessage: { message: Su.startTitle, object: "name" },\n    detail: l,\n    clampTitle: !0,\n    overrideDescription: p.length > 0 ? p.join(", ") : void 0,\n    foldedDetail: m\n      ? [\n          {\n            label: e.formatMessage(Su.backgroundLabel, { lines: In(m) }),\n            text: m,\n            ...(a ? { open: !0 } : {}),\n          },\n        ]\n      : void 0,\n    ...(a && { clickOnly: !0 }),\n    ...(s.length > 0 && {',
+      evidence: ['metaQuoted:!0,titleMessage:{message:kv.startTitle,object:"name"}', 'p.join(", ")', '...a?{open:!0}:{}', '...a&&{clickOnly:!0}'],
+      why: 'startSession sets metaQuoted, startTitle, comma join, default-open cloud foldedDetail and cloud clickOnly',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#Ov`,
+      binding: `${rootChunk}#xu`,
+      from: '              action: e.formatMessage(i ? bu.renameSection : bu.renameGroup),\n              meta: Fl(e, s),\n              tail: e.formatMessage(bu.renameTail, { name: Fl(e, c ?? "") }),',
+      to: '              action: e.formatMessage(i ? bu.renameSection : bu.renameGroup),\n              meta: Fl(e, s),\n              metaQuoted: !0,\n              tail: e.formatMessage(bu.renameTail, { name: Fl(e, c ?? "") }),\n              titleMessage: {\n                message: i ? bu.renameSectionTitle : bu.renameGroupTitle,\n                object: "group",\n                values: { name: Fl(e, c ?? "") },\n              },',
+      evidence: ['metaQuoted:!0', 'renameSectionTitle:Dv.renameGroupTitle'],
+      why: 'renameGroup/renameSection sets metaQuoted and titleMessage',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#Ov`,
+      binding: `${rootChunk}#xu`,
+      from: '              action: e.formatMessage(i ? bu.deleteSection : bu.deleteGroup),\n              meta: Fl(e, s),\n              footnote: [',
+      to: '              action: e.formatMessage(i ? bu.deleteSection : bu.deleteGroup),\n              meta: Fl(e, s),\n              metaQuoted: !0,\n              titleMessage: {\n                message: i ? bu.deleteSectionTitle : bu.deleteGroupTitle,\n                object: "group",\n              },\n              footnote: [',
+      evidence: ['metaQuoted:!0', 'deleteSectionTitle:Dv.deleteGroupTitle'],
+      why: 'deleteGroup/deleteSection sets metaQuoted and titleMessage',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#iy`,
+      binding: `${rootChunk}#nd`,
+      from: '    : c !== void 0 && f !== void 0\n      ? (p = e.formatMessage(Ju.inFolderTab, { folder: c, title: f }))\n      : c === void 0\n        ? f !== void 0 && (p = e.formatMessage(Ju.inTab, { title: f }))\n        : (p = e.formatMessage(Rl.inFolder, { folder: c }));',
+      to: '    : i && c !== void 0 && g === void 0 && f !== void 0\n      ? (p = e.formatMessage(Ju.inFolderTab, { folder: c, title: f }))\n      : i && c !== void 0 && g === void 0\n        ? (p = e.formatMessage(Rl.inFolder, { folder: c }))\n        : f !== void 0 && (p = e.formatMessage(Ju.inTab, { title: f }));',
+      evidence: ['i&&c!==void 0&&l===void 0&&p!==void 0', 'i&&c!==void 0&&l===void 0'],
+      why: 'terminal overrideDescription skips folder when folderLine is already shown or for openTab',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#iy`,
+      binding: `${rootChunk}#nd`,
+      from: '  let m = i ? void 0 : u,\n    h = i\n      ? a === void 0\n        ? void 0\n        : J(a)\n      : o === void 0\n        ? void 0\n        : J(o, { singleLine: !0 }),\n    g =\n      i &&\n      (n.cwd_outside_session !== !1 || r.awayFromSession === !0) &&\n      o !== void 0\n        ? J(o, { singleLine: !0 })\n        : void 0;',
+      to: '  let m = i ? void 0 : u,\n    h = i\n      ? a === void 0\n        ? void 0\n        : J(a)\n      : o === void 0\n        ? void 0\n        : J(o, { singleLine: !0 });',
+      evidence: ['let h=i?void 0:d,g=i?'],
+      why: 'hoist folderLine computation before overrideDescription check in terminalApprovalTitle',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#iy`,
+      binding: `${rootChunk}#nd`,
+      from: '  let c = o ? Fl(e, J(o, { singleLine: !0 })) : void 0,\n    l = jl(n.title),',
+      to: '  let c = o ? Fl(e, J(o, { singleLine: !0 })) : void 0,\n    g =\n      i &&\n      (n.cwd_outside_session !== !1 || r.awayFromSession === !0) &&\n      o !== void 0\n        ? J(o, { singleLine: !0 })\n        : void 0,\n    l = jl(n.title),',
+      evidence: ['l=i&&(n.cwd_outside_session!==!1||r.awayFromSession===!0)&&o!==void 0?Ta(o,{singleLine:!0}):void 0'],
+      why: 'compute folderLine before overrideDescription in terminalApprovalTitle',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#iy`,
+      binding: `${rootChunk}#nd`,
+      from: '        action: e.formatMessage(i ? Ju.run : Ju.openTab),\n        meta: m,\n        detail: h,\n        folderLine: g,\n        detailReadGate: {\n          label: e.formatMessage(i ? Ju.commandLabel : Ju.folderLabel),\n          hint: e.formatMessage(i ? Ju.commandHint : Ju.folderHint),\n        },\n        clampTitle: i,\n        detailFirst: !0,\n        overrideDescription: p,\n        descriptionAsTooltip: p !== void 0,',
+      to: '        action: e.formatMessage(i ? Ju.run : Ju.openTab),\n        meta: m,\n        metaQuoted: !0,\n        titleMessage: i ? void 0 : { message: Ju.openTabTitle, object: "name" },\n        detail: h,\n        folderLine: g,\n        detailReadGate: {\n          label: e.formatMessage(i ? Ju.commandLabel : Ju.folderLabel),\n          hint: e.formatMessage(i ? Ju.commandHint : Ju.folderHint),\n        },\n        clampTitle: i,\n        detailFirst: !0,\n        overrideDescription: p,',
+      evidence: ['metaQuoted:!0,titleMessage:i?void 0:{message:ey.openTabTitle,object:"name"}'],
+      why: 'terminalApprovalTitle sets metaQuoted, openTabTitle and drops descriptionAsTooltip',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#ey`,
+      binding: `${rootChunk}#Ju`,
+      from: '  commandHint: {\n    defaultMessage: "Scroll through the whole command to allow it.",\n    id: "+Lza2Qv6u1",\n  },\n  folderHint: {\n    defaultMessage: "Scroll through the whole folder path to allow it.",\n    id: "6erz4C70D+",\n  },\n  rowsHint: {\n    defaultMessage: "Scroll through what Claude sent to allow it.",\n    id: "5yDiNk/eg2",\n  },',
+      to: '  commandHint: {\n    defaultMessage: "Scroll through the command to allow it.",\n    id: "eUgKQCWU5j",\n  },\n  folderHint: {\n    defaultMessage: "Scroll through the folder path to allow it.",\n    id: "vhhCQQt8ib",\n  },\n  rowsHint: {\n    defaultMessage: "Scroll to the end to allow this.",\n    id: "QZEbNJ4N/I",\n  },',
+      evidence: [
+        'commandHint:{defaultMessage:"Scroll through the command to allow it.",id:"eUgKQCWU5j"}',
+        'folderHint:{defaultMessage:"Scroll through the folder path to allow it.",id:"vhhCQQt8ib"}',
+        'rowsHint:{defaultMessage:"Scroll to the end to allow this.",id:"QZEbNJ4N/I"}',
+      ],
+      why: 'update terminal read-gate hints (commandHint, folderHint, rowsHint) to 6.28899.6 copy',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#cy`,
+      binding: `${rootChunk}#sd`,
+      from: '            action: e.formatMessage(ad(e).create),\n            meta: Fl(e, t),\n            detail: i,',
+      to: '            action: e.formatMessage(ad(e).create),\n            meta: Fl(e, t),\n            metaQuoted: !0,\n            titleMessage: { message: ad(e).createTitle, object: "name" },\n            detail: i,',
+      evidence: ['metaQuoted:!0,titleMessage:{message:sy(e).createTitle,object:"name"}'],
+      why: 'createScheduledTask sets metaQuoted and createTitle',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#cy`,
+      binding: `${rootChunk}#sd`,
+      from: '          action: e.formatMessage(ad(e).update),\n          meta: Fl(e, t),\n          rows: a.length > 0 ? a : void 0,',
+      to: '          action: e.formatMessage(ad(e).update),\n          meta: Fl(e, t),\n          metaQuoted: !0,\n          titleMessage: { message: ad(e).updateTitle, object: "name" },\n          rows: a.length > 0 ? a : void 0,',
+      evidence: ['metaQuoted:!0,titleMessage:{message:sy(e).updateTitle,object:"name"}'],
+      why: 'updateScheduledTask sets metaQuoted and updateTitle',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#cy`,
+      binding: `${rootChunk}#sd`,
+      from: '        action: e.formatMessage(\n          i ? ad(e).run : t.kind === "listTaskRuns" ? ad(e).runs : ad(e).remove,\n        ),\n        meta: Fl(e, r),\n        overrideDescription: i ? e.formatMessage(rd.runNote) : void 0,',
+      to: '        action: e.formatMessage(\n          i ? ad(e).run : t.kind === "listTaskRuns" ? ad(e).runs : ad(e).remove,\n        ),\n        meta: Fl(e, r),\n        metaQuoted: !0,\n        titleMessage: {\n          message: i\n            ? ad(e).runTitle\n            : t.kind === "listTaskRuns"\n              ? ad(e).runsTitle\n              : ad(e).removeTitle,\n          object: "name",\n        },\n        overrideDescription: i ? e.formatMessage(rd.runNote) : void 0,',
+      evidence: ['metaQuoted:!0,titleMessage:{message:i?sy(e).runTitle:t.kind==="listTaskRuns"?sy(e).runsTitle:sy(e).removeTitle,object:"name"}'],
+      why: 'deleteScheduledTask/runScheduledTask/listTaskRuns sets metaQuoted and titleMessage',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#sv`,
+      binding: `${rootChunk}#ru`,
+      from: '    case "listEvents": {\n      let i = ql;\n      if (\n        (t.kind === "listEvents"\n          ? (i = { session_id: ql.session_id, limit: Z(wl), before_uuid: Z(X) })',
+      to: '    case "listEvents":\n    case "readCloudSession": {\n      let i = ql;\n      if (\n        (t.kind === "listEvents" || t.kind === "readCloudSession"\n          ? (i = { session_id: ql.session_id, limit: Z(wl), before_uuid: Z(X) })',
+      evidence: ['case"readCloudSession":', 't.kind==="listEvents"||t.kind==="readCloudSession"'],
+      why: 'handle readCloudSession in sessionMgmtApprovalTitle',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#sv`,
+      binding: `${rootChunk}#ru`,
+      from: '            action: e.formatMessage(Q.search),\n            meta: Fl(e, t),\n            overrideDescription:',
+      to: '            action: e.formatMessage(Q.search),\n            meta: Fl(e, t),\n            metaQuoted: !0,\n            titleMessage: { message: Q.searchTitle, object: "query" },\n            overrideDescription:',
+      evidence: ['metaQuoted:!0,titleMessage:{message:Q.searchTitle,object:"query"}'],
+      why: 'searchSessions sets metaQuoted and searchTitle',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#ov`,
+      binding: `${rootChunk}#nu`,
+      from: '  listEvents: { self: Q.readSelf, action: Q.read, voiced: Q.readVoiced },\n};',
+      to: '  listEvents: { self: Q.readSelf, action: Q.read, voiced: Q.readVoiced },\n  readCloudSession: {\n    self: Q.readSelf,\n    action: Q.readCloud,\n    voiced: Q.readCloud,\n    note: Q.readCloudNote,\n  },\n};',
+      evidence: ['readCloudSession:{self:Q.readSelf,voiced:Q.readCloud,title:Q.readCloudTitle,note:Q.readCloudNote'],
+      why: 'add readCloudSession entry to session-mgmt title lookup table',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#uy`,
+      binding: `${rootChunk}#ld`,
+      from: '  mcp__ccd_session_mgmt__list_events: {\n    server: "ccd_session_mgmt",\n    kind: "listEvents",\n    sessionRefs: "session_id",\n  },',
+      to: '  mcp__ccd_session_mgmt__list_events: {\n    server: "ccd_session_mgmt",\n    kind: "listEvents",\n    sessionRefs: "session_id",\n  },\n  mcp__ccd_session_mgmt__read_cloud_session: {\n    server: "ccd_session_mgmt",\n    kind: "readCloudSession",\n    sessionRefs: "session_id",\n  },',
+      evidence: ['mcp__ccd_session_mgmt__read_cloud_session:{server:"ccd_session_mgmt",kind:"readCloudSession",sessionRefs:"session_id"}'],
+      why: 'register mcp__ccd_session_mgmt__read_cloud_session in approvalToolSpecs',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#Q`,
+      binding: `${rootChunk}#Q`,
+      from: '  readVoiced: {\n    defaultMessage: "read a session\\u2019s transcript",\n    id: "FoopaUpOk9",\n  },',
+      to: '  readVoiced: {\n    defaultMessage: "read a session\\u2019s transcript",\n    id: "FoopaUpOk9",\n  },\n  readCloud: {\n    defaultMessage: "read the transcript of your cloud session",\n    id: "rIa6+pX90K",\n  },\n  readCloudTitle: {\n    defaultMessage:\n      "Allow Claude to <b>read the transcript of your cloud session</b> <glued>{session}?</glued>",\n    id: "WhVXysUBHT",\n  },\n  readCloudNote: {\n    defaultMessage:\n      "Claude will see that session\\u2019s title, its replies there, and the names of tools it used.",\n    id: "TDBs7hX3zp",\n  },',
+      evidence: [
+        'readCloud:{defaultMessage:"read the transcript of your cloud session",id:"rIa6+pX90K"}',
+        'readCloudTitle:{defaultMessage:"Allow Claude to <b>read the transcript of your cloud session</b> <glued>{session}?</glued>",id:"WhVXysUBHT"}',
+        'readCloudNote:{defaultMessage:"Claude will see that session\\u2019s title, its replies there, and the names of tools it used.",id:"TDBs7hX3zp"}',
+      ],
+      why: 'add readCloud/readCloudTitle/readCloudNote messages to sessionMgmtTitleMessages',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#w_`,
+      binding: `${rootChunk}#bl`,
+      from: '  listEvents: {\n    defaultMessage: "read a session\\u2019s transcript",\n    id: "FoopaUpOk9",\n  },',
+      to: '  listEvents: {\n    defaultMessage: "read a session\\u2019s transcript",\n    id: "FoopaUpOk9",\n  },\n  readCloudSession: {\n    defaultMessage: "read the transcript of your cloud session",\n    id: "O0A7LM4iia",\n  },',
+      evidence: ['readCloudSession:{defaultMessage:"read the transcript of your cloud session",id:"O0A7LM4iia"}'],
+      why: 'add readCloudSession fallback action message to toolActionMessages',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#pv`,
+      binding: `${rootChunk}#su`,
+      from: '          : {\n              action: e.formatMessage(iu[o]),\n              meta: i,\n              overrideDescription: a.join(" "),\n              ownProse: !0,\n            }',
+      to: '          : {\n              action: e.formatMessage(iu[o]),\n              meta: i,\n              titleMessage: Object.hasOwn(iu, `${o}Title`)\n                ? { message: iu[`${o}Title`], object: "ref" }\n                : void 0,\n              overrideDescription: a.join(" "),\n              ownProse: !0,\n            }',
+      evidence: ['titleMessage:uv(o)'],
+      why: 'prSetMonitor sets titleMessage with object ref',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#pv`,
+      binding: `${rootChunk}#su`,
+      from: '      return {\n        action: e.formatMessage(r ? iu.mergeOn : iu.mergeOff),\n        meta: t,\n        overrideDescription: r',
+      to: '      return {\n        action: e.formatMessage(r ? iu.mergeOn : iu.mergeOff),\n        meta: t,\n        titleMessage: {\n          message: r ? iu.mergeOnTitle : iu.mergeOffTitle,\n          object: "ref",\n        },\n        overrideDescription: r',
+      evidence: ['titleMessage:uv(r?"mergeOn":"mergeOff")'],
+      why: 'prSetAutoMerge sets titleMessage with mergeOnTitle/mergeOffTitle',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#pv`,
+      binding: `${rootChunk}#su`,
+      from: '        : {\n            action: e.formatMessage(r ? iu.bind : iu.unbind),\n            meta: i,\n            overrideDescription: e.formatMessage(',
+      to: '        : {\n            action: e.formatMessage(r ? iu.bind : iu.unbind),\n            meta: i,\n            titleMessage: {\n              message: r ? iu.bindTitle : iu.unbindTitle,\n              object: "ref",\n            },\n            overrideDescription: e.formatMessage(',
+      evidence: ['titleMessage:uv(r?"bind":"unbind")'],
+      why: 'prBind/prUnbind sets titleMessage with bindTitle/unbindTitle',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#wv`,
+      binding: `${rootChunk}#_u`,
+      from: '      return {\n        action: e.formatMessage(r ? cu.open : cu.reveal),\n        ...a,\n        overrideDescription: r',
+      to: '      return {\n        action: e.formatMessage(r ? cu.open : cu.reveal),\n        ...a,\n        titleMessage: { message: r ? cu.openTitle : cu.revealTitle, object: "file" },\n        overrideDescription: r',
+      evidence: ['titleMessage:{message:r?mv.openTitle:mv.revealTitle,object:"file"}'],
+      why: 'openInEditor/revealPath sets titleMessage with object file',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#wv`,
+      binding: `${rootChunk}#_u`,
+      from: '        : {\n            action: e.formatMessage(cu.syncMerge),\n            meta: t,\n            tail: e.formatMessage(cu.syncMergeTail),\n          };',
+      to: '        : {\n            action: e.formatMessage(cu.syncMerge),\n            meta: t,\n            tail: e.formatMessage(cu.syncMergeTail),\n            titleMessage: { message: cu.syncMergeTitle, object: "branch" },\n          };',
+      evidence: ['titleMessage:{message:mv.syncMergeTitle,object:"branch"}'],
+      why: 'syncMerge sets titleMessage with object branch',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#Ev`,
+      binding: `${rootChunk}#yu`,
+      from: '      return {\n        action: e.formatMessage(s ? vu.on : vu.off),\n        meta: o,\n        tail: e.formatMessage(vu.inSession),\n        footnote: [',
+      to: '      return {\n        action: e.formatMessage(s ? vu.on : vu.off),\n        meta: o,\n        tail: e.formatMessage(vu.inSession),\n        titleMessage: { message: s ? vu.onTitle : vu.offTitle, object: "name" },\n        footnote: [',
+      evidence: ['titleMessage:{message:s?Tv.onTitle:Tv.offTitle,object:"name"}'],
+      why: 'setConnectorEnabled sets titleMessage with object name',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#Ev`,
+      binding: `${rootChunk}#yu`,
+      from: '      return t === void 0\n        ? null\n        : { action: e.formatMessage(vu.reconnect), meta: t };',
+      to: '      return t === void 0\n        ? null\n        : {\n            action: e.formatMessage(vu.reconnect),\n            meta: t,\n            titleMessage: { message: vu.reconnectTitle, object: "name" },\n          };',
+      evidence: ['titleMessage:{message:Tv.reconnectTitle,object:"name"}'],
+      why: 'reconnectConnector sets titleMessage with object name',
+    },
+    {
+      item: 'code-29',
+      official: `${C6}#Qv`,
+      binding: `${rootChunk}#Ku`,
+      from: '        action: e.formatMessage(Hu.change),\n        meta: i,\n        tail: e.formatMessage(Hu.changeTail, { from: a, to: o }),\n        redundantReasons: [`${i}: ${a} \\u2192 ${o}`],',
+      to: '        action: e.formatMessage(Hu.change),\n        meta: i,\n        tail: e.formatMessage(Hu.changeTail, { from: a, to: o }),\n        titleMessage: {\n          message: Hu.changeTitle,\n          object: "name",\n          values: { from: a, to: o },\n        },\n        redundantReasons: [`${i}: ${a} \\u2192 ${o}`],',
+      evidence: ['titleMessage:{message:Yv.changeTitle,object:"name",values:{from:a,to:o}}'],
+      why: 'setSetting sets titleMessage with object name and from/to values',
+    },
+  ]);
+  const appliedRewrites = [];
+  const rewriteDecl = async (file, name, text) => {
+    const key = `${file}#${name}`;
+    const list = rewrites[key];
+    if (!list) return text;
+    let out = await format(text, { parser: 'babel' });
+    for (const r of list) {
+      const hits = out.split(r.from).length - 1;
+      if (hits !== 1) throw Error(`approval-titles rewrite ${key} (${r.why}): matched ${hits} times, expected 1`);
+      out = out.replace(r.from, r.to);
+      appliedRewrites.push({ binding: key, why: r.why });
+    }
+    return out;
+  };
   const files = {};
   const manifest = { referenceVersion, referenceSnapshot, generator: 'scripts/extract-approval-titles.mjs',
     roots: Object.fromEntries(Object.entries(roots).map(([local, name]) => [name, { file: rootChunk, local }])),
     messageTables: Object.fromEntries([...tableNames].map(([local, name]) => [name, { file: rootChunk, local, id: messageTables.find(m => m.name === name).id }])),
-    modules: [] };
+    modules: [], rewrites: appliedRewrites };
   for (const t of targets) {
     const src = cache.get(t.file), sel = selected.get(t.file);
     const names = t.names.slice().sort((a, b) => sel.get(a).node.start - sel.get(b).node.start);
@@ -319,7 +582,14 @@ async function extractLegacy({ check = false } = {}) {
     if (lazies.length) push('react', 'lazy');
     const importText = [...groups].map(([from, specs]) => `import { ${[...new Set(specs)].join(', ')} } from ${JSON.stringify(from)};`).join('\n');
     const lazyText = lazies.map(([local, imp]) => `var ${local} = lazy(() => import(${JSON.stringify(imp.from)}).then((m) => ({ default: m.${imp.name} })));`).join('\n');
-    const blocks = [...new Set(names.map(n => sel.get(n)))].map(p => (p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p)));
+    const seen = new Set(), blocks = [];
+    for (const n of names) {
+      const p = sel.get(n);
+      if (seen.has(p)) continue;
+      seen.add(p);
+      const rawDecl = p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p);
+      blocks.push(await rewriteDecl(t.file, n, rawDecl));
+    }
     const exportNames = t.target === 'tool-titles.mjs' ? Object.entries(roots).map(([l, n]) => [l, n])
       : t.target === 'messages.mjs' ? [...[...tableNames].map(([l, n]) => [l, n]), ...[...wanted.get(t.target)].sort().map(n => [n, n])]
         : [...wanted.get(t.target)].sort().map(n => [n, n]);

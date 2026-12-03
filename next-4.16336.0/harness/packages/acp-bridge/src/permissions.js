@@ -107,7 +107,7 @@ export function pathsOf(toolCall, cwd) {
   for (const location of toolCall?.locations ?? []) add(location?.path)
   for (const block of toolCall?.content ?? []) if (block?.type === 'diff') add(block.path)
   const raw = toolCall?.rawInput
-  if (raw && typeof raw === 'object') for (const key of ['file_path', 'path', 'absolute_path', 'filePath', 'target_file', 'destination', 'notebook_path']) add(raw[key])
+  if (raw && typeof raw === 'object') for (const key of ['file_path', 'path', 'Path', 'absolute_path', 'filePath', 'target_file', 'destination', 'notebook_path']) add(raw[key])
   return [...out]
 }
 
@@ -185,7 +185,7 @@ export function sandboxPolicyOf(permission, cwd) {
 // A file larger than this is not fingerprinted (a standing grant is then not offered for a call naming it).
 const MAX_FINGERPRINT_BYTES = 16 * 1024 * 1024
 // The input fields an execute call runs in (part of the command a grant covers).
-const COMMAND_DIRS = ['cwd', 'directory', 'dir_path', 'workdir', 'working_directory']
+const COMMAND_DIRS = ['cwd', 'Cwd', 'directory', 'dir_path', 'workdir', 'working_directory']
 
 /** JSON with object keys sorted at every level, so equal inputs give equal grant keys whatever their key order. */
 function stableJson(value) {
@@ -220,7 +220,7 @@ export function sessionGrant(toolCall, { cwd, roots = [] } = {}) {
   const kind = toolCall?.kind ?? 'other'
   const raw = toolCall?.rawInput && typeof toolCall.rawInput === 'object' && !Array.isArray(toolCall.rawInput) ? toolCall.rawInput : null
   if (kind === 'execute') {
-    const command = String(raw?.command ?? toolCall?.title ?? '').trim()
+    const command = String(raw?.command ?? raw?.CommandLine ?? raw?.cmd ?? toolCall?.title ?? '').trim()
     if (!command) return { key: null, grantable: false }
     const dir = COMMAND_DIRS.map((key) => raw?.[key]).find((value) => typeof value === 'string' && value) ?? ''
     return { key: `execute\u0000${dir ? realPath(path.resolve(cwd ?? '/', dir)) : cwd ?? ''}\u0000${command}`, grantable: true }

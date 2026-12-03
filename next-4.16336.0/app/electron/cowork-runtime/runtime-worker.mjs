@@ -15,23 +15,39 @@ export function sdkSessionOptions({ sdkSessionId, resume = false, fork } = {}) {
 
 // The native VM dispatches onto the macOS main run loop. Loading this module
 // does not load the addon; boot remains lazy until the first Cowork turn.
-export function createCoworkRuntime(send) {
+// provisionVm / loadNative: the image provisioning and the native addon, replaced only by tests (a fixture VM).
+export function createCoworkRuntime(send, { provisionVm = provisionCowork, loadNative = loadCoworkNative } = {}) {
 const channels = new Map(), approvals = new Map(), generations = new Map();
-let transport, native, starting, config, stopped = false;
+// running: the transport of the VM that finished booting and is not known to be gone; retiring: that VM being taken down.
+let transport, native, starting, config, stopped = false, running = null, retiring = null;
 function timeout(promise, ms, label) {
   let timer;
   return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Cowork ${label} timed out.`)), ms); })]).finally(() => clearTimeout(timer));
 }
+// The VM stopped, or its guest is gone, after a good start. Nothing else restarts it here (the official host does, from
+// its heartbeat: index.chunk-jPKPzV-P.js b3r "VM stopped unexpectedly … triggering restart"), so that start is forgotten
+// and the VM taken down: the next launch boots a new one instead of failing on this one until the app restarts.
+function lost(vmTransport) {
+  if (stopped || running !== vmTransport) return;
+  running = null; starting = null;
+  const { vm } = native;
+  retiring = (async () => {
+    await vmTransport.close().catch(() => {});
+    await timeout(Promise.resolve().then(() => vm.stopVM(true)), 5000, 'lost-VM cleanup').catch(() => {});
+  })();
+}
 async function boot(settings) {
   if (stopped) throw new Error('Cowork runtime stopped.');
   if (!starting) starting = (async () => {
+    await retiring;
+    if (stopped) throw new Error('Cowork runtime stopped.');
     config = settings;
     send({ event: 'status', status: 'preparing' });
-    const provision = await provisionCowork(settings);
+    const provision = await provisionVm(settings);
     if (stopped) throw new Error('Cowork runtime stopped.');
-    native = await loadCoworkNative({ root: provision.referenceRoot });
+    native = await loadNative({ root: provision.referenceRoot });
     if (stopped) throw new Error('Cowork runtime stopped.');
-    transport = new CoworkVmTransport({ ...native, onStatus: value => send({ event: 'status', ...value }) });
+    const vmTransport = transport = new CoworkVmTransport({ ...native, onStatus: value => send({ event: 'status', ...value }), onStopped: () => lost(vmTransport) });
     await transport.initialize();
     if (stopped) throw new Error('Cowork runtime stopped.');
     send({ event: 'status', status: 'booting' });
@@ -44,6 +60,7 @@ async function boot(settings) {
     }
     await timeout(native.vm.installSdk(provision.sdkStorageSubpath, provision.sdkVersion), 30_000, 'SDK install');
     if (stopped) throw new Error('Cowork runtime stopped.');
+    running = vmTransport;
     send({ event: 'status', status: 'ready' });
   })().catch(async error => {
     await transport?.close().catch(() => {});
@@ -51,6 +68,14 @@ async function boot(settings) {
     starting = null; throw error;
   });
   return starting;
+}
+// A launch needs a VM that is still there. A stop is reported (lost, above); a guest that went away without one may
+// come back by itself, so the launch asks: connected, the VM is used as it is; not, it is replaced like a stopped one.
+async function vmReady(settings) {
+  await boot(settings);
+  const vmTransport = running;
+  if (vmTransport && !await timeout(Promise.resolve().then(() => native.vm.isGuestConnected()), 3000, 'guest probe').catch(() => false)) lost(vmTransport);
+  if (!running) await boot(settings);
 }
 async function retire(channel) {
   channel.close();
@@ -74,7 +99,7 @@ async function dispatch(method, params) {
   if (method === 'boot') return boot(params);
   if (method === 'open') {
     generations.set(params.sessionId, params.turnId);
-    await boot(params.runtime);
+    await vmReady(params.runtime);
     if (generations.get(params.sessionId) !== params.turnId) throw new Error('Cowork launch cancelled.');
     const previous = channels.get(params.sessionId); if (previous) await retire(previous);
     if (generations.get(params.sessionId) !== params.turnId) throw new Error('Cowork launch cancelled.');
@@ -85,7 +110,9 @@ async function dispatch(method, params) {
       if (native.vm.addApprovedOauthToken) await timeout(native.vm.addApprovedOauthToken(token), 3000, 'credential approval');
     }
     if (generations.get(params.sessionId) !== params.turnId) throw new Error('Cowork launch cancelled.');
-    const child = transport.spawn({ ...mount, env,
+    // The VM can go while this launch prepares; the next launch boots a new one.
+    if (!running) throw new Error('Cowork VM stopped.');
+    const child = running.spawn({ ...mount, env,
       ...sdkLaunch({ cwd: mount.cwd, model: params.provider.model, permissionMode: params.permissionMode, ...sdkSessionOptions(params) }),
       allowedDomains: providerDomains(env), isResume: !!params.resume || !!params.fork, oneShot: false, mountSkeletonHome: true });
     const channel = new CoworkSdkChannel({ process: child, handlers: { can_use_tool: (request, context) => approval(params.sessionId, params.turnId, request, context) } });

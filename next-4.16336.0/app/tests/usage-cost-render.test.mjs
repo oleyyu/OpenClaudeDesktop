@@ -1,5 +1,6 @@
 // Settings › Usage cost view on every core (audit 42/51): DeepSeek's CNY estimate with its Platform link, a priced
 // USD breakdown with a neutral footnote, a tokens-only breakdown without cost columns, and a bare spend section.
+import './support/official-dom-at-load.mjs'; // source-usage.jsx links cds-core (CdsIcon for the Limit resets caret), which reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

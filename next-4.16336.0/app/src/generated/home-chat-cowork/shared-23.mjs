@@ -364,7 +364,7 @@ function lx(e) {
         O,
         b,
         d("div", {
-          className: "w-full flex justify-center",
+          className: "w-full flex items-end justify-center",
           style: b,
           children: O,
         }),
@@ -847,7 +847,7 @@ function QC(e) {
                                 href: `/scheduled-task/${encodeURIComponent(e.id)}`,
                                 className: u(
                                   "flex items-center gap-3 px-2 py-3",
-                                  "transition-colors hover:bg-surface-0 hover:rounded-lg",
+                                  "transition-colors hover:bg-fill-ghost-hover hover:rounded-lg",
                                   "group",
                                 ),
                                 children: [
@@ -881,13 +881,13 @@ function QC(e) {
                                       d("span", {
                                         className: u(
                                           "min-w-0 truncate",
-                                          "text-sm text-secondary",
+                                          "text-body text-secondary",
                                         ),
                                         children: e.displayName ?? qf(e.id),
                                       }),
                                       d("span", {
                                         className:
-                                          "text-xs text-muted-as-secondary",
+                                          "text-caption text-muted-as-secondary",
                                         children: e.nextRunAt
                                           ? d(YC, { dateStr: e.nextRunAt })
                                           : null,

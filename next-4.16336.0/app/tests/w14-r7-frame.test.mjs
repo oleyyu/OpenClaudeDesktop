@@ -1,5 +1,6 @@
 // W14-code r7 frame: ⌘K Fork while running / archived (fr7-01 / fr7-02), the sidebar Show more classes (fr7-03), the bulk
 // Set model toasts (fr7-04) and the Computer use permission rows with no native module (sh7-02, already official).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';

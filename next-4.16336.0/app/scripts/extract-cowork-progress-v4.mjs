@@ -42,6 +42,269 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
+import { fileKindPorts6 } from './cowork-6-ports.mjs';
+
+// ── claude-6.28899.6-1to1-20261130 lane cowork (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites) ──
+// cds-core stays 4.16336.0 (plan/foundation-handoff.json), so this area keeps its 4.16336.0 cut and provenance; the
+// reviewed 6.28899.6 changes to its declarations are reproduced as exact rewrites of the 4.16 minified text, each citing
+// the 6.28899.6 chunk#local whose raw text carries the `evidence`. Names in `to` are the 4.16 declaration's own locals.
+const P4 = { col: 'cc5a62f6f-CsfnfFRu.js', todo: 'c4038fd41-DJ01Davd.js', s120: 'shared-120-DCdTP1_5.js' };
+const C6 = 'cc5a62f6f-BAf5rUAx.js', T6 = 'c4038fd41-BTlCQBfH.js';
+export const PORTS_6 = [
+  // cowork-03: the docked panel chrome grounds the card (6 shared-100 ad, exported `i`, read by ce5658dc8#xh as the card
+  // chrome): `bg-[…]` became `ground-[…]` (background + --cds-ground / --cds-ground-line / scroll-fade / focus-shadow).
+  { item: 'cowork-03', official: 'shared-100-Clpp0bXi.js#ad', binding: `${P4.s120}#Xn`,
+    from: 'bg-[var(--df-sidebar-bg,var(--cds-surface-1))]', to: 'ground-[var(--df-sidebar-bg,var(--cds-surface-1))]',
+    evidence: ['"dframe-card rounded-lg ground-[var(--df-sidebar-bg,var(--cds-surface-1))] [box-shadow:var(--df-shadow-card,none)]'],
+    why: 'the panel card chrome sets its ground (ground-[…]) instead of a plain background' },
+  // cowork-03: progress nodes stand on the ground (bg-ground + ring-2 ring-ground) instead of the --panel-card-surface var.
+  { item: 'cowork-03', official: `${T6}#B`, binding: `${P4.todo}#H`,
+    from: 'rounded-full bg-[var(--panel-card-surface,var(--cds-surface-1))] text-secondary shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]"',
+    to: 'rounded-full bg-ground text-secondary ring-2 ring-ground"', evidence: ['rounded-full bg-ground text-secondary ring-2 ring-ground"'],
+    why: 'the completed-step node is grounded and ringed with the ground colour' },
+  { item: 'cowork-03', official: `${T6}#V`, binding: `${P4.todo}#U`,
+    from: 'rounded-full bg-[var(--panel-card-surface,var(--cds-surface-1))] shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]"',
+    to: 'rounded-full bg-ground ring-2 ring-ground"', evidence: ['-translate-y-1/2 rounded-full bg-ground ring-2 ring-ground"'],
+    why: 'the current-step node is grounded and ringed with the ground colour' },
+  { item: 'cowork-03', official: `${T6}#V`, binding: `${P4.todo}#U`,
+    from: 'text-muted-as-secondary shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]"', to: 'text-muted-as-secondary ring-2 ring-ground"',
+    evidence: ['rounded-full bg-current text-muted-as-secondary ring-2 ring-ground"'], why: 'the pending-step dot is ringed with the ground colour' },
+  { item: 'cowork-03', official: `${T6}#L`, binding: `${P4.todo}#z`, from: 'from-bg-100 via-bg-100 to-transparent', to: 'from-surface-1 via-surface-1 to-transparent',
+    why: 'the todo row action fade runs from surface-1' },
+  { item: 'cowork-03', official: `${T6}#ne`, binding: `${P4.todo}#ne`, from: '"group/fold relative flex shrink-0 items-stretch gap-2.5 text-start focus:outline-none"',
+    to: '"group/fold relative flex shrink-0 items-stretch gap-2.5 text-start focus:outline-none focus-visible:outline-hidden forced-colors:focus-visible:-outline-offset-2"',
+    why: 'the fold button hides the focus outline (forced colours keep an inset one)' },
+  // cowork-01: the section header row is presentational (6 #N); a real <button data-section-toggle> (6 #ce, inlined as
+  // an element: same DOM) is the focusable control, the row draws its ring with has-[] (6 #oe, inlined with the 4.16
+  // desktop-frame local `ce`), and a click on the row focuses the toggle and toggles (6 #se + #j + shared-frame Ze, inlined).
+  { item: 'cowork-01', official: `${C6}#N`, binding: `${P4.col}#R`,
+    from: 'group-hover/section-header:opacity-100 group-focus-visible/section-header:opacity-100"',
+    to: 'group-hover/section-header:opacity-100 group-has-[[data-section-toggle]:focus-visible]/section-header:opacity-100"',
+    why: 'the hover-only caret also shows while the toggle has keyboard focus' },
+  { item: 'cowork-01', official: `${C6}#N`, binding: `${P4.col}#R`,
+    from: 'transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)]"', to: 'transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none"',
+    why: 'the caret fade honours reduced motion' },
+  { item: 'cowork-01', official: `${C6}#N`, binding: `${P4.col}#R`,
+    from: 't(c,{density:"compact",className:fe,children:ue})', to: 't("div",{className:fe,children:ue})', evidence: ['i("div",{className:me,children:fe})'],
+    why: '6.28899.6 has no density: the header actions sit in a plain div (no nested compact CdsRoot)' },
+  { item: 'cowork-01', official: `${C6}#N`, binding: `${P4.col}#R`,
+    from: 'n("div",{role:"button",tabIndex:0,onClick:g,onKeyDown:e=>{e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")&&(e.preventDefault(),g())},"aria-expanded":h,"data-section-header":"",className:e("group/section-header can-focus w-full flex items-center justify-between text-start select-none draggable-none",L&&"shrink-0",P&&N&&"focus-visible:outline-none",F,S),children:[n("span",{id:l,className:e("flex items-center gap-1 min-w-0",P&&N&&"rounded-sm group-focus-visible/section-header:outline-2 group-focus-visible/section-header:outline-offset-2 group-focus-visible/section-header:outline-fill-accent"),children:[V,N&&J]}),Y,X]})',
+    to: 'n("div",{role:"presentation",onClick:ev=>{ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)&&(ev.currentTarget.querySelector("[data-section-toggle]")?.focus({preventScroll:!0}),g())},"data-section-header":"",className:e("group/section-header w-full flex items-center justify-between cursor-interactive select-none draggable-none",L&&"shrink-0",!(P&&N)&&e("has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]",ce?"has-[[data-section-toggle]:focus-visible]:rounded-lg":"has-[[data-section-toggle]:focus-visible]:rounded-card"),F,S),children:[n("button",{type:"button",id:l,"aria-expanded":h,"data-section-toggle":"","data-testid":"activity-section-toggle",className:e("hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start",!(P&&N)?"outline-none":"rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fill-accent"),children:[V,N&&J]}),Y,X]})',
+    evidence: ['t("div",{role:"presentation",onClick:e=>se(e,h),"data-section-header":"",className:a("group/section-header w-full flex items-center justify-between cursor-interactive select-none draggable-none",R&&"shrink-0",!(F&&P)&&oe(N),I,S),children:[t(ce,{id:c,isExpanded:p,ringOnRow:!(F&&P),children:[H,P&&J]}),Y,X]})'],
+    why: 'the header row is role=presentation; its toggle is a <button aria-expanded data-section-toggle>' },
+  { item: 'cowork-01', official: `${C6}#ce`, binding: `${P4.col}#R`, from: 'n("button",{type:"button",id:l,"aria-expanded":h,"data-section-toggle":"","data-testid":"activity-section-toggle",className:e("hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start",!(P&&N)?"outline-none":',
+    to: 'n("button",{type:"button",id:l,"aria-expanded":h,"data-section-toggle":"","data-testid":"activity-section-toggle",className:e("hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start",!(P&&N)?"outline-none":',
+    evidence: ['i("button",{type:"button",id:t,"aria-expanded":n,"data-section-toggle":"","data-testid":"activity-section-toggle",className:l,children:s})', 'c=r?"outline-none":"rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fill-accent"', 'a("hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start",c,o)'],
+    why: 'citation of the inlined toggle button (CoworkPanelSectionToggle): same element, attributes and classes' },
+  { item: 'cowork-01', official: `${C6}#oe`, binding: `${P4.col}#R`, from: '!(P&&N)&&e("has-[[data-section-toggle]:focus-visible]:outline-2', to: '!(P&&N)&&e("has-[[data-section-toggle]:focus-visible]:outline-2',
+    evidence: ['a("has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]",e?"has-[[data-section-toggle]:focus-visible]:rounded-lg":"has-[[data-section-toggle]:focus-visible]:rounded-card")'],
+    why: 'citation of the inlined row focus ring (desktop frame: rounded-lg, else rounded-card)' },
+  { item: 'cowork-01', official: `${C6}#se`, binding: `${P4.col}#R`, from: 'ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)&&(ev.currentTarget.querySelector("[data-section-toggle]")?.focus({preventScroll:!0}),g())',
+    to: 'ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)&&(ev.currentTarget.querySelector("[data-section-toggle]")?.focus({preventScroll:!0}),g())',
+    evidence: ['e.currentTarget.contains(l(e.target))&&(j(e.currentTarget)?.focus({preventScroll:!0}),t())'],
+    why: 'citation of the inlined row click (l = shared-frame Ze `e?.nodeType===1?e:null`, j = `e.querySelector("[data-section-toggle]")`)' },
+  // cowork-02: the open body and a capped content layer pad 0.5rem under the header (re = "pt-2 -mt-2"); the cap grows by 0.25rem.
+  { item: 'cowork-02', official: `${C6}#N`, binding: `${P4.col}#R`, from: 'Te=M&&"pt-1 -mt-1"', to: 'Te=M&&"pt-2 -mt-2"', evidence: ['De=M&&re,'],
+    why: 'the open body pads pt-2 -mt-2 (re)' },
+  { item: 'cowork-02', official: `${C6}#N`, binding: `${P4.col}#R`, from: 'ke=C&&"overflow-y-auto pt-1 -mt-1"', to: 'ke=C&&"overflow-y-auto"', evidence: ['Ae=w&&"overflow-y-auto",'],
+    why: 'a capped content layer scrolls; its padding moves to Ne' },
+  { item: 'cowork-02', official: `${C6}#N`, binding: `${P4.col}#R`, from: 'scroll-fade-y scroll-fade-size-10 pt-1 -mt-1"', to: 'scroll-fade-y scroll-fade-size-10"',
+    evidence: ['Me=R&&"min-h-0 overflow-y-auto scroll-fade-y scroll-fade-size-10",'], why: 'a shrinking content layer\'s padding moves to Ne' },
+  { item: 'cowork-02', official: `${C6}#N`, binding: `${P4.col}#R`, from: 'e("pointer-events-auto",I,ke,Z,Ae,x)', to: 'e("pointer-events-auto",I,ke,Z,Ae,(!!C||L)&&"pt-2 -mt-2",x)',
+    evidence: ['le=!!w||R,', 'Ne=le&&re,', 'a("pointer-events-auto",L,Ae,je,Me,Ne,x)'], why: 'a capped or shrinking content layer pads pt-2 -mt-2 (Ne = (!!maxContentHeight || shrinks) && re)' },
+  // cowork-05: the Outputs section's "Instructions · CLAUDE.md" rows (6 ce5658dc8#dh, 4.16 c21f11e6d fE) hover with the
+  // ghost fill; the per-folder row also insets its focus outline.
+  { item: 'cowork-05', official: 'ce5658dc8-Bq4Y0bZt.js#dh', binding: 'c21f11e6d-Cyj5xu_D.js#fE',
+    from: 'writeLocalFile&&l&&(r?p(qT,{onClick:()=>g(!0)}):h("button",{type:"button",onClick:()=>g(!0),className:"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-surface-0 w-full text-start"',
+    to: 'writeLocalFile&&l&&(r?p(qT,{onClick:()=>g(!0)}):h("button",{type:"button",onClick:()=>g(!0),className:"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start"',
+    evidence: ['writeLocalFile&&f&&(a?u(qm,{onClick:()=>_(!0)}):i("button",{type:"button",onClick:()=>_(!0),className:"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start"'],
+    why: 'the single-folder Instructions row hovers with the ghost fill' },
+  { item: 'cowork-05', official: 'ce5658dc8-Bq4Y0bZt.js#dh', binding: 'c21f11e6d-Cyj5xu_D.js#fE',
+    from: 'writeLocalFile&&(r?p(qT,{onClick:()=>g(!0)}):h("button",{type:"button",onClick:()=>g(!0),className:"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-surface-0 w-full text-start"',
+    to: 'writeLocalFile&&(r?p(qT,{onClick:()=>g(!0)}):h("button",{type:"button",onClick:()=>g(!0),className:"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start focus-visible:-outline-offset-2"',
+    evidence: ['writeLocalFile&&(a?u(qm,{onClick:()=>_(!0)}):i("button",{type:"button",onClick:()=>_(!0),className:"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start focus-visible:-outline-offset-2"'],
+    why: 'the per-folder Instructions row hovers with the ghost fill and insets its focus outline' },
+  // cowork-14: archives (6 c6d95df57#de: the extension list shared-174 Ev ["zip","tar","gz","rar","7z","bz2","xz","tgz"],
+  // inlined) are the archive kind, drawn with the plain File icon (#P); the icon-name reverse map drops Archive (#F).
+  { item: 'cowork-14', official: 'c6d95df57-C6Rv83st.js#P', binding: 'shared-38-DyF0_Fim.js#po', from: 'archive:{icon:"Archive",hue:"gray"}', to: 'archive:{icon:"File",hue:"gray"}',
+    why: 'archives use the File icon (gray)' },
+  { item: 'cowork-14', official: 'c6d95df57-C6Rv83st.js#F', binding: 'shared-38-DyF0_Fim.js#ho', from: 'Globe:"webPage",Archive:"archive"}', to: 'Globe:"webPage"}',
+    evidence: ['Code:"code",Image:"image",Globe:"webPage"}'], why: 'no Archive icon name maps to a kind any more' },
+  { item: 'cowork-14', official: 'c6d95df57-C6Rv83st.js#de', binding: 'shared-38-DyF0_Fim.js#go', from: 'q.includes(n)?"audio":ho[e]',
+    to: 'q.includes(n)?"audio":["zip","tar","gz","rar","7z","bz2","xz","tgz"].includes(n)?"archive":ho[e]', evidence: ['x.includes(n)?"audio":b.includes(n)?"archive":F[e]'],
+    why: 'an archive extension is the archive kind (b = shared-174 Ev, inlined)' },
+  { item: 'cowork-14', official: 'shared-174-Uzjlgfhw.js#Ev', binding: 'shared-38-DyF0_Fim.js#go', from: '["zip","tar","gz","rar","7z","bz2","xz","tgz"]', to: '["zip","tar","gz","rar","7z","bz2","xz","tgz"]',
+    evidence: ['Ev=["zip","tar","gz","rar","7z","bz2","xz","tgz"]'], why: 'citation of the inlined archive extension list' },
+  // cowork-14, panel rows: the outputs list draws its icon through shared-9 FT (jT[ET(path)]); 6.28899.6 shared-12 Ir
+  // (Mr[Dr(path)]) classifies archives as doc (jr) and its icon table Mr has no archive entry, so archives draw File.
+  { item: 'cowork-14', official: 'shared-12-DKR53H0E.js#jr', binding: 'shared-9-BgdM6Y1f.js#AT', from: 'if(Yw.has(e))return"archive";',
+    to: 'if(Yw.has(e))return"doc";', evidence: ['if(br.has(e))return"doc";'], why: 'archive extensions are the doc kind (File icon) in the file-path icon' },
+  { item: 'cowork-14', official: 'shared-12-DKR53H0E.js#Mr', binding: 'shared-9-BgdM6Y1f.js#jT', from: 'image:"Image",archive:"Archive",skill:"Scroll"}',
+    to: 'image:"Image",skill:"Scroll"}', why: 'the file-path icon table has no Archive entry' },
+  ...fileKindPorts6(),
+  { item: 'cowork-02', official: `${C6}#N`, binding: `${P4.col}#R`, from: 'C?{maxHeight:C}:void 0', to: 'C?{maxHeight:`calc(${C} + 0.25rem)`}:void 0',
+    evidence: ['w?{maxHeight:`calc(${w} + 0.25rem)`}:void 0'], why: 'the cap includes the extra 0.25rem of top padding' },
+  // ── fix pass 2 (cowork/fix2) ──
+  // cowork-19: every panel hover that was hover:bg-surface-0 is hover:bg-fill-ghost-hover in 6.28899.6 (Scratchpad toggle
+  // #hm, folder header row #Gm, connected-files toggle #Yl); cowork-20: the Scratchpad block drops border-border-300 and its
+  // clipping layers (Scratchpad, folder group, connected files) bleed into the scrollbar gutter ("-me-2 pe-2", 6 builds it
+  // as f("min-h-0 overflow-hidden","-me-2 pe-2"), the same class string inlined here). 6 also inlines Bb ("mt-2 first:mt-0")
+  // and still passes showOperationVerb:!0 to the non-flat Scratchpad list, both unchanged from 4.16.
+  { item: 'cowork-20', official: 'ce5658dc8-Bq4Y0bZt.js#hm', binding: 'c21f11e6d-Cyj5xu_D.js#ET',
+    from: 'f("mt-2 -mx-3 px-3 border-t-0.5 border-border-300 pt-2",u)', to: 'f("mt-2 -mx-3 px-3 border-t-0.5 pt-2",u)',
+    evidence: ['f("mt-2 -mx-3 px-3 border-t-0.5 pt-2",p)'], why: 'the Scratchpad block\'s top rule uses the default border colour (no border-border-300)' },
+  { item: 'cowork-19', official: 'ce5658dc8-Bq4Y0bZt.js#hm', binding: 'c21f11e6d-Cyj5xu_D.js#ET',
+    from: 'text-muted-as-secondary hover:bg-surface-0 transition-colors"', to: 'text-muted-as-secondary hover:bg-fill-ghost-hover transition-colors"',
+    evidence: ['className:"flex items-center gap-1 w-full py-1.5 px-1 -mx-1 rounded text-caption-regular font-sans text-muted-as-secondary hover:bg-fill-ghost-hover transition-colors"'],
+    why: 'the Scratchpad toggle hovers with the ghost fill' },
+  { item: 'cowork-20', official: 'ce5658dc8-Bq4Y0bZt.js#hm', binding: 'c21f11e6d-Cyj5xu_D.js#ET',
+    from: 'p("div",{className:"min-h-0 overflow-hidden",children:p("div",{className:"ps-5 pt-1"', to: 'p("div",{className:"min-h-0 overflow-hidden -me-2 pe-2",children:p("div",{className:"ps-5 pt-1"',
+    evidence: ['C=J0($,27)?K0($,27,f("min-h-0 overflow-hidden","-me-2 pe-2")):$[27]', 'u("div",{className:C,children:u("div",{className:"ps-5 pt-1"'],
+    why: 'the Scratchpad list\'s clipping layer extends into the end gutter (-me-2 pe-2)' },
+  { item: 'cowork-19', official: 'ce5658dc8-Bq4Y0bZt.js#Yl', binding: 'c21f11e6d-Cyj5xu_D.js#Hb',
+    from: '"hover:bg-surface-0 transition-colors"', to: '"hover:bg-fill-ghost-hover transition-colors"', why: 'the connected-files toggle hovers with the ghost fill' },
+  { item: 'cowork-20', official: 'ce5658dc8-Bq4Y0bZt.js#Yl', binding: 'c21f11e6d-Cyj5xu_D.js#Hb',
+    from: 'p("div",{className:"min-h-0 overflow-hidden",children:p("div",{className:"mt-1",children:x})})',
+    to: 'p("div",{className:"min-h-0 overflow-hidden -me-2 pe-2",children:p("div",{className:"mt-1",children:x})})',
+    evidence: ['S=J0($,25)?K0($,25,f("min-h-0 overflow-hidden","-me-2 pe-2")):$[25]', 'u("div",{className:S,children:u("div",{className:"mt-1",children:C})})'],
+    why: 'the connected-files list\'s clipping layer extends into the end gutter' },
+  { item: 'cowork-19', official: 'ce5658dc8-Bq4Y0bZt.js#Gm', binding: 'c21f11e6d-Cyj5xu_D.js#GT',
+    from: 'p(P,{density:"compact",children:h("div",{className:"group flex items-center gap-1 py-1.5 px-1 -mx-1 rounded hover:bg-surface-0 transition-colors",children:[B,V]})})',
+    to: 'h("div",{className:"group flex items-center gap-1 py-1.5 px-1 -mx-1 rounded hover:bg-fill-ghost-hover transition-colors",children:[B,V]})',
+    evidence: ['i("div",{className:"group flex items-center gap-1 py-1.5 px-1 -mx-1 rounded hover:bg-fill-ghost-hover transition-colors",children:[ie,ae]})'],
+    why: 'the folder header row hovers with the ghost fill; 6.28899.6 has no density, so no nested compact CdsRoot' },
+  { item: 'cowork-20', official: 'ce5658dc8-Bq4Y0bZt.js#Gm', binding: 'c21f11e6d-Cyj5xu_D.js#GT',
+    from: 'h("div",{className:"min-h-0 overflow-hidden ps-5",children:[u,O&&j]})', to: 'h("div",{className:"min-h-0 overflow-hidden ps-5 -me-2 pe-2",children:[u,O&&j]})',
+    evidence: ['i("div",{className:f("min-h-0 overflow-hidden ps-5","-me-2 pe-2"),children:[m,P&&R]})'], why: 'the folder group\'s clipping layer extends into the end gutter' },
+  // cowork-24: further 6.28899.6 changes to this chunk's panel declarations (found by cowork/fix2/tools/areadiff.mjs).
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Jl', binding: 'c21f11e6d-Cyj5xu_D.js#Vb',
+    from: '"-mx-2 -my-1 min-h-0 overflow-hidden px-2 py-1"', to: '"-mx-3 -my-1 min-h-0 overflow-hidden px-3 py-1"', why: 'the flat collapsible body bleeds 0.75rem each side' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Zd', binding: 'c21f11e6d-Cyj5xu_D.js#VS',
+    from: 'p("span",{className:"text-muted-as-tertiary text-xs",children:s})', to: 'p("span",{className:"text-muted-as-secondary text-xs",children:s})',
+    evidence: ['u("span",{className:"text-muted-as-secondary text-xs",children:c})'], why: 'the activity tooltip count line is muted-as-secondary' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#ef', binding: 'c21f11e6d-Cyj5xu_D.js#HS',
+    from: 'bg-page [box-shadow:0_0_0_2px_var(--cds-page-bg)]', to: 'bg-ground ring-2 ring-ground',
+    evidence: ['"relative inline-flex rounded-full bg-ground ring-2 ring-ground ms-[calc(-1*var(--chip-stack-overlap))]"'],
+    why: 'a context chip stands on the card ground and rings with it (the card sets --cds-ground, cowork-03)' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#ef', binding: 'c21f11e6d-Cyj5xu_D.js#KS',
+    from: 'C=i?"border-stronger bg-surface-1":"border-alpha-2 bg-surface-2 group-hover/chip:bg-fill-ghost-hover focus-visible:bg-fill-ghost-hover"',
+    to: 'C=i?"border-stronger bg-surface-1 forced-colors:border-2 forced-colors:border-[color:Highlight]":"border-alpha-2 bg-surface-2 group-hover/chip:bg-fill-ghost-hover focus-visible:bg-fill-ghost-selected"',
+    evidence: ['T=a?"border-stronger bg-surface-1 forced-colors:border-2 forced-colors:border-[color:Highlight]":"border-alpha-2 bg-surface-2 group-hover/chip:bg-fill-ghost-hover focus-visible:bg-fill-ghost-selected"'],
+    why: 'a selected chip gets a forced-colours border; a focused chip takes the ghost-selected fill' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#tf', binding: 'c21f11e6d-Cyj5xu_D.js#qS',
+    from: '"[--cds-page-bg:var(--panel-card-surface,var(--df-sidebar-bg,var(--cds-surface-1)))]",', to: '',
+    evidence: ['f("isolate flex flex-nowrap items-center py-1.5","[--chip-stack-overlap:6px]","ps-[var(--chip-stack-overlap)]")'],
+    why: 'the chip stack no longer re-points --cds-page-bg (chips use the ground)' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#ou', binding: 'c21f11e6d-Cyj5xu_D.js#Qb',
+    from: 'p(Y,{name:"Download",size:"sm",bold:!0})', to: 'p(Y,{name:"Download",size:"md"})', evidence: ['u(w,{name:"Download",size:"md"})'],
+    why: 'the Download all glyph is md, not bold sm' },
+  // cowork-24, output rows (4.16 IS -> 6 Kd, wrapped by #fu): current row and pressed state classes, the Show in Folder
+  // button reveals on its own row group (group/folder) and is described by the row name (a second useId, `ae`), and the
+  // row div carries data-testid="activity-row" (#fu; its context menu only opens for downloadable outputs, which local
+  // files never are, so `data-pressed` stays unset and the menu is not ported).
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Kd', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: 'ne=o?"bg-neutral-30 rounded-md":A&&"hover:bg-fill-ghost-hover"',
+    to: 'ne=o?"current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover rounded-md forced-colors:relative":A&&"hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover"',
+    evidence: ['ge=c?"current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover rounded-md forced-colors:relative":N&&"hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover"'],
+    why: 'the current output row is a current-nav-row (forced colours keep it visible); a pressed row keeps the hover fill' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Kd', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: 'te=A&&"group cursor-interactive"', to: 'te=f(A&&"group cursor-interactive",j&&"group/folder")',
+    evidence: ['me=N&&"group cursor-interactive",he=F&&"group/folder"', 'f("flex items-center gap-2.5 py-1.5 rounded",pe,me,he,ge)'],
+    why: 'a row that can show its folder is a group/folder (same class order as me, he)' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Kd', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: 'group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"', to: 'group-hover/folder:opacity-100 focus-visible:opacity-100 transition-opacity"',
+    evidence: ['"!size-5 text-muted-as-secondary flex-shrink-0 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 transition-opacity"'],
+    why: 'the Show in Folder button appears on hover of its own row' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Kd', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: 'B=T(),V=E(!1)', to: 'B=T(),B6id=T(),V=E(!1)', evidence: ['ae=_(),oe=_()'],
+    why: 'a second id names the row (useId is stable, so the memo slots below need no new dependency)' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Kd', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: 'p("span",{...U,className:J,dir:G,children:oe})', to: 'p("span",{id:B6id,...U,className:J,dir:G,children:oe})',
+    evidence: ['u("span",{id:ae,...ue,className:Ce,dir:H,children:U})'], why: 'the row name carries that id' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Kd', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: '"aria-label":l.formatMessage({defaultMessage:"Show in Folder",id:"qJzHPN7NHs"}),onClick:M',
+    to: '"aria-label":l.formatMessage({defaultMessage:"Show in Folder",id:"qJzHPN7NHs"}),"aria-describedby":B6id,onClick:M',
+    evidence: ['"aria-label":m.formatMessage({defaultMessage:"Show in Folder",id:"qJzHPN7NHs"}),"aria-describedby":ae,onClick:I'],
+    why: 'Show in Folder is described by the row name' },
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#fu', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: 'h("div",{role:"presentation",onClick:k,...x,className:re,children:[K,ce,le,fe,pe,me]})',
+    to: 'h("div",{"data-testid":"activity-row",role:"presentation",onClick:k,...x,className:re,children:[K,ce,le,fe,pe,me]})',
+    evidence: ['u("div",{"data-testid":"activity-row",...n,"data-pressed":f})'], why: 'the output row div is the activity-row (Kd passes role/onClick/className through #fu)' },
+  // cowork-24: the folder instructions dialog has no header description in 6.28899.6 (#Cf; the PHI hint below the editor,
+  // cdecbec83 t, renders only for a "restricted" org and is null here).
+  { item: 'cowork-24', official: 'ce5658dc8-Bq4Y0bZt.js#Cf', binding: 'c21f11e6d-Cyj5xu_D.js#SC',
+    from: 'p(ie.Header,{showClose:!1,description:p(Q,{defaultMessage:"Use this to give Claude instructions for working in this folder.",id:"VOHzFFMkVd"}),children:',
+    to: 'p(ie.Header,{showClose:!1,children:', evidence: ['u(z.Header,{showClose:!1,children:u(X,{defaultMessage:"Folder instructions",id:"dqW6sjmil4"})})'],
+    why: 'the Folder instructions dialog header has no description line' },
+  // ── cowork-r2-05: 6.28899.6 shared-9#ZD filename truncation, ce5658dc8#Gm/#Kd/#Qd/#wf ──
+  { item: 'cowork-r2-05', official: 'shared-9-BGHwpAny.js#ZD', binding: 'shared-38-DyF0_Fim.js#aa',
+    from: 'className:"min-w-0 overflow-hidden text-ellipsis whitespace-pre",children:o',
+    to: 'dir:"ltr",className:"min-w-0 shrink-[100000] truncate",children:o',
+    evidence: ['v("span",{dir:"ltr",className:"min-w-0 shrink-[100000] truncate",children:n})'],
+    why: 'filename stem shrinks with shrink-[100000] truncate so extension stays un-truncated (shared-9#ZD)' },
+  { item: 'cowork-r2-05', official: 'shared-9-BGHwpAny.js#ZD', binding: 'shared-38-DyF0_Fim.js#aa',
+    from: 'className:"inline-flex min-w-0 max-w-full [text-decoration:inherit]"',
+    to: 'className:"inline-flex max-w-full align-bottom"',
+    evidence: ['className:"inline-flex max-w-full align-bottom"'],
+    why: 'filename container uses inline-flex max-w-full align-bottom (shared-9#ZD)' },
+  { item: 'cowork-r2-05', official: 'shared-9-BGHwpAny.js#ZD', binding: 'shared-38-DyF0_Fim.js#oa',
+    from: 'className:"min-w-[1em] overflow-hidden text-ellipsis whitespace-pre"',
+    to: 'dir:"ltr",className:"min-w-0 shrink-[100000] truncate"',
+    evidence: ['v("span",{dir:"ltr",className:"min-w-0 shrink-[100000] truncate",children:n})'],
+    why: 'folder segment uses shrink-[100000] truncate (shared-9#ZD)' },
+  // Gm: span gets id, Go to folder button gets aria-describedby (both flat and card arms).
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#Gm', binding: 'c21f11e6d-Cyj5xu_D.js#GT',
+    from: 'b=su(),x=w(e_),S=D(),',
+    to: 'b=su(),G6id=_useId6(),x=w(e_),S=D(),',
+    evidence: ['T=Z(),E=_(),D=g(qo),'],
+    why: 'folder group allocates useId for aria-describedby (ce5658dc8#Gm)' },
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#Gm', binding: 'c21f11e6d-Cyj5xu_D.js#GT',
+    from: '"aria-label":b.formatMessage({defaultMessage:"Go to folder",id:"Fk7Y4kOEei"}),onClick:E}):void 0):$[27],r=J5($,28,A,y,l,e,n)?K5($,28,A,y,l,e,n,p(zb,{label:A,',
+    to: '"aria-label":b.formatMessage({defaultMessage:"Go to folder",id:"Fk7Y4kOEei"}),"aria-describedby":G6id,onClick:E}):void 0):$[27],r=J5($,28,A,y,l,e,n)?K5($,28,A,y,l,e,n,p(zb,{label:p("span",{id:G6id,children:A}),',
+    evidence: ['u("span",{id:E,children:I})', '"aria-describedby":E,onClick:N'],
+    why: 'flat folder group wraps label in span#id and links Go to folder via aria-describedby (ce5658dc8#Gm)' },
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#Gm', binding: 'c21f11e6d-Cyj5xu_D.js#GT',
+    from: 'p("span",{className:"truncate text-caption-regular font-sans text-muted-as-secondary",children:A})',
+    to: 'p("span",{id:G6id,className:"truncate text-caption-regular font-sans text-muted-as-secondary",children:A})',
+    evidence: ['u("span",{id:E,className:"truncate text-caption-regular font-sans text-muted-as-secondary",children:I})'],
+    why: 'card folder group label span gets id (ce5658dc8#Gm)' },
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#Gm', binding: 'c21f11e6d-Cyj5xu_D.js#GT',
+    from: '"aria-label":b.formatMessage({defaultMessage:"Go to folder",id:"Fk7Y4kOEei"}),onClick:E})):$[60]',
+    to: '"aria-label":b.formatMessage({defaultMessage:"Go to folder",id:"Fk7Y4kOEei"}),"aria-describedby":G6id,onClick:E})):$[60]',
+    evidence: ['"aria-label":T.formatMessage({defaultMessage:"Go to folder",id:"Fk7Y4kOEei"}),"aria-describedby":E'],
+    why: 'card folder group Go to folder button gets aria-describedby (ce5658dc8#Gm)' },
+  // Kd: hostPath sr-only description + hidden attribute on sr-only span + aria-describedby when desc exists.
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#Kd', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: '...z?{"aria-disabled":!0,"aria-describedby":B}:{},',
+    to: '"aria-disabled":z?!0:void 0,"aria-describedby":((m||t.hostPath!==void 0)&&[F,yp(t.hostPath??t.filePath)].filter(Boolean).join(". "))?B:void 0,',
+    evidence: ['"aria-disabled":ie?!0:void 0,"aria-describedby":ne===null?void 0:oe,'],
+    why: 'output row aria-describedby links to preview/hostPath sr-only description (ce5658dc8#Kd)' },
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#Kd', binding: 'c21f11e6d-Cyj5xu_D.js#IS',
+    from: 'fe=J2($,73,F,B)?K2($,73,F,B,F!==null&&p("span",{id:B,className:"sr-only",children:F})):$[75],',
+    to: 'fe=(()=>{let _d=((m||t.hostPath!==void 0)&&[F,yp(t.hostPath??t.filePath)].filter(Boolean).join(". "))||null;return _d!==null&&p("span",{id:B,className:"sr-only",hidden:H,children:_d})})(),',
+    evidence: ['ne!==null&&u("span",{id:oe,className:"sr-only",hidden:le,children:ne})', '(y||t.hostPath!==void 0)&&[z,B].filter(Boolean).join(". ")||null'],
+    why: 'output row sr-only description includes hostPath and sets hidden when interactive (ce5658dc8#Kd)' },
+  // Qd: isFile uses filename component (sp / Kn) with "ms-1 me-0.5 text-body".
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#Qd', binding: 'c21f11e6d-Cyj5xu_D.js#WS',
+    from: 'let $=J9(8),{name:t,rtl:n,isFile:r}=e,i=r!==void 0&&r,a=n?"rtl":"ltr",o=J2($,0,t,a)?K2($,0,t,a,lp(t,a)):$[2],s=i&&o;return o?J2($,5,s,t)?K2($,5,s,t,p("span",{className:"ms-1 me-0.5 flex min-w-0 text-body",children:s?p(sp,{name:t}):p("span",{dir:"auto",className:"min-w-0 truncate",children:t})})):$[7]:J1($,3,t)?K1($,3,t,p("span",{className:"ms-1 me-0.5 min-w-0 truncate text-body",children:t})):$[4]',
+    to: 'let $=J9(8),{name:t,rtl:n,isFile:r}=e;if(r!==void 0&&r)return p("span",{className:"ms-1 me-0.5 text-body",children:p(sp,{name:t})});let a=n?"rtl":"ltr",o=J2($,0,t,a)?K2($,0,t,a,lp(t,a)):$[2];return o?J1($,5,t)?K1($,5,t,p("span",{className:"ms-1 me-0.5 flex min-w-0 text-body",children:p("span",{dir:"auto",className:"min-w-0 truncate",children:t})})):$[7]:J1($,3,t)?K1($,3,t,p("span",{className:"ms-1 me-0.5 min-w-0 truncate text-body",children:t})):$[4]',
+    evidence: ['return r!==void 0&&r?J1($,0,t)?K1($,0,t,u(Kn,{className:"ms-1 me-0.5 text-body",children:t})):$[1]:'],
+    why: 'chip name with isFile renders filename component with ms-1 me-0.5 text-body (ce5658dc8#Qd)' },
+  // wf (SC / CC / xC): folder instructions editor passes isOpen, shows read-only textarea while loading, handles
+  // changed_on_disk conflict banner ("This file changed on disk since you started editing.", Discard / Save anyway),
+  // conflict error toast after close, and ConfirmDiscard.
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#Cf', binding: 'c21f11e6d-Cyj5xu_D.js#SC',
+    from: 'p(CC,{sessionId:i,folderPath:r,onCancel:s,onSaved:n},u)',
+    to: 'p(CC,{isOpen:t,sessionId:i,folderPath:r,onCancel:s,onSaved:n},u)',
+    evidence: ['u(wf,{isOpen:t,sessionId:a,folderPath:r,onCancel:c,onSaved:n},f)'],
+    why: 'pass isOpen into folder instructions editor body for post-close conflict detection (ce5658dc8#Cf/#wf)' },
+  { item: 'cowork-r2-05', official: 'ce5658dc8-Bq4Y0bZt.js#wf', binding: 'c21f11e6d-Cyj5xu_D.js#CC',
+    from: 'function CC(e){let $=J9(29),{sessionId:t,folderPath:n,onCancel:r,onSaved:i}=e,a=su(),o=ai(),{addError:s}=Oi(),[c,l]=_(""),u=E(""),[d,f]=_(!0),[m,g]=_(!1),y=`${n}/CLAUDE.md`,b,x;J3($,0,o,y,t)?(b=()=>{o.track({event_key:"cowork.memory_editor.opened",session_id:t});let e=!1;return bC({sessionId:t,claudeMdPath:y,analytics:o,setContent:e=>{u.current=e,l(e)},setIsLoading:f,isCancelled:()=>e}),()=>{e=!0}},x=[t,y,o],K4($,0,o,y,t,b,x)):(b=$[3],x=$[4]),S(b,x);let C=J5($,5,s,o,y,i,t)?K5($,5,s,o,y,i,t,()=>xC({sessionId:t,claudeMdPath:y,content:u.current,analytics:o,addError:s,onClose:i,setIsSaving:g})):$[10],w=J3($,11,a,d,c)?K3($,11,a,d,c,p("div",{children:d?p("div",{className:"flex items-center justify-center h-64 text-muted-as-secondary",children:p(Q,{defaultMessage:"Loading...",id:"gjBiyjshwX"})}):p("textarea",{defaultValue:c,onChange:e=>{u.current=e.target.value},"aria-label":a.formatMessage({defaultMessage:"Instructions",id:"Cntk+3fYyG"}),className:"w-full h-96 p-3 font-mono text-sm rounded-lg border bg-surface-1 text-primary resize-y focus:outline-none focus:ring-2 focus:ring-brand-100",placeholder:a.formatMessage({defaultMessage:`Example:\nThis folder contains marketing campaign briefs written for external agencies\nTone: direct and professional, not chatty\nKeep deliverables and timelines in a table format`,id:"RP0HgGFG5M"}),spellCheck:!1})})):$[14],T=J0($,15)?K0($,15,p(Q,{defaultMessage:"Cancel",id:"47FYwba+bI"})):$[15],D=J1($,16,r)?K1($,16,r,p(L,{variant:"secondary",onClick:r,children:T})):$[17],O=J0($,18)?K0($,18,p(Q,{defaultMessage:"Save",id:"jvo0vs3nF0"})):$[18],k=J3($,19,C,d,m)?K3($,19,C,d,m,p(L,{variant:"primary",onClick:C,disabled:d,busy:m,children:O})):$[22],A=J2($,23,D,k)?K2($,23,D,k,h(ie.Footer,{children:[D,k]})):$[25];return J2($,26,w,A)?K2($,26,w,A,h(v,{children:[w,A]})):$[28]}',
+    to: 'function CC(e){let{isOpen:op,sessionId:t,folderPath:n,onCancel:r,onSaved:i}=e,a=su(),o=ai(),{addError:s}=Oi(),fref=E(null),u=E(""),base=E(""),[d,f]=_(!0),[cf,setCf]=_(),[m,g]=_(!1),openRef=E(op!==!1);openRef.current=op!==!1;let y=`${n}/CLAUDE.md`,vid=T(),showText=txt=>{base.current=txt,u.current=txt;let el=fref.current;el&&(el.value=txt,el.scrollTop=el.scrollHeight)};S(()=>{o.track({event_key:"cowork.memory_editor.opened",session_id:t});let cancelled=!1;return bC({sessionId:t,claudeMdPath:y,analytics:o,setContent:showText,setIsLoading:f,isCancelled:()=>cancelled}),()=>{cancelled=!0}},[t,y,o]);let doSave=replaces=>{g(!0);Promise.resolve(Te?.writeLocalFile?.(t,encodeURIComponent(y),u.current,replaces!==void 0?{replaces}:void 0)).then(res=>{if(res&&typeof res=="object"&&res.code==="changed_on_disk"){if(openRef.current&&fref.current){setCf(prev=>({onDisk:res.onDisk??"",refusals:(prev?.refusals??0)+1}));return}s(a.formatMessage({defaultMessage:"Your changes to {name} weren\\u2019t saved because the file changed on disk. Reopen the file to see the latest version.",id:"+0+47o3Ngm"},{name:"CLAUDE.md"}),{messageForLogging:"folder instructions conflict after close",errorContext:{tags:{source:"memory_editor_conflict"}}});return}if(!res)throw l(Error("File system is not available"),"File system is not available","literal");o.track({event_key:"cowork.memory_editor.saved",session_id:t,content_length:u.current.length}),i()},err=>{if(err?.code==="changed_on_disk"){if(openRef.current&&fref.current){setCf(prev=>({onDisk:err.onDisk??"",refusals:(prev?.refusals??0)+1}));return}s(a.formatMessage({defaultMessage:"Your changes to {name} weren\\u2019t saved because the file changed on disk. Reopen the file to see the latest version.",id:"+0+47o3Ngm"},{name:"CLAUDE.md"}),{messageForLogging:"folder instructions conflict after close",errorContext:{tags:{source:"memory_editor_conflict"}}});return}s(au({defaultMessage:"Failed to save changes. You can try again.",id:"ielWbYQkat"}),{error:err,errorContext:{tags:{source:"memory_editor_save"}}}),o.track({event_key:"cowork.memory_editor.save_failed",session_id:t})}).finally(()=>g(!1))},conflictBanner=cf&&h("div",{role:"none",className:"mb-md flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-tint-warning px-3 py-2 text-body",children:[p("span",{role:"alert",children:p("span",{id:vid,children:p(Q,{defaultMessage:"This file changed on disk since you started editing.",id:"aS2YDxiDxN"})})},cf.refusals),h("div",{className:"flex items-center gap-2 shrink-0",children:[p(L,{variant:"ghost",disabled:m,"aria-describedby":vid,onClick:()=>{showText(cf.onDisk),setCf(void 0),fref.current?.focus()},children:p(Q,{defaultMessage:"Discard",id:"nmpevlUATU"})}),p(L,{variant:"secondary",busy:m,"aria-describedby":vid,onClick:()=>doSave(cf.onDisk),children:p(Q,{defaultMessage:"Save anyway",id:"ZTFoCug2OL"})})]})]}),w=p("div",{children:p("textarea",{ref:fref,readOnly:d,onChange:ev=>{u.current=ev.target.value},"aria-label":a.formatMessage({defaultMessage:"Instructions",id:"Cntk+3fYyG"}),"aria-describedby":vid,className:"w-full h-96 p-3 font-mono text-sm rounded-lg border bg-surface-1 text-primary resize-y focus:outline-none focus:ring-2 focus:ring-brand-100",placeholder:d?a.formatMessage({defaultMessage:"Loading...",id:"gjBiyjshwX"}):a.formatMessage({defaultMessage:`Example:\nThis folder contains marketing campaign briefs written for external agencies\nTone: direct and professional, not chatty\nKeep deliverables and timelines in a table format`,id:"RP0HgGFG5M"}),spellCheck:!1})}),A=h(ie.Footer,{children:[p(L,{variant:"secondary",onClick:r,children:p(Q,{defaultMessage:"Cancel",id:"47FYwba+bI"})}),p(L,{variant:"primary",onClick:()=>doSave(base.current),disabled:d,busy:m,"aria-describedby":vid,children:p(Q,{defaultMessage:"Save",id:"jvo0vs3nF0"})})]}),cd=ie.ConfirmDiscard&&p(ie.ConfirmDiscard,{when:!m&&"edited"});return h(v,{children:[conflictBanner,w,A,cd]})}var _useId6=T;',
+    evidence: ['defaultMessage:"This file changed on disk since you started editing.",id:"aS2YDxiDxN"', 'defaultMessage:"Save anyway",id:"ZTFoCug2OL"', 'defaultMessage:"Discard",id:"nmpevlUATU"', 'readOnly:oe', 'z.ConfirmDiscard,{when:be}'],
+    why: 'folder instructions editor uses read-only textarea while loading, changed_on_disk conflict banner (Discard / Save anyway), post-close conflict error, and ConfirmDiscard (ce5658dc8#wf)' },
+];
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -49,7 +312,7 @@ export const COWORK_PROGRESS_V4_OUTPUT = 'src/generated/cowork-progress-v4';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6, same pin as composer-env-v4 / code-start-v4).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PANEL = 'c21f11e6d-Cyj5xu_D.js';
 export const COLUMN = 'cc5a62f6f-CsfnfFRu.js';
@@ -344,7 +607,7 @@ export async function extractCoworkProgressV4({ check = false, dryRun = false } 
       };
     },
   };
-  return runSlicer(cfg, { check, dryRun });
+  return runSlicer({ ...cfg, rewrites: await ports6(PORTS_6) }, { check, dryRun });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

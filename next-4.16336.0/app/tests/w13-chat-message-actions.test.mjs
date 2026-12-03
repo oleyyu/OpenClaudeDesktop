@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -162,7 +163,8 @@ test('SSR: the disclaimer is U9 where the conversation ends, linking the support
   assert.ok(ca2v4.includes('className:"not-hover:not-focus-visible:text-muted-as-tertiary hover:text-secondary transition",children:i?'));
   assert.ok(ca2v4.includes('defaultMessage:"Claude is AI and can make mistakes. Please double-check responses."'));
   assert.match(html, /^<div role="note" data-disclaimer="true" class="pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary">/);
-  assert.match(html, /<a href="https:\/\/support\.anthropic\.com\/en\/articles\/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on" target="_blank" rel="noopener noreferrer" class="not-hover:not-focus-visible:text-muted-as-tertiary hover:text-secondary transition">DeepSeek is AI and can make mistakes\. Please double-check responses\.<\/a>/); // fix-r2 U-14 (E83): the running assistant, was Claude
+  // claude-6.28899.6-1to1 chat-01 (ca2ef848d H9): support.claude.com and not-focus-visible:text-muted.
+  assert.match(html, /<a href="https:\/\/support\.claude\.com\/articles\/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on" target="_blank" rel="noopener noreferrer" class="not-hover:not-focus-visible:text-muted hover:text-secondary transition">DeepSeek is AI and can make mistakes\. Please double-check responses\.<\/a>/); // fix-r2 U-14 (E83): the running assistant, was Claude
   i18n.setLocale('zh-CN');
   try {
     assert.match(renderToStaticMarkup(h(actions.SourceChatDisclaimer, { conversationUuid: 't1' })), /DeepSeek 是 AI，可能会出错。请核实回答内容。/); // fix-r2 U-14 (E83), was Claude
@@ -184,7 +186,7 @@ test('context menu: MessageContextMenu is one "Attach as context" item; the tran
   assert.match(transcript, /menu && menu\.kind !== "chat" && <SourceMenu\.Popup /);
   const main = local('src/main.jsx');
   assert.match(main, /messageActions=\{mode === "chat" \? \{ \.\.\.transcriptActions, surface: "chat", incognito: isIncognitoSession\(current, sessionMetadata\) \/\* w13-close-chat-messages \*\/ \} : transcriptActions/);
-  assert.match(main, /if \(mode === "chat" && current\) \{[\s\S]{0,1700}<SourceChatMessageActions conversationUuid=\{current\}/); // w13-chatfn-tools: + the C9 nudge
+  assert.match(main, /if \(mode === "chat" && current\) \{[\s\S]{0,2900}<SourceChatMessageActions conversationUuid=\{current\}/); // w13-chatfn-tools: + the C9 nudge; claude-6.28899.6-1to1 chat-03: + its Turn on web search switch
   assert.match(main, /sendMessage\(chatPrompt, turnAttachments\(items, footer\.turnId\), \[\], \{ resend: true \}\)/);
   assert.match(local('electron/main.cjs'), /case "chat-feedback": return \(chatFeedbackStore \?\?= \(await import\("\.\/chat-feedback\.mjs"\)\)\.createChatFeedbackStore/);
 });

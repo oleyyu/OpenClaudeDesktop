@@ -13,9 +13,11 @@ var EO = [
   "share",
   "organize",
   "settings",
+  "machine",
   "view",
   "staff",
   "panes",
+  "report",
   "remove",
 ];
 function DO(e) {

@@ -34,7 +34,7 @@
       "target": "shared-123.mjs",
       "source": "shared-123-1Hc1RTKl.js",
       "sourceSha256": "38122e6a90c5a0af58a5f3d2c98176fd6de1f4a8055529e304317cda513e098a",
-      "sha256": "b3c38fe18d9e435bfae9b96ba99010fcde8c455a79934e9db042f7dc11a20ede",
+      "sha256": "6707d300c10784f2d45575881d4fee7464c6f3b2d8a9dcb9cc5540326e31f97e",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1042,7 +1042,7 @@
       "target": "sessions-page.mjs",
       "source": "cbd6c85c8-CxDdK_2w.js",
       "sourceSha256": "99bf6a520785337a2aaff456ded0a2b809165c29373c6d4da35358d7311addad",
-      "sha256": "22c7055167a8d5999f0a87c88d9ddf5372841095189dcb1e7507c4168e931c4d",
+      "sha256": "c23e893b8ea8a830c3450df99e753dfbd139b0ae8f36a26c8e63a0bfaaa9345f",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3115,7 +3115,7 @@
       "target": "c39a247c4.mjs",
       "source": "c39a247c4-BgnGWMne.js",
       "sourceSha256": "648c103e6b914c0afd1061ab6f44290bed0a462209172df4ed91710029395056",
-      "sha256": "20b988fb68572e64c19f00653d4e9a58f90e6b4977df6209e56270191b36ed5a",
+      "sha256": "a73d1527c7d12f00e5373a97412a5c6bcdfde42c1d135bd0a92a42c3bf7bbabe",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3142,5 +3142,87 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "shared-123-1Hc1RTKl.js#Ch",
+      "why": "6.28899.6 shared-1-uKWXuHc9.js#Op (shell-23): add includesDocument message to sidebarListMessages",
+      "fromSha256": "92631da75a6ba899c08aba7932d313b90e86442a33a8382ef1f233d4e50923a8",
+      "toSha256": "5e3a60581b90a9d5902fcd199d15af62aace5339244d9b03e341d7c8605d7666",
+      "from": "newChat:{defaultMessage:\"New chat\",id:\"knhVwvlQOb\"},",
+      "to": "newChat:{defaultMessage:\"New chat\",id:\"knhVwvlQOb\"},includesDocument:{defaultMessage:\"Includes a document\",id:\"AkF9xmR4uH\"},"
+    },
+    {
+      "binding": "shared-123-1Hc1RTKl.js#Ch",
+      "why": "6.28899.6 shared-1-uKWXuHc9.js#Op (shell-23): add bulkNothingLeft message to sidebarListMessages",
+      "fromSha256": "839fb7c7b69e4bd7f8aaf74efa0dae6f4c77239dab48593c94d96af0c335fa1e",
+      "toSha256": "265448b30d8db07c406b5cd0c70c85c65a05b5673ea9ea65d4127269154a95ff",
+      "from": "bulkDeleteFailed:{defaultMessage:\"{count, plural, one {# session} other {# sessions}} couldn\\u2019t be deleted. Try again.\",id:\"cdKrSLjePJ\"},",
+      "to": "bulkDeleteFailed:{defaultMessage:\"{count, plural, one {# session} other {# sessions}} couldn\\u2019t be deleted. Try again.\",id:\"cdKrSLjePJ\"},bulkNothingLeft:{defaultMessage:\"Nothing was {kind, select, archive {archived} other {deleted}}: those sessions moved or changed after you opened the menu.\",id:\"u7JcXASb2l\"},"
+    },
+    {
+      "binding": "shared-123-1Hc1RTKl.js#Ch",
+      "why": "6.28899.6 shared-1-uKWXuHc9.js#Op (shell-23): add hiddenSection (\"Hidden\") message to sidebarListMessages",
+      "fromSha256": "f5367d51204f0e64c05d982c9c8796b6f7780f74d056743507ed079344c6d066",
+      "toSha256": "bd4a8bdd5ca8c1583637f80a2f924e53a1a13835575fb5effae6620471695a70",
+      "from": "undo:{defaultMessage:\"Undo\",id:\"JkS37H8PlA\"}})",
+      "to": "undo:{defaultMessage:\"Undo\",id:\"JkS37H8PlA\"},hiddenSection:{defaultMessage:\"Hidden\",id:\"VvJ4nU1dhF\"}})"
+    },
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#hm",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#fh (shell-22): Select all / Deselect all button stacks both labels in grid-area:1/1 so width never jumps",
+      "fromSha256": "509ec26e7bc0c9b72712fc403e48f04e06af30399fa5bb4bf2c41c3d82418618",
+      "toSha256": "99c9f10410b0a1972032c27d1a7fb42430e33d442a0f69603b7436ea690afd50",
+      "from": "dr.length===0?null:ii<dr.length?a(O,{ref:gr,variant:\"secondary\",className:$i,onClick:Y.selectAll,children:a(Z,{defaultMessage:\"Select all\",id:\"94Fg25VD0N\"})}):a(O,{ref:gr,variant:\"secondary\",className:$i,onClick:Y.clear,children:a(Z,{defaultMessage:\"Deselect all\",id:\"Spd88Hdc8Z\"})})",
+      "to": "dr.length>0&&a(O,{ref:gr,variant:\"secondary\",className:$i,onClick:ii>=dr.length?Y.clear:Y.selectAll,children:o(\"span\",{className:\"grid justify-items-center\",children:[a(\"span\",{className:\"[grid-area:1/1]\",children:ii>=dr.length?a(Z,{defaultMessage:\"Deselect all\",id:\"Spd88Hdc8Z\"}):a(Z,{defaultMessage:\"Select all\",id:\"94Fg25VD0N\"})}),a(\"span\",{\"aria-hidden\":!0,className:\"invisible [grid-area:1/1]\",children:ii>=dr.length?a(Z,{defaultMessage:\"Select all\",id:\"94Fg25VD0N\"}):a(Z,{defaultMessage:\"Deselect all\",id:\"Spd88Hdc8Z\"})})]})})"
+    },
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#hm",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#fh (shell-22): key invisible loading Select placeholder as \"select-place\"",
+      "fromSha256": "d81c2afdcbf183a354ad75a427a3d88464df095e943d2865ec42ab869232b6da",
+      "toSha256": "0d618a2a2db0f5c08bff9ec2a4e25ebf055cda21884c8b4aa0744f16cde3f9b8",
+      "from": "ha&&ya&&B!==\"code\"&&!p?a(O,{variant:\"secondary\",disabled:!0,\"aria-hidden\":!0,className:\"invisible\",children:a(Z,{defaultMessage:\"Select\",id:\"kQAf2d9u+x\"})}):null",
+      "to": "ha&&ya&&B!==\"code\"&&!p?a(O,{variant:\"secondary\",disabled:!0,\"aria-hidden\":!0,className:\"invisible\",children:a(Z,{defaultMessage:\"Select\",id:\"kQAf2d9u+x\"})},\"select-place\"):null"
+    },
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#hm",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#fh (shell-22): list outer wrapper carries @container and tbody row scroll-mt offset",
+      "fromSha256": "9cf0046896f5ffbb70005e257292e07362bfd8ab88090110cfb23f2a95d4da6c",
+      "toSha256": "64ddd3bef11ea39dee4a19d62a2ee60520df8e0c8bff61961ba99c83da7a1ee9",
+      "from": "cs=Sa?\"opacity-60 transition-opacity duration-fast delay-(--placeholder-reveal-delay)\":void 0",
+      "to": "cs=i(\"@container [&_tbody_tr]:scroll-mt-(--cds-page-header-scroll-offset)\",Sa&&\"opacity-60 transition-opacity duration-fast delay-(--placeholder-reveal-delay)\")"
+    },
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#hm",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#fh (shell-22): focus fallback class uses focus-visible:outline-hidden focus-visible:shadow-focus",
+      "fromSha256": "29b48d7e454c6c7fb6e68624f96484ae4359a40c517c4e00729ce8341ef077a5",
+      "toSha256": "86dfb01681365ef8a484743cbe7b19ea95a4e883f70dbb3deeae26d0557e5179",
+      "from": "vo(ko.current,yo)",
+      "to": "vo(ko.current,\"focus-visible:outline-hidden focus-visible:shadow-focus\")"
+    },
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#hm",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#fh (shell-22): nearest scrollIntoView when settled empty view is loading",
+      "fromSha256": "af818d9342e5940a1b7a7838f3ff052cbf9367a3a3ab592b5393122456444ce3",
+      "toSha256": "c1698761750abc70020b53286c18fb5048fecb697969b8194be303d1c78bbfcb",
+      "from": "ba=dr.length>0;!ha&&(!va||ga?.stood!==ba)&&_a({on:B,stood:ba});",
+      "to": "ba=dr.length>0;!ha&&(!va||ga?.stood!==ba)&&_a({on:B,stood:ba});let _nearest=va&&ha&&Xn.length===0&&K.length>0;d(()=>{_nearest&&ko.current?.scrollIntoView?.({block:\"nearest\"})},[_nearest]);"
+    },
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#hm",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#fh (shell-22): track failed / answered search result state",
+      "fromSha256": "f031c747b1a47757365f33d57d485fbc37b38f500c8ce2fee9f9f4303c6bcb53",
+      "toSha256": "14b8540c1b802bb8b070da522c47670c6e0fbd1fa7db6271a2fcb240770089d5",
+      "from": "Na=tm(J4($,366,Oa,K,B,ja)?K4($,366,Oa,K,B,ja,{saysSearching:Oa,view:B,searchQuery:K,ended:ja}):$[370]),",
+      "to": "Na=tm(J4($,366,Oa,K,B,ja)?K4($,366,Oa,K,B,ja,{saysSearching:Oa,view:B,searchQuery:K,ended:ja,searchStatus:ue.trim()===K?Ca?\"failed\":Ea&&!xa&&!ha?\"answered\":null:null}):$[370]),"
+    },
+    {
+      "binding": "c39a247c4-BgnGWMne.js#$t",
+      "why": "6.28899.6 c39a247c4-ZsTHCFoK.js#Wn (shell-23): add plural archiveTitle and archiveConfirm messages to sidebarBulkModelMessages",
+      "fromSha256": "3a05f3356063439d4238d0dbec1ea7dc1f4a4b9eddb085595301be1891730d4e",
+      "toSha256": "7f942601f84f56811898ee0c28eb868bba47bad53a318b2f8495c7428a889d0e",
+      "from": "id:\"72nFwMY5yl\"}})",
+      "to": "id:\"72nFwMY5yl\"},archiveTitle:{defaultMessage:\"Archive {count, plural, one {# session} other {# sessions}}?\",id:\"3v72ZHbsZt\"},archiveConfirm:{defaultMessage:\"Archive {count, plural, one {# session} other {# sessions}}\",id:\"ujYofhlyjl\"}})"
+    }
+  ],
   "publicAssets": []
 }

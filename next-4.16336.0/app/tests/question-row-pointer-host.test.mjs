@@ -2,6 +2,7 @@
 // (source-question-card.jsx dt, source-async-questions.jsx) must pass the refs under the names the 4.16336.0 factory
 // destructures (c9ed5627b: `({ jn, An })` / `({ An })`), not the 3.6556.2 `un` / `dn`; otherwise `jn.current` throws on
 // the first row mousedown and no row is picked.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -56,3 +57,15 @@ for (const file of ['../src/source-question-card.jsx', '../src/source-async-ques
     assert.equal(questionEndsDragSelect(endsArgs)({ detail: 1 }), false);
   });
 }
+
+// cowork-r4-12: c9ed5627b's option row calls `d(r, !ye(e.nativeEvent) && !ie(e.nativeEvent))`; c8cf7b513 handleOptionClick
+// keeps that viaPointer flag for its selection effect (`e && !(I && t && !n) && A.current?.focus()`). The host card takes the
+// second argument: multiSelect with Other on, a pointer pick focuses Other's field, a keyboard pick does not.
+test('source-question-card.jsx: onOptionClick takes viaPointer and applies handleOptionClick\'s focus rule', () => {
+  const official = name => readFileSync(new URL(`../../reference/snapshots/claude-4.16336.0-20261104/ion-dist/assets/v1/${name}`, import.meta.url), 'utf8');
+  assert.match(official('c9ed5627b-DLvwQtiq.js'), /\w+\(\w+\)\|\|\w+\(\w+,!\w+\(\w+\.nativeEvent\)&&!\w+\(\w+\.nativeEvent\)\)/, 'the row passes viaPointer');
+  assert.match(official('c8cf7b513-mWtPo3Fy.js'), /(\w+)&&!\((\w+)&&(\w+)&&!(\w+)\)&&\w+\.current\?\.focus\(\)/, 'the effect: Other selected and not (multi, already selected, not via pointer)');
+  const src = read('../src/source-question-card.jsx');
+  assert.match(src, /const onOptionClick = \(index, viaPointer = false\) => \{[\s\S]{0,260}if \(multi && custom && viaPointer\) focusOther\(\);/);
+  assert.match(src, /runtime\.selectOther\(ticket, question\.id\);[\s\S]{0,400}if \(multi && custom\) root\.current\?\.focus\(\);\s+else focusOther\(\);/);
+});

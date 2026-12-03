@@ -57,7 +57,7 @@
       "target": "invisible-character.mjs",
       "source": "shared-212-BHMAi0oa.js",
       "sourceSha256": "839d794782807b9e4aff3cca942f6b14ab442de2eacfb978578086d4d5eae178",
-      "sha256": "17d3834759e6184ce3ac53757ff66046a7f8fb4a3d987f3e7d33a43547e455c5",
+      "sha256": "f0066212bab46559a592b12e7fd0a409d3fe6aa400b0f3122eb7abf0f5835663",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -67,22 +67,6 @@
         {
           "name": "M_",
           "sha256": "c670c6556f2bdfae07a3330ee276305c5cebc0432dfdbe19a3dcd606aa2a0f7d"
-        },
-        {
-          "name": "yv",
-          "sha256": "0867dbac1a626c3ea8e87e13f69826386758b30c6b8c5b2f7da693ac4975d078"
-        },
-        {
-          "name": "Cv",
-          "sha256": "43efdc21fbd92c5c4f3be7a567720753cb6689c4ce724733d65bcc3d6ba7c297"
-        },
-        {
-          "name": "Dv",
-          "sha256": "45d80fddd25c3c142c801606ac1e4116481021504c306454e44ec220b34c417e"
-        },
-        {
-          "name": "kv",
-          "sha256": "0fca45add03f8e032ada3b7745ba66427f4278de46606432a7b998a47105e319"
         }
       ],
       "imports": [
@@ -92,6 +76,14 @@
           "name": "lazyValue",
           "via": "shared-0-CnnWnVrT.js:nS (Tl)",
           "kind": "generated"
+        },
+        {
+          "local": "kv",
+          "from": "../cds-core/shared-212.mjs",
+          "name": "kv",
+          "via": "shared-212-BHMAi0oa.js#kv",
+          "kind": "shared-graph",
+          "linkedSha256": "0fca45add03f8e032ada3b7745ba66427f4278de46606432a7b998a47105e319"
         }
       ],
       "exports": {
@@ -99,16 +91,16 @@
         "kv": "isHiddenCharacter"
       },
       "linkExports": [
-        "j_",
-        "yv",
-        "Cv",
-        "Dv"
+        "j_"
       ],
       "officialExports": {
         "bb": "M_",
         "ob": "kv"
       },
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "M_",
+        "j_"
+      ]
     },
     {
       "target": "mention-prefix.mjs",
@@ -156,7 +148,7 @@
       "target": "command-prefix.mjs",
       "source": "c8f38bf1f-B4N4qS0l.js",
       "sourceSha256": "4d5c687577983ec6e0260a76e1f27b334bbbc5d280316d4a03ca007d5afd5d29",
-      "sha256": "917f904939b6cc26a620ddf3f5e620c8bb8bba0ea08f7ece1038f8f46e6da45e",
+      "sha256": "a3e488286067080577d72a71a28ac6854c9ec1c6dc195774f6dd1e274839ead3",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -205,10 +197,10 @@
         },
         {
           "local": "n",
-          "from": "./invisible-character.mjs",
-          "name": "isHiddenCharacter",
+          "from": "../cds-core/shared-212.mjs",
+          "name": "kv",
           "via": "shared-212-BHMAi0oa.js:ob (kv)",
-          "kind": "generated"
+          "kind": "shared-graph"
         }
       ],
       "exports": {

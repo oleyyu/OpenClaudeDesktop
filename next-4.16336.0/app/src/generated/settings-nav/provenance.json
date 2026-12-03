@@ -5,7 +5,7 @@
   "scope": "settings navigation (rail, stacked tabs, group rows, section hook, modal store); settings container and pages are not sliced here",
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "roots": [
     {
@@ -39,14 +39,6 @@
       "export": null,
       "oldCounterpart": null,
       "declarationSha256": "544d4dff823dbf05fa413d230426cfad209b25fc3cab2e459109c885c56cb388"
-    },
-    {
-      "semantic": "settingsModalStore",
-      "file": "shared-183-B2N6Zy4J.js",
-      "local": "yg",
-      "export": "$g",
-      "oldCounterpart": null,
-      "declarationSha256": "349bfa0d940614af0481bd2f1f162af59f52cd8020f1e09aeb2e148a9348127c"
     }
   ],
   "cuts": [
@@ -681,29 +673,23 @@
     "shared-0-CnnWnVrT.js#ro",
     "shared-0-CnnWnVrT.js#tU",
     "shared-0-CnnWnVrT.js#ve",
-    "shared-62-DoCqVpIq.js#Ys",
-    "shared-62-DoCqVpIq.js#_s",
-    "shared-62-DoCqVpIq.js#xP",
+    "shared-62-DoCqVpIq.js#gP",
+    "shared-62-DoCqVpIq.js#vc",
     "shared-62-DoCqVpIq.js#yP",
     "vendor-intl-BJgYK7RA.js#tn",
-    "vendor-all-0-uUCo-eCX.js#_",
-    "vendor-all-0-uUCo-eCX.js#g",
-    "vendor-all-0-uUCo-eCX.js#h",
-    "vendor-all-0-uUCo-eCX.js#m",
-    "vendor-all-0-uUCo-eCX.js#p",
-    "vendor-all-0-uUCo-eCX.js#v",
     "shared-92-BOgyxePb.js#Ib",
-    "shared-183-B2N6Zy4J.js#Th",
-    "shared-183-B2N6Zy4J.js#Um",
-    "shared-183-B2N6Zy4J.js#Wm",
-    "shared-183-B2N6Zy4J.js#Ym",
-    "shared-183-B2N6Zy4J.js#ah",
+    "shared-92-BOgyxePb.js#Zb",
+    "shared-183-B2N6Zy4J.js#Dh",
+    "shared-183-B2N6Zy4J.js#Gh",
+    "shared-183-B2N6Zy4J.js#Kh",
+    "shared-183-B2N6Zy4J.js#Oh",
+    "shared-183-B2N6Zy4J.js#b_",
     "shared-183-B2N6Zy4J.js#ch",
-    "shared-183-B2N6Zy4J.js#ih",
-    "shared-183-B2N6Zy4J.js#nh",
-    "shared-183-B2N6Zy4J.js#rh",
-    "shared-183-B2N6Zy4J.js#th",
-    "shared-183-B2N6Zy4J.js#z_",
+    "shared-183-B2N6Zy4J.js#hh",
+    "shared-183-B2N6Zy4J.js#mh",
+    "shared-183-B2N6Zy4J.js#ph",
+    "shared-183-B2N6Zy4J.js#wh",
+    "shared-183-B2N6Zy4J.js#y_",
     "shared-33-DtdykY0y.js#Cb"
   ],
   "linkedPublicNames": [
@@ -711,20 +697,12 @@
     "CdsIcon",
     "CdsSkeleton",
     "CdsTabs",
-    "Dl",
-    "El",
-    "Hs",
-    "L_",
     "M_",
-    "Qg",
     "Rh",
     "Ub",
-    "Vs",
     "clsx",
-    "gg",
     "kI",
-    "pg",
     "useDirection",
-    "ys"
+    "yg"
   ]
 }

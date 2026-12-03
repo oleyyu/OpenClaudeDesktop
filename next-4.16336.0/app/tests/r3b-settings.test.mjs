@@ -2,6 +2,7 @@
 // toast's Manage storage opens Settings › General with the Storage dialog: 'general#open-storage') and menus-01 (the
 // CDS Shortcut text variant's 0.15em glyph gap and "+" joiner, checked against the 3.6556.2 shared-frame source and
 // the view-tabs CdsShortcut that renders it). SSR only (portals inline, effects do not run).
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

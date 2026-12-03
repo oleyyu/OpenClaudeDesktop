@@ -5,6 +5,7 @@
 //   r5-composer-03 / fr5-06  a start from a picked saved environment with branch / worktree changes writes Aue's
 //                   startedSetup.fromEnvironment, which cf74bc599 Mx reads ("Started from {name} with {changes}").
 //   css5-usage-popover-handcopy / css5-effort-popover (E95 part)  c227f4d5e V3's classes; no host Plan mode row.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

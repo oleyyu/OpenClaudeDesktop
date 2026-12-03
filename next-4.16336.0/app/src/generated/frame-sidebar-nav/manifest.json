@@ -787,7 +787,10 @@
         "t"
       ],
       "heldByViewTabs": [
-        "e"
+        "e",
+        "n",
+        "r",
+        "t"
       ]
     },
     {
@@ -1433,7 +1436,7 @@
       "target": "vendor-all-0.mjs",
       "source": "vendor-all-0-uUCo-eCX.js",
       "sourceSha256": "3b07702e173cffed44ac6394d2be390a2db09506d66baf378c247840a3aacfd8",
-      "sha256": "f6e051a076d9c5dc4b62e84d988fafc80021dd5067af963646c7c37aa8e9f41b",
+      "sha256": "b0a686342b8bd1f0292601511030cae9a6e2113964a80829974c5bba09bcfb1f",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1495,10 +1498,6 @@
         {
           "name": "ce",
           "sha256": "c584859682883241bae77ab06d0824c8711e9953dd1264c606d143699ad6a09a"
-        },
-        {
-          "name": "le",
-          "sha256": "f9e6a6faa4df5d290addb913ef4e93b742009c5681c26daeeb356d1288608677"
         },
         {
           "name": "ue",
@@ -1595,7 +1594,6 @@
         "fe",
         "g",
         "ie",
-        "le",
         "re",
         "ue",
         "v"
@@ -1881,12 +1879,22 @@
         "w"
       ],
       "heldByViewTabs": [
+        "$e",
         "D",
         "E",
+        "Je",
+        "M",
         "O",
+        "X",
+        "Xe",
+        "Y",
+        "Ye",
+        "Z",
+        "Ze",
         "ee",
         "h",
         "ne",
+        "qe",
         "te"
       ]
     },
@@ -1894,7 +1902,7 @@
       "target": "shared-0.mjs",
       "source": "shared-0-CnnWnVrT.js",
       "sourceSha256": "eb5fb89d8b47627c28969bd1df41f25a49a3e1d6ed91c5af2d980d5847d78ae1",
-      "sha256": "95ab397adc81c7f5e6c89797baa466aed698978939d56b05d620b939702dbdf3",
+      "sha256": "81231ff3e43593efe0c59aa383080a72f8fbfd11078f026553da715e1aa2d43b",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4298,84 +4306,12 @@
           "sha256": "4d9eda89cea813523a525d831543b60943448e73772817ab89fc4f7e6d5715bd"
         },
         {
-          "name": "yB",
-          "sha256": "d6c55d5d6874bc54a36db26a15e74e1d674534895dd66ecfa79382abe7313898"
-        },
-        {
-          "name": "bB",
-          "sha256": "f90eacc2fa6e388c687469b166ab00a6677695dd7fd2d233a7d4119d5fa70a52"
-        },
-        {
-          "name": "xB",
-          "sha256": "436ebf06112588c94e52c455e19bbd91debf25d281eef8ca82fa9cdeef15d9dc"
-        },
-        {
-          "name": "CB",
-          "sha256": "0535df869150131a7b66bce852fb76d7285c2e654841a18b5f110f0dd07c90a5"
-        },
-        {
           "name": "DB",
           "sha256": "c570fa8f0f660405f86c477ee0753b29dc6f84406f93264e99c563c9e29bc4a8"
         },
         {
           "name": "OB",
           "sha256": "2f40857eb3f64ad6f5f8b23b67068805c5a70eb671cf739fc025eb9da4bc7fd0"
-        },
-        {
-          "name": "kB",
-          "sha256": "2a612b193dcc505715267b2d175f898728ace4a41fd677a03ebebf7b51a48c7c"
-        },
-        {
-          "name": "AB",
-          "sha256": "63681005fe4ace5b41e497ba2004e2795912d189f7f9c8e3a1e702f463d06f58"
-        },
-        {
-          "name": "jB",
-          "sha256": "5bc5b280266d08f7090a73f21c22411dcee7530acf9b44925fb10be7a445c62b"
-        },
-        {
-          "name": "MB",
-          "sha256": "9ac988a76be398bc9ebf5ea017679691584d4e6f5713bc084270787a8b2c1e46"
-        },
-        {
-          "name": "NB",
-          "sha256": "66585f1ca0f07a540ae5dfa1cf9d482c60e095cfaba3fb9e66bbeb96adfb8be1"
-        },
-        {
-          "name": "FB",
-          "sha256": "74bfa13de05f6f7b0ff122ac9de6409ee442f7522876e48372cea9fd2cbd64ff"
-        },
-        {
-          "name": "IB",
-          "sha256": "2728381bb4939f879fce349aecc5baaef5b3d43c92204fb9510ca3f198553ced"
-        },
-        {
-          "name": "LB",
-          "sha256": "5ce331c1d898a665f4d271c8a8b41609e9f48a28a507cbbe5b36728a3afdf9b6"
-        },
-        {
-          "name": "RB",
-          "sha256": "4031aa29dc0f152b2b43ac7b4d7538286910548c5295c338a94a95bf21d574fc"
-        },
-        {
-          "name": "zB",
-          "sha256": "2d099a49440fb858ee3f5a6abdc9674f38b8d863e6785dbe62cccbaade192c70"
-        },
-        {
-          "name": "BB",
-          "sha256": "693a66bc3866661cffef06729dc9150b5f22f81bb2eaeffc40f631c773b32138"
-        },
-        {
-          "name": "VB",
-          "sha256": "61103662218a79f2c3ebfde248b65605b75b05f65e31f907ddd3063059467a78"
-        },
-        {
-          "name": "HB",
-          "sha256": "32f808b359180890519915de50d79fcdefbf3cfebb4da4bc77c2a8616b5d7d85"
-        },
-        {
-          "name": "UB",
-          "sha256": "588fa0a8c649c26de2d9df7497128812e1498090df548d4bee3428cb64d7398c"
         },
         {
           "name": "WB",
@@ -6528,6 +6464,14 @@
           "original": "I4"
         },
         {
+          "local": "IB",
+          "from": "../cds-core/shared-0.mjs",
+          "name": "IB",
+          "via": "shared-0-CnnWnVrT.js#IB",
+          "kind": "shared-graph",
+          "original": "IB"
+        },
+        {
           "local": "Ie",
           "from": "../cds-core/shared-0.mjs",
           "name": "Ie",
@@ -8225,6 +8169,14 @@
           "original": "y9"
         },
         {
+          "local": "yB",
+          "from": "../cds-core/shared-0.mjs",
+          "name": "yB",
+          "via": "shared-0-CnnWnVrT.js#yB",
+          "kind": "shared-graph",
+          "original": "yB"
+        },
+        {
           "local": "yR",
           "from": "../cds-core/shared-0.mjs",
           "name": "yR",
@@ -8284,7 +8236,6 @@
         "$z",
         "A8",
         "A9",
-        "AB",
         "AG",
         "AJ",
         "AK",
@@ -8359,7 +8310,6 @@
         "Lte",
         "Lz",
         "M6",
-        "MB",
         "MG",
         "MZ",
         "M_",
@@ -8420,7 +8370,6 @@
         "U",
         "U0",
         "U1",
-        "UB",
         "UH",
         "UK",
         "Uc",
@@ -8519,7 +8468,6 @@
         "iF",
         "io",
         "j8",
-        "jB",
         "jD",
         "jJ",
         "jR",
@@ -8614,62 +8562,94 @@
         "zh"
       ],
       "heldByViewTabs": [
+        "$$",
+        "$4",
         "$F",
         "$N",
         "$X",
+        "$e",
+        "$ee",
         "$h",
+        "$n",
         "$r",
         "$s",
         "$t",
+        "$w",
+        "A1",
         "A4",
+        "A9",
         "AC",
         "AI",
+        "AQ",
+        "AY",
         "Aa",
         "Ae",
         "Ai",
         "Ak",
+        "An",
         "Ao",
         "Ar",
+        "B1",
         "BF",
         "BI",
         "BQ",
         "BT",
         "BW",
+        "BZ",
         "Ba",
         "Bc",
+        "Bn",
         "Bu",
+        "C1",
         "C3",
+        "C9",
         "CE",
         "CI",
         "CJ",
         "Ce",
         "Ci",
         "Ck",
+        "Cn",
         "Cs",
         "Ct",
         "Cy",
+        "D1",
         "D3",
         "D6",
         "DC",
+        "DE",
         "DG",
         "DJ",
         "DN",
+        "DQ",
+        "DY",
+        "De",
         "Dh",
         "Di",
         "Dk",
+        "Dn",
+        "Dt",
         "Dv",
         "Dy",
         "Dz",
+        "E1",
         "E3",
         "E6",
+        "E9",
         "EC",
+        "EE",
+        "EY",
         "Ef",
+        "Eh",
         "Ei",
         "Ek",
+        "En",
         "Eo",
         "Er",
         "Ev",
         "Ey",
+        "F1",
+        "F3",
         "F4",
         "FF",
         "FI",
@@ -8677,11 +8657,19 @@
         "FW",
         "FX",
         "Fa",
+        "Fn",
         "Fo",
+        "G3",
         "GM",
         "Ge",
+        "Gn",
         "Gt",
+        "H3",
+        "H4",
         "HF",
+        "HT",
+        "Hn",
+        "Ho",
         "Ht",
         "Hu",
         "II",
@@ -8689,39 +8677,64 @@
         "IW",
         "Ia",
         "Ic",
+        "In",
         "Io",
         "Iu",
         "JF",
         "JM",
         "JN",
+        "JQ",
         "Jc",
         "Jf",
         "Jh",
+        "Ji",
+        "Jn",
         "Jo",
         "Jt",
         "Jz",
         "KF",
         "Kc",
         "Ke",
+        "Kn",
         "Kt",
+        "L1",
         "LF",
         "LI",
         "LQ",
+        "LT",
+        "LZ",
         "Lc",
+        "Ln",
         "Lo",
+        "M1",
+        "M4",
+        "M6",
         "MC",
         "MF",
         "MI",
+        "MV",
+        "Mh",
+        "Mi",
+        "Mn",
         "N",
+        "N$",
+        "N1",
+        "N4",
         "NC",
         "NF",
         "NI",
         "NJ",
         "NV",
+        "NZ",
         "Nh",
+        "Nn",
         "No",
+        "O1",
+        "OE",
         "OJ",
+        "OQ",
         "OV",
+        "OY",
         "OZ",
         "Oh",
         "Oi",
@@ -8731,6 +8744,11 @@
         "Ov",
         "Oy",
         "P",
+        "P1",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
         "PC",
         "PF",
         "PI",
@@ -8738,116 +8756,198 @@
         "PN",
         "PQ",
         "PU",
+        "PZ",
         "Pa",
+        "Pn",
+        "Q4",
         "QF",
         "QN",
         "QP",
+        "Qe",
         "Qh",
+        "Qn",
         "Qt",
+        "Qw",
+        "R1",
+        "R4",
         "RF",
         "RI",
         "RQ",
+        "RT",
+        "RZ",
         "Ra",
         "Rc",
         "Ro",
         "Rt",
+        "S1",
+        "S3",
         "SE",
         "SJ",
         "SQ",
         "SV",
+        "S_",
+        "Sa",
         "Sh",
         "Si",
         "Sk",
+        "Sn",
         "St",
         "Sy",
         "T$",
         "T6",
+        "TE",
+        "TY",
         "Ti",
         "Tk",
+        "Tn",
         "Tt",
         "Ty",
         "U",
+        "U3",
+        "U4",
         "UF",
         "UK",
         "UM",
         "Uc",
         "Ue",
+        "Un",
         "Uz",
+        "V1",
+        "V4",
+        "V8",
         "VF",
         "VK",
         "VQ",
         "Va",
+        "Vn",
+        "W3",
         "WM",
         "We",
         "Wh",
+        "Wn",
         "Wt",
+        "X3",
+        "X4",
+        "X8",
         "XF",
         "XN",
         "Xa",
+        "Xee",
         "Xf",
         "Xh",
+        "Xi",
+        "Xn",
         "Xr",
         "Y",
         "Y1",
+        "Y8",
         "YC",
         "YF",
         "YM",
+        "Ya",
         "Yc",
         "Ye",
         "Yf",
         "Yh",
+        "Yi",
+        "Yn",
         "Yo",
         "Yr",
         "Yz",
+        "Z$",
+        "Z8",
         "ZN",
         "Ze",
+        "Zee",
         "Zh",
+        "Zn",
         "Zr",
         "Zt",
         "_3",
+        "_7",
+        "_E",
         "_I",
         "_Z",
+        "_a",
         "_e",
         "_h",
         "_i",
         "_u",
         "_y",
+        "a5",
         "aI",
+        "aR",
+        "aa",
         "ai",
         "an",
+        "ao",
+        "ar",
+        "b1",
         "bE",
         "bF",
         "bQ",
+        "ba",
         "bf",
         "bi",
+        "bn",
         "by",
+        "c1",
+        "c5",
+        "c9",
+        "cH",
         "cI",
+        "cT",
         "c_",
+        "ca",
         "cc",
         "ci",
         "cl",
         "cn",
+        "cr",
+        "d1",
+        "d3",
         "dF",
         "dN",
         "dQ",
         "dV",
         "dY",
+        "da",
         "df",
         "di",
         "dr",
         "dt",
         "e$",
+        "e1",
+        "eE",
         "eF",
         "eI",
+        "eT",
         "eZ",
         "e_",
         "eg",
         "ei",
+        "en",
+        "er",
+        "ete",
+        "f1",
+        "f3",
+        "fR",
+        "fT",
+        "fX",
+        "fa",
+        "fd",
         "ff",
         "fi",
+        "fn",
+        "fo",
         "fr",
+        "g1",
         "g3",
+        "g7",
+        "gC",
+        "gE",
         "gZ",
+        "ga",
         "gi",
         "gj",
         "gp",
@@ -8855,95 +8955,179 @@
         "gu",
         "gy",
         "h3",
+        "h7",
         "hC",
         "hZ",
         "he",
+        "hf",
         "hi",
         "hp",
         "hs",
         "hy",
+        "i$",
+        "i1",
+        "i5",
+        "i7",
         "iF",
         "iH",
         "iI",
+        "iR",
+        "iX",
+        "ia",
         "io",
+        "ir",
+        "ite",
         "j",
+        "j1",
+        "j4",
         "jC",
         "jI",
         "jQ",
         "ji",
+        "jn",
         "jo",
         "ju",
         "jv",
+        "k1",
+        "k6",
+        "k9",
+        "kE",
+        "kQ",
+        "kY",
         "ke",
+        "kh",
         "ki",
         "kk",
         "kr",
         "kv",
+        "l1",
+        "l3",
+        "l5",
+        "lE",
         "lF",
+        "lH",
         "lN",
+        "lT",
+        "lX",
+        "la",
         "lc",
         "li",
+        "ln",
+        "lo",
+        "lr",
         "lt",
         "m3",
         "m9",
+        "mE",
+        "mR",
         "mZ",
         "me",
+        "mf",
         "mi",
+        "n5",
+        "nE",
         "nF",
         "nI",
         "nN",
+        "nT",
         "nU",
+        "nX",
+        "na",
         "nc",
         "ng",
         "ni",
         "nn",
+        "nr",
         "nt",
+        "nte",
+        "o3",
         "oG",
         "oI",
+        "oR",
         "oT",
+        "oa",
         "oc",
         "oi",
         "on",
+        "or",
         "p3",
+        "pR",
+        "pX",
         "pZ",
         "p_",
+        "pa",
         "pi",
+        "pn",
+        "po",
         "pr",
         "q",
+        "q4",
         "qM",
         "qc",
         "qh",
+        "qi",
+        "qn",
         "qo",
         "qt",
+        "r0",
+        "r1",
+        "r5",
+        "rE",
         "rF",
         "rG",
         "rI",
+        "rR",
         "rT",
         "rU",
+        "ra",
         "rc",
         "ri",
+        "rr",
+        "rte",
+        "s3",
+        "s5",
         "sI",
+        "sR",
+        "sT",
+        "sX",
+        "sa",
         "sc",
         "si",
         "sn",
         "sq",
+        "sr",
         "ss",
+        "t5",
+        "tE",
         "tF",
         "tI",
+        "tT",
         "tU",
+        "ta",
         "tg",
         "ti",
+        "tr",
         "tt",
+        "tte",
+        "u3",
         "uF",
         "uN",
         "uQ",
+        "uT",
+        "uX",
         "uc",
         "ui",
         "un",
+        "uo",
+        "ur",
         "ut",
+        "v7",
+        "v9",
+        "vE",
         "vI",
         "vM",
         "vZ",
+        "v_",
         "ve",
         "vh",
         "vi",
@@ -8952,24 +9136,39 @@
         "vt",
         "vy",
         "w$",
+        "w1",
+        "w6",
+        "w9",
+        "wE",
         "wI",
         "wJ",
+        "wQ",
+        "wa",
         "wc",
         "we",
         "wh",
         "wi",
+        "wn",
         "wt",
         "wy",
+        "x1",
         "x3",
         "xE",
         "xI",
+        "x_",
+        "xa",
         "xh",
         "xi",
+        "xn",
         "xr",
         "xy",
+        "y1",
         "yC",
+        "yE",
         "yI",
         "yZ",
+        "y_",
+        "ya",
         "ye",
         "yh",
         "yi",
@@ -8978,6 +9177,8 @@
         "yy",
         "zF",
         "zI",
+        "zQ",
+        "zZ",
         "zc",
         "zt",
         "zu"
@@ -9228,6 +9429,7 @@
       ],
       "heldByViewTabs": [
         "$e",
+        "$t",
         "A",
         "Ae",
         "D",
@@ -9236,13 +9438,19 @@
         "Qe",
         "Sc",
         "Xc",
+        "Xs",
+        "Ys",
         "Ze",
         "ca",
         "d",
         "es",
+        "fr",
+        "ia",
         "ic",
         "mc",
         "n",
+        "ns",
+        "so",
         "ts",
         "uc",
         "wc",
@@ -9279,13 +9487,18 @@
       "sharedExports": [
         "Ke"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Ge",
+        "Je",
+        "Ke",
+        "We"
+      ]
     },
     {
       "target": "shared-25-D-aF0gt9.js",
       "source": "shared-25-D-aF0gt9.js",
       "sourceSha256": "29089e649e4a1179c6a21019ba8d9c78732c4d70a3ce66587f311002189a7183",
-      "sha256": "12234e49f0f6d38d9938a5d294a410d55ef37bafcbee069a0bd4ee524ca023f2",
+      "sha256": "7c48e81006fecee702a6897c6e889bb72a9a1636efa51ad0cde490329e478e5a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -10387,10 +10600,6 @@
         {
           "name": "zx",
           "sha256": "b8fb4028e7e7f08e1040f9202899186b90cd44a514c8ad88b1bd1433f824a554"
-        },
-        {
-          "name": "vS",
-          "sha256": "822566d75a8aa5a6eebba0a8d37eef2195a9e422a4b138f53898b666e958182f"
         },
         {
           "name": "xS",
@@ -13304,6 +13513,14 @@
           "original": "vL"
         },
         {
+          "local": "vS",
+          "from": "../cds-core/shared-25.mjs",
+          "name": "vS",
+          "via": "shared-25-D-aF0gt9.js#vS",
+          "kind": "shared-graph",
+          "original": "vS"
+        },
+        {
           "local": "ve",
           "from": "./shared-0.mjs",
           "name": "kr",
@@ -13703,12 +13920,17 @@
         "Ab",
         "Ah",
         "Ai",
+        "Ay",
+        "BS",
         "B_",
         "Bk",
         "Bu",
+        "By",
         "Ch",
         "Ci",
+        "Co",
         "Cq",
+        "Cs",
         "Cv",
         "Cx",
         "DE",
@@ -13720,56 +13942,82 @@
         "Eh",
         "Ei",
         "Ek",
+        "Es",
         "Ex",
+        "FC",
+        "FS",
         "FW",
+        "Fy",
         "Gf",
         "HD",
         "HE",
         "Hu",
+        "IS",
+        "IW",
         "Ih",
+        "Iy",
         "LH",
+        "LS",
         "La",
         "Lh",
+        "Ly",
+        "MS",
         "MW",
         "Mu",
+        "NS",
         "NW",
+        "Na",
+        "Ny",
         "OH",
         "Oa",
+        "PS",
         "PT",
         "Ph",
         "Px",
         "QW",
         "Qg",
+        "Qq",
         "RH",
+        "RS",
         "Rk",
         "Rv",
+        "Ry",
         "SA",
         "Si",
+        "So",
         "TH",
         "Tf",
         "Ti",
         "Tx",
         "UD",
         "UE",
+        "UR",
         "U_",
         "Ui",
         "Uu",
         "Uv",
+        "VS",
         "Vk",
         "Vz",
         "W",
         "XL",
         "XS",
+        "Xq",
+        "Y_",
         "ZL",
         "ZV",
         "Zg",
+        "Zq",
         "_A",
         "__",
+        "_a",
         "_x",
         "aO",
         "am",
+        "as",
         "bA",
         "bT",
+        "bo",
         "bu",
         "bx",
         "cA",
@@ -13778,8 +14026,10 @@
         "cv",
         "dA",
         "d_",
+        "du",
         "dy",
         "eG",
+        "eJ",
         "em",
         "f_",
         "fa",
@@ -13794,6 +14044,8 @@
         "gx",
         "hA",
         "ha",
+        "ho",
+        "hq",
         "iA",
         "iH",
         "ic",
@@ -13802,6 +14054,7 @@
         "jD",
         "jo",
         "kH",
+        "ky",
         "lA",
         "lH",
         "l_",
@@ -13811,10 +14064,13 @@
         "mH",
         "ma",
         "mg",
+        "mu",
         "n_",
         "oH",
         "ph",
         "pq",
+        "pu",
+        "qC",
         "qT",
         "qa",
         "rH",
@@ -13823,10 +14079,12 @@
         "so",
         "sv",
         "tG",
+        "tJ",
         "t_",
         "uA",
         "uH",
         "u_",
+        "uo",
         "uq",
         "uy",
         "vA",
@@ -13834,6 +14092,9 @@
         "vT",
         "v_",
         "vd",
+        "vo",
+        "vq",
+        "vs",
         "vx",
         "wH",
         "wf",
@@ -13844,24 +14105,30 @@
         "wx",
         "xA",
         "xi",
+        "xo",
+        "xs",
         "xx",
         "yA",
         "yE",
         "yT",
         "y_",
         "yd",
+        "yo",
         "yq",
         "yu",
         "yx",
+        "zS",
         "zl",
-        "zx"
+        "zu",
+        "zx",
+        "zy"
       ]
     },
     {
       "target": "shared-62.mjs",
       "source": "shared-62-DoCqVpIq.js",
       "sourceSha256": "15a90aabd711c4209050f53ef48b2754661e19b090936fdc6d37346bd4cf4e56",
-      "sha256": "28498217a3a6796c748f7dc90d967b37510e5ccf2a22c63b8c43bbda0a2331f2",
+      "sha256": "252c34dd4c544e723f1f3690d9d3831740119bd988cf5f7e40253fad984e3ca7",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -15199,10 +15466,6 @@
         {
           "name": "MF",
           "sha256": "efb78400eac564e7da112d08d14e95564ebccd4f8a74b00fb80f320b7c407a24"
-        },
-        {
-          "name": "NF",
-          "sha256": "f8f59c06efb53d61f9a80bc60a24fb9fe844e1f53a35a11bddc7fce9722a4b7d"
         },
         {
           "name": "FF",
@@ -17158,7 +17421,6 @@
         "Mu",
         "My",
         "NA",
-        "NF",
         "NY",
         "NZ",
         "Nu",
@@ -17290,97 +17552,163 @@
         "zb"
       ],
       "heldByViewTabs": [
+        "$c",
         "$j",
         "AM",
         "Af",
         "BM",
+        "Bd",
         "Bj",
+        "Dc",
         "EM",
+        "Ec",
         "Eo",
         "FM",
+        "Fc",
         "Fd",
         "Ff",
         "Fj",
+        "Fu",
+        "GM",
+        "Gs",
         "HM",
         "Hj",
         "IM",
         "IS",
+        "Ic",
         "Id",
         "If",
         "Ij",
+        "Jc",
         "Jj",
+        "Js",
         "Ko",
         "LM",
         "LS",
+        "Lc",
         "Lj",
+        "MF",
+        "Mc",
+        "Nc",
         "Nj",
         "OM",
+        "Oc",
         "PM",
+        "Pc",
+        "Pf",
         "QS",
+        "Qc",
         "Qj",
         "RM",
+        "Rc",
         "Rd",
+        "Ru",
         "SM",
+        "Tc",
         "To",
+        "UM",
         "UQ",
+        "Uc",
+        "Ul",
+        "Us",
+        "Uu",
         "Vj",
+        "WM",
+        "Wd",
         "Wj",
         "X",
+        "XM",
+        "Xc",
+        "Xd",
         "Xj",
+        "YM",
         "Yj",
         "Yl",
         "Ys",
+        "Yu",
+        "Zc",
         "Zj",
         "_K",
         "_M",
         "_f",
         "_s",
         "aM",
+        "ac",
         "ao",
         "ap",
         "bM",
+        "bc",
+        "bs",
+        "cC",
         "cM",
+        "cp",
+        "dC",
         "dM",
+        "dc",
         "df",
         "eM",
         "eo",
+        "fC",
         "fM",
+        "fc",
         "ff",
         "gM",
+        "gP",
         "gQ",
+        "gs",
         "hC",
+        "hM",
+        "hf",
+        "hs",
         "iM",
+        "ic",
         "ip",
         "jM",
+        "jc",
         "jj",
         "kM",
         "kf",
         "lM",
+        "lp",
         "mC",
         "mM",
+        "mc",
+        "mf",
         "nM",
         "nu",
         "oM",
+        "od",
         "op",
         "pM",
+        "pc",
         "pf",
+        "ps",
+        "qM",
         "qj",
         "rM",
+        "rc",
         "sM",
+        "sp",
         "tM",
         "to",
         "uM",
         "up",
         "vM",
+        "vP",
+        "vc",
         "wM",
         "wf",
         "xM",
         "xP",
+        "xc",
+        "xu",
         "yM",
         "yP",
+        "yc",
         "yf",
         "yj",
         "zM",
+        "zc",
         "zj"
       ],
       "linkExports": [
@@ -24062,99 +24390,218 @@
         "zW"
       ],
       "heldByViewTabs": [
+        "$A",
+        "$h",
+        "$m",
         "$o",
         "$v",
         "Ad",
+        "Ah",
+        "Aj",
         "Ao",
         "Ax",
+        "BA",
+        "Bj",
         "Bo",
         "CR",
+        "Cj",
+        "Dj",
         "Dm",
+        "Ej",
         "Em",
         "Es",
+        "Fh",
+        "Fj",
         "Fk",
+        "Fm",
         "Fo",
         "Fp",
+        "GA",
+        "GT",
+        "Gh",
         "Gm",
         "Gp",
+        "HA",
         "HL",
+        "Hh",
         "Hk",
         "Hm",
+        "Ih",
+        "Ij",
+        "Im",
         "Io",
         "Ip",
         "J",
+        "JA",
+        "Jh",
+        "Jm",
         "Jp",
+        "KA",
+        "Kh",
+        "Km",
         "Kp",
+        "LA",
+        "Lj",
         "Lo",
         "Lp",
         "Lx",
+        "Mj",
+        "Nh",
+        "Nj",
         "OS",
         "Of",
+        "Oj",
+        "Ph",
+        "Pj",
         "Pk",
+        "QA",
         "QC",
+        "Qh",
+        "Qm",
         "Qo",
+        "Qp",
+        "RA",
         "RI",
+        "Rh",
+        "Rj",
         "Rk",
         "Ro",
         "Rp",
+        "Sj",
+        "Tj",
+        "UA",
+        "Uh",
         "Um",
+        "VA",
+        "Vh",
         "Vx",
+        "WA",
+        "Wh",
         "Wm",
         "Wp",
+        "XA",
         "XL",
+        "Xh",
+        "Xm",
         "Xo",
         "Xp",
+        "YA",
         "Y_",
+        "Yh",
+        "Ym",
         "Yo",
         "Yp",
         "Yx",
+        "ZA",
+        "Zh",
+        "Zm",
         "Zo",
         "Zp",
         "_M",
+        "_d",
+        "_h",
+        "_j",
         "_p",
         "_s",
         "_y",
+        "ag",
+        "ah",
+        "aj",
         "as",
         "bM",
         "bN",
+        "bj",
         "bp",
+        "cg",
         "ch",
         "cy",
         "dS",
+        "dg",
         "dh",
+        "dj",
+        "eg",
+        "eh",
+        "ej",
         "fS",
         "fh",
+        "fj",
         "fm",
+        "gg",
+        "gh",
+        "gj",
         "gp",
         "gs",
+        "hg",
+        "hh",
+        "hj",
         "hp",
         "hy",
         "iR",
+        "ig",
+        "ih",
+        "ij",
         "iw",
+        "jh",
+        "jj",
+        "kh",
+        "kj",
         "kk",
         "kx",
+        "lg",
         "lh",
+        "lj",
         "lm",
+        "mg",
         "mh",
+        "mj",
+        "nh",
+        "nj",
         "nm",
         "ny",
         "oR",
+        "og",
         "oh",
+        "oj",
         "oy",
         "ph",
+        "pj",
         "pm",
+        "qA",
+        "qT",
+        "qh",
+        "qm",
         "qp",
         "rL",
+        "rg",
+        "rh",
+        "rj",
         "rp",
+        "sg",
         "sh",
+        "sj",
         "sy",
+        "tg",
+        "th",
+        "tj",
         "tp",
+        "ug",
         "uh",
+        "uj",
         "ul",
         "um",
+        "vh",
+        "vj",
+        "vp",
         "vy",
         "wR",
+        "wj",
+        "xj",
+        "yg",
+        "yh",
+        "yj",
+        "yp",
         "yy",
+        "zA",
         "zk",
         "zo",
         "zx"
@@ -24164,7 +24611,7 @@
       "target": "shared-123.mjs",
       "source": "shared-123-1Hc1RTKl.js",
       "sourceSha256": "38122e6a90c5a0af58a5f3d2c98176fd6de1f4a8055529e304317cda513e098a",
-      "sha256": "3b75614e73bfb42284a135c8a26eff6ad02de27a415a5ceb0afab74019594c20",
+      "sha256": "b25109857c7f4873272025432d92c8e4b72b99ad001a17321d64c41072169643",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -24174,14 +24621,6 @@
         {
           "name": "sl",
           "sha256": "0a21f6f9466dafbf4f167d509ae741b728f0725cd799c8a95d9db2a8cbf7d9f3"
-        },
-        {
-          "name": "cl",
-          "sha256": "0a46dcd3d05f51882fd466c59fdb6c43879e62a3be66f64aa8e8e381a58d448d"
-        },
-        {
-          "name": "ll",
-          "sha256": "b851c69ba6507536a80dcd7b707c47f3048174d86ab528954260d2a4e3a1d99a"
         },
         {
           "name": "yl",
@@ -25572,54 +26011,6 @@
           "sha256": "60276e6bd6cec49307fd2a3cad702663787510e3de116803f740d7dc32de05b7"
         },
         {
-          "name": "oC",
-          "sha256": "f2cc09969a374a06ca78d0b50fcda44af16d16888b265bd2dfa186b0bdc24ed6"
-        },
-        {
-          "name": "sC",
-          "sha256": "c6d539d0055f6aed66d66bceeb12ff7c53e9bb28862ec3bff535e1d68221574c"
-        },
-        {
-          "name": "cC",
-          "sha256": "32cd6cac58a832a59496d35836a5e490590f174841219baa0a1cf6398496375b"
-        },
-        {
-          "name": "lC",
-          "sha256": "c1cde771342a2ad073605bb000c479e0be0529fd30359a9605f29a801001a2af"
-        },
-        {
-          "name": "uC",
-          "sha256": "887dd0d38948e5ed5a3f94f45c02fc23bc2b73a46939700242db48207dca7e4f"
-        },
-        {
-          "name": "dC",
-          "sha256": "d3019bd93487bbaebd44004a2c9006b8419cf1c43f50db5740acae6595071d63"
-        },
-        {
-          "name": "fC",
-          "sha256": "3113b0eef18d5b11c0e48fca31f7378880c7d792f90fee46ef19fa3a07c91f6a"
-        },
-        {
-          "name": "pC",
-          "sha256": "ee8d45d7c86dd5597b37ccc1791d580f071e8a2fc060e3a6bf773bfbe2f6620d"
-        },
-        {
-          "name": "mC",
-          "sha256": "5a4f3cb18025afd77701cc4881978af256f6a676789ac7bbcb681633836293f6"
-        },
-        {
-          "name": "hC",
-          "sha256": "3d00fcf5118135d2c914b9705d8a1ea325bb17a2ac9ad6e740134448cc438ead"
-        },
-        {
-          "name": "gC",
-          "sha256": "dd3af665ea2aac70a62b4e95c582e04732f1bc468b63184b59c462be6c4ab632"
-        },
-        {
-          "name": "vC",
-          "sha256": "1067dc13b58d53b778dd73a94c2e5842de6a026ba53aaf1401793316c0e914c4"
-        },
-        {
           "name": "PC",
           "sha256": "d1d914efa3225f5f51347fb5fd47bff363dda5baacbc819feb8b6fddfd6324b3"
         },
@@ -25720,44 +26111,12 @@
           "sha256": "1b99bfe91a3c128817c019c17cc07150ce0c3cbfe300887b58a884899c65f413"
         },
         {
-          "name": "_E",
-          "sha256": "d70a0264de1d7527a05b9b1384ce777f6fce39b8e65cb092b389bc3bb608a3a2"
-        },
-        {
-          "name": "SE",
-          "sha256": "35fc891f209ca50c3dcd76fbad59bec36b43dafdda8bda7b2813cb1e5cb7102b"
-        },
-        {
-          "name": "EE",
-          "sha256": "504176e450e887f65b42cc5e3d4e3648d07c858198e253f3f01b955adaf94a39"
-        },
-        {
-          "name": "DE",
-          "sha256": "a7c33ededce2bdb2acf06240a6a44ee29f01801f285cbac2a36b740a9fdf28a5"
-        },
-        {
           "name": "AE",
           "sha256": "9cfbedd5d3fcc9c7ffa35261cc12463935a88b5998f74d6715110cbe342e6abc"
         },
         {
-          "name": "jE",
-          "sha256": "a2cf12db58de5029fd53937a14b30964fef1b5b734c3a1ee595bd6007bf39959"
-        },
-        {
-          "name": "LE",
-          "sha256": "35afc977a170c03ced1098ad9c0e1a71ba1cbcde48694751b389ddcb888e0e59"
-        },
-        {
-          "name": "RE",
-          "sha256": "afe8874fe29a52699ad30ead337c8dd9d96c7cccd0b5f06f30211fcc28a21205"
-        },
-        {
           "name": "oD",
           "sha256": "6d7a09ec7c88031b7cecac081d94e0e13c32cb19f5e7a94a3ec4200827b579cf"
-        },
-        {
-          "name": "uD",
-          "sha256": "7ea3eb66a6446a7faf6101ab094e881e8a7261dec1e9f8e61aa86048212f3f2b"
         },
         {
           "name": "_D",
@@ -25876,56 +26235,12 @@
           "sha256": "63ccfbb3ebe1dbd54252d316a27565445896ee8712152890527d5c1bb0049238"
         },
         {
-          "name": "vP",
-          "sha256": "dfcf847b99988975fe95291603c8e68e8eb9402dc9c97e81868e60e6aabaaca9"
-        },
-        {
-          "name": "yP",
-          "sha256": "7ed2d02df4d09082f0036d29884242a1336bad32571564d9a6cbb4bec7b1db7e"
-        },
-        {
           "name": "bP",
           "sha256": "681c1d658edd8e08ca05fa9b7c81e105fbda8aa5a44c982ebfab56199a0230a5"
         },
         {
-          "name": "xP",
-          "sha256": "06cc612332a4aa3c59b14b797e99deb66cca1c771eb7dfc71b8b7edcab3e1283"
-        },
-        {
           "name": "SP",
           "sha256": "290a491371feeda2bd97fce348ad98fdac9f9a003cd8271ad405d07fa04fb95b"
-        },
-        {
-          "name": "VP",
-          "sha256": "16b0e7b10d6af5c0d8364c1322af978019c5aa10682cf1553cd74e96d4fe5cfc"
-        },
-        {
-          "name": "HP",
-          "sha256": "097b949d23862954f04b374bea900e07a58100364f8115cb41953a61341b1cbf"
-        },
-        {
-          "name": "WP",
-          "sha256": "0502af28002d8c3b4ab2296d4a3b652b56281852cb86ea5ea141a753b5d6ab4e"
-        },
-        {
-          "name": "GP",
-          "sha256": "9db53f1099aaec93fb9a1c58942a27239af03170de1f7e124ccc03782fda5bfe"
-        },
-        {
-          "name": "KP",
-          "sha256": "c6889e65ce02b9873e4b39ff5a782657c23fddee29b7340a87d2382e90d79663"
-        },
-        {
-          "name": "qP",
-          "sha256": "38034258c88ba60bc2b96d0f06433b159632e31956484812fb788cd6e99f7d8b"
-        },
-        {
-          "name": "YP",
-          "sha256": "dc0402f926cc206b3f0357db77ef7adc49ff51264d126eb09cbae32d7c3765a8"
-        },
-        {
-          "name": "ZP",
-          "sha256": "31d23fc2bb992ff61df2551d6db25a8bde8fd1d77c8359e66b785d57f7835ce3"
         },
         {
           "name": "fF",
@@ -25942,10 +26257,6 @@
         {
           "name": "vF",
           "sha256": "d4e335b926a25c51301408e211a9fc6cffb31be80b7fe5683b0456704f14c421"
-        },
-        {
-          "name": "CF",
-          "sha256": "c52809c0a209c4067ba3ea706f53d6b8601ce80c2b702e32c006f775e96fd08e"
         },
         {
           "name": "RF",
@@ -26328,64 +26639,12 @@
           "sha256": "685e10e143b81eb5b24cfac8c4ed3f97e31ac2a9f0fe1aae52dc06ff2a0c2f9f"
         },
         {
-          "name": "E$",
-          "sha256": "fbf70920102a799923dc559e8c69f5e77554c9dda769829ef8a866297c7ed8ea"
-        },
-        {
-          "name": "O$",
-          "sha256": "eb7a000ccd368e2ea4fcee4a77593520c01f1379bd04524eaa7ef1cddcbd11a9"
-        },
-        {
-          "name": "k$",
-          "sha256": "e3a8603247bfec33147d70c52ff93b4943ed5b5f1a57b23cf6f132a3638061a1"
-        },
-        {
-          "name": "j$",
-          "sha256": "0d07f2434c08ed07dcbcf3fe3370b9630a427d330da236fd6ba700b00f9ba7d2"
-        },
-        {
-          "name": "M$",
-          "sha256": "f3608a50db065487fb580730c80fa19ef33761f7cc4c384e73924ebf93ae5bf6"
-        },
-        {
-          "name": "P$",
-          "sha256": "c217c0e384d6d666b1f3337e6e1815dfa874950a4a5fa2a440f6d3b1c809b000"
-        },
-        {
-          "name": "I$",
-          "sha256": "bc4e461ce0600f7a0a1ed0e200c3420c25b0c81ca83f05d88195b7c32db84e03"
-        },
-        {
           "name": "L$",
           "sha256": "160d2f88f081fc3fb72233c6668708d006ff88a1597c446053ae899e067aab83"
         },
         {
           "name": "R$",
           "sha256": "f0d4d82213fb44ae8b341cad0ea4e9b50b28cb93ce6ce1ac79ff5744186dbdf6"
-        },
-        {
-          "name": "z$",
-          "sha256": "caeadfc6c28d751b2ffad790b9f8366d5691aeb117d12bcdaf2336932f13e1f2"
-        },
-        {
-          "name": "B$",
-          "sha256": "7d088e63e0109129030225e9d697396440899b549f72e8a370980beee0dfbd51"
-        },
-        {
-          "name": "V$",
-          "sha256": "03496c8554174449b6adad7bf887fa33424e3d4632bcbbd181c9b13aa01451ec"
-        },
-        {
-          "name": "U$",
-          "sha256": "0df3a0b5ec85b94985fb0e8f8675bba19c1803e22c96045de4fba06068020f89"
-        },
-        {
-          "name": "W$",
-          "sha256": "e7ace8027fdea2c2aa11e452c62ba23b0b4dd34436e777cdd346d85518605766"
-        },
-        {
-          "name": "G$",
-          "sha256": "5c64b0ffc3c6b5ccd580aa41c68c52c23f3a11d54e509f153b29a7bff8527c8e"
         }
       ],
       "initializers": [],
@@ -26418,14 +26677,6 @@
           "name": "createContext",
           "via": "vendor-frame-BckkO60Y.js:no",
           "kind": "react"
-        },
-        {
-          "local": "A$",
-          "from": "../cds-core/shared-123.mjs",
-          "name": "A$",
-          "via": "shared-123-1Hc1RTKl.js#A$",
-          "kind": "shared-graph",
-          "original": "A$"
         },
         {
           "local": "Ae",
@@ -26495,13 +26746,6 @@
           "kind": "generated"
         },
         {
-          "local": "C",
-          "from": "react",
-          "name": "Component",
-          "via": "vendor-frame-BckkO60Y.js:Ya",
-          "kind": "react"
-        },
-        {
           "local": "Ce",
           "from": "./shared-0.mjs",
           "name": "Rc",
@@ -26529,21 +26773,6 @@
           "via": "shared-123-1Hc1RTKl.js#Cw",
           "kind": "shared-graph",
           "original": "Cw"
-        },
-        {
-          "local": "D",
-          "from": "react",
-          "name": "Suspense",
-          "via": "vendor-frame-BckkO60Y.js:eo",
-          "kind": "react"
-        },
-        {
-          "local": "D$",
-          "from": "../cds-core/shared-123.mjs",
-          "name": "D$",
-          "via": "shared-123-1Hc1RTKl.js#D$",
-          "kind": "shared-graph",
-          "original": "D$"
         },
         {
           "local": "Dn",
@@ -26646,14 +26875,6 @@
           "original": "Z"
         },
         {
-          "local": "H$",
-          "from": "../cds-core/shared-123.mjs",
-          "name": "H$",
-          "via": "shared-123-1Hc1RTKl.js#H$",
-          "kind": "shared-graph",
-          "original": "H$"
-        },
-        {
           "local": "Hi",
           "from": "./shared-62.mjs",
           "name": "MF",
@@ -26748,13 +26969,6 @@
           "kind": "generated"
         },
         {
-          "local": "J8",
-          "from": "./shared-frame.mjs",
-          "name": "J8",
-          "via": "shared-frame-CJdE5Ria.js:mm",
-          "kind": "generated"
-        },
-        {
           "local": "J9",
           "from": "./shared-frame.mjs",
           "name": "J9",
@@ -26776,14 +26990,6 @@
           "via": "shared-123-1Hc1RTKl.js#JJ",
           "kind": "shared-graph",
           "original": "JJ"
-        },
-        {
-          "local": "JP",
-          "from": "../cds-core/shared-123.mjs",
-          "name": "JP",
-          "via": "shared-123-1Hc1RTKl.js#JP",
-          "kind": "shared-graph",
-          "original": "JP"
         },
         {
           "local": "Jg",
@@ -26900,14 +27106,6 @@
           "name": "nj",
           "via": "shared-0-CnnWnVrT.js:Km",
           "kind": "generated"
-        },
-        {
-          "local": "N$",
-          "from": "../cds-core/shared-123.mjs",
-          "name": "N$",
-          "via": "shared-123-1Hc1RTKl.js#N$",
-          "kind": "shared-graph",
-          "original": "N$"
         },
         {
           "local": "Nn",
@@ -27042,13 +27240,6 @@
           "original": "Ev"
         },
         {
-          "local": "S",
-          "from": "react/jsx-runtime",
-          "name": "Fragment",
-          "via": "vendor-frame-BckkO60Y.js:Wa",
-          "kind": "react"
-        },
-        {
           "local": "SB",
           "from": "../cds-core/shared-123.mjs",
           "name": "SB",
@@ -27111,13 +27302,6 @@
           "original": "TV"
         },
         {
-          "local": "To",
-          "from": "./shared-62.mjs",
-          "name": "cC",
-          "via": "shared-62-DoCqVpIq.js:zf",
-          "kind": "generated"
-        },
-        {
           "local": "Tr",
           "from": "./shared-25-D-aF0gt9.js",
           "name": "_u",
@@ -27131,21 +27315,6 @@
           "via": "shared-123-1Hc1RTKl.js#Tw",
           "kind": "shared-graph",
           "original": "Tw"
-        },
-        {
-          "local": "UP",
-          "from": "../cds-core/shared-123.mjs",
-          "name": "UP",
-          "via": "shared-123-1Hc1RTKl.js#UP",
-          "kind": "shared-graph",
-          "original": "UP"
-        },
-        {
-          "local": "Ue",
-          "from": "./shared-0.mjs",
-          "name": "$N",
-          "via": "shared-0-CnnWnVrT.js:Sm",
-          "kind": "generated"
         },
         {
           "local": "Ui",
@@ -27212,13 +27381,6 @@
           "from": "./shared-0.mjs",
           "name": "x2",
           "via": "shared-0-CnnWnVrT.js:Sn",
-          "kind": "generated"
-        },
-        {
-          "local": "Wo",
-          "from": "./shared-92.mjs",
-          "name": "cg",
-          "via": "shared-92-BOgyxePb.js:Qy",
           "kind": "generated"
         },
         {
@@ -27414,13 +27576,6 @@
           "via": "shared-123-1Hc1RTKl.js#ed",
           "kind": "shared-graph",
           "original": "ed"
-        },
-        {
-          "local": "ee",
-          "from": "react",
-          "name": "lazy",
-          "via": "vendor-frame-BckkO60Y.js:so",
-          "kind": "react"
         },
         {
           "local": "en",
@@ -27621,13 +27776,6 @@
           "kind": "generated"
         },
         {
-          "local": "ne",
-          "from": "react",
-          "name": "useLayoutEffect",
-          "via": "vendor-frame-BckkO60Y.js:xo",
-          "kind": "react"
-        },
-        {
           "local": "nn",
           "from": "./shared-0.mjs",
           "name": "yu",
@@ -27804,14 +27952,6 @@
           "original": "X"
         },
         {
-          "local": "vt",
-          "from": "../r3b-tasks/lazy-value.mjs",
-          "name": "lazyValue",
-          "via": "shared-0-CnnWnVrT.js:nS",
-          "kind": "linked",
-          "original": "Tl"
-        },
-        {
           "local": "vu",
           "from": "../frame-sidebar/shared-123.mjs",
           "name": "vu",
@@ -27833,14 +27973,6 @@
           "name": "useEffectEvent",
           "via": "vendor-frame-BckkO60Y.js:_o",
           "kind": "react"
-        },
-        {
-          "local": "w$",
-          "from": "../cds-core/shared-123.mjs",
-          "name": "w$",
-          "via": "shared-123-1Hc1RTKl.js#w$",
-          "kind": "shared-graph",
-          "original": "w$"
         },
         {
           "local": "we",
@@ -27872,13 +28004,6 @@
           "kind": "react"
         },
         {
-          "local": "xn",
-          "from": "./shared-25-D-aF0gt9.js",
-          "name": "Ay",
-          "via": "shared-25-D-aF0gt9.js:Hu",
-          "kind": "generated"
-        },
-        {
           "local": "y",
           "from": "react/jsx-runtime",
           "name": "jsx",
@@ -27898,13 +28023,6 @@
           "from": "./shared-0.mjs",
           "name": "N",
           "via": "shared-0-CnnWnVrT.js:FS",
-          "kind": "generated"
-        },
-        {
-          "local": "yr",
-          "from": "./shared-25-D-aF0gt9.js",
-          "name": "ky",
-          "via": "shared-25-D-aF0gt9.js:ud",
           "kind": "generated"
         },
         {
@@ -27946,12 +28064,10 @@
         "Bp",
         "Bu",
         "By",
-        "CF",
         "CY",
         "Cb",
         "Ch",
         "Cx",
-        "DE",
         "DV",
         "D_",
         "Df",
@@ -27971,7 +28087,6 @@
         "Ih",
         "Kj",
         "Km",
-        "LE",
         "Ld",
         "MR",
         "Mm",
@@ -28006,7 +28121,6 @@
         "Vj",
         "Vw",
         "Vx",
-        "W$",
         "WF",
         "WW",
         "Wm",
@@ -28016,7 +28130,6 @@
         "ZS",
         "Zj",
         "_B",
-        "_E",
         "_L",
         "_S",
         "__",
@@ -28084,17 +28197,14 @@
         "uf",
         "vF",
         "vG",
-        "vP",
         "wL",
         "wS",
         "wY",
         "wd",
         "wp",
         "xN",
-        "xP",
         "xh",
         "xl",
-        "yP",
         "yh",
         "yl",
         "yp",
@@ -28104,25 +28214,59 @@
         "zy"
       ],
       "heldByViewTabs": [
+        "AD",
         "AE",
         "Al",
+        "BF",
+        "BS",
+        "CD",
         "Cl",
         "Dl",
-        "GP",
-        "HP",
+        "ED",
+        "GF",
+        "HF",
         "Ih",
         "Iu",
+        "KF",
+        "L$",
+        "OS",
         "Ol",
-        "VP",
-        "WP",
+        "PC",
+        "Qy",
+        "R$",
+        "RF",
+        "TS",
+        "UF",
+        "VF",
+        "WF",
+        "Yy",
         "Zj",
-        "cl",
+        "_D",
+        "bD",
+        "bP",
+        "bl",
+        "bu",
+        "hF",
         "ik",
+        "jD",
+        "jS",
         "jl",
+        "kD",
         "kl",
+        "lT",
+        "mF",
+        "oD",
+        "ol",
         "sd",
         "sl",
-        "tk"
+        "tk",
+        "vD",
+        "vF",
+        "wS",
+        "xD",
+        "xl",
+        "yl",
+        "yu"
       ]
     },
     {
@@ -29889,16 +30033,21 @@
         "xg"
       ],
       "heldByViewTabs": [
+        "Ol",
+        "Rc",
+        "Sl",
+        "Tl",
         "Xu",
         "Yu",
-        "_g"
+        "_g",
+        "ql"
       ]
     },
     {
       "target": "shared-183.mjs",
       "source": "shared-183-B2N6Zy4J.js",
       "sourceSha256": "ef19933e2d466d6f2024d69a025682fee0a0ce82c175d4afd30b1109920e4001",
-      "sha256": "34ad8d04e24c7c5e224e6eb6514c708eb601b5e93af03272c688fe9be59b224e",
+      "sha256": "1901de2c9ac67af72ef06e952e8fe9ff116783bc0e248188d641a4839a7ab067",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -30270,84 +30419,12 @@
           "sha256": "eb34aaf1ebb499c0af54dd8da18b6e84e8ae9795583feb3e3f91a5cb7544ba7c"
         },
         {
-          "name": "Wx",
-          "sha256": "4ec704889385b3455b76095352f3388a1dc11f2fcf0261fca907b7f817d44f8f"
-        },
-        {
-          "name": "Gx",
-          "sha256": "4352adf8e1b0a2f3aef30616451b268baa6e07607f187dfd330e08b4314f12be"
-        },
-        {
-          "name": "Kx",
-          "sha256": "9da3d7e64b4588e9aeff1c24b59cfc4eff44e11cefbbb2aa8df160536294cc09"
-        },
-        {
-          "name": "qx",
-          "sha256": "0660a08aae6ffdddfc5be4cfcc4383be82f14696d450adde489058e86bce6418"
-        },
-        {
-          "name": "Xx",
-          "sha256": "add4f1a8a29b3b0774a6fde955210c8d9c8db35478095b2985c22e760e817664"
-        },
-        {
-          "name": "Zx",
-          "sha256": "a93f8684d5f644db8228a368bbd5e46d3cb3e3558bdf54040e1e5c5ea2d3dee1"
-        },
-        {
-          "name": "Qx",
-          "sha256": "0761df804993969fd72492c0960f09b07ac6d907fbe76a1187a1aaad340dc09d"
-        },
-        {
-          "name": "$x",
-          "sha256": "dc3774afc28322c50ccb295ee34bfa4b8efa2d5dc9562200ab66ec3568493c57"
-        },
-        {
-          "name": "eS",
-          "sha256": "b917255a88cd14fec5a58590b097b0b2b615e303ebb2ff29aded8256525bc1a5"
-        },
-        {
-          "name": "tS",
-          "sha256": "83a0697813a82cf3458148d580d934ffe363a318512ab13719800760c9e38420"
-        },
-        {
-          "name": "nS",
-          "sha256": "94c461a6a23d046168a46fb8c395396c6610b148f70d601361d5e3702d27ba29"
-        },
-        {
-          "name": "rS",
-          "sha256": "54d4dfe5fd8dff0562fa314b99c82f4143180272dd7af734542f775297958d36"
-        },
-        {
-          "name": "iS",
-          "sha256": "70d20481f14b0372d69794c4c63df9183b3342e4ea58810a210f62b3a1d6bfa4"
-        },
-        {
-          "name": "aS",
-          "sha256": "f6610abb667341baeeebcea135b11d63802941f6c94df5515e8b51dea466e31a"
-        },
-        {
-          "name": "oS",
-          "sha256": "b8dc04018301efb14befee7c9a9abe2337a39da07bf3d4891b0b82bb2a8cf5f1"
-        },
-        {
-          "name": "sS",
-          "sha256": "a919113b13296c223c0e1885c66ca964acfe042272bdccafab91cf54e5d0c27a"
-        },
-        {
-          "name": "lS",
-          "sha256": "c6083a7b77dc90315d6ae9bf1b569cc22b909ed4a343004195ee3c59fde84b31"
-        },
-        {
           "name": "pS",
           "sha256": "ac05afb7ac38f85e2344efbdb5f1d465e3c917c024d69807ac6af8958e67a218"
         },
         {
           "name": "yS",
           "sha256": "82371ae31026411f1f2c09e52e0e1bf9b6e453b75f1eb57a9bdec702ecbbddc1"
-        },
-        {
-          "name": "X",
-          "sha256": "eea88daaf45df7314e268f647b22dcb9c4749e76faa3859ae83889dcd43c2b74"
         },
         {
           "name": "Z",
@@ -31609,13 +31686,6 @@
           "kind": "react"
         },
         {
-          "local": "Fc",
-          "from": "./shared-62.mjs",
-          "name": "NF",
-          "via": "shared-62-DoCqVpIq.js:Yc",
-          "kind": "generated"
-        },
-        {
           "local": "Gn",
           "from": "./shared-0.mjs",
           "name": "NR",
@@ -31755,14 +31825,6 @@
           "name": "eH",
           "via": "shared-92-BOgyxePb.js:es",
           "kind": "generated"
-        },
-        {
-          "local": "Jx",
-          "from": "../cds-core/shared-183.mjs",
-          "name": "Jx",
-          "via": "shared-183-B2N6Zy4J.js#Jx",
-          "kind": "shared-graph",
-          "original": "Jx"
         },
         {
           "local": "K0",
@@ -31917,10 +31979,11 @@
         },
         {
           "local": "On",
-          "from": "./shared-0.mjs",
+          "from": "../cds-core/shared-0.mjs",
           "name": "AB",
           "via": "shared-0-CnnWnVrT.js:rf",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "AB"
         },
         {
           "local": "Ot",
@@ -31934,13 +31997,6 @@
           "from": "./shared-0.mjs",
           "name": "Lte",
           "via": "shared-0-CnnWnVrT.js:t",
-          "kind": "generated"
-        },
-        {
-          "local": "Po",
-          "from": "./shared-123.mjs",
-          "name": "xP",
-          "via": "shared-123-1Hc1RTKl.js:gf",
           "kind": "generated"
         },
         {
@@ -32031,11 +32087,12 @@
           "kind": "generated"
         },
         {
-          "local": "Wr",
-          "from": "./shared-25-D-aF0gt9.js",
-          "name": "Co",
-          "via": "shared-25-D-aF0gt9.js:mg",
-          "kind": "generated"
+          "local": "X",
+          "from": "../cds-core/shared-183.mjs",
+          "name": "X",
+          "via": "shared-183-B2N6Zy4J.js#X",
+          "kind": "shared-graph",
+          "original": "X"
         },
         {
           "local": "Xr",
@@ -32074,13 +32131,6 @@
           "kind": "generated"
         },
         {
-          "local": "_d",
-          "from": "./vendor-all-0.mjs",
-          "name": "le",
-          "via": "vendor-all-0-uUCo-eCX.js:O",
-          "kind": "generated"
-        },
-        {
           "local": "_e",
           "from": "../cds-core/shared-frame.mjs",
           "name": "asElementNode",
@@ -32093,13 +32143,6 @@
           "from": "./shared-25-D-aF0gt9.js",
           "name": "GV",
           "via": "shared-25-D-aF0gt9.js:Ir",
-          "kind": "generated"
-        },
-        {
-          "local": "a",
-          "from": "./vendor-zod.mjs",
-          "name": "uc",
-          "via": "vendor-zod-fszujTq6.js:T",
           "kind": "generated"
         },
         {
@@ -32135,10 +32178,11 @@
         },
         {
           "local": "be",
-          "from": "./shared-0.mjs",
+          "from": "../cds-core/shared-0.mjs",
           "name": "MB",
           "via": "shared-0-CnnWnVrT.js:$d",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "MB"
         },
         {
           "local": "br",
@@ -32148,24 +32192,10 @@
           "kind": "generated"
         },
         {
-          "local": "bs",
-          "from": "./shared-123.mjs",
-          "name": "yP",
-          "via": "shared-123-1Hc1RTKl.js:yf",
-          "kind": "generated"
-        },
-        {
           "local": "bt",
           "from": "./shared-0.mjs",
           "name": "yK",
           "via": "shared-0-CnnWnVrT.js:Rl",
-          "kind": "generated"
-        },
-        {
-          "local": "c",
-          "from": "./vendor-zod.mjs",
-          "name": "Xs",
-          "via": "vendor-zod-fszujTq6.js:d",
           "kind": "generated"
         },
         {
@@ -32205,14 +32235,6 @@
           "kind": "generated"
         },
         {
-          "local": "db",
-          "from": "../cds-core/shared-183.mjs",
-          "name": "db",
-          "via": "shared-183-B2N6Zy4J.js#db",
-          "kind": "shared-graph",
-          "original": "db"
-        },
-        {
           "local": "dc",
           "from": "./shared-62.mjs",
           "name": "vP",
@@ -32227,18 +32249,12 @@
           "kind": "generated"
         },
         {
-          "local": "ea",
-          "from": "./shared-123.mjs",
-          "name": "DE",
-          "via": "shared-123-1Hc1RTKl.js:Cg",
-          "kind": "generated"
-        },
-        {
           "local": "en",
-          "from": "./shared-0.mjs",
+          "from": "../cds-core/shared-0.mjs",
           "name": "jB",
           "via": "shared-0-CnnWnVrT.js:ef",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "jB"
         },
         {
           "local": "eo",
@@ -32261,13 +32277,6 @@
           "via": "shared-183-B2N6Zy4J.js#fb",
           "kind": "shared-graph",
           "original": "fb"
-        },
-        {
-          "local": "fo",
-          "from": "./shared-123.mjs",
-          "name": "CF",
-          "via": "shared-123-1Hc1RTKl.js:_d",
-          "kind": "generated"
         },
         {
           "local": "fr",
@@ -32321,13 +32330,6 @@
           "kind": "generated"
         },
         {
-          "local": "ha",
-          "from": "./shared-123.mjs",
-          "name": "LE",
-          "via": "shared-123-1Hc1RTKl.js:Gg",
-          "kind": "generated"
-        },
-        {
           "local": "hn",
           "from": "./shared-0.mjs",
           "name": "$z",
@@ -32340,14 +32342,6 @@
           "name": "Pz",
           "via": "shared-0-CnnWnVrT.js:Pf",
           "kind": "generated"
-        },
-        {
-          "local": "hx",
-          "from": "../cds-core/shared-183.mjs",
-          "name": "hx",
-          "via": "shared-183-B2N6Zy4J.js#hx",
-          "kind": "shared-graph",
-          "original": "hx"
         },
         {
           "local": "id",
@@ -32434,13 +32428,6 @@
           "kind": "generated"
         },
         {
-          "local": "mo",
-          "from": "./shared-123.mjs",
-          "name": "_E",
-          "via": "shared-123-1Hc1RTKl.js:a_",
-          "kind": "generated"
-        },
-        {
           "local": "nt",
           "from": "./shared-0.mjs",
           "name": "WB",
@@ -32496,13 +32483,6 @@
           "from": "./shared-123.mjs",
           "name": "bP",
           "via": "shared-123-1Hc1RTKl.js:_f",
-          "kind": "generated"
-        },
-        {
-          "local": "ps",
-          "from": "./shared-123.mjs",
-          "name": "vP",
-          "via": "shared-123-1Hc1RTKl.js:vf",
           "kind": "generated"
         },
         {
@@ -32590,14 +32570,6 @@
           "name": "UL",
           "via": "shared-25-D-aF0gt9.js:Aa",
           "kind": "generated"
-        },
-        {
-          "local": "u",
-          "from": "../cds-core/vendor-zod.mjs",
-          "name": "Ks",
-          "via": "vendor-zod-fszujTq6.js:w",
-          "kind": "shared-graph",
-          "original": "Ks"
         },
         {
           "local": "uE",
@@ -32770,7 +32742,6 @@
         "Tg",
         "Vp",
         "WH",
-        "X",
         "XG",
         "YG",
         "YU",
@@ -32817,21 +32788,59 @@
       ],
       "heldByViewTabs": [
         "$T",
+        "$b",
+        "A_",
+        "Ah",
         "Ax",
         "Bx",
+        "C_",
+        "D_",
         "Dx",
+        "E_",
+        "Hh",
+        "I_",
+        "J_",
+        "K_",
+        "M_",
         "Ox",
+        "Qh",
+        "S_",
+        "Uh",
+        "Vh",
+        "Yh",
+        "Zh",
+        "__",
+        "aE",
+        "cg",
         "eE",
+        "ex",
+        "g_",
+        "h_",
+        "i_",
+        "j_",
+        "k_",
         "kx",
         "lJ",
-        "tJ"
+        "mh",
+        "o_",
+        "ph",
+        "q_",
+        "qh",
+        "rg",
+        "sg",
+        "tJ",
+        "v_",
+        "wg",
+        "x_",
+        "yS",
+        "y_"
       ]
     },
     {
       "target": "shared-212.mjs",
       "source": "shared-212-BHMAi0oa.js",
       "sourceSha256": "839d794782807b9e4aff3cca942f6b14ab442de2eacfb978578086d4d5eae178",
-      "sha256": "a6aa20a54e43b37f86fa6061e7eac4878b2da8ba03faa8ea9a71a873fad4ea0a",
+      "sha256": "53470bfccd266dd10fb6fd81e1125ac57e9ba73a4fa8a0f2e18934909af2570c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -35038,10 +35047,10 @@
         },
         {
           "local": "kv",
-          "from": "../r3b-tasks/invisible-character.mjs",
-          "name": "isHiddenCharacter",
+          "from": "../cds-core/shared-212.mjs",
+          "name": "kv",
           "via": "shared-212-BHMAi0oa.js#kv",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "kv"
         },
         {
@@ -35387,7 +35396,23 @@
         "zv",
         "zw"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Ap",
+        "Av",
+        "Bv",
+        "Fv",
+        "Iv",
+        "Nv",
+        "Nw",
+        "Op",
+        "Pv",
+        "Sv",
+        "bv",
+        "jv",
+        "jw",
+        "vv",
+        "xv"
+      ]
     },
     {
       "target": "shared-1.mjs",
@@ -38060,7 +38085,7 @@
       "target": "shared-26.mjs",
       "source": "shared-26-B-POtn5S.js",
       "sourceSha256": "c908911d08e9fa275c39f71e0f1f35c1ac65961c285bdd1a233b9745f3b6f5ed",
-      "sha256": "040a41ff08b9327d6825ba876cfdb7de84803e837d9e907b5f4a13b9ce650a90",
+      "sha256": "54fa574462455985c646ec3490e02e08245314bdccea1aebfbbe7e49962a9ab6",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -39608,10 +39633,6 @@
           "sha256": "ad816a3846f0f8659217392f8f539f19b2d994712049ea615ee35eb0649d7458"
         },
         {
-          "name": "bG",
-          "sha256": "ab3406633678f5f27ea7dd93d896008feca225dfbfcce0b8d2a6acdcc22bf904"
-        },
-        {
           "name": "TG",
           "sha256": "eb8665e915ef8c1023a461f41e3d35e14d74a9fcbbf39492d40de6ed03c62462"
         },
@@ -40422,6 +40443,14 @@
           "name": "createContext",
           "via": "vendor-frame-BckkO60Y.js:no",
           "kind": "react"
+        },
+        {
+          "local": "bG",
+          "from": "../cds-core/shared-26.mjs",
+          "name": "bG",
+          "via": "shared-26-B-POtn5S.js#bG",
+          "kind": "shared-graph",
+          "original": "bG"
         },
         {
           "local": "ba",
@@ -41768,13 +41797,31 @@
         "x_",
         "yd"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "MF",
+        "MP",
+        "NF",
+        "Su",
+        "bF",
+        "dd",
+        "fd",
+        "hd",
+        "ld",
+        "mF",
+        "md",
+        "pd",
+        "ud",
+        "vF",
+        "wu",
+        "xu",
+        "yF"
+      ]
     },
     {
       "target": "shared-2.mjs",
       "source": "shared-2-CsjIBQD8.js",
       "sourceSha256": "afd4bee5585cd387fdb8dc97eac37ef14c3a5cf5edc473f52739ca7c7cc9165f",
-      "sha256": "f2967c9f1f6908e916c89bc568fdc7d63505f050166bbb5f64e3ce3c38354fa9",
+      "sha256": "c874e210fd44c78a28b0ac492b56f6b2b0b8bb792f6631cc026fd64afcc52c50",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -43418,16 +43465,8 @@
           "sha256": "7689d68515d3a5c66ec3d7fcc96a10f1619cec93897448346504958b01b38f99"
         },
         {
-          "name": "qz",
-          "sha256": "fee3b802a9ba4eeb4e927e8534e5c1091a2edc129794dd15b49297cdabd37a5a"
-        },
-        {
           "name": "Jz",
           "sha256": "b3e2f3c4e951b0cb8083dee9354f60c163eedfc87d75d2262dbeb472500a8468"
-        },
-        {
-          "name": "Yz",
-          "sha256": "903d265af90cb3ba8a66ea9262760fe829d6d6913ff7ae4b1e518d1a7175a668"
         },
         {
           "name": "Xz",
@@ -45740,6 +45779,14 @@
           "kind": "generated"
         },
         {
+          "local": "Yz",
+          "from": "../cds-core/shared-2.mjs",
+          "name": "Yz",
+          "via": "shared-2-CsjIBQD8.js#Yz",
+          "kind": "shared-graph",
+          "original": "Yz"
+        },
+        {
           "local": "Z1",
           "from": "./shared-frame.mjs",
           "name": "Z1",
@@ -47011,7 +47058,11 @@
       ],
       "heldByViewTabs": [
         "AH",
+        "Jz",
+        "Qz",
+        "Zz",
         "aE",
+        "eB",
         "oE",
         "xH"
       ]
@@ -47020,7 +47071,7 @@
       "target": "shared-5.mjs",
       "source": "shared-5-u8kha2eH.js",
       "sourceSha256": "7e36ddc101d5b0a8b4427f9b882472b1f01636a60aa22fbb6062f45292f4e7e7",
-      "sha256": "f1268bcfd38a82eb402c3bab99cce9143ee1bf812631567499bb38dcc6ddccb0",
+      "sha256": "16449d02374264e49536f10512025c6119d43436bd6a966a5d2d65e9cd43cf3a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -48883,10 +48934,11 @@
         },
         {
           "local": "_s",
-          "from": "./shared-183.mjs",
+          "from": "../cds-core/shared-183.mjs",
           "name": "X",
           "via": "shared-183-B2N6Zy4J.js:im",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "X"
         },
         {
           "local": "_t",
@@ -51279,7 +51331,7 @@
       "target": "shared-4.mjs",
       "source": "shared-4-C_EiQb9h.js",
       "sourceSha256": "814c53812f2cab378d3d69b9ca35d4f05f7f4fa1e28857c0b1675a0e6b0fcbc5",
-      "sha256": "b2c592149a670120141288d654fde1d7d0c0b0c59d14f1f2fba43d2b81dc7e73",
+      "sha256": "3ca951f7b5d1effb0a5dd644659ed7cad7b15f311cefa3aa68b174669c8f5836",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -53597,10 +53649,11 @@
         },
         {
           "local": "Ge",
-          "from": "./shared-0.mjs",
+          "from": "../cds-core/shared-0.mjs",
           "name": "UB",
           "via": "shared-0-CnnWnVrT.js:Wd",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "UB"
         },
         {
           "local": "Hc",
@@ -54561,10 +54614,10 @@
         },
         {
           "local": "gc",
-          "from": "../settings-nav/settings-store.mjs",
-          "name": "settingsModalStore",
+          "from": "../cds-core/shared-183.mjs",
+          "name": "yg",
           "via": "shared-183-B2N6Zy4J.js:$g",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "yg"
         },
         {
@@ -55261,7 +55314,7 @@
       "target": "shared-8.mjs",
       "source": "shared-8-BqfCbkJd.js",
       "sourceSha256": "d9aa7c7f690b43147e921fbef5473f2311a1474e316c44e6db5ef07e9fede5bc",
-      "sha256": "09f4beecc6714fc7f6a487d43d7607cc9ab9c372913a105dd7e634f8a2694601",
+      "sha256": "2481367d2788717c42877f07b02517aa7de2eec2b64c43bdfc2da08e4ad69107",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -56990,10 +57043,11 @@
         },
         {
           "local": "ua",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "ut",
@@ -64850,7 +64904,8 @@
         "zG"
       ],
       "heldByViewTabs": [
-        "Cb"
+        "Cb",
+        "zG"
       ]
     },
     {
@@ -64947,7 +65002,7 @@
       "target": "shared-140.mjs",
       "source": "shared-140-DfG6VwpK.js",
       "sourceSha256": "c23715333142677854aedb06a57a4993941dbe8da6b7dba8f687d7d8428433d3",
-      "sha256": "d46d1ac0713d658257eb69fdf9f74fd26a85733e75e6696a386bb50d971cdcde",
+      "sha256": "498e2ceb9a34aba22e7bcc099ae14d4f953948a154064226eb0d0685df57438c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -67358,10 +67413,11 @@
         },
         {
           "local": "bt",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "c",
@@ -69949,7 +70005,7 @@
       "target": "shared-18.mjs",
       "source": "shared-18-Cfqwgjc5.js",
       "sourceSha256": "6828aa7109628e08360fd1e7b4ddc2ff022f5f369a297ce690cd4b19e4205436",
-      "sha256": "c1fad2192a5a26394946f60b3831071db8c0ec70a20bd8a0888f487c9a7afc10",
+      "sha256": "796bfc20d0b772edec39c8191f29f1f5584cb6579566e9eeb68c81b1a5546cb6",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -74057,10 +74113,11 @@
         },
         {
           "local": "ia",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "ic",
@@ -75004,7 +75061,7 @@
       "target": "shared-19.mjs",
       "source": "shared-19-UalAfDtn.js",
       "sourceSha256": "17a7839fb39b22485dcb90f549bcdc92f115afbefa43e73d08d98e7bea4220f1",
-      "sha256": "15f0f5911ac9c34b19dc213aa07986b717a7fc4668d42c98a73b1833052253fe",
+      "sha256": "315881029a2df05b82d456cb0614e9d4221a8216e5154d933bc392985b0753bd",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -76388,10 +76445,11 @@
         },
         {
           "local": "wi",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "wo",
@@ -76509,7 +76567,7 @@
       "target": "shared-55.mjs",
       "source": "shared-55-BRv2XBP7.js",
       "sourceSha256": "84e184eeb3f901dcf2ae406c08be9dc7d96b8119e493b026f8f5d80f4537844e",
-      "sha256": "a4b3aab772e93942fc2cd7137a6cf6e5e6f6ffafa1e9f00eb427c8efa8e99eef",
+      "sha256": "f6c171a7acdac394e949c9138d03d4aa659de7cc309e70407b6c5dab4e34f74a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -78464,10 +78522,11 @@
         },
         {
           "local": "ir",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "ja",
@@ -79122,7 +79181,7 @@
       "target": "shared-20.mjs",
       "source": "shared-20-DUEo90UF.js",
       "sourceSha256": "28c50cf76aa77031056343ebb0dcd4505ffe22671779d25852ebc47ff0cbfccc",
-      "sha256": "aab3f89b22699506dd7bad0a1b22a1fb88f8fc3f531f5230768b32d3a3c6115c",
+      "sha256": "e7ea42dadf91b846488d2ce9235f22a04d0aadb725598e87273304fcc237f60d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -82386,10 +82445,11 @@
         },
         {
           "local": "Y",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "Ym",
@@ -83860,7 +83920,7 @@
       "target": "shared-21.mjs",
       "source": "shared-21-CuohtEoj.js",
       "sourceSha256": "8513ed8b2bdb0e469685841a90fb35d63529a0c18733e6fd20f3d7a96f3a765d",
-      "sha256": "e045de2cb222b5cc1fe20632800fc60053f8281f638bc63f2b0f15304da8c801",
+      "sha256": "10d2835a70b00d7465f6561f063b6b83bed648dc8e9e93b2fb506fc9277bb6eb",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -87868,10 +87928,11 @@
         },
         {
           "local": "ji",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "jm",
@@ -88908,7 +88969,7 @@
       "target": "shared-57.mjs",
       "source": "shared-57-grpFrBWt.js",
       "sourceSha256": "d53d34b38a219049c24efcea43e9771b73b36dc69318e770de481668daeed0f3",
-      "sha256": "c40a5dee5fc7f569c2e1009e51622f6614775a66cb23b0302c141883d12350a6",
+      "sha256": "8c209a1c2aa22234c52b1fa95112258c0f57880998df836bc3317fb83caf8415",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -90818,10 +90879,6 @@
         {
           "name": "nC",
           "sha256": "6ec0208c8ffd67651ded9d5a1f0450c605eddefa72f4cfe13b8e555521ee6db2"
-        },
-        {
-          "name": "rC",
-          "sha256": "f7630faeb8b7f703606844ea2dbe7beadd115a98f0bbc8aaa011030cc47965fb"
         },
         {
           "name": "iC",
@@ -96263,10 +96320,11 @@
         },
         {
           "local": "en",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "eo",
@@ -97571,6 +97629,14 @@
           "original": "ke"
         },
         {
+          "local": "rC",
+          "from": "../../frame-sidebar-nav-adapter.mjs",
+          "name": "sessionVmMark",
+          "via": "shared-57-grpFrBWt.js#rC",
+          "kind": "adapter",
+          "original": "rC"
+        },
+        {
           "local": "ra",
           "from": "./shared-18.mjs",
           "name": "fE",
@@ -98372,10 +98438,10 @@
         },
         {
           "local": "yr",
-          "from": "../settings-nav/settings-store.mjs",
-          "name": "settingsModalStore",
+          "from": "../cds-core/shared-183.mjs",
+          "name": "yg",
           "via": "shared-183-B2N6Zy4J.js:$g",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "yg"
         },
         {
@@ -98506,7 +98572,10 @@
           "kind": "generated"
         }
       ],
-      "exports": {},
+      "exports": {
+        "v_": "CodeSessionListFilter",
+        "Wg": "CodeClassicFilter"
+      },
       "sharedExports": [
         "$S",
         "$T",
@@ -98580,7 +98649,6 @@
         "VS",
         "WA",
         "Wb",
-        "Wg",
         "Wh",
         "Wk",
         "XD",
@@ -98663,7 +98731,6 @@
         "th",
         "tx",
         "ux",
-        "v_",
         "vg",
         "vv",
         "vx",
@@ -98687,7 +98754,7 @@
       "target": "nav-body.mjs",
       "source": "shared-22-BACJUrcb.js",
       "sourceSha256": "6629e87cd46c19aaace5887518795ac2e1417a958d4849ebe4f63c52176fdd3e",
-      "sha256": "22fb304a9bcd69b8342869710d584c5c579774618b29da24ae8973f855e25bd3",
+      "sha256": "8ebe1cecbf019f93caa2f290d8bc437915e46ca6d8c549a0dd3c14373bbbe563",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -101355,10 +101422,6 @@
           "sha256": "0f39c4a7bb46ac9c6d105ea0b9f5300d31223f23f0e2d6575ebbe436ed5c6069"
         },
         {
-          "name": "UI",
-          "sha256": "da3818503d9107234ebf72b0b959cc43e3ea7b7f7bf6dcba202c49561f1a1e7d"
-        },
-        {
           "name": "WI",
           "sha256": "8ab0da5c2e646e3c6c007d09cb3bbd5584efb36e2fd5b81491e79546d53617b4"
         },
@@ -103515,10 +103578,11 @@
         },
         {
           "local": "Or",
-          "from": "./shared-123.mjs",
+          "from": "../cds-core/shared-123.mjs",
           "name": "W$",
           "via": "shared-123-1Hc1RTKl.js:Et",
-          "kind": "generated"
+          "kind": "shared-graph",
+          "original": "W$"
         },
         {
           "local": "Os",
@@ -104183,6 +104247,14 @@
           "name": "SO",
           "via": "shared-21-CuohtEoj.js:pr",
           "kind": "generated"
+        },
+        {
+          "local": "UI",
+          "from": "../../frame-sidebar-nav-adapter.mjs",
+          "name": "CodeHeaderFilterControl",
+          "via": "shared-22-BACJUrcb.js#UI",
+          "kind": "adapter",
+          "original": "UI"
         },
         {
           "local": "US",
@@ -105371,7 +105443,7 @@
         {
           "local": "cS",
           "from": "./shared-57.mjs",
-          "name": "Wg",
+          "name": "CodeClassicFilter",
           "via": "shared-57-grpFrBWt.js:gr",
           "kind": "generated"
         },
@@ -107893,13 +107965,6 @@
           "kind": "react"
         },
         {
-          "local": "wS",
-          "from": "./shared-57.mjs",
-          "name": "v_",
-          "via": "shared-57-grpFrBWt.js:lr",
-          "kind": "generated"
-        },
-        {
           "local": "w_",
           "from": "./shared-21.mjs",
           "name": "hE",
@@ -108438,6 +108503,256 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "shared-18-Cfqwgjc5.js#dP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#BA (shell-13): row base text-secondary → text-primary; the nav variant adds [.km-list_&]:[&_.df-leading-slot]:text-primary",
+      "fromSha256": "eac11880a4a98c3afe22f574da817ca6f8c48fe5a9e662fd1c3b2bd041fde628",
+      "toSha256": "90b9ebd6d8ea8142a10933bda90f3445249545c96fb79577519f7998fc63db04",
+      "from": "text-[length:var(--df-row-font)] text-secondary\",{variants:{variant:{nav:\"flex items-center gap-[var(--df-row-gap)] h-[var(--df-row-h)] px-[var(--df-row-px)] [&_.df-leading-slot]:text-secondary data-[selected=focused]",
+      "to": "text-[length:var(--df-row-font)] text-primary\",{variants:{variant:{nav:\"flex items-center gap-[var(--df-row-gap)] h-[var(--df-row-h)] px-[var(--df-row-px)] [&_.df-leading-slot]:text-secondary [.km-list_&]:[&_.df-leading-slot]:text-primary data-[selected=focused]"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): the editing row leading slot gains [.km-list_&]:text-primary",
+      "fromSha256": "abc7676e1831bb6f6503c270add82d610a1cd16fe7b508c2328480c7637d6673",
+      "toSha256": "bc318919c848eea5d1ba529dbccd4163908dafbea9b141e12f97d45e228ae844",
+      "from": "_e?re?g(x,{children:[s&&m(\"span\",{className:\"df-leading-slot text-secondary\",children:s}),",
+      "to": "_e?re?g(x,{children:[s&&m(\"span\",{className:\"df-leading-slot text-secondary [.km-list_&]:text-primary\",children:s}),"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): the row label is the first child; the leading slot moves after it (next rewrite)",
+      "fromSha256": "28d39ce92402891153689afab10a16d737b61de84c7859e6723f28a41b23e71c",
+      "toSha256": "004730806b18394ab1827a23bc4a8fd4a54ca5c966c8803ac8c2b7ffd2587c21",
+      "from": ":re?g(x,{children:[s&&m(\"span\",{className:\"df-leading-slot text-secondary\",children:s}),m(\"span\",{\"data-row-label\"",
+      "to": ":re?g(x,{children:[m(\"span\",{\"data-row-label\""
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): the leading slot follows the label in DOM order and is drawn first with order-first",
+      "fromSha256": "ad20e3ad126fc4b17c5cf494f14ab3566174b0c9862d3b3fa8c98258cf1c5e19",
+      "toSha256": "1c06ca0fee0a7f805cbff005d8d72f86d893b1b9443b9fd4a51cf17ba099dff7",
+      "from": "children:Me})}),z!==void 0&&m(\"span\",{className:p(\"shrink-0 flex items-center gap-1.5",
+      "to": "children:Me})}),s&&m(\"span\",{className:\"df-leading-slot order-first text-secondary [.km-list_&]:text-primary\",children:s}),z!==void 0&&m(\"span\",{className:p(\"shrink-0 flex items-center gap-1.5"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): the tail beside the controls always clears the control column and adds pe-[var(--df-shown-before-menu,0px)] (6 drops the shorter \"solid tail\" margin)",
+      "fromSha256": "c4e0c90dbca190f0b4f960a6fdcfeb66d30f59007ab5d3b9678c5114bcfa81b3",
+      "toSha256": "6e8415d19d2a514245d565a39b3a75db5b499a6a8cb338e37bfa6f9ce2fdf687",
+      "from": "oe?se?\"me-[calc(var(--df-row-ctl-inset,calc((var(--df-row-h)-var(--df-row-ctl))/2))-var(--df-row-pad-end,var(--df-row-px)))]\":\"me-[calc(var(--df-row-ctl-inset,calc((var(--df-row-h)-var(--df-row-ctl))/2))+var(--df-row-ctl)+var(--df-deco-extra,0px)-var(--df-row-pad-end,var(--df-row-px)))]\":\"pe-[calc((var(--df-leading-slot)-var(--df-icon-size))/2)]\"",
+      "to": "oe?[\"me-[calc(var(--df-row-ctl-inset,calc((var(--df-row-h)-var(--df-row-ctl))/2))+var(--df-row-ctl)+var(--df-deco-extra,0px)-var(--df-row-pad-end,var(--df-row-px)))]\",\"pe-[var(--df-shown-before-menu,0px)]\"]:\"pe-[calc((var(--df-leading-slot)-var(--df-icon-size))/2)]\""
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): the name suffix keeps df-name-suffix only when the tail is not beside the controls",
+      "fromSha256": "fb59f2e97594485ed5f882eb4ae6d9846a4fdc6e829e89bcd6da4d07fad9d1d7",
+      "toSha256": "ea5777f510fd64aefada90ef46033ab2f77ed72f72f6b9ebeb1c6f2245f911fa",
+      "from": "ce=!oe||se,",
+      "to": "ce=!oe,"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): coveredCell receives the menu only (the 4.16 host callback, code-current-v4 cN, reads one argument)",
+      "fromSha256": "ad8eaf10f9026866fbd8436f2be17ad10f376dbf6cfbd1663b752e5a91561e57",
+      "toSha256": "413ed5a6e1d233459aeb5717c29566deeed13e8ab453bd0e7c7297b6c912823f",
+      "from": "i!==void 0&&l!==void 0?i(je,se):je",
+      "to": "i!==void 0&&l!==void 0?i(je):je"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): a row without controls: the focus shadow uses --cds-ring-focus-width (4.16 aP was inset 1px)",
+      "fromSha256": "810ca5021a6baf77a9a0f15b9ad78e1f7cb06aad47bd4627e91db1f0fe9880a6",
+      "toSha256": "bc6ee328267f7402290de96f710f16cb97980b8588f481478685dcfbdf8667a5",
+      "from": "Y,cP,\"hit-row-main\",aP,\"group\",n)",
+      "to": "Y,cP,\"hit-row-main\",\"hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]\",\"group\",n)"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): a row with controls: ring-focus-width shadow, no data-[selected=focused]:text-primary on the main button, data-[beside-menu] pe rule",
+      "fromSha256": "d55cd38417dbeabae3cbcc2968a45350d209da535e8cbd27eeaf3ed331fe9da9",
+      "toSha256": "f4268edc2e1cc3d300cfd0d9a0dcf6a45dd77c9852c6c9281e7b1f36bab780d8",
+      "from": "Y,aP,\"hit-row-main rounded-[var(--df-radius-pill)] data-[selected=focused]:text-primary\",\"touch:group-data-[touch-menu]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+4px)]\",\"group-data-[action-at-rest]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+var(--spacing))]\")",
+      "to": "Y,\"hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]\",\"hit-row-main rounded-[var(--df-radius-pill)]\",\"touch:group-data-[touch-menu]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+4px)]\",\"group-data-[action-at-rest]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+var(--spacing))]\",\"data-[beside-menu]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+var(--spacing))]\")"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): the decoration: aria-hidden and the hide-on-hover classes are skipped when trailingAction is null without a menu; oj adds the Spinner / menu-at-rest hide (strings in 6 shared-18#oj)",
+      "fromSha256": "c62d4b93e4e6b7c900b224c47dd7cf478354a29207ec903638855171e10bd4c3",
+      "toSha256": "ac87c4a60003e2b76df766f9acdf2a8de42423a80a5686bb09965541f9ed6ec8",
+      "from": "nt=J4($,147,u,C,Ue,le)?K4($,147,u,C,Ue,le,C!==void 0&&(le?m(RP,{menuOpen:u,topClass:Ue,children:C}):m(\"span\",{\"data-size\":\"xs\",\"data-row-decoration\":\"\",\"aria-hidden\":u||void 0,className:p(IP,Ue,\"w-[var(--df-row-ctl)]\",LP,u?\"opacity-0\":\"group-hover:opacity-0 group-has-[:focus-visible]:opacity-0\"),children:C}))):$[151]",
+      "to": "nt=C!==void 0&&(le?m(RP,{menuOpen:u,topClass:Ue,children:C}):m(\"span\",{\"data-size\":\"xs\",\"data-row-decoration\":\"\",\"aria-hidden\":u&&!(B===null&&l===void 0)||void 0,className:p(IP,Ue,\"w-[var(--df-row-ctl)]\",!(B===null&&l===void 0)&&p(LP,u?\"opacity-0\":\"group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 not-touch:group-has-[[data-cds=Button]_[data-cds=Spinner]]:opacity-0 not-touch:group-data-[menu-at-rest]:opacity-0\")),children:C}))"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): the controls stay shown while a Spinner runs and, off touch, on a selected row with a menu (data-menu-at-rest)",
+      "fromSha256": "9693ff051ed475f22fab8bc52f874d8fbe329df31e58935eb2d41c1785622dd2",
+      "toSha256": "bf97a8589aa9aaffb30f46fc829c3f66e9aea3a40c8377819e6fbf436f64c4f6",
+      "from": "rt=u?\"opacity-100\":\"opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto touch:group-data-[touch-menu]:opacity-100 touch:group-data-[touch-menu]:pointer-events-auto group-data-[action-at-rest]:opacity-100 group-data-[action-at-rest]:[pointer-events:inherit]\"",
+      "to": "rt=u?\"opacity-100\":\"opacity-0 pointer-events-none has-[[data-cds=Spinner]]:opacity-100 motion-safe:has-[[data-cds=Spinner]]:transition-opacity motion-safe:has-[[data-cds=Spinner]]:delay-150 motion-safe:has-[[data-cds=Spinner]]:duration-0 group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto touch:group-data-[touch-menu]:opacity-100 touch:group-data-[touch-menu]:pointer-events-auto group-data-[action-at-rest]:opacity-100 group-data-[action-at-rest]:[pointer-events:inherit] not-touch:group-data-[menu-at-rest]:opacity-100 not-touch:group-data-[menu-at-rest]:[pointer-events:inherit]\""
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): the controls box carries data-row-controls",
+      "fromSha256": "8cc2709ab7cb5872d2ffb865c89294ef7bba63949e7cdde25102449ca7a31d0e",
+      "toSha256": "71f4a670e6593253e99e044751fbe067353ea2fd12b5cb54203e694dcfd25ec8",
+      "from": "g(\"div\",{className:it,children:[B,at]})",
+      "to": "g(\"div\",{\"data-row-controls\":\"\",className:it,children:[B,at]})"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#hP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#WA (shell-27): a selected (not multi-selected) row with a menu and no trailing action is data-menu-at-rest",
+      "fromSha256": "99c0b47320c579851b4b83b7eb796a8efdab1352350ef4274f7864a964916d62",
+      "toSha256": "f797c98d2b0b396d1b94a5a6887daf79e774c83ca44d8be12c488ff533dff4d0",
+      "from": "\"data-action-at-rest\":Xe,children:[tt,nt,ot]})",
+      "to": "\"data-action-at-rest\":Xe,\"data-menu-at-rest\":de!==void 0&&!H&&l!=null&&B===void 0||void 0,children:[tt,nt,ot]})"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#RP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#oj (shell-27): the wide decoration (6 sj → oj(besideMenu false)) also hides while a Spinner runs or the menu is at rest",
+      "fromSha256": "37423772f7e0b783ef4b020c70c64291aa9808e2401193052da3b898a92f09c8",
+      "toSha256": "b1a4d4b87dc2784845b72f9d3186f8a810c958364ed875a3983188420bfd5278",
+      "from": "c=t?\"opacity-0\":\"group-hover:opacity-0 group-has-[:focus-visible]:opacity-0\"",
+      "to": "c=t?\"opacity-0\":\"group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 not-touch:group-has-[[data-cds=Button]_[data-cds=Spinner]]:opacity-0 not-touch:group-data-[menu-at-rest]:opacity-0\""
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#KP",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#mj (shell-35): the row control is text-primary with the ring-focus-width focus shadow",
+      "fromSha256": "39c4a7dca08d3ce00b911ef8ff248cb3f0478b82a7bcfc275bf05c9d597e4e37",
+      "toSha256": "995e7b42e88f00ebc29ad813448d404abc69a3220edf63583696642104553059",
+      "from": "p(\"df-row-control size-6 flex items-center justify-center rounded-md text-secondary hover:text-primary hover:bg-[var(--df-hover)]\",aP)",
+      "to": "p(\"df-row-control size-6 flex items-center justify-center rounded-md text-primary hover:bg-[var(--df-hover)]\",\"hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]\")"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#Cj (shell-12): label row pe in rem-scale and [:where(.dframe-sidebar)_&]:text-primary (4.16 qP is the same min-h class 6 inlines)",
+      "fromSha256": "0fe956560afb241f7baae838498261eaa144d52bb22eb2a0f4010213468be397",
+      "toSha256": "9ba7fd29bb9fca2d3662390668e5c6387e3c8cb7021bd6d0e949adee1b5f745d",
+      "from": "pe-[calc((var(--df-row-h)-24px)/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted\",qP)",
+      "to": "pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted [:where(.dframe-sidebar)_&]:text-primary\",qP)"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#Cj (shell-12): the toggle focus shadow uses --cds-ring-focus-width; hover text-secondary → text-primary (4.16 rP = 6 PA, \"hit-row [--cds-hit-gap-y:7px] hit-row-main\")",
+      "fromSha256": "734f4e80ff355ba99a2424fc9c3a748fbcd72ad781095cb0bad85b8e0949e9a5",
+      "toSha256": "698ea914bd176d5b77347f7e1309112c720f4ca7146061288e2dc254be770f34",
+      "from": "className:p(\"hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]\",rP,\"group/label -my-1 -ms-1 flex min-w-0 flex-1 items-center rounded-[var(--df-radius-pill)] py-1 ps-1 text-start hover:text-secondary\",\"gap-1.25\")",
+      "to": "className:p(\"hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]\",rP,\"group/label -my-1 -ms-1 flex min-w-0 flex-1 items-center rounded-[var(--df-radius-pill)] py-1 ps-1 text-start hover:text-primary\",\"gap-1.25\")"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#Cj (shell-12): the name mark span no longer carries data-group-mark",
+      "fromSha256": "de6828764e4b889ed163f4fabe8fe20f611ea0a2d4c68872c3065a9429101bcc",
+      "toSha256": "3a480fc299a8bbff49fd3bca78eb0808b601171f00741fb863e029f57f322937",
+      "from": "m(\"span\",{\"data-group-mark\":\"\",className:\"flex shrink-0",
+      "to": "m(\"span\",{className:\"flex shrink-0"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#Cj (shell-12): CaretRightFilled → cds DisclosureCaret (shared-frame-DeSSgTpM.js#hO: CaretDownSmall, md, 0.7em, -rotate-90 page-rtl:rotate-90 when collapsed, translate 0 0.5px)",
+      "fromSha256": "48d58fad26455d15fde5b9dd6a416cee8d909e0b2c1b791695fcff4603c53654",
+      "toSha256": "ea44e2daffd4fe4b3bf3260ad4676be5582ff8a20bd2fcb1066bb879de1beb65",
+      "from": "m(X,{customSize:14,name:\"CaretRightFilled\",\"data-group-caret\":\"stays\",style:w,rotate:t?0:90,className:p(\"shrink-0 transition-transform duration-fast motion-reduce:transition-none group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100\",\"opacity-100\")})",
+      "to": "m(X,{\"data-open\":t?void 0:\"\",\"data-group-caret\":\"stays\",name:\"CaretDownSmall\",size:\"md\",className:p(\"transition-transform duration-fast motion-reduce:transition-none\",t&&\"-rotate-90 page-rtl:rotate-90\",p(\"group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100\",\"opacity-100\")),style:{width:\"0.7em\",height:\"0.7em\",contain:\"layout paint\",pointerEvents:\"none\",translate:\"0 0.5px\"}})"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#Cj (shell-12): the noRow ref helper (6 shared-18#vj / #_j)",
+      "fromSha256": "91f4338bf509ebcf8e79df9b9dd7ebd8bf9ccd34644257e7b19763d402c589cd",
+      "toSha256": "c4aa76e13c1a92f78cf658d67399418f05ef0011478b50dafdf94c962839f72e",
+      "from": "function rF({className:e,",
+      "to": "var rFNoRowSections=new WeakMap;function rFNoRowRef(e){if(e===null)return;let t=[];for(let n=e.parentElement;n?.parentElement;n=n.parentElement){let e=n.parentElement;e.firstElementChild===n&&e.classList.contains(\"group/section\")&&(rFNoRowSections.set(e,(rFNoRowSections.get(e)??0)+1),e.setAttribute(\"data-no-row-section\",\"\"),t.push(e))}return()=>{for(let e of t){let t=(rFNoRowSections.get(e)??1)-1;rFNoRowSections.set(e,t),t===0&&e.removeAttribute(\"data-no-row-section\")}}}function rF({className:e,"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#Cj (shell-12): the plain label row takes the noRow ref",
+      "fromSha256": "da2e7b246874fa4fa18027f63d132e6ae9e5f41cca185fd7126e09073acaa67a",
+      "toSha256": "888d1e253c93b8620a9a0d539ddda9d5ccbdaee1a1b331a362aa2f9433d4083a",
+      "from": "if(!n)return g(\"div\",{\"data-sidebar-group-label\":\"\"",
+      "to": "if(!n)return g(\"div\",{ref:h===void 0?void 0:rFNoRowRef,\"data-sidebar-group-label\":\"\""
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#Cj (shell-12): the toggle label row takes the noRow ref",
+      "fromSha256": "0cad27d706d6a24e0902e121bb43545a356c0ab3f2273a00991e3ee2cb5d0826",
+      "toSha256": "05e335bf4cf235fc396a478f93d572cf9d61093c5d3770d6994357327a2276e6",
+      "from": "let w=tP;return g(\"div\",{\"data-sidebar-group-label\":\"\"",
+      "to": "let w=tP;return g(\"div\",{ref:h===void 0?void 0:rFNoRowRef,\"data-sidebar-group-label\":\"\""
+    },
+    {
+      "binding": "shared-21-CuohtEoj.js#rj",
+      "why": "6.28899.6 index-BGZ9T-YP.js#LGt (shell-15): the Search row label span is flex-auto (was flex-1)",
+      "fromSha256": "ad0135ac6a7672a4dcf02363af6aa521d7e4ef57a40e6cf50e3f44f8885d2a0c",
+      "toSha256": "41915cbb5dc2cf7d627d98f7604061560bf189807c45c4d005f1cad446a5524c",
+      "from": "className:\"flex min-w-0 flex-1 items-center\",children:l(\"span\",{className:\"df-fade-truncate whitespace-nowrap\"",
+      "to": "className:\"flex min-w-0 flex-auto items-center\",children:l(\"span\",{className:\"df-fade-truncate whitespace-nowrap\""
+    },
+    {
+      "binding": "shared-57-grpFrBWt.js#cv",
+      "why": "6.28899.6 shared-21-C1Ap1glX.js#_m (shell-28): View all: text-secondary / hover:text-primary and the ring-focus-width focus shadow",
+      "fromSha256": "1ba6e1bb471f32e6a3930d507ae3af7f891cccfbcd2493bd474767886606f667",
+      "toSha256": "08c238080695019bcc57a225ac215ebf779f85806b0b3e0d05eea60d10de9530",
+      "from": "Ca+\" \"+Da+\" flex h-[var(--df-row-h)] w-full shrink-0 items-center gap-[var(--df-row-gap)] rounded-[var(--df-radius-pill)] text-start text-[length:var(--df-row-font)] text-muted hover:bg-[var(--df-hover)] hover:text-secondary aria-disabled:pointer-events-none aria-disabled:opacity-70\"",
+      "to": "\"hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)] \"+Da+\" flex h-[var(--df-row-h)] w-full shrink-0 items-center gap-[var(--df-row-gap)] rounded-[var(--df-radius-pill)] text-start text-[length:var(--df-row-font)] text-secondary hover:bg-[var(--df-hover)] hover:text-primary aria-disabled:pointer-events-none aria-disabled:opacity-70\""
+    },
+    {
+      "binding": "shared-57-grpFrBWt.js#fS",
+      "why": "6.28899.6 shared-21-C1Ap1glX.js#Sg (shell-35): the section toggle focus shadow reads --cds-ring-focus-width",
+      "fromSha256": "1eae4b498cf245e35c06356841e9048e7ec818a24ca1b0ae631d35d15f94e7f3",
+      "toSha256": "abc07ba93203f469fecfca69832440c7dec2d204d7d58ca2c3b9ab5cab67e2c0",
+      "from": "r??`hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),",
+      "to": "r??`hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),"
+    },
+    {
+      "binding": "shared-57-grpFrBWt.js#Ek",
+      "why": "6.28899.6 index-BGZ9T-YP.js#r$t (shell-13): the New / destination nav row main link is text-primary with the --cds-ring-focus-width focus shadow",
+      "fromSha256": "c051e13cc14bd4f6b9659d978492a8f6bfef35f019539237f7871fb285dd33bd",
+      "toSha256": "87619c82eeb7c3a7b376ae4529eb533fa45e376bc4a7a17f9dc04a6ec324289e",
+      "from": "text-[length:var(--df-row-font)] text-secondary group-data-[selected=focused]:text-primary ${Ca}`",
+      "to": "text-[length:var(--df-row-font)] text-primary hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]`"
+    },
+    {
+      "binding": "shared-57-grpFrBWt.js#Ek",
+      "why": "6.28899.6 index-BGZ9T-YP.js#r$t (shell-32): the quick-task ghost button keeps the cds ghost colours (no text-secondary hover:text-primary)",
+      "fromSha256": "c37925f19f4e46ba9bf19a4b40db8db030b9b5adb338f9e81fc72f3b98375d0e",
+      "toSha256": "f1e07735c70725702cbaa9bc750719f6f7ba135ff699a2aa9ddae92e77c05012",
+      "from": "size-[var(--df-row-ctl)] text-secondary hover:text-primary opacity-0 pointer-events-none transition-[box-shadow]",
+      "to": "size-[var(--df-row-ctl)] opacity-0 pointer-events-none transition-[box-shadow]"
+    },
+    {
+      "binding": "shared-57-grpFrBWt.js#Ok",
+      "why": "6.28899.6 index-BGZ9T-YP.js#Crn (shell-15): the nav body no longer ends its top section with the h-3 data-nav-end-spacer div",
+      "fromSha256": "d9f90286ca0763d9ede3f58b03a452a9d868a59d193e9b1a2e2d48f211678913",
+      "toSha256": "14754ddc52f026a708bdcfdfa269b85ff03a5c1cc72ade87d83f70c1bcfe65e8",
+      "from": "ut=J0($,130)?K0($,130,i(\"div\",{className:\"h-3 shrink-0\",\"data-nav-end-spacer\":!0,\"aria-hidden\":!0})):$[130]",
+      "to": "ut=null"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#$w",
+      "why": "6.28899.6 index-BGZ9T-YP.js#rfn (shell-34): the nested row container is text-primary and drops data-[selected=focused]:text-primary",
+      "fromSha256": "cdf0273dd94ec64aadf00ce3554cb90e356543b9b13662c59bdf6e2e620b3346",
+      "toSha256": "56c07558aa63055e18d1a53dda380d4f6b49a5788cefd27c20e591a654047ee4",
+      "from": "K0($,22,a(Pu,Du,Bs)",
+      "to": "K0($,22,a(Pu,\"text-primary hover:bg-[var(--df-hover)] data-[selected=focused]:bg-[var(--df-selected)] data-[selected=open]:bg-[var(--df-selected)]\",Bs)"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#$w",
+      "why": "6.28899.6 index-BGZ9T-YP.js#rfn (shell-34): the expand button focus shadow reads --cds-ring-focus-width",
+      "fromSha256": "aa97787dbba6dfd685e2858e2545e5952b7fa894577cb58a492c683cf5994f3f",
+      "toSha256": "9a108a415a362de7180817a00c7ca4c868eb745299feaba851280319a4fd1c10",
+      "from": "focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
+      "to": "focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#$w",
+      "why": "6.28899.6 index-BGZ9T-YP.js#rfn (shell-34): the expand button is text-primary (no hover:text-primary)",
+      "fromSha256": "02454152bfc94c1bac454609bb2a051bfd68c7c2024bd3dadd10cbc382839822",
+      "toSha256": "27642c35397ed69f379775a8293078a4e187ce35057277236ef646548df38cf9",
+      "from": "\"text-secondary opacity-0 pointer-events-none hover:bg-[var(--df-hover)] hover:text-primary focus-visible:opacity-100 focus-visible:pointer-events-auto\"",
+      "to": "\"text-primary opacity-0 pointer-events-none hover:bg-[var(--df-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto\""
+    }
+  ],
   "publicAssets": [],
   "absentChunks": [
     {

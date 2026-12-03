@@ -40,6 +40,30 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
+
+// claude-6.28899.6-1to1-20261130 panes-05 (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites):
+// Port 6.28899.6 c165e649d-lqVKtekY.js#Al/#Ol onto the 4.16336.0 pierre-changes-v4 cut:
+// - PierreChangesFileHeader (co): normal file path ink text-primary (synthetic summary rows stay text-secondary),
+//   file icon ink text-muted-control (synthetic summary rows stay text-secondary).
+// - File header note messages (so): add notPushedNothingAhead and differs entries from 6 Ol.
+export const PORTS_6 = [
+  { item: 'panes-05', official: 'c165e649d-lqVKtekY.js#Al', binding: 'c44d00c7f-DNez7133.js#co',
+    from: 'className:"shrink-0 text-muted-as-secondary"',
+    to: 'className:t("shrink-0",r.startsWith("\\u2026 ")||r.includes(" hidden from Git by index flags (")?"text-secondary":"text-muted-control")',
+    evidence: ['?"text-secondary":"text-muted-control"'],
+    why: 'File header icon uses text-muted-control for regular files and text-secondary for synthetic summary rows' },
+  { item: 'panes-05', official: 'c165e649d-lqVKtekY.js#Al', binding: 'c44d00c7f-DNez7133.js#co',
+    from: 'R=t("flex min-w-0 text-body",f?.ink??"text-secondary")',
+    to: 'R=t("flex min-w-0 text-body",f?.ink??(r.startsWith("\\u2026 ")||r.includes(" hidden from Git by index flags (")?"text-secondary":"text-primary"))',
+    evidence: ['?"text-secondary":"text-primary"'],
+    why: 'File header path uses text-primary for regular files and text-secondary for synthetic summary rows' },
+  { item: 'panes-05', official: 'c165e649d-lqVKtekY.js#Ol', binding: 'c44d00c7f-DNez7133.js#so',
+    from: 'id:"NExGtQy+Wf"}})}',
+    to: 'id:"NExGtQy+Wf"}}),notPushedNothingAhead:dt({row:{defaultMessage:"Not pushed yet",id:"4Kf92ksSDT"},tooltip:{defaultMessage:"This file hasn\\u2019t been pushed to GitHub yet.",id:"NudGW4W3V1"}}),differs:dt({row:{defaultMessage:"Differs from GitHub",id:"5sqXIk31yd"},tooltip:{defaultMessage:"This session\\u2019s copy of the file differs from the one on GitHub, which is shown here.",id:"KTIlEiIUy+"}})}',
+    evidence: ['notPushedNothingAhead:', 'id:"NudGW4W3V1"', 'differs:', 'id:"5sqXIk31yd"', 'id:"KTIlEiIUy+"'],
+    why: 'Add 6.28899.6 notPushedNothingAhead and differs file header note messages' },
+];
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -50,7 +74,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const esc = s => s.replace(/[$]/g, '\\$');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const C44 = 'c44d00c7f-DNez7133.js', CC89 = 'cc8941b7b-C4hsxbbb.js';
 const O44 = 'c44d00c7f-Cr1FDL2F.js', O89 = 'cc8941b7b-DAgMZRvX.js';
@@ -418,6 +442,7 @@ export async function extractPierreChangesV4({ check = false, dryRun = false } =
   for (const area of LINKED_AREA_NAMES) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
   const cfg = {
     ...pierreChangesV4Config(), linkedAreas: await linkedAreas(),
+    rewrites: await ports6(PORTS_6),
     async artifacts(m) {
       await assertOwners(m);
       const rootsByTarget = new Map();

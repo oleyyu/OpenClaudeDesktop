@@ -10,7 +10,7 @@ import { tileFocusTargetAttribute } from "./generated/code-current/pane-focus-ta
 import { SourceSlashMenu, SlashHint } from "./source-slash-menu";
 import { matchCommands, parseSessionCommand, slashToken, sessionCommands, sessionCommandHint, sessionCommandDescription, slashSkills, slashCustomCommands } from "./session-command-model.mjs";
 import { SourceComposerAttachments } from "./source-composer-attachments";
-import { ENVIRONMENT_BAR_TRIGGER_TONE, EnvironmentModelTrigger, SourceComposerEnvironmentBar } from "./source-composer-environment-bar.jsx";
+import { ENVIRONMENT_BAR_TRIGGER_TONE, EnvironmentModelTrigger, SourceComposerEnvironmentBar, environmentPermissionTrigger } from "./source-composer-environment-bar.jsx";
 import { SourceMentionDropdown } from "./source-mention-dropdown";
 import { SourceEmojiDropdown } from "./source-emoji-dropdown.jsx";
 import { emojiToken, emojiMatches, insertEmoji } from "./emoji-model.mjs";
@@ -26,8 +26,8 @@ import { composerTextStore, useComposerIntl } from "./source-composer-current-ad
 // chat-composer-shell.mjs) around the local editor, with uM's root class (shared-6 d_ = cc43287c9 Hc), bash ring (tM),
 // float-notch reset (nM) and attachment shelf (aM / iM / rM), and the view-tabs Badge / class merge.
 import { ComposerShellParts, SourceComposerShell } from "./source-composer-shell.jsx";
-// R4g-composer CP3 (X7-09): the presets card's + is c73f45bc3 pv's Oj trigger (source-composer-add-menu.jsx).
-import { CARD_ADD_TRIGGER, CHIN_ADD_TRIGGER, ComposerAddTrigger } from "./source-composer-add-menu.jsx";
+// R4g-composer CP3 (X7-09) + composer-12 (6.28899.6 c953ed1e5#Q): Code "+" trigger and CDS Dropdown menu.
+import { CARD_ADD_TRIGGER, CHIN_ADD_TRIGGER, ComposerAddMenu, ComposerAddTrigger } from "./source-composer-add-menu.jsx";
 import { ComposerDictationButton } from "./source-composer-dictation.jsx";
 import { useComposerDictation } from "./use-composer-dictation.js";
 import { stableDictationAvailable } from "./composer-dictation-model.mjs";
@@ -78,7 +78,9 @@ import "./source-composer.css";
 import { permissionLabel } from "./source-permission-menu.jsx";
 import { t, getLocale } from "../electron/i18n/index.mjs";
 // chat-home-r3-05: shared-9 BD (the classic editor) root attributes and default aria-label (scripts/extract-chat-composer.mjs).
-import { chatComposerEditor } from "./generated/chat-composer/card.mjs";
+import { chatComposerEditor, chatComposerMarlinEditor, chatComposerEditorImpl } from "./generated/chat-composer/card.mjs";
+// composer-05: 6.28899.6 shared-9 eN names an incognito chat's editor "Incognito chat. Write your prompt to Claude" (G2Ro5oWTPO).
+import { chatMarlinEditor6 } from "./generated/composer-v6/editor.mjs";
 
 // composer-send-held: c227f4d5e `XP = 1500` (the hold after a failed send restores its draft).
 const SEND_HOLD_MS = 1500;
@@ -195,6 +197,7 @@ export function SourceComposer({
   embedded = false, isPanelActive = true,
   // marlin-chin (U-MARLIN): the inline disclaimer (ca2ef848d H9 `inline: !0`) a Chat conversation's chin centres.
   chatDisclaimer = null,
+  chatAnsweringQuestion = false,
   surfacePreviewPrompt, onClearSurfacePreview,
   codeLayout = "presets",
   fastMode = false, fastAvailable = false, speedLabel = null,
@@ -214,7 +217,7 @@ export function SourceComposer({
   // Esc Esc (code-workspace.js Gl): opens Rewind from an empty, idle composer; null where the session can't rewind.
   onRewind = null,
   mentions = [], mentionActions, onStop, onReconnect, reconnectLabel, warning, connectingHint, gitRequired, workdir, environmentName, environmentLine = null, environmentMenu = false, onMenu,
-  model, effort = "", permission, permissionOpen = false, modelOpen = false, chatModelMenu, chatAddMenu, modelsLoading = false, menuKind, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onFolder, surfaceFolder, surfaceFolderLabel, incognito = false,
+  model, effort = "", permission, onPermissionChange, permissionOpen = false, modelOpen = false, chatModelMenu, chatAddMenu, codeAddMenu, modelsLoading = false, menuKind, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onFolder, surfaceFolder, surfaceFolderLabel, projectPicker = null, incognito = false,
   folderMenu = true,
   showPet = false, showContext = showPet, additionalFolders = [], beforeComposer, afterComposer, draftGroup = null, onClearDraftGroup,
   // W14-code composer-03: cc43287c9's spawn notice {text, action?: {command}} and Ufe's onUseCommand.
@@ -229,7 +232,7 @@ export function SourceComposer({
   // ⌘⌥⏎ 'Send in a forked session' works here (an open session whose core serves thread/fork): the Send tooltip's row.
   forkAvailable = false,
   // Dynamic workflows: {ignored, onToggle} while the draft has the "ultracode" keyword (alt+w ignores it for this
-  // prompt, as Claude Code's chat:workflowKeywordToggle), and whether ultracode mode is on (its status line).
+  // prompt, as Claude Code's chat:workflowKeywordToggle), and whether the Ultracode switch is on (the pill's `· Ultracode`).
   workflowKeyword = null, ultracode = false,
   // '!' shell mode on this core (shell-mode-model.mjs shellModeKind: "core" | "terminal" | null) — Claude's
   // bashModeAvailable. The draft keeps the leading '!' (main.jsx's send path reads it); the editor shows the rest.
@@ -238,6 +241,9 @@ export function SourceComposer({
   // chat's staged selection, cccc2cf0a UF Je); it is not draft content (UF passes no hasAttachments), so it never makes a
   // send. mentionContainer: where the @ dropdown portals (the side chat's panel, as its host mention list did).
   attachmentStrip = null, mentionContainer,
+  // claude-6.28899.6-1to1 panes-08: 6.28899.6 c5259f582 mb `editorName` (`fc = P ?? "Prompt"` (iWKE8shLIt), the editor's
+  // name); the side chat passes "Side chat prompt" (c9bd7af9c 7Lc+3FoZqA).
+  editorName = null,
 }) {
   const singleRowCard = mode === "code" && codeLayout === "presets";
   // composer-env-bar: the presets Home draft (showContext: no session yet) shows the environment bar l0 instead of a chin.
@@ -762,14 +768,31 @@ export function SourceComposer({
   // data-composer-editor "classic", aria-required / aria-invalid "false" — and BD's default aria-label "Write your prompt to
   // Claude" (uxkiTeN6WU; persona-copy.mjs reads Claude as the running assistant). role / aria-multiline are the editor's own.
   // BD's host-shape / draft-persisted attributes and aria-describedby (the Claude Code nudge, absent here) are not carried.
-  const classicEditor = mode === "code" ? null : { "data-testid": chatComposerEditor.testId, [chatComposerEditor.kindAttribute]: chatComposerEditor.kind,
-    "aria-required": chatComposerEditor.ariaRequired, "aria-invalid": chatComposerEditor.ariaInvalid };
+  // chat-home r4-02 (U-MARLIN): with the marlin design gO's inlineLayout arm renders gD, not BD — data-composer-editor
+  // "marlin" and aria-describedby; gD's data-chat-host-shape and data-draft-persisted are carried since U-ALL-FIX-1126
+  // new#3 (below).
+  // chat-home r4-02 fix2: gD's props reach shared-9 av (ChatComposerEditorImpl), which lays gD's attributes over its own
+  // {role, aria-multiline, aria-required "false", aria-invalid "false"} — so the marlin editor keeps aria-required /
+  // aria-invalid (av's aria-placeholder is set where the card's Editor picks the shown placeholder, source-chat-composer.jsx).
+  // av has no rows / aria-autocomplete / aria-controls / aria-expanded / aria-activedescendant (that slash-list wiring
+  // stays on Code only).
+  const classicEditor = mode === "code" ? null : COMPOSER_MARLIN_DESIGN
+    ? { "aria-required": chatComposerEditorImpl.ariaRequired, "aria-invalid": chatComposerEditorImpl.ariaInvalid,
+      "data-testid": chatComposerMarlinEditor.testId, [chatComposerMarlinEditor.kindAttribute]: chatComposerMarlinEditor.kind,
+      "aria-describedby": chatComposerMarlinEditor.ariaDescribedby,
+      // composer U-ALL-FIX-1126 new#3: gD's `[jt]: Ra()` is shared-2 Ov's "hub" (the hub-shape ruling, DECISIONS 第 5 题),
+      // and `[Lt]: String(storePersistsDrafts)` is "true": this host mirrors every draft to localStorage
+      // (composer-draft-store.mjs persistDraft / readPersistedDraft, restored by main.jsx on a session switch and on launch).
+      [chatComposerMarlinEditor.hostShapeAttribute]: chatComposerMarlinEditor.hostShape.hub,
+      [chatComposerMarlinEditor.draftPersistedAttribute]: String(true) }
+    : { "data-testid": chatComposerEditor.testId, [chatComposerEditor.kindAttribute]: chatComposerEditor.kind,
+      "aria-required": chatComposerEditor.ariaRequired, "aria-invalid": chatComposerEditor.ariaInvalid };
   const editorElement = (
 <SourceComposerEditor className={mode === "code" ? "sc-input" : "sc-input epitaxy-prompt-input"} {...{ [tileFocusTargetAttribute]: "" }} data-cds="ChatComposerEditor" data-focus-region={disabled ? undefined : "composer"} data-focus-region-order="pane" data-focus-region-clear-on-input="" data-focus-region-holds=".epitaxy-prompt" data-focus-region-ring-on={'[data-cds="ChatComposer"] > *, .epitaxy-prompt'}
-              inputRef={assignEditor} scope={commandScope} aria-label={mode === "code" ? t("Prompt") : t(chatComposerEditor.ariaLabel.defaultMessage)} {...classicEditor} rows={1} disabled={disabled}
+              inputRef={assignEditor} scope={commandScope} aria-label={mode === "code" ? (editorName ?? t("Prompt")) : t(incognito ? chatMarlinEditor6.incognitoAriaLabel.defaultMessage : chatComposerEditor.ariaLabel.defaultMessage)} {...classicEditor} rows={mode === "code" ? 1 : undefined} disabled={disabled}
               keywordHighlight={!!workflowKeyword && !workflowKeyword.ignored}
               mentions={mentions} chips={chipCatalog} mentionActions={mentionActions}
-              aria-autocomplete="list" aria-controls={showCommands ? commandId : undefined} aria-expanded={showCommands || mentionOpen || emojiOpen} aria-activedescendant={showCommands && suggestions[selected] ? `${commandId}-${selected}` : undefined}
+              {...(mode === "code" ? { "aria-autocomplete": "list", "aria-controls": showCommands ? commandId : undefined, "aria-expanded": showCommands || mentionOpen || emojiOpen, "aria-activedescendant": showCommands && suggestions[selected] ? `${commandId}-${selected}` : undefined } : {})}
               // uM `placeholder: K ? "" : Je ? Xe : qe`: a shown suggestion clears the placeholder (the ghost overlay below
               // draws it); otherwise the fitted copy (fittedPlaceholder above: running hint, bash mode, or the composer's
               // own). extraEditorAttributes lt: aria-description We, and title Ve while the compact copy shows.
@@ -802,6 +825,9 @@ export function SourceComposer({
   const permissionControl = mode !== "chat" ? <ComposerModeTrigger className={cdsClassNames(environmentBar && ENVIRONMENT_BAR_TRIGGER_TONE, "sc-permission")} aria-label={t("Permission mode")} onClick={open("permission")}
       {...menuTriggerProps({ open: permissionOpen, onOpen: (entry, event) => onMenu("permission", event.currentTarget, undefined, entry), disabled: permissionDisabled })}
       tooltip={permissionTip.content} shortcut={permissionTip.shortcut} tooltipOpen={permissionTip.open}
+      // composer-13: in the environment bar, 6.28899.6 mqe's testid / "{name}: {value}" name / "Permissions" tooltip.
+      {...(environmentBar ? environmentPermissionTrigger({ permission, valueLabel: permission == null ? null : permissionLabel(permission),
+        manualTooltip: manualWarning ? MANUAL_MODE_WARNING() : undefined, bypassTooltip: permissionTip.content }) : {})}
       disabled={permissionDisabled} aria-busy={permission == null || undefined}
       // bQ: Manual with Auto on offer reads text-warning, described by the warning (tQ drops both while disabled).
       warning={manualWarning} description={manualWarning ? MANUAL_MODE_WARNING() : undefined}
@@ -820,14 +846,14 @@ export function SourceComposer({
     <EnvironmentModelTrigger className="sc-model-trigger" onClick={open("model")} {...modelTriggerMenu}
       disabled={sending || !model || modelsLoading} loading={modelsLoading} loadingLabel={t("Loading models…")} name={modelName}
       fastLabel={modelFastLabel} effortLabel={effort && !noEffortLevels ? effortChip : null} effortTop={isHighestEffort(effort, model?.supportedReasoningEfforts)}
-      tooltip={t("Model")} shortcut={MODEL_MENU_KEYS} tooltipOpen={menuKind ? false : undefined} />
+      toggleLabel={ultracode ? t("Ultracode") : null} tooltip={t("Model")} shortcut={MODEL_MENU_KEYS} tooltipOpen={menuKind ? false : undefined} />
   ) : (
     <ComposerModelTrigger className="sc-model-trigger" row={singleRowCard} aria-label={t("Model")} onClick={open("model")}
       {...modelTriggerMenu}
       disabled={sending || !model || modelsLoading} aria-busy={modelsLoading || undefined}
       loading={modelsLoading} loadingLabel={t("Loading models…")} name={modelName}
       fastLabel={modelFastLabel} effortLabel={effortInModel && effort && !noEffortLevels ? effortChip : null}
-      effortTop={isHighestEffort(effort, model?.supportedReasoningEfforts)} />
+      effortTop={isHighestEffort(effort, model?.supportedReasoningEfforts)} toggleLabel={effortInModel && ultracode ? t("Ultracode") : null} />
   );
   // c8e04f916: the effort trigger sits in a tooltip {content: effortLabel, detail: warning text (only for a warning
   // badge — none locally), open: !popoverOpen && undefined}; its accessible name is effortSelectorTrigger 'Effort: {name}'.
@@ -856,13 +882,19 @@ export function SourceComposer({
   // after the card as uM's `chin`. `sc-chin` stays as the host hook (main.jsx's chin shortcuts, /effort); the legacy
   // `composer-footer` class is dropped (style.css styles it unlayered, over Kd's own utilities).
   // The classic layout keeps bQ's chin layout: Add then Mode, the plain Va trailing and the 12px ring.
+  const codeAddAnchor = useRef(null);
+  const renderCodeAddControl = (triggerProps) => {
+    const trigger = <ComposerAddTrigger ref={codeAddAnchor} {...triggerProps} open={menuKind === "add"} tooltipOpen={menuKind ? false : undefined}
+      onOpen={(entry, event) => onMenu("add", event.currentTarget, undefined, entry)} />;
+    if (codeAddMenu === undefined) return trigger;
+    return <ComposerAddMenu open={menuKind === "add"} trigger={trigger}
+      onOpenChange={(next) => { if (next !== (menuKind === "add")) onMenu("add", codeAddAnchor.current); }}>{codeAddMenu}</ComposerAddMenu>;
+  };
   const chin = (
       <ComposerShellParts.Chin className={cdsClassNames("sc-chin", singleRowCard && composerRowChinClass)} data-chin-layout={singleRowCard ? "row" : undefined}
         leading={<>
-          {/* R4i-graph GR3: the classic chin's + is c73f45bc3 tv's Oj with rc (the official trigger, as the presets card's),
-              no longer the host ComposerButton.sc-add. */}
-          {!singleRowCard && <ComposerAddTrigger {...CHIN_ADD_TRIGGER} open={menuKind === "add"} tooltipOpen={menuKind ? false : undefined}
-            onOpen={(entry, event) => onMenu("add", event.currentTarget, undefined, entry)} />}
+          {/* R4i-graph GR3 + composer-12: the classic chin's + is the CDS Dropdown trigger. */}
+          {!singleRowCard && renderCodeAddControl(CHIN_ADD_TRIGGER)}
           {/* c227f4d5e X6 Xt = [Gt (the +), Yt]: Yt is div 'flex shrink-0 items-center empty:hidden gap-xs' holding $6, the
               Dictate button (mS with settingsMenu "caret", iconSize px = cfca6870a "auto"); empty (display:none) while
               dictation is not shown. The presets card has no + here: its dictation is the send cell's idle slot. */}
@@ -916,12 +948,11 @@ export function SourceComposer({
         {spawnNotice.action && <CdsButton variant="secondary" size="xxs" onClick={() => onUseSuggestedCommand?.(spawnNotice.action.command)}>
           {t("Use /{commandName}", { commandName: spawnNotice.action.command })}</CdsButton>}
       </div>}
-      {(workflowKeyword || ultracode) && !warning && (
-        // Claude Code's prompt-input notices: the keyword's (30s there, while it's in the draft here) and ultracode's status.
-        <div className="sc-warning-row sc-workflow-notice" role="status" data-tone="workflow" data-pet={showPet || undefined} data-workflow-notice={workflowKeyword ? (workflowKeyword.ignored ? "ignored" : "keyword") : "ultracode"}>
-          <span className="sc-warning-text">{workflowKeyword
-            ? (workflowKeyword.ignored ? t("Ultracode keyword ignored for this prompt · ⌥W to undo") : t("Dynamic workflow requested for this turn · ⌥W to ignore"))
-            : <><span className="sc-ultracode-word">{t("ultracode")}</span>{" · "}{t("xhigh effort + dynamic workflows for maximum thoroughness")}</>}</span>
+      {workflowKeyword && !warning && (
+        // Claude Code's prompt-input notice for the keyword (30s there, while it's in the draft here). Ultracode mode has no
+        // status row in 6.28899.6 Desktop: the model pill's `· Ultracode` tail says it (ComposerModelTrigger toggleLabel).
+        <div className="sc-warning-row sc-workflow-notice" role="status" data-tone="workflow" data-pet={showPet || undefined} data-workflow-notice={workflowKeyword.ignored ? "ignored" : "keyword"}>
+          <span className="sc-warning-text">{workflowKeyword.ignored ? t("Ultracode keyword ignored for this prompt · ⌥W to undo") : t("Dynamic workflow requested for this turn · ⌥W to ignore")}</span>
         </div>
       )}
       {/* B29 rY (cc43287c9 :33150-33157 Nt): with the worktree option on and no working git, the reason in danger footnote
@@ -955,9 +986,11 @@ export function SourceComposer({
           draft={draft} scope={commandScope} current={!!commandContext?.current} mode={mode} incognito={incognito}
           previewPrompt={surfacePreviewPrompt} onClearPreview={onClearSurfacePreview}
           disabled={disabled} busy={running || sending} sending={sending} canSend={canSend} showStop={showStop}
-          onStop={onStop} submit={submit} onMenu={onMenu} model={model} effort={effort} effortLabel={effortLabel}
-          modelsLoading={modelsLoading} permission={permission} workdir={surfaceFolder} folderLabel={surfaceFolderLabel} onFolder={onFolder}
-          onDrop={drop} canAttach={acceptsFiles} addMenuOpen={menuKind === "add"} modelMenuOpen={modelOpen} modelMenu={chatModelMenu} addMenu={chatAddMenu} disclaimer={chatDisclaimer}
+          // composer fix2 (verifier #3): JR stays mounted while the turn runs, a pending stop included (isStopping → $R
+          // busy / PrimaryAction "stopping"), so the card gets the running turn and the stop request separately.
+          sampling={running} stopping={stopping} queueEnabled={queueEnabled} onStop={onStop} submit={submit} onMenu={onMenu} model={model} effort={effort} effortLabel={effortLabel}
+          modelsLoading={modelsLoading} permission={permission} onPermissionChange={onPermissionChange} workdir={surfaceFolder} folderLabel={surfaceFolderLabel} onFolder={onFolder} projectPicker={projectPicker}
+          onDrop={drop} canAttach={acceptsFiles} addMenuOpen={menuKind === "add"} modelMenuOpen={modelOpen} modelMenu={chatModelMenu} addMenu={chatAddMenu} disclaimer={chatDisclaimer} answeringQuestion={chatAnsweringQuestion}
           // marlin-chin fix2: shared-9 n_ returns null unless t_ (hideAddMenu && (stableDictationAvailable || voice)); a build
           // or Mac that cannot dictate hides the slot instead of showing the disabled Microphone the Code chin keeps.
           dictationControl={chatChinMic && stableDictationAvailable(dictation) ? <ComposerDictationButton dictation={dictation} /> : null}
@@ -1005,8 +1038,7 @@ export function SourceComposer({
               presets card leads with cc43287c9's actionsLeading Oe (c73f45bc3 pv: the Oj + with the md glyph in "flex scale-90",
               opening the composer's Add menu); in the classic layout + is the chin's. */}
           <ComposerShellParts.Actions
-            leading={singleRowCard ? <ComposerAddTrigger {...CARD_ADD_TRIGGER} open={menuKind === "add"} tooltipOpen={menuKind ? false : undefined}
-              onOpen={(entry, event) => onMenu("add", event.currentTarget, undefined, entry)} /> : undefined}
+            leading={singleRowCard ? renderCodeAddControl(CARD_ADD_TRIGGER) : undefined}
             trailing={bashMode ? <CdsBadge aria-hidden variant="pro" size="sm" title={t("Run as a shell command")}>{t("bash")}</CdsBadge> : undefined}
             send={
               /* 2.42304.0 c227f4d5e lM (generated composer-send-cell.mjs): Send/Stop crossfade (Ij) in the presets card's

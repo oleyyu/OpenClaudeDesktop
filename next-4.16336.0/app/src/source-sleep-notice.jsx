@@ -24,7 +24,7 @@ import { InlineBandSlotContext, SessionBandsHostContext } from "./source-session
 // sets it from the renderer's tail line, c227f4d5e dpe: no auto-archive hold or stale compact takes the line; the host
 // has neither, so the slot is the tail itself: inTranscript).
 export function createSessionBandsScopeStore() {
-  return createStore()(() => ({ sleepNotice: null, refusalFallbackNotice: null, keepAwakeNotice: null, newerModelNotice: null, sessionNoticeSlot: false }));
+  return createStore()(() => ({ sleepNotice: null, pausedNotice: null, refusalFallbackNotice: null, keepAwakeNotice: null, movedModelNotice: null, newerModelNotice: null, sessionNoticeSlot: false }));
 }
 
 /** cc43287c9 Ide's providers: the region flag (ete, c227f4d5e eI) and the slot table (ID, c227f4d5e cI) for `session`.
@@ -119,9 +119,11 @@ export function useInlineBandNotices(sink) {
 export function useTailSessionNotice(scopeStore) {
   return useStore(scopeStore, tailSessionNotice) ?? null;
 }
-/** The transcript tail's session notice, drawn as c96d752d0 i9 `t9(r, f(GG, {notice}))`. */
-export function SourceTailSessionNotice({ notice }) {
-  return notice ? <TranscriptInsetRow><TranscriptSessionNotice notice={notice} /></TranscriptInsetRow> : null;
+/** The transcript tail's session notice, drawn as c96d752d0 i9 `t9(r, f(GG, {notice}))` (code-12: forwards bare). */
+export function SourceTailSessionNotice({ notice, bare }) {
+  if (!notice) return null;
+  const resolved = bare === true && notice.bare !== true ? { ...notice, bare: true } : notice;
+  return <TranscriptInsetRow><TranscriptSessionNotice notice={resolved} /></TranscriptInsetRow>;
 }
 
 /** One scope store per session view (the bands' writes are cleared when they unmount, c227f4d5e pY). */

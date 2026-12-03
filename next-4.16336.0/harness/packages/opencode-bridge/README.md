@@ -1,12 +1,10 @@
-# OpenCode / MiMo Code bridge for OpenClaude Desktop
+# OpenCode bridge for OpenClaude Desktop
 
-A zero-dependency Node bridge that makes the official **OpenCode** and **MiMo Code** (Xiaomi's OpenCode fork)
-binaries speak the Codex app-server protocol (v0.155.1, JSON-RPC lines on stdio) that OpenClaude Desktop drives.
-One bridge serves both agents; it ships as two Extension Packs (`opencode`, `mimo`) built by
-`work/agents/opencode-bridge/make-pack.mjs` (the pack's `bridge/src` must include `src/v2/`).
+A zero-dependency Node bridge that makes the official **OpenCode**
+binary speak the Codex app-server protocol (v0.155.1, JSON-RPC lines on stdio) that OpenClaude Desktop drives.
 
 OpenCode comes in two HTTP API generations: **2.x** (the pinned release, `src/v2/`, see "OpenCode 2.x" below) and
-**1.x** (a user's own install; MiMo Code is always 1.x). `<binary> --version` decides at start (`flavor.js detectApi`,
+**1.x** (a user's own install). `<binary> --version` decides at start (`flavor.js detectApi`,
 `CODE_DESKTOP_OPENCODE_API` overrides it); the sections up to "OpenCode 2.x" describe the 1.x path.
 
 ```
@@ -31,8 +29,6 @@ checked) or uses the user's own install.
 |---|---|---|---|
 | OpenCode | 2.2.5 (`v2.2.5`, github.com/anomalyco/opencode) | `opencode-darwin-arm64.zip` 105851917 B | `25ba9908979fa7d764792c82589b4b5768ab1511154e0317d98aa77d216ce767` |
 | | | `opencode-darwin-x64.zip` 111093657 B | `4d4419022e6ffbd48afc97c5101bdf001d38b0499f516169b9a80a87a340fd56` |
-| MiMo Code | 0.1.15 (`v0.1.15`, github.com/XiaomiMiMo/MiMo-Code) | `mimocode-darwin-arm64.zip` 33820063 B | `9805686d8e14a5bff091833ec021aba0e7f7d41361cebf90152482e5c38e40b3` |
-| | | `mimocode-darwin-x64.zip` 36144793 B | `42a3f0416dbcfb8590ae504538d27a0414e9625a7b766b2512aeafe7b8b35cad` |
 
 OpenCode 1.18.34 (`v1.18.34`: arm64 45538151 B `8522b70f…d31d1b`, x64 49165415 B `66bf0638…bb1088`) was the 1.x path's
 pinned release and is what its smoke runs against (`opencode-bridge-smoke.mjs --opencode <1.x binary>`). The app
@@ -228,7 +224,9 @@ bridge folds them (model, `mcp.servers` in 1.x's shape, agents, commands, plugin
 `GET /api/mcp` (`needs_client_registration` doesn't exist: a refused client registration is told from the error text; a
 connector turned off here shows disabled — the plugin's `mcp.transform` turns it off); reload is
 `POST /api/experimental/mcp/:name/connect`; their tools are still listed by `mcp-tools.js` and dropped on
-`mcp.status.changed`. A connector's sign-in is its integration (`mcp_<hex>`, one OAuth method of the same id): an attempt
+`mcp.status.changed`. A folder OpenCode loaded just now connects its MCP servers in the background, and a step runs with
+the tools registered when it starts, so a folder's first prompt waits for them (none `pending`, 4 s at most, then 200 ms
+for the tool registry): once per folder, until its servers change or it is loaded again. A connector's sign-in is its integration (`mcp_<hex>`, one OAuth method of the same id): an attempt
 polled like an account's, OpenCode itself taking the browser's redirect (nothing here holds 1.x's port 19876), the
 older credentials deleted after it; sign-out deletes its credentials. Skills are listed with their ids (the built-ins'
 `opencode` / `report` are not their names): a switch stays by name in `settings.json` and every id seen for that name is
@@ -253,3 +251,59 @@ reopens the thread once v2 has it in the new folder; initialize reports the data
 path stays for MiMo and a user-installed OpenCode 1.x. The v2 tests run against an in-process fake (`tests/fixtures/v2-fake.mjs`) checked against
 2.2.5's route contract (`tests/fixtures/v2/openapi-routes.json`, regenerated with `tests/fixtures/v2/make-routes.mjs
 <openapi.json> <version>`).
+
+**Prompt budget (2.x).** Per-thread hints make a session's model requests smaller and their prefix the same from one
+session to the next; they travel in the session's runtime file (only when set) and are applied by the plugin's
+`session.context` hook at every step, so a session without them sends exactly what it did before, and one with them
+sends the same bytes each turn. initialize reports `skillCatalog: true` and `stablePrefix: true` on 2.x
+(`promptBudgetCapabilities`; 1.x and MiMo report neither, and `capabilitiesFor` stays one set for both generations):
+
+- `codeDesktop.tools = {disabled, disabledServers}` (thread/start, thread/resume, turn/start,
+  `codeDesktop/thread/permissions`; `null` clears, absent keeps). `disabled` names tools **as the model request names
+  them** (the `tools` list of `<state>/runtime/prompts/<id>.json`): `webfetch`, `browser_cpu_start`,
+  `chrome-devtools_emulate` (`<server>_<tool>`, both sanitized), `opencode_models`; 1.x's `bash` / `task` mean `shell` /
+  `subagent`; `edit`, `write` and `patch` go together. `disabledServers` names MCP servers as configured
+  (`chrome-devtools`). The selection becomes trailing `<name> * deny` rules, which take a tool out of the request when
+  v2 checks it under its own name; v2 checks every `browser_*` tool under `browser` and `opencode_worktree_remove`
+  under `edit`, so the plugin also drops the named tools from the step's tool list (`dropDisabledTools`): gone from the
+  request, and a call is refused. `disabled: ["browser"]` turns off all `browser_*` tools at once (a rule).
+- `codeDesktop.skillCatalog = "compact"` (same requests; any other value given turns it off, absent keeps): the system
+  prompt's `<available_skills>` lists each skill on one line, `<skill id="…" name="…">first sentence</skill>` (the
+  name only when it isn't the id; at most 160 characters, cut between words with `…`), after one line saying the
+  descriptions are shortened (`compactSkillCatalog`). Every skill stays under the id the `skill` tool loads it by. A
+  custom system prompt keeps the compact list, sub-agents follow their root, a fork keeps the hint. Not shortened: the
+  compaction and side-question requests (other hooks), and a skill list change OpenCode announces in a message
+  mid-session. 1.x and MiMo ignore both additions (their plugin is `src/plugin.js`; the hint is stored, never applied).
+- A selection that turns off every browser tool (`disabled` has `browser`, or all 45 `browser_*` names of 2.2.5:
+  `rules.js browserGroupOffV2`) also takes OpenCode's own browser skill out of the session's catalog, with a
+  `skill browser deny` rule (the skill tool refuses it too). Only the skill the folder's `GET /api/skill` shows as
+  `{id: "browser", path: "/builtin/browser.md"}` (plugin-browser registers it beside its tools and hides both until its
+  desktop app attaches a browser, which never happens here); a skill of the user's own under that id is left listed.
+- `codeDesktop.stablePrefix = "tools" | true` (same requests and life as `skillCatalog`: either value on, any other
+  value off, absent keeps; stored with the thread as given, kept by a fork, followed by sub-agents; not under
+  claude-agent; initialize's `stablePrefix: true` says the bridge knows the hint, in both forms). **`"tools"` does only
+  the tool order below and moves no text: the system prompt and the messages are a session's without the hint, byte
+  for byte. `true` does both.** The two read and write the same order file, so a session can change form. `"tools"`
+  has no effect on what the model reads; `true` changes where it reads its folder and the date, which no real model
+  has been checked with, and what it gains depends on the provider serving one session's cache to another (below).
+  Measured on 2.2.5 with a Cowork session's hints, laid out system → tools → conversation: the request before a
+  `load_tools` is a prefix of the one after it for 99.9% of its bytes under `"tools"` and 98.2% under `true` (23.6%
+  without the hint); two sessions' first requests share 18.6% under `"tools"` (as without the hint) and 98.7% under
+  `true`. Why `true` moves text out of the system prompt rather than reordering it: two
+  Cowork sessions share their requests only up to the folder in the system prompt's `<env>` block, and a Chat
+  Completions provider (the `opencode` provider's deepseek and mimo models: `messages` then `tools` in the body, laid
+  out system → tools → conversation upstream) has every tool definition after it, 19–23% of the request. Reordering
+  inside the system prompt gains nothing (OpenCode already orders its sources from shared to session-specific), so:
+  - (`true` only) the session's own text leaves the system prompt: OpenCode's `core/date` and `core/environment` sources and
+    whatever follows them, and the paragraphs of the bridge's instructions that name an absolute path
+    (`splitSessionText`; the other paragraphs stay, last in the system prompt). It opens the first user message as
+    `<system-reminder>\n…\n</system-reminder>\n` (OpenCode's prompt tells the model these are harness instructions),
+    the same bytes at every step; with no user message to open it stays last in the system prompt. The preview file
+    records it as `tail`. Two sessions then send the same system prompt and tools (98–99% of a first request);
+  - (`"tools"` and `true`) the step's tools keep the order the session first saw them in (`stableToolOrder`): the first request is in
+    OpenCode's order (by name), a tool that appears later (`load_tools`, a server that connected late) goes last
+    instead of between the others, one that is turned off keeps its place for when it is back. The order is the
+    session's file `<state>/runtime/tools/<id>.json`, so it outlives the agent server and the bridge; a fork starts
+    with its source's; a sub-agent has its own.
+  Whether a provider then serves one session's prefix to another is its own: the `opencode` provider routes by
+  session (`x-session-affinity`), and in the real history a new session read another's cache only some of the time.

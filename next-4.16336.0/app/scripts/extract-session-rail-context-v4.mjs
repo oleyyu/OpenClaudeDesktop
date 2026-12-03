@@ -47,6 +47,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -55,7 +56,78 @@ const ADAPTER_FILE = 'src/source-session-rail-context-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6, same pin as cowork-progress-v4 / composer-env-v4).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
+// claude-6.28899.6-1to1-20261130 panes-15 (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites):
+// Port 6.28899.6 c2d611398-0kDX5doX.js#q/#fe and ce96f5751-pft2xzlm.js#ie/#le/#be/#X onto the 4.16336.0 cut:
+// - ContextUsagePanel (Ye): focus-visible:outline-hidden, railInPopover layout, context-held-room spacer when holding
+//   height, stale engine notice padding `${N} py-xs`, and CompactActionRow ($e) CdsOverflowTooltip hint.
+// - ContextBreakdown (ae/ce/Se/Ce): sinceRoomAt + context-since-room spacer row, card label min-w-0, whitespace-nowrap
+//   on summary / percentage columns (min-w-[44px] / min-w-11), and contrast-more:text-secondary on popover caret.
+const CTX_BUTTON = 'className:"group flex items-center gap-2 px-lg py-xs min-h-[20px] text-start outline-none focus-visible:shadow-focus';
+export const PORTS_6 = [
+  { item: 'panes-15', official: 'c2d611398-0kDX5doX.js#q', binding: 'c2d611398-B4PMFQ_p.js#Ye', from: `${CTX_BUTTON} rounded"`, to: `${CTX_BUTTON} focus-visible:outline-hidden rounded"`,
+    why: 'Context window toggle drops the outline on keyboard focus (the shadow ring stays)' },
+  { item: 'panes-15', official: 'c2d611398-0kDX5doX.js#q', binding: 'c2d611398-B4PMFQ_p.js#Ye',
+    from: 'M=k==="rail",N=M?"px-xs":"px-lg",P=(M?!T:j)&&o&&c===null,F=d(null),z=M&&o,B=z&&c===null&&!w&&(l||E),V=Je(F,z,B)',
+    to: 'M=k!=="popover",_rP=k==="railInPopover",N=M?"px-xs":"px-lg",P=(M?!T:j)&&o&&c===null,F=d(null),z=M&&o,B=z&&c===null&&!w&&(l||E),V=Je(F,z&&!_rP,B&&!_rP)',
+    evidence: ['!=="popover"', '==="railInPopover"'],
+    why: 'Support layout="railInPopover" (rail markup without height hold/measure)' },
+  { item: 'panes-15', official: 'c2d611398-0kDX5doX.js#q', binding: 'c2d611398-B4PMFQ_p.js#Ye',
+    from: 'P&&e("div",{className:`mt-pad-xs ${N} pb-xs flex min-h-6 items-center text-footnote text-secondary`,',
+    to: 'P&&(!_rP||l||B||(D&&!w&&!E))&&e("div",{className:`mt-pad-xs ${N} pb-xs flex min-h-6 items-center text-footnote text-secondary`,',
+    evidence: ['mt-pad-xs ${q} pb-xs flex min-h-6 items-center text-footnote text-secondary'],
+    why: 'Suppress empty breakdown placeholder row in railInPopover unless fetching or windowOnly' },
+  { item: 'panes-15', official: 'c2d611398-0kDX5doX.js#q', binding: 'c2d611398-B4PMFQ_p.js#Ye',
+    from: 'className:`${M?"px-xs":"px-3"} pb-[3px] text-footnote text-secondary`',
+    to: 'className:`${N} py-xs text-footnote text-secondary`',
+    evidence: ['py-xs text-footnote text-secondary'],
+    why: 'Stale engine notice uses inset `${q} py-xs`' },
+  { item: 'panes-15', official: 'c2d611398-0kDX5doX.js#q', binding: 'c2d611398-B4PMFQ_p.js#Ye',
+    from: 'children:[W,q,J,Y,X,Z]',
+    to: 'children:[W,q,V>0&&Z,V>0&&e("div",{"data-testid":"context-held-room",className:"grow"}),J,Y,X,!(V>0)&&Z]',
+    evidence: ['"data-testid":"context-held-room",className:"grow"'],
+    why: 'Render data-testid="context-held-room" spacer and hoist status line when holding height' },
+  { item: 'panes-15', official: 'c2d611398-0kDX5doX.js#fe', binding: 'c2d611398-B4PMFQ_p.js#$e',
+    from: 'e("span",{id:c,className:"flex-1 min-w-0 truncate text-secondary",children:s})',
+    to: 'e("span",{id:c,className:"flex flex-1 min-w-0 text-secondary",children:e(b,{children:s})})',
+    evidence: ['className:"flex flex-1 min-w-0 text-secondary"'],
+    why: 'Compact action hint uses flex + CdsOverflowTooltip' },
+  { item: 'panes-15', official: 'ce96f5751-pft2xzlm.js#ie', binding: 'c2d611398-B4PMFQ_p.js#ae',
+    from: 'meterCategories:[',
+    to: 'sinceRoomAt:r!==null&&!x?a.length:null,meterCategories:[',
+    evidence: ['sinceRoomAt:r!==null&&!S?o.length:null'],
+    why: 'Compute sinceRoomAt slot index when liveTokens is present without a since row' },
+  { item: 'panes-15', official: 'ce96f5751-pft2xzlm.js#le', binding: 'c2d611398-B4PMFQ_p.js#ce',
+    from: '{legend:F,meterCategories:I,meterValues:z,barTotal:B,usedTokens:U,usedPct:W}=J3($,1,S,h,i)',
+    to: '{legend:F,sinceRoomAt:sr,meterCategories:I,meterValues:z,barTotal:B,usedTokens:U,usedPct:W}=J3($,1,S,h,i)',
+    evidence: ['sinceRoomAt:'],
+    why: 'Destructure sinceRoomAt from breakdown model' },
+  { item: 'panes-15', official: 'ce96f5751-pft2xzlm.js#le', binding: 'c2d611398-B4PMFQ_p.js#ce',
+    from: 's=b.length>0&&e(de,{children:e(g,{children:S(b)})})',
+    to: 's=(_r=>_r.length>0&&e(de,{children:e(g,{children:_r})}))(sr===null?S(b):S(b).toSpliced(sr,0,e("div",{"data-testid":"context-since-room","aria-hidden":!0,className:w?ve:_e},"since-room")))',
+    evidence: ['"data-testid":"context-since-room","aria-hidden":!0', '.toSpliced('],
+    why: 'Reserve context-since-room spacer row at sinceRoomAt in rail legend list' },
+  { item: 'panes-15', official: 'ce96f5751-pft2xzlm.js#le', binding: 'c2d611398-B4PMFQ_p.js#ce',
+    from: 'className:"text-body text-primary shrink-0"',
+    to: 'className:"text-body text-primary min-w-0"',
+    why: 'Card breakdown header title uses min-w-0 instead of shrink-0' },
+  { item: 'panes-15', official: 'ce96f5751-pft2xzlm.js#le', binding: 'c2d611398-B4PMFQ_p.js#ce',
+    from: 'className:"text-footnote text-muted-as-secondary tabular-nums truncate flex-1 text-end"',
+    to: 'className:"text-footnote text-muted-as-secondary tabular-nums whitespace-nowrap flex-1 text-end"',
+    why: 'Card breakdown header summary uses whitespace-nowrap instead of truncate' },
+  { item: 'panes-15', official: 'ce96f5751-pft2xzlm.js#le', binding: 'c2d611398-B4PMFQ_p.js#ce',
+    from: 'className:"text-primary shrink-0 tabular-nums w-[44px] text-end"',
+    to: 'className:"text-primary shrink-0 tabular-nums min-w-[44px] text-end whitespace-nowrap"',
+    why: 'Card breakdown percentage column uses min-w-[44px] and whitespace-nowrap' },
+  { item: 'panes-15', official: 'ce96f5751-pft2xzlm.js#be', binding: 'c2d611398-B4PMFQ_p.js#Se',
+    from: '"w-11 shrink-0 text-end tabular-nums"',
+    to: '"min-w-11 shrink-0 text-end tabular-nums whitespace-nowrap"',
+    why: 'Rail breakdown percentage column uses min-w-11 and whitespace-nowrap' },
+  { item: 'panes-15', official: 'ce96f5751-pft2xzlm.js#X', binding: 'c2d611398-B4PMFQ_p.js#Ce',
+    from: 'caret:"text-disabled transition-transform duration-fast motion-reduce:transition-none"',
+    to: 'caret:"text-disabled contrast-more:text-secondary transition-transform duration-fast motion-reduce:transition-none"',
+    why: 'Popover disclosure caret adds contrast-more:text-secondary' },
+];
 
 export const CARD = 'c73f45bc3-C7dtUSq8.js';
 export const COMPACT = 'c227f4d5e-DGDdGBTz.js';
@@ -364,6 +436,7 @@ export async function extractSessionRailContextV4({ check = false, dryRun = fals
   for (const area of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
   const cfg = {
     ...sessionRailContextV4Config(),
+    rewrites: await ports6(PORTS_6),
     async artifacts(m) {
       return {
         'index.mjs': `// Semantic names for the session-rail-context roots (${official.referenceVersion}); generated by extract-session-rail-context-v4.mjs.\n`

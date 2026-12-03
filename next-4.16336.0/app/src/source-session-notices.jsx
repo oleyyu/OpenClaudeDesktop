@@ -11,7 +11,8 @@ import { localizeBridgeText } from "./bridge-text-model.mjs";
 // W12b: the 3.6556.2 usage band's live reset countdown (c227f4d5e QF) and the notice card context its card look
 // provides around the headline and detail (aL `E(ZF.Provider, { value: !0, children: [T, D] })`).
 import { UsageNoticeCardContext, UsageResetCountdown } from "./generated/usage-countdown-v4/index.mjs";
-import { InlineBand } from "./generated/session-rail/inline-band.mjs";
+import { InlineBand, InlineBandCard } from "./source-session-rail-adapters.jsx";
+import { TranscriptSessionNotice } from "./generated/code-transcript/code-transcript.mjs";
 import { persistedStorageKey, writePersisted } from "./generated/r3b-settings/persisted-store.mjs";
 import { KX as workflowTaskLabel } from "./generated/code-transcript/shared-156-BLTosN8U.mjs";
 import { USAGE_ACTIVE_OVERAGE_DISMISSED_KEY, USAGE_APPROACHING_DISMISSED_KEY, usageDismissalHolds } from "../electron/usage-model.mjs";
@@ -81,7 +82,22 @@ export function noticeIcon(notice) {
 // (`inColumn`, main.jsx renderMainComposer: cc43287c9 `p(Bde, {})` before `p(nk, …)`), so its div is Rde's exactly — the
 // dock-group attributes and shared-6 Jg, no host class; the column's gap and Jg's negative margin space it. Chat / Cowork
 // still mount it above their column (.ssn-list, the column's width rule in source-composer.css).
-const NOTICE_STACK_CLASS = "-mb-1.5 compact:-mb-1.5 comfortable:-mb-2";
+// composer-20 (6.28899.6 cc43287c9#EXe): no density overrides (dropped compact:-mb-1.5 comfortable:-mb-2), class is "-mb-2".
+const NOTICE_STACK_CLASS = "-mb-2";
+// composer-20 (6.28899.6 shared-26-HtKWSjuR.js#Xg/#$g/#e_/#lw): fallback error copy and landing label.
+export const COMPOSER_NOTICE_FALLBACKS = Object.freeze({
+  messageBox: "Couldn’t load part of the message box.",
+  notice: "Couldn’t load a notice.",
+  slashCommands: "Couldn’t load slash commands.",
+  notices: "Notices",
+});
+// code-12 (6.28899.6 cac57de41#kY): host session notice row forwarding `bare` into TranscriptSessionNotice
+// (which returns notice.message directly without row chrome/actions/detail when notice.bare === true).
+export function SourceSessionNoticeRow({ notice, history = false, bare }) {
+  if (!notice) return null;
+  const resolved = bare === true && notice.bare !== true ? { ...notice, bare: true } : notice;
+  return <TranscriptSessionNotice notice={resolved} history={history} />;
+}
 // c516e93ca T passes the pending gate's `sources` (what would run there); a host notice names none.
 const NO_TRUST_SOURCES = Object.freeze([]);
 function noticeActions(notice, { onReveal, onTrust, trusting, onConfirmTrust }) {
@@ -165,7 +181,7 @@ export function noticeItem(notice, { onReveal, onTrust, trusting = false, onConf
 export function SourceInlineWorkflowBand({ notice }) {
   if (!notice) return null;
   const stop = notice.stop ?? null, view = notice.view ?? null;
-  return <InlineBand kind="warning" icon="Warning" message={notice.summary} detail={notice.details || undefined}
+  return <InlineBandCard kind="warning" icon="Warning" message={notice.summary} detail={notice.details || undefined}
     ctaLabel={stop?.label} onCta={stop?.run} ctaBusy={stop?.busy === true}
     secondaryCtaLabel={view?.label} onSecondaryCta={view?.run} secondaryCtaBoxed onDismiss={notice.onDismiss} />;
 }
@@ -242,7 +258,7 @@ export function SourceInlineUsageBand({ notice, actions = [] }) {
     if (overage) dismissals.dismissOverage(); else dismissals.dismissApproaching(notice.window, { validUntil, threshold });
     notice.onDismiss?.();
   };
-  return <InlineBand kind={kind} message={overage ? t("Now using usage credits") : notice.summary} detail={detail} ctaLabel={cta?.label} onCta={cta?.disabled ? undefined : cta?.run}
+  return <InlineBandCard kind={kind} message={overage ? t("Now using usage credits") : notice.summary} detail={detail} ctaLabel={cta?.label} onCta={cta?.disabled ? undefined : cta?.run}
     ctaDisabled={cta?.disabled === true} ctaBusy={cta?.busy === true}
     onDismiss={kind === "approaching" ? dismiss : undefined} />;
 }

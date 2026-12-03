@@ -3,6 +3,7 @@
 // guides are cccc2cf0a xS / SS, a worktree session starts its tree at its origin folder (cccc2cf0a zx, files-10), and
 // Escape on a multi-selection is c856385e2 nt (files-26). Generator provenance, SSR, a hook dispatcher, a real
 // QueryClient and controlled stand-ins (no DOM, no desktop).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -125,20 +126,24 @@ test('FT-14 row classes: the host composes exactly Nx / NS / AS of cccc2cf0a, ov
   assert.equal(resolve('Kl', 'c280f9bbb-Dw5U-PIG.js'), 'B');
   // Nx's tree element.
   assert.ok(tree.includes('className:`${Rl} flex-1 min-h-0 overflow-y-auto [contain:strict] ${Nl} outline-none hide-focus-ring`'));
-  assert.equal(M.FILE_TREE_CONTAINER_CLASS, `${C.fileTreeGroup} flex-1 min-h-0 overflow-y-auto [contain:strict] ${C.fileTreePadding} outline-none hide-focus-ring`);
+  // claude-6.28899.6-1to1 panes-25: 6.28899.6 c9bd7af9c adds [scrollbar-gutter:stable] after overflow-y-auto.
+  assert.equal(M.FILE_TREE_CONTAINER_CLASS, `${C.fileTreeGroup} flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] [contain:strict] ${C.fileTreePadding} outline-none hide-focus-ring`);
   // AS (a subfolder that could not be read).
   assert.ok(tree.includes('className:`flex items-center ${Dn} px-lg text-body text-muted-as-secondary outline-none ${zl}`,style:Ll(t)'));
   assert.equal(M.FILE_TREE_ERROR_ROW_CLASS, `flex items-center ${L.appListRowMin} px-lg text-body text-muted-as-secondary outline-none ${C.fileTreeKeptGuides}`);
   // NS: the row, its guide layer, its button, glyph and name.
   assert.ok(tree.includes('className:Er(vr(),dx,I?Ul:ee?fx:Wl,m!==void 0&&"transition-colors duration-300"),style:Bl(t),children:[t>0&&g("span",{"aria-hidden":"true",className:"pointer-events-none absolute inset-0 bg-(image:--file-tree-kept-guides)'));
   assert.equal(M.fileTreeRowClassName({}), cdsClassNames(menuItemClasses(), R.fileTreeRowBase, C.fileTreeRowIdle, false));
-  assert.equal(M.fileTreeRowClassName({ current: true, selected: true }), cdsClassNames(menuItemClasses(), R.fileTreeRowBase, C.fileTreeRowCurrent, false));
+  // claude-6.28899.6-1to1 panes-25: 6.28899.6 c9bd7af9c:5827 adds `current-nav-row` to the current file row
+  // (was: cdsClassNames(menuItemClasses(), R.fileTreeRowBase, C.fileTreeRowCurrent, false) without 'current-nav-row').
+  assert.equal(M.fileTreeRowClassName({ current: true, selected: true }), cdsClassNames(menuItemClasses(), R.fileTreeRowBase, C.fileTreeRowCurrent, 'current-nav-row', false));
   assert.equal(M.fileTreeRowClassName({ selected: true, revealing: true }), cdsClassNames(menuItemClasses(), R.fileTreeRowBase, R.fileTreeRowSelected, 'transition-colors duration-300'));
   const layer = tree.match(/t>0&&g\("span",\{"aria-hidden":"true",className:"([^"]+)",style:Vl\(t\)\}\)/)?.[1];
   assert.equal(M.FILE_TREE_GUIDE_LAYER_CLASS, layer);
   assert.ok(tree.includes('className:px,children:[A?g(Zn,{name:pe,size:Fl(),className:j("shrink-0 self-center",P&&!fe?"text-muted-control":"text-muted-as-secondary",fe&&"transition-transform duration-fast motion-reduce:transition-none",fe&&i&&"rotate-90")}):g(Kl,{fileName:E,size:Fl(),className:j("shrink-0 self-center",P?"text-muted-control":"text-muted-as-secondary")})'));
-  assert.equal(M.fileTreeIconClassName({ directory: true, expanded: true }), 'shrink-0 self-center text-muted-as-secondary transition-transform duration-fast motion-reduce:transition-none rotate-90');
-  assert.equal(M.fileTreeIconClassName({ directory: true }), 'shrink-0 self-center text-muted-as-secondary transition-transform duration-fast motion-reduce:transition-none');
+  // panes-25: 6.28899.6 c9bd7af9c draws a toggling folder as the shared-frame hO DisclosureCaret with this class (the 2.42304.0
+  // CaretRight + rotate-90 above is history); the file glyph class is unchanged.
+  assert.equal(M.FILE_TREE_CARET_CLASS, 'pointer-events-none self-center text-muted-as-secondary');
   assert.equal(M.fileTreeIconClassName({ openable: true }), 'shrink-0 self-center text-muted-control');
   assert.equal(M.fileTreeIconClassName({ openable: false }), 'shrink-0 self-center text-muted-as-secondary');
   assert.ok(tree.includes('className:j("truncate",P?V?"text-secondary":"text-primary":"text-muted-as-secondary")'));
@@ -179,23 +184,25 @@ test('FT-14 SSR: the tree, an idle folder, the current file, a selected file and
   assert.equal(items[0][2], esc(M.fileTreeRowClassName({})));
   assert.equal(items[1][2], esc(M.fileTreeRowClassName({ current: true })));
   assert.equal(items[2][2], esc(M.fileTreeRowClassName({ selected: true })));
-  // Bl(t) = ca7840910 L: 8px + 10px per level (files-07).
-  assert.deepEqual(items.map((item) => item[3]), ['padding-inline-start:8px', 'padding-inline-start:18px', 'padding-inline-start:18px', 'padding-inline-start:18px']);
+  assert.match(items[1][2], / current-nav-row$/);
+  // panes-25: 6.28899.6 c621b1e2d s(e): 8px + 12px per level, paddingInlineEnd 8 (the 2.42304.0 L was 8 + 10 per level).
+  assert.deepEqual(items.map((item) => item[3]), ['padding-inline-start:8px;padding-inline-end:8px', 'padding-inline-start:20px;padding-inline-end:8px', 'padding-inline-start:20px;padding-inline-end:8px', 'padding-inline-start:20px;padding-inline-end:8px']);
   // Below the root, the guide layer (class j after the positioning) with Vl(t) = ca7840910 B.
-  assert.equal((markup.match(new RegExp(`<span aria-hidden="true" class="${esc(M.FILE_TREE_GUIDE_LAYER_CLASS).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" style="--file-tree-guides:repeating-linear-gradient\\(var\\(--file-tree-guides-to, to right\\), var\\(--cds-border\\) 0 1px, transparent 1px 10px\\);--file-tree-guides-x:14px;background-position:14px 0;background-repeat:no-repeat;background-size:10px 100%"></span>`, 'g')) ?? []).length, 3);
-  // The button (px), the glyphs (a folder's CaretRight, a file-type icon, xs) and the names.
+  assert.equal((markup.match(new RegExp(`<span aria-hidden="true" class="${esc(M.FILE_TREE_GUIDE_LAYER_CLASS).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" style="--file-tree-guides:repeating-linear-gradient\\(var\\(--file-tree-guides-to, to right\\), var\\(--cds-border\\) 0 1px, transparent 1px 12px\\);--file-tree-guides-x:16px;background-position:16px 0;background-repeat:no-repeat;background-size:12px 100%"></span>`, 'g')) ?? []).length, 3);
+  // The button (px), the glyphs (a folder's DisclosureCaret, a file-type icon, sm) and the names.
   assert.equal((markup.match(/<button type="button" id="[^"]+" class="flex flex-1 min-w-0 items-baseline gap-1 text-start bg-transparent border-0 outline-none hide-focus-ring rounded-\[3px\] before:absolute before:inset-0 before:content-\[&#x27;&#x27;\]" data-tree-primary="" tabindex="-1"/g) ?? []).length, 4);
   // Host: the treeitem (which also wraps its children's group) is named by its row's button, as NS's treeitem is by its content.
   for (const item of markup.matchAll(/<div role="treeitem"[^>]*aria-labelledby="([^"]+)"/g)) assert.match(markup, new RegExp(`<button type="button" id="${item[1]}"`));
   assert.equal((markup.match(/aria-labelledby=/g) ?? []).length, 4);
-  assert.match(markup, /data-file-path="src"><span data-cds="Icon" data-cds-mirror="" style="font-size:calc\(0\.75rem \* var\(--cds-rem-scale, 1\)\)[^"]*" class="shrink-0 self-center text-muted-as-secondary transition-transform duration-fast motion-reduce:transition-none" aria-hidden="true">/);
+  // panes-25: hO {open: false, size: "sm"} = CaretDownSmall at md, 16 / 20 = 0.8em, turned -90deg (page-rtl: +90deg).
+  assert.match(markup, /data-file-path="src"><span data-cds="Icon" style="font-size:calc\(1\.25rem \* var\(--cds-rem-scale, 1\)\);[^"]*width:0\.8em;height:0\.8em;contain:layout paint;pointer-events:none" class="transition-transform duration-fast motion-reduce:transition-none -rotate-90 page-rtl:rotate-90 pointer-events-none self-center text-muted-as-secondary" data-tree-caret="" aria-hidden="true">/);
   assert.match(markup, /data-file-path="src\/a\.ts"><span data-cds="Icon"[^>]*class="shrink-0 self-center text-muted-control" aria-hidden="true">[^<]*<\/span><span class="truncate text-primary">a\.ts<\/span>/);
   assert.match(markup, /data-link-state="external"><span data-cds="Icon"[^>]*class="shrink-0 self-center text-muted-as-secondary"[^>]*>[^<]*<\/span><span class="truncate text-muted-as-secondary">l<\/span><span data-cds="Icon"[^>]*class="shrink-0 self-center text-muted-as-secondary" data-testid="file-tree-link-mark" role="img" aria-label="Link to \.\.\/x, outside the working directory">/);
   // No hand-written row classes, no menu open (data-pressed / data-popup-open only while the row's menu is open).
   assert.doesNotMatch(markup, /source-tree-(row|name|caret|guides|guided|content|link-mark)|data-pressed|data-popup-open/);
-  // An expanded folder's caret turns (rotate-90).
+  // An expanded folder's caret points down (no -rotate-90) and says data-open.
   const open = await renderTree([[{ name: 'src', path: 'src', directory: true }, 0, { expandedPaths: new Set(['src']) }]]);
-  assert.match(open, /aria-expanded="true"[\s\S]*class="shrink-0 self-center text-muted-as-secondary transition-transform duration-fast motion-reduce:transition-none rotate-90"/);
+  assert.match(open, /aria-expanded="true"[\s\S]*class="transition-transform duration-fast motion-reduce:transition-none pointer-events-none self-center text-muted-as-secondary" data-open="" data-tree-caret=""/);
 });
 
 // A row stand-in for the DOM passes: attributes, style custom properties and closest().
@@ -215,7 +222,8 @@ function row(level, { selected, current, error = false, parent = null } = {}) {
 test('FT-14 files-08: data-row-index / data-parent-index for every row (the error row too), kept guides by xS / SS', async () => {
   const S = await ssr('/src/source-session.jsx');
   const M = await ssr('/src/file-tree-row-model.mjs');
-  const { guideGradient } = await ssr('/src/generated/code-current/file-tree-style.mjs');
+  // panes-25: the kept guides use the 6.28899.6 c621b1e2d gradient (12px step), the cited port.
+  const { guideGradient } = await ssr('/src/file-tree-style-v6.mjs');
   // src/ (open) > lib/ (open) > a.ts (selected), lib/broken/ (open, failed: its AS row), b.ts; README (current, root).
   const rows = [row(1), row(2), row(3, { selected: true }), row(3), row(4, { error: true }), row(2), row(1, { current: true })];
   const tree = { querySelectorAll: () => rows };
@@ -232,7 +240,12 @@ test('FT-14 files-08: data-row-index / data-parent-index for every row (the erro
   const { keptGuideFolders, keptGuidesOfRow } = await ssr('/src/generated/files-changes/file-tree-row.mjs');
   const model = [[0, -1], [1, 0], [2, 1, true], [2, 1], [3, 3, false, 'error'], [1, 0], [0, -1, true]].map(([depth, parentIndex, keep = false, kind = 'entry']) => ({ kind, depth, parentIndex, entry: { keep } }));
   const folders = keptGuideFolders(model, (entry) => entry.keep);
-  assert.deepEqual(model.map((_, index) => keptGuidesOfRow(model, folders, index) ?? 'none'), kept);
+  // The 3.6556.2 cut paints its own (xs, 10px) gradient; the folders it keeps are the same.
+  const xs = (await ssr('/src/generated/code-current/file-tree-style.mjs')).guideGradient;
+  assert.deepEqual(model.map((_, index) => keptGuidesOfRow(model, folders, index) ?? 'none'), kept.map((value) => {
+    const depth = [0, 1, 2, 3].find((level) => value === guideGradient(level));
+    return depth === undefined ? value : xs(depth);
+  }));
   // A selected open folder keeps its own guide for its children (xS: `e[i + 1]?.parentIndex === i ? i : …`).
   const folder = [row(1, { selected: true }), row(2)];
   S.indexTreeRows({ querySelectorAll: () => folder });
@@ -254,14 +267,22 @@ test('FT-14 CSS: the hand-written tree rules are gone, the official classes are 
     assert.doesNotMatch(text, /\[data-tree-row\]|\[data-tree-primary\]|\[role="?tree"?\]|\[data-tree-row-body\](?![^{]*\{\n  box-shadow)/, file);
   }
   // Every class the rows, the error row, the guide layer and the container use is an official rule (markers excepted).
+  // 6.28899.6 foundation (was: all classes in public/assets/v1/*.css): 6 dropped compact:/comfortable: density utilities
+  // still used by 3.6556.2 menuItemClasses; those exact two tokens are served by public/assets/official-4.16-restated.css.
   const M = await ssr('/src/file-tree-row-model.mjs');
   const loaded = fs.readdirSync(path.join(ROOT, 'public/assets/v1')).filter((name) => name.endsWith('.css')).map((name) => source(`public/assets/v1/${name}`)).join('\n');
+  const restated = source('public/assets/official-4.16-restated.css');
+  const restatedManifest = JSON.parse(source('public/official-4.16-restated.json'));
   const classes = new Set([M.FILE_TREE_CONTAINER_CLASS, M.FILE_TREE_ERROR_ROW_CLASS, M.FILE_TREE_GUIDE_LAYER_CLASS, M.fileTreeRowClassName({}),
     M.fileTreeRowClassName({ current: true }), M.fileTreeRowClassName({ selected: true, revealing: true }), M.fileTreeRowPrimary,
-    M.fileTreeIconClassName({ directory: true, expanded: true }), M.fileTreeIconClassName({ openable: true }), M.fileTreeNameClassName(false)].join(' ').split(/\s+/));
+    M.FILE_TREE_CARET_CLASS, 'transition-transform duration-fast motion-reduce:transition-none -rotate-90 page-rtl:rotate-90', M.fileTreeIconClassName({ openable: true }), M.fileTreeNameClassName(false)].join(' ').split(/\s+/));
   const escape = (name) => `.${name.replace(/[^a-zA-Z0-9_-]/g, (ch) => `\\${ch}`)}`;
-  const missing = [...classes].filter((name) => !['app-list-row', 'app-list-row-min'].includes(name) && ![...'{:,. >)['].some((next) => loaded.includes(escape(name) + next)));
-  assert.deepEqual(missing, []);
+  const hasRule = (sheet, name) => [...'{:,. >)['].some((next) => sheet.includes(escape(name) + next));
+  const missingFromV1 = [...classes].filter((name) => !['app-list-row', 'app-list-row-min', 'current-nav-row'].includes(name) && !hasRule(loaded, name));
+  assert.deepEqual(missingFromV1.sort(), ['comfortable:px-2.5', 'compact:px-2']);
+  // 6.28899.6 has one density scale: comfortable:px-2.5 is restated unconditionally, compact:px-2 is dropped (recorded in manifest).
+  assert.equal(hasRule(restated, 'comfortable:px-2.5'), true);
+  assert.equal(restatedManifest.droppedCompact.some((entry) => entry.className === 'compact:px-2' || entry === 'compact:px-2'), true);
   // `app-list-row` / `app-list-row-min` are markers without rules in the source too.
   assert.equal(loaded.includes('.app-list-row{') || loaded.includes('.app-list-row-min{'), false);
   // The D26 layered reset: the row button's utilities are not beaten by an unlayered button rule.

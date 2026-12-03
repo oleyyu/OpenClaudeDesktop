@@ -20,10 +20,10 @@ const base = { sessionId: 't1', cwd: '/work', url: '', title: '', loading: false
   launch: { exists: false, error: null, problems: [], configs: [], autoVerify: true } };
 const render = (state, props = {}) => renderToStaticMarkup(React.createElement(P.SourcePreviewPane, { sessionId: 't1', desktop: null, initialState: state, ...props }));
 
-test('header: Dev servers and Preview settings, the URL field and the navigation group', () => {
+test('header: Dev servers and Browser settings (6.28899.6 cadf264af#C), the URL field and the navigation group', () => {
   const html = render(base, { onAttachScreenshot: () => {}, onAskAgent: () => {} });
-  assert.match(html, /<aside class="source-file-panel detail-panel spv-pane" aria-label="Preview" data-preview-surface="start">/);
-  assert.match(html, /aria-label="Preview settings"/);
+  assert.match(html, /<aside class="source-file-panel detail-panel spv-pane" aria-label="Browser" data-preview-surface="start">/);
+  assert.match(html, /aria-label="Browser settings"/);
   assert.match(html, /aria-label="Dev servers"/);
   assert.match(html, /aria-label="Page URL"/);
   assert.match(html, /role="group" aria-label="Navigation"/);
@@ -33,7 +33,7 @@ test('header: Dev servers and Preview settings, the URL field and the navigation
 
 test('cf580efe9 Xr: the Dev servers trigger hides with no server to list and no Add server', () => {
   assert.doesNotMatch(render(base), /aria-label="Dev servers"/, 'no launch.json, nothing running, the agent cannot be asked');
-  assert.match(render(base), /aria-label="Preview settings"/);
+  assert.match(render(base), /aria-label="Browser settings"/);
   const configured = { ...base, launch: { ...base.launch, exists: true, configs: [{ name: 'web', port: 5173, url: 'http://localhost:5173', attach: false }] } };
   assert.match(render(configured), /aria-label="Dev servers"/, 'a configured server keeps it');
   assert.match(render(base, { onAskAgent: () => {} }), /aria-label="Dev servers"/, 'Add server keeps it');
@@ -82,8 +82,9 @@ test('cf580efe9 Si pn: the New session page browser says Browse the web', () => 
 test('cf580efe9 Or setting-off: the preview setting off shows Browser tools are turned off with Turn on', () => {
   const html = render(base, { agentUsesPreview: false, onTurnOnAgentPreview: () => {} });
   assert.match(html, /data-preview-start="setting-off"/);
-  // w12b TPT-8: the generated cc0a875c8 EmptyState f (classes r / o / s, text-pretty, text-muted-as-secondary).
-  assert.match(html, /<div role="status" class="flex h-full flex-col items-center justify-center gap-md px-lg py-lg text-center">/);
+  // w12b TPT-8 / panes-07 (6.28899.6 fix2): cc0a875c8-DDCwgnzc.js#u — the grid shell, the [data-pane-placeholder] column
+  // (--placeholder-pad, before/after spacers) and the role=status content column.
+  assert.match(html, /<div class="grid h-full min-h-0 grid-cols-1 grid-rows-1 rounded-\[inherit\] [^"]*"><div data-pane-placeholder="" class="col-start-1 row-start-1 flex flex-col overflow-x-hidden overflow-y-auto scroll-py-2 px-lg text-center outline-none focus-visible:isolate before:min-h-2 before:flex-\[1_1_var\(--placeholder-pad\)\] after:min-h-2 after:flex-\[1_1_var\(--placeholder-pad\)\]" style="--placeholder-pad:var\(--cds-pad-lg\)"><div role="status" class="flex flex-col items-center gap-md">/);
   assert.match(html, /<p class="max-w-\[36ch\] text-pretty break-words text-body text-primary">Browser tools are turned off<\/p>/);
   assert.match(html, /<p class="max-w-\[36ch\] text-pretty break-words text-footnote text-muted-as-secondary">They let /);
   assert.match(html, /They let \S+ start your dev server and open pages here\./);
@@ -228,7 +229,8 @@ test('cf580efe9 mr: the stopped card (name row, Restart, caption) and its namele
   assert.doesNotMatch(html, /Show start page/);
   const nameless = renderToStaticMarkup(React.createElement(P.PreviewStoppedCard, { serverLabel: '', onClose() {} }));
   assert.match(nameless, />Preview server stopped</);
-  assert.match(nameless, /Close and reopen the preview to start it again\./);
+  // panes-07 (6.28899.6 fix2): cf580efe9-CNaaXue_.js CzCebFlixl.
+  assert.match(nameless, /Close and reopen the Browser to start it again\./);
   assert.match(nameless, /<span class="inline-flex min-w-0 items-center gap-1 ">Close<\/span>/);
 });
 
@@ -292,8 +294,8 @@ test('cf580efe9 pa / fa: the server rows, the :port detail and the captions are 
   assert.doesNotMatch(css, /\.spv-start-servers|\.spv-servers|\.spv-server|\.spv-start-caption|\.spv-skip/);
 });
 
-test('cf580efe9 c: the preview focus sentinel is an sr-only block before the viewport, with the Preview page copy', () => {
+test('cf580efe9 c: the preview focus sentinel is an sr-only block before the viewport, with the 6.28899.6 Browser page copy', () => {
   const html = render({ ...base, hasPage: true, url: 'http://localhost:5173/' });
-  assert.match(html, /<button type="button" data-preview-focus-sentinel="" class="sr-only focus:not-sr-only focus:block focus:w-full focus:shrink-0 focus:bg-alpha-2 focus:text-start focus:text-caption focus:text-primary focus:shadow-focus">Preview page — press Enter to move into it\. Inside, press F6 or Ctrl\+F6 to move back out\.<\/button><div class="spv-body">/);
+  assert.match(html, /<button type="button" data-preview-focus-sentinel="" class="sr-only focus:not-sr-only focus:block focus:w-full focus:shrink-0 focus:bg-alpha-2 focus:text-start focus:text-caption focus:text-primary focus:shadow-focus">Browser page — press Enter to move into it\. Inside, press F6 or Ctrl\+F6 to move back out\.<\/button><div class="spv-body">/);
   assert.doesNotMatch(html, /spv-skip/);
 });

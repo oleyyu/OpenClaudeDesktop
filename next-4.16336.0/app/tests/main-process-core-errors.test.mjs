@@ -29,18 +29,18 @@ test('errors name the client’s own core: its engine report, else the core it s
   t.after(() => { setCoreChoice({}); i18n.setLocale('en-US'); });
   assert.equal(clientCoreName({ serverInfo: { engine: 'codex' } }), 'Codex');
   assert.equal(clientCoreName({ serverInfo: { engine: 'opencode' } }), 'OpenCode');
-  assert.equal(clientCoreName({ spawnedCore: 'zcode' }), 'GLM', 'the descriptor’s assistant, as the renderer names it');
+  assert.equal(clientCoreName({ spawnedCore: 'antigravity' }), 'Antigravity', 'the descriptor’s assistant, as the renderer names it');
   // No engine report (an override binary or a fixture): the chosen core, never Codex by default.
   assert.equal(clientCoreName({ serverInfo: {} }), 'DeepSeek');
-  setCoreChoice({ core: 'kimi' });
-  assert.equal(clientCoreName({}), 'Kimi');
+  setCoreChoice({ core: 'opencode' });
+  assert.equal(clientCoreName({}), 'OpenCode');
   assert.equal(coreError({ serverInfo: { engine: 'codex' } }, 'The {core} connection changed. Try again.').message, 'The Codex connection changed. Try again.');
   // A value named DeepSeek is interpolated after the assistant rewrite, so DeepSeek Harness stays DeepSeek.
   setCoreChoice({});
   assert.equal(coreError({}, '{core} stopped.').message, 'DeepSeek stopped.');
   i18n.setLocale('zh-CN');
   assert.equal(coreError({ serverInfo: { engine: 'codex' } }, '{core} disconnected ({code}). {reason}Reconnect to continue.', { code: 'SIGKILL', reason: '' }).message, 'Codex 已断开连接（SIGKILL）。请重新连接以继续。');
-  assert.equal(coreError({ spawnedCore: 'mimo' }, '{core} returned an invalid sign-in response.').message, 'MiMo 返回了无效的登录响应。');
+  assert.equal(coreError({ spawnedCore: 'opencode' }, '{core} returned an invalid sign-in response.').message, 'OpenCode 返回了无效的登录响应。');
 });
 
 test('no main-process error string hardcodes DeepSeek as the failing core', () => {
@@ -185,9 +185,9 @@ test('a per-token account gets empty usage answers; a signed-in plan account kee
 
 test('model params reach every core with customization; prices only a core that reads them', () => {
   const config = { modelSettings: { params: { 'glm-5': { maxTokens: 4096, temperature: 0.2 } }, prices: { 'glm-5': { offPeak: { cacheHit: 0, cacheMiss: 1, output: 2 }, peak: { cacheHit: 0, cacheMiss: 1, output: 2 } } } } };
-  let client = { serverInfo: { engine: 'zcode' } };
+  let client = { serverInfo: { engine: 'opencode' } };
   const settings = createModelSettings({ getConfig: () => config, getClient: () => client });
-  for (const engine of ['zcode', 'opencode', 'kimi', 'deepseek-harness']) {
+  for (const engine of ['opencode', 'deepseek-harness']) {
     client = { serverInfo: { engine } };
     const params = { threadId: 't', codeDesktop: { customization: { instructions: 'x' } } };
     settings.decorate('turn/start', params);

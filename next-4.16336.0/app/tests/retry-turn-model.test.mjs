@@ -11,7 +11,7 @@ import { decideErrorRetry, lastTurnFailed } from '../src/generated/retry-decisio
 import { lastTerminalRowIndex, pendingPromptUuid, isFailedTerminalRow, isTerminalRow, isHumanPromptRow }
   from '../src/generated/retry-decision/transcript-rows.mjs';
 import { RETRY_ASSISTANT_ITEM_TYPES, projectRetryMessages, lastRetryPrompt, retryTurnState, composerRetryInput, retryNudgeText,
-  retryCannedNudges, retryNudgeInput, errorCardRetryDecision } from '../src/retry-turn-model.mjs';
+  retryCannedNudges, retryNudgeInput, errorCardRetryDecision, errorCardRetryWouldSend } from '../src/retry-turn-model.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const reference = path.resolve(app, '../reference/installed-2.42304.0-20261017');
@@ -189,6 +189,17 @@ test('E5 unreachable outcomes stay unreachable on the host projection; the origi
   const lost = { ...retryTurnState([user('t1')], { t1: failure }, { turnId: 't1' }), conversationLost: true };
   assert.equal(decideErrorRetry(lost, composerRetryInput('', [])), 'refillPrompt'); // sentAt undefined: never repeatPrompt
   assert.equal(decideErrorRetry({ ...lost, lastPrompt: { ...lost.lastPrompt, sentAt: 1000 } }, composerRetryInput('', []), 2000), 'repeatPrompt');
+  // code-24: 6.28899.6 jr/Mr fields passed through retryTurnState & errorCardRetryWouldSend.
+  assert.equal(errorCardRetryDecision({ items, turnErrors: { t1: failure }, turnId: 't1', heldInput: ['x'] }), 'deliver');
+  assert.equal(errorCardRetryWouldSend({ items, turnErrors: { t1: failure }, turnId: 't1', heldInput: ['x'] }), 'heldMessage');
+  assert.equal(errorCardRetryDecision({ items: [user('t1')], turnErrors: {}, active: 't1', streamLost: true }), 'reconnect');
+  assert.equal(errorCardRetryWouldSend({ items: [user('t1')], turnErrors: {}, active: 't1', streamLost: true }), 'nothing');
+  const sshSignedOut = retryTurnState([user('t1')], {}, { active: 't1', shownCategory: 'ssh_signed_out' });
+  assert.equal(sshSignedOut.noFailureBehindCard, true);
+  assert.equal(decideErrorRetry(sshSignedOut, composerRetryInput('', [])), 'focus');
+  const interrupted = retryTurnState([user('t1')], { t1: failure }, { turnId: 't1', shownCategory: 'process_interrupted', notYetRead: ['u-t1'], hasLiveProcess: false });
+  assert.equal(interrupted.nudgePointsAtNothing, true);
+  assert.equal(decideErrorRetry(interrupted, composerRetryInput('', [])), 'refillPrompt');
 });
 
 test('E5 composer input and the nudge text', () => {

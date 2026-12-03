@@ -79,7 +79,7 @@
       "target": "error-page.mjs",
       "source": "shared-55-BRv2XBP7.js",
       "sourceSha256": "84e184eeb3f901dcf2ae406c08be9dc7d96b8119e493b026f8f5d80f4537844e",
-      "sha256": "dfd20ebf0d764f59bc09d19f8e893489d8295ef5e4842ae65d9daae8dc9a8fc7",
+      "sha256": "5b7e9d69c98534dc182193d6b43da316e12ea1500ec0e8350888a48fb68b4b5f",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -190,6 +190,14 @@
       "locate": {
         "QV": "unique"
       },
+      "rewrites": [
+        {
+          "binding": "shared-55-BRv2XBP7.js#QV",
+          "from": "className:\"text-danger mb-6 text-lg font-medium\",children:t",
+          "to": "className:\"text-danger mb-6 text-heading font-semibold\",children:t",
+          "why": "6.28899.6 shared-59-Bm8eZtUy.js#_j (code-25): the error page's message is text-heading font-semibold (was text-lg font-medium)"
+        }
+      ],
       "heldByCdsCore": []
     },
     {
@@ -353,13 +361,9 @@
       "target": "reload-blockers.mjs",
       "source": "shared-123-1Hc1RTKl.js",
       "sourceSha256": "38122e6a90c5a0af58a5f3d2c98176fd6de1f4a8055529e304317cda513e098a",
-      "sha256": "982a0d52defbe41f51c71e38749979f87803fb415f4163b974dc2828825c640d",
+      "sha256": "ac662c0b9238bcde99236c0b4bf0c8eae59e6485d44ace6d1a28a11e8a3e8868",
       "referenceVersion": "4.16336.0",
       "bindings": [
-        {
-          "name": "Wc",
-          "sha256": "c23188b06c03042bb90a7024104c87d9e79bd05049b15ceb40d489c487944b4e"
-        },
         {
           "name": "Gc",
           "sha256": "bcae61e462832c6d5dabe038457923067003e270afe735e71517a1698ecd515f"
@@ -373,7 +377,17 @@
           "sha256": "208ccb3ca32841ceb42398aeb870c4b14a1f9e7c538afd69e69acf0398765b99"
         }
       ],
-      "imports": [],
+      "imports": [
+        {
+          "local": "Wc",
+          "from": "../cds-core/shared-123.mjs",
+          "name": "Wc",
+          "via": "shared-123-1Hc1RTKl.js#Wc",
+          "kind": "shared-graph",
+          "original": "Wc",
+          "linkedSha256": "c23188b06c03042bb90a7024104c87d9e79bd05049b15ceb40d489c487944b4e"
+        }
+      ],
       "exports": {
         "Zc": "reloadBlocker",
         "Gc": "registerReloadBlocker"
@@ -382,7 +396,10 @@
         "Zc": "import",
         "Gc": "unique"
       },
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "Zc",
+        "Xc"
+      ]
     },
     {
       "target": "unload-veto.mjs",

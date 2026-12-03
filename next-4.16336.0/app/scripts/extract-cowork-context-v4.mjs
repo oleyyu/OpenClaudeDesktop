@@ -51,6 +51,26 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
+
+// ── claude-6.28899.6-1to1-20261130 lane cowork, item cowork-06 (FIDELITY POLICY 3; scripts/official-6-ports.mjs) ──
+// cds-core stays 4.16336.0, so this area keeps its 4.16336.0 cut and provenance; the reviewed 6.28899.6 class changes of
+// the Context connector rows (6 ce5658dc8#Cm, 4.16 NT) and the suggested-connectors card (6 #Tm, 4.16 FT) are reproduced
+// as exact rewrites of the 4.16 minified text. Not ported: #Tm's link wrapper around the dismiss button (a `to` route the
+// host has no counterpart for; the card itself needs a connector directory OpenClaude does not have).
+const CTX_PANEL_4 = 'c21f11e6d-Cyj5xu_D.js', CTX_6 = 'ce5658dc8-Bq4Y0bZt.js';
+export const PORTS_6 = [
+  { item: 'cowork-06', official: `${CTX_6}#Cm`, binding: `${CTX_PANEL_4}#NT`, from: '"border-b-0.5 border-border-300 first:rounded-t-lg"', to: '"border-b-0.5 first:rounded-t-lg"',
+    why: 'connector rows draw their divider in the default border colour' },
+  { item: 'cowork-06', official: `${CTX_6}#Cm`, binding: `${CTX_PANEL_4}#NT`, from: '"hover:bg-surface-0 active:bg-neutral-30"', to: '"hover:bg-fill-ghost-hover active:bg-neutral-30"',
+    why: 'connector rows hover with the ghost fill' },
+  { item: 'cowork-06', official: `${CTX_6}#Tm`, binding: `${CTX_PANEL_4}#FT`, from: '"-mx-3 mt-auto border-t-0.5 border-border-300"', to: '"-mx-3 mt-auto border-t-0.5"',
+    why: 'the suggested-connectors card top border uses the default border colour' },
+  { item: 'cowork-06', official: `${CTX_6}#Tm`, binding: `${CTX_PANEL_4}#FT`, from: '"text-secondary hover:text-primary hover:bg-surface-0"', to: '"text-secondary hover:text-primary hover:bg-fill-ghost-hover"',
+    why: 'the dismiss button hovers with the ghost fill' },
+  { item: 'cowork-06', official: `${CTX_6}#Tm`, binding: `${CTX_PANEL_4}#FT`, from: '"transition-colors duration-150 hover:bg-surface-0"', to: '"transition-colors duration-150 hover:bg-fill-ghost-hover"',
+    why: 'suggested connector rows hover with the ghost fill' },
+];
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -59,7 +79,7 @@ const ADAPTER_FILE = 'src/source-cowork-context-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6, same pin as cowork-progress-v4 / cowork-runs-v4).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PANEL = 'c21f11e6d-Cyj5xu_D.js';
 
@@ -293,7 +313,7 @@ export async function extractCoworkContextV4({ check = false, dryRun = false } =
       };
     },
   };
-  const manifest = await runSlicer(cfg, { check, dryRun });
+  const manifest = await runSlicer({ ...cfg, rewrites: await ports6(PORTS_6) }, { check, dryRun });
   if (dryRun) assertRequiredLinks(manifest);
   return manifest;
 }

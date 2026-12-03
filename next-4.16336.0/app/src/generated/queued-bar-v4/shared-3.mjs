@@ -2,7 +2,7 @@
 // Edit the extractor or src/source-queued-bar-v4-adapters.jsx, never this file.
 import { useCurrentAccount as X } from "../../source-queued-bar-v4-adapters.jsx";
 import { cV as kt } from "../cds-core/shared-0.mjs";
-import { jF } from "../cds-core/shared-3.mjs";
+import { UF, jF } from "../cds-core/shared-3.mjs";
 import {
   B1 as Gt,
   L1 as Jt,
@@ -132,7 +132,6 @@ function VF(e, t, n) {
   );
 }
 var HF = ["data", "isFetching"];
-var UF = { rows: new Map(), isSettled: !0, answeredAll: !0 };
 function WF(e) {
   if (e.length === 0) return UF;
   let t = new Map(),

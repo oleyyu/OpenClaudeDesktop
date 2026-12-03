@@ -3,6 +3,7 @@ export { C as GalleryPageLayout } from "../code-routines-v4/cd75b47e6-BcflIwff.m
 export { u as ProjectCard } from "../routines-shared-v4/cf8745532-CfAsJsxA.mjs";
 export { nE as ProjectsLoadingSkeleton } from "../code-routines-v4/shared-18-Cfqwgjc5.mjs";
 export { n as useProjectsSearchAnnouncement } from "../code-routines-v4/c365fd3fe-BLyjNvkI.mjs";
+export { Presence as Presence } from "../code-composer-v4/chat-composer-presence.mjs";
 export { ProjectSpaceCard, projectsSearchMessages } from "./c17beaa76.mjs";
 export { ProjectsEmptyState } from "./cbef3b9e7.mjs";
 export { useProjectsSearchKeys } from "./c444bcdd7.mjs";

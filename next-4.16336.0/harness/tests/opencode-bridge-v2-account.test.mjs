@@ -637,13 +637,11 @@ test('Claude installed after serve started, a chat running (or only its asks pen
   }
 })
 
-test('the 1.x API (and MiMo) refuse the Claude sign-in naming the program and its version', async () => {
+test('the 1.x API refuses the Claude sign-in naming the program and its version', async () => {
   const home = tmp()
   const bridge = new Bridge({ flavor: FLAVORS.opencode, binary: '/opt/homebrew/bin/opencode', detectedVersion: '1.18.34', stateDir: path.join(home, 'state'), env: { HOME: home }, input: new PassThrough(), output: new PassThrough() })
   bridge.api = async () => { throw new Error('no request expected') }
   await assert.rejects(bridge.handle('account/login/start', { type: 'chatgpt', codeDesktop: { provider: 'claude-agent' } }), /Claude login needs OpenCode 2\.2 or later\. This core runs OpenCode 1\.18\.34 \(\/opt\/homebrew\/bin\/opencode\)\./)
-  const mimo = new Bridge({ flavor: FLAVORS.mimo, binary: '/x/mimo', version: '0.1.15', stateDir: path.join(home, 'mimo'), env: { HOME: home }, input: new PassThrough(), output: new PassThrough() })
-  await assert.rejects(mimo.handle('account/login/start', { type: 'chatgpt', codeDesktop: { provider: 'claude-agent' } }), /This core runs MiMo Code 0\.1\.15 \(\/x\/mimo\)/)
   assert.equal(bridge.v2, null)
   assert.equal((await bridge.handle('codeDesktop/diagnostics', {})).api, 'v1')
 })
@@ -664,6 +662,10 @@ test('account/logout: every credential but connectors\', or one integration; Cla
     assert.ok(notes.some((note) => note.method === 'account/updated'))
     fake.state.integrations.find((entry) => entry.id === 'anthropic').env = ['ANTHROPIC_API_KEY']
     await assert.rejects(bridge.handle('account/logout', {}), /Anthropic reads its key from an environment variable/)
+    // One sign-in signed out on its own row (Settings › Account): another provider's key kept elsewhere is no reason
+    // to refuse — that one is signed out already; the named provider's own kept key still says where it lives.
+    assert.deepEqual(await bridge.handle('account/logout', { codeDesktop: { provider: 'openai' } }), {})
+    await assert.rejects(bridge.handle('account/logout', { codeDesktop: { provider: 'anthropic' } }), /Anthropic reads its key from an environment variable/)
     assert.deepEqual(fake.state.violations, [])
   } finally { await bridge.stop() }
 })

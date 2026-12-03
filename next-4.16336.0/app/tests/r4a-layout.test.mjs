@@ -377,7 +377,9 @@ test('layout-12 local: the side chat composer and user bubble take no text size 
   const composer = fnBody(sideChat, 'function SideChatComposer(');
   // W14-code r3 css3-side-chat-composer: UF nt's row holds the main Code card (cccc2cf0a fp = c227f4d5e jF); the mention
   // state the panel's Escape reads is the card's own data-mention-open (source-composer.jsx composer-zone).
-  assert.equal(count(composer, 'return <div className="ssc-composer shrink-0 px-md pb-md" data-approval-hotkey-scope={scope}>'), 1);
+  // claude-6.28899.6-1to1 panes-08: 6.28899.6 c9bd7af9c St adds `flex flex-col gap-2` and the editorName "Side chat prompt".
+  assert.equal(count(composer, 'return <div className="ssc-composer shrink-0 px-md pb-md flex flex-col gap-2" data-approval-hotkey-scope={scope}>'), 1);
+  assert.equal(count(composer, "editorName={t('Side chat prompt')}"), 1);
   assert.equal(count(composer, '<SourceComposer embedded isPanelActive={false} codeLayout="side-session"'), 1);
   assert.doesNotMatch(composer, /style=/);
   const user = fnBody(sideChat, 'function SideChatUserMessage(');

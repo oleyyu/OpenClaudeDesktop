@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // code-26: source-pane-review.jsx mounts review-findings-v4 (cds-core)
 // Changes pane review findings (2.2553.1 hh bar, Rn card, ek fix prompt) from each core's review output.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -123,36 +124,38 @@ test('findings bar markup: status, steppers, Apply fixes / Re-run review and Dis
   assert.equal(bar({ findings: [] }), '');
 });
 
-// R3-terminal FT-09 (diffgit-01): the card is the original c44d00c7f card (review-finding-card.mjs), 3.6556.2 wc = memo(Cc).
-// The 3.6556.2 CdsBadge appends its `stacks:*` variant classes after the tone (inert: fizzy-lake is off, E12/R15).
+// R3-terminal FT-09 (diffgit-01) → 6.28899.6 c165e649d-lqVKtekY.js#Uc (via review-findings-v4, 4.16336.0 Pl + 6 port).
+// was: the 3.6556.2 c44d00c7f card (wc = memo(Cc)) where category badge sat in the header and current lacked forced-colors border.
 const STACKS = String.raw`(?: stacks:[^ "]+)*`;
 const badge = (source) => new RegExp(source);
-test('finding card (3.6556.2 Cc): Claude header with its line label, badges, ArrowDown / X, body, Fix this one footer', () => {
+test('finding card (4.16 Pl + 6.28899.6 Uc): Claude header with its line label, badges, ArrowDown / X, body, category + Fix this one footer', () => {
   const [one] = parseCodexReview(codex, '/work');
   const card = (props) => renderToStaticMarkup(React.createElement(R.SourceReviewFindingCard, { finding: one, onDismiss() {}, onFix() {}, onNext() {}, ...props }));
   const html = card({ current: true });
-  assert.match(html, /^<div class="spr-card-slot" data-review-finding="finding-0"><div class="px-md py-xs"><div tabindex="-1" aria-current="true" class="flex flex-col outline-none rounded border border-\[var\(--diff-widget-border,var\(--cds-border\)\)\] bg-\[var\(--diff-widget-bg,var\(--cds-surface-3\)\)\] font-sans text-\[var\(--diff-widget-fg,var\(--cds-text-primary\)\)\] shadow-sm border-accent ring-1 ring-accent">/);
+  // 6.28899.6 c165e649d-lqVKtekY.js#Uc adds forced-colors highlight border on current card (was: ended at `ring-1 ring-accent">`).
+  assert.match(html, /^<div class="spr-card-slot" data-review-finding="finding-0"><div class="px-md py-xs"><div tabindex="-1" aria-current="true" class="flex flex-col outline-none rounded border border-\[var\(--diff-widget-border,var\(--cds-border\)\)\] bg-\[var\(--diff-widget-bg,var\(--cds-surface-3\)\)\] font-sans text-\[var\(--diff-widget-fg,var\(--cds-text-primary\)\)\] shadow-sm border-accent ring-1 ring-accent forced-colors:border-2 forced-colors:border-\[color:Highlight\]">/);
   // Header: the 16px spark (host SourceSpark, shrink-0 as NT adds it), "Claude" (D23), "Lines 3–4" for the range.
   assert.match(html, /<div class="flex min-h-7 items-center gap-1\.5 px-md pt-1"><svg class="[^"]*shrink-0" data-cds="Spark"[^>]* width="16" height="16"/);
   assert.match(html, /<span class="truncate text-body-medium">Claude<\/span><span class="shrink-0 text-footnote text-\[var\(--diff-widget-muted,var\(--muted-as-secondary,var\(--cds-text-muted\)\)\)\]">Lines 3–4<\/span>/);
-  // Badges: the category is a truncating xs CdsBadge (max-w-[12rem]) over CdsOverflowTooltip.
-  assert.match(html, badge(String.raw`<div class="ms-auto flex min-w-0 items-center gap-1"><span data-cds="Badge" data-size="xs" class="[^"]*bg-neutral text-secondary${STACKS} max-w-\[12rem\]"><span class="[^"]*"><span data-cds="OverflowTooltip"[^>]*>P1<\/span>`));
   // Next is the ghost xs icon-only ArrowDown, named after the finding's line; Dismiss is the ghost xs X.
   assert.match(html, /<button type="button" data-cds="Button" data-cds-icon-only="" data-cds-ghost="" data-size="xs" class="[^"]*" aria-label="Next finding after the one on line 3"/);
   assert.match(html, /data-cds-ghost="" data-size="xs" class="[^"]*" aria-label="Dismiss finding"/);
-  assert.match(html, /<div class="flex flex-col gap-1 px-md pt-xs pb-1\.25"><p class="whitespace-pre-wrap break-words text-body text-primary">Off-by-one in loop<\/p><p class="whitespace-pre-wrap break-words text-body text-muted-as-secondary">The loop skips the last item\.\nSecond line\.<\/p><\/div>/);
-  // The border-t footer with the secondary sm ArrowUp "Fix this one" while open and fixable.
-  assert.match(html, /<div class="flex justify-end border-t border-\[var\(--diff-widget-border,var\(--cds-border\)\)\] px-sm py-xs"><button type="button" data-cds="Button" data-size="sm"[^>]*>[\s\S]*Fix this one<\/span><\/button><\/div>/);
+  // 4.16/6.28899.6 body uses inherited widget foreground on title and --diff-widget-fg fallback on detail (was: text-primary / text-muted-as-secondary).
+  assert.match(html, /<div class="flex flex-col gap-1 px-md pt-xs pb-1\.25"><p class="whitespace-pre-wrap break-words text-body">Off-by-one in loop<\/p><p class="whitespace-pre-wrap break-words text-body text-\[var\(--diff-widget-fg,var\(--muted-as-secondary,var\(--cds-text-muted\)\)\)\]">The loop skips the last item\.\nSecond line\.<\/p><\/div>/);
+  // 4.16/6.28899.6 footer carries the truncating xs category badge (max-w-48, was max-w-[12rem] in header) and the secondary sm ArrowUp "Fix this one".
+  assert.match(html, badge(String.raw`<div class="flex items-center gap-sm border-t border-\[var\(--diff-widget-border,var\(--cds-border\)\)\] ps-md pe-sm py-xs"><span data-cds="Badge" data-size="xs" class="[^"]*bg-neutral text-secondary${STACKS} max-w-48"><span class="[^"]*"><span data-cds="OverflowTooltip"[^>]*>P1<\/span>[\s\S]*<button type="button" data-cds="Button" data-size="sm"[^>]*>[\s\S]*Fix this one<\/span><\/button><\/div>`));
   assert.doesNotMatch(html, /Next →|spr-fix|spr-next|spr-summary/);
-  // Fixing: its badge leads (before the verdict), and neither Next nor the footer shows.
+  // Fixing: its badge sits in the header right slot (was: carried shrink-0 directly on badge), and neither Next nor the footer shows.
   const fixing = card({ status: 'fixing', finding: { ...one, verdict: 'CONFIRMED' } });
-  assert.match(fixing, badge(String.raw`class="[^"]*shrink-0 bg-neutral text-secondary${STACKS}"><span class="pb-\[0\.05em\]">Fixing…<\/span>`));
+  assert.match(fixing, badge(String.raw`class="[^"]*bg-neutral text-secondary${STACKS}"><span class="pb-\[0\.05em\] stacks:pb-0">Fixing…<\/span>`));
   assert.doesNotMatch(fixing, /Confirmed|Fix this one|Next finding after/);
   assert.match(fixing, /pt-xs pb-md"/);
-  assert.match(card({ status: 'addressed' }), badge(String.raw`class="[^"]*bg-tint-green text-tint-green${STACKS}"><span class="pb-\[0\.05em\]">Fixed<\/span>`));
-  assert.match(card({ finding: { ...one, verdict: 'CONFIRMED', category: null } }), badge(String.raw`class="[^"]*bg-tint-red text-danger${STACKS}"><span class="pb-\[0\.05em\]">Confirmed<\/span>`));
-  assert.match(card({ finding: { ...one, verdict: 'PLAUSIBLE', category: null } }), badge(String.raw`bg-tint-yellow text-warning${STACKS}"><span class="pb-\[0\.05em\]">Plausible<`));
-  // No turn to send (onFix null): no footer; one finding (onNext null): no ArrowDown.
+  assert.match(card({ status: 'addressed' }), badge(String.raw`class="[^"]*bg-tint-green text-tint-green${STACKS}"><span class="pb-\[0\.05em\] stacks:pb-0">Fixed<\/span>`));
+  // 4.16/6.28899.6 unchanged status renders neutral "No change needed" badge.
+  assert.match(card({ status: 'unchanged' }), badge(String.raw`class="[^"]*bg-neutral text-secondary${STACKS}"><span class="pb-\[0\.05em\] stacks:pb-0">No change needed<\/span>`));
+  assert.match(card({ finding: { ...one, verdict: 'CONFIRMED', category: null } }), badge(String.raw`class="[^"]*bg-tint-red text-danger${STACKS}"><span class="pb-\[0\.05em\] stacks:pb-0">Confirmed<\/span>`));
+  assert.match(card({ finding: { ...one, verdict: 'PLAUSIBLE', category: null } }), badge(String.raw`bg-tint-yellow text-warning${STACKS}"><span class="pb-\[0\.05em\] stacks:pb-0">Plausible<`));
+  // No turn to send (onFix null): no Fix button; one finding (onNext null): no ArrowDown.
   const bare = card({ onFix: null, onNext: null });
   assert.doesNotMatch(bare, /Fix this one|Next finding/);
   assert.match(bare, /aria-label="Dismiss finding"/);

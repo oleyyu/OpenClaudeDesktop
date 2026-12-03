@@ -4191,6 +4191,7 @@ function ba({
               "data-index": i,
               "data-testid": "transcript-row",
               "data-last-message": p || void 0,
+              "data-transcript-rest-row": p ? "" : void 0,
               ...we(g, Q - 1 - i, m),
               style: ha,
               children: [

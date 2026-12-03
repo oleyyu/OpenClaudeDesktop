@@ -55,7 +55,7 @@ test("author labels follow scope and plugin ownership", () => {
   // System skills ship with the running core: credited to it, never to a fixed vendor.
   assert.equal(skillAuthor(byName.sys), "Codex", "no core: the Codex default");
   assert.equal(skillAuthor(byName.sys, [], customizeCore({ engine: "deepseek-harness" })), "DeepSeek Harness");
-  for (const [engine, name] of [["codex", "Codex"], ["zcode", "ZCode"], ["opencode", "OpenCode"], ["mimo", "MiMo Code"], ["kimi", "Kimi Code"]])
+  for (const [engine, name] of [["codex", "Codex"], ["opencode", "OpenCode"], ["antigravity", "Antigravity"]])
     assert.equal(skillAuthor(byName.sys, [], customizeCore({ engine })), name, engine);
   assert.equal(skillAuthor(byName.plug, [{ id: "acme-plugin", name: "Acme" }]), "Acme");
   assert.equal(skillAuthor(byName.plug, []), "acme-plugin");
@@ -409,14 +409,8 @@ test("Connector copy names the file the running core writes and the core itself"
   assert.equal(moved.addConnectorNote, "Saved to ~/profile/codex-home/config.toml, shared with the Codex CLI.");
   assert.equal(moved.configOverlay, false);
   assert.deepEqual(moved.skillRoots, ["~/profile/codex-home/skills", "~/.agents/skills", "<workspace>/.agents/skills"]);
-  // ZCode writes the agent's own config (configPath is that file): never Codex's.
-  const zcode = customizeCore({ engine: "zcode", capabilities: { mcpConfigWrite: true }, configPath: "/Users/u/.zcode/cli/config.json" });
-  assert.equal(zcode.configOverlay, false);
-  assert.equal(zcode.addConnectorNote, "Saved to ~/.zcode/cli/config.json.");
-  assert.equal(zcode.connectorRemoved("gh"), "Removed gh from ~/.zcode/cli/config.json.");
-  assert.equal(zcode.duplicateConnector("gh"), "A connector named gh is already in ~/.zcode/cli/config.json. Remove it first or choose another name.");
-  // OpenCode / MiMo write OpenClaude Desktop's overlay (configPath) and leave the user's own file alone.
-  for (const [engine, overlay, own, name] of [["opencode", "/s/config/opencode.json", "~/.config/opencode/opencode.json", "OpenCode"], ["mimo", "/s/config/mimocode.json", "~/.config/mimocode/mimocode.jsonc", "MiMo Code"]]) {
+  // OpenCode writes OpenClaude Desktop's overlay (configPath) and leaves the user's own file alone.
+  for (const [engine, overlay, own, name] of [["opencode", "/s/config/opencode.json", "~/.config/opencode/opencode.json", "OpenCode"]]) {
     const copy = customizeCore({ engine, capabilities: { mcpConfigWrite: true }, configPath: overlay });
     assert.equal(copy.configOverlay, true, engine);
     assert.equal(copy.configFile, overlay);
@@ -424,19 +418,18 @@ test("Connector copy names the file the running core writes and the core itself"
     assert.equal(copy.connectorRemoved("gh"), `Removed gh from OpenClaude Desktop’s ${name} config. Your own ${own} isn’t changed.`);
     assert.equal(copy.duplicateConnector("gh"), `A connector named gh already exists in ${name}. Remove it first or choose another name.`);
   }
-  for (const engine of ["zcode", "opencode", "mimo", "kimi", "qwen", "gemini", "minimax"])
+  for (const engine of ["opencode", "antigravity"])
     assert.doesNotMatch(customizeCore({ engine, capabilities: {}, configPath: null }).addConnectorNote, /codex|Codex/, engine);
   // A core that does not write MCP config: the DeepSeek profile entry, else the core's own config.
   assert.deepEqual(customizeCore({ engine: "deepseek-harness", capabilities: { mcpConfigWrite: false } }).connectorConfigHint, { text: "Add a {package} entry to {file}, then Reconnect.", package: "@deepseek-ai/dsh-mcp-client" });
-  assert.deepEqual(customizeCore({ engine: "kimi", capabilities: { mcpConfigWrite: false } }).connectorConfigHint, { text: "Add the server to {file}, then Reconnect." });
+  assert.deepEqual(customizeCore({ engine: "antigravity", capabilities: { mcpConfigWrite: false } }).connectorConfigHint, { text: "Add the server to {file}, then Reconnect." });
   // Plugin copy names the running core; only a native core gets the protocol's plugin management.
   assert.equal(customizeCore({ engine: "codex" }).nativePlugins, true);
   assert.equal(customizeCore(null).nativePlugins, true);
-  for (const engine of ["deepseek-harness", "zcode", "opencode"]) assert.equal(customizeCore({ engine, capabilities: { pluginManage: true } }).nativePlugins, false, engine);
-  const zc = customizeCore({ engine: "zcode", capabilities: { pluginManage: true } });
-  assert.equal(zc.pluginRemoveBody, "The plugin is uninstalled from ZCode. You can install it again later.");
-  assert.equal(zc.officialBy, "by Z.ai (Zhipu)");
-  assert.equal(zc.pluginForm.registries, false);
+  for (const engine of ["deepseek-harness", "opencode"]) assert.equal(customizeCore({ engine, capabilities: { pluginManage: true } }).nativePlugins, false, engine);
+  const oc = customizeCore({ engine: "opencode", capabilities: { pluginManage: true } });
+  assert.equal(oc.pluginRemoveBody, "The plugin is uninstalled from OpenCode. You can install it again later.");
+  assert.equal(oc.pluginForm.registries, false);
   assert.equal(customizeCore({ engine: "deepseek-harness" }).pluginForm.registries, true);
 });
 
@@ -538,16 +531,10 @@ test("R04 connector copy: q87c5Fstfm Sign-in required and the source toast strin
     refreshed: "Tools list refreshed", removeFailed: "Failed to remove server" });
 });
 
-test("a core command tagged with localizationKey (MiMo's built-ins) shows the app's translation, else the core's text", async () => {
+test("a core command with an unknown localizationKey falls back to the core's text", async () => {
   const { skillDescription } = await import("../src/customize-model.mjs");
-  const { setLocale } = await import("../electron/i18n/index.mjs");
-  const dream = { name: "dream", description: "manually consolidate project memory from memory files and raw trajectory", localizationKey: "mimo.slash.dream" };
-  assert.equal(skillDescription(dream), "manually consolidate project memory from memory files and raw trajectory");
-  setLocale("zh-CN");
-  try {
-    assert.equal(skillDescription(dream), "从 memory 文件与原始轨迹中手动整合项目记忆");
-    assert.equal(skillDescription({ ...dream, localizationKey: "unknown.key" }), dream.description);
-  } finally { setLocale("en-US"); }
+  const cmd = { name: "custom", description: "run a custom command", localizationKey: "unknown.key" };
+  assert.equal(skillDescription(cmd), cmd.description);
 });
 
 test("Add connector: env and headers reach the core's config; an OAuth client only where the core takes one", () => {

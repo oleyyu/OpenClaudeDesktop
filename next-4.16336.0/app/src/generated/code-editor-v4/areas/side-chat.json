@@ -4,7 +4,7 @@
   "adapters": [
     {
       "name": "side-chat-context.mjs",
-      "sha256": "b7f669cfed1e9825b2832cbcb856e763d95559aabb2c19232462120543d3073b",
+      "sha256": "a5e7090888c243a3370f2fae641b662acd6fab835f97f16f9652f0b07e103b70",
       "referenceVersion": "4.16336.0",
       "realm": "renderer",
       "productionRealms": [
@@ -56,9 +56,9 @@
         "@links": [
           {
             "binding": "shared-212-BHMAi0oa.js#kv",
-            "module": "../r3b-tasks/invisible-character.mjs",
-            "name": "isHiddenCharacter",
-            "kind": "linked"
+            "module": "../cds-core/shared-212.mjs",
+            "name": "kv",
+            "kind": "cds-core"
           },
           {
             "binding": "shared-0-CnnWnVrT.js#Tl",

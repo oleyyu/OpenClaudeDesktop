@@ -9,9 +9,12 @@
 // Declared here: the four 3.6556.2 host adapters that render, ported onto the cds-core 4.16336.0 facade (the 3.6556.2 ones
 // render the 3.6556.2 view-tabs components): the same logic and the same official items, over the components of the
 // graph that renders them. Nothing official is executed here; nothing is hand-rendered in place of an official component.
-import { useContext } from 'react';
-import { CdsDropdown, CdsIcon, CdsRelativeTime, SessionsDateLayout, SessionsRowLayout } from './cds-core.mjs';
+import { useContext, useMemo, useState } from 'react';
+import { useErrors as useHostErrors } from './source-routines-shared-adapters.jsx';
+import { announcePolite } from './source-live-announcer.jsx';
+import { CdsConfirmationDialog, CdsDropdown, CdsIcon, CdsRelativeTime, SessionsDateLayout, SessionsRowLayout } from './cds-core.mjs';
 import { LocalProjectContext } from './source-project-v3-adapters.jsx';
+import { useAfterMenuClose } from './source-row-menu-6.jsx';
 import { getLocale, t } from '../electron/i18n/index.mjs';
 
 export {
@@ -23,7 +26,15 @@ export {
   ProjectShareDialog, useProjectSubtitle, useProjectOptimisticUpdate, ExampleProjectTooltip, NamedPictogram,
   loadExtensionMimes,
 } from "./source-project-v3-adapters.jsx";
-export { useIntl, FormattedMessage, RouterLink, useCurrentAccount, useErrors, useAnalytics, useHubAvailable } from "./source-routines-shared-adapters.jsx";
+export { useIntl, FormattedMessage, RouterLink, useCurrentAccount, useAnalytics, useHubAvailable } from "./source-routines-shared-adapters.jsx";
+// shared-62 rP (useErrors): the routines-shared host errors plus `announce` (library-13b, claude-6.28899.6-1to1-20261130):
+// 6.28899.6 c9b54eb90-DgmLVeZ2.js#E announces "Saved instructions" through `_` = shared-206-DmJmFrn0.js#_x (exported Dh,
+// key "project-instructions", inFrontWindow), the polite live region, not a toast. The 4.16336.0 closure has no binding for
+// _x, so the host announcer (src/source-live-announcer.jsx) rides on this adapter.
+export function useErrors() {
+  const errors = useHostErrors();
+  return useMemo(() => ({ ...errors, announce: message => announcePolite(message) }), [errors]);
+}
 export { useLazySurfacePending } from "./source-code-routines-adapters.jsx";
 export { useHomePinsEnabled } from "./source-cowork-home-v3-adapters.jsx";
 export { markNavigation } from "./source-sessions-page-hf-adapters.jsx";
@@ -39,16 +50,62 @@ export function ConnectorFavicon({ fallbackSvg, size = 12 }) {
   return fallbackSvg || <CdsIcon name="Globe" customSize={size + 2} className="text-[color:var(--muted-as-secondary,var(--cds-text-muted))]" />;
 }
 
-// shared-19 YL (3.6556.2 TI): the project menu body ({ items, modals, hasDebugMenu }) the official dropdown renders. The
-// official items (Edit details, Report, Archive, Delete) and their dialogs are claude.ai project APIs; the host keeps the
-// official "Edit details" item and its own Open folder item, with its own dialog (LocalProjectContext edit / reveal).
-export function useProjectMenuItems({ showEditItems }) {
+// shared-19 YL (3.6556.2 TI): the project menu body ({ items, modals, hasDebugMenu }) the official dropdown renders, in
+// eR's order (library-fix Q7): Edit details (rename-project-trigger), the separator, Archive (archive-project-trigger)
+// and Delete (delete-project-trigger, danger, Trash); an archived project (eR's `b = t.archived_at !== null`) shows no
+// Edit details and opens with Unarchive (no separator before it: eR adds one only after a star / activity / debug item,
+// none of which this page passes) followed by Delete. Host boundary: the dialogs act on the host's local-projects
+// archive / unarchive / delete (LocalProjectContext archive / unarchive / remove, source-projects.jsx); Report is a
+// claude.ai flow (not offered); Open folder (LocalProjectContext reveal) follows the official items.
+// library-41 / library-15b (6.28899.6 port, cited): shared-18-D9aEQHpt.js#FG runs Archive as `M(() => b(!0))` and Delete
+// as `w(ay(e.nativeEvent)); M(() => S(!0))` with M = Av() (shared-140#xf: after the menu has closed; useAfterMenuClose,
+// not 4.16336.0's setTimeout 100). ay = shared-41#rv = shared-1 yO || bO; bO needs gate __gb__1951358650 (absent here,
+// off), so a keyboard press is `detail === 0 && !pointerType`. #lG: title "Archive project", description "Are you sure you
+// want to archive {projectName}?", confirmLabel "Archive", confirmVariant "danger", closeOnConfirm (initial focus the
+// default, Confirm). #hG / #gG: title "Delete project", confirmLabel "Delete", danger, closeOnConfirm, `initialFocus: o ?
+// "cancel" : "confirm"` with o = cancelFirst. Both close first, then leave the project page and run the change in the
+// background (the host's archive / remove do that; toasts in source-projects.jsx). gG's description is the server string
+// jm.deleteProjectBody the bundle does not hold, so Delete keeps the host's own sentence; the delete-project-moved-line
+// span depends on gate __gb__3890539027 (local-space migration, absent here): its gate-off branch, the plain description.
+export function useProjectMenuItems({ project, showEditItems }) {
   const host = useContext(LocalProjectContext);
+  const [confirming, setConfirming] = useState(null);
+  const [cancelFirst, setCancelFirst] = useState(false);
+  const afterClose = useAfterMenuClose();
+  const lifecycle = !!(host?.archive && host?.remove);
+  const archived = project ? project.archived_at != null : !!host?.archived;
+  const onArchive = () => afterClose(() => setConfirming('archive'));
+  const onDelete = event => {
+    const press = event?.nativeEvent ?? event;
+    setCancelFirst(!!press && press.detail === 0 && !('pointerType' in press && press.pointerType));
+    afterClose(() => setConfirming('delete'));
+  };
   const items = <>
-    {showEditItems && <CdsDropdown.Item data-testid="rename-project-trigger" icon="Edit" onClick={() => host.edit('details')}>{t('Edit details')}</CdsDropdown.Item>}
-    <CdsDropdown.Item icon="Folder" onClick={host.reveal}>{t('Open folder')}</CdsDropdown.Item>
+    {/* library-15: 6.28899.6 shared-18-D9aEQHpt.js#VG (4.16336.0 shared-19 eR): no item icons. An archived project gets no
+        separator before Unarchive: VG adds one only when `(!!l || n || a !== null)`, and the page header (c71dee58b-BckYXt8x.js#Bu)
+        passes star `x = Gt(!b)` (false once archived), no onActivity, and FG's debugMenu `N = m || null` is null.
+        Open folder is OpenClaude's own local-project item: it keeps its place, without its icon. */}
+    {showEditItems && !archived && <CdsDropdown.Item data-testid="rename-project-trigger" onClick={() => host.edit('details')}>{t('Edit details')}</CdsDropdown.Item>}
+    {lifecycle && <>
+      {archived
+        ? <CdsDropdown.Item onClick={() => host.unarchive()}>{t('Unarchive')}</CdsDropdown.Item>
+        : <><CdsDropdown.Separator /><CdsDropdown.Item data-testid="archive-project-trigger" onClick={onArchive}>{t('Archive')}</CdsDropdown.Item></>}
+      <CdsDropdown.Item variant="danger" data-testid="delete-project-trigger" onClick={onDelete}>{t('Delete')}</CdsDropdown.Item>
+      <CdsDropdown.Separator />
+    </>}
+    <CdsDropdown.Item onClick={host.reveal}>{t('Open folder')}</CdsDropdown.Item>
   </>;
-  return { items, modals: null, hasDebugMenu: false };
+  const name = host?.name ?? '';
+  const close = open => { if (!open) setConfirming(null); };
+  const modals = lifecycle ? <>
+    <CdsConfirmationDialog open={confirming === 'archive'} onOpenChange={close} closeOnConfirm onConfirm={() => host.archive()}
+      title={t('Archive project')} description={t('Are you sure you want to archive {projectName}?', { projectName: name })}
+      confirmLabel={t('Archive')} confirmVariant="danger" />
+    <CdsConfirmationDialog open={confirming === 'delete'} onOpenChange={close} closeOnConfirm onConfirm={() => host.remove()}
+      title={t('Delete project')} confirmLabel={t('Delete')} confirmVariant="danger" initialFocus={cancelFirst ? 'cancel' : 'confirm'}
+      description={t('“{spaceName}” will be removed from OpenClaude. Its folder and files on this computer won’t be deleted.', { spaceName: name })} />
+  </> : null;
+  return { items, modals, hasDebugMenu: false };
 }
 
 // shared-140 Il (3.6556.2 shared-16 Lf): the conversation's menu a project page row opens (c71dee58b Nl passes

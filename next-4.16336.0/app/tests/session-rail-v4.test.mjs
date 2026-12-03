@@ -64,7 +64,8 @@ test('manifest: 4.16336.0 snapshot, cds-core shared graph, linked areas, chunk a
     assert.equal(provenance.linkedAreas[area], sha(fs.readFileSync(path.join(app, 'src/generated', area, 'manifest.json'))), area);
   // R4-RW8-SR (round4 relink-w8): SessionRail's closure adds seven chunks (c280f9bbb, c5304ebdb, c8104f35e, caf3f05b8,
   // cd8a7d7c0, shared-153, shared-36; dnd-kit linked from queued-bar-v4); was 22.
-  assert.equal(manifest.modules.length, 29);
+  // wave cc3 (chat-cowork 11-26 prep): shared-36 left (Db and its closure are cds-core's, linked); was 29.
+  assert.equal(manifest.modules.length, 28);
   for (const mod of manifest.modules) {
     assert.equal(mod.referenceVersion, '4.16336.0', mod.target);
     assert.equal(mod.sourceSha256, sha(fs.readFileSync(path.join(ion, 'assets/v1', mod.source))), mod.source);
@@ -157,7 +158,9 @@ test('D1: nothing a linked area or cds-core holds is cut again; dnd-kit and the 
   const qbExported = new Set([...qb.linkExports, ...(qb.sharedExports ?? [])]);
   for (const l of dndLinked) assert.ok(qbExported.has(l), l);
   // The linked copies (R4-RW8-SR adds c280f9bbb L; was ['shared-18-Cfqwgjc5.js#rJ']).
-  assert.deepEqual(Object.keys(provenance.linkedCopies), ['shared-18-Cfqwgjc5.js#rJ', 'c280f9bbb-BOcpax9X.js#L']);
+  // wave cc3 (chat-cowork 11-26 prep): plus the eight pure shared-25 / shared-62 helpers cds-core now holds unpublished (was: the two).
+  assert.deepEqual(Object.keys(provenance.linkedCopies), ['shared-18-Cfqwgjc5.js#rJ', 'c280f9bbb-BOcpax9X.js#L', 'shared-25-D-aF0gt9.js#Qq', 'shared-25-D-aF0gt9.js#eJ',
+    'shared-25-D-aF0gt9.js#tJ', 'shared-25-D-aF0gt9.js#hq', 'shared-25-D-aF0gt9.js#gq', 'shared-25-D-aF0gt9.js#vq', 'shared-25-D-aF0gt9.js#bq', 'shared-62-DoCqVpIq.js#ms']);
   // Linked imports come from areas this graph declares.
   const declared = new Set([...LINKED_AREA_NAMES, 'cds-core']);
   for (const m of manifest.modules) for (const i of m.imports.filter(i => i.kind === 'linked' || i.kind === 'shared-graph'))

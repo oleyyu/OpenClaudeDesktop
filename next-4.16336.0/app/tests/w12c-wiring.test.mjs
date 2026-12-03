@@ -1,6 +1,7 @@
 // w12c-wiring (3.6556.2): the hot-file wiring W12b left behind (reports/W12b/pending-wiring.md #1–#11), the Cowork
 // activity toggle's RTL icon (W13 closeout coworkui-panel-05) and the zh-CN keys left without a reader.
 // Source-only: official chunks are read as text, the titlebar renders through react-dom/server. No Electron, no browser.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -139,7 +140,9 @@ test('#8 account Learn more: external link first (trailing ArrowOutSquare), then
   const account = main.slice(main.indexOf('case "account":'), main.indexOf('case "connection":'));
   // r2 sidebar-titlebar-r2-03: the account menu is the CDS Dropdown (shared-19 Y); Learn more is its Submenu Popup
   // min-w-[208px] (was: SourceMenu, className="account-learn-more", SourceMenu.Separator / SourceMenu.Item).
-  const popup = account.slice(account.indexOf('<CdsDropdown.Popup className="min-w-[208px]">'));
+  // U-ALL-FIX-1126 (sidebar-titlebar Q4): the Learn more Popup is AccountSubmenuPopup, xF's collisionAvoidance /
+  // collisionPadding shell around CdsDropdown.Popup (was: '<CdsDropdown.Popup className="min-w-[208px]">').
+  const popup = account.slice(account.indexOf('<AccountSubmenuPopup className="min-w-[208px]">'));
   const order = ['data-testid="user-menu-core-homepage" trailing={<CdsIcon name="ArrowOutSquare" size="sm" />}', '<CdsDropdown.Separator />', 't("Keyboard shortcuts")}</CdsDropdown.Item>']
     .map((needle) => popup.indexOf(needle));
   assert.ok(order.every((index, at) => index > 0 && (at === 0 || index > order[at - 1])), `order: ${order}`);

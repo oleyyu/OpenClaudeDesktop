@@ -21,13 +21,16 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, 
 import { installFrameSidebarNavHost } from "./frame-sidebar-nav-adapter.mjs";
 import { QueryClient, QueryClientProvider } from "./generated/files-changes-v4/file-browser-query.mjs";
 import { HOST_GROWTHBOOK, growthBookFlagKey } from "./host-growthbook.mjs";
+// U-ALL-FIX-1126 Q5: the hub look's official inputs (two GrowthBook features, the marble_heron account feature).
+import { hubLookFlag, hubLookGrowthBookClient, installHubLookAccountFeatures } from "./frame-sidebar-hub-look.mjs";
 import { useStartIntl } from "./source-code-start-adapters.jsx";
 import { useSourceToasts } from "./source-toast.jsx";
 // cds-core wave 8 (W8-M6): shared-25 tu, the official frame pathname store (store_shared25_tu), is held by cds-core; the host
 // projects main.jsx's route into it through its own setState (no shadow store). shared-62 Qk: the one host answer.
-import { store_shared25_tu as officialPathnameStore, store_shared8_Y_ as officialUnreadStore } from "./cds-core.mjs";
-import { ownerThreadId } from "./state.js";
+import { store_shared25_tu as officialPathnameStore, store_shared8_Y_ as officialUnreadStore, store_shared0_S0 as officialAccountFeaturesStore, store_shared2_wH as officialCoworkReadStore } from "./cds-core.mjs";
+import { isSessionRunning, ownerThreadId } from "./state.js";
 import { routineUnreadState } from "./sidebar-routines-model.mjs";
+import { coworkReadState, readStateMarkedRead } from "./frame-sidebar-read-state.mjs";
 import { useServedDeploymentConfig } from "./source-routine-cowork-adapters.jsx";
 // shared-7 zg (useEffectiveErrorCategory): the one host answer the home and the Code sidebar status glyph (code-current-v4
 // sidebar-status-glyph.mjs W_) already use — the official no-billing result `{effectiveCategory: e, billingNotSelfManageable}`.
@@ -59,6 +62,8 @@ export function provideNavPins(pins) { navPins = pins; }
 // is loaded: the answers read nav exports, so this module (installed before the nav evaluates) reaches them at call time.
 let navGroups = null;
 export function provideNavGroups(answers) { navGroups = answers; }
+/** Import Core: show the Code list by core (Group by › Core) once a core is added to the sidebar. */
+export function chooseNavCoreGroups(on = true) { navGroups?.chooseCoreGroups?.(on); }
 const groupAnswer = (name) => (...args) => {
   if (!navGroups) throw Error(`frame-sidebar-nav host capability ${name}: frame-sidebar-nav-groups.jsx is not provided`);
   return navGroups[name](...args);
@@ -222,8 +227,8 @@ export function officialLocalSession(session, meta = {}, live = {}) {
 // sub-agent's count for the session that owns it). The list keeps its identity while the same requests wait, so the bridge's
 // record comparison (sameSessionRecord) does not report an unchanged session.
 const pendingLists = new Map(); // sessionId -> { key, list }
-export function officialSessionLive(session, state = {}) {
-  const running = !!state.active?.[session.id] || session.status?.type === "active";
+export function officialSessionLive(session, state = {}, { connected = true } = {}) {
+  const running = isSessionRunning(session, state, { connected });
   const waiting = (state.approvals ?? []).filter((approval) => approval.params?.threadId && ownerThreadId(state, approval.params.threadId) === session.id);
   if (!waiting.length) { pendingLists.delete(session.id); return { running, pendingToolPermissions: undefined }; }
   const key = waiting.map((approval, index) => String(approval.id ?? index)).join("\n");
@@ -251,6 +256,27 @@ officialUnreadStore.subscribe((state, previous) => {
   const now = new Set(state.unreadIds), explicit = new Set(state.explicitUnreadIds), before = new Set(previous.unreadIds), wasExplicit = new Set(previous.explicitUnreadIds);
   for (const id of before) if (!now.has(id)) write(id, { unread: false });
   for (const id of now) if (!before.has(id) || explicit.has(id) !== wasExplicit.has(id)) write(id, { unread: true }, { automatic: !explicit.has(id) });
+});
+// U-ALL-FIX-1126 fix2 (sidebar vs Scheduled read state): a Cowork / Chat row's unread is shared-39 FE → shared-2 XH over the
+// cds-core shared-2 wH readState, which shared-2 IH → jH(account.uuid) loads; the host account has no uuid, so it stayed null
+// and every Cowork row read. frame-sidebar-read-state.mjs mirrors the host metadata into it (nothing is persisted: AH writes
+// only under an account uuid); a read the official code records itself (shared-2 VH: mark read RH, opening the row HH; UH
+// drops explicitUnread) is written back to the metadata.
+let mirroringRead = false, mirroredMetadata = null;
+export function syncCoworkReadState(metadata, options) {
+  if (!options?.readOnly) mirroredMetadata = metadata;
+  const held = officialCoworkReadStore.getState().readState, next = coworkReadState(metadata, held, Date.now(), options);
+  if (next === held) return;
+  mirroringRead = true;
+  try { officialCoworkReadStore.setState({ readState: next }); } finally { mirroringRead = false; }
+}
+officialCoworkReadStore.subscribe((state, previous) => {
+  if (mirroringRead) return;
+  for (const id of readStateMarkedRead(previous.readState, state.readState)) {
+    try { void Promise.resolve(live?.updateSessionMetadata?.(id, { unread: false })).catch(() => {}); } catch {}
+  }
+  // another writer (the Scheduled detail's restore) may bring back a watermark 0 the metadata has read since
+  if (mirroredMetadata) syncCoworkReadState(mirroredMetadata, { readOnly: true });
 });
 // The bridge follows the official LocalSessionManager (asar/.vite/build/index.chunk-CqaSnEfn.js), whose renderer side is the
 // sliced shared-8 ccdSessionsStore (ky boots once, from shared-22 bB: wy reads getSessionList, then ut.onOnEvent applies the
@@ -299,7 +325,10 @@ export function syncLocalSessions(value) {
     emitSessionEvent({ type: "initialized", sessionId: "", loadGeneration });
     return;
   }
-  if ([...previous.keys()].some((id) => !next.has(id))) {
+  const removed = [...previous.keys()].some((id) => !next.has(id));
+  let added = 0;
+  for (const id of next.keys()) if (!previous.has(id) && ++added > 1) break;
+  if (removed || added > 1) {
     loadGeneration++;
     emitSessionEvent({ type: "initialized", sessionId: "", loadGeneration });
     return;
@@ -335,14 +364,20 @@ const localSessions = Object.freeze({
 // sessions (main.jsx sidebarNavValue.agentSessions, officialAgentSession records) reach the rail; before it the bridge was
 // absent and the section only ever drew "View all". Same manager contract as LocalSessions above: getSessionList waits for the
 // loaded list; "initialized" re-reads it, session_updated / archived / unarchived follow one record (shared-123 _x kb / Db).
-// sessionType is left unset: "agent" / "radar" (cds-core vx) are kinds the rail does not list.
+// U-ALL-FIX-1126 Q3 (chatIn3p = A): a Chat session is the official `sessionType: "chat"` record. With
+// window.desktopBootFeatures.chatIn3p supported (electron/preload.cjs) cds-core shared-123 `vx` holds "chat", so the rail
+// lists it as a chat (shared-123 Nx / Fx) and its menu is the chat one (shared-2 `isChatSession`: no Archive, "Delete chat").
+// Cowork sessions keep sessionType unset ("agent" / "radar" are kinds the rail does not list).
 export function officialAgentSession(session, meta = {}, live = {}) {
   return {
     sessionId: session.id, cwd: session.cwd,
+    ...(meta?.surface === "chat" ? { sessionType: "chat" } : {}),
     title: meta.title ?? session.title ?? (sessionName(session) || undefined),
     createdAt: timestampMs(session.createdAt ?? session.updatedAt), lastActivityAt: timestampMs(session.updatedAt ?? session.createdAt),
     isRunning: !!live.running, pendingToolPermissions: live.pendingToolPermissions,
     isArchived: !!(meta.archived ?? session.archived), isStarred: !!meta.pinned,
+    // fix2: the record's own unread (shared-2 XH `e.unread === !1 && !r` → read), the host metadata's (coworkReadState above)
+    unread: meta?.unread === true,
   };
 }
 let publishedAgentSessions = null; // Map sessionId -> record (null: not loaded yet)
@@ -451,6 +486,8 @@ const lazyHandle = (what) => Object.freeze({ warm: async () => undefined, preloa
 
 // ---- GrowthBook (host-growthbook.mjs: one answer table; no client) -----------------------------------------------------
 const feature = (key) => {
+  const hub = hubLookFlag(key);
+  if (hub !== undefined) return { value: hub, on: hub === true, off: hub !== true, source: "force" };
   const flag = growthBookFlagKey(key);
   if (!Object.hasOwn(HOST_GROWTHBOOK, flag)) return { value: null, on: false, off: true, source: "unknownFeature" };
   const value = HOST_GROWTHBOOK[flag];
@@ -459,7 +496,16 @@ const feature = (key) => {
 
 // ---- app-root providers ------------------------------------------------------------------------------------------------
 const CONFIGURATION = Object.freeze({ applicationType: "claude-dot", bootstrapApiPrefix: "/api" });
-const NO_MANAGED_CONFIG = Object.freeze({});
+// U-ALL-FIX-1126 fix2: the boundary the generator names useManagedConfig is shared-0 D0, which is not an MDM read: official
+// `D0 = () => { let e = A(S0, A0); return { data: e } }` (A0 = e => e.data), the account features document of cds-core S0
+// (store_shared0_S0). Its readers here are shared-123 mB (chatSurfaceAllowed: `data.features.length > 0` and live), shared-2
+// aY, shared-4 Cg, shared-5 pC, shared-8 VN, shared-21, shared-57 tk, shared-92 O_. (was: `{}`, data always undefined, so mB
+// was false and every Chat record of the rail was filtered away; verify finding 1.)
+const readAccountFeatures = () => officialAccountFeaturesStore.getState().data;
+function useAccountFeaturesDocument() {
+  const data = useSyncExternalStore(officialAccountFeaturesStore.subscribe, readAccountFeatures, readAccountFeatures);
+  return useMemo(() => ({ data }), [data]);
+}
 const NO_NUX = Object.freeze({ shouldShow: false, dismiss: noEffect });
 function useErrors() {
   const toasts = useSourceToasts();
@@ -500,7 +546,7 @@ function HostDialog(key) { return function NavHostDialog(props) { const render =
 
 // The capability table. Keys are the boundary names of scripts/extract-frame-sidebar-nav.mjs (non-reuse kinds).
 export const HOST_ANSWERS = {
-  useManagedConfig: ["gate", () => NO_MANAGED_CONFIG],
+  useManagedConfig: ["host", useAccountFeaturesDocument], // shared-0 D0 (above)
   useConfiguration: ["host", () => CONFIGURATION],
   useServedDeploymentConfig: ["gate", useServedDeploymentConfig], // shared-62 Qk: the official no-organization branch (wave 8)
   useOptionalCurrentAccount: ["host", hostAccount],
@@ -520,6 +566,10 @@ export const HOST_ANSWERS = {
   // the host has no subscription / billing service, so the answer is the shared home adapter's: category as given, false.
   useHomeEffectiveErrorCategory: ["host", useHomeEffectiveErrorCategory],
   markHomeSessionUnread: ["host", (sessionId) => live?.markUnread?.(sessionId)],
+  // Multi-core sidebar: shared-57 rC (official `() => void 0`), the session row's vmMark (its nameSuffix): main.jsx's core logo
+  // for the row while the Code list holds several cores' sessions, else the official undefined.
+  // Grouped by core (Group by › Core), each section is one core's: its rows go without the logo.
+  sessionVmMark: ["host", (sessionId) => (navGroups?.coreGroupsOn?.() ? undefined : live?.sessionCoreMark?.(sessionId))],
   // defineLazyEntry (shared-123 W$) is sliced now (the official lazy-entry runtime: {Component, handle, annotateOpen} over
   // shared-92 cg); the lazy entries' load (below, LAZY.load / the generator's lazyEntry kinds) rejects with ChunkLoadError,
   // so W$ takes each entry's official failure branch (loading "no-ui" + onChunkError "fail-open": nothing drawn).
@@ -538,8 +588,11 @@ export const HOST_ANSWERS = {
   useGrowthBookClient: ["gate", () => null],
   useFeatureIsOn: ["gate", (key) => feature(key).on],
   useGrowthBookFeatureOn: ["gate", (key) => feature(key).on],
-  useGrowthBookFeatureValue: ["gate", (key, fallback) => { const flag = growthBookFlagKey(key); return Object.hasOwn(HOST_GROWTHBOOK, flag) ? HOST_GROWTHBOOK[flag] : fallback; }],
-  useGrowthBook: ["gate", () => undefined],
+  useGrowthBookFeatureValue: ["gate", (key, fallback) => { const hub = hubLookFlag(key); if (hub !== undefined) return hub; const flag = growthBookFlagKey(key); return Object.hasOwn(HOST_GROWTHBOOK, flag) ? HOST_GROWTHBOOK[flag] : fallback; }],
+  // U-ALL-FIX-1126 Q5: shared-25 qr (useGrowthBook). Its readers (Vo / Ho / Wo / ts, shared-123 zf) evaluate
+  // `client.getFeatures()[id]`; the host client carries the hub-look features only (frame-sidebar-hub-look.mjs). (was:
+  // `() => undefined`, every payload read off, so shared-2 rY / vY never turned the hub look on.)
+  useGrowthBook: ["gate", () => hubLookGrowthBookClient],
   useApiFetcher: ["gap", () => apiFetcher],
   fetchAsDocumentAccount: ["gap", apiFetcher],
   readEventStream: ["gap", async function* () {}],
@@ -562,6 +615,7 @@ export const HOST_ANSWERS = {
   clearListGroupBy: ["host", groupAnswer("clearListGroupBy")], // shared-39 Nm
   useGroupByOptions: ["host", groupAnswer("useGroupByOptions")], // shared-57 a_
   renderSessionGroups: ["host", groupAnswer("renderSessionGroups")], // shared-22 Ck
+  CodeHeaderFilterControl: ["host", groupAnswer("CodeHeaderFilterControl")], // shared-22 UI
 };
 // Lazily loaded official chunks (scripts/extract-frame-sidebar-nav.mjs "lazily loaded official chunks"): components draw
 // nothing, entries' load and loader functions reject, handles never load. (round-4 navfix: the lazy overlays — W$ results
@@ -580,6 +634,9 @@ for (const name of LAZY.component) HOST_ANSWERS[name] = ["gap", renderNothing];
 for (const name of LAZY.load) HOST_ANSWERS[name] = ["gap", notShipped(name)];
 for (const name of LAZY.handle) HOST_ANSWERS[name] = ["gap", lazyHandle(name)];
 installFrameSidebarNavHost(Object.fromEntries(Object.entries(HOST_ANSWERS).map(([name, [, answer]]) => [name, answer])));
+// U-ALL-FIX-1126 Q5: the account features document the hub look reads (marble_heron available), written once into the
+// official my-access store before the nav body first renders (frame-sidebar-hub-look.mjs).
+installHubLookAccountFeatures(officialAccountFeaturesStore);
 
 // One 4.16336.0 QueryClient for the nav (TanStack Query of generated/files-changes-v4, the one instance the slice links).
 export const navQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
@@ -595,8 +652,9 @@ export function FrameSidebarNavHost({ value, children }) {
   useEffect(() => { syncLocalSessions(value); }, [value.localSessionsState, value.localSessions]);
   useEffect(() => { syncAgentSessions(value); }, [value.localSessionsState, value.agentSessions]);
   useEffect(() => { syncSupportedFeatures(value.supportedFeatures); }, [value.supportedFeatures]);
-  useEffect(() => { syncUnread(value.sessionMetadata); }, [value.sessionMetadata]);
+  useEffect(() => { syncUnread(value.sessionMetadata); syncCoworkReadState(value.sessionMetadata); }, [value.sessionMetadata]);
   useEffect(() => { navGroups?.offerModelGroups(value.modelGroups?.offered === true); }, [value.modelGroups?.offered]);
+  useEffect(() => { navGroups?.offerCoreGroups?.(value.coreGroups?.offered === true); }, [value.coreGroups?.offered]);
   return (
     <FrameSidebarNavHostContext.Provider value={value}>
       <QueryClientProvider client={navQueryClient}>{children}</QueryClientProvider>

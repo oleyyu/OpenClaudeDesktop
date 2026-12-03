@@ -2,6 +2,7 @@
 // src/generated/artifact-library-v4, mounted by the hosts since library-pages-r1-01; the 3.6556.2 graph stays generated).
 // Source only: manifest, the generator's --check, the official chunk text, D1 links and ownership, the host boundaries,
 // and SSR of the roots through Vite. No browser, no network; the official chunks are read as text and never executed.
+import './support/dom-parser-at-load.mjs'; // library-28: c2bb74286 imports CdsOverflowTooltip from cds-core/shared-frame (which reaches chat-renderer-v4's DOMParser at load)
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -173,7 +174,12 @@ test('viewer frame classes are the 4.16336.0 literals (byte-identical to 3.6556.
 
 test('SSR: viewer title and action', () => {
   const title = renderToStaticMarkup(h(viewer.ArtifactTitle, { title: 'Report', heading: true }));
-  assert.match(title, /^<h2 [^>]*data-testid="frame-artifact-title"[^>]*>Report<\/h2>$/);
+  // library-28 (6.28899.6 c2bb74286-BRDvOrXl.js#W): title text is wrapped in CdsOverflowTooltip with match-parent class, no native title/dir on h2.
+  // was: assert.match(title, /^<h2 [^>]*data-testid="frame-artifact-title"[^>]*>Report<\/h2>$/);
+  assert.match(title, /^<h2 [^>]*data-testid="frame-artifact-title"[^>]*><span[^>]*data-cds="OverflowTooltip"[^>]*\[text-align:-webkit-match-parent\] supports-\[text-align:match-parent\]:\[text-align:match-parent\][^>]*>Report<\/span><\/h2>$/);
+  assert.doesNotMatch(title, /<h2[^>]*\b(?:title|dir)=/);
+  const rtlTitle = renderToStaticMarkup(h(viewer.ArtifactTitle, { title: 'تقرير', heading: true }));
+  assert.match(rtlTitle, /data-cds="OverflowTooltip"[^>]*dir="auto"|dir="auto"[^>]*data-cds="OverflowTooltip"/);
   assert.equal(renderToStaticMarkup(h(viewer.ArtifactTitle, { title: 'Report' })).startsWith('<span '), true);
   const action = renderToStaticMarkup(h(viewer.ArtifactAction, { glyph: 'ArrowLeft', label: 'Back to artifacts', onClick() {} }));
   assert.match(action, /<button[^>]*aria-label="Back to artifacts"/);
@@ -205,6 +211,11 @@ test('SSR: library page grid, list, no search match, empty and loading', t => {
   assert.match(text(none), /No artifacts matching “zzz”/);
   const loading = page({ items: [], isLoading: true });
   assert.doesNotMatch(text(loading), /No artifacts matching/);
+  // library-26 (6.28899.6 cce84abcc-CK7PKxif.js#kd): returnedTo > 0 adds [&_li]:[overflow-anchor:none], heroHidden sets hidden on header slot, gridTail renders in grid.
+  const returned = page({ items, returnedTo: 2, hero: h('div', null, 'Hero'), heroHidden: true, gridTail: h('li', { 'data-tail': '1' }, 'Tail') });
+  assert.match(returned, /\[&amp;_li\]:\[overflow-anchor:none\]|\[&_li\]:\[overflow-anchor:none\]/);
+  assert.match(returned, /<div hidden="" class="mb-10 empty:hidden">/);
+  assert.match(returned, /data-tail="1"/);
 });
 
 // library-pages-r1-01 (cutover, round2/artifact-library/patches applied): the library and viewer hosts mount this graph; the

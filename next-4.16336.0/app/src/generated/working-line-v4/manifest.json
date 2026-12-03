@@ -1265,7 +1265,10 @@
         "P6"
       ],
       "heldByViewTabs": [
-        "T6"
+        "M6",
+        "P6",
+        "T6",
+        "k6"
       ]
     },
     {
@@ -2080,7 +2083,7 @@
       "target": "shared-2.mjs",
       "source": "shared-2-CsjIBQD8.js",
       "sourceSha256": "afd4bee5585cd387fdb8dc97eac37ef14c3a5cf5edc473f52739ca7c7cc9165f",
-      "sha256": "f6b25aa3430bae29ed5af18b8067bb6aa08a95c388b235c3ceb053f227bfed28",
+      "sha256": "3563bfb8fdb2ae33c1ab5ac87b0ed6587d1d908e10efff143a9493eb39192383",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2506,6 +2509,13 @@
           "via": "shared-frame-CJdE5Ria.js:lu",
           "kind": "shared-graph",
           "original": "lv"
+        },
+        {
+          "local": "v",
+          "from": "react",
+          "name": "useEffect",
+          "via": "vendor-frame-BckkO60Y.js:go",
+          "kind": "react"
         },
         {
           "local": "x",
@@ -8133,6 +8143,64 @@
         "import{o as ie}from\"./ca7b95e24-BFvFgBI_.js\"",
         "e(ie,{children:o})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-2-CsjIBQD8.js#U5",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#Lx (chat-06): fizzy-lake muted button colour, also inside an unthemed island of a themed subtree",
+      "fromSha256": "424eb7739232e6cd243e0da95207e56eb379768e35957d464942b9a8ffb1b3f9",
+      "toSha256": "52ffb1c6e7ca00e84f660df325b458d2e6eb7140b2548c545f9d80e0bcfae0d5",
+      "from": "stacks:[&_button:not(:where([data-cds-theme],[data-cds-theme]_*))]:[--cds-text-muted:var(--cds-fizzy-lake-color-plain-secondary)]!",
+      "to": "stacks:[&_button:not(:where([data-cds-theme]_*:not([data-cds-unthemed]_*)))]:[--cds-text-muted:var(--cds-fizzy-lake-color-plain-secondary)]!"
+    },
+    {
+      "binding": "shared-2-CsjIBQD8.js#Q5",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#Lx (chat-06): capture outer useEffect/useRef before Q5 inner locals shadow v/T",
+      "fromSha256": "0ae732857222bd7db654035d3204b7712430a9bf945d6cb2c2668f39814d82ee",
+      "toSha256": "e242093da7e5cde61b486192238dea1e54ac0d5899d369caace9f27b90aec4f7",
+      "from": "Q5=g(function(e,t){",
+      "to": "Q5=((_e,_r)=>g(function(e,t){"
+    },
+    {
+      "binding": "shared-2-CsjIBQD8.js#Q5",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#Ix (chat-06): Ix hook toggles data-cds-own-fade on revealOnHover children after toolbar opacity transition",
+      "fromSha256": "26834a3d5c5ae22f01d4c710f8e6a7c624e6d5add73b53fde9445d44616ade2f",
+      "toSha256": "f1347a20397e2fb9bb72aee9f070279c2491e8b8720bb08909d2c20b1b7e4fad",
+      "from": "{ref:b,onKeyDown:S,onFocus:C}=ue(),w=se(b,t),",
+      "to": "{ref:b,onKeyDown:S,onFocus:C}=ue(),_ref=_r(null);_e(()=>{let _n=_ref.current;if(!n||!_n)return;let _h=ev=>{if(ev.target===_n&&ev.propertyName===\"--cds-message-actions-opacity\")for(let _c of _n.children)_n.ownerDocument.defaultView?.getComputedStyle(_c).getPropertyValue(\"opacity\"),_c.toggleAttribute(\"data-cds-own-fade\",_c.matches(\"[data-cds-reveal-on-hover]:not([data-cds-tooltip-pending])\"))};return _n.addEventListener(\"transitionend\",_h),()=>{_n.removeEventListener(\"transitionend\",_h);for(let _c of _n.children)_c.removeAttribute(\"data-cds-own-fade\")}},[_ref,n]);let w=se(b,t,_ref),"
+    },
+    {
+      "binding": "shared-2-CsjIBQD8.js#Q5",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#Lx (chat-06): close useEffect/useRef capture wrapper for Q5 Ix hook",
+      "fromSha256": "36356a80ae36d633456d756a923a96ab747218f2fd7790fab43bf8e1d9a67334",
+      "toSha256": "68caf8b70c81705d136d5de54552ab0a9dd3974a5268484fb5b7d195d526672a",
+      "from": "return J2($,44,D,R)?K2($,44,D,R,s(Y5.Provider,{value:D,children:R})):$[46]})",
+      "to": "return J2($,44,D,R)?K2($,44,D,R,s(Y5.Provider,{value:D,children:R})):$[46]}))(v,T)"
+    },
+    {
+      "binding": "shared-2-CsjIBQD8.js#$5",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#Rx (chat-06): Rx memo cache sized for E===null pointer guard",
+      "fromSha256": "a5cdc6eae7e64c95f691c76c00a5e34f565a23204222313beb94408113300c21",
+      "toSha256": "e5498481571f794a0f83f20eeb25c02559237673f13a906db0d69558567d445a",
+      "from": "let $=J9(40),n,r,i;",
+      "to": "let $=J9(42),n,r,i;"
+    },
+    {
+      "binding": "shared-2-CsjIBQD8.js#$5",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#Rx (chat-06): Rx guards deferred pointer hover reveal when ne() context is present",
+      "fromSha256": "d39916478ec394db81c77116eb41c1d6473b936cbb73e279dc867d7822431715",
+      "toSha256": "860992a0e756a027f41432fd2f4a4e126b88b6e70ac1ac1d2b52facd448b1d98",
+      "from": "ce=J1($,24,p)?K1($,24,p,e=>{p?.(e),O(!0)}):$[25],le=J1($,26,h)?K1($,26,h,e=>{h?.(e),Du(e)&&O(!0)}):$[27],ue=J0($,28)?K0($,28,s(\"span\",{\"aria-hidden\":!0,className:\"h-control w-px\"})):$[28],de=n??v,pe=J2($,29,H,de)?K2($,29,H,de,s(\"button\",{type:\"button\",className:\"sr-only\",\"aria-label\":de,onFocus:H,onClick:H})):$[31];return J5($,32,t,g,pe,ie,ae,ce,le)?K5($,32,t,g,pe,ie,ae,ce,le,l(\"div\",{...g,ref:t,\"data-cds\":\"MessageActions\",\"data-deferred\":\"\",...ie,className:ae,onPointerEnter:ce,onPointerOver:le,children:[ue,pe]})):$[39]",
+      "to": "ce=J2($,24,E,p)?K2($,24,E,p,e=>{p?.(e),E===null&&O(!0)}):$[26],le=J2($,27,E,h)?K2($,27,E,h,e=>{h?.(e),E===null&&Du(e)&&O(!0)}):$[29],ue=J0($,30)?K0($,30,s(\"span\",{\"aria-hidden\":!0,className:\"h-control w-px\"})):$[30],de=n??v,pe=J2($,31,H,de)?K2($,31,H,de,s(\"button\",{type:\"button\",className:\"sr-only\",\"aria-label\":de,onFocus:H,onClick:H})):$[33];return J5($,34,t,g,pe,ie,ae,ce,le)?K5($,34,t,g,pe,ie,ae,ce,le,l(\"div\",{...g,ref:t,\"data-cds\":\"MessageActions\",\"data-deferred\":\"\",...ie,className:ae,onPointerEnter:ce,onPointerOver:le,children:[ue,pe]})):$[41]"
+    },
+    {
+      "binding": "shared-2-CsjIBQD8.js#r7",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#Hx (chat-05): Retry shows the two-arrow ArrowsClockwise icon",
+      "fromSha256": "4e34945e0fc28da7aaacac7cf0ca5562f2d072c5a6dba36404c2751c7a52ca7b",
+      "toSha256": "0342e24d5c3f2650f1b1243b2cdea2baba272227c10d458ea5fde3453107eaa5",
+      "from": "icon:\"ArrowClockwise\"",
+      "to": "icon:\"ArrowsClockwise\""
     }
   ],
   "publicAssets": [

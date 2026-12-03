@@ -1,0 +1,15 @@
+/* Multi-core sidebar: a core's logo in a Code row's icon slot (source-sidebar-core-logo.jsx). */
+.sscl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--sscl-size, 14px);
+  block-size: var(--sscl-size, 14px);
+  flex: none;
+  color: currentColor;
+}
+.sscl-mark, .sscl-mark > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}

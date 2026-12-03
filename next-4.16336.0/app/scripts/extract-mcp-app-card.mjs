@@ -46,6 +46,56 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
+import { ports6 } from './official-6-ports.mjs';
+
+// 6.28899.6 ports (panes-24): DisclosureCaret (CaretDownSmall replacing CaretRightFilled), tool-row
+// meta ink, Rendering widget from {server}, and VISUAL_MESSAGES guide states while keeping
+// referenceVersion 3.6556.2 truthful.
+const PORTS_6 = [
+  {
+    item: 'panes-24',
+    binding: 'cced621b6-BqCKLL3Y.js#n',
+    official: 'shared-frame-DeSSgTpM.js#hO',
+    from: 'let n=t("CaretRightFilled");return n===void 0?void 0:{name:n,headSize:"sm",dropStyle:e}',
+    to: 'return void t,{name:"CaretDownSmall",headSize:"sm",dropStyle:e}',
+    evidence: ['name:"CaretDownSmall"'],
+    why: 'replaces CaretRightFilled disclosure glyph with CaretDownSmall',
+  },
+  {
+    item: 'panes-24',
+    binding: 'c425fb3cf-B-SGR6Na.js#Q',
+    official: 'c19e90103-M-1VADm0.js#ul',
+    from: 'let c=`shrink-0 ${o} ${i??""}`,l=s?.name??"CaretRight",u=n?90:0,f=s?.dropStyle,p=J3($,1,l,u,f)?K3($,1,l,u,f,t(d,{name:l,customSize:14,rotate:u,className:"transition-transform duration-fast motion-reduce:transition-none",style:f})):$[4]',
+    to: 'let c=`shrink-0 ${o} ${i??""}`,p=J3($,1,a,n,s)?K3($,1,a,n,s,a?t(d,{name:"CaretRight",customSize:14,rotate:n?90:0,className:"transition-transform duration-fast motion-reduce:transition-none"}):t(d,{"data-open":n?"":void 0,name:"CaretDownSmall",size:"md",className:n?"transition-transform duration-fast motion-reduce:transition-none":"transition-transform duration-fast motion-reduce:transition-none -rotate-90 page-rtl:rotate-90",style:{width:"0.7em",height:"0.7em",contain:"layout paint",pointerEvents:"none",...s?.dropStyle}})):$[4]',
+    evidence: ['name:"CaretRight",customSize:14,rotate:', 'customSize:14,besideText:!0'],
+    why: 'renders DisclosureCaret (CaretDownSmall, shared-frame-DeSSgTpM.js#hO) beside text and CaretRight at row end',
+  },
+  {
+    item: 'panes-24',
+    binding: 'c96d752d0-CWv_7-n9.js#vYe',
+    official: 'cac57de41-C_2Dz0RV.js#rPe',
+    from: 'ai=J1($,261,K)?K1($,261,K,K.formatMessage({defaultMessage:"Rendering widget",id:"JOfHjTLD++"})):$[262]',
+    to: 'ai=Hn?J1($,261,K)?K1($,261,K,K.formatMessage({defaultMessage:"Rendering widget",id:"JOfHjTLD++"})):$[262]:K.formatMessage({defaultMessage:"Rendering widget from {server}",id:"GniiUp0/6z"},{server:Un})',
+    evidence: ['defaultMessage:"Rendering widget",id:"JOfHjTLD++"', 'defaultMessage:"Rendering widget from {server}",id:"GniiUp0/6z"'],
+    why: 'names the server when rendering a non-session-owned widget',
+  },
+  {
+    item: 'panes-24',
+    binding: 'c96d752d0-CWv_7-n9.js#vYe',
+    official: 'cac57de41-C_2Dz0RV.js#rPe',
+    from: 'className:ee("text-code truncate min-w-0",g===void 0?"text-primary":"text-muted-as-secondary shrink-[9999]")',
+    to: 'className:"truncate min-w-0 text-code text-muted-as-secondary shrink-[9999]"',
+    why: 'always uses text-muted-as-secondary shrink-[9999] on the tool meta label',
+  },
+  {
+    item: 'panes-24',
+    binding: 'c52b02f3f-BejopSz8.js#L',
+    official: 'ccbca491f-BZf8F4r3.js#n',
+    from: 'failed:{defaultMessage:"Failed to make a visual",id:"Cu1XDgmR8h"},title:{defaultMessage:"Visual from Claude",id:"K+i5p4K9jr"}',
+    to: 'failed:{defaultMessage:"Failed to make a visual",id:"Cu1XDgmR8h"},readingGuide:{defaultMessage:"Reading visual guidelines",id:"StOn07IGR0"},readGuide:{defaultMessage:"Read visual guidelines",id:"E7+gw728+6"},readGuideFailed:{defaultMessage:"Failed to read visual guidelines",id:"OT6MBNxbP+"},title:{defaultMessage:"Visual from Claude",id:"K+i5p4K9jr"}',
+    why: 'adds visual guidelines status messages',
+  },
+];
 
 const root = path.resolve(import.meta.dirname, '..');
 const { referenceVersion, referenceSnapshot } = official;
@@ -506,8 +556,10 @@ export async function extractMcpAppCard({ check = false } = {}) {
   for (const [file, spec] of Object.entries(chunks)) for (const [local] of Object.entries(spec.localCuts ?? {}))
     if (!cutsUsed.has(`${file}#${local}`)) throw Error(`local cut ${file}#${local} was not reached`);
 
+  const portRewrites = await ports6(PORTS_6);
+  const appliedRewrites = [];
   const manifest = { referenceVersion, referenceSnapshot, generator: 'scripts/extract-mcp-app-card.mjs', adapterModule: 'src/source-mcp-app-card-adapters.jsx',
-    hostLibrary: 'src/generated/mcp-app-host', hostLibraryModulesSha256: shared.hostManifestSha, modules: [], publicNames: {} };
+    hostLibrary: 'src/generated/mcp-app-host', hostLibraryModulesSha256: shared.hostManifestSha, modules: [], publicNames: {}, rewrites: appliedRewrites };
   const files = {};
   const targets = new Set();
   for (const [file, spec] of Object.entries(chunks)) {
@@ -536,6 +588,15 @@ export async function extractMcpAppCard({ check = false } = {}) {
       let text = emittedText(src, u.entry);
       const rewrites = u.local && dynamic.get(`${file}#${u.local}`);
       if (rewrites) for (const [from, to] of Object.entries(rewrites)) text = text.split(`import("./${from}")`).join(`import(${JSON.stringify(to)})`);
+      const portList = u.local && portRewrites[`${file}#${u.local}`];
+      if (portList) {
+        for (const r of portList) {
+          const hits = text.split(r.from).length - 1;
+          if (hits !== 1) throw Error(`${file}#${u.local}: rewrite ${JSON.stringify(r.from)} matched ${hits} times`);
+          text = text.replace(r.from, r.to);
+          appliedRewrites.push({ binding: `${file}#${u.local}`, from: r.from, to: r.to, why: r.why });
+        }
+      }
       return text;
     });
     const groups = new Map();

@@ -37,7 +37,7 @@ function U(e) {
     a = r !== void 0 && r,
     o =
       p() === !0
-        ? "text-heading-semibold text-primary"
+        ? "text-footnote-medium text-secondary"
         : a
           ? "text-title text-primary"
           : "text-caption text-secondary";
@@ -66,7 +66,7 @@ function W(r) {
           K1($, 7, o, d))
         : (d = $[8]),
       (s = "auto"));
-    let r = o ? `text-heading ${v}` : "text-body";
+    let r = o && p() === !1 ? "text-heading leading-[1.65rem]" : "text-body";
     (J1($, 9, r)
       ? ((c = e("whitespace-pre-wrap break-words text-primary", r)),
         K1($, 9, r, c))

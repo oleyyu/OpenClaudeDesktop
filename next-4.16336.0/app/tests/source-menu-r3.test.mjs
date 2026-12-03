@@ -4,6 +4,7 @@
 //  2. KS → Hx header / footer / maxVisibleItems (the SearchablePopup yC search field stays above the scrolling list);
 //  3. the Popup's onContextMenu as an opt-in prop (contextMenuGuard: ca5db7aaf F / c82eca2bd Be), set only at the local
 //     menus whose 2.42304.0 Popup passes a handler.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

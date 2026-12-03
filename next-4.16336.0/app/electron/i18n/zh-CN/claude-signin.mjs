@@ -28,4 +28,20 @@ export default Object.freeze({
   "Signed in as {email}": "已登录：{email}",
   "Signed in with Claude Code": "已通过 Claude Code 登录",
   "{account} · sign-in ends {date}": "{account} · 登录到期：{date}",
+  // Settings › Account on a bridge core (OpenCode): each sign-in and saved key signed out on its own row.
+  "Not signed in · using {providers}": "未登录 · 正在使用 {providers}",
+  "Needs a new sign-in.": "需要重新登录。",
+  "Saved in {core}": "已保存在 {core} 中",
+  "{name} API key": "{name} API 密钥",
+  "Sign out of {name}? You can sign in again here any time.": "要退出 {name} 吗？之后随时可以在这里重新登录。",
+  "Stop using Claude Code’s sign-in in {core}? Claude Code itself stays signed in on this Mac.": "要让 {core} 不再使用 Claude Code 的登录吗？Claude Code 本身在这台 Mac 上仍保持登录。",
+  "Remove this key from {core}? Chats that use it stop working until you add a key again.": "要从 {core} 中移除这个密钥吗？用它的对话在重新添加密钥之前将无法使用。",
+  // The key type "Third-party relay": a Settings › Models custom provider added from Settings › Account.
+  "Model ids, separated by commas": "模型 ID，用逗号分隔",
+  "The relay’s API key": "中转站的 API 密钥",
+  "Save relay": "保存中转站",
+  "Saved {name}. Restart the core to use its models.": "已保存 {name}。重启内核后即可使用它的模型。",
+  "Removed {name}. Restart the core to apply.": "已移除 {name}。重启内核后生效。",
+  "Third-party relay · also in Settings › Models": "第三方中转 · 也可在 设置 › 模型 中管理",
+  "Remove {name}? Its endpoint, model list and saved API key are deleted from this Mac.": "要移除 {name} 吗？它的地址、模型列表和保存的 API 密钥都会从这台 Mac 上删除。",
 });

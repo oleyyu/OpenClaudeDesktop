@@ -33,7 +33,7 @@ import { useCallback, useImperativeHandle, useMemo, useState } from "react";
 import { RailContextPanel, contextWindowMax, contextWindowView, autoCompactWindowOption } from "./generated/session-rail-context-v4/c227f4d5e.mjs";
 import { contextSummary } from "./generated/session-rail-context-v4/shared-8.mjs";
 import { contextUsedTokens } from "./generated/session-rail-context-v4/c2d611398.mjs";
-import { useRailContextHost, railWindowFacts, railLiveContextTokens, useRailContextReport } from "./source-session-rail-context-adapters.jsx";
+import { useRailContextHost, railWindowFacts, railLiveContextTokens, useRailContextReportState } from "./source-session-rail-context-adapters.jsx";
 
 const NO_SERVED_WINDOWS = Object.freeze({});
 
@@ -62,7 +62,7 @@ export function RailContextUsage({ sessionRef: t, modelId: n, onCompact: i, pres
   const z = railLiveContextTokens(host);
   const ce = useMemo(() => railWindowFacts(host), [host]);
   // w3 K = Ym(t, { breakdownOpen: P ? x : B, … }).query: the host's categories report while the card is open.
-  const report = useRailContextReport(host, P && x);
+  const { report, isFetching: fetching } = useRailContextReportState(host, P && x);
   const q = report ?? host?.report ?? null;
   const xe = q !== null;
   const le = q === null && z !== null ? ce ?? null : null;
@@ -90,6 +90,6 @@ export function RailContextUsage({ sessionRef: t, modelId: n, onCompact: i, pres
   const a = le !== null;
   if (!P || !host) return null;
   return <RailContextPanel sessionRef={t} onCompact={pt ? st : undefined} autoCompactSettable={autoCompactSettable} contextTokens={Ye}
-    contextTokensOutdated={false} cold={Ot} summary={gt} contextPct={r} contextUsage={qe} windowFacts={Je} isFetching={false} staleSince={null}
+    contextTokensOutdated={false} cold={Ot} summary={gt} contextPct={r} contextUsage={qe} windowFacts={Je} isFetching={fetching && !host?.report} staleSince={null}
     turnRunning={J} noData={Ut} reportDue={false} windowOnly={a} staleEngineNotice={Ze} expanded={x} onToggle={be} memoryFileLink={undefined} />;
 }

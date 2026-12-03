@@ -64,9 +64,24 @@ import { BRIDGE_V2 } from './v2/session.js'
 import { ACCOUNT_V2, CLAUDE_ID } from './v2/account.js'
 import { ClaudeCode } from './v2/claude.js'
 import { EXTENSIONS_V2, agentDenyV2, agentMarkdownV2 } from './v2/extensions.js'
+import { CHATGPT_LOCATION_V2 } from './v2/chatgpt-location.js'
 import { USAGE_V2 } from './v2/usage.js'
 
 export const BRIDGE_VERSION = '0.1.0'
+/**
+ * Progress narration guidance for OpenCode sessions running models that tend to put all narration
+ * into collapsed thinking blocks and execute long silent tool chains (e.g. DeepSeek / Refuseless
+ * DeepSeek abliterated variants, Gemini). Free of paths/dates so v2's stablePrefix keeps it cached.
+ */
+export const OPENCODE_PROGRESS_NOTE = [
+  'Working visibly in OpenClaude Desktop:',
+  '- Your internal thinking/reasoning blocks are collapsed from the user while you work. Stay quiet on quick 1–2 tool lookups, but do not go completely silent through long multi-step tasks.',
+  '- On multi-step tasks, write one short sentence in the user’s language right before your tool call(s) at major phase transitions: when starting a multi-step investigation, after finding the root cause before editing, before running tests/verification, or when hitting an unexpected finding/error.',
+  '- Keep each mid-turn update to a single concise sentence with no filler ("Sure!", "Let me check") and do not narrate individual file reads or every tool call.',
+].join('\n')
+export function opencodeNeedsProgressNote(model) {
+  return typeof model === 'string' && /(?:deepseek|refuseless|gemini)/i.test(model)
+}
 // MiMo's built-in slash commands whose descriptions it translates itself (cli/cmd/tui/i18n/slash-command.ts).
 const MIMO_BUILTIN_COMMANDS = new Set(['init', 'review', 'dream', 'distill', 'goal', 'deep-research'])
 const seconds = (ms) => Math.floor(ms / 1000)
@@ -150,6 +165,20 @@ const AGENT_PERMISSIONS = ['bash', 'read', 'edit', 'glob', 'grep', 'webfetch', '
  * structured output (G2): both are reported false there, outranking the descriptor (core-registry.mjs coreCapabilities:
  * implied, then reported), which implies neither since a core can run either generation.
  */
+/**
+ * What only OpenCode 2.x's plugin does, reported in initialize beside capabilitiesFor (which stays one capability set
+ * for both generations): the prompt budget hints codeDesktop.skillCatalog "compact" and codeDesktop.stablePrefix
+ * ("tools" or true: stablePrefix true here says the bridge knows the hint, in both forms)
+ * (thread/start, thread/resume, turn/start, codeDesktop/thread/permissions; v2/plugin.js). 1.x and MiMo report neither.
+ */
+export const promptBudgetCapabilities = (flavor, api = flavor?.api ?? 'v1') => (api === 'v2' ? { skillCatalog: true, stablePrefix: true } : {})
+/**
+ * codeDesktop.stablePrefix as a thread keeps it: 'tools' (the step's tools in the order the session first saw them,
+ * nothing else), true (that, and the session's own text out of the system prompt into the first user message), or
+ * false for any other value (v2/plugin.js session context).
+ */
+export const stablePrefixOf = (value) => (value === true ? true : value === 'tools' ? 'tools' : false)
+
 export function capabilitiesFor(flavor, api = flavor?.api ?? 'v1', options = {}) {
   // (flavor, {threadImport}) is also taken: the options in the api's place.
   if (api && typeof api === 'object') { options = api; api = flavor?.api ?? 'v1' }
@@ -455,8 +484,10 @@ export class Bridge {
       })
       try { await server.start() } catch (error) { if (this.server === server) this.server = null; throw error }
       await stopped(server)
-      // A new serve process: every location runs its plugins anew, so each folder's verdict on the bridge's plugin goes.
+      // A new serve process: every location runs its plugins anew, so each folder's verdict on the bridge's plugin goes,
+      // and each connects its MCP servers anew.
       this.pluginGuardResetV2()
+      this.mcpReadyResetV2()
       this.v2.api = new V2Api(server, { log: this.log })
       await importAuthKeys({ api: this.v2.api, stateDir: this.stateDir, authFile: authFile(this.flavor, this.env), log: this.log })
         .catch((error) => this.log(`v2 API key import: ${error?.message || error}`))
@@ -614,16 +645,21 @@ export class Bridge {
     if (list === 'models' || list === 'account') { this.catalog.invalidate(); this.accountEventV2(event) }
     else if (list === 'agents' || list === 'config') { this.agentListCache?.clear(); this.agentDirCache?.clear() }
     // A connector (re)connected or failed: its tools are listed again (1.x's mcp.tools.changed isn't on 2.x's stream).
-    else if (list === 'mcp') this.mcpTools.invalidate(typeof event.data?.server === 'string' ? event.data.server : undefined)
-    else if (list === 'plugins') this.pluginsUpdatedV2(event)
-    // A location built again runs its plugins again: its verdict on the bridge's plugin is checked again (v2/extensions.js).
-    else if (list === 'location') this.pluginGuardResetV2()
+    else if (list === 'mcp') {
+      this.mcpTools.invalidate(typeof event.data?.server === 'string' ? event.data.server : undefined)
+      // Its folder's next prompt waits for the servers again (v2/extensions.js mcpReadyV2).
+      if (event.type === 'mcp.status.changed') this.mcpChangedV2(event.directory)
+    } else if (list === 'plugins') this.pluginsUpdatedV2(event)
+    // A location built again runs its plugins again: its verdict on the bridge's plugin is checked again (v2/extensions.js),
+    // and it connects its MCP servers again.
+    else if (list === 'location') { this.pluginGuardResetV2(); this.mcpReadyResetV2() }
   }
 
   /** OpenCode 2.x replays nothing after a reconnection: one resync for a burst of them. */
   resyncV2() {
     // A plugin.updated or location.shutdown missed while the stream was down: each folder is checked again.
     this.pluginGuardResetV2()
+    this.mcpReadyResetV2()
     clearTimeout(this.v2.resyncTimer)
     this.v2.resyncTimer = setTimeout(() => { this.v2.resyncTimer = null; if (!this.closed) this.resync() }, this.v2.resyncMs)
     this.v2.resyncTimer.unref?.()
@@ -824,6 +860,8 @@ export class Bridge {
       this.threads.set(id, thread)
       thread.permission = applyPermissionParams(this.store.get(id).permission ?? defaultPermission(), {})
       thread.tools = this.store.get(id).tools ?? null
+      thread.skillCatalog = this.store.get(id).skillCatalog === 'compact' ? 'compact' : null
+      thread.stablePrefix = stablePrefixOf(this.store.get(id).stablePrefix)
       thread.dynamicWorkflows = this.store.get(id).dynamicWorkflows === true
       thread.custom = this.store.get(id).custom ?? {}
       thread.writeRuntime()
@@ -1580,7 +1618,7 @@ export class Bridge {
           platformOs: process.platform === 'darwin' ? 'macos' : process.platform,
           engine: this.flavor.engine,
           engineVersion: version,
-          capabilities: { ...capabilitiesFor(this.flavor, undefined, { threadImport: !this.v2 || this.v2ThreadImport === true }), ...(this.v2 ? this.historyStoreV2() : {}) },
+          capabilities: { ...capabilitiesFor(this.flavor, undefined, { threadImport: !this.v2 || this.v2ThreadImport === true }), ...promptBudgetCapabilities(this.flavor), ...(this.v2 ? this.historyStoreV2() : {}) },
           configPath: this.config.configPath,
         }
       }
@@ -1612,7 +1650,9 @@ export class Bridge {
           // OpenCode 2.x: its credentials (connectors' aside); Claude Code itself stays signed in (codeDesktop.notice).
           const { removed, notice } = await this.logoutV2(named?.[0] ?? null)
           if (removed.length) return notice ? { codeDesktop: { notice } } : {}
-          const kept = ((await this.readAccountV2())[this.flavor.id]?.providers ?? []).filter((provider) => !provider.removable)
+          // One provider named: only where that one's key lives (another provider's Settings › Models key is no reason
+          // to refuse; a provider with nothing stored is signed out already).
+          const kept = ((await this.readAccountV2())[this.flavor.id]?.providers ?? []).filter((provider) => !provider.removable && (!named || provider.id === named[0]))
           if (kept.length) throw new RpcError(-32000, signOutElsewhere(this.flavor, kept))
           return {}
         }
@@ -2088,32 +2128,47 @@ export class Bridge {
   }
 
   async usageFolds() {
-    // OpenCode 2.x: its message types, fork copies left out, checked against its own stats (v2/usage.js).
-    if (this.v2) return this.usageFoldsV2()
-    const sessions = await this.listSessions({})
-    const ids = new Set()
-    const folds = []
-    for (const info of sessions) {
-      if (!info?.id || this.store.get(info.id).hidden) continue
-      ids.add(info.id)
-      const updated = info.time?.updated ?? 0
-      let fold = this.usageCache.get(info.id, updated)
-      if (!fold) {
-        try {
-          // MiMo: every slice of the session, since its actors (background sub-agents, its own workflow engine's agents)
-          // spend inside the parent session and the default listing is the main agent's alone.
-          const [messages, slices] = await Promise.all([
-            this.api('GET', `/session/${encodeURIComponent(info.id)}/message`, { directory: info.directory }),
-            this.flavor.id === 'mimo' ? this.otherSlices(info.id, info.directory) : [],
-          ])
-          fold = foldSession([...(messages ?? []), ...withoutIds(slices, messages)], { subagent: Boolean(info.parentID) })
-          this.usageCache.set(info.id, updated, fold)
-        } catch { continue }
+    if (this.usageFoldsPending) return this.usageFoldsPending
+    const run = (async () => {
+      // OpenCode 2.x: its message types, fork copies left out, checked against its own stats (v2/usage.js).
+      if (this.v2) return this.usageFoldsV2()
+      const sessions = await this.listSessions({})
+      const ids = new Set()
+      const folds = []
+      const stale = []
+      for (const info of sessions) {
+        if (!info?.id || this.store.get(info.id).hidden) continue
+        ids.add(info.id)
+        const updated = info.time?.updated ?? 0
+        const fold = this.usageCache.get(info.id, updated)
+        if (fold) folds.push(fold)
+        else stale.push({ info, updated })
       }
-      folds.push(fold)
-    }
-    this.usageCache.prune(ids)
-    return folds
+      if (stale.length) {
+        let next = 0
+        const worker = async () => {
+          while (next < stale.length) {
+            const { info, updated } = stale[next++]
+            try {
+              // MiMo: every slice of the session, since its actors (background sub-agents, its own workflow engine's agents)
+              // spend inside the parent session and the default listing is the main agent's alone.
+              const [messages, slices] = await Promise.all([
+                this.api('GET', `/session/${encodeURIComponent(info.id)}/message`, { directory: info.directory }),
+                this.flavor.id === 'mimo' ? this.otherSlices(info.id, info.directory) : [],
+              ])
+              const fold = foldSession([...(messages ?? []), ...withoutIds(slices, messages)], { subagent: Boolean(info.parentID) })
+              this.usageCache.set(info.id, updated, fold)
+              folds.push(fold)
+            } catch { continue }
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(8, stale.length) }, worker))
+      }
+      this.usageCache.prune(ids)
+      return folds
+    })()
+    this.usageFoldsPending = run
+    try { return await run } finally { if (this.usageFoldsPending === run) this.usageFoldsPending = null }
   }
 
   // ------------------------------------------------------------------ config / MCP
@@ -2241,7 +2296,7 @@ export class Bridge {
       const tools = params.detail === 'statusOnly' ? [] : await this.mcpTools.tools(name, config)
       return {
         name, runtimeStatus, pluginId: null, serverInfo: null,
-        tools: Object.fromEntries(tools.map((tool) => [tool.name, { name: tool.name, description: tool.description, inputSchema: { type: 'object' } }])),
+        tools: Object.fromEntries(tools.map((tool) => [tool.name, { name: tool.name, description: tool.description, inputSchema: tool.inputSchema ?? { type: 'object' } }])),
         toolsError: statuses?.[name]?.error ?? null, resources: [], resourceTemplates: [],
         authStatus: config.type === 'remote' ? (status === 'needs_auth' ? 'notLoggedIn' : config.headers ? 'bearerToken' : status === 'connected' ? 'oAuth' : 'unknown') : 'unsupported',
         // MiMo: whether this connector may ask for model calls (mcp.<name>.sampling; MiMo's default is ask).
@@ -2842,7 +2897,13 @@ export class Bridge {
     const info = prior?.info ?? await create()
     unfinished.delete(key)
     const meta = this.store.get(source.id)
-    this.store.update(info.id, { cwd: info.directory ?? source.cwd, forkedFrom: source.id, lastActivity: Date.now(), preview: meta.preview, permission: meta.permission, tools: meta.tools, custom: meta.custom, importBlocks: meta.importBlocks })
+    this.store.update(info.id, { cwd: info.directory ?? source.cwd, forkedFrom: source.id, lastActivity: Date.now(), preview: meta.preview, permission: meta.permission, tools: meta.tools, skillCatalog: meta.skillCatalog, stablePrefix: meta.stablePrefix, custom: meta.custom, importBlocks: meta.importBlocks })
+    // OpenCode 2.x, codeDesktop.stablePrefix: the fork starts with the tool order its source's requests have (the
+    // plugin's file, v2/plugin.js stableToolOrder), so its first request reads the prefix the source's wrote.
+    if (this.v2) {
+      const order = (id) => path.join(this.config.runtimeDir, 'tools', `${safeId(id)}.json`)
+      try { fs.copyFileSync(order(source.id), order(info.id), fs.constants.COPYFILE_EXCL) } catch {}
+    }
     let thread
     try {
       thread = await this.openThread(info.id)
@@ -3228,6 +3289,10 @@ export class LiveThread {
     this.projector.workflowLive = (runID) => (bridge.liveWorkflows.has(runID) || this.workflowHeld.has(runID) ? true : this.workflowGone.has(runID) ? false : undefined)
     this.permission = root ? root.permission : applyPermissionParams(meta.permission ?? defaultPermission(), {})
     this.tools = root ? root.tools : meta.tools ?? null
+    // codeDesktop.skillCatalog (OpenCode 2.x): 'compact' or null (applyParams).
+    this.skillCatalog = root ? root.skillCatalog : meta.skillCatalog === 'compact' ? 'compact' : null
+    // codeDesktop.stablePrefix (OpenCode 2.x): 'tools', true or false (applyParams, stablePrefixOf).
+    this.stablePrefix = root ? root.stablePrefix : stablePrefixOf(meta.stablePrefix)
     this.dynamicWorkflows = root ? root.dynamicWorkflows : meta.dynamicWorkflows === true
     this.custom = root ? root.custom : meta.custom ?? {}
     // The primary agent the user chose for this session (codeDesktop.agent), else null for the folder's default.
@@ -3530,6 +3595,16 @@ export class LiveThread {
     const configTools = mcpConfigSelection(params.config)
     if (configTools) tools = mergeToolSelections(tools === undefined ? this.tools : tools, configTools)
     if (tools !== undefined && JSON.stringify(tools) !== JSON.stringify(this.tools)) { this.tools = tools; rulesChanged = true }
+    // codeDesktop.skillCatalog (OpenCode 2.x): 'compact' lists each skill in the system prompt by id with the first
+    // sentence of its description (v2/plugin.js compactSkillCatalog); any other value given goes back to OpenCode's own
+    // list; absent keeps the last one, as with `tools`. It changes no rule: the plugin reads it from the runtime file.
+    if (isRecord(params.codeDesktop) && Object.hasOwn(params.codeDesktop, 'skillCatalog')) this.skillCatalog = params.codeDesktop.skillCatalog === 'compact' ? 'compact' : null
+    // codeDesktop.stablePrefix (OpenCode 2.x), with the same life, in two forms. 'tools': the step's tools keep the
+    // order the session first saw them in, new ones last (v2/plugin.js stableToolOrder); the system prompt and the
+    // messages stay as they are. true: that, and what only this session has (date, environment, the instruction
+    // paragraphs that name a folder) moves from the system prompt to the first user message, so every session's system
+    // prompt and tool definitions are the same bytes (v2/plugin.js stabilize). Any other value given turns it off.
+    if (isRecord(params.codeDesktop) && Object.hasOwn(params.codeDesktop, 'stablePrefix')) this.stablePrefix = stablePrefixOf(params.codeDesktop.stablePrefix)
     // codeDesktop.dynamicWorkflows: whether MiMo's own `workflow` tool is offered (absent keeps the last value; never set = off).
     const workflows = params.codeDesktop?.dynamicWorkflows
     if (typeof workflows === 'boolean' && workflows !== this.dynamicWorkflows) { this.dynamicWorkflows = workflows; rulesChanged = true }
@@ -3555,9 +3630,9 @@ export class LiveThread {
     const effort = params.effort ?? params.config?.model_reasoning_effort
     if (typeof effort === 'string') this.effort = effort
     this.bridge.lastModel = this.model
-    this.store.update(this.id, { permission: this.permission, tools: this.tools, custom: this.custom, model: this.model, effort: this.effort ?? undefined, cwd: this.cwd, dynamicWorkflows: this.dynamicWorkflows })
+    this.store.update(this.id, { permission: this.permission, tools: this.tools, skillCatalog: this.skillCatalog ?? undefined, stablePrefix: this.stablePrefix || undefined, custom: this.custom, model: this.model, effort: this.effort ?? undefined, cwd: this.cwd, dynamicWorkflows: this.dynamicWorkflows })
     this.writeRuntime()
-    for (const child of this.bridge.children.values()) if (child.root === this) { child.permission = this.permission; child.tools = this.tools; child.custom = this.custom; child.dynamicWorkflows = this.dynamicWorkflows; child.writeRuntime() }
+    for (const child of this.bridge.children.values()) if (child.root === this) { child.permission = this.permission; child.tools = this.tools; child.skillCatalog = this.skillCatalog; child.stablePrefix = this.stablePrefix; child.custom = this.custom; child.dynamicWorkflows = this.dynamicWorkflows; child.writeRuntime() }
     if (rulesChanged) {
       await this.applyRules()
       for (const child of this.bridge.children.values()) if (child.root === this) await child.applyRules().catch(() => {})
@@ -3634,7 +3709,10 @@ export class LiveThread {
     // workflow) go with the session's own.
     // With the user's own system prompt nothing the system wrote goes with it (root.custom.systemPrompt).
     const appToolsText = this.bridge.flavor.id === 'mimo' && !root.custom?.systemPrompt ? this.bridge.appTools?.instructions ?? null : null
-    const instructions = [root.custom?.instructions, root.custom?.developer, appToolsText].filter(Boolean).join('\n\n') || null
+    const progressNote = this.bridge.flavor.id === 'opencode' && !root.custom?.systemPrompt && Boolean(this.bridge.appTools)
+      && this.bridge.store.get(root.id)?.workflowAgent !== true && opencodeNeedsProgressNote(root.model)
+      ? OPENCODE_PROGRESS_NOTE : null
+    const instructions = [root.custom?.instructions, root.custom?.developer, appToolsText, progressNote].filter(Boolean).join('\n\n') || null
     // An agent whose ruleset grants the mode (flavor.modeRules) keeps the rules of the mode a prompt loop
     // started in: in a read-only mode the plugin cancels file edits outside the plan folders at once.
     const editGuard = this.bridge.flavor.modeRules && isReadOnlyMode(root.permission.mode)
@@ -3648,6 +3726,12 @@ export class LiveThread {
       ...(this.bridge.appTools ? { appTools: { prefix: appToolsPrefix(this.bridge.appTools), session: root.id } } : {}),
       // OpenCode 2.x: the plugin's permission.evaluate answers from the mode in-process (v2/plugin.js).
       ...(this.bridge.v2 ? { policy: this.policyV2() } : {}),
+      // OpenCode 2.x's prompt budget switches, each only when set (v2/plugin.js session context): the tool selection,
+      // for the tools the ruleset can't take out of a request (v2 checks them under another action than their name),
+      // the short skill catalog, and the session's own text behind everything shared. A sub-agent has its root's.
+      ...(this.bridge.v2 && root.tools ? { tools: root.tools } : {}),
+      ...(this.bridge.v2 && root.skillCatalog === 'compact' ? { skillCatalog: 'compact' } : {}),
+      ...(this.bridge.v2 && stablePrefixOf(root.stablePrefix) ? { stablePrefix: stablePrefixOf(root.stablePrefix) } : {}),
     }
     // OpenCode 2.x: the shell wrapper reads the session's profile from its own file (v2/sandbox.js), before the
     // runtime file, which the plugin waits for.
@@ -4815,7 +4899,7 @@ export class LiveThread {
 }
 
 // OpenCode 2.x's session operations, turn lifecycle and approvals (v2/session.js, v2/turns.js, v2/asks.js): methods named *V2, dispatched on `this.v2`.
-Object.assign(Bridge.prototype, BRIDGE_V2, ACCOUNT_V2, EXTENSIONS_V2, USAGE_V2)
+Object.assign(Bridge.prototype, BRIDGE_V2, ACCOUNT_V2, EXTENSIONS_V2, USAGE_V2, CHATGPT_LOCATION_V2)
 Object.assign(LiveThread.prototype, THREAD_V2, ASKS_V2)
 
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.svg': 'image/svg+xml' }

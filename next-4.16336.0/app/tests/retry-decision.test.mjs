@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setLocale, DEFAULT_LOCALE, t as translate } from '../electron/i18n/index.mjs';
 import { extractRetryDecision } from '../scripts/extract-retry-decision.mjs';
-import { decideErrorRetry, rejectedDraftRetryState, lastTurnFailed, unansweredPromptUuid, conversationNotFound, REPEAT_PROMPT_WINDOW_MS }
+import { decideErrorRetry, rejectedDraftRetryState, retryWouldSend, lastTurnFailed, unansweredPromptUuid, conversationNotFound, REPEAT_PROMPT_WINDOW_MS }
   from '../src/generated/retry-decision/retry-decision.mjs';
 import { lastTerminalRowIndex, pendingPromptUuid, isFailedTerminalRow, isTerminalRow, isHumanPromptRow } from '../src/generated/retry-decision/transcript-rows.mjs';
 import { NON_RESENDABLE_REJECTION } from '../src/generated/retry-decision/non-resendable.mjs';
@@ -47,7 +47,8 @@ test('E4 generator: the emitted originals are current, closed over this folder a
   }
   const decision = manifest.modules.find(m => m.target === 'retry-decision.mjs');
   // 3.6556.2 splits the "no conversation found" check: u over the messages, l the string test (exported i).
-  assert.deepEqual(decision.bindings.map(b => b.name), ['s', 'c', 'l', 'u', 'd', 'f', 'g']);
+  // code-24: 6.28899.6 cd1e71115#Mr exports m as retryWouldSend (was: ['s', 'c', 'l', 'u', 'd', 'f', 'g']).
+  assert.deepEqual(decision.bindings.map(b => b.name), ['s', 'c', 'l', 'u', 'd', 'f', 'm', 'g']);
   assert.deepEqual(decision.imports.map(i => [i.local, i.original]), [['r', 'HC'], ['t', 'Lw'], ['n', 'Iw'], ['e', 'zw']]);
   assert.ok(fs.existsSync(path.join(app, 'scripts/verify-gen-retry-decision.mjs')));
 });
@@ -92,10 +93,20 @@ test('E4 rejectedDraftRetryState (`oz`): a restored draft from a session that ne
   assert.equal(decideErrorRetry(rejectedDraftRetryState(undefined), EMPTY), 'focus');
 });
 
-test('E4 deliver: held input is delivered from an empty composer, otherwise focus', () => {
+test('E4 deliver & reconnect: held input always delivers, streamLost reconnects (6.28899.6 kr/Mr)', () => {
   const held = bucket({ heldInput: [{ uuid: 'h1', text: 'queued while parked' }], messages: [prompt('u1'), failure()], error: 'Turn failed', errorKilledTurn: true });
   assert.equal(decideErrorRetry(held, EMPTY), 'deliver');
-  assert.equal(decideErrorRetry(held, DRAFT), 'focus');
+  // code-24: 6.28899.6 cd1e71115#kr always delivers held input even beside a draft (was: 'focus').
+  assert.equal(decideErrorRetry(held, DRAFT), 'deliver');
+  assert.equal(retryWouldSend(held), 'heldMessage');
+  // code-24: 6.28899.6 cd1e71115#kr streamLost reconnects unless the last terminal row already failed.
+  const lostStream = bucket({ streamLost: true, desktopSession: false, messages: [prompt('u1'), reply()] });
+  assert.equal(decideErrorRetry(lostStream, EMPTY), 'reconnect');
+  assert.equal(retryWouldSend(lostStream), 'nothing');
+  const failedStream = bucket({ streamLost: true, desktopSession: false, error: 'err', errorKilledTurn: true, messages: [prompt('u1'), failure()] });
+  assert.equal(decideErrorRetry(failedStream, EMPTY), 'nudge');
+  // code-24: 6.28899.6 cd1e71115#kr noFailureBehindCard focuses when no error & no failed terminal row.
+  assert.equal(decideErrorRetry(bucket({ noFailureBehindCard: true, messages: [prompt('u1')] }), EMPTY), 'focus');
 });
 
 test('E4 repeatPrompt / refillPrompt: a lost CLI conversation sends the last prompt again within 10 minutes, else puts it back', () => {

@@ -54,38 +54,8 @@
   min-width: 0;
   gap: var(--cds-gap-xs, 4px);
 }
-.st-toolbar .st-title {
-  font-size: var(--cds-font-size-body, 13px);
-  font-weight: 500;
-  line-height: var(--cds-leading-body, 19px);
-  color: var(--cds-text-primary);
-}
-.st-toolbar .st-title {
-  height: var(--cds-h-control, 24px);
-  min-width: 32px;
-  padding: 0 var(--cds-pad-xs, 4px);
-  margin: 0 calc(-1 * var(--cds-pad-xs, 4px));
-  border: 0;
-  background: transparent;
-  border-radius: var(--cds-radius, 6px);
-  cursor: text;
-  text-align: left;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  user-select: none;
-}
-.st-toolbar .st-title:hover:not(:disabled) {
-  background: var(--cds-fill-ghost-hover);
-}
-.st-toolbar .st-title:disabled {
-  color: var(--cds-text-primary);
-  cursor: default;
-}
-.st-toolbar .st-title:focus-visible {
-  outline: 0;
-  box-shadow: var(--cds-focus-shadow);
-}
+/* U-ALL-FIX-1126: the .st-toolbar .st-title rules are gone: no title renders that class any more (Code is c9543da06 Mp,
+   Chat / Cowork are ca2ef848d eae / $ie's CDS split). source-surfaces.css:57 and message-style.css:18 still name it. */
 /* surfaces wave 3: unscoped, the Code rename field also sits in the 4.16336.0 titlebar frame (no .st-toolbar there). */
 .st-title-input {
   min-width: 32px;
@@ -108,6 +78,12 @@
 .st-title-input[aria-invalid="true"] {
   outline-color: var(--cds-fill-danger) !important;
 }
+/* sidebar-titlebar r4-02 / r4-05: the Chat / Cowork title is ca2ef848d eae / $ie's flush cds Button and U5's flush
+   field, both pulled out by --cds-pad-md (ms-outset); the lead's clip box is widened by that much at the start so its
+   guard does not cut them (the computed overflow-clip-margin is 0 here). A failed rename (host state) turns U5's ring
+   to the danger fill. */
+.st-toolbar:not([data-surface="code"]) .st-lead { margin-inline-start: calc(-1 * var(--cds-pad-md, 12px)); padding-inline-start: var(--cds-pad-md, 12px); }
+.st-toolbar:not([data-surface="code"]) .st-lead [role="presentation"][data-invalid] { --tw-ring-color: var(--cds-fill-danger); }
 /* c593f7513 Om (8180-8205): the header session caret, a ghost icon-only Button (CaretDown sm) in text-secondary
    between the title and the folder chip. */
 .st-session-caret {

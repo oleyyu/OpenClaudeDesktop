@@ -25,10 +25,10 @@ export { useTurnStatusRows };
 
 export function TranscriptRowsScope({ sessionKey = null, turnId = null, items = null, itemPhases = null, responding = false, turnStats = null, awaiting = false,
   statusRows = true, children }) {
-  // W14-code r4 gates-r4-11: cf74bc599 `Hn = (e) => Z === null && e.rendererChrome`, `Wn = Z === null ? Xr(r, Hn) : Ln`,
-  // `Gn = eh() || Wn` (eh = c26fb8b6b Xe, useTurnStatusRows), `s($m, {value: Gn, children: Fc})` ($m = Ye): the Code
-  // session's rows are TurnStatus rows; Chat / Cowork (no such provider) read the gate, which the desktop does not serve.
-  const rowsOn = useTurnStatusRows() || statusRows === true;
+  // claude-6.28899.6-1to1-20261130 code-07: 6.28899.6 removed the turnStatusRows GrowthBook flag (__gb__2846116625) and
+  // TurnStatusRowsProvider; Code status rows always render in row mode (statusRows defaults to true, while Chat / Cowork
+  // still opt out via statusRows={false} until their surfaces migrate). No longer reads the retired gate context.
+  const rowsOn = statusRows !== false;
   const scope = transcriptLiveScope({ sessionKey, turnId, items, itemPhases, responding, turnStats, awaiting });
   const current = [...scope.liveRunningToolIds].join("\n");
   // cb6930dae ho: `[w,T]=re(y,()=>b.endsInUnansweredUserRow?"":C);!b.endsInUnansweredUserRow&&w!==C&&T(C);

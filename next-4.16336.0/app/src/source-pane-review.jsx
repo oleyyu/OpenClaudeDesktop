@@ -2,7 +2,9 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStor
 // host-wiring code-a: the findings bar's own Buttons are the 4.16336.0 cds-core Button (semantic facade).
 import { CdsButton } from "./cds-core.mjs";
 import { findingAnnotation, findingCounts, findingsStatusText, fixFindingsPrompt, latestReviewFindings, paneReviewSeed, paneReviewView, seedPaneReview } from "./review-findings-model.mjs";
-import { ReviewFindingCard } from "./generated/review-findings/review-finding-card.mjs";
+// claude-6.28899.6-1to1-20261130 code-26: mount 4.16336.0 + 6.28899.6-ported ReviewFindingCard (review-findings-v4:
+// "No change needed", inline code, footer category badge, findingScenario, forced-colors highlight border).
+import { ReviewFindingCard } from "./generated/review-findings-v4/review-finding-card.mjs";
 import { isSendStopped } from "./generated/r4e-findings/send-stopped.mjs";
 import { sendFailedMessage } from "./generated/r4e-findings/send-failed-message.mjs";
 import { ReviewFindingStateContext, reviewFindingsStore, useErrors } from "./source-review-findings-adapters.jsx";

@@ -27,7 +27,7 @@
       "target": "tiles-line.mjs",
       "source": "shared-20-DUEo90UF.js",
       "sourceSha256": "28c50cf76aa77031056343ebb0dcd4505ffe22671779d25852ebc47ff0cbfccc",
-      "sha256": "8f3273cfa40359044876f21a31b4c4749e5a27adbd5de3a4b54d351bf0e46bb4",
+      "sha256": "d360edb2c8b65b9bfc866a56284051c67e4882ebca6e76e9b6a0bce9edcf0cb6",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3850,5 +3850,23 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "shared-20-DUEo90UF.js#h_",
+      "why": "6.28899.6 shared-59-Bm8eZtUy.js#W_ (panes-20): the ground argument is a boolean, false by default",
+      "fromSha256": "5d1f013231a62546f76e8fd077145606aead8e84c227ec14438b295f8501ab0f",
+      "toSha256": "8fc67368361969540ce4e61f7d008b318a8580372fe8fcc9265e760e10cd08da",
+      "from": "function h_(e,t,n,r,i=!1,a=\"0px\")",
+      "to": "function h_(e,t,n,r=!1,i=!1,a=\"0px\")"
+    },
+    {
+      "binding": "shared-20-DUEo90UF.js#h_",
+      "why": "6.28899.6 shared-59-Bm8eZtUy.js#W_ (panes-20): every tile shell stands on the page ground (U_ = \"var(--df-bg-page, var(--cds-surface-1))\")",
+      "fromSha256": "fab5c0b6877daafeb5480aa0deac5dcd5bcf721f7bc093484a9db68936b3179c",
+      "toSha256": "f9da3b054299d09489a07fb65de4c2c072388113a3fbe46b00490966ebb9f4a0",
+      "from": "\"--tile-shell-ground\":m_(r)",
+      "to": "\"--tile-shell-ground\":r?`var(--tile-page-ground, var(--df-bg-page, var(--cds-surface-1)))`:\"var(--df-bg-page, var(--cds-surface-1))\""
+    }
+  ],
   "publicAssets": []
 }

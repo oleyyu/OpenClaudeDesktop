@@ -27,7 +27,18 @@ import {
 } from "../cds-core/shared-0.mjs";
 import { jg as fa } from "../cds-core/shared-1.mjs";
 import { ad as Us, J as Zo } from "../cds-core/shared-123.mjs";
-import { FM, Hq, Vq, hE, jH, kH, p_, uL, wH } from "../cds-core/shared-2.mjs";
+import {
+  FM,
+  Hq,
+  Vq,
+  Yz,
+  hE,
+  jH,
+  kH,
+  p_,
+  uL,
+  wH,
+} from "../cds-core/shared-2.mjs";
 import { toggledSet as An, oA as Or } from "../cds-core/shared-25.mjs";
 import { HZ as Zs } from "../cds-core/shared-62.mjs";
 import { vx as np } from "../cds-core/shared-92.mjs";
@@ -4946,18 +4957,7 @@ function Vz(e, t) {
       : r
     : (n ?? r);
 }
-var qz;
 var Jz = 12;
-function Yz() {
-  if (!(typeof Intl > "u" || !("Segmenter" in Intl))) {
-    try {
-      qz ??= new Intl.Segmenter(void 0, { granularity: "grapheme" });
-    } catch {
-      return;
-    }
-    return qz;
-  }
-}
 function Xz(e) {
   let t = Yz();
   if (t)

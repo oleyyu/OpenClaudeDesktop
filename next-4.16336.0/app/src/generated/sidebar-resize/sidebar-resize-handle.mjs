@@ -362,7 +362,7 @@ function Sz(e) {
             side: S,
             trackCursorAxis: "y",
             hoverable: !1,
-            content: C,
+            content: void 0,
             shortcut: "cmd+b",
             detail: w,
             children: D,

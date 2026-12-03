@@ -20,23 +20,23 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "approval-landing-v4": "66f9f5e6062006d44a116f7671c26768d80cf9a13dc3e030aadaadaa11e1d94f",
-    "approval-titles-v4": "7f2def0c1500a4b000a9ecb0b40ac6de415adb82d2078b51fef24a700e662182",
-    "code-composer-v4": "8bc461c9b527667c1f1a21a7c06600bd549fda04b0af793429305de8580ca20d",
-    "code-routines-v4": "8b6ad388eb75da6cc5ebce647ed7e423873f59dd6cf1c0cc33e7c6d8e35396c3",
-    "cowork-scheduled-v4": "6397e9a488ca12cbfed6715092e9e2f349a23dc8b9d904c1edd6f15c4a9b8921",
-    "files-changes-v4": "708013539535ccec0498a3f2272b037af2628234eca68c6d1f94353c24b2848b",
-    "proposal-group-v4": "b61c81b10a01dec674d5635cde4f94981ffee8db70ba71b0d61ad8092f2fc8c9",
-    "question-card-v4": "3c9c47d8b1990210e5f37d36f2df92edf1ce0461f0f7bf5555f0cdae7604ecf0",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649",
-    "session-rail-kit-v4": "d503708edd688b20c3a92e35cfcd097c048a90deda862533044d2973cd6043e2",
+    "approval-landing-v4": "bcca4c8159127d0ba7a24e3a9f1d0830cf46774aaff837701668734a01e9dca4",
+    "approval-titles-v4": "b0a4b75b62d8bd053c89d6b6723b9acf023200805f7967331925cdd777958586",
+    "code-composer-v4": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8",
+    "code-routines-v4": "cc96a76106a07231015e28dc56dc9587d033e140be8af3423b310536c780417a",
+    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "files-changes-v4": "f60bba19c644823576b55ab5537950c062167b10b883c6503b6a669cc8ec2dc7",
+    "proposal-group-v4": "3815109d59614fda7f877201aa36f2c30cd39d1142951caf2bcbec13d41fb4c2",
+    "question-card-v4": "97951a4d75800348f3b6838668f235cedfaf76c2c2ffa262cdfc0b390d0619ee",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
+    "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061",
     "frame-sidebar-nav": {
-      "shared-183.mjs": "34ad8d04e24c7c5e224e6eb6514c708eb601b5e93af03272c688fe9be59b224e",
+      "shared-183.mjs": "1901de2c9ac67af72ef06e952e8fe9ff116783bc0e248188d641a4839a7ab067",
       "shared-1.mjs": "9e75943ef87631c7ec52e29c8ecef43d98a17c2c9116db0171f87ab123203197",
-      "shared-2.mjs": "f2967c9f1f6908e916c89bc568fdc7d63505f050166bbb5f64e3ce3c38354fa9"
+      "shared-2.mjs": "c874e210fd44c78a28b0ac492b56f6b2b0b8bb792f6631cc026fd64afcc52c50"
     },
     "r3b-transcript-v4": {
       "render-error-boundary.mjs": "104d46e2a317978ebad5509edff84aef4da48db0d8eeac2d6b6c4ff3909e4337"
@@ -60,6 +60,30 @@
       "name": "ToolApprovalActions",
       "export": "t",
       "declarationSha256": "4e15dd4819a23d86ca482efea49716561a7b816750c718d91c32ddc60ac5e115",
+      "pinned": true
+    },
+    {
+      "file": "shared-26-B-POtn5S.js",
+      "local": "cT",
+      "name": "ApprovalActions",
+      "export": "Vf",
+      "declarationSha256": "a6e5712fd6d7f9f1a4de584ac8b739b57bddaaa559cbceef77b936271fadbfd9",
+      "pinned": true
+    },
+    {
+      "file": "shared-26-B-POtn5S.js",
+      "local": "lT",
+      "name": "ApprovalActionButton",
+      "export": null,
+      "declarationSha256": "daec5a0a78a8afd7544f09da7bd3f05ef6588c54871f1e0f070a461e05c34e0a",
+      "pinned": true
+    },
+    {
+      "file": "shared-26-B-POtn5S.js",
+      "local": "eT",
+      "name": "useApprovalAllowArm",
+      "export": "Xf",
+      "declarationSha256": "084b76483c15d9bf98c1f52233850699d1d1c95e761fbb77f43bfd4c181397f4",
       "pinned": true
     }
   ],
@@ -3521,8 +3545,8 @@
     {
       "module": "c9d6d9802.mjs",
       "local": "o",
-      "kind": "linked",
-      "from": "../frame-sidebar-nav/shared-183.mjs",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-183.mjs",
       "name": "X",
       "via": "shared-183-B2N6Zy4J.js:im"
     },
@@ -4257,8 +4281,8 @@
     {
       "module": "c96142a4d.mjs",
       "local": "ye",
-      "kind": "linked",
-      "from": "../frame-sidebar-nav/shared-183.mjs",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-183.mjs",
       "name": "X",
       "via": "shared-183-B2N6Zy4J.js:im"
     }

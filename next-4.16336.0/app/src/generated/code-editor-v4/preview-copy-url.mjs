@@ -3,10 +3,10 @@
 import { e as $cds_core_browser_preload_helper_e } from "../cds-core/browser-preload-helper.mjs";
 import {
   GO as $cds_core_shared_0_GO,
-  hu as $cds_core_shared_0_hu,
   useEventCallback as $cds_core_shared_0_useEventCallback,
   yu as $cds_core_shared_0_yu,
 } from "../cds-core/shared-0.mjs";
+import { Jo as $cds_core_shared_25_Jo } from "../cds-core/shared-25.mjs";
 import { qN as $cds_core_shared_62_qN } from "../cds-core/shared-62.mjs";
 import {
   J0 as $cds_core_shared_frame_J0,
@@ -80,62 +80,6 @@ const $c_vendor_intl_BJgYK7RA = (() => {
   }
   return { q };
 })();
-// shared-0-CnnWnVrT.js
-const $c_shared_0_CnnWnVrT = (() => {
-  const hu = $cds_core_shared_0_hu;
-  function gu(e) {
-    return !e.rules?.some(
-      (e) =>
-        typeof e == "object" && !!e && Object.keys(e).some((e) => hu.has(e)),
-    );
-  }
-  function _u(e) {
-    if (!gu(e)) return;
-    let t = e.rules?.find((e) => "force" in e);
-    return t ? t.force : e.defaultValue;
-  }
-  return { _u, gu };
-})();
-// shared-25-D-aF0gt9.js
-const $c_shared_25_D_aF0gt9 = (() => {
-  const _ = $react_useContext;
-  const J9 = $cds_core_shared_frame_J9;
-  const J2 = $cds_core_shared_frame_J2;
-  const K2 = $cds_core_shared_frame_K2;
-  const Jr = $cds_core_vendor_flags_Vt;
-  const H = $cds_core_shared_0_yu;
-  const { _u: ot, gu: Ht } = $c_shared_0_CnnWnVrT;
-  function Ko(e, t) {
-    return e?.growthbook?.getForcedFeatures().get(t);
-  }
-  function Jo(e) {
-    let $ = J9(3),
-      t = _(Jr);
-    return (J2($, 0, e, t) ? K2($, 0, e, t, es(t, e)) : $[2]).on;
-  }
-  function es(e, t) {
-    let n = e?.growthbook;
-    if (!n) return { on: !1, inExperiment: !1, inPayload: !1 };
-    let r = H(t),
-      i = Ko(e, r);
-    if (i !== void 0) return { on: !!i, inExperiment: !1, inPayload: !0 };
-    let a = n.getFeatures()?.[r];
-    if (!a) return { on: !1, inExperiment: !1, inPayload: !1 };
-    let o = a.rules;
-    return {
-      on: !!ot(a),
-      inPayload: !0,
-      inExperiment:
-        Ht(a) &&
-        !!o?.some(
-          (e) =>
-            Array.isArray(e.tracks) &&
-            e.tracks.some((e) => e?.result?.inExperiment !== !1),
-        ),
-    };
-  }
-  return { Jo };
-})();
 // c51596d2b-ovCNzv4r.js
 const $c_c51596d2b_ovCNzv4r = (() => {
   const a = $react_useContext;
@@ -143,8 +87,8 @@ const $c_c51596d2b_ovCNzv4r = (() => {
   const J2 = $cds_core_shared_frame_J2;
   const K2 = $cds_core_shared_frame_K2;
   const h = $cds_core_shared_0_yu;
+  const _ = $cds_core_shared_25_Jo;
   const A = $cds_core_vendor_flags_Vt;
-  const { Jo: _ } = $c_shared_25_D_aF0gt9;
   function q(e) {
     let $ = J9(3),
       t = _(e),

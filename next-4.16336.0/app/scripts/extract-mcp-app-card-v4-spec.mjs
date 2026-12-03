@@ -45,10 +45,11 @@ export const chunks = {
   'shared-183-B2N6Zy4J.js': { target: 'shared-183.mjs', isolate: { target: 'tool-names.mjs', locals: ['Bx'] }, roots: { Bx: 'mcpServerSegment' }, features: {"Bx": ["return e.replace(/[^a-zA-Z0-9_-]/g, \"_\");"]} },
   'shared-123-1Hc1RTKl.js': { target: 'shared-123.mjs', roots: { yE: 'isVisualizeToolName', IC: 'errorTags', LC: 'tagError', X: 'assertNever', Lj: 'claudeInChromeServerName' }, features: {"yE": ["e.startsWith(\"visualize:\")", "e.startsWith(\"mcp__visualize__\")", "e.startsWith(\"mcp__6f616b42-0ed8-571e-823f-ee4aca6b7ce9__\")", "e.startsWith(\"mcp__local_visualize__\")", "e.startsWith(\"mcp__internal_visualize__\")"], "IC": ["var IC = new WeakMap();"], "LC": ["return (IC.set(t, e), t);"], "X": ["\"assert_never\",", "Unhandled discriminated union member: "], "Lj": ["var Lj = \"Claude in Chrome\";"]} },
   'shared-92-BOgyxePb.js': { target: 'shared-92.mjs', roots: { FM: 'variationSelectors' }, features: {"FM": ["var FM = new Set([\"\\uFE0E\", \"\\uFE0F\"]);"]} },
-  // Ha: load the public suffix list chunk once (3.6556.2 shared-78 _o); the host does not load it, so the favicon derives
-  // no remote URL (letter / globe).
-  'shared-62-DoCqVpIq.js': { target: 'shared-62.mjs',
-    localCuts: { Ha: { name: 'loadPublicSuffixList', features: [{ loose: 'return typeof window > "u" ? Promise.resolve() : ((Pa ??= Va()), Pa);' }] } } },
+  // prep 11-26 (cds-core wave cc3): shared-62 Ha (load the public suffix list chunk once) is cds-core's writer_shared62_Ha now and
+  // the favicon path reaches it through cds-core, whose absent PSL chunk (cd668e25e) rejects the load (hosts stay unclassified,
+  // the same letter / globe answer). Was: localCuts { Ha: { name: 'loadPublicSuffixList', features: ['return typeof window >
+  // "u" ? Promise.resolve() : ((Pa ??= Va()), Pa);'] } } on the shared-62.mjs target.
+  'shared-62-DoCqVpIq.js': { target: 'shared-62.mjs' },
   'shared-31-C9BqSSuD.js': { target: 'shared-31.mjs', roots: { dC: 'mcpAppModelContextStore' }, features: {"dC": ["statesByConversation: {},", "readBackByConversation: {},", "updateModelContext: async (n, r, i, a) => {"]} },
 };
 export const adapters = {

@@ -9,6 +9,7 @@ import {
   useIncognitoChat as Ky,
   FormattedMessage as Q,
   preloadChatSparkSprites as Tb,
+  chatSparkGreeting as U$,
   useChatSettingsPanel as Zy,
   useCanGiveChatFeedback as hg,
   useIsLocalAgentModeContext as oc,
@@ -33,6 +34,7 @@ import { useDirection as P, clsx as l } from "../cds-core/vendor-frame.mjs";
 import { Cb as AS } from "../frame-sidebar-nav/shared-33.mjs";
 import { SU as jS } from "../working-line-v4/activity-sprites.mjs";
 import { EW as Fu } from "./shared-183.mjs";
+import { vd as On } from "./shared-25.mjs";
 import { zQ as Ap, BQ as Ep } from "./shared-8.mjs";
 import {
   J0,
@@ -48,15 +50,243 @@ import {
   K3,
   K4,
   K5,
+  Bg as ze,
 } from "./shared-frame.mjs";
+import { on as Mp, br as jp } from "./vendor-motion.mjs";
 import {
+  useLayoutEffect as F,
+  useRef as N,
   memo as b,
   useSyncExternalStore as c,
   useState as m,
   useReducer as s,
   useEffect as w,
 } from "react";
+import { createPortal as d } from "react-dom";
 import { jsxs as f, Fragment as h, jsx as u } from "react/jsx-runtime";
+var rB = { stiffness: 1200, damping: 70, mass: 1 };
+var iB = 10;
+var aB = 1e3;
+function oB({ fromY: e, toY: t, velocity: n, startMs: r }) {
+  let i = t - e,
+    a = Math.min(0.5, Math.abs(i) / 100),
+    o = Mp({
+      keyframes: [e, t],
+      velocity: n,
+      restDelta: a,
+      restSpeed: a * 20,
+      ...rB,
+    }),
+    s =
+      o.velocity ??
+      ((e) => (o.next(e + 0.5).value - o.next(e - 0.5).value) * 1e3),
+    c = 0;
+  for (; c < aB && !o.next(c).done; ) c += iB;
+  let l = [],
+    u = Math.max(2, Math.round(c / iB) + 1);
+  for (let t = 0; t < u; t++) {
+    let n = (c * t) / (u - 1),
+      r = t === u - 1 ? 1 : (o.next(n).value - e) / i;
+    l.push(String(Math.round(r * 1e4) / 1e4));
+  }
+  let d = `linear(${l.join(", ")})`;
+  return {
+    startMs: r,
+    fromY: e,
+    toY: t,
+    durationMs: c,
+    easing: d,
+    at(i) {
+      let a = i - r;
+      if (a >= c) return { y: t, v: 0 };
+      if (a <= 0) return { y: e, v: n };
+      let l = o.next(a);
+      return l.done ? { y: t, v: 0 } : { y: l.value, v: s(a) };
+    },
+  };
+}
+function sB(e, t) {
+  let n = Math.sqrt(rB.stiffness / rB.mass);
+  return Math.min(e, n * t);
+}
+function cB({
+  first: e,
+  reducedMotion: t,
+  supported: n,
+  hidden: r,
+  dx: i,
+  dy: a,
+  targetDy: o,
+  screenDy: s,
+}) {
+  return e
+    ? "first"
+    : t
+      ? "reduced-motion"
+      : n
+        ? r
+          ? "hidden"
+          : Math.abs(a) < 0.5
+            ? "in-place"
+            : Math.abs(s) < Math.abs(o) / 2
+              ? "stationary"
+              : Math.abs(i) >= 0.5
+                ? "sideways"
+                : a < 0
+                  ? "upward"
+                  : null
+        : "unsupported";
+}
+function lB(e) {
+  let t = 0,
+    n = e.translate;
+  n && n !== "none" && (t += parseFloat(n.split(/\s+/)[1] ?? "0") || 0);
+  let r = e.transform;
+  return (r && r !== "none" && (t += new DOMMatrixReadOnly(r).f), t);
+}
+function uB(e) {
+  let t = e.timeline?.currentTime;
+  return typeof t == "number" ? t : null;
+}
+var dB = b(function (e) {
+  let $ = J9(13),
+    {
+      anchor: t,
+      footerRowRef: n,
+      getScrollElement: r,
+      lifted: i,
+      children: a,
+    } = e,
+    o = N(null),
+    s,
+    c;
+  (J3($, 0, t, n, r)
+    ? ((s = () => {
+        let e = o.current,
+          i = n.current,
+          a = t.parentElement;
+        if (!e || !i || !a) return;
+        let s = t.ownerDocument,
+          c = On(s),
+          l = r?.() ?? null,
+          u = typeof e.animate == "function" && jp(),
+          d = null,
+          f = null,
+          p = null,
+          m = s.hidden,
+          h = () => {
+            s.hidden && (m = !0);
+          };
+        s.addEventListener("visibilitychange", h);
+        let g = () => {
+            let n = t.getBoundingClientRect(),
+              r = i.getBoundingClientRect(),
+              a = lB(c.getComputedStyle(i)),
+              o = uB(s),
+              h = l?.scrollTop ?? 0,
+              g = r.top - a,
+              _ = r.left - n.left,
+              v = g - n.top;
+            if (d && Math.abs(_ - d.x) < 0.5 && Math.abs(v - d.y) < 0.5) {
+              ((d = { x: d.x, y: d.y, screenTop: g, scrollTop: h }),
+                (m = s.hidden));
+              return;
+            }
+            let y = f && o !== null ? f.at(o) : { y: d?.y ?? v, v: 0 },
+              b = cB({
+                first: d === null,
+                reducedMotion: ze(),
+                supported: u && o !== null,
+                hidden: m,
+                dx: d ? _ - d.x : 0,
+                dy: v - y.y,
+                targetDy: d ? v - d.y : 0,
+                screenDy: d ? g - d.screenTop : 0,
+              });
+            ((d = { x: _, y: v, screenTop: g, scrollTop: h }), (m = s.hidden));
+            let x = p;
+            (b !== null || o === null
+              ? ((e.style.transform = `translate(${_}px, ${v}px)`),
+                (f = null),
+                (p = null))
+              : ((f = oB({
+                  fromY: y.y,
+                  toY: v,
+                  velocity: sB(y.v, v - y.y),
+                  startMs: o,
+                })),
+                (p = e.animate(
+                  {
+                    transform: [
+                      `translate(${_}px, ${y.y}px)`,
+                      `translate(${_}px, ${v}px)`,
+                    ],
+                  },
+                  {
+                    duration: f.durationMs,
+                    easing: f.easing,
+                    fill: "forwards",
+                  },
+                )),
+                (p.startTime = o)),
+              x?.cancel());
+          },
+          _ = () => {
+            d &&
+              l &&
+              ((d.screenTop -= l.scrollTop - d.scrollTop),
+              (d.scrollTop = l.scrollTop));
+          };
+        l?.addEventListener("scroll", _, { passive: !0 });
+        let v = new (c.ResizeObserver ?? ResizeObserver)(g);
+        v.observe(a);
+        let y = t.closest("[data-rocksteady-sizer]");
+        y && v.observe(y);
+        let b = i.closest('[data-testid="transcript-trailing"]');
+        return (
+          b &&
+            (v.observe(b),
+            b.nextElementSibling && v.observe(b.nextElementSibling)),
+          () => {
+            (s.removeEventListener("visibilitychange", h),
+              l?.removeEventListener("scroll", _),
+              v.disconnect(),
+              p && d && (e.style.transform = `translate(${d.x}px, ${d.y}px)`),
+              p?.cancel());
+          }
+        );
+      }),
+      (c = [t, n, r]),
+      K4($, 0, t, n, r, s, c))
+    : ((s = $[3]), (c = $[4])),
+    F(s, c));
+  let f = i && "-translate-y-[1.625rem]",
+    p = J1($, 5, f)
+      ? K1(
+          $,
+          5,
+          f,
+          l(
+            "flex items-center transition-transform duration-300 ease-out motion-reduce:transition-none",
+            f,
+          ),
+        )
+      : $[6],
+    m = J2($, 7, a, p)
+      ? K2(
+          $,
+          7,
+          a,
+          p,
+          u("div", {
+            ref: o,
+            className: "absolute left-0 top-0",
+            children: u("div", { className: p, children: a }),
+          }),
+        )
+      : $[9];
+  return J2($, 10, t, m) ? K2($, 10, t, m, d(m, t)) : $[12];
+});
 function a$() {
   return DS();
 }
@@ -119,17 +349,6 @@ function s$(e) {
 }
 function c$() {
   return a$();
-}
-function U$(e) {
-  return e > 24 && e < 32
-    ? "Ugh, well you can\u2019t do that forever"
-    : e > 18 && e <= 24
-      ? "Alright, alright, you have my attention!"
-      : e > 12 && e <= 18
-        ? "Are you still doing that?"
-        : e > 5 && e <= 12
-          ? "Yes, yes. What can I do for you?"
-          : "Hi, I\u2019m Claude. How can I help you today?";
 }
 var W$ = b(function (e) {
   let $ = J9(19),
@@ -381,11 +600,11 @@ function H9(e) {
                   ? f(h, {
                       children: [
                         u(yn, {
-                          href: "https://support.anthropic.com/en/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on",
+                          href: "https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on",
                           target: "_blank",
                           rel: "noopener noreferrer",
                           className:
-                            "not-hover:not-focus-visible:text-muted-as-tertiary hover:underline underline-offset-2",
+                            "not-hover:not-focus-visible:text-muted hover:underline underline-offset-2",
                           children:
                             i && !w
                               ? u(Q, {
@@ -404,7 +623,7 @@ function H9(e) {
                                       f("span", {
                                         className: l(
                                           "hidden @[38rem]:inline",
-                                          "group-data-[disclaimer-tight]/chin-trail:!hidden @max-[60rem]:group-data-[chip]/chin-trail:!hidden",
+                                          "group-data-[disclaimer-tight]/chin-trail:!hidden @max-[60rem]:group-data-[short-line]/chin-trail:!hidden",
                                         ),
                                         children: [
                                           " ",
@@ -460,11 +679,11 @@ function H9(e) {
                     : n
                       ? r
                       : u(yn, {
-                          href: "https://support.anthropic.com/en/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on",
+                          href: "https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on",
                           target: "_blank",
                           rel: "noopener noreferrer",
                           className:
-                            "not-hover:not-focus-visible:text-muted-as-tertiary hover:text-secondary transition",
+                            "not-hover:not-focus-visible:text-muted hover:text-secondary transition",
                           children: i
                             ? u(Q, {
                                 defaultMessage:
@@ -498,4 +717,4 @@ function H9(e) {
       )
     : $[24];
 }
-export { Zce as ChatFooterSpark, H9 as ChatDisclaimer };
+export { Zce as ChatFooterSpark, dB as ChatLiveRowSpark, H9 as ChatDisclaimer };

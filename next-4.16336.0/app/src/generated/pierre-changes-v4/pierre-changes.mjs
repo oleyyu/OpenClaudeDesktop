@@ -245,6 +245,21 @@ var so = {
       id: "NExGtQy+Wf",
     },
   }),
+  notPushedNothingAhead: dt({
+    row: { defaultMessage: "Not pushed yet", id: "4Kf92ksSDT" },
+    tooltip: {
+      defaultMessage: "This file hasn\u2019t been pushed to GitHub yet.",
+      id: "NudGW4W3V1",
+    },
+  }),
+  differs: dt({
+    row: { defaultMessage: "Differs from GitHub", id: "5sqXIk31yd" },
+    tooltip: {
+      defaultMessage:
+        "This session\u2019s copy of the file differs from the one on GitHub, which is shown here.",
+      id: "KTIlEiIUy+",
+    },
+  }),
 };
 function co(e) {
   let $ = J9(79),
@@ -401,7 +416,13 @@ function co(e) {
         ? ((W = n(Wt, {
             fileName: r,
             size: "xs",
-            className: "shrink-0 text-muted-as-secondary",
+            className: t(
+              "shrink-0",
+              r.startsWith("\u2026 ") ||
+                r.includes(" hidden from Git by index flags (")
+                ? "text-secondary"
+                : "text-muted-control",
+            ),
           })),
           K1($, 46, r, W))
         : (W = $[47]),
@@ -412,7 +433,14 @@ function co(e) {
       (V = !0),
       (ne = "bottom"),
       (H = !1),
-      (R = t("flex min-w-0 text-body", f?.ink ?? "text-secondary")),
+      (R = t(
+        "flex min-w-0 text-body",
+        f?.ink ??
+          (r.startsWith("\u2026 ") ||
+          r.includes(" hidden from Git by index flags (")
+            ? "text-secondary"
+            : "text-primary"),
+      )),
       K5($, 0, a, T, o, u, l, r, M),
       K5(
         $,

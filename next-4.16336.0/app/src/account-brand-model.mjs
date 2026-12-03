@@ -18,6 +18,7 @@ const RULES = [
   [/^github-copilot\b/, "githubcopilot"],
   [/^google\b/, "google"],
   [/^gemini\b/, "gemini"],
+  [/^antigravity\b/, "antigravity"],
   [/^grok\b/, "grok"],
   [/^xai\b/, "xai"],
   [/^kimi\b/, "kimi"],

@@ -226,6 +226,7 @@ var CO = p(function (e) {
       onEdit: i,
       steerBusy: a,
       sortable: s,
+      notSent: _ns,
     } = e,
     d = Sa(),
     f = r_(t.id),
@@ -256,7 +257,7 @@ var CO = p(function (e) {
     L = E !== null,
     [R, z] = l(!1),
     B;
-  if (J1($, 9, _) || J5($, 10, t.id, d, n, i, r, f)) {
+  if (J2($, 9, _, _ns) || J5($, 10, t.id, d, n, i, r, f)) {
     if (((B = []), i)) {
       let e = J1($, 17, d)
           ? K1(
@@ -291,17 +292,15 @@ var CO = p(function (e) {
       B.push(i);
     }
     if (n) {
-      let e = J1($, 35, d)
-          ? K1(
-              $,
-              35,
-              d,
-              d.formatMessage({
-                defaultMessage: "Remove from queue",
-                id: "pu9H1Nruwc",
-              }),
-            )
-          : $[36],
+      let e = _ns
+          ? d.formatMessage({
+              defaultMessage: "Remove message",
+              id: "JfjG9hqbVv",
+            })
+          : d.formatMessage({
+              defaultMessage: "Remove from queue",
+              id: "pu9H1Nruwc",
+            }),
         r = B.length > 0,
         i = J2($, 37, t.id, n) ? I2($, 37, () => n(t.id), t.id, n) : $[39],
         a = J4($, 40, e, r, i, f)
@@ -351,104 +350,83 @@ var CO = p(function (e) {
               ? `${yO} ${bO}`
               : `${fO} ${pO}`
       : "",
-    ne = J1($, 45, d)
-      ? K1(
-          $,
-          45,
-          d,
-          d.formatMessage({
-            defaultMessage: "Queued message actions",
-            id: "BTu5Yx926X",
-          }),
-        )
-      : $[46],
+    ne = _ns
+      ? d.formatMessage({
+          defaultMessage: "Held message actions",
+          id: "LrQD+rxoxL",
+        })
+      : d.formatMessage({
+          defaultMessage: "Queued message actions",
+          id: "BTu5Yx926X",
+        }),
     re = `flex-1 min-w-0 text-body line-clamp-2 select-text ${f ? "text-muted-as-secondary" : "text-primary"} ${q}`,
+    _ti = _ns ? $D(t, d) : void 0,
     ae = J1($, 47, t) ? K1($, 47, t, o(eO, { entry: t })) : $[48],
-    oe = J2($, 49, re, ae)
-      ? K2($, 49, re, ae, o("span", { className: re, children: ae }))
-      : $[51],
-    J = J5($, 52, ne, D, L, H, K, d, k, V, h, v, g, p, m, j, f)
-      ? K5(
-          $,
-          52,
-          ne,
-          D,
-          L,
-          H,
-          K,
-          d,
-          k,
-          V,
-          h,
-          v,
-          g,
-          p,
-          m,
-          j,
-          f,
-          H &&
-            c("span", {
-              className:
-                "absolute end-1.25 top-1/2 flex -translate-y-1/2 items-center gap-0.5",
-              children: [
-                f &&
-                  o(O, {
-                    variant: "ghost",
-                    iconOnly: !0,
-                    size: "sm",
-                    icon: "X",
-                    "aria-label": d.formatMessage({
-                      defaultMessage: "Remove from queue",
-                      id: "pu9H1Nruwc",
-                    }),
-                    busy: !0,
-                    busyLabel: h,
-                  }),
-                m && o(sO, { size: "sm" }),
-                p &&
-                  !f &&
-                  !m &&
-                  o(O, {
-                    variant: "ghost",
-                    iconOnly: !0,
-                    size: "sm",
-                    icon: "ArrowReturn",
-                    "aria-label": d.formatMessage({
-                      defaultMessage: "Send now",
-                      id: "drJdjjprFp",
-                    }),
-                    busy: !0,
-                    busyLabel: g,
-                  }),
-                v &&
-                  o("button", {
-                    ref: j,
-                    type: "button",
-                    "aria-label": d.formatMessage({
-                      defaultMessage: "Reorder queued message",
-                      id: "9kugsu9NjU",
-                    }),
-                    ...D,
-                    ...k,
-                    className: `shrink-0 grid h-5 w-5 place-items-center ${L ? "cursor-grabbing text-primary" : "cursor-grab active:cursor-grabbing text-muted-as-secondary hover:text-primary"} ${K}`,
-                    children: o(te, { name: "Reorder", size: "sm" }),
-                  }),
-                V.length > 0 &&
-                  o(tf, {
-                    trigger: "icon",
-                    variant: "ghost",
-                    size: "sm",
-                    "aria-label": ne,
-                    items: V,
-                    side: "bottom",
-                    align: "end",
-                    onOpenChange: z,
-                    className: `${L ? "pointer-events-none" : ""} ${K}`,
-                  }),
-              ],
+    oe = o("span", { className: re, title: _ti, children: ae }),
+    J =
+      H &&
+      c("span", {
+        className:
+          "absolute end-1.25 top-1/2 flex -translate-y-1/2 items-center gap-0.5",
+        children: [
+          f &&
+            o(O, {
+              variant: "ghost",
+              iconOnly: !0,
+              size: "sm",
+              icon: "X",
+              "aria-label": _Ce(d, _ns),
+              busy: !0,
+              busyLabel: h,
             }),
-        )
-      : $[67],
+          m && o(sO, { size: "sm" }),
+          p &&
+            !f &&
+            !m &&
+            o(O, {
+              variant: "ghost",
+              iconOnly: !0,
+              size: "sm",
+              icon: "ArrowReturn",
+              "aria-label": d.formatMessage({
+                defaultMessage: "Send now",
+                id: "drJdjjprFp",
+              }),
+              busy: !0,
+              busyLabel: g,
+            }),
+          v &&
+            o("button", {
+              ref: j,
+              type: "button",
+              "aria-label": _ns
+                ? d.formatMessage({
+                    defaultMessage: "Reorder held message",
+                    id: "ShcfGE38JX",
+                  })
+                : d.formatMessage({
+                    defaultMessage: "Reorder queued message",
+                    id: "9kugsu9NjU",
+                  }),
+              ...D,
+              ...k,
+              className: `shrink-0 grid h-5 w-5 place-items-center ${L ? "cursor-grabbing text-primary" : "cursor-grab active:cursor-grabbing text-muted-as-secondary hover:text-primary"} ${K}`,
+              children: o(te, { name: "Reorder", size: "sm" }),
+            }),
+          V.length > 0 &&
+            o(tf, {
+              trigger: "icon",
+              variant: "ghost",
+              size: "sm",
+              "aria-label": ne,
+              items: V,
+              side: "bottom",
+              align: "end",
+              onOpenChange: z,
+              className: `${L ? "pointer-events-none" : ""} ${K}`,
+            }),
+        ],
+      }),
     se = J2($, 68, J, oe)
       ? K2($, 68, J, oe, c(u, { children: [oe, J] }))
       : $[70],
@@ -511,7 +489,24 @@ var CO = p(function (e) {
 });
 var wO = p(function (e) {
   let $ = J9(18),
-    t = e.entries.length;
+    t = e.entries.length,
+    _i = Sa(),
+    _id = y(),
+    _ann =
+      t === 0 || e.notSent
+        ? ""
+        : _i.formatMessage(
+            {
+              defaultMessage:
+                "{count, plural, one {# message queued} other {# messages queued}}",
+              id: "ezsVmYezso",
+            },
+            { count: t },
+          );
+  h(
+    () => (e.onAnnounce?.(_id, _ann), () => e.onAnnounce?.(_id, "")),
+    [e.onAnnounce, _id, _ann],
+  );
   if (t === 0) return null;
   let n;
   if (t === 1) {
@@ -522,39 +517,24 @@ var wO = p(function (e) {
       s = r || !SO(t) ? void 0 : e.onSteer,
       c = i || r ? void 0 : e.onEdit,
       l = e.steerBusy === !0,
-      u = e.steerHeadOnly === !0;
-    n =
-      J1($, 0, t) || J5($, 1, e.joinTop, a, s, c, l, u)
-        ? I5(
-            $,
-            1,
-            Z1(
-              $,
-              0,
-              o(DO, {
-                entry: t,
-                onCancel: a,
-                onSteer: s,
-                onEdit: c,
-                steerBusy: l,
-                steerStops: u,
-                joinTop: e.joinTop,
-              }),
-              t,
-            ),
-            e.joinTop,
-            a,
-            s,
-            c,
-            l,
-            u,
-          )
-        : $[7];
+      u = e.steerHeadOnly === !0 && e.steerKeepsTurn !== !0,
+      _st = e.steerStartsTurn === !0;
+    n = o(DO, {
+      entry: t,
+      onCancel: a,
+      onSteer: s,
+      onEdit: c,
+      steerBusy: l,
+      steerStops: u,
+      steerStartsTurn: _st,
+      joinTop: e.joinTop,
+      notSent: e.notSent,
+    });
   } else n = J1($, 8, e) ? K1($, 8, e, o(OO, { ...e })) : $[9];
   let { exiting: r, onExited: i } = e,
     a = r !== void 0 && r,
     s = `${Oy} ${a ? "epitaxy-band-exit" : ""}`,
-    c = J2($, 10, a, i)
+    _c = J2($, 10, a, i)
       ? K2(
           $,
           10,
@@ -566,25 +546,18 @@ var wO = p(function (e) {
               }
             : void 0,
         )
-      : $[12];
-  return J4($, 13, n, a, s, c)
-    ? K4(
-        $,
-        13,
-        n,
-        a,
-        s,
-        c,
-        o("div", { className: s, inert: a, onAnimationEnd: c, children: n }),
-      )
-    : $[17];
+      : $[12],
+    _b = o("div", { className: s, inert: a, onAnimationEnd: _c, children: n });
+  return e.head === void 0
+    ? _b
+    : c("div", { className: "flex w-full flex-col", children: [e.head, _b] });
 });
 function TO(e) {
   return e.closest("[data-take-back-entry]");
 }
 function EO(e) {
   let $ = J9(14),
-    { label: t, busy: n, busyLabel: r, stops: i, onPress: a } = e,
+    { label: t, busy: n, busyLabel: r, stops: i, starts: _st, onPress: a } = e,
     s = b(null);
   Ah(s, TO);
   let l = y(),
@@ -613,22 +586,20 @@ function EO(e) {
           }),
         )
       : $[5],
-    f = J1($, 6, i)
-      ? K1(
-          $,
-          6,
-          i,
-          i
-            ? o(Q, {
-                defaultMessage: "Stops Claude\u2019s current response.",
-                id: "6Wu6VFE8rB",
-              })
-            : o(Q, {
-                defaultMessage: "Claude reads this message at its next step.",
-                id: "2jgJ/J75kk",
-              }),
-        )
-      : $[7],
+    f = _st
+      ? o(Q, {
+          defaultMessage: "Claude starts a new response with this message.",
+          id: "y9tdCDtgjP",
+        })
+      : i
+        ? o(Q, {
+            defaultMessage: "Stops Claude\u2019s current response.",
+            id: "6Wu6VFE8rB",
+          })
+        : o(Q, {
+            defaultMessage: "Claude reads this message at its next step.",
+            id: "2jgJ/J75kk",
+          }),
     p = J2($, 8, l, f)
       ? K2($, 8, l, f, o("span", { id: l, hidden: !0, children: f }))
       : $[10];
@@ -643,20 +614,12 @@ function DO(e) {
       onEdit: i,
       steerBusy: a,
       steerStops: s,
+      steerStartsTurn: _st,
       joinTop: l,
+      notSent: _ns,
     } = e,
     u = Sa(),
-    d = J1($, 0, u)
-      ? K1(
-          $,
-          0,
-          u,
-          u.formatMessage({
-            defaultMessage: "Remove from queue",
-            id: "pu9H1Nruwc",
-          }),
-        )
-      : $[1],
+    d = _Ce(u, _ns),
     f = J1($, 2, u)
       ? K1(
           $,
@@ -683,56 +646,27 @@ function DO(e) {
     v = aO(),
     y = ((m || h) && !g) || void 0,
     b = `${Co} px-lg select-none ${l ? "rounded-t-none border-t" : ""}`,
-    x = J0($, 6)
-      ? K0(
-          $,
-          6,
-          o("span", {
-            className: "text-body-medium text-primary shrink-0",
-            children: o(Q, {
-              defaultMessage:
-                "{count, plural, one {# message queued} other {# messages queued}}",
-              id: "ezsVmYezso",
-              values: { count: 1 },
-            }),
-          }),
-        )
-      : $[6],
-    S = J1($, 7, t)
-      ? K1(
-          $,
-          7,
-          t,
-          o("span", {
-            className:
-              "flex-1 min-w-0 truncate text-body text-muted-as-secondary",
-            children: o(eO, { entry: t }),
-          }),
-        )
-      : $[8],
+    x = o("span", {
+      className: "text-body-medium text-primary shrink-0",
+      children: o(_we, { count: 1, notSent: _ns }),
+    }),
+    S = o("span", {
+      className: "flex-1 min-w-0 truncate text-body text-muted-as-secondary",
+      title: _ns ? $D(t, u) : void 0,
+      children: o(eO, { entry: t }),
+    }),
     C = J1($, 9, g) ? K1($, 9, g, g && o(sO, { size: "base" })) : $[10],
-    w = J5($, 11, t.id, r, v, h, g, f, s)
-      ? I5(
-          $,
-          11,
-          r &&
-            !g &&
-            o(EO, {
-              label: f,
-              busy: h,
-              busyLabel: v,
-              stops: s,
-              onPress: () => r(t.id),
-            }),
-          t.id,
-          r,
-          v,
-          h,
-          g,
-          f,
-          s,
-        )
-      : $[18],
+    w =
+      r &&
+      !g &&
+      o(EO, {
+        label: f,
+        busy: h,
+        busyLabel: v,
+        stops: s,
+        starts: _st,
+        onPress: () => r(t.id),
+      }),
     T =
       J1($, 19, p) || J2($, 20, t.id, i)
         ? I2(
@@ -816,6 +750,7 @@ function OO(e) {
       steerHeadOnly: f,
       steerBusy: p,
       joinTop: m,
+      notSent: _ns,
     } = e,
     g = Sa(),
     [_, v] = l(!1),
@@ -910,38 +845,21 @@ function OO(e) {
     !_)
   ) {
     let e = `flex items-center gap-1.25 w-full min-w-0 ${wo} px-lg rounded-card bg-alpha-1 select-none text-start focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus hover:bg-alpha-2 ${m ? "rounded-t-none border-t" : ""}`,
-      n = J1($, 34, U)
-        ? K1(
-            $,
-            34,
-            U,
-            o("span", {
-              className: "text-body-medium text-primary shrink-0",
-              children: o(Q, {
-                defaultMessage:
-                  "{count, plural, one {# message queued} other {# messages queued}}",
-                id: "ezsVmYezso",
-                values: { count: U },
-              }),
+      n = o("span", {
+        className: "text-body-medium text-primary shrink-0",
+        children: o(_we, { count: U, notSent: _ns }),
+      }),
+      r = o("span", {
+        className: "flex-1 min-w-0 truncate text-body text-muted-as-secondary",
+        title: _ns ? $D(t[0], g) : void 0,
+        children: _ns
+          ? o(eO, { entry: t[0] })
+          : o(Q, {
+              defaultMessage: "Next: {preview}",
+              id: "5KO2nai1tW",
+              values: { preview: o(eO, { entry: t[0] }) },
             }),
-          )
-        : $[35],
-      r = J1($, 36, t[0])
-        ? I1(
-            $,
-            36,
-            o("span", {
-              className:
-                "flex-1 min-w-0 truncate text-body text-muted-as-secondary",
-              children: o(Q, {
-                defaultMessage: "Next: {preview}",
-                id: "5KO2nai1tW",
-                values: { preview: o(eO, { entry: t[0] }) },
-              }),
-            }),
-            t[0],
-          )
-        : $[37],
+      }),
       i = J0($, 38)
         ? K0(
             $,
@@ -973,33 +891,19 @@ function OO(e) {
       : $[42];
   }
   let q = `flex flex-col w-full rounded-card bg-alpha-1 select-none overflow-clip divide-y ${m ? "rounded-t-none border-t" : ""}`,
-    re = J1($, 43, U)
-      ? K1(
-          $,
-          43,
-          U,
-          o("span", {
-            className: "flex-1 min-w-0 text-body-medium text-primary",
-            children: o(Q, {
-              defaultMessage:
-                "{count, plural, one {# message queued} other {# messages queued}}",
-              id: "ezsVmYezso",
-              values: { count: U },
-            }),
-          }),
-        )
-      : $[44],
-    ie = J1($, 45, g)
-      ? K1(
-          $,
-          45,
-          g,
-          g.formatMessage({
-            defaultMessage: "Collapse queued messages",
-            id: "KZVLRZPNPH",
-          }),
-        )
-      : $[46],
+    re = o("span", {
+      className: "flex-1 min-w-0 text-body-medium text-primary",
+      children: o(_we, { count: U, notSent: _ns }),
+    }),
+    ie = _ns
+      ? g.formatMessage({
+          defaultMessage: "Collapse held messages",
+          id: "mIOY8xaueZ",
+        })
+      : g.formatMessage({
+          defaultMessage: "Collapse queued messages",
+          id: "KZVLRZPNPH",
+        }),
     ae = J1($, 47, ie)
       ? K1(
           $,
@@ -1032,47 +936,37 @@ function OO(e) {
         )
       : $[51],
     J = J0($, 52) ? K0($, 52, [rO]) : $[52],
-    se = J1($, 53, g)
-      ? K1(
-          $,
-          53,
-          g,
-          g.formatMessage({
-            defaultMessage: "Queued messages",
-            id: "wytZxjTMDw",
-          }),
-        )
-      : $[54],
-    Y;
-  if (J5($, 55, t, M, r, s, u, a, A, k, N, p, f)) {
-    let e = J5($, 67, M, r, s, u, a, A, k, N, p, f)
-      ? K5($, 67, M, r, s, u, a, A, k, N, p, f, (e, t) =>
-          c(
-            d,
-            {
-              children: [
-                t > 0 &&
-                  o("div", {
-                    role: "presentation",
-                    "aria-hidden": !0,
-                    className: "border-t",
-                  }),
-                o(CO, {
-                  entry: e,
-                  onCancel: M[t] ? void 0 : r,
-                  onSteer: A[t] && !M[t] && (!f || t === N) ? a : void 0,
-                  onEdit: k[t] || M[t] ? void 0 : s,
-                  steerBusy: p === !0,
-                  sortable: !!u && A[t] && !M[t],
-                }),
-              ],
-            },
-            e.id,
-          ),
-        )
-      : $[77];
-    ((Y = t.map(e)), K5($, 55, t, M, r, s, u, a, A, k, N, p, f, Y));
-  } else Y = $[66];
+    se = _ns
+      ? g.formatMessage({ defaultMessage: "Held messages", id: "ouLgjvxLcU" })
+      : g.formatMessage({
+          defaultMessage: "Queued messages",
+          id: "wytZxjTMDw",
+        }),
+    Y = t.map((e, t) =>
+      c(
+        d,
+        {
+          children: [
+            t > 0 &&
+              o("div", {
+                role: "presentation",
+                "aria-hidden": !0,
+                className: "border-t",
+              }),
+            o(CO, {
+              entry: e,
+              onCancel: M[t] ? void 0 : r,
+              onSteer: A[t] && !M[t] && (!f || t === N) ? a : void 0,
+              onEdit: k[t] || M[t] ? void 0 : s,
+              steerBusy: p === !0,
+              sortable: !!u && A[t] && !M[t],
+              notSent: _ns,
+            }),
+          ],
+        },
+        e.id,
+      ),
+    );
   let ce = J2($, 78, se, Y)
       ? K2(
           $,
@@ -1153,5 +1047,28 @@ function AO(e) {
 }
 function jO(e) {
   return e.id;
+}
+function _Ce(e, t) {
+  return t
+    ? e.formatMessage({ defaultMessage: "Remove message", id: "JfjG9hqbVv" })
+    : e.formatMessage({
+        defaultMessage: "Remove from queue",
+        id: "pu9H1Nruwc",
+      });
+}
+function _we(e) {
+  let { count: t, notSent: n } = e;
+  return n
+    ? o(Q, {
+        defaultMessage: "{count, plural, one {# message} other {# messages}}",
+        id: "a1/57EMIB0",
+        values: { count: t },
+      })
+    : o(Q, {
+        defaultMessage:
+          "{count, plural, one {# message queued} other {# messages queued}}",
+        id: "ezsVmYezso",
+        values: { count: t },
+      });
 }
 export { wO as QueuedMessageBar };

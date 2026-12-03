@@ -36,13 +36,13 @@ test('the confirm names the running core’s configuration, never a fixed DeepSe
   const { removeDeveloperServerPrompt } = await import('../src/developer-server-actions.mjs');
   const { setLocale, setAssistantName } = await import('../electron/i18n/index.mjs');
   for (const [core, name] of [['deepseek', 'DeepSeek Harness'], [{ engine: 'deepseek-harness' }, 'DeepSeek Harness'], [{}, 'Codex'], ['codex', 'Codex'],
-    [{ engine: 'zcode' }, 'ZCode'], ['opencode', 'OpenCode'], ['mimo', 'MiMo Code']])
+    ['opencode', 'OpenCode'], ['antigravity', 'Antigravity']])
     assert.match(removeDeveloperServerPrompt('local', core), new RegExp(`This changes the ${name} configuration\\.`), JSON.stringify(core));
   // A caller without boot.core (Settings › Developer before any core reports) gets the core this window runs, so the
   // DeepSeek core keeps its exact wording; only an assistant no core owns gets the neutral copy.
   try {
     for (const [assistant, expected] of [['DeepSeek', /This changes the DeepSeek Harness configuration\./], ['Codex', /This changes the Codex configuration\./],
-      ['GLM', /This changes the ZCode configuration\./], ['Acme', /This changes the agent core’s configuration\./]]) {
+      ['OpenCode', /This changes the OpenCode configuration\./], ['Acme', /This changes the agent core’s configuration\./]]) {
       setAssistantName(assistant);
       for (const core of [undefined, null, '']) {
         const prompt = removeDeveloperServerPrompt('local', core);
@@ -55,8 +55,8 @@ test('the confirm names the running core’s configuration, never a fixed DeepSe
     assert.match(shown, /Codex configuration/); assert.doesNotMatch(shown, /DeepSeek/);
   } finally { setAssistantName('DeepSeek'); }
   let asked = '';
-  await removeDeveloperServer('local', { confirm: message => { asked = message; return false; }, call() {}, refresh() {}, core: { engine: 'zcode' } });
-  assert.match(asked, /ZCode configuration/);
+  await removeDeveloperServer('local', { confirm: message => { asked = message; return false; }, call() {}, refresh() {}, core: { engine: 'opencode' } });
+  assert.match(asked, /OpenCode configuration/);
   try { setLocale('zh-CN'); assert.match(removeDeveloperServerPrompt('local', 'codex'), /这会更改 Codex 配置/); } finally { setLocale('en-US'); }
 });
 

@@ -2,6 +2,7 @@
 // notices out of state updaters, partial successes as addWarning, refusals and failures with official copy and timeouts),
 // the Code-only removal of host toasts and of the computer-use strip, and Customize's plugin results. Source-only:
 // official chunks are read (never run); host modules are rendered with react-dom/server through Vite SSR.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

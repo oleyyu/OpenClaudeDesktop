@@ -69,6 +69,7 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official3 from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -412,9 +413,186 @@ const target4 = (() => {
       features: ['function ad(){return j(Xu)??Qu}', 'Zu=e.look,Qu=e.lookBacked'] },
   ];
   const allowedGlobals = new Set([...legacy.allowedGlobals]);
+  // ── 6.28899.6 ports (claude-6.28899.6-1to1-20261130 library lane; port-with-citation, FIDELITY POLICY 3) ────────────
+  // cds-core stays on 4.16336.0, so routines-shared-v4 keeps its 4.16336.0 closure and provenance; each port below
+  // reproduces a 6.28899.6 change and is checked against the cited 6.28899.6 declaration by ports6().
+  const CF6 = 'cf8745532-D5r-Zj7U.js';
+  const CDBC6 = 'cdbc75b4b-Dwxj5ExZ.js';
+  const S18_6 = 'shared-18-D9aEQHpt.js';
+  const CF4 = 'cf8745532-CfAsJsxA.js';
+  const CDBC4 = 'cdbc75b4b-TExYNEy0.js';
+  const S18_4 = 'shared-18-Cfqwgjc5.js';
+  const portImports6 = {
+    [CF4]: {
+      _usePathname6: { kind: 'adapter', from: adapterModule, name: 'usePathname', via: 'shared-25-D-aF0gt9.js#nd' },
+      _CdsOverflowTooltip6: { kind: 'shared-graph', target: 'shared-frame.mjs', name: 'CdsOverflowTooltip', via: 'shared-frame-CJdE5Ria.js#dm' },
+    },
+  };
+  const ports6List = [
+    // library-05: 6.28899.6 cf8745532-D5r-Zj7U.js#y (generic link card / ProjectSpaceCard):
+    // current route aria-current + bg-neutral-hover, Spinner overlay classes, RTL description w-fit max-w-full text-start,
+    // bidi middle-ellipsis for mixed LTR-opening + RTL-rest titles, and min-w-0 to stop long-title column overflow.
+    { item: 'library-05', official: `${CF6}#y`, binding: `${CF4}#u`,
+      from: '_=r()==="rtl",v=J1($,0,g)?K1($,0,g,e("group h-full gap-xs",g)):$[1],y=_&&typeof l=="string"?"auto":void 0,b=J0($,2)?K0($,2,e("min-w-0 truncate text-body font-medium text-primary","[scroll-margin-top:var(--list-header-scroll-offset)]","df-link-card")):$[2],x=J3($,3,c,y,l)?K3($,3,c,y,l,t(i.Link,{dir:y,href:c,"data-primary":!0,className:b,children:l})):$[6],',
+      to: '_=r()==="rtl",_cur6=_usePathname6()===c,_bg6=_cur6?"bg-neutral-hover":void 0,_ariaCur6=_cur6||void 0,v=e("group h-full min-w-0 gap-xs",g),_rtlRe6=/[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF\\u{10800}-\\u{10FFF}\\u{1E800}-\\u{1EFFF}]/u,y=typeof l=="string"&&(_||_rtlRe6.test(l))?"auto":void 0,b=J0($,2)?K0($,2,e("min-w-0 truncate text-body font-medium text-primary","[scroll-margin-top:var(--list-header-scroll-offset)]","df-link-card")):$[2],_bidiSplit6=(()=>{if(typeof l!="string"||/\\p{Bidi_Control}|^\\s|\\s\\s|[^\\S ]/u.test(l))return null;let m=_rtlRe6.exec(l);if(!m||m.index<=0)return null;let op=l.slice(0,m.index),rs=l.slice(m.index);if(!op.endsWith(" ")||/[\\p{Ps}\\p{Pi}]/u.test(op))return null;return{opening:op,rest:rs}})(),_titleChild6=_bidiSplit6?n("span",{className:"relative flex min-w-0",children:[t(_CdsOverflowTooltip6,{dir:y,className:"relative z-1 opacity-0",children:l}),n("span",{"aria-hidden":!0,dir:"ltr",className:"pointer-events-none absolute inset-0 flex select-none",children:[t("span",{className:"-me-0.5 max-w-[calc(100%+--spacing(0.5))] shrink-0 overflow-hidden text-ellipsis whitespace-pre",children:_bidiSplit6.opening}),t("span",{dir:"rtl",className:"min-w-0 grow overflow-hidden text-ellipsis whitespace-pre",children:_bidiSplit6.rest})]})]}):l,x=t(i.Link,{dir:y,href:c,"aria-current":_ariaCur6,"data-primary":!0,className:b,children:_titleChild6}),',
+      evidence: ['"bg-neutral-hover"', '"aria-current":', 'relative z-1'],
+      why: 'current-route aria-current + bg-neutral-hover, bidi middle-ellipsis title, and min-w-0 card sizing' },
+    { item: 'library-05', official: `${CF6}#y`, binding: `${CF4}#u`,
+      from: 'className:a("line-clamp-3 text-body text-secondary",f??"mb-md")',
+      to: 'className:a("line-clamp-3 text-body text-secondary",_&&"w-fit max-w-full text-start",f??"mb-md")',
+      evidence: ['"w-fit max-w-full text-start"'],
+      why: 'RTL description adds w-fit max-w-full text-start' },
+    { item: 'library-05', official: `${CF6}#y`, binding: `${CF4}#u`,
+      from: 'className:"absolute end-3 top-3 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:opacity-100 touch:opacity-100"',
+      to: 'className:"absolute end-3 top-3 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:opacity-100 touch:opacity-100 has-[[data-cds=Spinner]]:opacity-100 motion-safe:has-[[data-cds=Spinner]]:transition-opacity motion-safe:has-[[data-cds=Spinner]]:delay-150 motion-safe:has-[[data-cds=Spinner]]:duration-0"',
+      evidence: ['has-[[data-cds=Spinner]]:opacity-100 motion-safe:has-[[data-cds=Spinner]]:transition-opacity motion-safe:has-[[data-cds=Spinner]]:delay-150 motion-safe:has-[[data-cds=Spinner]]:duration-0'],
+      why: 'keep overlay visible when containing a Spinner' },
+    { item: 'library-05', official: `${CF6}#y`, binding: `${CF4}#u`,
+      from: 'return J5($,21,v,D,S,C,E)?K5($,21,v,D,S,C,E,t(o,{children:n(i,{"data-grid-cell":"",className:v,children:[S,C,E,D]})})):$[26]',
+      to: 'return t(o,{children:n(i,{"data-grid-cell":"",className:v,backgroundClassName:_bg6,children:[S,C,E,D]})})',
+      evidence: ['backgroundClassName:'],
+      why: 'pass backgroundClassName (bg-neutral-hover when current route) to CdsCard' },
+
+    // library-31: 6.28899.6 cdbc75b4b-Dwxj5ExZ.js#wr (4.16 Cr): busyLabel Working… / Starting… & drop menu item icons.
+    { item: 'library-31', official: `${CDBC6}#wr`, binding: `${CDBC4}#Cr`,
+      from: 'size:M,tooltip:!1,className:"pointer-events-auto","aria-label":N',
+      to: 'size:M,tooltip:!1,busyLabel:b.formatMessage({defaultMessage:"Working\\u2026",id:"hsvAwBKpgC"}),className:"pointer-events-auto [scroll-margin-top:var(--list-header-scroll-offset)]","aria-label":N',
+      evidence: ['defaultMessage:"Working\\u2026",id:"hsvAwBKpgC"', '[scroll-margin-top:var(--list-header-scroll-offset)]'],
+      why: 'trigger button sets Working… busyLabel and scroll-margin-top' },
+    { item: 'library-31', official: `${CDBC6}#wr`, binding: `${CDBC4}#Cr`,
+      from: 'r(g.Item,{icon:"Play",disabled:l||v||p!==void 0,disabledReason:p,onClick:T(d),children:r(q,{defaultMessage:"Run now",id:"v+MsvNCgFi"})})',
+      to: 'r(g.Item,{busy:l,busyLabel:b.formatMessage({defaultMessage:"Starting\\u2026",id:"RFCwI6lJ1a"}),disabled:!l&&(v||p!==void 0),disabledReason:p,onClick:T(d),children:r(q,{defaultMessage:"Run now",id:"v+MsvNCgFi"})})',
+      evidence: ['defaultMessage:"Starting\\u2026",id:"RFCwI6lJ1a"'],
+      why: 'Run now removes Play icon and shows Starting… busyLabel when running' },
+    { item: 'library-31', official: `${CDBC6}#wr`, binding: `${CDBC4}#Cr`,
+      from: 'r(g.Item,{icon:t.enabled?"Pause":"Toggle",disabled:v,onClick:T(m),',
+      to: 'r(g.Item,{disabled:v,onClick:T(m),',
+      evidence: ['defaultMessage:"Pause",id:"s9HbCiWnAN"'],
+      why: 'Pause/Enable menu item drops Pause/Toggle icon' },
+    { item: 'library-31', official: `${CDBC6}#wr`, binding: `${CDBC4}#Cr`,
+      from: 'r(g.Item,{icon:"Edit",href:o??ae(t.id),',
+      to: 'r(g.Item,{href:o??ae(t.id),',
+      evidence: ['defaultMessage:"Edit",id:"wEQDC6Wv3/"'],
+      why: 'Edit menu item drops Edit icon' },
+    { item: 'library-31', official: `${CDBC6}#wr`, binding: `${CDBC4}#Cr`,
+      from: 'r(g.Item,{icon:"Projects",href:n,',
+      to: 'r(g.Item,{href:n,',
+      evidence: ['defaultMessage:"Open project",id:"fUM67kBzPI"'],
+      why: 'Open project menu item drops Projects icon' },
+    { item: 'library-31', official: `${CDBC6}#wr`, binding: `${CDBC4}#Cr`,
+      from: 'r(g.Item,{variant:"danger",icon:"Trash",disabled:v,',
+      to: 'r(g.Item,{variant:"danger",disabled:v,',
+      evidence: ['defaultMessage:"Delete",id:"K3r6DQW7h+"'],
+      why: 'Delete menu item drops Trash icon' },
+
+    // library-31: 6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Yn + shared-18-D9aEQHpt.js#hJ (4.16 shared-18 SY ScheduledTaskMenu):
+    // busyLabel Updating… on trigger, Starting… on Run now, and remove all menu item icons.
+    { item: 'library-31', official: `${CDBC6}#Yn`, binding: `${S18_4}#SY`,
+      from: 'size:Y,tooltip:!1,className:"pointer-events-auto","aria-label":re',
+      to: 'size:Y,tooltip:!1,className:"pointer-events-auto [scroll-margin-top:var(--list-header-scroll-offset)]",busyLabel:A.formatMessage({defaultMessage:"Updating\\u2026",id:"K0sz9Z7ade"}),"aria-label":re',
+      evidence: ['defaultMessage:"Updating\\u2026",id:"K0sz9Z7ade"', '[scroll-margin-top:var(--list-header-scroll-offset)]'],
+      why: 'ScheduledTaskMenu trigger adds Updating… busyLabel and scroll-margin-top' },
+    { item: 'library-31', official: `${S18_6}#iJ`, binding: `${S18_4}#SY`,
+      from: 'm(le.Item,{icon:"Play",disabled:r||!t.prompt,onClick:()=>{K()||n()},children:m(Z,{defaultMessage:"Run now",id:"v+MsvNCgFi"})})',
+      to: 'm(le.Item,{busy:r,busyLabel:A.formatMessage({defaultMessage:"Starting\\u2026",id:"RFCwI6lJ1a"}),disabled:!r&&!t.prompt,onClick:()=>{K()||n()},children:m(Z,{defaultMessage:"Run now",id:"v+MsvNCgFi"})})',
+      evidence: ['starting:{defaultMessage:"Starting\\u2026",id:"RFCwI6lJ1a"}'],
+      why: 'ScheduledTaskMenu Run now drops Play icon and shows Starting… busyLabel' },
+    { item: 'library-31', official: `${S18_6}#hJ`, binding: `${S18_4}#SY`,
+      from: 'm(le.Item,{icon:t.enabled?"Pause":"Toggle",disabled:R!==void 0,',
+      to: 'm(le.Item,{disabled:R!==void 0,',
+      evidence: ['id:"switch"'],
+      why: 'ScheduledTaskMenu Pause/Enable drops icon' },
+    { item: 'library-31', official: `${S18_6}#oJ`, binding: `${S18_4}#SY`,
+      from: 'm(le.Item,{"data-testid":"toggle-scheduled-task-pin-trigger",icon:_.pinned?"PinSlash":"Pin",onClick:_.onToggle,',
+      to: 'm(le.Item,{"data-testid":"toggle-scheduled-task-pin-trigger",onClick:_.onToggle,',
+      evidence: ['testId:"toggle-scheduled-task-pin-trigger"'],
+      why: 'ScheduledTaskMenu Pin/Unpin drops icon' },
+    { item: 'library-31', official: `${S18_6}#sJ`, binding: `${S18_4}#SY`,
+      from: 'm(le.Item,{"data-testid":"toggle-scheduled-task-read-trigger",onClick:q,icon:h.isUnread?"Eye":"EyeSlash",',
+      to: 'm(le.Item,{"data-testid":"toggle-scheduled-task-read-trigger",onClick:q,',
+      evidence: ['testId:"toggle-scheduled-task-read-trigger"'],
+      why: 'ScheduledTaskMenu Mark as read/unread drops icon' },
+    { item: 'library-31', official: `${S18_6}#hJ`, binding: `${S18_4}#SY`,
+      from: 'm(le.Item,{"data-testid":"rename-scheduled-task-trigger",icon:"Edit",onClick:()=>setTimeout(a,100),',
+      to: 'm(le.Item,{"data-testid":"rename-scheduled-task-trigger",onClick:()=>setTimeout(a,100),',
+      evidence: ['id:"rename"'],
+      why: 'ScheduledTaskMenu Rename drops icon' },
+    { item: 'library-31', official: `${S18_6}#aJ`, binding: `${S18_4}#SY`,
+      from: 'm(le.Item,{icon:a?"Settings":"Edit",onClick:()=>setTimeout(i,100),',
+      to: 'm(le.Item,{onClick:()=>setTimeout(i,100),',
+      evidence: ['id:"edit"'],
+      why: 'ScheduledTaskMenu Edit drops icon' },
+    { item: 'library-31', official: 'c0e325f99-DLZWa3My.js#M', binding: `${S18_4}#SY`,
+      from: 'm(le.Item,{icon:"Cloud",disabled:!G.ok||w,',
+      to: 'm(le.Item,{disabled:!G.ok||w,',
+      evidence: ['defaultMessage:"Move to cloud",id:"Rl96x0Mg7A"'],
+      why: 'ScheduledTaskMenu Move to cloud drops icon' },
+    { item: 'library-31', official: `${S18_6}#lJ`, binding: `${S18_4}#SY`,
+      from: 'm(le.Item,{variant:"danger",icon:"Trash",disabled:C,',
+      to: 'm(le.Item,{variant:"danger",disabled:C,',
+      evidence: ['id:"delete"'],
+      why: 'ScheduledTaskMenu Delete drops Trash icon' },
+
+    // library-31: 6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Ur (4.16 Ur): drop ArrowUpRight / Trash icons & add scroll-margin-top.
+    { item: 'library-31', official: `${CDBC6}#Ur`, binding: `${CDBC4}#Ur`,
+      from: 'tooltip:!1,className:"pointer-events-auto","aria-label":c',
+      to: 'tooltip:!1,className:"pointer-events-auto [scroll-margin-top:var(--list-header-scroll-offset)]","aria-label":c',
+      evidence: ['[scroll-margin-top:var(--list-header-scroll-offset)]'],
+      why: 'Ur trigger adds scroll-margin-top' },
+    { item: 'library-31', official: `${CDBC6}#Ur`, binding: `${CDBC4}#Ur`,
+      from: 'r(g.Item,{icon:"ArrowUpRight",href:n,children:u})',
+      to: 'r(g.Item,{href:n,children:u})',
+      evidence: ['a(f.Item,{href:i,children:u})'],
+      why: 'Ur Open item drops ArrowUpRight icon' },
+    { item: 'library-31', official: `${CDBC6}#Ur`, binding: `${CDBC4}#Ur`,
+      from: 'r(g.Item,{variant:"danger",icon:"Trash",onClick:o,',
+      to: 'r(g.Item,{variant:"danger",onClick:o,',
+      evidence: ['variant:"danger",onClick:o'],
+      why: 'Ur Delete item drops Trash icon' },
+
+    // library-31: 6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Nr (4.16 Mr): drop Warning icon prop on InfoTip trigger.
+    { item: 'library-31', official: `${CDBC6}#Nr`, binding: `${CDBC4}#Mr`,
+      from: 'r(d,{icon:"Warning",size:"md",className:"text-warning hover:text-warning focus-visible:text-warning data-[popup-open]:text-warning",content:u,"aria-label":e})',
+      to: 'r(d,{variant:"warning",size:"md",className:"text-warning hover:text-warning focus-visible:text-warning data-[popup-open]:text-warning",content:u,"aria-label":e})',
+      evidence: ['variant:"warning",size:"md",content:u,"aria-label":e'],
+      why: 'Mr InfoTip drops explicit Warning icon prop in favor of warning variant' },
+
+    // library-32: 6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Fr (4.16 Pr): model ({name}) unavailable copy + hasSuccessor neutral variant.
+    { item: 'library-32', official: `${CDBC6}#Fr`, binding: `${CDBC4}#Pr`,
+      from: '{source:t,variant:n,scheduledTaskId:i,model:a}=e,o=J();',
+      to: '{source:t,variant:n,scheduledTaskId:i,model:a,hasSuccessor:_hasSucc6}=e,o=J();',
+      evidence: ['hasSuccessor:'],
+      why: 'Fr accepts hasSuccessor prop' },
+    { item: 'library-32', official: `${CDBC6}#Fr`, binding: `${CDBC4}#Pr`,
+      from: 'return J0($,17)?K0($,17,r(h,{variant:"warning",className:"w-full mb-6",children:r(q,{defaultMessage:"This task\\u2019s model is no longer available. It runs on your default model until you choose another.",id:"Ba5Cv84jGx"})})):$[17]',
+      to: 'let _m6=a?T(a):null,_u6=_hasSucc6?"neutral":"warning",_msg6=_hasSucc6?(_m6===null?r(q,{defaultMessage:"This task\\u2019s model is no longer available. It\\u2019ll run with the next available model.",id:"Dl0Hzv/2CQ"}):r(q,{defaultMessage:"This task\\u2019s model ({name}) is no longer available. It\\u2019ll run with the next available model.",id:"bt2Jmi62sP",values:{name:_m6}})):_m6===null?r(q,{defaultMessage:"This task\\u2019s model is no longer available. It runs on your default model until you choose another.",id:"Ba5Cv84jGx"}):r(q,{defaultMessage:"This task\\u2019s model ({name}) is no longer available. It runs on your default model until you choose another.",id:"1+0holoh66",values:{name:_m6}});return r(h,{variant:_u6,className:"w-full mb-6",children:_msg6})',
+      evidence: ['defaultMessage:"This task\\u2019s model ({name}) is no longer available. It runs on your default model until you choose another.",id:"1+0holoh66"'],
+      why: 'Fr names unavailable model ({name}) on local tasks and supports hasSuccessor neutral banner' },
+
+    // library-32: 6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Br (4.16 Br): status dot forced-colors border & CanvasText fill.
+    { item: 'library-32', official: `${CDBC6}#Br`, binding: `${CDBC4}#Br`,
+      from: 'n("size-2 rounded-full",nr(t,o),i)',
+      to: 'n("size-2 rounded-full forced-colors:border",(t==="failed"||t==="needs_attention")&&"forced-colors:bg-[color:CanvasText]",nr(t,o),i)',
+      evidence: ['"size-2 rounded-full forced-colors:border"', '"forced-colors:bg-[color:CanvasText]"'],
+      why: 'status dot adds forced-colors border and CanvasText fill for failed/needs_attention' },
+
+    // library-32: 6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Vr (4.16 Vr): remove density variant on Slack icon size (always sm).
+    { item: 'library-32', official: `${CDBC6}#Vr`, binding: `${CDBC4}#Vr`,
+      from: 'let e=b[c==="comfortable"?"sm":"xs"];',
+      to: 'let e=b.sm;',
+      evidence: ['size:x.sm.px'],
+      why: 'Vr removes density variant for Slack badge icon size' },
+
+    // library-32: 6.28899.6 cdbc75b4b-Dwxj5ExZ.js#ei (4.16 $r): template hit-row adds scroll-margin-top.
+    { item: 'library-32', official: `${CDBC6}#ei`, binding: `${CDBC4}#$r`,
+      from: '"group relative hit-row hit-row-main flex w-full gap-md rounded-lg p-2 text-start outline-none hover:bg-alpha-1 focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50"',
+      to: '"group relative hit-row hit-row-main flex w-full gap-md rounded-lg p-2 text-start outline-none hover:bg-alpha-1 focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 [scroll-margin-top:var(--list-header-scroll-offset)]"',
+      evidence: ['[scroll-margin-top:var(--list-header-scroll-offset)]'],
+      why: 'template hit-row clears pinned list header with scroll-margin-top' },
+  ];
   return { official, output: path.join(root, 'src/generated/routines-shared-v4'), sharedGraph: 'cds-core', uniqueRoots: true,
     isolatedGraph: { productionOutput: 'src/generated/routines-shared', productionSwitchNotBeforeBatch: 11, heldBy: legacyConsumers },
-    roots, vendorCopies, adapters, rawCallSites, allowedGlobals,
+    roots, vendorCopies, adapters, rawCallSites, allowedGlobals, ports6List, portImports6,
     // D1: shared-0 Tl (lazyValue, which shared-62 jF reads) was linked from r3b-tasks' lazy-value.mjs. Since cds-core
     // wave 5 cds-core holds Tl (pure, no publicName), so the cds-core rule applies (a held pure binding is cut again only
     // as the very declaration cds-core holds) and the r3b-tasks link is refused ("link cds-core"): no linkedGraphs.
@@ -879,6 +1057,8 @@ export async function extractRoutinesShared({ check = false, survey = false, ver
   }
   // Emit one module per source chunk: its bindings in source order, imports from the other modules, adapters, React and
   // the shared graph (view-tabs / cds-core), and every binding exported under its original local name.
+  const rewrites6 = contract.ports6List ? await ports6(contract.ports6List) : {};
+  const appliedRewrites = [];
   const files = {};
   const manifest = {
     referenceVersion, referenceSnapshot, generator: 'scripts/extract-routines-shared.mjs', adapterModule: 'src/source-routines-shared-adapters.jsx',
@@ -915,6 +1095,17 @@ export async function extractRoutinesShared({ check = false, survey = false, ver
         imports.set(dep, { ...spec, via: key });
       }
     }
+    for (const [local, spec] of Object.entries(contract.portImports6?.[file] ?? {})) {
+      if (locals.has(local) || imports.has(local)) throw Error(`portImports6 ${file}#${local} collides with a binding`);
+      if (spec.kind === 'shared-graph') {
+        const owned = graph.held.get(spec.via);
+        if (!owned?.sha256) throw Error(`portImports6 ${file}#${local}: ${spec.via} is not held by ${graph.area}`);
+        sharedTargets.add(spec.target);
+        imports.set(local, { from: `../${graph.area}/${spec.target}`, name: spec.name, kind: 'shared-graph', via: spec.via, linkedSha256: owned.sha256 });
+      } else {
+        imports.set(local, { ...spec });
+      }
+    }
     // A copied context is this graph's own object: the WI-4 / CW-1 generators must import it from here.
     for (const [local, entry] of order) {
       const init = entry.kind === 'var' ? entry.node.init : null;
@@ -937,7 +1128,16 @@ export async function extractRoutinesShared({ check = false, survey = false, ver
     moduleGraph.set(moduleName(file), [...groups.keys()].filter(f => f.startsWith('./')).map(f => f.slice(2)));
     const importText = [...groups].sort((a, b) => a[0].localeCompare(b[0]))
       .map(([from, names]) => `import { ${names.sort().join(', ')} } from ${JSON.stringify(from)};`).join('\n');
-    const blocks = order.map(([, entry]) => emittedText(src, entry));
+    const blocks = order.map(([local, entry]) => {
+      let text = emittedText(src, entry);
+      for (const r of rewrites6[`${file}#${local}`] ?? []) {
+        const hits = text.split(r.from).length - 1;
+        if (hits !== 1) throw Error(`rewrite ${file}#${local}: expected 1 match for ${JSON.stringify(r.from.slice(0, 80))}, got ${hits}`);
+        text = text.split(r.from).join(r.to);
+        appliedRewrites.push({ binding: `${file}#${local}`, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to) });
+      }
+      return text;
+    });
     const exportText = `export { ${order.map(([l]) => l).join(', ')} };`;
     const header = `// Original Claude Desktop ${referenceVersion} bindings from ${file}; generated by extract-routines-shared.mjs.\n// Edit the extractor or src/source-routines-shared-adapters.jsx, never this file.\n`;
     const target = moduleName(file);
@@ -954,6 +1154,11 @@ export async function extractRoutinesShared({ check = false, survey = false, ver
       imports: [...imports].map(([local, e]) => ({ local, from: e.from, name: e.name, kind: e.kind, via: e.via, ...(e.linkedSha256 ? { linkedSha256: e.linkedSha256 } : {}) })),
       ...(graph ? { heldByCdsCore: [...(heldByCdsCore.get(file) ?? [])].sort() } : {}),
     });
+  }
+  if (Object.keys(rewrites6).length) {
+    const expectedCount = Object.values(rewrites6).reduce((n, list) => n + list.length, 0);
+    if (appliedRewrites.length !== expectedCount) throw Error(`rewrites6: applied ${appliedRewrites.length}/${expectedCount}`);
+    manifest.rewrites = appliedRewrites;
   }
   if (unboundGlobals.length) throw Error(`unbound globals:\n${unboundGlobals.join('\n')}`);
   // The module graph must be acyclic: a cycle would evaluate one chunk's top-level initialisers before the other's.

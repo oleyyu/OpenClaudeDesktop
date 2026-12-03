@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -87,7 +88,7 @@ test('U-BT-KEEP: the panel card\'s description line is the official agents + tok
 
 test('a failed run says why it ended; no Stop once it settled', () => {
   const html = card(run({ status: 'failed', summary: 'Workflow "audit" failed: boom', completedAt: now }));
-  assert.match(text(html), /\|audit\|Workflow\|Failed\|2 agents\|Audit\|Error\|Boom\|/);
+  assert.match(text(html), /\|audit\|1m 05s\|Workflow\|Failed\|2 agents\|0 tokens\|Audit\|Error\|Boom\|/);
   assert.doesNotMatch(html, /aria-label="[^"]*[Ss]top[^"]*"/);
 });
 
@@ -101,4 +102,25 @@ test('the transcript row keeps its large-workflow warning (largeWorkflow)', () =
   assert.equal(W.largeWorkflow({ ...local, status: 'completed' }, { agents: 2, tokens: 1 }), false);
   assert.match(renderToStaticMarkup(React.createElement(W.WorkflowRow, { run: local, warningLimits: { agents: 2, tokens: 1_500_000, suppressed: false }, onOpen() {} })), /data-large-workflow=""/);
   for (const gone of ['WorkflowCard', 'WorkflowSettingsDialog', 'WorkflowSaveDialog']) assert.equal(gone in W, false, gone);
+});
+
+// BUG-10 (R-05): workflowTask populates usage.durationMs (from run.durationMs or completedAt - startedAt) with finite totalTokens.
+test('BUG-10: workflowTask outputs usage.durationMs and keeps totalTokens finite', async () => {
+  const { workflowTask } = await server.ssrLoadModule('/src/source-code-feed-adapters.jsx');
+  const fromDuration = workflowTask({ id: 'r1', status: 'completed', name: 'audit', startedAt: 1000, durationMs: 4200 });
+  assert.deepEqual(fromDuration.usage, { totalTokens: 0, durationMs: 4200 });
+  assert.equal(Number.isFinite(fromDuration.usage.totalTokens), true);
+
+  const fromRange = workflowTask({ id: 'r2', status: 'failed', name: 'audit', startedAt: 1000, completedAt: 6500 });
+  assert.deepEqual(fromRange.usage, { totalTokens: 0, durationMs: 5500 });
+  assert.equal(Number.isFinite(fromRange.usage.totalTokens), true);
+
+  const clamped = workflowTask({ id: 'r3', status: 'stopped', name: 'audit', startedAt: 5000, completedAt: 3000 });
+  assert.deepEqual(clamped.usage, { totalTokens: 0, durationMs: 0 });
+
+  const withTokens = workflowTask({ id: 'r4', status: 'completed', name: 'audit', startedAt: 1000, completedAt: 3000, usage: { totalTokens: 987 } });
+  assert.deepEqual(withTokens.usage, { totalTokens: 987, durationMs: 2000 });
+
+  const liveNoUsage = workflowTask({ id: 'r5', status: 'running', name: 'audit', startedAt: 1000 });
+  assert.equal(liveNoUsage.usage, undefined);
 });

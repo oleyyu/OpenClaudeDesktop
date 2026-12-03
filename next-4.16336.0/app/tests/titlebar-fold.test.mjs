@@ -56,7 +56,7 @@ test('x_ order: a session lists Terminal, Changes, Preview, Files; the landing T
   assert.deepEqual(specs.map(({ pane, icon, label, shortcut, active }) => [pane, icon, label, shortcut, active]), [
     ['terminal', 'CommandLinePrompt', 'Terminal', 'cmd+j', false],
     ['changes', 'ChangesPlusMinus', 'Changes', 'cmd+shift+d', true],
-    ['preview', 'Play', 'Preview', 'cmd+shift+p', false],
+    ['preview', 'Globe', 'Browser', 'cmd+shift+p', false], // shell-09: 6.28899.6 Ro.preview Globe, ungated "Browser"
     ['files', 'Folder', 'Files', 'cmd+shift+f', true],
   ]);
   // 3.6556.2 c73f45bc3 x_: the landing returns [...terminal, ...preview, ...files]; a session [...terminal, diff,
@@ -70,7 +70,9 @@ test('x_ order: a session lists Terminal, Changes, Preview, Files; the landing T
 // R4g-small SM1 topbar-04 (D36), 3.6556.2: with `frontend_preview_external_domains` off (no GrowthBook on the host)
 // x_'s preview row is Is.preview "Play", "Preview" (TF-C4: the message id is now GD2Vvn5YZe, same English) and the
 // ungated togglePreview ⇧⌘P; a folded row keeps the same icon.
-test('topbar-04: the Code preview toggle is the gate-off x_ row (Play, Preview, ⇧⌘P)', () => {
+// shell lane 6.28899.6 (shell-09): 6 c73f45bc3-VNFl2JQP.js draws the preview row with Ro.preview (cc44b66a7-BqwO_Xn6.js#e
+// preview:"Globe") and the ungated label "Browser" (E3oB+tM0Ou); the shortcut stays ⇧⌘P (externalPreviewAvailable off).
+test('topbar-04: the Code preview toggle (3.6556.2 x_ gate-off row Play / Preview, now 6.28899.6 Globe / Browser, ⇧⌘P)', () => {
   const count = (text, needle) => text.split(needle).length - 1;
   const x = current('c73f45bc3-B7hbL7H9.js');
   assert.equal(count(x, 'icon:e==="preview"&&T?"Globe":Is[e]'), 1);
@@ -90,7 +92,7 @@ test('topbar-04: the Code preview toggle is the gate-off x_ row (Play, Preview, 
   const row = (specs) => specs.find((spec) => spec.pane === 'preview');
   for (const session of [true, false]) {
     const { icon, label, shortcut } = row(titlebarToggleSpecs({ ...input, session }));
-    assert.deepEqual([icon, label, shortcut], ['Play', 'Preview', 'cmd+shift+p']);
+    assert.deepEqual([icon, label, shortcut], ['Globe', 'Browser', 'cmd+shift+p']);
   }
   assert.deepEqual(row(titlebarFoldedToggles(input, 4)), row(titlebarToggleSpecs(input)));
   // Other surfaces are not x_: the 2.42304.0 Cowork session view's yE is Globe + "Browser" (not migrated in W2).
@@ -289,7 +291,7 @@ test('View options lists the folded toggles from the titlebar\x27s count, before
     items.map((item) => ({ kind: item.kind, label: item.label, checked: item.checked, shortcut: item.shortcut })),
     [
       { kind: 'terminal', label: 'Terminal', checked: false, shortcut: 'cmd+j' },
-      { kind: 'preview', label: 'Preview', checked: false, shortcut: 'cmd+shift+p' },
+      { kind: 'preview', label: 'Browser', checked: false, shortcut: 'cmd+shift+p' },
       { kind: 'tasks', label: 'Background tasks', checked: false, shortcut: undefined },
       { kind: 'plan', label: 'Plan', checked: true, shortcut: undefined },
     ],

@@ -16,21 +16,14 @@
 import React, { createContext, useContext } from "react";
 import { useIntl } from "./source-session-rail-kit-adapters.jsx";
 import { GhHint } from "./source-git-status.jsx";
-import { PrBarRow, PrBarLayoutContext, prBarMode,
-  repoRowId, repoRowIdKey, PrBarStaleRow, PR_BAR_ROWS_CLASS, PR_BAR_HOLD_CLASS } from "./generated/session-rail-changes/pr-rows.mjs";
-import { prBarRowSnapshot } from "./generated/session-rail-changes/pr-bar-snapshot.mjs";
-import { BRANCH_ROW_GHOST_ATTR } from "./generated/session-rail-changes/branch-row-ghost.mjs";
-import { renderMenuItems } from "./generated/session-rail/menu-items.mjs";
-import { prBarRowShown } from "./generated/session-rail-changes/pr-bar-rail.mjs";
+import { renderMenuItems as renderMenuItemsV4 } from "./cds-core.mjs";
 import { useAnnouncement } from "./generated/session-rail-sections/announcement.mjs";
-// 4.16336.0 rail cutover (2026-11-13): the rail's Changes card content renders inside the 4.16336.0 session rail
-// (cf74bc599 sN, source-session-rail.jsx), whose card provides the 4.16336.0 contexts (the PR count `kl`, the chip face
-// `bc`, the row layout `$s`). So the rail branch below (SessionRailChanges, railPrRow) draws the 4.16336.0 c96d752d0 rows
-// (src/generated/session-rail-changes-v4: vMe / hje / EL / lL, the same official bindings at their new chunk); the
-// composer band (SessionBandChanges / SessionBandHold) stays on the 3.6556.2 rows it lives with. The pure helpers
-// (railRowsShape's input, prBarMode, repoRowId / repoRowIdKey, prBarRowShown) are shared.
+// panes-16 (6.28899.6 ports on 4.16336.0 session-rail-changes-v4): both the rail Changes card (SessionRailChanges)
+// and the composer band / stale hold (SessionBandChanges, SessionBandHold) use generated/session-rail-changes-v4
+// (carrying 6.28899.6 cac57de41#JI/#PI/#LI/#JF/#tI and c96d752d0#Is ports).
 import { PrBarRow as PrBarRowV4, RailPrRows as RailPrRowsV4, PrBarLayoutContext as PrBarLayoutContextV4, railRowsShape as railRowsShapeV4,
-  useRailRowsControls as useRailRowsControlsV4, useReportRailPrCount as useReportRailPrCountV4, RAIL_PR_BAR_NAV_CLASS as RAIL_PR_BAR_NAV_CLASS_V4 }
+  useRailRowsControls as useRailRowsControlsV4, useReportRailPrCount as useReportRailPrCountV4, RAIL_PR_BAR_NAV_CLASS as RAIL_PR_BAR_NAV_CLASS_V4,
+  prBarMode, repoRowId, repoRowIdKey, prBarRowShown, prBarRowSnapshot, PrBarStaleRow, PR_BAR_ROWS_CLASS, PR_BAR_HOLD_CLASS, BRANCH_ROW_GHOST_ATTR }
   from "./generated/session-rail-changes-v4/index.mjs";
 
 // vendor-intl q / Gt (useIntl / FormattedMessage) and shared-52 cB (the ErrorsProvider): the session rail kit's
@@ -273,7 +266,7 @@ export function bandPrRowProps({ intl, status, pr = null, prAction = null, verb 
   return {
     ...entry.row,
     repoTooltip: status.repo || status.cwd || undefined,
-    repoMenu: repoItems?.length ? renderMenuItems(repoItems) : undefined,
+    repoMenu: repoItems?.length ? renderMenuItemsV4(repoItems) : undefined,
     branchMenuItems: branchMenuItems?.length ? branchMenuItems : undefined,
     branchUrl: branchUrl || undefined,
     behind: behind && Number.isFinite(behind.count) && behind.count > 0 && behind.tooltip ? { count: behind.count, tooltip: behind.tooltip } : undefined,
@@ -299,13 +292,13 @@ export function SessionBandChanges({ status, pr = null, prAction = null, verb = 
     return () => observer.disconnect();
   }, [shown, onMeasured]);
   if (!status?.isRepo) return null;
-  return <PrBarLayoutContext.Provider value="band">
+  return <PrBarLayoutContextV4.Provider value="band">
     <nav ref={nav} aria-label={intl.formatMessage({ defaultMessage: "Repository and pull request controls", id: "NHI5eIky7V" })}
       className="flex flex-col has-[>*:empty]:hidden gap-xs">
       {/* Zje `dismissReserved: ue` (EL's aspect-square w-control spacer when another row of the bar can be dismissed). */}
-      <div className={`${PR_BAR_ROWS_CLASS} gap-xs`}>{row && <PrBarRow {...row} dismissReserved={dismissReserved} />}</div>
+      <div className={`${PR_BAR_ROWS_CLASS} gap-xs`}>{row && <PrBarRowV4 {...row} dismissReserved={dismissReserved} />}</div>
     </nav>
-  </PrBarLayoutContext.Provider>;
+  </PrBarLayoutContextV4.Provider>;
 }
 
 // The stale hold (Sje with gje's hold `ct`): while a revisited session's status loads, its last band row is shown from its
@@ -327,7 +320,7 @@ export function SessionBandHold({ status, heightPx, verbShown = true }) {
   const intl = useIntl();
   const row = bandHoldSnapshot(status, { verbShown });
   if (!row) return null;
-  return <PrBarLayoutContext.Provider value="band">
+  return <PrBarLayoutContextV4.Provider value="band">
     <nav aria-label={intl.formatMessage({ defaultMessage: "Repository and pull request controls", id: "NHI5eIky7V" })} aria-hidden={true}
       className="flex flex-col  gap-xs">
       <div {...{ [BRANCH_ROW_GHOST_ATTR]: "" }} className={`${PR_BAR_HOLD_CLASS} gap-xs`}
@@ -335,5 +328,5 @@ export function SessionBandHold({ status, heightPx, verbShown = true }) {
         <PrBarStaleRow row={row} order={1} />
       </div>
     </nav>
-  </PrBarLayoutContext.Provider>;
+  </PrBarLayoutContextV4.Provider>;
 }

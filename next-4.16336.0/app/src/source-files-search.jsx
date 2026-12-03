@@ -20,7 +20,9 @@ import { SessionsHighlight } from "./generated/view-tabs/c1ea8a271-CHvO08g4.js";
 import { FileTypeIcon } from "./generated/files-changes/file-type-icon.mjs";
 import { LitText } from "./generated/files-changes/path-segments.mjs";
 import { fileTreeRowClassName, fileTreeRowPrimary, fileTreeIconClassName, fileTreeIconSize } from "./file-tree-row-model.mjs";
-import { treeIndent } from "./generated/code-current/file-tree-style.mjs";
+// claude-6.28899.6-1to1 panes-25: 6.28899.6 c9bd7af9c reads the search rows' indent as `j_` = c621b1e2d `s` (`style: j_(0)` /
+// `j_(1)`), the sm geometry (8 + level * 12, paddingInlineEnd 8) of the cited port file-tree-style-v6.mjs.
+import { treeIndent } from "./file-tree-style-v6.mjs";
 import { createFileSearchController, emptySearchState, isPlainSearchKey,
   resultNavigation, searchLimitMessage } from "./files-search-model.mjs";
 import "./source-files-search.css";

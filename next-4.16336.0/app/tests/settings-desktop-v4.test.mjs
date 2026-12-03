@@ -65,7 +65,10 @@ test('D1: held-elsewhere state is cut, never sliced; the settings modal store is
   for (const key of ['shared-25-D-aF0gt9.js#Go', 'shared-25-D-aF0gt9.js#is', 'shared-25-D-aF0gt9.js#go', 'shared-25-D-aF0gt9.js#sd', 'shared-25-D-aF0gt9.js#ts'])
     assert.equal(sliced.has(key), false, key);
   const linked = manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'linked'));
-  assert.ok(linked.some(i => i.from === '../settings-nav/settings-store.mjs' && i.name === 'settingsModalStore'), 'yg from settings-nav');
+  // wave cc3 (chat-cowork 11-26 prep): shared-183 yg is cds-core's one copy (store_shared183_yg), read as a shared-graph import
+  // (was: linked from settings-nav settings-store.mjs settingsModalStore).
+  assert.ok(manifest.modules.flatMap(m => m.imports).some(i => i.kind === 'shared-graph' && i.from === '../cds-core/shared-183.mjs' && i.name === 'yg'), 'yg from cds-core');
+  assert.ok(!linked.some(i => i.name === 'settingsModalStore'), 'no settings-nav copy of yg');
   // shared-26 DF (getSystemInfo once per window) and its cache EF are settings-pages-v4's (it cuts the DesktopInfo preload read
   // shared-25 Hi): linked from that one module, never sliced here, and the preload read is not sliced either.
   for (const key of ['shared-26-B-POtn5S.js#DF', 'shared-26-B-POtn5S.js#EF', 'shared-25-D-aF0gt9.js#Hi']) assert.equal(sliced.has(key), false, key);

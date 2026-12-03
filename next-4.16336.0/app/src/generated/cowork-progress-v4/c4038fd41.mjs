@@ -451,7 +451,7 @@ function ne(r) {
           "aria-controls": s,
           onClick: c,
           className:
-            "group/fold relative flex shrink-0 items-stretch gap-2.5 text-start focus:outline-none",
+            "group/fold relative flex shrink-0 items-stretch gap-2.5 text-start focus:outline-none focus-visible:outline-hidden forced-colors:focus-visible:-outline-offset-2",
           children: [y, w],
         }),
       )
@@ -470,7 +470,7 @@ function z(n) {
           0,
           i,
           e(
-            "absolute end-0 flex items-center bg-gradient-to-l [&:where(:root[dir=rtl]_:dir(rtl))]:bg-gradient-to-r from-bg-100 via-bg-100 to-transparent ps-4 opacity-0 group-hover/todo:opacity-100 group-focus-within/todo:opacity-100 transition-opacity",
+            "absolute end-0 flex items-center bg-gradient-to-l [&:where(:root[dir=rtl]_:dir(rtl))]:bg-gradient-to-r from-surface-1 via-surface-1 to-transparent ps-4 opacity-0 group-hover/todo:opacity-100 group-focus-within/todo:opacity-100 transition-opacity",
             i,
           ),
         )
@@ -739,7 +739,7 @@ function H(i) {
           l &&
             t("span", {
               className:
-                "absolute left-1/2 top-2.5 flex -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--panel-card-surface,var(--cds-surface-1))] text-secondary shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]",
+                "absolute left-1/2 top-2.5 flex -translate-x-1/2 -translate-y-1/2 rounded-full bg-ground text-secondary ring-2 ring-ground",
               children: t(f, { name: "CheckCircleFilled", size: "sm" }),
             }),
         )
@@ -773,14 +773,14 @@ function U(n) {
         i
           ? t("span", {
               className: e(
-                "absolute left-1/2 top-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--panel-card-surface,var(--cds-surface-1))] shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]",
+                "absolute left-1/2 top-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ground ring-2 ring-ground",
                 s,
               ),
               children: t(g, { size: 8 }),
             })
           : t("span", {
               className: e(
-                "absolute left-1/2 top-2.5 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current text-muted-as-secondary shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]",
+                "absolute left-1/2 top-2.5 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current text-muted-as-secondary ring-2 ring-ground",
                 s,
               ),
             }),

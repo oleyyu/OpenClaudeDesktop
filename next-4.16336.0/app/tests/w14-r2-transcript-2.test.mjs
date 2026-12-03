@@ -3,6 +3,7 @@
 //           c227f4d5e PZ（cf74bc599 的 Xp）→ pg；宿主卡只留官方卡给不出的恢复（E93）；Status 走详情框的 muted 行。
 //   R2T-TA6 多个审批排队时卡片下的「Also waiting」与折叠工具行（c96d752d0 tke / ike → iL pendingCollapsed）。
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -67,7 +68,7 @@ test('R2T-12: a plain failed turn is the renderer\'s turn_error card inside the 
   const html = render({ items: ITEMS, turnErrors, host: { recovery: { onRetry() {}, onCompact() {} } } });
   const shown = text(html.slice(html.indexOf('Working</p>')));
   // Inside the turn row, before the reply's MessageActions.
-  assert.match(shown, /(?:Claude|DeepSeek) couldn’t process that message\|Service is busy\. Try again in a moment, or switch to a different model\.\|View details[^A-Za-z]*Try again/);
+  assert.match(shown, /Claude couldn’t process that message\|Service is busy\. Try again in a moment, or switch to a different model\.\|View details[^A-Za-z]*Try again/);
   assert.ok(html.indexOf('Try again') < html.indexOf('data-testid="message-actions"'));
   // Read-only (archived / offline): pg offers no Try again.
   assert.doesNotMatch(render({ items: ITEMS, turnErrors, host: { recovery: { readOnly: true, onRetry() {} } } }), />Try again</);
@@ -92,7 +93,7 @@ test('R4T-08d: every host category is the renderer\'s turn_error card (E95); no 
   const turnErrors = T.rendererTurnErrors({ t1: { message: 'Usage limit reached', codexErrorInfo: 'usageLimitExceeded' } });
   const html = render({ items: ITEMS, turnErrors, host: { recovery: { onRetry() {}, onCompact() {} } } });
   const shown = text(html.slice(html.indexOf('Working</p>')));
-  assert.match(shown, /(?:Claude|DeepSeek) couldn’t process that message\|/);
+  assert.match(shown, /Claude couldn’t process that message\|/);
   assert.doesNotMatch(html, />View usage<|>Sign in|>Open settings<|>Switch model<|>Rewind<|>Review findings<|Auto-continue when limits reset/);
   // main.jsx: the renderer gets them, the host card skips the turns it draws, the recovery scope is the host's.
   const main = read('src/main.jsx');

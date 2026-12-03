@@ -31,13 +31,15 @@ const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 86400000)
 /** A normalized usage record: {inputTokens (incl. cached), cachedInputTokens, outputTokens, reasoningOutputTokens, totalTokens}. */
 export function normalizeUsage(value) {
   if (!value || typeof value !== 'object') return null
-  const input = count(value.inputTokens ?? value.input_tokens ?? value.promptTokens)
+  const rawInput = count(value.inputTokens ?? value.input_tokens ?? value.promptTokens)
   const cached = count(value.cachedInputTokens ?? value.cachedReadTokens ?? value.cached_tokens ?? value.cacheReadTokens)
   const output = count(value.outputTokens ?? value.output_tokens ?? value.completionTokens)
   const reasoning = count(value.reasoningOutputTokens ?? value.thoughtTokens ?? value.reasoningTokens)
+  const input = rawInput > 0 ? rawInput : cached
+  const cachedInputTokens = Math.min(cached, input)
   const total = count(value.totalTokens ?? value.total_tokens) || input + output
   if (!input && !output && !total) return null
-  return { inputTokens: input, cachedInputTokens: Math.min(cached, input || cached), outputTokens: output, reasoningOutputTokens: reasoning, totalTokens: total }
+  return { inputTokens: input, cachedInputTokens, outputTokens: output, reasoningOutputTokens: reasoning, totalTokens: total }
 }
 
 export function addUsage(a, b) {
@@ -65,13 +67,50 @@ export function threadTokenUsage({ total, last, contextUsed, contextWindow }) {
  * folder the app bridge's ledger takes those turns in from (each file claimed by a rename, folded in, removed), so
  * workflow agents' tokens reach Usage without two processes rewriting one usage.json.
  */
+const processAlive = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try { process.kill(pid, 0); return true } catch (error) { return error?.code === 'EPERM' }
+}
+
+function readUsageFile(file) {
+  let text
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { ok: true, missing: true, data: null }
+    return { ok: false, corrupt: true, data: null }
+  }
+  try {
+    const parsed = JSON.parse(text)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return { ok: true, missing: false, data: parsed }
+  } catch {}
+  return { ok: false, corrupt: true, data: null }
+}
+
+function backupCorruptUsage(file) {
+  try {
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return
+    const target = fs.existsSync(`${file}.corrupt`) ? `${file}.${Date.now()}.corrupt` : `${file}.corrupt`
+    fs.copyFileSync(file, target)
+  } catch {}
+}
+
 export class UsageLedger {
   constructor(dir, { inbox = null, outbox = null } = {}) {
     this.inbox = inbox
     this.outbox = outbox ? path.join(outbox, `${process.pid}.jsonl`) : null
     this.file = path.join(dir, 'usage.json')
+    this.backupFile = path.join(dir, 'usage.json.bak')
+    this.pendingClaimed = new Set()
+    const read = readUsageFile(this.file)
     let data = null
-    try { data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch {}
+    if (read.ok) {
+      data = read.data
+    } else {
+      backupCorruptUsage(this.file)
+      const bak = readUsageFile(this.backupFile)
+      if (bak.ok && !bak.missing) data = bak.data
+    }
     this.data = data && typeof data === 'object' ? data : {}
     this.data.days ??= {}
     this.data.models ??= {}
@@ -97,7 +136,7 @@ export class UsageLedger {
     const tokens = normalized ? normalized.inputTokens + normalized.outputTokens : 0
     const name = typeof model === 'string' && model ? model : 'unknown'
     day.tokens += tokens
-    day.input += normalized ? normalized.inputTokens - normalized.cachedInputTokens : 0
+    day.input += normalized ? Math.max(0, normalized.inputTokens - normalized.cachedInputTokens) : 0
     day.cached += normalized?.cachedInputTokens ?? 0
     day.output += normalized?.outputTokens ?? 0
     day.messages += subagent ? 0 : Number.isFinite(messages) ? count(messages) : 1
@@ -119,7 +158,7 @@ export class UsageLedger {
     }
     if (normalized) {
       const record = (this.data.models[name] ??= { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 })
-      record.inputTokens += normalized.inputTokens - normalized.cachedInputTokens
+      record.inputTokens += Math.max(0, normalized.inputTokens - normalized.cachedInputTokens)
       record.outputTokens += normalized.outputTokens
       record.cacheReadInputTokens += normalized.cachedInputTokens
     }
@@ -154,19 +193,44 @@ export class UsageLedger {
   }
 
   save() {
-    try { writeJson(this.file, this.data) } catch {}
+    try {
+      writeJson(this.file, this.data)
+      try { writeJson(this.backupFile, this.data) } catch {}
+      for (const file of this.pendingClaimed) {
+        try { fs.rmSync(file, { force: true }) } catch {}
+      }
+      this.pendingClaimed.clear()
+      return true
+    } catch {
+      return false
+    }
   }
 
   /** Folds in the turns other processes (the workflow runner's bridge) left in the inbox; saves unless told not to. */
   absorbInbox(save = true) {
     if (!this.inbox) return
-    let files = []
-    try { files = fs.readdirSync(this.inbox).filter((name) => name.endsWith('.jsonl')) } catch { return }
+    let entries = []
+    try { entries = fs.readdirSync(this.inbox) } catch { return }
     let changed = false
-    for (const name of files) {
-      // Claimed by a rename first: a writer still appending creates a new file, read next time.
-      const claimed = path.join(this.inbox, `${name}.${process.pid}.claimed`)
-      try { fs.renameSync(path.join(this.inbox, name), claimed) } catch { continue }
+    let seq = 0
+    for (const name of entries) {
+      const source = path.join(this.inbox, name)
+      let claimed = null
+      if (name.endsWith('.jsonl')) {
+        // Claimed by a rename first: a writer still appending creates a new file, read next time.
+        claimed = path.join(this.inbox, `${name}.${process.pid}.claimed`)
+        try { fs.renameSync(source, claimed) } catch { continue }
+      } else if (name.endsWith('.claimed')) {
+        if (this.pendingClaimed.has(source)) continue
+        const match = /^(.+\.jsonl)\.(\d+)(?:\.\d+)?\.claimed$/.exec(name)
+        const ownerPid = match ? Number(match[2]) : null
+        if (ownerPid !== null && (ownerPid === process.pid || processAlive(ownerPid))) continue
+        const base = match ? match[1] : name.replace(/\.claimed$/, '')
+        claimed = path.join(this.inbox, `${base}.${process.pid}.${Date.now()}${++seq}.claimed`)
+        try { fs.renameSync(source, claimed) } catch { continue }
+      } else {
+        continue
+      }
       let text = ''
       try { text = fs.readFileSync(claimed, 'utf8') } catch {}
       for (const line of text.split('\n')) {
@@ -179,9 +243,9 @@ export class UsageLedger {
         ;(this.data.inboxSessions ??= {})[turn.threadId] = 1
         changed = true
       }
-      try { fs.rmSync(claimed, { force: true }) } catch {}
+      this.pendingClaimed.add(claimed)
     }
-    if (changed && save) this.save()
+    if (save && (changed || this.pendingClaimed.size)) this.save()
   }
 
   /** Codex GetAccountTokenUsageResponse (+ `breakdown`). */

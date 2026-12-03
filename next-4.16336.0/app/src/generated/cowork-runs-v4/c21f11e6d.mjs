@@ -116,6 +116,8 @@ function gT(e) {
           runs: y,
           isExpanded: r,
           onToggle: i,
+          heldPx: e.heldPx,
+          listRef: e.listRef,
         }),
       )
     : $[23];
@@ -144,14 +146,16 @@ var bT = x(function (e) {
     } = e,
     o = su(),
     s = `${Ei}/${t}`,
-    c = i ? "bg-surface-0 text-primary" : "text-secondary hover:bg-surface-0",
+    c = i
+      ? "current-nav-row bg-fill-ghost-selected text-primary forced-colors:relative"
+      : "text-secondary hover:bg-fill-ghost-hover",
     l = J1($, 0, c)
       ? K1(
           $,
           0,
           c,
           f(
-            "flex items-center justify-between py-2 px-2 -mx-2 rounded-lg transition-colors text-sm df-link-card",
+            "flex items-center justify-between py-2 px-2 -mx-2 rounded-lg text-sm df-link-card focus-visible:-outline-offset-2",
             c,
           ),
         )
@@ -167,7 +171,8 @@ var bT = x(function (e) {
           a &&
             p("span", {
               "aria-label": o.formatMessage(yT.unreadCompletedRun),
-              className: "size-2 rounded-full bg-fill-accent flex-shrink-0",
+              className:
+                "size-2 rounded-full bg-fill-accent forced-colors:bg-[color:CanvasText] flex-shrink-0",
             }),
         )
       : $[9];
@@ -180,7 +185,12 @@ var bT = x(function (e) {
         d,
         m,
         p("li", {
-          children: h(_t, { href: s, className: l, children: [d, m] }),
+          children: h(_t, {
+            href: s,
+            "aria-current": i ? "page" : void 0,
+            className: l,
+            children: [d, m],
+          }),
         }),
       )
     : $[14];
@@ -193,6 +203,8 @@ function xT(e) {
       runs: r,
       isExpanded: i,
       onToggle: a,
+      heldPx: hpx,
+      listRef: lref,
     } = e,
     o = su(),
     s = Zi(),
@@ -362,19 +374,13 @@ function xT(e) {
         : $[36];
       ((t = r.map(e)), K4($, 28, o, s, D, r, t));
     } else t = $[32];
-    let n = J2($, 37, e, t)
-      ? K2(
-          $,
-          37,
-          e,
-          t,
-          h("ul", {
-            role: "list",
-            className: "-my-1 flex flex-col",
-            children: [e, t],
-          }),
-        )
-      : $[39];
+    let n = p(sm6, {
+      count: r.length,
+      className: "-my-1 flex flex-col",
+      heldPx: hpx,
+      listRef: lref,
+      children: [e, t],
+    });
     return J4($, 40, i, a, n, E)
       ? K4(
           $,
@@ -404,19 +410,15 @@ function xT(e) {
         })
       : $[48],
     j = u && g,
-    M = J2($, 49, j, y)
-      ? K2(
-          $,
-          49,
-          j,
-          y,
-          h("span", {
-            className:
-              "font-medium text-sm text-primary flex items-center gap-1 min-w-0",
-            children: [y, j],
-          }),
-        )
-      : $[51],
+    M = h("button", {
+      type: "button",
+      "aria-expanded": i,
+      "data-section-toggle": "",
+      "data-testid": "activity-section-toggle",
+      className:
+        "hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start outline-none font-medium text-sm text-primary",
+      children: [y, j],
+    }),
     N = !u && g,
     P = J2($, 52, T, N)
       ? K2(
@@ -437,13 +439,25 @@ function xT(e) {
           M,
           P,
           h("div", {
-            role: "button",
-            tabIndex: 0,
-            onClick: a,
-            onKeyDown: A,
-            "aria-expanded": i,
-            className:
-              "can-focus w-full flex items-center justify-between p-3 text-start select-none draggable-none",
+            role: "presentation",
+            onClick: (ev) => {
+              ev.currentTarget.contains(
+                ev.target?.nodeType === 1 ? ev.target : null,
+              ) &&
+                (ev.currentTarget
+                  .querySelector("[data-section-toggle]")
+                  ?.focus({ preventScroll: !0 }),
+                a());
+            },
+            className: f(
+              "w-full flex items-center justify-between p-3 cursor-interactive select-none draggable-none",
+              f(
+                "has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]",
+                l
+                  ? "has-[[data-section-toggle]:focus-visible]:rounded-lg"
+                  : "has-[[data-section-toggle]:focus-visible]:rounded-card",
+              ),
+            ),
             children: [M, P],
           }),
         )
@@ -474,26 +488,20 @@ function xT(e) {
       : $[70];
     ((V = r.map(e)), K2($, 66, D, r, V));
   } else V = $[68];
-  let H = J2($, 71, B, V)
-      ? K2(
-          $,
-          71,
-          B,
-          V,
-          p("div", {
-            className: "overflow-hidden",
-            children: p("div", {
-              className: "px-3 pb-3 overflow-y-auto",
-              style: z,
-              children: h("ul", {
-                role: "list",
-                className: "flex flex-col gap-px",
-                children: [B, V],
-              }),
-            }),
-          }),
-        )
-      : $[73],
+  let H = p("div", {
+      className: "overflow-hidden",
+      children: p("div", {
+        className: "px-3 pb-3 overflow-y-auto",
+        style: z,
+        children: p(sm6, {
+          count: r.length,
+          className: "flex flex-col gap-px",
+          heldPx: hpx,
+          listRef: lref,
+          children: [B, V],
+        }),
+      }),
+    }),
     W = J3($, 74, I, R, H)
       ? K3(
           $,
@@ -517,9 +525,170 @@ function xT(e) {
 function ST(e, t) {
   return p(
     "li",
-    { className: "py-2", children: p(H, { height: "0.875rem", width: "55%" }) },
+    {
+      children: p("div", {
+        className: "flex h-9 items-center",
+        children: p(H, { height: "0.875rem", width: "55%" }),
+      }),
+    },
     t,
   );
+}
+function sm6(e) {
+  let $ = J9(4),
+    { count: t, className: n, heldPx: r, listRef: i, children: a } = e,
+    o = su(),
+    st = J0($, 0)
+      ? K0($, 0, {
+          node: null,
+          active: null,
+          current: void 0,
+          mo: null,
+          ro: null,
+        })
+      : $[0],
+    items = (el) =>
+      Array.from(el.querySelectorAll("a[href], button:not([disabled])")),
+    isCur = (el) => el.matches('[aria-current]:not([aria-current="false"])'),
+    setAct = (ls, tg) => {
+      st.active = tg;
+      for (let it of ls) {
+        let v = it === tg ? 0 : -1;
+        it.tabIndex !== v && (it.tabIndex = v);
+      }
+    },
+    sync = (lv) => {
+      let nd = st.node;
+      if (nd === null) return;
+      let ls = items(nd);
+      if (
+        (ls.length === 0 && nd.scrollHeight > nd.clientHeight + 1
+          ? (nd.tabIndex = 0)
+          : nd.hasAttribute("tabindex") &&
+            (lv || nd.ownerDocument.activeElement !== nd) &&
+            nd.removeAttribute("tabindex"),
+        ls.length === 0)
+      ) {
+        st.active = null;
+        return;
+      }
+      let cur = ls.find(isCur);
+      (cur !== void 0 &&
+        cur !== st.current &&
+        !nd.contains(nd.ownerDocument.activeElement) &&
+        (st.active = null),
+        (st.current = cur),
+        setAct(
+          ls,
+          st.active !== null && ls.includes(st.active)
+            ? st.active
+            : (cur ?? ls[0]),
+        ));
+    },
+    ref = J0($, 1)
+      ? K0($, 1, (nd) => {
+          if (
+            (st.mo?.disconnect(),
+            (st.mo = null),
+            st.ro?.disconnect(),
+            (st.ro = null),
+            (st.node = nd),
+            nd === null)
+          ) {
+            ((st.active = null), (st.current = void 0));
+            return;
+          }
+          sync();
+          let wv = nd.ownerDocument?.defaultView;
+          (wv?.MutationObserver &&
+            ((st.mo = new wv.MutationObserver(() => sync())),
+            st.mo.observe(nd, {
+              childList: !0,
+              subtree: !0,
+              attributeFilter: ["aria-current"],
+            })),
+            wv?.ResizeObserver &&
+              ((st.ro = new wv.ResizeObserver(() => sync())),
+              st.ro.observe(nd)));
+        })
+      : $[1];
+  S(
+    () => () => {
+      (st.mo?.disconnect(), st.ro?.disconnect());
+    },
+    [],
+  );
+  let onFocus = (ev) => {
+      let nd = st.node,
+        tg = ev.target;
+      if (nd === null || tg === st.active) return;
+      let ls = items(nd);
+      ls.includes(tg) && setAct(ls, tg);
+    },
+    onBlur = (ev) => {
+      let nd = st.node,
+        keep =
+          ev.relatedTarget === null && nd?.ownerDocument.activeElement === nd;
+      ev.target === nd && !keep && sync(!0);
+    },
+    onKeyDown = (ev) => {
+      let nd = st.node;
+      if (
+        nd === null ||
+        ev.defaultPrevented ||
+        ev.altKey ||
+        ev.ctrlKey ||
+        ev.metaKey
+      )
+        return;
+      let tg =
+        ev.target?.nodeType === 1
+          ? ev.target
+          : (ev.target?.parentElement ?? null);
+      if (!tg || !nd.contains(tg)) return;
+      let ls = items(nd),
+        ix = ls.indexOf(nd.ownerDocument.activeElement);
+      if (ls.length === 0 || ix === -1) return;
+      let nx;
+      switch (ev.key) {
+        case "ArrowDown":
+          nx = Math.min(ix + 1, ls.length - 1);
+          break;
+        case "ArrowUp":
+          nx = Math.max(ix - 1, 0);
+          break;
+        case "Home":
+          nx = 0;
+          break;
+        case "End":
+          nx = ls.length - 1;
+          break;
+        default:
+          return;
+      }
+      (nx === ix && ev.key.startsWith("Arrow")) ||
+        (ev.preventDefault(), setAct(ls, ls[nx]), ls[nx].focus());
+    },
+    f = t > 1,
+    ul = h("ul", {
+      ref: i,
+      role: "list",
+      className: n,
+      style: r !== void 0 ? { minHeight: r } : void 0,
+      children: a,
+    });
+  return p("div", {
+    ref,
+    role: f ? "toolbar" : void 0,
+    "aria-orientation": f ? "vertical" : void 0,
+    "aria-label": f
+      ? o.formatMessage({ defaultMessage: "Runs", id: "pYmrK6Njpr" })
+      : void 0,
+    onKeyDown: f ? onKeyDown : void 0,
+    onFocus,
+    onBlur,
+    children: ul,
+  });
 }
 function CT(e, t) {
   return h(

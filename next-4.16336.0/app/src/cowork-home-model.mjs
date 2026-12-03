@@ -1,11 +1,11 @@
 import { sessionSurface } from '../electron/surface-policy.mjs';
 import { sessionArchived, sessionName } from './sidebar-model.js';
 import { sessionTimestampMs } from './home-model.mjs';
-import { isSubAgentThread, latestTurnError, ownerThreadId } from './state.js';
+import { isSessionRunning, isSubAgentThread, latestTurnError, ownerThreadId } from './state.js';
 
 // Adapt local records to the original Cowork session/read-state contracts. The
 // extracted GF/LF/zF functions retain responsibility for visibility and ordering.
-export function coworkHomeState(sessions, metadata, state) {
+export function coworkHomeState(sessions, metadata, state, { connected = true } = {}) {
   const permissions = new Map();
   for (const approval of state.approvals ?? []) {
     const id = ownerThreadId(state, approval.params?.threadId);
@@ -17,7 +17,7 @@ export function coworkHomeState(sessions, metadata, state) {
     && !sessionArchived(session) && !isSubAgentThread(session) && !state.threadParents?.[session.id])
     .map(session => {
       const pending = permissions.get(session.id) ?? [];
-      const isRunning = !!state.active?.[session.id] || session.status?.type === 'active' || session.liveStatus === 'running';
+      const isRunning = isSessionRunning(session, state, { connected, includeLiveStatus: true });
       return { sessionId: session.id, title: sessionName(session), isStarred: !!metadata[session.id]?.pinned,
         isRunning, liveStatus: pending.length ? 'awaiting' : isRunning ? 'running' : 'idle',
         lastActivityAt: sessionTimestampMs(session), error: latestTurnError(state, session.id) ?? state.errors?.[session.id] ?? session.hasError,

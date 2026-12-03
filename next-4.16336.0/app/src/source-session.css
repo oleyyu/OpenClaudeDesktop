@@ -62,7 +62,8 @@
   white-space: normal;
 }
 /* A prompt the agent's scheduler fired (MiMo cron / loop): a muted clock row above its bubble. */
-.source-user-group > .source-user-scheduled {
+.source-user-group > .source-user-scheduled,
+.source-user-message[data-chat-user-row] > div > .source-user-scheduled {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -517,6 +518,15 @@ html[data-reduce-motion="true"] .source-user-attachment-picture { transition: no
 .source-file-body[data-tree-column="true"] .source-files-tree {
   flex: 0 0 auto;
   border-right: 1px solid var(--cds-border);
+}
+/* panes-04 fix2 (6.28899.6 c9bd7af9c Files body): with the tree on the right (File tree position, cbbf81135#ae) the body
+   is `flex-row-reverse` and the column's divider is `border-s` instead of `border-e`. */
+.source-file-body[data-tree-on-right] {
+  flex-direction: row-reverse;
+}
+.source-file-body[data-tree-on-right][data-tree-column="true"] .source-files-tree {
+  border-right: 0;
+  border-inline-start: 1px solid var(--cds-border);
 }
 /* R3-files FT-14 (files-08 / files-v03): the tree (2.42304.0 cccc2cf0a Nx), its rows (NS) and the subfolder error row
    (AS) carry the official classes (file-tree-row-model.mjs over generated/files-changes: ca7840910 A/j/N/I/F, shared-6

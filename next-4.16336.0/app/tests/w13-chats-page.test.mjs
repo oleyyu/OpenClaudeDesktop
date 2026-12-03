@@ -1,6 +1,7 @@
 // w13-chatui-chats-page (chatui-S3 / S5 / S6): the Chat mode Chats page. Each check pins the official 3.6556.2 raw
 // text (c623cddd3 H = ChatsPageClient, cbd6c85c8 Hf's chat strings, shared-11 OE / EE, shared-78 gv) and the model or
 // markup the host produces.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -98,6 +98,9 @@ test('two source contracts; the 3.6556.2 production graph is unchanged and the C
     for (const name of linkedNames(m)) declared.add(name);
     for (const mod of m?.modules ?? []) for (const i of mod.imports ?? [])
       if (i.kind === 'linked' && /^\.\.\/[^/]+\//.test(i.from ?? '')) declared.add(i.from.split('/')[1]);
+    // cds-core wave cc3 (chat-cowork 11-26 prep): an absent lazy chunk answered by another graph's official slice is a manifest
+    // declaration too (manifest.absentChunks[].host.module: cds-core's KaTeX chunks -> ../chat-renderer-v4/<chunk>).
+    for (const c of m?.absentChunks ?? []) if (/^\.\.\/[^/]+\//.test(c.host?.module ?? '')) declared.add(c.host.module.split('/')[1]);
   }
   for (const area of reachedAreas) if (area.endsWith('-v4'))
     assert.ok(hostImported.has(area) || declared.has(area), `${area} is reached from src/main.jsx without a host import or a D1 declaration`);
@@ -212,13 +215,17 @@ test('rehearsal adapters: the host answers stay the 3.6556.2 ones (same names, s
   // cds-core wave 8 (W8-M1, W7-D3 ruling (a)): trackEvent (shared-0 H) and reportError (shared-0 qB) are no longer host
   // answers here: cds-core publishes the official ones (o11y_shared0_H / o11y_shared0_qB) and this graph links them,
   // hash-pinned (was: every legacy name, RouterLink aside, is an adapter name).
-  const fromCore = new Map([['trackEvent', 'shared-0-CnnWnVrT.js#H'], ['reportError', 'shared-0-CnnWnVrT.js#qB']]);
+  // cds-core wave cc3 (chat-cowork 11-26 prep): SkillChip (shared-60 De, SlashCommandChip) and ConnectorServerIcon (shared-36 Db,
+  // ConnectorFavicon) are cds-core publicNames too, linked (was: both adapter names here).
+  const fromCore = new Map([['trackEvent', 'shared-0-CnnWnVrT.js#H'], ['reportError', 'shared-0-CnnWnVrT.js#qB'],
+    ['SkillChip', 'shared-60-DmOyT7JJ.js#De'], ['ConnectorServerIcon', 'shared-36-fqRFYwOb.js#Db']]);
   const imports = manifest.modules.flatMap(m => m.imports);
   for (const { name } of legacy.adapters) {
     if (fromCore.has(name)) {
       assert.ok(!byName.has(name), `adapter ${name} is gone`);
       const links = imports.filter(i => i.via === fromCore.get(name));
-      assert.ok(links.length > 0 && links.every(i => i.kind === 'shared-graph' && i.from === '../cds-core/shared-0.mjs'), `${name} is linked from cds-core`);
+      const coreModule = `../cds-core/${fromCore.get(name).split('-')[0]}-${fromCore.get(name).split('-')[1]}.mjs`;
+      assert.ok(links.length > 0 && links.every(i => i.kind === 'shared-graph' && i.from === coreModule), `${name} is linked from cds-core`);
       continue;
     }
     assert.ok(byName.has(name) || name === 'RouterLink', `adapter ${name}`);

@@ -250,7 +250,9 @@ function TF(e) {
       ? K1($, 0, a, a === void 0 ? { size: "auto" } : { customSize: a })
       : $[1],
     l = i && "text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
-    u = n && (o ? CF : SF),
+    u =
+      n &&
+      "[--corner-dot-x:calc(100%_-_1px)] [&:where(:root[dir=rtl]_:dir(rtl))]:[--corner-dot-x:1px] [mask-image:radial-gradient(circle_at_var(--corner-dot-x)_4px,transparent_4px,black_4.5px)]",
     d = J2($, 2, l, u) ? K2($, 2, l, u, p(l, u)) : $[4],
     f = J3($, 5, t, c, d)
       ? K3($, 5, t, c, d, m(X, { name: t, ...c, className: d }))
@@ -263,21 +265,11 @@ function TF(e) {
           s,
           o,
           n &&
-            (o
-              ? m("span", {
-                  "aria-hidden": !0,
-                  className: "absolute -top-px -end-1",
-                  children: m(X, {
-                    name: "Warning",
-                    customSize: 10,
-                    className: s,
-                  }),
-                })
-              : m("span", {
-                  "aria-hidden": !0,
-                  className: "absolute top-px -end-0.5",
-                  children: m(EF, { kind: n }),
-                })),
+            m("span", {
+              "aria-hidden": !0,
+              className: "absolute top-px -end-0.5",
+              children: m(EF, { kind: n }),
+            }),
         )
       : $[12];
   return J2($, 13, f, h)
@@ -379,7 +371,7 @@ var LF = m(X, {
   name: "Archive",
   size: "sm",
   className:
-    "text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80",
+    "text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80 contrast-more:opacity-100",
 });
 var RF = Sh({ archived: { defaultMessage: "Archived", id: "0HT+IbyW6O" } });
 function zF() {
@@ -436,7 +428,7 @@ function HF(e) {
           role: "button",
           tabIndex: -1,
           "data-row-action": "",
-          "aria-label": t.label,
+          "aria-description": t.label,
           className: c,
           onClick: o,
           onKeyDown: s,

@@ -637,7 +637,7 @@ function pY(e) {
         )
       : $[132];
   if (O) {
-    let e = De ? "" : void 0,
+    let e = De ? markHintOverCell : void 0,
       t = J2($, 133, u, He)
         ? K2(
             $,
@@ -664,8 +664,9 @@ function pY(e) {
             n,
             _("div", {
               "data-testid": "code-prompt-send-cell",
-              "data-hint-over-cell": e,
-              className: eY,
+              ref: e,
+              className:
+                "grid shrink-0 items-center justify-items-end group-has-[[data-voice-in-seat]]/card-trailing:hidden",
               children: [t, n],
             }),
           )
@@ -681,7 +682,7 @@ function pY(e) {
           i,
           p("div", {
             "data-testid": "code-prompt-trailing-controls",
-            className: pp,
+            className: "group/card-trailing flex items-center gap-2",
             children: _(Ae, { children: [r, i] }),
           }),
         )
@@ -699,6 +700,13 @@ function pY(e) {
         _("div", { className: "flex items-center gap-xs", children: [it, rt] }),
       )
     : $[153];
+}
+function markHintOverCell(e) {
+  let t = e?.closest(".epitaxy-prompt");
+  return (
+    t?.setAttribute("data-hint-over-cell", ""),
+    () => t?.removeAttribute("data-hint-over-cell")
+  );
 }
 export {
   pY as ComposerSendCell,

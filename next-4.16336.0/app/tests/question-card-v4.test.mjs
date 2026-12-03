@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -137,7 +138,8 @@ test('Wr / Dr: the card-presentation answer row over hr with the radio mark (sin
   const html = renderToStaticMarkup(h(gen.QuestionAnswerOption, { option: { label: 'Yes', description: 'Ship it' }, index: 0, isSelected: true,
     isMultiSelect: false, disabled: false, onSelect() {} }));
   assert.match(html, /^<button type="button" aria-pressed="true" data-question-answer="" class="epitaxy-answer-option flex w-full items-start gap-md px-lg py-lg text-start /);
-  assert.match(html, /<span aria-hidden="true" data-checked="" class="epitaxy-radio-mark [^"]*"><span class="epitaxy-radio-mark-dot"><\/span><\/span>/);
+  // claude-6.28899.6-1to1-20261130 code-21 (cac57de41#_Ee; was: plain epitaxy-radio-mark / epitaxy-radio-mark-dot in 4.16):
+  assert.match(html, /<span aria-hidden="true" data-checked="" class="epitaxy-radio-mark forced-colors:data-\[checked\]:!border forced-colors:data-\[checked\]:!border-solid forced-colors:data-\[checked\]:!border-\[color:Highlight\] [^"]*"><span class="epitaxy-radio-mark-dot forced-colors:!bg-\[color:CanvasText\]"><\/span><\/span>/);
   assert.match(html, /class="whitespace-pre-wrap text-body text-secondary [^"]*">Ship it</);
   assert.equal(gen.answerOptionInset, 'px-lg');
   const multi = renderToStaticMarkup(h(gen.QuestionAnswerOption, { option: { label: 'A' }, index: 0, isSelected: false,

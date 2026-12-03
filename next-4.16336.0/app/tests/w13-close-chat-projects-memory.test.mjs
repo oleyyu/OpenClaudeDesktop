@@ -1,5 +1,6 @@
 // w13-close-chat-projects-memory (G5): project knowledge, the project pickers and memory, against 3.6556.2 (official chunks
 // are read as text only). Main-process parts run on a temp user-data folder.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -77,8 +78,8 @@ test('chatfn-projects-05 / 06: the Files section draws the sliced _r control, ge
   assert.match(html, /data-testid="project-doc-uploader-dropdown-trigger"/);
   assert.match(html, /<div class="mb-3 grid grid-rows-\[1fr\] animate-knowledge-expand"><div class="min-h-0 min-w-0 self-start"><div class=""><div role="progressbar"/);
   assert.match(html, /aria-label="Learn more about project knowledge"/);
-  assert.match(html, /<div class="group\/thumbnail" data-testid="file-thumbnail">/);
-  assert.match(html, />2kB<\/p>/, 'fe\'s subtitle: shared-3 FD over the text length');
+  assert.match(html, /<div class="group\/thumbnail" data-size="xs" data-testid="file-thumbnail">/); // library-18: 6.28899.6 shared-31#wg
+  assert.match(html, />2 kB<\/p>/, 'fe\'s subtitle: 6.28899.6 dx over the text length (library-23: short units, not narrow)');
   once(raw('c52b32660'), 'n("div",{className:"mb-3 grid grid-rows-[1fr] animate-knowledge-expand",children:n("div",{className:"min-h-0 min-w-0 self-start",children:n(ge,{projectUuid:t.uuid})})})');
 });
 

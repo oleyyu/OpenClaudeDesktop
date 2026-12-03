@@ -122,6 +122,26 @@
         "groupLabel: n,",
         "newSessionTarget: E,"
       ]
+    },
+    "CodeSessionListFilter": {
+      "file": "shared-57-grpFrBWt.js",
+      "local": "v_",
+      "export": "lr",
+      "declarationSha256": "bced3a28bb054e24cee4ce6b01ff696c64ed265ca9d5fec233e9e17064452d04",
+      "features": [
+        "layout: \"sessionList\"",
+        "Bg.groupAndSort"
+      ]
+    },
+    "CodeClassicFilter": {
+      "file": "shared-57-grpFrBWt.js",
+      "local": "Wg",
+      "export": "gr",
+      "declarationSha256": "2cfe3e51a476496b6eb517026905596f7bb142d528c9a47242071183a5122308",
+      "features": [
+        "layout: r,",
+        "Filter (active)"
+      ]
     }
   },
   "boundaries": {
@@ -444,6 +464,14 @@
       "declarationSha256": "19990b40604063277a3e0f0e258da512b40c6facf85bd5d442326d41dd025b1b",
       "head": "function WH(e) {",
       "sourceSha256": "afd4bee5585cd387fdb8dc97eac37ef14c3a5cf5edc473f52739ca7c7cc9165f"
+    },
+    "shared-57-grpFrBWt.js#rC": {
+      "name": "sessionVmMark",
+      "kind": "hook",
+      "export": null,
+      "declarationSha256": "f7630faeb8b7f703606844ea2dbe7beadd115a98f0bbc8aaa011030cc47965fb",
+      "head": "var rC = () => void 0;",
+      "sourceSha256": "d53d34b38a219049c24efcea43e9771b73b36dc69318e770de481668daeed0f3"
     },
     "shared-123-1Hc1RTKl.js#v$": {
       "name": "useDialogPreloadProps",
@@ -1020,10 +1048,18 @@
       "declarationSha256": "8459a0ea9b17f36862d78ed27ed939f0d1ed01047ccbd0ebbaee9a1e7008c420",
       "head": "function Ck(e, t) {",
       "sourceSha256": "6629e87cd46c19aaace5887518795ac2e1417a958d4849ebe4f63c52176fdd3e"
+    },
+    "shared-22-BACJUrcb.js#UI": {
+      "name": "CodeHeaderFilterControl",
+      "kind": "component",
+      "export": null,
+      "declarationSha256": "da3818503d9107234ebf72b0b959cc43e3ea7b7f7bf6dcba202c49561f1a1e7d",
+      "head": "function UI() {",
+      "sourceSha256": "6629e87cd46c19aaace5887518795ac2e1417a958d4849ebe4f63c52176fdd3e"
     }
   },
   "cdsCore": {
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd",
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9",
     "adapterSha256": "7d63624afd6a3e7eaa2c42803aacdcf1a74ca479ffbed4d9c1f40c60e233ff1e"
   },
   "dynamicImports": [

@@ -397,7 +397,10 @@ export const TRANSCRIPT_ROWS = {
     { area: 'routines-shared', modules: ['shared-0-DDOOdL6P.mjs'] }],
   gate: { flag: '__gb__2846116625', name: 'turnStatusRows', host: 'src/host-growthbook.mjs HOST_GROWTHBOOK; c26fb8b6b Je at the transcript root (source-transcript.jsx)' },
 };
-export function extractTranscriptRows(options) {
-  return runSlicer(TRANSCRIPT_ROWS, options);
+// claude-6.28899.6-1to1-20261130 lane code (code-18): cited 6.28899.6 ports on this 3.6556.2 cut (scripts/code-6-ports.mjs);
+// provenance stays 3.6556.2.
+export async function extractTranscriptRows(options) {
+  const { transcriptRowsPorts } = await import('./code-6-ports.mjs');
+  return runSlicer({ ...TRANSCRIPT_ROWS, rewrites: await transcriptRowsPorts() }, options);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await extractTranscriptRows({ check: process.argv.includes('--check'), dryRun: process.argv.includes('--dry-run') });

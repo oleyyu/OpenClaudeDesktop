@@ -248,13 +248,21 @@ var HN = p(function (e) {
             Z1(
               $,
               16,
-              a.formatMessage(
-                {
-                  defaultMessage: "Open {name} in Background tasks",
-                  id: "fFubbBep+3",
-                },
-                { name: t.title },
-              ),
+              t.kind === "task" && t.agentToolUseId !== void 0
+                ? a.formatMessage(
+                    {
+                      defaultMessage: "View transcript for {description}",
+                      id: "Mf532BYrge",
+                    },
+                    { description: t.title },
+                  )
+                : a.formatMessage(
+                    {
+                      defaultMessage: "Open {name} in Background tasks",
+                      id: "fFubbBep+3",
+                    },
+                    { name: t.title },
+                  ),
               a,
             ),
             t.title,
@@ -478,6 +486,7 @@ var UN = p(function (e) {
           c("div", {
             ref: u,
             tabIndex: -1,
+            role: "group",
             className: "flex flex-col outline-none",
             children: [y, x],
           }),
@@ -886,24 +895,21 @@ var aP = p(function (e) {
           t,
           t.openable
             ? o(Tm, {
-                label: n
-                  ? s.formatMessage(
-                      {
-                        defaultMessage: "Open {name} in Browser",
-                        id: "UH4Po59ttY",
-                      },
-                      { name: f },
-                    )
-                  : s.formatMessage(
-                      {
-                        defaultMessage: "Open {name} in Preview",
-                        id: "rrBTXINTfh",
-                      },
-                      { name: f },
-                    ),
+                label: s.formatMessage(
+                  {
+                    defaultMessage: "Open {name} in Browser",
+                    id: "UH4Po59ttY",
+                  },
+                  { name: f },
+                ),
                 onClick: () => i(t),
                 "aria-current": r || void 0,
-                className: oe(eh, "flex-1", r && "bg-fill-ghost-selected"),
+                className: oe(
+                  eh,
+                  "flex-1",
+                  r &&
+                    "bg-fill-ghost-selected hover:bg-fill-ghost-selected active:bg-fill-ghost-selected hover:layers-1-fill-ghost-hover active:layers-1-fill-ghost-hover",
+                ),
                 children: w,
               })
             : o("div", { className: oe(lh, "flex-1"), children: w }),
@@ -1004,6 +1010,7 @@ var oP = p(function (e) {
           o("div", {
             ref: s,
             tabIndex: -1,
+            role: "group",
             className: "flex flex-col outline-none",
             children: o(q, {
               children: o(hp, { items: u, limit: $N, renderItem: _ }),

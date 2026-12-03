@@ -181,7 +181,7 @@ test('SSR: versions, edits, streaming, stopped and the open panel', () => {
   assert.ok(html.startsWith('<div class="pt-3 pb-2"'), html);
   const again = call('c3', { command: 'update', id: 'report', old_str: 'Text', new_str: 'More' }, { version: 3 });
   const hidden = block([create(), answer, update, again], 2);
-  assert.ok(hidden.startsWith('<div class="h-0" data-transcript-stays-put="">'), hidden);
+  assert.ok(hidden.startsWith('<div class="invisible h-0" data-transcript-stays-put="">'), hidden); // claude-6.28899.6-1to1 chat-11: cc1aae219-BbSf__8R c1
   const drafting = block([call('c4', { command: 'create', id: 'draft' }, { status: 'inProgress', result: null })], 0, { isStreaming: true });
   assert.match(drafting, /Drafting artifact\.\.\./);
   const stopped = block([create({ status: 'interrupted' })], 0);

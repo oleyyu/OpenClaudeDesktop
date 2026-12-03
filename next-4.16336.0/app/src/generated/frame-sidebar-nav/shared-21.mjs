@@ -37,6 +37,7 @@ import {
   ad as Ra,
   id as Ri,
   hu as Wa,
+  W$ as ji,
   Yu as la,
 } from "../cds-core/shared-123.mjs";
 import { $N as cu } from "../cds-core/shared-18.mjs";
@@ -112,7 +113,6 @@ import {
   Pm as Zi,
   XF as ba,
   dR as ja,
-  W$ as ji,
   _B as ka,
   R$ as ki,
   Uy as va,
@@ -2234,7 +2234,7 @@ function rj(e) {
           $,
           4,
           l("span", {
-            className: "flex min-w-0 flex-1 items-center",
+            className: "flex min-w-0 flex-auto items-center",
             children: l("span", {
               className: "df-fade-truncate whitespace-nowrap",
               children: l(Wf, { defaultMessage: "Search", id: "xmcVZ0BU63" }),

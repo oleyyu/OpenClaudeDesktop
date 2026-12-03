@@ -58,6 +58,19 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
   // Names from the last mcpServerStatus/list, so "mcp-add" never upserts over
   // a server the CLI already has in the shared ~/.codex/config.toml.
   const knownServerNames = new Set();
+  // Scope cwd from the last threadless "mcp" listing on a bridge core, so follow-up
+  // mcp-login / mcp-logout / mcp-remove calls without an active threadId still target the listed project folder.
+  let lastMcpCwd = null, lastMcpOwner = null;
+  const lastMcpServers = new Set();
+  function mcpActionCwd(owner, p, name, threadId) {
+    if (descriptorOf(owner).kind === "native") return undefined;
+    const explicit = cwdsParam(p.cwd)?.[0];
+    if (explicit) return explicit;
+    if (!threadId && lastMcpCwd && lastMcpOwner === owner && (knownServerNames.has(name) || lastMcpServers.has(name))) {
+      try { return knownCwd(lastMcpCwd); } catch { return undefined; }
+    }
+    return undefined;
+  }
   // A native core's plugins: ids from the last plugin/installed or plugin/list (uninstall, on/off), and the
   // marketplace file + name pairs plugin/list offered (install). Nothing else is ever sent.
   const knownPluginIds = new Set();
@@ -280,12 +293,16 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
         // renderer draws as the official "No files to show."
         if (typeof p.path !== "string" || !knownSkillPaths.has(p.path)) throw new Error("Unknown skill.");
         if (p.path.startsWith("command:")) return { path: p.path, content: knownTemplates.get(p.path) ?? null };
-        // A command's own Markdown file (OpenCode's command/<name>.md) is shown as it is.
-        const target = p.path.endsWith("SKILL.md") || (p.path.endsWith(".md") && path.isAbsolute(p.path)) ? p.path : path.join(p.path, "SKILL.md");
+        // A command's own Markdown file (OpenCode's command/<name>.md) is shown from disk; non-Markdown commands with
+        // an extracted template (Gemini's .toml custom commands) show their template instead of appending SKILL.md.
+        const isMarkdownFile = p.path.endsWith("SKILL.md") || (p.path.endsWith(".md") && path.isAbsolute(p.path));
+        if (!isMarkdownFile && knownTemplates.has(p.path)) return { path: p.path, content: knownTemplates.get(p.path) };
+        const isCommandFile = isMarkdownFile || (p.path.endsWith(".toml") && path.isAbsolute(p.path));
+        const target = isCommandFile ? p.path : path.join(p.path, "SKILL.md");
         let info;
         try { info = await stat(target); }
-        catch { return { path: target, content: null }; }
-        if (typeof info.isFile === "function" && !info.isFile()) return { path: target, content: null };
+        catch { return { path: target, content: knownTemplates.get(p.path) ?? null }; }
+        if (typeof info.isFile === "function" && !info.isFile()) return { path: target, content: knownTemplates.get(p.path) ?? null };
         if (Number.isFinite(info.size) && info.size > SKILL_FILE_MAX_BYTES) throw refusal("The skill file is too large to show.");
         return { path: target, content: await readFile(target, "utf8") };
       }
@@ -293,7 +310,8 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
         if (typeof p.path !== "string" || !knownSkillPaths.has(p.path)) throw new Error("Unknown skill.");
         if (typeof p.enabled !== "boolean") throw new Error("Invalid skill setting.");
         const owner = await client();
-        const result = await owner.request("skills/config/write", { path: p.path, enabled: p.enabled });
+        const cwd = descriptorOf(owner).kind === "native" ? undefined : cwdsParam(p.cwd)?.[0];
+        const result = await owner.request("skills/config/write", { path: p.path, enabled: p.enabled, ...(cwd ? { cwd } : {}) });
         return { effectiveEnabled: typeof result?.effectiveEnabled === "boolean" ? result.effectiveEnabled : p.enabled };
       }
       case "mcp": {
@@ -309,7 +327,9 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
         // and a core that cannot answer only leaves the scope to mcpScope's fallback.
         let scopeCwd;
         try { scopeCwd = cwdsParam(p.cwd)?.[0]; } catch { scopeCwd = undefined; }
-        const configRead = descriptorOf(owner).kind === "native" ? owner.request("config/read", scopeCwd ? { cwd: scopeCwd } : {}, MCP_LIST_TIMEOUT).catch(() => null) : null;
+        const native = descriptorOf(owner).kind === "native";
+        if (!native && scopeCwd) params.cwd = scopeCwd;
+        const configRead = native ? owner.request("config/read", scopeCwd ? { cwd: scopeCwd } : {}, MCP_LIST_TIMEOUT).catch(() => null) : null;
         // The listing may start configured servers; bound the wait.
         const listed = await owner.request("mcpServerStatus/list", params, MCP_LIST_TIMEOUT);
         const origins = plainObject((await configRead)?.origins) ?? {};
@@ -318,6 +338,20 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
         const result = listed && Array.isArray(listed.data) ? { ...listed, data: listed.data.filter((server) => server?.name !== APP_TOOLS_SERVER).map((server) => (plainObject(server) && typeof server.name === "string" ? { ...server, scope: mcpScope(server, origins) } : server)) } : listed;
         knownServerNames.clear();
         for (const server of result?.data || []) if (typeof server?.name === "string" && server.name) knownServerNames.add(server.name);
+        if (native) {
+          lastMcpCwd = null;
+          lastMcpOwner = null;
+          lastMcpServers.clear();
+        } else if (!threadId) {
+          lastMcpCwd = scopeCwd || null;
+          lastMcpOwner = lastMcpCwd ? owner : null;
+          lastMcpServers.clear();
+          if (lastMcpCwd) for (const server of result?.data || []) if (typeof server?.name === "string" && server.name) lastMcpServers.add(server.name);
+        } else if (lastMcpOwner && lastMcpOwner !== owner) {
+          lastMcpCwd = null;
+          lastMcpOwner = null;
+          lastMcpServers.clear();
+        }
         return result;
       }
       case "mcp-reload": {
@@ -327,9 +361,12 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
       }
       case "mcp-login": {
         const owner = await client();
-        const params = { name: serverName(p.name) };
+        const name = serverName(p.name);
+        const params = { name };
         const threadId = threadIdParam(p.threadId);
         if (threadId) params.threadId = threadId;
+        const cwd = mcpActionCwd(owner, p, name, threadId);
+        if (cwd) params.cwd = cwd;
         const result = await owner.request("mcpServer/oauth/login", params, MCP_WRITE_TIMEOUT);
         const url = new URL(String(result?.authorizationUrl || ""));
         if (!["https:", "http:"].includes(url.protocol)) throw refusal("The sign-in URL is not supported.");
@@ -340,9 +377,11 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
       case "mcp-logout": {
         const owner = await client();
         if (owner.serverInfo?.capabilities?.mcpLogout !== true) throw refusal("Connector sign-out is not supported by {core}.", { core: coreLabel(owner) });
-        // threadId: a project-level connector is signed out in that session's folder (acp-bridge mcpManageHost), as mcp-login.
-        const params = { name: serverName(p.name) }, threadId = threadIdParam(p.threadId);
+        // threadId / cwd: a project-level connector is signed out in that session's or folder's scope (acp-bridge mcpServerNamed), as mcp-login.
+        const name = serverName(p.name), params = { name }, threadId = threadIdParam(p.threadId);
         if (threadId) params.threadId = threadId;
+        const cwd = mcpActionCwd(owner, p, name, threadId);
+        if (cwd) params.cwd = cwd;
         await owner.request("codeDesktop/mcpServer/logout", params, MCP_WRITE_TIMEOUT);
         return {};
       }
@@ -366,12 +405,14 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
         const name = serverName(p.name);
         const owner = await client();
         assertMcpWritable(owner);
-        // A bridge core removes a project-level connector from the project file of the session's folder (threadId);
-        // Codex's config/batchWrite takes no threadId.
+        // A bridge core removes a project-level connector from the project file of the session's folder (threadId or cwd);
+        // Codex's config/batchWrite takes neither.
         const threadId = descriptorOf(owner).kind === "native" ? null : threadIdParam(p.threadId);
-        await owner.request("config/batchWrite", { edits: [{ keyPath: `mcp_servers.${serverKey(owner, name)}`, value: null, mergeStrategy: "replace" }], reloadUserConfig: true, ...(threadId ? { threadId } : {}) }, MCP_WRITE_TIMEOUT);
+        const cwd = mcpActionCwd(owner, p, name, threadId);
+        await owner.request("config/batchWrite", { edits: [{ keyPath: `mcp_servers.${serverKey(owner, name)}`, value: null, mergeStrategy: "replace" }], reloadUserConfig: true, ...(threadId ? { threadId } : {}), ...(cwd ? { cwd } : {}) }, MCP_WRITE_TIMEOUT);
         await owner.request("config/mcpServer/reload", {}, MCP_WRITE_TIMEOUT);
         knownServerNames.delete(name);
+        lastMcpServers.delete(name);
         return { name };
       }
       case "agents": {

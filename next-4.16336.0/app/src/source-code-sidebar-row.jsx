@@ -20,7 +20,8 @@ import { CodeSessionStatusMark, CodeSessionStatusAnnouncement } from './source-s
 // title, hidden: hv(headId)})`: `nestedHead.hidden` is this host's collapsed-family state. The id prefix is this row's
 // useId (the host has no list-level id); the caret's toggle and multi-click guard reach g1 through
 // source-sidebar-nested-caret-adapters.mjs.
-export function SourceCodeSidebarRow({ view, details, title, label, pinned, selected, multiSelected, shown, nestedHead,
+// coreIcon (multi-core sidebar): the row's agent core logo in the icon slot, in place of the Pinned Code glyph.
+export function SourceCodeSidebarRow({ view, details, title, label, pinned, selected, multiSelected, shown, nestedHead, coreIcon,
   menu, menuOpen, anyMenuOpen, contextMenuOpen, dragging, renameRequested, onRenameStarted, onRename, onKeyDown, ...props }) {
   const startEditRef = useRef(null);
   const caretPrefix = useId();
@@ -46,7 +47,7 @@ export function SourceCodeSidebarRow({ view, details, title, label, pinned, sele
         <CurrentSidebarRow {...props} variant="session" selected={selected || !!multiSelected} multiSelected={!!multiSelected}
           className={view.archived ? "text-muted opacity-50" : undefined}
           aria-current={shown ? 'page' : undefined}
-          icon={pinned ? <SidebarCdsIcon name="Code"/> : null}
+          icon={coreIcon ?? (pinned ? <SidebarCdsIcon name="Code"/> : null)}
           rightDecoration={decoration ?? (suffixed ? null : undefined)}
           tail={tail ?? (decoration === null && !suffixed ? undefined : null)} tailBesideControls
           nameSuffix={nameSuffix} nameId={nestedCaretId}

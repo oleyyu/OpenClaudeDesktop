@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -46,7 +47,7 @@ const ADAPTER_FILE = 'src/source-chat-side-chat-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6, cds-integrate/wave6/apply-real.json).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PANEL = 'ca2ef848d-DA54buzo.js';
 export const STORE = 'shared-2-CsjIBQD8.js';
@@ -116,7 +117,9 @@ export const INNER = {
 // ── Host boundaries: file#local -> { name (export of the adapter module), from, features, why } ─────────────────────────
 // `from` names the existing host adapter the v4 adapter module re-exports (its semantics are documented there); null:
 // defined in the v4 adapter module itself.
-const OWN = 'src/source-chat-side-chat-adapters.jsx', RS = 'src/source-routines-shared-adapters.jsx', RC = 'src/source-routine-cowork-adapters.jsx',
+// U-ALL-FIX-1126 Q13 (chat-cowork-1to1-20261126): the shared side chat host services moved out of the retired 3.6556.2
+// adapter module (src/source-chat-side-chat-adapters.jsx, which re-exports them) into source-chat-side-chat-host.jsx.
+const OWN = 'src/source-chat-side-chat-host.jsx', RS = 'src/source-routines-shared-adapters.jsx', RC = 'src/source-routine-cowork-adapters.jsx',
   CK = 'src/source-chat-knowledge-adapters.jsx';
 export const HOST_ADAPTERS = {
   // 3.6556.2 ca2ef848d p1: the open / close / toggle hook. Every leaf but the store is a claude.ai host fact: GrowthBook
@@ -282,7 +285,13 @@ export async function extractChatSideChatV4({ check = false, dryRun = false } = 
   await assertAdapterModule();
   const linked = {};
   for (const area of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
+  // claude-6.28899.6-1to1-20261130 chat-10 (scripts/official-6-ports.mjs, runSlicer rewrites): 6.28899.6 c04a1223c fR (the
+  // side chat panel) gives its close button data-testid="side-chat-close"; cds-core stays 4.16336.0, so the 4.16 cut carries it.
+  const ports = await ports6([{ item: 'chat-10', official: 'c04a1223c-DVf1fCeh.js#fR', binding: `${PANEL}#b0`,
+    from: 'icon:"X","aria-label":re,onClick:d', to: 'icon:"X","aria-label":re,"data-testid":"side-chat-close",onClick:d',
+    evidence: ['icon:"X","aria-label":ce,"data-testid":"side-chat-close",onClick:d'], why: 'the close button carries its test id' }]);
   const cfg = {
+    rewrites: ports,
     ...chatSideChatV4Config(),
     async artifacts(m) {
       for (const key of Object.keys(INNER)) {

@@ -162,10 +162,14 @@ const callSites = [
     features: ['let Q = !ce.isArchived && t.pendingPermissions > 0,', 'he = L || !Q;', 'o(Wu, { row: Z, title: S, data: ce, awaiting: Q, summaryText: de, disabled: he })'] },
 ];
 
+// shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto this 3.6556.2 cut (scripts/shell-6-ports.mjs).
+import { sidebarHoverCardPorts } from './shell-6-ports.mjs';
 export const SIDEBAR_HOVER_CARD = {
   name: 'sidebar hover card', generator: 'extract-sidebar-hover-card.mjs', output: path.join(root, 'src/generated/sidebar-hover-card'),
   adapterModule: '../../source-sidebar-hover-card-adapters.jsx', adapterFile: 'src/source-sidebar-hover-card-adapters.jsx',
   adapters, localAdapters, modules, callSites, linkedCopies, stateCopies,
+  // Ported 6.28899.6 changes, recorded in manifest.json `rewrites`; the cut stays 3.6556.2.
+  rewrites: sidebarHoverCardPorts,
   // Linked, not sliced again (D1): the code sidebar's PR card context (HE) and its fade label context (shared-18 Ik), so
   // the card's providers reach the rows' own readers; small pure slices other areas export.
   linkedAreas: [

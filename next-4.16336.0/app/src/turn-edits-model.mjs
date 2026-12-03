@@ -17,7 +17,11 @@ export function turnEdits(items, { activeTurnId = null } = {}) {
       if (!path) continue;
       const preview = changePreview(change);
       const existing = files.get(path), previous = changeKind(change) === "add" ? null : existing;
-      const calls = existing?.calls.at(-1)?.id === item.id ? existing.calls : [...(existing?.calls ?? []), { id: item.id }];
+      // Each call names its tool as the Claude transcript would (an add is a Write that created the file, anything else an
+      // Edit): the card title reads the first call (claude-6.28899.6-1to1-20261130 code-09, 6.28899.6 cac57de41-C_2Dz0RV.js#xHe:
+      // "Created" when every file's first call is a Write whose toolUseResult.type is "create", "Changed" when some are).
+      const call = changeKind(change) === "add" ? { id: item.id, name: "Write", toolUseResult: { type: "create" } } : { id: item.id, name: "Edit" };
+      const calls = existing?.calls.at(-1)?.id === item.id ? existing.calls : [...(existing?.calls ?? []), call];
       files.set(path, { path, additions: (previous?.additions ?? 0) + preview.added, deletions: (previous?.deletions ?? 0) + preview.removed, calls });
     }
     if (files.size) turns.set(item.turnId, files);

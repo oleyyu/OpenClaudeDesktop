@@ -226,6 +226,7 @@ function j(e) {
       fieldSchema: n,
       isRequired: r,
       initialValue: i,
+      readKeptValue: _rkv,
       hasSubmitError: o,
       clearSubmitError: c,
       onValueChange: u,
@@ -233,6 +234,7 @@ function j(e) {
       extendedForm: p,
       thumbnails: h,
       optionDescriptions: ie,
+      marks: _mks,
     } = e,
     b = p !== void 0 && p,
     x = ie !== void 0 && ie,
@@ -266,7 +268,12 @@ function j(e) {
               : (M ?? i),
         )
       : $[11],
-    [F, Le] = l(P),
+    [_incRef] = l(() => ({ current: !1 })),
+    [_actRef] = l(() => ({ current: null })),
+    [F, Le] = l(() => {
+      let _k = _rkv?.(t);
+      return _k ? _k.value : P;
+    }),
     I = J2($, 12, t, u)
       ? K2($, 12, t, u, (e) => {
           (Le(e), u?.(t, e));
@@ -351,7 +358,7 @@ function j(e) {
       (J1($, 64, n.description)
         ? I1($, 64, C(k(n.description)), n.description)
         : $[65]) !== "",
-    Je = J1($, 66, r) ? K1($, 66, r, r && a(ke, {})) : $[67],
+    Je = _mks === void 0 ? r && a(ke, {}) : _mks.note,
     J = J2($, 68, Je, K)
       ? K2($, 68, Je, K, s(d, { children: [K, Je] }))
       : $[70],
@@ -383,10 +390,13 @@ function j(e) {
                     inline: r,
                     labelProps: i,
                     after: o,
+                    validate: _val,
                   } = t === void 0 ? {} : t,
                   c = r !== void 0 && r;
                 return s(oe, {
                   invalid: !!H,
+                  validate: _val,
+                  actionsRef: _actRef,
                   validationMode: "onSubmit",
                   disabled: f,
                   children: [
@@ -755,28 +765,26 @@ function j(e) {
       return J2($, 215, Z, i) ? K2($, 215, Z, i, Z(i)) : $[217];
     }
     case "string": {
-      let e = J5($, 218, c, D, Z, t, U, r, Y, I, F)
-        ? K5($, 218, c, D, Z, t, U, r, Y, I, F, (e) =>
-            Z(
-              a(v, {
-                name: D,
-                "aria-labelledby": Y,
-                "aria-required": r || void 0,
-                items: e,
-                value: F == null ? null : ye(F),
-                onChange: (e) => {
-                  (I(be(e)), c?.(t));
-                },
-                onOpenChange: (e) => {
-                  e ? Ue() : F !== void 0 && U();
-                },
-                searchable: !1,
-                clearable: !0,
-                size: "lg",
-              }),
-            ),
-          )
-        : $[227];
+      let e = (e) =>
+        Z(
+          a(v, {
+            name: D,
+            "aria-labelledby": Y,
+            "aria-required": r || void 0,
+            items: e,
+            value: F == null ? null : ye(F),
+            onChange: (e) => {
+              (I(be(e)), c?.(t));
+            },
+            onOpenChange: (e) => {
+              e ? Ue() : F !== void 0 && U();
+            },
+            searchable: !1,
+            clearable: !0,
+            size: "lg",
+            placeholder: _mks?.choose,
+          }),
+        );
       if ("enum" in n) {
         let t = n.enum,
           r = "enumNames" in n ? n.enumNames : void 0,
@@ -928,24 +936,26 @@ function j(e) {
       if (O === "date") {
         let e = typeof F == "string" ? F : null,
           t = J1($, 284, W) ? K1($, 284, W, (e) => W(e ?? "")) : $[285],
-          n = J4($, 286, D, r, e, t)
-            ? K4(
-                $,
-                286,
-                D,
-                r,
-                e,
-                t,
-                a(he, {
-                  name: D,
-                  required: r,
-                  value: e,
-                  onChange: t,
-                  size: "lg",
-                }),
-              )
-            : $[290];
-        return J2($, 291, Z, n) ? K2($, 291, Z, n, Z(n)) : $[293];
+          _inc = (e) => {
+            ((_incRef.current = e), e || _actRef.current?.validate());
+          },
+          n = a(he, {
+            name: D,
+            required: r,
+            value: e,
+            onChange: t,
+            onIncompleteChange: _inc,
+            size: "lg",
+          });
+        return Z(n, {
+          validate: () =>
+            _incRef.current && !r
+              ? S.formatMessage({
+                  defaultMessage: "Enter a full date, or clear it.",
+                  id: "ZSO0Wftgai",
+                })
+              : null,
+        });
       }
       let o = r || void 0,
         l = J1($, 294, O) ? K1($, 294, O, i(O)) : $[295],

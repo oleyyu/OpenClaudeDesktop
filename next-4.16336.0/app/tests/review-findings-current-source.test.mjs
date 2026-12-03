@@ -66,7 +66,8 @@ test('nc and b1 run as shipped', async () => {
 
 test('the Changes pane renders the generated card; the hand-written card and "Next →" are gone', async () => {
   const pane = read('src/source-pane-review.jsx');
-  assert.match(pane, /from "\.\/generated\/review-findings\/review-finding-card\.mjs"/);
+  // code-26: source-pane-review.jsx mounts 4.16336.0 + 6.28899.6-ported review-findings-v4 (was: ./generated/review-findings/review-finding-card.mjs).
+  assert.match(pane, /from "\.\/generated\/review-findings-v4\/review-finding-card\.mjs"/);
   assert.match(pane, /<ReviewFindingCard sessionId=\{null\} annotation=\{annotation\} onDismiss=\{onDismiss\} onFix=\{onFix \?\? undefined\} onNext=\{onNext \?\? undefined\} \/>/);
   assert.doesNotMatch(pane, /spr-fix|spr-next|spr-summary|function Badge/);
   assert.doesNotMatch(read('src/source-pane-review.css'), /\.spr-card \{|\.spr-badge|\.spr-fix/);

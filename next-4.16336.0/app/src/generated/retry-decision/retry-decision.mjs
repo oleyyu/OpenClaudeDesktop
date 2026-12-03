@@ -10,6 +10,11 @@ function s(r) {
   let i = t(r);
   return i === null ? n(r) !== void 0 : e(r[i]);
 }
+function _G(r) {
+  let i = t(r);
+  return i !== null && e(r[i]);
+}
+
 function c(e) {
   let r = t(e),
     i = r === null ? e : e.slice(0, r),
@@ -33,9 +38,12 @@ function f(e, t, n = Date.now()) {
   let i = e !== void 0 && e.error !== null,
     a = i ? e.errorRejectedPrompt : null;
   if (a !== null) return a !== r && t.text === a ? "resend" : "focus";
-  if (e !== void 0 && e.heldInput.length > 0)
-    return t.isEmpty ? "deliver" : "focus";
-  if (e?.desktopSession && (e.conversationLost || u(e.messages))) {
+  if (e !== void 0 && e.heldInput.length > 0) return "deliver";
+  if (e?.streamLost && !_G(e.messages)) return "reconnect";
+  if (
+    e?.desktopSession &&
+    (e.nudgePointsAtNothing || e.conversationLost || u(e.messages))
+  ) {
     if (
       !t.isEmpty ||
       e.lastPrompt === void 0 ||
@@ -48,12 +56,29 @@ function f(e, t, n = Date.now()) {
       ? "repeatPrompt"
       : "refillPrompt";
   }
-  return (i && !e.errorKilledTurn) || e === void 0 || !s(e.messages)
+  return (i && !e.errorKilledTurn) ||
+    (e?.noFailureBehindCard && !i && !_G(e.messages)) ||
+    e === void 0 ||
+    !s(e.messages)
     ? "focus"
     : t.isEmpty
       ? "nudge"
       : "nudgeBesideDraft";
 }
+
+function m(e) {
+  if (e.error !== null && e.errorRejectedPrompt !== null) return "ownWords";
+  let t = f(e, { text: "", isEmpty: !0 });
+  return t === "focus" || t === "reconnect"
+    ? "nothing"
+    : t === "deliver"
+      ? "heldMessage"
+      : (t !== "nudge" && t !== "nudgeBesideDraft") ||
+          (e.error !== null && !e.messages.some((e) => e.type === "assistant"))
+        ? "ownWords"
+        : "nudge";
+}
+
 function g(e) {
   return e === void 0
     ? void 0
@@ -68,6 +93,7 @@ function g(e) {
 export {
   f as decideErrorRetry,
   g as rejectedDraftRetryState,
+  m as retryWouldSend,
   s as lastTurnFailed,
   c as unansweredPromptUuid,
   u as conversationNotFound,

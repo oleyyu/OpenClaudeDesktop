@@ -3,6 +3,35 @@ export default {
   // U-21: run errors stored by electron/routine-runner.mjs and local-routines.mjs (shown on the task's detail page).
   'The saved model is unavailable. Restore it before running this task.': '保存的模型已不可用。请先恢复该模型，再运行此任务。',
   'Switch to {core} to run this scheduled task.': '请切换到 {core}，再运行此定时任务。',
+  // U-ALL-FIX-1126 (library): the other refusals electron/local-routines.mjs / routine-runner.mjs throw, which the
+  // Scheduled page shows in its addError toast (source-routines.jsx runErrorText).
+  'Scheduled task not found.': '找不到这个定时任务。', 'The scheduler is shutting down.': '定时任务服务正在关闭。',
+  'This task is already running.': '这个任务正在运行。', 'Scheduled run was stopped before launch.': '这次定时运行在启动前已停止。',
+  'Choose whether the task is enabled.': '请选择是否启用这个任务。', 'Choose a future time before enabling this task.': '请先选择一个未来的时间，再启用这个任务。',
+  'Unknown scheduled task operation.': '未知的定时任务操作。', 'You can save up to 100 scheduled tasks.': '最多可以保存 100 个定时任务。',
+  'Description must be no longer than 2000 characters.': '描述不能超过 2000 个字符。',
+  'Enter a valid five-field cron schedule (minute, hour, day, month, weekday).': '请输入有效的五段式 cron 时间（分、时、日、月、星期）。',
+  'Choose one schedule.': '请只选择一种时间安排。', 'The schedule has no occurrence in the next year.': '这个时间安排在未来一年内不会触发。',
+  'Choose whether to disable the randomized delay.': '请选择是否关闭随机延迟。', 'Choose whether to use a worktree.': '请选择是否使用工作树。',
+  'Worktrees are only available for Code tasks.': '只有 Code 任务可以使用工作树。', 'Enter a valid branch name.': '请输入有效的分支名称。',
+  'Choose a directory.': '请选择一个文件夹。', 'Choose an approval to remove.': '请选择要移除的批准。',
+  'Folder access is only for Cowork tasks.': '只有 Cowork 任务可以设置文件夹访问。', 'Choose a folder to remove.': '请选择要移除的文件夹。',
+  'Unknown scheduled task kind.': '未知的定时任务类型。', 'Choose valid execution settings.': '请选择有效的运行设置。',
+  'Choose a valid permission mode.': '请选择有效的权限模式。', 'Choose an available model before creating a scheduled task.': '请先选择一个可用的模型，再创建定时任务。',
+  'Worktrees aren’t available for scheduled tasks.': '定时任务不能使用工作树。', 'The worktree could not be prepared.': '无法准备工作树。',
+  'The core did not create a session.': '内核没有创建会话。',
+  'Invalid task name: must contain at least one alphanumeric character': '任务名称无效：至少要包含一个字母或数字',
+  'Invalid task name: must be at most 500 characters': '任务名称无效：不能超过 500 个字符',
+  'Folder not found: {folder}': '找不到文件夹：{folder}', 'A scheduled task with ID "{id}" already exists.': 'ID 为“{id}”的定时任务已存在。',
+  'Switch to {core} before changing this task’s execution settings.': '请先切换到 {core}，再修改这个任务的运行设置。',
+  // library-fix Q7: the local project's Unarchive / Delete (source-projects.jsx PROJECT_ARCHIVE_COPY).
+  'Project unarchived': '项目已取消归档',
+  'Failed to unarchive project. You can try again.': '取消归档项目失败。你可以重试。',
+  'Failed to delete project. You can try again.': '删除项目失败。你可以重试。',
+  '“{spaceName}” will be removed from OpenClaude. Its folder and files on this computer won’t be deleted.': '“{spaceName}”将从 OpenClaude 中移除。它在这台电脑上的文件夹和文件不会被删除。',
+  'No archived projects': '没有已归档的项目',
+  // library-fix2 Q8: c9260427e P's read failure in the knowledge preview (162xXtnzCw).
+  'Failed to load file.': '无法加载文件。',
   'The app restarted before this run was confirmed complete.': '此次运行确认完成前，App 已重启。',
   'The core disconnected before this run was confirmed complete.': '此次运行确认完成前，内核已断开连接。',
   'Calendar and email connections are not available yet. Edit these instructions to use files in your selected folder.': '暂不支持日历和邮件连接。请修改指令，使用所选文件夹中的文件。',
@@ -59,7 +88,7 @@ export default {
   '{count} of {count}': '{count} / {count}', 'Not started': '尚未开始',
   '{name} returns!': '{name}，欢迎回来！', 'Project or folder': '项目或文件夹',
   'Scheduled': '定时任务', 'Design': '设计', 'Recents': '最近',
-  'Cowork tasks': '协作任务', 'Pinned or active': '置顶或进行中', 'Active tasks': '进行中的任务',
+  'Cowork tasks': 'Cowork 任务', 'Or reply directly…': '或直接回复…', 'Pinned or active': '置顶或进行中', 'Active tasks': '进行中的任务',
   'Clear active': '清除活动记录', 'Permissions needed': '需要授权',
 
   'Chat': '聊天', 'Cowork': 'Cowork', 'You’re here!': '很高兴见到你！', 'Let’s get to work': '一起把事情做好',
@@ -199,6 +228,10 @@ export default {
   "Move to cloud": "移到云端",
   "Work in a project or folder": "在项目或文件夹中工作",
   "Work in a project": "在项目中工作",
+  // composer fix2: shared-19 kw / shared-8 LY and the c2b3e8506 popup rows (hub home chin).
+  "Project or folder": "项目或文件夹",
+  "Choose a different folder": "选择其他文件夹",
+  "Add folder — {project}": "添加文件夹 — {project}",
   "A task that works in a local folder requires your computer.": "在本地文件夹中工作的任务需要你的电脑。",
   "This task’s model is no longer available.": "此任务的模型已不可用。",
   "This task’s model is no longer available. Choose another model.": "此任务的模型已不可用，请选择其他模型。",
@@ -1177,7 +1210,8 @@ export default {
   // slices (ccd3f68fe-C8Xiv_qI ps/su/eu/$l: the detail, run history, delete box and templates; c97b955f1-Dd4YYfBl La:
   // the create/edit modal) with no zh-CN entry yet, ready for the lane that switches cowork-scheduled to 3.6556.2.
   // "daily-briefing" is the modal's name-field placeholder slug; it stays as typed.
-  "Queued to run": "已排队运行",
+  // library-36 (6.28899.6 ccd3f68fe-hXQACfNu.js#nl): "Queued to run" removed in favor of "Queued".
+  "Queued": "已排队",
   "Also delete the folder that holds this task’s instructions": "同时删除存放此任务说明的文件夹",
   "Other files saved in that folder are deleted too. Folders the task works in aren’t affected.": "该文件夹中保存的其他文件也会被删除。任务所处理的文件夹不受影响。",
   "Couldn’t load older runs. Try again.": "无法加载更早的运行记录。请重试。",
@@ -1656,6 +1690,9 @@ export default {
   // V3-w13-chatfn-tools (R9/E29): the Chat + menu's switches (src/chat-tools-model.mjs: shared-5 mz ss4xBdPHtN, c752b32f8
   // gs DD4hxrkFe6). "Plugins", "Research", "Web search" and the research reasons are keyed already.
   "Web search enabled automatically for Research": "已为研究自动开启网页搜索",
+  // composer-09 r2-fix2 (6.28899.6 shared-8 tD SXuqHDMMBW, no official zh-CN): the announcement after a Chat + menu switch.
+  "Turned on {name}": "已开启{name}",
+  "Turned off {name}": "已关闭{name}",
   "Plugins run locally and aren’t available in Chat. Switch to Cowork or Code to use plugins.": "插件在本地运行，无法在聊天中使用。请切换到协作或 Code 来使用插件。",
   // chatfn-23: a project's recommended tools (c9b54eb90 De / je: lwiOnpaA66, 5fVEetLkuE, Ef8wRGe2z4, K/A8J+2IjI,
   // CnIK1jADHi, ES4xSBiZh2).
@@ -1675,6 +1712,10 @@ export default {
   "Failed to load projects": "无法加载项目",
   // C9: cc1aae219 eP, the message warning (uUjlNFGg26, 8Wb1yCJBBv, /uL1gF+0iz).
   "Turn on web search in Search and tools menu. Otherwise, links provided may not be accurate or up to date.": "请在「搜索和工具」菜单中开启网页搜索，否则提供的链接可能不准确或已过时。",
+  // claude-6.28899.6-1to1 chat-02 / chat-03: c15d0fe8c ZE (Av+HIhgcO2) / kT (Ap9JE0Ewye, h2O/ozC7jl).
+  "Web search is off, so links may not be accurate or up to date.": "网页搜索已关闭，链接可能不准确或已过时。",
+  "Turn on web search": "开启网页搜索",
+  "Web search turned on": "已开启网页搜索",
   "Claude cannot yet access images from Google Docs.": "Claude 暂时无法访问 Google 文档中的图片。",
   "To run code, enable code execution and file creation in Settings → Capabilities.": "如需运行代码，请在「设置 → 功能」中开启代码执行和文件创建。",
   // V3-w13-chatfn-tools end.
@@ -1853,6 +1894,8 @@ export default {
   // local version service's refusals (electron/chat-branches.mjs, electron/chat-branches-model.mjs). Retry is keyed already.
   "Previous version": "上一个版本",
   "Next version": "下一个版本",
+  // claude-6.28899.6-1to1 chat-04: the version step's polite announcement.
+  "Version {current} of {total}": "第 {current} 个版本，共 {total} 个",
   "{selectedOption} / {totalOptions}": "{selectedOption} / {totalOptions}",
   "Open an active chat first.": "请先打开一个进行中的对话。",
   "Versions are only available in Chat.": "只有 Chat 对话支持多个版本。",
@@ -2160,4 +2203,66 @@ export default {
   "{skipped, plural, one {Nothing moved — {skipped} skipped (not available for some sessions yet)} other {Nothing moved — {skipped} skipped (not available for some sessions yet)}}": "{skipped, plural, one {未移动任何项 — 跳过 {skipped} 个（部分会话暂不支持）} other {未移动任何项 — 跳过 {skipped} 个（部分会话暂不支持）}}",
   "{count, plural, one {# permission} other {# permissions}}": "{count, plural, one {# 个权限请求} other {# 个权限请求}}",
   // V3-w13-close-chat-surface end.
+  // composer lane, 6.28899.6 1:1 run (2026-11-30): new English copy the composer surfaces now show.
+  "Incognito chat. Write your prompt to Claude": "无痕聊天。给 Claude 写下你的提示",
+  "Permission mode: {mode}": "权限模式：{mode}",
+  "Pasted text · {count} {chars, plural, one {character} other {characters}}": "粘贴的文本 · {count} {chars, plural, other {个字符}}",
+  "Remove pasted text?": "要移除粘贴的文本吗？",
+  "This action cannot be undone.": "此操作无法撤销。",
+  "Added {name}": "已添加 {name}",
+  "Ask me one question: what’s the chore and when do I do it? Then build the automation immediately — run it once now, with sample data if you need it, and write down the repeatable steps.": "只问我一个问题：是什么杂事、我什么时候做？然后马上建好这个自动化——现在就运行一次（需要的话用示例数据），并写下可重复的步骤。",
+  // cowork-12 (6.28899.6 shared-18 PC.tooLong pCRs7Ycjjt): the rewind too_long toast.
+  "This message is too large to send. You can send fewer or smaller files, or shorten it.": "这条消息太大，无法发送。可以少发或发更小的文件，或缩短内容。",
+  // cowork-10 (6.28899.6 c14f706e5 rr K9j0QoAkRz): the admin-disabled approval tooltip.
+  "Your admin hasn’t enabled this option. Ask them to turn it on in Organization settings → Capabilities → Tool approvals.": "你的管理员尚未启用此选项。请让管理员在“组织设置 → 功能 → 工具批准”中开启。",
+  // cowork-r2-04 (6.28899.6 shared-22#au x5nobKrNcF): unarchive success toast.
+  "Unarchived task": "已取消归档任务",
+  // cowork-r2-03 (6.28899.6 cfbacea79): approval card schema labels.
+  "Schema": "架构",
+  "Raw schema": "原始架构",
+  // library Wave B (6.28899.6 1:1 run): routines-shared / cowork-scheduled / code-routines / SpaceOnboardingModal copy.
+  "Updating…": "正在更新…",
+  "This task’s model ({name}) is no longer available. It runs on your default model until you choose another.": "此任务的模型（{name}）已不可用。在你选择其他模型之前，它将使用你的默认模型运行。",
+  "Couldn’t start this task. Try again in a moment.": "无法启动此任务。请稍后重试。",
+  "Last run failed": "上次运行失败",
+  "Until {date}": "直到 {date}",
+  "Warning about the saved model": "关于已保存模型的警告",
+  "To change the instructions, model, permissions, or folders, use the Claude desktop app on the computer this task runs on.": "要更改说明、模型、权限或文件夹，请在此任务运行的电脑上使用 Claude 桌面应用。",
+  "Daily briefing": "每日简报",
+  "What needs your attention today across calendar, email, and messages.": "今天在日历、邮件和消息中需要你关注的内容。",
+  "A Friday summary of what happened this week.": "周五汇总本周完成的工作。",
+  "Monitor a topic": "关注话题",
+  "Watch for news or mentions of a topic, competitor, or keyword.": "持续关注某个话题、竞争对手或关键词的新闻和提及。",
+  "Inbox triage": "收件箱整理",
+  "Categorize your inbox and draft replies to anything urgent.": "为收件箱分类，并为紧急邮件起草回复。",
+  "Meeting prep": "会议准备",
+  "A short brief before each meeting on your calendar, covering attendees, context, and agenda.": "在日历上的每场会议前提供一份简报，涵盖参会者、背景与议程。",
+  "Content ideas": "内容创意",
+  "Weekly review": "每周回顾",
+  "Show in sidebar": "在侧边栏显示",
+  "To see why, start a session in this routine’s folder with Worktree on.": "要查看原因，请在此例行任务的文件夹中开启 Worktree 启动一个会话。",
+  "Create a new project": "新建项目",
+  "A dedicated place for ongoing work, where context builds over time. Files and instructions stay in a folder on your computer.": "用于持续推进工作的专属空间，上下文会随时间不断积累。文件和说明保存在你电脑上的文件夹中。",
+  "Start from scratch": "从头开始",
+  "Set up a new folder with instructions and files.": "创建一个包含说明和文件的新文件夹。",
+  "Use an existing folder": "使用现有文件夹",
+  "Give Claude a folder you already work from.": "让 Claude 访问你日常工作的文件夹。",
+  "Start a new project": "开始一个新项目",
+  "Tell Claude how to work in this project (optional)": "告诉 Claude 如何在这个项目中协作（可选）",
+  "Drop files here or click to browse": "将文件拖到此处或点击浏览",
+  "Remove {fileName}": "移除 {fileName}",
+  "Choose project location": "选择项目位置",
+  "About project storage": "关于项目存储",
+  "Choose where to save this project on your computer.": "选择将此项目保存在电脑上的位置。",
+  "Select a folder...": "选择文件夹...",
+  "Choose a folder and Claude will treat its files as project context. Add instructions to shape how Claude approaches the work.": "选择一个文件夹，Claude 会将其中的文件视为项目上下文。添加说明以引导 Claude 的工作方式。",
+  "Claude will remember context across chats.": "Claude 会在不同聊天之间记住上下文。",
+  "Claude will remember context across conversations in this project. Turn this off in settings.": "Claude 会在此项目的不同对话之间记住上下文。可在设置中关闭此功能。",
+  "Turn on memory in settings to let Claude remember context in this project.": "在设置中开启记忆功能，以便让 Claude 在此项目中记住上下文。",
+  "Memory is on": "记忆已开启",
+  "Memory is off": "记忆已关闭",
+  "Local folder": "本地文件夹",
+  "Change": "更改",
+  "Creating project…": "正在创建项目…",
+  "Create project": "创建项目",
 };

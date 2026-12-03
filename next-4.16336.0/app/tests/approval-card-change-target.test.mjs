@@ -5,6 +5,7 @@
 //     the builders' lines are `secret:` messages that only the account service delivers (ion-dist/i18n has none);
 //  2. the model (fields, allows, gate key, announcement);
 //  3. SSR of SourceApprovalCardView for a change card (gated, held), a switch (served text) and a plain footnote.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -144,8 +145,9 @@ test('SSR: the change block and the footnote read together inside ApprovalReadRo
   // xe last inside the gate, after the target box.
   assert.match(block, /<\/div><p class="text-body text-secondary select-text break-words \[unicode-bidi:plaintext\]">Applies to new sessions\. Shared with your organization\.<\/p>$/);
   assert.equal(count(html, 'Applies to new sessions.'), 1, 'the footnote is not repeated outside the gate');
-  // The gated footer and one once allow with the builder's label.
-  assert.ok(html.includes('<div class="flex flex-col gap-sm"><p aria-live="polite" class="sr-only"></p><div class="flex flex-wrap gap-x-md gap-y-sm items-start epitaxy-approval-actions justify-end">'));
+  // claude-6.28899.6-1to1-20261130 code-27 (cc32965c2-BtwUANAc.js#WD): epitaxy-approval-footer + tight-sm (1 allow).
+  // was: <div class="flex flex-wrap gap-x-md gap-y-sm items-start epitaxy-approval-actions justify-end">
+  assert.ok(html.includes('<div class="flex flex-col gap-sm"><p aria-live="polite" class="sr-only"></p><div class="flex flex-wrap gap-x-md gap-y-sm items-start justify-between epitaxy-approval-footer epitaxy-approval-tight-sm">'));
   assert.deepEqual([...html.matchAll(/data-testid="approval-action-(accept[^"]*)"/g)].map(match => match[1]), ['accept']);
   assert.match(html, /<span class="min-w-0 \[unicode-bidi:plaintext\] truncate" data-approval-digit="2">Update<\/span>/);
 });
@@ -153,7 +155,9 @@ test('SSR: the change block and the footnote read together inside ApprovalReadRo
 test('SSR: held, the once allow carries the hint; Deny stays open', () => {
   const html = render(approvalChangeCard(base(), built()), { state: 'unread', hinted: true, fits: false });
   assert.match(html, /<button type="button" disabled=""[^>]*data-testid="approval-action-accept"/);
-  assert.match(html, /data-testid="approval-read-hint" class="epitaxy-approval-read-hint text-footnote text-muted-as-secondary text-end text-balance">Scroll through what Claude sent to allow it\.<\/p>/);
+  // claude-6.28899.6-1to1-20261130 code-27 (cc32965c2-BtwUANAc.js#WD): redesigned footer omits epitaxy-approval-read-hint.
+  // was: class="epitaxy-approval-read-hint text-footnote text-muted-as-secondary text-end text-balance"
+  assert.match(html, /data-testid="approval-read-hint" class="text-footnote text-muted-as-secondary text-end text-balance">Scroll through what Claude sent to allow it\.<\/p>/);
   assert.doesNotMatch(html.match(/<button[^>]*data-testid="approval-action-decline"[^>]*>/)[0], / disabled=""/);
 });
 

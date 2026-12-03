@@ -2,6 +2,7 @@
 // Tasks list of Chat and Cowork sessions while Cowork is available, E75 a local chat in the multi-selection is a
 // cowork-source session with sessionType "chat", E77 the stale image-limit comment. Every check pins the official
 // 3.6556.2 raw text (parsed as text, never executed) next to the host model, markup or source it constrains.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -60,15 +61,22 @@ test('E73 official: shared-8 yP is "disabled" without unifiedComposerDesign; jZ\
   assert.equal(count(shared8, 'M=p&&!!m&&!x&&!l'), 1);
 });
 
-test('E73: the Chat chin leads with nothing on a new chat; Cowork keeps "Project or folder"; replies keep Add', () => {
+test('E73 → U-ALL-FIX-1126 新增第 2 题: the new page chin is kw\'s hub arms; replies keep Add', () => {
+  // composer fix2: the old assertions (the Chat chin leads with nothing; Cowork's host 'Work in a project or folder' button
+  // with the host folder label) encoded E73's pre-hub chin, which DECISIONS 新增第 2 题 (hub, Mw / Aw / jw) replaces:
+  // Chat: Mw → Aw {jw's project slot (LY), FQ {model, beforeRing: the permission slot}}; Cowork: kw's leading [nw → LY,
+  // dl "new-task"], trailing FQ. LY's plain trigger has no aria-label; its text is the selection or "Project or folder".
   const chat = renderComposer({});
-  assert.deepEqual(chinLabels(chat), ['Model: Fixture']);
-  assert.doesNotMatch(chat, /surface-folder-trigger|Research notebook/);
-  assert.deepEqual(chinLabels(renderComposer({ mode: 'cowork' })), ['Project or folder', 'Model: Fixture', 'Permission mode']);
-  assert.match(renderComposer({ mode: 'cowork' }), /Research notebook/);
+  assert.deepEqual(chinLabels(chat), ['Model: Fixture']); // composer-02: permission named by aria-labelledby (6.28899.6 shared-48 Ry)
+  assert.match(chat, /<div data-home-project-slot="true" class="min-w-0 shrink-\[999\] empty:hidden">/);
+  assert.doesNotMatch(chat, /surface-folder-trigger/);
+  assert.deepEqual(chinLabels(renderComposer({ mode: 'cowork' })), ['Model: Fixture']); // composer-02 (6.28899.6 shared-48 Ry)
+  const picked = renderComposer({ mode: 'cowork', projectPicker: { projects: [{ id: 'p1', name: 'Research notebook' }], selectedId: 'p1', onPick: noop } });
+  assert.match(picked, /<span data-picker-label="true" class="truncate">Research notebook<\/span><span class="shrink-0 whitespace-pre"> \+1<\/span>/);
   assert.deepEqual(chinLabels(renderComposer({ current: 'thread-1' })), ['Add files, connectors, and more', 'Model: Fixture']);
   const host = src('src/source-chat-composer.jsx');
-  assert.equal(count(host, "const leading = mode === 'cowork' && <Button"), 1);
+  assert.equal(count(host, "const leading = mode === 'cowork' && <Button"), 0);
+  assert.equal(count(host, '<CoworkFolderPicker '), 1);
 });
 
 test('E73: a Chat session\'s folder still comes from the surface default and a project chat\'s from its project', () => {
@@ -259,7 +267,8 @@ test('E77 shell: inactive it is display: contents only; active it is VA\'s grid,
   assert.match(on, /<div class="flex items-center draggable px-2" style="z-index:30"><div class="flex-1 flex items-center gap-1"><div class="shrink-0" style="width:env\(titlebar-area-x, 0px\)"><\/div><div class="w-\[69px\] shrink-0"><\/div><\/div>/);
   assert.doesNotMatch(on, /desktop-topbar-sidebar-toggle|border-b/);
   // The 4.16336.0 GhostFilled label icon (shared-140 Xl) and the incognito copy (shared-123 kh).
-  assert.match(on, /<div class="flex items-center gap-2 text-bg-000"><svg width="20" height="20" viewBox="0 0 20 20"[^>]*class="group" aria-hidden="true"[^>]*><path[^>]*d="M10 3C6\.134 3 3 6\.134 3 10L3 14\.25[^"]*"><\/path><path class="group-hover:animate-\[icon-ghost-blink_4s_ease-in-out_infinite\] opacity-0"[^>]*><\/path><\/svg><span class="text-sm select-none">Incognito chat<\/span><\/div>/);
+  assert.match(on, /<div class="flex items-center gap-2 text-bg-000"><svg width="20" height="20" viewBox="0 0 20 20"[^>]*class="group" aria-hidden="true"[^>]*><path[^>]*d="M10 3C6\.134 3 3 6\.134 3 10L3 14\.25[^"]*"><\/path><path class="group-hover:animate-\[icon-ghost-blink_4s_ease-in-out_infinite\] opacity-0"[^>]*><\/path><\/svg><span class="text-body-medium select-none">Incognito chat<\/span><\/div>/);
+  // claude-6.28899.6-1to1 chat-17: the label is 6.28899.6 index-BGZ9T-YP.js#Fdn's text-body-medium (ported with citation).
   // Zw → Ix first in the trailing slot: the inverted CdsRoot (resolved light → dark) around the ghost iconOnly X.
   assert.match(on, /<div class="flex-1 flex items-center justify-end"><div class="cds-root text-primary contents"[^>]*data-mode="dark"[^>]*><button[^>]*data-cds="Button" data-cds-icon-only="" data-cds-ghost=""[^>]*class="[^"]*\bgroup draggable-none" aria-label="Exit incognito"/);
   assert.match(on, /<div class="flex min-h-0 min-w-0 w-full overflow-x-clip relative overflow-y-auto \[scrollbar-gutter:stable\] print:!overflow-visible"><div class="w-full relative min-w-0 h-full print:!h-auto" style="padding:calc\(48px - var\(--desktop-top-bar-row-height, 0px\)\) 8px 8px"><main class="workspace"><\/main><\/div><div data-testid="incognito-frame"/);
@@ -281,7 +290,7 @@ test('E77 Ix: the Exit X sits in a CdsRoot of the opposite mode, ghost iconOnly,
   try {
     const zhBar = renderToStaticMarkup(shellIn({}, {}));
     assert.match(zhBar, /aria-label="退出无痕模式"/);
-    assert.match(zhBar, /<span class="text-sm select-none">无痕聊天<\/span>/);
+    assert.match(zhBar, /<span class="text-body-medium select-none">无痕聊天<\/span>/); // claude-6.28899.6-1to1 chat-17 (#Fdn)
   } finally { I18n.setLocale('en-US'); }
 });
 

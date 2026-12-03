@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -120,10 +121,14 @@ test('the host page imports only 4.16336.0 parts (round-3 switch S6; no current-
   assert.doesNotMatch(source, /generated\/chat\//);
   assert.match(source, /\} from '\.\/generated\/chat-projects-v4\/index\.mjs';/);
   assert.doesNotMatch(source, /from '\.\/generated\/chat-projects\//);
-  assert.match(source, /from '\.\/generated\/view-tabs\/index\.js';/);
+  // library-pages r4-01: the page's "New project" button is the cds-core Button (c17beaa76 `t(p,{variant:"primary",…})`);
+  // the 3.6556.2 view-tabs Button (and its facade import) is gone from this page.
+  assert.doesNotMatch(source, /from '\.\/generated\/view-tabs\/index\.js';/);
+  assert.match(source, /const primaryAction = <CoreButton variant="primary" disabled=\{!initialized\}/);
   assert.ok(source.includes("import { CdsTextArea as TextArea } from './generated/cowork-scheduled/index.mjs';"));
   assert.doesNotMatch(source, /band="tall-frame"|primaryActionCompactIcon/);
-  assert.ok(source.includes('className="mt-10 text-center text-body text-muted-as-secondary"'));
+  // library-01 (claude-6.28899.6-1to1-20261130): 6.28899.6 cc9b58b8b's no-match line.
+  assert.ok(source.includes('className="mt-10 text-center text-body text-secondary wrap-anywhere"'));
   // The 2.31226.0 header adapters (src/source-project-adapters.jsx) had no importer after w10-curchat-retire;
   // w10-cleanup-final deleted them. The host context is the 3.6556.2 one (source-project-v3-adapters.jsx).
   assert.equal(fs.existsSync(new URL('../src/source-project-adapters.jsx', import.meta.url)), false);

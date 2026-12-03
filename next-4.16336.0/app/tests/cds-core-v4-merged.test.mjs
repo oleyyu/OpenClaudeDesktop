@@ -126,14 +126,16 @@ test("one owner: 146 pinned roots (107 + 39 wave-4), one target per official sou
   // shared-39, shared-212 and ce574895a (fragment.newModules / pins.merge.wave5b.newModules); wave 6 the 84 chunks of
   // pins.merge.wave6.newModules; wave 7 the 7 chunks of pins.merge.wave7.newModules; wave 8 the 3 chunks of
   // pins.merge.wave8.newModules (W8-M1; wave 7: 137); wave 8s the 24 chunks of pins.merge.wave8s.newModules (W8S-M1; wave 8: 140).
-  assert.equal(manifest.modules.length, 164);
+  // wave cc3 (chat-cowork 11-26 prep): + shared-40 / vendor-utils (pins.merge.wavecc3.newModules); was: 164.
+  assert.equal(manifest.modules.length, 166);
+  assert.deepEqual(pins.merge.wavecc3.newModules.map((m) => m.target), ["shared-40.mjs", "vendor-utils.mjs"]);
   assert.equal(pins.merge.wave6.newModules.length, 84);
   assert.equal(pins.merge.wave7.newModules.length, 7);
   assert.deepEqual(pins.merge.wave8.newModules.map((m) => m.target), ["vendor-datadog.mjs", "c91b42814-CWEg9hC3.js", "c78048286-BYKo118F.js"]);
   const owner5b = await json(path.join(pilot, "../cds-integrate/wave6/before/prod-manifest.json"));
   assert.deepEqual(manifest.modules.map((m) => m.target).sort(), [...owner5b.modules.map((m) => m.target), ...pins.merge.wave6.newModules.map((m) => m.target),
     ...pins.merge.wave7.newModules.map((m) => m.target), ...pins.merge.wave8.newModules.map((m) => m.target),
-    ...pins.merge.wave8s.newModules.map((m) => m.target)].sort()); // wave 8s (W8S-M1; wave 8: ended with ...wave8.newModules)
+    ...pins.merge.wave8s.newModules.map((m) => m.target), ...pins.merge.wavecc3.newModules.map((m) => m.target)].sort()); // wave cc3 (was: ended with ...wave8s.newModules); wave 8s (W8S-M1; wave 8: ended with ...wave8.newModules)
   assert.equal(pins.merge.wave8s.newModules.length, 24); // wave 8s (W8S-M1)
   assert.deepEqual(pins.merge.wave5b.newModules.map((m) => m.target), ["shared-6.mjs", "shared-9.mjs", "shared-26.mjs", "shared-39.mjs", "shared-212.mjs", "ce574895a.mjs"]);
   assert.equal(manifest.modules.find((m) => m.source === "shared-11-CNsu0Zu8.js").target, "shared-11.mjs");
@@ -274,7 +276,7 @@ test("one owner: 146 pinned roots (107 + 39 wave-4), one target per official sou
   }
   // wave 4 adds CdsToolbar.Title (Tv, a declaration).
   assert.deepEqual(kinds, { inline: 1, declaration: 77, import: 16, "member-expression": 7 });
-  assert.equal(config.modules.length, 164); // wave 8s (W8S-M1: + 24 chunk modules; wave 8: 140); wave 8 (W8-M1: + vendor-datadog, c91b42814, c78048286); wave 7: 137
+  assert.equal(config.modules.length, 166); // wave cc3: + shared-40, vendor-utils (was 164); wave 8s (W8S-M1: + 24 chunk modules; wave 8: 140); wave 8 (W8-M1: + vendor-datadog, c91b42814, c78048286); wave 7: 137
 });
 
 test("merged bindings are exactly the union of the 107-root owner and the three wave-4 lane graphs (+ the two writers), with unchanged declarations", async () => {
@@ -326,7 +328,11 @@ test("merged bindings are exactly the union of the 107-root owner and the three 
     // wave cc2 (chat-cowork-1to1-20261117 r2 Core step, stage 15cc): the applied wave-8d owner (production manifest 06d20269,
     // wavecc2/before) and the wave-cc2 lane dry run (w8-explore over a stage-14d clone with the 11 entries, wavecc2/lane/SHA256SUMS).
     // Wave cc2: the list ended with "wave8d/lane/lane-manifest.json".
-    "wavecc2/before/prod-manifest.json", "wavecc2/lane/lane-manifest.json"]) {
+    "wavecc2/before/prod-manifest.json", "wavecc2/lane/lane-manifest.json",
+    // wave cc3 (chat-cowork-1to1-20261126 prep, stage 16cc3): the applied wave-cc2 owner (production manifest a0f228ae, wavecc3/before).
+    // Wave cc3 ran no lane dry run: its added bindings are checked below against wavecc3/union.json (the closure of the 149
+    // decisions, every stage-15cc binding kept identical). Wave cc3: the list ended with "wavecc2/lane/lane-manifest.json".
+    "wavecc3/before/prod-manifest.json"]) {
     const input = await json(path.join(integrate, file));
     for (const m of input.modules)
       for (const b of m.bindings) {
@@ -341,8 +347,23 @@ test("merged bindings are exactly the union of the 107-root owner and the three 
   // The states-review P2 writers (shared-frame kn, shared-11 _n) are the integrator's two roots: official text, no lane.
   const writers = (await json(path.join(pilot, "pins.json"))).merge.wave4.integrator.filter((r) => r.export).map((r) => r.binding);
   assert.deepEqual(writers, ["shared-frame-CJdE5Ria.js#kn", "shared-11-CNsu0Zu8.js#_n"]);
-  assert.deepEqual([...merged.keys()].sort(), [...union, ...writers.filter((w) => !union.has(w))].sort());
-  assert.equal(merged.size, 10786); // wave cc2 (wavecc2/union.json bindings.after; was 10613); wave 8d (R4-Q1: wave8d/union.json bindings.after; was 10533); wave 8c (R4-K1: wave8c/union.json bindings.after; was 10527); wave 8a/8b (R4-K1: wave8b/union.json bindings.after); wave 8s: 10522 (W8S-M1: wave8s/union.json bindings.after); wave 8: 9746 (W8-M1: wave8/union.json bindings.after); wave 7: 7321
+  // wave cc3: the bindings no input holds are exactly the wave-cc3 closure (wavecc3/union.json: 10786 -> 12615, all in the merged
+  // owner, every declaration the official interval checked by cds-pilot-v4's AST test); was: merged == union + writers.
+  const unioncc3 = await json(path.join(integrate, "wavecc3/union.json"));
+  // wave cc4 (chat-cowork 11-26 pass 2 Core, stage 17cc4): the frozen stage-16cc3 owner (wavecc4/before, production manifest
+  // f7051096) holds the wave-cc3 closure; the bindings it does not hold are exactly the wave-cc4 closure (wavecc4/union.json:
+  // 12615 -> 13066), and every binding it holds is kept identical. (was: addedcc3 = every binding no input holds; merged == 12615)
+  const before4 = await json(path.join(integrate, "wavecc4/before/prod-manifest.json"));
+  const held4 = new Map(before4.modules.flatMap((m) => m.bindings.map((b) => [`${m.source}#${b.name}`, b.sha256])));
+  for (const [id, digest] of held4) assert.equal(merged.get(id), digest, `wavecc4/before ${id}`);
+  const unioncc4 = await json(path.join(integrate, "wavecc4/union.json"));
+  const addedcc3 = [...merged.keys()].filter((k) => !union.has(k) && !writers.includes(k) && held4.has(k));
+  const addedcc4 = [...merged.keys()].filter((k) => !union.has(k) && !writers.includes(k) && !held4.has(k));
+  assert.equal(addedcc3.length, unioncc3.bindings.after - unioncc3.bindings.before);
+  assert.equal(addedcc4.length, unioncc4.bindings.after - unioncc4.bindings.before);
+  assert.deepEqual([...merged.keys()].sort(), [...union, ...writers.filter((w) => !union.has(w)), ...addedcc3, ...addedcc4].sort());
+  assert.equal(held4.size, 12615);
+  assert.equal(merged.size, 13066); // wave cc4 (wavecc4/union.json bindings.after; was 12615); wave cc3 (wavecc3/union.json bindings.after; was 10786); wave cc2 (wavecc2/union.json bindings.after; was 10613); wave 8d (R4-Q1: wave8d/union.json bindings.after; was 10533); wave 8c (R4-K1: wave8c/union.json bindings.after; was 10527); wave 8a/8b (R4-K1: wave8b/union.json bindings.after); wave 8s: 10522 (W8S-M1: wave8s/union.json bindings.after); wave 8: 9746 (W8-M1: wave8/union.json bindings.after); wave 7: 7321
   // wave 6 union proof (scripts/union-check.mjs): every wave-5b module, binding, export and initializer kept, 0 moved names.
   const union6 = await json(path.join(integrate, "wave6/union.json"));
   assert.deepEqual(union6.problems, []);
@@ -401,6 +422,21 @@ test("merged bindings are exactly the union of the 107-root owner and the three 
   assert.deepEqual([unioncc2.bindings.before, unioncc2.bindings.after, unioncc2.bindings.existingKeptIdentical, unioncc2.publicNames.before, unioncc2.publicNames.after, unioncc2.publicNames.moved],
     [10613, 10786, 10613, 3209, 3220, 0]);
   assert.equal(sha(await fs.readFile(path.join(integrate, "wavecc2/lane/lane-manifest.json"))), "b0a8f2b0485c7da2c3610fb07914ac3be54cd988d976cc5ea008c08c2fb9956a");
+  // wave cc3 union proof (chat-cowork 11-26 prep over the applied stage-15cc owner, wavecc3/scripts/union-check-wcc3.mjs): every
+  // stage-15cc binding kept identical (no declared initializer change), 0 moved names, 149 names added, 2 modules, 11 absent chunks.
+  const unioncc3p = await json(path.join(integrate, "wavecc3/union.json"));
+  assert.deepEqual([unioncc3p.problems, unioncc3p.declaredInitializerChanges], [[], []]);
+  assert.deepEqual([unioncc3p.bindings.before, unioncc3p.bindings.after, unioncc3p.bindings.existingKeptIdentical, unioncc3p.publicNames.before, unioncc3p.publicNames.after, unioncc3p.publicNames.moved],
+    [10786, 12615, 10786, 3220, 3369, 0]);
+  assert.equal(unioncc3p.absentChunks.length, 11);
+  // wave cc4 union proof (chat-cowork 11-26 pass 2 Core over the applied stage-16cc3 owner, wavecc4/scripts/union-check-wcc4.mjs):
+  // every stage-16cc3 binding kept identical (no declared initializer change), 0 moved names, 86 names added, no new module, the
+  // 11 stage-16cc3 absent chunks and none more.
+  const unioncc4p = await json(path.join(integrate, "wavecc4/union.json"));
+  assert.deepEqual([unioncc4p.problems, unioncc4p.declaredInitializerChanges], [[], []]);
+  assert.deepEqual([unioncc4p.bindings.before, unioncc4p.bindings.after, unioncc4p.bindings.existingKeptIdentical, unioncc4p.publicNames.before, unioncc4p.publicNames.after, unioncc4p.publicNames.moved],
+    [12615, 13066, 12615, 3369, 3455, 0]);
+  assert.equal(unioncc4p.absentChunks.length, 11);
   const closure5b = await json(path.join(integrate, "wave5b/closure.json"));
   assert.equal(closure5b.verdict, "PASS");
   assert.deepEqual([closure5b.owner.bindings.before, closure5b.owner.bindings.wave5, closure5b.owner.bindings.after, closure5b.owner.publicNames.before, closure5b.owner.publicNames.after],
@@ -540,7 +576,8 @@ test("preflight rejects drift in every source the merge added", async (t) => {
   const pins = await json(path.join(pilot, "pins.json"));
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "cds-core-merged-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  for (const file of [...Object.keys(pins.sources), ...Object.keys(pins.hostBoundaries)]) await fs.copyFile(path.join(official.ionSource, file), path.join(directory, file));
+  // wave cc3: preflight also re-reads each absent lazy chunk (pins.absentChunks); was: sources and host boundaries only.
+  for (const file of [...Object.keys(pins.sources), ...Object.keys(pins.hostBoundaries), ...Object.keys(pins.absentChunks ?? {})]) await fs.copyFile(path.join(official.ionSource, file), path.join(directory, file));
   await preflight({ ...official, ionSource: directory });
   // Wave 4: the host i18n boundary chunk (its p / l are answered by the adapter) is pinned too; since wave 5 the owner also
   // slices it (vendor-intl.mjs, fragment.newModules), so its source pin is the first check that refuses the drift.
@@ -567,7 +604,9 @@ test("preflight rejects drift in every source the merge added", async (t) => {
     // wave 7: every chunk the merge added (pins.merge.wave7.newModules)
     ...pins.merge.wave7.newModules.map((m) => m.source),
     // wave 8: every chunk the merge added (pins.merge.wave8.newModules)
-    ...pins.merge.wave8.newModules.map((m) => m.source)]) {
+    ...pins.merge.wave8.newModules.map((m) => m.source),
+    // wave cc3: the two chunks the merge added (pins.merge.wavecc3.newModules)
+    ...pins.merge.wavecc3.newModules.map((m) => m.source)]) {
     await fs.appendFile(path.join(directory, file), "\n// drift fixture\n");
     await assert.rejects(preflight({ ...official, ionSource: directory }), new RegExp(`pinned input changed: ${file.replace(/[.]/g, "\\.")}`));
     await fs.copyFile(path.join(official.ionSource, file), path.join(directory, file));

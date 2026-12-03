@@ -4,6 +4,7 @@ import { id } from "../cds-core/shared-123.mjs";
 import { tn as nc } from "../working-line-v4/define-messages.mjs";
 var Ch = nc({
   newChat: { defaultMessage: "New chat", id: "knhVwvlQOb" },
+  includesDocument: { defaultMessage: "Includes a document", id: "AkF9xmR4uH" },
   newSession: { defaultMessage: "New session", id: "Ajmo+3Cu3b" },
   incognitoChat: { defaultMessage: "Incognito chat", id: "0Q+C363WP1" },
   incognitoSession: { defaultMessage: "Incognito", id: "DrsxJsu9e7" },
@@ -51,6 +52,11 @@ var Ch = nc({
       "{count, plural, one {# session} other {# sessions}} couldn\u2019t be deleted. Try again.",
     id: "cdKrSLjePJ",
   },
+  bulkNothingLeft: {
+    defaultMessage:
+      "Nothing was {kind, select, archive {archived} other {deleted}}: those sessions moved or changed after you opened the menu.",
+    id: "u7JcXASb2l",
+  },
   actionsUnavailable: {
     defaultMessage:
       "Couldn\u2019t load that. Check your connection and try again.",
@@ -58,6 +64,7 @@ var Ch = nc({
   },
   unpinnedToast: { defaultMessage: "Unpinned {name}", id: "yGl6NPZvlA" },
   undo: { defaultMessage: "Undo", id: "JkS37H8PlA" },
+  hiddenSection: { defaultMessage: "Hidden", id: "VvJ4nU1dhF" },
 });
 var wh = nc({
   refusalStartNewLearnMore: {

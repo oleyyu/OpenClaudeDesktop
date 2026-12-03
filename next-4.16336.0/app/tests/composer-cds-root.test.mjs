@@ -5,6 +5,7 @@
 // in dark mode the card gets the dark glow, not the light one the copy used to read. Source / generator facts, SSR of the
 // root, and the original CdsRoot / store / readers driven under a minimal hook dispatcher with a stub document and a
 // fake MutationObserver. Nothing opens a window.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -132,7 +133,9 @@ test('main.jsx wraps the Code composer (renderMainComposer) in the view-tabs Cds
   // he.Root in ap = shared-18 fx: `m(Ce,{density:"compact",experimental:lx,className:"contents",children:t})`).
   // W14-code r8 (r8pa-02): source-file-editor.jsx has two fx roots — the selection chip and, as cbd02b8f2 portals each
   // comment widget (`n(oe,{children:n("div",{dir:Je,className:"font-sans whitespace-normal","data-file-comment-card":!0,…})})`), the comment cards.
-  const roots = { 'source-btw-pane.jsx': 1, 'source-terminal-pane.jsx': 1, 'source-side-chat.jsx': 1, 'source-file-editor.jsx': 2, 'source-preview-tabs.jsx': 1, 'source-branch-switch-dialog.jsx': 1 };
+  // sidebar-titlebar r4-03 (11-24): the Chat title menu's dropdown and context popups (4.16336.0 ca2ef848d eae:
+  // `u(V,{density:R5,className:"contents",children:u(Y.Popup,…`, R5 = "comfortable"), one root around each popup.
+  const roots = { 'source-btw-pane.jsx': 1, 'source-terminal-pane.jsx': 1, 'source-side-chat.jsx': 1, 'source-file-editor.jsx': 2, 'source-preview-tabs.jsx': 1, 'source-branch-switch-dialog.jsx': 1, 'source-titlebar.jsx': 2 };
   for (const file of fs.readdirSync(path.join(app, 'src')).filter((f) => /\.(jsx|mjs|js)$/.test(f) && f !== 'main.jsx' && !(f in roots)))
     assert.doesNotMatch(fs.readFileSync(path.join(app, 'src', file), 'utf8'), /<CdsRoot\b|createElement\(CdsRoot|h\(CdsRoot/, file);
   for (const [file, count] of Object.entries(roots))

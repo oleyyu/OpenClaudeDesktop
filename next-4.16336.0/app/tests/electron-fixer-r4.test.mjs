@@ -107,24 +107,16 @@ test('an app card that outlives the turn (a sub-agent\'s, a background agent\'s)
   assert.equal(await background, null, 'its own signal closes it');
 });
 
-test('which cores defer the long app tool groups, keep background agents, and map Gemini\'s workflow tiers', async () => {
+test('which cores defer the long app tool groups and keep background agents', async () => {
   const { coreCapabilities } = await import('../electron/core-registry.mjs');
-  for (const id of ['deepseek-harness', 'opencode', 'mimo']) assert.equal(coreCapabilities({ engine: id }).deferAppTools, true, id);
-  for (const id of ['codex', 'zcode', 'kimi', 'qwen', 'gemini', 'minimax']) assert.notEqual(coreCapabilities({ engine: id }).deferAppTools, true, id);
+  for (const id of ['deepseek-harness', 'opencode']) assert.equal(coreCapabilities({ engine: id }).deferAppTools, true, id);
+  for (const id of ['codex', 'antigravity']) assert.notEqual(coreCapabilities({ engine: id }).deferAppTools, true, id);
   const main = fs.readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8');
   assert.match(main, /deferAppTools === true/);
   assert.doesNotMatch(main, /id === "opencode" \|\| id === "mimo"/);
   // A normal turn end cancels nothing on a core that keeps background agents (every core but a native one).
   assert.match(main, /return typeof reported === "boolean" \? reported : kind !== "native";/);
   assert.match(main, /else if \(!coreKeepsBackgroundAgents\(\)\) agentTools\.cancelThread\(e\.params\.threadId, "The turn ended\."\)/);
-  const { resolveModel } = await import('../third-party/codex-workflows-runner/src/modelMap.js');
-  const { default: gemini } = await import('../electron/cores/gemini.mjs');
-  const ids = ['auto', 'gemini-3.1-pro-preview-customtools', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
-  const context = { tiers: gemini.workflowModelTiers, sessionModel: 'gemini-2.5-pro' };
-  assert.equal(resolveModel('opus', ids, () => {}, context), 'gemini-3.1-pro-preview-customtools');
-  assert.equal(resolveModel('haiku', ids, () => {}, context), 'gemini-3.5-flash-lite');
-  assert.equal(resolveModel('claude-haiku-4-5', ['auto', 'gemini-2.5-pro', 'gemini-2.5-flash'], () => {}, context), 'gemini-2.5-flash');
-  for (const tier of ['opus', 'sonnet', 'haiku']) assert.notEqual(resolveModel(tier, ids, () => {}, context), 'auto', tier);
   const { validatePack } = require('../electron/extension-packs.cjs');
   assert.equal(typeof validatePack, 'function');
 });

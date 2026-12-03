@@ -1,15 +1,16 @@
-// R4g-routines RT5 (tasks-code-routines WI-5, D32): the Code mode Routines page. It mounts the original 3.6556.2 page
-// (src/generated/code-routines CodeRoutinesPage = cbd6c85c8 Ou: the list hu, the local detail Cl → cfc18e0f4, the local
-// create page c0243d234 over the c0fd2fda3 form) inside its two hosts:
+// R4g-routines RT5 (tasks-code-routines WI-5, D32) + library-37 (claude-6.28899.6-1to1-20261130): the Code mode Routines
+// page. Mounted on src/generated/code-routines-v4 (4.16336.0 slice over cds-core + routines-shared-v4 with cited 6.28899.6
+// ports from cbd6c85c8-DhJmjDyn.js / cfc18e0f4-C_Dr7nA2.js / cd75b47e6-CkRhdr3A.js) inside its two hosts:
 //   RoutinesSharedHost   (src/source-routines-shared-adapters.jsx) the router (a /code/routines/<id> push selects that
-//                        task here), the shared-4 n_ bridge the card menu calls, and the form's model list;
-//   CodeRoutinesHost     (src/source-code-routines-adapters.jsx) the CCDScheduledTasks bridge, the LocalSessions /
+//                        task here), the shared-31 zp bridge the card menu calls, and the form's model list;
+//   CodeRoutinesHost     (src/source-code-routines-v4-adapters.jsx) the CCDScheduledTasks bridge, the LocalSessions /
 //                        FileSystem methods this host has, isGitRepo and the bypass mode's availability.
 // Both bridges are local-routines (kind 'code') through src/code-routine-model.mjs; Run now goes to the main process
 // runner (routine-runner.mjs). The selection is main.jsx's routineSelection ("new-local" is the create page).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CodeRoutinesPage } from './generated/code-routines/index.mjs';
-import { CodeRoutinesHostProvider, ccdSessionsStore } from './source-code-routines-adapters.jsx';
+import { CodeRoutinesPage } from './generated/code-routines-v4/index.mjs';
+import { CodeRoutinesHostProvider, ccdSessionsStore } from './source-code-routines-v4-adapters.jsx';
+import { store_shared8_bv as cdsCcdSessionsStore } from './cds-core.mjs';
 import { RoutinesSharedHost } from './source-routines-shared-adapters.jsx';
 import { codeRoutineModels, codeRoutineSessions, createCodeLocalSessions, createCodeRoutinesBridge, routineHrefTarget } from './code-routine-model.mjs';
 import { surfaceSessions } from '../electron/surface-policy.mjs';
@@ -71,15 +72,22 @@ export function useCodeRoutinesHosts({ call, selectedId = null, onSelect, models
   recentSource.current = { sessions, metadata: sessionMetadata };
   const getAll = useMemo(() => codeRoutineRecentSessions(call, () => recentSource.current), [call]);
 
-  // The detail's History (Cl reads the CCD sessions store): the scheduler's runs with a session, the sessions that
+  // The detail's History (Cl reads the CCD sessions store — cds-core store_shared8_bv in code-routines-v4; keep
+  // ccdSessionsStore synced too for any legacy test seam): the scheduler's runs with a session, the sessions that
   // name a task in their metadata. Initialised once the task list and the host's sessions are loaded.
   useEffect(() => {
-    ccdSessionsStore.setState({
+    const next = {
       sessions: rows ? codeRoutineSessions(rows, { sessions, metadata: sessionMetadata, state }) : [],
       isInitialized: rows !== null && sessionsReady, archivedRowsPending: false,
-    });
+    };
+    ccdSessionsStore.setState(next);
+    cdsCcdSessionsStore.setState(next);
   }, [rows, sessions, sessionMetadata, state, sessionsReady]);
-  useEffect(() => () => ccdSessionsStore.setState({ sessions: [], isInitialized: false }), []);
+  useEffect(() => () => {
+    const empty = { sessions: [], isInitialized: false };
+    ccdSessionsStore.setState(empty);
+    cdsCcdSessionsStore.setState(empty);
+  }, []);
 
   const select = useCallback((id) => onSelect?.(id ?? null), [onSelect]);
   const navigate = useCallback((href) => {

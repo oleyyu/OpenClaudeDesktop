@@ -66,5 +66,8 @@ export function SourcePreviewSettingsMenu({ labels, ...props }) {
   const translated = Object.fromEntries(Object.entries(source.labels).map(([key, value]) => [key, t(value)]));
   // V3-w12b-settings-dialogs: 3.6556.2 cf580efe9 passes the menu `openExternal: j` with `j = On()` (c8ae173c6 p).
   const openExternal = useDefaultBrowserLabel();
-  return <source.Menu paneName={t('Preview')} {...props} labels={{ ...translated, openExternal, ...labels }} />;
+  // 6.28899.6 cf580efe9-CNaaXue_.js: `a(ti,{paneName:kn(k,"preview"),…})` with kn = cadf264af-DuKlJrMs.js#C, whose
+  // case "preview" is "Browser" (E3oB+tM0Ou); the menu's labels pass `copyUrl: Qn`, Qn = "Copy link" (lbr3Lq2Lnm) — 6
+  // dropped "Copy URL" (P8QaSQLfW+) from every chunk.
+  return <source.Menu paneName={t('Browser')} {...props} labels={{ ...translated, copyUrl: t('Copy link'), openExternal, ...labels }} />;
 }

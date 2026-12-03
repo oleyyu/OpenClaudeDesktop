@@ -12,6 +12,7 @@
 //   gates-r2-01 host-growthbook 按名字读门控（shared-0 Do）
 //   R2T-07 / gates-r2-03（复核补做）待发送 / 发送失败 / steer 等待的用户消息进渲染器（切 c96d752d0 kI → DI）
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

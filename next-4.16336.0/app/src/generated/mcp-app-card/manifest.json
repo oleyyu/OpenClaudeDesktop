@@ -4,7 +4,7 @@
   "generator": "scripts/extract-mcp-app-card.mjs",
   "adapterModule": "src/source-mcp-app-card-adapters.jsx",
   "hostLibrary": "src/generated/mcp-app-host",
-  "hostLibraryModulesSha256": "fd800e2aeaea4bb88e58333ef98425349b75c3d52980d99d4cbcff962aa0d4de",
+  "hostLibraryModulesSha256": "83e0098870e9df850ef1cf5cce563ac7c50058b0a500ed7454dba3fae13aac7d",
   "modules": [
     {
       "target": "c03935b01.mjs",
@@ -378,7 +378,7 @@
       "target": "c425fb3cf.mjs",
       "source": "c425fb3cf-B-SGR6Na.js",
       "sourceSha256": "e602bb61dda07d5fbc19534abb36df7cea3f94ed0e1d5c06b166135a8ed4c017",
-      "sha256": "f23acbc2cc4e8b5b5a64e9a5b08d6928a5ec09cf574dc4370e3e264323b7f962",
+      "sha256": "fda611f96fd8d12f80eea0bad04c5f040e774e6813ec689bec2e8418f7705051",
       "referenceVersion": "3.6556.2",
       "statements": 7,
       "bindings": [
@@ -1500,7 +1500,7 @@
       "target": "cced621b6.mjs",
       "source": "cced621b6-BqCKLL3Y.js",
       "sourceSha256": "bb5b004fa5bf419d832f4c70e3183756a485f15c0028fa0ceeefd8359c6f7df2",
-      "sha256": "a93ff7f3410c4b2133bdd8f3ff578e51e686055ff9c1a24e1a3cc910679d5b29",
+      "sha256": "e01c3a1dab0ae1b065ebe9a01bd56a7602867e75e7e862a1a210fdf133ea983c",
       "referenceVersion": "3.6556.2",
       "statements": 1,
       "bindings": [
@@ -5715,7 +5715,7 @@
       "target": "tool-card.mjs",
       "source": "c96d752d0-CWv_7-n9.js",
       "sourceSha256": "f7d5200fa26eaa42b4fa9dbad4533222628692ca02e0bb73becfaa33d12a576c",
-      "sha256": "f6b72501e2bcfd64837f7fcc21fe345f49d4cdca462da18057f56f57dfdd3a09",
+      "sha256": "90a172d14b90119168c527047fe5bf6683f812e6c1324e998f591346ce5d821e",
       "referenceVersion": "3.6556.2",
       "statements": 134,
       "bindings": [
@@ -8463,7 +8463,7 @@
       "target": "visual-messages.mjs",
       "source": "c52b02f3f-BejopSz8.js",
       "sourceSha256": "297313d85c89ce4e7e1816f661d51c9d71ae5a992b32529578d0abe96f47d4f2",
-      "sha256": "87c96a2fe5c3db44d1a2446b89c8018a17e3d54e1e973b0e207af3de27d14b9f",
+      "sha256": "7b90ecc70b2ff90f8fe78bd1458ab74932a77c408b9649fe59093078ce313cbe",
       "referenceVersion": "3.6556.2",
       "statements": 1,
       "bindings": [
@@ -8662,6 +8662,38 @@
       "local": "sv"
     }
   },
+  "rewrites": [
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#vYe",
+      "from": "ai=J1($,261,K)?K1($,261,K,K.formatMessage({defaultMessage:\"Rendering widget\",id:\"JOfHjTLD++\"})):$[262]",
+      "to": "ai=Hn?J1($,261,K)?K1($,261,K,K.formatMessage({defaultMessage:\"Rendering widget\",id:\"JOfHjTLD++\"})):$[262]:K.formatMessage({defaultMessage:\"Rendering widget from {server}\",id:\"GniiUp0/6z\"},{server:Un})",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#rPe (panes-24): names the server when rendering a non-session-owned widget"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#vYe",
+      "from": "className:ee(\"text-code truncate min-w-0\",g===void 0?\"text-primary\":\"text-muted-as-secondary shrink-[9999]\")",
+      "to": "className:\"truncate min-w-0 text-code text-muted-as-secondary shrink-[9999]\"",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#rPe (panes-24): always uses text-muted-as-secondary shrink-[9999] on the tool meta label"
+    },
+    {
+      "binding": "c52b02f3f-BejopSz8.js#L",
+      "from": "failed:{defaultMessage:\"Failed to make a visual\",id:\"Cu1XDgmR8h\"},title:{defaultMessage:\"Visual from Claude\",id:\"K+i5p4K9jr\"}",
+      "to": "failed:{defaultMessage:\"Failed to make a visual\",id:\"Cu1XDgmR8h\"},readingGuide:{defaultMessage:\"Reading visual guidelines\",id:\"StOn07IGR0\"},readGuide:{defaultMessage:\"Read visual guidelines\",id:\"E7+gw728+6\"},readGuideFailed:{defaultMessage:\"Failed to read visual guidelines\",id:\"OT6MBNxbP+\"},title:{defaultMessage:\"Visual from Claude\",id:\"K+i5p4K9jr\"}",
+      "why": "6.28899.6 ccbca491f-BZf8F4r3.js#n (panes-24): adds visual guidelines status messages"
+    },
+    {
+      "binding": "c425fb3cf-B-SGR6Na.js#Q",
+      "from": "let c=`shrink-0 ${o} ${i??\"\"}`,l=s?.name??\"CaretRight\",u=n?90:0,f=s?.dropStyle,p=J3($,1,l,u,f)?K3($,1,l,u,f,t(d,{name:l,customSize:14,rotate:u,className:\"transition-transform duration-fast motion-reduce:transition-none\",style:f})):$[4]",
+      "to": "let c=`shrink-0 ${o} ${i??\"\"}`,p=J3($,1,a,n,s)?K3($,1,a,n,s,a?t(d,{name:\"CaretRight\",customSize:14,rotate:n?90:0,className:\"transition-transform duration-fast motion-reduce:transition-none\"}):t(d,{\"data-open\":n?\"\":void 0,name:\"CaretDownSmall\",size:\"md\",className:n?\"transition-transform duration-fast motion-reduce:transition-none\":\"transition-transform duration-fast motion-reduce:transition-none -rotate-90 page-rtl:rotate-90\",style:{width:\"0.7em\",height:\"0.7em\",contain:\"layout paint\",pointerEvents:\"none\",...s?.dropStyle}})):$[4]",
+      "why": "6.28899.6 c19e90103-M-1VADm0.js#ul (panes-24): renders DisclosureCaret (CaretDownSmall, shared-frame-DeSSgTpM.js#hO) beside text and CaretRight at row end"
+    },
+    {
+      "binding": "cced621b6-BqCKLL3Y.js#n",
+      "from": "let n=t(\"CaretRightFilled\");return n===void 0?void 0:{name:n,headSize:\"sm\",dropStyle:e}",
+      "to": "return void t,{name:\"CaretDownSmall\",headSize:\"sm\",dropStyle:e}",
+      "why": "6.28899.6 shared-frame-DeSSgTpM.js#hO (panes-24): replaces CaretRightFilled disclosure glyph with CaretDownSmall"
+    }
+  ],
   "callSites": [
     {
       "source": "c96d752d0-CWv_7-n9.js",

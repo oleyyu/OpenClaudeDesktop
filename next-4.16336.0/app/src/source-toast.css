@@ -23,5 +23,13 @@
 .source-toast-dismiss{display:flex;flex-shrink:0;align-items:center;justify-content:center;margin:-2px -4px -4px;padding:4px;border:0;border-radius:var(--cds-radius);background:transparent;color:inherit;outline:none;transition:background-color var(--cds-dur-fast)}
 .source-toast-dismiss:hover{background:var(--cds-fill-ghost-hover)}
 .source-toast-dismiss:focus-visible,.source-toast-card:focus-visible .source-toast-surface{box-shadow:var(--cds-focus-shadow)}
+/* 6.28899.6 shared-31-BVA5hc9B.js QS (foundation F5): with fizzy-lake "color" on and no cds theme (the `stacks:` variant of
+   c6a992d55-8S23x7Br.css), FS turns a warning/danger toast into the neutral panel (stacks:shadow-panel-md stacks:bg-none
+   stacks:text-primary), VS colours only its icon (stacks:text-fill-warning / -danger), and IS gives the description
+   stacks:text-secondary. */
+:where([data-cds-fizzy-lake~=color]) .source-toast-card:not(:where([data-cds-theme],[data-cds-theme] *)):is([data-variant=warning],[data-variant=danger]) .source-toast-surface{color:var(--cds-text-primary);background-image:none;box-shadow:inset 0 0 0 var(--cds-ring-inner) var(--cds-ring-color),0 0 0 var(--cds-ring-outer) var(--cds-ring-color),var(--cds-shadow-md)}
+:where([data-cds-fizzy-lake~=color]) .source-toast-card:not(:where([data-cds-theme],[data-cds-theme] *))[data-variant=warning] .source-toast-content>[data-cds=Icon]{color:var(--cds-fill-warning)}
+:where([data-cds-fizzy-lake~=color]) .source-toast-card:not(:where([data-cds-theme],[data-cds-theme] *))[data-variant=danger] .source-toast-content>[data-cds=Icon]{color:var(--cds-fill-danger)}
+:where([data-cds-fizzy-lake~=color]) .source-toast-card:not(:where([data-cds-theme],[data-cds-theme] *)) .source-toast-description{color:var(--cds-text-secondary)}
 @media(prefers-reduced-motion:reduce){.source-toast-card,.source-toast-content{transition:none}}
 html[data-local-motion=reduce] .source-toast-card,html[data-local-motion=reduce] .source-toast-content{transition:none}

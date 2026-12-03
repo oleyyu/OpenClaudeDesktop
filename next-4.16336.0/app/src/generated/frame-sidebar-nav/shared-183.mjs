@@ -7,20 +7,24 @@ import {
   useFeatureIsOn as fr,
   useOptionalCurrentAccount as zr,
 } from "../../frame-sidebar-nav-adapter.mjs";
-import { H as An, ky as ct } from "../cds-core/shared-0.mjs";
+import {
+  H as An,
+  AB as On,
+  MB as be,
+  ky as ct,
+  jB as en,
+} from "../cds-core/shared-0.mjs";
 import { FF as Ko } from "../cds-core/shared-123.mjs";
 import {
   $q,
   Cb,
-  Jx,
   Nh,
   OT,
   TT,
   TU,
+  X,
   aT,
-  db,
   fb,
-  hx,
   oT,
   qb,
   rE,
@@ -32,7 +36,6 @@ import {
 } from "../cds-core/shared-183.mjs";
 import { OX as $s } from "../cds-core/shared-62.mjs";
 import { asElementNode as _e } from "../cds-core/shared-frame.mjs";
-import { Ks as u } from "../cds-core/vendor-zod.mjs";
 import {
   useQueryClient as Y,
   useQuery as pd,
@@ -57,7 +60,6 @@ import {
   hz as Mt,
   Cs as Ne,
   Az as Oe,
-  AB as On,
   _B as Ot,
   Lte as Pn,
   KB as Pt,
@@ -65,11 +67,9 @@ import {
   DB as Ve,
   OB as We,
   Rz as Zn,
-  MB as be,
   yK as bt,
   jz as cn,
   Lz as dt,
-  jB as en,
   vB as et,
   bz as gt,
   $z as hn,
@@ -95,21 +95,14 @@ import {
   SP as Bo,
   mN as Go,
   PC as Lo,
-  xP as Po,
   vF as Qi,
   Vj as Va,
   xN as ao,
-  yP as bs,
-  DE as ea,
   AE as eo,
-  CF as fo,
   mF as ga,
   Kj as gs,
-  LE as ha,
   WF as ja,
-  _E as mo,
   bP as po,
-  vP as ps,
   lT as sa,
   Zj as ta,
   fF as xa,
@@ -122,7 +115,6 @@ import {
   UV as Er,
   tG as Nr,
   bg as Ur,
-  Co as Wr,
   lm as Xr,
   GV as _r,
   YB as br,
@@ -139,7 +131,6 @@ import {
 import {
   ps as Cc,
   UP as Cl,
-  NF as Fc,
   Uc as Hs,
   Zc as Is,
   Dc as Kl,
@@ -184,9 +175,8 @@ import {
   K5,
   Z1,
 } from "./shared-frame.mjs";
-import { le as _d, v as gd } from "./vendor-all-0.mjs";
+import { v as gd } from "./vendor-all-0.mjs";
 import { w as ld } from "./vendor-query.mjs";
-import { uc as a, Xs as c } from "./vendor-zod.mjs";
 import { useRef as F, useSyncExternalStore as g, useState as x } from "react";
 function Bp(e) {
   return e.type === "result" && !e.parent_tool_use_id && !!e.uuid;
@@ -665,783 +655,10 @@ function Vx(e) {
     .slice(0, 64)
     .replace(/_+$/, "");
 }
-function Wx(e, t) {
-  let n = e[t];
-  if (!n) return e;
-  let r = fo(n, Object.values(e))
-      .filter((e) => e.uuid !== t && typeof e.label_editable == "boolean")
-      .map((e) => [e.uuid, { ...e, label_editable: void 0 }]),
-    i = ps(e, t);
-  return r.length > 0 ? { ...i, ...Object.fromEntries(r) } : i;
-}
-function Gx(e, t) {
-  let n = e.remoteServers[t.uuid];
-  return n !== void 0 && n.url !== t.url
-    ? {
-        remoteDirectories: ps(e.remoteDirectories, t.uuid),
-        remoteIconUrls: ps(e.remoteIconUrls, t.uuid),
-      }
-    : {};
-}
-function Kx(e) {
-  return e.isDirectoryServer === null
-    ? e
-    : { ...e, isDirectoryServer: !1, directoryEntryUuid: null };
-}
-function qx(e) {
-  return `${e}-wrapped`;
-}
-function Xx(e, t, n) {
-  n ? Jx.set(`${e}:${t}`, Date.now()) : Jx.delete(`${e}:${t}`);
-}
-function Zx(e) {
-  (Xx("prompts", e, !1), Xx("resources", e, !1));
-}
-var Qx = 864e5;
-function $x(e) {
-  return {
-    connectionState: e?.connectionState,
-    connectionAuthType: e?.connectionAuthType,
-    lastConnectedAt: e?.lastConnectedAt,
-    lastUsedAt: e?.lastUsedAt,
-    useDaysBitmap: e?.useDaysBitmap,
-    stateChangedAt: e?.stateChangedAt,
-    installationSource: e?.installationSource,
-    mcpDirectoryServerUuid: e?.mcpDirectoryServerUuid,
-    userDisconnectedAt: e?.userDisconnectedAt,
-    isDirectoryServer: e?.isDirectoryServer,
-    directoryEntryUuid: e?.directoryEntryUuid,
-    orgPolicyBlocked: e?.orgPolicyBlocked,
-    memberTurnedOff: e?.memberTurnedOff,
-    hostConnection: e?.hostConnection,
-    orgToolPolicies: e?.orgToolPolicies,
-  };
-}
-var eS = { allow: 0, ask: 1, blocked: 2 };
-function tS(e, t) {
-  return e ? (t ? (eS[e] >= eS[t] ? e : t) : e) : (t ?? null);
-}
-function nS(e, t) {
-  let n = new Map(t.map((e) => [e.tool_name, e.max_permission])),
-    r = n.get("*") ?? null,
-    i = (e) => (n.has(e) ? (n.get(e) ?? null) : r),
-    a = new Map(
-      t
-        .filter((e) => e.rbac_max_permission !== void 0)
-        .map((e) => [e.tool_name, e.rbac_max_permission ?? null]),
-    ),
-    o = a.get("*"),
-    s = (e) =>
-      a.has(e.name) ? (a.get(e.name) ?? null) : n.has(e.name) ? void 0 : o,
-    c = !1;
-  return {
-    next: e.map((e) => {
-      let t = i(e.name),
-        n = s(e),
-        r = n === void 0 ? e.rbacMaxPermission : n,
-        a = tS(t, r);
-      return e.orgMaxPermission === t &&
-        e.rbacMaxPermission === r &&
-        e.effectiveMaxPermission === a
-        ? e
-        : ((c = !0),
-          {
-            ...e,
-            orgMaxPermission: t,
-            rbacMaxPermission: r,
-            effectiveMaxPermission: a,
-          });
-    }),
-    changed: c,
-  };
-}
-var rS = ["orgMaxPermission", "rbacMaxPermission", "effectiveMaxPermission"];
-function iS(e, t) {
-  return e.name < t.name ? -1 : +(e.name > t.name);
-}
-var aS = a({
-  isConnected: c(),
-  hasPromptsOrResources: c().optional(),
-  expiration: u(),
-});
-var oS = "mcp-remote-connectors-state";
-function sS(e, t) {
-  if (typeof window > "u" || !Wr("claudeai_mcp_local_cache")) return;
-  let n = Date.now();
-  try {
-    let r = localStorage.getItem(oS),
-      i = r ? JSON.parse(r) : {},
-      a = typeof i == "object" && i ? { ...i } : {},
-      o = aS.safeParse(a[e]);
-    ((a[e] = {
-      isConnected: t.isConnected ?? (o.success ? o.data.isConnected : !1),
-      hasPromptsOrResources:
-        t.hasPromptsOrResources ??
-        (o.success ? o.data.hasPromptsOrResources : void 0),
-      expiration: n + Qx,
-    }),
-      localStorage.setItem(oS, JSON.stringify(a)));
-  } catch {}
-}
-var lS = (e) => ({
-  remoteServers: {},
-  remoteConnectionStates: {},
-  remoteClients: {},
-  remoteTools: {},
-  remoteToolsRefreshing: {},
-  remoteToolsRefreshError: {},
-  emaReconnectAttempted: {},
-  blankProbeRejected: {},
-  remoteAppOnlyTools: {},
-  remotePrompts: {},
-  remoteResources: {},
-  remoteSkills: {},
-  remoteDirectories: {},
-  catalogAttribution: "pending",
-  connectorIconFlags: sa,
-  mcpUrlKeyNamesOn: !1,
-  mcpUrlKeyEnforceOn: !1,
-  remoteIconUrls: {},
-  firstPartyServerAliases: {},
-  injectedServerTitles: {},
-  remoteIsLoading: !1,
-  remoteHasBootstrapped: !1,
-  remoteStreamCompleted: !1,
-  remoteLastBootstrappedAt: void 0,
-  remoteStreamFirstPassComplete: !1,
-  remoteStreamServerListTrusted: !1,
-  remoteListFilledByStream: !1,
-  remoteStreamErrored: !1,
-  remoteBootstrapShed: !1,
-  remoteStreamRetryNonce: 0,
-  remoteReprobeNonce: 0,
-  pendingReprobeRequests: {},
-  markPendingReprobe: (t) =>
-    e((e) => ({
-      ...e,
-      pendingReprobeRequests: { ...e.pendingReprobeRequests, [t]: !0 },
-    })),
-  clearPendingReprobe: (t) =>
-    e((e) => {
-      let n = ps(e.pendingReprobeRequests, t);
-      return n === e.pendingReprobeRequests
-        ? e
-        : { ...e, pendingReprobeRequests: n };
-    }),
-  addRemoteServer: (t) =>
-    e((e) => {
-      let n = e.remoteConnectionStates[t.uuid],
-        r = e.remoteServers[t.uuid],
-        i = r !== void 0 && r.url !== t.url,
-        a = $x(n);
-      return {
-        remoteStreamErrored: ha(t) || $i(t) ? e.remoteStreamErrored : !1,
-        remoteServers: { ...e.remoteServers, [t.uuid]: t },
-        ...Gx(e, t),
-        remoteConnectionStates: {
-          ...e.remoteConnectionStates,
-          [t.uuid]: {
-            isConnected: !1,
-            isConnecting: !0,
-            usedAuthentication: !1,
-            ...(i ? Kx(a) : a),
-          },
-        },
-      };
-    }),
-  hydrateRemoteServersWithConnection: (t) =>
-    e((e) => {
-      let n = { ...e.remoteConnectionStates },
-        r = !1;
-      for (let e of t) {
-        let t = n[e.uuid];
-        if (!t) continue;
-        let i = e.installation_source ?? null,
-          a = e.mcp_directory_server_uuid ?? null;
-        if (
-          t.connectionState === "user_disconnected" &&
-          e.connection_state === null
-        ) {
-          (t.installationSource !== i || t.mcpDirectoryServerUuid !== a) &&
-            ((n[e.uuid] = {
-              ...t,
-              installationSource: i,
-              mcpDirectoryServerUuid: a,
-            }),
-            (r = !0));
-          continue;
-        }
-        let o = Fc(e.last_connected_at),
-          s = Fc(e.last_used_at),
-          c = e.use_days_bitmap ?? null,
-          l = Fc(e.state_changed_at);
-        (t.connectionState !== e.connection_state ||
-          t.connectionAuthType !== e.connection_auth_type ||
-          t.lastConnectedAt !== o ||
-          t.lastUsedAt !== s ||
-          t.useDaysBitmap !== c ||
-          t.stateChangedAt !== l ||
-          t.installationSource !== i ||
-          t.mcpDirectoryServerUuid !== a) &&
-          ((n[e.uuid] = {
-            ...t,
-            connectionState: e.connection_state,
-            connectionAuthType: e.connection_auth_type,
-            lastConnectedAt: o,
-            lastUsedAt: s,
-            useDaysBitmap: c,
-            stateChangedAt: l,
-            installationSource: i,
-            mcpDirectoryServerUuid: a,
-          }),
-          (r = !0));
-      }
-      return r ? { remoteConnectionStates: n } : e;
-    }),
-  clearRemoteServerConnectionRow: (t) =>
-    e((e) => {
-      let n = e.remoteConnectionStates[t];
-      return n
-        ? {
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: {
-                ...n,
-                connectionState: null,
-                connectionAuthType: null,
-                lastConnectedAt: null,
-                lastUsedAt: null,
-                useDaysBitmap: null,
-                stateChangedAt: null,
-              },
-            },
-          }
-        : e;
-    }),
-  markRemoteServerUserDisconnected: (t) =>
-    e((e) => {
-      let n = e.remoteConnectionStates[t];
-      return n
-        ? {
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: {
-                ...n,
-                connectionState: "user_disconnected",
-                connectionAuthType: null,
-                lastConnectedAt: null,
-                lastUsedAt: null,
-                useDaysBitmap: null,
-                stateChangedAt: null,
-                userDisconnectedAt: Date.now(),
-              },
-            },
-          }
-        : e;
-    }),
-  releaseRemoteServerConnecting: (t) =>
-    e((e) => {
-      let n = { ...e.remoteConnectionStates },
-        r = !1;
-      for (let e of t) {
-        let t = n[e];
-        t?.isConnecting && ((n[e] = { ...t, isConnecting: !1 }), (r = !0));
-      }
-      return r ? { remoteConnectionStates: n } : e;
-    }),
-  setRemoteServerConnected: (t, n, r, i, a, o, s, c, l, u, d, f) => {
-    let p = ea(t, u);
-    e((e) => {
-      sS(t, { isConnected: !0 });
-      let m = ps(e.remoteToolsRefreshError, t),
-        h = d ? e.emaReconnectAttempted : ps(e.emaReconnectAttempted, t),
-        g = ps(e.blankProbeRejected, t),
-        _ =
-          u === void 0 || e.injectedServerTitles[t] === p
-            ? e.injectedServerTitles
-            : p === void 0
-              ? ps(e.injectedServerTitles, t)
-              : { ...e.injectedServerTitles, [t]: p },
-        v = e.remoteConnectionStates[t],
-        y = {
-          ...v,
-          isConnected: !0,
-          isConnecting: !1,
-          usedAuthentication: n,
-          authStatus: r,
-          authErrorType: i,
-          authErrorSubtype: a,
-          connectionError: void 0,
-          authRemediation: void 0,
-          ...(d !== void 0 && { managedFallbackRemediation: d }),
-          ...(o !== void 0 && { instructions: o }),
-          ...(s !== void 0 && { authProvenance: s }),
-          ...(c !== void 0 && { protocolVersion: c }),
-          ...(l !== void 0 && { capabilities: l }),
-          ...(u !== void 0 && { serverInfo: u }),
-          ...(f !== void 0 && { mcpClientSessionId: f }),
-        };
-      return v !== void 0 &&
-        kr(v, y) &&
-        m === e.remoteToolsRefreshError &&
-        h === e.emaReconnectAttempted &&
-        g === e.blankProbeRejected &&
-        _ === e.injectedServerTitles
-        ? e
-        : {
-            ...e,
-            emaReconnectAttempted: h,
-            blankProbeRejected: g,
-            injectedServerTitles: _,
-            remoteConnectionStates: { ...e.remoteConnectionStates, [t]: y },
-            remoteToolsRefreshError: m,
-          };
-    });
-  },
-  setRemoteClient: (t, n) =>
-    e((e) => ({ remoteClients: { ...e.remoteClients, [t]: n } })),
-  clearRemoteClient: (t) =>
-    e((e) => {
-      let n = bs(e.remoteClients, [t, qx(t)]);
-      return n === e.remoteClients ? e : { ...e, remoteClients: n };
-    }),
-  clearWrappedRemoteClient: (t) =>
-    e((e) => {
-      let n = ps(e.remoteClients, qx(t));
-      return n === e.remoteClients ? e : { ...e, remoteClients: n };
-    }),
-  setManagedFallbackRemediation: (t, n) =>
-    e((e) => {
-      let r = e.remoteConnectionStates[t];
-      return !r?.isConnected || r.managedFallbackRemediation === n
-        ? e
-        : {
-            ...e,
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: { ...r, managedFallbackRemediation: n },
-            },
-          };
-    }),
-  markEmaReconnectAttempted: (t) =>
-    e((e) =>
-      e.emaReconnectAttempted[t]
-        ? e
-        : {
-            ...e,
-            emaReconnectAttempted: { ...e.emaReconnectAttempted, [t]: !0 },
-          },
-    ),
-  clearEmaReconnectAttempted: (t) =>
-    e((e) => {
-      if (!e.emaReconnectAttempted[t]) return e;
-      let { [t]: n, ...r } = e.emaReconnectAttempted;
-      return { ...e, emaReconnectAttempted: r };
-    }),
-  setBlankProbeRejected: (t, n) =>
-    e((e) => {
-      let r = n && !e.remoteConnectionStates[t]?.isConnected;
-      return r === Object.hasOwn(e.blankProbeRejected, t)
-        ? e
-        : {
-            ...e,
-            blankProbeRejected: r
-              ? { ...e.blankProbeRejected, [t]: !0 }
-              : ps(e.blankProbeRejected, t),
-          };
-    }),
-  disconnectRemoteServer: (t, n, r, i, a, o) =>
-    e((e) => {
-      (sS(t, { isConnected: !1 }), Zx(t));
-      let s = e.remoteConnectionStates[t],
-        c = {
-          isConnected: !1,
-          isConnecting: !1,
-          usedAuthentication: !1,
-          authStatus: n,
-          authErrorType: r,
-          authErrorSubtype: i,
-          authRemediation: o,
-          connectionError: a,
-          ...$x(s),
-        },
-        l = {
-          remoteClients: bs(e.remoteClients, [t, qx(t)]),
-          remoteTools: ps(e.remoteTools, t),
-          remoteAppOnlyTools: ps(e.remoteAppOnlyTools, t),
-          remotePrompts: ps(e.remotePrompts, t),
-          remoteResources: ps(e.remoteResources, t),
-          remoteSkills: ps(e.remoteSkills, t),
-          remoteToolsRefreshing: ps(e.remoteToolsRefreshing, t),
-          remoteToolsRefreshError: ps(e.remoteToolsRefreshError, t),
-        };
-      return s !== void 0 &&
-        kr(s, c) &&
-        l.remoteClients === e.remoteClients &&
-        l.remoteTools === e.remoteTools &&
-        l.remoteAppOnlyTools === e.remoteAppOnlyTools &&
-        l.remotePrompts === e.remotePrompts &&
-        l.remoteResources === e.remoteResources &&
-        l.remoteSkills === e.remoteSkills &&
-        l.remoteToolsRefreshing === e.remoteToolsRefreshing &&
-        l.remoteToolsRefreshError === e.remoteToolsRefreshError
-        ? e
-        : {
-            ...e,
-            ...l,
-            remoteConnectionStates: { ...e.remoteConnectionStates, [t]: c },
-          };
-    }),
-  releaseRemoteServerForReprobe: (t) =>
-    e(
-      (e) => (
-        sS(t, { isConnected: !1 }),
-        {
-          ...e,
-          remoteConnectionStates: ps(e.remoteConnectionStates, t),
-          remoteClients: bs(e.remoteClients, [t, qx(t)]),
-          remoteReprobeNonce: e.remoteReprobeNonce + 1,
-        }
-      ),
-    ),
-  removeRemoteServer: (t) => (
-    db(t),
-    Zx(t),
-    e((e) => ({
-      ...e,
-      remoteServers: Wx(e.remoteServers, t),
-      remoteConnectionStates: ps(e.remoteConnectionStates, t),
-      remoteClients: bs(e.remoteClients, [t, qx(t)]),
-      remoteTools: ps(e.remoteTools, t),
-      remoteAppOnlyTools: ps(e.remoteAppOnlyTools, t),
-      remotePrompts: ps(e.remotePrompts, t),
-      remoteResources: ps(e.remoteResources, t),
-      remoteSkills: ps(e.remoteSkills, t),
-      remoteDirectories: ps(e.remoteDirectories, t),
-      remoteIconUrls: ps(e.remoteIconUrls, t),
-      injectedServerTitles: ps(e.injectedServerTitles, t),
-      remoteToolsRefreshing: ps(e.remoteToolsRefreshing, t),
-      remoteToolsRefreshError: ps(e.remoteToolsRefreshError, t),
-      pendingReprobeRequests: ps(e.pendingReprobeRequests, t),
-      emaReconnectAttempted: ps(e.emaReconnectAttempted, t),
-      blankProbeRejected: ps(e.blankProbeRejected, t),
-    }))
-  ),
-  patchRemoteServer: (t) =>
-    e((e) => {
-      let n = e.remoteServers[t.uuid];
-      if (!n) return e;
-      let r = e.remoteConnectionStates[t.uuid],
-        i = n.url !== t.url;
-      return {
-        remoteServers: { ...e.remoteServers, [t.uuid]: t },
-        ...Gx(e, t),
-        ...(i && r
-          ? {
-              remoteConnectionStates: {
-                ...e.remoteConnectionStates,
-                [t.uuid]: Kx({ ...r, connectionError: void 0 }),
-              },
-            }
-          : {}),
-      };
-    }),
-  setRemoteTools: (t, n, r) =>
-    e((e) => {
-      let i = (e, t) => {
-          if (!t?.length) return e;
-          let n = new Map(t.map((e) => [e.name, e]));
-          return e.map((e) => {
-            let t = n.get(e.name);
-            if (!t) return e;
-            let r = {};
-            for (let n of rS)
-              e[n] === void 0 && t[n] !== void 0 && (r[n] = t[n]);
-            return Object.keys(r).length ? { ...e, ...r } : e;
-          });
-        },
-        a = e.remoteTools[t],
-        o = e.remoteAppOnlyTools[t],
-        s = [...i(n, a)].sort(iS),
-        c = [...i(r, o)].sort(iS);
-      return a !== void 0 && kr(a, s) && kr(o ?? [], c)
-        ? e
-        : {
-            remoteTools: { ...e.remoteTools, [t]: s },
-            remoteAppOnlyTools: { ...e.remoteAppOnlyTools, [t]: c },
-          };
-    }),
-  setRemoteToolsRefreshing: (t, n) =>
-    e((e) => ({
-      remoteToolsRefreshing: { ...e.remoteToolsRefreshing, [t]: n },
-      remoteToolsRefreshError: n
-        ? { ...e.remoteToolsRefreshError, [t]: void 0 }
-        : e.remoteToolsRefreshError,
-    })),
-  setRemoteToolsRefreshError: (t, n) =>
-    e((e) => ({
-      remoteToolsRefreshError: { ...e.remoteToolsRefreshError, [t]: n },
-    })),
-  setRemotePrompts: (t, n, r = !1) =>
-    e((e) => {
-      Xx("prompts", t, r);
-      let i = e.remoteResources[t] ?? [];
-      return (
-        sS(t, { hasPromptsOrResources: n.length > 0 || mo(i).length > 0 }),
-        kr(e.remotePrompts[t], n)
-          ? e
-          : { remotePrompts: { ...e.remotePrompts, [t]: n } }
-      );
-    }),
-  setRemoteResources: (t, n, r = !1) =>
-    e(
-      (e) => (
-        Xx("resources", t, r),
-        sS(t, {
-          hasPromptsOrResources:
-            (e.remotePrompts[t] ?? []).length > 0 || mo(n).length > 0,
-        }),
-        kr(e.remoteResources[t], n)
-          ? e
-          : { remoteResources: { ...e.remoteResources, [t]: n } }
-      ),
-    ),
-  setRemoteSkills: (t, n) =>
-    e((e) =>
-      kr(e.remoteSkills[t], n)
-        ? e
-        : { remoteSkills: { ...e.remoteSkills, [t]: n } },
-    ),
-  setRemoteDirectory: (t, n) =>
-    e((e) => ({
-      remoteDirectories: n
-        ? { ...e.remoteDirectories, [t]: n }
-        : e.remoteDirectories,
-    })),
-  setCatalogAttribution: (t) =>
-    e((e) => (e.catalogAttribution === t ? e : { catalogAttribution: t })),
-  setConnectorIconFlags: (t) =>
-    e((e) =>
-      e.connectorIconFlags.hostedOnly === t.hostedOnly &&
-      e.connectorIconFlags.customNoGoogleFavicons === t.customNoGoogleFavicons
-        ? e
-        : { connectorIconFlags: t },
-    ),
-  setMcpUrlKeyNamesOn: (t) => e({ mcpUrlKeyNamesOn: t }),
-  setMcpUrlKeyEnforceOn: (t) => e({ mcpUrlKeyEnforceOn: t }),
-  setRemoteIconUrl: (t, n) =>
-    e((e) =>
-      e.remoteIconUrls[t] === n
-        ? e
-        : {
-            remoteIconUrls:
-              n === void 0
-                ? ps(e.remoteIconUrls, t)
-                : { ...e.remoteIconUrls, [t]: n },
-          },
-    ),
-  setRemoteIsLoading: (t) => e({ remoteIsLoading: t }),
-  setRemoteHasBootstrapped: (t) => e({ remoteHasBootstrapped: t }),
-  setRemoteStreamCompleted: (t) =>
-    e({
-      remoteStreamCompleted: t,
-      ...(t && { remoteLastBootstrappedAt: Date.now() }),
-    }),
-  setRemoteStreamFirstPassComplete: (t) =>
-    e({ remoteStreamFirstPassComplete: t }),
-  setRemoteStreamServerListTrusted: (t) =>
-    e({ remoteStreamServerListTrusted: t }),
-  markRemoteListFilledByStream: () => e({ remoteListFilledByStream: !0 }),
-  setRemoteStreamErrored: (t) => e({ remoteStreamErrored: t }),
-  setRemoteBootstrapShed: (t) => e({ remoteBootstrapShed: t }),
-  retryRemoteBootstrap: () =>
-    e((e) => ({
-      remoteHasBootstrapped: !1,
-      remoteStreamCompleted: !1,
-      remoteStreamFirstPassComplete: !1,
-      remoteStreamServerListTrusted: !1,
-      remoteStreamErrored: !1,
-      remoteBootstrapShed: !1,
-      remoteStreamRetryNonce: e.remoteStreamRetryNonce + 1,
-    })),
-  setRemoteServerCaiFlags: (t, n) =>
-    e((e) => {
-      let r = e.remoteServers[t];
-      return !r ||
-        (r.cai_flags !== void 0 &&
-          r.cai_flags.length === n.length &&
-          r.cai_flags.every((e, t) => e === n[t]))
-        ? e
-        : {
-            remoteServers: { ...e.remoteServers, [t]: { ...r, cai_flags: n } },
-          };
-    }),
-  setRemoteServerApprovalLockLiftedTools: (t, n) =>
-    e((e) => {
-      let r = e.remoteServers[t],
-        i = r?.approval_lock_lifted_tools,
-        a = n?.length ? n : void 0;
-      return !r ||
-        i === a ||
-        (Array.isArray(i) &&
-          a !== void 0 &&
-          i.length === a.length &&
-          i.every((e, t) => e === a[t]))
-        ? e
-        : {
-            remoteServers: {
-              ...e.remoteServers,
-              [t]: { ...r, approval_lock_lifted_tools: a },
-            },
-          };
-    }),
-  setRemoteServerLabelEditable: (t, n) =>
-    e((e) => {
-      let r = e.remoteServers[t];
-      return !r || r.label_editable === n
-        ? e
-        : {
-            remoteServers: {
-              ...e.remoteServers,
-              [t]: { ...r, label_editable: n },
-            },
-          };
-    }),
-  setRemoteServerDirectoryProvenance: (t, n) =>
-    e((e) => {
-      let r = e.remoteConnectionStates[t];
-      return !r || r.isDirectoryServer === n
-        ? e
-        : {
-            ...e,
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: { ...r, isDirectoryServer: n },
-            },
-          };
-    }),
-  setRemoteServerDirectoryEntry: (t, n) =>
-    e((e) => {
-      let r = e.remoteConnectionStates[t];
-      return !r || r.directoryEntryUuid === n
-        ? e
-        : {
-            ...e,
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: { ...r, directoryEntryUuid: n },
-            },
-          };
-    }),
-  setRemoteServerOrgPolicyBlocked: (t, n) =>
-    e((e) => {
-      let r = e.remoteConnectionStates[t];
-      return !r || r.orgPolicyBlocked === n
-        ? e
-        : {
-            ...e,
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: { ...r, orgPolicyBlocked: n },
-            },
-          };
-    }),
-  setRemoteServerMemberTurnedOff: (t, n) =>
-    e((e) => {
-      let r = e.remoteConnectionStates[t];
-      return !r || r.memberTurnedOff === n
-        ? e
-        : {
-            ...e,
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: { ...r, memberTurnedOff: n },
-            },
-          };
-    }),
-  setRemoteServerOrgToolPolicies: (t, n) =>
-    e((e) => {
-      let r = e.remoteConnectionStates[t];
-      return !r ||
-        (JSON.stringify(r.orgToolPolicies ?? null) === JSON.stringify(n) &&
-          r.orgToolPolicies !== void 0)
-        ? e
-        : {
-            ...e,
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: { ...r, orgToolPolicies: n },
-            },
-          };
-    }),
-  setRequiresAppClient: (t, n) =>
-    e((e) => {
-      let r = e.remoteConnectionStates[t];
-      return !r || r.requiresAppClient === n
-        ? e
-        : {
-            ...e,
-            remoteConnectionStates: {
-              ...e.remoteConnectionStates,
-              [t]: { ...r, requiresAppClient: n },
-            },
-          };
-    }),
-  updateToolApprovalKey: (t, n, r, i = !1) =>
-    e((e) => {
-      let a = (e) => {
-          let t = e?.findIndex((e) => e.name === n) ?? -1;
-          if (t < 0 || !e || e[t].alwaysApprovedKey === r) return null;
-          let i = [...e];
-          return ((i[t] = { ...i[t], alwaysApprovedKey: r }), i);
-        },
-        o = a(e.remoteTools[t]),
-        s = a(e.remoteAppOnlyTools[t]),
-        c = t.startsWith("local:") ? t.slice(6) : t;
-      for (let [n, { uuid: r }] of Object.entries(e.localClients))
-        if (r === t) {
-          c = n;
-          break;
-        }
-      let l = i ? null : a(e.localTools[c]),
-        u = i ? null : a(e.localAppOnlyTools[c]);
-      return !o && !s && !l && !u
-        ? e
-        : {
-            ...e,
-            ...(o && { remoteTools: { ...e.remoteTools, [t]: o } }),
-            ...(s && {
-              remoteAppOnlyTools: { ...e.remoteAppOnlyTools, [t]: s },
-            }),
-            ...(l && { localTools: { ...e.localTools, [c]: l } }),
-            ...(u && { localAppOnlyTools: { ...e.localAppOnlyTools, [c]: u } }),
-          };
-    }),
-  patchRemoteToolOrgPolicies: (t, n) =>
-    e((e) => {
-      let r = (e) => {
-          if (!e || e.length === 0) return null;
-          let { next: t, changed: r } = nS(e, n);
-          return r ? t : null;
-        },
-        i = r(e.remoteTools[t]),
-        a = r(e.remoteAppOnlyTools[t]);
-      return !i && !a
-        ? e
-        : {
-            ...e,
-            ...(i && { remoteTools: { ...e.remoteTools, [t]: i } }),
-            ...(a && {
-              remoteAppOnlyTools: { ...e.remoteAppOnlyTools, [t]: a },
-            }),
-          };
-    }),
-});
 var pS = "1a59c906-04da-521d-bda7-7f71b9f9e01c";
 function yS(e, t) {
   return t?.manifest.icon ? ex(t.manifest.icon, t.path) : Ko[e];
 }
-var X = gd()(hx(_d((...e) => ({ ...Po(...e), ...lS(...e) }))));
 var Z = X;
 function yC() {
   let e = Z.getState();
@@ -4948,7 +4165,6 @@ export {
   Tg,
   Vp,
   WH,
-  X,
   XG,
   YG,
   YU,

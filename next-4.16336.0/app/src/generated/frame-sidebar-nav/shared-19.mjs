@@ -16,6 +16,7 @@ import {
 } from "../../frame-sidebar-nav-adapter.mjs";
 import { s as p } from "../cds-core/browser-preload-helper.mjs";
 import { U as bm } from "../cds-core/shared-120.mjs";
+import { W$ as wi } from "../cds-core/shared-123.mjs";
 import { gj } from "../cds-core/shared-19.mjs";
 import { Tc as Tm } from "../cds-core/shared-39.mjs";
 import { Y as ws } from "../cds-core/shared-92.mjs";
@@ -46,7 +47,6 @@ import {
   MR as Qi,
   PR as sa,
   wL as vi,
-  W$ as wi,
 } from "./shared-123.mjs";
 import {
   Lc as Bu,

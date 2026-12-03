@@ -8,18 +8,18 @@ import { GalleryPageLayout, ProjectSpaceCard, ProjectsEmptyState as EmptyState, 
   ProjectPageHeader, ProjectBreadcrumb, ProjectKnowledgeDropZone, ProjectMemorySection, ProjectSessionTable, RenameChatDialog, ProjectEditDetailsDialog } from './generated/chat-projects-v4/index.mjs';
 // library-pages r2-02: the sliced Edit details form saves through the CoworkSpaces bridge the page installs.
 import { installProjectSpacesHost } from './source-project-spaces-bridge.mjs';
-// 4.16336.0 host wiring (frame): CdsButton stays view-tabs (the primaryAction goes to the 3.6556.2 chat-projects page
-// header, whose compact-primary context the Button reads; the menu trigger renders inside the 3.6556.2 CdsDropdown);
-// the empty-state glyph and the host create / edit dialogs' name fields are the cds-core Icon (Bs) and TextInput.
-import { CdsButton, CdsDropdown } from './generated/view-tabs/index.js';
-import { CdsIcon, CdsTextInput as TextInput, CdsRouterContext, CdsButton as CoreButton, CdsDropdown as CoreDropdown } from './cds-core.mjs';
-import { SourceSettingsButton as Button } from './source-settings-button.jsx';
-// 3.6556.2 shared-frame nk: the one sliced copy is cowork-scheduled's (its routine form and the native field
-// registry use it); view-tabs does not publish nk, and a second copy there would break D1.
-import { CdsTextArea as TextArea } from './generated/cowork-scheduled/index.mjs';
+// 4.16336.0 host wiring (frame): the page's primaryAction is the cds-core Button, as c17beaa76 renders it
+// (`t(p,{variant:"primary",disabled:!a,onClick:z})`) into the 4.16336.0 GalleryPageLayout (library-pages r4-01; it was
+// the 3.6556.2 view-tabs Button: an extra `rounded` class and px 12). The empty-state glyph and the host create / edit
+// dialogs' name fields are the cds-core Icon (Bs) and TextInput.
+import { CdsIcon, CdsRouterContext, CdsButton as CoreButton, CdsDropdown as CoreDropdown, CdsConfirmationDialog } from './cds-core.mjs';
 import { LocalProjectContext, LocalProjectSpacesContext, ProjectRecommendationsContext } from './source-project-v3-adapters.jsx';
 import { RoutinesSharedHost, useErrors } from './source-routines-shared-adapters.jsx';
-import { SourceDialog } from './source-dialog.jsx';
+import { announcePolite } from './source-live-announcer.jsx';
+import { SourceNewProjectDialog } from './source-new-project-dialog.jsx';
+// library-04 (6.28899.6 cc9b58b8b#Qe): the card menu defers its actions until the menu closes (shared-140#xf) and sits in
+// c2621af0f#r's focus-rescue span; both ported in source-row-menu-6.jsx (cds-core 4.16336.0 does not publish them).
+import { useAfterMenuClose, RowMenuFocusRescue } from './source-row-menu-6.jsx';
 // w13-chatfn-projects: the project's knowledge (c71dee58b / cf2f34ee4 / c52b32660) and Composer mode (c71dee58b td).
 import { SourceProjectKnowledge, SourceProjectComposerMode, PROJECT_KNOWLEDGE_LABEL, knowledgeFailureMessage } from './source-project-knowledge.jsx';
 import { MEMORY_COPY } from './source-settings-memory.jsx';
@@ -40,31 +40,61 @@ const ms = value => typeof value === 'number' ? value : Date.parse(value) || 0;
 const projectSpace = project => ({ id: project.id, name: project.name, description: project.description ?? '', createdAt: ms(project.createdAt), updatedAt: ms(project.updatedAt),
   folders: project.cwd ? [{ path: project.cwd }] : [], ccdFolderPath: project.cwd ?? null });
 const byName = (a, b) => a.name.localeCompare(b.name, getLocale()) || a.id.localeCompare(b.id);
+// library-fix Q7: an archived project (local-projects archive, `archivedAt`) is hidden from the projects list, the
+// project pickers and the sidebar; main.jsx keeps only the active ones in its boot config.
+export const isArchivedProject = project => typeof project?.archivedAt === 'string' && project.archivedAt !== '';
+export const withoutArchivedProjects = boot => boot?.config && Array.isArray(boot.config.localProjects) && boot.config.localProjects.some(isArchivedProject)
+  ? { ...boot, config: { ...boot.config, localProjects: boot.config.localProjects.filter(project => !isArchivedProject(project)) } } : boot;
+// Official copy: c17beaa76 wr's archive confirmation and toasts (library-15: 6.28899.6 shared-18#VG's unarchive toast is
+// "Project unarchived.", with the period); shared-19 qI's title / confirm label for Delete. qI's
+// description is a server-loaded string (id 1lztl35) the bundle does not hold, so Delete says what the host does.
+export const PROJECT_ARCHIVE_COPY = Object.freeze({
+  title: 'Archive project',
+  description: '“{spaceName}” will be removed from your projects. Tasks, scheduled tasks, and files won’t be deleted.',
+  confirm: 'Archive', archived: 'Project archived', archiveFailed: 'Failed to archive project. You can try again.',
+  unarchive: 'Unarchive', unarchived: 'Project unarchived.', unarchiveFailed: 'Failed to unarchive project. You can try again.',
+  deleteTitle: 'Delete project?', deleteConfirm: 'Delete',
+  deleteDescription: '“{spaceName}” will be removed from OpenClaude. Its folder and files on this computer won’t be deleted.',
+  deleted: 'Project deleted', deleteFailed: 'Failed to delete project. You can try again.',
+  archivedFilter: 'Archived',
+  // library-13b: 6.28899.6 shared-18-D9aEQHpt.js#lG (the project page's Archive) fails with "Could not archive" and #gG
+  // (Delete) with "Could not delete".
+  pageArchiveFailed: 'Could not archive', pageDeleteFailed: 'Could not delete',
+});
 
 // c17beaa76 cr: GalleryPageLayout (cd75b47e6 l) with contentGap "lg", search, the sort icon action, the primary
 // action and the result announcement; the starred-first sort, the space card grid, the empty / error / no-match states.
 // initialProjects: an already-listed set to paint first (the list call still refreshes it; SSR tests render with it).
-export function SourceProjects({ call, onOpen, composer, sessions, sessionMetadata, onSession, onSessionAction, onOpenSettings, onBack, onUpdated, initialProjects = null, composerMode, onComposerMode, coworkBlocked = false, projectTools }) {
+// composerProjectId (fix4/archived-project): the project main.jsx's new-session draft is bound to (null when none or while a
+// session is open); the project page shows `composer` only for that project (ProjectDetail).
+export function SourceProjects({ call, onOpen, composer, composerProjectId, sessions, sessionMetadata, onSession, onSessionAction, onOpenSettings, onBack, onUpdated, onRemoved, onRestored, initialProjects = null, composerMode, onComposerMode, coworkBlocked = false, projectTools }) {
   const [selected, setSelected] = useState(null);
+  const selectedRef = useRef(selected); selectedRef.current = selected;
   const [projects, setProjects] = useState(initialProjects), [loadFailed, setLoadFailed] = useState(false), [error, setError] = useState('');
   const [query, setQuery] = useState(''), [sort, setSortState] = useState(readSort);
   const [creating, setCreating] = useState(false), [opening, setOpening] = useState(false);
+  // library-fix Q7 (host boundary): the archived projects are listed only while the Archived filter is on, as claude.ai's
+  // projects page lists them under its "Archived" category (c17beaa76 `{value:"archived",label:"Archived"}`).
+  const [showArchived, setShowArchived] = useState(false);
   const inputRef = useRef(null), results = useRef(null), resultsId = useId();
   const setSort = value => { setSortState(value); writeSort(value); };
   useEffect(() => { let active = true; call('local-projects', { action: 'list' }).then(value => { if (active) setProjects(value); }, () => { if (active) setLoadFailed(true); }); return () => { active = false; }; }, [call]);
   const starredIds = useMemo(() => (projects ?? []).filter(project => project.isStarred).map(project => project.id), [projects]);
   const rows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase(), starred = new Set(starredIds);
-    return (projects ?? []).map(project => ({ project, space: projectSpace(project) }))
+    return (projects ?? []).filter(project => isArchivedProject(project) === showArchived).map(project => ({ project, space: projectSpace(project) }))
       .filter(({ project }) => !needle || [project.name, project.description ?? '', project.cwd ?? ''].some(field => field.toLocaleLowerCase().includes(needle)))
       .sort((a, b) => (+starred.has(b.project.id) - +starred.has(a.project.id))
         || (sort === 'created' ? b.space.createdAt - a.space.createdAt : sort === 'alphabetical' ? byName(a.space, b.space) : b.space.updatedAt - a.space.updatedAt));
-  }, [projects, query, sort, starredIds]);
+  }, [projects, query, sort, starredIds, showArchived]);
   const { onInputKeyDown, onResultsKeyDown } = useProjectsSearchKeys(inputRef, results);
   // 4.16336.0 c17beaa76: fn(Y.length, f, Sr), the page's own noMatch / matching messages.
   const { announcement } = useProjectsSearchAnnouncement(rows.length, query, projectsSearchMessages);
   const open = async project => {
     if (opening) return;
+    // An archived project's page opens without local-projects open (which would make its folder Cowork's again, and main
+    // refuses it); the page then draws no composer (c71dee58b `!T&&…`, ProjectDetail).
+    if (isArchivedProject(project)) { setSelected(project); return; }
     setOpening(true); setError('');
     try { setSelected(await onOpen(project)); } catch (error) { setError(error.message); } finally { setOpening(false); }
   };
@@ -78,6 +108,47 @@ export function SourceProjects({ call, onOpen, composer, sessions, sessionMetada
     catch (error) { setError(error.message); }
   };
   const toggleRef = useRef(toggleStarred); toggleRef.current = toggleStarred;
+  // library-fix Q7: c17beaa76 wr's archive (`await at(a.id)`, then "Project archived" / its failure toast) and the project
+  // page menu's Unarchive / Delete (shared-19 eR), over local-projects archive / unarchive / delete. Delete removes the
+  // OpenClaude record only (main never touches the folder or the knowledge copies).
+  // library-13b (6.28899.6, cited): what each outcome says, and where.
+  //   - card Archive, cc9b58b8b-BVdM6zbH.js:298: a visible toast `m("Project archived", { uniqueKey: \`delete-space-${id}\` })`
+  //     (m = addSuccess), failure "Failed to archive project. You can try again.";
+  //   - page Archive, shared-18-D9aEQHpt.js#lG, and Unarchive, #VG: `hs("Project archived" | "Project unarchived.",
+  //     "project-archive")`, hs = shared-206-DmJmFrn0.js#_x, the polite live region (announcePolite), no visible toast;
+  //     page Archive's failure is addError "Could not archive" (VG's unarchive failure is the mutation's own: the host keeps
+  //     its "Failed to unarchive project. You can try again." toast);
+  //   - Delete, #gG: `addSuccess("Project deleted", { uniqueKey: \`delete-project-${uuid}\` })`, failure "Could not delete".
+  const { addError, addSuccess } = useErrors();
+  const archiveProject = async (project, archived = true, from = 'card') => {
+    const C = PROJECT_ARCHIVE_COPY;
+    const page = from === 'page';
+    try {
+      const next = await call('local-projects', { action: archived ? 'archive' : 'unarchive', id: project.id });
+      setProjects(rows => (rows ?? []).map(row => row.id === next.id ? next : row));
+      setSelected(value => value?.id === next.id ? next : value);
+      if (archived) onRemoved?.(next.id, []); else onRestored?.(next);
+      if (archived && !page) addSuccess(t(C.archived), { uniqueKey: `delete-space-${project.id}` });
+      else announcePolite(t(archived ? C.archived : C.unarchived));
+      // fix4/archived-project: Unarchive on the project's own page opens it as a card click does (local-projects open,
+      // the draft bound to this project), so the composer the page then shows is this project's. Until that succeeds
+      // the page keeps no composer (ProjectDetail's binding check).
+      if (!archived && selectedRef.current?.id === next.id) {
+        try { setSelected(await onOpen(next)); } catch (error) { setError(error.message); }
+      }
+      return true;
+    } catch (error) { addError(t(archived ? (page ? C.pageArchiveFailed : C.archiveFailed) : C.unarchiveFailed), { messageForLogging: `project archive: ${error?.message ?? error}` }); return false; }
+  };
+  const deleteProject = async project => {
+    try {
+      const result = await call('local-projects', { action: 'delete', id: project.id });
+      setProjects(rows => (rows ?? []).filter(row => row.id !== project.id));
+      onRemoved?.(project.id, result?.clearedThreadIds ?? []);
+      addSuccess(t(PROJECT_ARCHIVE_COPY.deleted), { uniqueKey: `delete-project-${project.id}` });
+      return true;
+    } catch (error) { addError(t(PROJECT_ARCHIVE_COPY.pageDeleteFailed), { messageForLogging: `project delete: ${error?.message ?? error}` }); return false; }
+  };
+  const lifecycle = { archive: (project, from) => archiveProject(project, true, from), unarchive: project => archiveProject(project, false), remove: deleteProject };
   const spaces = useMemo(() => ({ starredIds, toggleStarred: id => toggleRef.current(id) }), [starredIds]);
   // library-pages r2-02: c17beaa76 wr's Edit details is shared-19 NI (sliced), over the last project its menu edited.
   const [editing, setEditing] = useState(null), [editOpen, setEditOpen] = useState(false);
@@ -89,33 +160,45 @@ export function SourceProjects({ call, onOpen, composer, sessions, sessionMetada
   // with the CDS router context (shared-frame Ci) the official app root provides (shared-46: {navigate, resolveHref,
   // intentHandlers} over TanStack). This page's card links go to the same local router as RouterLink above.
   const cdsRouter = useMemo(() => ({ navigate: href => router.navigate(href) }), [router]);
-  if (selected) return <ProjectDetail key={selected.id} project={selected} call={call} composer={composer} sessions={sessions} sessionMetadata={sessionMetadata} onSession={onSession}
+  if (selected) return <ProjectDetail key={selected.id} project={selected} call={call} lifecycle={lifecycle}
+    onRemoved={() => { setSelected(null); setShowArchived(false); }} composer={composer} composerProjectId={composerProjectId} sessions={sessions} sessionMetadata={sessionMetadata} onSession={onSession}
     onSessionAction={onSessionAction} onOpenSettings={onOpenSettings} projectTools={projectTools} composerMode={composerMode} coworkBlocked={coworkBlocked} onComposerMode={onComposerMode ? mode => onComposerMode(selected, mode) : undefined}
     onBack={() => { setSelected(null); onBack(); }} onUpdated={project => { setSelected(project); setProjects(rows => rows.map(row => row.id === project.id ? project : row)); onUpdated(project); }} />;
   const initialized = projects !== null || loadFailed;
   const search = { inputRef, value: query, onChange: setQuery, placeholder: t('Search projects...'), label: t('Search projects'),
     hint: t('Results update as you type. Press Down Arrow to go to results, Escape to return here.'), resultsId: rows.length > 0 ? resultsId : undefined, onInputKeyDown };
   const iconActions = [{ key: 'sort', icon: 'Sort', label: t('Sort projects'),
-    items: SORTS.map(value => ({ label: t({ recent: 'Last updated', created: 'Date created', alphabetical: 'Alphabetical' }[value]), checked: sort === value, checkedRole: 'radio', onSelect: () => setSort(value) })) }];
-  const primaryAction = <CdsButton variant="primary" disabled={!initialized} onClick={() => setCreating(true)}>{t('New project')}</CdsButton>;
+    items: SORTS.map(value => ({ label: t({ recent: 'Last updated', created: 'Date created', alphabetical: 'Alphabetical' }[value]), checked: sort === value, checkedRole: 'radio', onSelect: () => setSort(value) })) },
+    // library-fix Q7 (host boundary): the way back to an archived project; shown only while one exists.
+    ...((projects ?? []).some(isArchivedProject) || showArchived ? [{ key: 'archived', icon: 'Archive', label: t(PROJECT_ARCHIVE_COPY.archivedFilter),
+      items: [{ label: t(PROJECT_ARCHIVE_COPY.archivedFilter), checked: showArchived, checkedRole: 'checkbox', onSelect: () => setShowArchived(value => !value) }] }] : [])];
+  const primaryAction = <CoreButton variant="primary" disabled={!initialized} onClick={() => setCreating(true)}>{t('New project')}</CoreButton>;
   const failed = loadFailed && !(projects ?? []).length;
+  const listed = (projects ?? []).filter(project => isArchivedProject(project) === showArchived);
   const body = !initialized ? <ProjectsLoadingSkeleton count={8} columns="two" />
     : failed ? <EmptyState headline={t('Couldn’t load your projects')} description={t('Refresh the page to try again.')} variant="error" />
-    : !(projects ?? []).length && !query ? <EmptyState headline={t('Looking to start a project?')} description={t('Give Claude a folder you already work from')} variant="projects" ctaLabel={t('New project')} onCtaClick={() => setCreating(true)} />
-    : !rows.length ? <div className="mt-10 text-center text-body text-muted-as-secondary">{t('No projects matching “{search}”', { search: query })}</div>
+    : !listed.length && !query && !showArchived ? <EmptyState headline={t('Looking to start a project?')} description={t('Give Claude a folder you already work from')} variant="projects" ctaLabel={t('New project')} onCtaClick={() => setCreating(true)} />
+    // library-01: 6.28899.6 cc9b58b8b (projects page, 4.16336.0 c17beaa76 cr) draws the no-match row as
+    // "mt-10 text-center text-body text-secondary wrap-anywhere"; the host's archived-filter row (OpenClaude's own) follows it.
+    : !rows.length && !query ? <div className="mt-10 text-center text-body text-secondary wrap-anywhere">{t('No archived projects')}</div>
+    : !rows.length ? <div className="mt-10 text-center text-body text-secondary wrap-anywhere">{t('No projects matching “{search}”', { search: query })}</div>
     : <ul ref={results} id={resultsId} role="list" aria-label={t('Projects')} onKeyDown={onResultsKeyDown} className="grid grid-cols-1 gap-x-3 md:grid-cols-2 md:gap-x-6">
       {/* cr's second row child n(on,{space,compact:!0}) is c052e7232 M (import-twin merge hint): it renders only for
           `t.origin==="import"` spaces with a twin; local projects carry no origin, so it is null (w11-sweep-curchat). */}
-      {rows.map(({ project, space }) => <li key={project.id} className="row-span-2 mb-3 grid grid-rows-subgrid md:mb-6">
+      {rows.map(({ project, space }) => <li key={project.id} className="row-span-2 mb-3 grid min-w-0 grid-rows-subgrid md:mb-6">
         <ProjectSpaceCard space={space} sortBy={sort === 'created' ? 'created_at' : 'updated_at'} updatedAtMs={space.updatedAt}
-          overlay={<ProjectCardMenu space={space} isStarred={starredIds.includes(project.id)} onToggleStarred={() => spaces.toggleStarred(project.id)} onEdit={() => { setEditing(project); setEditOpen(true); }} />} />
+          overlay={<RowMenuFocusRescue><ProjectCardMenu space={space} isStarred={starredIds.includes(project.id)} onToggleStarred={() => spaces.toggleStarred(project.id)} onEdit={() => { setEditing(project); setEditOpen(true); }}
+            archived={isArchivedProject(project)} onArchive={() => lifecycle.archive(project)} onUnarchive={() => lifecycle.unarchive(project)} /></RowMenuFocusRescue>} />
       </li>)}
     </ul>;
-  return <div className="surface-projects cds-root" data-density="comfortable">
+  // library-fix (vertical scroll): .conversation is a flex column without overflow, so the page is its own scroller (the
+  // official page sits in the frame's scrolling main column; the GalleryPageLayout header sticks to it).
+  return <div className="surface-projects cds-root min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]" data-density="comfortable">
     <RoutinesSharedHost.Provider value={router}><CdsRouterContext.Provider value={cdsRouter}>
       <LocalProjectSpacesContext.Provider value={spaces}>
         <GalleryPageLayout contentGap="lg" title={t('Projects')} search={search} iconActions={iconActions} primaryAction={primaryAction} status={query && initialized && !failed ? announcement : null}>
-          <div className="flex flex-col">
+          {/* library-02: 6.28899.6 cc9b58b8b keeps focusable children clear of the pinned header when tabbed to. */}
+          <div className="flex flex-col [&_:is(a[href],button,input,select,textarea,[contenteditable],[tabindex])]:scroll-mt-(--cds-page-header-scroll-offset)">
             {error && <div role="alert" className="text-danger text-body mb-4">{error}</div>}
             {body}
             <div className="pb-6" />
@@ -131,42 +214,36 @@ export function SourceProjects({ call, onOpen, composer, sessions, sessionMetada
 const stopPropagation = event => event.stopPropagation();
 // c17beaa76 wr (4.16336.0; 3.6556.2 ir, w13-chatui-project-detail P1b): the card's overlay menu over the cds-core Dropdown /
 // Button (wr's b / p). The DotsHorizontal ghost trigger ("More options for {label}", clicks kept off the card link), then
-// Pin / Unpin (star-space-trigger; shared-78 gK is true, so the pin wording and Pin / PinSlash icons) and Edit details (rename-space-trigger). Its Archive item (archive-space-trigger, the
-// claude.ai space delete with its "Archive project" confirmation) is not offered: a local project has no archive.
-export function ProjectCardMenu({ space, isStarred, onToggleStarred, onEdit }) {
+// Pin / Unpin (star-space-trigger; shared-78 gK is true, so the pin wording; 6.28899.6 Qe: no icons), Edit details
+// (rename-space-trigger), the separator and Archive (archive-space-trigger, danger, opening wr's ConfirmationDialog m
+// "Archive project" 100 ms later; library-fix Q7: local-projects archive). An archived card (the host's Archived
+// filter) offers eR's Unarchive in Archive's place.
+// library-04: 6.28899.6 cc9b58b8b#Qe draws no item icons, runs Edit details / Archive after the menu has closed
+// (shared-140#xf, `_(() => y(!0))`, not 4.16336.0's setTimeout 100) and takes onMenuOpenChange on the Root.
+export function ProjectCardMenu({ space, isStarred, onToggleStarred, onEdit, archived = false, onArchive, onUnarchive, onMenuOpenChange }) {
   const label = space.name?.trim() ? t('More options for {label}', { label: space.name }) : t('More options');
-  return <CoreDropdown.Root>
+  const [confirming, setConfirming] = useState(false);
+  const afterClose = useAfterMenuClose();
+  const C = PROJECT_ARCHIVE_COPY;
+  return <><CoreDropdown.Root onOpenChange={onMenuOpenChange}>
     <CoreDropdown.Trigger render={<CoreButton iconOnly icon="DotsHorizontal" variant="ghost" tooltip={false} className="pointer-events-auto"
       onClick={stopPropagation} onMouseDown={stopPropagation} aria-label={label} />} />
     <CoreDropdown.Popup align="end">
-      <CoreDropdown.Item data-testid="star-space-trigger" onClick={onToggleStarred} icon={isStarred ? 'PinSlash' : 'Pin'}>{t(isStarred ? 'Unpin' : 'Pin')}</CoreDropdown.Item>
-      <CoreDropdown.Item data-testid="rename-space-trigger" onClick={() => setTimeout(onEdit, 100)} icon="Edit">{t('Edit details')}</CoreDropdown.Item>
+      <CoreDropdown.Item data-testid="star-space-trigger" onClick={onToggleStarred}>{t(isStarred ? 'Unpin' : 'Pin')}</CoreDropdown.Item>
+      <CoreDropdown.Item data-testid="rename-space-trigger" onClick={() => afterClose(onEdit)}>{t('Edit details')}</CoreDropdown.Item>
+      {(onArchive || onUnarchive) && <CoreDropdown.Separator />}
+      {archived ? onUnarchive && <CoreDropdown.Item onClick={() => onUnarchive()}>{t(C.unarchive)}</CoreDropdown.Item>
+        : onArchive && <CoreDropdown.Item data-testid="archive-space-trigger" variant="danger" onClick={() => afterClose(() => setConfirming(true))}>{t(C.confirm)}</CoreDropdown.Item>}
     </CoreDropdown.Popup>
-  </CoreDropdown.Root>;
+  </CoreDropdown.Root>
+  {onArchive && <CdsConfirmationDialog open={confirming} onOpenChange={setConfirming} confirmVariant="danger" title={t(C.title)}
+    description={t(C.description, { spaceName: space.name })} confirmLabel={t(C.confirm)} onConfirm={async () => { if (await onArchive()) setConfirming(false); }} />}
+  </>;
 }
 
+// library-46: 6.28899.6 cc9b58b8b#H mounts cc955ede6 SpaceOnboardingModal (shared with SourceNewProjectDialog).
 function CreateProject({ call, onClose, onCreated }) {
-  const [name, setName] = useState(''), [description, setDescription] = useState(''), [folder, setFolder] = useState('');
-  const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  async function create() {
-    if (busy || !name.trim()) return;
-    setBusy(true); setError('');
-    try { onCreated(await call('local-projects', { action: 'create', name, description, folder })); }
-    catch (error) { setError(error.message); setBusy(false); }
-  }
-  async function chooseFolder() {
-    try { const value = await call('folder', { additional: true }); if (value) setFolder(value); }
-    catch (error) { setError(error.message); }
-  }
-  return <SourceDialog title={t('New project')} density="comfortable" onClose={busy ? undefined : onClose}
-    footer={<><Button variant="ghost" disabled={busy} onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" busy={busy} disabled={busy || !name.trim()} onClick={create}>{t('Create project')}</Button></>}>
-    <form className="surface-project-form flex flex-col gap-lg pt-3" onSubmit={event => { event.preventDefault(); create(); }}>
-      <label className="flex flex-col gap-sm text-body">{t('Name')}<TextInput size="lg" autoFocus required maxLength={200} value={name} onChange={event => setName(event.target.value)} placeholder={t('Billing migration')} disabled={busy} /></label>
-      <label className="flex flex-col gap-sm text-body">{t('Description')}<TextArea resize="y" rows={3} maxLength={4000} value={description} onChange={event => setDescription(event.target.value)} disabled={busy} /></label>
-      <div className="flex flex-col gap-sm text-body"><span>{t('Working folder')}</span><Button variant="secondary" icon="Folder" disabled={busy} onClick={chooseFolder}>{folder || t('Choose folder…')}</Button></div>
-      {error && <p role="alert" className="text-danger text-body">{error}</p>}
-    </form>
-  </SourceDialog>;
+  return <SourceNewProjectDialog call={call} onClose={onClose} onCreated={onCreated} />;
 }
 
 
@@ -200,7 +277,7 @@ export function projectSessionItem(session, sessionMetadata, projectId) {
 }
 // The local project as the claude.ai project record the rail and the instructions dialog read.
 const projectRecord = project => ({ ...project, uuid: project.id, name: project.name, description: project.description ?? '', prompt_template: project.instructions ?? '', settings: project.settings ?? {},
-  is_starred: !!project.isStarred, is_private: true, is_starter_project: false, archived_at: null });
+  is_starred: !!project.isStarred, is_private: true, is_starter_project: false, archived_at: isArchivedProject(project) ? project.archivedAt : null });
 
 // w13-chatui-project-detail (research/w13-chatui.md P2 / P3 / P4): c71dee58b Up, the classic project page the route
 // shows with yukon_silver_dramatic_shrimp_atrium off: the scroll column (gr's stable gutter) over Pr's centred
@@ -218,7 +295,7 @@ const projectRecord = project => ({ ...project, uuid: project.id, name: project.
 // Recents heading always shows: its hideRecentsHeader is Up's `ae()` (shared-25 YB = qB("raven"), an org capability),
 // false here, as is the Chats / Activity tab bar the same flag shows. Host differences: the tags section (zn, gated
 // on raven) and c8ad300b7 Lt (the space file viewer, no DOM without an open file) are not rendered.
-export function ProjectDetail({ project, call, composer, sessions, sessionMetadata, onSession, onSessionAction, onOpenSettings, onBack, onUpdated, composerMode, onComposerMode, coworkBlocked = false, initialKnowledge = null, initialMemory = null, projectTools }) {
+export function ProjectDetail({ project, call, lifecycle, onRemoved, composer, composerProjectId, sessions, sessionMetadata, onSession, onSessionAction, onOpenSettings, onBack, onUpdated, composerMode, onComposerMode, coworkBlocked = false, initialKnowledge = null, initialMemory = null, projectTools }) {
   const [editing, setEditing] = useState(null), [error, setError] = useState('');
   // w13-close-chat-project-rows: the row menu's Rename (shared-16 hu) and Delete (shared-11 OE) dialogs.
   const [renaming, setRenaming] = useState(null), [deleting, setDeleting] = useState(null);
@@ -307,14 +384,32 @@ export function ProjectDetail({ project, call, composer, sessions, sessionMetada
   const host = { update, save, optimistic: patch => onUpdated({ ...project, ...patch }), edit: setEditing, tools: projectTools, toggleStarred, memory,
     sessionAction: (action, id, payload) => sessionAction(action, id, payload).catch(() => false), renameChat: setRenaming,
     deleteChat: id => { const target = sessionById(id); if (target) setDeleting(target); }, openSettings: onOpenSettings,
-    reveal: () => call('reveal-folder', { cwd: project.cwd }).catch(error => setError(error.message)) };
+    reveal: () => call('reveal-folder', { cwd: project.cwd }).catch(error => setError(error.message)),
+    // library-fix Q7: shared-19 eR's Archive / Unarchive / Delete (source-chat-projects-v4-adapters.jsx useProjectMenuItems).
+    archived: isArchivedProject(project), name: project.name,
+    // library-41: 6.28899.6 shared-18-D9aEQHpt.js#lG / #gG leave the project page first (`c.push("/projects")` /
+    // `f.replace("/projects")`) and run the change in the background; its toast ("Project archived" / "Project deleted")
+    // or failure toast follows from the list page (archiveProject / deleteProject above).
+    archive: lifecycle ? () => { onRemoved?.(); onBack(); return lifecycle.archive(project, 'page'); } : undefined,
+    unarchive: lifecycle ? () => lifecycle.unarchive(project) : undefined,
+    remove: lifecycle ? () => { onRemoved?.(); onBack(); return lifecycle.remove(project); } : undefined };
   const record = projectRecord(project);
   const items = rows => rows.map(session => projectSessionItem(session, sessionMetadata, project.id));
   const empty = !pinned.length && !recents.length;
+  // fix4/archived-project: c71dee58b Up `T=_?.archived_at!==null`, then the composer block `!T&&…` (no Composer mode, no
+  // composer: shared-1 Mv renders null) and Ou's empty state `n?fu:…` (shared-123 archivedNoNew). Host guard: the composer
+  // main.jsx hands in sends to the project its draft is bound to (composerProjectId), so it shows only on that project's
+  // page; anything else (another project's draft, an open session) would send elsewhere.
+  const archived = isArchivedProject(project);
+  const composerHere = !archived && (composerProjectId === undefined || composerProjectId === project.id);
   return <LocalProjectContext.Provider value={host}><RoutinesSharedHost.Provider value={router}>
-    <div className="surface-project-detail cds-root relative flex h-full max-lg:flex-col max-lg:overflow-y-auto" data-density="comfortable" data-project-id={project.id}>
+    <div className="surface-project-detail cds-root relative flex h-full max-lg:flex-col max-lg:overflow-y-auto max-lg:overflow-x-hidden" data-density="comfortable" data-project-id={project.id}>
       <ProjectBreadcrumb includeLinkToProjects plainCrumb={false} />
-      <div data-scrolls-under-page-header="" className="flex-1 min-w-0 overflow-y-auto h-full max-lg:flex-none max-lg:h-auto max-lg:overflow-y-visible [scrollbar-gutter:stable] pt-frame-row">
+      {/* library-08: 6.28899.6 c71dee58b#ud's scroll column (4.16336.0 #rm): the classes in ud's order, with the
+          dframe-pane-primary gutter pulls and `pt-frame-row scroll-pt-frame-row`: ud's `W = Qt()` (shared-174 uu) is true
+          inside the desktop frame, `K = W && l` is false (plainCrumb false) and the crumb is not lifted (G false), so
+          `ge = !G && "pt-frame-row scroll-pt-frame-row"`; with W true the crumb (pe) renders before this column. */}
+      <div data-scrolls-under-page-header="" className="flex-1 min-w-0 overflow-y-auto md:[.dframe-pane-primary_[data-owns-header-title-row]~&]:-ms-[var(--df-content-gutter-start,0px)] md:[.dframe-pane-primary_[data-owns-header-title-row]~&]:-me-[calc(8px-var(--df-pane-trailing-gutter,8px))] lg:[.dframe-pane-primary_[data-owns-header-title-row]~&:not(:last-child)]:me-0 h-full max-lg:flex-none max-lg:h-auto max-lg:overflow-y-visible [scrollbar-gutter:stable] pt-frame-row scroll-pt-frame-row">
         <div className="mx-auto mt-4 w-full flex-1 px-md md:px-8 lg:mt-6 max-w-7xl grid grid-cols-7 xl:grid-cols-12">
           <div className="col-span-7 flex flex-col gap-4">
             <ProjectPageHeader project={record} />
@@ -322,15 +417,16 @@ export function ProjectDetail({ project, call, composer, sessions, sessionMetada
             {/* w13-chatfn-projects: td's Composer mode above the composer. w13-close-cowork-misc (E77): td's `_ = !h` (h =
                 shared-78 FJ, Cowork blocked) is the host's Cowork-off switch (CODE_DESKTOP_COWORK=0): no Cowork segment,
                 so only Chat is left and td draws no control (`x.length > 1`). */}
-            <div>
+            {composerHere && <div>
               {onComposerMode && <SourceProjectComposerMode value={composerMode} onChange={onComposerMode} gates={{ coworkBlocked }} />}
               {composer}
-            </div>
+            </div>}
             <div className="col-span-7 flex flex-col mt-2 gap-4">
               <div className="pb-20">
                 {empty ? <div className="flex flex-col items-center justify-center gap-sm py-16 text-center">
                   <CdsIcon name="Chat" size="xxl" className="text-muted-as-secondary" />
-                  <p className="text-sm text-muted-as-secondary">{t('Claude references the same knowledge every time you talk to it in this project.')}</p>
+                  {/* library-17: 6.28899.6 c71dee58b#Bl's empty state (emptyState du / uu from #Mu) is text-body. */}
+                  <p className="text-body text-muted-as-secondary">{archived ? t('This project is archived. No new chats can be created.') : t('Claude references the same knowledge every time you talk to it in this project.')}</p>
                 </div> : <>
                   {pinned.length > 0 && <section className="flex flex-col gap-2">
                     <ProjectSessionsHeading isCollapsible isCollapsed={collapsed} onToggleCollapse={() => setCollapsed(!collapsed)}>{t('Pinned')}</ProjectSessionsHeading>

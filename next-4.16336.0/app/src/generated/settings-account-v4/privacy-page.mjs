@@ -6,11 +6,9 @@ import {
   usePrivacyUploadedFilesPage as ie,
   useExportDataPermissions as ne,
 } from "../../settings-account-adapter.mjs";
+import { yg as oe } from "../cds-core/shared-183.mjs";
 import { CdsTextLink as l } from "../cds-core/shared-frame.mjs";
-import {
-  settingsModalStore as oe,
-  b_ as se,
-} from "../settings-nav/settings-store.mjs";
+import { b_ as se } from "../settings-nav/settings-store.mjs";
 import { n as me } from "./cacb8a80b.mjs";
 import { t as he } from "./cfa21a2d2.mjs";
 import { y4 as u } from "./shared-0.mjs";

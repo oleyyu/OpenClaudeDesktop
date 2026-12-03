@@ -10,7 +10,9 @@ const HOST_GLOBALS = new Set(['window', 'document', 'globalThis', 'global', 'sel
   'getComputedStyle', 'matchMedia', 'CSS', 'Element', 'HTMLElement', 'Node', 'DOMException', 'ResizeObserver', 'MutationObserver',
   'IntersectionObserver', 'AbortController', 'Event', 'KeyboardEvent', 'CustomEvent', 'DataTransfer', 'File', 'Blob', 'Uint8Array', 'BigInt',
   'arguments', 'NodeFilter', 'TextDecoder', 'TextEncoder', 'ArrayBuffer', 'DataView', 'Int32Array', 'Uint16Array', 'setImmediate',
-  'MessageChannel', 'CompositionEvent', 'localStorage', 'StorageEvent', 'indexedDB']);
+  'MessageChannel', 'CompositionEvent', 'localStorage', 'StorageEvent', 'indexedDB',
+  // DOMRect: read by the shell-33 port of 6.28899.6 shared-18-D9aEQHpt.js#dj (the fade label tooltip anchor, scripts/shell-6-ports.mjs).
+  'DOMRect']);
 const HAND = {
   label: 'Code current (base) 4.16336.0',
   sharedGraph: 'cds-core',

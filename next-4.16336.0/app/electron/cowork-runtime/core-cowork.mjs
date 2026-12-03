@@ -20,6 +20,15 @@
 // session keeps its recorded system prompt (O-15); removeCoworkStorage drops a session's storage when its thread/start
 // failed or the session was deleted (closeout coworkfn-engine-01/02).
 //
+// decorateCoworkResume / keepCoworkResume: a resumed session keeps that prompt. The renderer resumes with no developer
+// instructions and the core keeps the ones it has; but what main adds to a Cowork resume — the project's instructions,
+// memory and project knowledge (local-projects.mjs, chat-context.mjs), the user's own instructions on a core without
+// customization (instructions-service.cjs) — went out as the developer instructions by itself, and a core takes
+// developerInstructions as the whole text (opencode-bridge index.js applyParams): after the first resume the Cowork
+// prompt was gone and the last part of the system prompt had changed (every later request missed the prompt cache).
+// The resume is decorated in the start's order, so it carries the start's text while the session's memory, project and
+// folders are the same; a resume with nothing else to say still sends no developer instructions.
+//
 // vmRequestRefusal: what a request for a Cowork VM session (cw-…) answers when the VM engine isn't the one in use. The
 // session stays readable, renamable, archivable and deletable; continuing it is refused with the official O-5 sentence
 // (Dl8 `throw Error("This session can't continue: …")`).
@@ -88,6 +97,21 @@ export function coworkStoragePaths(userData, storageId) {
 export function insideCoworkStorage(dir, userData) {
   const resolved = nodePath.resolve(String(dir));
   return coworkStorageRoots(userData).some(root => resolved === root || resolved.startsWith(root + nodePath.sep));
+}
+
+/**
+ * The storage id of the session whose host-cwd dir is (the folder its thread runs in on the connected core), or null:
+ * exactly <a storage root>/<storage id>/host-cwd, nothing above or inside it. dir may be the folder as a process
+ * reports it (its real path), so a root is matched by its real path too. Reads no session data: the folder is the
+ * app's own (createCoworkStorage), made before the session's thread exists.
+ */
+export function coworkHostCwdStorage(dir, userData, { fs = nodeFs } = {}) {
+  if (!usableRoot(dir)) return null;
+  const hostCwd = nodePath.resolve(dir), root = nodePath.dirname(hostCwd), id = nodePath.basename(root);
+  if (nodePath.basename(hostCwd) !== 'host-cwd' || !STORAGE_ID.test(id)) return null;
+  const base = nodePath.dirname(root);
+  const real = folder => { try { return fs.realpathSync(folder); } catch { return folder; } };
+  return coworkStorageRoots(userData).some(candidate => candidate === base || real(candidate) === base) ? id : null;
 }
 
 // One app-owned folder: created 0700 when missing, never a link, and its real path is its parent's real path + name.
@@ -168,6 +192,43 @@ export function keepCoworkPrompt(params, { storage, folders = [] }) {
   const current = typeof params.developerInstructions === 'string' ? params.developerInstructions : '';
   if (!current.includes(text)) params.developerInstructions = [current, text].filter(Boolean).join('\n\n');
   return params;
+}
+
+/**
+ * thread/resume of a Cowork session on the connected core, where decorateCoworkStart runs for a thread/start (main.cjs
+ * requestRpc: after the project and context text were added, before the user's instructions): the Cowork prompt goes
+ * in front of whatever the request's developer instructions hold, as the start put it (coworkPrompt) — for the storage's
+ * outputs folder and the session's connected folders now.
+ * metadata: config.sessionMetadata; grants(meta, { userData }): the session's connected folders (folder-policy.mjs
+ * sessionGrants; without it, the recorded ones). Returns what keepCoworkResume finishes with, or null when the thread is
+ * no Cowork session on the connected core (a Code or Chat resume is not touched).
+ */
+export function decorateCoworkResume(params, { metadata = null, userData = null, grants = null } = {}) {
+  const threadId = params && typeof params === 'object' ? params.threadId : null;
+  const meta = typeof threadId === 'string' && threadId && metadata && Object.hasOwn(metadata, threadId) ? metadata[threadId] : null;
+  const cowork = coreCoworkMetadata(meta);
+  if (!cowork || typeof userData !== 'string' || !userData) return null;
+  const storage = coworkStoragePaths(userData, cowork.storage);
+  const folders = coworkFolders(typeof grants === 'function' ? grants(meta, { userData }) : cowork.folders);
+  const had = Object.hasOwn(params, 'developerInstructions'), before = params.developerInstructions;
+  coworkPrompt(params, storage, folders);
+  // alone: the request came with no developer text (nothing was added to it): the prompt is all there is so far.
+  return { storage, folders, text: coworkInstructions({ outputsDir: storage.outputs, folders }), alone: !(typeof before === 'string' && before), had, before };
+}
+
+/**
+ * After instructions-service decorated the resume, where keepCoworkPrompt runs for a thread/start. A request that still
+ * holds nothing but the Cowork prompt goes out as it came, with no developer instructions: the core keeps the prompt it
+ * has, and a resume never rewrites it for nothing. Any other has the prompt in it, after the user's own system prompt
+ * when that replaced the developer instructions (keepCoworkPrompt). state: decorateCoworkResume's answer. Returns params.
+ */
+export function keepCoworkResume(params, state) {
+  if (!state || !params || typeof params !== 'object') return params;
+  if (state.alone && params.developerInstructions === state.text) {
+    if (state.had) params.developerInstructions = state.before; else delete params.developerInstructions;
+    return params;
+  }
+  return keepCoworkPrompt(params, { storage: state.storage, folders: state.folders });
 }
 
 /** turn/start of a Cowork session on the connected core: cwd = host-cwd and the writable roots recomputed. */

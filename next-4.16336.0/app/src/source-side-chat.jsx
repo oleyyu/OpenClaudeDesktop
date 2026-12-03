@@ -20,7 +20,8 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore 
 // user turn. qF's density-compact root is therefore both roots — the view-tabs CdsRoot for those readers and, inside it,
 // the cds-core CdsRoot (same density / className) for the new controls — each graph reading its own Root's Context.
 import { CdsRoot as ViewTabsCdsRoot, CdsSurface, useCdsDensity } from './generated/view-tabs/index.js';
-import { CdsButton, CdsRoot, CdsTooltip } from './cds-core.mjs';
+import { CdsButton, CdsIcon, CdsRoot, CdsTooltip } from './cds-core.mjs';
+import { SourceBandFrame } from './source-band-frame-v6.jsx';
 import {
   paneBodyClass, paneElevation, paneFlushRootClass, paneHeaderLineClass, paneRootClass, paneTitleClass, paneTrailingClass,
   sideChatInsetClass, sideChatUserTurnClass, userBubbleMeasureClass, userBubbleShapeClass,
@@ -69,12 +70,14 @@ function SideChatComposer({ threadId, busy, interrupting, value, onChange, place
   const strip = snippet ? <ComposerAttachmentTiles previewLayerBase={440} entries={[snippet]} disabled={busy}
     onRemove={() => { onRemoveContext(); inputRef.current?.focus(); }}/> : null;
   // UF nt: the composer sits in `div.shrink-0 px-md pb-md` with data-approval-hotkey-scope (R = useId).
-  return <div className="ssc-composer shrink-0 px-md pb-md" data-approval-hotkey-scope={scope}>
+  // panes-08: 6.28899.6 c9bd7af9c (side chat St, 14838-14841) is "shrink-0 px-md pb-md flex flex-col gap-2", and the
+  // composer qp gets `editorName: "Side chat prompt"` (_t, 7Lc+3FoZqA), the editor's name in place of "Prompt".
+  return <div className="ssc-composer shrink-0 px-md pb-md flex flex-col gap-2" data-approval-hotkey-scope={scope}>
     <SourceComposer embedded isPanelActive={false} codeLayout="side-session" commandScope={`side-${threadId}`} draft={value}
       setDraft={next => onChange(typeof next === 'function' ? next(value) : next)} textarea={inputRef} attachmentStrip={strip}
       onSubmit={submit} onStop={onStop} running={busy} stopping={interrupting} editable={!busy} placeholder={placeholder} folderMenu={false}
       searchFiles={searchFiles} onMention={option => sideChatStore.rememberMention(threadId, option)} mentions={mentions}
-      mentionActions={mentionActions} mentionContainer={portalRef.current ?? undefined}/>
+      mentionActions={mentionActions} mentionContainer={portalRef.current ?? undefined} editorName={t('Side chat prompt')}/>
   </div>;
 }
 
@@ -119,9 +122,15 @@ function SideChatMessages({ threadId, messages, status, interrupting, thinkingSi
     const sourceStore = { getState: () => ({ messagesBySession: { [threadId]: shown }, queuedBySession: {} }) };
     syncSideChatScroll(list, threadId, sourceStore, scrollState);
   }, [threadId, messages, status]);
-  // cccc2cf0a UF Xe (FF = "px-lg pt-md pb-[24px]"): with no turns, a padded box holding the alpha-1 notice div.
-  if (!messages.length) return <div className={`flex-1 min-h-0 ${sideChatInsetClass}`}>
-    <div className="bg-alpha-1 rounded p-lg text-footnote leading-normal text-muted-as-secondary text-pretty select-text">{t('Chat about this session without touching the main thread. {assistant} sees the full context, and nothing here is added to the session.', { assistant: assistantName })}</div>
+  // panes-08: 6.28899.6 c9bd7af9c-CB9eJenD.js#XM with no turns renders `div.flex min-h-0 flex-1 flex-col overflow-y-auto
+  // px-md pb-sm` holding c0b46114c#x (BandFrame) `{role:"note", className:"mt-auto shrink-0", icon: Info sm
+  // text-muted-as-secondary}` around `span.block text-muted-as-secondary text-pretty select-text` "Claude sees this session.
+  // Nothing here is added to it." (4gvc9E404E; 4.16's "Chat about this session without touching…" xJDJiNiV24 is gone).
+  // XM shows it while `!Le && !j` (not disabled, no error); an error stands alone below (the p in `body`).
+  if (!messages.length) return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-md pb-sm">
+    {!error && <SourceBandFrame role="note" className="mt-auto shrink-0" icon={<CdsIcon name="Info" size="sm" className="text-muted-as-secondary"/>}>
+      <span className="block text-muted-as-secondary text-pretty select-text">{t('{assistant} sees this session. Nothing here is added to it.', { assistant: assistantName })}</span>
+    </SourceBandFrame>}
   </div>;
   const streamingIndex = status === 'thinking' && shown.at(-1)?.role === 'assistant' ? shown.length - 1 : -1;
   // UF Xe: the turn list is `flex-1 min-h-0 overflow-y-auto flex flex-col gap-[var(--chat-turn-gap)] ${FF}`; user turns are
@@ -135,11 +144,7 @@ function SideChatMessages({ threadId, messages, status, interrupting, thinkingSi
       : <div key={index} className="select-text">
         <SourceMarkdown text={message.text} isStreaming={index === streamingIndex} sessionKey={`btw-${threadId}`} itemId={`btw-${index}`} cwd={cwd} onOpenFileRef={onOpenFileRef}/>
       </div>)}
-    {/* B10: a failed question's error stands where its answer would (the idle working line's spark is the answered turn's
-        mark, so it is left out), not 150px lower against the composer as UF's Ze p. */}
-    {error && status !== 'thinking'
-      ? <p className="text-footnote text-danger select-text" data-side-error="">{error}</p>
-      : <SourceSideChatStatus key={threadId} status={status} interrupting={interrupting} thinkingSince={thinkingSince} progress={progress} awaitingAnswer={!messages.at(-1)?.text} assistantName={assistantName}/>}
+    <SourceSideChatStatus key={threadId} status={status} interrupting={interrupting} thinkingSince={thinkingSince} progress={progress} awaitingAnswer={!messages.at(-1)?.text} assistantName={assistantName}/>
   </div>;
 }
 
@@ -217,11 +222,11 @@ export function SourceSideChat({ threadId, open, onClose, rpc, assistantName = '
   // UF Ye: Clear side chat once there are turns (no tooltip of its own).
   const clear = messages.length > 0 && <CdsButton variant="ghost" iconOnly icon="Trash" aria-label={t('Clear side chat')}
     onClick={() => { clearSideChat({ rpc, threadId, keepDraft: true }); requestAnimationFrame(() => input.current?.focus()); }}/>;
-  // UF Xe / Ze / nt inside `div.flex flex-col flex-1 min-h-0` (pt). Ze is one bare p with the store's error: no role, no
-  // Retry, and nothing for an empty answer (CF appends whatever `response` came back and sets no error).
+  // panes-08: 6.28899.6 c9bd7af9c-CB9eJenD.js#ZM:14758 renders `ut` (`C && p.px-lg pb-1.25 text-footnote text-danger
+  // select-text shrink-0`) unconditionally after the turn list / empty body (`lt`) and before the composer (`St`).
   const body = <div className="flex flex-col flex-1 min-h-0">
     <SideChatMessages cwd={cwd} onOpenFileRef={onOpenFileRef} assistantName={assistantName} threadId={threadId} messages={messages} status={status} interrupting={state.interrupting} thinkingSince={state.thinkingSince} progress={state.progress} error={error}/>
-    {error && !messages.length && <p className="px-lg pb-1.25 text-footnote text-danger select-text shrink-0">{error}</p>}
+    {error && <p className="px-lg pb-1.25 text-footnote text-danger select-text shrink-0">{error}</p>}
     <SideChatComposer searchFiles={searchFiles} mentions={state.draftMentions} mentionActions={{ ...mentionActions, layerBase: 440 }} portalRef={root} stagedContext={state.stagedContext} onRemoveContext={() => sideChatStore.clearStagedContext(threadId)} threadId={threadId} inputRef={input} busy={thinking} interrupting={state.interrupting} value={state.draft}
       onChange={draft => sideChatStore.setDraft(threadId, draft)} onStop={() => void stopSideQuestion({ rpc, threadId })} placeholder={messages.length ? t('Follow up…') : t('Ask a quick question…')}
       onSubmit={question => void askSideQuestion({ rpc, threadId, question, useStagedContext: true })}/>

@@ -22,3 +22,25 @@ export const chatPlaceholderRotation = Object.freeze({
   fadeOutClass: "animate-placeholder-fade-out motion-reduce:hidden",
   fadeInClass: "animate-placeholder-fade-in motion-reduce:animate-none",
 });
+// shared-9-BgdM6Y1f.js gO's marlin placeholder arm (`ll ? { phrases } : …`, the default non-typewriter animation) and shared-5-u8kha2eH.js Bm
+// (av's rotation of {phrases} into the editor's own placeholder / aria-placeholder): the interval and the stop rule.
+export const chatPlaceholderPhrases = Object.freeze({
+  intervalMs: 5000,
+  stopsAfterWrap: true,
+});
+// shared-9-BgdM6Y1f.js av's empty-editor placeholder span (attribute, aria-hidden; shared-5 UQ timing and shared-26 Up box spread) and
+// shared-5-u8kha2eH.js Hm (vo): AnimatePresence {mode, initial} keyed by phraseSetKey > motion.span keyed by phraseKey with
+// exit {opacity}, style, transition {duration (reducedSeconds under reduced motion), ease}, enterClass once hasRotated.
+export const chatPlaceholderMotion = Object.freeze({
+  attribute: "data-composer-placeholder",
+  attributeValue: "",
+  ariaHidden: "true",
+  presenceMode: "wait",
+  presenceInitial: false,
+  exitOpacity: 0,
+  styleOpacity: 1,
+  durationSeconds: 0.5,
+  reducedSeconds: 0,
+  ease: "linear",
+  enterClass: "motion-safe:animate-[cds-fade-in_0.5s_linear]",
+});

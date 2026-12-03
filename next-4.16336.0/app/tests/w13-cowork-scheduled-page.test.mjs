@@ -1,6 +1,7 @@
 // V3-w13-coworkui-scheduled-page (cwui-30…35, cwui-37): the Cowork Scheduled list page (src/source-routines.jsx
 // ScheduledTaskList) against the official 3.6556.2 list route ccd3f68fe-C8Xiv_qI Zu. The official branches are read from
 // the chunk text (never executed); the page is rendered with react-dom/server. No browser, no network.
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -99,7 +100,7 @@ test('loading: banner, Sort by dropdown, New task menu trigger, the loading grid
   const html = list({ tasks: null });
   assert.match(html, /<h1[^>]*>Scheduled tasks<\/h1>/);
   assert.match(html, />Run tasks on a schedule or whenever you need them\.</);
-  assert.match(html, /<div class="w-full mb-6"><div[^>]*data-cds="Banner"[^>]*class="[^"]*!w-full \[--cds-ring-inner:1px\] \[--cds-ring-outer:0px\]/);
+  assert.match(html, /<div class="w-full mb-6"><div[^>]*data-cds="Banner"[^>]*class="[^"]*\bw-full \[--cds-ring-inner:1px\] \[--cds-ring-outer:0px\]/); // library-29: 6.28899.6 ccd3f68fe w-full
   assert.match(text(html), /Scheduled tasks only run while your computer is awake and online\./);
   assert.doesNotMatch(html, /Tasks set to run on your computer|OpenClaude Desktop is open/);
   assert.match(html, /<span class="text-muted-as-secondary">Sort by <\/span>Next run/);
@@ -107,7 +108,8 @@ test('loading: banner, Sort by dropdown, New task menu trigger, the loading grid
   assert.match(html, /aria-label="Search scheduled tasks"/);
   assert.doesNotMatch(html, /aria-label="Sort tasks"|Filter scheduled tasks|data-cds="Tabs"/);
   assert.match(html, /<span class="sr-only">Loading<\/span>/);
-  assert.match(html, /grid auto-rows-fr grid-cols-1 gap-3 md:grid-cols-2 md:gap-6/);
+  // library-29 (claude-6.28899.6-1to1-20261130): the skeleton takes 6.28899.6 shared-160 af as its gridClassName.
+  assert.ok(html.includes('grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(calc(19rem*var(--cds-rem-scale,1)),40%)),1fr))]'));
   assert.match(list({ tasks: null, sort: 'name' }), /<span class="text-muted-as-secondary">Sort by <\/span>Name/);
 });
 
@@ -122,7 +124,8 @@ test('empty: pictogram, "No scheduled tasks yet.", the divider and the template 
 
 test('tasks: the official list (aria-label t.plural), cards, and the starter templates under five tasks', () => {
   const html = list({ tasks: [row(), row({ id: 't2', name: 'Weekly review', nextRunAt: Date.now() + 72e5 })] });
-  assert.match(html, /<ul role="list" id="[^"]+" aria-label="scheduled tasks" aria-busy="false" class="mb-3 grid auto-rows-fr grid-cols-1 gap-3 md:mb-6 md:grid-cols-2 md:gap-6">/);
+  // library-29: 6.28899.6 ccd3f68fe#Hf `mb-3 md:mb-6` + shared-160 af (auto-fill columns).
+  assert.match(html, /<ul role="list" id="[^"]+" aria-label="scheduled tasks" aria-busy="false" class="mb-3 md:mb-6 grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-\[repeat\(auto-fill,/);
   assert.match(text(html), /Daily digest.*Weekly review/);
   assert.match(html, /<div class="mt-8 flex flex-col gap-lg">/);
   assert.match(text(html), /Scheduled tasks only run while your computer is awake and online\./);
@@ -259,7 +262,9 @@ test('detail: Always allowed rules are listed with a remover (official Fr / ps q
   assert.deepEqual(page.listedApprovals([{ toolName: 'Bash', ruleContent: 'npm test', cwd: '', approvedAt: 1 }, { toolName: 'Bash', ruleContent: 'npm test', cwd: 'pkg' },
     { toolName: 'Bash', ruleContent: 'ls', cwd: '', escalation: 'workspace-write' }, { cwd: '' }]), [{ toolName: 'Bash', ruleContent: 'npm test' }, { toolName: 'Bash', ruleContent: 'ls' }]);
   assert.match(source, /approvedPermissions: listedApprovals\(selected\.approvedPermissions\)/);
-  assert.match(source, /mutate\(\{ action: 'remove-approval', id: task\.id, toolName,\n\s+\.\.\.\(typeof ruleContent === 'string' && \{ ruleContent \}\) \}\)\.catch\(\(\) => setError\(t\('Tool approval couldn’t be removed\. You can try again\.'\)\)\)/);
+  assert.match(source, /mutate\(\{ action: 'remove-approval', id: task\.id, toolName,\n\s+\.\.\.\(typeof ruleContent === 'string' && \{ ruleContent \}\) \}\)\.catch\(\(\) => addError\(t\('Tool approval couldn’t be removed\. You can try again\.'\)\)\)/);
+  // library-pages r4-07 (the old assertion pinned the host-only inline alert): the failure is a toast (official addError).
+  assert.doesNotMatch(source, /\{error && <p role="alert"/);
 });
 
 // w13-close-cowork-ui (coworkui-scheduled-02): the banner's Keep awake switch (ccd3f68fe Na action, c6ad19bb9 m) over the

@@ -199,6 +199,17 @@ test('SSR: the Base UI form (data-cds="Form", small gap) with one field per prop
   assert.equal(renderToStaticMarkup(h(gen.ElicitationField, { fieldName: 'nested', fieldSchema: { type: 'object' }, isRequired: false, hasSubmitError: false, clearSubmitError() {} })), '');
 });
 
+test('SSR: 6.28899.6 ElicitationField supports readKeptValue and marks (c9e77b76c-GH3LvrCo.js#V)', () => {
+  const html = renderToStaticMarkup(h(gen.ElicitationForm, { size: 'sm' },
+    h(gen.ElicitationField, {
+      fieldName: 'title', fieldSchema: schema.properties.title, isRequired: true,
+      readKeptValue: () => ({ value: 'Kept title' }), marks: { note: 'Remembered note', choose: 'Choose option' },
+      hasSubmitError: false, clearSubmitError() {},
+    })));
+  assert.match(html, />Kept title<\/textarea>/);
+  assert.match(html, /Remembered note/);
+});
+
 test('SSR: a submit error shows the original message under the field', () => {
   const intl = captureIntl();
   const html = renderToStaticMarkup(h(gen.ElicitationForm, { size: 'sm' },

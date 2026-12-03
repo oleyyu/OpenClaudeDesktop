@@ -3514,7 +3514,7 @@
       "target": "c32f7beb9-CvG6Idgl.mjs",
       "source": "c32f7beb9-CvG6Idgl.js",
       "sourceSha256": "a565ed6972e219c288955ddb54e4746f8dfbe33b58c96bfd3f07ed3557031ef4",
-      "sha256": "18f3dc8cf8400a9d2bdb88958893fdae486997a4fbfc09acf129065434b4e6f6",
+      "sha256": "85b66584de5832f9cd1088ec973c2b68a978d659308d8ae43abb44236d572bc1",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3574,10 +3574,11 @@
         },
         {
           "local": "i",
-          "from": "../../source-code-routines-v4-adapters.jsx",
-          "name": "SlashCommandChip",
-          "kind": "adapter",
-          "via": "shared-60-DmOyT7JJ.js#De"
+          "from": "../cds-core/shared-60.mjs",
+          "name": "De",
+          "kind": "shared-graph",
+          "via": "shared-60-DmOyT7JJ.js#De",
+          "linkedSha256": "f8aa33252beb26e02403a6a774f78d3ff3fbb4ba87d6fa6ba7c15c580be81dd2"
         },
         {
           "local": "J2",
@@ -6641,7 +6642,7 @@
       "target": "cae55dd08-DePgBnl2.mjs",
       "source": "cae55dd08-DePgBnl2.js",
       "sourceSha256": "4452a77540649728daefd043b244cf28b9cd97efc1221cecebd0519d94188b18",
-      "sha256": "cf56cf867e16f13a60693fa96fa4cb60eee6f7e4a37f7b89ad2652eadc83ccbf",
+      "sha256": "8cb3ef08a83a071faa5470c401958ec0e834410fa09dae232cfc94d0a151d3eb",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6728,10 +6729,11 @@
         },
         {
           "local": "o",
-          "from": "../../source-code-routines-v4-adapters.jsx",
-          "name": "lazySurface",
-          "kind": "adapter",
-          "via": "shared-123-1Hc1RTKl.js#W$"
+          "from": "../cds-core/shared-123.mjs",
+          "name": "W$",
+          "kind": "shared-graph",
+          "via": "shared-123-1Hc1RTKl.js#W$",
+          "linkedSha256": "e7ace8027fdea2c2aa11e452c62ba23b0b4dd34436e777cdd346d85518605766"
         },
         {
           "local": "e",
@@ -7041,7 +7043,7 @@
       "target": "cbd6c85c8-CxDdK_2w.mjs",
       "source": "cbd6c85c8-CxDdK_2w.js",
       "sourceSha256": "99bf6a520785337a2aaff456ded0a2b809165c29373c6d4da35358d7311addad",
-      "sha256": "02093c4691cda485b4240ca32de13806161bc734fd658e36eaa42567246cee02",
+      "sha256": "53591ceacd218988440dc406693fac8af8cb68433abf3c048cffd74e2942241c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -7368,10 +7370,11 @@
       "imports": [
         {
           "local": "_t",
-          "from": "../../source-code-routines-v4-adapters.jsx",
-          "name": "lazySurface",
-          "kind": "adapter",
-          "via": "shared-123-1Hc1RTKl.js#W$"
+          "from": "../cds-core/shared-123.mjs",
+          "name": "W$",
+          "kind": "shared-graph",
+          "via": "shared-123-1Hc1RTKl.js#W$",
+          "linkedSha256": "e7ace8027fdea2c2aa11e452c62ba23b0b4dd34436e777cdd346d85518605766"
         },
         {
           "local": "n",
@@ -9687,7 +9690,7 @@
       "target": "cd75b47e6-BcflIwff.mjs",
       "source": "cd75b47e6-BcflIwff.js",
       "sourceSha256": "26ad86f491bf4823b9997c2d70751575b16ec72226c891a2c267e13b9fcbc04a",
-      "sha256": "7a93373f663ea27419409a4e2bae78cde9b6e6c88a5ba4035104f11d1830f14f",
+      "sha256": "fedc0522000a9f744bc3eb91d0002bfc10fa2c11ac5d405b9564f0366958aa9b",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -9843,6 +9846,34 @@
           "name": "jsxs",
           "kind": "react",
           "via": "vendor-frame-BckkO60Y.js#ue"
+        },
+        {
+          "local": "_useRef6",
+          "from": "react",
+          "name": "useRef",
+          "kind": "react",
+          "via": "react#useRef"
+        },
+        {
+          "local": "_GalleryPage6",
+          "from": "../../source-code-routines-v4-adapters.jsx",
+          "name": "GalleryPage6",
+          "kind": "adapter",
+          "via": "cd75b47e6-CkRhdr3A.js#k"
+        },
+        {
+          "local": "_GalleryListingScroll6",
+          "from": "../../source-code-routines-v4-adapters.jsx",
+          "name": "GalleryListingScroll6",
+          "kind": "adapter",
+          "via": "cd75b47e6-CkRhdr3A.js#j"
+        },
+        {
+          "local": "_scrollListingTop6",
+          "from": "../../source-code-routines-v4-adapters.jsx",
+          "name": "scrollListingTop6",
+          "kind": "adapter",
+          "via": "cd75b47e6-CkRhdr3A.js#A"
         }
       ],
       "heldByCdsCore": [
@@ -10200,7 +10231,7 @@
       "target": "cfc18e0f4-C_rkZ1o0.mjs",
       "source": "cfc18e0f4-C_rkZ1o0.js",
       "sourceSha256": "6b63eae315ac9b40d0f00ca4a1fda0ba74a406a3d52557e59be5f5dbfcd2c9c7",
-      "sha256": "9639791bc7cb4eb48ef00f0da3e45fb50bb573a195814bd1af92cd34fc0f6de0",
+      "sha256": "31dfe6aee1028910d77969d4109b86241ae88d3b462709ef3509a2559534e127",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -10993,10 +11024,11 @@
         },
         {
           "local": "ye",
-          "from": "../../source-code-routines-v4-adapters.jsx",
-          "name": "ConnectorFavicon",
-          "kind": "adapter",
-          "via": "shared-36-fqRFYwOb.js#Db"
+          "from": "../cds-core/shared-36.mjs",
+          "name": "Db",
+          "kind": "shared-graph",
+          "via": "shared-36-fqRFYwOb.js#Db",
+          "linkedSha256": "9c394533d20e4a6fbbe28762552bb5868d66398c282cbea4f004122870745482"
         },
         {
           "local": "pe",
@@ -11139,7 +11171,9 @@
         }
       ],
       "imports": [],
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "n"
+      ]
     },
     {
       "target": "shared-0-CnnWnVrT.mjs",
@@ -11348,6 +11382,7 @@
         "RQ",
         "Rc",
         "bQ",
+        "c9",
         "dQ",
         "dr",
         "fr",
@@ -12701,7 +12736,7 @@
       "target": "shared-212-BHMAi0oa.mjs",
       "source": "shared-212-BHMAi0oa.js",
       "sourceSha256": "839d794782807b9e4aff3cca942f6b14ab442de2eacfb978578086d4d5eae178",
-      "sha256": "c752766a9f6a673c74fa215443e6fbbe247d5f7f2f04d1f3da88381de0fdd0e6",
+      "sha256": "47ae69cf531289b7e53d2b641a2816b633f59231043108683fe33075969bb2b5",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -12764,14 +12799,26 @@
         },
         {
           "local": "kv",
-          "from": "../r3b-tasks/invisible-character.mjs",
-          "name": "isHiddenCharacter",
-          "kind": "linked-graph",
+          "from": "../cds-core/shared-212.mjs",
+          "name": "kv",
+          "kind": "shared-graph",
           "via": "shared-212-BHMAi0oa.js#kv",
           "linkedSha256": "0fca45add03f8e032ada3b7745ba66427f4278de46606432a7b998a47105e319"
         }
       ],
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "Av",
+        "Bv",
+        "Fv",
+        "Iv",
+        "Nv",
+        "Pv",
+        "Sv",
+        "bv",
+        "jv",
+        "vv",
+        "xv"
+      ]
     },
     {
       "target": "shared-25-D-aF0gt9.mjs",
@@ -12947,6 +12994,7 @@
       ],
       "heldByCdsCore": [
         "W",
+        "_a",
         "qd",
         "ru"
       ]
@@ -13283,7 +13331,9 @@
         }
       ],
       "imports": [],
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "Xo"
+      ]
     },
     {
       "target": "shared-39-ZCs0lAwB.mjs",
@@ -13874,8 +13924,10 @@
       "heldByCdsCore": [
         "QS",
         "ao",
+        "bN",
         "eo",
-        "to"
+        "to",
+        "xN"
       ]
     },
     {
@@ -15074,6 +15126,7 @@
         "ch",
         "dh",
         "fh",
+        "hh",
         "lh",
         "mh",
         "oh",
@@ -15589,16 +15642,8 @@
       "name": "UpsertScheduledTaskModalSurface"
     },
     {
-      "original": "shared-60-DmOyT7JJ.js#De",
-      "name": "SlashCommandChip"
-    },
-    {
       "original": "shared-33-DtdykY0y.js#Tq",
       "name": "useSlashCommandCatalog"
-    },
-    {
-      "original": "shared-123-1Hc1RTKl.js#W$",
-      "name": "lazySurface"
     },
     {
       "original": "shared-123-1Hc1RTKl.js#fR",
@@ -15781,10 +15826,6 @@
       "name": "EffortControlSlot"
     },
     {
-      "original": "shared-36-fqRFYwOb.js#Db",
-      "name": "ConnectorFavicon"
-    },
-    {
       "original": "ce2cf86ad-BYMiwAYw.js#R",
       "name": "useEnsureWorkspaceTrust"
     },
@@ -15914,19 +15955,9 @@
       "difference": "The one-form upsert modal (c97b955f1 La, about 111 KB) opens only when the one-form flow (shared-18 AT) is on; off here, so a null surface with an inert handle and the local c0243d234 form is used (hostGap 17)."
     },
     {
-      "original": "shared-60-DmOyT7JJ.js#De",
-      "adapter": "SlashCommandChip",
-      "difference": "Slash command chips in the instructions (c32f7beb9 o over the shared-5 Dz catalog): the host has no claude.ai skill / plugin / MCP command catalog, so no chip is ever resolved."
-    },
-    {
       "original": "shared-33-DtdykY0y.js#Tq",
       "adapter": "useSlashCommandCatalog",
       "difference": "The skill / plugin / MCP command catalog (Dz) is empty here; instructions render as plain text."
-    },
-    {
-      "original": "shared-123-1Hc1RTKl.js#W$",
-      "adapter": "lazySurface",
-      "difference": "The tiered lazy loader (shared-104 ss: chunk recovery, load telemetry, overlay hosts) is a React.lazy surface over the same entry.load / pick / options.loading; no tier telemetry or chunk-error recovery (the chunks are in the host bundle)."
     },
     {
       "original": "shared-123-1Hc1RTKl.js#fR",
@@ -16154,11 +16185,6 @@
       "difference": "The lazily loaded effort slider (c8e04f916 EffortControl) is not migrated: the routine keeps the host core's effort option."
     },
     {
-      "original": "shared-36-fqRFYwOb.js#Db",
-      "adapter": "ConnectorFavicon",
-      "difference": "MCP connector favicons (Hk, public suffix lookup chunk cd668e25e) for approved tools: no per-routine approvals here (hostGap 7), so none is drawn."
-    },
-    {
       "original": "ce2cf86ad-BYMiwAYw.js#R",
       "adapter": "useEnsureWorkspaceTrust",
       "difference": "No workspace trust dialog here (hostGap 10): the folder was approved when the routine was saved; a folder missing at run time is the main process's cwd_not_found."
@@ -16199,26 +16225,78 @@
       "difference": "react-query useQuery (the branch list cc233fde2, the WSL distributions of Runs on, the folder browser c6a930826) runs over a small host query cache (queryKey / queryFn / enabled / staleTime / select); the host has no QueryClient, so no retries, window-focus refetch or garbage collection."
     }
   ],
+  "rewrites": [
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#hd",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#ff (library-37): 6.28899.6 cbd6c85c8#ff: responsive auto-fill routine grid with mb-3 md:mb-6",
+      "fromSha256": "c51b2d1314e8ada64dd3f96a9c5fc364d1b8e3f1a6f23d0d5a1d3b4bbd528095",
+      "toSha256": "177d3b11077ac9f052a80a04f58fc8aa2d8f9fb8a75b170600283268b3807f51"
+    },
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#xd",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#vf (library-37): 6.28899.6 cbd6c85c8#vf: page scroller uses h-full overflow-y-auto [scrollbar-gutter:stable]",
+      "fromSha256": "b7ab52e75eb08c0ca4845718d841809ea9453b67fc41354e4626f77541053b5b",
+      "toSha256": "90a922564956ac4e5304102bf78cbc11b76587438ef8e6d2ef5963cd95fa9305"
+    },
+    {
+      "binding": "cbd6c85c8-CxDdK_2w.js#xd",
+      "why": "6.28899.6 cbd6c85c8-DhJmjDyn.js#vf (library-37): 6.28899.6 cbd6c85c8#vf: embedded routines container sets role=\"group\"",
+      "fromSha256": "503c3c3ed1381f28ae70eabe1332dab7f9147341032084f4ff4f9e3b8f08dea3",
+      "toSha256": "021d20459b65c492cc7d253b5784626d307e81c670dc01a473400ed66b6066da"
+    },
+    {
+      "binding": "cd75b47e6-BcflIwff.js#C",
+      "why": "6.28899.6 cd75b47e6-CkRhdr3A.js#fe (library-06): 6.28899.6 cd75b47e6#fe + #k: unpinned header, data-page-under-frame, tall-frame bg-ground row, listingTopRef scroll restoration, GalleryPage6",
+      "fromSha256": "1bc2f2fb8eda7a8ecbe732ec356abc957bcc7670bae3d172e246197d7f132487",
+      "toSha256": "ce838b3a58e58343d882d5dbf892e6f1d9a39ce0317a1d8d2a95f173c4217210"
+    },
+    {
+      "binding": "cfc18e0f4-C_rkZ1o0.js#W",
+      "why": "6.28899.6 cfc18e0f4-C_Dr7nA2.js#tt (library-37): 6.28899.6 cfc18e0f4#tt: surface lastRunFailed status in local routine detail",
+      "fromSha256": "06025edd9d1027c641810bc69b7597a14caa889492d347bb22518333dd1b7166",
+      "toSha256": "a9712ffdd281c18c0ee1fe67229839617fccd24cc9fc1e2c6acddcb70c060c80"
+    },
+    {
+      "binding": "cfc18e0f4-C_rkZ1o0.js#W",
+      "why": "6.28899.6 cfc18e0f4-C_Dr7nA2.js#tt (library-37): 6.28899.6 cfc18e0f4#tt: host-wait banner uses urgent variant when onlyPerson",
+      "fromSha256": "df308dafc276ecc42966df0464e7e8e86b7f2339530903a86ed7c6087bddc05d",
+      "toSha256": "68991aef483da8e10b8fb84256e6a28aa4889dd87eca981ce2411d09e594c8f8"
+    },
+    {
+      "binding": "cfc18e0f4-C_rkZ1o0.js#W",
+      "why": "6.28899.6 cfc18e0f4-C_Dr7nA2.js#tt (library-37): 6.28899.6 cfc18e0f4#tt: host-wait banner adds worktreeFailed guidance",
+      "fromSha256": "9cbc1ef52e9a412d3243a7657b8460a37cafb24ec4ec75d5483111a99b921cb4",
+      "toSha256": "76d71d2c817ec9890a3b634b952a07a26f2923fb52db73e012f52a8f33e62f04"
+    },
+    {
+      "binding": "cfc18e0f4-C_rkZ1o0.js#Qe",
+      "why": "6.28899.6 cfc18e0f4-C_Dr7nA2.js#rt (library-37): 6.28899.6 cfc18e0f4#rt: LocalStatusChip supports label override and lastRunFailed status",
+      "fromSha256": "5ef0f8f0c021a19cd4b574d9c47b0a0e33defe25cfb351b19a5aeb530d3adb59",
+      "toSha256": "c6bb7276119ea76c34d901434e225cdedd91b7ca8246570bb88191bfa6a96dd4"
+    }
+  ],
   "sharedGraphModules": {
-    "browser-preload-helper.mjs": "edba0c8a69b9a3c0797c628d905f71e931aaa45caa9a0703bb14589fa3b13a33",
+    "browser-preload-helper.mjs": "bb65d2ccc536c2022be6d2f6a05766003c41a99ba74fdd66e426232f1e1fc7a4",
     "ce574895a.mjs": "c8734e27b1043e4e5d43451a33908eb6c44c21f6de46f037b5810097b0950326",
     "page.mjs": "3a60e09af1a05c81a2be7f93d900c85d40f849cb97de97a9581a605b24785a6f",
-    "shared-0.mjs": "5713ad9f5eb640772707ffb3e7854f9b4cbb42688a159018a46d60c4845e23a2",
-    "shared-123.mjs": "8af75d83d22f27030f0ac5b79a66bdd07ffd3ea2e9604580a74341eebe850675",
-    "shared-183.mjs": "b30f542438802e1f8804ed8a99296f57c59bb8210b2eb03c7d3869bad28058c6",
-    "shared-2.mjs": "c96d9ab0eb010ca77ac70dbb9a42c1a7c61fea7d2e3dfdba51d2d928f718f2e4",
-    "shared-25.mjs": "fdd6c48ae5afe8b641caa601cc1d314be287d94ccffd8de16edd75abcdf70524",
-    "shared-31.mjs": "97e2059117db663e674eb96ea9e74d8a2e0fef1ae4951d4ea2c9653a6b557782",
+    "shared-0.mjs": "4748716788b7174d6e08b5898a78b008ef0d1c5f02f4f31be9c2d175dac7f504",
+    "shared-123.mjs": "f8977d0c4167cd1483dc6bef67e9e65586708b9d0c9f78a8017203e1dd1d323d",
+    "shared-183.mjs": "76f369d55bddc75aa7c83b5cdc23675e96c36ffe872e6923b95283479803a158",
+    "shared-2.mjs": "cea8b571d6cdfd806d7c1761d92abefc3ec5fecbd8ecd900a58d220751fce874",
+    "shared-212.mjs": "6a9460b1bcd39ebe7bd647cd801dfe2f274c060d80a4f8e048b27896f5f0e166",
+    "shared-25.mjs": "ba09ffd22874bb99d604d8080d782e549855bd61be57c4df212722356681187d",
+    "shared-31.mjs": "90c0dd62fe077af76bb260d1e2133a0604c33a741eb6d08438accdc430ae3d22",
+    "shared-36.mjs": "14998e6bf287f95a74ca0e826f68cb510e222ca6f9c7256750ac46d77f9cb90a",
     "shared-39.mjs": "c95dc18a0cd63083616d8710280faa76c8556b12a14ea4070e4935e380b2b309",
-    "shared-6.mjs": "99dd13a63aebee7b23e4aac6982fa7b49c221662ab12ff995db22fd6b4d1d1d6",
-    "shared-60.mjs": "6fb01212de66c8c5b3cc0c26bb1b4225031d2fd7b7479d01eab4ebae1b79b1e2",
-    "shared-62.mjs": "514d877303d4af43f5693aa961c40ec9534c7ac15b0747ec308601a87ca5b816",
+    "shared-6.mjs": "c896035fc13047450f764ae27615d19f6a982b9b59da856f22c0b99a0a587993",
+    "shared-60.mjs": "7e3691be43cd5cfed3ac64d6f8f9842aba57a225c0a5bc12f1ec9e3804e4a808",
+    "shared-62.mjs": "f9620fdaf4c72af35f1ee80a8f8bdddcb2b8d12ae13dbea8cc5b23b4ed37668b",
     "shared-7.mjs": "a6903a22038d6b5d177e2ab0a053671eb4748ed02366cb42be2078593a5cb17a",
     "shared-8.mjs": "297cff479a994755a96465cdcfa532c1f3aa991b1c0ba60b0d4cd95b07a4428c",
-    "shared-92.mjs": "fc6acf52994d1fbb9a0fc48acd3029bcfeb60354ec1b4cb0d5ec83a070c4752b",
+    "shared-92.mjs": "208072add2a94035c03d48fa36c4d87f1f40a727f73e0759c8456fe65aa918a0",
     "shared-frame.mjs": "b1997a3e0d10ea243a4a9e44f1d417a6df34cb6c224711390f2386026a6a349e",
     "vendor-frame.mjs": "a923a956696beb9f7f50cba5751272a523b9ec050223fa066e370498d5fa9969",
-    "vendor-zod.mjs": "cecdf8a9a3cb14a6238091c0d7df39b9876df4916fa89c6130aa8459c5c8dd3a"
+    "vendor-zod.mjs": "1b650295b8bd9786419df86c58b6599f38603d60f3934ba2637a25f87aee7078"
   },
   "linkedAreaModules": {
     "routines-shared-v4/c07677de0-Du-1gzg-.mjs": "b310d152b96d3d57750fcb8ffb5c0a0ce946797f3902badf7a2e09c819f9d225",
@@ -16230,7 +16308,7 @@
     "routines-shared-v4/c4ca9752f-C7ldXxrf.mjs": "a54ace309de9b94f946dc5df120d14d1a30ab385503ee987c63196991b99b245",
     "routines-shared-v4/c9e1458cd-huITyQpS.mjs": "327b43688d5984f9a28dc13b3b347e7b2d08f858efc13b85ca891b8fb8089252",
     "routines-shared-v4/cc09daa9b-BURn0brh.mjs": "dd068c754484ba3c26409b629cad0e067b1dc22fe256eef47261dd6016bbbd70",
-    "routines-shared-v4/cdbc75b4b-TExYNEy0.mjs": "48a6faf9509f00c14ceec9a58c77b3892e340a8543afe1b7f0e603547b39a167",
+    "routines-shared-v4/cdbc75b4b-TExYNEy0.mjs": "4e985dfc6c4a71ebed69ebe815253189f3da03f72b412a5b87be0db3d43ea901",
     "routines-shared-v4/ce995db44-CRvpW1XI.mjs": "757df1571aed6f08cc10c40e28607a6c9758e304931280c74f6292fbdc0ccdde",
     "routines-shared-v4/cebf5e0b3-DGC-NbWF.mjs": "8160249c817d4318ad318ee6a50bad774cf49fd4c80733aee86b33be119e6818",
     "routines-shared-v4/preload-helper-BBljBeZo.mjs": "60023f98d1fcd503eb0b47f0806adb5db562467f7afe61921dfa24a5f2db2b8b",
@@ -16238,7 +16316,7 @@
     "routines-shared-v4/shared-1-D1bGaTaN.mjs": "37b644c538168a5c204e7ec81b584c2dd051448a8e0866a8eb1dafc823ddf4fb",
     "routines-shared-v4/shared-140-DfG6VwpK.mjs": "30d65970dc8c7db1a73792fb1e2f15e39e182501cdebf13c0072de8f1a914317",
     "routines-shared-v4/shared-160-DDUFdDNM.mjs": "da43c53e5e17ddb2759c9bbcd9ca0cf84e3714675c9f21a645f40d888b8c1167",
-    "routines-shared-v4/shared-18-Cfqwgjc5.mjs": "ebe994e90e99677cf14b0c2a16e83112cc2fdfa3aab4ec4ce8fdcddf324226aa",
+    "routines-shared-v4/shared-18-Cfqwgjc5.mjs": "69c876e448dae893467f8395aa88cbaea247b0f386612a90d93564bd1fb3738d",
     "routines-shared-v4/shared-183-B2N6Zy4J.mjs": "68652051df5617758d9c9829d72dc15a55088ff2ecdfad04c1eeba1dbfedb19f",
     "routines-shared-v4/shared-2-CsjIBQD8.mjs": "b0e713a10c7ea76d2d3d5461927d906c280f7b2fc82d9375ca51013cd0c826bc",
     "routines-shared-v4/shared-20-DUEo90UF.mjs": "7d1a9bc4e75837c995ec9361d27e4504cf9ebcb3b3204f5c24b3f709317ab97b",
@@ -16251,7 +16329,5 @@
     "routines-shared-v4/shared-frame-CJdE5Ria.mjs": "142e9bcd2230c2d79a91468e02ba379646174bd839fc34736b05312a8a6ab68f",
     "routines-shared-v4/vendor-intl-BJgYK7RA.mjs": "c76602c4442a3a9b64fd7ca61f1bcf2d587b1df5a1d28454f3230f7e4e859b8c"
   },
-  "linkedGraphModules": {
-    "r3b-tasks/invisible-character.mjs": "17d3834759e6184ce3ac53757ff66046a7f8fb4a3d987f3e7d33a43547e455c5"
-  }
+  "linkedGraphModules": {}
 }

@@ -206,7 +206,7 @@ var QF = T(function (e) {
     r = t !== void 0 && t,
     i = n !== void 0 && n,
     { account: a, activeOrganization: o } = Jn(),
-    s = H() === "comfortable" ? "xs" : "sm",
+    s = (H(), "xs"),
     c = fj(),
     l = J1($, 0, c)
       ? K1($, 0, c, (e) => {
@@ -245,7 +245,7 @@ var QF = T(function (e) {
                 name: "CaretDown",
                 size: "xs",
                 className:
-                  "df-user-menu-trailing shrink-0 text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+                  "df-user-menu-caret shrink-0 text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
               }),
         )
       : $[12],
@@ -296,7 +296,7 @@ var QF = T(function (e) {
           21,
           A,
           h(
-            "df-user-menu-trailing flex min-w-0 gap-1 overflow-hidden text-[length:var(--df-row-font)]",
+            "df-user-menu-words flex min-w-0 gap-1 overflow-hidden text-start text-[length:var(--df-row-font)]",
             A,
           ),
         )
@@ -304,7 +304,15 @@ var QF = T(function (e) {
     M = d ? "auto" : void 0,
     F = r ? "min-w-0 truncate" : "max-w-full shrink-0",
     I = J1($, 23, F)
-      ? K1($, 23, F, h("df-footer-name whitespace-nowrap text-secondary", F))
+      ? K1(
+          $,
+          23,
+          F,
+          h(
+            "df-footer-name whitespace-nowrap text-secondary [.dframe-sidebar_&]:text-primary",
+            F,
+          ),
+        )
       : $[24],
     L = J3($, 25, y, M, I)
       ? K3($, 25, y, M, I, g("span", { dir: M, className: I, children: y }))

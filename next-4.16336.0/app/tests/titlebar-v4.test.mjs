@@ -1,6 +1,7 @@
 // titlebar 4.16336.0 (scripts/extract-titlebar-v4.mjs, src/titlebar-host.jsx): Back / Forward (shared-21 _O, shared-20 hv over
 // the shared-1 jm history store) and the Code titlebar pane toggles (cc43287c9 SY / UJ, cc44b66a7 M) sliced over cds-core,
 // linked to frame-sidebar for the stateful bindings it already holds (D1). SSR through Vite's module graph; no browser.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -89,7 +90,7 @@ test('pane icons are cc44b66a7 M; the ⋮ glyph is cc43287c9 UJ (DotsHorizontal)
   assert.equal(Host.PANE_ICONS.terminal, 'CommandLinePrompt');
   assert.equal(Host.PANE_ICONS.diff, 'ChangesPlusMinus');
   assert.equal(Host.PANE_ICONS.file, 'Folder');
-  assert.equal(Host.PANE_ICONS.preview, 'Play');
+  assert.equal(Host.PANE_ICONS.preview, 'Globe'); // shell-09: 6.28899.6 cc44b66a7-BqwO_Xn6.js#e preview:"Globe" (ported)
   assert.deepEqual(Model.PANE_ICON_KIND, { terminal: 'terminal', changes: 'diff', preview: 'preview', files: 'file' });
   assert.match(read('src/generated/titlebar/pane-toggle.mjs'), /var UJ = Dp\("DotsHorizontal"\);/);
   const cc = v4('cc43287c9-dzfX-J5i.js');

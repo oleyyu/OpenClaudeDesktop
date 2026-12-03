@@ -4,18 +4,19 @@
 // mounts the 3.6556.2 panel (src/source-chat-side-chat.jsx); see round2/chat-side-chat/patches/ for the switch.
 //
 // Re-exported unchanged from the host adapter that documents each (same semantics as for the 3.6556.2 graph):
-//   shared-1 C6 useShortcut, c9451a5b2 o streamChatSideQuestion      -> source-chat-side-chat-adapters.jsx
+//   shared-1 C6 useShortcut, c9451a5b2 o streamChatSideQuestion      -> source-chat-side-chat-host.jsx
 //   shared-25 $u useRouter, vendor-intl q useIntl / Gt FormattedMessage -> source-routines-shared-adapters.jsx
 //   shared-0 qB reportError                                           -> source-routine-cowork-adapters.jsx
 //   c89efce1a Mu ChatMemoryMarkdown                                   -> source-chat-knowledge-adapters.jsx
-// ChatSideChatHost (whether this Chat conversation offers the panel) and the transport registry stay the ones of
-// source-chat-side-chat-adapters.jsx, so a host provides them once for either graph.
+// ChatSideChatHost (whether this Chat conversation offers the panel) and the transport registry are the ones of
+// source-chat-side-chat-host.jsx (U-ALL-FIX-1126 Q13: moved out of the retired 3.6556.2 adapter module, which re-exports
+// them), so the running app no longer loads src/generated/chat-side-chat.
 import { useCallback, useContext, useEffect, useMemo } from 'react';
 import { chatSideChatStore, useChatSideChatOpen } from './generated/chat-side-chat-v4/side-chat-store.mjs';
-import { ChatSideChatHost, useShortcut } from './source-chat-side-chat-adapters.jsx';
+import { ChatSideChatHost, useShortcut } from './source-chat-side-chat-host.jsx';
 import { useCdsOwnerWindow } from './cds-core.mjs';
 
-export { useShortcut, streamChatSideQuestion } from "./source-chat-side-chat-adapters.jsx";
+export { useShortcut, streamChatSideQuestion } from "./source-chat-side-chat-host.jsx";
 export { useRouter, useIntl, FormattedMessage } from "./source-routines-shared-adapters.jsx";
 export { reportError } from "./source-routine-cowork-adapters.jsx";
 export { ChatMemoryMarkdown } from "./source-chat-knowledge-adapters.jsx";

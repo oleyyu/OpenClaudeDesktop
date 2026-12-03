@@ -11,25 +11,25 @@ test('DeepSeek sandbox row reads the bridge config/read with the Mode-menu reaso
 // Audit 11/19/39/61/83: the reason and mode name the running core (descriptor), never a fixed DeepSeek, in both languages.
 test('sandbox row copy names the running core on every core',async()=>{
  const {setAssistantName,setLocale}=await import('../electron/i18n/index.mjs');
- const {registerCores,coreById,coreForEngine,coreCapabilities}=await import('../electron/core-registry.mjs');
+ const {coreById,coreForEngine,coreCapabilities}=await import('../electron/core-registry.mjs');
  const config=mode=>({config:{sandbox_mode:mode,approval_policy:'on-request'}});
  try{
-  for(const name of ['Codex','GLM']){setAssistantName(name);
+  for(const name of ['Codex','OpenCode']){setAssistantName(name);
    // Codex: config/read reports no sandbox_mode; the app sets it per turn from the Mode menu.
    assert.deepEqual([sandboxFacts(config(null),null,{engine:'codex'}).reason,sandboxFacts(config(null),null,{engine:'codex'}).mode],['Set per session with the Mode menu.','Per session']);
    assert.equal(sandboxFacts(config('read-only'),null,{engine:'codex'}).reason,'The Mode menu sets this for each message, overriding your Codex configuration. Choose Bypass permissions for full access.');
    assert.equal(sandboxFacts(config('read-only'),null,{engine:'codex'}).mode,'read-only');
    // Bridges that sandbox commands (Seatbelt) get the Mode-menu reason; one whose descriptor or reported
-   // capabilities say sandbox: false gets "None" (keyed on the registry, so this holds before and after a core declares it).
-   for(const engine of ['zcode','opencode','mimo','kimi',{engine:'zcode'}]){const id=typeof engine==='string'?engine:engine.engine,unsandboxed=coreForEngine(id).sandbox===false||coreCapabilities(engine).sandbox===false,facts=sandboxFacts(config('workspace-write'),null,{engine});
-    assert.deepEqual([facts.reason,facts.mode],unsandboxed?[`${coreForEngine(id).name} doesn’t sandbox commands. The Mode menu sets which ones need your approval.`,'None']:['Set per session with the Mode menu.','workspace-write'],JSON.stringify(engine));}
-   for(const [engine,core] of [['codex','Codex'],['zcode','ZCode'],['opencode','OpenCode'],['deepseek','DeepSeek Harness']])assert.equal(sandboxFacts(null,null,{engine}).reason,`${core} configuration is unavailable.`);
-   for(const engine of ['codex','zcode','opencode','mimo'])for(const result of [config(null),config('workspace-write'),null])assert.doesNotMatch(sandboxFacts(result,null,{engine}).reason,/DeepSeek/,engine);
+   // capabilities say sandbox: false gets "None".
+   for(const engine of ['opencode','antigravity']){const unsandboxed=coreForEngine(engine).sandbox===false||coreCapabilities(engine).sandbox===false,facts=sandboxFacts(config('workspace-write'),null,{engine});
+    assert.deepEqual([facts.reason,facts.mode],unsandboxed?[`${coreForEngine(engine).name} doesn’t sandbox commands. The Mode menu sets which ones need your approval.`,'None']:['Set per session with the Mode menu.','workspace-write'],JSON.stringify(engine));}
+   for(const [engine,core] of [['codex','Codex'],['opencode','OpenCode'],['antigravity','Antigravity'],['deepseek','DeepSeek Harness']])assert.equal(sandboxFacts(null,null,{engine}).reason,`${core} configuration is unavailable.`);
+   for(const engine of ['codex','opencode','antigravity'])for(const result of [config(null),config('workspace-write'),null])assert.doesNotMatch(sandboxFacts(result,null,{engine}).reason,/DeepSeek/,engine);
   }
   // A core without a sandbox (descriptor or reported sandbox: false) says so instead of echoing a synthetic mode.
-  registerCodexPack([{...coreById('zcode'),sandbox:false}]);
-  const none=sandboxFacts(config('workspace-write'),null,{engine:'zcode'});
-  assert.deepEqual([none.reason,none.mode],['ZCode doesn’t sandbox commands. The Mode menu sets which ones need your approval.','None']);
+  registerCodexPack([{...coreById('opencode'),sandbox:false}]);
+  const none=sandboxFacts(config('workspace-write'),null,{engine:'opencode'});
+  assert.deepEqual([none.reason,none.mode],['OpenCode doesn’t sandbox commands. The Mode menu sets which ones need your approval.','None']);
   registerCodexPack([]);
   assert.equal(sandboxFacts(config('workspace-write'),null,{engine:{engine:'opencode',capabilities:{sandbox:false}}}).mode,'None');
   setLocale('zh-CN');setAssistantName('Codex');
@@ -37,15 +37,6 @@ test('sandbox row copy names the running core on every core',async()=>{
   assert.match(sandboxFacts(config('read-only'),null,{engine:'codex'}).reason,/Codex/);
   assert.match(sandboxFacts(config('workspace-write'),null,{engine:'deepseek'}).reason,/DeepSeek Harness/);
  }finally{registerCodexPack([]);setLocale('en-US');setAssistantName('DeepSeek');}
-});
-// ZCode runs approved commands unconfined (zcode-bridge README: "ZCode has no sandbox"), while its config/read
-// reports a synthetic sandbox_mode; the row must say "None", not "workspace-write". Pending the descriptor
-// (app/electron/cores/zcode.mjs `sandbox: false`) or the bridge's initialize capabilities.sandbox: false.
-test('ZCode sandbox row says it does not sandbox commands',async()=>{
- const {coreCapabilities,coreForEngine}=await import('../electron/core-registry.mjs');
- assert.ok(coreForEngine('zcode').sandbox===false||coreCapabilities('zcode').sandbox===false);
- const facts=sandboxFacts({config:{sandbox_mode:'workspace-write',approval_policy:'on-request'}},null,{engine:'zcode'});
- assert.deepEqual([facts.mode,facts.reason],['None','ZCode doesn’t sandbox commands. The Mode menu sets which ones need your approval.']);
 });
 test('settings pages never print raw RPC failures; only a lost core gets one short notice',()=>{assert.deepEqual(desktopErrors({policy:{code:-32601}}),[]);assert.deepEqual(desktopErrors({policy:'config/read is not supported by the DeepSeek core yet.',servers:'boom'}),[]);assert.deepEqual(desktopErrors(undefined),[]);const notices=desktopErrors({connection:'Error invoking remote method: DeepSeek connection changed.',policy:'x'});assert.equal(notices.length,1);assert.equal(notices[0].key,'connection');assert.doesNotMatch(notices[0].message,/invoking|connection changed/);});
 test('desktop preference validation rejects unsupported levels and archive periods',()=>{assert.throws(()=>desktopPatch({archiveInactiveDays:3}));assert.throws(()=>desktopPatch({keepAwake:1}));assert.throws(()=>desktopPatch({completeNotifications:'automatic'}));assert.deepEqual(desktopPatch({keepAwake:true,archiveInactiveDays:14,arbitrary:'x'}),{keepAwake:true,archiveInactiveDays:14});});
@@ -116,12 +107,12 @@ test('the lost-core notice names the running core, never a fixed DeepSeek',async
  const {setAssistantName,setLocale}=await import('../electron/i18n/index.mjs');const {windowCore}=await import('../src/settings-model.mjs');
  const message=(errors,options)=>desktopErrors(errors,options)[0]?.message;
  try{
-  for(const [engine,name] of [['zcode','ZCode'],[{engine:'zcode',capabilities:{}},'ZCode'],['codex','Codex'],[{engine:'deepseek-harness'},'DeepSeek Harness'],['kimi','Kimi Code']])
+  for(const [engine,name] of [['opencode','OpenCode'],[{engine:'opencode',capabilities:{}},'OpenCode'],['codex','Codex'],[{engine:'deepseek-harness'},'DeepSeek Harness'],['antigravity','Antigravity']])
    assert.equal(message({connection:'x'},{engine}),`Couldn’t load settings from ${name}. Reconnect and try again.`,JSON.stringify(engine));
-  for(const [assistant,name] of [['DeepSeek','DeepSeek Harness'],['GLM','ZCode'],['Codex','Codex']]){setAssistantName(assistant);assert.equal(windowCore()?.name,name);assert.equal(message({connection:'x'}),`Couldn’t load settings from ${name}. Reconnect and try again.`);}
+  for(const [assistant,name] of [['DeepSeek','DeepSeek Harness'],['OpenCode','OpenCode'],['Codex','Codex']]){setAssistantName(assistant);assert.equal(windowCore()?.name,name);assert.equal(message({connection:'x'}),`Couldn’t load settings from ${name}. Reconnect and try again.`);}
   setAssistantName('Acme');assert.equal(windowCore(),null);assert.equal(message({connection:'x'}),'Couldn’t load settings from the agent core. Reconnect and try again.');
-  assert.deepEqual(desktopErrors({policy:'x'},{engine:'zcode'}),[]);
-  setLocale('zh-CN');assert.equal(message({connection:'x'},{engine:'zcode'}),'无法从 ZCode 加载设置。请重新连接后重试。');
+  assert.deepEqual(desktopErrors({policy:'x'},{engine:'opencode'}),[]);
+  setLocale('zh-CN');assert.equal(message({connection:'x'},{engine:'opencode'}),'无法从 OpenCode 加载设置。请重新连接后重试。');
  }finally{setLocale('en-US');setAssistantName('DeepSeek');}
 });
 test('a session kept awake from its row menu holds the Mac awake while it runs, with the app-wide switch off',()=>{const f=fixture({keepAwake:false,sessionMetadata:{t:{keepAwake:true}}});f.service.observe(started('a'));assert.equal(f.service.snapshot().powerActive,true);f.service.observe(completed('a'));assert.equal(f.service.snapshot().powerActive,false);f.config.sessionMetadata.t.keepAwake=false;f.service.observe(started('b'));assert.equal(f.service.snapshot().powerActive,false);f.service.dispose();});

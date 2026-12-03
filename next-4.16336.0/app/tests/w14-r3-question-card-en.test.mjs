@@ -2,6 +2,7 @@
 // (cc32965c2 `We = Ue !== "dock"`, `let e = We ? ho : xo`), not the dock's c9ed5627b dt. Source-only: the generator's
 // --check, the official class strings and copy pinned in c2f6611a3, SSR markup of the En card driven by the host
 // approval-draft runtime (preselect, pager, disabled reason, Skip, Other), and the dt card kept for every other surface.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -104,7 +105,8 @@ test('En card: shell, header with the pager, Tn rows with the preselected radio,
   assert.match(markup, /aria-label="Show next question"/);
   // Tn rows: options[0] preselected (En `_n`), the radio mark's dot, the description in text-secondary.
   // chat-cowork-1to1 r2 (cowork-r2-02): the rows are 4.16336.0 c2f6611a3 Wr over hr, which spreads data-question-answer.
-  assert.match(markup, /<button type="button" aria-pressed="true" data-question-answer="" class="epitaxy-answer-option flex w-full items-start gap-md px-lg py-lg [^"]*"><span aria-hidden="true" data-checked="" class="epitaxy-radio-mark [^"]*"><span class="epitaxy-radio-mark-dot"><\/span><\/span>/);
+  // claude-6.28899.6-1to1-20261130 code-21 (cac57de41#_Ee; was: plain epitaxy-radio-mark / epitaxy-radio-mark-dot in 4.16):
+  assert.match(markup, /<button type="button" aria-pressed="true" data-question-answer="" class="epitaxy-answer-option flex w-full items-start gap-md px-lg py-lg [^"]*"><span aria-hidden="true" data-checked="" class="epitaxy-radio-mark forced-colors:data-\[checked\]:!border forced-colors:data-\[checked\]:!border-solid forced-colors:data-\[checked\]:!border-\[color:Highlight\] [^"]*"><span class="epitaxy-radio-mark-dot forced-colors:!bg-\[color:CanvasText\]"><\/span><\/span>/);
   // 4.16336.0 hr: the description is `whitespace-pre-wrap ${descriptionClassName} ${lr}`.
   assert.match(markup, /class="whitespace-pre-wrap text-body text-secondary [^"]*">Server</);
   assert.match(markup, /aria-pressed="false" data-question-answer="" class="epitaxy-answer-option/);

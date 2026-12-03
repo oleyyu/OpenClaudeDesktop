@@ -310,6 +310,13 @@ function createCdpProxy({ host, logger = console, token: fixedToken = null } = {
     if (method === "Page.close") { await host.close(record.key); return {}; }
     if (method === "Page.navigate") host.checkNavigation(record.key, params.url);
     if (!record.contents.debugger.isAttached()) throw fail(SERVER, HELD);
+    if (method === "Emulation.setDeviceMetricsOverride") {
+      const contents = record.contents;
+      const crashed = typeof contents.isCrashed === "function" && contents.isCrashed();
+      const noOsPid = typeof contents.getOSProcessId === "function" && !(contents.getOSProcessId() > 0);
+      const noFramePid = contents.mainFrame && typeof contents.mainFrame.osProcessId === "number" && !(contents.mainFrame.osProcessId > 0);
+      if (crashed || noOsPid || noFramePid) throw fail(SERVER, "Target renderer view is not ready.");
+    }
     client.lastKey = record.key;
     return record.contents.debugger.sendCommand(method, params, sessionId);
   }

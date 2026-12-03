@@ -1,6 +1,7 @@
 // W14-code r4 frame-sidebar: the session menu's Archive / Delete on a running session (fr4-01), the session menu's
 // accessible name (fr4-03), the nested delete's follow-up confirm (fr4-05), the delete confirm copy (fr4-12b), the
 // footer avatar (gates-r4-06), the hover card / Routines section mounts (fr4-07 / fr4-06), the "New session in" names.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';

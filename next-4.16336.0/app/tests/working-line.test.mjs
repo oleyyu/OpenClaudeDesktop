@@ -255,7 +255,11 @@ test('gate wiring: the host GrowthBook does not serve turnStatusRows; Je (TurnSt
   assert.equal(Adapters.useGrowthBookFlagWhen('__gb__2846116625', true), false);
   assert.equal(Adapters.useGrowthBookFlagWhen('__gb__2846116625', false), false);
   const source = fs.readFileSync(path.join(app, 'src/source-working-line.jsx'), 'utf8');
-  assert.match(source, /<TurnStatusRowsProvider>\s*<WorkingLine \{\.\.\.line\} \/>/);
+  // claude-6.28899.6-1to1-20261130 code-07: 6.28899.6 removed TurnStatusRowsProvider / __gb__2846116625;
+  // SourceWorkingLine renders WorkingLine directly in status-row mode via TurnStatusRowsOverride value={true}.
+  // was: assert.match(source, /<TurnStatusRowsProvider>\s*<WorkingLine \{\.\.\.line\} \/>/);
+  assert.match(source, /<TurnStatusRowsOverride value=\{true\}>\s*<WorkingLine \{\.\.\.line\} \/>/);
+  assert.doesNotMatch(source, /<TurnStatusRowsProvider|import\s*\{[^}]*\bTurnStatusRowsProvider\b/);
   // The transcript status mounts it; main.jsx keeps passing the same props (no new wiring there).
   assert.match(fs.readFileSync(path.join(app, 'src/source-transcript-status.jsx'), 'utf8'), /<SourceWorkingLine line=\{line\} textSize=\{textSize\} \/>/);
   // Readers of the gate outside this area have not been migrated yet (see the report's follow-ups).
@@ -447,9 +451,13 @@ test('mark held by a tool row: W6 quiet / markHeld, the line steps back in the s
   // The held row's in-place remains (an empty `contents` home) make no box, so the tail does not move by its margin.
   const css = fs.readFileSync(path.join(app, 'src/source-transcript-status.css'), 'utf8');
   assert.ok(css.includes('.source-transcript-content > .source-message:has(> :only-child > [data-turn-mark-home]:only-child:empty) > * { display: contents; }'));
-  // 4.16336.0 rows: the emptied part row's `mt-5` goes too (it stacked 20px on the working line's turn gap).
-  assert.ok(css.includes('.source-transcript-content [data-transcript-row]:has(> [data-cds="AssistantMessage"]:only-child > :only-child > [data-turn-mark-home]:only-child:empty),'));
-  assert.match(css, /\[data-transcript-row\]:has\(> \[data-reply-scope\]:only-child > \[data-cds="AssistantMessage"\]:only-child > :only-child > \[data-turn-mark-home\]:only-child:empty\) \{ margin-top: 0; \}/);
+  // claude-6.28899.6-1to1-20261130 code-33 (6.28899.6 cac57de41#r1e `_8`): the emptied part row's `mt-5` goes both
+  // when AssistantMessage has only the empty body column and when steering appends MessageActions after it.
+  // was: assert.ok(css.includes('.source-transcript-content [data-transcript-row]:has(> [data-cds="AssistantMessage"]:only-child > :only-child > [data-turn-mark-home]:only-child:empty),'));
+  // was: assert.match(css, /\[data-transcript-row\]:has\(> \[data-reply-scope\]:only-child > \[data-cds="AssistantMessage"\]:only-child > :only-child > \[data-turn-mark-home\]:only-child:empty\) \{ margin-top: 0; \}/);
+  assert.ok(css.includes('.source-transcript-content [data-transcript-row]:has(> [data-cds="AssistantMessage"] > :first-child > [data-turn-mark-home]:only-child:empty),'));
+  assert.ok(css.includes('.source-transcript-content [data-transcript-row]:has(> [data-reply-scope] > [data-cds="AssistantMessage"] > :first-child > [data-turn-mark-home]:only-child:empty),'));
+  assert.ok(css.includes('[data-transcript-row]:has(> [data-turn-key] > * > [data-turn-mark-left-empty]) { margin-top: 0; }'));
 });
 
 // W14-code r8 css8-side-chat-status-handrow: cccc2cf0a _F draws Go = c96d752d0 V (U6), the same generated working line;
