@@ -73,6 +73,10 @@ export default {
   'Dynamic workflow requested for this turn · ⌥W to ignore': '本轮将使用动态工作流 · 按 ⌥W 忽略',
   'ultracode': 'ultracode',
   'Ultracode': 'Ultracode',
+  // 6.28899.6 Effort submenu trigger hint / model pill while the Ultracode switch is on (qnlCQeFOH/).
+  '{level} · {ultracode}': '{level} · {ultracode}',
+  // /effort ultracode on a model without xhigh (or with Dynamic workflows off).
+  'Ultracode isn’t available for this model.': '当前模型不支持 Ultracode。',
   'xhigh effort + dynamic workflows for maximum thoroughness': 'xhigh 推理强度 + 动态工作流，力求最全面',
   'ultracode · xhigh effort + dynamic workflows for maximum thoroughness': 'ultracode · xhigh 推理强度 + 动态工作流，力求最全面',
   'ultracode · {effort} effort + dynamic workflows for maximum thoroughness': 'ultracode · {effort} 推理强度 + 动态工作流，力求最全面',

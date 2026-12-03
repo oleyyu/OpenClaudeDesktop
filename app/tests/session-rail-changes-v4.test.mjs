@@ -184,6 +184,14 @@ test('SSR: the rail rows list (vMe) with the official stale rows (rMe), Show mor
   const history = rows([entry(1), entry(2, true, { prState: 'merged' }), entry(3, true, { prState: 'closed' })]);
   assert.match(text(history), /2 earlier pull requests/);
   assert.match(history, /<span class="shrink-0 text-footnote text-muted">1 merged<\/span>/);
+  // panes-16: 6.28899.6 c96d752d0#Is queued stale row uses text-git-modified; cac57de41#JI seated band row uses df-link-card.
+  const queuedStale = renderToStaticMarkup(h(gen.PrBarStaleRow, { row: gen.prBarRowSnapshot(input(9, { prState: 'queued' })) }));
+  assert.ok(queuedStale.includes('text-git-modified'), queuedStale);
+  assert.ok(!queuedStale.includes(' text-git-queued'), queuedStale);
+  const seated = renderToStaticMarkup(h(gen.PrBarLayoutContext.Provider, { value: 'band' },
+    h(gen.PrBarRow, { prState: 'open', prNumber: 9, prUrl: 'https://github.com/acme/repo/pull/9', prTitle: 'Seated', branchName: 'feat/x', repoName: 'repo', prMode: 'view', seated: 'opens' })));
+  assert.ok(seated.includes('df-link-card'), seated);
+  assert.ok(seated.includes('text-git-added'), seated);
 });
 
 test('SSR: the row context menu (closed) passes its trigger through', () => {

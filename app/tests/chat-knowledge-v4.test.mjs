@@ -2,6 +2,7 @@
 // -> src/generated/chat-knowledge-v4, which source-project-knowledge.jsx / source-settings-memory.jsx render since the round-3
 // switch S5; the 3.6556.2 src/generated/chat-knowledge is still generated for its old consumer chat-renderer). Source checks (manifest, --check, pins, D1 links, adapter
 // module) and SSR of the roots over the host adapters (ChatKnowledgeHostContext / ChatMemoryHostContext), through Vite.
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -45,9 +46,12 @@ test('manifest: 4.16336.0 snapshot, cds-core shared graph, linked areas, chunk a
   assert.equal(manifest.generator, 'scripts/extract-chat-knowledge-v4.mjs');
   assert.equal(manifest.adapterModule, 'src/source-chat-knowledge-v4-adapters.jsx');
   assert.equal(manifest.sharedGraph, 'cds-core');
-  assert.deepEqual(manifest.linkedAreas, ['chat-markdown-v4', 'code-routines-v4', 'sessions-page-v4', 'routines-shared-v4', 'working-line-v4']);
-  // wave 7: shared-frame Qo (cdsRem) is cds-core's state_sharedframe_Qo; no import of it reaches files-changes-v4.
-  assert.ok(manifest.modules.every(m => (m.imports ?? []).every(i => !/files-changes-v4/.test(i.from ?? ''))));
+  // library-pages r4-04 (the old list had no files-changes-v4: nothing of it was read after wave 7): c52b32660 Ae (the
+  // focus hand-off after a removal) reads shared-25 vd, which files-changes-v4 holds (owner-window.mjs, as
+  // sessions-page-v4 links it). That is the only import from it; shared-frame Qo stays cds-core's state_sharedframe_Qo.
+  assert.deepEqual(manifest.linkedAreas, ['files-changes-v4', 'chat-markdown-v4', 'code-routines-v4', 'sessions-page-v4', 'routines-shared-v4', 'working-line-v4']);
+  assert.deepEqual([...new Set(manifest.modules.flatMap(m => (m.imports ?? []).filter(i => /files-changes-v4/.test(i.from ?? '')).map(i => `${i.from}#${i.name}`)))],
+    ['../files-changes-v4/owner-window.mjs#ownerWindowOrGlobal']);
   assert.equal(provenance.sharedGraph.manifestSha256, CDS_CORE_MANIFEST_SHA256);
   assert.equal(sha(fs.readFileSync(path.join(app, 'src/generated/cds-core/manifest.json'))), CDS_CORE_MANIFEST_SHA256);
   for (const [area, digest] of Object.entries(provenance.linkedAreas)) assert.equal(sha(fs.readFileSync(path.join(app, 'src/generated', area, 'manifest.json'))), digest, area);
@@ -69,11 +73,18 @@ test('manifest: 4.16336.0 snapshot, cds-core shared graph, linked areas, chunk a
 test('roots: the 3.6556.2 semantic names, AST-located and pinned in 4.16336.0, all exported by index.mjs', () => {
   assert.deepEqual(provenance.roots.map(r => `${r.file}#${r.local}=${r.name}${r.export ? `/${r.export}` : ''}`), [
     'shared-36-fqRFYwOb.js#U_=KnowledgeFileThumbnail/Aa', 'shared-36-fqRFYwOb.js#rv=KnowledgeFileTag/Ma', 'shared-36-fqRFYwOb.js#b_=knowledgeFileTagName/Ha',
+    // library-fix2 Q8: c52b32660 ge's card click (shared-36 S_) and its preview dialog Y.
+    'shared-36-fqRFYwOb.js#S_=useKnowledgeCardPreview/Ua',
     'shared-4-C_EiQb9h.js#Yj=formatKnowledgeFileSize/xt', 'c52b32660-CmYsbpbF.js#be=KnowledgeCapacityBar',
+    // library-pages r4-03 / r4-04: 4.16336.0-only roots (c52b32660 Te's multi-select and its focus hand-off).
+    'c52b32660-CmYsbpbF.js#Ae=useKnowledgeRemovalFocus', 'c52b32660-CmYsbpbF.js#Y=KnowledgeFilePreviewDialog', 'c618e4d0c-CCZCj1Yk.js#y=useKnowledgeSelection/n', 'c618e4d0c-CCZCj1Yk.js#x=KnowledgeSelectionToolbar/t',
     'cf2f34ee4-CGe8SQnD.js#vi=AddTextContentDialog', 'cf2f34ee4-CGe8SQnD.js#si=createTextContentDraft', 'cf2f34ee4-CGe8SQnD.js#oi=KnowledgeAddMenu/m',
     'cffc9ea71-Do_Jrd6d.js#C=MemoryPreviewContent/n']);
   const previous = Object.keys(JSON.parse(local('src/generated/chat-knowledge/manifest.json')).publicNames).sort();
-  assert.deepEqual(Object.values(ROOTS).flatMap(r => Object.values(r).map(x => x.name)).sort(), previous, 'same public surface as the 3.6556.2 graph');
+  // The 3.6556.2 public surface plus the 4.16336.0-only selection roots (the old assertion allowed no new root).
+  const ONLY_V4 = ['KnowledgeSelectionToolbar', 'useKnowledgeRemovalFocus', 'useKnowledgeSelection', 'useKnowledgeCardPreview', 'KnowledgeFilePreviewDialog'];
+  assert.deepEqual(Object.values(ROOTS).flatMap(r => Object.values(r).map(x => x.name)).filter(name => !ONLY_V4.includes(name)).sort(), previous, 'same public surface as the 3.6556.2 graph');
+  for (const name of ONLY_V4) assert.equal(typeof gen[name], 'function', name);
   for (const name of previous) assert.ok(gen[name] !== undefined, name);
   for (const r of provenance.roots) {
     const text = official(r.file);

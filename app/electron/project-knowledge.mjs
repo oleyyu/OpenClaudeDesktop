@@ -218,6 +218,17 @@ export async function removeKnowledge(dataDir, projectId, fileId) {
   });
 }
 
+/** One knowledge file's text, read-only (official c52b32660 ge preview → c9260427e P). Resolves {file, content}. */
+export async function readKnowledgeText(dataDir, projectId, fileId) {
+  const dir = knowledgeDir(dataDir, projectId);
+  if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) throw new Error('File not found.');
+  const entry = (await readIndex(dir)).find(item => item.id === fileId);
+  if (!entry) throw new Error('File not found.');
+  let content;
+  try { content = await fs.readFile(path.join(dir, 'text', `${entry.id}.txt`), 'utf8'); } catch { throw new Error('Failed to load file.'); }
+  return { file: entry, content };
+}
+
 /** Every knowledge file with its text: [{entry, text}] (a file whose text went missing is left out). */
 export async function readKnowledgeTexts(dataDir, projectId) {
   const dir = knowledgeDir(dataDir, projectId);

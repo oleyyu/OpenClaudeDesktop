@@ -1117,10 +1117,15 @@
       "heldByViewTabs": [
         "Eo",
         "Fd",
+        "Fu",
         "Id",
         "QS",
+        "Ru",
         "To",
+        "Ul",
+        "Uu",
         "Xa",
+        "Yu",
         "nu"
       ]
     },
@@ -1384,7 +1389,8 @@
         "Tg",
         "dS",
         "iw",
-        "wg"
+        "wg",
+        "yg"
       ]
     },
     {
@@ -2677,9 +2683,12 @@
         "y_"
       ],
       "heldByViewTabs": [
+        "_u",
         "cb",
         "jh",
-        "pV"
+        "pV",
+        "v_",
+        "vu"
       ],
       "linkExports": [
         "AV",
@@ -3091,7 +3100,7 @@
       "target": "sidebar-layout.mjs",
       "source": "shared-140-DfG6VwpK.js",
       "sourceSha256": "c23715333142677854aedb06a57a4993941dbe8da6b7dba8f687d7d8428433d3",
-      "sha256": "fb9b0d39ed61f2088bea30fbc7a3f1dfee1523ca7f41d17902fee2cf97f6a7c1",
+      "sha256": "cd18076f48e175a866b8c10065917fb618e31b7811fbdcbb5b156a0ac17d6ef9",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3963,7 +3972,17 @@
         "sm",
         "vp"
       ],
-      "heldByViewTabs": [],
+      "heldByViewTabs": [
+        "Fp",
+        "Ip",
+        "Nf",
+        "Op",
+        "Pf",
+        "Pp",
+        "kp",
+        "vp",
+        "yp"
+      ],
       "linkExports": [
         "$p",
         "nm"
@@ -4142,7 +4161,7 @@
       "target": "shared-19.mjs",
       "source": "shared-19-UalAfDtn.js",
       "sourceSha256": "17a7839fb39b22485dcb90f549bcdc92f115afbefa43e73d08d98e7bea4220f1",
-      "sha256": "d2ef9feb3887640ff377d3751971b87d0716b202b60f4768d10fd4a0602a77f7",
+      "sha256": "2f441ecbd71f20a6f8013deb3403c98b4a88c082b9d87f3b3ed9b891d1255f4c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4766,7 +4785,7 @@
       "target": "frame-chrome.mjs",
       "source": "shared-21-CuohtEoj.js",
       "sourceSha256": "8513ed8b2bdb0e469685841a90fb35d63529a0c18733e6fd20f3d7a96f3a765d",
-      "sha256": "2c1be0c1778f6f2423432a06c9b42aaae74150906cccdc304afa9a3606936fad",
+      "sha256": "21c37086e664a194ccb34427146be007d7f1c0ba12f871ebb762e82cfb24ac7a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6180,7 +6199,7 @@
       "target": "frame.mjs",
       "source": "shared-22-BACJUrcb.js",
       "sourceSha256": "6629e87cd46c19aaace5887518795ac2e1417a958d4849ebe4f63c52176fdd3e",
-      "sha256": "d6714b2fe4c9af877a0c512920a149f9b58cb0c19a2aa02e29bd80383fa045c1",
+      "sha256": "1bf45e1c5c52d4f60bea75a40dbd9e78d69081c4994442976e904f16e4210130",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -7937,5 +7956,199 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "shared-140-DfG6VwpK.js#za",
+      "why": "6.28899.6 index-BGZ9T-YP.js#fqt (shell-29): the title-row floor without the density table (search 58, nav 64, switcher 70, chrome bar 216)",
+      "fromSha256": "dca4e5ea35f9bfeecc2486f6fc9860f21202f8400454b81d588cecbb67ee0419",
+      "toSha256": "e7c3babfe4b9f88bfced650d80cfc4f543042aa7851f1963f73ebc0a021506ad",
+      "from": "{trafficLightSpacerPx:e,density:t,hasTitlebarSwitcher:n,hasTitlebarSearch:r=!0,hasWordmarkRowCollapse:i=!1,hasAccountRowControls:a=!1,hasDesktopNav:o=!1,hasChromeBarSwitcher:s=!1,titleRowSm:c=!1,iconShiftPx:l=0}){let u=(e>0?0:l)+16+e+(r?ja[t]:Fa[t])-(c?(r?2:1)*Pa:0)+(o?c?Na:Ma[t]:0)+(n?Ia:0),d=i?tr():0,f=a?Ra[t]+l:0;return Wn(Math.max(u,d,f,s?La:0))}",
+      "to": "{trafficLightSpacerPx:e,hasTitlebarSwitcher:t,hasTitlebarSearch:n=!0,hasWordmarkRowCollapse:r=!1,hasDesktopNav:i=!1,hasChromeBarSwitcher:a=!1,iconShiftPx:o=0}){let s=(e>0?0:o)+16+e+(n?58:30)+(i?64:0)+(t?70:0),c=r?tr():0;return Wn(Math.max(s,c,a?216:0))}"
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#QF",
+      "why": "6.28899.6 shared-19-CxubpVir.js#zR (shell-04): the trigger avatar is size \"xs\" (no density switch)",
+      "fromSha256": "e52d0bb5b0198f13cba8e8badb097098e476a16a3bb08f996e7b6caafa8ced93",
+      "toSha256": "663b7eed05d741d87d213e0c3446c4c0adbe996a43c72c147d210f4211fc2e1f",
+      "from": "s=H()===\"comfortable\"?\"xs\":\"sm\",",
+      "to": "s=(H(),\"xs\"),"
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#QF",
+      "why": "6.28899.6 shared-19-CxubpVir.js#zR (shell-04): the CaretDown is df-user-menu-caret",
+      "fromSha256": "48666d193403e1f4dca6f3ea99d1e4f424b9d4c47463dff752df179fc37065dc",
+      "toSha256": "ba42a5b164f7269845eb95d715d04f4a7e9df647fcf669055b25d30210dd7e1b",
+      "from": "className:\"df-user-menu-trailing shrink-0 text-[color:var(--muted-as-secondary,var(--cds-text-muted))]\"",
+      "to": "className:\"df-user-menu-caret shrink-0 text-[color:var(--muted-as-secondary,var(--cds-text-muted))]\""
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#QF",
+      "why": "6.28899.6 shared-19-CxubpVir.js#zR (shell-04): the name + suffix span is df-user-menu-words … text-start (A is \"df-footer-suffix items-baseline\" in the footer)",
+      "fromSha256": "647ab2eab17ad339dc395f360370677896d69ecd6475832a880e4aaafb031bf3",
+      "toSha256": "61197a05ba87a0921db41729150e7a799555cbd515a2084453cab26fb1a6f917",
+      "from": "h(\"df-user-menu-trailing flex min-w-0 gap-1 overflow-hidden text-[length:var(--df-row-font)]\",A)",
+      "to": "h(\"df-user-menu-words flex min-w-0 gap-1 overflow-hidden text-start text-[length:var(--df-row-font)]\",A)"
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#QF",
+      "why": "6.28899.6 shared-19-CxubpVir.js#zR (shell-04): the name is text-primary inside the sidebar (F is \"max-w-full shrink-0\" in the footer)",
+      "fromSha256": "522781e71d30a9b080e0e1a0de4f7cfacdea61f0b8a4f853393dcbe87cd62c1b",
+      "toSha256": "0405f256a8300dfa8d21a2c14a25e747ef4ae99dc8ffe220e882c9c5145685c9",
+      "from": "h(\"df-footer-name whitespace-nowrap text-secondary\",F)",
+      "to": "h(\"df-footer-name whitespace-nowrap text-secondary [.dframe-sidebar_&]:text-primary\",F)"
+    },
+    {
+      "binding": "shared-21-CuohtEoj.js#fO",
+      "why": "6.28899.6 index-BGZ9T-YP.js#kGt (shell-07): drop Escape keydown listener and compute DGt/IWt attention aria-label for collapsed trigger",
+      "fromSha256": "e115052c7f284cc70f218a2bfd1e40f7eab07ad36adbef762354dcbccd4fef13",
+      "toSha256": "d636d27ec97c7196b15750737f6d0bb8eb3c6c6d067091f42877c7e2edd73494",
+      "from": "let S=J3($,9,o,r,a)?K3($,9,o,r,a,e=>{if(e.key!==\"Escape\"||e.defaultPrevented||!r||a)return;e.preventDefault();let t=gt(p.current);t&&Rd(t),zd(\"escape\"),o(),p.current?.focus()}):$[12],C=Se(S);Ll(\"keydown\",C);let w=",
+      "to": "let _c=r?void 0:u===!0?\"newItems\":u||void 0,_al=_c===void 0||b?x:_c===\"newItems\"?n.formatMessage({defaultMessage:\"{label}, new items available\",id:\"e0M/lRKLXb\"},{label:y}):n.formatMessage({defaultMessage:\"{label}, {tabStatus}\",id:\"ZFJOxl6r4b\"},{label:y,tabStatus:_c.tabStatus}),w="
+    },
+    {
+      "binding": "shared-21-CuohtEoj.js#fO",
+      "why": "6.28899.6 index-BGZ9T-YP.js#P2 (shell-07): indicator pulse renders whenever DGt attention value is defined while collapsed (aria-label messages from P2/IWt)",
+      "fromSha256": "87a1c1092f7d57b129171f92dd792ebc37573f36e6b2477a7cc58765f0c4cefa",
+      "toSha256": "dc98859673c5cd43e2305015ddcee594a635861183b95e757c5f114666d1c95c",
+      "from": "D=J3($,14,u,r,b)?K3($,14,u,r,b,b||u&&!r?l(A,{animate:!1}):void 0):$[17]",
+      "to": "D=J3($,14,_c,r,b)?K3($,14,_c,r,b,b||_c!==void 0?l(A,{animate:!1}):void 0):$[17]"
+    },
+    {
+      "binding": "shared-21-CuohtEoj.js#fO",
+      "why": "6.28899.6 index-BGZ9T-YP.js#kGt (shell-07): button aria-label carries the IWt attention suffix while tooltip content keeps base label",
+      "fromSha256": "c6a39792717b0ea8a75c51cc5ad3d9dba3e0dfccd0b827247f4af67706f72182",
+      "toSha256": "281f49865ec291c68987345a40e597719c6750ced3950829d8efef3e373b67cb",
+      "from": "j=J5($,22,x,r,t,k,w,D,O)?K5($,22,x,r,t,k,w,D,O,l(F,{ref:p,iconOnly:!0,tooltip:!1,variant:\"ghost\",size:w,icon:T,indicator:D,\"data-testid\":\"sidebar-compact-trigger\",onPointerDown:pO,onClick:O,onKeyDown:Vu,onPointerEnter:t,\"aria-expanded\":r,\"aria-controls\":np,\"aria-label\":x,shortcut:\"cmd+b\",className:k})):$[29]",
+      "to": "j=J5($,22,_al,r,t,k,w,D,O)?K5($,22,_al,r,t,k,w,D,O,l(F,{ref:p,iconOnly:!0,tooltip:!1,variant:\"ghost\",size:w,icon:T,indicator:D,\"data-testid\":\"sidebar-compact-trigger\",onPointerDown:pO,onClick:O,onKeyDown:Vu,onPointerEnter:t,\"aria-expanded\":r,\"aria-controls\":np,\"aria-label\":_al,shortcut:\"cmd+b\",className:k})):$[29]"
+    },
+    {
+      "binding": "shared-21-CuohtEoj.js#fO",
+      "why": "6.28899.6 index-BGZ9T-YP.js#kGt (shell-07): the trigger size is \"sm\" (g holds in the desktop app: Ll = shared-25 jK)",
+      "fromSha256": "3c71a8724ba7b97f38301ab33d974c29322bea43d873b63731559de11009a0a9",
+      "toSha256": "a4014d99a8f98773ecc2ec0f9e4c220523eca4dc8a69771566eddb66d7131b0f",
+      "from": "w=m===\"compact\"?\"lg\":v?\"sm\":g?\"xs\":void 0",
+      "to": "w=\"sm\""
+    },
+    {
+      "binding": "shared-21-CuohtEoj.js#fO",
+      "why": "6.28899.6 index-BGZ9T-YP.js#kGt (shell-07): the icon is the direction-aware name string (xd = shared-1 jy), drawn by the Button",
+      "fromSha256": "b05650ef976832a3a20665b92adf19380deb400a9e7822ad4e804624ff40daf0",
+      "toSha256": "6c99d61e9830b89a50e76ecd3b25b01efe915073df0a24bd73a10869c33c652d",
+      "from": "T=J0($,13)?K0($,13,l(dO,{})):$[13]",
+      "to": "T=Yn()"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-01): the aside drops data-density, data-flat-look and data-hub-rail",
+      "fromSha256": "4ab82c5c594672263065c0fbfe2a2a389aaef943d1e69ba622528c3eca26a04e",
+      "toSha256": "d3ec05eecefaffecc5443be654d7dd56387c3403207517b0ec04c459a11c5fc5",
+      "from": "\"data-density\":\"comfortable\",\"data-code-list\":at,\"data-titlebar-level\":ot,\"data-flat-look\":\"\",\"data-hub-rail\":st,",
+      "to": "\"data-code-list\":at,\"data-titlebar-level\":ot,"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-01): the sidebar CdsRoot wrapper no longer passes density",
+      "fromSha256": "b8b996b7ca815d981bf3744562693031c34aa17e7994dc5b6988582c7afbb869",
+      "toSha256": "9b0fbc28597fc4e2ace5d7ae53e02a0db7655eecc18d33b67bab5f23a3d1df37",
+      "from": "c(k,{density:\"comfortable\",platform:We,className:\"contents\",",
+      "to": "c(k,{platform:We,className:\"contents\","
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-02): title row class; 4.16 renders this row only while expanded, where 6 resolves it to \"… px-2 flex\"",
+      "fromSha256": "d878e62bf21a8f040520ffa4ac371597f8907ad58ab003496211fd6df23cc050",
+      "toSha256": "d357e03edae89939d8320a74270a67e40dbaf406aa44d9e19911945f4fbf283d",
+      "from": "className:\"df-titlebar draggable h-11 shrink-0 flex items-center px-2\"",
+      "to": "className:\"df-titlebar draggable h-11 shrink-0 items-center px-2 flex\""
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-02): the mode-switch cluster is \"flex items-center gap-1\" (its search child se is searchAtRowEnd only: off here)",
+      "fromSha256": "2c6b3c64ba22a3b543b11fa9a0b8f8ab6f4f8184f3149a0805fbae256f944112",
+      "toSha256": "d0b9e24e8cfcd458b1f5788cbfbd1be03212ee87bd4f44d74af48b6061f2bd71",
+      "from": "\"flex items-center\"),children:o(Nv,{})",
+      "to": "\"flex items-center gap-1\"),children:o(Nv,{})"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-02): the wordmark home link carries data-sidebar-home-link",
+      "fromSha256": "4c71a9be39a34a6550c22c0f6b13807e949499d9b80207e6972f02d6348bb61e",
+      "toSha256": "13fa444e2928854bb5056f2f294549dab17b402e03d2c4d60b9699d294f48b5b",
+      "from": "o(Ue,{href:\"/new\",onClick:",
+      "to": "o(Ue,{href:\"/new\",\"data-sidebar-home-link\":\"\",onClick:"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-02): the peek mode-switch row gains gap-1",
+      "fromSha256": "70b803f030a31e16b3b18ddee04802128b553901f2060dc4ac3c831f9d06bfe3",
+      "toSha256": "ac313f37c60d55fd99dabcec4350c42809e910953e093b1553aec38785affe8d",
+      "from": "className:\"df-peek-mode-switch mb-2 flex shrink-0\",",
+      "to": "className:\"df-peek-mode-switch mb-2 flex shrink-0 gap-1\","
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-29): the floor call passes no density, titleRowSm or hasAccountRowControls",
+      "fromSha256": "907a69e9974cf62f1284606db28b524eb819a9b3055c39aee99454e6166c18ee",
+      "toSha256": "a561b071bf77e5e80c00c9c051f42a0e4356a9061808920d44cf7624eb80ec7a",
+      "from": "np({trafficLightSpacerPx:we,density:\"comfortable\",hasTitlebarSwitcher:Te,hasTitlebarSearch:q,hasWordmarkRowCollapse:Ee,hasAccountRowControls:!1,hasDesktopNav:J,hasChromeBarSwitcher:G,titleRowSm:Se,iconShiftPx:2})",
+      "to": "np({trafficLightSpacerPx:we,hasTitlebarSwitcher:Te,hasTitlebarSearch:q,hasWordmarkRowCollapse:Ee,hasDesktopNav:J,hasChromeBarSwitcher:G,iconShiftPx:2})"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-31): the aside starts with an empty <div hidden>",
+      "fromSha256": "49886fefd99c2b7676d2a121ead3a3c6d377bec40ac5ddc32b381c01fdef1fa8",
+      "toSha256": "d605f9979f5080979c2be2bc3272a07e6090ee9fabb51280f04f93a812e930fd",
+      "from": "children:[ut,Ve,dt,ft,pt,Gt,Kt]})",
+      "to": "children:[o(\"div\",{hidden:!0}),ut,Ve,dt,ft,pt,Gt,Kt]})"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-31): the peek wordmark and peek mode switch sit in one div.contents",
+      "fromSha256": "5e3142896ebeaf24ecad95e7ff8cf3b1366c2eec2831e00ee4d80f179148efbc",
+      "toSha256": "6b5149a650339c14113b9b5de8092704d97cfff24bcf6c008a893a6ec5ade2f4",
+      "from": "children:[yt,bt,xt,wt,Tt,Et,Wt]})",
+      "to": "children:[yt,bt,xt,wt,o(\"div\",{className:\"contents\",children:[Tt,Et]}),Wt]})"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-31): the titlebar brand column has no data-wordmark-size",
+      "fromSha256": "fc2365bafdfb7be3a07d07ebdfdad4a8fa37b176f5ebdd338fca18d7481c45c8",
+      "toSha256": "07283dcff27f7fdea50f40c6ee7c89a0e82d70a57d35f39fe8e75614adec238e",
+      "from": "o(\"div\",{\"data-wordmark-size\":ie,className:e,children:r})",
+      "to": "o(\"div\",{className:e,children:r})"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#KR",
+      "why": "6.28899.6 index-BGZ9T-YP.js#vin (shell-31): titlebar uses _qt (4.16 hy -> Ae) measurement only, no longer ref W",
+      "fromSha256": "4cd7b18254db8d4c28dcb1061485d13b43a11fd133670da8aa48912e0520907e",
+      "toSha256": "129fa31186e875d9eb242f365ced5d0646de340399d4f9b132815cf43db765c0",
+      "from": "ref:R?W:ke?Ae:void 0,",
+      "to": "ref:ke?Ae:void 0,"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#vB",
+      "why": "6.28899.6 shared-22-DOmtXs8Z.js#ds (shell-11): the frame root drops data-lights-follow and data-sidebar-density; 6 data-wco-opaque (ue({platform:\"linux\"})) is absent on macOS and data-keep-idle-overlays / data-loose-scroll-tiles read __gb__3464745131 / __gb__2361392428, not in the 6 default table: off, absent",
+      "fromSha256": "e7de344a4c224c22440866f07c6ab67d1c94befccf6929615e75009cc400b5ff",
+      "toSha256": "a2e7515b9174f0f93174d34f45555cc79261c5bc8fadd58af7c5204580e57eeb",
+      "from": "\"data-variant\":\"web\",\"data-lights-follow\":z,\"data-sidebar-density\":\"comfortable\",style:te",
+      "to": "\"data-variant\":\"web\",style:te"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#vB",
+      "why": "6.28899.6 shared-22-DOmtXs8Z.js#ds (shell-11): the collapsed-edge slot is wrapped in div.contents",
+      "fromSha256": "622a4686ba042f05fde785ba56cc29bc8161ea5f568f5cae8e7d0a77743586b7",
+      "toSha256": "308619b35dbd4033ee079ff723c286387e8bd95e91fb54c8216bd9858c7b27cf",
+      "from": "!v&&i&&!C&&o(uv,{})",
+      "to": "o(\"div\",{className:\"contents\",children:!v&&i&&!C&&o(uv,{})})"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#vB",
+      "why": "6.28899.6 shared-22-DOmtXs8Z.js#ds (shell-11): main.dframe-content ends with the pointer-events-none size-px sentinel",
+      "fromSha256": "02203d1f7c0ffa82e438fba5fb07b8291ab6f152d7c0e824a5238d3f76bac94e",
+      "toSha256": "f178f7542e2e491ebf4cbe401938d5b6034a81c094683fb15e0c00eb3799aea3",
+      "from": "className:\"dframe-content\",...G,children:[de,fe]",
+      "to": "className:\"dframe-content\",...G,children:[de,fe,o(\"div\",{className:\"pointer-events-none absolute start-0 top-0 size-px\",\"aria-hidden\":!0})]"
+    }
+  ],
   "publicAssets": []
 }

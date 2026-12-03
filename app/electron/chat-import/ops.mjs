@@ -10,7 +10,11 @@
 //   preview {key, home, env, exclude?}                        → {session, turns, truncated}
 //   prepare {key, home, env, exclude?, budgets}               → targets.mjs prepareImport
 //   readPrefix {file}                                         → the prefix file's {turns} (null when unreadable)
+//   prepareThread {thread, core, coreName?, prefixTurns?, title?, budgets}
+//        → targets.mjs prepareImport of a session moved from another core (thread-session.mjs sessionFromThread: its
+//          thread/read turns after its display prefix), for index.cjs import {capture}
 import fsp from 'node:fs/promises';
+import { sessionFromThread } from './thread-session.mjs';
 
 export const LIST_LIMIT = 500;
 export const LIST_MAX = 2000;
@@ -81,6 +85,11 @@ export function createOps({ catalog, convert, targets }) {
     },
     async prepare({ key, home, env, exclude, budgets } = {}) {
       const session = await catalog.readSession(key, scope({ home, env, exclude }));
+      return targets.prepareImport(session, { convert, budgets: budgets ?? targets.importBudgets(null) });
+    },
+    async prepareThread({ thread, core, coreName = null, prefixTurns = null, title = null, budgets } = {}) {
+      const session = sessionFromThread(thread, { core, coreName, prefixTurns, title });
+      if (!session.items.some(item => item.kind === 'user' || item.kind === 'assistant')) throw new Error('This session has no messages to move yet.');
       return targets.prepareImport(session, { convert, budgets: budgets ?? targets.importBudgets(null) });
     },
     async readPrefix({ file } = {}) {

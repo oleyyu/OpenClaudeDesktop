@@ -13,7 +13,7 @@ test('turn edits card: files and counts per finished turn, Undo text as the sour
   ];
   const edits = turnEdits(items, { activeTurnId: 't2' });
   assert.deepEqual([...edits.keys()], ['t1'], 'a running turn has no card yet');
-  assert.deepEqual(edits.get('t1'), { files: [{ path: '/w/a.js', additions: 1, deletions: 1, calls: [{ id: 'f1' }] }, { path: '/w/b.txt', additions: 2, deletions: 0, calls: [{ id: 'f2' }] }], additions: 3, deletions: 1 });
+  assert.deepEqual(edits.get('t1'), { files: [{ path: '/w/a.js', additions: 1, deletions: 1, calls: [{ id: 'f1', name: 'Edit' }] }, { path: '/w/b.txt', additions: 2, deletions: 0, calls: [{ id: 'f2', name: 'Write', toolUseResult: { type: 'create' } }] }], additions: 3, deletions: 1 });
   assert.equal(undoTurnText([{ path: '/w/a.js' }]), 'Undo the changes you made to `/w/a.js` in your last turn and restore it to its previous state.');
   assert.equal(undoTurnText([{ path: 'a' }, { path: 'b' }]), 'Undo the changes you made to these 2 files in your last turn and restore them to their previous state:\n- `a`\n- `b`');
 });
@@ -25,5 +25,5 @@ test('turn edits: calls accumulate per file across items, an add restarts the co
     { id: 'f1', type: 'fileChange', turnId: 't1', status: 'completed', changes: [change('/w/a.js', '@@ -1 +1,2 @@\n-x\n+y\n+z\n'), change('/w/a.js', '@@ -3 +3 @@\n-p\n+q\n')] },
     { id: 'f2', type: 'fileChange', turnId: 't1', status: 'completed', changes: [change('/w/a.js', 'only\n', 'add')] },
   ];
-  assert.deepEqual(turnEdits(items).get('t1').files, [{ path: '/w/a.js', additions: 1, deletions: 0, calls: [{ id: 'f1' }, { id: 'f2' }] }]);
+  assert.deepEqual(turnEdits(items).get('t1').files, [{ path: '/w/a.js', additions: 1, deletions: 0, calls: [{ id: 'f1', name: 'Edit' }, { id: 'f2', name: 'Write', toolUseResult: { type: 'create' } }] }]);
 });

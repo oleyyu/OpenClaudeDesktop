@@ -58,6 +58,7 @@ import {
   useAiFluencySection as zh,
 } from "../../settings-nav-adapter.mjs";
 import { CdsTabs as Pd } from "../cds-core/shared-11.mjs";
+import { yg as Ma } from "../cds-core/shared-183.mjs";
 import {
   CdsSkeleton as F,
   CdsIcon as J,
@@ -66,7 +67,6 @@ import {
 import { useDirection as C, clsx as i } from "../cds-core/vendor-frame.mjs";
 import {
   Bh as Fo,
-  settingsModalStore as Ma,
   Oh as co,
   fh as fo,
   Ch as ho,

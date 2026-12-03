@@ -18,7 +18,4 @@ function Xb() {
 }
 var Zb = typeof document < "u" && Ib();
 var Qb = Zb ? Yb : () => !1;
-function $b() {
-  return Zb && Ub.read();
-}
-export { $b, Qb };
+export { Qb };

@@ -51,7 +51,7 @@ const ADAPTER_FILE = 'src/source-artifact-library-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6, cds-integrate/wave6/apply-real.json).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PAGE = 'c230724a2-qhV7Crzy.js';
 export const THUMB = 'c33ae67d6-D8ma6JPd.js';
@@ -311,6 +311,95 @@ async function cdsCorePin() {
   return now;
 }
 
+// ── 6.28899.6 ports (claude-6.28899.6-1to1-20261130 library lane; port-with-citation, FIDELITY POLICY 3) ───────────────
+// cds-core stays 4.16336.0 (foundation-handoff.json cdsCore), so this area keeps its 4.16336.0 closure and provenance;
+// each rewrite below reproduces one 6.28899.6 change inside the sliced 4.16336.0 declaration and cites the 6.28899.6
+// chunk#local it comes from (runSlicer cfg.rewrites: exact once-only substrings, recorded in the manifest).
+export const PORT_IMPORTS_6 = {
+  // library-28: 6.28899.6 c2bb74286-BRDvOrXl.js#W wraps the viewer title text in CdsOverflowTooltip (shared-frame-DeSSgTpM.js#qv / Zo).
+  [VIEWER]: {
+    CdsOverflowTooltip: { file: 'shared-frame-CJdE5Ria.js', alias: 'sd', why: '6.28899.6 c2bb74286-BRDvOrXl.js#W wraps the viewer title in OverflowTooltip (library-28).' },
+  },
+};
+export const REWRITES_6 = {
+  // library-26: 6.28899.6 shared-9-BGHwpAny.js#yk (grid styles: contain-inline-size + withSlots @container).
+  'shared-9-BgdM6Y1f.js#cm': [
+    { from: 'cm={grid:"grid @container gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,30%)),1fr))]",slotCap:"@max-3xl:nth-[n+5]:hidden @max-[31.5rem]:nth-[n+3]:hidden"}',
+      to: 'cm={grid:"grid contain-inline-size gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,30%)),1fr))]",withSlots:"@container",slotCap:"@max-3xl:nth-[n+5]:hidden @max-[31.5rem]:nth-[n+3]:hidden"}',
+      why: '6.28899.6 shared-9-BGHwpAny.js#yk: grid uses contain-inline-size and applies @container via withSlots when placeholder slots are present (library-26).' },
+  ],
+  // library-26: 6.28899.6 cce84abcc-CK7PKxif.js#Fd (ArtifactGrid tail + withSlots).
+  'c230724a2-qhV7Crzy.js#Tc': [
+    { from: '{items:t,label:n,priorityThumbs:r,placeholders:i,loadingMore:a,ownersOf:c}=e,',
+      to: '{items:t,label:n,priorityThumbs:r,placeholders:i,loadingMore:a,ownersOf:c,tail:_tail}=e,',
+      why: '6.28899.6 cce84abcc-CK7PKxif.js#Fd: grid accepts tail prop (library-26).' },
+    { from: 'w=t.length===0||void 0,',
+      to: 'w=(t.length===0&&_tail===void 0)||void 0,',
+      why: '6.28899.6 cce84abcc-CK7PKxif.js#Fd: aria-hidden only when both items empty and no tail (library-26).' },
+    { from: 'return J5($,30,O,A,w,T,E)?K5($,30,O,A,w,T,E,s("ul",{role:"list","aria-hidden":w,"aria-label":T,className:so.grid,children:[E,O,A]})):$[35]',
+      to: 'return s("ul",{role:"list","aria-hidden":w,"aria-label":T,className:u>0?`${so.grid} ${so.withSlots}`:so.grid,children:[E,_tail,O,A]})',
+      why: '6.28899.6 cce84abcc-CK7PKxif.js#Fd: render tail before placeholders and apply withSlots when placeholders > 0 (library-26).' },
+  ],
+  // library-26: 6.28899.6 cce84abcc-CK7PKxif.js#kd (ArtifactLibraryPage).
+  'c230724a2-qhV7Crzy.js#vc': [
+    { from: 'contentGap:i,search:a,',
+      to: 'contentGap:i,header:_header,search:a,',
+      why: '6.28899.6 cce84abcc-CK7PKxif.js#kd: accept header prop for GalleryPageLayout (library-26).' },
+    { from: 'hero:h,promo:g,',
+      to: 'hero:h,heroHidden:_heroHidden,promo:g,',
+      why: '6.28899.6 cce84abcc-CK7PKxif.js#kd: accept heroHidden prop (library-26).' },
+    { from: 'emptyState:N,tabEmptyState:P,',
+      to: 'emptyState:N,searchEmptyState:_searchEmptyState,tabEmptyState:P,',
+      why: '6.28899.6 cce84abcc-CK7PKxif.js#kd: accept searchEmptyState prop (library-26).' },
+    { from: 'belowGrid:L,padShortGrid:R,filterActive:z,hasMore:B,isFetching:ee,onLoadMore:H}=e,',
+      to: 'belowGrid:L,gridTail:_gridTail,padShortGrid:R,filterActive:z,hasMore:B,isFetching:ee,onLoadMore:H,bodyRef:_bodyRef,returnedTo:_returnedTo,listingKey:_listingKey}=e,_returnedToNum=_returnedTo===void 0?0:_returnedTo,[_listingTopRef]=c(()=>({current:null})),',
+      why: '6.28899.6 cce84abcc-CK7PKxif.js#kd: accept gridTail, bodyRef, returnedTo, listingKey and create listingTopRef (library-26).' },
+    { from: 'De=J5($,12,Ce,D,ne,S,Se)?K5($,12,Ce,D,ne,S,Se,S??(ne==="list"?o(Qs,{items:D}):o(Tc,{items:D,placeholders:Se,loadingMore:Ce}))):$[17]',
+      to: 'De=S??(ne==="list"?o(Qs,{items:D}):o(Tc,{items:D,placeholders:Se,loadingMore:Ce,tail:_gridTail}))',
+      why: '6.28899.6 cce84abcc-CK7PKxif.js#kd: forward gridTail as tail to grid Tc (library-26).' },
+    { from: 'T?s("div",{role:"status",className:"mt-10 text-center text-body text-muted-as-secondary",',
+      to: 'T?_searchEmptyState??s("div",{role:"status",className:"mt-10 text-center text-body text-secondary wrap-anywhere",',
+      why: '6.28899.6 cce84abcc#kd: searchEmptyState override and text-secondary wrap-anywhere on no-match line (library-26).' },
+    { from: 'oe?F??o("div",{role:"status",className:"mt-10 text-center text-body text-muted-as-secondary",',
+      to: 'oe?F??o("div",{role:"status",className:"mt-10 text-center text-body text-secondary wrap-anywhere",',
+      why: '6.28899.6 cce84abcc#kd: the search no-match line is text-secondary wrap-anywhere (library-26).' },
+    { from: 'je=J1($,49,h)?K1($,49,h,h&&o("div",{className:"mb-10",children:h})):$[50]',
+      to: 'je=h&&o("div",{hidden:_heroHidden,className:"mb-10 empty:hidden",children:h})',
+      why: '6.28899.6 cce84abcc#kd: header/hero slot has hidden={heroHidden} and collapses via empty:hidden (library-26).' },
+    { from: 'Ie=J4($,55,Me,Ne,Pe,Fe)?K4($,55,Me,Ne,Pe,Fe,o("div",{id:Me,role:Ne,"aria-labelledby":Pe,className:"flex flex-col",children:Fe})):$[59]',
+      to: 'Ie=o("div",{ref:_listingTopRef,id:Me,role:Ne,"aria-labelledby":Pe,className:_returnedToNum>0?"flex flex-col [scroll-margin-top:var(--list-header-scroll-offset)] [&_li]:[overflow-anchor:none]":"flex flex-col [scroll-margin-top:var(--list-header-scroll-offset)]",children:Fe})',
+      why: '6.28899.6 cce84abcc#kd: listingTopRef, scroll-margin-top, and returnedTo > 0 overflow-anchor:none (library-26).' },
+    { from: 'ze=J5($,64,me,Le,g,ge,he,v)?K5($,64,me,Le,g,ge,he,v,o("div",{className:"flex flex-col pb-12",children:',
+      to: 'ze=o("div",{ref:_bodyRef,className:"flex flex-col pb-12 [&_:is(a[href],button,input,select,textarea,[contenteditable],[tabindex])]:scroll-mt-(--cds-page-header-scroll-offset)",children:',
+      why: '6.28899.6 cce84abcc#kd: bodyRef and focusable descendants scroll-mt clear of page header (library-26).' },
+    { from: 'children:Le})]})})):$[70]',
+      to: 'children:Le})]})})',
+      why: '6.28899.6 cce84abcc#kd: close ze element after removing fixed-slot K5 wrapper for _bodyRef (library-26).' },
+    { from: 'return J5($,74,f,te,u,p,a,pe,Re,Be,n,t,d)?K5($,74,f,te,u,p,a,pe,Re,Be,n,t,d,o(Qo,{contentGap:te,title:t,tabs:n,search:a,iconActions:u,viewToggle:d,actions:f,primaryAction:p,primaryActionCompactIcon:"Add",banner:pe,status:Re,children:Be})):$[85]',
+      to: 'return o(Qo,{listing:_listingKey,listingTopRef:_listingTopRef,contentGap:te,header:_header,title:t,tabs:n,search:a,iconActions:u,viewToggle:d,actions:f,primaryAction:p,primaryActionCompactIcon:"Add",banner:pe&&o("div",{className:"[&_:is(a[href],button,input,select,textarea,[contenteditable],[tabindex])]:scroll-mt-(--cds-page-header-scroll-offset)",children:pe}),status:Re,children:Be})',
+      why: '6.28899.6 cce84abcc#kd: forward listing/listingTopRef/header and wrap banner with scroll-mt to GalleryPageLayout (library-26).' },
+  ],
+  // library-27: 6.28899.6 cce84abcc-CK7PKxif.js#Xu (ArtifactMenuTrigger): a "Working…" busy label; mouse-down no longer
+  // prevents the default.
+  'c230724a2-qhV7Crzy.js#Fs': [
+    { from: 'h=J1($,15,i)?K1($,15,i,e=>{e.stopPropagation(),e.preventDefault(),i?.(e)}):$[16]', to: 'h=J1($,15,i)?K1($,15,i,e=>{e.stopPropagation(),i?.(e)}):$[16]',
+      why: '6.28899.6 cce84abcc#Xu: onMouseDown only stops propagation (library-27).' },
+    { from: '"aria-label":p,onClick:m', to: 'busyLabel:u.formatMessage({defaultMessage:"Working…",id:"hsvAwBKpgC"}),"aria-label":p,onClick:m',
+      why: '6.28899.6 cce84abcc#Xu: busyLabel "Working…" (library-27).' },
+  ],
+  // library-28: 6.28899.6 c2bb74286-BRDvOrXl.js#U & #W (ArtifactTitle): drop dir & native title tooltip on h2/span,
+  // wrap text in CdsOverflowTooltip with bidi dir and match-parent alignment.
+  'c2bb74286-pk_O67sD.js#pt': [
+    { from: 'r?"px-1 rtl:first:pr-3":"px-1 first:ps-3"',
+      to: '"px-1 first:ps-3"',
+      why: '6.28899.6 c2bb74286-BRDvOrXl.js#U: outer title no longer sets dir, so first:ps-3 is unconditional (library-28).' },
+  ],
+  'c2bb74286-pk_O67sD.js#mt': [
+    { from: 't(c,{dir:s,className:pt(o,!1,s!==void 0),title:l,"data-testid":"frame-artifact-title",children:l})',
+      to: 't(c,{className:pt(o,!1),"data-testid":"frame-artifact-title",children:t(CdsOverflowTooltip,{dir:s??(/[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF\\u{10800}-\\u{10FFF}\\u{1E800}-\\u{1EFFF}]/u.test(l)?"auto":void 0),className:"[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]",children:l})})',
+      why: '6.28899.6 c2bb74286-BRDvOrXl.js#W + shared-49-Ucjo_u1E.js#pu: wrap title in CdsOverflowTooltip with bidi dir & match-parent class, removing native title/dir on heading (library-28).' },
+  ],
+};
 export function artifactLibraryV4Config() {
   return {
     name: 'artifact library (4.16336.0)', generator: 'extract-artifact-library-v4.mjs', output: path.join(root, ARTIFACT_LIBRARY_V4_OUTPUT),
@@ -318,7 +407,7 @@ export function artifactLibraryV4Config() {
     localAdapters: Object.fromEntries(Object.entries(HOST_ADAPTERS).map(([key, a]) => [key, { name: a.name, features: a.features }])),
     modules, rawCallSites, sharedGraph: 'cds-core', generatedRoot, sourceContract: official, linkedAreas: LINKED_AREAS,
     referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot, source: official.ionSource,
-    vendor: { [official.vendorFrame]: official.reactAliases },
+    vendor: { [official.vendorFrame]: official.reactAliases }, rewrites: REWRITES_6, portImports: PORT_IMPORTS_6,
   };
 }
 export const probeConfig = artifactLibraryV4Config;

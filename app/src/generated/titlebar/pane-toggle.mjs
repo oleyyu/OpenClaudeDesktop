@@ -34,10 +34,23 @@ function SY(e) {
     l = J1($, 3, t.icon) ? I1($, 3, Dp(t.icon), t.icon) : $[4],
     u = J3($, 5, n, a, t)
       ? K3($, 5, n, a, t, (e) => {
-          (!$m(e.nativeEvent) &&
+          !$m(e.nativeEvent) &&
             e.currentTarget.matches(":hover") &&
-            Qne(n, a, e.currentTarget),
-            t.toggle());
+            Qne(n, a, e.currentTarget);
+          let {
+            currentTarget: r,
+            metaKey: i,
+            ctrlKey: o,
+            altKey: s,
+            shiftKey: c,
+          } = e;
+          t.toggle({
+            currentTarget: r,
+            metaKey: i,
+            ctrlKey: o,
+            altKey: s,
+            shiftKey: c,
+          });
         })
       : $[8],
     d =
@@ -69,6 +82,7 @@ function SY(e) {
                     onMouseDown: IM,
                     "aria-label": i,
                     shortcut: t.shortcut,
+                    tooltip: !1,
                   }),
                   o,
                   i,

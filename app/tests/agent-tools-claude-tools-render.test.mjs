@@ -3,6 +3,7 @@
 // receipt, SendUserFile file cards, ReportFindings as the findings card (and the Changes pane's findings), chapter
 // headings and suggested tasks (spawn_task), which the transcript's inline proposal group card takes over (its mount:
 // tests/proposal-group-mount.test.mjs; the floating Suggested task card is retired, R4f-proposal P5).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';

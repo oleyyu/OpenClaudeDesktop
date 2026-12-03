@@ -101,6 +101,31 @@ export function feedInitialViewport(snapshot) {
 }
 const rowsContainer = { ref: undefined, props: { "data-testid": "transcript-rows" } };
 
+/**
+ * claude-6.28899.6-1to1-20261130 code-15 (6.28899.6 cf74bc599-URt2ijZk.js:15244-15253):
+ * feed empty-state title across the three 6.28899.6 branches:
+ *   - earlierNotLoaded: "Earlier messages aren’t loaded yet" (id bcLTbOQmXW)
+ *   - sendsHeldWhy === "aged": "Nothing sent yet" (id K4+6WwSu49)
+ *   - default: "No messages yet" (id zu9kMqfe1c)
+ */
+export function feedEmptyTitle(intl, { earlierNotLoaded = false, sendsHeldWhy = null } = {}) {
+  if (earlierNotLoaded) return intl.formatMessage({ defaultMessage: "Earlier messages aren\u2019t loaded yet", id: "bcLTbOQmXW" });
+  if (sendsHeldWhy === "aged") return intl.formatMessage({ defaultMessage: "Nothing sent yet", id: "K4+6WwSu49" });
+  return intl.formatMessage({ defaultMessage: "No messages yet", id: "zu9kMqfe1c" });
+}
+
+/**
+ * claude-6.28899.6-1to1-20261130 code-15 (6.28899.6 cf74bc599-URt2ijZk.js#dR :12709-12747, :14844):
+ * polite live-region announcer while a held send waits for MCP servers to start on the host.
+ */
+export function StartingMcpAnnouncer({ sessionId = null, heldWaitingFor = null, hostName = undefined, announce = true, ready = true, intl }) {
+  if (!announce || !ready || heldWaitingFor !== "mcp_servers") return null;
+  const label = hostName === undefined
+    ? intl.formatMessage({ defaultMessage: "Setting up your MCP servers on the host\u2026", id: "/5LIxDwxN8" })
+    : intl.formatMessage({ defaultMessage: "Setting up your MCP servers on {host}\u2026", id: "BAEz7d5pQo" }, { host: hostName });
+  return <span key={`starting-mcp-announcer-${sessionId ?? ""}`} data-testid="starting-mcp-announcer" role="status" aria-live="polite" className="sr-only">{label}</span>;
+}
+
 /** Aat's labels (`Nt`): the feed, a row ("Message {position}", I6ViGOLib6), the streaming row, the instructions. */
 export function feedLabels(intl) {
   const rows = new Map();
@@ -151,13 +176,18 @@ const partOf = (row) => (isEntryPartRow(row) ? (row.isFirst ? (row.isLast ? "onl
  * the first part the rest (a chapter's reveal lands on its own part). An entry lP drew no row for is left as the host's row (the host has no drawn-in entries).
  */
 export function feedEntryRows(rows, built) {
+  // claude-6.28899.6-1to1 lane code fix2 (code-33): the entry of each row is lP's `rowEntryIdx[i]` (d7 → Aat's `de`),
+  // not the row's own builtEntryIdx: lP keeps a previous row object whose kind/id/entry are unchanged (ZN → XN's "user"
+  // case ignores builtEntryIdx), so a send first drawn as entry 0 keeps builtEntryIdx 0 once the session's echoed first
+  // message is put before it, and both rows landed in entry 0's parts (duplicate key `local-send:…` in the list).
   const parts = new Map();
-  for (const row of built?.rows ?? NO_ENTRIES) {
-    if (!("builtEntryIdx" in row)) continue;
-    const list = parts.get(row.builtEntryIdx);
+  (built?.rows ?? NO_ENTRIES).forEach((row, at) => {
+    if (!("builtEntryIdx" in row)) return;
+    const entryIdx = built.rowEntryIdx?.[at] ?? row.builtEntryIdx;
+    const list = parts.get(entryIdx);
     if (list) list.push(row);
-    else parts.set(row.builtEntryIdx, [row]);
-  }
+    else parts.set(entryIdx, [row]);
+  });
   const out = [];
   for (const row of rows) {
     const own = row.entryIndex === undefined ? undefined : parts.get(row.entryIndex);

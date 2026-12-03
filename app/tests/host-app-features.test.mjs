@@ -2,6 +2,7 @@
 // process's `window.desktopBootFeatures` (asar index.chunk-jPKPzV-P bIr; Hon `2371478310: {rule: "forced", value: !0}`).
 // Transcript rows' shared-78 store U boots from it (cC → the adapter bootAppFeatures), and the turn box and the sidebar's
 // side-session nesting read the same table.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

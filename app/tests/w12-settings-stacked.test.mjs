@@ -1,3 +1,4 @@
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -120,6 +121,6 @@ test('narrow nav: the sl-nav buttons replace the stacked CDS Tabs; official grou
   assert.equal(nav.match(/<hr class="sl-sep"\/>/g)?.length, 3);
   assert.equal(nav.match(/aria-current="page"/g)?.length, 1);
   assert.match(nav, /data-testid="settings-nav-appearance" aria-current="page"><span data-cds="Icon"[^>]*>[^<]*<\/span><span>Appearance<\/span><\/button>/);
-  assert.match(nav, /<\/div><button type="button" class="sl-nav-footer"><span>API keys<\/span>/);
+  assert.match(nav, /<\/div><button type="button" class="sl-nav-footer"><span>GitHub Repo<\/span>/);
   assert.equal(/role="tab(?:list)?"/.test(nav), false);
 });

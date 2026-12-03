@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -175,10 +176,12 @@ test('E63 chatfn-attachments-07: the Cowork + menu carries Fs\'s Take a screensh
   const add = official('c752b32f8-mYZAs6yC.js');
   assert.match(add, /\{type:"button",label:\w+,icon:"Camera",onAction:\w+\}/);
   const main = local('src/main.jsx');
-  const at = main.indexOf('{mode === "cowork" && <SourceMenu.Item icon={SCREENSHOT_ICON} data-testid={SCREENSHOT_TESTID} onClick={captureScreenshot}>{t("Take a screenshot")}</SourceMenu.Item>}');
-  assert.ok(at > 0);
-  assert.ok(main.lastIndexOf('{addTeachRow}', at) > main.lastIndexOf('<ComposerAddFilesItem', at), 'after teach');
-  assert.ok(main.indexOf('Import GitHub issue', at) > at, 'before the GitHub row');
+  // composer-12: Chat & Cowork "+" menu is CDS Dropdown (chatAddMenuSlots with screenshot: captureScreenshot, teach, addFolder).
+  // was: main.indexOf('{mode === "cowork" && <SourceMenu.Item icon={SCREENSHOT_ICON} ...>}')
+  const block = main.slice(main.indexOf('if (mode === "chat" || mode === "cowork") {'));
+  assert.ok(block.includes('screenshot: captureScreenshot'));
+  assert.ok(block.includes('teach: chatTeachSlot('));
+  assert.ok(block.includes('addFolder: mode === "cowork" && workdir ? addFolderFromMenu : undefined'));
 });
 
 test('chatfn-attachments-04: a Chat document that has not converted yet holds the send', () => {

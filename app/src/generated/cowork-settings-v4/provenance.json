@@ -17,13 +17,12 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "frame-sidebar-nav": "130fb0fd5b7c760333f4e8868dcdce5d1cdfdc4877c3876625469f07c2855cbc",
-    "settings-nav": "435f5b7252e981860470a2e95daf50f60eb6fe14bf70caf26cace55915d2da8d",
-    "cowork-scheduled-v4": "6397e9a488ca12cbfed6715092e9e2f349a23dc8b9d904c1edd6f15c4a9b8921",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+    "frame-sidebar-nav": "fa4a04e1e716285cc8985f270a00844074dc90faad91b64d628679a338fed8c4",
+    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
   },
   "roots": [
     {
@@ -397,8 +396,7 @@
   "linkedCopies": {
     "shared-4-C_EiQb9h.js#Qm": "pure: reads claude_code_trusted_devices_required off an organization settings object (frame-sidebar-nav slices it unexported)",
     "shared-0-CnnWnVrT.js#G0": "pure: builds the feature status object for a status string through the W0 cache it imports (frame-sidebar-nav slices it unexported)",
-    "shared-25-D-aF0gt9.js#EZ": "pure: the string \"org_member_display_info\" (frame-sidebar-nav slices it unexported)",
-    "shared-183-B2N6Zy4J.js#Ng": "pure: the string \"cowork_backend\", the deep-link param value (settings-nav slices it unexported)"
+    "shared-25-D-aF0gt9.js#EZ": "pure: the string \"org_member_display_info\" (frame-sidebar-nav slices it unexported)"
   },
   "imports": [
     {
@@ -476,9 +474,9 @@
     {
       "module": "shared-183.mjs",
       "local": "yg",
-      "kind": "linked",
-      "from": "../settings-nav/settings-store.mjs",
-      "name": "settingsModalStore",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-183.mjs",
+      "name": "yg",
       "via": "shared-183-B2N6Zy4J.js#yg"
     },
     {
@@ -788,9 +786,9 @@
     {
       "module": "c2d87f9e7.mjs",
       "local": "r",
-      "kind": "linked",
-      "from": "../settings-nav/settings-store.mjs",
-      "name": "settingsModalStore",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-183.mjs",
+      "name": "yg",
       "via": "shared-183-B2N6Zy4J.js:$g"
     },
     {
@@ -2860,9 +2858,9 @@
     {
       "module": "ced6780ff.mjs",
       "local": "I",
-      "kind": "linked",
-      "from": "../settings-nav/settings-store.mjs",
-      "name": "settingsModalStore",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-183.mjs",
+      "name": "yg",
       "via": "shared-183-B2N6Zy4J.js:$g"
     },
     {

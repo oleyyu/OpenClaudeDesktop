@@ -276,40 +276,48 @@ function N(e) {
     a = Ce(),
     o = i ? Xe : void 0,
     s = a ? Ye : "text-muted",
-    c = t ? "rotate-90 page-rtl:-rotate-90 text-secondary" : qe[r],
+    c = t ? "text-secondary" : qe[r],
     l = J2($, 0, s, c)
       ? K2(
           $,
           0,
           s,
           c,
-          g(
-            "inline-flex h-[1lh] items-center justify-center",
-            s,
-            "transition-transform duration-fast motion-reduce:transition-none",
-            c,
-          ),
+          g("inline-flex h-[1lh] items-center justify-center", s, c),
         )
       : $[2],
-    u = J1($, 3, i)
-      ? K1($, 3, i, i ? De("CaretRightFilled") : Se.CaretRightFilled)
-      : $[4],
-    d = J1($, 5, u) ? K1($, 5, u, n(D, { name: u, size: "xs" })) : $[6];
-  return J3($, 7, o, l, d)
-    ? K3(
+    d = J1($, 5, t)
+      ? K1(
+          $,
+          5,
+          t,
+          n(D, {
+            "data-open": t ? "" : void 0,
+            name: "CaretDownSmall",
+            size: "md",
+            className: g(
+              "transition-transform duration-fast motion-reduce:transition-none",
+              !t && "-rotate-90 page-rtl:rotate-90",
+            ),
+            style: {
+              width: "0.6em",
+              height: "0.6em",
+              contain: "layout paint",
+              pointerEvents: "none",
+              translate: "0 0.5px",
+            },
+          }),
+        )
+      : $[6];
+  return J2($, 7, l, d)
+    ? K2(
         $,
         7,
-        o,
         l,
         d,
-        n("span", {
-          "aria-hidden": "true",
-          style: o,
-          className: l,
-          children: d,
-        }),
+        n("span", { "aria-hidden": "true", className: l, children: d }),
       )
-    : $[10];
+    : $[9];
 }
 var P = { paddingInlineStart: `calc(var(${O},0px) + ${_} + ${C})` };
 var Ze = { paddingInlineStart: `max(0px, var(${O},0px) - ${w})` };
@@ -1272,6 +1280,7 @@ var Et = u(function (r, a) {
             n("span", {
               id: Pt,
               ref: R,
+              "data-cds-row-subject": "",
               className: e(
                 "min-w-0 text-primary",
                 B
@@ -2226,6 +2235,7 @@ var Ft = u(function (c, l) {
               n("span", {
                 id: l,
                 ref: Pn,
+                "data-cds-row-subject": "",
                 className: g(
                   "min-w-0",
                   kn && "group-has-[[data-cds-phrases=cut]]/phrases:sr-only",
@@ -2359,6 +2369,7 @@ var Ft = u(function (c, l) {
         "transition-[margin-inline-start] duration-200 ease-out motion-reduce:transition-none",
     );
     ((_r = g(
+      "group/status-line",
       e,
       (Z || q) && "relative isolate rounded",
       "rounded outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--cds-fill-accent)] focus-visible:outline-hidden",

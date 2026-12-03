@@ -57,8 +57,6 @@ var rB = new WeakMap();
 function iB(e, t) {
   return t && /\p{L}/u.test(e.slice(0, 80)) ? t : void 0;
 }
-var aB =
-  "[&[dir=ltr][data-first-letter-dir=ltr]]:[unicode-bidi:plaintext] [&[dir=rtl][data-first-letter-dir=rtl]]:[unicode-bidi:plaintext]";
 function oB(e) {
   let t = Mz(e, 80);
   return { dir: t, "data-first-letter-dir": iB(e, t) };
@@ -190,4 +188,4 @@ function wK(e) {
       )
     : $[1];
 }
-export { CK, aB, sB, wK };
+export { CK, sB, wK };

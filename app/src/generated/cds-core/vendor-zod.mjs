@@ -966,6 +966,7 @@ function Yt(e) {
 var Xt = /^[\s\S]{0,}$/;
 var Zt = /^-?\d+$/;
 var Qt = /^-?\d+(?:\.\d+)?$/;
+var $t = /^(?:true|false)$/i;
 var nn = /^[^A-Z]*$/;
 var rn = /^[^a-z]*$/;
 var P = A("$ZodCheck", (e, t) => {
@@ -1735,6 +1736,27 @@ var ur = A("$ZodNumber", (e, t) => {
 });
 var dr = A("$ZodNumberFormat", (e, t) => {
   (un.init(e, t), ur.init(e, t));
+});
+var fr = A("$ZodBoolean", (e, t) => {
+  (F.init(e, t),
+    (e._zod.pattern = $t),
+    (e._zod.parse = (n, r) => {
+      if (t.coerce)
+        try {
+          n.value = !!n.value;
+        } catch {}
+      let i = n.value;
+      return (
+        typeof i == "boolean" ||
+          n.issues.push({
+            expected: "boolean",
+            code: "invalid_type",
+            input: i,
+            inst: e,
+          }),
+        n
+      );
+    }));
 });
 var gr = A("$ZodUnknown", (e, t) => {
   (F.init(e, t), (e._zod.parse = (e) => e));
@@ -3216,6 +3238,9 @@ function ra(e, t) {
     ...x(t),
   });
 }
+function ia(e, t) {
+  return new e({ type: "boolean", ...x(t) });
+}
 function ca(e) {
   return new e({ type: "unknown" });
 }
@@ -3910,6 +3935,9 @@ var oo = (e, t, n, r) => {
         (i.allOf = [...(i.allOf ?? []), ...o.map((e) => ({ multipleOf: e }))]));
   }
 };
+var so = (e, t, n, r) => {
+  n.type = "boolean";
+};
 var mo = (e, t, n, r) => {
   n.not = {};
 };
@@ -4258,6 +4286,7 @@ var ts = (e, t) => {
       },
     }));
 };
+var ns = A("ZodError", ts);
 var Y = A("ZodError", ts, void 0, { Parent: Error });
 var rs = tt(Y);
 var is = rt(Y);
@@ -4751,6 +4780,14 @@ var qs = A("ZodNumberFormat", (e, t) => {
 function Js(e) {
   return ra(qs, e);
 }
+var Ys = A("ZodBoolean", (e, t) => {
+  (fr.init(e, t),
+    Z.init(e, t),
+    (e._zod.processJSONSchema = (t, n, r) => so(e, t, n, r)));
+});
+function Xs(e) {
+  return ia(Ys, e);
+}
 var rc = A("ZodUnknown", (e, t) => {
   (gr.init(e, t),
     Z.init(e, t),
@@ -5127,6 +5164,7 @@ export {
   Wc,
   Wr,
   Xc,
+  Xs,
   Y,
   Yc,
   Ye,
@@ -5154,6 +5192,7 @@ export {
   lc,
   ls,
   ms,
+  ns,
   os,
   pc,
   pi,

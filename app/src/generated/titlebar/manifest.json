@@ -98,7 +98,9 @@
       "sharedExports": [
         "OT"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "OT"
+      ]
     },
     {
       "target": "history-nav.mjs",
@@ -567,7 +569,7 @@
       "target": "pane-toggle.mjs",
       "source": "cc43287c9-dzfX-J5i.js",
       "sourceSha256": "4a6893cf4d24a16a99c88d0793529ff39cd1cc0abd9527ce263a54d8d26d7f43",
-      "sha256": "6e87c2d3f47bf55bd1679040af065dd621430d7d9a7af49838ea77b156e3623f",
+      "sha256": "7c4b0bca7df5e0eecf124aa596780dc34c1d4a40046f872db1c54eb8e9c21755",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -732,7 +734,7 @@
       "target": "pane-icons.mjs",
       "source": "cc44b66a7-CBE7MOEW.js",
       "sourceSha256": "366a23532a76d2778bc6ad83e0e06f7faa23f1188d9c6d6232a8d929592e05c2",
-      "sha256": "71cd93a64202231f26803dea76bbc50621f8b8a519962d575f54c80500ca15c1",
+      "sha256": "c1679def3be03d0ddbea4041d0a31d7f59a8647070321d337075fc458ebf3a83",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -750,5 +752,31 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "cc43287c9-dzfX-J5i.js#SY",
+      "why": "6.28899.6 cc43287c9-BsXlqBzT.js#dEe (shell-10): the toggle button passes tooltip:!1 (the CdsTooltip around it is the only tooltip)",
+      "fromSha256": "10472a63c1f4b8d9d6bac84b6775dadc84765b80019f33be95c2f792c0dab672",
+      "toSha256": "d9e831e8f286da6eeaeb0e683c37fd494ab6ba6e3a960f0b41a953ea92d7002a",
+      "from": "\"aria-label\":i,shortcut:t.shortcut})",
+      "to": "\"aria-label\":i,shortcut:t.shortcut,tooltip:!1})"
+    },
+    {
+      "binding": "cc43287c9-dzfX-J5i.js#SY",
+      "why": "6.28899.6 cc43287c9-BsXlqBzT.js#dEe (shell-10): toggle receives the click target and modifier keys (6 also defers it through MO, a 6-only scheduler not ported: called directly)",
+      "fromSha256": "78b7daa61cd5aebd676d9f8bf549ca607ea98f90c54fd5258d33c0b93d47810e",
+      "toSha256": "8b396c5c33408630ed0c5ef798c1a563558ec56f5039b1d607f700f63970dc3e",
+      "from": "Qne(n,a,e.currentTarget),t.toggle()}",
+      "to": "Qne(n,a,e.currentTarget);let{currentTarget:r,metaKey:i,ctrlKey:o,altKey:s,shiftKey:c}=e;t.toggle({currentTarget:r,metaKey:i,ctrlKey:o,altKey:s,shiftKey:c})}"
+    },
+    {
+      "binding": "cc44b66a7-CBE7MOEW.js#M",
+      "why": "6.28899.6 cc44b66a7-BqwO_Xn6.js#e (shell-09): the preview pane icon is Globe",
+      "fromSha256": "94445aaf1e4850a652eef41c9788bfbaf5b33bc9ea6d6bf8e56d7224e5e41e79",
+      "toSha256": "78b85f009456024bba4b7e73ce33f76ff4b37a94172ace0acbd8c609e75d0436",
+      "from": "preview:\"Play\"",
+      "to": "preview:\"Globe\""
+    }
+  ],
   "publicAssets": []
 }

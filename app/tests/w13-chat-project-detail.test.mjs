@@ -3,6 +3,7 @@
 // section (cf2f34ee4 ri) and dialog (c9b54eb90 ze), the conversations' Pinned / Recents sections (c71dee58b Zl / Ql) and
 // the project card's overlay menu (c17beaa76 ir). Source-only: the generator's --check, SSR through Vite, the official
 // chunks read as text (never executed), and the local-projects service on a temp directory.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -109,9 +110,10 @@ test('the generator is current (--check): the instructions section / dialog, div
 
 test('SSR P2: Up’s grid — the left column (header, composer, conversations) and the knowledge rail region after it', () => {
   const html = detail();
-  assert.match(html, /class="surface-project-detail cds-root relative flex h-full max-lg:flex-col max-lg:overflow-y-auto"/);
+  assert.match(html, /class="surface-project-detail cds-root relative flex h-full max-lg:flex-col max-lg:overflow-y-auto max-lg:overflow-x-hidden"/);
   // Review fix: Up's scroll column under the in-place title row (`!ee && "pt-frame-row"`, c8ad300b7 Dt's attribute).
-  assert.match(html, /<div data-scrolls-under-page-header="" class="flex-1 min-w-0 overflow-y-auto h-full max-lg:flex-none max-lg:h-auto max-lg:overflow-y-visible \[scrollbar-gutter:stable\] pt-frame-row">/);
+  // library-08 (claude-6.28899.6-1to1-20261130): 6.28899.6 c71dee58b#ud adds the title-row gutter bleed and scroll-pt-frame-row.
+  assert.match(html, /<div data-scrolls-under-page-header="" class="flex-1 min-w-0 overflow-y-auto [^"]*h-full max-lg:flex-none max-lg:h-auto max-lg:overflow-y-visible \[scrollbar-gutter:stable\] pt-frame-row scroll-pt-frame-row">/);
   assert.match(html, /class="mx-auto mt-4 w-full flex-1 px-md md:px-8 lg:mt-6 max-w-7xl grid grid-cols-7 xl:grid-cols-12"/);
   const left = html.indexOf('class="col-span-7 flex flex-col gap-4"'), rail = html.indexOf('role="region" aria-label="Project knowledge" class="col-span-7 xl:col-span-5 mt-4 xl:mt-0 xl:ps-12 xl:pe-4"');
   assert.ok(left > 0 && rail > left);
@@ -125,7 +127,8 @@ test('SSR P2: Up’s grid — the left column (header, composer, conversations) 
 
 test('SSR P3: the rail’s Instructions section (cf2f34ee4 ri) — placeholder or the saved text, and the Edit / Add button', () => {
   const empty = detail();
-  assert.match(empty, /<span class="opacity-60">Add instructions to tailor Claude’s responses<\/span>/);
+  // library-12: 6.28899.6 c71dee58b drops opacity-60 from the placeholder.
+  assert.match(empty, /<span>Add instructions to tailor Claude’s responses<\/span>/);
   // 4.16336.0 cf2f34ee4-CGe8SQnD fn: text-caption-regular (3.6556.2 had font-small).
   assert.equal(count(official4.cf2, 'i("p",{className:"text-muted-as-secondary text-caption-regular line-clamp-2",children:t})'), 1);
   assert.match(empty, /<p class="text-muted-as-secondary text-caption-regular line-clamp-2">/);
@@ -172,8 +175,8 @@ test('SSR P2: conversations — empty state, Pinned (collapsible) then Recents, 
   const html = detail({ sessions: [...sessions, session('other', 1)], sessionMetadata });
   const pinned = html.indexOf('>Pinned</h2>'), recents = html.indexOf('>Recents</h2>');
   assert.ok(pinned > 0 && recents > pinned);
-  assert.match(html, /<button type="button" aria-expanded="true" class="group\/header flex items-center justify-between gap-2 text-start"><h2 class="text-sm text-muted-as-secondary">Pinned<\/h2>/);
-  assert.match(html, /<h2 class="text-sm text-muted-as-secondary">Recents<\/h2>/);
+  assert.match(html, /<button type="button" aria-expanded="true" class="group\/header flex items-center justify-between gap-2 text-start"><h2 class="text-body text-muted-as-secondary">Pinned<\/h2>/); // library-10: 6.28899.6 c71dee58b#Vl text-body
+  assert.match(html, /<h2 class="text-body text-muted-as-secondary">Recents<\/h2>/);
   assert.ok(text(html.slice(pinned, recents)).includes('Chat s0') && text(html.slice(pinned, recents)).includes('Chat s1'));
   // w13-close-chat-project-rows: each section's rows are Ol's table rows (one row link each).
   assert.equal(count(html, 'data-row-link=""'), 2 + 20);
@@ -191,9 +194,15 @@ test('SSR P1b: the project card carries ir’s overlay trigger; Pin / Unpin and 
   assert.match(html, /pointer-events-auto/);
   const source = fs.readFileSync(path.join(app, 'src/source-projects.jsx'), 'utf8');
   const menu = source.slice(source.indexOf('export function ProjectCardMenu('), source.indexOf('function CreateProject('));
-  assert.ok(menu.includes(`data-testid="star-space-trigger" onClick={onToggleStarred} icon={isStarred ? 'PinSlash' : 'Pin'}>{t(isStarred ? 'Unpin' : 'Pin')}`));
-  assert.ok(menu.includes(`data-testid="rename-space-trigger" onClick={() => setTimeout(onEdit, 100)} icon="Edit">{t('Edit details')}`));
-  assert.ok(!menu.includes('archive-space-trigger'));
+  // library-04 (claude-6.28899.6-1to1-20261130): 6.28899.6 cc9b58b8b#Qe's items carry no icons and act after the menu
+  // closes (shared-140 Ls, source-row-menu-6.jsx useAfterMenuClose) instead of setTimeout(…, 100).
+  assert.ok(menu.includes(`data-testid="star-space-trigger" onClick={onToggleStarred}>{t(isStarred ? 'Unpin' : 'Pin')}`));
+  assert.ok(menu.includes(`data-testid="rename-space-trigger" onClick={() => afterClose(onEdit)}>{t('Edit details')}`));
+  // U-ALL-FIX-1126 ruling 7 (library Q7): 4.16336.0 c17beaa76's card menu ends with Separator + the danger Archive item
+  // (`data-testid:"archive-space-trigger",variant:"danger",…icon:"Archive"`); was: assert.ok(!menu.includes('archive-space-trigger')).
+  assert.ok(menu.includes('archive-space-trigger'));
+  assert.ok(fs.readFileSync(path.join(app, '../reference/snapshots/claude-4.16336.0-20261104/ion-dist/assets/v1/c17beaa76-CF6cnZoR.js'), 'utf8')
+    .includes('t(b.Item,{"data-testid":"archive-space-trigger",variant:"danger",onClick:A,icon:"Archive"'));
   // library-pages-r1-05: 4.16336.0 c17beaa76 wr's trigger is the cds-core Button with DotsHorizontal (3.6556.2 ir: DotsVertical).
   assert.ok(menu.includes('<CoreDropdown.Trigger render={<CoreButton iconOnly icon="DotsHorizontal" variant="ghost" tooltip={false} className="pointer-events-auto"'));
   assert.ok(fs.readFileSync(path.join(app, '../reference/snapshots/claude-4.16336.0-20261104/ion-dist/assets/v1/c17beaa76-CF6cnZoR.js'), 'utf8')
@@ -259,7 +268,8 @@ test('SSR review fix: nc’s "All projects" row in place over the scroll column,
   // 4.16336.0 shared-31-C9BqSSuD: the title row the page owns (data-owns-header-title-row, the I branch) is
   // "absolute top-0 …" with the bleed classes; the inset-x-0 form is the branch for a row the page does not own.
   assert.equal(count(official4.s31, 'pe=f(I&&["dframe-header group/title-row absolute top-0 flex h-frame-row items-center",'), 1);
-  assert.match(html, /<div data-owns-header-title-row=""[^>]* class="dframe-header group\/title-row absolute top-0 flex h-frame-row items-center !px-0 /);
+  // library-11: 6.28899.6 c71dee58b's breadcrumb row also carries data-project-title-row.
+  assert.match(html, /<div data-project-title-row="" data-owns-header-title-row=""[^>]* class="dframe-header group\/title-row absolute top-0 flex h-frame-row items-center !px-0 /);
   const row = html.indexOf('class="dframe-header group/title-row absolute top-0 flex h-frame-row items-center');
   const crumb = html.indexOf('<a href="/projects" class="df-link-card inline-flex h-6 shrink-0 select-none items-center gap-1 rounded-md px-1.5 text-[13px] text-secondary-control transition-colors hover:bg-neutral-30 hover:text-primary">');
   const scroll = html.indexOf('data-scrolls-under-page-header=""');
@@ -288,7 +298,7 @@ test('SSR review fix: qr wraps the bordered rail; with memory on, Jr leads it (M
   assert.equal(count(official4.cf2, 'a=t==="private"?"border-0.5 border-border-300":"bg-neutral-30",s=J1($,0,a)?K1($,0,a,r("flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-muted-as-secondary rounded-md",a))'), 1);
   assert.match(html, /class="flex flex-row items-center text-caption-regular gap-1 ps-1\.5 pe-2 py-\[3px\] text-muted-as-secondary rounded-md border-0\.5 border-border-300"/);
   const empty = detail({ initialMemory: { ...on, memory: { memory: '', controls: [], updated_at: null } } });
-  assert.ok(empty.includes('<span class="opacity-60">Project memory will show here after a few chats.</span>'));
+  assert.ok(empty.includes('<span>Project memory will show here after a few chats.</span>')); // library-12: no opacity-60 (6.28899.6)
   assert.ok(!empty.includes('aria-label="Edit memory"'));
   for (const off of [{ ...on, settings: { enabled: false, paused: false } }, { ...on, settings: { enabled: true, paused: true } }])
     assert.ok(!detail({ initialMemory: off }).includes('Only you'));
@@ -361,7 +371,7 @@ test('SSR G10: the sections render Ol’s table — row links /chat/<id> and /co
   const pinned = html.indexOf('>Pinned</h2>'), recents = html.indexOf('>Recents</h2>');
   assert.ok(pinned > 0 && recents > pinned);
   // Ol's wrapper (El + Dl) around CdsDataTable's table.
-  assert.equal(count(html, '<div class="w-full [&amp;_thead]:!border-0 [&amp;_thead_th]:!h-0 [&amp;_thead_th]:!p-0 [&amp;_thead_th]:!leading-[0] [&amp;_thead_th&gt;*]:hidden -mt-1 [&amp;_tbody_tr:first-child]:!bg-none"><div data-cds="DataTable"'), 2);
+  assert.equal(count(html, '<div class="w-full [&amp;_thead]:invisible [&amp;_thead]:!border-0 [&amp;_thead_th]:!h-0 [&amp;_thead_th]:!p-0 [&amp;_thead_th]:!leading-[0] [&amp;_thead_th&gt;*]:hidden -mt-1 [&amp;_tbody_tr:first-child]:!bg-none"><div data-cds="DataTable"'), 2);
   assert.ok(html.slice(pinned, recents).includes('<a href="/chat/s1" aria-label="Chat one" class="cds-reset absolute inset-0 z-[1] cursor-[inherit] rounded outline-none focus-visible:outline-hidden focus-visible:shadow-focus df-link-card" data-row-link=""></a>'));
   // Nl: jo's title, the pinned conversation's mark (gK true: PinFilled), the date rail and the More options trigger.
   assert.match(html, /<span class="min-w-0 truncate text-body text-primary">Chat one<\/span><span data-cds="Icon"[^>]*class="flex-shrink-0 text-muted-as-secondary"/);
@@ -408,7 +418,8 @@ test('G10: row links open the session; the menu and Rename act on the local sess
 test('E69: shared-182 kG (haystack) is off, so the rail’s recommended tools strip (De) renders nothing', () => {
   assert.equal(adapters.HAYSTACK_AVAILABLE, false);
   const html = detail({ project: project({ settings: { enabled_web_search: true, recommended_mcp_servers: [] } }) });
-  assert.ok(html.indexOf('>Instructions</h3>') < html.indexOf('<div class="mt-2"></div>'));
+  // library-12: 6.28899.6 c71dee58b has no tools strip under Instructions (the rail takes an optional tools.Rail instead).
+  assert.ok(html.includes('>Instructions</h3>') && !html.includes('<div class="mt-2"></div>'));
   assert.ok(!html.includes('Some tools are off') && !html.includes('Recommended Tools:'));
 });
 

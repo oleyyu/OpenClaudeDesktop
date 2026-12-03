@@ -56,20 +56,31 @@ export function changesOf(content, locations, cwd, kind, rawInput) {
       return { path, kind: { type: 'update', move_path: null }, diff: unifiedDiff(diff.oldText, diff.newText ?? '') }
     })
   }
-  // No diff blocks (MiniMax): the change from the tool's own arguments.
+  // No diff blocks (MiniMax, Antigravity): the change from the tool's own arguments.
   const raw = rawInput && typeof rawInput === 'object' ? rawInput : null
-  const rawPath = raw && [raw.file_path, raw.path, raw.absolute_path, raw.filePath].find((value) => typeof value === 'string' && value)
+  const rawPath = raw && [raw.file_path, raw.path, raw.Path, raw.absolute_path, raw.filePath].find((value) => typeof value === 'string' && value)
   if (rawPath && kind !== 'delete') {
-    const oldText = typeof raw.old_string === 'string' ? raw.old_string : typeof raw.oldString === 'string' ? raw.oldString : null
-    const newText = typeof raw.new_string === 'string' ? raw.new_string : typeof raw.newString === 'string' ? raw.newString : null
+    const oldText = typeof raw.old_string === 'string' ? raw.old_string : typeof raw.oldString === 'string' ? raw.oldString : typeof raw.Target === 'string' ? raw.Target : null
+    const newText = typeof raw.new_string === 'string' ? raw.new_string : typeof raw.newString === 'string' ? raw.newString : typeof raw.Replacement === 'string' ? raw.Replacement : null
     if (oldText !== null && newText !== null) return [{ path: absolute(rawPath), kind: { type: 'update', move_path: null }, diff: unifiedDiff(oldText, newText) }]
-    if (typeof raw.content === 'string') return [{ path: absolute(rawPath), kind: { type: 'add' }, diff: raw.content }]
+    if (Array.isArray(raw.Edits)) {
+      const editDiffs = raw.Edits
+        .filter((edit) => edit && typeof edit.Target === 'string' && typeof edit.Replacement === 'string')
+        .map((edit) => unifiedDiff(edit.Target, edit.Replacement))
+        .filter(Boolean)
+      if (editDiffs.length) return [{ path: absolute(rawPath), kind: { type: 'update', move_path: null }, diff: editDiffs.join('\n') }]
+    }
+    const rawContent = typeof raw.content === 'string' ? raw.content : typeof raw.Content === 'string' ? raw.Content : null
+    if (rawContent !== null) return [{ path: absolute(rawPath), kind: { type: 'add' }, diff: rawContent }]
   }
-  return (Array.isArray(locations) ? locations : []).filter((location) => typeof location?.path === 'string').map((location) => ({
+  const locChanges = (Array.isArray(locations) ? locations : []).filter((location) => typeof location?.path === 'string').map((location) => ({
     path: absolute(location.path),
     kind: kind === 'delete' ? { type: 'delete' } : { type: 'update', move_path: null },
     diff: '',
   }))
+  if (locChanges.length) return locChanges
+  if (rawPath) return [{ path: absolute(rawPath), kind: kind === 'delete' ? { type: 'delete' } : { type: 'update', move_path: null }, diff: '' }]
+  return []
 }
 
 /** Raw input as an object for item arguments. */
@@ -104,9 +115,9 @@ export function toolItem(call, { cwd, threadId, classify } = {}) {
     }
   }
   if (type === 'execute') {
-    const command = firstString(hint?.command, args.command, args.cmd, title) ?? ''
+    const command = firstString(hint?.command, args.command, args.CommandLine, args.cmd, title) ?? ''
     return {
-      type: 'commandExecution', id, pluginId: null, scriptPath: null, command, cwd: absolute(firstString(args.dir_path, args.directory, args.cwd, args.workdir)) ?? cwd ?? '',
+      type: 'commandExecution', id, pluginId: null, scriptPath: null, command, cwd: absolute(firstString(args.dir_path, args.directory, args.cwd, args.Cwd, args.workdir)) ?? cwd ?? '',
       processId: null, source: 'agent', status: 'inProgress', commandActions: [{ type: 'unknown', command }], aggregatedOutput: null, exitCode: null, durationMs: null,
       ...(firstString(args.description) ? { description: args.description } : {}), shell: 'bash',
     }
@@ -115,7 +126,7 @@ export function toolItem(call, { cwd, threadId, classify } = {}) {
     return { type: 'fileChange', id, changes: changesOf(call.content, call.locations, cwd, type, call.rawInput), status: 'inProgress' }
   }
   if (type === 'read') {
-    const path = absolute(firstString(call.locations?.[0]?.path, args.file_path, args.absolute_path, args.path))
+    const path = absolute(firstString(call.locations?.[0]?.path, args.file_path, args.absolute_path, args.path, args.Path))
     const command = title || (path ? `Read ${path}` : 'Read')
     const action = path ? { type: 'read', command, name: basename(path), path } : { type: 'unknown', command }
     return { type: 'commandExecution', id, pluginId: null, scriptPath: null, command, cwd: cwd ?? '', processId: null, source: 'agent', status: 'inProgress', commandActions: [action], aggregatedOutput: null, exitCode: null, durationMs: null }
@@ -123,7 +134,7 @@ export function toolItem(call, { cwd, threadId, classify } = {}) {
   if (type === 'search') {
     const query = firstString(args.pattern, args.query, args.glob, args.regex) ?? title
     const command = title || `search ${query ?? ''}`.trim()
-    const action = { type: 'search', command, query, path: absolute(firstString(args.dir_path, args.path, args.directory)) ?? null, tool: hint?.tool ?? 'grep', arguments: args }
+    const action = { type: 'search', command, query, path: absolute(firstString(args.dir_path, args.path, args.Path, args.directory)) ?? null, tool: hint?.tool ?? 'grep', arguments: args }
     return { type: 'commandExecution', id, pluginId: null, scriptPath: null, command, cwd: cwd ?? '', processId: null, source: 'agent', status: 'inProgress', commandActions: [action], aggregatedOutput: null, exitCode: null, durationMs: null }
   }
   if (type === 'fetch' || type === 'webSearch') {
@@ -264,12 +275,35 @@ export function callArtifacts(call, cwd) {
   return out
 }
 
+/** Settle a running workflowRun when its tool call is declined at approval time. */
+function declineWorkflowRun(run, time = Date.now()) {
+  if (!run || run.status !== 'running') return run
+  const completedAt = Number.isFinite(time) ? time : Date.now()
+  const durationMs = Number.isFinite(run.startedAt) ? Math.max(0, completedAt - run.startedAt) : undefined
+  const workflowProgress = Array.isArray(run.workflowProgress)
+    ? run.workflowProgress.map((entry) =>
+        entry?.type === 'workflow_agent' && (entry.state === 'progress' || entry.state === 'start')
+          ? { ...entry, state: 'error', error: 'Stopped before completion', ...(Number.isFinite(entry.startedAt) && !Number.isFinite(entry.durationMs) ? { durationMs: Math.max(0, completedAt - entry.startedAt) } : {}) }
+          : entry)
+    : run.workflowProgress
+  return {
+    ...run,
+    status: 'stopped',
+    completedAt,
+    ...(Number.isFinite(durationMs) ? { durationMs } : {}),
+    summary: run.summary ?? 'Stopped',
+    sequence: (run.sequence ?? 0) + 1,
+    ...(workflowProgress ? { workflowProgress } : {}),
+  }
+}
+
 /** The settled item for a finished tool call. */
-export function completeToolItem(item, rawCall, { failed, declined, durationMs, cwd, commandResult }) {
+export function completeToolItem(item, rawCall, { failed, declined, durationMs, cwd, commandResult, time = Date.now() }) {
   const { content: expanded, extras } = withoutModelNotes(expandToolParts(rawCall.content))
   const call = expanded === rawCall.content ? rawCall : { ...rawCall, content: expanded }
   const text = blockText(call.content?.filter?.((block) => block?.type !== 'diff' && block?.type !== 'terminal') ?? call.content)
   const raw = call.rawOutput
+  const workflowPatch = declined && item?.workflowRun?.status === 'running' ? { workflowRun: declineWorkflowRun(item.workflowRun, time) } : {}
   switch (item.type) {
     case 'commandExecution': {
       const parsed = commandResult?.(call) ?? null
@@ -290,11 +324,13 @@ export function completeToolItem(item, rawCall, { failed, declined, durationMs, 
         ...(artifacts.length ? { codeDesktop: { ...item.codeDesktop, artifacts } } : {}) }
     }
     case 'webSearch': {
+      if (declined) return { ...item, status: 'declined', results: null }
       // The results, else the rawOutput text (MiniMax Code's web_search / web_fetch send no tool-call content).
       const shown = text || rawOutputText(raw, { failed })
       return { ...item, status: failed ? 'failed' : 'completed', results: failed ? null : shown || null, ...(failed ? { error: { message: shown } } : {}) }
     }
     case 'mcpToolCall': {
+      if (declined) return { ...item, status: 'declined', durationMs, result: null, error: null }
       if (failed) return { ...item, status: 'failed', durationMs, result: null, error: { message: text || mcpErrorText(raw) || 'The tool failed.' } }
       // An MCP App (Qwen's interactive connector view: rawOutput {type: 'mcp_app', serverName, resourceUri, html,
       // toolResult, fallbackText}, core/src/tools/mcp-tool.ts): OpenClaude Desktop can't host its view yet, so the row keeps
@@ -309,6 +345,10 @@ export function completeToolItem(item, rawCall, { failed, declined, durationMs, 
       return { ...item, status: 'completed', durationMs, result, error: null }
     }
     case 'collabAgentToolCall': {
+      if (declined) {
+        const ids = Array.isArray(item.receiverThreadIds) ? item.receiverThreadIds : []
+        return { ...item, status: 'declined', receiverThreadIds: ids, agentsStates: ids.length ? Object.fromEntries(ids.map((id) => [id, { status: 'declined', message: null }])) : {} }
+      }
       const outcome = failed ? 'errored' : 'completed'
       const ids = item.receiverThreadIds.length ? item.receiverThreadIds : [`${item.id}`]
       // The child's answer: the result content, else its raw output (MiniMax reports the task result there).
@@ -318,6 +358,7 @@ export function completeToolItem(item, rawCall, { failed, declined, durationMs, 
     case 'exitedReviewMode':
       return { ...item, review: findingsReview(argsOf(call.rawInput), cwd) }
     default: {
+      if (declined) return { ...item, ...workflowPatch, status: 'declined', success: null, durationMs, contentItems: [] }
       const artifacts = failed ? [] : callArtifacts(call, cwd)
       // The result, else the rawOutput text (MiniMax Code's website_deploy: 'Website deployed: <url>' only there).
       const shown = text || rawOutputText(raw, { failed })
@@ -409,7 +450,7 @@ export function withCommandOutput(item, found) {
   }
   if (typeof found.output === 'string' && found.output && (found.exitCode !== undefined || !item.aggregatedOutput)) next.aggregatedOutput = found.output
   if (found.exitCode === null || Number.isInteger(found.exitCode)) next.exitCode = found.exitCode
-  if (found.failed) next.status = 'failed'
+  if (found.failed && item.status !== 'interrupted') next.status = 'failed'
   return next.aggregatedOutput === item.aggregatedOutput && next.exitCode === item.exitCode && next.status === item.status && next.command === item.command ? null : next
 }
 
@@ -497,13 +538,19 @@ export class ThreadProjector {
   completeTurn({ status = 'completed', error = null, time = Date.now() } = {}, notes = []) {
     const turn = this.current
     if (!turn || turn.status !== 'inProgress') return notes
-    this.closeOpen(notes, time)
+    this.closeOpen(notes, time, status === 'interrupted' ? 'interrupted' : null)
     const settled = status === 'interrupted' ? 'interrupted' : status === 'failed' ? 'failed' : 'completed'
     for (const [index, item] of turn.items.entries()) {
       if (item.status !== 'inProgress') continue
-      const next = { ...item, status: item.type === 'mcpToolCall' && settled === 'interrupted' ? 'failed' : settled }
+      // An unapproved plan still inProgress at turn end must never be auto-promoted to 'completed' ("Plan approved").
+      const itemStatus = item.type === 'plan' ? (status === 'failed' ? 'failed' : 'interrupted') : settled
+      const next = { ...item, status: itemStatus }
       turn.items[index] = next
       notes.push({ method: 'item/completed', params: { item: next, threadId: this.threadId, turnId: turn.id, completedAtMs: time } })
+    }
+    if (Array.isArray(this.plan) && this.plan.some((entry) => entry?.status === 'inProgress')) {
+      this.plan = this.plan.map((entry) => (entry?.status === 'inProgress' ? { ...entry, status: 'pending' } : entry))
+      notes.push({ method: 'turn/plan/updated', params: { threadId: this.threadId, turnId: turn.id, explanation: null, plan: this.plan } })
     }
     turn.status = status
     turn.error = error
@@ -528,13 +575,14 @@ export class ThreadProjector {
   }
 
   /** Completes the streaming text/reasoning item, if any. */
-  closeOpen(notes, time = Date.now()) {
+  closeOpen(notes, time = Date.now(), status = null) {
     const open = this.open
     if (!open) return
     this.open = null
     const turn = this.current
     if (!turn) return
-    const item = open.kind === 'reasoning' ? { ...open.item, summary: [open.item.reasoningText ?? ''], content: [] } : open.item
+    const base = open.kind === 'reasoning' ? { ...open.item, summary: [open.item.reasoningText ?? ''], content: [] } : open.item
+    const item = status ? { ...base, status } : base
     this.replaceItem(turn, item)
     notes.push({ method: 'item/completed', params: { item, threadId: this.threadId, turnId: turn.id, completedAtMs: time } })
   }
@@ -709,7 +757,8 @@ export class ThreadProjector {
   finishCall(entry, notes, time, failed, declined = entry.declined === true) {
     const turn = this.current
     if (!turn || entry.item.status !== 'inProgress') return
-    entry.item = completeToolItem(entry.item, entry.call, { failed, declined, durationMs: time - entry.startedAtMs, cwd: this.cwd, commandResult: this.commandResult })
+    const durationMs = Number.isFinite(time) && Number.isFinite(entry.startedAtMs) ? time - entry.startedAtMs : null
+    entry.item = completeToolItem(entry.item, entry.call, { failed, declined, durationMs, cwd: this.cwd, commandResult: this.commandResult, time })
     this.replaceItem(turn, entry.item)
     notes.push({ method: 'item/completed', params: { item: entry.item, threadId: this.threadId, turnId: turn.id, completedAtMs: time } })
     if (entry.item.type === 'fileChange') this.diffChanged(notes, turn)

@@ -454,13 +454,15 @@ test('fO stand-in: Background tasks list host tasks with Monitors (not unknown o
   const desktop = createDesktop({ 'preview-server-stop': () => true, 'schedule-stop': () => true, 'monitor-stop': () => true });
   const stopped = [];
   const hostTasks = [{ id: 'bash:1', kind: 'bash' }, { id: 'agent:1', kind: 'agent' }, { id: 'agent:2', kind: 'agent', turnId: 't' },
+    { id: 'agent:3', kind: 'agent', stoppable: true }, { id: 'agent:4', kind: 'agent', stoppable: false },
     { id: 'bash:3', kind: 'bash', stoppable: false }, { id: 'monitor:m1', kind: 'bash', monitorId: 'm1' }, { id: 'workflow:w', kind: 'workflow' }];
   const stops = Rail.railSectionStops({ call: desktop.call, sessionId: 's1', tasks: () => hostTasks, stopTask: async (task) => { stopped.push(task.id); } });
-  await stops.stopTask('bash:1'); await stops.stopTask('agent:2'); await stops.stopTask('workflow:w');
-  assert.deepEqual(stopped, ['bash:1', 'agent:2', 'workflow:w']);
+  await stops.stopTask('bash:1'); await stops.stopTask('agent:2'); await stops.stopTask('agent:3'); await stops.stopTask('workflow:w');
+  assert.deepEqual(stopped, ['bash:1', 'agent:2', 'agent:3', 'workflow:w']);
   await stops.stopTask('monitor:m1');
   assert.deepEqual(desktop.last('monitor-stop'), { sessionId: 's1', id: 'm1' });
   await assert.rejects(stops.stopTask('agent:1'), /not stoppable/);
+  await assert.rejects(stops.stopTask('agent:4'), /not stoppable/);
   await assert.rejects(stops.stopTask('bash:3'), /not stoppable/);
   await assert.rejects(stops.stopTask('nope'), /unknown task/);
   await stops.stopLoop({ id: 'job1' });
@@ -594,7 +596,7 @@ test('main.jsx: the rail is wired into the chat tile (state, toggle, body row, p
   // W14-code r3 css3-archived-band-enter: the column also takes cc43287c9 Zre's ref (useBandEnter, data-band-enter).
   // chat-home r1-06: the column sits in shared-23 TT's new-page frame (SourceNewPageFrame) and the new Chat page's
   // scroll column also carries TT's data-new-page-scroll-column.
-  assert.match(text(inside[0]), /^<SourceNewPageFrame home=\{!current && mode === 'chat' && section === 'new'\}>\n\s*<div ref=\{bandEnterRef\} \{\.\.\.\(!current && mode === 'chat' && section === 'new' \? \{ \[NEW_PAGE_SCROLL_COLUMN\]: "" \} : \{\}\)\} className=\{`conversation \$\{!current && mode !== 'code' && section === 'new' \? homeScrollClass : codeLanding \? LANDING_SCROLL_CLASS : ''\} \$\{sessionRail\.bandClassName\}`\}>/);
+  assert.match(text(inside[0]), /^<SourceNewPageFrame home=\{!current && mode !== 'code' && section === 'new'\}>\n\s*<div ref=\{bandEnterRef\} \{\.\.\.\(!current && mode !== 'code' && section === 'new' \? \{ \[NEW_PAGE_SCROLL_COLUMN\]: "" \} : \{\}\)\} className=\{`conversation \$\{!current && mode !== 'code' && section === 'new' \? homeScrollClass : codeLanding \? LANDING_SCROLL_CLASS : ''\} \$\{sessionRail\.bandClassName\}`\}>/);
   assert.equal(jsxName(inside.at(-1)), 'SessionRailColumn');
   // the chat panel body wraps the keyed transcript
   const panels = findAll(ast, (node) => jsxName(node) === 'SessionRailChatBody');

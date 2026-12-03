@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { extractComposerEnvV4, locateRoots, pickEnvironmentRow, ROOT_PINS, CDS_CORE_MANIFEST_SHA256 } from '../scripts/extract-composer-env-v4.mjs';
+import { extractComposerEnvV4, locateRoots, pickEnvironmentRow, ports6, ROOT_PINS, CDS_CORE_MANIFEST_SHA256 } from '../scripts/extract-composer-env-v4.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFile(path.join(app, file), 'utf8');
@@ -29,6 +29,9 @@ test('every pick root is the reviewed official declaration (pinned sha256)', asy
 
 test('the picks: Uye model trigger tail tones, Hye bar class, $3 place tooltip, Jge folder chip messages', async () => {
   const { data: row } = await pickEnvironmentRow();
+  // composer-15: the generator ports 6.28899.6 hqe's Warning icon class onto the 4.16336.0 picks before it writes them.
+  const ported = await ports6(row);
+  assert.deepEqual(ported.map(p => [p.item, p.field, p.from, p.to]), [['composer-15', 'modelTrigger.warningIcon.className', 'text-warning stacks:text-fill-warning', 'text-fill-warning']]);
   const { environmentRow } = await import('../src/generated/composer-env-v4/environment-row.mjs');
   assert.deepEqual(JSON.parse(JSON.stringify(environmentRow)), JSON.parse(JSON.stringify(row)));
   assert.equal(row.barMenu, 'bar');

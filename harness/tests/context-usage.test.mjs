@@ -50,20 +50,7 @@ test('the bridge serves it and declares the capability', () => {
   assert.ok(index.includes('systemPromptPreview: true, contextUsage: true,'))
 })
 
-test('ZCode: the proxy\'s last request — system prompt as sent, tool definitions split into system / MCP tools', async () => {
-  const { contextUsageCounts: zcode } = await import('../packages/zcode-bridge/src/context-usage.js')
-  const record = { defaultSystem: 'x'.repeat(40), system: 'y'.repeat(400), toolDefs: [{ name: 'Read', description: 'r', inputSchema: { type: 'object' } }, { name: 'mcp__code_desktop__notify', description: 'n', inputSchema: null }] }
-  const counts = zcode(record)
-  assert.deepEqual(counts.categories.systemPrompt, { tokens: 100 })
-  assert.equal(counts.categories.systemTools.tokens, Math.ceil(JSON.stringify(record.toolDefs[0]).length / 4))
-  assert.deepEqual(counts.mcpTools.map((t) => t.serverName + '/' + t.name), ['code_desktop/notify'])
-  assert.deepEqual(zcode(null).categories, {})
-  const server = fs.readFileSync(path.resolve(import.meta.dirname, '../packages/zcode-bridge/src/server.js'), 'utf8')
-  assert.equal(server.split("case 'codeDesktop/contextUsage/read':").length - 1, 1)
-  assert.ok(server.includes('contextUsage: !!proxy,'))
-})
-
-test('MCP server instructions (CLI 2.1.299): DSH mcp:<server> sections leave System prompt; ZCode\'s appended code_desktop text too', async () => {
+test('MCP server instructions (CLI 2.1.299): DSH mcp:<server> sections leave System prompt', async () => {
   const text = '### MCP server: code_desktop\n\n' + 'i'.repeat(392)
   const counts = contextUsageCounts({ session, meter, sections: [{ name: 'harness:identity', text: 'x'.repeat(4000) }, { name: 'mcp:code_desktop', text }, { name: 'mcp:empty', text: '' }] })
   assert.deepEqual(counts.categories.mcpServerInstructions, { tokens: Math.ceil(text.length / 4) })
@@ -74,14 +61,4 @@ test('MCP server instructions (CLI 2.1.299): DSH mcp:<server> sections leave Sys
   assert.equal(capped.categories.systemPrompt, undefined)
   const index = fs.readFileSync(path.resolve(import.meta.dirname, '../packages/codex-app-server/src/index.js'), 'utf8')
   assert.ok(index.includes("sections = (await systemPrompt.assemble(assembleContextFor(thread.agent)))?.sections ?? []"))
-
-  const { contextUsageCounts: zcode } = await import('../packages/zcode-bridge/src/context-usage.js')
-  const appText = 'Tools provided by OpenClaude Desktop.'
-  const record = { system: 'base prompt\n\n' + appText, toolDefs: [] }
-  const z = zcode(record, [{ name: 'code_desktop', text: appText }])
-  assert.deepEqual(z.categories.mcpServerInstructions, { tokens: Math.ceil(`## code_desktop\n${appText}`.length / 4) })
-  assert.deepEqual(z.categories.systemPrompt, { tokens: Math.ceil('base prompt\n\n'.length / 4) })
-  assert.equal(zcode({ system: 'no app text', toolDefs: [] }, [{ name: 'code_desktop', text: appText }]).categories.mcpServerInstructions, undefined)
-  const server = fs.readFileSync(path.resolve(import.meta.dirname, '../packages/zcode-bridge/src/server.js'), 'utf8')
-  assert.ok(server.includes("instructions ? [{ name: appTools.name, text: instructions }] : []"))
 })

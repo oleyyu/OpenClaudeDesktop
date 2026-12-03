@@ -1,6 +1,7 @@
 // w13-chatfn-branches: the Chat reply toolbar's version switcher (cc1aae219 lI) and Retry as a new version. SSR of
 // src/source-chat-message-actions.jsx against the 3.6556.2 original text (classes, testids, icons, copy ids), plus
 // source locks on the host wiring in main.jsx. Source only: no browser, no network.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -83,10 +84,13 @@ test('SSR: the switcher is lI after Retry — 1 / 2 has Previous disabled, testi
   assert.doesNotMatch(next, / disabled=""/);
   assert.match(previous, /aria-label="Previous version"/);
   assert.match(next, /aria-label="Next version"/);
-  for (const button of [previous, next]) {
+  for (const [button, step] of [[previous, 'previous'], [next, 'next']]) {
     assert.match(button, /data-cds="Button"[^>]*data-cds-ghost=""/);
     // was: assert.match(button, /!text-muted-as-secondary hover:!text-primary !w-6/);  (3.6556.2 lI)
-    assert.match(button, /data-size="xs" class="[^"]* not-touch:!w-6"/);
+    // was: assert.match(button, /data-size="xs" class="[^"]* not-touch:!w-6"/);  (4.16336.0 xM)
+    // claude-6.28899.6-1to1 chat-04: 6 cb604277f#js renders MessageActions.Action with data-version-step="previous"|"next".
+    assert.match(button, new RegExp(`data-version-step="${step}"`));
+    assert.match(button, /data-size="xs"/);
   }
   // was: /<span class="self-center shrink-0 select-none font-small text-muted-as-secondary">1 \/ 2<\/span>/  (3.6556.2 lI)
   assert.match(html, /<span class="self-center shrink-0 select-none text-caption-regular font-sans text-muted-as-secondary">1 \/ 2<\/span>/);
@@ -119,7 +123,8 @@ test('SSR: a human message\'s switcher uses the user-message testids; zh-CN copy
 
 test('host wiring: Retry on a reply makes a version where the core forks at a turn; versions switch; the resend fallback stays', () => {
   const main = local('src/main.jsx');
-  assert.match(main, /import \{ SourceChatMessageActions, useChatFeedback, useChatBranches, withChatBranchMetadata, turnAttachments \} from '\.\/source-chat-message-actions\.jsx';/);
+  // was: /import \{ SourceChatMessageActions, useChatFeedback, useChatBranches, withChatBranchMetadata, turnAttachments \} from '\.\/source-chat-message-actions\.jsx';/
+  assert.match(main, /import \{ SourceChatMessageActions, SourceChatDisclaimer, useChatFeedback, useChatBranches, withChatBranchMetadata, turnAttachments \} from '\.\/source-chat-message-actions\.jsx';/);
   assert.match(main, /const chatBranches = useChatBranches\(\{ threadId: mode === "chat" \? current : null, call,/);
   assert.match(main, /codeForkServed\(current, boot\?\.core\?\.capabilities, sessionMetadata\)/);
   // w13-close-chat-messages (chatui-message-actions-03): Retry, the version Retry and the E63 chatfn-branches-08 fallback

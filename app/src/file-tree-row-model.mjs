@@ -29,7 +29,11 @@ export function treeEntryOpenable(entry) {
 // geometry starting at the centre of the root's xs (12px) icon. The icon size is E(): "sm" only when the
 // fizzy-lake "panels" part is on (shared-4 jf), which this build never enables (Ef=Cf=[]), so it stays "xs".
 // fileTreeRowStyle is V (= L + B), the style the original error row Ll(depth) and kept rows use.
-export { fileTreeGuideStyle, treeIndent, fileTreeRowStyle } from './generated/code-current/file-tree-style.mjs';
+// claude-6.28899.6-1to1 panes-25: 6.28899.6 c621b1e2d (file-tree-style-v6.mjs, cited port) folded the "panels" part on:
+// the icon size is "sm" (16px), so rows indent 12px per level (8 + level * 12) with paddingInlineEnd 8 and the guides start
+// at 16px.
+import { guideGradient } from './file-tree-style-v6.mjs';
+export { fileTreeGuideStyle, treeIndent, fileTreeRowStyle } from './file-tree-style-v6.mjs';
 
 // ---- R3-files FT-14 (files-08 / files-v03): the tree's official classes. ----
 // 2.42304.0 cccc2cf0a Nx / NS / AS over ca7840910 A/j/N/I/F, shared-6 _h/vh, shared-frame Cx (the CDS menu-item
@@ -41,29 +45,35 @@ export { fileTreeGuideStyle, treeIndent, fileTreeRowStyle } from './generated/co
 import { cdsClassNames } from './generated/view-tabs/shared-frame-6jtSkIit.js';
 import { clsx } from './generated/view-tabs/vendor-frame-CnSY1sxv.js';
 import { menuItemClasses } from './generated/files-changes/menu-item-classes.mjs';
-import { fileTreeRowBase, fileTreeRowSelected, fileTreeRowPrimary, keptGuideFolders, keptGuidesOfRow } from './generated/files-changes/file-tree-row.mjs';
+import { fileTreeRowBase, fileTreeRowSelected, fileTreeRowPrimary, keptGuideFolders } from './generated/files-changes/file-tree-row.mjs';
 import { fileTreeGroup, fileTreePadding, fileTreeKeptGuides, fileTreeRowCurrent, fileTreeRowIdle } from './generated/files-changes/file-tree-row-classes.mjs';
 import { appListRowMin } from './generated/files-changes/app-list-row.mjs';
-export { fileTreeIconSize } from './generated/code-current/file-tree-style.mjs';
+export { fileTreeIconSize } from './file-tree-style-v6.mjs';
 export { fileTreeRowPrimary };
 
 // Nx's tree element: `${Rl} flex-1 min-h-0 overflow-y-auto [contain:strict] ${Nl} outline-none hide-focus-ring`.
-export const FILE_TREE_CONTAINER_CLASS = `${fileTreeGroup} flex-1 min-h-0 overflow-y-auto [contain:strict] ${fileTreePadding} outline-none hide-focus-ring`;
+// panes-25: 6.28899.6 c9bd7af9c (line 4530) adds [scrollbar-gutter:stable]: "group/file-tree [&:where(:root[dir=rtl]_:dir(rtl))]:
+// [--file-tree-guides-to:to_left] flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] [contain:strict] px-xs py-1.25
+// outline-none hide-focus-ring".
+export const FILE_TREE_CONTAINER_CLASS = `${fileTreeGroup} flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] [contain:strict] ${fileTreePadding} outline-none hide-focus-ring`;
 // AS (a subfolder that could not be read): `flex items-center ${Dn} px-lg text-body text-muted-as-secondary outline-none ${zl}`.
 export const FILE_TREE_ERROR_ROW_CLASS = `flex items-center ${appListRowMin} px-lg text-body text-muted-as-secondary outline-none ${fileTreeKeptGuides}`;
 // NS's guide layer below the root (its literal is ca7840910 j after the positioning classes).
 export const FILE_TREE_GUIDE_LAYER_CLASS = `pointer-events-none absolute inset-0 ${fileTreeKeptGuides}`;
 
-/** NS: `Er(vr(), dx, I ? Ul : ee ? fx : Wl, m !== void 0 && "transition-colors duration-300")` — current file, selected, idle. */
+/** NS: `Er(vr(), dx, I ? Ul : ee ? fx : Wl, m !== void 0 && "transition-colors duration-300")` — current file, selected, idle.
+ * panes-25: 6.28899.6 c9bd7af9c (row `st`, line 5827) adds `ue && "current-nav-row"` for the current file's row. */
 export function fileTreeRowClassName({ current = false, selected = false, revealing = false } = {}) {
   return cdsClassNames(menuItemClasses(), fileTreeRowBase, current ? fileTreeRowCurrent : selected ? fileTreeRowSelected : fileTreeRowIdle,
-    revealing && 'transition-colors duration-300');
+    current && 'current-nav-row', revealing && 'transition-colors duration-300');
 }
-/** NS's glyph: a folder's CaretRight (it toggles: fe) turns with the folder; a file's type icon is muted-control when it opens. */
-export function fileTreeIconClassName({ directory = false, openable = true, expanded = false } = {}) {
-  return directory
-    ? clsx('shrink-0 self-center', 'text-muted-as-secondary', 'transition-transform duration-fast motion-reduce:transition-none', expanded && 'rotate-90')
-    : clsx('shrink-0 self-center', openable ? 'text-muted-control' : 'text-muted-as-secondary');
+/** NS's glyph. panes-25: 6.28899.6 c9bd7af9c (ut, lines 5864-5885): a folder that toggles (`Ie = isDirectory && onToggle`) draws
+ * shared-frame hO (DisclosureCaret, `{open, size: M_(), "data-tree-caret": "", className: FILE_TREE_CARET_CLASS}`); a folder
+ * that cannot toggle draws Icon "Folder" `y("shrink-0 self-center", W ? "text-muted-control" : "text-muted-as-secondary")`;
+ * a file's type icon is muted-control when it opens. */
+export const FILE_TREE_CARET_CLASS = 'pointer-events-none self-center text-muted-as-secondary';
+export function fileTreeIconClassName({ openable = true } = {}) {
+  return clsx('shrink-0 self-center', openable ? 'text-muted-control' : 'text-muted-as-secondary');
 }
 /** NS's name: primary when the row opens (no search positions in the tree), else muted (a broken / external link). */
 export function fileTreeNameClassName(openable = true) {
@@ -85,6 +95,13 @@ export function keptGuideRows(rows) {
   }));
   const kept = keptGuideFolders(model, (entry) => entry.kept);
   return model.map((_, index) => keptGuidesOfRow(model, kept, index));
+}
+// panes-25: 6.28899.6 c9bd7af9c lD (line 5104), the 3.6556.2 TT over 6's guide gradient (c621b1e2d l, the 12px step):
+// `for (i = e[n].parentIndex; i >= 0; i = e[i].parentIndex) t.has(i) && r.push(A_(e[i].depth)); return r.join(", ") || void 0`.
+function keptGuidesOfRow(model, kept, index) {
+  const out = [];
+  for (let i = model[index].parentIndex; i >= 0; i = model[i].parentIndex) if (kept.has(i)) out.push(guideGradient(model[i].depth));
+  return out.join(', ') || undefined;
 }
 export function applyKeptGuides(rows) {
   keptGuideRows(rows).forEach((value, index) => rows[index].style.setProperty('--file-tree-kept-guides', value ?? 'none'));

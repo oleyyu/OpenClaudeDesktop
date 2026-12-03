@@ -3,6 +3,7 @@
 //          classes (generated/home-chat-cowork/new-page-column.mjs), not the 3.6556.2 cowork-home HomeColumn / Rx / HS.
 //   r3-05  the Chat / Cowork editor carries shared-9 BD's classic attributes and aria-label (generated/chat-composer/card.mjs).
 //   r3-06  SourceNewPageCardSlot writes shared-33 Sk on the band slot below 40rem, as TT's resize effect does.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,14 +53,24 @@ test('r3-05: the Chat editor carries BD\'s classic attributes and "Write your pr
   assert.deepEqual({ ...card.chatComposerEditor, ariaLabel: { ...card.chatComposerEditor.ariaLabel } }, { role: 'textbox', testId: 'chat-input',
     kindAttribute: 'data-composer-editor', kind: 'classic', ariaLabel: { defaultMessage: 'Write your prompt to Claude', id: 'uxkiTeN6WU' },
     ariaMultiline: 'true', ariaRequired: 'false', ariaInvalid: 'false', ariaDescribedby: 'claude-code-nudge-body' });
+  assert.deepEqual({ ...card.chatComposerMarlinEditor, ariaLabel: { ...card.chatComposerMarlinEditor.ariaLabel } }, { testId: 'chat-input', kindAttribute: 'data-composer-editor', kind: 'marlin',
+    hostShapeAttribute: 'data-chat-host-shape', draftPersistedAttribute: 'data-draft-persisted', ariaLabel: { defaultMessage: 'Write your prompt to Claude', id: 'uxkiTeN6WU' },
+    ariaDescribedby: 'claude-code-nudge-body',
+    // composer U-ALL-FIX-1126 new#3: shared-2 Ov's two answers (gD's data-chat-host-shape value; the host takes "hub").
+    hostShape: { hub: 'hub', legacy: 'legacy' } });
   const en = JSON.parse(fs.readFileSync(path.join(app, '../reference/snapshots/claude-4.16336.0-20261104/ion-dist/i18n/en-US.json'), 'utf8'));
   assert.equal(en.uxkiTeN6WU, 'Write your prompt to Claude');
   const base = { draft: '', setDraft: noop, onSubmit: noop, onMenu: noop, onStop: noop, running: false, sending: false, permission: 'auto', model: { model: 'fixture' }, workdir: '/tmp/fixture' };
   const editorTag = props => { const html = renderToStaticMarkup(h(composer.SourceComposer, { ...base, ...props })); const at = html.indexOf('role="textbox"'); return html.slice(html.lastIndexOf('<div', at), html.indexOf('>', at) + 1); };
   for (const mode of ['chat', 'cowork']) {
     const tag = editorTag({ mode });
-    for (const piece of ['data-testid="chat-input"', 'data-composer-editor="classic"', 'aria-required="false"', 'aria-invalid="false"', 'aria-label="Write your prompt to DeepSeek"', 'aria-multiline="true"'])
+    // chat-home r4-02 (U-MARLIN): gD's marlin editor — data-composer-editor "marlin" and aria-describedby; fix2: gD's
+    // attributes reach shared-9 av (ChatComposerEditorImpl), whose own {aria-required, aria-invalid: "false"} they sit over,
+    // so those stay. av carries no rows / aria-autocomplete / aria-expanded / placeholder.
+    for (const piece of ['data-testid="chat-input"', 'data-composer-editor="marlin"', 'aria-describedby="claude-code-nudge-body"', 'aria-label="Write your prompt to DeepSeek"', 'aria-multiline="true"', 'aria-required="false"', 'aria-invalid="false"'])
       assert.ok(tag.includes(piece), `${mode}: ${piece} in ${tag}`);
+    assert.doesNotMatch(tag, / rows=| aria-autocomplete=| aria-expanded=| placeholder=/, mode);
+    assert.deepEqual({ ...card.chatComposerEditorImpl }, { role: 'textbox', ariaMultiline: 'true', ariaRequired: 'false', ariaInvalid: 'false', ariaPlaceholderAttribute: 'aria-placeholder' });
   }
   const code = editorTag({ mode: 'code' });
   assert.ok(code.includes('aria-label="Prompt"') && !code.includes('data-composer-editor') && !code.includes('chat-input'), 'Code keeps wF\'s editor');

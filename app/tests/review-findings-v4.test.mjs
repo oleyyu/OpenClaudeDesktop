@@ -3,6 +3,7 @@
 // The 3.6556.2 graph (src/generated/review-findings) keeps serving the host and pierre-changes, which links it by
 // original identity, until the cutover; tests/review-findings*.test.mjs keep pinning it. Official code is never executed
 // here: the generated modules are imported, the chunks only read as text.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -170,7 +171,7 @@ test('the card renders the 4.16336.0 layout through the host adapters', async ()
     React.createElement(ReviewFindingCard, { sessionId: null, annotation, onDismiss() {}, onFix() {}, onNext() {}, ...props })));
   const open = render({ current: true, status: 'open' });
   assert.match(open, /aria-current="true"/);
-  assert.match(open, /border-accent ring-1 ring-accent/);
+  assert.match(open, /border-accent ring-1 ring-accent forced-colors:border-2 forced-colors:border-\[color:Highlight\]/);
   assert.match(open, />Claude</);
   assert.match(open, />Lines 3–5</);
   assert.match(open, />Confirmed</);

@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sessionSurface, validSurface } from './surface-policy.mjs';
+import { coworkHostCwdStorage } from './cowork-runtime/core-cowork.mjs';
 
 export const CONTEXT_SURFACES = Object.freeze(['chat', 'cowork']);
 export const CONTEXT_METHODS = Object.freeze(['thread/start', 'thread/resume']);
@@ -108,16 +109,21 @@ function rememberThread(id, surface) {
 /**
  * agent-tools-host.cjs's sessionSurface service (main.cjs host.provide): the surface of the session a tool server
  * names — a start token's from its thread/start request, else the thread's (sessionMetadata), else code.
+ * A server that names no session (a core that runs one server per folder for every session in it: OpenCode,
+ * agent-tools-opencode.mjs) is asked with { id: null, identity: null, cwd: the folder it runs in }: a Cowork session's
+ * host-cwd is that session's alone (core-cowork.mjs coworkHostCwdStorage), so its server is listed Cowork's tools, also
+ * before the thread exists. Only what is listed: each call is still judged by the session it names.
  * @param {() => object} getConfig
+ * @param {{ userData?: string|null }} [options]  the app data folder (Cowork's storage roots); without it, no folder is Cowork's
  */
-export function sessionSurfaceResolver(getConfig) {
+export function sessionSurfaceResolver(getConfig, { userData = null } = {}) {
   return (session) => {
     const id = typeof session?.id === 'string' && session.id ? session.id : null;
     const pending = startSurface(session?.identity);
     // Asked for a bound token: its thread keeps that surface (a tool call's ctx names the thread alone, and main writes
     // the thread's sessionMetadata only after an await).
     if (pending) { if (id) rememberThread(id, pending); return pending; }
-    if (!id) return 'code';
+    if (!id) return userData && !session?.identity && coworkHostCwdStorage(session?.cwd, userData) ? 'cowork' : 'code';
     const recorded = getConfig()?.sessionMetadata?.[id]?.surface;
     if (validSurface(recorded)) return recorded;
     return threadSurfaces.get(id) ?? sessionSurface(id, getConfig()?.sessionMetadata);

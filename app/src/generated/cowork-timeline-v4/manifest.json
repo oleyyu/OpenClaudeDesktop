@@ -1,0 +1,1819 @@
+{
+  "referenceVersion": "4.16336.0",
+  "referenceSnapshot": "snapshots/claude-4.16336.0-20261104",
+  "generator": "scripts/extract-cowork-timeline-v4.mjs",
+  "adapterModule": "src/source-cowork-timeline-v4-adapters.jsx",
+  "linkedAreas": [
+    {
+      "area": "working-line-v4",
+      "modules": [
+        "vendor-motion.mjs"
+      ]
+    },
+    {
+      "area": "code-composer-v4",
+      "modules": [
+        "chat-composer-presence.mjs"
+      ]
+    },
+    {
+      "area": "cowork-scheduled-v4",
+      "modules": [
+        "vendor-icons-Ik4Kjn0I.mjs"
+      ]
+    }
+  ],
+  "sharedGraph": "cds-core",
+  "modules": [
+    {
+      "target": "shared-frame.mjs",
+      "source": "shared-frame-CJdE5Ria.js",
+      "sourceSha256": "b6a5f61e0f243a48215fab7f3d65958d693d715e565f57af4e0ff35ae14697bc",
+      "sha256": "01c41ae533860df9e11082a5d88bf09d0cc203722e86479c5195af00603a920c",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "J9",
+          "sha256": "ca7ddb6034a5a5374320a12a4daca9ac6443bce6f91d7df5d979795e575805fb"
+        },
+        {
+          "name": "J8",
+          "sha256": "eb5d795f0739cc3c17f8a0c98006f81d73ae4c3af3e4769afcbf8c5bfb2c9ed0"
+        },
+        {
+          "name": "J0",
+          "sha256": "2be922c4a5c9f4b2ce3834a6c2445d46bac9d12f13e80edad0ce00ae3c597061"
+        },
+        {
+          "name": "J1",
+          "sha256": "90115ec6fab3fa87e5595ba8510be0d8358228a2ebaa4f401f3f57cc68da1c02"
+        },
+        {
+          "name": "J2",
+          "sha256": "59d967dff21fbdf7fdd4cc4a9fb5c16c477c0c8d716bbdf2b812ed4ba8993eb4"
+        },
+        {
+          "name": "J3",
+          "sha256": "a3a151da51d4962a782d5de1c3f201d436f6f005690149fd8e54064016e76c22"
+        },
+        {
+          "name": "J4",
+          "sha256": "f413d19ac30f7bb64a90764af85cd29c66a8824d1a15e7a5b94d4a36e6b005c5"
+        },
+        {
+          "name": "J5",
+          "sha256": "101acb075573001f1756e985e6a9198860130b55bd62c9b50a2cd8eba6a0dfef"
+        },
+        {
+          "name": "K0",
+          "sha256": "36ecfa9d21d34e63ba007e2188f58eecccc9197999c1e5ec6c501794e1400f4c"
+        },
+        {
+          "name": "K1",
+          "sha256": "3ba1df1b203477e5f87a3385a3cca1c53d9c5b253a9c765e72bdc6ac93e0dfc5"
+        },
+        {
+          "name": "K2",
+          "sha256": "7d4968137ebec422b65baa77806c57a6be36ff55d62953d1e2321748c0ab4751"
+        },
+        {
+          "name": "K3",
+          "sha256": "aedf510a103c06562de3370ca0eaf1572c6d6f7725ab1b51730bfb0ec71e8f5f"
+        },
+        {
+          "name": "K4",
+          "sha256": "6b31ef4b8b3ba1c4ff286ba20697b1a4969bcc3e2605ddecf752480f0cc8c3d1"
+        },
+        {
+          "name": "K5",
+          "sha256": "8dd1688fcd9c8fa0fc20a0dac16b580576133b6739eb1810b05f049bddb0ed8a"
+        },
+        {
+          "name": "I1",
+          "sha256": "fe77ba5764038938f55b53c60f9327bb1d7b7a5ba7a175f3cfb0d30bee4d6475"
+        },
+        {
+          "name": "I2",
+          "sha256": "359eb3218d00445c9289890a42a3631e8ba55d331418ef62e40dcfc45e699606"
+        },
+        {
+          "name": "I3",
+          "sha256": "af2685ac5c499b5a5f4dc617f783a9b41701e75251bbcce77a0906e48b0cdd0f"
+        },
+        {
+          "name": "I5",
+          "sha256": "e18f9d06dfbb82535d0b012ac0a04c125ee85a60868e254fab5b3a8ab5ec3fc5"
+        },
+        {
+          "name": "Z1",
+          "sha256": "20a4648bbe3451434891b2310a7d9d80ca712ddedb0872a934a36407ddcbc0c5"
+        },
+        {
+          "name": "Z5",
+          "sha256": "25242e82785d4e208a798bfd45e0a787e1521b2a9cf06cc00dcd372b0c755045"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "Je",
+          "from": "react/compiler-runtime",
+          "name": "c",
+          "via": "vendor-frame-BckkO60Y.js:ko",
+          "kind": "react"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "I1",
+        "I2",
+        "I3",
+        "I5",
+        "J0",
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "J5",
+        "J9",
+        "K0",
+        "K1",
+        "K2",
+        "K3",
+        "K4",
+        "K5",
+        "Z1",
+        "Z5"
+      ],
+      "heldByViewTabs": [
+        "I1",
+        "I2",
+        "I3",
+        "I5",
+        "J0",
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "J5",
+        "J8",
+        "J9",
+        "K0",
+        "K1",
+        "K2",
+        "K3",
+        "K4",
+        "K5",
+        "Z1",
+        "Z5"
+      ]
+    },
+    {
+      "target": "shared-0.mjs",
+      "source": "shared-0-CnnWnVrT.js",
+      "sourceSha256": "eb5fb89d8b47627c28969bd1df41f25a49a3e1d6ed91c5af2d980d5847d78ae1",
+      "sha256": "63b8bc9f348a6f6921cc11f8e714fffab2d82e6778bf0f9dcc7cc31fe2777c66",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "N",
+          "sha256": "3af72c3d7ce0c9a457874a812d7335ab7b0007b90acda6355d05ae28f34de33c"
+        },
+        {
+          "name": "Ic",
+          "sha256": "79ddfdac8f41933c2d26fedf9856a17ef6326a67173524c795791eb1ecf1cbbf"
+        },
+        {
+          "name": "Lc",
+          "sha256": "361e0e2f898442500c699181b6730d7c2d5bb4e81bf3ee1c070bd09aa980716b"
+        },
+        {
+          "name": "Rc",
+          "sha256": "7a07e72b179a7886db563ee75b5a8bbd5115628fda0b23a9b88120a0193bda65"
+        },
+        {
+          "name": "Tl",
+          "sha256": "080c8b46ca6e0c49eecb52b81d5cccf28de3e9c15a1747d40107def4bd636cb2"
+        },
+        {
+          "name": "Y",
+          "sha256": "c80ba8d0bb05b19905d9ec12c1990ce1f4d22d4a0bed1a0f58023ea5f8417fdc"
+        },
+        {
+          "name": "SV",
+          "sha256": "42eadf1682c79d76b345948a77efff4f655184a496b8e28aac688ebea0a62022"
+        },
+        {
+          "name": "O6",
+          "sha256": "421d37608fcc6accd96d271bde88bf030c2a4caac3de4a8ec59dd26c6d0f1706"
+        },
+        {
+          "name": "e8",
+          "sha256": "3c0e0b2100268c46515d270eab493ba3ee00f2b20a3a27a9565a3110665f53bb"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "Ac",
+          "from": "../cds-core/shared-0.mjs",
+          "name": "Ac",
+          "via": "shared-0-CnnWnVrT.js#Ac",
+          "kind": "shared-graph",
+          "original": "Ac"
+        },
+        {
+          "local": "Fc",
+          "from": "../cds-core/shared-0.mjs",
+          "name": "Fc",
+          "via": "shared-0-CnnWnVrT.js#Fc",
+          "kind": "shared-graph",
+          "original": "Fc"
+        },
+        {
+          "local": "Pc",
+          "from": "../cds-core/shared-0.mjs",
+          "name": "Pc",
+          "via": "shared-0-CnnWnVrT.js#Pc",
+          "kind": "shared-graph",
+          "original": "Pc"
+        },
+        {
+          "local": "bV",
+          "from": "../cds-core/shared-0.mjs",
+          "name": "bV",
+          "via": "shared-0-CnnWnVrT.js#bV",
+          "kind": "shared-graph",
+          "original": "bV"
+        },
+        {
+          "local": "jc",
+          "from": "../cds-core/shared-0.mjs",
+          "name": "jc",
+          "via": "shared-0-CnnWnVrT.js#jc",
+          "kind": "shared-graph",
+          "original": "jc"
+        },
+        {
+          "local": "xV",
+          "from": "../cds-core/shared-0.mjs",
+          "name": "xV",
+          "via": "shared-0-CnnWnVrT.js#xV",
+          "kind": "shared-graph",
+          "original": "xV"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "N",
+        "O6",
+        "Rc",
+        "SV",
+        "Tl",
+        "Y",
+        "e8"
+      ],
+      "heldByViewTabs": [
+        "Ic",
+        "Lc",
+        "N",
+        "Rc",
+        "SV",
+        "Tl",
+        "Y"
+      ]
+    },
+    {
+      "target": "shared-25.mjs",
+      "source": "shared-25-D-aF0gt9.js",
+      "sourceSha256": "29089e649e4a1179c6a21019ba8d9c78732c4d70a3ce66587f311002189a7183",
+      "sha256": "70a8b97c2f97f791c0d8ef8ffc33b862f20c0146514feab38bd62f6fa5b415d4",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "ji",
+          "sha256": "d0a224c000d463044907de8b57379ee4f1fb22c399c703c6d70d5a0d2aea8c63"
+        },
+        {
+          "name": "Mi",
+          "sha256": "886956f2af4ef84484b7bab8459270426b5854d153df6c679493a8b0944421c8"
+        },
+        {
+          "name": "XL",
+          "sha256": "d5f8fb44ce3d4ecfb56d3e0abe603f3b9dd9e2eaf85b0160ef160f6ca0f61539"
+        },
+        {
+          "name": "ZL",
+          "sha256": "569fba14b667f76514b82f0923627be9a493c1605ab20a2198300d8278a15aa1"
+        },
+        {
+          "name": "QL",
+          "sha256": "0e3adc20f1dac6cc3e855ff579cacb0c63aad5bc828436ccab78efcc7acf47d3"
+        },
+        {
+          "name": "$L",
+          "sha256": "05e6303379d21c023fa2d0ba8fc9177c4c8adae630853ef90f4fb5fad33d659f"
+        },
+        {
+          "name": "ZV",
+          "sha256": "2ea48afa31a252a5f7b24fb36796c918cfac3355a0ea2a421c83f72b51ab0c79"
+        },
+        {
+          "name": "rH",
+          "sha256": "c1101f944c2d5f434d16215b889840b7bf5d88f48b93ad03d904aca588fa09a6"
+        },
+        {
+          "name": "iH",
+          "sha256": "803fdc8b282b494708aaff36a72b232625547bd2f43c59216c7846f07887b66d"
+        },
+        {
+          "name": "uH",
+          "sha256": "7443fb4dbc4859981b3ecab5fd0752381f8eaf09994f0aa600545462b1641eb8"
+        },
+        {
+          "name": "gH",
+          "sha256": "d5b0e881e4be5f1ddab8831616c60ec6a9673647885d446bbdbf94389a0af5df"
+        },
+        {
+          "name": "vH",
+          "sha256": "ad6cce9c421efdec1502d1f504a4c9d381240a763d029f878a789ef9cf3a76c3"
+        },
+        {
+          "name": "wH",
+          "sha256": "9f1843c06de124358f50702c5b8ddd0abc80e873a050789c05d7ebfcf6bb9562"
+        },
+        {
+          "name": "TH",
+          "sha256": "387692402e9e59dffecdea2be02806c43999036ca371f8c459edfe318d06ea0f"
+        },
+        {
+          "name": "DH",
+          "sha256": "9d3fe813cfed080d545e9773302f22e0de89ce8e6958e6c4cdf18931f23d0727"
+        },
+        {
+          "name": "kH",
+          "sha256": "04cedeaf562294ec7cc338c27d89acf05b455521ac499f250dfc60ecbe952294"
+        },
+        {
+          "name": "MH",
+          "sha256": "e0d18b76e05f51dd44b5c483a2cd7933840b292b9341bf9c87530759b56ca9c3"
+        },
+        {
+          "name": "NH",
+          "sha256": "5f58e94edee095c293ee95eaa7ec96a9cc37626489b4cda37bc7c21c780b06be"
+        },
+        {
+          "name": "PH",
+          "sha256": "6eb3adc23199c63453595078ab05deea1cdc0334a12c1cd40cb8aa2dc7b1bc43"
+        },
+        {
+          "name": "zH",
+          "sha256": "6783fd62679a87ac883e2e3269531cf3bf2f452780bb37fabacfa4318f270b85"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "CH",
+          "from": "../cds-core/shared-25.mjs",
+          "name": "CH",
+          "via": "shared-25-D-aF0gt9.js#CH",
+          "kind": "shared-graph",
+          "original": "CH"
+        },
+        {
+          "local": "I2",
+          "from": "./shared-frame.mjs",
+          "name": "I2",
+          "via": "shared-frame-CJdE5Ria.js:im",
+          "kind": "generated"
+        },
+        {
+          "local": "J1",
+          "from": "./shared-frame.mjs",
+          "name": "J1",
+          "via": "shared-frame-CJdE5Ria.js:lm",
+          "kind": "generated"
+        },
+        {
+          "local": "J2",
+          "from": "./shared-frame.mjs",
+          "name": "J2",
+          "via": "shared-frame-CJdE5Ria.js:um",
+          "kind": "generated"
+        },
+        {
+          "local": "J3",
+          "from": "./shared-frame.mjs",
+          "name": "J3",
+          "via": "shared-frame-CJdE5Ria.js:dm",
+          "kind": "generated"
+        },
+        {
+          "local": "J4",
+          "from": "./shared-frame.mjs",
+          "name": "J4",
+          "via": "shared-frame-CJdE5Ria.js:fm",
+          "kind": "generated"
+        },
+        {
+          "local": "J9",
+          "from": "./shared-frame.mjs",
+          "name": "J9",
+          "via": "shared-frame-CJdE5Ria.js:hm",
+          "kind": "generated"
+        },
+        {
+          "local": "K1",
+          "from": "./shared-frame.mjs",
+          "name": "K1",
+          "via": "shared-frame-CJdE5Ria.js:_m",
+          "kind": "generated"
+        },
+        {
+          "local": "K2",
+          "from": "./shared-frame.mjs",
+          "name": "K2",
+          "via": "shared-frame-CJdE5Ria.js:vm",
+          "kind": "generated"
+        },
+        {
+          "local": "K3",
+          "from": "./shared-frame.mjs",
+          "name": "K3",
+          "via": "shared-frame-CJdE5Ria.js:ym",
+          "kind": "generated"
+        },
+        {
+          "local": "K4",
+          "from": "./shared-frame.mjs",
+          "name": "K4",
+          "via": "shared-frame-CJdE5Ria.js:bm",
+          "kind": "generated"
+        },
+        {
+          "local": "L",
+          "from": "./shared-0.mjs",
+          "name": "Y",
+          "via": "shared-0-CnnWnVrT.js:Ed",
+          "kind": "generated"
+        },
+        {
+          "local": "R",
+          "from": "./shared-0.mjs",
+          "name": "N",
+          "via": "shared-0-CnnWnVrT.js:FS",
+          "kind": "generated"
+        },
+        {
+          "local": "SH",
+          "from": "../cds-core/shared-25.mjs",
+          "name": "SH",
+          "via": "shared-25-D-aF0gt9.js#SH",
+          "kind": "shared-graph",
+          "original": "SH"
+        },
+        {
+          "local": "Z1",
+          "from": "./shared-frame.mjs",
+          "name": "Z1",
+          "via": "shared-frame-CJdE5Ria.js:Sm",
+          "kind": "generated"
+        },
+        {
+          "local": "_H",
+          "from": "../cds-core/shared-25.mjs",
+          "name": "_H",
+          "via": "shared-25-D-aF0gt9.js#_H",
+          "kind": "shared-graph",
+          "original": "_H"
+        },
+        {
+          "local": "jH",
+          "from": "../cds-core/shared-25.mjs",
+          "name": "jH",
+          "via": "shared-25-D-aF0gt9.js#jH",
+          "kind": "shared-graph",
+          "original": "jH"
+        },
+        {
+          "local": "l",
+          "from": "react",
+          "name": "useSyncExternalStore",
+          "via": "vendor-frame-BckkO60Y.js:Eo",
+          "kind": "react"
+        },
+        {
+          "local": "p",
+          "from": "react",
+          "name": "useState",
+          "via": "vendor-frame-BckkO60Y.js:To",
+          "kind": "react"
+        },
+        {
+          "local": "re",
+          "from": "./shared-0.mjs",
+          "name": "SV",
+          "via": "shared-0-CnnWnVrT.js:Dd",
+          "kind": "generated"
+        },
+        {
+          "local": "yH",
+          "from": "../cds-core/shared-25.mjs",
+          "name": "yH",
+          "via": "shared-25-D-aF0gt9.js#yH",
+          "kind": "shared-graph",
+          "original": "yH"
+        },
+        {
+          "local": "ye",
+          "from": "./shared-0.mjs",
+          "name": "Rc",
+          "via": "shared-0-CnnWnVrT.js:IS",
+          "kind": "generated"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "$L",
+        "ji",
+        "zH"
+      ],
+      "heldByViewTabs": [
+        "DH",
+        "TH",
+        "XL",
+        "ZL",
+        "ZV",
+        "gH",
+        "iH",
+        "kH",
+        "rH",
+        "uH",
+        "wH"
+      ]
+    },
+    {
+      "target": "shared-183.mjs",
+      "source": "shared-183-B2N6Zy4J.js",
+      "sourceSha256": "ef19933e2d466d6f2024d69a025682fee0a0ce82c175d4afd30b1109920e4001",
+      "sha256": "43036a3d2b935e99937381223745fd738767ac251db05fd9a000becb893797dd",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "cN",
+          "sha256": "7141e009c5da594f591cc425391947e375d1d4be043ecff4c1e6e16b1193bd5a"
+        },
+        {
+          "name": "lN",
+          "sha256": "3821047a4a5364c842723e1c8a85711b543c2210d184ad5b3116a1866a3ea3de"
+        },
+        {
+          "name": "dN",
+          "sha256": "4c85cec262d93cd2def7c85ca476819f1cd9094a94a5eb7f64104e9fe2293294"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "J3",
+          "from": "./shared-frame.mjs",
+          "name": "J3",
+          "via": "shared-frame-CJdE5Ria.js:dm",
+          "kind": "generated"
+        },
+        {
+          "local": "J9",
+          "from": "./shared-frame.mjs",
+          "name": "J9",
+          "via": "shared-frame-CJdE5Ria.js:hm",
+          "kind": "generated"
+        },
+        {
+          "local": "K3",
+          "from": "./shared-frame.mjs",
+          "name": "K3",
+          "via": "shared-frame-CJdE5Ria.js:ym",
+          "kind": "generated"
+        },
+        {
+          "local": "Lr",
+          "from": "./shared-25.mjs",
+          "name": "zH",
+          "via": "shared-25-D-aF0gt9.js:_r",
+          "kind": "generated"
+        },
+        {
+          "local": "ti",
+          "from": "./shared-25.mjs",
+          "name": "ji",
+          "via": "shared-25-D-aF0gt9.js:tv",
+          "kind": "generated"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "dN"
+      ],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "timeline-blocks.mjs",
+      "source": "c05b96c7f-3na38kSt.js",
+      "sourceSha256": "04eadbc4f8a4fb4fe3ec30d62ab7646d92b77ef66e18dec8ab7440c7cec00dfc",
+      "sha256": "627a1662bd2fe92a904d722faf5f93817ddf3d0d84c0b0be8321039cce244cdd",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "xi",
+          "sha256": "0d0f5e10a7e8deef8036c1d5dc870f38d650c45363d8e1cdb65ae401cb29b392"
+        },
+        {
+          "name": "Si",
+          "sha256": "f4e0d866688acf2fe8b803ce7e18391c3acc5ab2bd9f86debc74959484a028f7"
+        },
+        {
+          "name": "Ci",
+          "sha256": "287eddb68d640e7b2561a7ec581c936800e39053d0b886df54ea9d62f77f2721"
+        },
+        {
+          "name": "wi",
+          "sha256": "db41795500fe2b55155ca055d2103f8e6c9fb5e0d4ecaf6d63bf164da8f06993"
+        },
+        {
+          "name": "Ei",
+          "sha256": "0ddd76a12820c1b2524a48b2db4966b594d5bd2474d5a9226e9ce944bf85d352"
+        },
+        {
+          "name": "Di",
+          "sha256": "a9652c8aa14b4479a6f35dbca9aeb8995344daedbed046caadb1444b7414cb3e"
+        },
+        {
+          "name": "Oi",
+          "sha256": "41daa41865554c9586b47cd6d7fdc163bbef38603e98bbf0e448d8bd7493af8c"
+        },
+        {
+          "name": "ki",
+          "sha256": "c7dd0c5565a0267c91e66efcf74db293f09e45eddf2c58605afb2da42746cd1c"
+        },
+        {
+          "name": "Ai",
+          "sha256": "8770062e83e20cac6e09b3d39f2b6898b4e38d359e9ac5ed1dd678a1acbf7c48"
+        },
+        {
+          "name": "ji",
+          "sha256": "4d34b255664fda9c9fff58ac0035af725e1ada0a3157dbbd178b11917405adbc"
+        },
+        {
+          "name": "Mi",
+          "sha256": "78fbe2da1b623155de9c71b6f26530fc4efd05402aed56e724013ded4321a2e0"
+        },
+        {
+          "name": "Ni",
+          "sha256": "db829fd4c3dcd19b339570e671f52ddc6a3139639c7e0530213bf917185ccf70"
+        },
+        {
+          "name": "Pi",
+          "sha256": "9ceb89d0312757936c1e8262621d677276b8e938f8d2b9b68ecec0977fb1d0ee"
+        },
+        {
+          "name": "Fi",
+          "sha256": "addb5270d35a7aab94266a4463060a7d3db3a73d853ff7fb52c38f6769f723e1"
+        },
+        {
+          "name": "Ii",
+          "sha256": "a5cfc5881942bc8829b85409231b600aa2937241b4f2607dc19e010c13f6c847"
+        },
+        {
+          "name": "Li",
+          "sha256": "b2de4e8a6a8acb3b99f1011e6d45f80c011b6f4188caafa0c3f13dc9e57e94c5"
+        },
+        {
+          "name": "Ri",
+          "sha256": "9bcfc32312aeff56c6ea7a70eba934189a58344303f29adc3c9ca4203d5e30a7"
+        },
+        {
+          "name": "zi",
+          "sha256": "600e2199f1d685d315e5a2abe52e7429a99d2db983a5096ddf15d1561bccc441"
+        },
+        {
+          "name": "Bi",
+          "sha256": "c4d55978e6484d17954985ddca0147e081b1af0209b3216187cf7706bf64d4ab"
+        },
+        {
+          "name": "Vi",
+          "sha256": "448dbb363f021407d63e08119ba2cabbe18fcd977b0d9872cabfaf36063fcd09"
+        },
+        {
+          "name": "Hi",
+          "sha256": "066b8d029faca97b8d8cd6eaf125d4471ceeb03d891e861602925ddd0caf9c66"
+        },
+        {
+          "name": "Ui",
+          "sha256": "60c072bbc36c81348c3ed127a7e2fae23039edf127da03dd2b1933f759f85dae"
+        },
+        {
+          "name": "Wi",
+          "sha256": "4e898422367412a13338e263f18d4687c90bac4abd687e841425e7b7724bc3f9"
+        },
+        {
+          "name": "Gi",
+          "sha256": "92d3e3888121a0ec7402951e8a8c1d419a543fef66eeaecb2ec1b270d9e55744"
+        },
+        {
+          "name": "Ki",
+          "sha256": "bb23f8f808a2f72835fb2576f603fbfc0195ca74bb40c02e301bfe9569506754"
+        },
+        {
+          "name": "qi",
+          "sha256": "59c696b18e61254376cdbfaa6fdd8f8fd04659c6fa48a06c3529dab1b6f5c6d6"
+        },
+        {
+          "name": "Ji",
+          "sha256": "122381cebae833f410b15a7dddd67c6aacd005d91f3faf753d947883583a09af"
+        },
+        {
+          "name": "Yi",
+          "sha256": "3b7527617bc76cae74ccebe574604ac357d1f4b999e75cf95a2b9c15a9d11577"
+        },
+        {
+          "name": "Xi",
+          "sha256": "30e466ecbf6731f6fea51463872da62279146706adf711776ce450cf45851e17"
+        },
+        {
+          "name": "Zi",
+          "sha256": "fb32b9462a4c8f095b82302f76fde97cb4db36064caa85d66437a8ab3af00bcc"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "E",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsIcon",
+          "via": "shared-frame-CJdE5Ria.js:lf",
+          "kind": "shared-graph",
+          "original": "Bs"
+        },
+        {
+          "local": "I1",
+          "from": "./shared-frame.mjs",
+          "name": "I1",
+          "via": "shared-frame-CJdE5Ria.js:rm",
+          "kind": "generated"
+        },
+        {
+          "local": "I2",
+          "from": "./shared-frame.mjs",
+          "name": "I2",
+          "via": "shared-frame-CJdE5Ria.js:im",
+          "kind": "generated"
+        },
+        {
+          "local": "In",
+          "from": "../../source-cowork-timeline-v4-adapters.jsx",
+          "name": "FormattedMessage",
+          "via": "vendor-intl-BJgYK7RA.js:l",
+          "kind": "adapter",
+          "original": "Gt"
+        },
+        {
+          "local": "J1",
+          "from": "./shared-frame.mjs",
+          "name": "J1",
+          "via": "shared-frame-CJdE5Ria.js:lm",
+          "kind": "generated"
+        },
+        {
+          "local": "J2",
+          "from": "./shared-frame.mjs",
+          "name": "J2",
+          "via": "shared-frame-CJdE5Ria.js:um",
+          "kind": "generated"
+        },
+        {
+          "local": "J3",
+          "from": "./shared-frame.mjs",
+          "name": "J3",
+          "via": "shared-frame-CJdE5Ria.js:dm",
+          "kind": "generated"
+        },
+        {
+          "local": "J4",
+          "from": "./shared-frame.mjs",
+          "name": "J4",
+          "via": "shared-frame-CJdE5Ria.js:fm",
+          "kind": "generated"
+        },
+        {
+          "local": "J5",
+          "from": "./shared-frame.mjs",
+          "name": "J5",
+          "via": "shared-frame-CJdE5Ria.js:pm",
+          "kind": "generated"
+        },
+        {
+          "local": "J9",
+          "from": "./shared-frame.mjs",
+          "name": "J9",
+          "via": "shared-frame-CJdE5Ria.js:hm",
+          "kind": "generated"
+        },
+        {
+          "local": "K1",
+          "from": "./shared-frame.mjs",
+          "name": "K1",
+          "via": "shared-frame-CJdE5Ria.js:_m",
+          "kind": "generated"
+        },
+        {
+          "local": "K2",
+          "from": "./shared-frame.mjs",
+          "name": "K2",
+          "via": "shared-frame-CJdE5Ria.js:vm",
+          "kind": "generated"
+        },
+        {
+          "local": "K3",
+          "from": "./shared-frame.mjs",
+          "name": "K3",
+          "via": "shared-frame-CJdE5Ria.js:ym",
+          "kind": "generated"
+        },
+        {
+          "local": "K4",
+          "from": "./shared-frame.mjs",
+          "name": "K4",
+          "via": "shared-frame-CJdE5Ria.js:bm",
+          "kind": "generated"
+        },
+        {
+          "local": "K5",
+          "from": "./shared-frame.mjs",
+          "name": "K5",
+          "via": "shared-frame-CJdE5Ria.js:xm",
+          "kind": "generated"
+        },
+        {
+          "local": "On",
+          "from": "../code-composer-v4/chat-composer-presence.mjs",
+          "name": "Presence",
+          "via": "shared-5-u8kha2eH.js:Bm",
+          "kind": "linked",
+          "original": "Ud"
+        },
+        {
+          "local": "S",
+          "from": "react",
+          "name": "useLayoutEffect",
+          "via": "vendor-frame-BckkO60Y.js:xo",
+          "kind": "react"
+        },
+        {
+          "local": "Z1",
+          "from": "./shared-frame.mjs",
+          "name": "Z1",
+          "via": "shared-frame-CJdE5Ria.js:Sm",
+          "kind": "generated"
+        },
+        {
+          "local": "Z5",
+          "from": "./shared-frame.mjs",
+          "name": "Z5",
+          "via": "shared-frame-CJdE5Ria.js:Em",
+          "kind": "generated"
+        },
+        {
+          "local": "b",
+          "from": "react",
+          "name": "useContext",
+          "via": "vendor-frame-BckkO60Y.js:po",
+          "kind": "react"
+        },
+        {
+          "local": "d",
+          "from": "react",
+          "name": "Children",
+          "via": "vendor-frame-BckkO60Y.js:Ja",
+          "kind": "react"
+        },
+        {
+          "local": "en",
+          "from": "./shared-183.mjs",
+          "name": "dN",
+          "via": "shared-183-B2N6Zy4J.js:Uc",
+          "kind": "generated"
+        },
+        {
+          "local": "f",
+          "from": "react/jsx-runtime",
+          "name": "jsxs",
+          "via": "vendor-frame-BckkO60Y.js:Ka",
+          "kind": "react"
+        },
+        {
+          "local": "g",
+          "from": "react",
+          "name": "memo",
+          "via": "vendor-frame-BckkO60Y.js:co",
+          "kind": "react"
+        },
+        {
+          "local": "l",
+          "from": "../cds-core/vendor-frame.mjs",
+          "name": "clsx",
+          "via": "vendor-frame-BckkO60Y.js:Fa",
+          "kind": "shared-graph",
+          "original": "ke"
+        },
+        {
+          "local": "p",
+          "from": "react",
+          "name": "useState",
+          "via": "vendor-frame-BckkO60Y.js:To",
+          "kind": "react"
+        },
+        {
+          "local": "u",
+          "from": "react/jsx-runtime",
+          "name": "jsx",
+          "via": "vendor-frame-BckkO60Y.js:Ga",
+          "kind": "react"
+        },
+        {
+          "local": "v",
+          "from": "react",
+          "name": "createContext",
+          "via": "vendor-frame-BckkO60Y.js:no",
+          "kind": "react"
+        },
+        {
+          "local": "x",
+          "from": "react",
+          "name": "useRef",
+          "via": "vendor-frame-BckkO60Y.js:wo",
+          "kind": "react"
+        },
+        {
+          "local": "y",
+          "from": "react",
+          "name": "isValidElement",
+          "via": "vendor-frame-BckkO60Y.js:oo",
+          "kind": "react"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "Ci",
+        "Fi",
+        "Ji",
+        "Mi",
+        "Si",
+        "Xi",
+        "Yi",
+        "wi",
+        "xi"
+      ],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "shared-1.mjs",
+      "source": "shared-1-D1bGaTaN.js",
+      "sourceSha256": "bc66aa8473c6bb2c7f6c179732a63f6cb9b8b69572abc2ebaf7c1e31d5eeb0ea",
+      "sha256": "e03b72c91ce9678d1bae8714505dedd8934049f737c606cf3c86eff058655644",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "o6",
+          "sha256": "5e177f675f386fd60c86ef7a069ea5d5db58896bb32ef4e08ebeb99ba6788502"
+        },
+        {
+          "name": "Q",
+          "sha256": "fe1007645fe3b7b60f8664eef50c93b0cebc5c717b40899a457155198cc36854"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "D",
+          "from": "react",
+          "name": "createElement",
+          "via": "vendor-frame-BckkO60Y.js:ro",
+          "kind": "react"
+        },
+        {
+          "local": "_e",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsIcon",
+          "via": "shared-frame-CJdE5Ria.js:lf",
+          "kind": "shared-graph",
+          "original": "Bs"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "Q"
+      ],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "turn-timeline.mjs",
+      "source": "cc1aae219-BbSf__8R.js",
+      "sourceSha256": "d3fa3ea4f4d7c91c4f9bf37c572230a56cf672f7deadf2078e9adbb9959299e5",
+      "sha256": "c7c4e63515073fea4458df4981f251a5fce4ca0c3bc001eee2b21a27ae946900",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "OL",
+          "sha256": "42be5af6d81876d3dbd0cb3d9eb2fd9b622a67d04e7c2a79727d07b85d2a492c"
+        },
+        {
+          "name": "kL",
+          "sha256": "bdf43c56eaea7b153f1bcdc5ede552a0e188bb339cc0c4340eee6d4d880b708e"
+        },
+        {
+          "name": "AL",
+          "sha256": "507ca1143b9f2c6cb53be552cfec7365c0df1edb6fa3e177a39c91b886fb8e3b"
+        },
+        {
+          "name": "jL",
+          "sha256": "7b4ebf059b4ef32bf43d66b491dc51384f120b438362f291d1b1e86bd5062d09"
+        },
+        {
+          "name": "yR",
+          "sha256": "0972d7a8384876da0094b8673fa39baec4aea1dc85f9eac1e7c37b7801b1c2af"
+        },
+        {
+          "name": "bR",
+          "sha256": "efe63aa43dc7e7199ce26f48aa78a8d1bf1a82db05d2f2c124f29f0c51d4cfe7"
+        },
+        {
+          "name": "xR",
+          "sha256": "614c4added794befef204b355a1f8b9750a5cbf0b5fd7f70a9de1c0f6370ad2b"
+        },
+        {
+          "name": "SR",
+          "sha256": "dd3797af91ccc4f46aae9264c51a99c3b13942c1fe633960eaac7417eee029ec"
+        },
+        {
+          "name": "CR",
+          "sha256": "7436e4f2c9fadb3925d8dfa9da3beceae0717690006ed29a3584fff3b0ec653d"
+        },
+        {
+          "name": "wR",
+          "sha256": "eb2294b3bfd84280ebe345332b20299f4dc4438404444ba45a98f3d9b473357e"
+        },
+        {
+          "name": "TR",
+          "sha256": "63c99d72f7e2b18b343b5657fea8fc811764914e5e6bcb6964d32fff7ced2812"
+        },
+        {
+          "name": "ER",
+          "sha256": "9ee4775092ec300faa4dafbc8c59b5745857cb379d55a0c12cc862542ce53376"
+        },
+        {
+          "name": "kR",
+          "sha256": "c850131977de5f6d83cfd4788b50eaaa779954a92685844ecf534d2fa15a0469"
+        },
+        {
+          "name": "MH",
+          "sha256": "be09dd68b1c067fe9f16d5bb0a7519349e7d1f926b74b5aec899dbd19a93a260"
+        },
+        {
+          "name": "jU",
+          "sha256": "875e057181ea9365d4c0555f944b9cfa89972046c8bdf62e0f2dc8aa29ea8d0b"
+        },
+        {
+          "name": "MU",
+          "sha256": "1c68a83f81fde5294cb0ebdc093e908ed5f862fd60ab4bb312cff21aeb1c052b"
+        },
+        {
+          "name": "NU",
+          "sha256": "beadd8f79d0000175f70da121847bdf6a52686151518560db89c385e4687ac55"
+        },
+        {
+          "name": "PU",
+          "sha256": "a5dae9ef08af920a756afa07e0db6ff92cdc24a28b5c81f75c3015bfcc7ee04c"
+        },
+        {
+          "name": "FU",
+          "sha256": "774b6c2e66aef06af9fcab3156141bf3597c975261501f8598b9e4a8f692779b"
+        },
+        {
+          "name": "IU",
+          "sha256": "faeafcd38cf284a46775d48b550ad8d6af6a9419b17b2b1a1f5f7c240a283d73"
+        },
+        {
+          "name": "LU",
+          "sha256": "bf974afdb30d1af50068b81d7cde79b19c1b7db9dad1c2a7f5e37a54c64ae4ad"
+        },
+        {
+          "name": "RU",
+          "sha256": "7bb261a35d1184d99a4927cef42ed3c79b43f0c379110cefb84618ad3189c1c1"
+        },
+        {
+          "name": "zU",
+          "sha256": "9ce941a8b4a39525bc8ad43553a7b56a85e5e39b2e98ede73d761aeb5082bad3"
+        },
+        {
+          "name": "BU",
+          "sha256": "b12aad18719c30f00bfecbd5c6af5392b908270cd2c8b222ed1354cacd8763fa"
+        },
+        {
+          "name": "VU",
+          "sha256": "4acae7415b722bae9baa6c08c84c97d0059d659b6e384841c0bd404c255355ba"
+        },
+        {
+          "name": "HU",
+          "sha256": "3b6ad2e32adedb471e570d1acd476ca4164d747cd34982408c294a00060517a3"
+        }
+      ],
+      "initializers": [
+        "75cccdc08b03ab5dc0e4b8c401b2737557c7683191853d80c04bbdf280db1763"
+      ],
+      "imports": [
+        {
+          "local": "Av",
+          "from": "../cowork-scheduled-v4/vendor-icons-Ik4Kjn0I.mjs",
+          "name": "o",
+          "via": "vendor-icons-Ik4Kjn0I.js:u",
+          "kind": "linked",
+          "original": "o"
+        },
+        {
+          "local": "D",
+          "from": "react",
+          "name": "useEffect",
+          "via": "vendor-frame-BckkO60Y.js:go",
+          "kind": "react"
+        },
+        {
+          "local": "Gt",
+          "from": "./shared-25.mjs",
+          "name": "$L",
+          "via": "shared-25-D-aF0gt9.js:wa",
+          "kind": "generated"
+        },
+        {
+          "local": "Gx",
+          "from": "./timeline-blocks.mjs",
+          "name": "Mi",
+          "via": "c05b96c7f-3na38kSt.js:pr",
+          "kind": "generated"
+        },
+        {
+          "local": "Hf",
+          "from": "../../source-cowork-timeline-v4-adapters.jsx",
+          "name": "useIntl",
+          "via": "vendor-intl-BJgYK7RA.js:p",
+          "kind": "adapter",
+          "original": "q"
+        },
+        {
+          "local": "I",
+          "from": "react",
+          "name": "useLayoutEffect",
+          "via": "vendor-frame-BckkO60Y.js:xo",
+          "kind": "react"
+        },
+        {
+          "local": "I1",
+          "from": "./shared-frame.mjs",
+          "name": "I1",
+          "via": "shared-frame-CJdE5Ria.js:rm",
+          "kind": "generated"
+        },
+        {
+          "local": "I3",
+          "from": "./shared-frame.mjs",
+          "name": "I3",
+          "via": "shared-frame-CJdE5Ria.js:am",
+          "kind": "generated"
+        },
+        {
+          "local": "I4",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "I4",
+          "via": "shared-frame-CJdE5Ria.js:om",
+          "kind": "shared-graph",
+          "original": "I4"
+        },
+        {
+          "local": "I5",
+          "from": "./shared-frame.mjs",
+          "name": "I5",
+          "via": "shared-frame-CJdE5Ria.js:sm",
+          "kind": "generated"
+        },
+        {
+          "local": "J0",
+          "from": "./shared-frame.mjs",
+          "name": "J0",
+          "via": "shared-frame-CJdE5Ria.js:cm",
+          "kind": "generated"
+        },
+        {
+          "local": "J1",
+          "from": "./shared-frame.mjs",
+          "name": "J1",
+          "via": "shared-frame-CJdE5Ria.js:lm",
+          "kind": "generated"
+        },
+        {
+          "local": "J2",
+          "from": "./shared-frame.mjs",
+          "name": "J2",
+          "via": "shared-frame-CJdE5Ria.js:um",
+          "kind": "generated"
+        },
+        {
+          "local": "J3",
+          "from": "./shared-frame.mjs",
+          "name": "J3",
+          "via": "shared-frame-CJdE5Ria.js:dm",
+          "kind": "generated"
+        },
+        {
+          "local": "J4",
+          "from": "./shared-frame.mjs",
+          "name": "J4",
+          "via": "shared-frame-CJdE5Ria.js:fm",
+          "kind": "generated"
+        },
+        {
+          "local": "J5",
+          "from": "./shared-frame.mjs",
+          "name": "J5",
+          "via": "shared-frame-CJdE5Ria.js:pm",
+          "kind": "generated"
+        },
+        {
+          "local": "J9",
+          "from": "./shared-frame.mjs",
+          "name": "J9",
+          "via": "shared-frame-CJdE5Ria.js:hm",
+          "kind": "generated"
+        },
+        {
+          "local": "K0",
+          "from": "./shared-frame.mjs",
+          "name": "K0",
+          "via": "shared-frame-CJdE5Ria.js:gm",
+          "kind": "generated"
+        },
+        {
+          "local": "K1",
+          "from": "./shared-frame.mjs",
+          "name": "K1",
+          "via": "shared-frame-CJdE5Ria.js:_m",
+          "kind": "generated"
+        },
+        {
+          "local": "K2",
+          "from": "./shared-frame.mjs",
+          "name": "K2",
+          "via": "shared-frame-CJdE5Ria.js:vm",
+          "kind": "generated"
+        },
+        {
+          "local": "K3",
+          "from": "./shared-frame.mjs",
+          "name": "K3",
+          "via": "shared-frame-CJdE5Ria.js:ym",
+          "kind": "generated"
+        },
+        {
+          "local": "K4",
+          "from": "./shared-frame.mjs",
+          "name": "K4",
+          "via": "shared-frame-CJdE5Ria.js:bm",
+          "kind": "generated"
+        },
+        {
+          "local": "K5",
+          "from": "./shared-frame.mjs",
+          "name": "K5",
+          "via": "shared-frame-CJdE5Ria.js:xm",
+          "kind": "generated"
+        },
+        {
+          "local": "Lx",
+          "from": "./timeline-blocks.mjs",
+          "name": "xi",
+          "via": "c05b96c7f-3na38kSt.js:mr",
+          "kind": "generated"
+        },
+        {
+          "local": "M",
+          "from": "react",
+          "name": "startTransition",
+          "via": "vendor-frame-BckkO60Y.js:uo",
+          "kind": "react"
+        },
+        {
+          "local": "Mu",
+          "from": "../working-line-v4/vendor-motion.mjs",
+          "name": "ul",
+          "via": "vendor-motion-Ba5cqrBN.js:m",
+          "kind": "linked",
+          "original": "ul"
+        },
+        {
+          "local": "N",
+          "from": "react",
+          "name": "useId",
+          "via": "vendor-frame-BckkO60Y.js:vo",
+          "kind": "react"
+        },
+        {
+          "local": "P",
+          "from": "react",
+          "name": "useRef",
+          "via": "vendor-frame-BckkO60Y.js:wo",
+          "kind": "react"
+        },
+        {
+          "local": "Px",
+          "from": "./timeline-blocks.mjs",
+          "name": "Xi",
+          "via": "c05b96c7f-3na38kSt.js:lr",
+          "kind": "generated"
+        },
+        {
+          "local": "S",
+          "from": "react",
+          "name": "forwardRef",
+          "via": "vendor-frame-BckkO60Y.js:ao",
+          "kind": "react"
+        },
+        {
+          "local": "Vf",
+          "from": "../../source-cowork-timeline-v4-adapters.jsx",
+          "name": "FormattedMessage",
+          "via": "vendor-intl-BJgYK7RA.js:l",
+          "kind": "adapter",
+          "original": "Gt"
+        },
+        {
+          "local": "Z1",
+          "from": "./shared-frame.mjs",
+          "name": "Z1",
+          "via": "shared-frame-CJdE5Ria.js:Sm",
+          "kind": "generated"
+        },
+        {
+          "local": "_",
+          "from": "react/jsx-runtime",
+          "name": "jsxs",
+          "via": "vendor-frame-BckkO60Y.js:Ka",
+          "kind": "react"
+        },
+        {
+          "local": "ae",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsAnimatedSpark",
+          "via": "shared-frame-CJdE5Ria.js:Wa",
+          "kind": "shared-graph",
+          "original": "dM"
+        },
+        {
+          "local": "b",
+          "from": "react",
+          "name": "Fragment",
+          "via": "vendor-frame-BckkO60Y.js:Xa",
+          "kind": "react"
+        },
+        {
+          "local": "ce",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsShimmer",
+          "via": "shared-frame-CJdE5Ria.js:aa",
+          "kind": "shared-graph",
+          "original": "wI"
+        },
+        {
+          "local": "en",
+          "from": "./shared-1.mjs",
+          "name": "Q",
+          "via": "shared-1-D1bGaTaN.js:Gn",
+          "kind": "generated"
+        },
+        {
+          "local": "fe",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsCollapsible",
+          "via": "shared-frame-CJdE5Ria.js:eo",
+          "kind": "shared-graph",
+          "original": "LA"
+        },
+        {
+          "local": "hx",
+          "from": "./timeline-blocks.mjs",
+          "name": "Yi",
+          "via": "c05b96c7f-3na38kSt.js:dr",
+          "kind": "generated"
+        },
+        {
+          "local": "iS",
+          "from": "./timeline-blocks.mjs",
+          "name": "Ji",
+          "via": "c05b96c7f-3na38kSt.js:ur",
+          "kind": "generated"
+        },
+        {
+          "local": "j",
+          "from": "react",
+          "name": "createElement",
+          "via": "vendor-frame-BckkO60Y.js:ro",
+          "kind": "react"
+        },
+        {
+          "local": "ju",
+          "from": "../working-line-v4/vendor-motion.mjs",
+          "name": "fd",
+          "via": "vendor-motion-Ba5cqrBN.js:i",
+          "kind": "linked",
+          "original": "fd"
+        },
+        {
+          "local": "m",
+          "from": "react/jsx-runtime",
+          "name": "jsx",
+          "via": "vendor-frame-BckkO60Y.js:Ga",
+          "kind": "react"
+        },
+        {
+          "local": "p",
+          "from": "../cds-core/vendor-frame.mjs",
+          "name": "clsx",
+          "via": "vendor-frame-BckkO60Y.js:Fa",
+          "kind": "shared-graph",
+          "original": "ke"
+        },
+        {
+          "local": "q",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsIcon",
+          "via": "shared-frame-CJdE5Ria.js:lf",
+          "kind": "shared-graph",
+          "original": "Bs"
+        },
+        {
+          "local": "rx",
+          "from": "./timeline-blocks.mjs",
+          "name": "wi",
+          "via": "c05b96c7f-3na38kSt.js:_r",
+          "kind": "generated"
+        },
+        {
+          "local": "v",
+          "from": "react",
+          "name": "useState",
+          "via": "vendor-frame-BckkO60Y.js:To",
+          "kind": "react"
+        },
+        {
+          "local": "w",
+          "from": "react",
+          "name": "memo",
+          "via": "vendor-frame-BckkO60Y.js:co",
+          "kind": "react"
+        },
+        {
+          "local": "wx",
+          "from": "./timeline-blocks.mjs",
+          "name": "Si",
+          "via": "c05b96c7f-3na38kSt.js:hr",
+          "kind": "generated"
+        },
+        {
+          "local": "xx",
+          "from": "./timeline-blocks.mjs",
+          "name": "Ci",
+          "via": "c05b96c7f-3na38kSt.js:gr",
+          "kind": "generated"
+        },
+        {
+          "local": "y",
+          "from": "react/jsx-runtime",
+          "name": "Fragment",
+          "via": "vendor-frame-BckkO60Y.js:Wa",
+          "kind": "react"
+        },
+        {
+          "local": "yx",
+          "from": "./timeline-blocks.mjs",
+          "name": "Fi",
+          "via": "c05b96c7f-3na38kSt.js:fr",
+          "kind": "generated"
+        }
+      ],
+      "exports": {
+        "HU": "TurnTimeline",
+        "MH": "fileActionLabel",
+        "kR": "fileCardStackClassName",
+        "ER": "fileKindLabels"
+      },
+      "sharedExports": [],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "shared-153.mjs",
+      "source": "shared-153-DMw2VzSq.js",
+      "sourceSha256": "7e609971286c1de3bb64e01d2567c0dc95a1407a6c4b5b6d8525c44093aedea9",
+      "sha256": "2cc47c4fd0ff524c3f5727309eb739c783620d88c24d1d01ab4feffddec2d298",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "Fw",
+          "sha256": "b72fd17efcc3c926b924ac1d03742d18dd6007d2ca09a5bf72839bbefc15a463"
+        },
+        {
+          "name": "tT",
+          "sha256": "199ca0b93ac989bb5a2e3c03b00cb584775ee5b1c4acad50feb0d0db1537f26d"
+        }
+      ],
+      "initializers": [],
+      "imports": [],
+      "exports": {},
+      "sharedExports": [
+        "Fw",
+        "tT"
+      ],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "shared-212.mjs",
+      "source": "shared-212-BHMAi0oa.js",
+      "sourceSha256": "839d794782807b9e4aff3cca942f6b14ab442de2eacfb978578086d4d5eae178",
+      "sha256": "727a8376952d6ea4db01b682389219badba563973ef4afaee44e5c372842e5c2",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "Iw",
+          "sha256": "aee42cf143da7affcffac9c645084c47df01c0f241df421f395b46151332f3fa"
+        }
+      ],
+      "initializers": [],
+      "imports": [],
+      "exports": {},
+      "sharedExports": [
+        "Iw"
+      ],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "shared-9.mjs",
+      "source": "shared-9-BgdM6Y1f.js",
+      "sourceSha256": "216efe74f323608b469149c24d4168c15d82711d93a9b5ba7fcdb3dca94931d7",
+      "sha256": "a9bda27616aa0cd169da1ad14cb0459f498e7e2d97eaa156a1345b4417a5565c",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "eT",
+          "sha256": "361adb770b9b363f13748812211fbf8d5e909059f8d124f5a48d8f86d31c57d9"
+        },
+        {
+          "name": "tT",
+          "sha256": "3b80d42a43124a4dbdb54459bc861bf8ef52c0598d75b91546e76195351ed11d"
+        },
+        {
+          "name": "nT",
+          "sha256": "b42c9db1c364df53948f2977bd45d96c29125e90c7b2ad2104595b39a9ce1c56"
+        },
+        {
+          "name": "rT",
+          "sha256": "1e69d806205f62af647498e8fada77c46ec8d5c60e9f27a02dd783409b6b2db5"
+        },
+        {
+          "name": "iT",
+          "sha256": "5b1495528e72149c4dcc54bea293fac139e92973b207eb392c84618f80d433c5"
+        },
+        {
+          "name": "sT",
+          "sha256": "ecd352fee5d1ccfb38198f1175b9e4d971655719bc492cdf542f044ea1e48ca8"
+        },
+        {
+          "name": "lT",
+          "sha256": "407a61fe9bb1a499b71be23b48c972d33f58c6e3d269be6c4e3c75632dab8df5"
+        },
+        {
+          "name": "uT",
+          "sha256": "3f1d70e603673c694a9c1dc6d0a1af09ff89a39114e82f25fdf3a6b055be5b67"
+        },
+        {
+          "name": "dT",
+          "sha256": "c9e6c59626cb4e3e4bfba3ca25155ebd02ed5562a40c221126efb36a85194156"
+        },
+        {
+          "name": "fT",
+          "sha256": "070e1f113173b71153f3e1036aa2a07c4fdd878a3ae0b642052bd98e94fa2436"
+        },
+        {
+          "name": "pT",
+          "sha256": "f8b47335bd69de07261b0a191a6ed1063bafa28eaf2963de6dc338d7b2fb1b04"
+        },
+        {
+          "name": "mT",
+          "sha256": "b5119bd0472bc1a673867fc499e19d96ca5fceabc08a4b2b4e897c7250f9395e"
+        },
+        {
+          "name": "hT",
+          "sha256": "bc57a5c28378ea6c893f2c30af8e6584bcc449fbcec7502529c51cc8b489e016"
+        },
+        {
+          "name": "gT",
+          "sha256": "36ecd2b1021e10ac9831bd680cd1aa513769a65bc4d9ed3e15e1335b64663e21"
+        },
+        {
+          "name": "_T",
+          "sha256": "22a602e2e8da444e9b4a8bfeda9842b5f8235900b897a82cf69a79bfe3e46f2a"
+        },
+        {
+          "name": "vT",
+          "sha256": "0f8eebb2c06fb646e6e156f7d360f089976fe2922eb8948d2e77b08189d2655f"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "Ae",
+          "from": "./shared-0.mjs",
+          "name": "O6",
+          "via": "shared-0-CnnWnVrT.js:Tt",
+          "kind": "generated"
+        },
+        {
+          "local": "Ie",
+          "from": "./shared-0.mjs",
+          "name": "e8",
+          "via": "shared-0-CnnWnVrT.js:ht",
+          "kind": "generated"
+        },
+        {
+          "local": "Re",
+          "from": "./shared-0.mjs",
+          "name": "Tl",
+          "via": "shared-0-CnnWnVrT.js:nS",
+          "kind": "generated"
+        },
+        {
+          "local": "gn",
+          "from": "./shared-153.mjs",
+          "name": "Fw",
+          "via": "shared-153-DMw2VzSq.js:Uh",
+          "kind": "generated"
+        },
+        {
+          "local": "jc",
+          "from": "./shared-212.mjs",
+          "name": "Iw",
+          "via": "shared-212-BHMAi0oa.js:cv",
+          "kind": "generated"
+        },
+        {
+          "local": "wn",
+          "from": "./shared-153.mjs",
+          "name": "tT",
+          "via": "shared-153-DMw2VzSq.js:og",
+          "kind": "generated"
+        }
+      ],
+      "exports": {
+        "mT": "fileKind",
+        "fT": "fileDisplayName"
+      },
+      "sharedExports": [],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "shared-2.mjs",
+      "source": "shared-2-CsjIBQD8.js",
+      "sourceSha256": "afd4bee5585cd387fdb8dc97eac37ef14c3a5cf5edc473f52739ca7c7cc9165f",
+      "sha256": "447c86b9239e61d8ac9da47e34b3d21ed46c16f96817bf34711b00360fc70032",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "v4",
+          "sha256": "e3bdd449239471b8d42adcef4908eab6d07524ed4edc0112634cf9cbc9f09bce"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "g4",
+          "from": "../cds-core/shared-2.mjs",
+          "name": "g4",
+          "via": "shared-2-CsjIBQD8.js#g4",
+          "kind": "shared-graph",
+          "original": "g4"
+        },
+        {
+          "local": "x",
+          "from": "react",
+          "name": "useContext",
+          "via": "vendor-frame-BckkO60Y.js:po",
+          "kind": "react"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "v4"
+      ],
+      "heldByViewTabs": []
+    },
+    {
+      "target": "shared-38.mjs",
+      "source": "shared-38-DyF0_Fim.js",
+      "sourceSha256": "7e4b9829ff53d9a2e0917de5fd1c2590bb54bca631c955f72b79905203f99f39",
+      "sha256": "b6cc38e027845f2c8fc0a02458faaed81624a621f459a7d132228d72c8bdfc36",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "Va",
+          "sha256": "92e191d284b861a107a5e0128f6c68f2557d62b1668848b5f68fce0d5f8cf9a5"
+        },
+        {
+          "name": "Ha",
+          "sha256": "369075dfb0f57710d206c40db2b0d72dccef9f6a6d90f13c173ea1a2337537e1"
+        },
+        {
+          "name": "Wa",
+          "sha256": "e27e4766a12742531808e8a0ff4011478834e75ffdd57b0266d5e8ff2c6c2bdd"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "_e",
+          "from": "./shared-2.mjs",
+          "name": "v4",
+          "via": "shared-2-CsjIBQD8.js:Wt",
+          "kind": "generated"
+        },
+        {
+          "local": "t",
+          "from": "react/jsx-runtime",
+          "name": "jsx",
+          "via": "vendor-frame-BckkO60Y.js:Ga",
+          "kind": "react"
+        }
+      ],
+      "exports": {
+        "Wa": "FileTypeSeparator"
+      },
+      "sharedExports": [],
+      "heldByViewTabs": []
+    }
+  ],
+  "callSites": [
+    {
+      "source": "cc1aae219-BbSf__8R.js",
+      "role": "JY draws every assistant turn through HU (blocks, renderBlock, the status pill and the folded timeline)",
+      "sourceSha256": "d3fa3ea4f4d7c91c4f9bf37c572230a56cf672f7deadf2078e9adbb9959299e5",
+      "raw": true,
+      "features": [
+        "m(HU,{animateFirstLabel:X,blocks:$r,expandable:mi,isStreaming:hi,turnIsOver:gi,turnMayResume:_i,renderBlock:Or,showSpark:vi,suppressWorkingStatus:ae,showDoneIndicator:yi,doneIndicatorSize:\"md\",maxVisibleTools:bi,",
+        "statusPillClassName:\"ps-[var(--msg-text-inset,0.5rem)] py-[var(--msg-pill-py,0.375rem)]\",timelineClassName:\"ps-[var(--msg-text-inset,0.5rem)]\"",
+        "HU=w(BU)"
+      ]
+    },
+    {
+      "source": "cc1aae219-BbSf__8R.js",
+      "role": "present_files blocks go to VG (the Shared files card, not in this graph: host boundary)",
+      "sourceSha256": "d3fa3ea4f4d7c91c4f9bf37c572230a56cf672f7deadf2078e9adbb9959299e5",
+      "raw": true,
+      "features": [
+        "present_files\"){ot=HG(i);break bb1}",
+        "ot=VG(i,{conversationUuid:k.conversationUuid,messageUuid:k.messageUuid,shareType:k.shareType,presentFiles:S,onOpenWiggleFile:k.onOpenWiggleFile"
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-9-BgdM6Y1f.js#mT",
+      "why": "6.28899.6 shared-31-BVA5hc9B.js#G_ (cowork-13): code files are recognised by extension (M_ ∪ N_, inlined), not by language name",
+      "fromSha256": "4873f10fba80a9b4a2da54f93ef700da0769d7207d963c6631f1ee025d3275c6",
+      "toSha256": "f5c801abc287f0ae8e5360473c465c201de6ddbf3c74fe1b28e56723942df389",
+      "from": "[\"jsx\",\"tsx\"].includes(t)?\"code\":[\"svg\"].includes(t)||gn.includes(t)?\"image\":wn.includes(t)?\"code\":null",
+      "to": "[\"svg\"].includes(t)||gn.includes(t)?\"image\":new Set(\"js.jsx.gs.ts.tsx.py.rb.go.rs.c.cpp.h.hpp.java.kt.swift.sh.bash.zsh.json.yaml.yml.toml.xml.html.css.scss.sql.graphql.proto.lua.r\".split(\".\")).has(t)||new Set([\"mjs\",\"cjs\",\"mts\",\"cts\",\"pyi\",\"pyw\",\"cs\",\"php\",\"pl\",\"dart\",\"scala\",\"groovy\",\"ex\",\"hs\",\"clj\",\"vue\",\"less\",\"htm\",\"xhtml\"]).has(t)?\"code\":null"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#mT",
+      "why": "6.28899.6 shared-31-BVA5hc9B.js#M_ (cowork-13): citation of the inlined extension set M_",
+      "fromSha256": "387e5e177e49364fbd5e9037c0597fd4fd7644ae10e58279bb7f7d1ed22d4866",
+      "toSha256": "387e5e177e49364fbd5e9037c0597fd4fd7644ae10e58279bb7f7d1ed22d4866",
+      "from": "new Set(\"js.jsx.gs.ts.tsx.py.rb.go.rs.c.cpp.h.hpp.java.kt.swift.sh.bash.zsh.json.yaml.yml.toml.xml.html.css.scss.sql.graphql.proto.lua.r\".split(\".\"))",
+      "to": "new Set(\"js.jsx.gs.ts.tsx.py.rb.go.rs.c.cpp.h.hpp.java.kt.swift.sh.bash.zsh.json.yaml.yml.toml.xml.html.css.scss.sql.graphql.proto.lua.r\".split(\".\"))"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#mT",
+      "why": "6.28899.6 shared-31-BVA5hc9B.js#N_ (cowork-13): citation of the inlined extension set N_",
+      "fromSha256": "a91f2cc2deccd0421fab68206b5fb511350801b5a33b8878a8652418607356c6",
+      "toSha256": "a91f2cc2deccd0421fab68206b5fb511350801b5a33b8878a8652418607356c6",
+      "from": "new Set([\"mjs\",\"cjs\",\"mts\",\"cts\",\"pyi\",\"pyw\",\"cs\",\"php\",\"pl\",\"dart\",\"scala\",\"groovy\",\"ex\",\"hs\",\"clj\",\"vue\",\"less\",\"htm\",\"xhtml\"])",
+      "to": "new Set([\"mjs\",\"cjs\",\"mts\",\"cts\",\"pyi\",\"pyw\",\"cs\",\"php\",\"pl\",\"dart\",\"scala\",\"groovy\",\"ex\",\"hs\",\"clj\",\"vue\",\"less\",\"htm\",\"xhtml\"])"
+    }
+  ],
+  "publicAssets": []
+}

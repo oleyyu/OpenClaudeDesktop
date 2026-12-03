@@ -382,7 +382,7 @@
       "target": "messages.mjs",
       "source": "cc32965c2-BQu1bA_w.js",
       "sourceSha256": "e20d8f6c59d1a2763b9262df981a48d30879fa49b54a8c69b52ae53b28637167",
-      "sha256": "253b3d7e1ce6718e651038dfba89c24b6aa873b6437de5bb90b113f491434ce7",
+      "sha256": "f469222166123aec8e53b3dfa0ceb3cfa9dfb550df97d851cfdf1c925eedb792",
       "bindings": [
         {
           "name": "ol",
@@ -1470,7 +1470,7 @@
       "target": "tool-titles.mjs",
       "source": "cc32965c2-BQu1bA_w.js",
       "sourceSha256": "e20d8f6c59d1a2763b9262df981a48d30879fa49b54a8c69b52ae53b28637167",
-      "sha256": "dd4a4070e3eddc3138aa03ed3001dde63e8ae9f3cf3d7d692eeaa67937582fc3",
+      "sha256": "9dbe8ec2331c714b9e210f0f0e6422043b5c77376064508b7b2196a5880760cd",
       "bindings": [
         {
           "name": "xc",
@@ -2143,6 +2143,112 @@
       "exports": {
         "tn": "tn"
       }
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#bl",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#w_ (code-29): add readCloudSession fallback action message to toolActionMessages"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#Q",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#Q (code-29): add readCloud/readCloudTitle/readCloudNote messages to sessionMgmtTitleMessages"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#Ju",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#ey (code-29): update terminal read-gate hints (commandHint, folderHint, rowsHint) to 6.28899.6 copy"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#nu",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#ov (code-29): add readCloudSession entry to session-mgmt title lookup table"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#ru",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#sv (code-29): handle readCloudSession in sessionMgmtApprovalTitle"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#ru",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#sv (code-29): searchSessions sets metaQuoted and searchTitle"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#su",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#pv (code-29): prSetMonitor sets titleMessage with object ref"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#su",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#pv (code-29): prSetAutoMerge sets titleMessage with mergeOnTitle/mergeOffTitle"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#su",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#pv (code-29): prBind/prUnbind sets titleMessage with bindTitle/unbindTitle"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#_u",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#wv (code-29): openInEditor/revealPath sets titleMessage with object file"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#_u",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#wv (code-29): syncMerge sets titleMessage with object branch"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#yu",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#Ev (code-29): setConnectorEnabled sets titleMessage with object name"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#yu",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#Ev (code-29): reconnectConnector sets titleMessage with object name"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#xu",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#Ov (code-29): renameGroup/renameSection sets metaQuoted and titleMessage"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#xu",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#Ov (code-29): deleteGroup/deleteSection sets metaQuoted and titleMessage"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#Vu",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#Jv (code-29): handOffToSession sets metaQuoted and titleMessage (handOffNamedTitle)"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#Vu",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#Jv (code-29): startSession sets metaQuoted, startTitle, comma join, default-open cloud foldedDetail and cloud clickOnly"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#Ku",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#Qv (code-29): setSetting sets titleMessage with object name and from/to values"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#nd",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#iy (code-29): terminal overrideDescription skips folder when folderLine is already shown or for openTab"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#nd",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#iy (code-29): hoist folderLine computation before overrideDescription check in terminalApprovalTitle"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#nd",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#iy (code-29): compute folderLine before overrideDescription in terminalApprovalTitle"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#nd",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#iy (code-29): terminalApprovalTitle sets metaQuoted, openTabTitle and drops descriptionAsTooltip"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#sd",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#cy (code-29): createScheduledTask sets metaQuoted and createTitle"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#sd",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#cy (code-29): updateScheduledTask sets metaQuoted and updateTitle"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#sd",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#cy (code-29): deleteScheduledTask/runScheduledTask/listTaskRuns sets metaQuoted and titleMessage"
+    },
+    {
+      "binding": "cc32965c2-BQu1bA_w.js#ld",
+      "why": "6.28899.6 cc32965c2-BtwUANAc.js#uy (code-29): register mcp__ccd_session_mgmt__read_cloud_session in approvalToolSpecs"
     }
   ]
 }

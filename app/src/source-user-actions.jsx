@@ -25,6 +25,7 @@ import { getLocale, t } from '../electron/i18n/index.mjs';
 // MessageActions compound working-line-v4 generates as m7, the reply toolbar's too) with the official Retry (ChatRetryAction).
 import { m7 as MessageActions } from './generated/working-line-v4/shared-2.mjs';
 import { ChatRetryAction } from './generated/chat-messages-v4/index.mjs';
+import { CdsDisabledReason } from './cds-core.mjs';
 
 function useCoarseInput(root) {
   const [coarse, setCoarse] = useState(false);
@@ -154,17 +155,36 @@ function UserActions({ identity, itemId, text, startedAtMs, interacted, rewind =
 //   …, onClick})`, wn `m(Ff.CopyAction, {"data-testid": "user-message-copy", onClick: Qe, getText: Yt, getRichText})`, Dn the version
 //   selector xM. Fe = t.deferActions === !0 && … (ca2ef848d passes deferActions: !0; a loaded row never streamed: true);
 //   Pn = qN(…) (the rowActionExtras gate, off here: false); Nn = fM(Mn) "Show message actions for {heading}", Mn "You said: {prompt}".
-function ChatUserActions({ itemId, text, startedAtMs, chat, heading, interacted = false }) {
+// chat-conversation r4-05 (fix2): cc1aae219 hands zn to Ff as a direct child (`children: [ir, ar, Qt && !Zt && zn]`), and
+// shared-3 Bd sorts its children by element type (Wd: `Fd(e, Ts)`, Ts = cds-core's shared-2 m7), so inside the UserMessage
+// shell the row is built from cds-core's `UserMessage.Actions` (`Actions`) by this hook-free element builder, not wrapped
+// in a component. Same module code as working-line-v4's m7 (both are the official shared-2 export), another binding.
+// fix4 (failed-toolbar): cc1aae219 `Fe = t.deferActions === !0 && !E.sendFailed && !Pe && (C || !Ne)` — a send that
+// failed mounts its toolbar at once (no deferred trigger); a pending send and a delivered prompt stay deferred.
+export function chatUserActionsElement({ itemId, text, startedAtMs, chat, heading, interacted = false, sendFailed = false, Actions = MessageActions, key = undefined }) {
   const chatVersions = chat?.versions && typeof chat.onVersion === 'function' && showVersionNav({ optionCount: chat.versions.nOptions }) ? chat.versions : null;
-  return <MessageActions data-testid="user-message-actions" data-user-actions-id={itemId} wrap={true} defer={!interacted} alwaysVisible={false}
+  return <Actions key={key} data-testid="user-message-actions" data-user-actions-id={itemId} wrap={true} defer={!interacted && !sendFailed} alwaysVisible={false}
     showActionsLabel={heading ? t('Show message actions for {heading}', { heading }) : undefined}>
-    {startedAtMs != null && <MessageActions.Timestamp date={startedAtMs} locale={getLocale()} />}
+    {startedAtMs != null && <Actions.Timestamp date={startedAtMs} locale={getLocale()} />}
     {typeof chat?.onRetry === 'function' && <ChatRetryAction data-testid="user-message-retry" blocked={false} onRetry={() => chat.onRetry()} />}
-    {typeof chat?.onEdit === 'function' && <MessageActions.EditAction data-message-edit="" data-testid="user-message-edit" onClick={() => chat.onEdit()} />}
-    <MessageActions.CopyAction data-testid="user-message-copy" getText={() => text ?? ''}
+    {typeof chat?.onEdit === 'function' && <Actions.EditAction data-message-edit="" data-testid="user-message-edit" onClick={() => chat.onEdit()} />}
+    {/* U-ALL-FIX-1126 (transcript lane): cc1aae219 wn — a prompt with no text (an image-only one) keeps a disabled Copy
+        behind its reason, `Xt ? m(J, { reason: "This message has no text to copy." (7JQpzXcbtt), children:
+        m(Ff.CopyAction, { "data-testid": "user-message-copy", disabled: !0, getText: Yt }) }) : m(Ff.CopyAction, …)`
+        (J = shared-frame od, cds-core CdsDisabledReason). */}
+    {text ? <Actions.CopyAction data-testid="user-message-copy" getText={() => text ?? ''}
       getRichText={() => { try { return markdownToClipboardHtml(text ?? ''); } catch { return ''; } }} />
+      : <CdsDisabledReason reason={t('This message has no text to copy.')}>
+        <Actions.CopyAction data-testid="user-message-copy" disabled getText={() => ''} />
+      </CdsDisabledReason>}
     {chatVersions && <ChatVersionSelector message={{ ...chatVersions, sender: 'human' }} changeDisplayedConversationPath={chat.onVersion} />}
-  </MessageActions>;
+  </Actions>;
+}
+// Whether a Chat prompt's row is the official toolbar (the branch SourceUserActions takes for it).
+export const isChatUserActions = ({ chat = null, rewind = null, onFork = null } = {}) => !!chat && !rewind && !onFork;
+// The element builder reads only these props (never `key`: React warns when a component reads props.key).
+function ChatUserActions({ itemId, text, startedAtMs, chat, heading, interacted }) {
+  return chatUserActionsElement({ itemId, text, startedAtMs, chat, heading, interacted });
 }
 
 /** Mounted by the user article only when the message has copyable text. The
@@ -175,6 +195,6 @@ function ChatUserActions({ itemId, text, startedAtMs, chat, heading, interacted 
 //   (source-chat-message-actions.jsx useChatBranches forUserTurn).
 export function SourceUserActions({ sessionKey, itemId, text = '', startedAtMs = null, interacted = false, rewind = null, onFork = null, chat = null, heading = null }) {
   const identity = JSON.stringify(['user', sessionKey, itemId]);
-  if (chat && !rewind && !onFork) return <ChatUserActions key={identity} itemId={itemId} text={text} startedAtMs={startedAtMs} chat={chat} heading={heading} interacted={interacted} />;
+  if (isChatUserActions({ chat, rewind, onFork })) return <ChatUserActions key={identity} itemId={itemId} text={text} startedAtMs={startedAtMs} chat={chat} heading={heading} interacted={interacted} />;
   return <UserActions key={identity} identity={identity} itemId={itemId} text={text} startedAtMs={startedAtMs} interacted={interacted} rewind={rewind} onFork={onFork} chat={chat} />;
 }

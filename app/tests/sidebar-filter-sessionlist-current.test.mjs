@@ -4,6 +4,7 @@
 // sessionList block, one copy of the controls shared with the section view menu) over the view-tabs CDS Dropdown -- and
 // the nested Hide / Show all items moved to the command palette (shared-20 _S). Nothing opens a window: generator manifests against an independent parse of the
 // original chunk, SSR of the real SourceSidebar, and controlled renders through a hook dispatcher (D21).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

@@ -12,5 +12,15 @@ var $t = Se({
       "Model couldn\u2019t be set for {count, plural, one {# session} other {# sessions}}. Try again.",
     id: "72nFwMY5yl",
   },
+  archiveTitle: {
+    defaultMessage:
+      "Archive {count, plural, one {# session} other {# sessions}}?",
+    id: "3v72ZHbsZt",
+  },
+  archiveConfirm: {
+    defaultMessage:
+      "Archive {count, plural, one {# session} other {# sessions}}",
+    id: "ujYofhlyjl",
+  },
 });
 export { $t as sidebarBulkModelMessages };

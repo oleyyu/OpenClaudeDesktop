@@ -54,22 +54,22 @@ var EP = p(
 var DP =
   "[mask-image:linear-gradient(var(--df-fade-to,to_right),black_calc(100%_-_24px_-_var(--df-fade-clear,20px)),transparent_calc(100%_-_var(--df-fade-clear,20px)))]";
 var OP =
-  "[mask-image:linear-gradient(var(--df-fade-to,to_right),black_calc(100%_-_44px_-_var(--df-deco-extra,12px)),transparent_calc(100%_-_20px_-_var(--df-deco-extra,12px)))]";
+  "[mask-image:linear-gradient(var(--df-fade-to,to_right),black_calc(100%_-_24px_-_var(--df-deco-clear,20px)_-_var(--df-deco-extra,12px)),transparent_calc(100%_-_var(--df-deco-clear,20px)_-_var(--df-deco-extra,12px)))]";
 var kP = p(
-  "[:root:not([dir=rtl])_&:dir(rtl)]:ps-[calc(24px_+_var(--df-fade-clear,20px))]",
-  "[:root[dir=rtl]_&:dir(ltr)]:ps-[calc(24px_+_var(--df-fade-clear,20px))]",
+  "[:root:not([dir=rtl])_&:dir(rtl)]:ps-[calc(24px_+_var(--df-buttons-clear,var(--df-fade-clear,20px)))]",
+  "[:root[dir=rtl]_&:dir(ltr)]:ps-[calc(24px_+_var(--df-buttons-clear,var(--df-fade-clear,20px)))]",
 );
 var AP = p(
-  "[:root:not([dir=rtl])_&:dir(rtl)]:ps-[calc(44px_+_var(--df-deco-extra,12px))]",
-  "[:root[dir=rtl]_&:dir(ltr)]:ps-[calc(44px_+_var(--df-deco-extra,12px))]",
+  "[:root:not([dir=rtl])_&:dir(rtl)]:ps-[calc(24px_+_var(--df-buttons-clear,var(--df-deco-clear,20px))_+_var(--df-deco-extra,12px))]",
+  "[:root[dir=rtl]_&:dir(ltr)]:ps-[calc(24px_+_var(--df-buttons-clear,var(--df-deco-clear,20px))_+_var(--df-deco-extra,12px))]",
 );
 var jP = p(
   "[:root:not([dir=rtl])_&[data-overflowing]:dir(rtl)]:[mask-image:linear-gradient(270deg,black_calc(100%_-_24px),transparent_100%)]",
   "[:root[dir=rtl]_&[data-overflowing]:dir(ltr)]:[mask-image:linear-gradient(90deg,black_calc(100%_-_24px),transparent_100%)]",
 );
 var MP = p(
-  "[:root:not([dir=rtl])_&:dir(rtl)]:ps-[calc(24px_+_var(--df-fade-clear,20px))]",
-  "[:root[dir=rtl]_&:dir(ltr)]:ps-[calc(24px_+_var(--df-fade-clear,20px))]",
+  "[:root:not([dir=rtl])_&:dir(rtl)]:ps-[calc(24px_+_var(--df-buttons-clear,var(--df-fade-clear,20px)))]",
+  "[:root[dir=rtl]_&:dir(ltr)]:ps-[calc(24px_+_var(--df-buttons-clear,var(--df-fade-clear,20px)))]",
   "touch:[:root:not([dir=rtl])_&:dir(rtl)]:ps-0",
   "touch:[:root[dir=rtl]_&:dir(ltr)]:ps-0",
 );
@@ -78,129 +78,173 @@ var NP = p(
   "group-focus-visible:[mask-image:var(--df-hover-mask)]",
   "group-has-[:focus-visible]:[mask-image:var(--df-hover-mask)]",
   "group-data-[menu-open=true]:[mask-image:var(--df-hover-mask)]",
+  "not-touch:group-has-[[data-cds=Button]_[data-cds=Spinner]]:[mask-image:var(--df-hover-mask)]",
+  "not-touch:group-data-[menu-at-rest]:[&:where([data-overflowing],[data-near-end])]:[mask-image:var(--df-hover-mask)]",
+  "[.df-hub-rail_[data-jump-hint-row]:has(>kbd)_&:where(:not(.df-session-list_*,[data-jump-hint-row]_.df-accordion-guide_*))]:[mask-image:var(--df-hover-mask)]",
 );
 var PP = p(
   "[--df-hover-mask:linear-gradient(var(--df-fade-to,to_right),var(--df-label-start-fade,black_calc(100%_-_24px_-_var(--df-fade-clear,20px))),black_calc(100%_-_24px_-_var(--df-fade-clear,20px)),transparent_calc(100%_-_var(--df-fade-clear,20px)))]",
   NP,
 );
 var FP = p(
-  "[--df-hover-mask:linear-gradient(var(--df-fade-to,to_right),black_calc(100%_-_44px_-_var(--df-deco-extra,12px)),transparent_calc(100%_-_20px_-_var(--df-deco-extra,12px)))]",
+  "[--df-hover-mask:linear-gradient(var(--df-fade-to,to_right),black_calc(100%_-_24px_-_var(--df-deco-clear,20px)_-_var(--df-deco-extra,12px)),transparent_calc(100%_-_var(--df-deco-clear,20px)_-_var(--df-deco-extra,12px)))]",
   NP,
 );
-function BP(e, t, n, r) {
-  let i = jn(e);
-  if (!i) return;
-  let a = zP.get(i);
-  if (!a) {
+var VPObservers = new WeakMap();
+function VPObserved(e, t) {
+  let n = new Map(),
+    r = new Set();
+  for (let i of t) {
+    let t = e.get(i.target);
+    if (t && !n.has(t.label)) {
+      let e = t.readCutOff();
+      (n.set(t.label, e), e === !1 && t.readNearEnd() && r.add(t.label));
+    }
+  }
+  for (let n of new Set(t.map((t) => e.get(t.target)))) n?.afterRead();
+  for (let [e, t] of n)
+    t !== null &&
+      (e.toggleAttribute("data-overflowing", t),
+      e.toggleAttribute("data-near-end", r.has(e)));
+}
+function BP(e, t, n, r, i) {
+  let a = jn(e);
+  if (!a) return;
+  let o = VPObservers.get(a);
+  if (!o) {
     let e = new Map();
-    ((a = {
-      observer: new i.ResizeObserver((t) => {
-        let n = new Map();
-        for (let r of t) {
-          let t = e.get(r.target);
-          t && !n.has(t.label) && n.set(t.label, t.readCutOff());
-        }
-        for (let n of new Set(t.map((t) => e.get(t.target)))) n?.afterRead();
-        for (let [e, t] of n)
-          t !== null && e.toggleAttribute("data-overflowing", t);
-      }),
+    ((o = {
+      observer: new a.ResizeObserver(VPObserved.bind(void 0, e)),
       watches: e,
     }),
-      zP.set(i, a));
+      VPObservers.set(a, o));
   }
-  let { observer: o, watches: s } = a,
-    c = { label: e, readCutOff: n, afterRead: r };
-  for (let n of [e, t]) (s.set(n, c), o.observe(n));
+  let { observer: s, watches: c } = o,
+    l = { label: e, readCutOff: n, readNearEnd: r, afterRead: i };
+  for (let n of [e, t]) (c.set(n, l), s.observe(n));
   return () => {
-    for (let n of [e, t]) (s.delete(n), o.unobserve(n));
-    e.removeAttribute("data-overflowing");
+    for (let n of [e, t]) (c.delete(n), s.unobserve(n));
+    (e.removeAttribute("data-overflowing"), e.removeAttribute("data-near-end"));
   };
 }
+function VPOverflows(e, t, n, r = 0) {
+  let i = n ? VPDecoEnd(e) + r : 0;
+  return t.scrollWidth - (e.offsetWidth - i) > 0;
+}
+function VPDecoEnd(e) {
+  let t = parseFloat(
+    $n(e).getComputedStyle(e).getPropertyValue("--df-deco-clear"),
+  );
+  return Number.isNaN(t) ? 44 : 24 + t;
+}
+function VPAnchor(e) {
+  let t = e?.closest(".df-described-title, [data-row]"),
+    n = e?.closest("[data-sidebar-group-label]");
+  return t || !e || !n
+    ? (t ?? e)
+    : {
+        contextElement: n,
+        getBoundingClientRect: () => {
+          let t = n.getBoundingClientRect(),
+            r = e.getBoundingClientRect();
+          return new DOMRect(t.x, r.y, t.width, r.height);
+        },
+      };
+}
 function VP(e) {
-  let $ = J9(40),
+  let $ = J9(43),
     {
       children: t,
       cleared: n,
       decorated: r,
       endControls: i,
       wide: a,
-      hint: o,
+      besideMenu: o,
+      hint: s,
     } = e,
-    s = a !== void 0 && a,
-    c = F(),
-    l = !!r && !n,
-    u = l || (!!i && !n),
-    d = PN(),
-    f = P(null),
+    c = a !== void 0 && a,
+    l = o !== void 0 && o,
+    u = F(),
+    d = !!r && !n,
+    f = d || (!!i && !n),
+    pe = PN(),
+    me = P(null),
     h = P(null),
-    _ = ue(),
-    v = A(SP),
-    y = J3($, 0, u, l, s)
-      ? K3($, 0, u, l, s, (e, t) => {
+    v = ue(),
+    y = A(SP),
+    xe = J3($, 0, f, d, c)
+      ? K3($, 0, f, d, c, (e, t) => {
           if (!e || !t || e.offsetWidth === 0) return null;
-          let n = s ? CP(e) : 0,
-            r = u ? wP(e) : 0;
+          let n = c ? CP(e) : 0,
+            r = f ? wP(e) : 0;
           return r > 0
             ? t.scrollWidth - (e.offsetWidth - r) > 0
-            : TP(t.scrollWidth, e.offsetWidth, l, n);
+            : VPOverflows(e, t, d, n);
         })
       : $[3],
-    b = J3($, 4, n, y, s)
-      ? K3($, 4, n, y, s, () => {
-          let e = f.current,
+    S = J4($, 4, n, f, xe, c)
+      ? K4($, 4, n, f, xe, c, () => {
+          let e = me.current,
             t = h.current;
           if (!e || !t) return;
           let r = BP(
               e,
               t,
-              () => y(e, t),
+              () => xe(e, t),
+              () => f && VPOverflows(e, t, !0),
               () => Mg(t),
             ),
             i = jg({
               box: e,
               text: t,
               endBandPx: () =>
-                y(e, t) ? (n || wP(e) > 0 ? _P : gP + (s ? CP(e) : 0)) : 0,
+                xe(e, t)
+                  ? n || wP(e) > 0
+                    ? 24
+                    : VPDecoEnd(e) + (c ? CP(e) : 0)
+                  : 0,
             });
           return () => {
             (r?.(), i());
           };
         })
-      : $[7],
-    S = J4($, 8, n, d, y, s) ? K4($, 8, n, d, y, s, [y, n, s, d]) : $[12];
-  I(b, S);
-  let C = !l && EP,
-    w = l && (s ? OP : DP),
-    T = l && (s ? AP : kP),
-    E = l && jP,
-    D = u && !l && MP,
-    O = !n && (s ? FP : PP),
-    k = J5($, 13, O, C, w, T, E, D)
+      : $[8],
+    C = J5($, 9, n, f, pe, xe, c)
+      ? K5($, 9, n, f, pe, xe, c, [xe, f, n, c, pe])
+      : $[14];
+  I(S, C);
+  let w = !d && EP,
+    E = d && (c ? OP : DP),
+    D = d && (c ? AP : kP),
+    j = d && jP,
+    M = f && !d && MP,
+    N = !n && (c ? FP : PP),
+    Pe = J5($, 15, M, N, w, E, D, j)
       ? K5(
           $,
-          13,
-          O,
-          C,
+          15,
+          M,
+          N,
           w,
-          T,
           E,
           D,
+          j,
           p(
             "dframe-fade-label block w-full min-w-0 whitespace-nowrap overflow-hidden",
             "[text-align:-webkit-match-parent] [text-align:match-parent]",
-            C,
             w,
-            T,
             E,
             D,
-            O,
+            j,
+            M,
+            N,
           ),
         )
-      : $[19],
-    j = J1($, 20, t)
+      : $[21],
+    Ie = J1($, 22, t)
       ? K1(
           $,
-          20,
+          22,
           t,
           m("span", {
             ref: h,
@@ -208,31 +252,31 @@ function VP(e) {
             children: t,
           }),
         )
-      : $[21],
-    M = J2($, 22, k, j)
+      : $[23],
+    L = J2($, 24, Pe, Ie)
       ? K2(
           $,
-          22,
-          k,
-          j,
-          m("span", { ref: f, dir: "auto", className: k, children: j }),
+          24,
+          Pe,
+          Ie,
+          m("span", { ref: me, dir: "auto", className: Pe, children: Ie }),
         )
-      : $[24];
-  if (!d) return M;
-  let N = J5($, 25, t, o, _, y, v)
+      : $[26];
+  if (!pe) return L;
+  let R = J5($, 27, t, s, v, xe, y)
       ? K5(
           $,
-          25,
+          27,
           t,
-          o,
-          _,
-          y,
+          s,
           v,
-          _ || v
+          xe,
+          y,
+          v || y
             ? void 0
             : () => {
-                let e = y(f.current, h.current) === !0;
-                if (!(!e && o === void 0))
+                let e = xe(me.current, h.current) === !0;
+                if (!(!e && s === void 0))
                   return g(x, {
                     children: [
                       e &&
@@ -241,47 +285,38 @@ function VP(e) {
                           className: "block",
                           children: t,
                         }),
-                      o !== void 0 &&
+                      s !== void 0 &&
                         m("span", {
                           className: p("block", e && "text-muted-as-secondary"),
-                          children: o,
+                          children: s,
                         }),
                     ],
                   });
               },
         )
-      : $[30],
-    L = J1($, 31, c) ? K1($, 31, c, Zg("inline-end", c)) : $[32],
-    R = J1($, 33, n)
-      ? K1(
-          $,
-          33,
-          n,
-          n
-            ? () =>
-                f.current?.closest(".df-described-title, [data-row]") ??
-                f.current
-            : void 0,
-        )
-      : $[34];
-  return J4($, 35, M, N, L, R)
+      : $[32],
+    z = J1($, 33, u) ? K1($, 33, u, Zg("inline-end", u)) : $[34],
+    B = J2($, 35, l, n)
+      ? K2($, 35, l, n, n || l ? () => VPAnchor(me.current) : void 0)
+      : $[37];
+  return J4($, 38, L, R, z, B)
     ? K4(
         $,
-        35,
-        M,
-        N,
+        38,
         L,
         R,
+        z,
+        B,
         m(ve, {
-          content: N,
-          side: L,
-          anchor: R,
+          content: R,
+          side: z,
+          anchor: B,
           hoverable: !1,
           lazy: !0,
-          children: M,
+          children: L,
         }),
       )
-    : $[39];
+    : $[42];
 }
 export {
   VP as SidebarFadeLabel,

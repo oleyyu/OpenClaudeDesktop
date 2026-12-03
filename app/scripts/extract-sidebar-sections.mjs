@@ -41,6 +41,8 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
+// shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto these 3.6556.2 roots (scripts/shell-6-ports.mjs).
+import { sidebarSectionsPorts } from './shell-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const { referenceVersion, referenceSnapshot } = official;
@@ -564,6 +566,7 @@ function storeActionsSelection(src, name, config) {
 
 // The slicing core: emits `specs` in order (targets relative to `base`) and returns their text plus manifest records.
 export async function sliceOriginalModules({ modules: specs, base = output, explore = null, auto = true }) {
+  const appliedRewrites = [];
   const emitted = [];
   const manifestModules = [];
   const files = {};
@@ -640,7 +643,25 @@ export async function sliceOriginalModules({ modules: specs, base = output, expl
       await add(name);
     }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, p]) => (p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p)));
+    // Ported 6.28899.6 changes (scripts/shell-6-ports.mjs sidebarSectionsPorts, keyed '<chunk>#<local>'): a `from` of
+    // 'sha256:<hex>' replaces the whole declaration only while its text still hashes to that pin; any other `from` must
+    // occur exactly once in the prettier-formatted declaration. Recorded in the manifest (`rewrites`).
+    const rewritten = (name, p) => {
+      let text = declarationText(src, p);
+      for (const r of sidebarSectionsPorts[`${spec.source}#${name}`] ?? []) {
+        if (r.from.startsWith('sha256:')) {
+          if (sha(text) !== r.from.slice(7)) throw Error(`${spec.target}: rewrite of ${name}: declaration sha256 ${sha(text)} is not the pinned ${r.from.slice(7)}`);
+          text = r.to;
+        } else {
+          const count = text.split(r.from).length - 1;
+          if (count !== 1) throw Error(`${spec.target}: rewrite of ${name} occurs ${count} times, expected 1`);
+          text = text.split(r.from).join(r.to);
+        }
+        appliedRewrites.push({ binding: `${spec.source}#${name}`, from: r.from, toSha256: sha(r.to), why: r.why });
+      }
+      return text;
+    };
+    const blocks = order.map(([name, p]) => (p.isVariableDeclarator() ? `var ${rewritten(name, p)};` : rewritten(name, p)));
     for (const [, s] of selections) blocks.push(s.block);
     const groups = new Map();
     for (const [local, entry] of imports) {
@@ -666,7 +687,7 @@ export async function sliceOriginalModules({ modules: specs, base = output, expl
     });
     emitted.push({ spec });
   }
-  return { files, modules: manifestModules };
+  return { files, modules: manifestModules, rewrites: appliedRewrites };
 }
 
 export async function extractSidebarSections({ check = false, explore = null } = {}) {
@@ -680,6 +701,9 @@ export async function extractSidebarSections({ check = false, explore = null } =
   const electron = await sliceOriginalModules({ modules: electronModules, explore, auto: false });
   for (const m of electron.modules) if (m.imports.some(i => i.kind !== 'generated')) throw Error(`${m.target} must stay self-contained`);
   manifest.modules = [...renderer.modules, ...electron.modules];
+  const rewrites = [...renderer.rewrites, ...electron.rewrites];
+  for (const key of Object.keys(sidebarSectionsPorts)) if (!explore && !rewrites.some(r => r.binding === key)) throw Error(`sidebar-sections: rewrite of ${key} was not applied`);
+  if (rewrites.length) manifest.rewrites = rewrites;
   const files = { ...renderer.files, ...electron.files, 'manifest.json': JSON.stringify(manifest, null, 2) + '\n' };
   if (explore) { explore.features = featureFailures; return manifest; }
   const own = Object.keys(files).filter(n => !n.startsWith('../'));

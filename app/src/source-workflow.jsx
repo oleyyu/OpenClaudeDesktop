@@ -1,4 +1,5 @@
-import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import {sharedTaskRowsStore} from './background-tasks-model.mjs';
 import {Icon} from './icons.jsx';
 import {SourceTooltip} from './source-tooltip.jsx';
 import {ActionDialog} from './source-session-actions.jsx';
@@ -11,6 +12,7 @@ import {workflowTask} from './source-code-feed-adapters.jsx';
 import {QueryClient,QueryClientProvider} from './generated/files-changes-v4/file-browser-query.mjs';
 import './source-workflow.css';
 import {t} from '../electron/i18n/index.mjs';
+import {useSourceToasts} from './source-toast.jsx';
 const label={completed:t('Completed'),running:t('Running'),stopped:t('Stopped'),failed:t('Failed')};
 // The access the session's Mode gives /workflow agents (permission-policy.mjs workflowAccess); they never ask.
 const accessCopy={'read-only':t('Agents run with read-only access in this mode.'),'workspace-write':t('Agents can create and edit files in the working directory without asking.'),'danger-full-access':t('Bypass permissions: agents can edit files and run commands anywhere without asking.')};
@@ -59,12 +61,15 @@ export function WorkflowRow({run,onOpen,warningLimits}){const active=run.status=
 // the desktop's task record (source-code-feed-adapters.jsx workflowTask); DQe's output-file read is a react-query.
 // `data-task-id` is the pane's focus anchor (source-background-tasks.jsx focusTask).
 const workflowQueryClient=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
-export function SourceWorkflowTask({task,sessionId=null,onStop}){
- const run=task.run,[stopping,setStopping]=useState(false),alive=useRef(true);
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+export function SourceWorkflowTask({task,sessionId=null,onStop,rowsStore=sharedTaskRowsStore}){
+ const run=task.run;
+ const toasts=useSourceToasts();
+ const stoppingIds=useSyncExternalStore(rowsStore.subscribe,()=>rowsStore.stopping(sessionId,'task'),()=>rowsStore.stopping(sessionId,'task'));
+ const stopping=stoppingIds.has(task.id);
  const shown=useMemo(()=>workflowTask(run,typeof run?.itemId==='string'?run.itemId:run?.id),[run]);
+ useEffect(()=>{if(shown?.status!=='running')rowsStore.releaseStopping(sessionId,'task',task.id);},[shown?.status,rowsStore,sessionId,task.id]);
  const sessionRef=useMemo(()=>(sessionId?{type:'local',id:sessionId}:null),[sessionId]);
- const stop=useCallback(async()=>{setStopping(true);try{await onStop?.();}finally{if(alive.current)setStopping(false);}},[onStop]);
+ const stop=useCallback(async()=>{if(!rowsStore.markStopping(sessionId,'task',task.id))return;try{const res=await onStop?.();if(res?.status==='alreadyFinished')rowsStore.releaseStopping(sessionId,'task',task.id);}catch(e){rowsStore.releaseStopping(sessionId,'task',task.id);console.warn('workflow stop failed',e);toasts?.add?.(t('Couldn’t stop the task. Check your connection and try again.'),{variant:'danger'});}},[onStop,rowsStore,sessionId,task.id,toasts]);
  if(!shown)return null;
  return <div data-task-id={task.id} data-workflow-status={shown.status}><QueryClientProvider client={workflowQueryClient}>
   <WorkflowTaskCard task={shown} variant="detailed" sessionRef={sessionRef} onStop={onStop&&shown.status==='running'?stop:undefined} stopping={stopping}/>

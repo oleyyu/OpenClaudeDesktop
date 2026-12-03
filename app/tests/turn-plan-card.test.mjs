@@ -3,6 +3,7 @@
 // 2.42304.0 c1ebb1aa4 Rt / Ft); the Code turn box (source-turn-box.jsx, generated cccc2cf0a pj / vj / ZA) and the settled
 // receipt (generated c96d752d0 Ytt over cb6930dae's question receipt) render under SSR with the official DOM. The real state.js reducer drives the
 // items. No browser, no DOM, no network, no port (Vite in middleware mode with hmr / ws off), no real session.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -174,6 +175,37 @@ test('a core\'s own todo list (TodoWrite) is the turn box\'s plan: c28efd0ef tod
   assert.ok(completed.includes('Read ui.m') && completed.includes('>done</span>'));
   assert.ok(inProgress.includes('data-cds="Spinner"') && inProgress.includes('>in progress</span>'));
   assert.ok(pending.includes('Update the README') && pending.includes('>not done</span>'));
+
+  // Antigravity's update_steps (and legacy persisted "Run update_steps") + Gemini CLI's write_todos render in the same card.
+  const agySteps = [
+    { title: 'Inspect bridge', status: 'done' },
+    { title: 'Fix To Do UI', status: 'in_progress' },
+    { title: 'Run tests', status: 'pending' },
+    { title: 'Skip old step', status: 'skipped' },
+    { title: 'Failed step', status: 'failed' },
+  ];
+  const agyCall = { id: 'a1', type: 'dynamicToolCall', namespace: null, tool: 'update_steps', arguments: { steps: agySteps }, status: 'completed', turnId: 't1', contentItems: [] };
+  assert.deepEqual(taskTodosOf([user('u1', 't1'), agyCall]), [
+    { id: 'todo-0', content: 'Inspect bridge', status: 'completed' },
+    { id: 'todo-1', content: 'Fix To Do UI', status: 'in_progress' },
+    { id: 'todo-2', content: 'Run tests', status: 'pending' },
+    { id: 'todo-3', content: 'Skip old step', status: 'completed' },
+    { id: 'todo-4', content: '[failed] Failed step', status: 'completed' },
+  ]);
+  const legacyAgy = { ...agyCall, id: 'a2', tool: 'Run update_steps' };
+  assert.equal(taskTodosOf([user('u1', 't1'), legacyAgy]).length, 5);
+  const agySession = session();
+  item(agySession, agyCall);
+  const agyHtml = mount(agySession.state);
+  assert.equal(count(agyHtml, '<li'), 5);
+  assert.ok(agyHtml.includes('Inspect bridge') && agyHtml.includes('Fix To Do UI') && agyHtml.includes('Run tests'));
+
+  const geminiTodos = [{ description: 'Check logs', status: 'completed' }, { description: 'Patch adapter', status: 'in_progress' }];
+  const geminiCall = { id: 'g1', type: 'dynamicToolCall', namespace: null, tool: 'write_todos', arguments: { todos: geminiTodos }, status: 'completed', turnId: 't1', contentItems: [] };
+  assert.deepEqual(taskTodosOf([user('u1', 't1'), geminiCall]), [
+    { id: 'todo-0', content: 'Check logs', status: 'completed' },
+    { id: 'todo-1', content: 'Patch adapter', status: 'in_progress' },
+  ]);
 });
 
 test('the next-step box: recap, question and the reply button after wrap_up; the plan card gives way to it', () => {
@@ -215,7 +247,10 @@ test('the settled receipt (c96d752d0 Itt): recap, question and the answer the us
   const settled = settledWrapUps(items, { activeTurnId: 't2' });
   const row = withTurnBoxRows(items, settled).find((r) => r.settledTurnBox);
   const html = renderToStaticMarkup(React.createElement(S.SourceSettledTurnBox, row.settledTurnBox));
-  assert.ok(html.includes('epitaxy-question-receipt epitaxy-card-outline'), html);
+  // claude-6.28899.6-1to1-20261130 code-20 (fix2): 6.28899.6 cac57de41 eH's ring and lAe / cAe's answer, ported onto Da.
+  assert.ok(html.includes('epitaxy-question-receipt shadow-[0_0_0_1px_var(--cds-border)] forced-colors:not-focus-visible:outline-1'), html);
+  assert.equal(html.includes('epitaxy-card-outline'), false, html);
+  assert.ok(html.includes('<div class="max-h-[250px] overflow-y-auto whitespace-pre-wrap text-body text-secondary [overflow-wrap:anywhere] [unicode-bidi:plaintext]">Yes, commit</div>'), html);
   assert.equal(count(html, WRAP.recap), 1);
   assert.equal(count(html, 'Commit the fix?'), 1);
   assert.equal(count(html, 'Yes, commit'), 1, 'the answer: the chip whose message is the prompt');
@@ -293,4 +328,50 @@ test('planCutShort (c4ea84cb3 Br `planCutShort:x&&!C`, cccc2cf0a lb leftOpen): a
   done.step('turn/completed', { threadId: 'P', turn: { id: 't1', status: 'completed' } });
   assert.equal(codeTurnTail({ items: done.state.items.P, latestPromptId: 'u1', activeTurnId: null }).planCutShort, false);
   assert.equal(count(mount(done.state, { isResponding: false }), '<li'), 0);
+});
+
+// BUG-16 (R-06): turn/completed and disconnect settle state.plans inProgress steps; update_steps / write_todos cut-short turns set planCutShort and coexist with wrap_up.
+test('BUG-16: turn/completed and disconnect settle state.plans inProgress steps', () => {
+  const s = session();
+  s.step('turn/plan/updated', { threadId: 'P', turnId: 't1', plan: [{ step: 'Inspect', status: 'completed' }, { step: 'Patch', status: 'inProgress' }, { step: 'Verify', status: 'pending' }] });
+  assert.deepEqual(s.state.plans.P.map((p) => p.status), ['completed', 'inProgress', 'pending']);
+  s.step('turn/completed', { threadId: 'P', turn: { id: 't1', status: 'interrupted' } });
+  assert.deepEqual(s.state.plans.P.map((p) => p.status), ['completed', 'pending', 'pending']);
+
+  const d = session();
+  d.step('turn/plan/updated', { threadId: 'P', turnId: 't1', plan: [{ step: 'Run', status: 'in_progress' }] });
+  const afterDisconnect = reduce(d.state, { event: { kind: 'connection', connected: false } });
+  assert.deepEqual(afterDisconnect.plans.P.map((p) => p.status), ['pending']);
+});
+
+test('BUG-16: update_steps and write_todos set planCutShort on interrupted turns, auto-complete sole final in_progress on clean end, and do not swallow wrap_up', () => {
+  const stepsCall = { id: 'a1', type: 'dynamicToolCall', namespace: null, tool: 'update_steps',
+    arguments: { steps: [{ title: 'Read', status: 'done' }, { title: 'Edit', status: 'in_progress' }, { title: 'Test', status: 'pending' }] },
+    status: 'completed', turnId: 't1', contentItems: [] };
+  const cut = session();
+  item(cut, stepsCall);
+  cut.step('item/started', { threadId: 'P', turnId: 't1', item: { id: 'x1', type: 'commandExecution', command: 'npm test', status: 'inProgress' } });
+  cut.step('turn/completed', { threadId: 'P', turn: { id: 't1', status: 'interrupted' } });
+  const cutTail = codeTurnTail({ items: cut.state.items.P, latestPromptId: 'u1', activeTurnId: null });
+  assert.equal(cutTail.planCutShort, true);
+  assert.equal(cutTail.plan.length, 3);
+
+  // write_todos on a clean turn end with no pending steps completes the final in_progress step.
+  const writeTodos = { id: 'g1', type: 'dynamicToolCall', namespace: null, tool: 'write_todos',
+    arguments: { todos: [{ description: 'Check', status: 'completed' }, { description: 'Finish', status: 'in_progress' }] },
+    status: 'completed', turnId: 't1', contentItems: [] };
+  const cleanTail = codeTurnTail({ items: [user('u1', 't1'), writeTodos], latestPromptId: 'u1', activeTurnId: null });
+  assert.deepEqual(cleanTail.plan.map((s) => s.status), ['completed', 'completed']);
+  assert.equal(cleanTail.planCutShort, false);
+
+  // Coexistence with wrap_up: even if update_steps is called AFTER wrap_up in the same turn, wrapUp is preserved.
+  const allDoneSteps = { id: 'a2', type: 'dynamicToolCall', namespace: null, tool: 'update_steps',
+    arguments: { steps: [{ title: 'Read', status: 'done' }, { title: 'Edit', status: 'done' }] },
+    status: 'completed', turnId: 't1', contentItems: [] };
+  const coexisting = [user('u1', 't1'), call('w1', 'wrap_up', WRAP, { turnId: 't1' }), allDoneSteps, { id: 'm9', type: 'agentMessage', text: 'Done.', turnId: 't1' }];
+  const bothTail = codeTurnTail({ items: coexisting, latestPromptId: 'u1', activeTurnId: null });
+  assert.deepEqual(bothTail.wrapUp, { recap: WRAP.recap, blocked: false, next: { ask: 'Commit the fix?', actions: [{ kind: 'send', label: 'Yes, commit', message: 'Commit the fix now' }] } });
+  assert.equal(bothTail.wrapUpCallId, 'w1');
+  assert.deepEqual(bothTail.wrapUpReceipt, bothTail.wrapUp);
+  assert.equal(bothTail.closingMessageFollows, true);
 });

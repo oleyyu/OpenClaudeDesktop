@@ -5,7 +5,6 @@
   "adapterModule": "src/source-cowork-settings-v4-adapters.jsx",
   "linkedAreas": [
     "frame-sidebar-nav",
-    "settings-nav",
     "cowork-scheduled-v4",
     "routines-shared-v4"
   ],
@@ -177,7 +176,7 @@
       "target": "shared-183.mjs",
       "source": "shared-183-B2N6Zy4J.js",
       "sourceSha256": "ef19933e2d466d6f2024d69a025682fee0a0ce82c175d4afd30b1109920e4001",
-      "sha256": "e4a1fac9b4c56fa7f1c5038f52a47424bafc0e989053cfc76b4db20f76347ac7",
+      "sha256": "440b759e6403ca9e5d9909795486f768c039f24f61db5aba0c3aeb97e6f85642",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -245,10 +244,10 @@
         },
         {
           "local": "yg",
-          "from": "../settings-nav/settings-store.mjs",
-          "name": "settingsModalStore",
+          "from": "../cds-core/shared-183.mjs",
+          "name": "yg",
           "via": "shared-183-B2N6Zy4J.js#yg",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "yg"
         },
         {
@@ -265,7 +264,9 @@
         "Ng",
         "iv"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Ng"
+      ]
     },
     {
       "target": "shared-frame.mjs",
@@ -737,7 +738,7 @@
       "target": "c2d87f9e7.mjs",
       "source": "c2d87f9e7-Bk6d74Ey.js",
       "sourceSha256": "453d8fd5287f646bf36a3fb20d8f661fbcca241ed09ff20b6533352d43560b90",
-      "sha256": "d50ee1cafe1586e85357ef83c88b90a74f16026996c43859d92588cec3445027",
+      "sha256": "a0ccf5e9c50e0367011c24716ce4d342ae395d0066589388b0335286bdd907a2",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -835,10 +836,10 @@
         },
         {
           "local": "r",
-          "from": "../settings-nav/settings-store.mjs",
-          "name": "settingsModalStore",
+          "from": "../cds-core/shared-183.mjs",
+          "name": "yg",
           "via": "shared-183-B2N6Zy4J.js:$g",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "yg"
         },
         {
@@ -3830,7 +3831,7 @@
       "target": "ced6780ff.mjs",
       "source": "ced6780ff-BmLhI5uX.js",
       "sourceSha256": "766f81081dac237d41fbe5b2072f58f3ab9a1fa9439b83a66ee1075a45992a77",
-      "sha256": "a5e9c35be13d5ecb7afa28b4038a064a2dd55befe577fc6d6695b552fdbf27d2",
+      "sha256": "00346854519d680d2a273067b76b58c571f1255f259f14a4732c648660118854",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4026,10 +4027,10 @@
         },
         {
           "local": "I",
-          "from": "../settings-nav/settings-store.mjs",
-          "name": "settingsModalStore",
+          "from": "../cds-core/shared-183.mjs",
+          "name": "yg",
           "via": "shared-183-B2N6Zy4J.js:$g",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "yg"
         },
         {

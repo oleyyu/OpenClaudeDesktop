@@ -7,6 +7,7 @@
 //  4. SSR: the section inside the session list (header "Routines", one row per enabled task, its newest run's unread
 //     decoration), a disabled task with a live run as a group (renderGroup), hJ / VJ (Show › Routines) over the runs.
 // Hover, menus, the delete dialog and Show › Routines in the real menu open only in a browser: GUI acceptance.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

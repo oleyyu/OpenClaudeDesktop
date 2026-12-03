@@ -10,4 +10,10 @@ export default {
   // c96d752d0 i9 truncated.
   "Earlier messages aren’t shown. This session is too large to load in full.": "较早的消息未显示。这个会话太大，无法完整加载。",
   "{n, plural, one {<v>#</v> agent} other {<v>#</v> agents}}": "{n, plural, other {<v>#</v> 个智能体}}",
+  // U-ALL-FIX-1126 Q14: ca2ef848d U$, the Chat footer spark's tooltip (source-chat-messages-v4-adapters.jsx chatSparkGreeting).
+  "Hi, I’m {name}. How can I help you today?": "你好，我是 {name}。今天有什么可以帮你的？",
+  "Yes, yes. What can I do for you?": "好的好的，有什么可以帮你？",
+  "Are you still doing that?": "你还在点啊？",
+  "Alright, alright, you have my attention!": "好啦好啦，我在听了！",
+  "Ugh, well you can’t do that forever": "唉，你总不能一直点下去吧",
 };

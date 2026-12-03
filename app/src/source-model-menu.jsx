@@ -5,8 +5,8 @@ import { SourceMenu } from "./source-menu";
 import { SourceTooltip } from "./source-tooltip";
 // host-wiring/chat (4.16336.0): the rows' Badges, the reason mirror and the search field in the host menu are the cds-core
 // graph's (shared-frame-CJdE5Ria vh → Pu Badge, Al HiddenReasonText, ww TextInput).
-import { CdsBadge, CdsHiddenReasonText, CdsTextInput } from "./cds-core.mjs";
-import { effortId, effortName, filterModels, isHighestEffort, modelMenuSections, shapeModelCatalog } from "./model-menu-model.mjs";
+import { CdsBadge, CdsHiddenReasonText, CdsTextInput, useCdsDensity } from "./cds-core.mjs";
+import { effortId, effortName, filterModels, isHighestEffort, modelMenuSections, modelProviderGroups, providerMenuSections, providerModelName, shapeModelCatalog } from "./model-menu-model.mjs";
 import "./source-model-menu.css";
 import { t } from "../electron/i18n/index.mjs";
 
@@ -36,7 +36,7 @@ const modelName = (model) => model.displayName || model.name || modelKey(model);
  */
 const hasText = (value) => typeof value === "string" && value.trim() !== "";
 const withTip = (content, item) => hasText(content)
-  ? <SourceTooltip content={content} side="right" multiline hoverable={false}><div role="none" className="sm-model-tip">{item}</div></SourceTooltip>
+  ? <SourceTooltip key={item.key} content={content} side="right" multiline hoverable={false}><div role="none" className="sm-model-tip">{item}</div></SourceTooltip>
   : item;
 /** 3.6556.2 shared-7-DBAgAi5H yw → _w `unavailable`: a disabled Fast tier (catalog `disabled`, `disabled_reason`,
  * `selection_notice.cta` — nw) is greyed with its reason unless it is the tier that is on; with an intent handler
@@ -94,7 +94,7 @@ function FastRow({ tier, label, checked, onToggle, unavailable, tooltipContent, 
     {...(cta ? {} : { role: "menuitemcheckbox", "aria-checked": checked })}
     label={label} data-speed={tier.key} keepOpen={!cta} disabled={disabled || greyed} aria-describedby={describedBy}
     aria-busy={busy || undefined} data-fast-unavailable={cta ? "cta" : greyed ? "greyed" : undefined}
-    trailing={cta ? <CdsBadge variant="accent" size="xxs" truncate>{cta.copy}</CdsBadge> : <SettingSwitch checked={checked} decorative />}
+    trailing={cta ? <CdsBadge variant="accent" size="xxs" truncate>{cta.copy}</CdsBadge> : <SettingSwitch checked={checked} decorative size="sm" />}
     onClick={() => { if (greyed) return; if (cta) cta.onActivate(); else onToggle(); }}>
     <span className="sm-fast-copy"><ModelName name={label} badge={badge} className="sm-fast-name" labelClassName="sm-fast-label" />
       {hasText(tier.line) ? <span className="sm-fast-description">{tier.line}</span> : null}</span>
@@ -104,6 +104,13 @@ function FastRow({ tier, label, checked, onToggle, unavailable, tooltipContent, 
   return <SourceTooltip content={content} side="right" multiline hoverable={false} {...(greyed ? { closeOnClick: false } : {})}>
     <div role="none" className="sm-model-tip">{item}{describedBy ? <CdsHiddenReasonText id={mirrorId} reason={content} /> : null}</div>
   </SourceTooltip>;
+}
+/** The 1–9 digits of a picker's main rows (shared-14 bS: its enabled rows, in order). */
+function menuDigits(list) {
+  const digits = new Map();
+  let digit = 1;
+  for (const model of list) if (!model.disabled && digit <= 9) digits.set(modelKey(model), digit++);
+  return digits;
 }
 // W14-code composer-14: shared-7 yw labels the switch row with the fast option's own name (`_w name: s.name`, the
 // catalog's text, under the block's Header); the host's is the core's tier name.
@@ -124,6 +131,9 @@ export function SourceModelMenu({
   effortOpen = false,
   // c227f4d5e R$ fastModeUnavailableRow ({type, line, reason, cta:{copy, intent, run}, onShown}); none on the host.
   fastUnavailableRow = null,
+  // OpenCode (main.jsx): the providers first, each one's models in a submenu (model-menu-model.mjs modelProviderGroups);
+  // a catalog of one provider keeps the flat menu.
+  groupByProvider = false,
 }) {
   const blockedRow = fastUnavailableRow && typeof fastUnavailableRow === "object" ? fastUnavailableRow : null;
   // R$ `zn(t&&b!==void 0,te)`: an open menu with a row reports it once.
@@ -133,19 +143,16 @@ export function SourceModelMenu({
   void defaultModel;
   const shaped = useMemo(() => shapeModelCatalog({ models, selected }), [models, selected]);
   const { primary, overflow, showFast, searchable } = useMemo(() => modelMenuSections({ models: shaped, fastTier, selected }), [shaped, fastTier, selected]);
-  const primaryDigits = useMemo(() => {
-    const digits = new Map();
-    let digit = 1;
-    primary.forEach((model) => {
-      if (!model.disabled && digit <= 9) digits.set(modelKey(model), digit++);
-    });
-    return digits;
-  }, [primary]);
+  const groups = useMemo(() => (groupByProvider ? modelProviderGroups(shaped, selected) : null), [groupByProvider, shaped, selected]);
+  const primaryDigits = useMemo(() => menuDigits(primary), [primary]);
+  // U-MODEL-MENU-2: shared-7's picker is a CdsDropdown in the window's density (comfortable: 28px rows, 14px names, the
+  // 20px accent Check); the host popup takes the same density for its portal and its submenus.
+  const density = useCdsDensity();
   const pick = (model) => {
     if (modelKey(model) !== selected) onSelect?.(model);
   };
-  const row = (model, main) => {
-    const id = modelKey(model), active = id === selected, digit = main ? primaryDigits.get(id) : undefined;
+  const row = (model, main, digits = primaryDigits) => {
+    const id = modelKey(model), active = id === selected, digit = main ? digits.get(id) : undefined;
     // lp c: the unsupported current model stays checked but disabled (Sk: no digit for a deprecated row).
     const disabled = !!model.disabled && (!active || !!model.unsupported);
     // U-MODEL-MENU: one-line rows; a main row's description is read from its tooltip.
@@ -155,7 +162,7 @@ export function SourceModelMenu({
     const tip = reason || model.tooltip?.content || model.notice?.text || model.notice_text || description || undefined;
     const trailing = digit !== undefined
       ? <span className="sm-model-trailing" aria-hidden="true">{active
-          ? <Icon name="Check" size={16} weight="strong" />
+          ? <Icon name="Check" size={density === "comfortable" ? 20 : 16} weight="strong" />
           : <span className="sm-model-digit">{digit}</span>}</span>
       : undefined;
     return withTip(disabled ? undefined : tip, <SourceMenu.Item key={id} className="sm-model-item" label={modelName(model)}
@@ -167,13 +174,54 @@ export function SourceModelMenu({
       <ModelName name={modelName(model)} badge={model.badge} />
     </SourceMenu.Item>);
   };
+  // A provider's row: its name, the selected model's name when it is this provider's, and its models in a submenu.
+  // U-MODEL-MENU-2 (2026-11-27, user: Claude Desktop's "Model · this session" picker for both levels): the submenu is the
+  // same picker for one provider — its name as the muted header, its main models as digit rows (the accent Check on the
+  // selected one, 1–9 picks), and the rest under "More models" (searched when long). A provider with no main models
+  // lists them all here (searched when long: OpenRouter's hundreds).
+  // Inside its provider's submenu a model's name drops the bridge's " (Provider)" suffix.
+  const groupRow = (digits) => (model, main) => row({ ...model, displayName: providerModelName(model) }, main, digits);
+  const providerRow = (group) => {
+    const { primary: groupMain, overflow: groupMore, searchable: groupSearch } = providerMenuSections(group);
+    const digits = menuDigits(groupMain);
+    const groupSelected = (list) => list.find((model) => modelKey(model) === selected);
+    const inMore = groupSelected(groupMore);
+    return <SourceMenu.Submenu key={group.id}>
+      <SourceMenu.SubmenuTrigger className="sm-model-item" label={group.name} hint={group.selected ? providerModelName(group.selected) : undefined}
+        data-model-provider={group.id} data-current={group.selected ? "" : undefined}>{group.name}</SourceMenu.SubmenuTrigger>
+      {!groupMain.length && groupSearch
+        ? <OverflowSearch overflow={groupMore} row={groupRow(digits)} pick={pick} onClose={onClose} label={group.name} />
+        : <SourceMenu.Popup label={group.name} dataCds="ModelSelector" className="sm-model-menu sm-model-submenu">
+            <SourceMenu.Header className="sm-model-header">{group.name}</SourceMenu.Header>
+            <SourceMenu.Group>{groupMain.map((model) => groupRow(digits)(model, true))}</SourceMenu.Group>
+            {groupMore.length > 0 && <>
+              <SourceMenu.Separator />
+              <SourceMenu.Submenu>
+                <SourceMenu.SubmenuTrigger className="sm-model-item" label={t("More models")} hint={inMore ? providerModelName(inMore) : undefined}
+                  data-model-provider-more={group.id}>{t("More models")}</SourceMenu.SubmenuTrigger>
+                {groupSearch
+                  ? <OverflowSearch overflow={groupMore} row={groupRow(digits)} pick={pick} onClose={onClose} />
+                  : <SourceMenu.Popup label={t("More models")} dataCds="ModelSelector" className="sm-model-menu sm-model-submenu">
+                      <SourceMenu.Group>{groupMore.map((model) => groupRow(digits)(model, false))}</SourceMenu.Group>
+                    </SourceMenu.Popup>}
+              </SourceMenu.Submenu>
+            </>}
+          </SourceMenu.Popup>}
+    </SourceMenu.Submenu>;
+  };
+  // The selected model the catalog no longer lists (shapeModelCatalog's disabled 'Unsupported model' row) stays on top.
+  const unlisted = groups ? primary.filter((model) => model.section === "deprecated") : [];
 
-  return <SourceMenu.Popup anchor={anchor} side="top" align="end" label={t("Models")} dataCds="ModelSelector"
+  return <SourceMenu.Popup anchor={anchor} side="top" align="end" label={t("Models")} dataCds="ModelSelector" density={density}
     className="sm-model-menu" onClose={onClose} initialHighlight={initialHighlight}>
-    <SourceMenu.Group>{primary.map((model) => row(model, true))}</SourceMenu.Group>
+    {/* U-MODEL-MENU-2: Claude Desktop's picker opens on the muted "Model · this session" header (the Fast mode header's style). */}
+    <SourceMenu.Header className="sm-model-header">{t("Model · this session")}</SourceMenu.Header>
+    {groups
+      ? <SourceMenu.Group>{unlisted.map((model) => row(model, false))}{groups.map(providerRow)}</SourceMenu.Group>
+      : <SourceMenu.Group>{primary.map((model) => row(model, true))}</SourceMenu.Group>}
     {!primary.length && !overflow.length && <div className="sm-model-empty" role="status">{t("No models available")}</div>}
     {effort ? <EffortSection {...effort} open={effortOpen} /> : null}
-    {overflow.length > 0 && <>
+    {!groups && overflow.length > 0 && <>
       <SourceMenu.Separator />
       <SourceMenu.Submenu>
         <SourceMenu.SubmenuTrigger className="sm-model-item" label={t("More models")}>{t("More models")}</SourceMenu.SubmenuTrigger>
@@ -212,7 +260,11 @@ export function SourceModelMenu({
 // one line each (name + badge). Every harness's levels share this header; their per-level descriptions (DeepSeek
 // Harness: "Use for simple tasks…") are not shown as a second line.
 export const EFFORT_MENU_DESCRIPTION = "Higher effort means more thorough responses, but takes longer and uses your limits faster.";
-function EffortSection({ levels = [], value, onPick, open = false }) {
+// 6.28899.6 shared-36 GN (submenu branch): with the separate Ultracode switch the trigger hint reads
+// `${level} · Ultracode` while it is on (qnlCQeFOH/ "{level} · {ultracode}"), and after the levels (and the warning
+// footer jN) MN puts a Separator and IN: Item{keepOpen, role menuitemcheckbox, aria-checked, trailing: a decorative
+// Switch size sm}, name in `block min-w-0 whitespace-normal`. A click on the row flips it; the menu stays open.
+function EffortSection({ levels = [], value, onPick, open = false, ultracode = null }) {
   const [levelFocus, setLevelFocus] = useState(!!open);
   const options = (levels || []).map((level) => {
     const id = effortId(level);
@@ -224,7 +276,7 @@ function EffortSection({ levels = [], value, onPick, open = false }) {
   return <>
     <SourceMenu.Separator />
     <SourceMenu.Submenu defaultOpen={levelFocus} closeParentOnEsc={levelFocus} onOpenChange={(next) => { if (!next) setLevelFocus(false); }}>
-      <SourceMenu.SubmenuTrigger className="sm-model-item" label={t("Effort")} hint={warning ? undefined : selected?.name}>{t("Effort")}</SourceMenu.SubmenuTrigger>
+      <SourceMenu.SubmenuTrigger className="sm-model-item" label={t("Effort")} hint={warning ? undefined : ultracode?.checked && selected ? t("{level} · {ultracode}", { level: selected.name, ultracode: ultracode.label }) : selected?.name}>{t("Effort")}</SourceMenu.SubmenuTrigger>
       <SourceMenu.Popup label={t("Effort")} dataCds="ModelSelector" className="sm-model-menu sm-model-submenu" initialHighlight={levelFocus ? "checked" : undefined}>
         <SourceMenu.Header className="sm-model-header sm-effort-description">{t(EFFORT_MENU_DESCRIPTION)}</SourceMenu.Header>
         <SourceMenu.Group>{options.map((option) => {
@@ -234,6 +286,14 @@ function EffortSection({ levels = [], value, onPick, open = false }) {
           </SourceMenu.Item>;
         })}</SourceMenu.Group>
         {warning && hasText(selected.description) && <SourceMenu.Header className="sm-model-header whitespace-normal font-normal text-warning">{selected.description}</SourceMenu.Header>}
+        {ultracode && <>
+          <SourceMenu.Separator />
+          <SourceMenu.Item className="sm-model-item sm-effort-ultracode" role="menuitemcheckbox" aria-checked={!!ultracode.checked} keepOpen
+            label={ultracode.label} data-ultracode={ultracode.checked ? "on" : "off"}
+            trailing={<SettingSwitch checked={!!ultracode.checked} decorative size="sm" />} onClick={() => ultracode.onToggle?.(!ultracode.checked)}>
+            <span className="block min-w-0 whitespace-normal"><ModelName name={ultracode.label} labelClassName="sm-model-label" /></span>
+          </SourceMenu.Item>
+        </>}
       </SourceMenu.Popup>
     </SourceMenu.Submenu>
   </>;
@@ -242,7 +302,7 @@ function EffortSection({ levels = [], value, onPick, open = false }) {
 /** shared-8 Hk overflowSearch: a long catalog (OpenCode with OpenRouter: 400+ models) keeps its capped main list
  * and searches inside the "More models" child (vo searchLabel "Search models", rows filtered by yk, "No matches").
  * Enter picks the first match; Escape clears the query before it closes the child. */
-function OverflowSearch({ overflow, row, pick, onClose }) {
+function OverflowSearch({ overflow, row, pick, onClose, label = t("More models") }) {
   const [query, setQuery] = useState(""), searchRef = useRef(null);
   const searching = query.trim() !== "";
   const shown = useMemo(() => (searching ? filterModels(overflow, query) : overflow), [searching, overflow, query]);
@@ -263,7 +323,7 @@ function OverflowSearch({ overflow, row, pick, onClose }) {
   </>;
   // U-32: shared-frame PD (SearchablePopup) defaults stableWhileOpen to true: the side settled on open is kept while
   // the rows narrow, so "No matches" does not flip the child across the parent menu.
-  return <SourceMenu.Popup label={t("More models")} dataCds="ModelSelector" className="sm-model-menu sm-model-submenu" initialHighlight={null} onKeyDown={keyDown} header={header} stableWhileOpen>
+  return <SourceMenu.Popup label={label} dataCds="ModelSelector" className="sm-model-menu sm-model-submenu" initialHighlight={null} onKeyDown={keyDown} header={header} stableWhileOpen>
     {shown.length > 0
       ? <SourceMenu.Group>{shown.map((model) => row(model, false))}</SourceMenu.Group>
       : <div className="sm-model-empty" role="status">{t("No matches")}</div>}

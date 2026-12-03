@@ -3,8 +3,11 @@
 import { e as o } from "./browser-preload-helper.mjs";
 import { N as J, Rc as Y, me as ct } from "./shared-0.mjs";
 import { zB as ri } from "./shared-1.mjs";
+import { hu as Da, vu as ga } from "./shared-123.mjs";
 import { mg as Mi, ug as Pi, _g as Wi, hg as si } from "./shared-153.mjs";
+import { yO as su } from "./shared-212.mjs";
 import { Bi as On, rH as Rn, RH as _r, LH as lr } from "./shared-25.mjs";
+import { cC as Co } from "./shared-62.mjs";
 import { vx as $s, ny as As, J as Bs } from "./shared-92.mjs";
 import { ue as dc, v as fc, fe as uc } from "./vendor-all-0.mjs";
 import { tn as jl } from "./vendor-intl.mjs";
@@ -257,6 +260,70 @@ var cw = fc()(
 );
 var yw = ri("dframe-pinned-project-outputs");
 var CO = new Map();
+var Mj = "__gb__3983074069";
+var Nj = "__gb__2651588751";
+function Lj() {
+  return Da(Rj);
+}
+function Rj(e) {
+  return ga(e, "cai_valiant_goblet") || ga(e, "cai_velvety_summit");
+}
+var zj = 80;
+var Hj = ["Dropbox", "Adobe", "Box"];
+var Wj = ["Box"];
+var Gj = {
+  Dropbox: /^id:[A-Za-z0-9_-]{22}$/,
+  Adobe:
+    /^sourceType=acp id=urn:aaid:sc:[A-Za-z0-9]{2,8}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  Box: /^file_id=[0-9]{1,20}$/,
+};
+function qj(e, t = zj) {
+  let n = [...Jj(su(e))];
+  if (n.length <= t) return n.join("").trim();
+  let r = `${n
+    .slice(0, t - 1)
+    .join("")
+    .trimEnd()}\u2026`;
+  return Jj(r) === r
+    ? r.trim()
+    : `${n
+        .slice(0, t - 2)
+        .join("")
+        .trimEnd()} \u2026`.trim();
+}
+function Jj(e) {
+  return e
+    .replace(/</g, "(")
+    .replace(/>/g, ")")
+    .replace(/([a-z][a-z0-9+.-]*):(?=\S)/gi, "$1: ")
+    .replace(/(?<![a-z0-9])(www)\./gi, "$1 .")
+    .replace(/(?<=\S)@(?=\S)/g, " @");
+}
+var Qj =
+  /^@\[([^[\]\\\n]{1,200})\]\(claude-ref:([A-Za-z0-9:_.=;-]{0,161}) "([^"\\\n]{1,200})"\)/;
+function $j(e, { unreleasedApps: t = !1 } = {}) {
+  let n = Qj.exec(e);
+  if (!n) return null;
+  let [r, i, a, o] = n,
+    s = a.replace(";", " ");
+  return [...i].length > zj ||
+    su(i) !== i ||
+    Jj(i) !== i ||
+    (!t && Wj.includes(o)) ||
+    !(s === "" ? eM(o) || o === "connected app" : tM(o, s))
+    ? null
+    : { raw: r, title: i, connectorName: o, ref: s };
+}
+function eM(e) {
+  return Hj.some((t) => t === e);
+}
+function tM(e, t) {
+  return eM(e) && Gj[e].test(t);
+}
+function rM(e) {
+  let t = qj(Co(e).replace(/@(?! )/g, "@ ")).replace(/[@\s\u2026]{1,80}$/, "");
+  return Co(t);
+}
 var iH = 10;
 function oH(e) {
   if (!e) return;
@@ -947,6 +1014,7 @@ var vW = fc()((e) => ({
   },
 }));
 export {
+  $j,
   AH,
   B_,
   CO,
@@ -955,6 +1023,9 @@ export {
   Ib,
   JU,
   J_,
+  Lj,
+  Mj,
+  Nj,
   PU,
   Q,
   S_,
@@ -977,6 +1048,7 @@ export {
   ov,
   p_,
   q_,
+  rM,
   rW,
   sU,
   s_,

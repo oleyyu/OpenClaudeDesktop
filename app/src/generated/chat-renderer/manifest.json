@@ -4338,7 +4338,7 @@
       "target": "shared-styles-WTvdnI3p.mjs",
       "source": "shared-styles-WTvdnI3p.js",
       "sourceSha256": "1a8307ce69e785ee74d4b0a1613d275efcfb99d9037971891912691393018a2e",
-      "sha256": "ab88de11b84f6eaa6a33ef34dc2f50a47e15e88044ecf3f3cd955ab8789d757a",
+      "sha256": "6f7f72b9c440be78c62b8f991a31d328a3fa87a345d546e680072eda5e739290",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -11571,6 +11571,40 @@
       "features": [
         "De=\"__gb__817024762\""
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-styles-WTvdnI3p.js#e",
+      "why": "6.28899.6 shared-styles-B9XYWzDM.js#e (chat-22): renderer CSS module class (same rules, loaded sheet)",
+      "fromSha256": "6ff514385bfdcee7204f4b64bfa2719d942bbf8aa82d4bc65d604b3ce9fee516",
+      "toSha256": "8ffe73cfc4ab870479e528ca87d57e8c775c887a812b25f4956d6920d19baac5",
+      "from": "\"_animating_4za3l_10\"",
+      "to": "\"_animating_ta2es_10\""
+    },
+    {
+      "binding": "shared-styles-WTvdnI3p.js#e",
+      "why": "6.28899.6 shared-styles-B9XYWzDM.js#e (chat-22): renderer CSS module class (same rules, loaded sheet)",
+      "fromSha256": "aa2139567389fb44da4a974629c06aa98d74cb52cd4a8463baf33881938ba3b5",
+      "toSha256": "121b3fbd8ca3c60c8ccab2870ff887e0310ae418202b74a822394d44ea34e482",
+      "from": "\"_wordAnimating_4za3l_12\"",
+      "to": "\"_wordAnimating_ta2es_12\""
+    },
+    {
+      "binding": "shared-styles-WTvdnI3p.js#e",
+      "why": "6.28899.6 shared-styles-B9XYWzDM.js#e (chat-22): renderer CSS module class (same rules, loaded sheet)",
+      "fromSha256": "0e95051a31b9ac0642e9c6974885b3104aa9a8d84aed4855df3118be1346351b",
+      "toSha256": "c1a136ca96bb67a936843604ad22df1182f421cbb57c204ded929b533b04f6b3",
+      "from": "\"_fadeInText_4za3l_1\"",
+      "to": "\"_fadeInText_ta2es_1\""
+    },
+    {
+      "binding": "shared-styles-WTvdnI3p.js#e",
+      "why": "6.28899.6 shared-styles-B9XYWzDM.js#e (chat-22): renderer CSS module class (same rules, loaded sheet)",
+      "fromSha256": "94cad7a31cf91b5d529fb53b5818e4df6c00129a219d350c17d0158dabf65e7c",
+      "toSha256": "03f7e31bee9b89e8ebe95238a3279b823fd7d6b4dcd8bbb635135a36830ce122",
+      "from": "\"_blocks_4za3l_47\"",
+      "to": "\"_blocks_ta2es_47\""
     }
   ],
   "publicAssets": []

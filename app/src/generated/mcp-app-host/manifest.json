@@ -6082,7 +6082,7 @@
       "source": "c06a5ffab-DMQOdEAi.js",
       "whole": true,
       "sourceSha256": "bf76bff7a3758d3bbb9a73a8ce04f2bd7420c71be491e23a7814f60fb7bf2842",
-      "sha256": "8ac2cbf1b676fa9fe5b30e3815b8869daf666806840747e598f9f549587e1c22",
+      "sha256": "df304b2db6b12459f82e07cc7f2b7bc10eb120082db84207f0fb45eb068f18d8",
       "referenceVersion": "3.6556.2",
       "statements": 11,
       "bindings": [
@@ -7867,5 +7867,19 @@
       "file": "c89766c40-BBY6eGqq.js",
       "local": "n"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "binding": "c06a5ffab-DMQOdEAi.js#m",
+      "from": "defaultMessage:\"Couldn\\u2019t copy image. Try again.\",id:\"Nh3peDP9Fi\"",
+      "to": "defaultMessage:`Couldn\\u2019t copy image.\nTry again in a few seconds.`,id:\"azFfcjQII9\"",
+      "why": "6.28899.6 ca6f8d170-DQk2S9Dl.js#O (panes-24): updated clipFailed copy (azFfcjQII9)"
+    },
+    {
+      "binding": "c06a5ffab-DMQOdEAi.js#g",
+      "from": "function g(e){return Object.fromEntries(h.filter(([,t])=>r(e.messages,t)).map(([t,r])=>[t,n({id:r,intl:e,dangerouslyVisiblePublicValues:{percent:\"{percent}\"}})]))}",
+      "to": "function g(e){return void h,void r,void n,{elicitOptOut:e.formatMessage({defaultMessage:\"Don\\u2019t ask again\",id:\"3qjEwUuHJ/\"}),elicitKeptInBox:e.formatMessage({defaultMessage:\"Your reply was added to the message box instead of being sent. Claude continues once you send it.\",id:\"r4vaumeObt\"}),elicitPrevious:e.formatMessage({defaultMessage:\"Previous question\",id:\"aXluVtf7Ei\"}),elicitNext:e.formatMessage({defaultMessage:\"Next question\",id:\"vdq4Hgc2QP\"}),elicitLeave:e.formatMessage({defaultMessage:\"Finish now and skip the rest\",id:\"OJuna4erV1\"}),elicitCount:e.formatMessage({defaultMessage:\"{current} of {total}\",id:\"stJYEYsqnV\"},{current:\"{current}\",total:\"{total}\"}),elicitPlace:e.formatMessage({defaultMessage:\"Question {current} of {total}\",id:\"9+B7itc4Ej\"},{current:\"{current}\",total:\"{total}\"}),openLargerLabel:e.formatMessage({defaultMessage:\"View larger\",id:\"ahEaczOkrl\"}),zoomLabel:e.formatMessage({defaultMessage:\"Zoom\",id:\"R/MiDCk/1K\"}),zoomOutLabel:e.formatMessage({defaultMessage:\"Zoom out\",id:\"FATKy1VVmv\"}),zoomInLabel:e.formatMessage({defaultMessage:\"Zoom in\",id:\"wiDQ6LbCq3\"}),zoomStatus:e.formatMessage({defaultMessage:\"Zoom {percent}%\",id:\"LI8xMhWMh7\"},{percent:\"{percent}\"}),cardViewMore:e.formatMessage({defaultMessage:\"View more\",id:\"BghPCBMW7w\"}),cardViewLess:e.formatMessage({defaultMessage:\"View less\",id:\"dEjq2ODmrf\"}),cardDone:e.formatMessage({defaultMessage:\"Done\",id:\"rq3XkjWsx8\"}),cardNow:e.formatMessage({defaultMessage:\"Now\",id:\"e8LAonb4VK\"}),cardNext:e.formatMessage({defaultMessage:\"Next\",id:\"/FHbTgA8p3\"}),cardPlanned:e.formatMessage({defaultMessage:\"Planned\",id:\"64h0ewgqJq\"}),cardCopy:e.formatMessage({defaultMessage:\"Copy\",id:\"s40zRAQdC9\"}),cardSend:e.formatMessage({defaultMessage:\"Send\",id:\"xTDXze1/Qc\"}),cardMarked:e.formatMessage({defaultMessage:\"Marked\",id:\"aztaBxwyyv\"}),cardNotMarked:e.formatMessage({defaultMessage:\"Not marked\",id:\"F2SH+MgsXL\"}),cardUpcoming:e.formatMessage({defaultMessage:\"Upcoming\",id:\"Jlbn0/CajG\"}),cardIconSun:e.formatMessage({defaultMessage:\"Sun\",id:\"W/HMLkEps0\"}),cardIconCloud:e.formatMessage({defaultMessage:\"Cloud\",id:\"6oOwd+1CU8\"}),cardIconRain:e.formatMessage({defaultMessage:\"Rain\",id:\"gEt9OY8El5\"}),cardIconSnow:e.formatMessage({defaultMessage:\"Snow\",id:\"xDhinmItrI\"}),cardIconStorm:e.formatMessage({defaultMessage:\"Storm\",id:\"d2Cn4EuM1x\"}),cardIconMoon:e.formatMessage({defaultMessage:\"Moon\",id:\"r8t9jNawtJ\"}),cardIconCheck:e.formatMessage({defaultMessage:\"Check mark\",id:\"AIwg1auHqp\"}),cardIconX:e.formatMessage({defaultMessage:\"X mark\",id:\"AYyG5lLu0y\"}),cardIconWarning:e.formatMessage({defaultMessage:\"Warning\",id:\"aYDPP+xLMO\"}),cardIconStar:e.formatMessage({defaultMessage:\"Star\",id:\"SX1Iodm6VN\"}),cardViewCountMore:e.formatMessage({defaultMessage:\"View {count} more\",id:\"Bl9rY5tDcQ\"},{count:\"{count}\"})}}",
+      "why": "6.28899.6 ca6f8d170-DQk2S9Dl.js#O (panes-24): promotes zoom/elicit/card host strings to first-class formatMessage entries"
+    }
+  ]
 }

@@ -130,6 +130,19 @@
         "focusesNothing: !0"
       ]
     },
+    "wM": {
+      "source": "shared-8-BqfCbkJd.js",
+      "local": "wM",
+      "sourceSha256": "d9aa7c7f690b43147e921fbef5473f2311a1474e316c44e6db5ef07e9fede5bc",
+      "sha256": "a94a583e164b8173e49f32cd845bc2e9f5204f523e9e066da57db6e8e36ca04c",
+      "features": [
+        "id: \"lhYeghbH/7\"",
+        "icon: \"FolderPlus\"",
+        "disabled: !0,",
+        "tooltip: ",
+        "addPendingFolder: s,"
+      ]
+    },
     "Fs": {
       "source": "c752b32f8-NSBu06gO.js",
       "local": "kc",
@@ -431,7 +444,7 @@
         "shared-33-DtdykY0y.js",
         "shared-212-BHMAi0oa.js"
       ],
-      "sha256": "b04a0b665e414e0f162c01c583b00b5b78c3cab13040db27ecaa3bcb71190d01",
+      "sha256": "b12d6eb01a0048b31e909875581e56d9eda8cdef36314b84b80b26f2f3676c1f",
       "exports": [
         "chatAddMenuMessages",
         "chatAddMenu"
@@ -498,6 +511,18 @@
       "root": "Ws",
       "source": "c752b32f8-NSBu06gO.js",
       "sha256": "0cfc8f94f0f63ddf3dcdab3d95f33aaa3894f83b46001e5b7313b64c2303209f"
+    },
+    {
+      "name": "messages.addFolder",
+      "root": "wM",
+      "source": "shared-8-BqfCbkJd.js",
+      "sha256": "cab08998aad7475802921e03d1b500dfe77fcb67f46ef7d67c66208a93df9fee"
+    },
+    {
+      "name": "items.addFolder",
+      "root": "wM",
+      "source": "shared-8-BqfCbkJd.js",
+      "sha256": "3a59a13efeba12dbb656f5e3d88da1b3b727bde338e9cc70849df4d5c9ca2f05"
     },
     {
       "name": "messages.takeAScreenshot",
@@ -780,6 +805,24 @@
       "root": "ja",
       "source": "c752b32f8-NSBu06gO.js",
       "sha256": "e8035607d48fc4a9f63700ec5aadec16264a105e3dae96cab49ef92876973163"
+    }
+  ],
+  "ports6": [
+    {
+      "binding": "shared-33-DtdykY0y.js#Cq",
+      "portVersion": "6.28899.6",
+      "why": "6.28899.6 index-BGZ9T-YP.js#Dcn (composer-09): the web search switch row says its new state and focuses nothing",
+      "fromSha256": "52e57c9b9e5e9fa45df416e6ab4b305b2d7d8484191a5f34614d2da6227447f7",
+      "toSha256": "33011f37d9eac032e3f94c1e2f11c43ad1eb9ac9da1987f9be016498596144e3",
+      "to": "icon:\"Globe\",checked:n,disabled:p,onAction:u,tooltip:o,closeOnClick:!0,saysNewState:!0,focusesNothing:!0,...m}"
+    },
+    {
+      "binding": "shared-33-DtdykY0y.js#_q",
+      "portVersion": "6.28899.6",
+      "why": "6.28899.6 index-BGZ9T-YP.js#Lsn (composer-09): the research switch row says its new state and focuses nothing",
+      "fromSha256": "4152b4308fc4676d386d8f860b05f8fa2cddd1bc1bbce67be308603325b2e199",
+      "toSha256": "b61d7f4dd7cfe707681e7ef0155b0c14f0b0a6590ca3fd8261f102f32c4e027f",
+      "to": "icon:\"Research\",checked:n,disabled:r,tooltip:g,onAction:m,closeOnClick:!0,saysNewState:!0,focusesNothing:!0,...v}"
     }
   ]
 }

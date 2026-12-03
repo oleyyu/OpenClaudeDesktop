@@ -2,6 +2,7 @@
 // dismissal persists per window and threshold), r8c-03 ("{pct}% of session limit"), r8c-04 = sh8-02 (the named workflow
 // size band and its View workflow), r8c-05 (no notices in the archived Code zone), css8-composer-leftover-handcopies.
 // Nothing of the official chunk is executed; the generated slices and host modules are rendered with react-dom/server.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -59,9 +60,12 @@ test('r8c-01: credits in use is an approaching band, "Now using usage credits", 
     assert.match(html, /class="min-w-0 text-primary">Now using usage credits</);
     assert.doesNotMatch(html, /Your plan’s included usage is used up/, 'tL passes no detail for the active overage');
     assert.match(html, /aria-label="Dismiss"|>Dismiss</, 'dismissible');
-    // The middle gauge oL draws for "approaching".
-    const { InlineBand } = await load('/src/generated/session-rail/inline-band.mjs');
-    assert.ok(html.includes(renderToStaticMarkup(h(InlineBand, { kind: 'approaching', message: 'x' })).match(/<span data-cds="Icon"[^>]*>/)[0]));
+    // panes-17b (6.28899.6 c8d7a2567#GS): usage band renders through InlineBandCard (CdsBanner) with data-testid="usage-limit-card-gauge"
+    // was: const { InlineBand } = await load('/src/generated/session-rail/inline-band.mjs');
+    //      assert.ok(html.includes(renderToStaticMarkup(h(InlineBand, { kind: 'approaching', message: 'x' })).match(/<span data-cds="Icon"[^>]*>/)[0]));
+    const { InlineBandCard } = await load('/src/source-session-rail-adapters.jsx');
+    assert.match(html, /data-testid="usage-limit-card-gauge"/);
+    assert.ok(html.includes(renderToStaticMarkup(h(InlineBandCard, { kind: 'approaching', message: 'x' })).match(/<span data-cds="Icon"[^>]*>/)[0]));
   } finally { globalThis.sessionStorage = previous; }
   // zh-CN already has the key (common.mjs).
   const { default: zhCommon } = await import('../electron/i18n/zh-CN/common.mjs');

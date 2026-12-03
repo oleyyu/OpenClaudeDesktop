@@ -725,13 +725,16 @@
       "sharedExports": [
         "hD"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "hD",
+        "mD"
+      ]
     },
     {
       "target": "c9e77b76c.mjs",
       "source": "c9e77b76c-BlVE1zzc.js",
       "sourceSha256": "a4d9dd11253d9f068e0943832252a6fb3ec631392ddeb24bea578b2f8ce13b2c",
-      "sha256": "49241222baa51a94c479fd1192127fed017a03715a0a1ac479c4b689c129d78f",
+      "sha256": "7074fe6652dad195c50089236277649e73ce31708dd5cf1e79119edeff33f326",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1945,6 +1948,56 @@
         "t(wo,{id:u,size:\"sm\",submitOnModEnter:!1,disabled:P,onSubmitCapture:O,onSubmit:k,\"data-testid\":\"epitaxy-elicitation-form\",\"data-owns-typing-and-pastes\":!0,children:F})",
         "hasSubmitError:m.has(e),clearSubmitError:A},e)"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c9e77b76c-BlVE1zzc.js#j",
+      "why": "6.28899.6 c9e77b76c-GH3LvrCo.js#V (code-31): accept readKeptValue and marks props on ElicitationField",
+      "fromSha256": "eaef029638b38eb4105a56a2cb33954bd50b6d45cea25cf952a5a55840edf776",
+      "toSha256": "fe9cbf01382781e4b513c13da01003b935abee292e7b5c1f8102b0d6ae3dde2c",
+      "from": "{fieldName:t,fieldSchema:n,isRequired:r,initialValue:i,hasSubmitError:o,clearSubmitError:c,onValueChange:u,disabled:f,extendedForm:p,thumbnails:h,optionDescriptions:ie}=e,",
+      "to": "{fieldName:t,fieldSchema:n,isRequired:r,initialValue:i,readKeptValue:_rkv,hasSubmitError:o,clearSubmitError:c,onValueChange:u,disabled:f,extendedForm:p,thumbnails:h,optionDescriptions:ie,marks:_mks}=e,"
+    },
+    {
+      "binding": "c9e77b76c-BlVE1zzc.js#j",
+      "why": "6.28899.6 c9e77b76c-GH3LvrCo.js#V (code-31): initialize ElicitationField value from readKeptValue(fieldName) and track incomplete-date/actions refs",
+      "fromSha256": "31ca0d61791fba0c876218f985e1bc887bddbc969614c6d32e5025edb7fec36f",
+      "toSha256": "55eeed10dcec3f63fe7e52c48a446ee8318eda568248e19fb85a2142f8308835",
+      "from": "[F,Le]=l(P),",
+      "to": "[_incRef]=l(()=>({current:!1})),[_actRef]=l(()=>({current:null})),[F,Le]=l(()=>{let _k=_rkv?.(t);return _k?_k.value:P}),"
+    },
+    {
+      "binding": "c9e77b76c-BlVE1zzc.js#j",
+      "why": "6.28899.6 c9e77b76c-GH3LvrCo.js#V (code-31): allow marks.note to override required asterisk mark",
+      "fromSha256": "362edf75ba0c33785697d3cf5fa3afabf1d6523e9ef1566a5d82cc21eade14bd",
+      "toSha256": "befafba5f42d92f7993708f39d42608ef3fafb39c7675f908d96c6df072846e0",
+      "from": "Je=J1($,66,r)?K1($,66,r,r&&a(ke,{})):$[67],",
+      "to": "Je=_mks===void 0?r&&a(ke,{}):_mks.note,"
+    },
+    {
+      "binding": "c9e77b76c-BlVE1zzc.js#j",
+      "why": "6.28899.6 c9e77b76c-GH3LvrCo.js#V (code-31): forward validate and actionsRef to CdsField root",
+      "fromSha256": "41c93ffb2ec40be5ab5c359940403f46799187c874434043230104b9afbdfb51",
+      "toSha256": "e85155046dcb64986bfc3ea6287d1caa1b3e5faa256909afa1068352722dee49",
+      "from": "let{inline:r,labelProps:i,after:o}=t===void 0?{}:t,c=r!==void 0&&r;return s(oe,{invalid:!!H,validationMode:\"onSubmit\",disabled:f,",
+      "to": "let{inline:r,labelProps:i,after:o,validate:_val}=t===void 0?{}:t,c=r!==void 0&&r;return s(oe,{invalid:!!H,validate:_val,actionsRef:_actRef,validationMode:\"onSubmit\",disabled:f,"
+    },
+    {
+      "binding": "c9e77b76c-BlVE1zzc.js#j",
+      "why": "6.28899.6 c9e77b76c-GH3LvrCo.js#V (code-31): pass marks.choose as select placeholder",
+      "fromSha256": "a7bf105a88ae99168cb68db421d23afb60cd72095fc227ad0b3b6ff3cb311c3d",
+      "toSha256": "f989731d285ed77c05487bcb3908f4e10ba8fb8f9b6ffbb832ad1e82b5a93715",
+      "from": "let e=J5($,218,c,D,Z,t,U,r,Y,I,F)?K5($,218,c,D,Z,t,U,r,Y,I,F,e=>Z(a(v,{name:D,\"aria-labelledby\":Y,\"aria-required\":r||void 0,items:e,value:F==null?null:ye(F),onChange:e=>{I(be(e)),c?.(t)},onOpenChange:e=>{e?Ue():F!==void 0&&U()},searchable:!1,clearable:!0,size:\"lg\"}))):$[227];",
+      "to": "let e=e=>Z(a(v,{name:D,\"aria-labelledby\":Y,\"aria-required\":r||void 0,items:e,value:F==null?null:ye(F),onChange:e=>{I(be(e)),c?.(t)},onOpenChange:e=>{e?Ue():F!==void 0&&U()},searchable:!1,clearable:!0,size:\"lg\",placeholder:_mks?.choose}));"
+    },
+    {
+      "binding": "c9e77b76c-BlVE1zzc.js#j",
+      "why": "6.28899.6 c9e77b76c-GH3LvrCo.js#V (code-31): validate incomplete optional date field with \"Enter a full date, or clear it.\"",
+      "fromSha256": "21e45396cd18638f17e96ee398afb5f7f8ebbebfa32b0f3d45e4d4960bd5dbf7",
+      "toSha256": "ce3a66a7da7f7f10becdd8dc6b58a02fab262efd5462345df978d31bed11b293",
+      "from": "if(O===\"date\"){let e=typeof F==\"string\"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??\"\")):$[285],n=J4($,286,D,r,e,t)?K4($,286,D,r,e,t,a(he,{name:D,required:r,value:e,onChange:t,size:\"lg\"})):$[290];return J2($,291,Z,n)?K2($,291,Z,n,Z(n)):$[293]}",
+      "to": "if(O===\"date\"){let e=typeof F==\"string\"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??\"\")):$[285],_inc=e=>{_incRef.current=e,e||_actRef.current?.validate()},n=a(he,{name:D,required:r,value:e,onChange:t,onIncompleteChange:_inc,size:\"lg\"});return Z(n,{validate:()=>_incRef.current&&!r?S.formatMessage({defaultMessage:\"Enter a full date, or clear it.\",id:\"ZSO0Wftgai\"}):null})}"
     }
   ],
   "publicAssets": []

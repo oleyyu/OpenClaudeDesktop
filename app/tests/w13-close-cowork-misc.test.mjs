@@ -1,6 +1,7 @@
 // w13-close-cowork-misc (plan-w13-closeout §0c E76 / E77): the Chat title menu's tool groups, the CLAUDE.md write
 // hardening, the Scheduled page's Cowork guard, the project page's Composer mode gate and project memory dialog.
 // Source-only: official chunks are read as text (never executed); main-process pieces run on a temp folder.
+import './support/dom-parser-at-load.mjs'; // chat-renderer-v4 (the Chat answer body) builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -172,5 +173,7 @@ test('E77 comments: Computer use is on (E63 B); the memory text goes through the
   assert.match(generator, /renders c89efce1a rc itself as w13-close-chat-renderer sliced it/);
   const manifest = JSON.parse(local('src/generated/chat-knowledge/manifest.json'));
   assert.ok(JSON.stringify(manifest).includes('renders c89efce1a rc itself as w13-close-chat-renderer sliced it'));
-  assert.match(local('src/source-chat-markdown.jsx'), /import \{ ChatTextMarkdown \} from '\.\/generated\/chat-renderer\/chat-text\.mjs';/);
+  // was: the 3.6556.2 OR (generated/chat-renderer/chat-text.mjs). U-ALL-FIX-1126 r4-06: a Chat answer is the 4.16336.0 EP; the
+  // memory text above keeps the 3.6556.2 rc (chat-knowledge).
+  assert.match(local('src/source-chat-markdown.jsx'), /import \{ ChatTextMarkdown \} from '\.\/generated\/chat-renderer-v4\/index\.mjs';/);
 });

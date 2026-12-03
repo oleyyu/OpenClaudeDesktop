@@ -12,6 +12,7 @@
 // 3. The compatibility layer: once recomputed from the current tree no rule keeps a hit in src/generated/chat/
 //    (.pr-0 was held only by chat Bh).
 // Source, SSR, controlled events through a hook dispatcher and a stylesheet cascade only: no browser or pixels.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

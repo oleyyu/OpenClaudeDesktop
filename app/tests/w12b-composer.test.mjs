@@ -6,6 +6,7 @@
 // - bash-mode refusal: lF over the document and the VnmOeizKjx danger toast (c227f4d5e);
 // - slash rejection copy: ', then send it again.' (cc43287c9 hH0Sho9AXl / cgTRRpTLBX).
 // Source/SSR only: official chunks are read as text, never executed.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

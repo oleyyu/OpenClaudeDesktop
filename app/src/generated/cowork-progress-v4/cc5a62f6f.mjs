@@ -111,7 +111,7 @@ function R(r) {
     U =
       oe &&
       h &&
-      "opacity-0 group-hover/section-header:opacity-100 group-focus-visible/section-header:opacity-100",
+      "opacity-0 group-hover/section-header:opacity-100 group-has-[[data-section-toggle]:focus-visible]/section-header:opacity-100",
     W = J2($, 5, H, U)
       ? K2(
           $,
@@ -119,7 +119,7 @@ function R(r) {
           H,
           U,
           e(
-            "inline-flex shrink-0 items-center justify-center text-muted-as-secondary transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)]",
+            "inline-flex shrink-0 items-center justify-center text-muted-as-secondary transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none",
             H,
             U,
           ),
@@ -155,13 +155,7 @@ function R(r) {
       ? K1($, 20, de, e("flex items-center gap-2", de))
       : $[21],
     X = J2($, 22, ue, fe)
-      ? K2(
-          $,
-          22,
-          ue,
-          fe,
-          t(c, { density: "compact", className: fe, children: ue }),
-        )
+      ? K2($, 22, ue, fe, t("div", { className: fe, children: ue }))
       : $[24],
     pe = !N && (ce ? m : ie),
     me = J5($, 25, y, j, k, M, L, pe)
@@ -215,31 +209,42 @@ function R(r) {
           V,
           A
             ? n("div", {
-                role: "button",
-                tabIndex: 0,
-                onClick: g,
-                onKeyDown: (e) => {
-                  e.target === e.currentTarget &&
-                    (e.key === "Enter" || e.key === " ") &&
-                    (e.preventDefault(), g());
+                role: "presentation",
+                onClick: (ev) => {
+                  ev.currentTarget.contains(
+                    ev.target?.nodeType === 1 ? ev.target : null,
+                  ) &&
+                    (ev.currentTarget
+                      .querySelector("[data-section-toggle]")
+                      ?.focus({ preventScroll: !0 }),
+                    g());
                 },
-                "aria-expanded": h,
                 "data-section-header": "",
                 className: e(
-                  "group/section-header can-focus w-full flex items-center justify-between text-start select-none draggable-none",
+                  "group/section-header w-full flex items-center justify-between cursor-interactive select-none draggable-none",
                   L && "shrink-0",
-                  P && N && "focus-visible:outline-none",
+                  !(P && N) &&
+                    e(
+                      "has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]",
+                      ce
+                        ? "has-[[data-section-toggle]:focus-visible]:rounded-lg"
+                        : "has-[[data-section-toggle]:focus-visible]:rounded-card",
+                    ),
                   F,
                   S,
                 ),
                 children: [
-                  n("span", {
+                  n("button", {
+                    type: "button",
                     id: l,
+                    "aria-expanded": h,
+                    "data-section-toggle": "",
+                    "data-testid": "activity-section-toggle",
                     className: e(
-                      "flex items-center gap-1 min-w-0",
-                      P &&
-                        N &&
-                        "rounded-sm group-focus-visible/section-header:outline-2 group-focus-visible/section-header:outline-offset-2 group-focus-visible/section-header:outline-fill-accent",
+                      "hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start",
+                      !(P && N)
+                        ? "outline-none"
+                        : "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fill-accent",
                     ),
                     children: [V, N && J],
                   }),
@@ -287,7 +292,7 @@ function R(r) {
       : $[57],
     Ce = M ? "1fr" : "0fr",
     we = J1($, 58, Ce) ? K1($, 58, Ce, { gridTemplateRows: Ce }) : $[59],
-    Te = M && "pt-1 -mt-1",
+    Te = M && "pt-2 -mt-2",
     Ee = k && M && "flex-1 min-h-0 flex flex-col",
     De = L && "flex min-h-0 flex-col",
     Oe = J3($, 60, Te, Ee, De)
@@ -300,15 +305,24 @@ function R(r) {
           e("overflow-hidden pointer-events-none", Te, Ee, De),
         )
       : $[63],
-    ke = C && "overflow-y-auto pt-1 -mt-1",
+    ke = C && "overflow-y-auto",
     Z = k && M && "flex-1 min-h-0 flex flex-col",
-    Ae =
-      L &&
-      "min-h-0 overflow-y-auto scroll-fade-y scroll-fade-size-10 pt-1 -mt-1",
+    Ae = L && "min-h-0 overflow-y-auto scroll-fade-y scroll-fade-size-10",
     je = J5($, 64, x, I, ke, Z, Ae)
-      ? K5($, 64, x, I, ke, Z, Ae, e("pointer-events-auto", I, ke, Z, Ae, x))
+      ? K5(
+          $,
+          64,
+          x,
+          I,
+          ke,
+          Z,
+          Ae,
+          e("pointer-events-auto", I, ke, Z, Ae, (!!C || L) && "pt-2 -mt-2", x),
+        )
       : $[69],
-    Me = J1($, 70, C) ? K1($, 70, C, C ? { maxHeight: C } : void 0) : $[71],
+    Me = J1($, 70, C)
+      ? K1($, 70, C, C ? { maxHeight: `calc(${C} + 0.25rem)` } : void 0)
+      : $[71],
     Ne = se && M,
     Pe = J2($, 72, p, Ne)
       ? K2($, 72, p, Ne, t(D.Provider, { value: Ne, children: p }))

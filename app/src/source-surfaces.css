@@ -10,7 +10,7 @@
   width: 100%; max-width: 42rem; padding: 0; margin-inline: auto; gap: 0; flex: 0 0 auto;
 }
 .source-chat-tile-content[data-surface]:not([data-surface="code"]) .composer-zone[data-composer-marlin] { max-width: 40rem; }
-.source-chat-tile-content[data-surface]:not([data-surface="code"]):not([data-home]) .composer-zone { margin-bottom: 16px; max-width: 768px; }
+.source-chat-tile-content[data-surface]:not([data-surface="code"]):not([data-home]) .composer-zone { margin-bottom: 4px; max-width: 768px; }
 .surface-form { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; }
 .source-chat-editor .sc-input { display: block; width: 100%; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; line-height: inherit; border-radius: 0; }
 .source-chat-editor .sc-input p { margin: 0; }

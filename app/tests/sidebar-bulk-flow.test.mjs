@@ -1,6 +1,7 @@
 // R4i-sidebar SI2 (research-ext/Y/Y1-R3-sidebar2.md -3, -4, -7, -8): behaviour tests for the bulk archive / delete flow
 // (2.42304.0 shared-19 YX / IX / LX / zX / uY / yY / EY), the worktree decision of main.jsx sessionWorktree, the yY
 // confirm component and the zh-CN plural copy. Node only: no browser, Electron, core or network.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

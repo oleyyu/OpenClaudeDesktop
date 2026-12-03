@@ -1386,7 +1386,7 @@
       "target": "awaiting-body.mjs",
       "source": "ca0409d7c-D6PQXChO.js",
       "sourceSha256": "497f9317de623b50396ee83f3e2c7315178a51fe159f06b0c910683d3035f1d6",
-      "sha256": "032143aa55fab90e2fa6738a1bfc7c6e759106480d1eb9f35f45bf002dabebb5",
+      "sha256": "c262a1553ae0679df451310ae79c3efb250aafa34f933486f035652b1772b419",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -2129,6 +2129,88 @@
         "he = L || !Q;",
         "o(Wu, { row: Z, title: S, data: ce, awaiting: Q, summaryText: de, disabled: he })"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#_e",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#He (shell-21): pass tasksStopped to Ue (ve) and sessionId to We (ye), and treat messageWaitsForPerson as awaiting fallback",
+      "fromSha256": "c878e0cb332fdcb35a453d74f48cf98e29d315cfed0313a75c3fbaad07d41738",
+      "toSha256": "b016140f7a130ff3af51503c3bc57ce41e92bf3382eaed154dace468539f9be3",
+      "from": "if(!s)return t.sessionStatus===\"requires_action\"?J0($,15)?K0($,15,r(U,{})):$[15]:J2($,16,o,i)?K2($,16,o,i,r(ve,{sessionRef:o,summaryText:i})):$[18];switch(s.kind){case\"ask_user_question\":return J2($,19,s,d)?K2($,19,s,d,r(ye,{gate:s,send:d})):$[21];",
+      "to": "if(!s)return t.sessionStatus===\"requires_action\"||t.messageWaitsForPerson===!0?J0($,15)?K0($,15,r(U,{})):$[15]:r(ve,{sessionRef:o,summaryText:i,tasksStopped:t.tasksStopped===!0&&t.sessionStatus!==\"requires_action\"});switch(s.kind){case\"ask_user_question\":return r(ye,{sessionId:t.id,gate:s,send:d});"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#ve",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#Ue (shell-21): ve accepts tasksStopped flag",
+      "fromSha256": "c2da03395b2eb8eb43607490197ae2d1888db82f1a3078e509df53909989b845",
+      "toSha256": "6594fb6b2356c5884b4f429828e054cdde229ae925a897b04ffeeb6c029d691e",
+      "from": "{sessionRef:n,summaryText:o}=e,",
+      "to": "{sessionRef:n,summaryText:o,tasksStopped:_ts}=e,"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#ve",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#Ue (shell-21): tasksStopped shows \"Scheduled tasks stopped\" eyebrow and \"Send a message to start them again.\" prompt",
+      "fromSha256": "903a0017f85d1d72b8f984f82155c4f21289805cb6ccfabe80557e18006e87f3",
+      "toSha256": "daef01e0cb57312ad01b7e08d8c8f877a690daeb2e6a6c2109de02caca1bfb0c",
+      "from": "f=J0($,4)?K0($,4,r(O,{defaultMessage:\"Claude asked\",id:\"py0WKACDyF\"})):$[4],m=J1($,5,u)?K1($,5,u,u===void 0?r(O,{defaultMessage:\"Awaiting input\",id:\"tM90hqjWj0\"}):r(t,{fallback:u,children:r(de,{links:!1,children:u})})):$[6],h=J2($,7,d,m)?K2($,7,d,m,r(Q,{bodyId:d,eyebrow:f,children:m})):$[9]",
+      "to": "f=_ts?r(O,{defaultMessage:\"Scheduled tasks stopped\",id:\"CCW/IPUAiI\"}):r(O,{defaultMessage:\"Claude asked\",id:\"py0WKACDyF\"}),m=_ts?r(O,{defaultMessage:\"Send a message to start them again.\",id:\"wbK7NxJ1qS\"}):u===void 0?r(O,{defaultMessage:\"Awaiting input\",id:\"tM90hqjWj0\"}):r(t,{fallback:u,children:r(de,{links:!1,children:u})}),h=r(Q,{bodyId:d,eyebrow:f,children:m})"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#ye",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#We (shell-21): ye accepts sessionId for draftKey and reads intl for Question fallback",
+      "fromSha256": "01ad5deb442bd2625e18ebaa6f2a8d5ff19a9a6f917ee39400d9f086d75a7625",
+      "toSha256": "73d5fd3bfde5e1704e3de5d147ca05a37163af25764fe48332edfa7fb3e20b7b",
+      "from": "{gate:t,send:n}=e,",
+      "to": "{sessionId:_sid,gate:t,send:n}=e,_intl=ne(),"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#ye",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#We (shell-21): question card falls back to \"Question\" label when headline is empty",
+      "fromSha256": "348b4ce6f7b390361fd5d2d55c147d4031f8b61119d8ad7c5033087202f618d6",
+      "toSha256": "13fe0a33842f67b0815997b32fc2a44bbc28627e54ac0dce57d2c1d21ec94f51",
+      "from": "l=c.join(`\n`)||B(t.headline),",
+      "to": "l=c.join(`\n`)||B(t.headline)||_intl.formatMessage({defaultMessage:\"Question\",id:\"kgOBETYqoW\"}),"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#ye",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#We (shell-21): question option buttons wrap long labels cleanly with wrap-anywhere",
+      "fromSha256": "1abde243214ac8efe57688ad2c2eba016d13dfe3275773f002126b5efbe9c012",
+      "toSha256": "3e328ff5708559fb78d52dd73e995a1e95c57f34cf93caff73b75891c59c542d",
+      "from": "r(u,{size:\"sm\",variant:\"secondary\",onClick:()=>y(e.label,\"question_option\"),children:B(e.label)},e.label)",
+      "to": "r(u,{size:\"sm\",variant:\"secondary\",className:\"h-auto min-h-control max-w-full whitespace-normal text-start\",onClick:()=>y(e.label,\"question_option\"),children:r(\"span\",{className:\"py-0.75 wrap-anywhere\",children:B(e.label)})},e.label)"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#ye",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#We (shell-21): question free-text reply keys its draft by sessionId, tool id and questions",
+      "fromSha256": "5328ee8cd101175c78be166d6b819948342f08c27d4112e73293cad359c68ac6",
+      "toSha256": "087fcd51b0082bdb5f38d47234cd29d5c831c7ed42e4d308146f554ba426f63b",
+      "from": "r(Z,{onSubmit:b,describedById:x})",
+      "to": "r(Z,{onSubmit:b,draftKey:[_sid,t.tool?.id,...c].join(`\n`),describedById:x})"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#q",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#Ge (shell-21): plan ready card defaults empty headline to \"Ready to start?\"",
+      "fromSha256": "a312055949227f94c3cf2b6198c3edda2e8d174dbceea8d1bc613979733001be",
+      "toSha256": "59ee28e370d5ddbdfced8432a0fb1a9090691a2da174d714edcc43625c6fc010",
+      "from": "s=J1($,3,t.headline)?I1($,3,k(C(T(t.headline))),t.headline):$[4]",
+      "to": "s=J1($,3,t.headline)?I1($,3,t.headline?k(C(T(t.headline))):r(O,{defaultMessage:\"Ready to start?\",id:\"GiPi33+IQr\"}),t.headline):$[4]"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#Z",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#Z (shell-21): Z stores drafts in a Map keyed by draftKey and marks synchronous sends with sent:!0",
+      "fromSha256": "3435b05117d55c0baba17744b9289528e6b2fd79b9c3e960fc77fa1116eaf85a",
+      "toSha256": "e48ee3daa81b5354f971fdd84439a5a2162b2e19aded360fd09f98115c9ee620",
+      "from": "{onSubmit:t,unsentKey:n,describedById:a}=e,o=ne(),s=J1($,0,n)?K1($,0,n,()=>Y(n)??\"\"):$[1],[c,p]=l(s),m=J0($,2)?K0($,2,()=>p(\"\")):$[2];L(m);let h=J3($,3,t,c,n)?K3($,3,t,c,n,()=>{let e=c.trim();if(!e)return;n&&J.delete(n);let r=Symbol(\"submit\");n&&X.set(n,r);let i=f(),a=t(e);p(\"\"),Promise.resolve(a).catch(()=>{n&&X.get(n)!==r||f()===i&&(n&&J.set(n,{text:e,at:Date.now(),sweepEpoch:i}),p(t=>t===\"\"?e:t))}).finally(()=>{n&&X.get(n)===r&&X.delete(n)})}):$[6],g=J1($,7,h)?K1($,7,h,e=>{(e.key!==\"Escape\"||e.nativeEvent.isComposing)&&e.stopPropagation(),e.key===\"Enter\"&&!e.shiftKey&&!e.nativeEvent.isComposing&&(e.preventDefault(),h())}):$[8],_=J1($,9,n)?K1($,9,n,e=>{n&&J.delete(n),p(e.target.value)}):$[10]",
+      "to": "{onSubmit:t,draftKey:_dk,unsentKey:_uk,describedById:a}=e,_d=_dk===void 0?\"\":_dk,n=_uk===void 0?_d:_uk,o=ne(),s=J2($,0,_d,n)?K2($,0,_d,n,()=>new Map([[_d,Y(n)??\"\"]])):$[2],[_dm,_sdm]=l(s),c=_dm.get(_d)??\"\",m=()=>_sdm(new Map);L(m);let h=()=>{let e=c.trim();if(!e)return;n&&J.delete(n);let r=Symbol(\"submit\");n&&X.set(n,r);let i=f(),a=t(e);_sdm(e=>new Map(e).set(_d,\"\")),n&&!a&&J.set(n,{text:e,at:Date.now(),sweepEpoch:i,sent:!0}),Promise.resolve(a).catch(()=>{n&&X.get(n)!==r||f()===i&&(n&&J.set(n,{text:e,at:Date.now(),sweepEpoch:i}),_sdm(t=>t.get(_d)?t:new Map(t).set(_d,e)))}).finally(()=>{n&&X.get(n)===r&&X.delete(n)})},g=e=>{(e.key!==\"Escape\"||e.nativeEvent.isComposing)&&e.stopPropagation(),e.key===\"Enter\"&&!e.shiftKey&&!e.nativeEvent.isComposing&&(e.preventDefault(),h())},_=e=>{n&&J.delete(n),_sdm(t=>new Map(t).set(_d,e.target.value))}"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#Z",
+      "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#Z (shell-21): the quick-reply textarea class is \"block\" (text-body dropped)",
+      "fromSha256": "d2227e319b7fd286c757350db6040cd70532e6a22d6c91c93c7cbf259cbcf451",
+      "toSha256": "c652f21091e053379ef0b242f02e69315eb80938d0142b2da3343d24a7e44b97",
+      "from": "autosize:!0,bare:!0,placeholder:v,\"aria-label\":y,className:\"block text-body\"",
+      "to": "autosize:!0,bare:!0,placeholder:v,\"aria-label\":y,className:\"block\""
     }
   ],
   "publicAssets": []

@@ -4,8 +4,9 @@ import { SourceTooltip } from "./source-tooltip";
 import { t } from "../electron/i18n/index.mjs";
 import {
   CHAT_TILE_ID, adjustFlexes, chatContentInset, chatGutters, cloneNode, coveredWidth, distributeFlex, findStack, findTilePath, layoutsEqual, minSize, moveTile, nodeKey,
-  orderedTileIds, parentAtPath, resolveLayout, withChatMinimum,
+  orderedTileIds, parentAtPath, resolveLayout, withChatMinimum, rowEndTileIds,
 } from "./tile-layout-model.mjs";
+import { TileRowEndContext } from "./diff-file-list-position.mjs";
 import { createDragSnapshot, hitTest, indicatorOutset } from "./tile-drop-zones.mjs";
 // 2.42304.0 cc43287c9 Rre / B9 over cf53e1812's tile math (generated): room for the chat when a pane opens.
 import { fitOpenedLayout } from "./generated/code-current/tile-fit-opened.mjs";
@@ -276,14 +277,18 @@ function Stack({ node, depth, config, engine, resolved, tileById, hosts, parentD
 
 // cc43287c9 Hje's providers around a tile's content (tile-line-model paneTileContexts): none for the chat tile, and none
 // in a pane window, which c5638815a wt renders straight into the window with no tile host around it.
-function PaneTileContexts({ tileId, children }) {
+// claude-6.28899.6-1to1 panes-04: 6.28899.6 c10f0af0c (71153) also wraps each tile in `vk {value: rowEndIds.has(tile.id)}`
+// (cadf264af `w`, rowEndIds = cc4128723 _o): TileRowEndContext, read by an "Automatic" Changes file list / Files tree.
+function PaneTileContexts({ tileId, rowEnd = false, children }) {
   const paneWindow = useContext(PaneWindowContext);
   const values = paneWindow ? null : paneTileContexts(tileId);
   if (values === null) return children;
   return (
-    <PaneInTileContext value={values.inTile}>
-      <PaneStandsOnPageContext value={values.standsOnPage}>{children}</PaneStandsOnPageContext>
-    </PaneInTileContext>
+    <TileRowEndContext value={rowEnd}>
+      <PaneInTileContext value={values.inTile}>
+        <PaneStandsOnPageContext value={values.standsOnPage}>{children}</PaneStandsOnPageContext>
+      </PaneInTileContext>
+    </TileRowEndContext>
   );
 }
 
@@ -763,6 +768,7 @@ export function SourceTileLayout({ layout, onLayoutChange, tiles, renderTile, co
   // the host's verified chat-only geometry (source-tile-layout.css). fitOpened keeps the plain padding at the end
   // (cc43287c9 `at = {...Ve, paddingTop: et, paddingEnd: Ve.padding + Qe}`).
   const gutters = useMemo(() => chatGutters(layout), [layout]);
+  const rowEnds = useMemo(() => rowEndTileIds(layout), [layout]);
   // Line mode (Eje `$t = {...Rt, paddingTop: 0, paddingEnd: Qt}`, Rt.padding 0, no dock reserve in the host): the
   // container pads nothing on any side, with or without a pane; the chat tile's own insets come from shared-20 h_ / l_
   // (lineTileStyle). The inline zero also stands over the 2.42304.0 chat-only bottom rule in source-tile-layout.css.
@@ -794,7 +800,7 @@ export function SourceTileLayout({ layout, onLayoutChange, tiles, renderTile, co
           parentDirection={undefined} edgeHandles={NO_HANDLES} topTileId={visibleIds[0]} gutters={gutters} />
       </div>
       {visibleTiles.map((tile) => createPortal(
-        <PaneTileContexts tileId={tile.id}>{renderTile(tile.id, {
+        <PaneTileContexts tileId={tile.id} rowEnd={rowEnds.has(tile.id)}>{renderTile(tile.id, {
           dragHandle: canDrag && tile.id !== "chat"
             ? <DragHandle tileId={tile.id} isActive={dragVisual === tile.id} isDragging={isDraggingTile && dragVisual === tile.id}
               previewSide={keyboardPreview?.tileId === tile.id ? keyboardPreview.side : null} describedById={instructionsId} {...getTileDragProps(tile.id)} />

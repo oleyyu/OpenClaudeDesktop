@@ -1473,7 +1473,7 @@
       "target": "effort-control.mjs",
       "source": "c8e04f916-DxnnNQyG.js",
       "sourceSha256": "381d9109ae4e20ae4aa99cbb1f7bec211907941adc82ade486f5b6db3174b8be",
-      "sha256": "c7ff2a8e54d7650a94fea3b3a444b4236daa102638fae8e87e0ea0e547071c82",
+      "sha256": "30b01d46cc495038b91a92ff082d19984030b7e4c0482579eb7026eb78979d22",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2215,6 +2215,16 @@
       "features": [
         "FI=P(()=>_(()=>import(\"./c8e04f916-DxnnNQyG.js\").then(e=>({default:e?.EffortControl??II})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c8e04f916-DxnnNQyG.js#S",
+      "why": "port-with-citation 6.28899.6:c8e04f916-BfsP81Zf.js#w (sha256 45a92de6bede75b5): composer-21 effort trigger does not wrap",
+      "fromSha256": "1bb5a8538b4293effbcebdf79a40053db7be06302bed07916e216482c7ee8e0f",
+      "toSha256": "6c8ba512a0ce25e00410254d97e6a7b2fdd5d8c7e2760fd830e16d7b89b2f8ab",
+      "from": "m(\"min-w-0 shrink-0\",B!==void 0&&\"opacity-disabled\",_e)",
+      "to": "m(\"min-w-0 shrink-0 whitespace-nowrap\",B!==void 0&&\"opacity-disabled\",_e)"
     }
   ],
   "publicAssets": []

@@ -10,6 +10,8 @@ import { $l, Zl, tu } from "../cds-core/c19e90103.mjs";
 import { t as Wa } from "../cds-core/c4c0784b6.mjs";
 import { o as Ga } from "../cds-core/ca7b95e24.mjs";
 import { useEventCallback as X } from "../cds-core/shared-0.mjs";
+import { Vo as gr } from "../cds-core/shared-11.mjs";
+import { W$ as et } from "../cds-core/shared-123.mjs";
 import { CdsButton as M } from "../cds-core/shared-frame.mjs";
 import { clsx as a } from "../cds-core/vendor-frame.mjs";
 import {
@@ -54,8 +56,8 @@ import { Zt as Fo, en as No, nn as jo } from "./rows-cb8c5a88f.mjs";
 import { e as fa } from "./rows-cbe9ab01c.mjs";
 import { Ke as tl } from "./rows-cdc530824.mjs";
 import { Dc as sr } from "./rows-shared-100.mjs";
-import { Bo as _r, Vo as gr, al as pr } from "./rows-shared-11.mjs";
-import { R$ as $e, W$ as et } from "./rows-shared-123.mjs";
+import { Bo as _r, al as pr } from "./rows-shared-11.mjs";
+import { R$ as $e } from "./rows-shared-123.mjs";
 import { DJ as Ut } from "./rows-shared-183.mjs";
 import { eM as Qt } from "./rows-shared-92.mjs";
 import {
@@ -1064,6 +1066,7 @@ function k_(e) {
           O,
           t &&
             c("div", {
+              dir: "ltr",
               className:
                 "relative epitaxy-diff epitaxy-fence rounded-lg overflow-clip",
               children: [
@@ -1139,6 +1142,15 @@ function k_(e) {
                                   })
                                 : null,
                               o("pre", {
+                                dir:
+                                  k &&
+                                  !r &&
+                                  (p === void 0
+                                    ? !_.error &&
+                                      (_.output || (!_.finished && s))
+                                    : p.text)
+                                    ? "ltr"
+                                    : void 0,
                                 className:
                                   "text-code text-secondary whitespace-pre-wrap break-words",
                                 children: r

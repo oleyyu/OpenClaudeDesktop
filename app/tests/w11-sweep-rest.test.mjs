@@ -1,6 +1,7 @@
 // w11-sweep-rest: the CDS locale reaches useCdsLocale readers the way the official root CdsRoot provides it, and the
 // view-tabs names this sweep published (CdsLocaleContext, CdsCounter) are the official 3.6556.2 bindings. Official
 // chunks are read as text only.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

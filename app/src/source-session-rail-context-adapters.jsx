@@ -141,27 +141,65 @@ export function railLiveContextTokens(host) {
 }
 
 // c227f4d5e hZ's report query, Bp(e, { breakdownOpen: w ? u : N, … }) → R.data.usage: the /context report is asked for
-// while the breakdown is open (the rail card unfolded), again when a turn has moved the context, never mid-turn (the
-// last one stays, as the original keeps its snapshot). Host: main's "context-usage" categories, made into the report's
-// shape over the live tokenUsage report (context-breakdown-model buildContextUsageReport). None while closed, without a
-// read, without categories, or for another session.
-export function useRailContextReport(host, open) {
+// while the breakdown is open (the rail card unfolded), again when a turn has moved the context, keeping the previous
+// snapshot mid-turn once loaded (if no snapshot exists yet for this session, fetch immediately so a running session
+// isn't stuck on the bare progress bar). Host: main's "context-usage" categories, made into the report's shape over
+// the live tokenUsage report (context-breakdown-model buildContextUsageReport).
+export function useRailContextReportState(host, open) {
   const id = host?.contextUsageId ?? null, usage = host?.usage ?? null;
   const total = usage?.last?.totalTokens, running = host?.running === true;
+  const connected = host?.connected !== false;
+  const core = host?.core, modelId = host?.modelId ?? null;
+  const coreEngine = typeof core === "string" ? core : core?.engine ?? null;
   const read = useRef(host?.readContextUsage);
   read.current = host?.readContextUsage;
   const [counts, setCounts] = useState(null);
+  const [fetching, setFetching] = useState(false);
+  const hasCountsRef = useRef(false);
+  hasCountsRef.current = counts?.id === id && counts.value !== null;
   useEffect(() => {
-    if (!open || !id || running || typeof read.current !== "function" || !Number.isFinite(total)) return undefined;
+    if (!open || !id || !connected || typeof read.current !== "function" || !Number.isFinite(total)) {
+      setFetching(false);
+      return undefined;
+    }
+    const alreadyHas = hasCountsRef.current;
+    if (running && alreadyHas) return undefined;
     let live = true;
-    Promise.resolve(read.current(id)).then((value) => { if (live) setCounts({ id, value: value ?? null }); }, () => { if (live) setCounts({ id, value: null }); });
+    if (!alreadyHas) setFetching(true);
+    Promise.resolve(read.current(id)).then(
+      (value) => {
+        if (!live) return;
+        setFetching(false);
+        setCounts((prev) => (value ? { id, value } : prev?.id === id && prev.value ? prev : { id, value: null }));
+      },
+      () => {
+        if (!live) return;
+        setFetching(false);
+        setCounts((prev) => (prev?.id === id && prev.value ? prev : { id, value: null }));
+      },
+    );
     return () => { live = false; };
-  }, [open, id, running, total]);
-  const core = host?.core, modelId = host?.modelId ?? null;
-  return useMemo(() => {
+  }, [open, id, connected, running, total, coreEngine]);
+  const report = useMemo(() => {
     const value = counts?.id === id ? counts.value : null;
-    if (!value || !value.categories || Object.keys(value.categories).length === 0) return null;
-    return buildContextUsageReport({ ...value, totalTokens: Number.isFinite(total) ? total : null, window: usage?.modelContextWindow,
-      autoCompactThreshold: autoCompactLimit(core, usage), model: modelId });
+    if (!value || !value.categories) return null;
+    const hasCategories = Object.keys(value.categories).length > 0;
+    const hasTotal = Number.isFinite(total) && total > 0;
+    if (!hasCategories && !hasTotal) return null;
+    const threshold = Number.isFinite(value.autoCompactThreshold) && value.autoCompactThreshold > 0
+      ? value.autoCompactThreshold
+      : autoCompactLimit(core, usage);
+    return buildContextUsageReport({
+      ...value,
+      totalTokens: Number.isFinite(total) ? total : null,
+      window: usage?.modelContextWindow,
+      autoCompactThreshold: threshold,
+      ...(typeof value.autocompactSource === "string" ? { autocompactSource: value.autocompactSource } : {}),
+      model: modelId,
+    });
   }, [counts, id, total, usage, core, modelId]);
+  return { report, isFetching: fetching && report === null };
+}
+export function useRailContextReport(host, open) {
+  return useRailContextReportState(host, open).report;
 }

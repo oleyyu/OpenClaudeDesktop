@@ -1,6 +1,7 @@
 // w13-chatui-sidebar-star (chatui-S1 / S2 / S4): the Chat session row menu and its starred state. Each check pins the
 // official 3.6556.2 raw text (shared-16 fm / hm / mm, shared-22's sidebar row props, shared-78 gK, c71dee58b Zl,
 // shared-9 OT, shared-18 GU, shared-2 YG) and the model or markup the host produces. Source only: nothing official runs.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

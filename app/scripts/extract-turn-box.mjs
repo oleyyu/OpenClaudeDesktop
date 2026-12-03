@@ -58,6 +58,7 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const { referenceVersion, referenceSnapshot, looseFeature } = official;
@@ -514,7 +515,123 @@ const allowedGlobals = new Set(['Math', 'Number', 'Array', 'Object', 'Error', 'T
   'globalThis', 'crypto', 'performance', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'window', 'console',
   'navigator', 'queueMicrotask', 'Uint8Array', 'BigInt', 'URL']);
 
+// claude-6.28899.6-1to1-20261130 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+// Cited 6.28899.6 ports on the 3.6556.2 turn-box cut (code-19 TodoList, code-23 wrap_up / turn-box / chip-text).
+// Turn-box keeps its 3.6556.2 cut and provenance (cds-core / view-tabs single-instance constraint D1); each rewrite
+// below reproduces an official 6.28899.6 change and is checked against the cited 6.28899.6 declaration by ports6().
+const CB69_6 = 'cb6930dae-lsuY_fBl.js';
+const C8AB_6 = 'c8abb834a-CHwiGwRv.js';
+const C25F_6 = 'c25f560cb-BEJlEmqM.js';
+const C59D_6 = 'c59d3223f-BB18H9wh.js';
+
+const turnBoxPorts6 = [
+  // code-19: cb6930dae-lsuY_fBl.js#Dg / #Eg / #Tg + c59d3223f-BB18H9wh.js#Yn / #Zn.
+  // TodoList gains tasksListMarks (gap-3, group/done-step, data-crossed-out-step with hover/focus-within un-strike),
+  // fold (grid-rows transition + inert + py-1; ul drops gap-xs when folded), listRef, epitaxy-step-words,
+  // [--cds-prose-code-color:currentColor] (replacing [--code-chip-ink:currentColor]), and Yn's active/first-pending
+  // step highlight when mutedDone is true.
+  { item: 'code-19', official: `${CB69_6}#Dg`, binding: 'cb6930dae-Dw_4c1QI.js#Ld',
+    from: 'function Ld(e){let $=J9(14),{todos:t,mutedDone:n,spin:r,unpadded:a,spinnerClassName:o,detail:c}=e,l=n!==void 0&&n,u=r===void 0||r,d=`flex flex-col gap-xs text-body select-text ${a!==void 0&&a?"":"py-xs"}`,f;if(J5($,0,c,l,u,o,t)){let e=J4($,6,c,l,u,o)?K4($,6,c,l,u,o,e=>s("li",{className:`flex items-start gap-1 ${e.status==="completed"?l?"text-secondary [--code-chip-ink:currentColor]":"line-through decoration-1 text-secondary":"text-primary"}`,children:[i(Ta,{status:e.status,mutedDone:l,spin:u,spinnerClassName:o}),s("div",{className:"epitaxy-markdown-inherit-color min-w-0 flex-1",children:[i(In,{children:e.content}),c?.(e)]})]},e.id)):$[10];f=t.map(e),K5($,0,c,l,u,o,t,f)}else f=$[5];return J2($,11,d,f)?K2($,11,d,f,i("ul",{role:"list",className:d,children:f})):$[13]}',
+    to: 'function Ld(e){let{todos:t,mutedDone:n,spin:r,unpadded:a,spinnerClassName:o,tasksListMarks:tm,fold:fd,detail:c,listRef:lr}=e,l=n!==void 0&&n,u=r===void 0||r,g=a!==void 0&&a,_=tm!==void 0&&tm,d=`flex flex-col ${fd===void 0?"gap-xs ":""}text-body select-text${g?"":" py-xs"}`,hl=(()=>{let m=t.filter(e=>e.status==="in_progress"),p=t.find(e=>e.status==="pending"),h=m.length>0?m:p&&[p];return new Set((_||!l||!h?t:h).map(e=>e.id))})(),f=t.map((e,idx)=>{let done=e.status==="completed",cross=_&&done,struck=done&&!l,dim=!struck&&(done?!_:!hl.has(e.id)),rowCls=["flex items-start",_?"gap-3":"gap-1",struck&&"line-through decoration-1",_&&done&&"group/done-step",struck||dim?"text-secondary":"text-primary",dim&&"[--cds-prose-code-color:currentColor]"].filter(Boolean).join(" "),folded=fd!==void 0&&!fd.open&&(idx<fd.from||idx>=fd.to),md=i(In,{children:e.content}),words=_?i("div",{"data-crossed-out-step":cross?"":void 0,className:cross?"group-hover/done-step:text-inherit group-hover/done-step:no-underline group-hover/done-step:[--cds-prose-code-color:inherit] group-focus-within/done-step:text-inherit group-focus-within/done-step:no-underline group-focus-within/done-step:[--cds-prose-code-color:inherit] line-through decoration-current/60 [--cds-prose-code-color:currentColor] text-muted-as-tertiary":void 0,children:md}):md,body=[i(Ta,{status:e.status,mutedDone:l,spin:u,spinnerClassName:o}),s("div",{className:"epitaxy-markdown-inherit-color epitaxy-step-words min-w-0 flex-1",children:[words,!folded&&c?.(e)]})];return fd===void 0?s("li",{className:rowCls,children:body},e.id):i("li",{className:`grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-base ease-out motion-reduce:transition-none ${folded?"grid-rows-[0fr] opacity-0":"grid-rows-[1fr]"}`,inert:folded,children:i("div",{className:"min-h-0 overflow-y-clip",children:s("div",{className:`${rowCls} py-1`,children:body})})},e.id)});return i("ul",{ref:lr,role:"list",className:d,children:f})}',
+    evidence: [
+      'epitaxy-markdown-inherit-color epitaxy-step-words min-w-0 flex-1',
+      '"data-crossed-out-step":s?"":void 0',
+      'group-hover/done-step:text-inherit group-hover/done-step:no-underline group-hover/done-step:[--cds-prose-code-color:inherit] group-focus-within/done-step:text-inherit group-focus-within/done-step:no-underline group-focus-within/done-step:[--cds-prose-code-color:inherit]',
+      'min-h-0 overflow-y-clip',
+      'inert:u',
+      'tasksListMarks:u,fold:d,detail:f,listRef:p',
+    ],
+    why: 'TodoList adds epitaxy-step-words, --cds-prose-code-color:currentColor, tasksListMarks (gap-3, group/done-step, data-crossed-out-step), fold (grid-rows + inert + py-1, no ul gap-xs), listRef, and mutedDone active-step highlight (cb6930dae#Dg/#Eg/#Tg, c59d3223f#Yn/#Zn)' },
+  // Also cite Eg, Tg, Yn, Zn explicitly via no-op-free verification in ports6? ports6 applies each entry to a binding,
+  // so verify Eg & Tg tokens directly on the rewritten Ld (already applied sequentially!).
+  { item: 'code-19', official: `${CB69_6}#Eg`, binding: 'cb6930dae-Dw_4c1QI.js#Ld',
+    from: '"[--cds-prose-code-color:currentColor]"',
+    to: '"[--cds-prose-code-color:currentColor]"',
+    evidence: ['"[--cds-prose-code-color:currentColor]"', '"group/done-step"', '"gap-3"'],
+    why: 'pins 6.28899.6 cb6930dae#Eg step row classes (gap-3, group/done-step, --cds-prose-code-color:currentColor)' },
+  { item: 'code-19', official: `${CB69_6}#Tg`, binding: 'cb6930dae-Dw_4c1QI.js#Ld',
+    from: 'grid-rows-[0fr] opacity-0',
+    to: 'grid-rows-[0fr] opacity-0',
+    evidence: ['grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-base ease-out motion-reduce:transition-none', 'grid-rows-[0fr] opacity-0', 'grid-rows-[1fr]'],
+    why: 'pins 6.28899.6 cb6930dae#Tg fold transition classes' },
+  { item: 'code-19', official: `${C59D_6}#Zn`, binding: 'cb6930dae-Dw_4c1QI.js#Ld',
+    from: 'line-through decoration-current/60 [--cds-prose-code-color:currentColor] text-muted-as-tertiary',
+    to: 'line-through decoration-current/60 [--cds-prose-code-color:currentColor] text-muted-as-tertiary',
+    evidence: ['line-through decoration-current/60 [--cds-prose-code-color:currentColor] text-muted-as-tertiary'],
+    why: 'pins 6.28899.6 c59d3223f#Zn crossed-out step class string' },
+
+  // code-23: c8abb834a-CHwiGwRv.js#Kn (TurnBoxCard -> gj): adds data-turn-box, data-holds-room, and holdsRoom height hold.
+  { item: 'code-23', official: `${C8AB_6}#Kn`, binding: 'cccc2cf0a-DhZC33Gc.js#gj',
+    from: '{sessionId:t,isResponding:n,spacedByHost:r,children:i}=e,',
+    to: '{sessionId:t,isResponding:n,spacedByHost:r,holdsRoom:hr,children:i}=e,',
+    evidence: ['{sessionId:t,isResponding:n,spacedByHost:o,holdsRoom:s,children:c}=e'],
+    why: 'TurnBoxCard takes holdsRoom' },
+  { item: 'code-23', official: `${C8AB_6}#Kn`, binding: 'cccc2cf0a-DhZC33Gc.js#gj',
+    from: 'let h=`${r?"":"mt-[var(--chat-turn-gap,15px)]"} epitaxy-root motion-safe:animate-fade-in text-body text-primary break-words overflow-clip rounded-card shadow-[inset_0_0_0_1px_var(--cds-ring-color)] [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:hidden`;return J2($,8,i,h)?K2($,8,i,h,u("div",{ref:a,className:h,children:i})):$[10]',
+    to: 'let dh=hr?"":void 0,h=`${r?"":"mt-[var(--chat-turn-gap,15px)]"} epitaxy-root motion-safe:animate-fade-in text-body text-primary break-words overflow-clip rounded-card shadow-[inset_0_0_0_1px_var(--cds-ring-color)] ${hr?"min-h-[calc(var(--cds-h-control)+--spacing(8))] [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:invisible [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:!animate-none":"[&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:hidden"}`;return J2($,8,i,h)?K2($,8,i,h,u("div",{ref:a,"data-turn-box":"","data-holds-room":dh,className:h,children:i})):$[10]',
+    evidence: ['"data-turn-box":""', '"data-holds-room":_', 'min-h-[calc(var(--cds-h-control)+--spacing(8))] [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:invisible [&:not(:has(li:not([hidden]_li),button:not([hidden]_button):not([data-turn-dismiss]_button),p:not([hidden]_p)))]:!animate-none'],
+    why: 'TurnBoxCard marks data-turn-box and data-holds-room and holds min-height while holdsRoom is active' },
+
+  // code-23: c8abb834a-CHwiGwRv.js#J / #Xn (TurnBox -> pj, TurnBoxTodos -> vj):
+  // pj wraps vj in the plan-exit wrapper carrying the [&:has(+[data-turn-next]...)] hiding classes and passes holdsRoom to gj;
+  // vj simplifies its own container to "flex flex-col gap-1 p-4".
+  { item: 'code-23', official: `${C8AB_6}#J`, binding: 'cccc2cf0a-DhZC33Gc.js#pj',
+    from: 'f!==null&&!c?u(vj,{todos:f.todos,stale:f.stale,working:f.working,parked:g,parentId:t.type==="local"?t.id:void 0,agentsRunning:f.working?0:y}):null',
+    to: 'f!==null&&!c?u("div",{inert:!1,className:" [&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden",children:u("div",{className:"min-h-0 min-w-0",children:u(vj,{todos:f.todos,stale:f.stale,working:f.working,parked:g,parentId:t.type==="local"?t.id:void 0,agentsRunning:f.working?0:y})})}):null',
+    evidence: ['[&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden', 'className:"min-h-0 min-w-0"'],
+    why: 'TurnBox wraps TurnBoxTodos in the plan-exit / next-row hiding wrapper (c8abb834a#J)' },
+  { item: 'code-23', official: `${C8AB_6}#J`, binding: 'cccc2cf0a-DhZC33Gc.js#pj',
+    from: 'h(gj,{sessionId:t.id,isResponding:n,spacedByHost:d,children:[S,w]})',
+    to: 'h(gj,{sessionId:t.id,isResponding:n,spacedByHost:d,holdsRoom:_?.afterAnswer===!0&&ym(_),children:[S,w]})',
+    evidence: ['C?.afterAnswer===!0&&Bt(C)', 'holdsRoom:O'],
+    why: 'TurnBox forwards holdsRoom to TurnBoxCard when an afterAnswer wrap-up wants action' },
+  { item: 'code-23', official: `${C8AB_6}#Xn`, binding: 'cccc2cf0a-DhZC33Gc.js#vj',
+    from: 'className:"flex flex-col gap-1 p-4 [&:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&:has(+[data-turn-next]_p:not([hidden]_p))]:hidden"',
+    to: 'className:"flex flex-col gap-1 p-4"',
+    evidence: ['className:"flex flex-col gap-1 p-4"'],
+    why: 'TurnBoxTodos moves the next-row hiding selector up to TurnBox wrapper (c8abb834a#Xn)' },
+
+  // code-23: c8abb834a-CHwiGwRv.js#jn (NextActionsRow -> ZA):
+  // Supports builtIn wrap-ups (repliesLoadComposer = !(ae && F?.builtIn !== !0)) and afterAnswer wrap-ups
+  // (omits recap & ask, renders chips + inline dismiss button in flex min-w-0 items-start gap-sm).
+  { item: 'code-23', official: `${C8AB_6}#jn`, binding: 'cccc2cf0a-DhZC33Gc.js#ZA',
+    from: 'ae=cp(t),oe=ee&&ae,',
+    to: 'ae=cp(t)&&F?.builtIn!==!0,oe=ee&&ae,',
+    evidence: ['I=Be&&P?.builtIn!==!0', 'He=Ce&&I'],
+    why: 'NextActionsRow treats builtIn wrap-up replies as composer-loading rather than direct-send' },
+  { item: 'code-23', official: `${C8AB_6}#jn`, binding: 'cccc2cf0a-DhZC33Gc.js#ZA',
+    from: 'At=Dt&&(He||St||We),jt=J1($,112,At)||J1($,113,F?.recap)?I1($,113,Z1($,112,At?no(F?.recap):void 0,At),F?.recap):$[114],Mt=J1($,115,Dt)||J1($,116,F?.next?.ask)?I1($,116,Z1($,115,Dt?no(F?.next?.ask):void 0,Dt),F?.next?.ask):$[117],Nt=J3($,118,ue,B,F)?K3($,118,ue,B,F,ue?XA(F,B):void 0):$[121],Pt=J5($,122,Mt,kt,St,ut,Et,Ot,We)?K5($,122,Mt,kt,St,ut,Et,Ot,We,kt||(St||We)&&Mt!==void 0?Mt??"":Ot?St?ej(ut):Et===void 0?"":$A(ut,Et):""):$[129]',
+    to: 'At=Dt&&(He||St||We),aa=At&&F?.afterAnswer===!0,jt=At&&!aa?no(F?.recap):void 0,Mt=J1($,115,Dt)||J1($,116,F?.next?.ask)?I1($,116,Z1($,115,Dt?no(F?.next?.ask):void 0,Dt),F?.next?.ask):$[117],Nt=J3($,118,ue,B,F)?K3($,118,ue,B,F,ue?XA(F,B):void 0):$[121],Pt=aa?"":kt||(St||We)&&Mt!==void 0?Mt??"":Ot?St?ej(ut):Et===void 0?"":$A(ut,Et):""',
+    evidence: ['X=er&&P?.afterAnswer===!0', 'er&&!X?Se(P?.recap):void 0', 'X?"":$n||(J||H)&&tr!==void 0?tr??""'],
+    why: 'NextActionsRow suppresses recap and ask when wrapUp.afterAnswer is true' },
+  { item: 'code-23', official: `${C8AB_6}#jn`, binding: 'cccc2cf0a-DhZC33Gc.js#ZA',
+    from: 'if(M||Pt===""&&(jt===void 0||Be.length===0&&!St))return Jt;let X=J3($,170,St,wt,Bt)?K3($,170,St,wt,Bt,St||wt?null:u(ms,{onDismiss:Bt})):$[173],Yt=wt?void 0:"flex min-w-0 flex-col gap-md",Xt=J2($,174,X,jt)?K2($,174,X,jt,jt===void 0?null:u(QA,{dismiss:X,children:u("p",{dir:"auto",className:"text-body text-secondary select-text break-words",children:jt})})):$[176],Zt=J3($,177,Pt,X,jt)?K3($,177,Pt,X,jt,Pt===""?null:u(QA,{dismiss:jt===void 0?X:null,children:u("p",{dir:"auto",className:"text-body text-primary select-text break-words",children:Pt})})):$[180];return J5($,181,wt,Jt,Yt,Xt,Zt)?K5($,181,wt,Jt,Yt,Xt,Zt,h("div",{hidden:wt,className:Yt,children:[Xt,Zt,Jt]})):$[186]',
+    to: 'if(M||Pt===""&&!(aa&&Be.length>0)&&(jt===void 0||Be.length===0&&!St))return Jt;let X=J3($,170,St,wt,Bt)?K3($,170,St,wt,Bt,St||wt?null:u(ms,{onDismiss:Bt})):$[173],Yt=wt?void 0:"flex min-w-0 flex-col gap-md",Xt=J2($,174,X,jt)?K2($,174,X,jt,jt===void 0?null:u(QA,{dismiss:X,children:u("p",{dir:"auto",className:"text-body text-secondary select-text break-words",children:jt})})):$[176],Zt=J3($,177,Pt,X,jt)?K3($,177,Pt,X,jt,Pt===""?null:u(QA,{dismiss:jt===void 0?X:null,children:u("p",{dir:"auto",className:"text-body text-primary select-text break-words",children:Pt})})):$[180],xr=aa?h("div",{className:"flex min-w-0 items-start gap-sm",children:[u("div",{className:"min-w-0 flex-1",children:Jt}),X===null?null:u("div",{className:"flex h-control shrink-0 items-center",children:X})]}):Jt;return h("div",{hidden:wt,className:Yt,children:[Xt,Zt,xr]})',
+    evidence: ['!(X&&V.length>0)', 'className:"flex h-control shrink-0 items-center"'],
+    why: 'NextActionsRow renders afterAnswer chips beside the dismiss button in a control-height row' },
+
+  // code-23: c25f560cb-BEJlEmqM.js#u / #l / #de (chip-text.mjs -> j, He, Ze)
+  { item: 'code-23', official: `${C25F_6}#u`, binding: 'cd4f82e77-CAMIsQ30.js#j',
+    from: 'commit:{defaultMessage:"Commit changes",id:"PQy14pRnLi"}})',
+    to: 'commit:{defaultMessage:"Commit changes",id:"nel443WXTI"},viewChanges:{defaultMessage:"View changes",id:"GjvELmv6Lt"}})',
+    evidence: ['commit:{defaultMessage:"Commit changes",id:"nel443WXTI"}', 'viewChanges:{defaultMessage:"View changes",id:"GjvELmv6Lt"}'],
+    why: 'chip-text PR/git action messages add viewChanges ("View changes") and update commit message id' },
+  { item: 'code-23', official: `${C25F_6}#l`, binding: 'cd4f82e77-CAMIsQ30.js#He',
+    from: 'function He(e,t){return`PR #${e} (${t}) has merge conflicts with its base branch. Merge the base branch in, resolve the conflicts, and push.`}',
+    to: 'function He(e,t){let n="This pull request";return Number.isSafeInteger(e)&&e>0&&(n=t===void 0?`PR #${e}`:`PR #${e} (${t})`),`${n} has merge conflicts with its base branch. Merge the base branch in, resolve the conflicts, and push.`}',
+    evidence: ['let n="This pull request";return Number.isSafeInteger(e)&&e>0&&(n=t===void 0?`PR #${e}`:`PR #${e} (${t})`)'],
+    why: 'resolve_conflicts prompt falls back to "This pull request" or "PR #N" when number/url is absent' },
+  { item: 'code-23', official: `${C25F_6}#de`, binding: 'cd4f82e77-CAMIsQ30.js#Ze',
+    from: '/[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800\\uFFFC\\u{1D159}\\u{13441}\\u{13442}\\u{16910}\\u{16FE4}]/u',
+    to: '/[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u0890\\u0891\\u180F\\u2800\\uFFFC\\u{1D159}\\u{13430}-\\u{1343F}\\u{13441}\\u{13442}\\u{16910}\\u{16FE4}]/u',
+    evidence: ['\\u0890\\u0891\\u180F\\u2800\\uFFFC\\u{1D159}\\u{13430}-\\u{1343F}'],
+    why: 'chip prompt sanitization regex includes Arabic/Mongolian/Egyptian format controls from 6.28899.6' },
+];
+
 export async function extractTurnBox({ check = false, dryRun = false, explore = null } = {}) {
+  const rewrites = await ports6(turnBoxPorts6);
+  const appliedRewrites = [];
+  const seenRewriteKeys = new Set();
   const cache = new Map();
   const published = await viewTabsPublic();
   // R3: every React alias the closure may reach is checked when used; the compiler runtime up front.
@@ -626,14 +743,26 @@ export async function extractTurnBox({ check = false, dryRun = false, explore = 
 
   const manifest = {
     referenceVersion, referenceSnapshot, generator: 'scripts/extract-turn-box.mjs', adapterModule: 'src/source-turn-box-adapters.jsx',
-    modules: [], callSites: [], importPins: [],
+    modules: [], callSites: [], importPins: [], rewrites: appliedRewrites,
   };
   const files = {};
   for (const chunk of order) {
     const st = state.get(chunk), { spec } = st;
     const src = await readSource(chunk, cache);
     const decls = [...st.selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = decls.map(([, entry]) => emittedText(src, entry));
+    const blocks = decls.map(([name, entry]) => {
+      const key = `${chunk}#${name}`;
+      let raw = declarationText(src, entry);
+      for (const rule of rewrites[key] ?? []) {
+        seenRewriteKeys.add(key);
+        const count = raw.split(rule.from).length - 1;
+        if (count !== 1) throw Error(`turn-box rewrite ${key}: ${JSON.stringify(rule.from.slice(0, 100))} occurs ${count} times, expected 1 (${rule.why})`);
+        const next = raw.replace(rule.from, rule.to);
+        appliedRewrites.push({ binding: key, why: rule.why, fromSha256: sha(rule.from), toSha256: sha(rule.to), from: rule.from, to: rule.to });
+        raw = next;
+      }
+      return entry.kind === 'var' ? `var ${raw};` : raw;
+    });
     const groups = new Map();
     for (const [local, entry] of [...st.imports].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -691,6 +820,8 @@ export async function extractTurnBox({ check = false, dryRun = false, explore = 
       if (specifiers.get(imported) !== local) throw Error(`import pin ${pin.source}: ${pin.from} ${imported} is ${specifiers.get(imported)}, expected ${local}`);
     manifest.importPins.push({ source: pin.source, from: pin.from, names: pin.names });
   }
+  const unusedRewrites = Object.keys(rewrites).filter(k => !seenRewriteKeys.has(k));
+  if (unusedRewrites.length) throw Error(`turn-box rewrites never matched any selected binding: ${unusedRewrites.join(', ')}`);
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (dryRun) {
     // Nothing written.

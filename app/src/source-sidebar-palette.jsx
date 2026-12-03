@@ -73,6 +73,23 @@ function Glyph({ name, dot }) {
 
 const DOT_LABELS = { awaiting: "Awaiting input", running: "Running", ready: "Unread response" };
 
+// U-ALL-FIX-1126 fix2 (Q16, closest safe variant until the c2771e1f6 generator line): the row glyph and the quick send row
+// follow the official palette. ce8be540f's local_session row draws `sessionType === "chat" ? ve(hub) : _e.task` from
+// c01b6d4ec `o = {chat: "ChatSimple", task: "Tasks", codeSession: "Code", …}` (`ve(e) = e ? "ChatSimple" : "Chat"`, the hub
+// look is on here), so a Chat session is ChatSimple, a Cowork session Tasks and a Code session Code. The host knows the
+// surface from the session metadata (main.cjs sidebar-state `surface`), as frame-sidebar-nav-host.jsx officialAgentSession.
+export function paletteSessionGlyph(meta) {
+  return meta?.surface === "chat" ? "ChatSimple" : meta?.surface === "cowork" ? "Tasks" : "Code";
+}
+// c2771e1f6's send_message items: "New chat" (oX description, icon Vm = ChatAdd), "New task" (sX, icon Hm = Tasks) and the Code
+// "New session" (cX description_session / Jo.newSession, icon Um = Code). The host has one send row, for the surface the palette
+// opens on, and it keeps that surface's item.
+export function paletteSendRow(surface) {
+  if (surface === "chat") return { label: "New chat", icon: "ChatAdd" };
+  if (surface === "cowork") return { label: "New task", icon: "Tasks" };
+  return { label: "New session", icon: "Add" };
+}
+
 export function SourceSidebarPalette({
   open, entry = "default", onClose, query = "", setQuery, sessions = [], folders = [], contentMatches = null, deepSearch = false,
   state = {}, metadata = {}, actions = [], onOpenSession, onStartSession, onNew, onProject,
@@ -198,7 +215,7 @@ export function SourceSidebarPalette({
       const { session } = item, dot = marks(session), archived = sessionArchived(session);
       const time = paletteRelativeTime(sessionUpdatedAt(session), now);
       return <button key={item.id} {...common}>
-        <span className="spal-row-main"><Glyph name="Code" dot={dot} />
+        <span className="spal-row-main"><Glyph name={paletteSessionGlyph(metadata[session.id])} dot={dot} />
           <span className="spal-row-text"><Highlighted text={sessionName(session)} query={query} /></span>
           {archived && <span className="sr-only"> {t("Archived")}</span>}
           {dot && <span className="sr-only"> {t(DOT_LABELS[dot])}</span>}
@@ -227,10 +244,11 @@ export function SourceSidebarPalette({
         <Trailing selected={isSelected}>{action.shortcut ? <Keys keys={[action.shortcut]} /> : null}</Trailing>
       </button>;
     }
-    // send_message: 'New session' and, once something is typed, the text it will send in quotes.
+    // send_message: the surface's New chat / New task / New session and, once something is typed, the text it will send in quotes.
+    const send = paletteSendRow(surface);
     return <button key={item.id} {...common}>
-      <span className="spal-row-main"><span className="spal-glyph"><Icon name="Add" size={20} /></span>
-        <span className="spal-row-text">{t("New session")}{term && <span className="spal-send-text">
+      <span className="spal-row-main"><span className="spal-glyph"><Icon name={send.icon} size={20} /></span>
+        <span className="spal-row-text">{t(send.label)}{term && <span className="spal-send-text">
           <span className="spal-quote">“</span>{term}<span className="spal-quote">”</span></span>}</span>
       </span>
       <Trailing selected={isSelected} accent={!!term}>{null}</Trailing>

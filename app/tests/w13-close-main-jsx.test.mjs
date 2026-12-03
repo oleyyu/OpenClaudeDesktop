@@ -2,6 +2,7 @@
 // surface guard of the project page, the Cowork panel's computer-use gate (E63 panel-live-05), the incognito header's
 // Exit incognito (shared-20 Iy / Qg) and the date range's own "From" / "To" in zh-CN. Source only: the official chunks
 // and catalogs are read as text (never executed); hosts render through react-dom/server. No Electron, no browser.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -96,20 +96,16 @@ test('opencode-signout-copy-wrong-store: 2.x says only OpenClaude Desktop’s si
 
 test('acp-signout-shown-for-apikey: no Sign out where the bridge says its sign-out can’t remove the key', () => {
   const key = (engine, detail) => rows({ engine, snapshot: { account: { type: 'apiKey' }, codeDesktop: { kind: 'apiKey', detail, canSignOut: false } } });
-  for (const [engine, detail] of [['kimi', 'Provider moonshot-cn in config.toml'], ['minimax', 'MiniMax API key in config.yaml'], ['gemini', 'From GEMINI_API_KEY']]) {
-    const page = key(engine, detail);
-    const control = render(React.createElement(React.Fragment, null, page.rows[0].control));
-    assert.equal(control.includes('Sign out'), false, `${engine}: no Sign out`);
-    assert.ok(page.html.includes(`Signed in with an API key (${detail})`), `${engine}: where the key is set`);
-    assert.ok(page.html.includes('Signing out here can’t remove this key.'), `${engine}: says why`);
-  }
-  // Qwen's sign-out removes the keys OpenClaude Desktop saved (signOutRemovesKeys), whatever canSignOut says.
-  assert.ok(render(React.createElement(React.Fragment, null, key('qwen', 'Alibaba key').rows[0].control)).includes('Sign out'));
+  const page = key('antigravity', 'From GEMINI_API_KEY');
+  const control = render(React.createElement(React.Fragment, null, page.rows[0].control));
+  assert.equal(control.includes('Sign out'), false, 'antigravity: no Sign out');
+  assert.ok(page.html.includes('Signed in with an API key (From GEMINI_API_KEY)'), 'antigravity: where the key is set');
+  assert.ok(page.html.includes('Signing out here can’t remove this key.'), 'antigravity: says why');
   // An OAuth sign-in (canSignOut true) and a bridge that reports nothing keep Sign out.
-  const oauth = rows({ engine: 'gemini', snapshot: { account: { type: 'chatgpt', email: 'a@example.test' }, codeDesktop: { kind: 'oauth', canSignOut: true } } });
+  const oauth = rows({ engine: 'antigravity', snapshot: { account: { type: 'chatgpt', email: 'a@example.test' }, codeDesktop: { kind: 'oauth', canSignOut: true } } });
   assert.ok(render(React.createElement(React.Fragment, null, oauth.rows[0].control)).includes('Sign out'));
-  const zcode = rows({ engine: 'zcode', snapshot: { account: { type: 'apiKey' } } });
-  assert.ok(render(React.createElement(React.Fragment, null, zcode.rows[0].control)).includes('Sign out'));
+  const oc = rows({ engine: 'opencode', snapshot: { account: { type: 'apiKey' } } });
+  assert.ok(render(React.createElement(React.Fragment, null, oc.rows[0].control)).includes('Sign out'));
 });
 
 test('model-menu-not-refreshed-after-account-change: a settled account change re-reads model/list once', async () => {
@@ -148,6 +144,7 @@ test('main.jsx: Settings at Account, a pending sign-in on Home, catalogs after a
   assert.match(start, /if \(phase !== "idle"\) return;/);
   assert.match(card, /signInPending[\s\S]*operation: "cancel"[\s\S]*Cancel sign-in/);
   // restart-core-refreshes-one-renderer / model-menu-not-refreshed-after-account-change
-  assert.match(main, /else if \(e\.connected && !coreSwitchReload\.current\)\s*call\("init"\)\.then\(\(fresh\) => \{ if \(fresh\?\.connected && Array\.isArray\(fresh\.models\)\) setBoot/);
+  const reconnect = main.slice(main.indexOf('else if (e.connected && !coreSwitchReload.current)'), main.indexOf('if (e.kind === "models"'));
+  assert.match(reconnect, /call\("init"\)\.then\(\(fresh\) => \{[\s\S]*?if \(!fresh\?\.connected\) return;[\s\S]*?if \(Array\.isArray\(fresh\.models\)\) setBoot/);
   assert.match(main, /if \(e\.kind === "models" && Array\.isArray\(e\.models\)\) setBoot\(\(b\) => b && \(\{ \.\.\.b, models: e\.models \}\)\);/);
 });

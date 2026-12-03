@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -88,8 +89,10 @@ test('tabs (cccc2cf0a Zx I on ViewTabBar): "Terminal" alone, "Terminal {n}" or t
   state({ id: 'term-aaaaaa', number: 1, status: 'exited', exitCode: 1 });
   html = pane();
   assert.match(html, /<div class="stp-host" hidden="">/, 'the xterm surface is hidden under the overlay');
-  assert.match(html, /class="stp-overlay" data-terminal-exited="">[\s\S]*<span id="([^"]+)-exited">Shell exited<\/span>/);
-  assert.match(html, /aria-describedby="[^"]+-exited" data-initial-focus=""[^>]*>[\s\S]*Restart shell</);
+  // claude-6.28899.6-1to1 panes-07: 6.28899.6 c6bf19e8f Mn is `div.absolute.inset-0` (no background, no z-index) and its
+  // button spreads Gi {"ant-keystroke-sink": "", "data-escape-spares-reply": ""}.
+  assert.match(html, /<div class="absolute inset-0" data-terminal-exited="">[\s\S]*<span id="([^"]+)-exited">Shell exited<\/span>/);
+  assert.match(html, /aria-describedby="[^"]+-exited" data-initial-focus=""[^>]*ant-keystroke-sink="" data-escape-spares-reply=""[^>]*>[\s\S]*Restart shell</);
   assert.doesNotMatch(html, /, Shell exited/);
   assert.doesNotMatch(html, /Shell exited\./);
   assert.doesNotMatch(html, /terminal-idle-cursor/, 'no idle cursor under the exited shell (pi: !et)');
@@ -210,7 +213,8 @@ test('without the terminal bridge: cccc2cf0a Ay — "Couldn’t load the termina
   try {
     const Pane = await bare.ssrLoadModule('/src/source-terminal-pane.jsx');
     const html = renderToStaticMarkup(h(Pane.SourceTerminalPane, { sessionId: 's9', cwd: '/tmp/work' }));
-    assert.match(html, /<div class="stp-overlay"><div role="alert"[^>]*>[\s\S]*<p class="[^"]*text-primary">Couldn’t load the terminal<\/p><p class="[^"]*text-footnote text-muted-as-secondary">Reload the page to try again\.<\/p>[\s\S]*>Reload</);
+    // panes-07 fix2: the cover holds the 6.28899.6 EmptyState port (cc0a875c8#u): grid shell > [data-pane-placeholder] > role.
+    assert.match(html, /<div class="stp-overlay"><div class="grid h-full min-h-0 [^"]*"><div data-pane-placeholder="" class="[^"]*" style="--placeholder-pad:var\(--cds-pad-lg\)"><div role="alert"[^>]*>[\s\S]*<p class="[^"]*text-primary">Couldn’t load the terminal<\/p><p class="[^"]*text-footnote text-muted-as-secondary">Reload the page to try again\.<\/p>[\s\S]*>Reload</);
     assert.doesNotMatch(html, /terminal-idle-cursor/);
     assert.match(html, /<div class="stp-host" hidden="">/);
   } finally { await bare.close(); globalThis.desktop = saved; }
@@ -409,4 +413,14 @@ test('L126: TerminalLoadFailed and the plain-text error kinds; a failed shell st
   assert.match(source, /import \{ terminalInlineErrors \} from "\.\/terminal-inline-error-store\.mjs";/);
   assert.match(source, /inlineErrors: terminalInlineErrors\(\),/);
   assert.equal(typeof I.terminalInlineErrors().setInlineError, 'function');
+});
+
+// panes-07: 6.28899.6 c6bf19e8f-CO0Xn1zp.js `J && !_ && r("div", {className: "absolute inset-0", children: r(Ve, {role:
+// "status", title: "This terminal is open in another window", actions: Button secondary sm "Show here"})})`.
+test('a terminal shown in another window: the status placeholder with Show here (6.28899.6 c6bf19e8f)', () => {
+  const html = pane({ elsewhere: true, onShowHere() {} });
+  assert.match(html, /<div class="absolute inset-0"><div class="grid h-full min-h-0 [^"]*"><div data-pane-placeholder=""/);
+  assert.match(html, /role="status"[^>]*>[\s\S]*This terminal is open in another window/);
+  assert.match(html, /Show here<\/button>|Show here<\/span>/);
+  assert.doesNotMatch(pane(), /This terminal is open in another window/);
 });

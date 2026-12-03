@@ -10,7 +10,7 @@
 //        WF { conversationUuid, message, agentMode, cdsPresets: !0 } (showFeedback, not a local agent route),
 //        yF (branch task, not offered), Ia { "data-testid": "action-bar-retry", blocked, onRetry } (showRetry), …].
 // The host keeps that order: Copy, Good / Bad response, Retry.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // chat-conversation r1-01: the toolbar is the 4.16336.0 MessageActions (working-line-v4 shared-2 m7 = cc1aae219 Sd /
 // c80ec48f8 _t.Actions), the same compound ChatRetryAction (source-chat-messages-v4-adapters.jsx) and lI already use.
 import { m7 as MessageActions } from './generated/working-line-v4/shared-2.mjs';
@@ -24,10 +24,15 @@ import { ChatFeedbackDialog } from './generated/chat-messages-v4/index.mjs';
 import { ChatFeedbackContext, ChatIncognitoContext, ChatLinkContext, incognitoNotice } from './source-chat-messages-adapters.jsx';
 import { feedbackMessage, retryPrompt } from './chat-feedback-model.mjs';
 import { markdownToClipboardHtml } from './rich-copy-html.mjs';
+import { guardClickThrough } from './source-chat-click-through-guard.mjs';
 import { attachmentsFromInput } from './composer-attachments-model.mjs';
 import { getLocale, t } from '../electron/i18n/index.mjs';
 // w13-close-gen-dedup (chatfn-branches-05, D1): the version switcher is the generated cc1aae219 lI.
 import { ChatVersionSelector } from './generated/chat-messages-v4/index.mjs';
+// claude-6.28899.6-1to1-20261130 chat-02 / chat-04: the nudge banner's action button and the version announcement.
+import { ChatMessageWarning } from './generated/chat-messages-v4/index.mjs';
+import { CdsButton } from './cds-core.mjs';
+import { announcePolite } from './source-live-announcer.jsx';
 import { applyMetadataPatch, normalizeGroups, showVersionNav, turnIndexIn, versionsAt } from './chat-branches-model.mjs';
 
 // One assistant reply's toolbar.
@@ -49,8 +54,15 @@ import { applyMetadataPatch, normalizeGroups, showVersionNav, turnIndexIn, versi
 //                     Pt = (isLastMessage || (Mt && …)) && !isHiddenDuringStreaming (Mt: the rowActionExtras gate, off here),
 //                     He = isHiddenDuringStreaming || (!Ve && t.deferActions === !0 && !h) (ca2ef848d passes deferActions: !0),
 //                     jt = fM(At): "Show message actions for {heading}", At the reply's "Claude responded: {summary}".
+//   webSearchNudge    claude-6.28899.6-1to1-20261130 chat-02 / chat-03: this reply shows the web search nudge. 6.28899.6
+//                     cb604277f $s mounts the warning (c15d0fe8c QE → ZE) in the message row after the reply, before its
+//                     toolbar; the row draws it here, the page only says whether (chat-tools-model webSearchNudge).
+//   onTurnOnWebSearch () => Promise: turn web search on for this conversation, or null when it cannot be turned on here.
+//                     c15d0fe8c OT draws kT ("Turn on web search") only for the last reply (QE's lastReplyUuid) and only
+//                     when the conversation can turn it on (Ps canTurnOn, composer not locked).
 export function SourceChatMessageActions({ conversationUuid, itemId, text, feedback = null, onFeedback = null, onRetry = null,
-  retryBlocked = false, retryBlockedReason, streaming = false, versions = null, onVersion = null, createdAt = null, last = false }) {
+  retryBlocked = false, retryBlockedReason, streaming = false, versions = null, onVersion = null, createdAt = null, last = false,
+  webSearchNudge = false, onTurnOnWebSearch = null, onReturnFocus = null }) {
   const message = useMemo(() => feedbackMessage(itemId, feedback), [itemId, feedback]);
   const host = useMemo(() => ({
     onRatingClick: () => {},
@@ -59,7 +71,10 @@ export function SourceChatMessageActions({ conversationUuid, itemId, text, feedb
   }), [itemId, onFeedback]);
   const className = [MESSAGE_ACTIONS_INSET, '-mt-1', streaming && 'invisible'].filter(Boolean).join(' ');
   const heading = responseHeading(text, { streaming });
-  return <ChatFeedbackContext.Provider value={host}>
+  const nudge = webSearchNudge
+    ? <ChatMessageWarning showWebSearchNudge action={last && onTurnOnWebSearch ? <ChatTurnOnWebSearch onTurnOn={onTurnOnWebSearch} onReturnFocus={onReturnFocus} /> : undefined} />
+    : null;
+  return <>{nudge}<ChatFeedbackContext.Provider value={host}>
     <MessageActions data-testid="message-actions" wrap={true} defer={true} alwaysVisible={!!last && !streaming}
       showActionsLabel={heading ? t('Show message actions for {heading}', { heading }) : undefined} className={className}>
       <MessageActions.CopyAction data-testid="action-bar-copy" getText={() => text ?? ''}
@@ -72,7 +87,70 @@ export function SourceChatMessageActions({ conversationUuid, itemId, text, feedb
         && <SourceChatVersionNav message={{ ...versions, sender: 'assistant' }} changeDisplayedConversationPath={onVersion} />}
       {Number.isFinite(createdAt) && <MessageActions.Timestamp date={createdAt} locale={getLocale()} revealOnHover={true} />}
     </MessageActions>
-  </ChatFeedbackContext.Provider>;
+  </ChatFeedbackContext.Provider></>;
+}
+
+// claude-6.28899.6-1to1-20261130 chat-02 / chat-03: 6.28899.6 c15d0fe8c-C48jEpgO.js kT, ported (cds-core stays 4.16336.0,
+// so the chunk is not cut): `m(P, { ref: o, variant: "secondary", onClick: c, children: "Turn on web search" (Ap9JE0Ewye) })`;
+// c first calls Sm (c1464ba5e t, src/source-chat-click-through-guard.mjs) so a quick second press does not land on what
+// replaces the button, then turns the conversation's enabled_web_search on and shows the addSuccess (= neutral CDS toast)
+// "Web search turned on" (h2O/ozC7jl). `lc(o)` (shared-41 Xh): holds button ref `o` and, when the focused / activated
+// button unmounts, hands focus back to the composer input via `onReturnFocus`. kT's toast condition `!x(pt)` reads
+// shared-1 dS (default undefined, no provider here), so the toast always shows.
+export function ChatTurnOnWebSearch({ onTurnOn, onReturnFocus = null }) {
+  const buttonRef = useRef(null);
+  const returnFocusRef = useRef(onReturnFocus);
+  returnFocusRef.current = onReturnFocus;
+  useEffect(() => {
+    const node = buttonRef.current;
+    if (!node) return;
+    const doc = node.ownerDocument;
+    let keyboardFocused = false, pointerActive = false, clickArmed = false, hadFocus = false;
+    const onFocusIn = (event) => {
+      hadFocus = true;
+      try { keyboardFocused = clickArmed || (!pointerActive && event.target?.matches?.(':focus-visible') === true); }
+      catch { keyboardFocused = false; }
+    };
+    const onFocusOut = (event) => {
+      if (event.relatedTarget !== null || !event.target?.matches?.(':disabled')) hadFocus = false;
+    };
+    const onPointerDown = () => {
+      keyboardFocused = false;
+      pointerActive = true;
+      doc.defaultView?.setTimeout?.(() => { pointerActive = false; }, 0);
+    };
+    const clearClickArmed = () => { clickArmed = false; doc.removeEventListener('pointerdown', clearClickArmed, true); };
+    const onClickCapture = (event) => {
+      // Keyboard-synthesised click (detail === 0) or direct activation arms focus return on unmount.
+      if (event.detail === 0) {
+        keyboardFocused = true;
+        clickArmed = true;
+        doc.addEventListener('pointerdown', clearClickArmed, true);
+      }
+    };
+    node.addEventListener('focusin', onFocusIn);
+    node.addEventListener('focusout', onFocusOut);
+    node.addEventListener('pointerdown', onPointerDown);
+    node.addEventListener('click', onClickCapture, true);
+    return () => {
+      node.removeEventListener('focusin', onFocusIn);
+      node.removeEventListener('focusout', onFocusOut);
+      node.removeEventListener('pointerdown', onPointerDown);
+      node.removeEventListener('click', onClickCapture, true);
+      clearClickArmed();
+      const active = doc.activeElement;
+      const fellToBody = hadFocus && (active === null || active === doc.body);
+      const stillInside = active !== null && node.contains(active);
+      if (returnFocusRef.current && (stillInside || (keyboardFocused && fellToBody))) {
+        active?.blur?.();
+        returnFocusRef.current();
+      }
+    };
+  }, []);
+  return <CdsButton ref={buttonRef} variant="secondary" onClick={(event) => {
+    guardClickThrough(event.nativeEvent, event.currentTarget.ownerDocument);
+    void onTurnOn?.();
+  }}>{t('Turn on web search')}</CdsButton>;
 }
 
 // c79f7d2ef MessageContextMenu as cc1aae219 mounts it on a right-click over a message:
@@ -216,6 +294,11 @@ export function useChatBranches({ threadId, call, canBranch = false, firstTurn =
     return call('chat-branches', { operation: 'select', threadId: versions }).then(result => {
       setState({ threadId: versions, group: result?.group ?? null, turnIds: null });
       onChange?.({ metadata: result?.metadata, show: versions });
+      // claude-6.28899.6-1to1-20261130 chat-04: 6.28899.6 c04a1223c q$ announces the version a switch shows —
+      // Ei(formatMessage("Version {current} of {total}", Bj1XsZadGt, { current: (selectedOption ?? 0) + step + 1,
+      // total: nOptions }), "message-version") — through the polite live region (shared-206 _x; the host's zw port).
+      if (Number.isInteger(message.nOptions))
+        announcePolite(t('Version {current} of {total}', { current: (message.selectedOption ?? 0) + step + 1, total: message.nOptions }));
       return result;
     }, error => { onError?.(error); return null; });
   }, [threadId, call, onChange, onError]);

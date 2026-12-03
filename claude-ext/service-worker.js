@@ -11,6 +11,8 @@ import { withRefs, record, checkRef } from "./refs.js";
 import { runReadOnly, runWrite } from "./script.js";
 import { readConsole, readNetwork } from "./monitor.js";
 import { assertScriptSite, hostOf } from "./sites.js";
+import { acquire } from "./debugger.js";
+import { initUi, setConnected, beginToolIndicator, endToolIndicator, updatePhantomCursor, withIndicatorsHidden, ensureTabGroup } from "./ui.js";
 
 const HOST_NAME = "com.openclaude.chrome_bridge";
 const RETRY_MIN_MS = 1000;
@@ -70,6 +72,17 @@ function urlMatcher(value) {
 
 const MAX_BATCH = 50;
 const COMPUTER_ACTIONS = new Set(["left_click", "right_click", "double_click", "type", "key", "scroll", "hover"]);
+const WINDOW_PRESETS = {
+  desktop: { width: 1280, height: 800 },
+  tablet: { width: 768, height: 1024 },
+  mobile: { width: 375, height: 812 },
+};
+
+async function withTabIndicator(tab, fn) {
+  await beginToolIndicator(tab);
+  try { return await fn(); }
+  finally { await endToolIndicator(tab.id); }
+}
 
 // Tools the app can run here, by name: async (args, ctx) → result (JSON); ctx.allowedHosts limits the sites they act on
 // (sites.js), ctx.writeHosts the sites a write script may run on in this call (sites.js assertScriptSite), ctx.signal is
@@ -80,10 +93,24 @@ const tools = {
   },
 
   // navigate(url, tabId?) → { tabId, url, title, status }
-  navigate: (args, ctx) => navigate(args, ctx),
+  async navigate(args, ctx) {
+    const result = await navigate(args, ctx);
+    try {
+      const tab = await chrome.tabs.get(result.tabId);
+      await ensureTabGroup(tab);
+    } catch {}
+    return result;
+  },
 
   // tabs_create(url?, active?) → { tabId, url, title, status, active }
-  tabs_create: (args, ctx) => tabsCreate(args, ctx),
+  async tabs_create(args, ctx) {
+    const result = await tabsCreate(args, ctx);
+    try {
+      const tab = await chrome.tabs.get(result.tabId);
+      await ensureTabGroup(tab);
+    } catch {}
+    return result;
+  },
 
   // tabs_context() → { currentTabId, windows: [{ windowId, tabs: [{tabId, url, title, active, current, openedByBridge, status}] }] }
   tabs_context: () => tabsContext(),
@@ -98,7 +125,83 @@ const tools = {
     const maxChars = intArg(args.max_chars, "max_chars", { min: 1000, max: 500_000, fallback: 50_000 });
     const refId = args.ref_id ?? null;
     if (refId !== null) checkRef(tab.id, refId);
-    return withPageRefs(tab, "read_page", { filter, depth, maxChars, refId }, { replace: true });
+    return withTabIndicator(tab, () => withPageRefs(tab, "read_page", { filter, depth, maxChars, refId }, { replace: true }));
+  },
+
+  // get_page_text(tabId?, max_chars?) → { tabId, title, url, text, truncated }
+  async get_page_text(args, ctx) {
+    const tab = await resolveTab(args.tabId);
+    await assertTabSite(tab, ctx);
+    const maxChars = intArg(args.max_chars, "max_chars", { min: 500, max: 200_000, fallback: 50_000 });
+    return withTabIndicator(tab, () => inPageTool(tab, "get_page_text", { maxChars }));
+  },
+
+  // screenshot(tabId?, quality?) → { tabId, data, mimeType, width, height }
+  // Hides the official visual indicators before capturing; uses CDP Page.captureScreenshot (works even on background
+  // tabs) with a fallback to captureVisibleTab when the tab is active and a debugger can't attach.
+  async screenshot(args, ctx) {
+    const tab = await resolveTab(args.tabId);
+    await assertTabSite(tab, ctx);
+    const quality = intArg(args.quality, "quality", { min: 30, max: 95, fallback: 80 });
+    await ensureTabGroup(tab);
+    return withIndicatorsHidden(tab.id, async () => {
+      let data = null;
+      let width = 0;
+      let height = 0;
+      try {
+        const { target, release } = await acquire(tab);
+        try {
+          try {
+            const metrics = await chrome.debugger.sendCommand(target, "Page.getLayoutMetrics");
+            const vp = metrics?.cssVisualViewport ?? metrics?.visualViewport ?? metrics?.layoutViewport;
+            if (vp) { width = Math.round(vp.clientWidth || 0); height = Math.round(vp.clientHeight || 0); }
+          } catch {}
+          const shot = await chrome.debugger.sendCommand(target, "Page.captureScreenshot", {
+            format: "jpeg",
+            quality,
+            fromSurface: true,
+          });
+          data = shot?.data ?? null;
+        } finally {
+          release();
+        }
+      } catch (cdpError) {
+        if (tab.active && typeof chrome.tabs?.captureVisibleTab === "function") {
+          const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality });
+          const idx = dataUrl.indexOf(",");
+          data = idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
+          width = tab.width || 0;
+          height = tab.height || 0;
+        } else {
+          throw cdpError;
+        }
+      }
+      if (!data) throw new ToolError("screenshot_failed", `Couldn't capture a screenshot of tab ${tab.id}.`);
+      setCurrentTab(tab.id);
+      return { tabId: tab.id, data, mimeType: "image/jpeg", width, height };
+    });
+  },
+
+  // resize_window(tabId?, width?, height?, preset?) → { tabId, windowId, width, height, preset? }
+  async resize_window(args, ctx) {
+    const tab = await resolveTab(args.tabId);
+    await assertTabSite(tab, ctx);
+    let width = null;
+    let height = null;
+    let preset = null;
+    if (args.preset !== undefined && args.preset !== null) {
+      if (!Object.hasOwn(WINDOW_PRESETS, args.preset)) throw new ToolError("bad_request", `preset is one of ${Object.keys(WINDOW_PRESETS).join(", ")}.`);
+      preset = args.preset;
+      ({ width, height } = WINDOW_PRESETS[preset]);
+    } else {
+      width = intArg(args.width, "width", { min: 200, max: 4096, fallback: null });
+      height = intArg(args.height, "height", { min: 200, max: 4096, fallback: null });
+      if (width === null || height === null) throw new ToolError("bad_request", "Provide width and height, or preset (desktop, tablet, mobile).");
+    }
+    if (typeof chrome.windows?.update !== "function") throw new ToolError("not_supported", "Window resizing isn't available in this browser.");
+    const updated = await chrome.windows.update(tab.windowId, { width, height, state: "normal" });
+    setCurrentTab(tab.id);
+    return { tabId: tab.id, windowId: tab.windowId, width: updated?.width ?? width, height: updated?.height ?? height, ...(preset ? { preset } : {}) };
   },
 
   // find(query, tabId?) → { tabId, query, matches: [{ref, role, name, interactive, text}], total }
@@ -107,7 +210,7 @@ const tools = {
     const tab = await resolveTab(args.tabId);
     await assertTabSite(tab, ctx);
     const limit = intArg(args.limit, "limit", { min: 1, max: 100, fallback: 20 });
-    return withPageRefs(tab, "find", { query: args.query, limit }, { replace: false });
+    return withTabIndicator(tab, () => withPageRefs(tab, "find", { query: args.query, limit }, { replace: false }));
   },
 
   // form_input(ref, value, tabId?) → { tabId, ref, role, name, value | checked, events }
@@ -116,7 +219,7 @@ const tools = {
     await assertTabSite(tab, ctx);
     checkRef(tab.id, args.ref);
     if (args.value === undefined || args.value === null) throw new ToolError("bad_request", "value is required.");
-    return inPageTool(tab, "form_input", { ref: args.ref, value: args.value });
+    return withTabIndicator(tab, () => inPageTool(tab, "form_input", { ref: args.ref, value: args.value }));
   },
 
   // computer(action, ref?, coordinate?, text?, modifiers?, scroll_direction?, scroll_amount?, tabId?)
@@ -131,14 +234,19 @@ const tools = {
     if (coordinate !== null && !(Array.isArray(coordinate) && coordinate.length === 2 && coordinate.every(Number.isFinite))) throw new ToolError("bad_request", "coordinate is [x, y] in the page's viewport pixels.");
     const amount = intArg(args.scroll_amount, "scroll_amount", { min: 1, max: 20, fallback: 3 });
     const before = tab.url, startedAt = Date.now();
-    const result = await inPageTool(tab, "computer", { action: args.action, ref, coordinate, text: args.text, modifiers: args.modifiers, scroll_direction: args.scroll_direction, scroll_amount: amount });
-    if (ref !== null && args.coordinate !== undefined) result.note = "coordinate ignored: the ref was used.";
-    // A click or key may have started a navigation: wait for it, so the next read_page sees the new page.
-    if (args.action !== "scroll" && args.action !== "hover") {
-      const navigated = await settleAfterAction(tab.id, before, startedAt);
-      if (navigated) result.navigated = navigated;
-    }
-    return result;
+    return withTabIndicator(tab, async () => {
+      const result = await inPageTool(tab, "computer", { action: args.action, ref, coordinate, text: args.text, modifiers: args.modifiers, scroll_direction: args.scroll_direction, scroll_amount: amount });
+      if (Number.isFinite(result.x) && Number.isFinite(result.y)) {
+        await updatePhantomCursor(tab.id, result.x, result.y);
+      }
+      if (ref !== null && args.coordinate !== undefined) result.note = "coordinate ignored: the ref was used.";
+      // A click or key may have started a navigation: wait for it, so the next read_page sees the new page.
+      if (args.action !== "scroll" && args.action !== "hover") {
+        const navigated = await settleAfterAction(tab.id, before, startedAt);
+        if (navigated) result.navigated = navigated;
+      }
+      return result;
+    });
   },
 
   // javascript_tool(code, tabId?, timeout_ms?, write?) → { tabId, type, value }, in the page's own context (script.js):
@@ -157,9 +265,11 @@ const tools = {
       await assertTabSite({ ...now, url, pendingUrl: undefined }, ctx);
       if (write) assertScriptSite(url, ctx, tab.id);
     };
-    const result = write ? await runWrite(tab, args.code, { timeoutMs, verify }) : await runReadOnly(tab, args.code, { timeoutMs, verify });
-    setCurrentTab(tab.id);
-    return { tabId: tab.id, ...(write ? { write: true } : {}), ...result };
+    return withTabIndicator(tab, async () => {
+      const result = write ? await runWrite(tab, args.code, { timeoutMs, verify }) : await runReadOnly(tab, args.code, { timeoutMs, verify });
+      setCurrentTab(tab.id);
+      return { tabId: tab.id, ...(write ? { write: true } : {}), ...result };
+    });
   },
 
   // read_console_messages(tabId?, pattern?, onlyErrors?, limit?, clear?) → { tabId, url, started, since, total, matched,
@@ -252,16 +362,35 @@ function scheduleReconnect() {
 function connect() {
   if (port) return;
   try { port = chrome.runtime.connectNative(HOST_NAME); }
-  catch (error) { console.warn("[bridge] connectNative failed:", error?.message); port = null; scheduleReconnect(); return; }
+  catch (error) { console.warn("[bridge] connectNative failed:", error?.message); port = null; setConnected(false); scheduleReconnect(); return; }
+  setConnected(true);
   port.onMessage.addListener(onHostMessage);
   port.onDisconnect.addListener(() => {
     console.warn("[bridge] host disconnected:", chrome.runtime.lastError?.message ?? "closed");
     port = null;
+    setConnected(false);
     scheduleReconnect();
   });
   send({ method: "notification", params: { type: "hello", extensionId: chrome.runtime.id, version: chrome.runtime.getManifest().version, userAgent: navigator.userAgent }, tool_use_id: null });
 }
 
+function reconnect() {
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  retryMs = RETRY_MIN_MS;
+  if (port) {
+    try { port.disconnect(); } catch {}
+    port = null;
+  }
+  setConnected(false);
+  connect();
+}
+
+function onStopAgent(tabId) {
+  for (const controller of running.values()) controller.abort();
+  send({ method: "notification", params: { type: "stop_agent", tabId }, tool_use_id: null });
+}
+
+initUi({ hostName: HOST_NAME, isConnected: () => !!port, onReconnect: reconnect, onStopAgent });
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
 connect();

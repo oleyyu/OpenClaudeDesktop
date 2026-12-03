@@ -11,6 +11,7 @@ import {
 import { questionStopNameAttribute as Oe } from "../approval-landing-v4/question-stop-name.mjs";
 import { oD as se } from "../approval-titles-v4/shared-123-1Hc1RTKl.mjs";
 import { ky as m } from "../cds-core/shared-0.mjs";
+import { X as ye } from "../cds-core/shared-183.mjs";
 import {
   useCdsOwnerWindow as d,
   CdsIcon as f,
@@ -23,7 +24,6 @@ import { Eo as je } from "../code-routines-v4/shared-38-DyF0_Fim.mjs";
 import { a as Ke } from "../cowork-scheduled-v4/c1c6ea9ac-BbaFmNAA.mjs";
 import { d as Le } from "../cowork-scheduled-v4/c35f1c8fe-BuC0WBqk.mjs";
 import { fU as re } from "../frame-sidebar-nav/shared-1.mjs";
-import { X as ye } from "../frame-sidebar-nav/shared-183.mjs";
 import { RenderErrorBoundary as he } from "../r3b-transcript-v4/render-error-boundary.mjs";
 import { $M as be } from "../routines-shared-v4/shared-92-BOgyxePb.mjs";
 import { I2 } from "../routines-shared-v4/shared-frame-CJdE5Ria.mjs";
@@ -1159,7 +1159,13 @@ function gt(e) {
                 ...kn,
                 onClick: () => Nt(!A),
                 "aria-expanded": A,
-                className: p("group", dt, w ? "text-center" : "text-start", Mn),
+                className: p(
+                  "group",
+                  dt,
+                  "[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]",
+                  w ? "text-center" : "text-start",
+                  Mn,
+                ),
                 children: [
                   J,
                   n("span", {
@@ -1176,7 +1182,12 @@ function gt(e) {
               })
             : n("p", {
                 ...kn,
-                className: p(dt, w ? "text-center" : "text-start", Mn),
+                className: p(
+                  dt,
+                  "[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]",
+                  w ? "text-center" : "text-start",
+                  Mn,
+                ),
                 children: J,
               }),
         )

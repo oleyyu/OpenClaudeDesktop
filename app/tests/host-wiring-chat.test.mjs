@@ -4,6 +4,7 @@
 // SSR under the host React with graph markers (the 4.16336.0 ghost Button class carries
 // `not-in-data-[cds=SplitDropdownButton]`, the 3.6556.2 one does not; the 4.16336.0 Banner sets
 // `[--cds-text-link-color:initial]`). Report: analysis/claude-4.16336.0-migrate-20261104/host-wiring/chat.json.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -28,19 +29,23 @@ const CONTRACT = {
   'source-async-questions.jsx': { core: ['CdsButton', 'CdsTextArea', 'cdsClassNames', 'cdsCheckboxTopAlignClass'], old: [], from: VT_INDEX },
   'source-approval-card.jsx': { core: ['CdsButton', 'CdsCard', 'CdsCollapsible', 'CdsTextLink', 'cdsClassNames'], old: [], from: VT_INDEX },
   // chat-home r1-05: KH's popup / rows / submenus and hE's switch are cds-core's CDS Dropdown and Switch (was the host SourceMenu).
-  'source-chat-model-menu.jsx': { core: ['CdsBadge', 'CdsDropdown', 'CdsSwitch', 'CdsTooltip'], old: [], from: VT_FRAME },
+  // U-MODEL-MENU-2: a provider submenu's digit row trails shared-7 LI's Check icon (CdsIcon).
+  'source-chat-model-menu.jsx': { core: ['CdsBadge', 'CdsDropdown', 'CdsIcon', 'CdsSwitch', 'CdsTooltip'], old: [], from: VT_FRAME },
   // surfaces-prod-3 composer (host cutover): the Chat / Cowork card is the 4.16336.0 ChatComposer (code-composer-v4), so its
   // own markup and its layout context (shared-26 Mp) are cds-core's.
   // chat-home r1-02/03: + CdsTooltip / useIsMacPlatform / ariaKeyShortcuts (shared-8 tz's Tooltip, Button aria-keyshortcuts);
   // r1-05: + CdsDropdown ($H's Q.Root / Q.Trigger around the model button).
-  'source-chat-composer.jsx': { core: ['CdsBanner', 'CdsButton', 'CdsDropdown', 'CdsIcon', 'CdsSpinner', 'CdsTooltip', 'cdsClassNames', 'useIsMacPlatform', 'ariaKeyShortcuts', 'ChatComposerLayoutContext as Layout'], old: [], from: VT_FRAME },
+  // composer fix2: + useCdsPrefersReducedMotion (shared-5 Hm's K(), the placeholder fade's reduced-motion duration).
+  'source-chat-composer.jsx': { core: ['CdsBanner', 'CdsButton', 'CdsDropdown', 'CdsIcon', 'CdsSpinner', 'CdsTooltip', 'cdsClassNames', 'useIsMacPlatform', 'ariaKeyShortcuts', 'useCdsPrefersReducedMotion', 'ChatComposerLayoutContext as Layout'], old: [], from: VT_FRAME },
   // chat-home r2-01: wP's Q.Root / Q.Popup and the c752b32f8 ga / _a rows (CdsDropdown parts, ka's CdsSkeleton loading row,
   // the toggle row's CdsSwitch, cdsClassNames) replace the host SourceMenu.
   // chat-home-r3-01: _a's toggle row is base-ui Menu.CheckboxItem (BaseMenuCheckboxItem) with k (cdsMenuItemClass), t (clsx),
   // CdsIcon and ma's CdsSwitch (was a CdsDropdown.Item + CdsSwitch stand-in).
   'source-chat-tools-menu.jsx': { core: ['BaseMenuCheckboxItem', 'CdsButton', 'CdsDropdown', 'CdsIcon', 'CdsSkeleton', 'CdsSwitch', 'CdsTooltip', 'cdsClassNames', 'cdsMenuItemClass', 'clsx'], old: [], from: VT_FRAME },
   'source-composer-tiles.jsx': { core: ['CdsConfirmationDialog', 'CdsContextMenu', 'CdsIcon'], old: [], from: VT_FRAME },
-  'source-composer-add-menu.jsx': { core: ['CdsButton', 'CdsIcon', 'CdsTooltip', 'cdsClassNames'], old: [], from: VT_FRAME },
+  // composer-12 (6.28899.6 c953ed1e5#Q): Code "+" menu migrated to CdsDropdown.
+  // was: 'source-composer-add-menu.jsx': { core: ['CdsButton', 'CdsIcon', 'CdsTooltip', 'cdsClassNames'], old: [], from: VT_FRAME },
+  'source-composer-add-menu.jsx': { core: ['CdsButton', 'CdsDropdown', 'CdsIcon', 'CdsTooltip', 'cdsClassNames'], old: [], from: VT_FRAME },
   'source-composer-row-chin.jsx': { core: ['CdsButton', 'CdsLoadingSkeleton', 'CdsSkeleton', 'CdsSpinner', 'CdsTooltip', 'cdsClassNames'], old: [], from: VT_FRAME },
   'source-composer-shell.jsx': { core: ['ChatComposerLayoutContext', 'cdsClassNames'], old: [], from: VT_FRAME },
   'source-composer-attachments.jsx': { core: ['CdsSkeleton'], old: [], from: VT_FRAME },
@@ -55,14 +60,17 @@ const CONTRACT = {
   // chat-header 4.16336.0: the shell draws no CDS markup of its own; its top bar (the Exit X included) is the sliced
   // shared-20 Yw → Xw / Zw → Ix (generated/chat-header, cds-core graph) through chat-header-host.jsx.
   'source-incognito-shell.jsx': { core: [], old: [], from: VT_INDEX },
-  'source-model-menu.jsx': { core: ['CdsBadge', 'CdsHiddenReasonText', 'CdsTextInput'], old: [], from: VT_INDEX },
+  // U-MODEL-MENU-2: the picker takes the window's density (useCdsDensity) for its comfortable rows.
+  'source-model-menu.jsx': { core: ['CdsBadge', 'CdsHiddenReasonText', 'CdsTextInput', 'useCdsDensity'], old: [], from: VT_INDEX },
   'source-nested-sessions-confirm.jsx': { core: ['CdsButton'], old: [], from: VT_INDEX },
   // chat-cowork-1to1 r2 (cowork-r2-02): QuestionCardHeader and the rows are 4.16336.0 question-card-v4, so the header's `trailing`
   // Button / Icon (c9ed5627b dt: shared-frame Id / lf) and the radio mark's top-align class are cds-core too.
   'source-question-card.jsx': { core: ['CdsButton', 'CdsIcon', 'CdsTextArea', 'CdsShortcut', 'CdsCheckboxIndicator', 'cdsCheckboxTopAlignClass', 'cdsClassNames'],
     old: [], from: VT_INDEX },
   'source-user-message-edit.jsx': { core: ['CdsButton', 'CdsIcon', 'CdsTooltip', 'cdsClassNames'], old: [], from: VT_INDEX },
-  'source-turn-error.jsx': { core: ['CdsButton'], old: ['CdsButton as ViewTabsCdsButton'], from: VT_FRAME },
+  // claude-6.28899.6-1to1-20261130 code-38: source-turn-error.jsx mounts 6.28899.6 TurnErrorCard6 (source-turn-error-6.jsx)
+  // on cds-core instead of 3.6556.2 code-transcript cb1a6e506 j; was: old: ['CdsButton as ViewTabsCdsButton'].
+  'source-turn-error.jsx': { core: ['CdsButton'], old: [], from: VT_FRAME },
 };
 // Files whose every CDS value is rendered by a 3.6556.2 region (slots / adapters / render props): they stay on view-tabs.
 const KEPT = {
@@ -127,9 +135,10 @@ test('kept-on-3.6556.2 placements: region slots and render props are wired to th
   assert.ok(question.includes('<CdsButton size="base" variant="ghost" iconOnly\n              icon={<CdsIcon name="CaretRight"'), 'header trailing slot');
   assert.ok(question.includes('<QuestionRadioMark checked={checked} className={cdsCheckboxTopAlignClass} />'));
   assert.ok(question.includes('<CdsCheckboxIndicator checked={checked} className={cdsCheckboxTopAlignClass} />'));
+  // claude-6.28899.6-1to1-20261130 code-38: TurnErrorCard6 renders on cds-core (was: OfficialButton wrapping ViewTabsCdsButton).
   const turn = local('src/source-turn-error.jsx');
-  assert.ok(turn.includes('function OfficialButton({ size: _size, iconSize: _iconSize, ...props }) {\n  return <ViewTabsCdsButton {...props} />;'));
-  assert.ok(turn.includes('const Button = official ? OfficialButton : CdsButton;'));
+  assert.ok(turn.includes('import { TurnErrorCard6 as OfficialErrorCard, initFailedHint } from "./source-turn-error-6.jsx";'));
+  assert.ok(!turn.includes('ViewTabsCdsButton'));
   // The incognito exit is 4.16336.0 shared-20 Ix itself (generated/chat-header/top-bar.mjs): Root {mode, className
   // "contents"} > Tooltip {hoverable false} > X, with O / U / k the cds-core graph's Root / Tooltip / Button.
   const incognito = local('src/source-incognito-shell.jsx');
@@ -158,13 +167,15 @@ test('markers: the 4.16336.0 and 3.6556.2 ghost Buttons are told apart by their 
   assert.ok(!newGhost(renderToStaticMarkup(h(viewTabs.CdsButton, props))));
 });
 
-test('SSR: the Chat turn-error card draws cds-core Buttons; the official card keeps the 3.6556.2 ones it renders', async () => {
+test('SSR: the Chat turn-error card and the official 6.28899.6 card both draw cds-core Buttons', async () => {
   const M = await server.ssrLoadModule('/src/source-turn-error.jsx');
   const host = renderToStaticMarkup(h(M.SourceTurnError, { error: { message: 'boom' }, turnId: 't1', onRetry() {}, onDismiss() {} }));
   assert.match(host, /data-turn-error="card"/);
   assert.ok(newGhost(host) && !oldGhost(host), 'Dismiss / Copy details are 4.16336.0');
+  // claude-6.28899.6-1to1-20261130 code-38: TurnErrorCard6 (cb1a6e506-D-cRvWf-.js#se) renders on cds-core;
+  // was: oldGhost(official) && !newGhost(official) under 3.6556.2 cb1a6e506 j.
   const official = renderToStaticMarkup(h(M.SourceTurnError, { error: { message: 'boom' }, turnId: 't1', official: true, onRetry() {}, onDismiss() {} }));
-  assert.ok(oldGhost(official) && !newGhost(official), 'cb1a6e506 j and its actions stay 3.6556.2');
+  assert.ok(newGhost(official) && !oldGhost(official), '6.28899.6 TurnErrorCard6 and its actions render on cds-core');
 });
 
 test('SSR: the image-limit band is the cds-core Banner with a 4.16336.0 Dismiss', async () => {

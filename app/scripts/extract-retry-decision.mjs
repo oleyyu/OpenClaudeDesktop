@@ -80,6 +80,7 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official3 from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -144,7 +145,7 @@ const modules3 = [
   // cee72b629: f (exported t) the decision, g (exported a) the rejected-draft input, s / c the turn helpers, u the
   // "no conversation found" check over the messages (3.6556.2 split its string test into l, exported i), d the window.
   { target: 'retry-decision.mjs', source: 'cee72b629-BMo5PDZM.js',
-    exports: { f: 'decideErrorRetry', g: 'rejectedDraftRetryState', s: 'lastTurnFailed', c: 'unansweredPromptUuid', u: 'conversationNotFound',
+    exports: { f: 'decideErrorRetry', g: 'rejectedDraftRetryState', m: 'retryWouldSend', s: 'lastTurnFailed', c: 'unansweredPromptUuid', u: 'conversationNotFound',
       d: 'REPEAT_PROMPT_WINDOW_MS' },
     features: {
       f: [{ loose: 'function f(e, t, n = Date.now()) {' }, 'let i = e !== void 0 && e.error !== null,', 'a = i ? e.errorRejectedPrompt : null;',
@@ -154,6 +155,7 @@ const modules3 = [
         '? "repeatPrompt"', ': "refillPrompt";', { loose: 'return (i && !e.errorKilledTurn) || e === void 0 || !s(e.messages)' }, '? "focus"',
         '? "nudge"', ': "nudgeBesideDraft";'],
       g: ['return e === void 0', 'error: "",', 'errorKilledTurn: !1,', 'errorRejectedPrompt: e,', 'heldInput: [],', 'messages: [],'],
+      m: ['if (e.error !== null && e.errorRejectedPrompt !== null) return "ownWords";', { loose: 'let t = f(e, { text: "", isEmpty: !0 });' }, 'return t === "focus"'],
       s: [{ loose: 'let i = t(r);' }, { loose: 'return i === null ? n(r) !== void 0 : e(r[i]);' }],
       c: [{ loose: 'i = r === null ? e : e.slice(0, r),' }, 'o = i.findLastIndex((e) => "uuid" in e && e.uuid === a);',
         'return i.slice(o + 1).some((e) => e.type === "assistant") ? void 0 : a;'],
@@ -457,6 +459,65 @@ export async function extractRetryDecision({ check = false, release = production
     modules: [], callSites: [], importPins: [],
   };
   const files = {};
+  // claude-6.28899.6-1to1-20261130 code-24 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+  // Cited 6.28899.6 cd1e71115-CWfeARTh.js#kr/#Mr + cef1e6037-CXdI0X7S.js#Pt ports on 3.6556.2 retry-decision.mjs
+  // (heldInput always delivers, streamLost -> "reconnect", nudgePointsAtNothing + noFailureBehindCard, Mr -> "nothing"/"heldMessage").
+  const rewrites = release === '3.6556.2' ? await ports6([
+    {
+      item: 'code-24',
+      official: 'cef1e6037-CXdI0X7S.js#Pt',
+      binding: 'cee72b629-BMo5PDZM.js#s',
+      from: 'function s(r) {\n  let i = t(r);\n  return i === null ? n(r) !== void 0 : e(r[i]);\n}',
+      to: 'function s(r) {\n  let i = t(r);\n  return i === null ? n(r) !== void 0 : e(r[i]);\n}\nfunction _G(r) {\n  let i = t(r);\n  return i !== null && e(r[i]);\n}',
+      evidence: ['function Pt(e){let t=Ce(e);return t!==null&&Nt(e[t])}'],
+      why: 'add lastTerminalFailed helper (_G = cef1e6037#Pt) for streamLost and noFailureBehindCard guards',
+    },
+    {
+      item: 'code-24',
+      official: 'cd1e71115-CWfeARTh.js#kr',
+      binding: 'cee72b629-BMo5PDZM.js#f',
+      from: '  if (e !== void 0 && e.heldInput.length > 0)\n    return t.isEmpty ? "deliver" : "focus";\n  if (e?.desktopSession && (e.conversationLost || u(e.messages))) {',
+      to: '  if (e !== void 0 && e.heldInput.length > 0) return "deliver";\n  if (e?.streamLost && !_G(e.messages)) return "reconnect";\n  if (\n    e?.desktopSession &&\n    (e.nudgePointsAtNothing || e.conversationLost || u(e.messages))\n  ) {',
+      evidence: [
+        'if(e!==void 0&&e.heldInput.length>0)return"deliver";',
+        'if(e?.streamLost&&!G(e.messages))return"reconnect";',
+        'if(e?.desktopSession&&(e.nudgePointsAtNothing||Or(e.messages)))',
+      ],
+      why: 'heldInput always delivers, streamLost returns reconnect, accept nudgePointsAtNothing alongside conversationLost',
+    },
+    {
+      item: 'code-24',
+      official: 'cd1e71115-CWfeARTh.js#kr',
+      binding: 'cee72b629-BMo5PDZM.js#f',
+      from: '  return (i && !e.errorKilledTurn) || e === void 0 || !s(e.messages)\n    ? "focus"',
+      to: '  return (i && !e.errorKilledTurn) ||\n    (e?.noFailureBehindCard && !i && !_G(e.messages)) ||\n    e === void 0 ||\n    !s(e.messages)\n    ? "focus"',
+      evidence: ['e?.noFailureBehindCard&&!r&&!G(e.messages)'],
+      why: 'focus instead of nudging when noFailureBehindCard and no failed terminal row',
+    },
+    {
+      item: 'code-24',
+      official: 'cd1e71115-CWfeARTh.js#Mr',
+      binding: 'cee72b629-BMo5PDZM.js#m',
+      from: '  return t === "focus"\n    ? "nothing"\n    : (t !== "nudge" && t !== "nudgeBesideDraft") ||',
+      to: '  return t === "focus" || t === "reconnect"\n    ? "nothing"\n    : t === "deliver"\n      ? "heldMessage"\n      : (t !== "nudge" && t !== "nudgeBesideDraft") ||',
+      evidence: ['t==="focus"||t==="reconnect"?"nothing":t==="deliver"?"heldMessage"'],
+      why: 'retryWouldSend maps reconnect to nothing and deliver to heldMessage',
+    },
+  ]) : {};
+  const appliedRewrites = [];
+  const rewriteDecl = async (file, name, text) => {
+    const key = `${file}#${name}`;
+    const list = rewrites[key];
+    if (!list) return text;
+    let out = await format(text, { parser: 'babel' });
+    for (const r of list) {
+      const hits = out.split(r.from).length - 1;
+      if (hits !== 1) throw Error(`retry-decision rewrite ${key} (${r.why}): matched ${hits} times, expected 1`);
+      out = out.replace(r.from, r.to);
+      appliedRewrites.push({ binding: key, why: r.why });
+    }
+    return out;
+  };
   for (const raw of contract.modules) {
     const src = await read(raw.source);
     // `byExport` names roots by the chunk's export alias (the alias is the proof of identity); `exported` checks the alias
@@ -529,7 +590,8 @@ export async function extractRetryDecision({ check = false, release = production
       assertFeatures(official, `${spec.target}: ${name}`, await featureText(src, entry), features);
     }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, entry]) => emittedText(src, entry));
+    const blocks = [];
+    for (const [name, entry] of order) blocks.push(await rewriteDecl(spec.source, name, emittedText(src, entry)));
     const groups = new Map();
     for (const [local, entry] of imports) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -589,6 +651,7 @@ export async function extractRetryDecision({ check = false, release = production
       if (specifiers.get(imported) !== local) throw Error(`import pin ${pin.source}: ${pin.from} ${imported} is ${specifiers.get(imported)}, expected ${local}`);
     manifest.importPins.push({ source: pin.source, from: pin.from, names: pin.names });
   }
+  if (appliedRewrites.length) manifest.rewrites = appliedRewrites;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (check) {
     const present = (await fs.readdir(output).catch(() => [])).sort(), expected = Object.keys(files).sort();

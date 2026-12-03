@@ -164,8 +164,8 @@ test('Settings › Models server-renders per-model rows and the price table on D
   assert.equal((codex.match(/>Default<\/span>/g) || []).length, 1, 'only the catalog default carries the badge');
   assert.ok(codex.includes('Frontier agentic coding.'));
   // U-SET-LITE: the efforts are one range chip (the full list, Ultra included, in its title) and Fast its own chip.
-  assert.ok(codex.includes('<span class="msx-model-chips"><span class="msx-chip" title="Reasoning efforts: Low · Medium · High · Extra high · Max · Ultra">Low – Ultra</span><span class="msx-chip">Fast</span></span>'), 'GPT-6 Astra: efforts through Ultra, and Fast');
-  assert.ok(codex.includes('<span class="msx-model-chips"><span class="msx-chip" title="Reasoning efforts: Low · Medium · High · Extra high">Low – Extra high</span></span>'), 'GPT-5.5: no Fast chip');
+  assert.ok(codex.includes('<span class="msx-model-chips"><span class="msx-chip" title="Reasoning efforts: Low · Medium · High · Extra · Max · Ultra">Low – Ultra</span><span class="msx-chip">Fast</span></span>'), 'GPT-6 Astra: efforts through Ultra, and Fast');
+  assert.ok(codex.includes('<span class="msx-model-chips"><span class="msx-chip" title="Reasoning efforts: Low · Medium · High · Extra">Low – Extra</span></span>'), 'GPT-5.5: no Fast chip');
   assert.equal((codex.match(/<span class="msx-chip">Fast<\/span>/g) || []).length, 1);
   assert.equal(codex.includes('data-top-tier'), false, 'no per-model efforts line');
   assert.equal(codex.includes('Hidden helper'), false, 'hidden catalog entries are not listed');

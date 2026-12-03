@@ -14,15 +14,27 @@ import { SessionsPageShell as Page } from './source-sessions-primitives.jsx';
 // library-pages-r1-03: 4.16336.0 now (routines-shared-v4 cdbc75b4b Sr / Xr; cowork-scheduled-v4 ccd3f68fe os / Wl / zl / Rl,
 // c97b955f1 Xa, shared-18 SY with the DotsHorizontal trigger, Field family from cds-core shared-frame).
 import { ScheduledTaskStatusLine as RoutineStatus, ScheduledTaskDivider as RoutineDivider } from './generated/routines-shared-v4/index.mjs';
+// library-pages r4-05: cdbc75b4b ir, the card's status dot from the latest run (routines-shared-v4 publishes it).
+import { remoteRoutineRunDot as routineRunDot } from './generated/routines-shared-v4/index.mjs';
 import { ScheduledTaskMenu as CurrentScheduledTaskMenu, ScheduledTaskTemplateCard as RoutineTemplate, SCHEDULED_TASK_TEMPLATES as routineTemplates,
-  scheduledTaskTemplateMessages as templateCopy, routineGridClass, routineTemplateTwoColumnGridClass, SCHEDULED_TASK_COPY as scheduledCopy,
+  scheduledTaskTemplateMessages as templateCopy, routineTemplateTwoColumnGridClass, SCHEDULED_TASK_COPY as scheduledCopy,
   Pictogram as RoutinePictogram, STOPWATCH_PICTOGRAM as stopwatch, CdsField as Field, CdsFieldLabel as Label, CdsFieldDescription as Description,
   CdsFieldError as ErrorText, CdsTextArea as TextArea, KeepAwakeSwitch } from './generated/cowork-scheduled-v4/index.mjs';
 import { useKeepAwakeAvailable } from './source-routine-cowork-adapters.jsx';
+// library-29: 6.28899.6 shared-160 af (ccd3f68fe-hXQACfNu.js imports it as hn): the task grid fills columns of at least
+// max(19rem, 40%) instead of 4.16336.0 ccd3f68fe uc's fixed md:grid-cols-2; ccd3f68fe#Hf puts `mb-3 md:mb-6` on the list
+// and hands the same class to the loading skeleton (mn `gridClassName: hn`). Port with citation: cowork-scheduled-v4's
+// routineGridClass is the verified 4.16336.0 constant.
+const ROUTINE_GRID_CLASS_6 = 'grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(calc(19rem*var(--cds-rem-scale,1)),40%)),1fr))]';
+const routineGridClass = `mb-3 md:mb-6 ${ROUTINE_GRID_CLASS_6}`;
 // 4.16336.0 host wiring (frame): TextInput is cds-core's, the same family as the 4.16336.0 cowork-scheduled-v4 Field parts
 // registerNativeFieldComponents gets; the page's Banner, header Dropdowns, delete ConfirmationDialog and its Checkbox are cds-core (the
 // page itself is the cds-core CdsPage through source-sessions-primitives).
 import { CdsBanner, CdsCheckbox, CdsConfirmationDialog, CdsDropdown, CdsTextInput as TextInput } from './cds-core.mjs';
+// library-pages r4-06: cds-core shared-2 wH, the read-state store ccd3f68fe's detail reads for its History rows.
+import { store_shared2_wH as sessionReadStore } from './cds-core.mjs';
+// library-pages r4-07: the page's failures go to the toast service, as ccd3f68fe's `{ addError } = st()` does.
+import { useErrors } from './source-routines-shared-adapters.jsx';
 // V3-w13-coworkui-scheduled-page: the official list route's own helpers, published by chat-projects under their projects
 // names (same bindings): shared-18 Ou (aC, the loading grid `ar`), c444bcdd7 t (`Pi`, search ↔ results keys) and
 // c365fd3fe n (`Fi`, the search results announcement). 4.16336.0 through chat-projects-v4: shared-18 nE, c444bcdd7 t, c365fd3fe n
@@ -42,11 +54,54 @@ registerNativeFieldComponents({ Field, Label, Description, ErrorText, TextInput,
 const active = task => task.runs?.some(run => ['starting', 'running'].includes(run.status));
 const date = value => value ? new Date(value).toLocaleString(getLocale()) : t('—');
 // U-21: the run errors electron/routine-runner.mjs and local-routines.mjs store are English sentences; each is a zh-CN key.
+// U-ALL-FIX-1126: the templated refusals (a folder, a task id, a core) are keyed by their template.
 const runErrorText = message => {
   const core = /^Switch to (.+) to run this scheduled task\.$/.exec(message)?.[1];
-  return core ? t('Switch to {core} to run this scheduled task.', { core }) : t(message);
+  if (core) return t('Switch to {core} to run this scheduled task.', { core });
+  const settingsCore = /^Switch to (.+) before changing this task’s execution settings\.$/.exec(message)?.[1];
+  if (settingsCore) return t('Switch to {core} before changing this task’s execution settings.', { core: settingsCore });
+  const folder = /^Folder not found: (.+)$/s.exec(message)?.[1];
+  if (folder) return t('Folder not found: {folder}', { folder });
+  const id = /^A scheduled task with ID "(.+)" already exists\.$/.exec(message)?.[1];
+  return id ? t('A scheduled task with ID "{id}" already exists.', { id }) : t(message);
 };
 const copy = key => t(scheduledCopy[key].defaultMessage);
+
+// library-pages r4-05. ccd3f68fe Fu `statusDot: P.dot`, P = cdbc75b4b ir(runs, task.id, readState, { readSource:
+// "watermark" }) → rr(latest run status, latest run unread): "failed" → failed, "blocked" → needs_attention,
+// "working" → running, else an unread latest run → new_run. The host fills ir's two maps from what it has: the latest
+// run failed; its session waits on an approval (blocked); the task is running (working); and the latest run's listed
+// session with the host read state (coworkHomeState: watermark 0 = unread). Returns Map(task id → dot).
+export function scheduledTaskDots(tasks, home) {
+  const latestRunByTriggerId = new Map(), latestRunStatusByTriggerId = new Map();
+  for (const task of tasks ?? []) {
+    const run = task.runs?.[0], row = run?.threadId ? home?.rows?.find(entry => entry.sessionId === run.threadId) : undefined;
+    const status = run?.status === 'failed' ? 'failed' : row && (row.liveStatus === 'awaiting' || home.attentionIds?.has(row.sessionId)) ? 'blocked' : active(task) ? 'working' : undefined;
+    if (status) latestRunStatusByTriggerId.set(task.id, status);
+    if (row) latestRunByTriggerId.set(task.id, { sessionId: row.sessionId, lastActivityAt: row.lastActivityAt });
+  }
+  const runs = { latestRunByTriggerId, latestRunStatusByTriggerId };
+  return new Map((tasks ?? []).map(task => [task.id, routineRunDot(runs, task.id, home?.readState, { readSource: 'watermark' }).dot]));
+}
+// library-pages r4-06. ccd3f68fe's detail reads `Ir(e => e.readState)` (the cds-core shared-2 wH store) for its History
+// rows (Ss: shared-2 XH(session, readState) shows the unread status icon). The host's read state is the session
+// metadata, so while a task's detail is open its runs' watermarks are mirrored into that store: 0 for an unread
+// session, a watermark no activity passes for a read one; every other session keeps what the store held (with an empty
+// store nothing else reads as unread: initializedAt is the same far watermark).
+const READ_WATERMARK = Number.MAX_SAFE_INTEGER;
+/** Leaving the detail: the mirrored sessions go back to what the store held (an empty store is empty again). */
+export function restoreReadState(current, previous, runSessionIds) {
+  if (!previous) return current?.initializedAt === READ_WATERMARK ? null : current;
+  if (!current) return previous;
+  const sessions = { ...current.sessions };
+  for (const id of runSessionIds) { if (id in previous.sessions) sessions[id] = previous.sessions[id]; else delete sessions[id]; }
+  return { ...current, sessions };
+}
+export function runReadState(previous, runSessionIds, hostReadState) {
+  const sessions = { ...(previous?.sessions ?? {}) };
+  for (const id of runSessionIds) sessions[id] = hostReadState?.sessions?.[id] === 0 ? 0 : READ_WATERMARK;
+  return { ...(previous ?? { initializedAt: READ_WATERMARK }), sessions };
+}
 
 // ccd3f68fe-C8Xiv_qI zu.create: the "Create with Claude" prompt (Vu `an({ prompt: "" })` → shared-18 hK; a translated
 // prompt is delivered as a composer draft, the English one is sent).
@@ -113,7 +168,7 @@ export async function archiveTaskSessions(call, task, sessions = []) {
 // The list route body (ccd3f68fe Zu, not unified: shared-18 gl = bT → OT() is the claude_ai_unified_routines server gate,
 // off here, so no tabs (`ja`), no filter (`ka`), the subtitle shows and the sort is the "Sort by …" dropdown in `actions`
 // (`hi`; shared-78 kw, the hub look, is false here, so no Sort icon action `mi`)). Rendered inside RoutineContext.
-export function ScheduledTaskList({ tasks, loadError = '', error = '', query, onQueryChange, sort, onSortChange, busy = null, starting = false,
+export function ScheduledTaskList({ tasks, loadError = '', dots = null, query, onQueryChange, sort, onSortChange, busy = null, starting = false,
   startingTemplate = null, offered = true, onSelect, onRunNow, onEdit, onDelete, onSetUpManually, onCreateWithClaude, onTemplate }) {
   const inputRef = useRef(null), results = useRef(null), newTaskRef = useRef(null), resultsId = useId();
   const rows = useMemo(() => (tasks ?? []).filter(task => `${task.name} ${task.prompt}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
@@ -158,13 +213,11 @@ export function ScheduledTaskList({ tasks, loadError = '', error = '', query, on
           children:i(go,{size:"md",context:"scheduled-task"})}) : void 0`, Qe = c1e3f823e n (the desktop preference
           keepAwakeEnabled is known), go = c6ad19bb9 m (KeepAwakeSwitch; src/keep-awake-model.mjs). */}
       <div className="w-full mb-6">
-        <CdsBanner className="!w-full [--cds-ring-inner:1px] [--cds-ring-outer:0px]" action={keepAwakeKnown
+        <CdsBanner className="w-full [--cds-ring-inner:1px] [--cds-ring-outer:0px]" action={keepAwakeKnown
           ? <div className="flex items-center pe-md"><KeepAwakeSwitch size="md" context="scheduled-task" /></div> : undefined}>{copy('keepAwakeHint')}</CdsBanner>
       </div>
       {loadError && <div className="w-full mb-6"><CdsBanner variant="danger">{copy('loadFailed')}</CdsBanner></div>}
-      {/* Host difference: the official page reports a failed run/edit/delete in a toast; the host keeps it inline. */}
-      {error && <p role="alert" className="text-body text-danger">{error}</p>}
-      {loading && <LoadingGrid count={8} columns="two" variant="text" />}
+      {loading && <LoadingGrid count={8} gridClassName={ROUTINE_GRID_CLASS_6} variant="text" />}
       {!loading && !loadError && rows.length === 0 && (searching
         ? <div className="mt-4 text-body text-muted-as-secondary">{copy('noSearchResults')}</div>
         : <div className="flex flex-col items-center gap-lg py-8">
@@ -178,7 +231,7 @@ export function ScheduledTaskList({ tasks, loadError = '', error = '', query, on
         inert={starting} aria-busy={starting} className={starting ? `${routineGridClass} opacity-50 transition-opacity` : routineGridClass}>
         {rows.map(task => <li key={task.id} className="h-full" onClick={event => { if (event.target.closest('[data-primary]')) onSelect(task.id); }}>
           <RoutineCard task={sourceRoutine(task)} title={task.name} statusChip={<RoutineStatus task={sourceRoutine(task)} />}
-            statusDot={active(task) ? 'running' : task.runs[0]?.status === 'failed' ? 'failed' : undefined}
+            statusDot={dots ? dots.get(task.id) : active(task) ? 'running' : task.runs[0]?.status === 'failed' ? 'failed' : undefined}
             isRunning={active(task) || busy === task.id} onRunNow={() => onRunNow(task)}
             onEdit={() => onEdit(task)} onDelete={() => onDelete(task)} />
         </li>)}
@@ -200,12 +253,20 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
   const [busy, setBusy] = useState(null), [starting, setStarting] = useState(false), [startingTemplate, setStartingTemplate] = useState(null);
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
+  // library-pages r4-07: ccd3f68fe reports a failed run / enable / disable / delete / approval removal through addError
+  // (shared-62 rP's toast), nothing in the page body. The message is the service's own when it has one, else the
+  // official fallback from the scheduled copy table. `error` stays the form's (formError).
+  const { addError } = useErrors();
+  const fail = key => failure => { addError(failure?.message ? runErrorText(failure.message) : copy(key)); };
   const mutate = async request => {
     setError(''); setBusy(request.id ?? 'new');
     try { const result = await call('local-routines', request); await reload(); return result; }
     finally { setBusy(null); }
   };
-  const act = request => mutate(request).catch(error => setError(error.message));
+  // The fallbacks are the scheduled copy table ccd3f68fe reads (shared-140 td): runFailed (shared-18 jX), updateFailed,
+  // deleteFailed.
+  const act = request => mutate(request).catch(fail(request.action === 'run' ? 'runFailed' : 'updateFailed'));
+  const deleteFailed = fail('deleteFailed');
   // ccd3f68fe Zu Yr → updateScheduledTaskStatus(id, "deleted"): deleting a task archives the sessions its runs started
   // (deleteBody "Any sessions from this task will be archived."). Here the task goes first, then each finished run's
   // session is archived through the thread/archive request the sidebar's Archive uses (main.cjs announces the
@@ -227,7 +288,7 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
     const pending = onCreateWithClaude(prompt);
     if (pending && typeof pending.then === 'function') {
       setStarting(true);
-      Promise.resolve(pending).catch(error => setError(error?.message ?? String(error))).finally(() => { if (live.current) setStarting(false); });
+      Promise.resolve(pending).catch(error => addError(runErrorText(error?.message ?? String(error)))).finally(() => { if (live.current) setStarting(false); });
     }
   };
   // nu he / me: a template's prompt starts a new Cowork task (onStartTemplate: the host sends it from the Cowork home);
@@ -236,24 +297,33 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
     if (!offered || startingTemplate !== null || starting) return;
     const prompt = templatePrompt(template);
     if (prompt.delivery === 'draft' || typeof onStartTemplate !== 'function') {
-      if (typeof onCreateWithClaude === 'function') void Promise.resolve(onCreateWithClaude(prompt.text)).catch(error => setError(error?.message ?? String(error)));
+      if (typeof onCreateWithClaude === 'function') void Promise.resolve(onCreateWithClaude(prompt.text)).catch(error => addError(runErrorText(error?.message ?? String(error))));
       else onSession?.(null, { surface: 'cowork' });
       return;
     }
     setStartingTemplate(template.id); setStarting(true);
-    Promise.resolve().then(() => onStartTemplate(prompt.text, { title: prompt.title })).catch(error => setError(error?.message ?? String(error)))
+    Promise.resolve().then(() => onStartTemplate(prompt.text, { title: prompt.title })).catch(error => addError(runErrorText(error?.message ?? String(error))))
       .finally(() => { if (live.current) { setStartingTemplate(null); setStarting(false); } });
   };
   // w13-close-cowork-ui (approvals crossLane): the detail's "Always allowed" list (ps `t.approvedPermissions?.length && qe`,
   // qe = onRemoveApprovedPermission) lists the rules a run's "Allow for this task" kept (routine-approvals.mjs) and removes
   // one as ccd3f68fe Fr does: `removeApprovedPermission(e, n, r)` (task id, toolName, ruleContent), a failure reading
-  // "Tool approval couldn’t be removed. You can try again." (E7Iiw03bQs; inline here, the page has no toast).
+  // "Tool approval couldn’t be removed. You can try again." (E7Iiw03bQs; a toast, as the official `l(…)` = addError).
   const removeApproval = (task, toolName, ruleContent) => mutate({ action: 'remove-approval', id: task.id, toolName,
-    ...(typeof ruleContent === 'string' && { ruleContent }) }).catch(() => setError(t('Tool approval couldn’t be removed. You can try again.')));
+    ...(typeof ruleContent === 'string' && { ruleContent }) }).catch(() => addError(t('Tool approval couldn’t be removed. You can try again.')));
   const selected = tasks?.find(task => task.id === selectedId);
   const taskSource = selected && { ...sourceRoutine(selected), approvedPermissions: listedApprovals(selected.approvedPermissions) };
   const runErrors = selected?.runs.filter(run => !run.threadId && run.error) ?? [];
   const home = useMemo(() => coworkHomeState(sessions, sessionMetadata, state), [sessions, sessionMetadata, state]);
+  const dots = useMemo(() => scheduledTaskDots(tasks, home), [tasks, home]);
+  // r4-06: the selected task's run sessions, mirrored into the official read-state store while its detail is open.
+  const runThreadKey = (selected?.runs ?? []).map(run => run.threadId).filter(Boolean).join('\n');
+  useEffect(() => {
+    if (!runThreadKey) return undefined;
+    const previous = sessionReadStore.getState().readState;
+    sessionReadStore.setState({ readState: runReadState(previous, runThreadKey.split('\n'), home.readState) });
+    return () => { sessionReadStore.setState({ readState: restoreReadState(sessionReadStore.getState().readState, previous, runThreadKey.split('\n')) }); };
+  }, [runThreadKey, home.readState]);
   const runSessions = selected?.runs.filter(run => run.threadId).map(run => {
     const live = home.rows.find(row => row.sessionId === run.threadId);
     return { ...live, sessionId: run.threadId, createdAt: run.startedAt,
@@ -273,9 +343,9 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
   const existingNames = useMemo(() => new Set((tasks ?? []).map(task => task.name)), [tasks]);
   const deleteCopy = deleting ? deleteDialogCopy(deleting) : null;
   return <RoutineContext.Provider value={{ Menu: CurrentScheduledTaskMenu, copy: scheduledCopy, mutate, error: setError, formError: error, busy, task: selected, editingTask: editing, readState: home.readState, call, models, bypassEnabled, executionProfile }}>
-    <div className="surface-routines cds-root" data-density="comfortable" data-run-errors={runErrors.length > 0 ? '' : undefined}>
+    {/* library-fix (vertical scroll): the list is its own scroller inside the overflow-less .conversation column. */}
+    <div className="surface-routines cds-root min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-density="comfortable" data-run-errors={runErrors.length > 0 ? '' : undefined}>
       {selectedId && tasks === null ? <p role="status" className="text-muted text-body p-md">{loadError || t('Loading…')}</p> : selected ? <>
-        {error && <p role="alert" className="text-body text-danger px-md">{error}</p>}
         {/* U-21: a run that failed or was interrupted before it started a session has no History row (ccd3f68fe lists
             sessions and missed runs only). Its cause shows in one danger banner aligned with the page column (the detail's
             own `mx-auto w-full px-md md:px-8 max-w-5xl`), above the detail, in the interface language. */}
@@ -289,9 +359,9 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
           onDisable={() => act({ action: 'toggle', id: selected.id, enabled: false })}
           onEdit={() => setEditing(selected)} onRemoveApprovedPermission={(toolName, ruleContent) => removeApproval(selected, toolName, ruleContent)}
           canRemoveFiles onDelete={async files => {
-            try { await removeTask(selected, files); setSelectedId(null); } catch (error) { setError(error.message); }
+            try { await removeTask(selected, files); setSelectedId(null); } catch (error) { deleteFailed(error); }
           }} onBack={onBack} onSessionOpen={onSession} sessionHrefPrefix="/cowork" />
-      </> : <ScheduledTaskList tasks={tasks} loadError={loadError} error={error} query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort}
+      </> : <ScheduledTaskList tasks={tasks} loadError={loadError} dots={dots} query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort}
         busy={busy} starting={starting} startingTemplate={startingTemplate} onSelect={setSelectedId} onRunNow={task => act({ action: 'run', id: task.id })}
         onEdit={task => setEditing(task)} onDelete={task => { setRemoveFiles(true); setDeleting(task); }} onSetUpManually={() => setEditing({})}
         offered={offered} onCreateWithClaude={offered ? createWithClaude : undefined} onTemplate={startTemplate} />}
@@ -301,7 +371,7 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
           the delete settles (closeOnConfirm off), as the official Yr closes it with Vt(null) on success. */}
       {deleting && <CdsConfirmationDialog open onOpenChange={open => { if (!open && !busy) setDeleting(null); }} title={deleteCopy.title}
         description={deleteCopy.description} confirmLabel={deleteCopy.confirmLabel} confirmVariant="danger" onConfirm={async () => {
-          try { await removeTask(deleting, removeFiles); if (selectedId === deleting.id) setSelectedId(null); setDeleting(null); } catch (error) { setError(error.message); }
+          try { await removeTask(deleting, removeFiles); if (selectedId === deleting.id) setSelectedId(null); setDeleting(null); } catch (error) { deleteFailed(error); }
         }}><RemoveTaskFilesCheckbox checked={removeFiles} onCheckedChange={setRemoveFiles} /></CdsConfirmationDialog>}
     </div>
   </RoutineContext.Provider>;

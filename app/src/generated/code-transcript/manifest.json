@@ -29775,7 +29775,7 @@
       "target": "c80ec48f8-D2IVcRNS.mjs",
       "source": "c80ec48f8-D2IVcRNS.js",
       "sourceSha256": "ec95e9dd7bd279b343dc37c0e5494157d815be20b5a9651ec78e270ec9413c26",
-      "sha256": "931ab6e44c7a11f2f54dbcadf05e1c2467f269d5604c2e723244e3f1696bb361",
+      "sha256": "2488a5c6bf02b8f4015a8cf984d965f5fdbd0301f5ba1dadfadaaf4df177b9f6",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -31027,7 +31027,7 @@
       "target": "c97f58e7c-DyJy2DJt.mjs",
       "source": "c97f58e7c-DyJy2DJt.js",
       "sourceSha256": "6b691a0ef286ac9471673d84cf545508eb134194160fe6f2401fd2a67aab83cd",
-      "sha256": "9b8e9ebea99e45e5d90fcee9bbfc346d26e17276c9b0d1204f2a7f6a0f9327aa",
+      "sha256": "283d1b7958e89e67ba0958c3a30050044e47353098af24bc7c9509b10d7a9101",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -31699,7 +31699,7 @@
       "target": "c4a9ee384-RLCjceOL.mjs",
       "source": "c4a9ee384-RLCjceOL.js",
       "sourceSha256": "28bd9a944b5118a507c46905c74394b457c03dd3e06cb09c85c9cde1c52c2839",
-      "sha256": "a36312067dbf2bbfe8a45d9c8e9f2708a60ce0a1b770797769b6b647ebcd2dd0",
+      "sha256": "8d61375874047e7ae8d2e6f5cd64d27048ffa83f33a45e89d2528d128b60fcf1",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -58786,7 +58786,7 @@
       "target": "c5da7eb42-XijZdwf1.mjs",
       "source": "c5da7eb42-XijZdwf1.js",
       "sourceSha256": "a9a121c9652d6e90b0aef9af18932c6f98cba278970d503cd7c369c207eef22c",
-      "sha256": "06f189df506ca14d71a0766b50f6ba1768557177d9b9bf821a102d015754e63d",
+      "sha256": "192503f25544fc1f67b57c4c5d1968faa3f08400b13e95be072f3b2954cd68a2",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -59739,7 +59739,9 @@
           "kind": "generated"
         }
       ],
-      "exports": {},
+      "exports": {
+        "RN": "EpitaxyTransportContext"
+      },
       "sharedExports": [
         "AR",
         "BR",
@@ -94537,7 +94539,7 @@
       "target": "code-transcript.mjs",
       "source": "c96d752d0-CWv_7-n9.js",
       "sourceSha256": "f7d5200fa26eaa42b4fa9dbad4533222628692ca02e0bb73becfaa33d12a576c",
-      "sha256": "925e18d63b4f68205f25be01027fdb8e3d694e9ed79d82f7b39dd04319c33e93",
+      "sha256": "8f8221291d4f71ffa09dc28122c5bace1958fad380ad3b5f63783176022d87ec",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -112776,6 +112778,224 @@
       "features": [
         "f(Xit, { ...t, streaming: i })"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c80ec48f8-D2IVcRNS.js#Ye",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#HP (code-01): AssistantMessage item gap drops compact:gap-4 (no density in 6.28899.6)",
+      "fromSha256": "50e0fc2c131aa5a47cdea3caf7f2b23e13d552e1318a62c36f77d0880383ccba",
+      "toSha256": "85f5e18a191a2dfe0c41c39776dd64fdb487d4b96f533368279eede7417684a9",
+      "from": "Ye=\"gap-5 compact:gap-4\"",
+      "to": "Ye=\"gap-5\""
+    },
+    {
+      "binding": "c80ec48f8-D2IVcRNS.js#Xe",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#HP (code-01): bubble item gap drops compact: override",
+      "fromSha256": "0391c25ff8e87bc1fb76b71c46c881537264ec60939ff55a096c7cfde2d7f698",
+      "toSha256": "f3128d729a625ccb1c78261ed2530502fe76d3223114bb5443481f9de10e46f8",
+      "from": "Xe=\"[--cds-message-bubble-item-gap:1.25rem] compact:[--cds-message-bubble-item-gap:1rem] gap-[var(--cds-message-bubble-item-gap)]\"",
+      "to": "Xe=\"[--cds-message-bubble-item-gap:1.25rem] gap-[var(--cds-message-bubble-item-gap)]\""
+    },
+    {
+      "binding": "c80ec48f8-D2IVcRNS.js#Ze",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#HP (code-01): AssistantMessage print spacing drops compact: override",
+      "fromSha256": "4c769da97b10d6abc2467b51fef05773e0ac645c6ecd164987e216353637f8e9",
+      "toSha256": "0177c2dca4e3c59af7e7ef520dbbd84083453b861da91878092b1d10cb482496",
+      "from": "Ze=\"print:block print:[&>:where(:not(:first-child))]:mt-5 compact:print:[&>:where(:not(:first-child))]:mt-4\"",
+      "to": "Ze=\"print:block print:[&>:where(:not(:first-child))]:mt-5\""
+    },
+    {
+      "binding": "c97f58e7c-DyJy2DJt.js#e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#n1e (code-01): turn row gap drops compact:mt-5",
+      "fromSha256": "b1840516d7d0367a509cb683280f3649e208b599180839a2f43a920b52ff3253",
+      "toSha256": "da70db7924e4b48781a00aac4652b3b7807e41a255e239c37a7e77549d0bcad7",
+      "from": "e=\"mt-6 compact:mt-5\"",
+      "to": "e=\"mt-6\""
+    },
+    {
+      "binding": "c97f58e7c-DyJy2DJt.js#n",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#n1e (code-01): item row gap drops compact:mt-4",
+      "fromSha256": "1341aee11bc5d3410a9e53fc8be612d7a1b78e1ed679d2a8f9bea8a48faa64a1",
+      "toSha256": "068efd4b99a82f4d0a0b7c12d896dd38cbbc5096e0cbebd634d4c10128fcb92f",
+      "from": "n=\"mt-5 compact:mt-4\"",
+      "to": "n=\"mt-5\""
+    },
+    {
+      "binding": "c97f58e7c-DyJy2DJt.js#i",
+      "why": "6.28899.6 shared-80-CFPGeOpX.js#Yn (code-01): transcript row stack gap drops compact:gap-4",
+      "fromSha256": "5d1e8f3af792aa6d245453fb7eb46c52f97bf920848d4541d7aea71155821524",
+      "toSha256": "6f7f6c410f68d4a919d6c81027654926eb3b0ded08e28ddc3ad4efaede302a32",
+      "from": "i=\"gap-5 compact:gap-4\"",
+      "to": "i=\"gap-5\""
+    },
+    {
+      "binding": "c97f58e7c-DyJy2DJt.js#u",
+      "why": "6.28899.6 shared-80-CFPGeOpX.js#Qn (code-01): transcript row print gap drops compact: override",
+      "fromSha256": "7621243f0bf0f0f36482b31430d2153b59c58f4836c75bba64194824da3e4155",
+      "toSha256": "a0c8898fa9b4beb15e672c53a1e18b9083bd890a6b6d8bcc8ac7223859bc9aca",
+      "from": "print:[&>:where(:not(:first-child))]:!mt-5 compact:print:[&>:where(:not(:first-child))]:!mt-4 empty:hidden",
+      "to": "print:[&>:where(:not(:first-child))]:!mt-5 empty:hidden"
+    },
+    {
+      "binding": "c4a9ee384-RLCjceOL.js#ba",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#h6e (code-03): transcript list rows emit data-transcript-rest-row on the resting tail row",
+      "fromSha256": "85886d91fde6fe296ad3fba53095ceccf89fa1eece93d93410375127c954e7aa",
+      "toSha256": "c237155b1d1e2aa59418ad4d92d1a35d88589004cdb80bc32cfd6e8d99bd7e5e",
+      "from": "\"data-last-message\":p||void 0,...we(g,Q-1-i,m)",
+      "to": "\"data-last-message\":p||void 0,\"data-transcript-rest-row\":p?\"\":void 0,...we(g,Q-1-i,m)"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#kI",
+      "why": "6.28899.6 ce461fba7-WFTlFNRG.js#Jz (code-14): the local user row's received-notes wrapper (eB → Jz) drops compact:gap-4 (6.28899.6 has no density)",
+      "fromSha256": "b81eb8e57e9e90dbd101e677c8737c59f893b3747274fd43343523994a2fe4ec",
+      "toSha256": "11d039c859c6ba92bcb25854478be33e7538f23beeeee91e9e985c587d61d6d7",
+      "from": "_(\"div\",{className:\"flex w-full min-w-0 flex-col gap-5 compact:gap-4\",children:[m,h]})",
+      "to": "_(\"div\",{className:\"flex w-full min-w-0 flex-col gap-5\",children:[m,h]})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#FRe",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#nke (code-13): dev-server card More actions menu sets busyLabel \"Working…\"",
+      "fromSha256": "f7d129414d23d238769551429e5b71f0dc16ee1e43fd005552568d866072dd87",
+      "toSha256": "92da8c3ee03716b016663bc79f5c73784af310141a5d3f91fde107d6e60f2a66",
+      "from": "\"aria-label\":i.formatMessage({defaultMessage:\"More actions\",id:\"S8/4ZI1Fhf\"}),side:\"bottom\"",
+      "to": "\"aria-label\":i.formatMessage({defaultMessage:\"More actions\",id:\"S8/4ZI1Fhf\"}),busyLabel:i.formatMessage({defaultMessage:\"Working\\u2026\",id:\"hsvAwBKpgC\"}),side:\"bottom\""
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#zRe",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#oke (code-13): background-task card More actions menu sets busyLabel \"Stopping…\"",
+      "fromSha256": "43ae311d606a108cd676630aaa1d0bd0888e2f0b44ea1336859b463b5f371c27",
+      "toSha256": "504a960a374cde57df49676570e8443ffa1c0fa4e9e6c998f2f1493840b2fce5",
+      "from": "f(oe,{variant:\"ghost\",iconOnly:!0,\"aria-label\":h,side:\"bottom\",align:\"end\",collisionPadding:Lc,className:\"shrink-0\",items:m})",
+      "to": "f(oe,{variant:\"ghost\",iconOnly:!0,\"aria-label\":h,busyLabel:i.formatMessage({defaultMessage:\"Stopping\\u2026\",id:\"NACfNicI6z\"}),side:\"bottom\",align:\"end\",collisionPadding:Lc,className:\"shrink-0\",items:m})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#GG",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kY (code-12): a history notice row is an epitaxy-notice-row on the reply size line",
+      "fromSha256": "32c3f59ac73c164070501b92851872c04b4f8e4bd032878b9617e8ed176c1a6f",
+      "toSha256": "61d4ec1d738b40933ecec8c941634ff0ed714fc468a54ec89e013bc1a10bd970",
+      "from": "d=r?{text:\"text-body\",",
+      "to": "d=r?{text:\"epitaxy-notice-row epitaxy-reply-size-line text-body\","
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#GG",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kY (code-12): a history notice row takes the assistant text inset",
+      "fromSha256": "64abedf83b77ffd91a329a91f2f38285c9388c1cd6bf4102ce9815977467d32c",
+      "toSha256": "6e40fabc85b1cb98af4cf12fbb8678949e6487068c3842262943d3613633a94a",
+      "from": "y=ee(!r&&\"epitaxy-hint-fade-in\",",
+      "to": "y=ee(r?\"ps-[var(--cds-assistant-message-text-inset,0px)]\":\"epitaxy-hint-fade-in\","
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#GG",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kY (code-12): the id the actions are described by names the message only (its own span), not the whole sentence",
+      "fromSha256": "8b1cabbd9f8b262c7a114f57ff5a98f9990e2fe03df7778889fc5cd48d0e0de0",
+      "toSha256": "da44b8a8dacd4a96949d3cb91fa243478078a1c9de297a144f99d745a5501ee9",
+      "from": "K2($,5,a,i,a===void 0?i:f(Xe.Trigger,{",
+      "to": "K2($,5,a,i,a===void 0?f(\"span\",{id:l,children:i}):f(Xe.Trigger,{"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#GG",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kY (code-12): the detail trigger wraps the same message span",
+      "fromSha256": "3a588b49896cb831d4f1fe2d1a47076dd895b1a20d4d9cd35340f06f6bbb3171",
+      "toSha256": "0b1572cba04e5357ef929589e0f598dca6f40d787167ebab94d38b53286d479e",
+      "from": "children:i})):$[7]",
+      "to": "children:f(\"span\",{id:l,children:i})})):$[7]"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#GG",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kY (code-12): the sentence span loses the id (moved to the message span)",
+      "fromSha256": "52b58faedf79a87417234d63de1b1bed0b85ba465209cc128d57a0d48f992321",
+      "toSha256": "ddab67e273b8bb29f4d65649ceb4b66190e382b115ff0243d8bc908c1abf9860",
+      "from": "f(\"span\",{id:l,role:x,\"aria-live\":S,",
+      "to": "f(\"span\",{role:x,\"aria-live\":S,"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#GG",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kY (code-12): a bare notice (notice.bare === true) renders only its message, without the row, actions or detail popup",
+      "fromSha256": "f06e0e69721d2287f67d95b4184c991e2d147a297aafd6fd5b6ae238a3ef4c39",
+      "toSha256": "30f7e6aecf8a39ddbd16c19f881a8285d0708a383676bd85013242265f27fda6",
+      "from": "D(p,m);let h=e=>()=>{",
+      "to": "D(p,m);if(t.bare===!0)return i;let h=e=>()=>{"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#u1",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#uQ (code-10): the card's counts hide a zero side",
+      "fromSha256": "368ab3114505866bbb967abc5fecf7ce3e73f02de9acc408dd0d467cfa2e4480",
+      "toSha256": "13a334baa8de43fe10a62b730094ee567f4da80e42a02f890931534a8e7f219d",
+      "from": "f(dC,{added:t,removed:n,className:a})",
+      "to": "f(dC,{added:t,removed:n,hideZeroSide:!0,className:a})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#b1",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#bQ (code-11): the clickable output row carries data-testid=\"turn-output-row\"",
+      "fromSha256": "04b389480ce563ec2cfc1a460a6747044eb27e52bf2711895a769e792173a7c1",
+      "toSha256": "c6e09ff9081f16b4fe874ef96725a50961e2bd9598bbc7a280d3740682d904e3",
+      "from": "f(\"button\",{type:\"button\",onClick:a,className:e,children:C})",
+      "to": "f(\"button\",{type:\"button\",\"data-testid\":\"turn-output-row\",onClick:a,className:e,children:C})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#b1",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#bQ (code-09): file path tooltip no longer passes lazy:!0",
+      "fromSha256": "4220f9ec46e523cb10ddca46544767fd11d4272b7395ca908ed2280ff3d9d562",
+      "toSha256": "ab50694905469d3487b3c3bdcdee9572fca75dd0d6c5500a0c028e883c46f941",
+      "from": "f(se,{lazy:!0,content:e,align:\"start\",className:kC.className,hoverable:!1,children:w})",
+      "to": "f(se,{content:e,align:\"start\",className:kC.className,hoverable:!1,children:w})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#L0e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#EHe (code-11): the Show more / See all toggle carries data-testid=\"turn-output-toggle\"",
+      "fromSha256": "182f9b4033f0d6920db2238525dc97ee199df3ad9e6840f839d405cbe193208a",
+      "toSha256": "5900e995ed87db7bbb76b0c3b401f56126a4115eee8717220295407c7eaa2be9",
+      "from": "f(\"button\",{type:\"button\",onClick:r,\"aria-expanded\":n,className:s,children:p})",
+      "to": "f(\"button\",{type:\"button\",\"data-testid\":\"turn-output-toggle\",onClick:r,\"aria-expanded\":n,className:s,children:p})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#B0e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kHe (code-09): the card title says Created / Changed / Edited by the files' first calls (xHe: e.calls[0].name===\"Write\" && toolUseResult.type===\"create\")",
+      "fromSha256": "813e26bb5c51aabd9a9abbd0c5252f72fddbbfd12056e29b2ca618e6322eaebf",
+      "toSha256": "16954299e461c80adb79a5355b2833f3e4b71d45b43c75ff427c7f2501d1ac86",
+      "from": "P=J1($,23,D.length)?I1($,23,f(Q,{defaultMessage:\"{n, plural, one {Edited a file} other {Edited # files}}\",id:\"EQZTQdYSJR\",values:{n:D.length}}),D.length):$[24]",
+      "to": "P=J1($,23,D)?I1($,23,(t=>t===\"created\"?f(Q,{defaultMessage:\"{n, plural, one {Created a file} other {Created # files}}\",id:\"NEQt2+m0IJ\",values:{n:D.length}}):t===\"changed\"?f(Q,{defaultMessage:\"{n, plural, one {Changed a file} other {Changed # files}}\",id:\"I3E+BECGKi\",values:{n:D.length}}):f(Q,{defaultMessage:\"{n, plural, one {Edited a file} other {Edited # files}}\",id:\"EQZTQdYSJR\",values:{n:D.length}}))((t=>t===0?\"edited\":t===D.length?\"created\":\"changed\")(D.filter(e=>{let t=e.calls[0];return t?.name===\"Write\"&&t.toolUseResult?.type===\"create\"}).length)),D):$[24]"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#B0e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kHe (code-09): the See all card's top margin is var(--chat-card-bump,var(--cds-pad-xs)) and it gains the forced-colors outline (jhe is the 3.6556.2 class the 6 string extends)",
+      "fromSha256": "916d3321b2c53362b2ea115308d41a9a6127e77a9707fa5d6ecf0611af4f3529",
+      "toSha256": "8623fb7ea1bc2dc6d3c3e99a51232eb9643ef19bdcf80a426a4a465242e20040",
+      "from": "_(\"div\",{className:`mt-pad-xs ${jhe}`,children:[e,L]})",
+      "to": "_(\"div\",{className:`mt-[var(--chat-card-bump,var(--cds-pad-xs))] ${jhe} forced-colors:not-focus-visible:outline-1 forced-colors:not-focus-visible:outline-solid forced-colors:not-focus-visible:-outline-offset-1 forced-colors:not-focus-visible:outline-[CanvasText]`,children:[e,L]})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#B0e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kHe (code-09): the compact card's top margin is var(--chat-card-bump,var(--cds-pad-xs)) and its class UC (c425fb3cf-BvuCmGFL.js#n) is Fx's with the forced-colors outline",
+      "fromSha256": "0c857294be38b8f740110c4383515f37e9716866b6aeee19f795e29a81b505a3",
+      "toSha256": "4e8dee1d39154bf9458f5d5d628751ed8dc667edc08b6e287cbb66ad1319ac85",
+      "from": "f(\"div\",{className:`mt-pad-xs ${Fx}`,children:L})",
+      "to": "f(\"div\",{className:`mt-[var(--chat-card-bump,var(--cds-pad-xs))] ${Fx} forced-colors:not-focus-visible:outline-1 forced-colors:not-focus-visible:outline-solid forced-colors:not-focus-visible:-outline-offset-1 forced-colors:not-focus-visible:outline-[CanvasText]`,children:L})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#B0e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kHe (code-09): Undo is muted (var(--muted-as-secondary, --cds-text-muted)), secondary on hover",
+      "fromSha256": "0ed1b419fa6399fad32cecc607d409727bbec6164304d81abdc34630a88c9256",
+      "toSha256": "2afa43d928c3ddfe8abcd0bcc6eb89b39555b5f3ebf71811c4e85fccc234165d",
+      "from": "M=`${Zx} text-footnote shrink-0`",
+      "to": "M=\"text-[color:var(--muted-as-secondary,var(--cds-text-muted))] hover:text-secondary text-footnote shrink-0\""
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#B0e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kHe (code-09): Undo tooltip no longer passes lazy:!0",
+      "fromSha256": "80260ce05cd8f1baf15d4f6a120b302bb7baf6de8ce294cea5f2169e5a509ac5",
+      "toSha256": "4914f36d8151d7ff64513bea6298560d5fc73624b4e857781894be169dfe60e3",
+      "from": "f(se,{lazy:!0,content:a.formatMessage({defaultMessage:\"Ask Claude to undo this turn\\u2019s file changes\",id:\"IvCSUcru0w\"})",
+      "to": "f(se,{content:a.formatMessage({defaultMessage:\"Ask Claude to undo this turn\\u2019s file changes\",id:\"IvCSUcru0w\"})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#B0e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#kHe (code-09): an artifact row without an opener is a plain row, its Open button is disabled, and its tooltip drops lazy:!0",
+      "fromSha256": "6069260844d664de88270f3e680753a1b45b34cc1b431b6c9ca77641718dafdd",
+      "toSha256": "97dedd577f2fc32083fa9db61e152f3b3f5844cd3a5622643e38aaf8cc14b28b",
+      "from": "onOpen:g,action:f(se,{lazy:!0,content:a.formatMessage({defaultMessage:\"Open artifact {label}\",id:\"ZaxDGV1+zZ\"},{label:h}),children:f(J,{variant:\"secondary\",size:\"xxs\",onClick:g,className:",
+      "to": "onOpen:g??null,action:f(se,{content:a.formatMessage({defaultMessage:\"Open artifact {label}\",id:\"ZaxDGV1+zZ\"},{label:h}),children:f(J,{variant:\"secondary\",size:\"xxs\",onClick:g,disabled:g===void 0,className:"
     }
   ],
   "publicAssets": [

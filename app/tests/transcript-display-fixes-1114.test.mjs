@@ -7,6 +7,7 @@
 //   D-06  a hydrate puts a live-only item back into its own turn; the entry builder starts an entry at a new turnId.
 //   D-07  an agentMessage a retry or the turn's completion left behind is dropped; the turn's error card names its own row.
 // SSR in vite middleware mode (effects don't run); the reducer and the entry builder are imported directly.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

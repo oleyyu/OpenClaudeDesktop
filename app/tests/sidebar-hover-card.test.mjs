@@ -5,6 +5,7 @@
 //  3. SSR: the card's trigger is the row; the awaiting body draws the host approval card with Deny / Allow once, "Awaiting
 //     input" for what it cannot show, the quick reply with nothing pending; QO's lane jO.
 // The card itself (hover / focus, 400 ms / 500 ms delay, 200 ms close) opens only in a browser: GUI acceptance.
+import './support/official-dom-at-load.mjs'; // cds-core wave cc3 reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

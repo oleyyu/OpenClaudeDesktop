@@ -16,24 +16,17 @@ import {
   useCreateKnowledgeText as qe,
   KnowledgeGithubSyncModal as ut,
   useErrors as ve,
+  AddTextContentDialog as vi,
 } from "../../source-chat-knowledge-v4-adapters.jsx";
 import {
-  CdsDialog as A,
-  CdsTextInput as B,
-  CdsFieldLabel as F,
-  CdsField as H,
   CdsIcon as L,
-  CdsTextArea as O,
   CdsTooltip as P,
   CdsDropdown as k,
   CdsButton as w,
   CdsDisabledReason as z,
 } from "../cds-core/shared-frame.mjs";
 import { useDirection as y } from "../cds-core/vendor-frame.mjs";
-import {
-  g as Me,
-  m as Ne,
-} from "../code-routines-v4/vendor-all-0-uUCo-eCX.mjs";
+import { m as Ne } from "../code-routines-v4/vendor-all-0-uUCo-eCX.mjs";
 import { Cb as yt } from "../routines-shared-v4/shared-33-DtdykY0y.mjs";
 import { iA as ht } from "../routines-shared-v4/shared-6-2QYRw_Wv.mjs";
 import { Ko as ge } from "../routines-shared-v4/shared-62-DoCqVpIq.mjs";
@@ -54,13 +47,7 @@ import {
 } from "../working-line-v4/shared-frame.mjs";
 import { a as un } from "./c2b3583e6.mjs";
 import { _E as le } from "./shared-123.mjs";
-import { nG as Pe } from "./shared-18.mjs";
-import {
-  Children as a,
-  useState as s,
-  useReducer as t,
-  useRef as v,
-} from "react";
+import { Children as a, useState as s, useRef as v } from "react";
 import { Fragment as c, jsx as i, jsxs as o } from "react/jsx-runtime";
 function oi(e) {
   let $ = J9(54),
@@ -85,7 +72,9 @@ function oi(e) {
     [S] = s(si),
     [C, w] = s(!1),
     [T, E] = s(!1),
-    { addError: D } = ve(),
+    [__saving, __setSaving] = s(!1),
+    [__saveError, __setSaveError] = s(null),
+    { addError: D, announce: __announce } = ve(),
     { mutateAsync: O } = qe(t),
     { data: k } = Ge(t),
     A = J0($, 0)
@@ -131,21 +120,34 @@ function oi(e) {
     W = J5($, 12, D, b, a, S, z, O)
       ? K5($, 12, D, b, a, S, z, O, async (e) => {
           let { title: t, content: n } = e;
-          (w(!1), a(!0));
+          (__setSaveError(null), __setSaving(!0), a(!0));
           let r = z(t);
           try {
-            (await O({ file_name: t, content: n }), S.setState(_i));
+            (await O({ file_name: t, content: n }),
+              S.setState(_i),
+              w(!1),
+              __announce(
+                b.formatMessage({
+                  defaultMessage: "File added to project",
+                  id: "aXguBORPUO",
+                }),
+                "project-upload",
+              ));
           } catch (e) {
-            let t = e;
-            D(
-              b.formatMessage({
+            let t = e,
+              __msg = b.formatMessage({
                 defaultMessage: "Error saving text content",
                 id: "qi2JMfCKsu",
-              }),
-              { error: t, messageForLogging: "Error saving text content" },
-            );
+              });
+            x.current !== null && S.getState().content === n
+              ? (console.warn("Error saving text content"),
+                __setSaveError(__msg))
+              : D(__msg, {
+                  error: t,
+                  messageForLogging: "Error saving text content",
+                });
           }
-          (r(), a(!1));
+          (r(), __setSaving(!1), a(!1));
         })
       : $[18],
     G = J2($, 19, B, U)
@@ -207,17 +209,22 @@ function oi(e) {
           }),
         )
       : $[38],
-    ne = J0($, 39) ? K0($, 39, () => w(!1)) : $[39],
-    re = J3($, 40, W, C, S)
-      ? K3(
-          $,
-          40,
-          W,
-          C,
-          S,
-          i(vi, { isOpen: C, onClose: ne, draft: S, onSave: W }),
-        )
-      : $[43],
+    ne = J0($, 39)
+      ? K0($, 39, () => {
+          (w(!1), __setSaveError(null));
+        })
+      : $[39],
+    re = i(vi, {
+      isOpen: C,
+      isSaving: __saving,
+      saveError: __saveError,
+      onClose: ne,
+      draft: S,
+      onSave: W,
+      finalFocus: I
+        ? () => y?.current?.closest("[data-cds-disabled-reason-wrapper]")
+        : void 0,
+    }),
     ie = J4($, 44, T, t, l, N)
       ? K4(
           $,
@@ -517,190 +524,4 @@ function mi(e) {
     : $[15];
 }
 var _i = { title: "", content: "" };
-function vi(e) {
-  let $ = J9(13),
-    { isOpen: t, onClose: n, draft: r, onSave: a } = e,
-    s = v(null),
-    c = J1($, 0, t) ? K1($, 0, t, { shouldFocus: t, target: s }) : $[1];
-  Pe(c);
-  let l = J1($, 2, n) ? K1($, 2, n, (e) => !e && n()) : $[3],
-    u = J0($, 4)
-      ? K0(
-          $,
-          4,
-          i(A.Header, {
-            children: i(Q, {
-              defaultMessage: "Add text content",
-              id: "wgxHbQ7D69",
-            }),
-          }),
-        )
-      : $[4],
-    d = J3($, 5, r, n, a)
-      ? K3(
-          $,
-          5,
-          r,
-          n,
-          a,
-          o(A.Popup, {
-            size: "lg",
-            children: [
-              u,
-              i(yi, { draft: r, titleRef: s, onCancel: n, onSave: a }),
-            ],
-          }),
-        )
-      : $[8];
-  return J3($, 9, t, l, d)
-    ? K3($, 9, t, l, d, i(A.Root, { open: t, onOpenChange: l, children: d }))
-    : $[12];
-}
-function yi(e) {
-  let $ = J9(34),
-    { draft: n, titleRef: r, onCancel: a, onSave: s } = e,
-    c = We(),
-    l = Me(n, Si),
-    u = Me(n, xi),
-    [, d] = t(bi, 0),
-    f = J3($, 0, u, s, l)
-      ? K3($, 0, u, s, l, (e) => {
-          (e.preventDefault(),
-            l.trim() !== "" && u.trim() !== "" && s({ title: l, content: u }));
-        })
-      : $[3],
-    p = J0($, 4)
-      ? K0(
-          $,
-          4,
-          i(F, {
-            children: i(Q, { defaultMessage: "Title", id: "9a9+wwWy4u" }),
-          }),
-        )
-      : $[4],
-    m = J1($, 5, c)
-      ? K1(
-          $,
-          5,
-          c,
-          c.formatMessage({
-            defaultMessage: "Name your content",
-            id: "MirIhXdmV+",
-          }),
-        )
-      : $[6],
-    h = J1($, 7, n)
-      ? K1($, 7, n, (e) => {
-          (n.setState({ title: e.target.value }), d());
-        })
-      : $[8],
-    g = J4($, 9, m, h, l, r)
-      ? K4(
-          $,
-          9,
-          m,
-          h,
-          l,
-          r,
-          o(H, {
-            validationMode: "onSubmit",
-            className: "mb-2",
-            children: [
-              p,
-              i(B, {
-                ref: r,
-                placeholder: m,
-                size: "lg",
-                value: l,
-                onChange: h,
-                required: !0,
-              }),
-            ],
-          }),
-        )
-      : $[13],
-    _ = J0($, 14)
-      ? K0(
-          $,
-          14,
-          i(F, {
-            children: i(Q, { defaultMessage: "Content", id: "OUJrcdFssd" }),
-          }),
-        )
-      : $[14],
-    v = J1($, 15, c)
-      ? K1(
-          $,
-          15,
-          c,
-          c.formatMessage({
-            defaultMessage: "Type or paste in content...",
-            id: "3cbXrVBYVm",
-          }),
-        )
-      : $[16],
-    y = J1($, 17, n)
-      ? K1($, 17, n, (e) => {
-          (n.setState({ content: e.target.value }), d());
-        })
-      : $[18],
-    b = J3($, 19, u, v, y)
-      ? K3(
-          $,
-          19,
-          u,
-          v,
-          y,
-          o(H, {
-            validationMode: "onSubmit",
-            children: [
-              _,
-              i(O, {
-                placeholder: v,
-                rows: 12,
-                autosize: !0,
-                value: u,
-                onChange: y,
-                required: !0,
-                className: "max-h-[50vh] overflow-y-auto",
-              }),
-            ],
-          }),
-        )
-      : $[22],
-    x = J0($, 23)
-      ? K0($, 23, i(Q, { defaultMessage: "Cancel", id: "47FYwba+bI" }))
-      : $[23],
-    S = J1($, 24, a)
-      ? K1($, 24, a, i(w, { variant: "secondary", onClick: a, children: x }))
-      : $[25],
-    C = J0($, 26)
-      ? K0(
-          $,
-          26,
-          i(w, {
-            type: "submit",
-            variant: "primary",
-            children: i(Q, { defaultMessage: "Add Content", id: "sl4oDC5LIS" }),
-          }),
-        )
-      : $[26],
-    T = J1($, 27, S) ? K1($, 27, S, o(A.Footer, { children: [S, C] })) : $[28];
-  return J4($, 29, f, T, g, b)
-    ? K4($, 29, f, T, g, b, o("form", { onSubmit: f, children: [g, b, T] }))
-    : $[33];
-}
-function bi(e) {
-  return e + 1;
-}
-function xi(e) {
-  return e.content;
-}
-function Si(e) {
-  return e.title;
-}
-export {
-  vi as AddTextContentDialog,
-  si as createTextContentDraft,
-  oi as KnowledgeAddMenu,
-};
+export { si as createTextContentDraft, oi as KnowledgeAddMenu };

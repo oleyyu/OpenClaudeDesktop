@@ -21,7 +21,9 @@ export function usageWindowLabel(minutes, slot) {
 // Reset copy, from Claude 3.6556.2's own formatters (shared-156-BLTosN8U qH/cU/fU/lU, the plan usage meters, and
 // c227f4d5e-B-FYKrwT VI, the Code usage-limit band). qH: the reset rounded to the minute and the whole minutes
 // left; null once it has passed (or for a missing/out-of-range date).
-const formatDate = (date, locale, options) => new Intl.DateTimeFormat(locale, options).format(date);
+// zh-CN's Intl runs a weekday straight into the time ('星期六18:25'); a space goes between them, as English has.
+const formatDate = (date, locale, options) => new Intl.DateTimeFormat(locale, options).formatToParts(date)
+ .map((part, index, parts) => part.type === 'weekday' && parts[index + 1]?.type === 'hour' ? `${part.value} ` : part.value).join('');
 function resetLeft(seconds, now) {
  if (!finite(seconds)) return null;
  const at = seconds * 1000;
@@ -133,15 +135,48 @@ export function resetCreditsPresentation(summary, locale) {
  const options = listed.slice(0, available).map(credit => {
   let detail = t('Does not expire');
   if (finite(credit.expiresAt)) {
-   const date = new Date(credit.expiresAt * 1000);
-   detail = Number.isFinite(date.getTime()) ? t('Expires {date}', {date: date.toLocaleString(locale, {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'})}) : t('Expiration unavailable');
+   // Same date form as the group's 'First expires {date}' line, so the expanded list and the confirm read alike.
+   const date = resetDate(credit.expiresAt, locale);
+   detail = date ? t('Expires {date}', {date}) : t('Expiration unavailable');
   }
   // A bridge's English title and description (ZCode's '5-hour reset') go through t(); Codex's backend text shows as sent.
   const own = (value) => (BRIDGE_RESET_TEXT.has(text(value)) ? t(text(value)) : text(value));
-  return {creditId: credit.id, title: own(credit.title) || t('Full reset'), detail, description: own(credit.description) || t('Reset your current usage limits.')};
+  return {creditId: credit.id, title: own(credit.title) || t('Full reset'), detail, description: own(credit.description) || t('Reset your current usage limits.'), expiresAt: finite(credit.expiresAt) ? credit.expiresAt : null};
  });
- if (available > 0 && !options.length) options.push({creditId: null, title: t('Full reset'), detail: null, description: t('Reset your current usage limits.')});
- return {available, options};
+ if (available > 0 && !options.length) options.push({creditId: null, title: t('Full reset'), detail: null, description: t('Reset your current usage limits.'), expiresAt: null});
+ return {available, options, groups: resetGroups(options, available, locale)};
+}
+// claude.ai Settings › Usage 'Limit resets' (2026-11-27 live page): one row per kind of reset ('Fable reset · 2',
+// 'Weekly reset · 2') with its expiry ('All expire {date}' / 'First expires {date}'), the description under it, and a
+// button that uses that kind's soonest-expiring reset. Options arrive soonest first, so each group's first is the one
+// used. A generic 'Full reset' (count known, no details) stands for every available reset.
+const resetDate = (seconds, locale, now = Date.now()) => {
+ const date = new Date(seconds * 1000);
+ if (!Number.isFinite(date.getTime())) return null;
+ const sameYear = date.getFullYear() === new Date(now).getFullYear();
+ // The zone follows the time in every locale ('Dec 10, 2:00 PM PST', '12月10日 14:00 GMT+8'; zh-CN's Intl alone
+ // would set it between the day and the time).
+ const zone = new Intl.DateTimeFormat(locale, {timeZoneName: 'short'}).formatToParts(date).find(part => part.type === 'timeZoneName')?.value;
+ return [formatDate(date, locale, {month: 'short', day: 'numeric', ...(sameYear ? {} : {year: 'numeric'}), hour: 'numeric', minute: '2-digit'}), zone].filter(Boolean).join(' ');
+};
+function resetGroups(options, available, locale) {
+ const groups = [];
+ for (const option of options) {
+  const key = `${option.title}\u0000${option.description}`;
+  let group = groups.find(entry => entry.key === key);
+  if (!group) groups.push(group = {key, title: option.title, description: option.description, options: []});
+  group.options.push(option);
+ }
+ for (const group of groups) {
+  group.count = group.options.length === 1 && group.options[0].creditId === null ? available : group.options.length;
+  const dates = group.options.map(option => option.expiresAt), first = dates.find(finite);
+  const date = finite(first) ? resetDate(first, locale) : null;
+  group.expiry = !date ? (dates.every(value => value === null) ? t('Does not expire') : t('Expiration unavailable'))
+   : group.count === 1 ? t('Expires {date}', {date})
+   : dates.every(value => value === first) ? t('All expire {date}', {date}) : t('First expires {date}', {date});
+  group.expiries = group.options.length > 1 ? group.options.map(option => option.detail).filter(Boolean) : [];
+ }
+ return groups;
 }
 // The account's limit state, as Codex tells the user (tui chatwidget/turn_runtime.rs on_rate_limit_error,
 // chatwidget/rate_limits.rs workspace credits, backend_banners.rs ordinaryUsageAllowed): the base bucket's
@@ -252,7 +287,7 @@ export function usagePresentation(data, {todayKey, locale, core} = {}) {
    const used = clamp(window.usedPercent), label = usageWindowLabel(window.windowDurationMins, slot);
    rows.push({key:`${id}:${slot}`, label:isBase ? label : `${name} · ${label}`, used,
     minutes:window.windowDurationMins, resetsAt:window.resetsAt, variant:usageVariant(used),
-    description:isBase ? null : t('Separate usage limit for {name}', {name})});
+    description:isBase ? null : t('Separate usage limit for {name}', {name}), name:isBase ? null : name, parent:null});
   }
   const credit = creditDisplay(value.credits, locale);
   if (credit) credits.push({key:id, name:isBase ? null : name, balance:credit.value, state:credit.state, count:credit.count});
@@ -266,6 +301,9 @@ export function usagePresentation(data, {todayKey, locale, core} = {}) {
     detail:t('{used} of {limit} credits used', {used:usedText, limit:limitText}), resetsAt:spend.resetsAt, reached:value.spendControlReached === true});
   }
  }
+ // claude.ai lists a model's own limit under the plan window it shares ('This week ⌄' › 'Fable'): a separate bucket's
+ // row folds under the base row with the same window length; one with no such base row stays a row of its own.
+ for (const row of rows) if (row.name !== null) row.parent = rows.find(base => base.name === null && finite(base.minutes) && base.minutes === row.minutes)?.key ?? null;
  const resetCredits = resetCreditsPresentation(limits?.rateLimitResetCredits, locale);
  const notice = usageLimitNotice(limits, core || 'Codex');
  const rawPlan = text(data?.account?.account?.planType) || text(base?.[1]?.planType);
@@ -332,25 +370,85 @@ export function planWindowSummary(row) {
 }
 // shared-156 lU (2.42304.0 shared-5 sA): 'Resets in {minutes} min' within the hour, 'Resets in {hours} hr {minutes} min'
 // within the day, else cU; null once the reset has passed (3.6556.2 has no 'Resets soon').
-export function usageResetCountdown(seconds, minutes, {now = Date.now(), locale} = {}) {
+// weekday: 'long' on the Usage page's meter rows (claude.ai 'Resets Saturday 6:00 AM'), 'short' elsewhere.
+export function usageResetCountdown(seconds, minutes, {now = Date.now(), locale, weekday = 'short'} = {}) {
  const left = resetLeft(seconds, now);
  if (!left) return null;
  const total = left.totalMinutes;
  if (total < 60) return t('Resets in {minutes} min', {minutes: total});
  if (total < 1440) return t('Resets in {hours} hr {minutes} min', {hours: Math.floor(total / 60), minutes: total % 60});
- return resetsOn(left.reset, total, locale);
+ return resetsOn(left.reset, total, locale, weekday);
 }
+// claude.ai Settings › Usage 'Heads up. At this pace you’ll run out {runOut}, before {reset}.' (c94eb50ce o+a4iw). The
+// site gets runsOutAtMs from its server, paced on past weeks; a core here reports only the window's percent and reset,
+// so the pace is the window's own so far: used / elapsed, projected to 100%. Only the base bucket's longest window of a
+// day or more, after its first day (the site's own St guard), and only when that lands before the reset.
+const DAY_MS = 864e5;
+const calendarDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const daysFrom = (date, now) => Math.round((calendarDay(date) - calendarDay(new Date(now))) / DAY_MS);
+// c350f6b56 vt: before 5 AM is the night before; morning to noon, afternoon to 5 PM, evening to 10 PM, then night.
+function dayPart(date) {
+ const hour = date.getHours();
+ return hour < 5 ? {part: 'night', shift: -1} : hour < 12 ? {part: 'morning', shift: 0} : hour < 17 ? {part: 'afternoon', shift: 0} : {part: hour < 22 ? 'evening' : 'night', shift: 0};
+}
+// ui14nP6Izz / Hot+a1Wxje / T9vK2zKTIJ: 'this afternoon', 'tomorrow night', 'Saturday morning'.
+const TODAY_PART = {morning: 'this morning', afternoon: 'this afternoon', evening: 'this evening', night: 'tonight'};
+const TOMORROW_PART = {morning: 'tomorrow morning', afternoon: 'tomorrow afternoon', evening: 'tomorrow evening', night: 'tomorrow night'};
+const WEEKDAY_PART = {morning: '{day} morning', afternoon: '{day} afternoon', evening: '{day} evening', night: '{day} night'};
+function runOutText(at, now, locale) {
+ const date = new Date(at), {part, shift} = dayPart(date), day = new Date(date.getFullYear(), date.getMonth(), date.getDate() + shift);
+ const ahead = daysFrom(day, now);
+ if (ahead <= 0) return t(TODAY_PART[part]);
+ if (ahead === 1) return t(TOMORROW_PART[part]);
+ if (ahead < 7) return t(WEEKDAY_PART[part], {day: formatDate(day, locale, {weekday: 'long'})});
+ return formatDate(day, locale, {month: 'short', day: 'numeric'});
+}
+export function usageHeadsUp(limits, {now = Date.now(), locale} = {}) {
+ const snapshot = limitEntries(limits).base?.[1];
+ if (!snapshot || typeof snapshot !== 'object') return null;
+ const window = ['primary', 'secondary'].map(slot => snapshot[slot])
+  .filter(entry => finite(entry?.usedPercent) && finite(entry?.windowDurationMins) && entry.windowDurationMins >= 1440 && finite(entry?.resetsAt))
+  .sort((a, b) => b.windowDurationMins - a.windowDurationMins)[0];
+ if (!window) return null;
+ // The reset rounded to the minute, as the meter rows show it (resetLeft).
+ const used = clamp(window.usedPercent), reset = Math.round(window.resetsAt * 1000 / 6e4) * 6e4, span = window.windowDurationMins * 6e4, elapsed = now - (reset - span);
+ if (!(used > 0) || used >= 100 || reset <= now || elapsed < DAY_MS || elapsed > span) return null;
+ const runsOutAt = now + elapsed * (100 - used) / used;
+ if (runsOutAt >= reset) return null;
+ const runOut = runOutText(runsOutAt, now, locale), resetAt = new Date(reset), resetAhead = daysFrom(resetAt, now);
+ const text = calendarDay(resetAt).getTime() === calendarDay(new Date(runsOutAt)).getTime()
+  ? t('Heads up. At this pace you’ll run out {runOut}, before the {time} reset.', {runOut, time: formatDate(resetAt, locale, {hour: 'numeric', minute: '2-digit'})})
+  : resetAhead === 1 ? t('Heads up. At this pace you’ll run out {runOut}, before tomorrow’s reset.', {runOut})
+  : resetAhead < 7 ? t('Heads up. At this pace you’ll run out {runOut}, before {day}’s reset.', {runOut, day: formatDate(resetAt, locale, {weekday: 'long'})})
+  : t('Heads up. At this pace you’ll run out {runOut}, before the {date} reset.', {runOut, date: formatDate(resetAt, locale, {month: 'short', day: 'numeric'})});
+ return {runsOutAt, resetsAt: reset, text};
+}
+// A snapshot with no bound limitId and no meter/credit/limit fields (such as an empty read from formatRateLimits(null))
+// is an empty shell rather than a bound 'codex' bucket, so the first rolling update for any core replaces it.
+const hasRateLimitBucket = value => !!value && typeof value === 'object' && (
+ !!text(value.limitId) || value.primary != null || value.secondary != null ||
+ value.credits != null || value.individualLimit != null ||
+ value.spendControlReached != null || !!text(value.rateLimitReachedType)
+);
 // account/rateLimits/updated is a sparse rolling update (AccountRateLimitsUpdatedNotification): its snapshot merges
 // into the last read, keyed by limitId (codex when absent); a null field never clears a value seen before.
 export function mergeRateLimits(previous, snapshot) {
  if (!snapshot || typeof snapshot !== 'object') return previous ?? null;
- const id = text(snapshot.limitId) || 'codex', prior = previous && typeof previous === 'object' ? previous : {};
+ if (!Object.values(snapshot).some(value => value !== null && value !== undefined && (typeof value !== 'string' || !!value.trim()))) return previous ?? null;
+ const explicitId = text(snapshot.limitId), id = explicitId || 'codex';
+ const prior = previous && typeof previous === 'object' ? previous : {};
  const merge = old => {const next = {...(old && typeof old === 'object' ? old : {})};for (const [key, value] of Object.entries(snapshot)) if (value !== null && value !== undefined) next[key] = value;return next;};
- const map = prior.rateLimitsByLimitId && typeof prior.rateLimitsByLimitId === 'object' && !Array.isArray(prior.rateLimitsByLimitId) ? prior.rateLimitsByLimitId : null;
- const legacyId = text(prior.rateLimits?.limitId) || 'codex';
- return {...prior,
-  rateLimits: id === legacyId || !prior.rateLimits ? merge(prior.rateLimits) : prior.rateLimits,
-  rateLimitsByLimitId: map ? {...map, [id]: merge(map[id])} : prior.rateLimitsByLimitId ?? null};
+ const rawMap = prior.rateLimitsByLimitId && typeof prior.rateLimitsByLimitId === 'object' && !Array.isArray(prior.rateLimitsByLimitId) ? prior.rateLimitsByLimitId : null;
+ const hasMapEntries = !!rawMap && Object.keys(rawMap).length > 0;
+ const hasPriorBase = hasRateLimitBucket(prior.rateLimits);
+ const legacyId = hasPriorBase ? (text(prior.rateLimits?.limitId) || 'codex') : null;
+ const nextRateLimits = !hasPriorBase || id === legacyId ? merge(prior.rateLimits) : prior.rateLimits;
+ let nextMap = prior.rateLimitsByLimitId ?? null;
+ if (rawMap || explicitId || (hasPriorBase && id !== legacyId)) {
+  const seed = hasMapEntries ? rawMap : (hasPriorBase ? {[legacyId]: prior.rateLimits} : {});
+  nextMap = {...seed, [id]: merge(seed[id] ?? (!hasMapEntries && !hasPriorBase ? prior.rateLimits : null))};
+ }
+ return {...prior, rateLimits: nextRateLimits, rateLimitsByLimitId: nextMap};
 }
 // The notice above the composer, in the copy of Claude 3.6556.2's Code usage-limit band (c227f4d5e-B-FYKrwT $I/tL:
 // 'Approaching session usage limit' / 'Approaching weekly usage limit' / 'Approaching usage limit' while approaching,

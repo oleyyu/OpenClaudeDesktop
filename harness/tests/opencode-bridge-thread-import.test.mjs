@@ -103,11 +103,11 @@ function fake(flavor, { replay = 'checked', seq, model = 'xiaomi/mimo-v2', promp
 const turnTexts = (response) => response.thread.turns.flatMap((turn) => turn.items).filter((item) => item.type === 'userMessage' || item.type === 'agentMessage')
   .map((item) => (item.type === 'userMessage' ? `U:${item.content.map((part) => part.text).join('')}` : `A:${item.text}`))
 
-test('initialize advertises threadImport on both flavors', () => {
-  for (const flavor of ['opencode', 'mimo']) assert.equal(capabilitiesFor(FLAVORS[flavor]).threadImport, true)
+test('initialize advertises threadImport on OpenCode 1.x', () => {
+  assert.equal(capabilitiesFor(FLAVORS.opencode).threadImport, true)
 })
 
-for (const flavor of ['mimo', 'opencode']) {
+for (const flavor of ['opencode']) {
   test(`${flavor}: the conversation is replayed into thread/start's session as real user and assistant messages`, async () => {
     const { bridge, notes, calls, server, cwd } = fake(flavor)
     const response = await bridge.handle('codeDesktop/thread/import', {
@@ -153,14 +153,14 @@ test('a session whose events were already logged (workspaces flag): the history 
 })
 
 test('a server that takes the probe as is keeps it as the first event; the rest follow it', async () => {
-  const { bridge, server, cwd } = fake('mimo', { replay: 'unchecked' })
+  const { bridge, server, cwd } = fake('opencode', { replay: 'unchecked' })
   const response = await bridge.handle('codeDesktop/thread/import', { cwd, messages: CONVERSATION })
   assert.equal(response.import.mode, 'history')
   assert.deepEqual(server.replayed.map((event) => event.seq - REPLAY_PROBE_SEQ), [0, 1, 2, 3, 4, 5, 6, 7])
   assert.equal(turnTexts(response).length, 4)
 })
 
-for (const [flavor, route] of [['opencode', '/prompt_async'], ['mimo', '/message']]) {
+for (const [flavor, route] of [['opencode', '/prompt_async']]) {
   test(`${flavor}: no /sync/replay → the transcript as one noReply synthetic context message (mode transcript)`, async () => {
     const { bridge, calls, server, cwd } = fake(flavor, { replay: 'missing' })
     const response = await bridge.handle('codeDesktop/thread/import', { cwd, title: 'T', messages: CONVERSATION, importedFrom: { source: 'codex' } })
@@ -190,7 +190,7 @@ test('requests: messages normalized as the Harness bridge does; bad ones refused
   const normalized = importMessages([{ role: 'assistant', text: ' hi ' }, { role: 'system', text: 'x' }, { role: 'assistant', text: 'again' }, { role: 'user', text: '' }, { role: 'user', text: 'q', ts: 5 }])
   assert.deepEqual(normalized, [{ role: 'user', text: IMPORT_OPENING }, { role: 'assistant', text: 'hi\n\nagain' }, { role: 'user', text: 'q', ts: 5 }])
   assert.equal(importedFromOf({ title: 'no source' }), null)
-  const { bridge, calls, cwd } = fake('mimo')
+  const { bridge, calls, cwd } = fake('opencode')
   for (const messages of [undefined, [], [{ role: 'user', text: '  ' }], Array.from({ length: 5001 }, () => ({ role: 'user', text: 'x' }))]) {
     await assert.rejects(bridge.handle('codeDesktop/thread/import', { cwd, messages }), (error) => error.code === INVALID_PARAMS)
   }
@@ -233,19 +233,19 @@ test('OpenCode 2.x: not wired yet (TODO v2 merge) → no threadImport capability
 })
 
 test('model: the thread\'s own model names the imported messages; else the catalog default; never a made-up one', async () => {
-  const named = fake('mimo', { model: 'xiaomi/default' })
+  const named = fake('opencode', { model: 'xiaomi/default' })
   await named.bridge.handle('codeDesktop/thread/import', { cwd: named.cwd, messages: CONVERSATION, model: 'anthropic/claude-x' })
   const infos = (server) => server.replayed.filter((event) => event.type === 'message.updated.1').map((event) => event.data.info)
   assert.deepEqual(infos(named.server)[0].model, { providerID: 'anthropic', modelID: 'claude-x' })
   assert.deepEqual([infos(named.server)[1].providerID, infos(named.server)[1].modelID], ['anthropic', 'claude-x'])
-  const fallback = fake('mimo', { model: 'xiaomi/default' })
+  const fallback = fake('opencode', { model: 'xiaomi/default' })
   await fallback.bridge.handle('codeDesktop/thread/import', { cwd: fallback.cwd, messages: CONVERSATION })
   assert.deepEqual(infos(fallback.server)[0].model, { providerID: 'xiaomi', modelID: 'default' })
   assert.ok(![...named.server.replayed, ...fallback.server.replayed].some((event) => JSON.stringify(event).includes('imported')))
 })
 
-for (const flavor of ['mimo', 'opencode']) {
-  test(`${flavor}: no model resolves → no replay (MiMo would take the newest user message's model); the transcript without a model`, async () => {
+for (const flavor of ['opencode']) {
+  test(`${flavor}: no model resolves → no replay; the transcript without a model`, async () => {
     const { bridge, calls, server, cwd } = fake(flavor, { model: null })
     const response = await bridge.handle('codeDesktop/thread/import', { cwd, messages: CONVERSATION })
     assert.equal(response.import.mode, 'transcript')
@@ -272,7 +272,7 @@ test('the probe lands only in the new session: foreign events are refused before
 
 test('a new session that already holds messages is never replayed into: the import fails and the session is deleted', async () => {
   const stray = { info: { id: 'msg_zzz', sessionID: 'ses_fff0001', role: 'user', time: { created: 1 } }, parts: [] }
-  const { bridge, calls, server, cwd } = fake('mimo', { preexisting: [stray] })
+  const { bridge, calls, server, cwd } = fake('opencode', { preexisting: [stray] })
   await assert.rejects(bridge.handle('codeDesktop/thread/import', { cwd, messages: CONVERSATION }), /isn’t empty/)
   assert.ok(!calls.some((call) => call.route === '/sync/replay'))
   assert.deepEqual(server.deleted, ['ses_fff0001'])
@@ -291,7 +291,7 @@ test('a probe kept by a server without the gap check, then a refused history: th
 })
 
 test('any failure after the session exists deletes it (the transcript refused): no orphan, the error reaches the app', async () => {
-  const { bridge, notes, server, cwd } = fake('mimo', { replay: 'missing', prompt: 'fail' })
+  const { bridge, notes, server, cwd } = fake('opencode', { replay: 'missing', prompt: 'fail' })
   await assert.rejects(bridge.handle('codeDesktop/thread/import', { cwd, messages: CONVERSATION }), /prompt refused/)
   assert.deepEqual(server.deleted, ['ses_fff0001'])
   assert.equal(bridge.store.get('ses_fff0001').deleted, true)
@@ -357,7 +357,7 @@ const shapeOf = (turns) => turns.map((turn) => turn.items.map((item) => (item.ty
 const SHOWN = [['userMessage', 'Looking.', 'shell:failed', 'Read:completed', 'The lockfile is stale.'], ['userMessage', 'Done: regenerated the lockfile.']]
 const idsOf = (turns) => turns.flatMap((turn) => turn.items.map((item) => item.id))
 
-for (const flavor of ['mimo', 'opencode']) {
+for (const flavor of ['opencode']) {
   test(`${flavor}: an imported reply shows its tool calls as tool rows; the agent's message keeps the text`, async () => {
     const { bridge, server, cwd } = fake(flavor)
     const response = await bridge.handle('codeDesktop/thread/import', { cwd, title: 'Build failure', messages: TOOL_CONVERSATION, model: 'xiaomi/mimo-v2' })
@@ -387,7 +387,7 @@ test('a conversation taken only as the transcript, or one without tool calls, ke
   const transcript = await missing.bridge.handle('codeDesktop/thread/import', { cwd: missing.cwd, messages: TOOL_CONVERSATION })
   assert.equal(transcript.import.mode, 'transcript')
   assert.equal(missing.bridge.store.get(transcript.thread.id).importBlocks, undefined)
-  const plain = fake('mimo')
+  const plain = fake('opencode')
   const response = await plain.bridge.handle('codeDesktop/thread/import', { cwd: plain.cwd, messages: CONVERSATION, model: 'xiaomi/mimo-v2' })
   assert.equal(plain.bridge.store.get(response.thread.id).importBlocks, undefined)
   assert.deepEqual(turnTexts(response), ['U:Why does the build fail?', 'A:The lockfile is stale.\n\n[tool bash: npm ci → exit 1]', 'U:Fix it', 'A:Done: regenerated the lockfile.'])
@@ -462,7 +462,7 @@ test('identical imported shell replies retain their own working directories', as
   assert.deepEqual(dirs(stored), ['/project/A', '/project/B'])
 })
 
-for (const flavor of ['mimo', 'opencode']) {
+for (const flavor of ['opencode']) {
   test(`${flavor}: with the blocks' calls the rows are the command and the read a native call shows, on every read`, async () => {
     const { bridge, cwd } = fake(flavor)
     const response = await bridge.handle('codeDesktop/thread/import', { cwd, title: 'Build failure', messages: CALL_CONVERSATION, model: 'xiaomi/mimo-v2' })
@@ -503,9 +503,4 @@ test('import-display: slimCall keeps the rest of a call; the index bounds each c
   assert.ok(withCall.length > 0 && withCall.length < many.length)
   assert.ok(withCall.includes(many.at(-1)) && !withCall.includes(many[0]), 'the newest keep theirs')
   assert.ok(withCall.length * JSON.stringify(slimCall(each, many[0])).length <= INDEX_CALLS_CHARS)
-})
-
-test('the OpenCode and ZCode bridges carry the same import-display.js', () => {
-  const read = (name) => fs.readFileSync(path.resolve(import.meta.dirname, `../packages/${name}/src/import-display.js`), 'utf8')
-  assert.equal(read('zcode-bridge'), read('opencode-bridge'))
 })

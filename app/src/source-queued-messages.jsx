@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 // W14-code r7 r7c-01 (E84 / E95): the bar is the original 3.6556.2 QueuedMessageBar (cf74bc599 VE with WE / GE / BE / UE,
 // scripts/extract-queued-bar.mjs); the host's restatement of the 2.2553.1 bar (SingleRow / MultiEntry / Row / RowMenu and
 // their .sqm-* rules) is gone. This module is the host side: the Codex queue's entries and in-flight state as VE's props
@@ -49,6 +49,7 @@ export function queuedBarEntry(entry) {
 // (queuedEntryLanded: its userMessage with clientId = clientUserMessageId is in the transcript). The epitaxy gate `n`
 // (shared-11 us, claudeai_cc_epitaxy_session_presets_main) is always on in the host.
 const QUEUED_BAND_IDLE = Object.freeze({ last: null, leaving: null });
+export const QUEUED_BAND_EXIT_FALLBACK_MS = 350;
 export function useQueuedBandExit(entries, scope, landed) {
   const reduced = useReducedMotion();
   const [state, setState] = useState(QUEUED_BAND_IDLE);
@@ -56,7 +57,20 @@ export function useQueuedBandExit(entries, scope, landed) {
   const next = queuedBandStep(state, { entries, scope, landed, reduced });
   if (next !== state) setState(next);
   const onExited = useCallback(() => setState((current) => (current.leaving === null ? current : { ...current, leaving: null })), []);
-  return { ...queuedBandView(next, { entries, scope }), onExited };
+  const view = queuedBandView(next, { entries, scope });
+  const leavingScope = next.leaving?.scope ?? null;
+  const leavingId = next.leaving?.entry?.id ?? null;
+  useEffect(() => {
+    if (leavingId === null) return;
+    if (reduced || leavingScope !== scope) {
+      onExited();
+      return;
+    }
+    // Safety net: unmount the inert exiting bar even if onAnimationEnd never fires (e.g. backgrounded/occluded window).
+    const timer = setTimeout(onExited, QUEUED_BAND_EXIT_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [leavingId, leavingScope, scope, reduced, onExited]);
+  return { ...view, onExited };
 }
 
 /**
@@ -75,23 +89,29 @@ export function useQueuedBandExit(entries, scope, landed) {
  * the X whose busy "Removing…" WE draws (`busy: h`, h = Cg) — so its Edit and Send now (and the X while it is being
  * sent) are withheld here instead, as the host's single row did.
  */
-export function SourceQueuedMessages({ entries = [], lockedIds = [], steeringId = null, sendNow, onCancel, onEdit, onSteer, onReorder, onClearAll, exiting = false, onExited }) {
+export function SourceQueuedMessages({ entries = [], lockedIds = [], steeringId = null, sendNow, onCancel, onEdit, onSteer, onReorder, onClearAll, exiting = false, onExited, notSent = false, head, joinTop = false, steerHeadOnly = false, steerKeepsTurn = false, steerStartsTurn = false }) {
   const official = useMemo(() => entries.map(queuedBarEntry), [entries]);
   const state = useMemo(() => ({ busyIds: Array.isArray(lockedIds) ? lockedIds : [], sendingId: steeringId ?? null }), [lockedIds, steeringId]);
   const barLocked = useMemo(() => {
     const ids = (Array.isArray(lockedIds) ? lockedIds : []).filter((id) => id !== steeringId);
     return ids.length ? new Set(ids) : undefined;
   }, [lockedIds, steeringId]);
+  // claude-6.28899.6-1to1-20261130 code-22 (6.28899.6 c81c42cdb#W): polite status announcement for queued count.
+  const [announcement, setAnnouncement] = useState("");
+  const handleAnnounce = useCallback((_id, text) => { setAnnouncement(text || ""); }, []);
   if (!entries.length) return null;
   const steerOffered = !!onSteer && (!sendNow || !!steeringId || entries.some((entry) => sendNow(entry.id)));
   const lone = entries.length === 1 ? entries[0].id : null;
   const loneLocked = lone !== null && state.busyIds.includes(lone), loneSending = lone !== null && lone === steeringId;
-  return <div className="sqm-band" data-queued-messages="" data-count={entries.length}>
+  return <div className="sqm-band" data-queued-messages="" data-count={entries.length} data-held={notSent || undefined}>
     <QueuedBarStateContext.Provider value={state}>
       <QueuedMessageBar entries={official} lockedIds={lone === null ? barLocked : undefined}
         onCancel={loneSending ? undefined : onCancel} onEdit={loneLocked ? undefined : onEdit}
         onSteer={steerOffered && (!loneLocked || loneSending) ? onSteer : undefined}
-        steerBusy={!!steeringId} onReorder={onReorder} onClearAll={onClearAll} exiting={exiting} onExited={onExited} />
+        steerBusy={!!steeringId} steerHeadOnly={steerHeadOnly} steerKeepsTurn={steerKeepsTurn} steerStartsTurn={steerStartsTurn}
+        onReorder={onReorder} onClearAll={onClearAll} exiting={exiting} onExited={onExited}
+        notSent={notSent} head={head} joinTop={joinTop} onAnnounce={handleAnnounce} />
     </QueuedBarStateContext.Provider>
+    {announcement ? <span role="status" aria-live="polite" className="sr-only">{announcement}</span> : null}
   </div>;
 }

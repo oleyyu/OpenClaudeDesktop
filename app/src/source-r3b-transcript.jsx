@@ -43,14 +43,16 @@ export function SourceTranscriptRowBoundary({ sessionId, item, kind, isStreaming
   return body;
 }
 
-// cov2-05 — cf74bc599 Wv, as the session pane (Xx) mounts it when the transcript is unavailable:
-// `T?.transcriptUnavailable && t ? u(Wv, { sessionRef: t, title: T.title, isArchived: T.isArchived === !0, onSessionRemoved: d })`.
+// cov2-05 — cf74bc599 Hb (6.28899.6 cf74bc599-URt2ijZk.js#dM, code-35: adds ageLimitedByOrg and folderMissing), as
+// the session pane mounts it when the transcript is unavailable:
+// `T?.transcriptUnavailable && n ? m(dM, { sessionRef: n, title: T.title, isArchived: T.isArchived === !0, ageLimitedByOrg: T.transcriptAgeLimitedByOrg === !0, folderMissing: ot, onSessionRemoved: u })`.
 // archive: the host archive (resolves false when it was declined); requestDelete: opens the host's Delete confirm;
 // onError: reports a failed archive. onSessionRemoved is optional: the host archive / delete already leave the session.
-export function SourceTranscriptUnavailable({ sessionId, title, isArchived = false, archive, requestDelete, onError, onSessionRemoved }) {
+export function SourceTranscriptUnavailable({ sessionId, title, isArchived = false, ageLimitedByOrg = false, folderMissing = false, archive, requestDelete, onError, onSessionRemoved }) {
   const host = useMemo(() => ({ archive, requestDelete, onError }), [archive, requestDelete, onError]);
   const sessionRef = useMemo(() => ({ id: sessionId, type: 'local' }), [sessionId]);
   return <TranscriptUnavailableHost.Provider value={host}>
-    <TranscriptUnavailable sessionRef={sessionRef} title={title} isArchived={isArchived === true} onSessionRemoved={onSessionRemoved} />
+    <TranscriptUnavailable sessionRef={sessionRef} title={title} isArchived={isArchived === true}
+      ageLimitedByOrg={ageLimitedByOrg === true} folderMissing={folderMissing === true} onSessionRemoved={onSessionRemoved} />
   </TranscriptUnavailableHost.Provider>;
 }

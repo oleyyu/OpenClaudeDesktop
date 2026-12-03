@@ -29,7 +29,8 @@ var tm = "-ms-md";
 var nm = "-me-md w-control shrink-0";
 var rm = "text-body font-medium text-secondary";
 var cm = {
-  grid: "grid @container gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,30%)),1fr))]",
+  grid: "grid contain-inline-size gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,30%)),1fr))]",
+  withSlots: "@container",
   slotCap: "@max-3xl:nth-[n+5]:hidden @max-[31.5rem]:nth-[n+3]:hidden",
 };
 var XT = {

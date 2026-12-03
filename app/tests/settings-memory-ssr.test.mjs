@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -202,7 +203,9 @@ test('hosting: a Settings section after Usage, and the + menu Memory checkbox in
   const at = main.indexOf('// w13-chatfn-memory: c752b32f8 ns');
   const block = main.slice(at, main.indexOf('case "titlebar":'));
   const add = main.indexOf('case "add": {');
-  assert.ok(add > 0 && at > main.indexOf('if (mode === "chat") {', add), 'in the Chat branch of the + menu');
-  assert.match(block, /memory: \{ type: "checkbox", label: t\("Memory"\), icon: "Memory", checked: memoryOn, closeOnClick: true, onAction:/);
+  // U-ALL-FIX-1126 ruling 1 (composer new#1): Chat and Cowork share the official wP/Js + menu branch; the Memory slot stays
+  // Chat's (was: 'if (mode === "chat") {' and an ungated `memory: { type: "checkbox", … }`).
+  assert.ok(add > 0 && at > main.indexOf('if (mode === "chat" || mode === "cowork") {', add), 'in the Chat branch of the + menu');
+  assert.match(block, /memory: mode !== "chat" \? null : \{ type: "checkbox", label: t\("Memory"\), icon: "Memory", checked: memoryOn, closeOnClick: true, onAction:/);
   assert.match(block, /call\("chat-memory", \{ op: "thread", threadId: current \|\| null, enabled: !memoryOn \}\)/);
 });

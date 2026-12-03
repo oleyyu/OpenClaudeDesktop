@@ -4,6 +4,7 @@
 // contract, the verbatim official tokens, the pure helpers (cM / QX / Xj / wv / i0) under fake DOM objects, and SSR
 // markup of the Send cell (lM) and the environment bar (l0 / u0). Mounting into the composer is composer-send-cell /
 // composer-env-bar; this file only proves the extracted pieces are the official ones and run under the host adapters.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load (vendor-markdown.mjs)
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

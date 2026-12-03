@@ -5,7 +5,7 @@ import { nameByMarkedParts as n } from "./focus-name.mjs";
 var r = "focus-visible:outline-hidden focus-visible:shadow-focus";
 var i =
   "focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2";
-function o(t, r = "") {
+function o(t, r = "", { preventScroll: u = !1 } = {}) {
   let i = n(t),
     a = r.split(" ").filter((e) => e !== "" && !t.classList.contains(e)),
     o = !t.hasAttribute("class");
@@ -25,6 +25,9 @@ function o(t, r = "") {
       o && t.classList.length === 0 && t.removeAttribute("class"),
       i());
   };
-  (t.addEventListener("blur", l), t.focus({ focusVisible: !0 }), l());
+  (t.addEventListener("blur", l),
+    t.focus({ focusVisible: !0, preventScroll: u }),
+    l());
 }
+
 export { o as focusWithRing, r as ringClasses, i as ringClassesPositioned };

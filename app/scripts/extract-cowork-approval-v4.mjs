@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -39,10 +40,14 @@ const ADAPTER_FILE = 'src/source-cowork-approval-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const CARD = 'c96142a4d-DqOQjECe.js';
 export const ACTIONS = 'c14f706e5-Bqtc_XFV.js';
+// U-ALL-FIX-1126 Q11 (cowork lane): the generic approval decision row the host approval cards draw (src/source-approval-card.jsx,
+// 3.6556.2 cowork-approval shared-10 FS / IS / OS): 4.16336.0 shared-26 cT (export Vf) / lT (chunk-internal) / eT (export Xf).
+// The chunk was already in this closure (Zt / gt read cT); these roots only give the three their semantic exports.
+export const DECISIONS = 'shared-26-B-POtn5S.js';
 
 // ── Roots: file -> local -> { name, export (the chunk's own alias), probe (raw), features (prettier form) } ───────────
 export const ROOTS = {
@@ -56,11 +61,23 @@ export const ROOTS = {
       features: ['submitToolApproval:', 'onAllowForThisTask:', 'onAllowForAllScheduledRuns:',
         'defaultMessage: "Allow for this task",', 'defaultMessage: "More allow options",'] },
   },
+  [DECISIONS]: {
+    cT: { name: 'ApprovalActions', export: 'Vf', probe: 'allowGraceMs:',
+      features: ['let $ = J9(54),', 'deny: t,', 'allows: n,', 'digitsForPersistent: i,', 'allowGraceMs: f,', 'endDecisions: p,',
+        'hideHintsAfterFrameFocus: h,', 'A = y ? "flex-col w-full" : "items-start",'] },
+    lT: { name: 'ApprovalActionButton', export: null, probe: 'describedById:',
+      features: ['let $ = J9(81),', 'chordHidden: c,', 'digitHidden: m,', 'enterFocusTarget: v,', 'describedById: D,', 'busyLabel: H,'] },
+    eT: { name: 'useApprovalAllowArm', export: 'Xf', probe: 'realmRef:',
+      features: ['let $ = J9(23),', '{ armKey: t, realmRef: n, graceMs: r, enabled: i } = e,', 'o = r !== void 0 && r > 0 ? r : 400,'] },
+  },
 };
 // Reviewed pins: raw declaration sha256 (official bytes) of every root (`--locate` prints them; never refreshed by a script).
 export const ROOT_PINS = {
   [`${CARD}#gt`]: '6c1d887cde11f5d60b56ea32ecc8116148aee62386b6a309d4aa5d42a0173083',
   [`${ACTIONS}#Zt`]: '4e15dd4819a23d86ca482efea49716561a7b816750c718d91c32ddc60ac5e115',
+  [`${DECISIONS}#cT`]: 'a6e5712fd6d7f9f1a4de584ac8b739b57bddaaa559cbceef77b936271fadbfd9',
+  [`${DECISIONS}#lT`]: 'daec5a0a78a8afd7544f09da7bd3f05ef6588c54871f1e0f070a461e05c34e0a',
+  [`${DECISIONS}#eT`]: '084b76483c15d9bf98c1f52233850699d1d1c95e761fbb77f43bfd4c181397f4',
 };
 
 // ── Host boundaries: file#local -> { name (export of the adapter module), from, features } ─────────────────────────
@@ -192,11 +209,11 @@ export const MODULE_CHUNKS = [
 ];
 const modules = [
   ...Object.entries(ROOTS).map(([file, roots]) => ({
-    source: file, target: target(file),
+    source: file, target: target(file), internal: Object.values(roots).some(r => r.export === null),
     exports: Object.fromEntries(Object.entries(roots).map(([local, r]) => [local, r.name])),
     features: Object.fromEntries(Object.entries(roots).map(([local, r]) => [local, r.features])),
   })),
-  ...MODULE_CHUNKS.map(source => ({ source, target: target(source) })),
+  ...MODULE_CHUNKS.filter(source => !(source in ROOTS)).map(source => ({ source, target: target(source) })),
 ];
 
 // Pinned on the minified bytes (each exactly once): how the transcript and Cowork's permission card mount the roots.
@@ -334,8 +351,188 @@ export async function extractCoworkApprovalV4({ check = false, dryRun = false } 
       };
     },
   };
-  return runSlicer(cfg, { check, dryRun });
+  return runSlicer({ ...cfg, rewrites: await ports6(PORTS_6) }, { check, dryRun });
 }
+
+// Cited 6.28899.6 ports (claude-6.28899.6-1to1-20261130, lane cowork, item cowork-10; FIDELITY POLICY 3,
+// scripts/official-6-ports.mjs -> runSlicer rewrites). cds-core stays 4.16336.0 and most of the 6.28899.6 closure
+// (c96142a4d Yn 11.9k -> 20.7k, c1d9698b9 Te / I) has no 4.16 counterpart to link, so the card keeps its 4.16 cut; these
+// reproduce the reviewed changes that are plain text on the 4.16 declarations. Not ported (blocked on the whole-closure
+// regeneration shared with chat / code): the Details fold and its loading / error / region copy, the summary-more-below
+// fade, data-question-stop*, the organization data notice and its three GrowthBook gates, besideDeny / primaryEnds /
+// denyLast / shortLabels ordering, and #I's hintsFirst container query (keycaps hidden under 725px).
+export const PORTS_6 = [
+  { item: 'cowork-10', official: 'c96142a4d-DjB3_Xhf.js#Yn', binding: `${CARD}#gt`,
+    from: 'className:p("group",dt,w?"text-center":"text-start",Mn)',
+    to: 'className:p("group",dt,"[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]",w?"text-center":"text-start",Mn)',
+    evidence: ['className:_("group","text-balance text-body font-medium text-primary","[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]",k?"text-center":"text-start",Oa)'],
+    why: 'the expandable title clips to its own line box vertically (focus ring and descenders), unbounded horizontally' },
+  { item: 'cowork-10', official: 'c96142a4d-DjB3_Xhf.js#Yn', binding: `${CARD}#gt`,
+    from: 'n("p",{...kn,className:p(dt,w?"text-center":"text-start",Mn)',
+    to: 'n("p",{...kn,className:p(dt,"[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]",w?"text-center":"text-start",Mn)',
+    evidence: ['i("p",{...wa,className:_("text-balance text-body font-medium text-primary","[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]",k?"text-center":"text-start",Oa)'],
+    why: 'the plain title gets the same clip-path' },
+  { item: 'cowork-10', official: 'c14f706e5-xZFRdYWD.js#rr', binding: `${ACTIONS}#Zt`,
+    from: 'Ask them to turn it on in Organization settings \\u2192 Cowork.",id:"fFWsPykd/G"',
+    to: 'Ask them to turn it on in Organization settings \\u2192 Capabilities \\u2192 Tool approvals.",id:"K9j0QoAkRz"',
+    why: 'the admin-disabled tooltip points at Capabilities → Tool approvals' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#X', binding: 'cfbacea79-D3vYxuG4.js#k',
+    from: 'defaultMessage:"The whole schema",id:"gjXeU4pt4s"',
+    to: 'defaultMessage:"Schema",id:"gWyfkOhTxM"',
+    why: '6.28899.6 shortens "The whole schema" to "Schema"' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#X', binding: 'cfbacea79-D3vYxuG4.js#k',
+    from: 'defaultMessage:"The whole schema, as this page holds it",id:"lWPYyc8l8D"',
+    to: 'defaultMessage:"Raw schema",id:"ELfwYAS65K"',
+    why: '6.28899.6 shortens "The whole schema, as this page holds it" to "Raw schema"' },
+  // Wave B (cowork-r2-03): remaining 6.28899.6 ports across c14f706e5#Ft, cef5c410f#y/#x, cfbacea79#k/#le/#z/#Y,
+  // c3b2e82df#V, shared-36#bb/#xb, and ccbc7e432#S.
+  { item: 'cowork-r2-03', official: 'c14f706e5-xZFRdYWD.js#Wn', binding: `${ACTIONS}#Ft`,
+    from: '"data-testid":"approval-file-inputs-unnamed-warning",children:t(p,{variant:"warning",role:"none"',
+    to: '"data-testid":"approval-file-inputs-unnamed-warning",children:t(p,{variant:"urgent",role:"none"',
+    evidence: ['"data-testid":"approval-file-inputs-unnamed-warning",children:i(ee,{variant:"urgent",role:"none"'],
+    why: 'unnamed file inputs warning banner uses urgent variant instead of warning' },
+  { item: 'cowork-r2-03', official: 'cef5c410f-LfpQaG53.js#b', binding: 'cef5c410f-CltsPYHI.js#y',
+    from: '{icon:a,truncate:s,capped:c,wraps:l,keepChars:u,keepEmojiForm:p,text:m}=i',
+    to: '{icon:a,truncate:s,capped:c,wraps:l,keepChars:u,keepEmojiForm:p,hint:mh,text:m}=i',
+    evidence: ['{icon:o,truncate:s,capped:c,wraps:l,keepChars:f,keepEmojiForm:p,hint:m,text:h}=i'],
+    why: 'inline value chip accepts hint wrapper callback' },
+  { item: 'cowork-r2-03', official: 'cef5c410f-LfpQaG53.js#b', binding: 'cef5c410f-CltsPYHI.js#y',
+    from: 'M=h&&"min-w-0 truncate",N=J1($,16,M)?K1($,16,M,e("[unicode-bidi:plaintext]",M)):$[17],P=J3($,18,S,j,N)?K3($,18,S,j,N,t("span",{ref:E,style:j,className:N,children:S})):$[21]',
+    to: 'M=h&&"min-w-0 truncate",Nh=h&&mh&&"has-[>button]:overflow-visible",N=e("[unicode-bidi:plaintext]",M,Nh),Ph=mh?mh(S):S,P=t("span",{ref:E,style:j,className:N,children:Ph})',
+    evidence: ['N=g&&m&&"has-[>button]:overflow-visible"', 'F=m?m(C):C'],
+    why: 'inline value chip allows hinted button overflow and wraps text via hint()' },
+  { item: 'cowork-r2-03', official: 'cef5c410f-LfpQaG53.js#b', binding: 'cef5c410f-CltsPYHI.js#y',
+    from: 'let e=E.current;return e!==null&&e.scrollWidth>e.clientWidth',
+    to: 'let e=E.current?.querySelector("button")??E.current;return e!==null&&e.scrollWidth>e.clientWidth',
+    evidence: ['let e=E.current?.querySelector("button")??E.current;return e!==null&&e.scrollWidth>e.clientWidth'],
+    why: 'truncation tooltip measures inner hinted button when present' },
+  { item: 'cowork-r2-03', official: 'cef5c410f-LfpQaG53.js#S', binding: 'cef5c410f-CltsPYHI.js#x',
+    from: '{title:r,titleIcon:i,badge:a,summary:o,details:l,detailsOpen:d,onDetailsOpenChange:f,footer:m,className:h,titleClassName:g,"data-testid":_}=e,v=_===void 0?"hub-approval-card":_,y=l!=null&&typeof l!="boolean",b=o!=null&&typeof o!="boolean",x=a!=null&&typeof a!="boolean",S=m!=null&&typeof m!="boolean",C;if(J5($,0,d,y,r,g,i)){let e=u("text-heading text-primary text-start","ps-1",g),a=i!=null,o=J2($,6,a,i)?K2($,6,a,i,a?t("span",{className:"me-xs inline-flex h-[1lh] shrink-0 items-center self-start text-secondary",children:i}):null):$[8];C=y?t(s.Trigger,{render:n("button",{type:"button",className:u(e,"cds-reset flex min-w-0 max-w-full items-baseline select-none self-start rounded border-0 outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden"),children:[o,t("span",{className:"min-w-0 max-w-full overflow-x-clip text-balance",children:r}),t("span",{className:"ms-1 inline-flex h-[1lh] shrink-0 items-center self-start",children:t(c,{name:"CaretDown",size:"xs",rotate:d?0:-90,className:"text-secondary transition-transform duration-fast motion-reduce:transition-none"})})]})}):a?n("p",{className:u(e,"flex min-w-0 max-w-full items-baseline"),children:[o,t("span",{className:"min-w-0 max-w-full overflow-x-clip text-balance",children:r})]}):t("p",{className:u("min-w-0 max-w-full overflow-x-clip text-balance",e),children:r}),K5($,0,d,y,r,g,i,C)}else C=$[5];let w=C,T=J2($,9,a,x)?K2($,9,a,x,x?t("div",{className:"flex min-w-0 max-w-full pt-xs",children:a}):null):$[11],E=J2($,12,b,o)?K2($,12,b,o,b?t("div",{className:u("pt-xs text-body text-secondary","ps-1"),children:o}):null):$[14],D=J2($,15,m,S)?K2($,15,m,S,S?t("div",{"data-size":"sm",className:"pt-md empty:hidden",children:m}):null):$[17],O=J1($,18,h)?K1($,18,h,u(p,"px-md py-md font-sans text-body text-primary transition-shadow duration-base ease-out hover:shadow-panel-md focus-within:shadow-panel-md motion-reduce:transition-none",h)):$[19],k=J5($,20,T,l,d,D,y,f,E,w)?K5($,20,T,l,d,D,y,f,E,w,y?n(s.Root,{className:"flex min-w-0 flex-col",open:d,onOpenChange:f,children:[w,T,E,t(s.Panel,{className:"w-full",children:t("div",{className:"pt-sm",children:l})}),D]}):n("div",{className:"flex min-w-0 flex-col",children:[w,T,E,D]})):$[28];return J3($,29,O,k,v)?K3($,29,O,k,v,t("div",{"data-testid":v,"data-surface":"popover",className:O,children:k})):$[32]',
+    to: '{title:r,detailsLabel:dl6,titleIcon:i,titleIconOnTop:it6,badge:a,summary:o,details:l,detailsOpen:d,onDetailsOpenChange:f,detailsFold:df6,footer:m,within:wi6,className:h,titleClassName:g,"data-testid":_}=e,itOn=it6!==void 0&&it6,dfOn=df6===void 0||df6,v=_===void 0?"hub-approval-card":_,y=l!=null&&typeof l!="boolean",b=o!=null&&typeof o!="boolean",x=a!=null&&typeof a!="boolean",S=m!=null&&typeof m!="boolean",kp6="min-w-0 max-w-full overflow-x-clip text-balance [clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]",e6=u("text-heading text-primary text-start","ps-[var(--hub-card-text-indent,--spacing(1))]",g),a6=i!=null,o6=a6&&!itOn?t("span",{className:"me-xs inline-flex h-[1lh] shrink-0 items-center self-start text-secondary",children:i}):null,M6=a6&&itOn?t("div",{className:u("mb-sm flex min-h-control items-center","ps-[var(--hub-card-text-indent,--spacing(1))]"),children:i}):null,d6=y?"div":"p",A6=y&&dfOn,C=A6&&dl6===void 0?t(s.Trigger,{render:n("button",{type:"button",className:u(e6,"cds-reset flex min-w-0 max-w-full items-baseline select-none self-start rounded border-0 outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden"),children:[o6,t("span",{className:kp6,children:r}),t("span",{className:"ms-1 inline-flex h-[1lh] shrink-0 items-center self-start",children:t(c,{name:"CaretDown",size:"xs",rotate:d?0:-90,className:"text-secondary transition-transform duration-fast motion-reduce:transition-none"})})]})}):a6?n("p",{className:u(e6,"flex min-w-0 max-w-full items-baseline"),children:[o6,t("span",{className:kp6,children:r})]}):t(d6,{className:u(kp6,e6),children:r}),w=C,P6=A6&&dl6!==void 0?t(s.Trigger,{render:n("button",{type:"button",className:u("cds-reset mt-sm flex items-center gap-xs self-start rounded border-0 text-body text-secondary outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden","ps-[var(--hub-card-text-indent,--spacing(1))]"),children:[t(c,{name:"CaretRight",size:"xs",rotate:d?90:0,className:"transition-transform duration-fast motion-reduce:transition-none"}),dl6]})}):null,T=x?t("div",{className:"flex min-w-0 max-w-full pt-xs",children:a}):null,E=b?t("div",{className:u("pt-xs text-body text-secondary","ps-[var(--hub-card-text-indent,--spacing(1))]"),children:o}):null,D=S?t("div",{"data-size":"sm",className:"pt-md empty:hidden",children:m}):null,z6=wi6?"":void 0,B6=!wi6&&"px-md py-md",O=u(p,B6,"font-sans text-body text-primary transition-shadow duration-base ease-out hover:shadow-panel-md focus-within:shadow-panel-md motion-reduce:transition-none",h),k=y?n(s.Root,{className:"flex min-w-0 flex-col",open:d,onOpenChange:f,children:[M6,w,T,E,P6,t(s.Panel,{className:"w-full",children:t("div",{className:"pt-sm",children:l})}),D]}):n("div",{className:"flex min-w-0 flex-col",children:[M6,w,T,E,D]}),H6=wi6?wi6(k):k;return t("div",{"data-testid":v,"data-surface":"popover","data-scrolls-inside":z6,className:O,children:H6})',
+    evidence: [
+      'k="min-w-0 max-w-full overflow-x-clip text-balance [clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]"',
+      '"ps-[var(--hub-card-text-indent,--spacing(1))]"',
+      '"mb-sm flex min-h-control items-center"',
+      'name:"CaretRight",size:"xs",rotate:m?90:0',
+      '"data-scrolls-inside":z',
+    ],
+    why: 'Details card shell adopts --hub-card-text-indent, title clip-path, titleIconOnTop row, CaretRight detailsLabel fold trigger, and within/data-scrolls-inside' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#X', binding: 'cfbacea79-D3vYxuG4.js#k',
+    from: 't("span",{id:S,className:"text-sm font-normal text-secondary [unicode-bidi:plaintext] [text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]",children:_})',
+    to: 't("span",{id:S,title:_,className:"line-clamp-2 break-words text-sm font-normal text-secondary [unicode-bidi:plaintext] [text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]",children:_})',
+    evidence: ['title:w', '"line-clamp-2 break-words text-sm font-normal text-secondary [unicode-bidi:plaintext] [text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]"'],
+    why: 'tool details heading clamps to two lines with title tooltip' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#X', binding: 'cfbacea79-D3vYxuG4.js#k',
+    from: 'className:"flex items-center w-fit text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5"',
+    to: 'className:"flex items-center w-fit max-w-full text-start text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5"',
+    evidence: ['className:"flex items-center w-fit max-w-full text-start text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5"'],
+    why: 'inputs fold button caps width and aligns text start' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#X', binding: 'cfbacea79-D3vYxuG4.js#k',
+    from: 't("span",{className:"[unicode-bidi:plaintext]",children:g.formatMessage({defaultMessage:"{count, plural, one {Takes # input} other {Takes # inputs}}: {preview}"',
+    to: 't("span",{className:"line-clamp-2 break-words [unicode-bidi:plaintext]",children:g.formatMessage({defaultMessage:"{count, plural, one {Takes # input} other {Takes # inputs}}: {preview}"',
+    evidence: ['r("span",{className:"line-clamp-2 break-words [unicode-bidi:plaintext]"'],
+    why: 'inputs preview clamps to two lines' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#X', binding: 'cfbacea79-D3vYxuG4.js#k',
+    from: 'className:e("pt-2 pb-3 flex flex-col gap-1.5 ps-4",u&&"opacity-50")',
+    to: 'className:e("overflow-y-auto focus-visible:-outline-offset-2 pt-2 pb-3 flex flex-col gap-1.5 ps-4 max-h-64",u&&"opacity-50")',
+    evidence: ['className:a("pt-2 pb-3 flex flex-col gap-1.5 ps-4 max-h-64",p&&"opacity-50")'],
+    why: 'expanded inputs list scrolls within max-h-64' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#X', binding: 'cfbacea79-D3vYxuG4.js#k',
+    from: 'className:"text-xs font-mono text-secondary bg-surface-1 px-1 py-0.5 rounded shrink-0 [unicode-bidi:plaintext]"',
+    to: 'className:"text-xs font-mono text-secondary bg-surface-1 px-1 py-0.5 rounded min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]"',
+    evidence: ['className:"text-xs font-mono text-secondary bg-surface-1 px-1 py-0.5 rounded min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]"'],
+    why: 'parameter name wraps anywhere instead of overflowing' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#X', binding: 'cfbacea79-D3vYxuG4.js#k',
+    from: 'className:"text-xs font-mono text-muted-as-secondary italic shrink-0 [unicode-bidi:plaintext]"',
+    to: 'className:"text-xs font-mono text-muted-as-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]"',
+    evidence: ['className:"text-xs font-mono text-muted-as-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]"'],
+    why: 'parameter type wraps anywhere instead of overflowing' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#at', binding: 'cfbacea79-D3vYxuG4.js#le',
+    from: 'e=>t("span",{className:"text-xs text-muted-as-secondary bg-surface-1 border px-1.5 py-0.5 rounded [overflow-wrap:anywhere] [unicode-bidi:plaintext]",children:Object.hasOwn(I,e)?i.formatMessage(I[e]):b(e).slice(0,h)},e)):$[5];o=r.map(e)',
+    to: 'e=>t("span",{className:`text-xs bg-surface-1 border px-1.5 py-0.5 rounded [overflow-wrap:anywhere] [unicode-bidi:plaintext] ${Object.hasOwn(I,e)?"text-primary font-medium":"text-muted-as-secondary font-mono"}`,"data-stands-out":Object.hasOwn(I,e)||void 0,children:Object.hasOwn(I,e)?i.formatMessage(I[e]):b(e).slice(0,h)},e)):$[5];o=[...r.filter(k6=>Object.hasOwn(I,k6)),...r.filter(k6=>!Object.hasOwn(I,k6))].map(e)',
+    evidence: ['[...n.filter(s),...n.filter(e=>!s(e))]', '"data-stands-out":Object.hasOwn(je,e)||void 0'],
+    why: 'known device permission pills sort first with data-stands-out emphasis and unknown pills use font-mono' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#at', binding: 'cfbacea79-D3vYxuG4.js#le',
+    from: 'n("div",{className:"flex items-center gap-1.5 flex-wrap",children:[a,o]})',
+    to: 'n("div",{className:"overflow-y-auto focus-visible:-outline-offset-2 flex items-center gap-1.5 flex-wrap max-h-24",children:[a,o]})',
+    evidence: ['className:"flex items-center gap-1.5 flex-wrap max-h-24"'],
+    why: 'permission pills container caps height at max-h-24 with scroll' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#Z', binding: 'cfbacea79-D3vYxuG4.js#z',
+    from: 'moreNotShown:{defaultMessage:"{remaining, plural, one {# more not shown} other {# more not shown}}",id:"XclDiIZuhL"},fewer:',
+    to: 'moreNotShown:{defaultMessage:"{remaining, plural, one {# more not shown} other {# more not shown}}",id:"XclDiIZuhL"},count:{defaultMessage:"{count, plural, one {# website} other {# websites}}",id:"k7vlia6NBl"},fewer:',
+    evidence: ['count:{defaultMessage:"{count, plural, one {# website} other {# websites}}",id:"k7vlia6NBl"}'],
+    why: 'adds website count message for expanded site lists' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#lt', binding: 'cfbacea79-D3vYxuG4.js#Y',
+    from: '{sentence:u,entries:d,titleId:f}=ee',
+    to: '{sentence:u,entries:d,titleId:f,openAtFirst:oaf,whole:wh,uncapped:uc,short:sh}=ee',
+    evidence: ['{sentence:u,entries:f,budgeted:p,titleId:m,openAtFirst:h,whole:g,uncapped:ee,short:_}=c'],
+    why: 'site list accepts openAtFirst, whole, uncapped, and short display controls' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#lt', binding: 'cfbacea79-D3vYxuG4.js#Y',
+    from: 'let r=D&&"max-h-60 overflow-y-auto";J1($,36,r)?(L=e("text-caption text-muted-as-secondary [overflow-wrap:anywhere]",r),K1($,36,r,L)):L=$[37]',
+    to: 'let r=D&&(sh?"max-h-24":"max-h-60"),rv=D&&"overflow-y-auto",rf=D&&(uc||wh||oaf)&&"scroll-fade-y focus-visible:[mask-image:none]";L=e("text-caption text-muted-as-secondary [overflow-wrap:anywhere]",r,rv,rf)',
+    evidence: ['B=P&&(b?"max-h-24":"max-h-60")', 'H=F&&"scroll-fade-y focus-visible:[mask-image:none]"'],
+    why: 'expanded site list uses scroll-fade-y mask and optional max-h-24 short cap' },
+  { item: 'cowork-r2-03', official: 'cfbacea79-CgLdQy2F.js#lt', binding: 'cfbacea79-D3vYxuG4.js#Y',
+    from: 'children:[P,V,H]',
+    to: 'children:[D&&(uc||wh||oaf)&&n(a,{children:[p.formatMessage(z.count,{count:d.length}),t("span",{"aria-hidden":"true",children:" \\u00B7 "})]}),P,V,H]',
+    evidence: ['x.formatMessage(Z.count,{count:f.length})'],
+    why: 'prepends {count} websites prefix when expanded in openAtFirst/whole/uncapped mode' },
+  { item: 'cowork-r2-03', official: 'ca55c5368-Cjz72_sU.js#X', binding: 'c3b2e82df-BjgqsML2.js#V',
+    from: '{rows:r,rowRoles:i,rowGap:a,servedSpacing:o,shrinkWrapped:s}=n',
+    to: '{rows:r,rowRoles:i,rowGap:a,servedSpacing:o,shrinkWrapped:s,stackEveryRow:sr,renderLabel:rl}=n',
+    evidence: ['{rows:r,rowRoles:i,rowGap:a,servedSpacing:o,shrinkWrapped:s,stackEveryRow:c,renderLabel:l}=t'],
+    why: 'consent details table accepts stackEveryRow and renderLabel' },
+  { item: 'cowork-r2-03', official: 'ca55c5368-Cjz72_sU.js#X', binding: 'c3b2e82df-BjgqsML2.js#V',
+    from: 'y=`font-sans ${v} font-normal text-muted`,b=`min-w-0 break-words font-sans ${v} text-primary`',
+    to: 'y=sr===!0?"font-sans text-footnote font-normal text-secondary forced-colors:text-[color:GrayText]":`font-sans ${v} font-normal text-muted`,b=`min-w-0 break-words font-sans ${sr===!0?"text-body":v} text-primary`',
+    evidence: ['g=c===!0?"font-sans text-footnote font-normal text-secondary forced-colors:text-[color:GrayText]":`font-sans ${h} font-normal text-muted`', '_=`min-w-0 break-words font-sans ${c===!0?"text-body":h} text-primary`'],
+    why: 'stacked every-row table renders text-footnote labels and text-body values' },
+  { item: 'cowork-r2-03', official: 'ca55c5368-Cjz72_sU.js#X', binding: 'c3b2e82df-BjgqsML2.js#V',
+    from: '_=a!=="tight"&&(f?l.some(xe):h);x=_||void 0,S=`grid ${p?"@container ":""}${s?"grid-cols-[fit-content(12em)_minmax(0,1fr)]":"grid-cols-[fit-content(33%)_minmax(0,1fr)]"} gap-x-6 ${_?"gap-y-3":"gap-y-1.5"}`',
+    to: '_=a!=="tight"&&(f?l.some(xe):h||sr===!0);x=_||void 0,S=`grid ${p?"@container ":""}${s?"grid-cols-[fit-content(12em)_minmax(0,1fr)]":"grid-cols-[fit-content(33%)_minmax(0,1fr)]"} gap-x-6 ${sr===!0?"":_?"gap-y-3":"gap-y-1.5"}`',
+    evidence: ['w=a!=="tight"&&(m?p.some(Sn):C||c===!0)', '${c===!0?"":w?"gap-y-3":"gap-y-1.5"}'],
+    why: 'stacked every-row table drops grid gap-y in favor of per-row vertical padding' },
+  { item: 'cowork-r2-03', official: 'ca55c5368-Cjz72_sU.js#X', binding: 'c3b2e82df-BjgqsML2.js#V',
+    from: 'x=!m&&(s||c&&h&&!Me(o,!0))',
+    to: 'x=!m&&(s||sr===!0||c&&h&&!Me(o,!0))',
+    evidence: ['y=!S&&(s||c===!0||u&&C&&!Ze(o,!0))'],
+    why: 'stackEveryRow stacks each table row vertically' },
+  { item: 'cowork-r2-03', official: 'ca55c5368-Cjz72_sU.js#X', binding: 'c3b2e82df-BjgqsML2.js#V',
+    from: 'e("bdi",{children:a})}),w=',
+    to: 'e("bdi",{children:rl?rl(a,r):a})}),w=',
+    evidence: ['n("bdi",{children:l?l(a,r):a})'],
+    why: 'supports custom renderLabel renderer on table labels' },
+  { item: 'cowork-r2-03', official: 'ca55c5368-Cjz72_sU.js#X', binding: 'c3b2e82df-BjgqsML2.js#V',
+    from: 'return x?t("div",{"data-stacked":!0,className:"col-span-2 flex min-w-0 flex-col gap-1",children:[C,w]},r)',
+    to: 'return x?t("div",{"data-stacked":!0,className:`col-span-2 flex min-w-0 flex-col ${sr===!0?`gap-y-xs py-sm first:pt-0 last:pb-0 ${r>0?"border-t-[0.5px]":""}`:"gap-1"}`,children:[C,w]},r)',
+    evidence: ['`gap-y-xs py-sm first:pt-0 last:pb-0 ${r>0?"border-t-[0.5px]":""}`'],
+    why: 'stacked rows use gap-y-xs py-sm and 0.5px top dividers when stackEveryRow is on' },
+  { item: 'cowork-r2-03', official: 'shared-36-BYpoDCvt.js#sw', binding: 'shared-36-fqRFYwOb.js#bb',
+    from: '{size:t,className:n,children:r}=e',
+    to: '{size:t,className:n,children:r,"aria-hidden":ah}=e',
+    evidence: ['{size:t,className:n,children:r,"aria-hidden":i}=e'],
+    why: 'icon tile wrapper accepts aria-hidden' },
+  { item: 'cowork-r2-03', official: 'shared-36-BYpoDCvt.js#sw', binding: 'shared-36-fqRFYwOb.js#bb',
+    from: 'return J3($,5,r,o,s)?K3($,5,r,o,s,f("div",{style:o,className:s,children:r})):$[8]',
+    to: 'return f("div",{"aria-hidden":ah,style:o,className:s,children:r})',
+    evidence: ['y("div",{"aria-hidden":i,style:s,className:c,children:r})'],
+    why: 'forwards aria-hidden to icon tile root div' },
+  { item: 'cowork-r2-03', official: 'shared-36-BYpoDCvt.js#cw', binding: 'shared-36-fqRFYwOb.js#xb',
+    from: 'f("p",{className:"font-sans shrink-0 leading-tight",children:l})',
+    to: 'f("span",{dir:"auto",className:"font-sans shrink-0 leading-tight",children:l})',
+    evidence: ['y("span",{dir:"auto",className:"font-sans shrink-0 leading-tight",children:l})'],
+    why: 'monogram letter renders inside span dir="auto" instead of p' },
+  { item: 'cowork-r2-03', official: 'ccbc7e432-B49W6Hmz.js#ze', binding: 'ccbc7e432-DK6QVgWB.js#S',
+    from: 'a.dictationOwnsEscape?.()&&a.isDictationLive?.()',
+    to: 'a.isDictationLive?.()&&a.dictationOwnsEscape?.(n)',
+    evidence: ['i.isDictationLive?.()&&i.dictationOwnsEscape?.(r)'],
+    why: 'passes keydown event to dictationOwnsEscape after checking isDictationLive' },
+  { item: 'cowork-r2-03', official: 'ccbc7e432-B49W6Hmz.js#ze', binding: 'ccbc7e432-DK6QVgWB.js#S',
+    from: '||g(t.activeElement,a.isOwnComposer))return;',
+    to: '||!!ee(t.activeElement)?.closest("[data-popup-open]")||g(t.activeElement,a.isOwnComposer))return;',
+    evidence: ['Fe(r,t.activeElement)'],
+    why: 'yields Escape when focus is inside an open popup ([data-popup-open])' },
+];
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--locate')) {

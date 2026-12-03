@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { encode, FrameReader, EXTENSION_ID, HOST_NAME } = require('../electron/browser/protocol.cjs');
 const { ChromeBridgeClient, listSockets } = require('../electron/browser/bridge-client.cjs');
-const { installNativeHost } = require('../electron/browser/install.cjs');
+const { installNativeHost, uninstallNativeHost, getNativeHostStatus, defaultExtensionDir } = require('../electron/browser/install.cjs');
 const HOST = new URL('../electron/browser/native-host.cjs', import.meta.url).pathname;
 const EXT_MANIFEST = new URL('../../claude-ext/manifest.json', import.meta.url).pathname;
 
@@ -811,10 +811,65 @@ test('the service worker: the new tools by name, write scripts gated, and never 
     globalThis.chrome.tabs.get = async (id) => ({ id, url: 'https://a.test/page', pendingUrl: 'https://bank.test/', title: 'A', status: 'loading' });
     const pending = await execute({ name: 'javascript_tool', args: { tabId: 108, code: '1' }, allowedHosts: allowed });
     assert.equal(pending.error.code, 'page_changed');
+    // screenshot via CDP Page.captureScreenshot + resize_window via chrome.windows.update
+    globalThis.chrome.tabs.get = async (id) => ({ id, windowId: 7, url: 'https://a.test/page', title: 'A', status: 'complete' });
+    fake.replies['Page.getLayoutMetrics'] = () => ({ cssVisualViewport: { clientWidth: 1280, clientHeight: 720 } });
+    fake.replies['Page.captureScreenshot'] = () => ({ data: 'BASE64JPEG' });
+    const shot = await execute({ name: 'screenshot', args: { tabId: 108, quality: 75 }, allowedHosts: allowed });
+    assert.deepEqual(shot.result, { tabId: 108, data: 'BASE64JPEG', mimeType: 'image/jpeg', width: 1280, height: 720 });
+    let updatedWin = null;
+    const savedWindows = globalThis.chrome.windows;
+    globalThis.chrome.windows = { update: async (id, opts) => { updatedWin = { id, ...opts }; return updatedWin; } };
+    try {
+      const resized = await execute({ name: 'resize_window', args: { tabId: 108, preset: 'mobile' }, allowedHosts: allowed });
+      assert.deepEqual(resized.result, { tabId: 108, windowId: 7, width: 375, height: 812, preset: 'mobile' });
+      assert.deepEqual(updatedWin, { id: 7, width: 375, height: 812, state: 'normal' });
+    } finally {
+      globalThis.chrome.windows = savedWindows;
+      delete fake.replies['Page.getLayoutMetrics'];
+      delete fake.replies['Page.captureScreenshot'];
+    }
   } finally {
     globalThis.chrome.runtime = saved.runtime;
     Object.assign(globalThis.chrome.tabs, { get: saved.get, query: saved.query });
     delete fake.replies['Runtime.evaluate'];
     (await import('../../claude-ext/monitor.js')).stop(108);
+  }
+});
+
+test('official UI assets, manifest wiring and native host status check', () => {
+  const extDir = defaultExtensionDir();
+  const manifest = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.side_panel?.default_path, 'sidepanel.html');
+  assert.equal(manifest.options_ui?.page, 'options.html');
+  assert.equal(manifest.icons?.['128'], 'icon-128.png');
+  for (const perm of ['nativeMessaging', 'tabs', 'tabGroups', 'scripting', 'storage', 'debugger', 'sidePanel']) {
+    assert.ok(manifest.permissions.includes(perm), `missing permission ${perm}`);
+  }
+  for (const rel of [
+    'icon-128.png',
+    'sidepanel.html',
+    'options.html',
+    'blocked.html',
+    'bridge-ui-shim.js',
+    'ui.js',
+    'assets/agent-visual-indicator.js-BKHK7gXk.js',
+    'assets/sidepanel-B-uiBWSO.js',
+    'assets/options-QFn6lMpl.js',
+  ]) {
+    assert.ok(fs.existsSync(path.join(extDir, rel)), `missing official UI file ${rel}`);
+  }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocb-status-'));
+  try {
+    const manifestDir = path.join(dir, 'hosts');
+    const launcherPath = path.join(dir, 'host.sh');
+    assert.equal(getNativeHostStatus({ manifestDir, launcherPath }).installed, false);
+    installNativeHost({ manifestDir, launcherPath, runtime: process.execPath });
+    assert.equal(getNativeHostStatus({ manifestDir, launcherPath }).installed, true);
+    uninstallNativeHost({ manifestDir, launcherPath });
+    assert.equal(getNativeHostStatus({ manifestDir, launcherPath }).installed, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -12,6 +12,7 @@ import { HomeHost } from './source-home-v4-adapters.jsx';
 import { hostGrowthBookFlag } from './host-growthbook.mjs';
 import { cdsClassNames } from './cds-core.mjs';
 import { newPageCardSlot } from './generated/home-chat-cowork/new-page-card-slot.mjs';
+import { COMPOSER_MARLIN_DESIGN } from './composer-marlin.mjs';
 
 // 4.16336.0 shared-23 fx (the one new-page greeting call site, `d(fx, { incognitoModeEnabled: o, planBadge: null, layout:
 // t.greetingLockup })` with t = shared-19 ya(variant)): `o = ix({ incognito: t })`, then `div { className: hu }` (shared-19
@@ -100,11 +101,15 @@ export function SourceNewPageCardSlot({ children }) {
   const { slot, band, cardBlock, composerClass, tray } = newPageCardSlot;
   const bandRef = useRef(null), cardRef = useRef(null);
   useNewPageCardHeight(bandRef, cardRef);
-  return <div className={cdsClassNames(slot.baseClass, slot.widthClass, slot.dockClass, cardSlotHeadroom && slot.headroomClass)} {...{ [slot.attribute]: '' }}>
+  // chat-home r4-03 / r4-04 / r4-05 (U-MARLIN): with the marlin design ED's slot is `max-w-[40rem]` (Be's Ie arm; the new
+  // page has no projectUuid / spaceId), shared-23 passes shared-33 wk as the card block (`ke = r ? Vh : dh`), and ED renders
+  // no tray under the card (`!X && [Fp, kw { position: "below" }]`): the chin is the composer's own.
+  const marlin = COMPOSER_MARLIN_DESIGN;
+  return <div className={cdsClassNames(slot.baseClass, marlin ? slot.marlinWidthClass : slot.widthClass, slot.dockClass, cardSlotHeadroom && slot.headroomClass)} {...{ [slot.attribute]: '' }}>
     <div ref={bandRef} className={cdsClassNames(band.baseClass, band.dockClass, cardSlotHeadroom && band.headroomClass)} />
-    <div ref={cardRef} className={cdsClassNames(cardBlock.dockClass, cardSlotHeadroom && cardBlock.headroomClass)}>
+    <div ref={cardRef} className={cdsClassNames(marlin ? cardBlock.marlinDockClass : cardBlock.dockClass, cardSlotHeadroom && cardBlock.headroomClass)}>
       <div className={composerClass}>{children}</div>
-      <div aria-hidden inert className={cdsClassNames(tray.className, tray.closedRows)}><div className={tray.innerClass} /></div>
+      {!(marlin && tray.hiddenWhenMarlin) && <div aria-hidden inert className={cdsClassNames(tray.className, tray.closedRows)}><div className={tray.innerClass} /></div>}
     </div>
   </div>;
 }

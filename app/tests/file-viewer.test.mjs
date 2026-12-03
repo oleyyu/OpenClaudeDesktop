@@ -1,3 +1,4 @@
+import { releaseLoadDocument } from './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -19,6 +20,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
   S = await server.ssrLoadModule('/src/source-session.jsx');
   V = await server.ssrLoadModule('/src/source-file-viewer.jsx');
+  releaseLoadDocument(); // U-ALL-FIX-1126 integration: the renders below run without a DOM, as before cds-core wave cc3
 });
 after(() => server?.close());
 const h = React.createElement;
@@ -176,10 +178,11 @@ test('README without a line opens as the Markdown preview with a "View source" t
   const tab = { path: 'README.md', text: '# Read me\n\nBody text.\n\nline four\n' };
   const markup = panel({ view: filesView(tab) });
   const sub = markup.slice(markup.indexOf('<div class="epitaxy-panel-subheader sfv-subheader">'), markup.indexOf('<div class="sfv-body">'));
-  // W14-code r4 css4-pane-toggle-icon-buttons: cd2efac6e `a(T,{size:"base",onClick:Zy,"aria-label":$y,icon:eb,variant:"ghost",
-  // iconOnly:!0})` — the CDS ghost iconOnly Button (size base), not the host .source-icon-button.sfv-view-toggle.
-  assert.match(sub, /<button type="button" data-cds="Button" data-cds-icon-only="" data-cds-ghost="" class="[^"]*" aria-label="View source" data-view-toggle=""[^>]*>(?:(?!<\/button>)[\s\S])*data-cds="Icon"/);
-  assert.doesNotMatch(sub, /source-icon-button|sfv-view-toggle/);
+  // Segmented Preview / View source toggle + Markdown Outline + subheader actions menu.
+  assert.match(sub, /data-view-toggle=""[\s\S]*aria-label="Preview"[\s\S]*aria-label="View source"/);
+  assert.match(sub, /data-file-outline-trigger=""/);
+  assert.match(sub, /data-file-subheader-menu=""/);
+  assert.doesNotMatch(sub, /source-icon-button/);
   assert.ok(sub.indexOf('source-file-breadcrumb') < sub.indexOf('View source'), 'the toggle follows the breadcrumb');
   assert.match(markup, /data-file-view="preview"/);
   const body = markup.slice(markup.indexOf('<div class="sfv-body">'));
@@ -339,7 +342,7 @@ test('B13: HTML opens in the preview frame, SVG as the drawn image, PDF in an if
   const frame = { register: async () => ({ url: 'oc-file-preview://t/site/index.html' }), release: () => {} };
   const html = renderToStaticMarkup(h(V.SourceFileViewer, { file: page, displayPath: page.path, fullPath: '/w/site/index.html', scopeKey: 'k', previewFrame: frame }));
   assert.match(html, /data-file-view="preview"/);
-  assert.match(html, /aria-label="View source" data-view-toggle=""/);
+  assert.match(html, /data-view-toggle=""[\s\S]*aria-label="View source"/);
   assert.match(html, /<div data-file-viewer="" data-file-preview="html" class="relative flex-1 min-h-0 flex flex-col"><div class="absolute inset-0"><div class="flex items-center justify-center h-full w-full source-pane-state"><span role="status" aria-label="Loading file"/);
   assert.doesNotMatch(html, /class="sfv-line"/);
   // Opened at a line (a chip, Find in file) it starts on the source; without a frame host there is no preview.
@@ -351,11 +354,11 @@ test('B13: HTML opens in the preview frame, SVG as the drawn image, PDF in an if
   // The Files pane hosts frames for its workspace.
   const pane = panel({ view: filesView(page) });
   assert.match(pane, /data-file-view="source"/);
-  assert.match(pane, /aria-label="Preview" data-view-toggle=""/);
+  assert.match(pane, /data-view-toggle=""[\s\S]*aria-label="Preview"/);
   assert.doesNotMatch(pane, /data-file-preview="html"/);
   const svg = renderToStaticMarkup(h(V.SourceFileViewer, { file: { path: 'logo.svg', text: '<svg xmlns="http://www.w3.org/2000/svg"/>' }, displayPath: 'logo.svg', fullPath: '/w/logo.svg', scopeKey: 'k' }));
   assert.match(svg, /<div data-file-viewer="" data-file-preview="svg" class="flex-1 min-h-0 \[contain:strict\] sfv-media"><div class="h-full overflow-auto p-md flex items-center justify-center"><img src="data:image\/svg\+xml;charset=utf-8,%3Csvg%20xmlns[^"]*" alt="logo\.svg" class="max-w-full max-h-full object-contain"\/>/);
-  assert.match(svg, /aria-label="View source" data-view-toggle=""/);
+  assert.match(svg, /data-view-toggle=""[\s\S]*aria-label="View source"/);
   // U-2: the PDF frame loads the claude-media URL main mints for the file (frame-src claude-media:), never file://.
   const pdf = withMediaBridge(() => renderToStaticMarkup(h(V.SourceFileViewer, { file: { path: 'docs/Spec.pdf', unavailable: 'pdf' }, displayPath: 'docs/Spec.pdf', fullPath: '/w/docs/Spec.pdf', scopeKey: 'k' })));
   assert.match(pdf, new RegExp(`<div data-file-viewer="" data-file-media="pdf" class="flex-1 min-h-0 \\[contain:strict\\] sfv-media"><div class="h-full w-full relative overflow-hidden"><iframe src="${tokenPattern('/w/docs/Spec.pdf')}" title="Spec\\.pdf" class="h-full w-full border-0 sfv-pdf"></iframe>`));

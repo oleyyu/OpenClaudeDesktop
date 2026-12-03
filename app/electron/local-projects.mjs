@@ -2,12 +2,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { addKnowledge, addKnowledgeText, insideKnowledge, listKnowledge, removeKnowledge, statsOf, MAX_FILE_BYTES, MAX_FILES } from './project-knowledge.mjs';
+import { addKnowledge, addKnowledgeText, insideKnowledge, listKnowledge, readKnowledgeText, removeKnowledge, statsOf, MAX_FILE_BYTES, MAX_FILES } from './project-knowledge.mjs';
 import { normalizeProjectSettings } from './chat-tools-store.mjs'; // w13-close-main-process: packaged (src/ is not)
 
 // w13-chatfn-projects: a project holds Chat and Cowork sessions (official shared-16 yf / fm "Add to project", "Change
 // project", "Remove from project"); a Code session never belongs to one.
 export const PROJECT_SURFACES = Object.freeze(['chat', 'cowork']);
+// fix4/archived-project: archive's `archivedAt` (source-projects.jsx isArchivedProject) and official shared-123
+// archivedNoNew, main's refusal for an archived project's open / new session.
+const isArchived = project => typeof project?.archivedAt === 'string' && project.archivedAt !== '';
+const ARCHIVED_NO_NEW = 'This project is archived. No new chats can be created.';
 
 // pickFiles(): the main process's own open dialog (absolute paths, [] when cancelled), for knowledge-add; the renderer
 // never names a file to copy.
@@ -17,8 +21,10 @@ export async function localProjects(config, request, { dataDir, approveFolder = 
   if (request.action === 'create') {
     const name = typeof request.name === 'string' ? request.name.trim() : '';
     const description = typeof request.description === 'string' ? request.description.trim() : '';
+    const instructions = typeof request.instructions === 'string' ? request.instructions.trim() : '';
     if (!name || name.length > 200) throw new Error('Enter a project name of 1–200 characters.');
     if (description.length > 4000) throw new Error('Project description is too long.');
+    if (instructions.length > 16000) throw new Error('Invalid project instructions.');
     if (request.folder && (typeof request.folder !== 'string' || !path.isAbsolute(request.folder))) throw new Error('Choose a directory.');
     const id = randomUUID();
     const cwd = request.folder ? approveFolder(request.folder) : path.join(dataDir, 'projects', id);
@@ -28,7 +34,7 @@ export async function localProjects(config, request, { dataDir, approveFolder = 
       if (!(await fs.stat(cwd)).isDirectory()) throw new Error('Choose a directory.');
     } else await fs.mkdir(cwd, { recursive: true });
     const timestamp = now();
-    const project = { id, name, description, cwd, createdAt: timestamp, updatedAt: timestamp };
+    const project = { id, name, description, ...(instructions ? { instructions } : {}), cwd, createdAt: timestamp, updatedAt: timestamp };
     config.localProjects = [...projects, project];
     return project;
   }
@@ -83,6 +89,30 @@ export async function localProjects(config, request, { dataDir, approveFolder = 
     if (result.added.length) project.updatedAt = now();
     return { ...result, files: await listKnowledge(dataDir, project.id) };
   }
+  // library-fix Q8: the knowledge preview (official c52b32660 ge → c9260427e P) reads one file's text; nothing changes.
+  if (request.action === 'knowledge-read') return readKnowledgeText(dataDir, project.id, request.fileId);
+  // library-fix Q7: official card menu wr "Archive" (archive-space-trigger) and the project page menu eR
+  // "Archive" / "Unarchive" / "Delete". Archive only hides the project; its sessions, knowledge and folder stay.
+  if (request.action === 'archive' || request.action === 'unarchive') {
+    if (request.action === 'archive') project.archivedAt = now(); else delete project.archivedAt;
+    project.updatedAt = now();
+    return project;
+  }
+  // Delete removes OpenClaude's record of the project only: its sessions leave the project (applyProjectContext would
+  // otherwise refuse to resume them), and the project folder and the knowledge copies stay on disk.
+  if (request.action === 'delete') {
+    config.localProjects = projects.filter(entry => entry.id !== project.id);
+    const metadata = config.sessionMetadata ?? {};
+    const cleared = [];
+    const next = {};
+    for (const [threadId, entry] of Object.entries(metadata)) {
+      if (entry?.projectId === project.id) { const { projectId: _gone, ...rest } = entry; next[threadId] = rest; cleared.push(threadId); } else next[threadId] = entry;
+    }
+    if (cleared.length) config.sessionMetadata = next;
+    // The sidebar's project order forgets it too (main bumps sidebarRevision and emits sidebar-state after a delete).
+    if (Array.isArray(config.projectOrder) && config.projectOrder.includes(project.id)) config.projectOrder = config.projectOrder.filter(id => id !== project.id);
+    return { removed: project.id, clearedThreadIds: cleared };
+  }
   if (request.action === 'knowledge-remove') {
     const result = await removeKnowledge(dataDir, project.id, request.fileId);
     project.updatedAt = now();
@@ -102,6 +132,9 @@ export async function localProjects(config, request, { dataDir, approveFolder = 
     return { threadId, sessionMetadata: next };
   }
   if (request.action === 'open') {
+    // fix4/archived-project: an archived project's page opens without this (official c71dee58b draws it with no
+    // composer); opening it would make its folder Cowork's again.
+    if (isArchived(project)) throw new Error(ARCHIVED_NO_NEW);
     if (!(await fs.stat(project.cwd)).isDirectory()) throw new Error('Project folder is unavailable.');
     project.updatedAt = now();
     config.surfaceFolders = { ...config.surfaceFolders, cowork: project.cwd };
@@ -149,6 +182,8 @@ export function applyProjectContext(config, method, params, surface) {
   // A Cowork session works in the project's folder; a Chat session (w13-chatfn-projects, read-only by its surface's
   // policy) is started there, whatever folder the chat home had.
   if (!project || (method === 'thread/start' && !(surface === 'cowork' ? project.cwd === params.cwd : surface === 'chat'))) throw new Error('Project does not match this workspace.');
+  // fix4/archived-project: no new session in an archived project (shared-123 archivedNoNew, the page's empty state).
+  if (method === 'thread/start' && isArchived(project)) throw new Error(ARCHIVED_NO_NEW);
   if (method === 'thread/start' && surface === 'chat' && typeof project.cwd === 'string' && path.isAbsolute(project.cwd)) params.cwd = project.cwd;
   if (project.instructions) params.developerInstructions = [params.developerInstructions, 'Project instructions:\n' + project.instructions].filter(Boolean).join('\n\n');
   return project;

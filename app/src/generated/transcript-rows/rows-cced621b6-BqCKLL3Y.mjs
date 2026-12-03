@@ -2,7 +2,6 @@
 // Edit the extractor or src/source-transcript-rows-adapters.jsx, never this file.
 import { Sw as e, yw as t } from "./rows-shared-9-CM21XrJw.mjs";
 function n() {
-  let n = t("CaretRightFilled");
-  return n === void 0 ? void 0 : { name: n, headSize: "sm", dropStyle: e };
+  return void 0;
 }
 export { n };

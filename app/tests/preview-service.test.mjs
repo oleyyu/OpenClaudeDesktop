@@ -1151,3 +1151,73 @@ test('outside sites: Allow once lasts while the tab stays on the site; Always al
   await assert.rejects(agent.navigate('https://other.example/'), /didn’t allow opening other\.example/);
   assert.deepEqual(saved, []);
 });
+
+test('device metrics override waits for a live renderer view (avoids Electron SetDeviceEmulationSize SIGSEGV on fresh/revived/crashed views)', async (t) => {
+  const cwd = project(null);
+  const fake = fakeElectron();
+  // Defer loadURL's did-navigate so we can inspect CDP calls made during ensureView/attachDebugger before navigation commits.
+  const Base = fake.electron.WebContentsView;
+  const pendingNavs = [];
+  let osPid = 0;
+  let isCrashed = false;
+  fake.electron.WebContentsView = class extends Base {
+    constructor(options) {
+      super(options);
+      const wc = this.webContents;
+      wc.getOSProcessId = () => osPid;
+      wc.isCrashed = () => isCrashed;
+      wc.isLoadingMainFrame = () => false;
+      wc.loadURL = async (url) => {
+        wc.emit('did-start-loading');
+        await new Promise((resolve) => { pendingNavs.push({ url, release: () => {
+          osPid = 12345;
+          isCrashed = false;
+          wc.entries = [...wc.entries.slice(0, wc.index + 1), url];
+          wc.index = wc.entries.length - 1;
+          wc.url = url;
+          wc.title = `Title of ${url}`;
+          wc.emit('did-navigate', {}, url);
+          setImmediate(() => { wc.emit('did-finish-load'); wc.emit('did-stop-loading'); });
+          resolve();
+        } }); });
+      };
+    }
+  };
+  const { instance } = service(cwd, fake);
+  t.after(() => { instance.dispose(); fs.rmSync(cwd, { recursive: true, force: true }); });
+  const sender = fake.sender();
+  const overrides = () => fake.cdp.filter(([method]) => method === 'Emulation.setDeviceMetricsOverride');
+
+  // 1. Set non-responsive preset before any view exists, then navigate: ensureView/attachDebugger must NOT send setDeviceMetricsOverride before navigation commits.
+  await instance.call(sender, 'preview-emulate', { sessionId: 's1', preset: 'mobile', colorScheme: 'dark' });
+  const nav = instance.call(sender, 'preview-navigate', { sessionId: 's1', url: 'http://localhost:3000/' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(overrides().length, 0, 'no setDeviceMetricsOverride before renderer view is live');
+  pendingNavs.pop().release();
+  await nav;
+  await instance._previews.get('s1').emulating;
+  assert.equal(overrides().length, 1, 'deferred emulation applies once navigation commits');
+  assert.equal(overrides()[0][1].width, 375);
+
+  // 2. Renderer crashes: subsequent emulate / attach must NOT send setDeviceMetricsOverride while crashed.
+  const entry = instance._previews.get('s1');
+  osPid = 0;
+  isCrashed = true;
+  entry.view.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const beforeCrashEmulate = overrides().length;
+  await instance.call(sender, 'preview-emulate', { sessionId: 's1', preset: 'custom', width: 420, height: 680 });
+  await entry.emulating;
+  assert.equal(overrides().length, beforeCrashEmulate, 'no setDeviceMetricsOverride while renderer is crashed');
+
+  // 3. Navigating to recover re-enables emulation and applies the latest viewport.
+  const recover = instance.call(sender, 'preview-navigate', { sessionId: 's1', url: 'http://localhost:3000/recovered' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(overrides().length, beforeCrashEmulate, 'still deferred until recovery navigation commits');
+  pendingNavs.find((item) => item.url === 'http://localhost:3000/recovered').release();
+  await recover;
+  await entry.emulating;
+  assert.equal(overrides().length, beforeCrashEmulate + 1, 're-applies viewport after recovery');
+  assert.equal(overrides().at(-1)[1].width, 420);
+  assert.equal(overrides().at(-1)[1].height, 680);
+});

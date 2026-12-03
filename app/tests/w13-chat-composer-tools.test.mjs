@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -51,14 +52,16 @@ test('the generator is current (--check)', async () => {
   // w13-chatfn-tools (review 补做): Es / Ms, the Add to project popup's literals; regions-chat: + Yj (4.16336.0).
   // r2 chat-home-r2-01: + wP / vP / bP (shared-8, the + menu's CDS Dropdown) and the c752b32f8 row renderers ha … ja.
   assert.deepEqual(Object.keys(manifest.roots).sort(), ['Es', 'Fs', 'Js', 'Ms', 'Tz', 'Ws', 'Yj', 'cN', 'iN', 'ia', 'kF', 'ks', 'lN', 'na', 'oN', 'ra', 'sN', 'yz',
-    'wP', 'vP', 'bP', 'ha', 'ga', '_a', 'ba', 'Sa', 'Aa', 'Da', 'ka', 'ja', 'ma'].sort()); // r3 chat-home-r3-01: + ma (the toggle row's switch)
+    'wP', 'vP', 'bP', 'ha', 'ga', '_a', 'ba', 'Sa', 'Aa', 'Da', 'ka', 'ja', 'ma',
+    // composer U-ALL-FIX-1126 new#1: + wM (the Cowork + menu's Add folder row).
+    'wM'].sort()); // r3 chat-home-r3-01: + ma (the toggle row's switch)
   assert.deepEqual(Object.fromEntries(Object.entries(manifest.roots).map(([key, root]) => [key, `${root.source}#${root.local}`])), {
     kF: 'shared-8-BqfCbkJd.js#TP', iN: 'shared-8-BqfCbkJd.js#Wj', oN: 'shared-8-BqfCbkJd.js#Kj', sN: 'shared-8-BqfCbkJd.js#qj',
     cN: 'shared-8-BqfCbkJd.js#Jj', Yj: 'shared-8-BqfCbkJd.js#Yj', lN: 'shared-8-BqfCbkJd.js#Xj', na: 'c752b32f8-NSBu06gO.js#Ia',
     ra: 'c752b32f8-NSBu06gO.js#La', ia: 'c752b32f8-NSBu06gO.js#Ra', Js: 'c752b32f8-NSBu06gO.js#Vc', Ws: 'c752b32f8-NSBu06gO.js#Rc',
     Fs: 'c752b32f8-NSBu06gO.js#kc', ks: 'c752b32f8-NSBu06gO.js#wc', Es: 'c752b32f8-NSBu06gO.js#xc', Ms: 'c752b32f8-NSBu06gO.js#Ec',
     Tz: 'shared-33-DtdykY0y.js#Cq', yz: 'shared-33-DtdykY0y.js#_q',
-    wP: 'shared-8-BqfCbkJd.js#wP', vP: 'shared-8-BqfCbkJd.js#vP', bP: 'shared-8-BqfCbkJd.js#bP', ha: 'c752b32f8-NSBu06gO.js#ha',
+    wP: 'shared-8-BqfCbkJd.js#wP', vP: 'shared-8-BqfCbkJd.js#vP', wM: 'shared-8-BqfCbkJd.js#wM' /* composer U-ALL-FIX-1126 new#1 */, bP: 'shared-8-BqfCbkJd.js#bP', ha: 'c752b32f8-NSBu06gO.js#ha',
     ga: 'c752b32f8-NSBu06gO.js#ga', _a: 'c752b32f8-NSBu06gO.js#_a', ba: 'c752b32f8-NSBu06gO.js#ba', Sa: 'c752b32f8-NSBu06gO.js#Sa',
     Aa: 'c752b32f8-NSBu06gO.js#Aa', Da: 'c752b32f8-NSBu06gO.js#Da', ka: 'c752b32f8-NSBu06gO.js#ka', ja: 'c752b32f8-NSBu06gO.js#ja',
     ma: 'c752b32f8-NSBu06gO.js#ma' });

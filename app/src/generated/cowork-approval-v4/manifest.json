@@ -656,7 +656,7 @@
       "target": "shared-26.mjs",
       "source": "shared-26-B-POtn5S.js",
       "sourceSha256": "c908911d08e9fa275c39f71e0f1f35c1ac65961c285bdd1a233b9745f3b6f5ed",
-      "sha256": "c8389d9cc11af76f0fab16ce161f92bc57a2c4fae71f89eed3b60a9f1f78ff47",
+      "sha256": "0fcfd4fcf26dfbf66a7e448c4796601317d78779e2e467ba8e7959bee9e56abc",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1368,7 +1368,11 @@
           "kind": "generated"
         }
       ],
-      "exports": {},
+      "exports": {
+        "cT": "ApprovalActions",
+        "lT": "ApprovalActionButton",
+        "eT": "useApprovalAllowArm"
+      },
       "sharedExports": [
         "BC",
         "GG",
@@ -1376,7 +1380,6 @@
         "UC",
         "Uk",
         "WC",
-        "cT",
         "mw",
         "pw",
         "uT",
@@ -1425,7 +1428,7 @@
       "target": "cef5c410f.mjs",
       "source": "cef5c410f-CltsPYHI.js",
       "sourceSha256": "6108f3f21ce43b99a1dbd0dbe67de459bb620535c7b2d6658651b684f27c2de0",
-      "sha256": "6776fcc49e11733e79e18c1a2ac94a904d1182d7eacaa5aef4e0a94506aa52a8",
+      "sha256": "6e52cee56c1cf060e5663ad534f295156e8feb42e4f34f68921e94302e569b65",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2017,6 +2020,7 @@
         "yi"
       ],
       "heldByViewTabs": [
+        "$e",
         "$r",
         "Ai",
         "Ar",
@@ -2025,6 +2029,7 @@
         "Ei",
         "IX",
         "Oi",
+        "Qe",
         "Si",
         "Ti",
         "Xr",
@@ -2047,6 +2052,7 @@
         "ji",
         "ki",
         "li",
+        "ln",
         "mi",
         "ni",
         "nn",
@@ -2665,31 +2671,43 @@
       "heldByViewTabs": [
         "$j",
         "AM",
+        "Aa",
         "BM",
         "Bj",
         "EM",
         "FM",
         "Fj",
+        "GM",
+        "Ga",
         "HM",
         "Hj",
         "IM",
         "Ij",
+        "Ja",
         "Jj",
+        "Ka",
+        "Kw",
         "LM",
         "Lj",
+        "MF",
         "Nj",
         "OM",
         "PM",
         "Qj",
         "RM",
         "SM",
+        "UM",
+        "Ua",
         "Vj",
+        "WM",
+        "Wa",
         "Wj",
         "X",
         "Xj",
         "Yj",
         "Zj",
         "_M",
+        "_o",
         "aM",
         "bM",
         "cM",
@@ -2697,10 +2715,13 @@
         "eM",
         "fM",
         "gM",
+        "hM",
         "iM",
         "jM",
+        "ja",
         "jj",
         "kM",
+        "ka",
         "lM",
         "mM",
         "nM",
@@ -2712,6 +2733,7 @@
         "tM",
         "uM",
         "vM",
+        "vo",
         "wM",
         "xM",
         "yM",
@@ -3209,10 +3231,37 @@
         "vF"
       ],
       "heldByViewTabs": [
+        "AD",
+        "BF",
+        "CD",
+        "ED",
+        "GF",
         "GP",
+        "HF",
         "HP",
+        "KF",
+        "MD",
+        "ND",
+        "PD",
+        "RF",
+        "TD",
+        "UF",
+        "VF",
         "VP",
-        "WP"
+        "WF",
+        "WP",
+        "YP",
+        "ZP",
+        "hD",
+        "hF",
+        "jD",
+        "kD",
+        "lT",
+        "mD",
+        "mF",
+        "oF",
+        "vF",
+        "wD"
       ]
     },
     {
@@ -4138,7 +4187,7 @@
       "target": "ccbc7e432.mjs",
       "source": "ccbc7e432-DK6QVgWB.js",
       "sourceSha256": "1aeafd92999f1be372681e4b5a2ac2e47e7b98b81dc2dc9aba3329d70d095f55",
-      "sha256": "95ecf81fc6d79ff03acd9698469adde0fa9c1d2926724649ebf068f656ec786d",
+      "sha256": "e429d4c3bb1e2b2f46f6234bd7ddbb5dd91d0a40fc419edc2a83bcb8a30cc093",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4966,7 +5015,7 @@
       "target": "cfbacea79.mjs",
       "source": "cfbacea79-D3vYxuG4.js",
       "sourceSha256": "49677f93d8eadcdbed35bd41b6534a72012ee811028c1f9d2a8aef1d4132033d",
-      "sha256": "4bdf86663ca737db60084d7723803de2ff2f327b1ed6d26c43482381c9b5cf7f",
+      "sha256": "8b4895c74c5ed81131de52f69294fb7d5967ddd829f0d9fcded9a4dbe0dc0bb5",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5469,7 +5518,7 @@
       "target": "c14f706e5.mjs",
       "source": "c14f706e5-Bqtc_XFV.js",
       "sourceSha256": "bf67a07832bebc290d452b310898f93b4d704d380fdb4d6a1d95ec9bc0f4866d",
-      "sha256": "de7b84d523860b316ef3272a4c2df1a71fa4807e1b39102b280e9bedbc01ff4a",
+      "sha256": "0d336aeec2f40eb263278a5908c3d2f10f38bebe451544f49c5c1d7bc2c4328b",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6010,7 +6059,7 @@
         {
           "local": "ce",
           "from": "./shared-26.mjs",
-          "name": "cT",
+          "name": "ApprovalActions",
           "via": "shared-26-B-POtn5S.js:Vf",
           "kind": "generated"
         },
@@ -6338,7 +6387,7 @@
       "target": "c9d6d9802.mjs",
       "source": "c9d6d9802-DYBH81aC.js",
       "sourceSha256": "475bafa1fd3aedb377279b2b6e45b3dbdece95a54b32fa6c28c8cefea32283d0",
-      "sha256": "85c28128bc630367b5faf3d707980d73c8395d6c341f906add38f3c9b7cbb5f5",
+      "sha256": "de9a75d76227b61487212715986e7f2bf0d041a1b8c85cd45be0888db4fa31c8",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6571,10 +6620,10 @@
         },
         {
           "local": "o",
-          "from": "../frame-sidebar-nav/shared-183.mjs",
+          "from": "../cds-core/shared-183.mjs",
           "name": "X",
           "via": "shared-183-B2N6Zy4J.js:im",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "X"
         },
         {
@@ -6656,7 +6705,7 @@
       "target": "c3b2e82df.mjs",
       "source": "c3b2e82df-BjgqsML2.js",
       "sourceSha256": "a3e1a5cbe0bdc8d62b66409d6b4d334ee8b19cce56977a305595236cdc59e9bb",
-      "sha256": "df9ff62a59eb09190aec85e718bda9ef9fa195ae16a7513d3feaee89425faa65",
+      "sha256": "a80cbc442f428971bcf86c88dc8fb48a0c4de738ccb68c6fac9824624571732c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -7344,7 +7393,7 @@
       "target": "shared-36.mjs",
       "source": "shared-36-fqRFYwOb.js",
       "sourceSha256": "46b37c8c361e9b83b9e10257008f0ace79f91e1ec68a8d20b136de35644b7719",
-      "sha256": "687e842548832f2817b8e0742c764eccae946a56df946b57738941d45f2ddb21",
+      "sha256": "22fb7d76a18e285c639e92d1c1a2160b7deb2f9606b3b47cfe68099385a33fa4",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -7459,7 +7508,10 @@
         "bb",
         "xb"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "bb",
+        "xb"
+      ]
     },
     {
       "target": "c872a4b94.mjs",
@@ -7552,7 +7604,7 @@
       "target": "c96142a4d.mjs",
       "source": "c96142a4d-DqOQjECe.js",
       "sourceSha256": "7d829f3a5d40f1ce29eb260f67528f67123052bb1a6d4559cee0c60db732f8d3",
-      "sha256": "c8283a1c12746b274f935b26f7fe47a63e572f17d28f22ea736274dd66ae6b5d",
+      "sha256": "534cf79493250c68ba0ff42dc980e09c0b00d2c4ab7403fc4056ed742e034024",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -8262,10 +8314,10 @@
         },
         {
           "local": "ye",
-          "from": "../frame-sidebar-nav/shared-183.mjs",
+          "from": "../cds-core/shared-183.mjs",
           "name": "X",
           "via": "shared-183-B2N6Zy4J.js:im",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "X"
         },
         {
@@ -8313,6 +8365,272 @@
       "features": [
         "gn=O?\"decline\":\"deny\""
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cef5c410f-CltsPYHI.js#y",
+      "why": "6.28899.6 cef5c410f-LfpQaG53.js#b (cowork-r2-03): inline value chip accepts hint wrapper callback",
+      "fromSha256": "fed3a674a264a6af9315ffa791ecb69a878140016f0d19fa7b3aa25032cf0249",
+      "toSha256": "aba8e0b78d7b906d40c28d30a58d4cb8c8dead4a27cf180c41ba382f2441ccbe",
+      "from": "{icon:a,truncate:s,capped:c,wraps:l,keepChars:u,keepEmojiForm:p,text:m}=i",
+      "to": "{icon:a,truncate:s,capped:c,wraps:l,keepChars:u,keepEmojiForm:p,hint:mh,text:m}=i"
+    },
+    {
+      "binding": "cef5c410f-CltsPYHI.js#y",
+      "why": "6.28899.6 cef5c410f-LfpQaG53.js#b (cowork-r2-03): inline value chip allows hinted button overflow and wraps text via hint()",
+      "fromSha256": "730e66e7217fc9799553d436a1db5a6b2b386b3611a46853976c05f8825ca751",
+      "toSha256": "f56c20d4ed8be5d5efc6ccde19fd42aab07a0ab802ef06117cfa53c527a51c01",
+      "from": "M=h&&\"min-w-0 truncate\",N=J1($,16,M)?K1($,16,M,e(\"[unicode-bidi:plaintext]\",M)):$[17],P=J3($,18,S,j,N)?K3($,18,S,j,N,t(\"span\",{ref:E,style:j,className:N,children:S})):$[21]",
+      "to": "M=h&&\"min-w-0 truncate\",Nh=h&&mh&&\"has-[>button]:overflow-visible\",N=e(\"[unicode-bidi:plaintext]\",M,Nh),Ph=mh?mh(S):S,P=t(\"span\",{ref:E,style:j,className:N,children:Ph})"
+    },
+    {
+      "binding": "cef5c410f-CltsPYHI.js#y",
+      "why": "6.28899.6 cef5c410f-LfpQaG53.js#b (cowork-r2-03): truncation tooltip measures inner hinted button when present",
+      "fromSha256": "1bdd79f6934dfcafc6ef43381c5de870d6d78b60936ce34f58a6df30ec8ea32f",
+      "toSha256": "3e4e75e2932bba395b5fa81d0443adaea0448565a5c0fad21447e6039585bba0",
+      "from": "let e=E.current;return e!==null&&e.scrollWidth>e.clientWidth",
+      "to": "let e=E.current?.querySelector(\"button\")??E.current;return e!==null&&e.scrollWidth>e.clientWidth"
+    },
+    {
+      "binding": "cef5c410f-CltsPYHI.js#x",
+      "why": "6.28899.6 cef5c410f-LfpQaG53.js#S (cowork-r2-03): Details card shell adopts --hub-card-text-indent, title clip-path, titleIconOnTop row, CaretRight detailsLabel fold trigger, and within/data-scrolls-inside",
+      "fromSha256": "bd960ba7e27001ee244d7d0b57cf0b2c20300848c62a12818b262d46c556771c",
+      "toSha256": "d3f2b9b1f1ccbbea786dc5d7f2def37aa1790ac8889f0cc8a5a77e02db2b90dc",
+      "from": "{title:r,titleIcon:i,badge:a,summary:o,details:l,detailsOpen:d,onDetailsOpenChange:f,footer:m,className:h,titleClassName:g,\"data-testid\":_}=e,v=_===void 0?\"hub-approval-card\":_,y=l!=null&&typeof l!=\"boolean\",b=o!=null&&typeof o!=\"boolean\",x=a!=null&&typeof a!=\"boolean\",S=m!=null&&typeof m!=\"boolean\",C;if(J5($,0,d,y,r,g,i)){let e=u(\"text-heading text-primary text-start\",\"ps-1\",g),a=i!=null,o=J2($,6,a,i)?K2($,6,a,i,a?t(\"span\",{className:\"me-xs inline-flex h-[1lh] shrink-0 items-center self-start text-secondary\",children:i}):null):$[8];C=y?t(s.Trigger,{render:n(\"button\",{type:\"button\",className:u(e,\"cds-reset flex min-w-0 max-w-full items-baseline select-none self-start rounded border-0 outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden\"),children:[o,t(\"span\",{className:\"min-w-0 max-w-full overflow-x-clip text-balance\",children:r}),t(\"span\",{className:\"ms-1 inline-flex h-[1lh] shrink-0 items-center self-start\",children:t(c,{name:\"CaretDown\",size:\"xs\",rotate:d?0:-90,className:\"text-secondary transition-transform duration-fast motion-reduce:transition-none\"})})]})}):a?n(\"p\",{className:u(e,\"flex min-w-0 max-w-full items-baseline\"),children:[o,t(\"span\",{className:\"min-w-0 max-w-full overflow-x-clip text-balance\",children:r})]}):t(\"p\",{className:u(\"min-w-0 max-w-full overflow-x-clip text-balance\",e),children:r}),K5($,0,d,y,r,g,i,C)}else C=$[5];let w=C,T=J2($,9,a,x)?K2($,9,a,x,x?t(\"div\",{className:\"flex min-w-0 max-w-full pt-xs\",children:a}):null):$[11],E=J2($,12,b,o)?K2($,12,b,o,b?t(\"div\",{className:u(\"pt-xs text-body text-secondary\",\"ps-1\"),children:o}):null):$[14],D=J2($,15,m,S)?K2($,15,m,S,S?t(\"div\",{\"data-size\":\"sm\",className:\"pt-md empty:hidden\",children:m}):null):$[17],O=J1($,18,h)?K1($,18,h,u(p,\"px-md py-md font-sans text-body text-primary transition-shadow duration-base ease-out hover:shadow-panel-md focus-within:shadow-panel-md motion-reduce:transition-none\",h)):$[19],k=J5($,20,T,l,d,D,y,f,E,w)?K5($,20,T,l,d,D,y,f,E,w,y?n(s.Root,{className:\"flex min-w-0 flex-col\",open:d,onOpenChange:f,children:[w,T,E,t(s.Panel,{className:\"w-full\",children:t(\"div\",{className:\"pt-sm\",children:l})}),D]}):n(\"div\",{className:\"flex min-w-0 flex-col\",children:[w,T,E,D]})):$[28];return J3($,29,O,k,v)?K3($,29,O,k,v,t(\"div\",{\"data-testid\":v,\"data-surface\":\"popover\",className:O,children:k})):$[32]",
+      "to": "{title:r,detailsLabel:dl6,titleIcon:i,titleIconOnTop:it6,badge:a,summary:o,details:l,detailsOpen:d,onDetailsOpenChange:f,detailsFold:df6,footer:m,within:wi6,className:h,titleClassName:g,\"data-testid\":_}=e,itOn=it6!==void 0&&it6,dfOn=df6===void 0||df6,v=_===void 0?\"hub-approval-card\":_,y=l!=null&&typeof l!=\"boolean\",b=o!=null&&typeof o!=\"boolean\",x=a!=null&&typeof a!=\"boolean\",S=m!=null&&typeof m!=\"boolean\",kp6=\"min-w-0 max-w-full overflow-x-clip text-balance [clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]\",e6=u(\"text-heading text-primary text-start\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\",g),a6=i!=null,o6=a6&&!itOn?t(\"span\",{className:\"me-xs inline-flex h-[1lh] shrink-0 items-center self-start text-secondary\",children:i}):null,M6=a6&&itOn?t(\"div\",{className:u(\"mb-sm flex min-h-control items-center\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\"),children:i}):null,d6=y?\"div\":\"p\",A6=y&&dfOn,C=A6&&dl6===void 0?t(s.Trigger,{render:n(\"button\",{type:\"button\",className:u(e6,\"cds-reset flex min-w-0 max-w-full items-baseline select-none self-start rounded border-0 outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden\"),children:[o6,t(\"span\",{className:kp6,children:r}),t(\"span\",{className:\"ms-1 inline-flex h-[1lh] shrink-0 items-center self-start\",children:t(c,{name:\"CaretDown\",size:\"xs\",rotate:d?0:-90,className:\"text-secondary transition-transform duration-fast motion-reduce:transition-none\"})})]})}):a6?n(\"p\",{className:u(e6,\"flex min-w-0 max-w-full items-baseline\"),children:[o6,t(\"span\",{className:kp6,children:r})]}):t(d6,{className:u(kp6,e6),children:r}),w=C,P6=A6&&dl6!==void 0?t(s.Trigger,{render:n(\"button\",{type:\"button\",className:u(\"cds-reset mt-sm flex items-center gap-xs self-start rounded border-0 text-body text-secondary outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\"),children:[t(c,{name:\"CaretRight\",size:\"xs\",rotate:d?90:0,className:\"transition-transform duration-fast motion-reduce:transition-none\"}),dl6]})}):null,T=x?t(\"div\",{className:\"flex min-w-0 max-w-full pt-xs\",children:a}):null,E=b?t(\"div\",{className:u(\"pt-xs text-body text-secondary\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\"),children:o}):null,D=S?t(\"div\",{\"data-size\":\"sm\",className:\"pt-md empty:hidden\",children:m}):null,z6=wi6?\"\":void 0,B6=!wi6&&\"px-md py-md\",O=u(p,B6,\"font-sans text-body text-primary transition-shadow duration-base ease-out hover:shadow-panel-md focus-within:shadow-panel-md motion-reduce:transition-none\",h),k=y?n(s.Root,{className:\"flex min-w-0 flex-col\",open:d,onOpenChange:f,children:[M6,w,T,E,P6,t(s.Panel,{className:\"w-full\",children:t(\"div\",{className:\"pt-sm\",children:l})}),D]}):n(\"div\",{className:\"flex min-w-0 flex-col\",children:[M6,w,T,E,D]}),H6=wi6?wi6(k):k;return t(\"div\",{\"data-testid\":v,\"data-surface\":\"popover\",\"data-scrolls-inside\":z6,className:O,children:H6})"
+    },
+    {
+      "binding": "ccbc7e432-DK6QVgWB.js#S",
+      "why": "6.28899.6 ccbc7e432-B49W6Hmz.js#ze (cowork-r2-03): passes keydown event to dictationOwnsEscape after checking isDictationLive",
+      "fromSha256": "a14c46eea5f69fef89da65897e4369961e5987e4c54d6bed47a440f7044e043f",
+      "toSha256": "b1615265c678df8ee3f5db6cea3c6f8cc683f1a32e3bac379600d974e1330271",
+      "from": "a.dictationOwnsEscape?.()&&a.isDictationLive?.()",
+      "to": "a.isDictationLive?.()&&a.dictationOwnsEscape?.(n)"
+    },
+    {
+      "binding": "ccbc7e432-DK6QVgWB.js#S",
+      "why": "6.28899.6 ccbc7e432-B49W6Hmz.js#ze (cowork-r2-03): yields Escape when focus is inside an open popup ([data-popup-open])",
+      "fromSha256": "d662b96b5467fb6e67442fe513237fcf8f99681367beee73dd789aac358b3332",
+      "toSha256": "06e4ec8f077234255860354cfff9f6efc466fcda4c1cca80546098970589e9ed",
+      "from": "||g(t.activeElement,a.isOwnComposer))return;",
+      "to": "||!!ee(t.activeElement)?.closest(\"[data-popup-open]\")||g(t.activeElement,a.isOwnComposer))return;"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#X (cowork-r2-03): 6.28899.6 shortens \"The whole schema\" to \"Schema\"",
+      "fromSha256": "ff37c1b166ab492afb158b1dfc286a145e0cb87ea4eea6b5fd58d7bc1224ba15",
+      "toSha256": "702e3701fcb473a5ea64cc5dfae9c9a4a040e3a9a60d02001cfa09190b147228",
+      "from": "defaultMessage:\"The whole schema\",id:\"gjXeU4pt4s\"",
+      "to": "defaultMessage:\"Schema\",id:\"gWyfkOhTxM\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#X (cowork-r2-03): 6.28899.6 shortens \"The whole schema, as this page holds it\" to \"Raw schema\"",
+      "fromSha256": "12df65b2b040445205da26c17cf69c732c48f763cdda9a92f6ef7b62e0925eab",
+      "toSha256": "83ab5964a761e4c13d102bb6f9c695cff6b007913cccccbb289c2af0718f68c1",
+      "from": "defaultMessage:\"The whole schema, as this page holds it\",id:\"lWPYyc8l8D\"",
+      "to": "defaultMessage:\"Raw schema\",id:\"ELfwYAS65K\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#X (cowork-r2-03): tool details heading clamps to two lines with title tooltip",
+      "fromSha256": "957504d126a00edaa2e58a62bc43a2b35ad3163305e0813fe9dce948115bb70c",
+      "toSha256": "2a7795c6724926657138f1bb5d4fb00b5101d82b26c84e024706c45f464a7fb5",
+      "from": "t(\"span\",{id:S,className:\"text-sm font-normal text-secondary [unicode-bidi:plaintext] [text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]\",children:_})",
+      "to": "t(\"span\",{id:S,title:_,className:\"line-clamp-2 break-words text-sm font-normal text-secondary [unicode-bidi:plaintext] [text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]\",children:_})"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#X (cowork-r2-03): inputs fold button caps width and aligns text start",
+      "fromSha256": "bcbd91268ba01615dd4841b6a369089a01e09dac82d68541628c8083eb3dd17b",
+      "toSha256": "9fd0da8fa935a8e72dc93b313ef3d8c9ffe015069d1d6b758ddb97e94ca3ded2",
+      "from": "className:\"flex items-center w-fit text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5\"",
+      "to": "className:\"flex items-center w-fit max-w-full text-start text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#X (cowork-r2-03): inputs preview clamps to two lines",
+      "fromSha256": "f7d4ae29cf28f68eef745ab45e45ad737c64db1af0c4fbe7611272eebb633db0",
+      "toSha256": "9a8e1382a91ebe5bd1e77ac01fdee70456cc469b3330de2ff11a979cd3f38027",
+      "from": "t(\"span\",{className:\"[unicode-bidi:plaintext]\",children:g.formatMessage({defaultMessage:\"{count, plural, one {Takes # input} other {Takes # inputs}}: {preview}\"",
+      "to": "t(\"span\",{className:\"line-clamp-2 break-words [unicode-bidi:plaintext]\",children:g.formatMessage({defaultMessage:\"{count, plural, one {Takes # input} other {Takes # inputs}}: {preview}\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#X (cowork-r2-03): expanded inputs list scrolls within max-h-64",
+      "fromSha256": "b4d025080874b50414d8db6a7b5cb3ec8e27f5f3b34af2a4eae0ee4b440ccaa7",
+      "toSha256": "0424340aff19c8becc5fb25226409dbbc178ce8e8e9bbeb3fa521e2335a9e079",
+      "from": "className:e(\"pt-2 pb-3 flex flex-col gap-1.5 ps-4\",u&&\"opacity-50\")",
+      "to": "className:e(\"overflow-y-auto focus-visible:-outline-offset-2 pt-2 pb-3 flex flex-col gap-1.5 ps-4 max-h-64\",u&&\"opacity-50\")"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#X (cowork-r2-03): parameter name wraps anywhere instead of overflowing",
+      "fromSha256": "eb87eb36090ac5b09dbf88fd345fbc1008a01bee6edb6d8abac2a2c67cf44451",
+      "toSha256": "7f7e71c97d593f4c130d07b50d92d52a3b3e2b82bbb3ec7e4a416574702d7f1a",
+      "from": "className:\"text-xs font-mono text-secondary bg-surface-1 px-1 py-0.5 rounded shrink-0 [unicode-bidi:plaintext]\"",
+      "to": "className:\"text-xs font-mono text-secondary bg-surface-1 px-1 py-0.5 rounded min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#X (cowork-r2-03): parameter type wraps anywhere instead of overflowing",
+      "fromSha256": "95927a641b432601159f15256211e83ec285305f1a4a02b70239dee2fee9db0b",
+      "toSha256": "849adf708c705180575c7fbc77931dc36422d2073cc5b58255676bf7262fdaa4",
+      "from": "className:\"text-xs font-mono text-muted-as-secondary italic shrink-0 [unicode-bidi:plaintext]\"",
+      "to": "className:\"text-xs font-mono text-muted-as-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#z",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#Z (cowork-r2-03): adds website count message for expanded site lists",
+      "fromSha256": "13a80b2679e58aa305270e6982b439b09238006fd0555ed7187b00ed5582a28f",
+      "toSha256": "98f34910d789414bb7750e373c3580fd2d3538c374e251b007a5d8718368a33a",
+      "from": "moreNotShown:{defaultMessage:\"{remaining, plural, one {# more not shown} other {# more not shown}}\",id:\"XclDiIZuhL\"},fewer:",
+      "to": "moreNotShown:{defaultMessage:\"{remaining, plural, one {# more not shown} other {# more not shown}}\",id:\"XclDiIZuhL\"},count:{defaultMessage:\"{count, plural, one {# website} other {# websites}}\",id:\"k7vlia6NBl\"},fewer:"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#le",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#at (cowork-r2-03): known device permission pills sort first with data-stands-out emphasis and unknown pills use font-mono",
+      "fromSha256": "b688ae70cfda0af04eeb501b55e909098376fb6ab9a66e8bc07d37c47b67cd98",
+      "toSha256": "f32a2cb4022a5b8d99b2a7a4d901c99a5d27b6dd8cb4bb83e454a3cf572d48ac",
+      "from": "e=>t(\"span\",{className:\"text-xs text-muted-as-secondary bg-surface-1 border px-1.5 py-0.5 rounded [overflow-wrap:anywhere] [unicode-bidi:plaintext]\",children:Object.hasOwn(I,e)?i.formatMessage(I[e]):b(e).slice(0,h)},e)):$[5];o=r.map(e)",
+      "to": "e=>t(\"span\",{className:`text-xs bg-surface-1 border px-1.5 py-0.5 rounded [overflow-wrap:anywhere] [unicode-bidi:plaintext] ${Object.hasOwn(I,e)?\"text-primary font-medium\":\"text-muted-as-secondary font-mono\"}`,\"data-stands-out\":Object.hasOwn(I,e)||void 0,children:Object.hasOwn(I,e)?i.formatMessage(I[e]):b(e).slice(0,h)},e)):$[5];o=[...r.filter(k6=>Object.hasOwn(I,k6)),...r.filter(k6=>!Object.hasOwn(I,k6))].map(e)"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#le",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#at (cowork-r2-03): permission pills container caps height at max-h-24 with scroll",
+      "fromSha256": "272db585d385553139226048e664293400701a15238b88cac23ac5b5a115690b",
+      "toSha256": "f079e4d3791b412daef286334e1135adb7767da5069eed587375257866712ed6",
+      "from": "n(\"div\",{className:\"flex items-center gap-1.5 flex-wrap\",children:[a,o]})",
+      "to": "n(\"div\",{className:\"overflow-y-auto focus-visible:-outline-offset-2 flex items-center gap-1.5 flex-wrap max-h-24\",children:[a,o]})"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#Y",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#lt (cowork-r2-03): site list accepts openAtFirst, whole, uncapped, and short display controls",
+      "fromSha256": "4d50214d39c92f181572b9d7a5555ba3bb165b207251edfe28b5472d6f4f78d0",
+      "toSha256": "8298c0bb9593450bfe893042a68eeef1eb60bfafc5f7c4e2ce76d3bf4816a8ed",
+      "from": "{sentence:u,entries:d,titleId:f}=ee",
+      "to": "{sentence:u,entries:d,titleId:f,openAtFirst:oaf,whole:wh,uncapped:uc,short:sh}=ee"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#Y",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#lt (cowork-r2-03): expanded site list uses scroll-fade-y mask and optional max-h-24 short cap",
+      "fromSha256": "d2c06b084ee0f4b2e80b43a5a60e5e378bf3e5bb9cd850b87aebde4a5ebf615e",
+      "toSha256": "7d5808223a44b61f0f6af52019524167080c0f236992cd394fd6d59af596fd41",
+      "from": "let r=D&&\"max-h-60 overflow-y-auto\";J1($,36,r)?(L=e(\"text-caption text-muted-as-secondary [overflow-wrap:anywhere]\",r),K1($,36,r,L)):L=$[37]",
+      "to": "let r=D&&(sh?\"max-h-24\":\"max-h-60\"),rv=D&&\"overflow-y-auto\",rf=D&&(uc||wh||oaf)&&\"scroll-fade-y focus-visible:[mask-image:none]\";L=e(\"text-caption text-muted-as-secondary [overflow-wrap:anywhere]\",r,rv,rf)"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#Y",
+      "why": "6.28899.6 cfbacea79-CgLdQy2F.js#lt (cowork-r2-03): prepends {count} websites prefix when expanded in openAtFirst/whole/uncapped mode",
+      "fromSha256": "ec4bd8ab959e60c89da55809f2c4a21b6b4520423073093b3814bb488497b8a1",
+      "toSha256": "b08f590eb0932dfc88fab08514094e6247fcb5beb3d69b04867fd6af7a3f7ec8",
+      "from": "children:[P,V,H]",
+      "to": "children:[D&&(uc||wh||oaf)&&n(a,{children:[p.formatMessage(z.count,{count:d.length}),t(\"span\",{\"aria-hidden\":\"true\",children:\" \\u00B7 \"})]}),P,V,H]"
+    },
+    {
+      "binding": "c14f706e5-Bqtc_XFV.js#Ft",
+      "why": "6.28899.6 c14f706e5-xZFRdYWD.js#Wn (cowork-r2-03): unnamed file inputs warning banner uses urgent variant instead of warning",
+      "fromSha256": "4649dc60f95bb5d4e816a7e6c49fb41abce6841c9e77f62c90e18285ecb49ef9",
+      "toSha256": "a2e8a1341fd1f7ff7adb0a2c692a2aa8951695d750ac9b3e64d164266f83dacf",
+      "from": "\"data-testid\":\"approval-file-inputs-unnamed-warning\",children:t(p,{variant:\"warning\",role:\"none\"",
+      "to": "\"data-testid\":\"approval-file-inputs-unnamed-warning\",children:t(p,{variant:\"urgent\",role:\"none\""
+    },
+    {
+      "binding": "c14f706e5-Bqtc_XFV.js#Zt",
+      "why": "6.28899.6 c14f706e5-xZFRdYWD.js#rr (cowork-10): the admin-disabled tooltip points at Capabilities → Tool approvals",
+      "fromSha256": "97d5cff35df2ce126dea3d6bf1b13bb38ebb082e86d0920bdd36060f15056c02",
+      "toSha256": "faaa6ae81df3f7fb52f0cf5660b9ad0cb452adcd6af1e66005473c5ec865f009",
+      "from": "Ask them to turn it on in Organization settings \\u2192 Cowork.\",id:\"fFWsPykd/G\"",
+      "to": "Ask them to turn it on in Organization settings \\u2192 Capabilities \\u2192 Tool approvals.\",id:\"K9j0QoAkRz\""
+    },
+    {
+      "binding": "c3b2e82df-BjgqsML2.js#V",
+      "why": "6.28899.6 ca55c5368-Cjz72_sU.js#X (cowork-r2-03): consent details table accepts stackEveryRow and renderLabel",
+      "fromSha256": "a68ecc8c108c054a3f19695719b4cebd1a81959e2e7c507363fb208731050dc9",
+      "toSha256": "1b1266b11d8489ce8e77f0db9504107913e2d1f96810c1d647ad43c53d532019",
+      "from": "{rows:r,rowRoles:i,rowGap:a,servedSpacing:o,shrinkWrapped:s}=n",
+      "to": "{rows:r,rowRoles:i,rowGap:a,servedSpacing:o,shrinkWrapped:s,stackEveryRow:sr,renderLabel:rl}=n"
+    },
+    {
+      "binding": "c3b2e82df-BjgqsML2.js#V",
+      "why": "6.28899.6 ca55c5368-Cjz72_sU.js#X (cowork-r2-03): stacked every-row table renders text-footnote labels and text-body values",
+      "fromSha256": "c8cc9bffbca767ac5d15166db3d9c2151e0bb2fe7b54e9f155a893e50aa5103e",
+      "toSha256": "448b251038dbf23ac3769c9e49afff9b7d3e4884311d8fe29adebc9d4d59e9e3",
+      "from": "y=`font-sans ${v} font-normal text-muted`,b=`min-w-0 break-words font-sans ${v} text-primary`",
+      "to": "y=sr===!0?\"font-sans text-footnote font-normal text-secondary forced-colors:text-[color:GrayText]\":`font-sans ${v} font-normal text-muted`,b=`min-w-0 break-words font-sans ${sr===!0?\"text-body\":v} text-primary`"
+    },
+    {
+      "binding": "c3b2e82df-BjgqsML2.js#V",
+      "why": "6.28899.6 ca55c5368-Cjz72_sU.js#X (cowork-r2-03): stacked every-row table drops grid gap-y in favor of per-row vertical padding",
+      "fromSha256": "08a56911bd62a80be5e0fbd2bf9c92b3396bda3d23545dac47f5835489f24760",
+      "toSha256": "5df8973d15a1ce040c498d162a28495005690df788f9661c13fcb8c412c3fed9",
+      "from": "_=a!==\"tight\"&&(f?l.some(xe):h);x=_||void 0,S=`grid ${p?\"@container \":\"\"}${s?\"grid-cols-[fit-content(12em)_minmax(0,1fr)]\":\"grid-cols-[fit-content(33%)_minmax(0,1fr)]\"} gap-x-6 ${_?\"gap-y-3\":\"gap-y-1.5\"}`",
+      "to": "_=a!==\"tight\"&&(f?l.some(xe):h||sr===!0);x=_||void 0,S=`grid ${p?\"@container \":\"\"}${s?\"grid-cols-[fit-content(12em)_minmax(0,1fr)]\":\"grid-cols-[fit-content(33%)_minmax(0,1fr)]\"} gap-x-6 ${sr===!0?\"\":_?\"gap-y-3\":\"gap-y-1.5\"}`"
+    },
+    {
+      "binding": "c3b2e82df-BjgqsML2.js#V",
+      "why": "6.28899.6 ca55c5368-Cjz72_sU.js#X (cowork-r2-03): stackEveryRow stacks each table row vertically",
+      "fromSha256": "0b667f6a36881e0832489c56422b8f604058d8e54fb5972657f8bf2510f65765",
+      "toSha256": "4754241d621687206b83464c6b5a9648f7a3e6e5861069c10b389168f5f403cf",
+      "from": "x=!m&&(s||c&&h&&!Me(o,!0))",
+      "to": "x=!m&&(s||sr===!0||c&&h&&!Me(o,!0))"
+    },
+    {
+      "binding": "c3b2e82df-BjgqsML2.js#V",
+      "why": "6.28899.6 ca55c5368-Cjz72_sU.js#X (cowork-r2-03): supports custom renderLabel renderer on table labels",
+      "fromSha256": "7a38cd328a08b0bc5de3fab8fc91273e3efaf16ccc5399dd2e8286c691dc447b",
+      "toSha256": "fb06a0044e43ad977d1494011672878f71d92b06ee375ddf36274ae34624eead",
+      "from": "e(\"bdi\",{children:a})}),w=",
+      "to": "e(\"bdi\",{children:rl?rl(a,r):a})}),w="
+    },
+    {
+      "binding": "c3b2e82df-BjgqsML2.js#V",
+      "why": "6.28899.6 ca55c5368-Cjz72_sU.js#X (cowork-r2-03): stacked rows use gap-y-xs py-sm and 0.5px top dividers when stackEveryRow is on",
+      "fromSha256": "0602493616e89812a306fa288c62dd128b2a85d58ec6cbc9dbed2d2fd385709e",
+      "toSha256": "5f1fcfdcb6aea9146d24f7d31c30713553ecb17654b22d8514207f946bff1ea6",
+      "from": "return x?t(\"div\",{\"data-stacked\":!0,className:\"col-span-2 flex min-w-0 flex-col gap-1\",children:[C,w]},r)",
+      "to": "return x?t(\"div\",{\"data-stacked\":!0,className:`col-span-2 flex min-w-0 flex-col ${sr===!0?`gap-y-xs py-sm first:pt-0 last:pb-0 ${r>0?\"border-t-[0.5px]\":\"\"}`:\"gap-1\"}`,children:[C,w]},r)"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#bb",
+      "why": "6.28899.6 shared-36-BYpoDCvt.js#sw (cowork-r2-03): icon tile wrapper accepts aria-hidden",
+      "fromSha256": "5b20bc1f2831d18c0ba95063be25fe3daaa98606ee88670ce38d9cc145a830ca",
+      "toSha256": "5b2a119affc0c332c9a1b236f333f0ae44416f2a58d3d95fb744a60773a048b9",
+      "from": "{size:t,className:n,children:r}=e",
+      "to": "{size:t,className:n,children:r,\"aria-hidden\":ah}=e"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#bb",
+      "why": "6.28899.6 shared-36-BYpoDCvt.js#sw (cowork-r2-03): forwards aria-hidden to icon tile root div",
+      "fromSha256": "92d63a96bc276fd07d567f41e7853fedace3cf81ee4d15adcd027bf8d68dac5b",
+      "toSha256": "81f920e16950116038c806b923e80675757528753e4f461509e3a2187221a3f9",
+      "from": "return J3($,5,r,o,s)?K3($,5,r,o,s,f(\"div\",{style:o,className:s,children:r})):$[8]",
+      "to": "return f(\"div\",{\"aria-hidden\":ah,style:o,className:s,children:r})"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#xb",
+      "why": "6.28899.6 shared-36-BYpoDCvt.js#cw (cowork-r2-03): monogram letter renders inside span dir=\"auto\" instead of p",
+      "fromSha256": "ee7cae764797af21c4060b7cda0c856e636a54be3680bc52128b2d917c60a292",
+      "toSha256": "50d4b268de33bb107fece0f004f4e0b3732833e910a5afb82b53705da3a8f988",
+      "from": "f(\"p\",{className:\"font-sans shrink-0 leading-tight\",children:l})",
+      "to": "f(\"span\",{dir:\"auto\",className:\"font-sans shrink-0 leading-tight\",children:l})"
+    },
+    {
+      "binding": "c96142a4d-DqOQjECe.js#gt",
+      "why": "6.28899.6 c96142a4d-DjB3_Xhf.js#Yn (cowork-10): the expandable title clips to its own line box vertically (focus ring and descenders), unbounded horizontally",
+      "fromSha256": "2be9f83cf7d9fa1816ff86024d88a7262143b051a5f77e32fe5113dc4dc7d00d",
+      "toSha256": "4a358b93afd6bf6de6ff683be6312c211085e0960b20eedd8958b598c1eff9dd",
+      "from": "className:p(\"group\",dt,w?\"text-center\":\"text-start\",Mn)",
+      "to": "className:p(\"group\",dt,\"[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]\",w?\"text-center\":\"text-start\",Mn)"
+    },
+    {
+      "binding": "c96142a4d-DqOQjECe.js#gt",
+      "why": "6.28899.6 c96142a4d-DjB3_Xhf.js#Yn (cowork-10): the plain title gets the same clip-path",
+      "fromSha256": "cc06a96c0a0caef3ebbfff3d21fc9f98618d1e651db3007f454b6f6c470656c4",
+      "toSha256": "9f7da228bc0d3792390982b1f1a52ad89200197238c5156794a94840ab8253ca",
+      "from": "n(\"p\",{...kn,className:p(dt,w?\"text-center\":\"text-start\",Mn)",
+      "to": "n(\"p\",{...kn,className:p(dt,\"[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]\",w?\"text-center\":\"text-start\",Mn)"
     }
   ],
   "publicAssets": []

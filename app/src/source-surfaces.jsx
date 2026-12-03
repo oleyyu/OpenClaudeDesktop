@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 // w13-coworkui-panel: the 3.6556.2 session activity panel (c21f11e6d AT) over the sections the W13 lanes generated —
 // cowork-progress (vT Progress, xT Outputs / Working folder, kT / Bb dialogs, cc5a62f6f F / L / contexts), cowork-runs
 // (Ew Runs, eT Upcoming), cowork-live (hb Claude in Chrome, bb Computer use, pb the running signal) and cowork-context
@@ -20,7 +21,8 @@ import { CoworkBrowserSection as BrowserSection, CoworkComputerUseSection as Com
   useCoworkBrowserActivityText, useCoworkBrowserScreenshot } from './generated/cowork-live-v4/index.mjs';
 import { CoworkContextSection as ContextSection } from './generated/cowork-context-v4/index.mjs';
 // xE `h(ce, { delay: 300, closeDelay: 150 })`: ce is the 4.16336.0 cds-core CdsTooltipProvider (shared-frame ld).
-import { CdsTooltipProvider } from './cds-core.mjs';
+// cowork-r2-09 (6.28899.6 ce5658dc8-Bq4Y0bZt.js#vh/#yh): CdsSkeleton for the transcript-loading placeholder panel.
+import { CdsSkeleton, CdsTooltipProvider } from './cds-core.mjs';
 // chat-home-r3-02: shared-23 TT's column (shared-18 uO with Se's classes) from the 4.16336.0 graph (was 3.6556.2 cowork-home).
 import { NewPageColumn, newPageColumn } from './generated/home-chat-cowork/new-page-column.mjs';
 import { homeLayout } from './generated/home-chat-cowork/shared-19.mjs';
@@ -36,7 +38,10 @@ import { coworkContextData } from './cowork-context-model.mjs';
 import { coworkRunsData, coworkRunsRoute } from './cowork-runs-model.mjs';
 import { coworkHomeState } from './cowork-home-model.mjs';
 import { itemDeliverables } from './deliverable-records.mjs';
+import { groupFileTools } from './file-tool-model.mjs';
 import { planStepStatus } from './source-plan-checklist.jsx';
+import { drawerOverChat } from './tile-layout-model.mjs';
+import { coworkOverlayDrawerStep } from './r4h-glue-decisions.mjs';
 import { t } from '../electron/i18n/index.mjs';
 import './source-surfaces.css';
 
@@ -88,6 +93,9 @@ const headerHosted = false;
 const PANEL_WIDTH = '20rem'; // aT
 // 4.16336.0 xE `nn = Qt ? void 0 : X ? n_ : qe ? Tm : a_`: Tm is shared-120 Xn (export q), the 3.6556.2 Nc string plus the
 // shared-frame Sm forced-colors border suffix; read from the cowork-progress-v4 graph rather than restated.
+// claude-6.28899.6-1to1-20261130 cowork-03: 6.28899.6 moved this string to shared-100 ad (export `i`) as
+// `dframe-card rounded-lg ground-[var(--df-sidebar-bg,var(--cds-surface-1))] …`; the 6 chunk cannot be linked (cds-core
+// stays 4.16336.0), so extract-cowork-progress-v4.mjs PORTS_6 ports `bg-[…]` -> `ground-[…]` onto this Xn cut (cited).
 const PANEL_CHROME = coworkPanelChrome;
 const sectionHeight = (_count, fallback = '24rem') => ({ maxContentHeight: fallback }); // gt with ht false
 const sectionToggles = headerHosted ? 'hover' : 'always'; // wi
@@ -116,6 +124,57 @@ export function revealCoworkStep(root, stepId) {
   if (!row.hasAttribute('tabindex')) row.setAttribute('tabindex', '-1');
   row.focus({ preventScroll: true });
   return true;
+}
+// cowork-n-02 (fix2): a Context row's step can sit folded inside a collapsed tool group (only the group's head row, the
+// group's first member id, is on screen). The step is then revealed through its group: the group row is expanded (its
+// own disclosure button), scrolled to and focused, and once the members are drawn the step row itself is revealed.
+// (Official xE Zo opens the row's own detail drawer for skill / MCP / web search rows; the host has none — boundary.)
+/** True when the step's row is drawn but sits under a `hidden` ancestor (a tool group folded again after it was open). */
+export function coworkStepHidden(root, stepId) {
+  const row = coworkStepRow(root, stepId);
+  return !!row?.closest?.('[hidden]');
+}
+const stepBaseId = stepId => { const path = stepId.indexOf(':/'), colon = path > 0 ? path : stepId.indexOf(':'); return colon > 0 ? stepId.slice(0, colon) : stepId; };
+export function coworkStepGroupHead(items, stepId) {
+  if (!Array.isArray(items) || typeof stepId !== 'string' || !stepId) return null;
+  const base = stepBaseId(stepId);
+  for (const row of groupFileTools(items)) {
+    const members = Array.isArray(row?.toolGroup) ? row.toolGroup : null;
+    if (members?.some(member => member?.id === stepId || member?.id === base)) return members[0]?.id ?? row.id ?? null;
+  }
+  return null;
+}
+/**
+ * Unfold the collapsed tool group that holds `stepId` and reveal the step (`reveal(stepId)`). The group's head row (the
+ * group's first displayed member, `data-tool-group`) is tried first when `head` names it; every other collapsed group is
+ * opened in turn (its own disclosure button, flushed synchronously) and folded back when the step is not in it.
+ * True when the step was revealed.
+ */
+export function revealFoldedCoworkStep(root, stepId, { reveal, find = coworkStepRow, head = null, flush = run => run() } = {}) {
+  if (!root?.querySelectorAll || typeof stepId !== 'string' || !stepId || typeof reveal !== 'function') return false;
+  const groups = [...root.querySelectorAll('.transcript [data-tool-group]')];
+  const first = head ? groups.filter(group => group.getAttribute('data-tool-group') === head) : [];
+  for (const group of [...first, ...groups.filter(group => !first.includes(group))]) {
+    const trigger = group.querySelector('button[aria-expanded="false"]');
+    if (!trigger) continue;
+    flush(() => trigger.click());
+    if (find(root, stepId)) { reveal(stepId); return true; }
+    flush(() => trigger.click());
+  }
+  return false;
+}
+/**
+ * The unfolded group grows the transcript after the reveal ran: the transcript's own resize handling (stick to bottom /
+ * hold place) then moves the scroll back, leaving the revealed row off screen. Reveal it again once that layout has run
+ * (two frames, and once more after a short settle), as long as the step row still holds the focus the reveal gave it.
+ */
+export function settleRevealedCoworkStep(stepId, reveal, { frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null,
+  later = typeof setTimeout === 'function' ? setTimeout : null, focused = () => typeof document !== 'undefined'
+    && [stepId, stepBaseId(stepId)].includes(document.activeElement?.getAttribute?.('data-transcript-item-id')), settleMs = 180 } = {}) {
+  if (typeof reveal !== 'function') return;
+  const again = () => { if (focused()) reveal(stepId); };
+  frame?.(() => frame(again));
+  later?.(again, settleMs);
 }
 const NO_ROWS = [];
 const NO_STEPS = []; // a plan that is neither a list nor { plan: [...] }: one stable empty list, so the todos memo holds
@@ -187,7 +246,7 @@ function useOutputsExpansion(hasOutputs, multipleFolders) {
  * hideEmptySections (`u`) is false, so the emptyState branch (`Si = u && xi === 0`) never shows.
  */
 export function SourceCoworkProgress({ call = noCall, sessionId, plan, items = [], cwd, running, sessions, metadata, state,
-  scheduledTasks, gates = NO_GATES, onOpenFile, onOpenSession, onOpenRoutine, onRevealStep, canRevealStep, overlay = false, onCloseOverlay, shown = true }) {
+  scheduledTasks, gates = NO_GATES, onOpenFile, onOpenSession, onOpenRoutine, onRevealStep, canRevealStep, overlay = false, onCloseOverlay, shown = true, filesOpen = false, filesPath = null, onCloseFile, isTranscriptLoading = false }) {
   const steps = Array.isArray(plan) ? plan : plan?.plan ?? NO_STEPS;
   const todos = useMemo(() => steps.map(step => ({ ...step, content: step.content ?? step.step, status: planStepStatus(step.status) })), [steps]);
   const allTodosCompleted = todos.length > 0 && todos.every(step => step.status === 'completed'); // Qi
@@ -203,14 +262,35 @@ export function SourceCoworkProgress({ call = noCall, sessionId, plan, items = [
   const [scratchpadOpen, setScratchpadOpen] = useState(false); // vn
   const [officeOpen, setOfficeOpen] = useState(true); // xn
   const [instructionsOpen, setInstructionsOpen] = useState(false); // On
-  const [browserOpen, setBrowserOpen] = useState(false); // An
   const folders = outputs.userSelectedFolders;
   const workingFolderTitle = folders.length === 1 ? folderName(folders[0]) || folders[0] : null; // si
   // ca: reveal the first selected folder (the bridge's showInFolder); without one, the official opens the outputs
   // folder through openLocalFile, which this bridge does not have.
   const handleOpenFolder = event => { event?.stopPropagation?.(); if (folders.length > 0) FileSystem.showInFolder(folders[0]); };
-  // Ca (Sa(e, "outputs_v2")): the official opens the file in the panel's drawer; here the host's file viewer.
-  const handleOutputsActivityClick = activity => { if (activity?.filePath) onOpenFile?.(activity.filePath); };
+  // Ca (Sa(e, "outputs_v2")): the official opens the file in the panel's drawer; here the host's file viewer, which takes
+  // a `{ path }` reference (main.jsx openFileRef). 4.16336.0 xE Vi starts with `ft(!1)` (setIsOverlayOpen(false)): under
+  // 768px the overlay closes before the file opens (cowork-r4-02 / r4-03).
+  // 4.16336.0 xE Mi / Vi: the drawer's file is the rows' `selectedPath` (Mi = the SELECT_FILE item's path while the
+  // drawer is expanded), and a click on that same file closes it (`e.path === Mi` → CLEAR_SELECTED). Here the drawer is
+  // the host's Files tile: `filesOpen` says it is shown, `filesPath` is the file it shows (its active tab, which follows
+  // a switch inside the tile — cowork-r4-02), `onCloseFile` closes it. Without a reported path, the file this panel last
+  // opened there stands in.
+  const [openedPath, setOpenedPath] = useState(null);
+  useEffect(() => { if (!filesOpen) setOpenedPath(null); }, [filesOpen]);
+  const selectedFile = filesOpen ? (filesPath ?? openedPath) : null;
+  const openActivityFile = ref => {
+    if (!ref?.path) return;
+    if (ref.path === selectedFile && typeof onCloseFile === 'function') { setOpenedPath(null); onCloseFile(); return; }
+    setOpenedPath(ref.path);
+    onOpenFile?.(ref);
+  };
+  // Qo = Zo(e, "outputs_v2"): Zo's first step is `ft(!1)` for every row — the narrow overlay closes also when the row is
+  // the open file and the click only closes the drawer (cowork-r4-03).
+  const handleOutputsActivityClick = activity => {
+    if (!activity?.filePath) return;
+    onCloseOverlay?.();
+    openActivityFile({ path: activity.filePath });
+  };
 
   // Progress (vT): AT passes `disableTodoCommentAttachment: o` (the read-only flag, false for a live session); this host
   // has no composer attachment store for a todo comment (source-cowork-progress-v3-adapters.jsx useTodoCommentAttachment),
@@ -219,7 +299,19 @@ export function SourceCoworkProgress({ call = noCall, sessionId, plan, items = [
   // Context (TT) over cowork-context-model.mjs (w13-coworkui-context).
   const context = useMemo(() => coworkContextData({ items, cwd, sessionId }), [items, cwd, sessionId]);
   const [contextOpen, setContextOpen] = useState(true); // gn = !collapseEmptyContext
-  const handleContextActivityClick = activity => coworkContextActivityClick(activity, { onRevealStep, canRevealStep, onOpenFile });
+  // xE's Context row handlers also start with `ft(!1)`; a row that does nothing here leaves the overlay open.
+  // cowork-n-02 (fix2): a step folded in a collapsed tool group is revealable; the reveal unfolds its group first.
+  // A group folded again after it was open keeps its members mounted under `hidden` (source-tool-group stg-body): such a
+  // row is found but not on screen, so it counts as folded too.
+  const stepShown = id => canRevealStep(id) && !coworkStepHidden(typeof document === 'undefined' ? null : document, id);
+  const canRevealContextStep = typeof canRevealStep === 'function' ? id => canRevealStep(id) || !!coworkStepGroupHead(items, id) : canRevealStep;
+  const revealContextStep = typeof onRevealStep === 'function' ? id => {
+    if (typeof canRevealStep !== 'function' || stepShown(id)) { onRevealStep(id); return; }
+    if (revealFoldedCoworkStep(typeof document === 'undefined' ? null : document, id, { reveal: onRevealStep, find: (_root, step) => stepShown(step),
+      head: coworkStepGroupHead(items, id), flush: flushSync })) settleRevealedCoworkStep(id, onRevealStep);
+  } : onRevealStep;
+  const handleContextActivityClick = activity => coworkContextActivityClick(activity, { onRevealStep: revealContextStep, canRevealStep: canRevealContextStep, onOpenFile: openActivityFile,
+    onBeforeAction: () => onCloseOverlay?.(), folders, onOpenFolderInstructions: sessionId && folders.length > 0 ? () => setInstructionsOpen(true) : undefined });
 
   // Runs / Upcoming (Ew / eT) over cowork-runs-model.mjs (w13-coworkui-runs).
   // The local Cowork routines (electron/local-routines.mjs); `scheduledTasks` is a list the caller already loaded.
@@ -265,19 +357,49 @@ export function SourceCoworkProgress({ call = noCall, sessionId, plan, items = [
   // (`cn || Jt ? YT : 0`), inert and aria-hidden (`!cn || void 0`); the overlay arm's shadow / border is `cn && …`. Docked
   // and shown it gives way to a viewer (`fs`: un = !ln && !Qt && !X && lt && !bt, no selected item here). The backdrop `as`
   // is `ht && !X` (narrow and the overlay open) with no attribute of its own.
+  // chat-cowork-1to1 fix4（窄屏覆盖层）: at 760 px a file in the Files tile left the chat tile 175 px wide and the 320 px
+  // overlay, anchored to the chat tile's end, lost its left half. 4.16336.0 lays the drawer over the chat there (d7
+  // over_chat) and never shows the narrow overlay over it (xE Dn closes the drawer before opening the overlay; Vi / Zo
+  // close the overlay before opening a file): r4h-glue-decisions coworkOverlayDrawerStep over the measured tiles row.
+  const asideRef = useRef(null);
+  const overlayDrawer = useRef({ overlay: false, filesOpen: false });
+  useLayoutEffect(() => {
+    const now = { overlay: overlay && shown, filesOpen };
+    const before = overlayDrawer.current;
+    overlayDrawer.current = now;
+    const aside = asideRef.current;
+    const overChat = drawerOverChat({ viewportWidth: aside?.ownerDocument?.defaultView?.innerWidth,
+      containerWidth: aside?.closest('.tiles-container')?.clientWidth });
+    const step = coworkOverlayDrawerStep({ before, now, overChat });
+    if (step === 'close-files') onCloseFile?.();
+    else if (step === 'close-overlay') onCloseOverlay?.();
+  }, [overlay, shown, filesOpen]);
   const asideClass = ['h-full flex-shrink-0', ...(overlay
     ? ['absolute end-[var(--df-ceded-gutter,0px)] top-0 z-20 bg-surface-3', 'stacks:bg-surface-2', shown && 'shadow-xl border-s border-strong']
     : ['relative z-20']), !shown && 'overflow-hidden'].filter(Boolean).join(' ');
-  return <>{overlay && shown && <div className="absolute inset-0 z-10 bg-neutral-50/20" onClick={() => onCloseOverlay?.()} aria-hidden="true" />}
-    <aside {...(!overlay && shown ? { 'data-gives-way-to-viewer': '' } : null)} data-activity-peek-zone="" className={asideClass}
-    style={{ width: shown ? PANEL_WIDTH : 0 }} inert={!shown || undefined} aria-hidden={!shown || undefined} aria-label={t('Session activity panel')}>
-    <div className={`flex flex-col ${overlay ? 'pe-2' : 'pe-[var(--df-pane-trailing-gutter,8px)]'} h-full ps-2 pt-0 pb-2`} style={{ width: PANEL_WIDTH }}>
+  // claude-6.28899.6-1to1-20261130 cowork-09 (host wiring of 6.28899.6 ce5658dc8#xh): the backdrop (`yd`, Wn && !K) and
+  // the aside (`...Td` = { "data-plain-cover": "" }, always) are plain covers; the aside carries data-testid
+  // "activity-panel"; in the narrow arm (`pi`, here `overlay`) the aside caps at maxWidth "100%" (`Md`), and the inner
+  // column (`Gd` = { width: "20rem", maxWidth: Wn ? "100%" : void 0 }, Wn = narrow && overlay open) caps too.
+  // cowork-21 (fix pass 2): the hidden aside rests its motion: `"data-motion-rest": zd`, zd = !di && !ji ? "" : void 0
+  // (di = shown; ji = shared-18 Mk = fr("__gb__2375495043"), not served by src/host-growthbook.mjs, so false), which the 6
+  // sheets read to pause running status dots ([data-motion-rest] .dframe-dot …).
+  return <>{overlay && shown && <div data-plain-cover="" className="absolute inset-0 z-10 bg-neutral-50/20" onClick={() => onCloseOverlay?.()} aria-hidden="true" />}
+    <aside ref={asideRef} data-testid="activity-panel" data-plain-cover="" {...(!overlay && shown ? { 'data-gives-way-to-viewer': '' } : null)} data-activity-peek-zone="" className={asideClass}
+    style={{ width: shown ? PANEL_WIDTH : 0, maxWidth: overlay ? '100%' : undefined }} inert={!shown || undefined} aria-hidden={!shown || undefined} data-motion-rest={!shown ? '' : undefined} aria-label={t('Session activity panel')}>
+    <div className={`flex flex-col ${overlay ? 'pe-2' : 'pe-[var(--df-pane-trailing-gutter,8px)]'} h-full ps-2 pt-0 pb-2`} style={{ width: PANEL_WIDTH, maxWidth: overlay && shown ? '100%' : undefined }}>
       <div className="overflow-y-auto flex-1 min-h-0 -ms-8 -me-2 ps-8 pe-2 pointer-events-none">
         <div className="flex flex-col gap-3 pt-2 pb-4 pointer-events-auto">
           <MergedContext.Provider value={true}><SectionToggleDisplayContext.Provider value={sectionToggles}>
             <LayoutContext.Provider value={cardLayout}><CdsTooltipProvider delay={300} closeDelay={150}>
               <RoutinesSharedHost.Provider value={routinesHost}><CoworkRunsHost.Provider value={runs.host}>
-                <Panel chrome={PANEL_CHROME} shrinkSections={false}>
+                {/* cowork-r2-09 (6.28899.6 ce5658dc8-Bq4Y0bZt.js#xh/#vh/#yh): loading skeleton while transcript loads */}
+                {isTranscriptLoading && <Panel chrome={PANEL_CHROME} className="animate-placeholder-reveal" busy={true}>
+                  {[60, 56, 52].map((width, index) => <div key={index} aria-hidden={index > 0 || undefined} className="p-3">
+                    <CdsSkeleton width={width} height={14} className="my-[3px]" />
+                  </div>)}
+                </Panel>}
+                <Panel chrome={PANEL_CHROME} shrinkSections={false} hidden={isTranscriptLoading}>
                   {runs.scheduledTaskId && <RunsSection scheduledTaskId={runs.scheduledTaskId} currentSessionId={sessionId}
                     isExpanded={runsOpen} onToggle={() => setRunsOpen(!runsOpen)} />}
                   <UpcomingSection triggers={runs.triggers} isExpanded={upcomingOpen} onToggle={() => setUpcomingOpen(!upcomingOpen)} />
@@ -287,9 +409,9 @@ export function SourceCoworkProgress({ call = noCall, sessionId, plan, items = [
                     {...sectionHeight(todos.length, todos.length > 0 ? '24rem' : '12rem')} />
                   <OutputsSection {...outputs} workingFolderTitle={workingFolderTitle} headerHostedToggle={headerHosted}
                     isArtifactsExpanded={outputsOpen} setIsArtifactsExpanded={setOutputsOpen} artifactsSeedSnap={false}
-                    conversationUuid={sessionId} sessionId={sessionId} handleOpenFileExplorer={() => setBrowserOpen(true)}
+                    conversationUuid={sessionId} sessionId={sessionId}
                     handleOpenFolder={handleOpenFolder} setIsFolderInstructionsModalOpen={setInstructionsOpen}
-                    handleOutputsActivityClick={handleOutputsActivityClick} panelShown={shown} selectedPath={null}
+                    handleOutputsActivityClick={handleOutputsActivityClick} panelShown={shown} selectedPath={selectedFile}
                     isFolderExpanded={(folder, index) => coworkFolderExpanded(folderState, folder, index)}
                     toggleFolder={(folder, index) => setFolderState(value => toggleCoworkFolder(value, folder, index))}
                     isScratchpadExpanded={scratchpadOpen} setIsScratchpadExpanded={setScratchpadOpen}
@@ -300,8 +422,8 @@ export function SourceCoworkProgress({ call = noCall, sessionId, plan, items = [
                   {computerUseCard && <ComputerUseSection key={`cu-${sessionId}`} {...live.computerUse}
                     activityKey={undefined} isComputerUseToolRunning={isComputerUseToolRunning} />}
                   <ContextSection {...context} isContextExpanded={contextOpen} setIsContextExpanded={setContextOpen} contextSeedSnap={false}
-                    conversationUuid={sessionId} headerHostedToggle={headerHosted} onRevealStep={onRevealStep} canRevealStep={canRevealStep}
-                    handleContextActivityClick={handleContextActivityClick} selectedPath={null} />
+                    conversationUuid={sessionId} headerHostedToggle={headerHosted} onRevealStep={revealContextStep} canRevealStep={canRevealContextStep}
+                    handleContextActivityClick={handleContextActivityClick} selectedPath={selectedFile} />
                 </Panel>
               </CoworkRunsHost.Provider></RoutinesSharedHost.Provider>
             </CdsTooltipProvider></LayoutContext.Provider>

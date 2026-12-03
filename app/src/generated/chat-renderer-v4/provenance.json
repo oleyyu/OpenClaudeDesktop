@@ -33,18 +33,19 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "chat-markdown-v4": "5a52c2e6ef1d26ca8db6c60d0dbbb42f21cc67ecc8ae11c68f982bceaf8eead0",
-    "r3b-transcript-v4": "96ab7cb70bf9a0b7ef8d8b094a5fb28b0590b51672b51eda7d56e765df33c2c8",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649",
-    "working-line-v4": "a8643190175e64a76ad6b902c7071978a35e8bbca3aae07bc90f0b7e3f8e94a1",
-    "cowork-progress-v4": "e5501ac28f6c72be0c01e5278e0b22159f48d63e1a3a61349e0c4eca8bd504a7",
-    "turn-plan-v4": "eeaa54a1891ff3941efa4271bcfdb9d96822919883beaadc87efc537e58e49cc",
+    "chat-markdown-v4": "2d86bd7e7a850b1bb65bcc313ea3776a53e2ec8f6a6a3bbed71749373d931406",
+    "r3b-transcript-v4": "e0a810607c37ae9830fa148d75d0ba11bf3ee906132273498215cfff8293c3b1",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
+    "working-line-v4": "6b011475f4bcf5d4c8a0ea4644ec345a3d4ae92f3c6def0e8f76856ba980762b",
+    "cowork-progress-v4": "6a9ee1f9b09f60b505ecf45c019a033b9ec894a687c778c3b4976b8395b7af7b",
+    "turn-plan-v4": "cff6aa36920792474e741b7b97f69530eb0927d6023048df635d41e010b04fc0",
     "frame-sidebar-nav": {
-      "shared-123.mjs": "3b75614e73bfb42284a135c8a26eff6ad02de27a415a5ceb0afab74019594c20"
-    }
+      "shared-123.mjs": "b25109857c7f4873272025432d92c8e4b72b99ad001a17321d64c41072169643"
+    },
+    "chat-artifact-card-v4": "bee008f753bb701385697d64e3e4375b8c916da94379d13fc98966537b9410b5"
   },
   "linkRequests": {},
   "roots": [
@@ -71,18 +72,14 @@
       "export": "default",
       "declarationSha256": "2027c5849606a992d2a4fca1072a8e2e833703abf3ce09302d2459e56f13552f",
       "pinned": true
-    }
-  ],
-  "pendingRoots": [
+    },
     {
       "file": "cc1aae219-BbSf__8R.js",
       "local": "EP",
       "name": "ChatTextMarkdown",
       "export": null,
       "declarationSha256": "5b4643a838008b404cdba4f4c96990c31cf02710be39946d2cf9a96c69e751cc",
-      "pinned": true,
-      "pending": true,
-      "blockedBy": "closure (through Uv = c89efce1a Mu) writes cds-core module state; see Mu"
+      "pinned": true
     },
     {
       "file": "c89efce1a-CleBUUAy.js",
@@ -90,10 +87,10 @@
       "name": "StandardMarkdown",
       "export": "s",
       "declarationSha256": "5ecd5b925fb6e7537506abd250cb08d47fa423c3a8524f99eb15af104ebdc6b4",
-      "pinned": true,
-      "pending": true,
-      "blockedBy": "closure re-slices writers of cds-core-held module state (c851b27a8 Ai/ki/Ti/Si/wi/Ei/fi/$r/qr/ht, shared-0 mC/bC, shared-62 Va/Ha, vendor-zod k): writes to read-only imports"
-    },
+      "pinned": true
+    }
+  ],
+  "pendingRoots": [
     {
       "file": "c851b27a8-Chd9-72r.js",
       "local": "Ai",
@@ -102,7 +99,7 @@
       "declarationSha256": "e5b9436796e335b2a5de0fd0a952998f6958fc1bdf352dab1db72efb2aa6610f",
       "pinned": true,
       "pending": true,
-      "blockedBy": "assigns cds-core-held c851b27a8 xr/Ar/Ir/Lr/Z/jr/Mr/Pr/Fr (wave6 unblocks: state_c851b27a8_Ai blocked by vendor-markdown ee document-at-load and the ki dynamic imports)"
+      "blockedBy": "owned by cds-core (wave cc3 publishes it as writer_c851b27a8_Ai); EP / Mu import it from there, so it is never emitted here"
     }
   ],
   "adapters": [
@@ -112,10 +109,119 @@
       "hostAdapter": "src/source-chat-renderer-v4-adapters.jsx",
       "declarationSha256": "cc9c7858d1d485031e8d798e43b910389b27f8487bf21cbe86b3e3513a77f671",
       "pinned": true
+    },
+    {
+      "original": "vendor-intl-BJgYK7RA.js#q",
+      "name": "useIntl",
+      "hostAdapter": "src/source-routines-shared-adapters.jsx",
+      "declarationSha256": "edf793bc7b87ae9a38cea39d25d752a5bcfef1d492e06a2219e120311feaaec0",
+      "pinned": true
+    },
+    {
+      "original": "vendor-intl-BJgYK7RA.js#Gt",
+      "name": "FormattedMessage",
+      "hostAdapter": "src/source-routines-shared-adapters.jsx",
+      "declarationSha256": "bde2ec1630e0a679fa4135cf75389568e77fa98fdcb08519af8104d5306ff5b5",
+      "pinned": true
+    },
+    {
+      "original": "shared-0-CnnWnVrT.js#H",
+      "name": "logO11yInternals",
+      "hostAdapter": "src/source-chat-renderer-v4-adapters.jsx",
+      "declarationSha256": "e13bfb51ca0c80f098c73bedd739282ad7ea49e70db956178d06103fc7ca872b",
+      "pinned": true
+    },
+    {
+      "original": "shared-123-1Hc1RTKl.js#PD",
+      "name": "ChatSourceFavicon",
+      "hostAdapter": "src/source-chat-renderer-v4-adapters.jsx",
+      "declarationSha256": "9729566c62397233832f901a1d7569f9fb89894088b012fde701b1190bd99c71",
+      "pinned": true
     }
   ],
-  "linkedCopies": {},
+  "linkedCopies": {
+    "shared-92-BOgyxePb.js#Rj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Bj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#sj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#YA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#LA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#JA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#qA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#GA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#HA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#UA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#zA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#BA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#WA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#VA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#KA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#ij": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#nj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#rj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#RA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#oj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#aj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#XA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#QA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#ZA": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#tj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Tj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#uj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#lj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#wj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Ej": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#fj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Mj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#kj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#dj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Dj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Oj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#jj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Cj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Aj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Fj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Sj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Pj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Nj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#$A": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#ej": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#vj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#pj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#hj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#gj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#_j": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#mj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Lj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#bj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#yj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#xj": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)",
+    "shared-92-BOgyxePb.js#Ij": "a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)"
+  },
   "imports": [
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "At",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "At",
+      "via": "vendor-markdown-CoTLcoVs.js#At"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "Qe",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "Qe",
+      "via": "vendor-markdown-CoTLcoVs.js#Qe"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "Rn",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "Rn",
+      "via": "vendor-markdown-CoTLcoVs.js#Rn"
+    },
     {
       "module": "vendor-markdown.mjs",
       "local": "Sr",
@@ -125,12 +231,1132 @@
       "via": "vendor-markdown-CoTLcoVs.js#Sr"
     },
     {
+      "module": "vendor-markdown.mjs",
+      "local": "Ui",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "Ui",
+      "via": "vendor-markdown-CoTLcoVs.js#Ui"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "Xi",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "Xi",
+      "via": "vendor-markdown-CoTLcoVs.js#Xi"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "a",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsxs",
+      "via": "vendor-frame-BckkO60Y.js:Ka"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "ai",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "ai",
+      "via": "vendor-markdown-CoTLcoVs.js#ai"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "e",
+      "kind": "linked",
+      "from": "../routines-shared-v4/rolldown-runtime-C3OYiQ02.mjs",
+      "name": "l",
+      "via": "rolldown-runtime-C3OYiQ02.js:i"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "ei",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "ei",
+      "via": "vendor-markdown-CoTLcoVs.js#ei"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "i",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "n",
+      "kind": "linked",
+      "from": "../routines-shared-v4/rolldown-runtime-C3OYiQ02.mjs",
+      "name": "o",
+      "via": "rolldown-runtime-C3OYiQ02.js:t"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "o",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "Fragment",
+      "via": "vendor-frame-BckkO60Y.js:Wa"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "oi",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "oi",
+      "via": "vendor-markdown-CoTLcoVs.js#oi"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "qi",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "qi",
+      "via": "vendor-markdown-CoTLcoVs.js#qi"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "r",
+      "kind": "linked",
+      "from": "../chat-artifact-card-v4/preload-helper.mjs",
+      "name": "e",
+      "via": "preload-helper-BBljBeZo.js:n"
+    },
+    {
+      "module": "vendor-markdown.mjs",
+      "local": "zt",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-markdown.mjs",
+      "name": "zt",
+      "via": "vendor-markdown-CoTLcoVs.js#zt"
+    },
+    {
+      "module": "vendor-zod.mjs",
+      "local": "$o",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-zod.mjs",
+      "name": "$o",
+      "via": "vendor-zod-fszujTq6.js#$o"
+    },
+    {
+      "module": "vendor-zod.mjs",
+      "local": "Ve",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-zod.mjs",
+      "name": "Ve",
+      "via": "vendor-zod-fszujTq6.js#Ve"
+    },
+    {
+      "module": "vendor-zod.mjs",
+      "local": "Ye",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-zod.mjs",
+      "name": "Ye",
+      "via": "vendor-zod-fszujTq6.js#Ye"
+    },
+    {
+      "module": "vendor-zod.mjs",
+      "local": "lc",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-zod.mjs",
+      "name": "lc",
+      "via": "vendor-zod-fszujTq6.js#lc"
+    },
+    {
+      "module": "vendor-zod.mjs",
+      "local": "ze",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-zod.mjs",
+      "name": "ze",
+      "via": "vendor-zod-fszujTq6.js#ze"
+    },
+    {
+      "module": "shared-31.mjs",
+      "local": "__",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/code-block-support.mjs",
+      "name": "antCitationDirective",
+      "via": "shared-31-C9BqSSuD.js#__"
+    },
+    {
       "module": "shared-31.mjs",
       "local": "c",
       "kind": "linked",
-      "from": "../working-line-v4/preload-helper.mjs",
+      "from": "../chat-artifact-card-v4/preload-helper.mjs",
       "name": "e",
       "via": "preload-helper-BBljBeZo.js:n"
+    },
+    {
+      "module": "shared-31.mjs",
+      "local": "e",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-zod.mjs",
+      "name": "vs",
+      "via": "vendor-zod-fszujTq6.js:A"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "Ai",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Ai",
+      "via": "c851b27a8-Chd9-72r.js#Ai"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "Ar",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Ar",
+      "via": "c851b27a8-Chd9-72r.js#Ar"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "H",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "H",
+      "via": "c851b27a8-Chd9-72r.js#H"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "J3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J3",
+      "via": "shared-frame-CJdE5Ria.js:dm"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "Nr",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Nr",
+      "via": "c851b27a8-Chd9-72r.js#Nr"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "Q",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Q",
+      "via": "c851b27a8-Chd9-72r.js#Q"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "Sr",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Sr",
+      "via": "c851b27a8-Chd9-72r.js#Sr"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "Te",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Te",
+      "via": "c851b27a8-Chd9-72r.js#Te"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "Ve",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Ve",
+      "via": "c851b27a8-Chd9-72r.js#Ve"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "W",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "W",
+      "via": "c851b27a8-Chd9-72r.js#W"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "Z",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Z",
+      "via": "c851b27a8-Chd9-72r.js#Z"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "be",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "be",
+      "via": "c851b27a8-Chd9-72r.js#be"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "br",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "br",
+      "via": "c851b27a8-Chd9-72r.js#br"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "fi",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "fi",
+      "via": "c851b27a8-Chd9-72r.js#fi"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "gi",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "gi",
+      "via": "c851b27a8-Chd9-72r.js#gi"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "hi",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "hi",
+      "via": "c851b27a8-Chd9-72r.js#hi"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "ht",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "ht",
+      "via": "c851b27a8-Chd9-72r.js#ht"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "i",
+      "kind": "react",
+      "from": "react",
+      "name": "useEffect",
+      "via": "vendor-frame-BckkO60Y.js:go"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "me",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "me",
+      "via": "c851b27a8-Chd9-72r.js#me"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "ni",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "ni",
+      "via": "c851b27a8-Chd9-72r.js#ni"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "q",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "q",
+      "via": "c851b27a8-Chd9-72r.js#q"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "qr",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "qr",
+      "via": "c851b27a8-Chd9-72r.js#qr"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "r",
+      "kind": "react",
+      "from": "react",
+      "name": "useSyncExternalStore",
+      "via": "vendor-frame-BckkO60Y.js:Eo"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "ri",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "ri",
+      "via": "c851b27a8-Chd9-72r.js#ri"
+    },
+    {
+      "module": "c851b27a8.mjs",
+      "local": "yr",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "yr",
+      "via": "c851b27a8-Chd9-72r.js#yr"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "$d",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "$d",
+      "via": "shared-0-CnnWnVrT.js#$d"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Ac",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Ac",
+      "via": "shared-0-CnnWnVrT.js#Ac"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Fc",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Fc",
+      "via": "shared-0-CnnWnVrT.js#Fc"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Gr",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Gr",
+      "via": "shared-0-CnnWnVrT.js#Gr"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "J0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "J0",
+      "via": "shared-frame-CJdE5Ria.js:cm"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "JC",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "JC",
+      "via": "shared-0-CnnWnVrT.js#JC"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Jr",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Jr",
+      "via": "shared-0-CnnWnVrT.js#Jr"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "K0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "K0",
+      "via": "shared-frame-CJdE5Ria.js:gm"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Kr",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Kr",
+      "via": "shared-0-CnnWnVrT.js#Kr"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Pc",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Pc",
+      "via": "shared-0-CnnWnVrT.js#Pc"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Qd",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Qd",
+      "via": "shared-0-CnnWnVrT.js#Qd"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Qr",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Qr",
+      "via": "shared-0-CnnWnVrT.js#Qr"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "T6",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "T6",
+      "via": "shared-0-CnnWnVrT.js#T6"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Tl",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "Tl",
+      "via": "shared-0-CnnWnVrT.js#Tl"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Ur",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Ur",
+      "via": "shared-0-CnnWnVrT.js#Ur"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Wr",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Wr",
+      "via": "shared-0-CnnWnVrT.js#Wr"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "Zd",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "Zd",
+      "via": "shared-0-CnnWnVrT.js#Zd"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "_r",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "_r",
+      "via": "shared-0-CnnWnVrT.js#_r"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "br",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "br",
+      "via": "shared-0-CnnWnVrT.js#br"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "bt",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "bt",
+      "via": "shared-0-CnnWnVrT.js#bt"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "c",
+      "kind": "linked",
+      "from": "../chat-artifact-card-v4/preload-helper.mjs",
+      "name": "e",
+      "via": "preload-helper-BBljBeZo.js:n"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "eee",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "eee",
+      "via": "shared-0-CnnWnVrT.js#eee"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "h",
+      "kind": "react",
+      "from": "react",
+      "name": "useEffect",
+      "via": "vendor-frame-BckkO60Y.js:go"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "jc",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "jc",
+      "via": "shared-0-CnnWnVrT.js#jc"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "mn",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "mn",
+      "via": "shared-0-CnnWnVrT.js#mn"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "p",
+      "kind": "react",
+      "from": "react",
+      "name": "useState",
+      "via": "vendor-frame-BckkO60Y.js:To"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "qr",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "qr",
+      "via": "shared-0-CnnWnVrT.js#qr"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "rn",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "rn",
+      "via": "shared-0-CnnWnVrT.js#rn"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "st",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "st",
+      "via": "shared-0-CnnWnVrT.js#st"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "tn",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "tn",
+      "via": "shared-0-CnnWnVrT.js#tn"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "xt",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "xt",
+      "via": "shared-0-CnnWnVrT.js#xt"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "y",
+      "kind": "react",
+      "from": "react",
+      "name": "useRef",
+      "via": "vendor-frame-BckkO60Y.js:wo"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "yt",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "yt",
+      "via": "shared-0-CnnWnVrT.js#yt"
+    },
+    {
+      "module": "shared-0.mjs",
+      "local": "yu",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "yu",
+      "via": "shared-0-CnnWnVrT.js#yu"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "Gw",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-92.mjs",
+      "name": "Gw",
+      "via": "shared-92-BOgyxePb.js#Gw"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "Kw",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-92.mjs",
+      "name": "Kw",
+      "via": "shared-92-BOgyxePb.js#Kw"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "Ls",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-92.mjs",
+      "name": "Ls",
+      "via": "shared-92-BOgyxePb.js#Ls"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "Rs",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-92.mjs",
+      "name": "Rs",
+      "via": "shared-92-BOgyxePb.js#Rs"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "Ww",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-92.mjs",
+      "name": "Ww",
+      "via": "shared-92-BOgyxePb.js#Ww"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "Xe",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "T6",
+      "via": "shared-0-CnnWnVrT.js:St"
+    },
+    {
+      "module": "shared-92.mjs",
+      "local": "rn",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "Tl",
+      "via": "shared-0-CnnWnVrT.js:nS"
+    },
+    {
+      "module": "shared-183.mjs",
+      "local": "O",
+      "kind": "react",
+      "from": "react",
+      "name": "useDeferredValue",
+      "via": "vendor-frame-BckkO60Y.js:ho"
+    },
+    {
+      "module": "shared-5.mjs",
+      "local": "CO",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-5.mjs",
+      "name": "CO",
+      "via": "shared-5-u8kha2eH.js#CO"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "$f",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "$f",
+      "via": "shared-11-CNsu0Zu8.js#$f"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "$s",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "$s",
+      "via": "shared-11-CNsu0Zu8.js#$s"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "A",
+      "kind": "react",
+      "from": "react",
+      "name": "useLayoutEffect",
+      "via": "vendor-frame-BckkO60Y.js:xo"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Ad",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Ad",
+      "via": "shared-11-CNsu0Zu8.js#Ad"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "C",
+      "kind": "react",
+      "from": "react",
+      "name": "default",
+      "via": "vendor-frame-BckkO60Y.js:lo"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "D",
+      "kind": "react",
+      "from": "react",
+      "name": "startTransition",
+      "via": "vendor-frame-BckkO60Y.js:uo"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "E",
+      "kind": "react",
+      "from": "react",
+      "name": "useContext",
+      "via": "vendor-frame-BckkO60Y.js:po"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Em",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Em",
+      "via": "shared-11-CNsu0Zu8.js#Em"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Gd",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Gd",
+      "via": "shared-11-CNsu0Zu8.js#Gd"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "I1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "I1",
+      "via": "shared-frame-CJdE5Ria.js:rm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "I2",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "I2",
+      "via": "shared-frame-CJdE5Ria.js:im"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "I5",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "I5",
+      "via": "shared-frame-CJdE5Ria.js:sm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Ie",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "ownerWindow",
+      "via": "shared-25-D-aF0gt9.js:Gp"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Iu",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Iu",
+      "via": "shared-11-CNsu0Zu8.js#Iu"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "J0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "J0",
+      "via": "shared-frame-CJdE5Ria.js:cm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "J3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J3",
+      "via": "shared-frame-CJdE5Ria.js:dm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "J4",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J4",
+      "via": "shared-frame-CJdE5Ria.js:fm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "J5",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J5",
+      "via": "shared-frame-CJdE5Ria.js:pm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "J8",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "J8",
+      "via": "shared-frame-CJdE5Ria.js:mm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Je",
+      "kind": "linked",
+      "from": "../frame-sidebar-nav/shared-123.mjs",
+      "name": "ZS",
+      "via": "shared-123-1Hc1RTKl.js:Pv"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "K0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "K0",
+      "via": "shared-frame-CJdE5Ria.js:gm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "K4",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K4",
+      "via": "shared-frame-CJdE5Ria.js:bm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "K5",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K5",
+      "via": "shared-frame-CJdE5Ria.js:xm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Kd",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Kd",
+      "via": "shared-11-CNsu0Zu8.js#Kd"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Me",
+      "kind": "adapter",
+      "from": "../../source-chat-renderer-v4-adapters.jsx",
+      "name": "logO11yInternals",
+      "via": "shared-0-CnnWnVrT.js:ry"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Nm",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Nm",
+      "via": "shared-11-CNsu0Zu8.js#Nm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Pm",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Pm",
+      "via": "shared-11-CNsu0Zu8.js#Pm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Qf",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Qf",
+      "via": "shared-11-CNsu0Zu8.js#Qf"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Qg",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/code-block.mjs",
+      "name": "ChatMarkdownComponents",
+      "via": "shared-11-CNsu0Zu8.js#Qg"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Rf",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "Rf",
+      "via": "shared-11-CNsu0Zu8.js#Rf"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "S",
+      "kind": "react",
+      "from": "react",
+      "name": "useEffect",
+      "via": "vendor-frame-BckkO60Y.js:go"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "T",
+      "kind": "react",
+      "from": "react",
+      "name": "isValidElement",
+      "via": "vendor-frame-BckkO60Y.js:oo"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Z1",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "Z1",
+      "via": "shared-frame-CJdE5Ria.js:Sm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Z4",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "memoStoreDeps4",
+      "via": "shared-frame-CJdE5Ria.js:Tm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "Ze",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-62.mjs",
+      "name": "xN",
+      "via": "shared-62-DoCqVpIq.js:Hl"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "a",
+      "kind": "react",
+      "from": "react",
+      "name": "useReducer",
+      "via": "vendor-frame-BckkO60Y.js:Co"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "ac",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "ac",
+      "via": "shared-11-CNsu0Zu8.js#ac"
     },
     {
       "module": "shared-11.mjs",
@@ -139,6 +1365,190 @@
       "from": "../cds-core/shared-11.mjs",
       "name": "ad",
       "via": "shared-11-CNsu0Zu8.js#ad"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "af",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "af",
+      "via": "shared-11-CNsu0Zu8.js#af"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "c",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "ec",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "ec",
+      "via": "shared-11-CNsu0Zu8.js#ec"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "fp",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "fp",
+      "via": "shared-11-CNsu0Zu8.js#fp"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "g",
+      "kind": "react",
+      "from": "react",
+      "name": "useEffectEvent",
+      "via": "vendor-frame-BckkO60Y.js:_o"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "h",
+      "kind": "react",
+      "from": "react",
+      "name": "Fragment",
+      "via": "vendor-frame-BckkO60Y.js:Xa"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "jd",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "jd",
+      "via": "shared-11-CNsu0Zu8.js#jd"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "je",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "Tl",
+      "via": "shared-0-CnnWnVrT.js:nS"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "jf",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "jf",
+      "via": "shared-11-CNsu0Zu8.js#jf"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "jm",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "jm",
+      "via": "shared-11-CNsu0Zu8.js#jm"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "k",
+      "kind": "react",
+      "from": "react",
+      "name": "useRef",
+      "via": "vendor-frame-BckkO60Y.js:wo"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "km",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "km",
+      "via": "shared-11-CNsu0Zu8.js#km"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "l",
+      "kind": "react",
+      "from": "react",
+      "name": "Children",
+      "via": "vendor-frame-BckkO60Y.js:Ja"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "ld",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "ld",
+      "via": "shared-11-CNsu0Zu8.js#ld"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "m",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "Fragment",
+      "via": "vendor-frame-BckkO60Y.js:Wa"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "nc",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "nc",
+      "via": "shared-11-CNsu0Zu8.js#nc"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "p",
+      "kind": "react",
+      "from": "react",
+      "name": "useState",
+      "via": "vendor-frame-BckkO60Y.js:To"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "r",
+      "kind": "linked",
+      "from": "../chat-artifact-card-v4/preload-helper.mjs",
+      "name": "e",
+      "via": "preload-helper-BBljBeZo.js:n"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "u",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsxs",
+      "via": "vendor-frame-BckkO60Y.js:Ka"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "v",
+      "kind": "react",
+      "from": "react",
+      "name": "useInsertionEffect",
+      "via": "vendor-frame-BckkO60Y.js:bo"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "y",
+      "kind": "react",
+      "from": "react",
+      "name": "memo",
+      "via": "vendor-frame-BckkO60Y.js:co"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "yt",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-31.mjs",
+      "name": "uT",
+      "via": "shared-31-C9BqSSuD.js:st"
+    },
+    {
+      "module": "shared-11.mjs",
+      "local": "ze",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "getResizeObserverClass",
+      "via": "shared-25-D-aF0gt9.js:Up"
     },
     {
       "module": "ca129fbf3-HnH_eJBK.js",
@@ -160,9 +1570,1665 @@
       "module": "ca129fbf3-HnH_eJBK.js",
       "local": "t",
       "kind": "linked",
-      "from": "../working-line-v4/preload-helper.mjs",
+      "from": "../chat-artifact-card-v4/preload-helper.mjs",
       "name": "e",
       "via": "preload-helper-BBljBeZo.js:n"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "Jr",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-flags.mjs",
+      "name": "Vt",
+      "via": "vendor-flags-BSWGVdqu.js:t"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "_",
+      "kind": "react",
+      "from": "react",
+      "name": "useContext",
+      "via": "vendor-frame-BckkO60Y.js:po"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "_H",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "_H",
+      "via": "shared-25-D-aF0gt9.js#_H"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "_d",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "ownerWindow",
+      "via": "shared-25-D-aF0gt9.js#_d"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "no",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "no",
+      "via": "shared-25-D-aF0gt9.js#no"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "p",
+      "kind": "react",
+      "from": "react",
+      "name": "useState",
+      "via": "vendor-frame-BckkO60Y.js:To"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "to",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "to",
+      "via": "shared-25-D-aF0gt9.js#to"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "xi",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-25-D-aF0gt9.mjs",
+      "name": "xi",
+      "via": "shared-25-D-aF0gt9.js#xi"
+    },
+    {
+      "module": "shared-25.mjs",
+      "local": "yH",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "yH",
+      "via": "shared-25-D-aF0gt9.js#yH"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "X",
+      "kind": "shared-graph",
+      "from": "../cds-core/c76f98194.mjs",
+      "name": "X",
+      "via": "c76f98194-DmZF7TeF.js#X"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "Y",
+      "kind": "shared-graph",
+      "from": "../cds-core/c76f98194.mjs",
+      "name": "Y",
+      "via": "c76f98194-DmZF7TeF.js#Y"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "a",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-25.mjs",
+      "name": "ownerWindow",
+      "via": "shared-25-D-aF0gt9.js:Gp"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "e",
+      "kind": "react",
+      "from": "react",
+      "name": "useEffect",
+      "via": "vendor-frame-BckkO60Y.js:go"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "ee",
+      "kind": "shared-graph",
+      "from": "../cds-core/c76f98194.mjs",
+      "name": "ee",
+      "via": "c76f98194-DmZF7TeF.js#ee"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "n",
+      "kind": "react",
+      "from": "react",
+      "name": "useContext",
+      "via": "vendor-frame-BckkO60Y.js:po"
+    },
+    {
+      "module": "c76f98194.mjs",
+      "local": "s",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-38.mjs",
+      "name": "Xo",
+      "via": "shared-38-DyF0_Fim.js:t"
+    },
+    {
+      "module": "shared-153.mjs",
+      "local": "J",
+      "kind": "linked",
+      "from": "../chat-artifact-card-v4/shared-153.mjs",
+      "name": "ArtifactType",
+      "via": "shared-153-DMw2VzSq.js#J"
+    },
+    {
+      "module": "c705ac639.mjs",
+      "local": "e",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "Tl",
+      "via": "shared-0-CnnWnVrT.js:nS"
+    },
+    {
+      "module": "cbc59f611.mjs",
+      "local": "e",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "Tl",
+      "via": "shared-0-CnnWnVrT.js:nS"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "Ct",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "Tl",
+      "via": "shared-0-CnnWnVrT.js:nS"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "J0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "J0",
+      "via": "shared-frame-CJdE5Ria.js:cm"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "K0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "K0",
+      "via": "shared-frame-CJdE5Ria.js:gm"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "p",
+      "kind": "react",
+      "from": "react",
+      "name": "useState",
+      "via": "vendor-frame-BckkO60Y.js:To"
+    },
+    {
+      "module": "shared-33.mjs",
+      "local": "x",
+      "kind": "react",
+      "from": "react",
+      "name": "useEffect",
+      "via": "vendor-frame-BckkO60Y.js:go"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Aj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Aj",
+      "via": "shared-62-DoCqVpIq.js#Aj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "CM",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "CM",
+      "via": "shared-62-DoCqVpIq.js#CM"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Dj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Dj",
+      "via": "shared-62-DoCqVpIq.js#Dj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Gj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Gj",
+      "via": "shared-62-DoCqVpIq.js#Gj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "H",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "kr",
+      "via": "shared-0-CnnWnVrT.js:Hw"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Kj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Kj",
+      "via": "shared-62-DoCqVpIq.js#Kj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "MM",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "MM",
+      "via": "shared-62-DoCqVpIq.js#MM"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Mj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Mj",
+      "via": "shared-62-DoCqVpIq.js#Mj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "NM",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "NM",
+      "via": "shared-62-DoCqVpIq.js#NM"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Pj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Pj",
+      "via": "shared-62-DoCqVpIq.js#Pj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Rj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Rj",
+      "via": "shared-62-DoCqVpIq.js#Rj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Sj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Sj",
+      "via": "shared-62-DoCqVpIq.js#Sj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "TM",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "TM",
+      "via": "shared-62-DoCqVpIq.js#TM"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "Uj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "Uj",
+      "via": "shared-62-DoCqVpIq.js#Uj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "ZS",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "ZS",
+      "via": "shared-62-DoCqVpIq.js#ZS"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "_t",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "tn",
+      "via": "shared-0-CnnWnVrT.js:Qw"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "bj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "bj",
+      "via": "shared-62-DoCqVpIq.js#bj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "jr",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-25-D-aF0gt9.mjs",
+      "name": "io",
+      "via": "shared-25-D-aF0gt9.js:$g"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "kj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "kj",
+      "via": "shared-62-DoCqVpIq.js#kj"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "kr",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "yu",
+      "via": "shared-0-CnnWnVrT.js:zx"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "m",
+      "kind": "linked",
+      "from": "../chat-artifact-card-v4/preload-helper.mjs",
+      "name": "e",
+      "via": "preload-helper-BBljBeZo.js:n"
+    },
+    {
+      "module": "shared-62.mjs",
+      "local": "wj",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-62.mjs",
+      "name": "wj",
+      "via": "shared-62-DoCqVpIq.js#wj"
+    },
+    {
+      "module": "shared-4.mjs",
+      "local": "aR",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-4.mjs",
+      "name": "aR",
+      "via": "shared-4-C_EiQb9h.js#aR"
+    },
+    {
+      "module": "shared-4.mjs",
+      "local": "oR",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-4.mjs",
+      "name": "oR",
+      "via": "shared-4-C_EiQb9h.js#oR"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "$e",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-12.mjs",
+      "name": "$e",
+      "via": "shared-12-DVKzjo12.js#$e"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "I1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "I1",
+      "via": "shared-frame-CJdE5Ria.js:rm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "I2",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "I2",
+      "via": "shared-frame-CJdE5Ria.js:im"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "I3",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "I3",
+      "via": "shared-frame-CJdE5Ria.js:am"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "J0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "J0",
+      "via": "shared-frame-CJdE5Ria.js:cm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "J3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J3",
+      "via": "shared-frame-CJdE5Ria.js:dm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "J4",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J4",
+      "via": "shared-frame-CJdE5Ria.js:fm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "J5",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J5",
+      "via": "shared-frame-CJdE5Ria.js:pm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "K",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-26.mjs",
+      "name": "qz",
+      "via": "shared-26-B-POtn5S.js:$a"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "K0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "K0",
+      "via": "shared-frame-CJdE5Ria.js:gm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "K4",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K4",
+      "via": "shared-frame-CJdE5Ria.js:bm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "K5",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K5",
+      "via": "shared-frame-CJdE5Ria.js:xm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "S",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "_e",
+      "via": "shared-0-CnnWnVrT.js:RT"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "Z1",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "Z1",
+      "via": "shared-frame-CJdE5Ria.js:Sm"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "a",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "Fragment",
+      "via": "vendor-frame-BckkO60Y.js:Wa"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "at",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-12.mjs",
+      "name": "at",
+      "via": "shared-12-DVKzjo12.js#at"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "b",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "useEventCallback",
+      "via": "shared-0-CnnWnVrT.js:PT"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "c",
+      "kind": "react",
+      "from": "react",
+      "name": "use",
+      "via": "vendor-frame-BckkO60Y.js:do"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "d",
+      "kind": "react",
+      "from": "react",
+      "name": "useRef",
+      "via": "vendor-frame-BckkO60Y.js:wo"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "e",
+      "kind": "react",
+      "from": "react",
+      "name": "useSyncExternalStore",
+      "via": "vendor-frame-BckkO60Y.js:Eo"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "ee",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "FH",
+      "via": "shared-0-CnnWnVrT.js:Yu"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "f",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "cdsOpenWindow",
+      "via": "shared-frame-CJdE5Ria.js:$f"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "g",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsIcon",
+      "via": "shared-frame-CJdE5Ria.js:lf"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "h",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsCheckbox",
+      "via": "shared-frame-CJdE5Ria.js:Wi"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "i",
+      "kind": "react",
+      "from": "react",
+      "name": "useState",
+      "via": "vendor-frame-BckkO60Y.js:To"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "ie",
+      "kind": "adapter",
+      "from": "../../source-chat-renderer-v4-adapters.jsx",
+      "name": "useIntl",
+      "via": "vendor-intl-BJgYK7RA.js:p"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "l",
+      "kind": "react",
+      "from": "react",
+      "name": "useEffect",
+      "via": "vendor-frame-BckkO60Y.js:go"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "m",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "useCdsOwnerWindowAnchor",
+      "via": "shared-frame-CJdE5Ria.js:Kf"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "n",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "nt",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-12.mjs",
+      "name": "nt",
+      "via": "shared-12-DVKzjo12.js#nt"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "o",
+      "kind": "react",
+      "from": "react",
+      "name": "Fragment",
+      "via": "vendor-frame-BckkO60Y.js:Xa"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "p",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsConfirmationDialog",
+      "via": "shared-frame-CJdE5Ria.js:Jl"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "qe",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-12.mjs",
+      "name": "qe",
+      "via": "shared-12-DVKzjo12.js#qe"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "r",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsxs",
+      "via": "vendor-frame-BckkO60Y.js:Ka"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "s",
+      "kind": "react",
+      "from": "react",
+      "name": "memo",
+      "via": "vendor-frame-BckkO60Y.js:co"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "t",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-frame.mjs",
+      "name": "clsx",
+      "via": "vendor-frame-BckkO60Y.js:Fa"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "ut",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-12.mjs",
+      "name": "ut",
+      "via": "shared-12-DVKzjo12.js#ut"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "w",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-0.mjs",
+      "name": "P6",
+      "via": "shared-0-CnnWnVrT.js:kt"
+    },
+    {
+      "module": "shared-12.mjs",
+      "local": "x",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-0.mjs",
+      "name": "tn",
+      "via": "shared-0-CnnWnVrT.js:Qw"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "C",
+      "kind": "react",
+      "from": "react",
+      "name": "createContext",
+      "via": "vendor-frame-BckkO60Y.js:no"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "I1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "I1",
+      "via": "shared-frame-CJdE5Ria.js:rm"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "J3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J3",
+      "via": "shared-frame-CJdE5Ria.js:dm"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "Z1",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "Z1",
+      "via": "shared-frame-CJdE5Ria.js:Sm"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "g",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "shared-39.mjs",
+      "local": "w",
+      "kind": "react",
+      "from": "react",
+      "name": "useContext",
+      "via": "vendor-frame-BckkO60Y.js:po"
+    },
+    {
+      "module": "shared-2.mjs",
+      "local": "Yz",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-2.mjs",
+      "name": "Yz",
+      "via": "shared-2-CsjIBQD8.js#Yz"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "J3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J3",
+      "via": "shared-frame-CJdE5Ria.js:dm"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "J4",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J4",
+      "via": "shared-frame-CJdE5Ria.js:fm"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "K4",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K4",
+      "via": "shared-frame-CJdE5Ria.js:bm"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "d",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-frame.mjs",
+      "name": "clsx",
+      "via": "vendor-frame-BckkO60Y.js:Fa"
+    },
+    {
+      "module": "shared-36.mjs",
+      "local": "f",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "$s",
+      "kind": "shared-graph",
+      "from": "../cds-core/c89efce1a.mjs",
+      "name": "$s",
+      "via": "c89efce1a-CleBUUAy.js#$s"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Ae",
+      "kind": "adapter",
+      "from": "../../source-chat-renderer-v4-adapters.jsx",
+      "name": "useIntl",
+      "via": "vendor-intl-BJgYK7RA.js:p"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Be",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/chat-prose.mjs",
+      "name": "Prose",
+      "via": "shared-11-CNsu0Zu8.js:cn"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Ce",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-183.mjs",
+      "name": "CdsPreviewCard",
+      "via": "shared-183-B2N6Zy4J.js:Ka"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "De",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/code-block-support.mjs",
+      "name": "stripCitationDirectives",
+      "via": "shared-31-C9BqSSuD.js:Ur"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "E",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "asElementNode",
+      "via": "shared-frame-CJdE5Ria.js:nm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "F",
+      "kind": "adapter",
+      "from": "../../source-chat-renderer-v4-adapters.jsx",
+      "name": "FormattedMessage",
+      "via": "vendor-intl-BJgYK7RA.js:l"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "I1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "I1",
+      "via": "shared-frame-CJdE5Ria.js:rm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "I2",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "I2",
+      "via": "shared-frame-CJdE5Ria.js:im"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "I3",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "I3",
+      "via": "shared-frame-CJdE5Ria.js:am"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "I5",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "I5",
+      "via": "shared-frame-CJdE5Ria.js:sm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "J0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "J0",
+      "via": "shared-frame-CJdE5Ria.js:cm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "J2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J2",
+      "via": "shared-frame-CJdE5Ria.js:um"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "J3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J3",
+      "via": "shared-frame-CJdE5Ria.js:dm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "J4",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J4",
+      "via": "shared-frame-CJdE5Ria.js:fm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "J5",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J5",
+      "via": "shared-frame-CJdE5Ria.js:pm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "J8",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "J8",
+      "via": "shared-frame-CJdE5Ria.js:mm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "K0",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "K0",
+      "via": "shared-frame-CJdE5Ria.js:gm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "K2",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K2",
+      "via": "shared-frame-CJdE5Ria.js:vm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "K3",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K3",
+      "via": "shared-frame-CJdE5Ria.js:ym"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "K4",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K4",
+      "via": "shared-frame-CJdE5Ria.js:bm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "K5",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K5",
+      "via": "shared-frame-CJdE5Ria.js:xm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Ke",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/code-block.mjs",
+      "name": "ChatMarkdownComponents",
+      "via": "shared-11-CNsu0Zu8.js:vn"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "M",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "FH",
+      "via": "shared-0-CnnWnVrT.js:Yu"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Me",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-11.mjs",
+      "name": "ad",
+      "via": "shared-11-CNsu0Zu8.js:Bn"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "N",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/invariant.mjs",
+      "name": "invariant",
+      "via": "vendor-all-0-uUCo-eCX.js:r"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Ne",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/code-block.mjs",
+      "name": "useCodeBlockStreaming",
+      "via": "shared-11-CNsu0Zu8.js:Cn"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Oe",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/code-block-support.mjs",
+      "name": "antCitationDirective",
+      "via": "shared-31-C9BqSSuD.js:Wr"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "S",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "Hm",
+      "via": "shared-frame-CJdE5Ria.js:Wu"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "T",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsIcon",
+      "via": "shared-frame-CJdE5Ria.js:lf"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "We",
+      "kind": "linked",
+      "from": "../chat-markdown-v4/chat-prose.mjs",
+      "name": "ChatProse",
+      "via": "shared-11-CNsu0Zu8.js:on"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Wt",
+      "kind": "shared-graph",
+      "from": "../cds-core/c851b27a8.mjs",
+      "name": "Ei",
+      "via": "c851b27a8-Chd9-72r.js:r"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Z1",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "Z1",
+      "via": "shared-frame-CJdE5Ria.js:Sm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Z2",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "Z2",
+      "via": "shared-frame-CJdE5Ria.js:Cm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Z3",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "Z3",
+      "via": "shared-frame-CJdE5Ria.js:wm"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "Z5",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-frame.mjs",
+      "name": "Z5",
+      "via": "shared-frame-CJdE5Ria.js:Em"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "_",
+      "kind": "react",
+      "from": "react",
+      "name": "useRef",
+      "via": "vendor-frame-BckkO60Y.js:wo"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "_e",
+      "kind": "linked",
+      "from": "../chat-artifact-card-v4/shared-62.mjs",
+      "name": "rC",
+      "via": "shared-62-DoCqVpIq.js:Hf"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "a",
+      "kind": "react",
+      "from": "react",
+      "name": "useState",
+      "via": "vendor-frame-BckkO60Y.js:To"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "ae",
+      "kind": "adapter",
+      "from": "../../source-chat-renderer-v4-adapters.jsx",
+      "name": "logO11yInternals",
+      "via": "shared-0-CnnWnVrT.js:ry"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "b",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "useCdsOwnerWindowAnchor",
+      "via": "shared-frame-CJdE5Ria.js:Kf"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "c",
+      "kind": "react",
+      "from": "react",
+      "name": "useInsertionEffect",
+      "via": "vendor-frame-BckkO60Y.js:bo"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "cu",
+      "kind": "linked",
+      "from": "../r3b-transcript-v4/table-column-freeze.mjs",
+      "name": "useTableColumnFreeze",
+      "via": "c89efce1a-CleBUUAy.js#cu"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "d",
+      "kind": "react",
+      "from": "react",
+      "name": "default",
+      "via": "vendor-frame-BckkO60Y.js:lo"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "e",
+      "kind": "linked",
+      "from": "../chat-artifact-card-v4/preload-helper.mjs",
+      "name": "e",
+      "via": "preload-helper-BBljBeZo.js:n"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "ee",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-0-CnnWnVrT.mjs",
+      "name": "me",
+      "via": "shared-0-CnnWnVrT.js:IT"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "f",
+      "kind": "react",
+      "from": "react",
+      "name": "createContext",
+      "via": "vendor-frame-BckkO60Y.js:no"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "g",
+      "kind": "react",
+      "from": "react",
+      "name": "useId",
+      "via": "vendor-frame-BckkO60Y.js:vo"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "h",
+      "kind": "react",
+      "from": "react",
+      "name": "cloneElement",
+      "via": "vendor-frame-BckkO60Y.js:to"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "i",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsxs",
+      "via": "vendor-frame-BckkO60Y.js:Ka"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "l",
+      "kind": "react",
+      "from": "react",
+      "name": "memo",
+      "via": "vendor-frame-BckkO60Y.js:co"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "m",
+      "kind": "react",
+      "from": "react",
+      "name": "useContext",
+      "via": "vendor-frame-BckkO60Y.js:po"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "me",
+      "kind": "adapter",
+      "from": "../../source-chat-renderer-v4-adapters.jsx",
+      "name": "ChatSourceFavicon",
+      "via": "shared-123-1Hc1RTKl.js:eg"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "n",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "o",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "Fragment",
+      "via": "vendor-frame-BckkO60Y.js:Wa"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "oe",
+      "kind": "linked",
+      "from": "../working-line-v4/shared-0.mjs",
+      "name": "M6",
+      "via": "shared-0-CnnWnVrT.js:wt"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "p",
+      "kind": "react",
+      "from": "react",
+      "name": "isValidElement",
+      "via": "vendor-frame-BckkO60Y.js:oo"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "pe",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-123-1Hc1RTKl.mjs",
+      "name": "bD",
+      "via": "shared-123-1Hc1RTKl.js:ag"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "r",
+      "kind": "react",
+      "from": "react",
+      "name": "Children",
+      "via": "vendor-frame-BckkO60Y.js:Ja"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "s",
+      "kind": "react",
+      "from": "react",
+      "name": "Fragment",
+      "via": "vendor-frame-BckkO60Y.js:Xa"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "t",
+      "kind": "shared-graph",
+      "from": "../cds-core/vendor-frame.mjs",
+      "name": "clsx",
+      "via": "vendor-frame-BckkO60Y.js:Fa"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "tn",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-12.mjs",
+      "name": "qe",
+      "via": "shared-12-DVKzjo12.js:k"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "tt",
+      "kind": "linked",
+      "from": "../chat-artifact-card-v4/shared-38.mjs",
+      "name": "ArtifactBlock",
+      "via": "shared-38-DyF0_Fim.js:O"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "u",
+      "kind": "react",
+      "from": "react",
+      "name": "useEffect",
+      "via": "vendor-frame-BckkO60Y.js:go"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "v",
+      "kind": "react",
+      "from": "react",
+      "name": "useLayoutEffect",
+      "via": "vendor-frame-BckkO60Y.js:xo"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "w",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsTooltip",
+      "via": "shared-frame-CJdE5Ria.js:cd"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "x",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "CdsPopover",
+      "via": "shared-frame-CJdE5Ria.js:Ua"
+    },
+    {
+      "module": "c89efce1a.mjs",
+      "local": "y",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-frame.mjs",
+      "name": "cdsOpenWindow",
+      "via": "shared-frame-CJdE5Ria.js:$f"
+    },
+    {
+      "module": "cc1aae219.mjs",
+      "local": "J5",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J5",
+      "via": "shared-frame-CJdE5Ria.js:pm"
+    },
+    {
+      "module": "cc1aae219.mjs",
+      "local": "J9",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "J9",
+      "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "cc1aae219.mjs",
+      "local": "K5",
+      "kind": "linked",
+      "from": "../turn-plan-v4/shared-frame.mjs",
+      "name": "K5",
+      "via": "shared-frame-CJdE5Ria.js:xm"
+    },
+    {
+      "module": "cc1aae219.mjs",
+      "local": "m",
+      "kind": "react",
+      "from": "react/jsx-runtime",
+      "name": "jsx",
+      "via": "vendor-frame-BckkO60Y.js:Ga"
+    },
+    {
+      "module": "cc1aae219.mjs",
+      "local": "w",
+      "kind": "react",
+      "from": "react",
+      "name": "memo",
+      "via": "vendor-frame-BckkO60Y.js:co"
     }
   ]
 }

@@ -16,6 +16,8 @@ import { SidebarHistoryNav, TitlebarPaneToggle, titlebarOverflowIcon } from "./t
 // 4.16336.0 host wiring (frame): Badge / Button / Icon / TextLink / Tooltip are the cds-core facade's (the Show-sidebar
 // Tooltip passes hoverable false itself, the 4.16336.0 default).
 import { CdsBadge, CdsButton, CdsIcon, CdsTextLink, CdsTooltip } from "./cds-core.mjs";
+// sidebar-titlebar r4-03: ca2ef848d eae's title menu (Y = CdsDropdown, V = CdsRoot, B_'s ContextMenu).
+import { CdsContextMenu, CdsDropdown, CdsRoot } from "./cds-core.mjs";
 // shared-19 Dj (shared-21 `xn as nx`): a held Enter / Space does not repeat the click.
 const suppressKeyRepeat = (event) => { event.repeat && (event.key === "Enter" || event.key === " ") && event.preventDefault(); };
 import { SourceTooltip, SourceTooltipGroup } from "./source-tooltip";
@@ -81,11 +83,14 @@ export function paneToggleSpec(spec, onTogglePane) {
 // CI: div.df-collapsed-chrome.flex.items-center (onPointerEnter = the cluster's: it only keeps an open peek, ge →
 // `En.getState().hovering && S(e)`) holding gI and, withNavButtons, div.df-collapsed-nav.draggable-none.relative.flex
 // .items-center around xI (w_ placement "sidebar"). Its layout effect writes the chrome's right edge and the nav's
-// extent past the trigger onto the root as --df-trigger-right / --df-nav-extent (removed again when they equal the
+// extent past the trigger onto the root as --df-trigger-right-closed / --df-nav-extent (removed again when they equal the
 // derived pill edge), which the [data-collapsed] clearance rules read.
 // frame-sidebar 4.16336.0 (src/frame-sidebar-host.jsx): the official KR mounts this as its SidebarCollapsedChrome slot
 // (shared-21 yO, `o($v, {withNavButtons, onPointerEnter, onClusterPointerEnter})`) and passes `trigger`, the sliced
 // 4.16336.0 compact trigger (generated/frame-sidebar SidebarCollapsedTrigger = shared-21 fO), in place of the host one.
+// shell-08 (6.28899.6 1:1): 6 index-BGZ9T-YP.js#NGt writes --df-trigger-right-closed (4.16 yO wrote --df-trigger-right);
+// the loaded 6.28899.6 shared-styles reads --df-trigger-right-closed for the collapsed header padding and
+// --df-collapsed-chrome-clearance, so the host writes that name. (Host addition kept: the unmount cleanup below.)
 export function SourceCollapsedChrome({ onExpand, peekOpen = false, onPeekEnter, onPeekLeave, withNavButtons = true, trafficLightSpacer, trigger }) {
   const chrome = useRef(null);
   useLayoutEffect(() => {
@@ -107,8 +112,8 @@ export function SourceCollapsedChrome({ onExpand, peekOpen = false, onPeekEnter,
       const next = Math.abs(derived - right) < 1 && extent === 0 ? { right: "", extent: "" } : { right: `${rounded}px`, extent: `${extent}px` };
       if (next.right === written.right && next.extent === written.extent) return;
       written = next;
-      if (next.right === "") { root.style.removeProperty("--df-trigger-right"); root.style.removeProperty("--df-nav-extent"); }
-      else { root.style.setProperty("--df-trigger-right", next.right); root.style.setProperty("--df-nav-extent", next.extent); }
+      if (next.right === "") { root.style.removeProperty("--df-trigger-right-closed"); root.style.removeProperty("--df-nav-extent"); }
+      else { root.style.setProperty("--df-trigger-right-closed", next.right); root.style.setProperty("--df-nav-extent", next.extent); }
     };
     const Observer = typeof ResizeObserver === "undefined" ? undefined : node.ownerDocument.defaultView?.ResizeObserver;
     if (withNavButtons || !Observer) measure();
@@ -117,7 +122,7 @@ export function SourceCollapsedChrome({ onExpand, peekOpen = false, onPeekEnter,
     observer?.observe(root);
     return () => {
       observer?.disconnect();
-      if (written.right !== "") { root.style.removeProperty("--df-trigger-right"); root.style.removeProperty("--df-nav-extent"); }
+      if (written.right !== "") { root.style.removeProperty("--df-trigger-right-closed"); root.style.removeProperty("--df-nav-extent"); }
     };
     // CI deps [trafficLightSpacerWidth, withNavButtons, rtl]: the pill moves with the spacer without resizing.
   }, [trafficLightSpacer, withNavButtons]);
@@ -157,6 +162,11 @@ export function SourceCollapsedChrome({ onExpand, peekOpen = false, onPeekEnter,
 // title or its edit field) and I, the CaretDown menu trigger; the folder pill sits outside it (c73f45bc3 ry gap-xs).
 // verify:titlebar: 4.16336.0 cc43287c9 FX `h("div", {className: A, children: [N, L, C, R]})`, A = `w ? Df : jf` (w = jb() =
 // shared-120 qe): inside the titlebar frame the group is shared-18 Bw (titleGroupPanelsClass); outside it stays cg.
+// sidebar-titlebar r4-05: ca2ef848d U5's box (`rounded h-control`, `px-md`, flush `ms-outset` + B5) and its H5 input.
+const TITLE_FIELD_BOX_CLASS = "flex min-w-0 items-center bg-surface-3 ring-1 ring-inset ring-fill-accent rounded h-control max-w-[calc(100%+var(--cds-outset-x,0px))] px-md ms-outset";
+const TITLE_FIELD_BOX_STYLE = { "--cds-outset-x": "var(--cds-pad-md)" };
+const TITLE_FIELD_INPUT_CLASS = "[text-align:-webkit-match-parent] [text-align:match-parent] bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus:border-transparent text-body font-normal font-control text-primary min-w-[3rem] max-w-full [field-sizing:content]";
+const TITLE_FIELD_INPUT_STYLE = { outline: "none", boxShadow: "none" };
 function TitleLead({ wrap, children }) {
   const titlebarPanels = useTitlebarPanelsScope();
   if (!wrap) return children;
@@ -251,6 +261,9 @@ export function SourceTitlebar({
   // TF-O1 (oG ce / le → FW startingId): the draft's first send is starting its session (main.jsx spawn phase), so the
   // titlebar's toggles are FW's "starting" owner — the landing's, not held.
   starting = false,
+  // sidebar-titlebar r4-03 (ca2ef848d eae): a Chat title's menu as the official CDS Dropdown (caret) and ContextMenu (the
+  // h2): { items, setOpen(open, point) }, items = main.jsx's 'session-title' rows while that menu is open (CDS parts).
+  titleMenu,
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -277,6 +290,7 @@ export function SourceTitlebar({
   const restoreTitleFocus = useRef(false),
     keyboardEntry = useRef(false);
   const errorId = useId();
+  const titleId = useId();
   // fr8-03: Mp `v = nn()` (shared-18 px: "auto" under RTL) and `_ = Ht()` for Z444Es4IIr.
   const titleDir = titleDirection();
   const intl = useStartIntl();
@@ -466,8 +480,18 @@ export function SourceTitlebar({
   // c593f7513 Om: the title's context menu and the CaretDown trigger open the same header session menu (k);
   // main.jsx 'session-title'. Other surfaces keep the full 'session' menu. w13-close-cowork-sidebar (chatui-sidebar-star-02):
   // a Chat title is ca2ef848d F5, its own title menu (main.jsx 'session-title' for mode chat), trigger worded by w5.
-  const titleMenuSurface = surface === "code" || surface === "chat";
+  // U-ALL-FIX-1126 new#6: a Cowork title is $ie with the same CDS title menu (main.jsx 'session-title' for mode cowork).
+  const titleMenuSurface = surface === "code" || surface === "chat" || surface === "cowork";
   const sessionMenuKind = titleMenuSurface ? "session-title" : "session";
+  // sidebar-titlebar r4-02: ca2ef848d eae (testIdKind "chat") / $ie ("session") name their box `${kind}-title-split`.
+  // U-ALL-FIX-1126 fix2 (Q2): qie draws `S ? $ie : eae` with S = onRename, the local session's rename; every Chat title here
+  // is a local (chatIn3p) session with onRename, so it is $ie too: testIdKind "session", copy He = `Y ? Ve : jc` where Y is
+  // renamesConversation, which no 4.16336.0 caller passes (ca2ef848d 51982 / 54861 only forward it) — the session copy jc.
+  // eae ("chat-title-split", "name-chat", lc "{name}, rename chat") is the claude.ai conversation title, not drawn here.
+  const titleSplitKind = "session";
+  // r4-03: the rows stay while the popup plays its exit transition (main.jsx drops them with the menu state), as AccountMenu.
+  const titleMenuItems = useRef(null);
+  if (titleMenu?.items) titleMenuItems.current = titleMenu.items;
   function openSessionMenu(event, entry) {
     event.preventDefault();
     onMenu?.(sessionMenuKind, event.currentTarget, session, entry);
@@ -478,7 +502,8 @@ export function SourceTitlebar({
     event.preventDefault();
     onMenu?.(sessionMenuKind, event.currentTarget, session, undefined, { x: event.clientX, y: event.clientY });
   }
-  const sessionMenuLabel = titleMenuSurface ? sessionMenuTriggerLabel(title) : t("Session options");
+  // sidebar-titlebar r4-01: ca2ef848d $ie words the Cowork trigger through N5 too ("More options for {label}").
+  const sessionMenuLabel = sessionMenuTriggerLabel(title);
   // R2-topbar TT-02 (3.6556.2 cc43287c9 YW `Xe`): the caret's tooltip cuts the title at 80 graphemes; the aria-label stays full.
   const sessionMenuTooltip = sessionMenuTriggerTooltip(title);
   // surfaces wave 3 (titlebar frame): the lead box is RX's gt in the frame (`group/lead relative z-[1] ${fn} ${En}
@@ -517,7 +542,47 @@ export function SourceTitlebar({
       </span>}
       <div className="st-title-and-pill">
         <TitleLead wrap={surface === "code" && !loading}>
-        {editing ? (
+        {editing && surface !== "code" ? (
+          // sidebar-titlebar r4-05: ca2ef848d U5 (not ruled, not boxAligned, flush) → H5: the accent-ringed surface-3 box
+          // around a bare input; data-testid name-chat / name-session, aria-label lc / He titleNameField ("Name" HAlOn1ZsuY
+          // for a chat, "Session name" mvdlXjfNEZ for a session). Host: the draft / saving / error state stays the host's
+          // (data-invalid marks a failed rename on the box).
+          <div role="presentation" className={TITLE_FIELD_BOX_CLASS} style={TITLE_FIELD_BOX_STYLE} data-invalid={renameError ? "" : undefined}
+            onClick={(event) => event.stopPropagation()}>
+            <input
+              ref={input}
+              type="text"
+              dir="auto"
+              className={TITLE_FIELD_INPUT_CLASS}
+              style={TITLE_FIELD_INPUT_STYLE}
+              data-testid={`name-${titleSplitKind}`}
+              aria-label={t("Session name")}
+              aria-invalid={renameError ? true : undefined}
+              aria-describedby={renameError ? errorId : undefined}
+              value={draft}
+              readOnly={saving}
+              aria-busy={saving || undefined}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setRenameError("");
+              }}
+              onBlur={commit}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.nativeEvent.isComposing || event.repeat) return;
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  restoreTitleFocus.current = keyboardEntry.current;
+                  commit();
+                }
+                if (event.key === "Escape" && !saving) {
+                  event.preventDefault();
+                  cancelEdit();
+                }
+              }}
+            />
+          </div>
+        ) : editing ? (
           <input
             ref={input}
             className="st-title-input"
@@ -584,30 +649,57 @@ export function SourceTitlebar({
           </button> : <span ref={setTitleButton} data-pane-title="" dir={titleDir} className={titleTextClass} onContextMenu={openSessionContextMenu}>{title}</span>}
           </SourceTooltip>); }} />
         ) : (
-          // c360a9e1c:7387-7420 mm: the title button sits in Zt (Nu defaults) and has no native title.
-          // c593f7513 vm (7270-7300): its content is the full title while it is truncated, "Rename" otherwise.
-          <SourceTooltip content={() => titleTooltipContent(titleButton.current, title)}>
-          <button
-            ref={setTitleButton}
-            type="button"
-            className="session-title st-title"
-            // ca1d33d05 St (codeTitle, c593f7513 vm titleStop): the renamable title is the pane's "header"
-            // F6 stop, focused without a ring.
-            data-focus-region={loading || !onRename ? undefined : "header"} data-focus-region-ring="none" data-focus-region-order="pane"
-            // chat-conversation r1-06: a Chat title is ca2ef848d's `lc.renameTitleLabel` (shared-123 OS, "{name}, rename chat",
-            // ZLhXKk5U33); Cowork keeps the session label.
-            aria-label={surface === "chat" ? t("{name}, rename chat", { name: title }) : t("{title}, rename session", { title })}
-            disabled={loading || !onRename}
-            onClick={beginEdit}
-            onContextMenu={openSessionContextMenu}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && event.repeat)
-                event.preventDefault();
-            }}
-          >
-            {title}
-          </button>
-          </SourceTooltip>
+          // sidebar-titlebar r4-02: ca2ef848d eae (Chat) / $ie (Cowork): div.flex.min-w-0.shrink.items-center
+          // [data-testid `${kind}-title-split`] > h2.flex.min-w-0.shrink[aria-labelledby] > the ghost cds Button (F5
+          // `!shrink min-w-0 [&>span]:min-w-0 cursor-text`, flush, aria-label renameTitleLabel) over V5's
+          // span#id[dir=auto].min-w-0.truncate, then Y.Trigger's ghost iconOnly CaretDown (sm) Button (`-ms-2`,
+          // tooltip false) inside the cds Tooltip of N5's tooltip. The title itself has no tooltip. Held (eae `held`):
+          // both disabled under `[--cds-opacity-disabled:1]`.
+          <div className={loading ? "flex min-w-0 shrink items-center [--cds-opacity-disabled:1]" : "flex min-w-0 shrink items-center"} data-testid={`${titleSplitKind}-title-split`}>
+            {(() => { const heading = <h2 className="flex min-w-0 shrink" aria-labelledby={titleId}>
+              <CdsButton
+                ref={setTitleButton}
+                variant="ghost"
+                flush
+                className="!shrink min-w-0 [&>span]:min-w-0 cursor-text"
+                // ca1d33d05 St (codeTitle, c593f7513 vm titleStop): the renamable title is the pane's "header"
+                // F6 stop, focused without a ring.
+                data-focus-region={loading || !onRename ? undefined : "header"} data-focus-region-ring="none" data-focus-region-order="pane"
+                // $ie's copy jc.renameTitleLabel for Chat and Cowork alike (fix2 Q2 above; was lc "{name}, rename chat" for Chat).
+                aria-label={t("{title}, rename session", { title })}
+                disabled={loading || !onRename}
+                onClick={beginEdit}
+                onContextMenu={titleMenu ? undefined : openSessionContextMenu}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && event.repeat)
+                    event.preventDefault();
+                }}
+              >
+                <span id={titleId} dir="auto" className="min-w-0 truncate">{title}</span>
+              </CdsButton>
+            </h2>;
+            // eae `x && !v ? B_({deferMenuBody, contextMenuTrigger: R, menuDensity: R5}) : R`: B_ (shared-140 Il → Vl → Rl
+            // mode "context") wraps the h2 in the ContextMenu, K.Root > go(density comfortable) > K.Popup.
+            if (!titleMenu || loading) return heading;
+            return <CdsContextMenu.Root open={menuKind === sessionMenuKind && menuAtPointer}
+              onOpenChange={(next, details) => titleMenu.setOpen(next, next ? { x: details?.event?.clientX ?? 0, y: details?.event?.clientY ?? 0 } : undefined)}>
+              <CdsContextMenu.Trigger render={heading} />
+              <CdsRoot density="comfortable" className="contents"><CdsContextMenu.Popup>{titleMenuItems.current}</CdsContextMenu.Popup></CdsRoot>
+            </CdsContextMenu.Root>; })()}
+            {/* eae: Y.Root {open, onOpenChange} > [be(Tooltip) > Y.Trigger {render: the caret}, V(density comfortable,
+                "contents") > Y.Popup {align: "end"}]. */}
+            {titleMenu ? <CdsDropdown.Root open={menuKind === sessionMenuKind && !menuAtPointer} onOpenChange={(next) => titleMenu.setOpen(next)}>
+              <CdsTooltip content={sessionMenuTooltip}>
+                <CdsDropdown.Trigger disabled={loading || undefined} render={<CdsButton variant="ghost" iconOnly icon={<CdsIcon name="CaretDown" size="sm" />} aria-label={sessionMenuLabel} tooltip={false}
+                  disabled={loading || undefined} className="-ms-2" />} />
+              </CdsTooltip>
+              <CdsRoot density="comfortable" className="contents"><CdsDropdown.Popup align="end">{titleMenuItems.current}</CdsDropdown.Popup></CdsRoot>
+            </CdsDropdown.Root> : <CdsTooltip content={sessionMenuTooltip}>
+              <CdsButton variant="ghost" iconOnly icon={<CdsIcon name="CaretDown" size="sm" />} aria-label={sessionMenuLabel} tooltip={false}
+                disabled={loading || undefined} className="-ms-2"
+                aria-haspopup="menu" aria-expanded={menuKind === sessionMenuKind && !menuAtPointer} onClick={(event) => openSessionMenu(event)} />
+            </CdsTooltip>}
+          </div>
         )}
         {/* c593f7513 Om (8180-8205): beside the title, a ghost icon-only CaretDown (sm) Button in text-secondary
             with the trigger label as aria-label and as its bottom tooltip; it opens the header session menu. */}
@@ -658,10 +750,6 @@ export function SourceTitlebar({
           <TitlebarOriginLabel label={folder} />
         </button>
         </SourceTooltip>} />}
-        {/* F5's trigger (chat): `J {content: I}` over a ghost iconOnly CaretDown with aria-label F (w5), tooltip I. */}
-        {surface !== "code" && <ToolButton label={sessionMenuLabel} icon="CaretDown"
-          tooltip={surface === "chat" ? { content: sessionMenuTooltip, side: "bottom", hoverable: true, automatic: false, open: menuKind ? false : undefined } : undefined}
-          aria-haspopup="menu" aria-expanded={menuKind === sessionMenuKind && !menuAtPointer} onClick={(event) => openSessionMenu(event)} />}
       </div>
       {renameError && (
         <span id={errorId} className="sr-only" role="alert">
@@ -879,7 +967,7 @@ function ReleaseNoteGroup({ kind, items }) {
   return (
     <div className="flex flex-col gap-xs">
       <h5 className="text-caption font-medium uppercase tracking-wide text-muted-as-secondary">{tId(RELEASE_NOTE_KIND_IDS[kind], RELEASE_NOTE_KIND_LABELS[kind])}</h5>
-      <ul className="flex list-disc flex-col gap-xs ps-lg text-body text-secondary">{shown.map((item, index) => <li key={index}><ReleaseNoteText text={item.text} /></li>)}</ul>
+      <ul className="flex list-disc flex-col gap-xs ps-lg text-body text-secondary">{shown.map((item, index) => <li key={index}><ReleaseNoteText text={t(item.text)} /></li>)}</ul>
     </div>
   );
 }

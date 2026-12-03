@@ -126,47 +126,85 @@ function Ta(e) {
     : $[13];
 }
 function Ld(e) {
-  let $ = J9(14),
-    {
+  let {
       todos: t,
       mutedDone: n,
       spin: r,
       unpadded: a,
       spinnerClassName: o,
+      tasksListMarks: tm,
+      fold: fd,
       detail: c,
+      listRef: lr,
     } = e,
     l = n !== void 0 && n,
     u = r === void 0 || r,
-    d = `flex flex-col gap-xs text-body select-text ${a !== void 0 && a ? "" : "py-xs"}`,
-    f;
-  if (J5($, 0, c, l, u, o, t)) {
-    let e = J4($, 6, c, l, u, o)
-      ? K4($, 6, c, l, u, o, (e) =>
-          s(
+    g = a !== void 0 && a,
+    _ = tm !== void 0 && tm,
+    d = `flex flex-col ${fd === void 0 ? "gap-xs " : ""}text-body select-text${g ? "" : " py-xs"}`,
+    hl = (() => {
+      let m = t.filter((e) => e.status === "in_progress"),
+        p = t.find((e) => e.status === "pending"),
+        h = m.length > 0 ? m : p && [p];
+      return new Set((_ || !l || !h ? t : h).map((e) => e.id));
+    })(),
+    f = t.map((e, idx) => {
+      let done = e.status === "completed",
+        cross = _ && done,
+        struck = done && !l,
+        dim = !struck && (done ? !_ : !hl.has(e.id)),
+        rowCls = [
+          "flex items-start",
+          _ ? "gap-3" : "gap-1",
+          struck && "line-through decoration-1",
+          _ && done && "group/done-step",
+          struck || dim ? "text-secondary" : "text-primary",
+          dim && "[--cds-prose-code-color:currentColor]",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        folded = fd !== void 0 && !fd.open && (idx < fd.from || idx >= fd.to),
+        md = i(In, { children: e.content }),
+        words = _
+          ? i("div", {
+              "data-crossed-out-step": cross ? "" : void 0,
+              className: cross
+                ? "group-hover/done-step:text-inherit group-hover/done-step:no-underline group-hover/done-step:[--cds-prose-code-color:inherit] group-focus-within/done-step:text-inherit group-focus-within/done-step:no-underline group-focus-within/done-step:[--cds-prose-code-color:inherit] line-through decoration-current/60 [--cds-prose-code-color:currentColor] text-muted-as-tertiary"
+                : void 0,
+              children: md,
+            })
+          : md,
+        body = [
+          i(Ta, {
+            status: e.status,
+            mutedDone: l,
+            spin: u,
+            spinnerClassName: o,
+          }),
+          s("div", {
+            className:
+              "epitaxy-markdown-inherit-color epitaxy-step-words min-w-0 flex-1",
+            children: [words, !folded && c?.(e)],
+          }),
+        ];
+      return fd === void 0
+        ? s("li", { className: rowCls, children: body }, e.id)
+        : i(
             "li",
             {
-              className: `flex items-start gap-1 ${e.status === "completed" ? (l ? "text-secondary [--code-chip-ink:currentColor]" : "line-through decoration-1 text-secondary") : "text-primary"}`,
-              children: [
-                i(Ta, {
-                  status: e.status,
-                  mutedDone: l,
-                  spin: u,
-                  spinnerClassName: o,
+              className: `grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-base ease-out motion-reduce:transition-none ${folded ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]"}`,
+              inert: folded,
+              children: i("div", {
+                className: "min-h-0 overflow-y-clip",
+                children: s("div", {
+                  className: `${rowCls} py-1`,
+                  children: body,
                 }),
-                s("div", {
-                  className: "epitaxy-markdown-inherit-color min-w-0 flex-1",
-                  children: [i(In, { children: e.content }), c?.(e)],
-                }),
-              ],
+              }),
             },
             e.id,
-          ),
-        )
-      : $[10];
-    ((f = t.map(e)), K5($, 0, c, l, u, o, t, f));
-  } else f = $[5];
-  return J2($, 11, d, f)
-    ? K2($, 11, d, f, i("ul", { role: "list", className: d, children: f }))
-    : $[13];
+          );
+    });
+  return i("ul", { ref: lr, role: "list", className: d, children: f });
 }
 export { Ld as TodoList };

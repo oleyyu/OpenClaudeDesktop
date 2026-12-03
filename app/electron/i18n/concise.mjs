@@ -92,6 +92,7 @@ const ENTRIES = [
   ['Qwen models (Bailian / Model Studio / Coding Plan) and any OpenAI-, Anthropic- or Gemini-compatible API', 'Qwen models and compatible APIs', '通义千问模型及兼容 API'],
   ['Gemini models (Google account, Gemini API key, Vertex AI or a Gemini-compatible gateway)', 'Gemini via Google account or API key', 'Gemini，Google 账号或 API 密钥'],
   ['MiniMax models (MiniMax sign-in) and custom OpenAI- or Anthropic-compatible providers', 'MiniMax models and compatible providers', 'MiniMax 模型及兼容服务商'],
+  ['Gemini and Claude models (Google account, Gemini Enterprise, Gemini API key or Agent Platform)', 'Gemini & Claude via Google account or API key', 'Gemini 与 Claude，Google 账号或 API 密钥'],
   ['OpenAI models, signed in with ChatGPT or an OpenAI API key', 'OpenAI via ChatGPT or API key', 'OpenAI，ChatGPT 或 API 密钥'],
   // Notifications
   ['Bounce the Dock icon when Claude needs your attention and the app isn’t focused.', 'Bounce the Dock icon when input is needed.', '需要你处理时弹跳程序坞图标。'],

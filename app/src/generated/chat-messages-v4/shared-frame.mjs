@@ -78,7 +78,17 @@ function ha(e) {
 function ga(e) {
   if (!ha(e)) return ma(e);
 }
+var Rg = "(prefers-reduced-motion: reduce)";
+var zg = "data-reduce-motion";
+function Bg() {
+  return typeof window > "u" || typeof document > "u"
+    ? !1
+    : (typeof window.matchMedia == "function" &&
+        window.matchMedia(Rg).matches) ||
+        document.documentElement.getAttribute(zg) === "true";
+}
 export {
+  Bg,
   I1,
   I2,
   I3,

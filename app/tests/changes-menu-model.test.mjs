@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changesMenuSections, CHANGES_MENU_LABELS, EXPAND_ALL_TOO_LARGE } from '../src/changes-menu-model.mjs';
+import { changesMenuSections, CHANGES_MENU_LABELS, EXPAND_ALL_TOO_LARGE, filePositionMenuItem } from '../src/changes-menu-model.mjs';
 
 // fh (2.2553.1 readable/panes-tile-current.js:3692-3868): [diff-file-list] | [diff-fold] |
 // [diff-display] | [diff-refresh] with a rendered patch (the first only with the R10
@@ -32,7 +32,7 @@ test('with a patch: fold, display, refresh in source order with exact labels', (
   assert.equal(refresh.items[0].keepOpen, undefined);
   assert.equal(changesMenuSections({ hasPatch: true, layoutSplit: true, canFitSplit: true }).at(1).items[0].hint, undefined);
   assert.deepEqual(CHANGES_MENU_LABELS, { showFiles: 'Show files', groupByFolder: 'Group files by folder', groupByKind: 'Separate test, build, and generated files', collapseAll: 'Collapse all files', expandAll: 'Expand all files', sideBySide: 'Side by side', wordWrap: 'Word wrap',
-    wordDiff: 'Highlight changed words', hideWhitespace: 'Hide whitespace changes', refresh: 'Refresh' });
+    wordDiff: 'Highlight changed words', hideWhitespace: 'Hide whitespace changes', refresh: 'Refresh', fileListPosition: 'File list position', fileTreePosition: 'File tree position' });
 });
 
 test('without a patch (empty, loading or failed) only the Refresh section remains', () => {
@@ -83,6 +83,36 @@ test('diff-file-list group comes first: Show files (⇧⌘Y), Group files by fol
     ['diff-file-list', ['Group files by folder', 'Separate test, build, and generated files']]);
   // An empty body keeps only Refresh, file list or not.
   assert.deepEqual(shape(changesMenuSections({ hasPatch: false, fileList })), [['diff-refresh', ['Refresh']]]);
+});
+
+// panes-04: 6.28899.6 ce12b3e72 Io `t.push(s, i, p)` puts Fo("diff") (File list position, hint = the current choice,
+// radio Automatic / Left / Right) between Show files and Group files by folder.
+test('File list position submenu follows Show files (6.28899.6 ce12b3e72 Fo)', () => {
+  const picked = [];
+  const fileList = { canFit: true, shown: true, tree: true, groupByKind: false, position: 'right', onPositionChange: value => picked.push(value) };
+  const [list] = changesMenuSections({ hasPatch: true, fileList });
+  assert.deepEqual(list.items.map(item => item.label), ['Show files', 'File list position', 'Group files by folder', 'Separate test, build, and generated files']);
+  const position = list.items[1];
+  assert.equal(position.value, 'diff-nifty-pudding');
+  assert.equal(position.hint, 'Right');
+  assert.deepEqual(position.items.map(({ value, label, checked, checkedRole }) => [value, label, checked, checkedRole]), [
+    ['diff-nifty-pudding-auto', 'Automatic', false, 'radio'], ['diff-nifty-pudding-left', 'Left', false, 'radio'], ['diff-nifty-pudding-right', 'Right', true, 'radio']]);
+  position.items[0].onSelect();
+  assert.deepEqual(picked, ['auto']);
+});
+
+// panes-04 fix2: c9bd7af9c#Dk puts ce12b3e72 Fo("files") after Show file tree — "File tree position" (lzbngN8i0l) over the
+// same preference, values files-nifty-pudding(-<auto|left|right>).
+test('File tree position is Fo("files"): same radio rows, Files values and label', () => {
+  const picked = [];
+  const item = filePositionMenuItem('files', 'bogus', value => picked.push(value));
+  assert.equal(item.value, 'files-nifty-pudding');
+  assert.equal(item.label, 'File tree position');
+  assert.equal(item.hint, 'Automatic');
+  assert.deepEqual(item.items.map(({ value, label, checked }) => [value, label, checked]), [
+    ['files-nifty-pudding-auto', 'Automatic', true], ['files-nifty-pudding-left', 'Left', false], ['files-nifty-pudding-right', 'Right', false]]);
+  item.items[2].onSelect();
+  assert.deepEqual(picked, ['right']);
 });
 
 // R10 :3791-3804: a large diff disables Expand all files with the original tooltip.

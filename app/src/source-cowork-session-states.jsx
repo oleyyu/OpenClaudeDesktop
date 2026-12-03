@@ -14,11 +14,25 @@
 // (local-core engine) reports its own.
 // The read-only reasons ("read_only", the organization / role "cowork_off*" / "hub_off_role") come from a claude.ai plan
 // or admin policy; this host has no account or organization (E59), so they never occur here.
-import React, { useCallback } from 'react';
+import React, { createContext, useCallback, useContext, useEffect } from 'react';
 // chat-cowork-1to1 r1 (cowork-r1-11): the 4.16336.0 notice (c21f11e6d-Cyj5xu_D SN, src/generated/cowork-session-states-v4;
 // its buttons are the cds-core CdsButton). The 3.6556.2 graph stays for session-rail's band-frame link.
 import { CoworkSessionEndedNotice } from './generated/cowork-session-states-v4/index.mjs';
 import { COWORK_NEW_TASK_HREF } from './source-cowork-session-states-adapters.jsx';
+import { useSourceToasts } from './source-toast.jsx';
+import { t } from '../electron/i18n/index.mjs';
+
+// cowork-r2-04 (6.28899.6 c04a1223c#O1 -> shared-36#RM `d_`): marks composer replaced while mounted.
+export const ComposerReplacedContext = createContext(null);
+function ComposerReplacedMarker() {
+  const setComposerReplaced = useContext(ComposerReplacedContext);
+  useEffect(() => {
+    if (!setComposerReplaced) return;
+    setComposerReplaced(true);
+    return () => setComposerReplaced(false);
+  }, [setComposerReplaced]);
+  return null;
+}
 
 // The official ended reason of a host session row, or undefined while it can take messages. `liveStatus` is the thread's
 // latest thread/status/changed (state.js threadStatus; w13-close-cowork-ui session-states-01): the session list row keeps
@@ -34,9 +48,15 @@ export function coworkSessionEndedReason(session, liveStatus) {
 // session: the Cowork host row (undefined outside Cowork); onUnarchive(session) → Promise (rejects on failure: EM toasts
 // shared-18 Cq.unarchive itself); onNewTask() opens a new Cowork task (the notice's "New task" link, shared-52 ml
 // "/new?surface=cowork"); children: the composer slot shown while the session can take messages.
-export function SourceCoworkSessionStates({ session, status, onUnarchive, onNewTask, children = null }) {
+export function SourceCoworkSessionStates({ session, status, askOpen = false, onUnarchive, onNewTask, children = null }) {
+  const toasts = useSourceToasts();
   const reason = coworkSessionEndedReason(session, status);
-  const onRestore = reason === 'archived' && onUnarchive ? () => onUnarchive(session) : undefined;
+  // cowork-r2-04 (6.28899.6 c21f11e6d#fy -> shared-22#au x5nobKrNcF): toast "Unarchived task" after unarchive succeeds.
+  const onRestore = reason === 'archived' && onUnarchive ? async () => {
+    const result = await onUnarchive(session);
+    toasts?.add?.(t('Unarchived task'));
+    return result;
+  } : undefined;
   // CdsButton renders an anchor for `href`; this host has no router context, so the plain click goes to onNewTask
   // (modified clicks too: there is no other window or tab to open the route in).
   const onClickCapture = useCallback((event) => {
@@ -47,8 +67,11 @@ export function SourceCoworkSessionStates({ session, status, onUnarchive, onNewT
   }, [onNewTask]);
   if (!reason) return children;
   return (
-    <div className="px-2 md:px-0 in-data-cds-dock-masked:bg-page" onClickCapture={onClickCapture}>
-      <CoworkSessionEndedNotice key={session.id} reason={reason} onRestore={onRestore} />
+    // claude-6.28899.6-1to1-20261130 cowork-11 / cowork-r2-04: 6.28899.6 c04a1223c#O1 (`children: [pn, f(d_, {})]`)
+    // + c21f11e6d#fy (askOpen / sessionId / data-box-at-rest="replaced" on the notice itself).
+    <div className="px-2 md:px-0 in-data-cds-dock-masked:bg-ground" onClickCapture={onClickCapture}>
+      <CoworkSessionEndedNotice key={session.id} reason={reason} onRestore={onRestore} askOpen={askOpen} sessionId={session.id} />
+      <ComposerReplacedMarker />
     </div>
   );
 }

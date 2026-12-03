@@ -36,7 +36,7 @@ test('app-tools.js: one local entry, the secret only as an {env:} reference; not
   assert.equal(appToolsServer({ ...TOOLS, CODE_DESKTOP_AGENT_TOOLS_SERVER: '[' }), null)
 })
 
-for (const flavor of ['opencode', 'mimo']) {
+for (const flavor of ['opencode']) {
   test(`${flavor}: the generated config layer registers code_desktop (unless turned off); the agent server gets the socket and token`, () => {
     const home = tmp()
     const state = path.join(home, 'state')
@@ -192,10 +192,10 @@ test('every step\'s history drops the session argument from code_desktop calls (
   await hooks['experimental.chat.messages.transform']({}, {})
 })
 
-test('mimo runs the hook\'s args: the session argument goes on a copy, so the stored input never has it', async () => {
+test('plugin replaceArgs mode: the session argument goes on a copy, so the stored input never has it', async () => {
   const { bridge, thread } = liveThread(TOOLS)
   thread.writeRuntime()
-  const file = path.join(bridge.stateDir, 'plugin-mimo.mjs')
+  const file = path.join(bridge.stateDir, 'plugin-replace.mjs')
   fs.writeFileSync(file, pluginSource({ replaceArgs: true }))
   process.env.CODE_DESKTOP_OPENCODE_STATE = bridge.stateDir
   const { CodeDesktop } = await import(pathToFileURL(file).href + `?t=${Date.now()}`)
@@ -204,16 +204,13 @@ test('mimo runs the hook\'s args: the session argument goes on a copy, so the st
   const output = { args }
   await hooks['tool.execute.before']({ tool: 'code_desktop_preview_open', sessionID: 'ses_root', callID: 'c' }, output)
   assert.deepEqual(output.args, { url: 'http://localhost:3000', [SESSION_ARG]: 'ses_root' })
-  assert.deepEqual(args, { url: 'http://localhost:3000' }, 'the object MiMo stores is untouched')
+  assert.deepEqual(args, { url: 'http://localhost:3000' }, 'the original object is untouched')
   const other = { args: { q: 1 } }
   await hooks['tool.execute.before']({ tool: 'github_search', sessionID: 'ses_root', callID: 'c' }, other)
   assert.deepEqual(other.args, { q: 1 })
-  // The generated plugin file: MiMo's replaces the args, OpenCode's adds to them.
-  for (const [flavor, replace] of [['mimo', true], ['opencode', false]]) {
-    const config = new BridgeConfig({ flavor: FLAVORS[flavor], stateDir: path.join(tmp(), 'state'), env: { HOME: tmp(), PATH: process.env.PATH, SHELL: '/bin/sh', ...TOOLS } })
-    config.write()
-    assert.match(fs.readFileSync(path.join(config.configDir, 'plugin', 'code-desktop.js'), 'utf8'), new RegExp(`const REPLACE_ARGS = ${replace}\\n`), flavor)
-  }
+  const config = new BridgeConfig({ flavor: FLAVORS.opencode, stateDir: path.join(tmp(), 'state'), env: { HOME: tmp(), PATH: process.env.PATH, SHELL: '/bin/sh', ...TOOLS } })
+  config.write()
+  assert.match(fs.readFileSync(path.join(config.configDir, 'plugin', 'code-desktop.js'), 'utf8'), /const REPLACE_ARGS = false\n/)
 })
 
 test('opencode: a finished code_desktop call is saved back without the session argument, once', async () => {

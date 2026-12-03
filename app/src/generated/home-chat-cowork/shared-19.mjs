@@ -4,7 +4,7 @@ import { FO as pu } from "./shared-5.mjs";
 var Wx =
   "pt-[calc(var(--prerender-activation-viewport-height,100vh)*0.1)] md:pt-[calc(var(--prerender-activation-viewport-height,100vh)*0.25)]";
 var Gx =
-  "pt-[calc(var(--prerender-activation-viewport-height,100vh)*0.1)] md:pt-[max(var(--prerender-activation-viewport-height,100vh)*0.28+0.56875rem,12rem)] md:[@media(min-height:900px)]:[html:not([data-prerender-headroom-arm])_&]:pt-[calc(var(--prerender-activation-viewport-height,100vh)*0.32+0.56875rem)] md:[html[data-prerender-headroom-arm=tall]_&]:pt-[calc(var(--prerender-activation-viewport-height,100vh)*0.32+0.56875rem)]";
+  "pt-[calc(var(--prerender-activation-viewport-height,100vh)*0.1)] md:pt-[max(var(--prerender-activation-viewport-height,100vh)*0.28+0.56875rem,min(12rem,var(--prerender-activation-viewport-height,100vh)-17rem))] md:[@media(min-height:900px)]:[html:not([data-prerender-headroom-arm])_&]:pt-[calc(var(--prerender-activation-viewport-height,100vh)*0.32+0.56875rem)] md:[html[data-prerender-headroom-arm=tall]_&]:pt-[calc(var(--prerender-activation-viewport-height,100vh)*0.32+0.56875rem)]";
 var Yx = 1.25;
 var Xx = "clamp(1.875rem, 1.2rem + 2vw, 2.375rem)";
 var Zx = 1.2;
@@ -18,14 +18,14 @@ var eS =
   "mx-auto flex w-full flex-col items-center gap-7 max-md:pt-4 max-w-2xl";
 var tS = "my-3 w-full";
 var nS = "mt-3 w-full";
-var rS = "text-primary text-balance text-center";
+var rS = "text-primary text-balance text-center wrap-anywhere";
 var iS = "font-display";
-var aS = "font-ui-serif font-[360] dark:[font-variation-settings:'wght'_320]";
+var aS = "font-voice font-[360] dark:[font-variation-settings:'wght'_320]";
 var oS =
-  "me-[0.3em] inline-block size-[0.72em] supports-[height:1cap]:size-[1cap] [&>svg]:block [&_svg]:scale-[1.333] max-sm:-ms-[0.84em]";
+  "sm:[--greeting-spark-gap:0.3em] max-sm:me-[0.3em] inline-block size-[0.72em] pe-[calc(0.72em+var(--greeting-spark-gap,0em))] supports-[height:1cap]:size-[1cap] supports-[height:1cap]:pe-[calc(1cap+var(--greeting-spark-gap,0em))] [&>svg]:block [&>svg]:w-auto [&_svg]:scale-[1.333] max-sm:-ms-[0.84em]";
 var sS = "max-sm:px-[0.96em]";
 var cS =
-  "me-[0.45em] inline-block size-[0.72em] supports-[height:1cap]:size-[1cap] [&>svg]:block [&_svg]:scale-[1.4] max-sm:-ms-[0.84em]";
+  "sm:[--greeting-spark-gap:0.45em] max-sm:me-[0.45em] inline-block size-[0.72em] pe-[calc(0.72em+var(--greeting-spark-gap,0em))] supports-[height:1cap]:size-[1cap] supports-[height:1cap]:pe-[calc(1cap+var(--greeting-spark-gap,0em))] [&>svg]:block [&>svg]:w-auto [&_svg]:scale-[1.4] max-sm:-ms-[0.84em]";
 var lS =
   "sm:pe-[calc((0.72em+0.45em)/2)] sm:supports-[height:1cap]:pe-[calc((1cap+0.45em)/2)]";
 function uS(e) {
@@ -59,7 +59,7 @@ function pS(e) {
   return fS[e];
 }
 var aC =
-  "md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem))]";
+  "md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem,var(--new-page-notice-room,5rem)))]";
 export {
   pS as homeLayout,
   eS as greetingFrameClass,

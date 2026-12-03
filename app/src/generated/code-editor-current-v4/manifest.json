@@ -437,7 +437,15 @@
         "Ds",
         "Os"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Cs",
+        "Ds",
+        "Es",
+        "Os",
+        "Ss",
+        "Ts",
+        "ws"
+      ]
     },
     {
       "target": "c5d464fa3.mjs",

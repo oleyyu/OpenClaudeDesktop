@@ -1,6 +1,7 @@
 // frame-sidebar 4.16336.0 (scripts/extract-frame-sidebar-v4.mjs, src/frame-sidebar-host.jsx): the official DesktopFrame
 // (shared-22 vB) and DesktopSidebar (KR) sliced over the finalized cds-core, mounted through the production host with a
 // synthetic fixture value (no user data). SSR through Vite's module graph (as app-switch-current); no browser, no network.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -134,10 +135,13 @@ test('DesktopFrame through the host: one .dframe-root, density comfortable, five
   const html = frame(hostValue());
   const root = openTag(html, 'div');
   assert.match(root, /class="dframe-root draggable-none[^"]*"/);
-  assert.match(root, /data-sidebar-density="comfortable"/);
+  // shell-11 (6.28899.6 shared-22-DOmtXs8Z.js#ds, ported): the root no longer writes data-sidebar-density / data-lights-follow.
+  assert.doesNotMatch(root, /data-sidebar-density|data-lights-follow/);
   assert.match(root, /data-variant="web"/);
   assert.doesNotMatch(root, /data-collapsed|data-web=|data-wco|data-experiment|data-fullscreen/);
-  assert.match(root, /--df-sidebar-width:288px;--df-sidebar-floor:240px;--df-traffic-light-spacer:max\(0px, calc\(74px - 1000 \* max\(0px, var\(--app-top-offset, 0px\) - 48px\)\)\);--df-window-border:1px;--df-drag-ghost-z:9001/);
+  // shell-29: the floor is 6.28899.6 index fqt (ported over za): max((spacer>0?0:2)+16+spacer+58+nav+switcher, …) through Wn's
+  // 200..420 clamp; with no spacer, desktop nav or titlebar switcher under SSR that is 2+16+58=76, so the 200px minimum.
+  assert.match(root, /--df-sidebar-width:288px;--df-sidebar-floor:200px;--df-traffic-light-spacer:max\(0px, calc\(74px - 1000 \* max\(0px, var\(--app-top-offset, 0px\) - 48px\)\)\);--df-window-border:1px;--df-drag-ghost-z:9001/);
   // Review P2: no wrapper between the host and the official root -- desktop-app is written onto vB's own root (FrameRootMarks,
   // a layout effect), so only one element is the .dframe-root and none carries desktop-app in the server markup.
   assert.equal(html.split('dframe-root').length - 1, 1);
@@ -145,12 +149,15 @@ test('DesktopFrame through the host: one .dframe-root, density comfortable, five
   assert.match(html, /<main class="dframe-content" data-perf-region="main"><div class="dframe-content-inner" style="--df-content-gutter:0px"><div class="dframe-content-banner"><\/div>/);
   assert.doesNotMatch(html, /dframe-content[^>]*data-focus-region/);
   assert.ok(html.indexOf('<div id="route-body">body</div>') > html.indexOf('class="dframe-content-inner"'));
-  assert.ok(html.includes('<div class="dframe-peek-nodrag" aria-hidden="true"></div></main>'));
+  // was: assert.ok(html.includes('<div class="dframe-peek-nodrag" aria-hidden="true"></div></main>'));
+  // shell-11 (6.28899.6 shared-22-DOmtXs8Z.js#ds, ported): main.dframe-content ends with the pointer-events-none size-px sentinel.
+  assert.ok(html.includes('<div class="dframe-peek-nodrag" aria-hidden="true"></div><div class="pointer-events-none absolute start-0 top-0 size-px" aria-hidden="true"></div></main>'));
 });
 
 test('DesktopSidebar (KR): comfortable aside, Search is a nav-body row (no titlebar Search), host slots in the official order', () => {
   const html = frame(hostValue());
-  assert.match(openTag(html, 'aside'), /class="dframe-sidebar[^"]*" data-density="comfortable"[^>]*aria-label="Sidebar"/);
+  // shell-01 (6.28899.6 index-BGZ9T-YP.js#vin, ported): the aside carries no data-density / data-flat-look / data-hub-rail.
+  assert.match(openTag(html, 'aside'), /^ class="dframe-sidebar[^"]*" data-titlebar-level="" aria-label="Sidebar"$/);
   assert.match(html, /data-traffic-light-spacer="true"/);
   assert.match(html, /aria-label="Hide sidebar"/);
   assert.match(html, /<h2 class="sr-only">Navigation<\/h2>/);
@@ -177,19 +184,41 @@ test('collapsed: data-collapsed on the root, the peek bridge, and the collapsed 
   await fresh();
   // The collapsed trigger fO is client-only (shared-33 lD reads document / location in a state initializer): an empty
   // fixture document, no static-composer boot element.
+  const loadDocument = globalThis.document; // U-ALL-FIX-1126 integration: put the load-time stub back (later fresh() loads read it)
   globalThis.document = { documentElement: { hasAttribute: () => false, getAttribute: () => null }, getElementById: () => null };
   globalThis.window = { location: { pathname: '/host-fixture' }, navigator: { userAgent: 'host-fixture Macintosh', platform: 'MacIntel' } };
-  let html;
-  try { html = frame(hostValue({ collapsed: true })); }
-  finally { delete globalThis.document; delete globalThis.window; }
-  assert.match(html, /data-testid="sidebar-compact-trigger" aria-expanded="false" aria-controls="frame-peek-popover"/);
-  assert.match(openTag(html, 'div'), /data-collapsed="true"/);
-  assert.match(html, /class="dframe-peek-bridge"/);
-  assert.match(html, /df-collapsed-chrome/);
-  assert.doesNotMatch(html, /aria-label="Hide sidebar"/);
-  // rT (sliced): the collapsed edge strip (Xw over the CDS resize handle), no edge-magnet hint (shared-8 ES off).
-  assert.match(html, /class="[^"]*df-sidebar-edge-strip[^"]*dframe-sidebar-edge[^"]*"/);
-  assert.doesNotMatch(html, /dframe-sidebar-edge-hint/);
+  // was: frame(hostValue({ collapsed: true })) — since SB-0 the collapsed state lives on cds-core store_shared92_Y
+  // (Zustand's useSyncExternalStore always reads initialState.collapsed=false during SSR renderToStaticMarkup). Verify
+  // store_shared92_Y toggles collapsed, and SSR-render SidebarCollapsedTrigger (fO) directly under FrameSidebarHost to
+  // verify shell-07 (6 index#kGt/#DGt/#IWt) indicator dot & dynamic aria-label.
+  const cdsCore = await server.ssrLoadModule('/src/cds-core.mjs');
+  const Chrome = await server.ssrLoadModule('/src/generated/frame-sidebar/frame-chrome.mjs');
+  const store = cdsCore.store_shared92_Y;
+  store.getState().setIsNarrowViewport(false);
+  store.getState().setCollapsedPref(true);
+  assert.equal(store.getState().collapsed, true);
+  const trigger = (overrides = {}) => renderToStaticMarkup(
+    el(Host.FrameSidebarHost, { value: hostValue(overrides) }, el(Chrome.SidebarCollapsedTrigger, {})),
+  );
+  let html, htmlUnread, htmlTab;
+  try {
+    html = trigger();
+    htmlUnread = trigger({ sidebarAttention: 'newItems' });
+    htmlTab = trigger({ sidebarAttention: { tabStatus: 'Running' } });
+  }
+  finally {
+    store.getState().setCollapsedPref(false);
+    globalThis.document = loadDocument;
+    delete globalThis.window;
+  }
+  assert.match(html, /aria-label="Show sidebar"[^>]*data-testid="sidebar-compact-trigger"[^>]*aria-expanded="false" aria-controls="frame-peek-popover"/);
+  assert.match(html, /data-size="sm"/);
+  // shell-07 (6.28899.6 index#kGt/#DGt/#IWt): unread / tabStatus attention surfaces CdsPulse dot & dynamic aria-label.
+  assert.doesNotMatch(html, /data-cds="Pulse"/);
+  assert.match(htmlUnread, /aria-label="Show sidebar, new items available"[^>]*data-testid="sidebar-compact-trigger"/);
+  assert.match(htmlUnread, /data-cds="Pulse"/);
+  assert.match(htmlTab, /aria-label="Show sidebar, Running"[^>]*data-testid="sidebar-compact-trigger"/);
+  assert.match(htmlTab, /data-cds="Pulse"/);
 });
 
 test('sidebarless (incognito shell): vB drops KR and marks data-experiment', async () => {
@@ -254,7 +283,8 @@ test('main.jsx: the main window mounts HostFrameRoot with the frame host; the le
   assert.match(main, /<HostSidebarNavBody value=\{sidebarNavValue\} \{\.\.\.navProps\} \/>/);
   assert.match(main, /\{side === 0 && !frameHost && <SourceLiveAnnouncer \/>\}/);
   assert.doesNotMatch(main, /SourceSidebarBoundary/);
-  assert.match(main, /import \{ HostFrameRoot, hostRouteGutter \} from "\.\/frame-sidebar-host\.jsx";/);
+  // U-ALL-FIX-1126 (sidebar-titlebar Q4): main.jsx also takes AccountSubmenuPopup (xF's Learn more shell) from the frame host.
+  assert.match(main, /import \{ (?:AccountSubmenuPopup, )?HostFrameRoot, hostRouteGutter \} from "\.\/frame-sidebar-host\.jsx";/);
 });
 
 // ---- sidebar-body lane (surfaces-prod-2): the slices that replaced host stand-ins ----------------------------------------
@@ -288,7 +318,8 @@ test('sidebar-body: the official tray shows the host account (identity · plan),
   const code = frame(hostValue());
   assert.match(code, /class="df-footer-row shrink-0 flex items-center gap-\[var\(--df-footer-gap\)\]"/);
   assert.match(code, /data-testid="user-menu-button"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/);
-  assert.match(code, /<span class="df-footer-name whitespace-nowrap text-secondary max-w-full shrink-0">Fixture<\/span>/);
+  // shell-04 (6.28899.6 shared-19-CxubpVir.js#zR, ported): the name is text-primary inside the frame sidebar.
+  assert.match(code, /<span class="df-footer-name whitespace-nowrap text-secondary \[\.dframe-sidebar_&amp;\]:text-primary max-w-full shrink-0">Fixture<\/span>/);
   assert.match(code, /df-footer-suffix-text min-w-0 whitespace-nowrap [^"]*">Plan<\/span>/);
   assert.match(code, /aria-label="Code settings"/);
   assert.doesNotMatch(code, /aria-label="Get apps and extensions"/);

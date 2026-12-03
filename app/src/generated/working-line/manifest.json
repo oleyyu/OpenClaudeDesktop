@@ -510,7 +510,7 @@
       "target": "api-errors.mjs",
       "source": "c4a9ee384-RLCjceOL.js",
       "sourceSha256": "28bd9a944b5118a507c46905c74394b457c03dd3e06cb09c85c9cde1c52c2839",
-      "sha256": "3be8793d0434bc5711d880b7809b39ec594d83d604e0e874f2d1efecfdb8f43b",
+      "sha256": "bf87ca5ee698f5adb04b4a76882a7ec3a29539fa5db5fc57f893bed95788f2d6",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -3575,7 +3575,7 @@
       "target": "turn-status.mjs",
       "source": "c734f318c-SHcb2X2p.js",
       "sourceSha256": "93c74e20155ea1863e1d296c62ebedb25d544fe8d6f0e23d32e8e75bb36a3881",
-      "sha256": "81bc3903829f241b1ebd7e5f04c39402ecca48934e75aaa85249cdc57402996b",
+      "sha256": "e5606e4a26dff78fc91d8de7a96e84563e3de9bd15dfc9c03b801c893180c99b",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -7447,7 +7447,7 @@
       "target": "working-line.mjs",
       "source": "c96d752d0-CWv_7-n9.js",
       "sourceSha256": "f7d5200fa26eaa42b4fa9dbad4533222628692ca02e0bb73becfaa33d12a576c",
-      "sha256": "12abb19adc44edada437a93bc15a3246384b4f419cd4733880566a553ee108a5",
+      "sha256": "d1b13344f46222801a0719e59a93766b31806cebf82befe0c0cedf2f3daf8871",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -8233,6 +8233,64 @@
       "features": [
         "w as na"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c4a9ee384-RLCjceOL.js#bm",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#U8 (code-05): the retry messages gain Next try / Still trying",
+      "fromSha256": "11309da2af183555fe553393d9d045b60465018e68a41e535048b070eb3867cf",
+      "toSha256": "76b99569bd69ebc6e182553160edb7f4a8bcd4315ccefed8b2b473575d304bff",
+      "from": "once:{defaultMessage:\"Trying once more, for up to {minutes} min\",id:\"iSdfGbzP5l\"}})",
+      "to": "once:{defaultMessage:\"Trying once more, for up to {minutes} min\",id:\"iSdfGbzP5l\"},nextTry:{defaultMessage:\"Next try {time}\",id:\"0J9Ff9aSC+\"},still:{defaultMessage:\"Still trying\",id:\"7QMroj6ni1\"}})"
+    },
+    {
+      "binding": "c4a9ee384-RLCjceOL.js#xm",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#I0e (code-05): a retry minutes away reads Next try {time}, one past the last attempt Still trying",
+      "fromSha256": "4fb093ce9f5872cc0b09da031446c0561a9d9edb746e518a72e7c918d938a8bf",
+      "toSha256": "dd8b3cd3ec0c2d4482e39746e067503a8e754c7998ba71c3271024030b048dbc",
+      "from": ":t.formatMessage(bm.counted,{attempt:e.attempt,maxRetries:e.maxRetries})}",
+      "to": ":e.delayMs>=6e4&&e.delayMs<864e5?t.formatMessage(bm.nextTry,{time:t.formatTime(e.receivedAt+e.delayMs,{hour:\"numeric\",minute:\"2-digit\"})}):e.attempt>e.maxRetries?t.formatMessage(bm.still):t.formatMessage(bm.counted,{attempt:e.attempt,maxRetries:e.maxRetries})}"
+    },
+    {
+      "binding": "c734f318c-SHcb2X2p.js#N",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#cF (code-06): TurnStatus disclosure caret renders CaretDownSmall (DisclosureCaret hO) with data-open and -rotate-90 page-rtl:rotate-90",
+      "fromSha256": "9fa2cbfe52f26ca465e66c4ba28ba0e7b947c0442b33383430b4e33cd1c19bd7",
+      "toSha256": "207ed2a936a3d3392ec3933ad6c6382809678c4a9fa4b3b72e0d3ca107b796b1",
+      "from": "c=t?\"rotate-90 page-rtl:-rotate-90 text-secondary\":qe[r],l=J2($,0,s,c)?K2($,0,s,c,g(\"inline-flex h-[1lh] items-center justify-center\",s,\"transition-transform duration-fast motion-reduce:transition-none\",c)):$[2],u=J1($,3,i)?K1($,3,i,i?De(\"CaretRightFilled\"):Se.CaretRightFilled):$[4],d=J1($,5,u)?K1($,5,u,n(D,{name:u,size:\"xs\"})):$[6];return J3($,7,o,l,d)?K3($,7,o,l,d,n(\"span\",{\"aria-hidden\":\"true\",style:o,className:l,children:d})):$[10]",
+      "to": "c=t?\"text-secondary\":qe[r],l=J2($,0,s,c)?K2($,0,s,c,g(\"inline-flex h-[1lh] items-center justify-center\",s,c)):$[2],d=J1($,5,t)?K1($,5,t,n(D,{\"data-open\":t?\"\":void 0,name:\"CaretDownSmall\",size:\"md\",className:g(\"transition-transform duration-fast motion-reduce:transition-none\",!t&&\"-rotate-90 page-rtl:rotate-90\"),style:{width:\"0.6em\",height:\"0.6em\",contain:\"layout paint\",pointerEvents:\"none\",translate:\"0 0.5px\"}})):$[6];return J2($,7,l,d)?K2($,7,l,d,n(\"span\",{\"aria-hidden\":\"true\",className:l,children:d})):$[9]"
+    },
+    {
+      "binding": "c734f318c-SHcb2X2p.js#Et",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#XF (code-06): TurnStatus.Step meta span carries data-cds-row-subject",
+      "fromSha256": "dc23f203b8b0b1e8787d52ed7589b4ce5d33ff4c92d086b9575345c9fca3d8f5",
+      "toSha256": "763d3c4dcee50508b5ede92b565a0942d4bc2d2e5f235c21783bb418daf34780",
+      "from": "W&&n(\"span\",{id:Pt,ref:R,className:e(\"min-w-0 text-primary\",",
+      "to": "W&&n(\"span\",{id:Pt,ref:R,\"data-cds-row-subject\":\"\",className:e(\"min-w-0 text-primary\","
+    },
+    {
+      "binding": "c734f318c-SHcb2X2p.js#Ft",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#aI (code-06): TurnStatus header row carries group/status-line",
+      "fromSha256": "919a309621420c696629589e3ffdf9d1680ac0b711c3536359df5ef1a38b7abf",
+      "toSha256": "9ade4d7f29fca8095539272f7ca72fd1f73275e21a2279f1e5da40aefc5ecae1",
+      "from": "_r=g(e,(Z||q)&&\"relative isolate rounded\",",
+      "to": "_r=g(\"group/status-line\",e,(Z||q)&&\"relative isolate rounded\","
+    },
+    {
+      "binding": "c734f318c-SHcb2X2p.js#Ft",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#aI (code-06): TurnStatus header subject span carries data-cds-row-subject",
+      "fromSha256": "b9cba456ebcb293827e1d4cb4af91f432af6a5e700f0d4b56173f45967db5a3d",
+      "toSha256": "56d8cdf30d9f909b2459c0cd5f49b7d4acc92782653d7e3eb8ae7a6e764aaab9",
+      "from": "J!==null&&n(\"span\",{id:l,ref:Pn,className:g(\"min-w-0\",kn&&\"group-has-[[data-cds-phrases=cut]]/phrases:sr-only\",",
+      "to": "J!==null&&n(\"span\",{id:l,ref:Pn,\"data-cds-row-subject\":\"\",className:g(\"min-w-0\",kn&&\"group-has-[[data-cds-phrases=cut]]/phrases:sr-only\","
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#qet",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#K0e (code-04): the detail line under the working line is indented past the mark only while the turn is not done",
+      "fromSha256": "01738d6e7c3c076f0bf216e5a58da36b36206ffaf7baaf97226579bf6a326336",
+      "toSha256": "f92621605440b64e0d0a0a83685d93af8b08c516d17e705338bdd0613814b195",
+      "from": "C=J1($,10,t)?K1($,10,t,typeof t==\"string\"&&f(\"span\",{className:l(\"block select-text whitespace-normal break-words ps-[var(--cds-assistant-message-text-inset,0px)] text-footnote text-muted-as-secondary tabular-nums\",\"ms-[calc(20px_+_12px)]\"),children:t})):$[11]",
+      "to": "C=typeof t==\"string\"&&f(\"span\",{className:l(\"block select-text whitespace-normal break-words text-footnote text-muted-as-secondary tabular-nums\",\"ps-[var(--cds-assistant-message-text-inset,0px)]\",r.state!==\"done\"&&!r.markHeld&&\"ms-[calc(20px_+_12px)]\"),children:t})"
     }
   ],
   "publicAssets": [

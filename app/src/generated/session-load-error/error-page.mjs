@@ -26,7 +26,7 @@ function QV(e) {
           2,
           t,
           a("div", {
-            className: "text-danger mb-6 text-lg font-medium",
+            className: "text-danger mb-6 text-heading font-semibold",
             children: t,
           }),
         )

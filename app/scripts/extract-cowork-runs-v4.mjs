@@ -38,6 +38,91 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
+
+// ── claude-6.28899.6-1to1-20261130 lane cowork, item cowork-04 (FIDELITY POLICY 3; scripts/official-6-ports.mjs) ──
+// cds-core stays 4.16336.0, so this area keeps its 4.16336.0 cut and provenance; the reviewed 6.28899.6 changes to the
+// Runs section's card arm (6 ce5658dc8#um) and row (#cm) are reproduced as exact rewrites of the 4.16 minified text.
+// 4.16 locals: xT a = onToggle, i = isExpanded, l = desktop frame (6 Ln(), `m`), f = clsx. The 6 toggle button (cc5a62f6f
+// #ce, imported by ce5658dc8 as Yo), row ring (#oe, Lo) and row click (#se, jo) are inlined as elements / expressions.
+// Not ported (no 4.16 counterpart to link): the toolbar roving focus of #sm (hook c94fdb0fe#o) and the h-9 skeleton rows
+// (#dm inside shared-frame ko); both are recorded in the lane notes.
+const RUNS_PANEL_4 = 'c21f11e6d-Cyj5xu_D.js', RUNS_6 = 'ce5658dc8-Bq4Y0bZt.js', COL_6 = 'cc5a62f6f-BAf5rUAx.js', ROVING_6 = 'c94fdb0fe-CPKBQ8AZ.js';
+export const PORTS_6 = [
+  { item: 'cowork-04', official: `${RUNS_6}#cm`, binding: `${RUNS_PANEL_4}#bT`,
+    from: 'c=i?"bg-surface-0 text-primary":"text-secondary hover:bg-surface-0"',
+    to: 'c=i?"current-nav-row bg-fill-ghost-selected text-primary forced-colors:relative":"text-secondary hover:bg-fill-ghost-hover"',
+    evidence: ['"current-nav-row bg-fill-ghost-selected text-primary forced-colors:relative":"text-secondary hover:bg-fill-ghost-hover"'],
+    why: 'the current run row takes the ghost-selected fill (current-nav-row); others hover with the ghost fill' },
+  { item: 'cowork-04', official: `${RUNS_6}#cm`, binding: `${RUNS_PANEL_4}#bT`,
+    from: '"flex items-center justify-between py-2 px-2 -mx-2 rounded-lg transition-colors text-sm df-link-card"',
+    to: '"flex items-center justify-between py-2 px-2 -mx-2 rounded-lg text-sm df-link-card focus-visible:-outline-offset-2"',
+    why: 'the row has no colour transition and an inset focus outline' },
+  { item: 'cowork-04', official: `${RUNS_6}#cm`, binding: `${RUNS_PANEL_4}#bT`,
+    from: '"size-2 rounded-full bg-fill-accent flex-shrink-0"', to: '"size-2 rounded-full bg-fill-accent forced-colors:bg-[color:CanvasText] flex-shrink-0"',
+    why: 'the unread dot stays visible in forced colours' },
+  { item: 'cowork-04', official: `${RUNS_6}#cm`, binding: `${RUNS_PANEL_4}#bT`,
+    from: 'h(_t,{href:s,className:l,children:[d,m]})', to: 'h(_t,{href:s,"aria-current":i?"page":void 0,className:l,children:[d,m]})',
+    evidence: ['c=a?"page":void 0', '{href:t,"aria-current":c,className:d,children:[m,h]}'], why: 'the current run row is aria-current=page' },
+  { item: 'cowork-04', official: `${RUNS_6}#um`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'M=J2($,49,j,y)?K2($,49,j,y,h("span",{className:"font-medium text-sm text-primary flex items-center gap-1 min-w-0",children:[y,j]})):$[51]',
+    to: 'M=h("button",{type:"button","aria-expanded":i,"data-section-toggle":"","data-testid":"activity-section-toggle",className:"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start outline-none font-medium text-sm text-primary",children:[y,j]})',
+    evidence: ['Yo,{isExpanded:a,ringOnRow:!0,className:"font-medium text-sm text-primary",children:[C,ee]}'],
+    why: 'the section title is the toggle button (Yo = cc5a62f6f#ce with ringOnRow, unmemoised here because it reads isExpanded)' },
+  { item: 'cowork-04', official: `${COL_6}#ce`, binding: `${RUNS_PANEL_4}#xT`,
+    from: '"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start outline-none font-medium text-sm text-primary"',
+    to: '"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start outline-none font-medium text-sm text-primary"',
+    evidence: ['i("button",{type:"button",id:t,"aria-expanded":n,"data-section-toggle":"","data-testid":"activity-section-toggle",className:l,children:s})', 'c=r?"outline-none":', 'a("hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start",c,o)'],
+    why: 'citation of the inlined toggle button: element, attributes and class order (base, ringOnRow "outline-none", caller class)' },
+  { item: 'cowork-04', official: `${RUNS_6}#um`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'h("div",{role:"button",tabIndex:0,onClick:a,onKeyDown:A,"aria-expanded":i,className:"can-focus w-full flex items-center justify-between p-3 text-start select-none draggable-none",children:[M,P]})',
+    to: 'h("div",{role:"presentation",onClick:ev=>{ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)&&(ev.currentTarget.querySelector("[data-section-toggle]")?.focus({preventScroll:!0}),a())},className:f("w-full flex items-center justify-between p-3 cursor-interactive select-none draggable-none",f("has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]",l?"has-[[data-section-toggle]:focus-visible]:rounded-lg":"has-[[data-section-toggle]:focus-visible]:rounded-card")),children:[M,P]})',
+    evidence: ['f("w-full flex items-center justify-between p-3 cursor-interactive select-none draggable-none",Lo(m))', 'i("div",{role:"presentation",onClick:I,className:L,children:[R,te]})', '(e)=>jo(e,o)'.replace('(e)', 'e')],
+    why: 'the header row is role=presentation; a click focuses the toggle and toggles (jo = cc5a62f6f#se); the ring is drawn on the row (Lo = #oe)' },
+  { item: 'cowork-04', official: `${COL_6}#oe`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'f("has-[[data-section-toggle]:focus-visible]:outline-2', to: 'f("has-[[data-section-toggle]:focus-visible]:outline-2',
+    evidence: ['a("has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]",e?"has-[[data-section-toggle]:focus-visible]:rounded-lg":"has-[[data-section-toggle]:focus-visible]:rounded-card")'],
+    why: 'citation of the inlined row focus ring' },
+  { item: 'cowork-04', official: `${COL_6}#se`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)', to: 'ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)',
+    evidence: ['e.currentTarget.contains(l(e.target))&&(j(e.currentTarget)?.focus({preventScroll:!0}),t())'],
+    why: 'citation of the inlined row click (l = shared-frame Ze, j = querySelector("[data-section-toggle]"))' },
+  { item: 'cowork-r2-01', official: `${RUNS_6}#dm`, binding: `${RUNS_PANEL_4}#ST`,
+    from: 'p("li",{className:"py-2",children:p(H,{height:"0.875rem",width:"55%"})},t)',
+    to: 'p("li",{children:p("div",{className:"flex h-9 items-center",children:p(H,{height:"0.875rem",width:"55%"})})},t)',
+    evidence: ['u("div",{className:"flex h-9 items-center",children:u(C,{height:"0.875rem",width:"55%"})},t)'],
+    why: 'loading skeleton row uses h-9 flex container (6 ce5658dc8#dm)' },
+  { item: 'cowork-r2-01', official: `${RUNS_6}#nm`, binding: `${RUNS_PANEL_4}#gT`,
+    from: 'p(xT,{scheduledTaskId:t,taskDisplayName:s,runs:y,isExpanded:r,onToggle:i})',
+    to: 'p(xT,{scheduledTaskId:t,taskDisplayName:s,runs:y,isExpanded:r,onToggle:i,heldPx:e.heldPx,listRef:e.listRef})',
+    evidence: ['u(um,{scheduledTaskId:t,taskDisplayName:s,runs:ne,isExpanded:r,onToggle:i,heldPx:re,listRef:V})'],
+    why: 'forward heldPx and listRef into the runs list component (6 ce5658dc8)' },
+  { item: 'cowork-r2-01', official: `${RUNS_6}#um`, binding: `${RUNS_PANEL_4}#xT`,
+    from: '{scheduledTaskId:t,taskDisplayName:n,runs:r,isExpanded:i,onToggle:a}=e,',
+    to: '{scheduledTaskId:t,taskDisplayName:n,runs:r,isExpanded:i,onToggle:a,heldPx:hpx,listRef:lref}=e,',
+    evidence: ['{scheduledTaskId:t,taskDisplayName:n,runs:r,isExpanded:a,onToggle:o,heldPx:s,listRef:c}=e'],
+    why: 'destructure heldPx and listRef on runs list view (6 ce5658dc8#um)' },
+  { item: 'cowork-r2-01', official: `${RUNS_6}#um`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'let n=J2($,37,e,t)?K2($,37,e,t,h("ul",{role:"list",className:"-my-1 flex flex-col",children:[e,t]})):$[39];',
+    to: 'let n=p(sm6,{count:r.length,className:"-my-1 flex flex-col",heldPx:hpx,listRef:lref,children:[e,t]});',
+    evidence: ['i(sm,{count:e,className:"-my-1 flex flex-col",heldPx:s,listRef:c,children:[n,f]})'],
+    why: 'flat arm wraps ul in multi-run roving toolbar with heldPx minHeight (6 ce5658dc8#sm)' },
+  { item: 'cowork-r2-01', official: `${RUNS_6}#um`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'let H=J2($,71,B,V)?K2($,71,B,V,p("div",{className:"overflow-hidden",children:p("div",{className:"px-3 pb-3 overflow-y-auto",style:z,children:h("ul",{role:"list",className:"flex flex-col gap-px",children:[B,V]})})})):$[73],',
+    to: 'let H=p("div",{className:"overflow-hidden",children:p("div",{className:"px-3 pb-3 overflow-y-auto",style:z,children:p(sm6,{count:r.length,className:"flex flex-col gap-px",heldPx:hpx,listRef:lref,children:[B,V]})})}),',
+    evidence: ['i(sm,{count:oe,className:"flex flex-col gap-px",heldPx:s,listRef:c,children:[se,ce]})'],
+    why: 'card arm wraps ul in multi-run roving toolbar with heldPx minHeight (6 ce5658dc8#sm)' },
+  { item: 'cowork-r2-01', official: `${RUNS_6}#sm`, binding: `${RUNS_PANEL_4}#ST`,
+    from: 'function ST(e,t){return p("li",{children:p("div",{className:"flex h-9 items-center",children:p(H,{height:"0.875rem",width:"55%"})})},t)}',
+    to: 'function ST(e,t){return p("li",{children:p("div",{className:"flex h-9 items-center",children:p(H,{height:"0.875rem",width:"55%"})})},t)}function sm6(e){let $=J9(4),{count:t,className:n,heldPx:r,listRef:i,children:a}=e,o=su(),st=J0($,0)?K0($,0,{node:null,active:null,current:void 0,mo:null,ro:null}):$[0],items=el=>Array.from(el.querySelectorAll("a[href], button:not([disabled])")),isCur=el=>el.matches(\'[aria-current]:not([aria-current="false"])\'),setAct=(ls,tg)=>{st.active=tg;for(let it of ls){let v=it===tg?0:-1;it.tabIndex!==v&&(it.tabIndex=v)}},sync=lv=>{let nd=st.node;if(nd===null)return;let ls=items(nd);if(ls.length===0&&nd.scrollHeight>nd.clientHeight+1?nd.tabIndex=0:nd.hasAttribute("tabindex")&&(lv||nd.ownerDocument.activeElement!==nd)&&nd.removeAttribute("tabindex"),ls.length===0){st.active=null;return}let cur=ls.find(isCur);cur!==void 0&&cur!==st.current&&!nd.contains(nd.ownerDocument.activeElement)&&(st.active=null),st.current=cur,setAct(ls,st.active!==null&&ls.includes(st.active)?st.active:cur??ls[0])},ref=J0($,1)?K0($,1,nd=>{if(st.mo?.disconnect(),st.mo=null,st.ro?.disconnect(),st.ro=null,st.node=nd,nd===null){st.active=null,st.current=void 0;return}sync();let wv=nd.ownerDocument?.defaultView;wv?.MutationObserver&&(st.mo=new wv.MutationObserver(()=>sync()),st.mo.observe(nd,{childList:!0,subtree:!0,attributeFilter:["aria-current"]})),wv?.ResizeObserver&&(st.ro=new wv.ResizeObserver(()=>sync()),st.ro.observe(nd))}):$[1];S(()=>()=>{st.mo?.disconnect(),st.ro?.disconnect()},[]);let onFocus=ev=>{let nd=st.node,tg=ev.target;if(nd===null||tg===st.active)return;let ls=items(nd);ls.includes(tg)&&setAct(ls,tg)},onBlur=ev=>{let nd=st.node,keep=ev.relatedTarget===null&&nd?.ownerDocument.activeElement===nd;ev.target===nd&&!keep&&sync(!0)},onKeyDown=ev=>{let nd=st.node;if(nd===null||ev.defaultPrevented||ev.altKey||ev.ctrlKey||ev.metaKey)return;let tg=ev.target?.nodeType===1?ev.target:ev.target?.parentElement??null;if(!tg||!nd.contains(tg))return;let ls=items(nd),ix=ls.indexOf(nd.ownerDocument.activeElement);if(ls.length===0||ix===-1)return;let nx;switch(ev.key){case"ArrowDown":nx=Math.min(ix+1,ls.length-1);break;case"ArrowUp":nx=Math.max(ix-1,0);break;case"Home":nx=0;break;case"End":nx=ls.length-1;break;default:return}nx===ix&&ev.key.startsWith("Arrow")||(ev.preventDefault(),setAct(ls,ls[nx]),ls[nx].focus())},f=t>1,ul=h("ul",{ref:i,role:"list",className:n,style:r!==void 0?{minHeight:r}:void 0,children:a});return p("div",{ref,role:f?"toolbar":void 0,"aria-orientation":f?"vertical":void 0,"aria-label":f?o.formatMessage({defaultMessage:"Runs",id:"pYmrK6Njpr"}):void 0,onKeyDown:f?onKeyDown:void 0,onFocus,onBlur,children:ul})}',
+    evidence: ['u("div",{ref:s,role:p,"aria-orientation":m,"aria-label":h,onKeyDown:g,onFocus:l,onBlur:d,children:v})', 'u("ul",{ref:i,role:"list",className:n,style:_,children:a})'],
+    why: 'multi-run toolbar wrapper (role=toolbar, aria-orientation=vertical, aria-label=Runs), heldPx minHeight on ul, and ArrowUp/ArrowDown/Home/End roving focus (6 ce5658dc8#sm + c94fdb0fe#o)' },
+  { item: 'cowork-r2-01', official: `${ROVING_6}#o`, binding: `${RUNS_PANEL_4}#ST`,
+    from: 'case"ArrowDown":nx=Math.min(ix+1,ls.length-1);break;case"ArrowUp":nx=Math.max(ix-1,0);break;case"Home":nx=0;break;case"End":nx=ls.length-1;break;',
+    to: 'case"ArrowDown":nx=Math.min(ix+1,ls.length-1);break;case"ArrowUp":nx=Math.max(ix-1,0);break;case"Home":nx=0;break;case"End":nx=ls.length-1;break;',
+    evidence: ['case"ArrowDown":s=Math.min(r+1,n.length-1);break', 'case"ArrowUp":s=Math.max(r-1,0);break', 'case"Home":s=0;break', 'case"End":s=n.length-1;break'],
+    why: 'citation of roving toolbar hook key handling (6 c94fdb0fe-CPKBQ8AZ.js#o)' },
+];
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -46,7 +131,7 @@ const ADAPTER_FILE = 'src/source-cowork-runs-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6, same pin as cowork-progress-v4).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PANEL = 'c21f11e6d-Cyj5xu_D.js';
 export const TRIGGERS = 'cb1e253a0-Ct0IcfPp.js';
@@ -248,7 +333,7 @@ export async function extractCoworkRunsV4({ check = false, dryRun = false } = {}
       };
     },
   };
-  return runSlicer(cfg, { check, dryRun });
+  return runSlicer({ ...cfg, rewrites: await ports6(PORTS_6) }, { check, dryRun });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -32,11 +32,14 @@ function Qe(t) {
       className: c,
       addedClassName: l,
       removedClassName: u,
+      hideZeroSide: T,
     } = t,
     d = l === void 0 ? "text-git-added" : l,
     f = u === void 0 ? "text-git-removed" : u,
     p = _(),
-    m = J1($, 0, c) ? K1($, 0, c, e("tabular-nums", c)) : $[1],
+    m = J1($, 0, c)
+      ? K1($, 0, c, e("tabular-nums [font-feature-settings:'case']", c))
+      : $[1],
     h = J2($, 2, i, p)
       ? K2(
           $,
@@ -98,12 +101,22 @@ function Qe(t) {
           r("span", {
             "aria-hidden": "true",
             className: "contents",
-            children: [x, C],
+            children: [
+              (!T || i !== 0 || a === 0) && x,
+              (!T || a !== 0 || i === 0) && C,
+            ],
           }),
         )
       : $[25];
   return J3($, 26, w, m, y)
-    ? K3($, 26, w, m, y, r("span", { className: m, children: [y, w] }))
+    ? K3(
+        $,
+        26,
+        w,
+        m,
+        y,
+        r("span", { dir: "ltr", className: m, children: [y, w] }),
+      )
     : $[29];
 }
 export { Ze as DiffCounts };

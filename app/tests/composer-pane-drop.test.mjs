@@ -8,6 +8,7 @@
 //  - the composer attachment tiles' Video tile (shared-2 Ap, c0fbbe82d gr) renders.
 // Official strings are counted in the shipped minified chunks (split().length - 1); markup is SSR; the drag events run
 // under a minimal hook dispatcher with fake events and a fake window. Nothing opens a window or listens on a port.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -1,3 +1,4 @@
+import { releaseLoadDocument } from './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -31,6 +32,7 @@ before(async () => {
   Adapters = await server.ssrLoadModule('/src/source-mcp-app-card-adapters.jsx');
   I18n = await server.ssrLoadModule('/electron/i18n/index.mjs');
   Card = await Mount.loadMcpAppCard();
+  releaseLoadDocument(); // U-ALL-FIX-1126 integration: the renders below run without a DOM, as before cds-core wave cc3
 });
 after(async () => { await server?.close(); });
 beforeEach(() => { Mount.mcpAppTranscriptHost.reset(); I18n.setLocale('en-US'); });
@@ -125,10 +127,14 @@ function createDom(desktopCall) {
 }
 async function withDom(desktopCall, run) {
   const dom = createDom(desktopCall);
-  const names = ['window', 'document', 'MutationObserver', 'ResizeObserver'];
+  // pass 2 Core (U-ALL-FIX-1126): the graph now loads with official-dom-at-load's document, so the official isomorphic layout
+  // effects (`typeof document < "u" ? useLayoutEffect : noop`, cached at load) run as in the renderer and read the DOM classes
+  // (floating-ui `instanceof Element` / `HTMLElement`); the fake DOM provides them. (was: window / document / observers only)
+  const names = ['window', 'document', 'MutationObserver', 'ResizeObserver', 'Element', 'HTMLElement'];
   const saved = names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  for (const [name, value] of [['window', dom.window], ['document', dom.document], ['MutationObserver', dom.Observer], ['ResizeObserver', dom.Observer]])
+  Object.assign(dom.window, { Element: dom.Element, HTMLElement: dom.Element });
+  for (const [name, value] of [['window', dom.window], ['document', dom.document], ['MutationObserver', dom.Observer], ['ResizeObserver', dom.Observer], ['Element', dom.Element], ['HTMLElement', dom.Element]])
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   const container = dom.document.body.appendChild(new dom.Element('div'));
   const root = createRoot(container);

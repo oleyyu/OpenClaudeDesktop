@@ -5,6 +5,7 @@
 //   R4DC-03   四处 band 类名改用 band-enter.mjs 的 BAND_ENTER_CLASS（c0b46114c f）
 //   R4T-08h   改名卡 From / To 的 zh-CN 语境译文（"<英文>|<message id>"）
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -122,13 +123,12 @@ test('R4DC-03: the bands take c0b46114c f (BAND_ENTER_CLASS) from band-enter.mjs
   assert.match(read('src/generated/session-rail-changes/band-enter.mjs'), /export \{ m as useBandEnter, f as BAND_ENTER_CLASS \};/);
   // W14-code r7 r7c-01: the queued bar's band is the original VE's own (generated/queued-bar imports band-enter.mjs).
   assert.match(read('src/generated/queued-bar/queued-bar.mjs'), /import \{ BAND_ENTER_CLASS as Kv \} from "\.\.\/session-rail-changes\/band-enter\.mjs";/);
-  // W14-code r7 gen-final-7 review fix: the archived banner is the generated c0b46114c _ itself (c9543da06 yu renders uo),
-  // whose class reads f through band-enter.mjs; the banner no longer joins the class (or imports f) on its own.
   assert.match(read('src/generated/session-rail/band-frame.mjs'), /import \{ BAND_ENTER_CLASS as f \} from "\.\.\/session-rail-changes\/band-enter\.mjs";/);
-  assert.match(read('src/source-archived-banner.jsx'), /import \{ BandFrame, BandActionCell \} from "\.\/generated\/session-rail\/band-frame\.mjs";/);
+  // panes-17 (6.28899.6 fix2): the archived banner is 6 cc4128723#Ts (c5b2ed0bc#f joins "epitaxy-band-enter" itself), so it
+  // reads f through band-enter.mjs like the other bands.
   for (const file of ['src/source-archived-banner.jsx', 'src/source-btw-pane.jsx', 'src/main.jsx']) {
     const source = read(file);
-    if (file !== 'src/source-archived-banner.jsx') assert.match(source, /import \{[^}]*BAND_ENTER_CLASS[^}]*\} from ["']\.\/generated\/session-rail-changes\/band-enter\.mjs["']/, file);
+    assert.match(source, /import \{[^}]*BAND_ENTER_CLASS[^}]*\} from ["']\.\/generated\/session-rail-changes\/band-enter\.mjs["']/, file);
     const code = source.split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join('\n').replace(/\/\/.*$/gm, '').replace(/\{\/\*[^]*?\*\/\}/g, '');
     assert.doesNotMatch(code, /["'`][^"'`\n]*epitaxy-band-enter/, file);
   }

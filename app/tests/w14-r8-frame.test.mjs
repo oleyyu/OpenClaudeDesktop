@@ -2,6 +2,7 @@
 // (fr8-01 / fr8-02), the sidebar empty states in bK / xK / Yz class strings (css8-sidebar-empty-states-handcopy), the Code
 // title button as c9543da06 Mp (fr8-03), official descriptors for the lineage / delete / ⋮ / rename copy (fr8-06), the
 // archived-with-changes and nested-session copy (fr8-04 / fr8-05) and the Computer use permission states (sh8-01).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -96,9 +97,11 @@ test('fr8-03: the Code title button is c9543da06 Mp (Ap + jp, data-pane-title, Z
   assert.ok(framed.includes('data-pane-title="" aria-label="A title, rename session" class="truncate text-body font-medium font-control text-primary select-none mx-outset h-control px-md rounded text-start bg-transparent border-0 hover:bg-fill-ghost-hover focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus cursor-text" style="--cds-outset-x:var(--cds-pad-md)">A title</button>'), framed);
   const zh = await inZh(() => renderToStaticMarkup(React.createElement(T.SourceTitlebar, { section: 'new', session: { id: 'a', name: 'A title', cwd: '/tmp/work' }, onRename() {} })));
   assert.match(zh, /aria-label="A title，重命名会话"/);
-  // Chat / Cowork keep their own title (not in this wave).
+  // Chat / Cowork keep their own title: since sidebar-titlebar r4-02 it is ca2ef848d eae / $ie's split, not the host st-title.
   const chat = renderToStaticMarkup(React.createElement(T.SourceTitlebar, { surface: 'chat', section: 'new', session: { id: 'a', name: 'A title', cwd: '/tmp/work' }, onRename() {} }));
-  assert.match(chat, /class="session-title st-title"/);
+  // U-ALL-FIX-1126 fix2 Q2: a local (chatIn3p) Chat session's title is $ie (qie `S ? $ie : eae`, S = onRename): session-title-split.
+  assert.match(chat, /data-testid="session-title-split"><h2 class="flex min-w-0 shrink"/);
+  assert.doesNotMatch(chat, /data-pane-title/);
 });
 
 test('fr8-06: lineage, group delete, session delete and ⋮ labels use the official descriptors', async () => {

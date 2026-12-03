@@ -215,6 +215,7 @@ function mc(e) {
             n,
             o,
             c(_r, {
+              "data-project-title-row": "",
               contentStartInset: e,
               style: n,
               liftInto: u,
@@ -404,7 +405,7 @@ var Il = [
   },
 ];
 var Ll =
-  "w-full [&_thead]:!border-0 [&_thead_th]:!h-0 [&_thead_th]:!p-0 [&_thead_th]:!leading-[0] [&_thead_th>*]:hidden -mt-1";
+  "w-full [&_thead]:invisible [&_thead]:!border-0 [&_thead_th]:!h-0 [&_thead_th]:!p-0 [&_thead_th]:!leading-[0] [&_thead_th>*]:hidden -mt-1";
 var Rl = "[&_tbody_tr:first-child]:!bg-none";
 var zl = g(function (e) {
   let $ = J9(27),
@@ -657,7 +658,7 @@ function iu(e) {
           0,
           t,
           c("h2", {
-            className: "text-sm text-muted-as-secondary",
+            className: "text-body text-muted-as-secondary",
             children: t,
           }),
         )
@@ -669,7 +670,7 @@ function iu(e) {
           2,
           t,
           c("h2", {
-            className: "text-sm text-muted-as-secondary",
+            className: "text-body text-muted-as-secondary",
             children: t,
           }),
         )
@@ -681,7 +682,7 @@ function iu(e) {
           o,
           c("span", {
             className:
-              "text-xs text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity",
+              "text-caption text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity",
             children: o
               ? c(Z, { defaultMessage: "Show", id: "K7AkdLoAj6" })
               : c(Z, { defaultMessage: "Hide", id: "VA/Z1SW3vH" }),

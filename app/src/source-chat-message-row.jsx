@@ -7,8 +7,12 @@
 // chat-conversation r3-03: the run is ONE assistant message (Rn = kw with one h3 and one jw holding every row, in item
 // order); what the rows draw after themselves as the turn's reply chrome (row boundaries of kind "reply": toolbar,
 // warning, task events, error) is portaled after the kw (ChatReplyAfterSlot), as JY's zn / Bn follow Rn.
-import React, { useCallback, useMemo, useState } from "react";
+// chat-conversation r4-03: while the conversation streams, the last reply row (the last message is the assistant's)
+// carries ca2ef848d Zle's spark anchor (`u("div", {ref: n.setSparkRowAnchor, className: "absolute left-0 top-0 size-0",
+// "data-testid": "chat-live-row-spark-anchor"})`), which the footer's live-row spark is portaled into (source-chat-footer.jsx).
+import React, { useCallback, useContext, useMemo, useState } from "react";
 import { ChatReplyAfterSlot, ChatReplyMessage, SourceChatAssistantMessage } from "./source-chat-assistant-message.jsx";
+import { CHAT_LIVE_SPARK_ANCHOR_CLASS, ChatLiveSparkScope } from "./source-chat-footer.jsx";
 import "./source-chat-message-row.css";
 
 export const CHAT_REPLY_ROW_CLASS = "group group/message-row";
@@ -32,8 +36,9 @@ export function chatReplyText(rows) {
   return rows.filter((row) => row?.type === "agentMessage" || row?.type === "plan").map((row) => row.text ?? "").filter((text) => text.trim()).join("\n\n");
 }
 
-function ChatReplyRow({ rows, last, turnStart = false, children }) {
+function ChatReplyRow({ rows, last, tail = false, turnStart = false, children }) {
   const [slot, setSlot] = useState(null);
+  const spark = useContext(ChatLiveSparkScope);
   const [streaming, setStreaming] = useState(() => new Set());
   const reportStreaming = useCallback((itemId, on) => setStreaming((current) => {
     if (current.has(itemId) === !!on) return current;
@@ -50,6 +55,7 @@ function ChatReplyRow({ rows, last, turnStart = false, children }) {
         turnStart={turnStart}>{children}</SourceChatAssistantMessage>
     </ChatReplyAfterSlot.Provider></ChatReplyMessage.Provider>
     <div ref={setSlot} className="contents" data-chat-reply-after="" />
+    {tail && spark?.responding && <div ref={spark.setAnchor} className={CHAT_LIVE_SPARK_ANCHOR_CLASS} data-testid="chat-live-row-spark-anchor" />}
   </div>;
 }
 
@@ -57,11 +63,13 @@ function ChatReplyRow({ rows, last, turnStart = false, children }) {
 export function chatMessageRows(rows, render) {
   const runs = chatReplyRuns(rows);
   const lastReply = runs.findLastIndex((run) => run.reply);
+  // r4-03: the last message is the assistant's (no prompt after the last reply).
+  const lastPrompt = runs.findLastIndex((run) => !run.reply && rows[run.rows[0]]?.type === "userMessage");
   return runs.map((run, at) => {
     const drawn = run.rows.map((index) => render(rows[index], index, rows));
     if (!run.reply) return drawn[0];
     const head = run.rows[0];
     return <ChatReplyRow key={`reply:${rows[head].id}`} rows={run.rows.map((index) => rows[index])} last={at === lastReply}
-      turnStart={rows[head].turnId !== rows[head - 1]?.turnId}>{drawn}</ChatReplyRow>;
+      tail={at === lastReply && lastReply > lastPrompt} turnStart={rows[head].turnId !== rows[head - 1]?.turnId}>{drawn}</ChatReplyRow>;
   });
 }

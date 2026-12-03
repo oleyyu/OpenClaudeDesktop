@@ -168,7 +168,7 @@ function S(S) {
                 }
                 if (
                   (a.yieldWhenOffScreen && m(w.current)) ||
-                  (a.dictationOwnsEscape?.() && a.isDictationLive?.()) ||
+                  (a.isDictationLive?.() && a.dictationOwnsEscape?.(n)) ||
                   a.hasComposerPopup?.("Escape") ||
                   x(t.activeElement) ||
                   _(t.activeElement, w.current) ||
@@ -178,6 +178,7 @@ function S(S) {
                       "data-escape-owner-when-focused",
                     ) &&
                     !me(e, n)) ||
+                  !!ee(t.activeElement)?.closest("[data-popup-open]") ||
                   g(t.activeElement, a.isOwnComposer)
                 )
                   return;

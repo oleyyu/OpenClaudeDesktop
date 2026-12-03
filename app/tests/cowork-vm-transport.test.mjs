@@ -143,3 +143,22 @@ test('native string spawn rejection retains its cause for both ready and complet
   assert.match(result.error.message, /useradd: invalid user name/);
   await f.transport.close();
 });
+
+test('a VM stop fails live work on its cause, then tells the owner; a guest disconnect and the owner\'s own teardown do not', async () => {
+  let told = 0; const order = [];
+  const f = fixture({ onStopped: () => { told++; order.push('owner'); } });
+  const child = f.launch(); await setImmediate(); f.ack.resolve({}); await child.ready;
+  child.on('exit', () => order.push('exit'));
+  f.events.emit('guestConnectionChanged', false);
+  assert.match((await child.completion).error.message, /disconnected/);
+  assert.equal(told, 0);
+  const next = f.launch(); await next.ready;
+  next.on('exit', () => order.push('exit'));
+  f.events.emit('vmStopped', { error: 'fixture stop' });
+  assert.match((await next.completion).error.message, /^Cowork VM stopped\.$/);
+  assert.equal(told, 1);
+  assert.deepEqual(order, ['exit', 'exit', 'owner']);
+  await f.transport.close();
+  f.events.emit('vmStopped', {});
+  assert.equal(told, 1);
+});

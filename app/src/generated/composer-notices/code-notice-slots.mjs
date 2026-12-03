@@ -31,13 +31,15 @@ function tI() {
 }
 var nI = {
   ops: "code_ops_warning",
+  accountNotice: "code_account_notice",
   paused: "code_paused_session",
   environment: "code_environment_status",
   acorn: "code_acorn",
   credits: "code_credits_required_info",
-  effort: "code_max_effort_warning",
   workflow: "code_workflow_size_warning",
+  eagerCookie: "code_eager_cookie",
   limit: "code_usage_limit",
+  tokenLimit: "code_token_limit",
   refusal: "code_refusal_fallback",
   sleep: "code_sleep_interruption",
   keptAwake: "code_keep_awake",
@@ -48,13 +50,15 @@ var nI = {
 };
 var rI = [
   "ops",
+  "accountNotice",
   "paused",
   "environment",
   "acorn",
   "credits",
-  "effort",
   "workflow",
+  "eagerCookie",
   "limit",
+  "tokenLimit",
   "refusal",
   "sleep",
   "keptAwake",
@@ -172,20 +176,26 @@ function mI() {
 var lY = { placement: "turn_tail" };
 function uY({
   sleepNotice: e,
+  pausedNotice: p,
   refusalFallbackNotice: t,
   keepAwakeNotice: n,
+  movedModelNotice: m,
   newerModelNotice: r,
 }) {
-  return e ?? t ?? n ?? r ?? void 0;
+  return e ?? p ?? t ?? n ?? m ?? r ?? void 0;
 }
 function fY(e, t) {
   switch (e) {
     case "sleepNotice":
       return { sleepNotice: t };
+    case "pausedNotice":
+      return { pausedNotice: t };
     case "refusalFallbackNotice":
       return { refusalFallbackNotice: t };
     case "keepAwakeNotice":
       return { keepAwakeNotice: t };
+    case "movedModelNotice":
+      return { movedModelNotice: t };
     case "newerModelNotice":
       return { newerModelNotice: t };
   }

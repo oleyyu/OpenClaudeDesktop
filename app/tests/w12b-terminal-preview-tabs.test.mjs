@@ -126,12 +126,16 @@ test('TPT-5: Allowed sites is the generated c36734a81 P (CdsDialog popup + CdsSu
   assert.equal(fs.existsSync(path.join(app, 'src/source-preview-allowed-sites.css')), false);
 });
 
-test('TPT-8: the terminal and Preview covers are the generated cc0a875c8 EmptyState', () => {
-  for (const file of ['src/source-terminal-pane.jsx', 'src/source-preview-pane.jsx']) {
+// panes-07 (6.28899.6 fix2): 6 rebuilt cc0a875c8 (EmptyState, cc0a875c8-DDCwgnzc.js#u) as a grid shell around a
+// [data-pane-placeholder] scroll column; both panes import the host port of it instead of the 3.6556.2 cut. The terminal
+// draws three covers (exited / error, "open in another window", load failure), the Browser pane two.
+test('TPT-8: the terminal and Preview covers are the 6.28899.6 cc0a875c8 EmptyState (port)', () => {
+  for (const [file, uses] of [['src/source-terminal-pane.jsx', 3], ['src/source-preview-pane.jsx', 2]]) {
     const text = local(file);
-    assert.match(text, /import \{ EmptyState \} from "\.\/generated\/r3b-transcript\/empty-state\.mjs";/, file);
+    assert.match(text, /import \{ PanePlaceholder as EmptyState \} from "\.\/source-pane-placeholder-v6\.jsx";/, file);
+    assert.doesNotMatch(text.split('\n').filter((line) => !/^\s*\/\//.test(line)).join('\n'), /generated\/r3b-transcript\/empty-state\.mjs/, file);
     assert.equal(count(text, 'SourceEmptyState'), 0, file);
-    assert.equal(count(text, '<EmptyState '), 2, file);
+    assert.equal(count(text, '<EmptyState '), uses, file);
   }
   const html = renderToStaticMarkup(React.createElement(Pane.PreviewStoppedCard, { serverLabel: null, onClose: noop }));
   assert.match(html, /<p class="max-w-\[36ch\] text-pretty break-words text-body text-primary">Preview server stopped<\/p><p class="max-w-\[36ch\] text-pretty break-words text-footnote text-muted-as-secondary">/);

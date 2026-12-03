@@ -244,9 +244,10 @@ test('structured start/load errors (term-v01): kinds, copy and the needsNewerApp
   // The exited cover (no error) has no alert role (3.6556.2 Ei: only the error EmptyState is role="alert").
   assert.equal(M.terminalCoverState({ active }).role, undefined);
   const pane = read('src/source-terminal-pane.jsx');
-  // w12b TPT-8: the generated cc0a875c8 EmptyState (c6bf19e8f `import { t as xe } from "./cc0a875c8-Ba9KI-Fw.js"`).
+  // w12b TPT-8 / panes-07 (6.28899.6 fix2): cc0a875c8 EmptyState (c6bf19e8f-CO0Xn1zp.js `import { t as Ve } from
+  // "./cc0a875c8-DDCwgnzc.js"`), the host port of 6's rebuilt component.
   assert.match(pane, /<EmptyState role=\{cover\.role\} title=\{<span id=\{`\$\{hintId\}-exited`\}>\{cover\.text\}<\/span>\} body=\{cover\.body\}/);
-  assert.match(pane, /import \{ EmptyState \} from "\.\/generated\/r3b-transcript\/empty-state\.mjs";/);
+  assert.match(pane, /import \{ PanePlaceholder as EmptyState \} from "\.\/source-pane-placeholder-v6\.jsx";/);
   let clearedHost = 0, viewCalls = 0;
   const hostNode = { replaceChildren() { clearedHost += 1; } };
   assert.equal(M.acquireTerminalView({

@@ -8,9 +8,8 @@
 //                                           (3.6556.2 shared-46 Fh)
 //                          ev  (internal)   SettingsNavStacked: the narrow/stacked Tabs nav over rv (3.6556.2 shared-46 Yh)
 //                          J_  (internal)   SettingsNavGroup: one group's rows (q_ row, k_ badge slot, standsFor)
-//   shared-183-B2N6Zy4J.js yg  (export $g)  settingsModalStore: the official settings modal store (section/subpath/open).
-//                                           The one copy of this store (productionPlan P4): later settings pages and the
-//                                           customize area link it (linkedAreas ['settings-nav']), never slice it again.
+//   (shared-183-B2N6Zy4J.js yg, the settings modal store, was rooted here as settingsModalStore until prep 11-26: cds-core
+//   holds and publishes it now as store_shared183_yg, and this graph and the settings pages link it from there.)
 //
 // Production move of surface-pilots/settings-nav (analysis/claude-4.16336.0-migrate-20261104, report.json productionPlan
 // P0–P4). CDS names cds-core publishes are linked (CdsIcon, CdsTabs, CdsDisabledReason, CdsSkeleton, useDirection, clsx…):
@@ -58,8 +57,11 @@ export const roots = [
     features: ['forModal: !0, forNav: !0', 'a(rv, { groups: n, mergedPageHere: e, activeSection: t })'] },
   { semantic: 'SettingsNavGroup', file: S55, local: 'J_', export: null, oldCounterpart: null,
     features: ['"customize-plugins-disabled"', 'labelledBy:', 'onSelectYours:'] },
-  { semantic: 'settingsModalStore', file: S183, local: 'yg', export: '$g', oldCounterpart: null,
-    features: ['openCount: 0', 'dismissalLocked: !1', 'pendingInPlaceOpen: null'] },
+  // prep 11-26 (cds-core wave cc3; W8S-H3 resolved): shared-183 yg, the settings modal store, is held and published by cds-core
+  // now (store_shared183_yg; HumanTextBlock's closure reaches it), so this graph links it like every other reader (D1: one
+  // store) and no longer roots it. Was: { semantic: 'settingsModalStore', file: S183, local: 'yg', export: '$g',
+  // oldCounterpart: null, features: ['openCount: 0', 'dismissalLocked: !1', 'pendingInPlaceOpen: null'] }, exported by
+  // settings-store.mjs as settingsModalStore (its pins.roots entry stays as the record of that review).
 ];
 
 // Host adapter contract (report.json hostAdapterContract of the pilot, with the review P1 fixes: shared-0 Uu and the
@@ -181,8 +183,10 @@ for (const r of roots) {
 const chunkTargets = [
   [official.sharedFrame, 'shared-frame.mjs'], ['shared-0-CnnWnVrT.js', 'shared-0.mjs'], ['shared-62-DoCqVpIq.js', 'shared-62.mjs'],
   ['shared-153-DMw2VzSq.js', 'shared-153.mjs'], [official.vendorIntl, 'vendor-intl.mjs'], ['shared-9-BgdM6Y1f.js', 'shared-9.mjs'],
-  ['shared-18-Cfqwgjc5.js', 'shared-18.mjs'], ['shared-36-fqRFYwOb.js', 'shared-36.mjs'], ['vendor-all-0-uUCo-eCX.js', 'vendor-all-0.mjs'],
-  ['shared-92-BOgyxePb.js', 'shared-92.mjs'], ['shared-25-D-aF0gt9.js', 'shared-25.mjs'], ['shared-123-1Hc1RTKl.js', 'shared-123.mjs'],
+  // prep 11-26: vendor-all-0 and shared-25 left the closure with yg (linked from cds-core now; was: listed after shared-36 /
+  // shared-92 as vendor-all-0.mjs / shared-25.mjs).
+  ['shared-18-Cfqwgjc5.js', 'shared-18.mjs'], ['shared-36-fqRFYwOb.js', 'shared-36.mjs'],
+  ['shared-92-BOgyxePb.js', 'shared-92.mjs'], ['shared-123-1Hc1RTKl.js', 'shared-123.mjs'],
   ['shared-33-DtdykY0y.js', 'shared-33.mjs'], ['shared-19-UalAfDtn.js', 'shared-19.mjs'],
   [S183, 'settings-store.mjs'], [S55, 'settings-nav.mjs'],
 ];

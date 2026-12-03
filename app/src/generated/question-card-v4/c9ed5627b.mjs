@@ -7,10 +7,12 @@ import {
   CdsCheckboxIndicator as u,
 } from "../cds-core/shared-frame.mjs";
 import {
+  J1,
   J3,
   J4,
   J5,
   J9,
+  K1,
   K3,
   K4,
   K5,
@@ -26,7 +28,7 @@ var pt = 4;
 var mt =
   "bg-[light-dark(var(--cds-surface-popover),var(--cds-alpha-2))] [box-shadow:inset_0_0_0_1px_var(--cds-fill-secondary-ring)]";
 var _t = i(function (t) {
-  let $ = J9(16),
+  let $ = J9(19),
     {
       option: n,
       index: r,
@@ -34,21 +36,82 @@ var _t = i(function (t) {
       isHighlighted: a,
       isMultiSelect: o,
       showDigitHint: s,
+      look: _k,
       onRowMouseDown: c,
       endsDragSelect: l,
       onOptionClick: d,
     } = t,
     f = J3($, 0, l, r, d)
       ? K3($, 0, l, r, d, (e) => {
-          l(e) || d(r, !ye(e.nativeEvent) && !ie(e.nativeEvent));
+          l(e) || d(r, !ye(e.nativeEvent));
         })
       : $[3],
     ee = o ? i : void 0,
     p = `flex items-center gap-sm rounded-[5px] px-md py-md text-start ${i ? mt : a ? "bg-alpha-2" : "bg-alpha-1 hover:bg-alpha-2"}`,
-    ne = J4($, 4, r, o, i, s)
-      ? K4(
+    _m = J1($, 4, _k)
+      ? K1(
           $,
           4,
+          _k,
+          _k !== void 0 &&
+            ((c) => {
+              let [n, r, i, a] = c ?? [];
+              return e("svg", {
+                "aria-hidden": !0,
+                "data-testid": "look-thumbnail",
+                viewBox: "0 0 60 40",
+                className:
+                  "block h-10 w-15 shrink-0 rounded bg-surface-1 text-muted-as-secondary shadow-card-ring forced-color-adjust-none",
+                style: { backgroundColor: n },
+                children: [
+                  e("rect", {
+                    x: "6.5",
+                    y: "9.5",
+                    width: "22",
+                    height: "3.5",
+                    rx: "1.75",
+                    fill: i ?? "currentColor",
+                  }),
+                  e("rect", {
+                    x: "6.5",
+                    y: "17.5",
+                    width: "16",
+                    height: "1.5",
+                    fill: i ?? "currentColor",
+                    opacity: "0.45",
+                  }),
+                  e("rect", {
+                    x: "6.5",
+                    y: "25.5",
+                    width: "12",
+                    height: "5",
+                    rx: "2.5",
+                    fill: a ?? "currentColor",
+                  }),
+                  e("rect", {
+                    x: "33",
+                    y: "8",
+                    width: "21",
+                    height: "24",
+                    rx: "3",
+                    fill: r ?? "currentColor",
+                    opacity: r ? void 0 : "0.3",
+                  }),
+                  e("circle", {
+                    cx: "43.5",
+                    cy: "20",
+                    r: "4.85",
+                    fill: a ?? "currentColor",
+                  }),
+                ],
+              });
+            })(_k),
+        )
+      : $[5],
+    ne = J4($, 6, r, o, i, s)
+      ? K4(
+          $,
+          6,
           r,
           o,
           i,
@@ -66,16 +129,17 @@ var _t = i(function (t) {
                 })
               : null,
         )
-      : $[8];
-  return J5($, 9, c, n, f, ee, p, ne)
+      : $[10];
+  return J5($, 11, c, n, f, ee, p, _m, ne)
     ? K5(
         $,
-        9,
+        11,
         c,
         n,
         f,
         ee,
         p,
+        _m,
         ne,
         e(Qe, {
           option: n,
@@ -85,10 +149,11 @@ var _t = i(function (t) {
           className: p,
           textClassName: "gap-0.5",
           descriptionClassName: "text-footnote text-muted-as-secondary",
+          lead: _m,
           children: ne,
         }),
       )
-    : $[15];
+    : $[18];
 });
 function xt(e) {
   return p(e) ?? [];
@@ -102,8 +167,12 @@ function Ct(e) {
 function wt(e) {
   e.stopPropagation();
 }
-function Tt(e) {
-  (h(e), (e.key === "ArrowUp" || e.key === "ArrowDown") && e.stopPropagation());
+function Tt(e, t) {
+  (h(e),
+    (e.key === "ArrowUp" ||
+      e.key === "ArrowDown" ||
+      (e.key === "Enter" && !e.metaKey && !e.ctrlKey && t === !0)) &&
+      e.stopPropagation());
 }
 export {
   _t as QuestionOptionRow,

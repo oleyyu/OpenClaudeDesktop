@@ -2617,17 +2617,25 @@ function vYe(e) {
       ? K4($, 256, ni, bt, vt, yt, [vt, yt, bt, ni])
       : $[260];
   D(ri, ii);
-  let ai = J1($, 261, K)
-      ? K1(
-          $,
-          261,
-          K,
-          K.formatMessage({
-            defaultMessage: "Rendering widget",
-            id: "JOfHjTLD++",
-          }),
-        )
-      : $[262],
+  let ai = Hn
+      ? J1($, 261, K)
+        ? K1(
+            $,
+            261,
+            K,
+            K.formatMessage({
+              defaultMessage: "Rendering widget",
+              id: "JOfHjTLD++",
+            }),
+          )
+        : $[262]
+      : K.formatMessage(
+          {
+            defaultMessage: "Rendering widget from {server}",
+            id: "GniiUp0/6z",
+          },
+          { server: Un },
+        ),
     oi = J3($, 263, ni, vt, yt)
       ? K3($, 263, ni, vt, yt, (e) => {
           if (vt === null) return;
@@ -3530,12 +3538,8 @@ function vYe(e) {
                   }),
                   bi !== void 0 &&
                     f("span", {
-                      className: ee(
-                        "text-code truncate min-w-0",
-                        g === void 0
-                          ? "text-primary"
-                          : "text-muted-as-secondary shrink-[9999]",
-                      ),
+                      className:
+                        "truncate min-w-0 text-code text-muted-as-secondary shrink-[9999]",
                       children: bi,
                     }),
                   f(jx, {

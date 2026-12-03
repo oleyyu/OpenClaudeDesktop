@@ -67,3 +67,22 @@ test('Stop of a session whose goal is working pauses the goal first, on the same
   const plain = harness(); await interruptTurn(plain.owner, { ...payload, pauseGoal: 'yes' });
   assert.deepEqual(plain.calls.map((call) => call[0]), ['turn/interrupt']);
 });
+test('BUG-12: threadOnly allows delegate Stop without turnId while preserving default missing-turnId rejection', async () => {
+  const { owner, calls } = harness();
+  // (a) Missing turnId without explicit threadOnly: true still throws.
+  for (const bad of [{ threadId: 'thread-a', expected }, { threadId: 'thread-a', turnId: undefined, expected },
+    { threadId: 'thread-a', turnId: '', threadOnly: false, expected }, { threadId: 'thread-a', threadOnly: 'yes', expected }])
+    assert.throws(() => interruptTurn(owner, bad), /identity/);
+  assert.equal(calls.length, 0);
+
+  // (b) Explicit threadOnly: true with missing turnId sends turn/interrupt with { threadId } only.
+  const delegate = harness();
+  await interruptTurn(delegate.owner, { threadId: 'thread-a', turnId: undefined, threadOnly: true, expected });
+  assert.deepEqual(delegate.calls, [['turn/interrupt', { threadId: 'thread-a' }, 120000, delegate.connection]]);
+  assert.equal(Object.hasOwn(delegate.calls[0][1], 'turnId'), false);
+
+  // Explicit threadOnly: true with a live turnId still forwards both threadId and turnId.
+  const withTurn = harness();
+  await interruptTurn(withTurn.owner, { threadId: 'thread-a', turnId: 'turn-1', threadOnly: true, expected });
+  assert.deepEqual(withTurn.calls, [['turn/interrupt', { threadId: 'thread-a', turnId: 'turn-1' }, 120000, withTurn.connection]]);
+});

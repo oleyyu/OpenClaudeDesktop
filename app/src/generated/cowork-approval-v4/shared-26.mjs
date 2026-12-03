@@ -1173,4 +1173,18 @@ function Uk(e, t) {
 function GG(e, t) {
   return `/api/${e}/files/${encodeURIComponent(t)}/preview`;
 }
-export { BC, GG, KC, UC, Uk, WC, cT, mw, pw, uT, vT };
+export {
+  cT as ApprovalActions,
+  lT as ApprovalActionButton,
+  eT as useApprovalAllowArm,
+  BC,
+  GG,
+  KC,
+  UC,
+  Uk,
+  WC,
+  mw,
+  pw,
+  uT,
+  vT,
+};

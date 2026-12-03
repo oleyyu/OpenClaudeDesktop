@@ -2297,7 +2297,7 @@
       "target": "cdbc75b4b-TExYNEy0.mjs",
       "source": "cdbc75b4b-TExYNEy0.js",
       "sourceSha256": "13b010be3672594dfc274db716d44032f4729fc45616a49e2b385fe6c348f992",
-      "sha256": "48a6faf9509f00c14ceec9a58c77b3892e340a8543afe1b7f0e603547b39a167",
+      "sha256": "4e985dfc6c4a71ebed69ebe815253189f3da03f72b412a5b87be0db3d43ea901",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4052,7 +4052,7 @@
       "target": "cf8745532-CfAsJsxA.mjs",
       "source": "cf8745532-CfAsJsxA.js",
       "sourceSha256": "f930c1c4f8637726566800c4c417997a7103e057d51f35950f3e10795020bfe6",
-      "sha256": "d46ca19933b24b546ddaa54cd31883845af352db660a6c8b9c9ab0756348e03d",
+      "sha256": "414e3832cc5db4dd86130597fa20654873d66d7129f283f50b635f4069ed0a41",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4194,6 +4194,21 @@
           "name": "tu",
           "kind": "generated",
           "via": "shared-frame-CJdE5Ria.js#tu"
+        },
+        {
+          "local": "_usePathname6",
+          "from": "../../source-routines-shared-adapters.jsx",
+          "name": "usePathname",
+          "kind": "adapter",
+          "via": "shared-25-D-aF0gt9.js#nd"
+        },
+        {
+          "local": "_CdsOverflowTooltip6",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsOverflowTooltip",
+          "kind": "shared-graph",
+          "via": "shared-frame-CJdE5Ria.js#dm",
+          "linkedSha256": "120428202f981c1bdcd1f17f73bfe0b815f6a2b3d4f9f040b6f46997abf0e4a5"
         }
       ],
       "heldByCdsCore": []
@@ -4784,15 +4799,22 @@
         "D6",
         "E6",
         "FF",
+        "FH",
+        "HT",
         "JF",
         "LO",
+        "LT",
+        "M6",
         "MF",
         "NF",
+        "NH",
         "NV",
         "Or",
+        "P6",
         "PF",
         "QF",
         "RF",
+        "RT",
         "SV",
         "T6",
         "Tl",
@@ -4808,18 +4830,23 @@
         "bF",
         "cI",
         "dF",
+        "eE",
         "eI",
         "gu",
         "iI",
         "ju",
+        "k6",
         "kr",
         "lF",
         "me",
+        "nE",
         "nI",
         "oI",
         "q",
+        "rE",
         "rI",
         "sI",
+        "tE",
         "tI",
         "uF",
         "vI",
@@ -4977,7 +5004,13 @@
           "via": "vendor-frame-BckkO60Y.js#G"
         }
       ],
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "SD",
+        "_D",
+        "bD",
+        "vD",
+        "xD"
+      ]
     },
     {
       "target": "shared-140-DfG6VwpK.mjs",
@@ -5340,7 +5373,7 @@
       "target": "shared-18-Cfqwgjc5.mjs",
       "source": "shared-18-Cfqwgjc5.js",
       "sourceSha256": "6828aa7109628e08360fd1e7b4ddc2ff022f5f369a297ce690cd4b19e4205436",
-      "sha256": "ebe994e90e99677cf14b0c2a16e83112cc2fdfa3aab4ec4ce8fdcddf324226aa",
+      "sha256": "69c876e448dae893467f8395aa88cbaea247b0f386612a90d93564bd1fb3738d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6792,6 +6825,7 @@
       ],
       "heldByCdsCore": [
         "Ci",
+        "Co",
         "FW",
         "MW",
         "NW",
@@ -6799,6 +6833,7 @@
         "VB",
         "ga",
         "ha",
+        "io",
         "wi",
         "xi"
       ]
@@ -7774,7 +7809,15 @@
           "linkedSha256": "ce4b3a7adb02a63f9f0282a6c1a8eaab37abb8dcfbfa1de70a58e1a7e34427cb"
         }
       ],
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "$k",
+        "Qk",
+        "eA",
+        "iA",
+        "nA",
+        "rA",
+        "tA"
+      ]
     },
     {
       "target": "shared-60-DmOyT7JJ.mjs",
@@ -8477,6 +8520,176 @@
     }
   ],
   "importPins": [],
+  "rewrites": [
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Cr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#wr (library-31): trigger button sets Working… busyLabel and scroll-margin-top",
+      "fromSha256": "09f1180a35079f59bd1bff99d6a0b1e083f581f02604bb60399fc561beaffbc3",
+      "toSha256": "9140ac867cd81e3be86b9d12e1b37cd4dc921c9e2e9af5a7e15a09f2f4ae7a05"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Cr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#wr (library-31): Run now removes Play icon and shows Starting… busyLabel when running",
+      "fromSha256": "1e0cceb505e28ad0b6823bfe47fceba48755c000712834b2aecc7485fc876fb9",
+      "toSha256": "48a4280643c742a6d6bf613287c1261111200321a08b40dc495f4596467d1712"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Cr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#wr (library-31): Pause/Enable menu item drops Pause/Toggle icon",
+      "fromSha256": "38e3a2a1d188d808bcd464ba4720b04ee0b069a766f8f087429b98896fca343c",
+      "toSha256": "127ae04d86a09319f4c0ebe81b678fd9c7a3bcb631fafea6804fe9a0484979c6"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Cr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#wr (library-31): Edit menu item drops Edit icon",
+      "fromSha256": "2d348914b3ac16268b424556536cbbc3f5c34470ecb6052a27aae0c5b61db802",
+      "toSha256": "1f9773aaf51157eaa31bc5ce5a9c976ff15e95960175a788e9e825ccc80a9611"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Cr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#wr (library-31): Open project menu item drops Projects icon",
+      "fromSha256": "921543808386f7a70f89801f824bfab8834b3abf9098aaf8dd05d2a9ab01a6de",
+      "toSha256": "4d143779daa63eb5c005b0e1a583f62e0021faa7972854518ff1a3f541c6a4ba"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Cr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#wr (library-31): Delete menu item drops Trash icon",
+      "fromSha256": "2448fb6db8336b7ef9cc069d7f399d3d9a58d415086fdf755a4927df54e3c128",
+      "toSha256": "89c921dc775051b8d334cda1856acc3aeaa2c8ca9b419de224c8ed24ceceb0af"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Mr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Nr (library-31): Mr InfoTip drops explicit Warning icon prop in favor of warning variant",
+      "fromSha256": "d55afc172bd2681d46d259f0aef33c7116ed6630e0c0b7139acb84d31075489c",
+      "toSha256": "6b83c7140e258b1c08f283bd19f18a27b038ee68c5399aad2e80d7b99c4ac536"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Pr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Fr (library-32): Fr accepts hasSuccessor prop",
+      "fromSha256": "14764c340ee81e2fc0abd37e70d7091f9364d5d6e7e1c63d5173d5cf62a44e0a",
+      "toSha256": "27a2a6cedcaa98d3492ee143a706b0aaa6ad8ef63f73e12bbebde41bbcfde042"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Pr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Fr (library-32): Fr names unavailable model ({name}) on local tasks and supports hasSuccessor neutral banner",
+      "fromSha256": "1caa83899f1e7b28014ed9d07d61eaf876b8c9e8cc1e6826d76bcd49dc61902e",
+      "toSha256": "ebfcb94da447ec64b551afb89cb45c80413fcf1c8ae7d27d88c2d2a98b5ba7a6"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Br",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Br (library-32): status dot adds forced-colors border and CanvasText fill for failed/needs_attention",
+      "fromSha256": "283deb402f32db5495d292fc6ac335e78d9a1ebd1d9ced494c195148a5f67a6c",
+      "toSha256": "967f10378d691c4dfdb03cd6bfe0744c93f03beb6584370aac4cf872fac16748"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Vr",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Vr (library-32): Vr removes density variant for Slack badge icon size",
+      "fromSha256": "03ee9725bded61e3de2df66d4c4a60dcb30e51575ba300799938e7cd470e0687",
+      "toSha256": "16c3409ac25b974d3eabb6c76589d39e9ca9d1c5da98b204be28020582866042"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Ur",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Ur (library-31): Ur trigger adds scroll-margin-top",
+      "fromSha256": "8509b5ab5757fa4cd2bf521ccb23532cd18be44b3707735c542ea82247be4b3f",
+      "toSha256": "421a4a4b88fb79c6e2d78b0df8d517dd3bced6b825e0a310194ae0200ffe7195"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Ur",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Ur (library-31): Ur Open item drops ArrowUpRight icon",
+      "fromSha256": "de0dd490b58e862349a69724edce09fa42ae2544ec2fe8bdbdf788dac7e0d8ac",
+      "toSha256": "6401bd243213e089ed927905101b57d4ca3852b33a6be57bfcd2a4f558011e62"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#Ur",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Ur (library-31): Ur Delete item drops Trash icon",
+      "fromSha256": "fc927dd0aacdedb0ff79ce69a15b5eb5d442a98c7bef13be55f0f752004ee2e4",
+      "toSha256": "afb8363943e82d0ea6965195eee7bdbf871fe74c25f93a4f3c8d3b29480edf9b"
+    },
+    {
+      "binding": "cdbc75b4b-TExYNEy0.js#$r",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#ei (library-32): template hit-row clears pinned list header with scroll-margin-top",
+      "fromSha256": "6bc9e32d03970b7415cf1231aae0dacafd5e84ba4acda162525b9cf24461233d",
+      "toSha256": "08093325a604be19f4cbc229d3bee19c6574177a40067cea2e21a80627246e06"
+    },
+    {
+      "binding": "cf8745532-CfAsJsxA.js#u",
+      "why": "6.28899.6 cf8745532-D5r-Zj7U.js#y (library-05): current-route aria-current + bg-neutral-hover, bidi middle-ellipsis title, and min-w-0 card sizing",
+      "fromSha256": "dc537628075a86f1a23fcdba388946d514f733c68f4366a45e21c606f815afe9",
+      "toSha256": "b788587f74e969484724164ed506208ec95dbb75bf23fb44a174120233461286"
+    },
+    {
+      "binding": "cf8745532-CfAsJsxA.js#u",
+      "why": "6.28899.6 cf8745532-D5r-Zj7U.js#y (library-05): RTL description adds w-fit max-w-full text-start",
+      "fromSha256": "c3375dd95f1739a949f9ebeb42acd755a21e9eeeef3d10a6a7379b71410f19c7",
+      "toSha256": "4c51081b77dd3e66f17684b7b211b5ad2ddbdb2051f8e8cc072eff6b37c752dd"
+    },
+    {
+      "binding": "cf8745532-CfAsJsxA.js#u",
+      "why": "6.28899.6 cf8745532-D5r-Zj7U.js#y (library-05): keep overlay visible when containing a Spinner",
+      "fromSha256": "fc16e411d6ca0424de0dc779efff6fde95bd270573ef332bb3411e889f7b312b",
+      "toSha256": "19b2298f8d00757a0c6b044f573f3c1b6cea604f5e2c7c723a919e14888e86d5"
+    },
+    {
+      "binding": "cf8745532-CfAsJsxA.js#u",
+      "why": "6.28899.6 cf8745532-D5r-Zj7U.js#y (library-05): pass backgroundClassName (bg-neutral-hover when current route) to CdsCard",
+      "fromSha256": "dd19431b8572da57375a573f65eceab0dc35db41b119a8d7feff7a648151e6c9",
+      "toSha256": "cfad14110125a08d60dec01cbf3043321a55c2dc9f154d2efb8cb1b64a197d45"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 cdbc75b4b-Dwxj5ExZ.js#Yn (library-31): ScheduledTaskMenu trigger adds Updating… busyLabel and scroll-margin-top",
+      "fromSha256": "a751fad73be85e4dbc38b91d5ecd4b5d28da47fb7d7a8da69b6d207cbbcbd762",
+      "toSha256": "41338d77c57a275f6b80853cf315f3f9722ad376253c04e06d033169df0e4468"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#iJ (library-31): ScheduledTaskMenu Run now drops Play icon and shows Starting… busyLabel",
+      "fromSha256": "c20b47b5749e245bc4357091e561dd0165887b83c62ebaf4a7ee9c38b31eed0e",
+      "toSha256": "cfa021c96382d6bf5153639d9da1a94932c992e9141a3e0bc3eaf4f9ecc5e0a5"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#hJ (library-31): ScheduledTaskMenu Pause/Enable drops icon",
+      "fromSha256": "ef708f342f52179347785d2a6031a926a8d723d3d78e292be88cac1f02e7a077",
+      "toSha256": "f511f9ed3d58f26413eb3f57c0e47f42cb65dfbf908dc9990ecac1f11dcf7279"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#oJ (library-31): ScheduledTaskMenu Pin/Unpin drops icon",
+      "fromSha256": "6128c75366eb2fa50cb2f21479c227cd8d0be0cddad4daf529865fa607313131",
+      "toSha256": "ffdf446ab5fc2294c7e7ac0c1fd6f79f7b245900b91c19dbe0f325c8bc5fffb3"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#sJ (library-31): ScheduledTaskMenu Mark as read/unread drops icon",
+      "fromSha256": "03473745eb05228c0e6baff5a54cf0feff35d39d5a1e1f6297e82b172e060ccb",
+      "toSha256": "c6a514385b7df3e8739b0008cdda6e693cd820947311dbb17f83b08e8d42b4e5"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#hJ (library-31): ScheduledTaskMenu Rename drops icon",
+      "fromSha256": "2008534c9df8f1cc463302b405cd09145000b89b57702ac57ab384976aca4293",
+      "toSha256": "9a448c01ca01d011c00f17ee9342b22434c2dee80dde068982c51e29e6cc6f0f"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#aJ (library-31): ScheduledTaskMenu Edit drops icon",
+      "fromSha256": "ee6fc1da161d6e778d2c4651bb1277296eda4128cd6700381e8dfaf7642289e8",
+      "toSha256": "bff7075f4c7f87125f336703e95b52a8ed9df5c1c706559604545d6a34c4c0c4"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 c0e325f99-DLZWa3My.js#M (library-31): ScheduledTaskMenu Move to cloud drops icon",
+      "fromSha256": "0a648cc2bd11374b0e0b01cc3dd17a34c6bad75e2873028922018264b87dc3a1",
+      "toSha256": "b2afd6a4cb0c23396dbc33014b997ddab252b58b0237d003204537f8c9350546"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#SY",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#lJ (library-31): ScheduledTaskMenu Delete drops Trash icon",
+      "fromSha256": "c690f3b4c5d7ae400fd421190dcaca14da4fd042f71a25a2956be6d3ef69f6dc",
+      "toSha256": "16ac7a065c59b1a8958e21622204c5acbdcc15b29f73bc6e43ba2e7f5d664a5a"
+    }
+  ],
   "adapters": [
     {
       "original": "vendor-intl-BJgYK7RA.js#q",
@@ -8616,20 +8829,20 @@
     }
   ],
   "sharedGraphModules": {
-    "shared-0.mjs": "5713ad9f5eb640772707ffb3e7854f9b4cbb42688a159018a46d60c4845e23a2",
+    "shared-0.mjs": "4748716788b7174d6e08b5898a78b008ef0d1c5f02f4f31be9c2d175dac7f504",
     "shared-1.mjs": "1dd3f5997583f84eb55264df9901ca3e69f6a86a18cef9bc4fd1da1171b4ffab",
     "shared-120.mjs": "3229c5591bde96a6e7d01f3d4bb8ad6b6a1794af1f4df1ac1fc698da7a29bd0b",
-    "shared-123.mjs": "8af75d83d22f27030f0ac5b79a66bdd07ffd3ea2e9604580a74341eebe850675",
+    "shared-123.mjs": "f8977d0c4167cd1483dc6bef67e9e65586708b9d0c9f78a8017203e1dd1d323d",
     "shared-140.mjs": "517b5f0e561253e42eacf272478a12d9532be0a95f275a9214ade037dd373ad1",
     "shared-18.mjs": "2b627b646656951c5b804d3400ceec667ea1446a8d877e27246fb6f39942272a",
-    "shared-183.mjs": "b30f542438802e1f8804ed8a99296f57c59bb8210b2eb03c7d3869bad28058c6",
-    "shared-2.mjs": "c96d9ab0eb010ca77ac70dbb9a42c1a7c61fea7d2e3dfdba51d2d928f718f2e4",
-    "shared-25.mjs": "fdd6c48ae5afe8b641caa601cc1d314be287d94ccffd8de16edd75abcdf70524",
-    "shared-31.mjs": "97e2059117db663e674eb96ea9e74d8a2e0fef1ae4951d4ea2c9653a6b557782",
-    "shared-4.mjs": "b42f730a002771b26c881ca33a3bb8381bf71b8cc746eb5e36ac5290b921ccdc",
-    "shared-62.mjs": "514d877303d4af43f5693aa961c40ec9534c7ac15b0747ec308601a87ca5b816",
+    "shared-183.mjs": "76f369d55bddc75aa7c83b5cdc23675e96c36ffe872e6923b95283479803a158",
+    "shared-2.mjs": "cea8b571d6cdfd806d7c1761d92abefc3ec5fecbd8ecd900a58d220751fce874",
+    "shared-25.mjs": "ba09ffd22874bb99d604d8080d782e549855bd61be57c4df212722356681187d",
+    "shared-31.mjs": "90c0dd62fe077af76bb260d1e2133a0604c33a741eb6d08438accdc430ae3d22",
+    "shared-4.mjs": "69f15ef818de0d564885c5307fb33f2d6a8a834c91592f685d327481ea86012b",
+    "shared-62.mjs": "f9620fdaf4c72af35f1ee80a8f8bdddcb2b8d12ae13dbea8cc5b23b4ed37668b",
     "shared-frame.mjs": "b1997a3e0d10ea243a4a9e44f1d417a6df34cb6c224711390f2386026a6a349e",
-    "vendor-all-0.mjs": "0dfb3e360eb2b038714df19089efdd5594d8ed5c477e88f9a8b222d3f3270328",
+    "vendor-all-0.mjs": "4aa6458021b2015248411f2a5e14951e32cb978abdc50b1c016b1d97d11b52a4",
     "vendor-frame.mjs": "a923a956696beb9f7f50cba5751272a523b9ec050223fa066e370498d5fa9969"
   },
   "linkedGraphModules": {}

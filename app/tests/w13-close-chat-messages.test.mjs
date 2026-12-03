@@ -321,7 +321,7 @@ test('SSR: an incognito Chat ends with U9’s temporary branch — the incognito
   const ca2v4 = fs.readdirSync(path.join(app, '../reference/snapshots/claude-4.16336.0-20261104/ion-dist/assets/v1')).find((f) => f.startsWith('ca2ef848d-'));
   assert.ok(fs.readFileSync(path.join(app, '../reference/snapshots/claude-4.16336.0-20261104/ion-dist/assets/v1', ca2v4), 'utf8').includes('"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary"'));
   assert.match(html, /^<div role="note" data-disclaimer="true" class="pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary">Incognito chats stay out of your history, memory, and search, and aren’t used to train Claude\.<\/div>$/);
-  assert.match(renderToStaticMarkup(h(actions.SourceChatDisclaimer, { conversationUuid: 't1' })), /href="https:\/\/support\.anthropic\.com\/en\/articles\/8525154/);
+  assert.match(renderToStaticMarkup(h(actions.SourceChatDisclaimer, { conversationUuid: 't1' })), /href="https:\/\/support\.claude\.com\/articles\/8525154/); // claude-6.28899.6-1to1 chat-01
   i18n.setLocale('zh-CN');
   try { assert.match(renderToStaticMarkup(h(actions.SourceChatDisclaimer, { conversationUuid: 't1', incognito: true })), /无痕聊天不会出现在你的历史记录、记忆和搜索中/); }
   finally { i18n.setLocale('en-US'); }

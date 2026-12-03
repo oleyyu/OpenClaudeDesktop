@@ -1,0 +1,23 @@
+/* ImportCoreDialog (source-import-core.jsx): the agent cores in three sections (in the sidebar, ready to add, to install),
+   one row per core with its logo, its name and maker, what it runs and the one action that fits; the pack drop zone last.
+   Colours, radii and type are the Import Chats dialog's (source-import-history.css). */
+.import-core-dialog .sic-body { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; max-height: min(560px, calc(100dvh - 260px)); overflow: auto;
+  color: var(--cds-text-primary); font-size: var(--cds-font-size-body, 14px); }
+.import-core-dialog .sic-section { display: flex; flex-direction: column; gap: 6px; }
+.import-core-dialog .sic-heading { margin: 0; color: var(--cds-text-muted); font-size: var(--cds-font-size-footnote, 12px); font-weight: var(--cds-font-weight-medium, 500); }
+.import-core-dialog .sic-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none;
+  border: 1px solid var(--cds-border); border-radius: var(--cds-radius--lg, 10px); background: var(--cds-surface-1); overflow: hidden; }
+.import-core-dialog .sic-row { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px; }
+.import-core-dialog .sic-row + .sic-row { border-top: 1px solid var(--cds-border); }
+.import-core-dialog .sic-logo { flex: none; }
+.import-core-dialog .sic-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.import-core-dialog .sic-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-weight: var(--cds-font-weight-medium, 500); }
+.import-core-dialog .sic-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-core-dialog .sic-vendor { flex: none; color: var(--cds-text-muted); font-size: var(--cds-font-size-footnote, 12px); font-weight: normal; }
+.import-core-dialog .sic-about { color: var(--cds-text-secondary); font-size: var(--cds-font-size-footnote, 12px); line-height: 1.45; }
+.import-core-dialog .sic-status { color: var(--cds-text-muted); font-size: var(--cds-font-size-footnote, 12px); }
+.import-core-dialog .sic-progress { height: 3px; margin-top: 4px; border-radius: 2px; background: var(--cds-alpha-2); overflow: hidden; }
+.import-core-dialog .sic-progress > span { display: block; height: 100%; background: var(--cds-fill-accent); transition: width .2s; }
+.import-core-dialog .sic-action { flex: none; }
+.import-core-dialog .sic-error { margin: 2px 0 0; color: var(--cds-text-danger); font-size: var(--cds-font-size-footnote, 12px); }
+.import-core-dialog .sic-muted { margin: 0; color: var(--cds-text-muted); }

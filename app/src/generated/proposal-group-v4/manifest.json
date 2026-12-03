@@ -544,15 +544,72 @@
         "hh"
       ],
       "heldByViewTabs": [
+        "$A",
+        "Aj",
+        "BA",
+        "Bj",
+        "Cj",
+        "Dj",
+        "Ej",
+        "Fj",
+        "GA",
+        "HA",
+        "Ij",
+        "JA",
+        "KA",
+        "LA",
+        "Lj",
+        "Mj",
+        "Nj",
+        "Oj",
+        "Pj",
+        "QA",
+        "RA",
+        "Rj",
+        "Sj",
+        "Tj",
+        "UA",
+        "VA",
+        "WA",
+        "XA",
+        "YA",
+        "ZA",
+        "_j",
+        "aj",
+        "bj",
         "ch",
         "dh",
+        "dj",
+        "ej",
         "fh",
+        "fj",
+        "gj",
+        "hh",
+        "hj",
+        "ij",
+        "jj",
+        "kj",
         "lh",
+        "lj",
         "mh",
+        "mj",
+        "nj",
         "oh",
+        "oj",
         "ph",
+        "pj",
+        "qA",
+        "rj",
         "sh",
-        "uh"
+        "sj",
+        "tj",
+        "uh",
+        "uj",
+        "vj",
+        "wj",
+        "xj",
+        "yj",
+        "zA"
       ]
     },
     {
@@ -668,8 +725,12 @@
         "yq"
       ],
       "heldByViewTabs": [
+        "IW",
+        "Qq",
+        "eJ",
         "fq",
         "pq",
+        "tJ",
         "uq",
         "yq"
       ]
@@ -787,7 +848,7 @@
       "target": "shared-212.mjs",
       "source": "shared-212-BHMAi0oa.js",
       "sourceSha256": "839d794782807b9e4aff3cca942f6b14ab442de2eacfb978578086d4d5eae178",
-      "sha256": "be6a67bd1b2c908b3fb9c5b7f17b0d3b37c89a74b6631975f79f99418564f14a",
+      "sha256": "1c3147557104ea45e8a1d260f8b22848b49cfb759f31df7fe91af0b830893409",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -871,10 +932,10 @@
       "imports": [
         {
           "local": "kv",
-          "from": "../r3b-tasks/invisible-character.mjs",
-          "name": "isHiddenCharacter",
+          "from": "../cds-core/shared-212.mjs",
+          "name": "kv",
           "via": "shared-212-BHMAi0oa.js#kv",
-          "kind": "linked",
+          "kind": "shared-graph",
           "original": "kv"
         },
         {
@@ -891,7 +952,20 @@
         "Yv",
         "hJ"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Av",
+        "Bv",
+        "Fv",
+        "Iv",
+        "Nv",
+        "Pv",
+        "Sv",
+        "bv",
+        "gv",
+        "jv",
+        "vv",
+        "xv"
+      ]
     },
     {
       "target": "shared-8.mjs",

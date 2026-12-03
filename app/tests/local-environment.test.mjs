@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import { registerCodexPack } from './codex-pack.mjs';
 registerCodexPack();
 // B28: Code › env pill › Local › settings → "Edit local environment" (2.31226.0 c3f9f1667 Ne/Pe, c66c54bc9, cbd210f48,

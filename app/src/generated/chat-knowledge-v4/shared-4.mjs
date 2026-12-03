@@ -2,18 +2,16 @@
 // Edit the extractor or src/source-chat-knowledge-v4-adapters.jsx, never this file.
 import { SN as Jo } from "../working-line-v4/shared-62.mjs";
 var Jj = ["byte", "kilobyte", "megabyte", "gigabyte"];
-function Yj(e, t, n = "narrow", { isolate: r = !0 } = {}) {
-  let i = 1e3,
-    a =
-      t < i
-        ? 0
-        : Math.min(Jj.length - 1, Math.floor(Math.log(t) / Math.log(i))),
-    o = e.formatNumber(t / i ** a, {
-      style: "unit",
-      unit: Jj[a],
-      unitDisplay: n === "short" && a === 0 ? "long" : n,
-      maximumFractionDigits: a === 0 ? 0 : 1,
-    });
-  return r ? Jo(e.locale, o) : o;
+function Yj(e, t, n = {}) {
+  let r = t,
+    i = 0;
+  for (; r >= 999.95 && i < Jj.length - 1; ) ((r /= 1e3), (i += 1));
+  let a = e.formatNumber(r, {
+    style: "unit",
+    unit: Jj[i],
+    unitDisplay: i === 0 ? "long" : "short",
+    maximumFractionDigits: i === 0 ? 0 : 1,
+  });
+  return n === "short" || n.isolate !== !1 ? Jo(e.locale, a) : a;
 }
 export { Yj as formatKnowledgeFileSize };

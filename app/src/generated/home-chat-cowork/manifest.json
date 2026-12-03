@@ -4,7 +4,11 @@
   "generator": "scripts/extract-home-v4.mjs",
   "adapterModule": "src/source-home-v4-adapters.jsx",
   "linkedAreas": [
-    "r3b-tasks"
+    "r3b-tasks",
+    {
+      "area": "cowork-scheduled-v4",
+      "modules": []
+    }
   ],
   "sharedGraph": "cds-core",
   "modules": [
@@ -250,8 +254,12 @@
       ],
       "heldByViewTabs": [
         "Kc",
+        "M6",
+        "P6",
         "T6",
+        "Ya",
         "_e",
+        "k6",
         "qc",
         "ve",
         "yu"
@@ -489,7 +497,9 @@
         "Sb",
         "Tb",
         "bb",
-        "wb"
+        "vB",
+        "wb",
+        "yB"
       ]
     },
     {
@@ -625,7 +635,10 @@
         "v_"
       ],
       "heldByViewTabs": [
-        "Ih"
+        "Ih",
+        "L$",
+        "R$",
+        "v_"
       ]
     },
     {
@@ -652,7 +665,7 @@
       "target": "shared-19.mjs",
       "source": "shared-19-UalAfDtn.js",
       "sourceSha256": "17a7839fb39b22485dcb90f549bcdc92f115afbefa43e73d08d98e7bea4220f1",
-      "sha256": "449b67e41c1039f47104d00862d1d9d26aa7d4dd7b715449bd2290ae438a9d02",
+      "sha256": "cd296b864a7c6c1bebc02d8c3ec9d68c40bf84913834631b0b8e0cb7f841d1f5",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -904,7 +917,9 @@
         "jU",
         "yg"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "yg"
+      ]
     },
     {
       "target": "shared-212.mjs",
@@ -1031,7 +1046,17 @@
         "kp",
         "vp"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Fp",
+        "Ip",
+        "Nf",
+        "Op",
+        "Pf",
+        "Pp",
+        "kp",
+        "vp",
+        "yp"
+      ]
     },
     {
       "target": "shared-33.mjs",
@@ -1519,7 +1544,7 @@
       "target": "shared-18.mjs",
       "source": "shared-18-Cfqwgjc5.js",
       "sourceSha256": "6828aa7109628e08360fd1e7b4ddc2ff022f5f369a297ce690cd4b19e4205436",
-      "sha256": "eb6da48264aa634835a7ddd40f334a962f9e621785842d06c00395622d018466",
+      "sha256": "f49e64a42fc5989d229fe744a5d79940a045f51a1622fbf34a0c35aa0af05e5f",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2034,7 +2059,7 @@
       "target": "shared-55.mjs",
       "source": "shared-55-BRv2XBP7.js",
       "sourceSha256": "84e184eeb3f901dcf2ae406c08be9dc7d96b8119e493b026f8f5d80f4537844e",
-      "sha256": "85cb0fe30c649820a33e7b4f185450804140b912beed4757a4dc39a04df64614",
+      "sha256": "44fd490a411793334ef14b738c4d36efe7582230acfc03329a802a79b8cba744",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2402,7 +2427,7 @@
       "target": "shared-23.mjs",
       "source": "shared-23-BRmsPtuN.js",
       "sourceSha256": "f52e23053cdcb6378fb347c14ff7a6243e4d89a5dfb63cf27d4b2217d2cb01c9",
-      "sha256": "06711713ff1b0486aad6460fbc116675a4cfb22f704ce91ec89f27c44051027a",
+      "sha256": "17797a3018c967d9fa3881e747e7e32b310a6f55c651116f8d600a7bd0db0b60",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3629,7 +3654,7 @@
       "target": "ce266b9be-DwMu7QWG.js",
       "source": "ce266b9be-DwMu7QWG.js",
       "sourceSha256": "7bc02618202f1a5008ca76f4041c55e75d1cc07267529a16658992d3535e2e86",
-      "sha256": "1dd5f59c9a4bbbc5ce691284fcc26ff499ef46c9d7b536d6a49d2d9897b76a62",
+      "sha256": "d82c7f93e51237f2f49f25c1a630fe6f8aa586d9a725fdcb07eff2485e86b0dd",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4152,7 +4177,7 @@
       "target": "c2bf50d9e-C85ZHUZy.js",
       "source": "c2bf50d9e-C85ZHUZy.js",
       "sourceSha256": "723e1c3426dc409b519eb4a5810e002364f3ca7b5a8dac13468ec20006230db7",
-      "sha256": "98f1c633cb7a84e0c6d0690741fb0a0f7c88e4e3e9f866e589664a2ec3e587ff",
+      "sha256": "17b90a12790396736d5600bb3051812e87da1153b16ee460a17b28abefec5d74",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4213,5 +4238,239 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "shared-19-UalAfDtn.js#Gx",
+      "why": "port-with-citation 6.28899.6:shared-19-CxubpVir.js#X_ (sha256 1c37e8c85e6d5260): composer-22 home column top offset floor min(12rem, viewport - 17rem)",
+      "fromSha256": "8d18fd6d90bf36aaf2a413d266d6dd0173cfe3c8803c25dc464bee1d26e06ddc",
+      "toSha256": "fa97ec7244ce4f4a9c73c9dcb8a9f2e9d98aace8e09f5d7c557ecc92635dab5d",
+      "from": "md:pt-[max(var(--prerender-activation-viewport-height,100vh)*0.28+0.56875rem,12rem)]",
+      "to": "md:pt-[max(var(--prerender-activation-viewport-height,100vh)*0.28+0.56875rem,min(12rem,var(--prerender-activation-viewport-height,100vh)-17rem))]"
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#rS",
+      "why": "port-with-citation 6.28899.6:shared-19-CxubpVir.js#J_ (sha256 04948c331cba055c): composer-22 greeting text wraps anywhere",
+      "fromSha256": "8c11c85be10b26a6bde5f8983693aa7018d64e13935699f0eae22b241ce6c9d9",
+      "toSha256": "9694eb9706918a312d8443a7e5677f3cd075e1427d59c21ca2997e605ee3c3a7",
+      "from": "\"text-primary text-balance text-center\"",
+      "to": "\"text-primary text-balance text-center wrap-anywhere\""
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#aS",
+      "why": "port-with-citation 6.28899.6:shared-19-CxubpVir.js#J_ (sha256 04948c331cba055c): composer-22 compact greeting face is font-voice",
+      "fromSha256": "a593a77e362c2d1af76c6425e6c4c29dd48acd6a84e14fc71f9f25bf9ea3e87f",
+      "toSha256": "79a1e810a2dac2f11438ac00bc3f2fadeaaa64c1d88238b0188d79b2eaee1d02",
+      "from": "\"font-ui-serif font-[360] dark:[font-variation-settings:'wght'_320]\"",
+      "to": "\"font-voice font-[360] dark:[font-variation-settings:'wght'_320]\""
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#oS",
+      "why": "port-with-citation 6.28899.6:shared-19-CxubpVir.js#Y_ (sha256 24207700babd0928): composer-22 inline greeting spark (gap variable + inline-end padding)",
+      "fromSha256": "943d9f0dad69893ecbc6747ae6b6ff35408a3e242dff05441db284f3ada05c6e",
+      "toSha256": "3c3f250c08dbf8ac3a92a14777179cc6e532f888cb79b3a4da1ddfed4c617654",
+      "from": "\"me-[0.3em] inline-block size-[0.72em] supports-[height:1cap]:size-[1cap] [&>svg]:block [&_svg]:scale-[1.333] max-sm:-ms-[0.84em]\"",
+      "to": "\"sm:[--greeting-spark-gap:0.3em] max-sm:me-[0.3em] inline-block size-[0.72em] pe-[calc(0.72em+var(--greeting-spark-gap,0em))] supports-[height:1cap]:size-[1cap] supports-[height:1cap]:pe-[calc(1cap+var(--greeting-spark-gap,0em))] [&>svg]:block [&>svg]:w-auto [&_svg]:scale-[1.333] max-sm:-ms-[0.84em]\""
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#cS",
+      "why": "port-with-citation 6.28899.6:shared-19-CxubpVir.js#Y_ (sha256 24207700babd0928): composer-22 compact greeting spark (gap variable + inline-end padding)",
+      "fromSha256": "4327583b7d36a1c62e26241df1706d394116604f7fd6aa5cb0f03184f9b0f707",
+      "toSha256": "ae107956eab138b41a7cb15befac5b3dfd6396436837ac5fd1ab9a9da6c5baeb",
+      "from": "\"me-[0.45em] inline-block size-[0.72em] supports-[height:1cap]:size-[1cap] [&>svg]:block [&_svg]:scale-[1.4] max-sm:-ms-[0.84em]\"",
+      "to": "\"sm:[--greeting-spark-gap:0.45em] max-sm:me-[0.45em] inline-block size-[0.72em] pe-[calc(0.72em+var(--greeting-spark-gap,0em))] supports-[height:1cap]:size-[1cap] supports-[height:1cap]:pe-[calc(1cap+var(--greeting-spark-gap,0em))] [&>svg]:block [&>svg]:w-auto [&_svg]:scale-[1.4] max-sm:-ms-[0.84em]\""
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#aC",
+      "why": "port-with-citation 6.28899.6:shared-19-CxubpVir.js#bS (sha256 f245039d4f6a4d7c): composer-22 greeting lift capped by the new-page notice room",
+      "fromSha256": "0b3d3af88eb5723160d1bba3cdba5c95dba09ed3664680e591fd314e6d6a6d27",
+      "toSha256": "76284cb3a8ad7a34471e90c59bbac060ef29ee3dd1cfdf2703811a26f04309d1",
+      "from": "\"md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem))]\"",
+      "to": "\"md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem,var(--new-page-notice-room,5rem)))]\""
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#TF",
+      "why": "port-with-citation 6.28899.6:shared-18-D9aEQHpt.js#lA (sha256 5421207bc55e80e0): cowork-r2-06 corner dot mask unified for error and status dots (shared-18#lA)",
+      "fromSha256": "c770323cff55a7f310d78f5ffd807532acf191f82ecf60728c5f74f15c04bc28",
+      "toSha256": "d72909ad24ee1391d816d75f34e064d1c1de5399f135de48ae2fbf6b64c0844e",
+      "from": "u=n&&(o?CF:SF),",
+      "to": "u=n&&\"[--corner-dot-x:calc(100%_-_1px)] [&:where(:root[dir=rtl]_:dir(rtl))]:[--corner-dot-x:1px] [mask-image:radial-gradient(circle_at_var(--corner-dot-x)_4px,transparent_4px,black_4.5px)]\","
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#TF",
+      "why": "port-with-citation 6.28899.6:shared-18-D9aEQHpt.js#lA (sha256 5421207bc55e80e0): cowork-r2-06 error uses corner masked dot instead of Warning icon (shared-18#lA)",
+      "fromSha256": "1e1058de0d914b87d9663a9f664b1c699bd046e19b043e92c618d3a533dbc473",
+      "toSha256": "d8a628fb895e45ecd385e73b26c4a9d22f97c433da25dfcd4ca4ddeb1507536d",
+      "from": "n&&(o?m(\"span\",{\"aria-hidden\":!0,className:\"absolute -top-px -end-1\",children:m(X,{name:\"Warning\",customSize:10,className:s})}):m(\"span\",{\"aria-hidden\":!0,className:\"absolute top-px -end-0.5\",children:m(EF,{kind:n})}))",
+      "to": "n&&m(\"span\",{\"aria-hidden\":!0,className:\"absolute top-px -end-0.5\",children:m(EF,{kind:n})})"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#LF",
+      "why": "port-with-citation 6.28899.6:shared-18-D9aEQHpt.js#yA (sha256 5f0011f160427ae6): cowork-r2-06 archive icon adds contrast-more:opacity-100",
+      "fromSha256": "6f1917ef66bd1feddefbfdf8f1b6aecca1b915a20a262d5e701a323f6c270ed8",
+      "toSha256": "f1d0b52cd1ab53ffe734bf802b40a92fae4e1cad140467fb9dc0428bdfc4a4c5",
+      "from": "\"text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80\"",
+      "to": "\"text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80 contrast-more:opacity-100\""
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#HF",
+      "why": "port-with-citation 6.28899.6:shared-18-D9aEQHpt.js#Uj (sha256 0c1646fdf330b1b2): cowork-r2-06 inline row action uses aria-description",
+      "fromSha256": "d6fc3d96eed7fe3d1d37fa88dd6279b86cc7b0f0e3e772b66a350f8bfd5447ef",
+      "toSha256": "1ff9056d9c65cf059fcd7aed7e23d28dcb4036a15240b54178e345c94d73262f",
+      "from": "\"aria-label\":t.label,",
+      "to": "\"aria-description\":t.label,"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 row id prefix and Pinned alt label",
+      "fromSha256": "402794ed093a9e85901d28a66bf9dd434ba909adf967a4d315079176c5797672",
+      "toSha256": "a5fc3df4d05dffa17f4fcbbbca2355b3f1b8fffd900160aa9d38969391284cbb",
+      "from": "E=_r(),",
+      "to": "E=_r(),_rid=`cw-row-${t.sessionId}`,_pinAlt=yu().formatMessage({defaultMessage:\"Pinned\",id:\"UCOQzs9JSA\"}),"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 compact row wraps at @max-3xs",
+      "fromSha256": "7364f2895d4ad434faa7b089883e3c8cc87c0521308b8705479c53b1e702525b",
+      "toSha256": "dd49da5d6048bc1c61385da81b9f3eb6d2c240c92dcfa05eb6c9feb13ad07f37",
+      "from": "z=u?\"gap-2 py-2\":\"gap-3 py-3\",",
+      "to": "z=u?\"gap-2 py-2 @max-3xs:flex-wrap @max-3xs:gap-y-0\":\"gap-3 py-3\","
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 task row isolate stacking context",
+      "fromSha256": "c542485f7e2b75ad39655122c44907fb5c93faa144b8da1bbad651244a018429",
+      "toSha256": "39d01f80df72557c47279e775437e76e9cea6e9cf5cf095cd55964179915d48a",
+      "from": "\"relative flex items-center px-2\"",
+      "to": "\"relative isolate flex items-center px-2\""
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 task row overlay uses aria-labelledby (-status/-title/-star/-time) and -outline-offset-2",
+      "fromSha256": "17d31f847c9fc68169d21413ba550d20a4624528157ce05637780fae39f8685c",
+      "toSha256": "0ddc2a840ef8e47b614ee7a54b88d2d086ba7d5fc91b8e7828e6c204305786d7",
+      "from": "a(Dt,{href:D,onClick:R,\"aria-label\":O,className:\"absolute inset-0 rounded-lg\"})",
+      "to": "a(Dt,{href:D,onClick:R,\"aria-labelledby\":`${_rid}-status ${_rid}-title ${_rid}-star ${_rid}-time`,className:\"absolute inset-0 rounded-lg -outline-offset-2\"})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 status container id and Pin alt=\"Pinned\"",
+      "fromSha256": "b0712af11df38b0a606d99b48bdec5be8dd87232f4c1fd2fce104f9752425c3c",
+      "toSha256": "f9ea05876f141a5f2f71ead8cdfa5a260f111be60dabc50c6ad50fd21514e9dc",
+      "from": "a(\"div\",{className:\"flex-shrink-0 flex justify-center w-7\",children:L&&E?a(J,{name:\"Pin\",size:\"md\",className:\"text-muted-as-secondary\"})",
+      "to": "a(\"div\",{id:`${_rid}-status`,className:\"flex-shrink-0 flex justify-center w-7\",children:L&&E?a(J,{name:\"Pin\",size:\"md\",className:\"text-muted-as-secondary\",alt:_pinAlt})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 title span uses text-body, @max-3xs wrap, id=-title, aria-hidden",
+      "fromSha256": "c7449fbc6cf53ba843b0acf16637b14fb7404af4d0935c4310e04a597c8d440b",
+      "toSha256": "5e9b8449e4bbbc0dd2c919176532cb6c1ac123f926b584e81e24642aba140395",
+      "from": "K=J1($,37,G)?K1($,37,G,i(\"min-w-0 truncate\",\"text-sm\",G)):$[38],ee=J2($,39,K,O)?K2($,39,K,O,a(\"span\",{className:K,children:O})):$[41],",
+      "to": "K=i(\"min-w-0 truncate\",\"text-body\",u&&\"@max-3xs:whitespace-normal @max-3xs:wrap-anywhere\",G),ee=a(\"span\",{id:`${_rid}-title`,\"aria-hidden\":!0,className:K,children:O}),"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 StarFilled id=-star, alt=Pinned, aria-hidden",
+      "fromSha256": "046be463deff896437c1e0f4c5e7e69df4f273558cd54437de932e749723c765",
+      "toSha256": "ebef90beb2e370bbe1537b4c248b29322e06c04964b5d1a3c3df001b85b0f3ea",
+      "from": "a(J,{name:\"StarFilled\",size:\"sm\",className:\"text-muted-as-secondary\"})",
+      "to": "a(J,{id:`${_rid}-star`,name:\"StarFilled\",alt:_pinAlt,\"aria-hidden\":!0,size:\"sm\",className:\"text-muted-as-secondary\"})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 task row metadata uses text-caption",
+      "fromSha256": "20ca2760a9b5b89044612dcf43c42542b65cf710985d9f5548bc8c0e833f6c36",
+      "toSha256": "d17b5abac35ca2a49dbabad1cd434de3af8ecbc7f16a820bb6b411e7f8e806aa",
+      "from": "className:\"text-xs text-muted-as-secondary\"",
+      "to": "className:\"text-caption text-muted-as-secondary\""
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 non-compact time span gets id=-time and aria-hidden",
+      "fromSha256": "7f693d7a2fbcf99bcf4413761db0bb6640c737b2d52d0bdb308a5197a8f25888",
+      "toSha256": "1a7b4cae59469d8be488ebe823b64cb6711e4a2d9d958c2ef28f9ff1caa97877",
+      "from": "a(\"span\",{className:i(\"first-letter:capitalize\",x&&\"before:content-['\\u00B7'] before:mx-1 before:text-text-500/50\"),children:a(gu,{value:M,numeric:\"auto\",updateIntervalInSeconds:60})})",
+      "to": "a(\"span\",{id:`${_rid}-time`,\"aria-hidden\":!0,className:i(\"first-letter:capitalize\",x&&\"before:content-['\\u00B7'] before:mx-1 before:text-text-500/50\"),children:a(gu,{value:M,numeric:\"auto\",updateIntervalInSeconds:60})})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 Review popover trigger gets aria-describedby",
+      "fromSha256": "03e24a1d01adb5473be93c61a65a060382e8175b051db8add190ea917a21a9c6",
+      "toSha256": "f8c0c574bc92355b55bdc9d5b478649fec6ff04aebab7384e07293f6e4f671dc",
+      "from": "a(I.Trigger,{render:a(j,{variant:\"secondary\",size:\"sm\",children:a(Q,{defaultMessage:\"Review\",id:\"R+J5oxt1Fc\"})})})",
+      "to": "a(I.Trigger,{render:a(j,{variant:\"secondary\",size:\"sm\",\"aria-describedby\":`${_rid}-title`,children:a(Q,{defaultMessage:\"Review\",id:\"R+J5oxt1Fc\"})})})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 review popover max-w clamps to available-width",
+      "fromSha256": "6974e3bf1e699268d751ae5ef3e1f20244620fdcaee5f18a750537a59c0db439",
+      "toSha256": "f038b8bb9a72507f11bd487ea32246dcbe8960f19eee424644314bff9bada9d5",
+      "from": "className:\"max-w-[30rem]\"",
+      "to": "className:\"max-w-[min(30rem,var(--available-width))]\""
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 Review fallback button gets href, onClick, aria-describedby",
+      "fromSha256": "07a3e68f1559f3da24d0464e2d532bb4b563d7cb12711cad9ea9493c8abed9b1",
+      "toSha256": "fe095ef4fb691fa3ff4daa48238265c07a4f25635844f280b8805ba3ea7aab13",
+      "from": "a(j,{variant:\"secondary\",size:\"sm\",className:i(\"relative z-10 pointer-events-none\",u&&\"-my-0.5\"),children:a(Q,{defaultMessage:\"Review\",id:\"R+J5oxt1Fc\"})})",
+      "to": "a(j,{variant:\"secondary\",size:\"sm\",href:D,onClick:R,\"aria-describedby\":`${_rid}-title`,className:i(\"relative z-10 pointer-events-none\",u&&\"-my-0.5\"),children:a(Q,{defaultMessage:\"Review\",id:\"R+J5oxt1Fc\"})})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "port-with-citation 6.28899.6:shared-20-7JdJhhS_.js#Md (sha256 f876ccffb55ae8cf): cowork-r2-06 compact time span gets id=-time, aria-hidden, and @max-3xs full-row wrap",
+      "fromSha256": "e21fe27d16834ec738bf9090eb863bbb0d48effff9da9c1a916e7bc65d189fb5",
+      "toSha256": "ac16daa975b3ec3a97ab6bf5c0109a3149bf31a82b3422c818b9bf1d2efbf1f4",
+      "from": "a(\"span\",{className:\"pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100\",children:a(gu,{value:M,numeric:\"auto\",updateIntervalInSeconds:60})})",
+      "to": "a(\"span\",{id:`${_rid}-time`,\"aria-hidden\":!0,className:\"pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100 @max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100\",children:a(gu,{value:M,numeric:\"auto\",updateIntervalInSeconds:60})})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#lx",
+      "why": "port-with-citation 6.28899.6:shared-23-C8IBEf2w.js#Ys (sha256 9777a9d0be71ae07): composer-22 greeting frame",
+      "fromSha256": "e11e4f23d20a2444c58beb3eb2034b38b0ac9147e7e3ae0cbf0e0191331408e9",
+      "toSha256": "2a30dc6d09889440d3ba40769708761f65bf0343a7549fb0de02bc0613d276e1",
+      "from": "className:\"w-full flex justify-center\"",
+      "to": "className:\"w-full flex items-end justify-center\""
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "port-with-citation 6.28899.6:shared-23-C8IBEf2w.js#Nl (sha256 b46d3d01823981bb): cowork-r2-07 scheduled row hover uses bg-fill-ghost-hover",
+      "fromSha256": "28f00024b74dc5e6cc70c844e0e3dd6a7fb4b450e4918cdc8a3c0884bd4f480e",
+      "toSha256": "c15137db34578d5c70feb721d156f7857b0740219316fd10965e87fcf52a1080",
+      "from": "\"transition-colors hover:bg-surface-0 hover:rounded-lg\"",
+      "to": "\"transition-colors hover:bg-fill-ghost-hover hover:rounded-lg\""
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "port-with-citation 6.28899.6:shared-23-C8IBEf2w.js#Nl (sha256 b46d3d01823981bb): cowork-r2-07 scheduled row title uses text-body",
+      "fromSha256": "abed7dd01b2617ebf53e5639a45f585431da467ab237f024dc9a43a17e3ee70d",
+      "toSha256": "a484fc68919daa9a2a003c83e8f78a23a80ff1d894747266a97b8a8de105913a",
+      "from": "\"text-sm text-secondary\"",
+      "to": "\"text-body text-secondary\""
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "port-with-citation 6.28899.6:shared-23-C8IBEf2w.js#Nl (sha256 b46d3d01823981bb): cowork-r2-07 scheduled row subtitle uses text-caption",
+      "fromSha256": "cc0c20842075d40e772f603c1d2178cf56cc51a14b94243df9f906b36f59840c",
+      "toSha256": "aff182f800c5a30099ed1d75916ea43b62658a161fddb2087522abbda072ad6f",
+      "from": "\"text-xs text-muted-as-secondary\"",
+      "to": "\"text-caption text-muted-as-secondary\""
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "port-with-citation 6.28899.6:ce266b9be-BfP5NtBF.js#H (sha256 9d3ad5351fcdeba8): composer-23 the Ideas list keeps list semantics (role=\"list\")",
+      "fromSha256": "9f446b7bedb203a6cd781da5c41888b439d3e6cedd191b8e2b475087b9631f7a",
+      "toSha256": "00aff353302f6ba8bf1eb431003008ca29cf72f9c1813707fdb7d6e664e28c87",
+      "from": "r(\"ul\",{children:X})",
+      "to": "r(\"ul\",{role:\"list\",children:X})"
+    },
+    {
+      "binding": "c2bf50d9e-C85ZHUZy.js#o",
+      "why": "port-with-citation 6.28899.6:c2bf50d9e-Da01Hx6f.js#o (sha256 b38538decb8fd43a): composer-23 automate-weekly-chore idea copy",
+      "fromSha256": "58fea065b8140eac4087777f1acb0feab63d33b100a19a2635df6f681b4b9311",
+      "toSha256": "3048ec9eddd6255e5bf91a9e287af7234f06c1a7c1481f857a69fdb81347d0a7",
+      "from": "{defaultMessage:\"Ask me one question: what\\u2019s the chore and when do I do it? Then build the routine immediately \\u2014 run it once now, with sample data if you need it, and write down the repeatable steps.\",id:\"PjeCeCJacu\"}",
+      "to": "{defaultMessage:\"Ask me one question: what\\u2019s the chore and when do I do it? Then build the automation immediately \\u2014 run it once now, with sample data if you need it, and write down the repeatable steps.\",id:\"WYy6ijYiQX\"}"
+    }
+  ],
   "publicAssets": []
 }

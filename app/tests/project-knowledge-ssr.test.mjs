@@ -1,5 +1,6 @@
 // w13-chatfn-projects SSR: the project knowledge region, the Composer mode, a chat row's project items and the project
 // instructions dialog, against the 3.6556.2 copy (c71dee58b, cf2f34ee4, c52b32660, cf8e2003d, c9b54eb90, shared-16).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -95,11 +96,12 @@ test('SSR: the knowledge region — header, Add files trigger, empty card, tiles
   // G5 (chatfn-projects-05): c52b32660 fe over the sliced shared-7 mD thumbnail (not the Code composer tile).
   assert.equal(count(listed, 'data-testid="file-thumbnail"'), 2);
   assert.ok(!listed.includes('data-knowledge-file='));
-  assert.match(listed, /<div data-find-omitted="" class="relative"><div class="group\/thumbnail" data-testid="file-thumbnail">/);
+  assert.match(listed, /<div data-find-omitted="" class="relative"><div class="group\/thumbnail" data-size="xs" data-testid="file-thumbnail">/); // library-18: 6.28899.6 shared-31#wg
   assert.match(listed, /class="uppercase truncate font-sans text-text-300 text-\[11px\] leading-\[13px\]">(md|text)</);
   // 4.16336.0 shared-36 U_: the name heading carries data-heading-step="3" (the 3.6556.2 shared-7 mD heading had none).
   assert.equal(count(shared36v4, 'f(z,{"data-heading-step":"3",id:I,className:d("file-thumbnail-fade-in text-[12px] break-words",_?"text-text-500":"text-text-100",s?"line-clamp-3":"line-clamp-4")'), 1);
-  assert.match(listed, /<h3 data-heading-step="3" id="([^"]+)" class="file-thumbnail-fade-in text-\[12px\] break-words text-text-100 line-clamp-3">pricing\.md<\/h3>[\s\S]*?<button aria-label="Remove" aria-describedby="\1"/);
+  // library-18: 6.28899.6 shared-31#wg titles the tile in text-footnote (the generator ports it onto U_).
+  assert.match(listed, /<h3 data-heading-step="3" id="([^"]+)" class="file-thumbnail-fade-in text-footnote break-words text-text-100 line-clamp-3">pricing\.md<\/h3>[\s\S]*?<button aria-label="Remove" aria-describedby="\1"/);
   assert.ok(official.s7.includes('defaultMessage:"Remove {name}",id:"T0e6Lh8loG"') && official.c52.includes('{size:"stretch",isEditable:d,isInSelectionMode:L}'));
   assert.match(listed, /<ul class="grid grid-cols-\[repeat\(auto-fill,minmax\(120px,1fr\)\)\] gap-3 mt-3">/);
   assert.ok(official.c52.includes('n("ul",{className:"grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3 mt-3",'));
@@ -110,7 +112,7 @@ test('SSR: the knowledge region — header, Add files trigger, empty card, tiles
   assert.ok(!text(listed).includes('Search mode'));
   // G5: shared-4 Db (GrowthBook claude_ai_project_bananagrams) is off without GrowthBook (E49): ge shows its Info "Learn
   // more about project knowledge" link and no Search mode label, even while the local store is in search mode.
-  assert.match(listed, /aria-label="Learn more about project knowledge" href="https:\/\/support\.anthropic\.com\/en\/articles\/9517075-what-are-projects" target="_blank"/);
+  assert.match(listed, /aria-label="Learn more about project knowledge" href="https:\/\/support\.claude\.com\/articles\/9517075-what-are-projects" target="_blank"/ /* library-19: 6.28899.6 cdeaafbfc#_a */);
   const searching = region({ initial: { files: [file(1, 'big.txt')], stats: stats({ tokens: 180000, pctUsed: 90, searchMode: true }) } });
   assert.ok(!text(searching).includes('Search mode'));
   assert.ok(searching.includes('bg-fill-warning-hover'));

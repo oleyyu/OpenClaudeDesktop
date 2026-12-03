@@ -3,6 +3,7 @@
 //   "Message {position}"、Cat 键盘行导航与 "Load the rest of this message"），在宿主滚动容器里；
 //   transcript_hold_place（__gb__4175257006）关 → 回到宿主原样逐行绘制（回退）。
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

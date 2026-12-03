@@ -24,7 +24,7 @@ function Kn(e) {
       )
     : $[2];
 }
-var Kr = t(_e, { color: "var(--cds-text-git-opened)" });
+var Kr = t(_e, { color: "var(--cds-text-git-added)" });
 var qr = t(_e, { color: "var(--cds-text-git-removed)" });
 var Jr = t(_e, {
   color: "var(--cds-text-muted)",

@@ -46,6 +46,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
@@ -374,8 +375,42 @@ const allowedGlobals = new Set(['Math', 'Number', 'Array', 'Object', 'Error', 'T
   'RangeError', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'SVGElement', 'Event', 'FocusEvent', 'KeyboardEvent',
   'MouseEvent', 'PointerEvent', 'WheelEvent', 'NodeFilter', 'CSS', 'reportError', 'arguments']);
 
+// claude-6.28899.6-1to1-20261130 (FIDELITY POLICY 3; scripts/official-6-ports.mjs): cited 6.28899.6 changes reproduced on
+// this 4.16336.0 cut. Each `from` occurs exactly once in the raw minified 4.16 declaration (`binding`) and is replaced
+// before formatting; `evidence` must occur in the raw 6.28899.6 declaration (`official`). The manifest keeps each
+// binding's official sha256 and records every rewrite (manifest.rewrites). Dependencies still come from the official 4.16
+// text (a binding a port stops reading stays cut); a name a port introduces that the chunk never declared is imported
+// through `portImports` from the area's adapter module, never invented in the generated file.
+const PORTS_6 = [
+  // panes-11: 6.28899.6 RailCard (c73f45bc3 eg, the 4.16 cdbb20c70 RailCard `M`) draws its header disclosure with
+  // shared-frame hO (DisclosureCaret, `z`): `s(z,{open:w,besideText:!0,className:p})`, CaretDownSmall turned -90deg while
+  // closed. 4.16 drew CaretRightFilled (cced621b6 t) rotated +90deg when open. `P` is the 4.16 open flag (`w` in 6),
+  // `U` the class (`p` in 6: text-muted-as-secondary, plus the hover-only opacity while open, unchanged).
+  { item: 'panes-11', official: 'c73f45bc3-VNFl2JQP.js#eg', binding: 'cdbb20c70-MNoYKqNP.js#M',
+    from: 'e(u,{name:be.name,size:be.headSize,rotate:o,className:U,style:be.dropStyle})',
+    to: 'e(DisclosureCaret6,{open:P,besideText:!0,className:U})',
+    evidence: ['s(z,{open:w,besideText:!0,className:p})'],
+    why: 'RailCard header caret is DisclosureCaret (shared-frame hO) beside the title, not CaretRightFilled rotated by the card' },
+  // panes-12: 6.28899.6 RailInteractiveRow (c73f45bc3 pu; 4.16 c227f4d5e zE) sizes a button that a disabled reason wraps
+  // (`[&>[data-cds-disabled-reason-wrapper]>button]:*`, plain and in the lined rail) exactly as a bare one. The 4.16
+  // lined string is shared-20 hy (`Xs` here), whose text 6 repeats inline before the wrapper's lined variants.
+  { item: 'panes-12', official: 'c73f45bc3-VNFl2JQP.js#pu', binding: 'c227f4d5e-DGDdGBTz.js#zE',
+    from: '[&>button]:ps-8 [&>button]:pe-xs ${Xs}`',
+    to: '[&>button]:ps-8 [&>button]:pe-xs [&>[data-cds-disabled-reason-wrapper]>button]:h-6.5 [&>[data-cds-disabled-reason-wrapper]>button]:w-full [&>[data-cds-disabled-reason-wrapper]>button]:max-w-none [&>[data-cds-disabled-reason-wrapper]>button]:flex-1 [&>[data-cds-disabled-reason-wrapper]>button]:justify-start [&>[data-cds-disabled-reason-wrapper]>button]:ps-8 [&>[data-cds-disabled-reason-wrapper]>button]:pe-xs ${Xs} [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:h-list-row [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:ps-[calc(var(--rail-row-pad,var(--cds-pad-xs))+--spacing(5)+var(--rail-word-gap,var(--cds-gap-xs)))] [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:pe-[var(--rail-row-pad,var(--cds-pad-xs))]`',
+    evidence: [
+      '[&>button]:ps-8 [&>button]:pe-xs [&>[data-cds-disabled-reason-wrapper]>button]:h-6.5 [&>[data-cds-disabled-reason-wrapper]>button]:w-full [&>[data-cds-disabled-reason-wrapper]>button]:max-w-none [&>[data-cds-disabled-reason-wrapper]>button]:flex-1 [&>[data-cds-disabled-reason-wrapper]>button]:justify-start [&>[data-cds-disabled-reason-wrapper]>button]:ps-8 [&>[data-cds-disabled-reason-wrapper]>button]:pe-xs [.epitaxy-rail-lined_&]:[&>button]:h-list-row [.epitaxy-rail-lined_&]:[&>button]:ps-[calc(var(--rail-row-pad,var(--cds-pad-xs))+--spacing(5)+var(--rail-word-gap,var(--cds-gap-xs)))] [.epitaxy-rail-lined_&]:[&>button]:pe-[var(--rail-row-pad,var(--cds-pad-xs))] [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:h-list-row [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:ps-[calc(var(--rail-row-pad,var(--cds-pad-xs))+--spacing(5)+var(--rail-word-gap,var(--cds-gap-xs)))] [.epitaxy-rail-lined_&]:[&>[data-cds-disabled-reason-wrapper]>button]:pe-[var(--rail-row-pad,var(--cds-pad-xs))]`',
+    ],
+    why: 'a disabled-reason wrapped row button gets the same height / width / padding as a bare one, plain and lined' },
+];
+// '<4.16 chunk>' -> { local: { host: '<adapter export>', why } }: a name a PORTS_6 `to` introduces; it must be free in the chunk.
+const portImports = {
+  'cdbb20c70-MNoYKqNP.js': {
+    DisclosureCaret6: { host: 'DisclosureCaret', why: '6.28899.6 shared-frame-DeSSgTpM.js#hO (exported ua), ported with citation in src/source-disclosure-caret-v6.jsx (not in 4.16 cds-core publicNames)' },
+  },
+};
+
 export const contract = Object.freeze({
-  official: official4, output: SESSION_RAIL_KIT_V4_OUTPUT, sharedGraph: 'cds-core', linkedAreas: ['files-changes-v4', 'routines-shared-v4'],
+  official: official4, output: SESSION_RAIL_KIT_V4_OUTPUT, ports6: PORTS_6, portImports, sharedGraph: 'cds-core', linkedAreas: ['files-changes-v4', 'routines-shared-v4'],
   // Host services another 4.16336.0 graph already answers for the very same original (as cowork-session-states-v4 and
   // chat-markdown-v4 do): the host adapters routines-shared-v4 records (src/source-routines-shared-adapters.jsx).
   sharedAdapterGraph: 'routines-shared-v4',
@@ -976,6 +1011,7 @@ export async function extractSessionRailKitV4({ check = false, survey = false, c
   const moduleGraph = new Map();
   const unboundGlobals = [];
   const sharedTargets = new Set(), linkedTargets = new Map();
+  const rewrites = await ports6(c.ports6 ?? []), appliedRewrites = [], appliedPortImports = [];
   for (const [file, spec] of wholeChunks) {
     const src = await readSource(source, file, cache);
     const body = src.code.replace(/export\s*\{[^}]*\}\s*;?\s*$/, '');
@@ -1013,6 +1049,32 @@ export async function extractSessionRailKitV4({ check = false, survey = false, c
         imports.set(name, { ...spec, via: key });
       }
     }
+    // contract.ports6 (claude-6.28899.6-1to1-20261130): the rewritten text of a ported binding, and the adapter imports
+    // (portImports) for the names a port introduces.
+    const rewrittenText = (local, entry) => {
+      let text = emittedText(src, entry);
+      for (const r of rewrites[`${file}#${local}`] ?? []) {
+        const count = text.split(r.from).length - 1;
+        if (count !== 1) throw Error(`rewrite of ${file}#${local}: ${JSON.stringify(r.from.slice(0, 80))} occurs ${count} times, expected 1`);
+        text = text.split(r.from).join(r.to);
+        appliedRewrites.push({ binding: `${file}#${local}`, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to), from: r.from, to: r.to });
+      }
+      return text;
+    };
+    const portedText = new Map();
+    for (const [local, entry] of selected) {
+      if (!rewrites[`${file}#${local}`]?.length) continue;
+      const text = rewrittenText(local, entry);
+      portedText.set(entry, text);
+      let rewrittenGlobals;
+      babel.traverse(babel.babelParse(text, `${file}#${local} (rewritten)`, true), { Program(p) { rewrittenGlobals = Object.keys(p.scope.globals); p.stop(); } });
+      for (const [name, imp] of Object.entries(c.portImports?.[file] ?? {})) {
+        if (!rewrittenGlobals.includes(name)) continue;
+        if (src.top.has(name)) throw Error(`portImports ${file}#${name}: the name is taken in the chunk`);
+        imports.set(name, { from: adapterModule, name: imp.host, kind: 'port-adapter', via: `port:${file}#${local}` });
+        appliedPortImports.push({ chunk: file, local: name, from: adapterModule, name: imp.host, why: imp.why });
+      }
+    }
     for (const [local, entry] of selected) {
       const init = entry.kind === 'var' ? entry.node.init : null;
       if (init?.type !== 'CallExpression' || init.callee.type !== 'Identifier') continue;
@@ -1034,7 +1096,7 @@ export async function extractSessionRailKitV4({ check = false, survey = false, c
     const importText = [...groups].sort((a, b) => a[0].localeCompare(b[0]))
       .map(([from, names]) => `import { ${names.sort().join(', ')} } from ${JSON.stringify(from)};`).join('\n');
     const emittedNodes = new Set();
-    const blocks = selected.filter(([, entry]) => !emittedNodes.has(entry.node) && emittedNodes.add(entry.node)).map(([, entry]) => emittedText(src, entry));
+    const blocks = selected.filter(([, entry]) => !emittedNodes.has(entry.node) && emittedNodes.add(entry.node)).map(([, entry]) => portedText.get(entry) ?? emittedText(src, entry));
     const exportText = `export { ${selected.map(([l]) => l).join(', ')} };`;
     const header = `// Original Claude Desktop ${referenceVersion} bindings from ${file}; generated by extract-session-rail-kit.mjs (4.16336.0 contract).\n// Edit scripts/extract-session-rail-kit-v4.mjs or src/source-session-rail-kit-adapters.jsx, never this file.\n`;
     const text = await format(`${header}${importText}\n${blocks.join('\n')}\n${exportText}\n`, { parser: 'babel' });
@@ -1052,6 +1114,11 @@ export async function extractSessionRailKitV4({ check = false, survey = false, c
     });
   }
   if (unboundGlobals.length) throw Error(`unbound globals:\n${unboundGlobals.join('\n')}`);
+  // A contract variant (tests: probe roots) may not slice a ported binding; the production contract must apply every port.
+  if (!variant) for (const [key, list] of Object.entries(rewrites)) for (const r of list)
+    if (!appliedRewrites.some(a => a.binding === key && a.from === r.from)) throw Error(`rewrite of ${key} was not applied (binding not sliced)`);
+  if (appliedRewrites.length) manifest.rewrites = appliedRewrites;
+  if (appliedPortImports.length) manifest.portImports = appliedPortImports;
   const state = new Map();
   const walk = (name, path_) => {
     if (state.get(name) === 'done') return;

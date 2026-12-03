@@ -108,12 +108,13 @@ export function SourceInlineRuns({ text = "", nonInteractive = false, cwd = null
 // ordinary (non-Markdown) branch keeps its text selectable while collapsed
 // and only makes links and chips non-interactive.
 export function SourceUserText({ text = "", sessionKey = null, itemId, cwd = null, onOpenFileRef = null,
-  hasFileAttachments = false }) {
+  hasFileAttachments = false, collapse = true }) {
   const instance = useId();
   const parsed = useMemo(() => parseOrdinaryUserSegments(text), [text]);
   const ownerKey = JSON.stringify(["user", sessionKey, itemId ?? ["instance", instance]]);
   const [expanded, setExpanded] = useState(false);
-  const collapsible = useMemo(() => isUserTextCollapsible(parsed.segments), [parsed]);
+  // collapse=false: the caller's shell collapses (chat-conversation r4-05: a Chat prompt's UserMessage, Ff collapsible: !0).
+  const collapsible = useMemo(() => collapse && isUserTextCollapsible(parsed.segments), [parsed, collapse]);
   const state = userCollapseState({ collapsible, expanded });
   const leadingSlash = hasLeadingSlashCommand(parsed.canonicalText, { hasFileAttachments });
   const firstVisible = parsed.segments.find((segment) => segment.kind === "code" || segment.text !== "");
@@ -130,7 +131,7 @@ export function SourceUserText({ text = "", sessionKey = null, itemId, cwd = nul
   if (!state.showToggle) return column;
   return <>
     {column}
-    <button type="button" className="suc-show-more" data-cds="Button" data-cds-ghost="" data-step="1"
+    <button type="button" className="suc-show-more" data-cds="Button" data-cds-ghost="" data-size="xxs"
       {...buttonPressHandlers}
       aria-expanded={expanded} data-find-omitted=""
       onMouseDown={(event) => event.preventDefault()}

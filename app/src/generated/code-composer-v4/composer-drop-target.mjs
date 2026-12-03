@@ -126,7 +126,7 @@ function l(t) {
           7,
           n,
           o(
-            "pointer-events-none absolute inset-0 rounded shadow-[inset_0_0_0_2px_var(--cds-fill-accent)] motion-safe:animate-[cds-drop-ring-in_0.15s_cubic-bezier(0.215,0.61,0.355,1)]",
+            "pointer-events-none absolute inset-0 rounded shadow-[inset_0_0_0_2px_var(--cds-fill-accent)] forced-colors:border-2 forced-colors:border-[color:Highlight] motion-safe:animate-[cds-drop-ring-in_0.15s_cubic-bezier(0.215,0.61,0.355,1)]",
             n,
           ),
         )

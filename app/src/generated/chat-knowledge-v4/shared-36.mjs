@@ -34,7 +34,12 @@ import {
 import { QG as Zt } from "./shared-1.mjs";
 import { Uk as kl } from "./shared-212.mjs";
 import { Mz as vf } from "./shared-33.mjs";
-import { useContext as C, createContext as S, useId as w } from "react";
+import {
+  useContext as C,
+  createContext as S,
+  useState as g,
+  useId as w,
+} from "react";
 import { jsx as f, jsxs as m } from "react/jsx-runtime";
 function c_(e) {
   let $ = J9(5),
@@ -62,6 +67,34 @@ function b_(e) {
     ? t[0].slice(1)
     : "text";
 }
+function S_(e) {
+  let $ = J9(11),
+    {
+      handleClick: t,
+      isInSelectionMode: n,
+      handleSelect: r,
+      isSelected: i,
+    } = e,
+    [a, o] = g(!1),
+    s = J4($, 0, t, r, n, i)
+      ? K4($, 0, t, r, n, i, () => {
+          n && r ? r(!i, !1) : t ? t() : o(!0);
+        })
+      : $[4],
+    c = J1($, 5, t)
+      ? K1($, 5, t, () => {
+          t ? t() : o(!0);
+        })
+      : $[6];
+  return J3($, 7, a, s, c)
+    ? K3($, 7, a, s, c, {
+        onClick: s,
+        onOpen: c,
+        isPreviewOpen: a,
+        setIsPreviewOpen: o,
+      })
+    : $[10];
+}
 var C_ = 120;
 var w_ = {
   icon: { height: 28, width: 28 },
@@ -73,7 +106,7 @@ function T_(e) {
   return e && w_[e] ? w_[e] : w_.normal;
 }
 function U_(e) {
-  let $ = J9(69),
+  let $ = J9(74),
     {
       disabled: t,
       size: n,
@@ -87,7 +120,7 @@ function U_(e) {
       isLoading: u,
       tag: p,
       actions: h,
-      footAction: g,
+      footAction: __foot,
       isError: _,
       handleRemove: v,
       isEditable: y,
@@ -99,8 +132,25 @@ function U_(e) {
       showLeftBorder: D,
       showSubtitleOnError: O,
       subtitleLines: k,
+      showsAtOnce: __A,
       accessibleName: A,
     } = e,
+    [__R] = g(() => {
+      try {
+        let e = navigator.userActivation,
+          t = performance.eventCounts;
+        return typeof t?.get == "function"
+          ? !t.get("pointerdown") &&
+              !t.get("keydown") &&
+              !t.get("click") &&
+              e?.isActive !== !0
+          : e?.hasBeenActive === !1;
+      } catch {
+        return !1;
+      }
+    }),
+    __W = (__A || __R) && "file-thumbnail-at-once",
+    __G = J1($, 69, __W) ? K1($, 69, __W, d("relative", __W)) : $[70],
     j = u !== void 0 && u,
     M = E === void 0 ? "small" : E,
     N = D !== void 0 && D,
@@ -116,7 +166,7 @@ function U_(e) {
       : $[4]),
     { height: V, width: H } = J1($, 5, n) ? K1($, 5, n, T_(n)) : $[6],
     U = J1($, 7, c) ? K1($, 7, c, c ? vf(Zt(c), 80) : void 0) : $[8],
-    W = J5($, 9, z, I, _, j, R, N, s, c, U, M, l, o)
+    W = J5($, 9, z, I, _, j, R, N, s, c, U, p, l, o)
       ? K5(
           $,
           9,
@@ -129,7 +179,7 @@ function U_(e) {
           s,
           c,
           U,
-          M,
+          p,
           l,
           o,
           c || l !== void 0
@@ -144,10 +194,8 @@ function U_(e) {
                     }),
                   m("p", {
                     className: d(
-                      "file-thumbnail-fade-in flex-1 min-w-0 overflow-hidden text-start",
-                      M === "medium"
-                        ? "text-[11px] line-clamp-[7] leading-[14.5px] text-text-200 break-words"
-                        : "text-[8px] text-text-500/80 break-all line-clamp-[6]",
+                      "file-thumbnail-fade-in flex-1 min-w-0 text-start text-caption leading-tight text-secondary wrap-anywhere",
+                      p ? "line-clamp-5" : "line-clamp-6",
                     ),
                     children: [
                       l !== void 0 && f(c_, { block: !0, children: l }),
@@ -161,7 +209,7 @@ function U_(e) {
                   "data-heading-step": "3",
                   id: I,
                   className: d(
-                    "file-thumbnail-fade-in text-[12px] break-words",
+                    "file-thumbnail-fade-in text-footnote break-words",
                     _ ? "text-text-500" : "text-text-100",
                     s ? "line-clamp-3" : "line-clamp-4",
                   ),
@@ -184,7 +232,7 @@ function U_(e) {
             !j &&
             f("p", {
               className: d(
-                "file-thumbnail-fade-in text-[10px] break-words text-text-500",
+                "file-thumbnail-fade-in text-[calc(0.625rem*var(--cds-rem-scale,1))] break-words text-text-500",
                 F === 2 ? "line-clamp-2 -my-0.5 py-0.5" : "line-clamp-1",
               ),
               children: s,
@@ -285,36 +333,43 @@ function U_(e) {
           }),
         )
       : $[62],
-    ne = J1($, 63, g)
+    ne = J1($, 63, __foot)
       ? K1(
           $,
           63,
-          g,
-          g &&
+          __foot,
+          __foot &&
             f("div", {
-              className: "absolute end-2.5 bottom-2 flex",
-              children: g,
+              className:
+                "absolute end-0 bottom-0 m-pad-lg flex h-control-nested items-center",
+              children: __foot,
             }),
         )
       : $[64];
-  return J3($, 65, J, te, ne)
+  let __ae = J3($, 65, J, te, ne)
     ? K3(
         $,
         65,
         J,
         te,
         ne,
-        f("div", {
-          "data-find-omitted": "",
-          className: "relative",
-          children: m("div", {
-            className: "group/thumbnail",
-            "data-testid": "file-thumbnail",
-            children: [J, te, ne],
-          }),
+        m("div", {
+          className: "group/thumbnail",
+          "data-size": "xs",
+          "data-testid": "file-thumbnail",
+          children: [J, te, ne],
         }),
       )
     : $[68];
+  return J2($, 71, __G, __ae)
+    ? K2(
+        $,
+        71,
+        __G,
+        __ae,
+        f("div", { "data-find-omitted": "", className: __G, children: __ae }),
+      )
+    : $[73];
 }
 function W_(e) {
   let $ = J9(46),
@@ -744,4 +799,5 @@ export {
   U_ as KnowledgeFileThumbnail,
   rv as KnowledgeFileTag,
   b_ as knowledgeFileTagName,
+  S_ as useKnowledgeCardPreview,
 };

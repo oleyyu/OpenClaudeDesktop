@@ -13,25 +13,25 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "artifact-library-v4": "f57f9ab2d8ef06f6169d0c3b2eee66a3503228ca66916f39428519a90253923c",
-    "cowork-progress-v4": "e5501ac28f6c72be0c01e5278e0b22159f48d63e1a3a61349e0c4eca8bd504a7",
-    "cowork-scheduled-v4": "6397e9a488ca12cbfed6715092e9e2f349a23dc8b9d904c1edd6f15c4a9b8921",
-    "files-changes-v4": "708013539535ccec0498a3f2272b037af2628234eca68c6d1f94353c24b2848b",
-    "frame-sidebar-nav": "130fb0fd5b7c760333f4e8868dcdce5d1cdfdc4877c3876625469f07c2855cbc",
-    "proposal-group-v4": "b61c81b10a01dec674d5635cde4f94981ffee8db70ba71b0d61ad8092f2fc8c9",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649",
-    "session-rail-changes-v4": "fd23545a7c4be524493f74e75d69170c3538554b15051026bb8622d8240903bf",
-    "session-rail-context-v4": "b2224a8593dc7c7440bbd8903b00f32276d57a50f8bd9734c3cbff12e67018bf",
-    "session-rail-kit-v4": "d503708edd688b20c3a92e35cfcd097c048a90deda862533044d2973cd6043e2",
-    "session-rail-sections-v4": "150a2450f0b81d000fab6f2f7f9dc62554d734e6adc4fe055db8e3dff374fc33",
-    "settings-desktop-v4": "d9294d76fed2e813768e52d4023a1972b96f4d15c343a3446b21363eb6331d16",
-    "settings-nav": "435f5b7252e981860470a2e95daf50f60eb6fe14bf70caf26cace55915d2da8d",
-    "transcript-rows-v4": "78a6fba1cc34e50cbd11f242247a0361851ad33988ef2df04afc104e4853d7fe",
-    "turn-plan-v4": "eeaa54a1891ff3941efa4271bcfdb9d96822919883beaadc87efc537e58e49cc",
-    "working-line-v4": "a8643190175e64a76ad6b902c7071978a35e8bbca3aae07bc90f0b7e3f8e94a1"
+    "artifact-library-v4": "149ba24acca18af61a0126148b40308388a3b4467652a26a3f10910f295ba882",
+    "cowork-progress-v4": "6a9ee1f9b09f60b505ecf45c019a033b9ec894a687c778c3b4976b8395b7af7b",
+    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "files-changes-v4": "f60bba19c644823576b55ab5537950c062167b10b883c6503b6a669cc8ec2dc7",
+    "frame-sidebar-nav": "fa4a04e1e716285cc8985f270a00844074dc90faad91b64d628679a338fed8c4",
+    "proposal-group-v4": "3815109d59614fda7f877201aa36f2c30cd39d1142951caf2bcbec13d41fb4c2",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
+    "session-rail-changes-v4": "fc60edc8e3365bdf22473648db50392da1f19ae072bd277e5552129bb1ef79a4",
+    "session-rail-context-v4": "d422ffd1c66d7cbb2555149402aa474f44c4e1ef55d73f3d6e6a518d1a19b683",
+    "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061",
+    "session-rail-sections-v4": "d9b8ab4dee1057b32e35042636b21954fd4692f2e7c128a5af37eb3f1fd19f96",
+    "settings-desktop-v4": "cecd52906dc732e8eb47ee9fd3ba774ce3d539b14f892eae47295f0614b8e8d9",
+    "settings-nav": "f485e77f5458fb49dcc5c0168a8293e48c4deb339f46d0d0137783428986c774",
+    "transcript-rows-v4": "3c2b60579f82c2a40b73018dc367962b64605d19cf010a3171e69cc5eeb21a9c",
+    "turn-plan-v4": "cff6aa36920792474e741b7b97f69530eb0927d6023048df635d41e010b04fc0",
+    "working-line-v4": "6b011475f4bcf5d4c8a0ea4644ec345a3d4ae92f3c6def0e8f76856ba980762b"
   },
   "roots": [
     {

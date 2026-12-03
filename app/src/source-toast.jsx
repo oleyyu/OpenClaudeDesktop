@@ -60,7 +60,7 @@ function ToastViewport({store}) {
   },[shown]);
   if(!shown)return null;
   let visibleIndex=0;
-  return createPortal(<div ref={scope} className="cds-root source-toast-scope" data-cds-portal="" data-cds="Toast" data-density="compact" data-font={font}>
+  return createPortal(<div ref={scope} className="cds-root source-toast-scope" data-cds-portal="" data-cds="Toast" data-font={font}>
     <div ref={viewport} className="source-toast-viewport" role="region" aria-label={t('Notifications')} aria-live="polite" aria-atomic="false" aria-relevant="additions text" tabIndex={-1} style={{height:frontHeight||undefined}}
       onMouseEnter={()=>store.pause('hover')} onMouseLeave={()=>store.resume('hover')}
       onFocus={event=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget))previous.current=event.relatedTarget;store.pause('focus');}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))store.resume('focus');}}
@@ -85,15 +85,20 @@ function ToastCard({entry,front,limited,order,zIndex,frontHeight,onHeight,store,
     if(!front||!content.current)return;
     const node=content.current,update=()=>onHeight(node.offsetHeight),observer=new ResizeObserver(update);update();observer.observe(node);return()=>observer.disconnect();
   },[front,onHeight]);
-  const text=entry.message+(entry.count>1?` (×${entry.count})`:'');
+  // 6.28899.6 shared-31-BVA5hc9B.js QS (foundation F5): the count is its own span after the title,
+  // `T>1&&u("span",{"aria-live":T>2?"off":void 0,"data-cds-toast-count":"",children:` (×${T})`})`; the icon is BS(variant):
+  // RS {neutral Info, success CheckCircle, warning Warning, danger WarningCircle}, or zS (…Filled) when kd()/jt()
+  // (shared-frame-DeSSgTpM.js: fizzy-lake "color" on and no cds theme).
+  const filled=typeof document!=='undefined'&&document.documentElement.matches('[data-cds-fizzy-lake~=color]:not([data-cds-theme])');
+  const icon=entry.variant==='neutral'?'Info':entry.variant==='danger'?(filled?'WarningCircleFilled':'WarningCircle'):(filled?'WarningFilled':'Warning');
   return <div className="source-toast-card" data-toast-id={entry.id} data-phase={entry.phase} data-front={front} data-limited={limited||undefined} data-variant={entry.variant} role={entry.variant==='danger'?'alertdialog':'dialog'} aria-modal="false" aria-labelledby={title} aria-describedby={entry.description?description:undefined} aria-hidden={limited||ending||undefined} tabIndex={limited||ending?-1:0} inert={limited||ending}
     style={{'--toast-index':order,zIndex}} onKeyDown={event=>{if(event.key==='Escape'&&!event.nativeEvent.isComposing){event.preventDefault();event.stopPropagation();dismiss(entry.id);}}}>
     <div className="source-toast-surface"><div ref={content} className="source-toast-content" data-behind={layout.behind||undefined} style={{height:layout.height||undefined}}>
-      <Icon name={entry.variant==='neutral'?'Info':entry.variant==='danger'?'WarningCircle':'Warning'} size={20}/>
+      <Icon name={icon} size={20}/>
       {/* aV nV: the title (font-medium), Toast.Description under it in the body weight, then the action slot
           (mt-pad-md); a click on the action runs it and dismisses the toast. */}
       <div className="source-toast-text">
-        <div id={title} className="source-toast-message">{text}</div>
+        <div id={title} className="source-toast-message" aria-atomic="true"><span>{entry.message}</span>{entry.count>1&&<span aria-live={entry.count>2?'off':undefined} data-cds-toast-count="">{` (×${entry.count})`}</span>}</div>
         {entry.description&&<p id={description} className="source-toast-description">{entry.description}</p>}
         {entry.action&&<div className="source-toast-action"><CdsButton size="sm" variant="secondary" onClick={()=>{try{entry.action.onClick();}finally{dismiss(entry.id);}}}>{entry.action.label}</CdsButton></div>}
       </div>

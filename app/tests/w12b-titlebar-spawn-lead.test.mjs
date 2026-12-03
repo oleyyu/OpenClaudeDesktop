@@ -4,6 +4,7 @@
 // over the live origin ni(o) = shared-52 nA (titlebar-spawn-origin.mjs). Host: titlebar-spawn-lead-model.mjs and
 // source-titlebar-spawn-lead.jsx. Source-only: official chunks are read as text, the lead renders through
 // react-dom/server. No Electron, no browser.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

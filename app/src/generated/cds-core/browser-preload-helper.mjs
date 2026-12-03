@@ -12,6 +12,31 @@ function e(e, t, n) {
   } catch {}
   return e;
 }
+function t(t, n) {
+  try {
+    var r = t.message;
+    if (typeof r == "string" && n.indexOf(r) !== -1) return e(t, r, "literal");
+  } catch {}
+  return t;
+}
+function n(e, t) {
+  try {
+    if (e.message !== t) return;
+    Object.defineProperty(e, Symbol.for("ant.o11y.errorText"), {
+      value: { text: t, kind: "literal" },
+      enumerable: !1,
+      writable: !1,
+      configurable: !1,
+    });
+  } catch {}
+}
+function r(t, n, ...i) {
+  var a = new t(n, ...i);
+  try {
+    Error.captureStackTrace(a, r);
+  } catch {}
+  return e(a, n, "vouched");
+}
 var i = (function () {
   let e = typeof document < "u" && document.createElement("link").relList;
   return e && e.supports && e.supports("modulepreload")
@@ -174,4 +199,4 @@ var s = function (e, t, n) {
     })
   );
 };
-export { e, s };
+export { e, n, r, s, t };

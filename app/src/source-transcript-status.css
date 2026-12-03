@@ -28,8 +28,15 @@
 /* The same for the 4.16336.0 rows (source-code-transcript.jsx renderPart): a reply part is `[data-row-gap=own] >
    [data-transcript-row].mt-5 > AssistantMessage > column > home`, in its own flow-root list row. With the box in the
    tail outlet that `mt-5` was all the row still drew: 20px on top of the working line's own turn gap (35px between
-   the text and the line instead of 15px). The emptied row keeps no gap; it comes back with the box. */
-.source-transcript-content [data-transcript-row]:has(> [data-cds="AssistantMessage"]:only-child > :only-child > [data-turn-mark-home]:only-child:empty),
-.source-transcript-content [data-transcript-row]:has(> [data-reply-scope]:only-child > [data-cds="AssistantMessage"]:only-child > :only-child > [data-turn-mark-home]:only-child:empty) { margin-top: 0; }
+   the text and the line instead of 15px). The emptied row keeps no gap; it comes back with the box.
+   claude-6.28899.6-1to1-20261130 code-33 (6.28899.6 cac57de41#r1e `_8`): when a user steers while a running tool
+   group still holds the turn mark in the tail outlet, the emptied part also receives trailing MessageActions so
+   `:only-child` on the body column stopped matching — match `:first-child` too and drop the empty body's flex item
+   so no ~100px blank gap opens between the preceding reply text and the steered user message. */
+.source-transcript-content [data-transcript-row]:has(> [data-cds="AssistantMessage"] > :first-child > [data-turn-mark-home]:only-child:empty),
+.source-transcript-content [data-transcript-row]:has(> [data-reply-scope] > [data-cds="AssistantMessage"] > :first-child > [data-turn-mark-home]:only-child:empty),
+.source-transcript-content [data-transcript-row]:has(> [data-turn-key] > * > [data-turn-mark-left-empty]) { margin-top: 0; }
+.source-transcript-content [data-cds="AssistantMessage"]:has(> :first-child > [data-turn-mark-home]:only-child:empty) { gap: 0; }
+.source-transcript-content [data-cds="AssistantMessage"] > :first-child:has(> [data-turn-mark-home]:only-child:empty) { display: none; }
 /* A loaded but empty thread has no preceding row and therefore no turn gap. */
 .source-transcript-content > .source-transcript-status:first-child { margin-top: 0; }

@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -77,7 +78,8 @@ test('roots: the 3.6556.2 semantic names, AST-located under their reviewed local
     'c49573414-CW4mWVDA.js#rt=ChatMessageFeedback/c', 'cc1aae219-BbSf__8R.js#xM=ChatVersionSelector', 'cc1aae219-BbSf__8R.js#tM=MESSAGE_ACTIONS_INSET/qr',
     'cc1aae219-BbSf__8R.js#Vj=ChatMessageWarning',
     // chat-conversation r3-02: ele's footer spark (Zce around W$), new in this graph.
-    'ca2ef848d-DA54buzo.js#Zce=ChatFooterSpark', 'ca2ef848d-DA54buzo.js#H9=ChatDisclaimer', 'c79f7d2ef-snkGFUaN.js#w=MessageContextMenu/MessageContextMenu',
+    // chat-conversation r4-03: ele's live-row spark holder (dB), new in this graph.
+    'ca2ef848d-DA54buzo.js#Zce=ChatFooterSpark', 'ca2ef848d-DA54buzo.js#dB=ChatLiveRowSpark', 'ca2ef848d-DA54buzo.js#H9=ChatDisclaimer', 'c79f7d2ef-snkGFUaN.js#w=MessageContextMenu/MessageContextMenu',
     'shared-6-2QYRw_Wv.js#k_=ChatFeedbackDialog/Da', 'shared-4-C_EiQb9h.js#ev=ChatRetryAction', 'shared-153-DMw2VzSq.js#Kq=messageTextFeatures',
     // chat-conversation r2-02: the classic assistant message (cc1aae219 kw / jw) and the Chat column's msg-* insets (shared-2 vJ's _J),
     // new 4.16336.0 roots with no 3.6556.2 counterpart in src/generated/chat-messages.
@@ -92,7 +94,7 @@ test('roots: the 3.6556.2 semantic names, AST-located under their reviewed local
   const oldRoots = ['ChatMessageFeedback', 'MESSAGE_ACTIONS_INSET', 'messageTextFeatures', 'ChatMessageWarning', 'ChatVersionSelector', 'ChatDisclaimer',
     'MessageContextMenu', 'ChatFeedbackDialog', 'ChatRetryAction'];
   for (const name of oldRoots) assert.ok(old.modules.some(m => Object.values(m.exports).includes(name)), `3.6556.2 ${name}`);
-  assert.deepEqual(provenance.roots.map(r => r.name).sort(), [...oldRoots, 'AssistantMessageRoot', 'AssistantMessageText', 'CHAT_COLUMN_MESSAGE_INSETS', 'ChatFooterSpark', 'ChatJumpToLatest'].sort());
+  assert.deepEqual(provenance.roots.map(r => r.name).sort(), [...oldRoots, 'AssistantMessageRoot', 'AssistantMessageText', 'CHAT_COLUMN_MESSAGE_INSETS', 'ChatFooterSpark', 'ChatJumpToLatest', 'ChatLiveRowSpark'].sort());
   const index = local(`${out}/index.mjs`);
   for (const name of oldRoots) assert.match(index, new RegExp(`\\b${name}\\b`));
 });
@@ -100,20 +102,33 @@ test('roots: the 3.6556.2 semantic names, AST-located under their reviewed local
 test('host boundaries: each adapted original pinned and used; re-exported from the documented host adapter', () => {
   assert.equal(provenance.adapters.length, Object.keys(HOST_ADAPTERS).length);
   assert.ok(provenance.adapters.every(a => a.pinned && ADAPTER_PINS[a.original] === a.declarationSha256));
-  const used = new Set(manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'adapter').map(i => i.via.includes('#') ? i.via : null)).filter(Boolean));
+  // claude-6.28899.6-1to1 chat-06 / chat-08: PORT_IMPORTS_6 host helpers (keepEditableFocusOnMouseDown, useRetryActionPress)
+  // are cited 6.28899.6 port imports from the same adapter module.
+  const portHostNames = new Set(['keepEditableFocusOnMouseDown', 'useRetryActionPress']);
+  // was: const used = new Set(manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'adapter').map(i => i.via.includes('#') ? i.via : null)).filter(Boolean));
+  const used = new Set(manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'adapter').map(i => !i.via.startsWith('port6 ') && i.via.includes('#') ? i.via : null)).filter(Boolean));
   for (const m of manifest.modules) for (const i of m.imports.filter(i => i.kind === 'adapter')) {
     assert.equal(i.from, '../../source-chat-messages-v4-adapters.jsx');
-    assert.ok(Object.values(HOST_ADAPTERS).some(a => a.name === i.name), `${m.target} ${i.name}`);
+    // was: assert.ok(Object.values(HOST_ADAPTERS).some(a => a.name === i.name), `${m.target} ${i.name}`);
+    assert.ok(Object.values(HOST_ADAPTERS).some(a => a.name === i.name) || portHostNames.has(i.name), `${m.target} ${i.name}`);
   }
   for (const key of used) assert.ok(HOST_ADAPTERS[key], key);
   const names = new Set(manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'adapter').map(i => i.name)));
-  assert.deepEqual([...names].sort(), [...new Set(Object.values(HOST_ADAPTERS).map(a => a.name))].sort(), 'every adapter is used');
+  // was: assert.deepEqual([...names].sort(), [...new Set(Object.values(HOST_ADAPTERS).map(a => a.name))].sort(), 'every adapter is used');
+  // claude-6.28899.6-1to1 chat-02 (r2-fix): 6 c15d0fe8c#ZE dropped Vj's Markdown pass, so ChatWarningMarkdown is no longer imported by message-row.mjs.
+  const expectedUsed = new Set([...Object.values(HOST_ADAPTERS).map(a => a.name).filter(n => n !== 'ChatWarningMarkdown'), ...portHostNames]);
+  assert.deepEqual([...names].sort(), [...expectedUsed].sort(), 'every adapter is used');
   const adapterText = local('src/source-chat-messages-v4-adapters.jsx');
   assert.deepEqual([...adapterText.matchAll(/from ["']([^"']+)["']/g)].map(m => m[1]),
-    ['./generated/working-line-v4/shared-2.mjs', './source-chat-messages-adapters.jsx', './source-routines-shared-adapters.jsx']);
-  // The names defined here: shared-3 Bd's .RetryAction (working-line-v4 m7.RetryAction), shared-7 HF's default, and
-  // (chat-conversation r3-02) the footer spark's two load-time warm-ups (shared-33 KH, shared-100 _r).
-  assert.deepEqual([...adapterText.matchAll(/^export (?:const|function) (\w+)/gm)].map(m => m[1]), ['ChatMessageRetryParts', 'useChatComposerLayout', 'preloadChatActivitySprites', 'preloadChatSparkSprites']);
+    // was: ['./generated/working-line-v4/shared-2.mjs', './persona-store.mjs', '../electron/i18n/index.mjs', './source-chat-messages-adapters.jsx', './source-routines-shared-adapters.jsx']
+    // claude-6.28899.6-1to1 chat-06: useRetryActionPress (c15d0fe8c#Ag) uses React useCallback/useState.
+    ['react', './generated/working-line-v4/shared-2.mjs', './persona-store.mjs', '../electron/i18n/index.mjs', './source-chat-messages-adapters.jsx', './source-routines-shared-adapters.jsx']);
+  // The names defined here: shared-3 Bd's .RetryAction (working-line-v4 m7.RetryAction), shared-7 HF's default,
+  // (chat-conversation r3-02) the footer spark's two load-time warm-ups, Q14 chatSparkGreeting, and 6.28899.6 ports
+  // keepEditableFocusOnMouseDown (chat-08) / useRetryActionPress (chat-06).
+  // was: ['ChatMessageRetryParts', 'useChatComposerLayout', 'preloadChatActivitySprites', 'preloadChatSparkSprites', 'chatSparkGreeting']
+  assert.deepEqual([...adapterText.matchAll(/^export (?:const|function) (\w+)/gm)].map(m => m[1]),
+    ['ChatMessageRetryParts', 'useChatComposerLayout', 'preloadChatActivitySprites', 'preloadChatSparkSprites', 'chatSparkGreeting', 'keepEditableFocusOnMouseDown', 'useRetryActionPress']);
   assert.ok(official('shared-7-D2e77H6v.js').includes('BF=c(!1)') || /BF=\w+\(!1\)/.test(official('shared-7-D2e77H6v.js')), 'shared-7 BF = createContext(!1)');
   assert.ok(official('shared-3-IQTrO7Gx.js').includes('RetryAction:Ts.RetryAction'), 'shared-3 Bd.RetryAction = Ts.RetryAction');
 });
@@ -179,7 +194,7 @@ test('SSR: disclaimer', () => {
   assert.match(d, /data-disclaimer/);
   // fix-r2 U-14 (E83): the disclaimer names the running assistant (DeepSeek by default), not Claude.
   assert.match(text(d), /DeepSeek is AI and can make mistakes\. Please double-check responses\./);
-  assert.match(d, /href="https:\/\/support\.anthropic\.com\/en\/articles\/8525154/);
+  assert.match(d, /href="https:\/\/support\.claude\.com\/articles\/8525154/); // claude-6.28899.6-1to1 chat-01: ca2ef848d H9
 });
 
 // Round 4 switch lane (prestage-r5/switch, on the wave-8 cds-core 9203795f): d1-gate --app-only reports 0 import writes, so the
@@ -199,8 +214,9 @@ test('SSR: disclaimer', () => {
 // });
 test('S11 switched: every host consumer imports the chat-messages-v4 roots; no host file imports a 3.6556.2 chat-messages module', async () => {
   const uses = {
-    'src/main.jsx': ['ChatMessageWarning'],
-    'src/source-chat-message-actions.jsx': ['ChatMessageFeedback, MESSAGE_ACTIONS_INSET', 'ChatRetryAction', 'MessageContextMenu', 'ChatDisclaimer', 'ChatFeedbackDialog', 'ChatVersionSelector'],
+    // claude-6.28899.6-1to1 chat-03: the web search nudge (c15d0fe8c ZE / OT) is drawn by the reply row, not main.jsx.
+    'src/main.jsx': [],
+    'src/source-chat-message-actions.jsx': ['ChatMessageFeedback, MESSAGE_ACTIONS_INSET', 'ChatRetryAction', 'MessageContextMenu', 'ChatDisclaimer', 'ChatFeedbackDialog', 'ChatVersionSelector', 'ChatMessageWarning'],
     'src/source-user-actions.jsx': ['ChatVersionSelector'],
     'src/chat-tools-model.mjs': [],
   };

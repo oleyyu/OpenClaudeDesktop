@@ -7,6 +7,7 @@
 //  and its auto-repeats fall through — the audit's "swallows the held Escape" is corrected.
 //  Local: planPopoverDocumentKeyDown (Cat t) and planCommentFieldKeyDown (Se, with the generated pZ/up) are exported;
 //  a controlled mount of the real popover shows the same order and outcome.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

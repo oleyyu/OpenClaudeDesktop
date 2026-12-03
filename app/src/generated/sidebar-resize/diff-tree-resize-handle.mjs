@@ -40,7 +40,7 @@ function Ir(e) {
     } = e,
     l = Y(),
     u = t.side,
-    d = o || (Be("panels") && nt()) ? void 0 : i,
+    d = void 0,
     f = i === void 0 ? void 0 : a,
     p = J1($, 0, l)
       ? K1(

@@ -22723,7 +22723,7 @@
       "target": "rows-cced621b6-BqCKLL3Y.mjs",
       "source": "cced621b6-BqCKLL3Y.js",
       "sourceSha256": "bb5b004fa5bf419d832f4c70e3183756a485f15c0028fa0ceeefd8359c6f7df2",
-      "sha256": "40d784465b8b462d29aa6b6c514967f687690f262fd4bcd89af0550069c749f1",
+      "sha256": "1aaa51457fb9761127ddeff97766f954df7c67c67a5bc7146f4ceafa937cb044",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -33124,7 +33124,7 @@
       "target": "rows-c60636ac6-xYOM0GQX.mjs",
       "source": "c60636ac6-xYOM0GQX.js",
       "sourceSha256": "072074ac79548cb66dc39ab31a1e454e3f4e5bf03487894b70ca1e018408a190",
-      "sha256": "e7f6b9c925f408efd76af5bf73f4c78a6b0ac6aa121632a9a88cf7df2076332e",
+      "sha256": "10638ac2cb8137dabb58428d43eb48e225f791a90a57f648018a26185fc956eb",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -33623,7 +33623,7 @@
       "target": "group-status.mjs",
       "source": "c96d752d0-CWv_7-n9.js",
       "sourceSha256": "f7d5200fa26eaa42b4fa9dbad4533222628692ca02e0bb73becfaa33d12a576c",
-      "sha256": "ace782fdbab097030a51aa79e1c7dfee91fddfbbefd467e1a2d6f228234b080c",
+      "sha256": "c5f2ecebf502cd01e7382c4860a692a8b6abdd67ef3504178ed88aa5b5ecf081",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -42185,6 +42185,88 @@
         "defaultMessage: \"Use the up and down arrow keys to move between messages.\",",
         "f(Jm.Provider,{value:An,children:f(Nv,{value:!0,children:Pn})})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cced621b6-BqCKLL3Y.js#n",
+      "why": "6.28899.6 shared-frame-DeSSgTpM.js#hO (code-06): DisclosureCaret uses CaretDownSmall without CaretRightFilled override",
+      "fromSha256": "6110af50373e143de573c24e01d42f0571708ff232e73d1a2d96fd1770d5f0df",
+      "toSha256": "fdebd45c95673db65549fdf43378451afa974d79ebd94a3ea79913d93f6b7f67",
+      "from": "let n=t(\"CaretRightFilled\");return n===void 0?void 0:{name:n,headSize:\"sm\",dropStyle:e}",
+      "to": "return void 0"
+    },
+    {
+      "binding": "c60636ac6-xYOM0GQX.js#Qe",
+      "why": "6.28899.6 c97bace38-C7xcqfWb.js#C (code-18): the counts use case-sensitive forms (font-feature-settings 'case') on top of tabular-nums",
+      "fromSha256": "033aa9f87bc38ffa1f620848e454ca1127a8229b93b36ca21c3eef18a4fe3908",
+      "toSha256": "3c9c278a1824bc282dfa40d1d8e512b4856a318ce3f3f6e6d68f25e9c0c0bbfa",
+      "from": "m=J1($,0,c)?K1($,0,c,e(\"tabular-nums\",c)):$[1]",
+      "to": "m=J1($,0,c)?K1($,0,c,e(\"tabular-nums [font-feature-settings:'case']\",c)):$[1]"
+    },
+    {
+      "binding": "c60636ac6-xYOM0GQX.js#Qe",
+      "why": "6.28899.6 c97bace38-C7xcqfWb.js#C (code-18): the counts are always laid out left to right (dir=\"ltr\")",
+      "fromSha256": "125644c86f4394661e0799df01f67a295db9586b22c3714ecd17b2cd27d2189a",
+      "toSha256": "143d0412c3f5cd4f8e6fbe7c2bbfaee0e0f074b42f4d7ccece2c218513af8e7c",
+      "from": "r(\"span\",{className:m,children:[y,w]})",
+      "to": "r(\"span\",{dir:\"ltr\",className:m,children:[y,w]})"
+    },
+    {
+      "binding": "c60636ac6-xYOM0GQX.js#Qe",
+      "why": "6.28899.6 c97bace38-C7xcqfWb.js#C (code-10): the counts take hideZeroSide",
+      "fromSha256": "21e98086dd35a7c8910262406915691381dc2952fa3b229eb366ee711b0576b2",
+      "toSha256": "a396bddc43f1b9f0d92fd8430f944de09465017bce1417ee4885ff8a15cc7ec1",
+      "from": "{added:i,removed:a,shownAdded:o,shownRemoved:s,className:c,addedClassName:l,removedClassName:u}=t,",
+      "to": "{added:i,removed:a,shownAdded:o,shownRemoved:s,className:c,addedClassName:l,removedClassName:u,hideZeroSide:T}=t,"
+    },
+    {
+      "binding": "c60636ac6-xYOM0GQX.js#Qe",
+      "why": "6.28899.6 c97bace38-C7xcqfWb.js#C (code-10): with hideZeroSide, a zero side next to a non-zero one is not drawn",
+      "fromSha256": "a4a76a9923d237fc3e9f612f48e99de03e5f14ae926fbe2ee9181b1fb420b9d6",
+      "toSha256": "389fd08f01924676966c75f8b1691fe310e7e081e5a7820c350bbc98b4667ad3",
+      "from": "r(\"span\",{\"aria-hidden\":\"true\",className:\"contents\",children:[x,C]})",
+      "to": "r(\"span\",{\"aria-hidden\":\"true\",className:\"contents\",children:[(!T||i!==0||a===0)&&x,(!T||a!==0||i===0)&&C]})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#BOe",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#Cje (code-08): single tool row drops the classic inline text-warning \"Needs approval\" branch",
+      "fromSha256": "4a10e8b9c604a433b3251c5218657fe27862974621c90d3e0f72a4b5b4fe86b9",
+      "toSha256": "e7ac0786668e0ff0f02b62bd04f45ff636fd82db63b1104601c975dc005f3a67",
+      "from": ":X&&!E?f(\"span\",{className:\"text-body text-warning shrink-0\",children:f(Q,{defaultMessage:\"Needs approval\",id:\"RpqjOZsF2J\"})}):",
+      "to": ":"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#BOe",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#Cje (code-08): single tool row drops the classic trailing text-warning \"Needs approval\" branch",
+      "fromSha256": "c9832f7bf26a16c488350bb71995bc6cd01a3290338ab2485db93d905a92d239",
+      "toSha256": "518c17e25fbe29995026d09e30ddd478943d2c631dde442b57801b535173f8ea",
+      "from": "p=J3($,194,Ce,E,X)?K3($,194,Ce,E,X,E&&X&&!Ce?f(\"span\",{className:\"text-body text-warning shrink-0\",children:f(Q,{defaultMessage:\"Needs approval\",id:\"RpqjOZsF2J\"})}):null):$[197]",
+      "to": "p=null"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#Z1e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#RRe (code-08): summary file name bdi carries RTL direction:inherit and unicode-bidi:plaintext",
+      "fromSha256": "070e38c45fb44e28d881d0c0f60c6d39078520f5df704a5e0414d5609a63ce26",
+      "toSha256": "cf94d1193d44ec2eebf07e02fba03f108cafbbe40fa2ba8538cd90b0267dfacd",
+      "from": "fallback:f(\"bdi\",{children:v.name}),children:f(\"bdi\",{children:v.name})",
+      "to": "fallback:f(\"bdi\",{className:\"[&:where(:root[dir=rtl]_*)]:[direction:inherit] [&:where(:root[dir=rtl]_*)]:[unicode-bidi:plaintext]\",children:v.name}),children:f(\"bdi\",{className:\"[&:where(:root[dir=rtl]_*)]:[direction:inherit] [&:where(:root[dir=rtl]_*)]:[unicode-bidi:plaintext]\",children:v.name})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#Z1e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#RRe (code-08): tool summary drops classic text-danger and data-tone=\"danger\" coloring",
+      "fromSha256": "d1f01aa7e2908a2f360eb8104f2668af604e5c9fd77407eb42918d5575333272",
+      "toSha256": "4b9dd178232ef2cc70c9631d0bc370510fe328662d39dd136f9a53d9faefe1f0",
+      "from": "f(\"span\",{className:e.isError?\"text-body text-danger\":\"text-body\",\"data-failed\":e.isError||void 0,children:t===0?ixe(e.verb):e.verb}),e.meta&&_(\"span\",{\"data-tone\":He&&(e.failed||e.blocked)?\"danger\":void 0,className:\"data-[tone=danger]:text-danger\",children:[\" \",e.meta]})",
+      "to": "f(\"span\",{className:\"text-body\",\"data-failed\":e.isError||void 0,children:t===0?ixe(e.verb):e.verb}),e.meta&&_(\"span\",{children:[\" \",e.meta]})"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#Z1e",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#RRe (code-08): tool summary drops the classic text-warning \"Needs approval\" branch (RRe uses TurnStatus state=\"blocked\" / \"Needs your input\")",
+      "fromSha256": "760efd59dca83a19712aec3a9888bf5b87fffd56e0ce2bfcdc27260bbfcb35b3",
+      "toSha256": "5e7fde96549b2d6f10643e6039c28828f0cf3d494051de08438f3c375e1e1c3d",
+      "from": "s=J1($,349,Tt.isAwaiting)?I1($,349,Tt.isAwaiting?f(\"span\",{className:\"text-body text-warning shrink-0\",children:f(Q,{defaultMessage:\"Needs approval\",id:\"RpqjOZsF2J\"})}):null,Tt.isAwaiting):$[350]",
+      "to": "s=null"
     }
   ],
   "publicAssets": []

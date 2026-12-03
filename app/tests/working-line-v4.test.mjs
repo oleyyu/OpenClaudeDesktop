@@ -126,8 +126,10 @@ test('D46: no module state cds-core holds without a publicName is copied (engine
   // publicName, which survey.stateConflicts above proves; was: shared-frame / preload-helper / shared-183 only).
   const held = manifest.modules.flatMap(m => m.heldByViewTabs.map(b => `${m.source}#${b}`));
   assert.ok(held.length > 0);
+  // pass 2 Core (U-ALL-FIX-1126): cds-core wave cc3 (prep 11-26) also holds the pure shared-0 M6 / P6 / k6 (T6's siblings,
+  // d1-lib pure), cut again here by hash. (was: the list without them)
   assert.ok(held.every(k => /^(shared-frame-CJdE5Ria|preload-helper-BBljBeZo|shared-183-B2N6Zy4J|shared-1-D1bGaTaN|shared-2-CsjIBQD8)\.js#/.test(k) || ['shared-0-CnnWnVrT.js#Tl', 'vendor-intl-BJgYK7RA.js#tn',
-    'shared-0-CnnWnVrT.js#T6', 'vendor-motion-Ba5cqrBN.js#Qn'].includes(k)), held.join(' '));
+    'shared-0-CnnWnVrT.js#T6', 'vendor-motion-Ba5cqrBN.js#Qn', 'shared-0-CnnWnVrT.js#M6', 'shared-0-CnnWnVrT.js#P6', 'shared-0-CnnWnVrT.js#k6'].includes(k)), held.join(' '));
 });
 
 test('lazy chunks and assets: the activity sheets load through a dependency-free preload; assets equal the production copies', () => {

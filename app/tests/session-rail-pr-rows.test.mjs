@@ -169,13 +169,15 @@ test('SessionRailChanges with a PR: Ike\'s link row (state glyph, title link, #n
   const html = render({ status: status(), pr: pr(), verb: { onClick() {} }, onOpenPr() {} });
   assert.match(html, /^<nav aria-label="Repository and pull request controls" class="flex flex-col gap-1 empty:hidden"><ul role="list" class="flex flex-col gap-1"><li class="flex flex-col">/);
   assert.doesNotMatch(html, /data-rail-changes-row/, 'a PR link is Ike\'s link layout, not the flat changes row');
-  assert.match(html, /<span role="img" aria-label="Open" class="inline-flex shrink-0 text-git-opened">/, 'kke open glyph, Wc label');
+  // panes-16: 6.28899.6 cac57de41#PI uses text-git-added for open PR glyph (was: text-git-opened).
+  assert.match(html, /<span role="img" aria-label="Open" class="inline-flex shrink-0 text-git-added">/, 'kke open glyph, Wc label');
   // 4.16336.0 c96d752d0: the title link's class drops `truncate` and its text sits in an OverflowTooltip (`f(it, {lazy: !0, …})`).
   assert.match(html, /<a href="https:\/\/github\.com\/acme\/claude-ui-lab\/pull\/42" target="_blank" rel="noopener" class="min-w-0 text-primary hover:underline focus-visible:underline focus-visible:outline-none"><span data-cds="OverflowTooltip" class="block min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap"[^>]*>Rail PR rows<\/span><\/a>/);
   assert.match(html, /<span class="shrink-0">#42<\/span>/);
   assert.match(html, /aria-label="CI: all checks passed"/);
-  // C2-1: CL's passed dot is c219730b0's StatusDot preset (CdsPulse, animate off), no longer a 6px span.
-  assert.match(html, /aria-label="CI: all checks passed" class="inline-flex size-5 shrink-0 items-center justify-center"><span class="contents \[--cds-page-bg:transparent\]"><span data-cds="Pulse" class="[^"]*rounded-full[^"]*" style="background:var\(--cds-text-git-opened\);/); // 4.16336.0 cds-core Pulse adds stacks: variants after rounded-full
+  // panes-16: 6.28899.6 cac57de41#JI rail CI wrapper is `inline-flex h-5 shrink-0 items-center` and #tI passed dot uses `--cds-text-git-added`.
+  // was: class="inline-flex size-5 shrink-0 items-center justify-center" and style="background:var(--cds-text-git-opened);"
+  assert.match(html, /aria-label="CI: all checks passed" class="inline-flex h-5 shrink-0 items-center"><span class="contents \[--cds-page-bg:transparent\]"><span data-cds="Pulse" class="[^"]*rounded-full[^"]*" style="background:var\(--cds-text-git-added\);/);
   assert.doesNotMatch(html, /size-\[6px\]/);
   assert.match(html, /aria-label="More options for Rail PR rows"/);
   assert.match(html, /aria-label="Open changes, 12 added, 3 removed"/);

@@ -2,7 +2,7 @@
 // Edit the extractor or src/titlebar-adapter.mjs, never this file.
 
 var M = {
-  preview: "Play",
+  preview: "Globe",
   artifact: "Artifacts",
   diff: "ChangesPlusMinus",
   terminal: "CommandLinePrompt",

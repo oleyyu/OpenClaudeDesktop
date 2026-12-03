@@ -95,12 +95,14 @@ export function ModeTriggerLoadingLabel({ label, name }) {
 /** The model selector's pill trigger (its menu is the composer's model menu, side top / align end like LK's). */
 // shared-7 pill (:5630-5700): with the effort in the model menu (thinkingStyle not "separate"), the chosen level rides as
 // the pill's tail word `gl(V, ox, B)` after the fast tier (V text-muted without a color preference).
-export function ComposerModelTrigger({ row = false, name, fastLabel = null, effortLabel = null, effortTop = false, loading = false, loadingLabel, className, ...props }) {
+// 6.28899.6 shared-36 XN: while the Ultracode switch is on the pill adds `· Ultracode` (toggleLabel) after the level, in
+// `font-medium text-pro` that gives way under 280px.
+export function ComposerModelTrigger({ row = false, name, fastLabel = null, effortLabel = null, effortTop = false, toggleLabel = null, loading = false, loadingLabel, className, ...props }) {
   return <CdsButton variant="ghost" data-cds="ModelSelector" className={cdsClassNames(MODEL_PILL_CLASS, row && rowModelTriggerClass, className)} {...props}>
     {loading
       // W14-code css/composer/model-pill-spinner: shared-7's pill `i.loading && h(se, { size: "sm" })`, the CDS Spinner.
       ? <span className={MODEL_PILL_LOADING_CLASS}><CdsSpinner size="sm" /><span className="truncate">{loadingLabel}</span></span>
-      : <span className="truncate">{name}{fastLabel ? <span className={cdsClassNames(MODEL_PILL_FAST_CLASS, "sc-fast-label")}>{" "}{fastLabel}</span> : null}{effortLabel ? <span className={cdsClassNames(effortTop ? MODEL_PILL_TOP_EFFORT_CLASS : MODEL_PILL_FAST_CLASS, "sc-effort-tail")} data-top-tier={effortTop ? "" : undefined}>{" "}{effortLabel}</span> : null}</span>}
+      : <span className="truncate">{name}{fastLabel ? <span className={cdsClassNames(MODEL_PILL_FAST_CLASS, "sc-fast-label")}>{" "}{fastLabel}</span> : null}{effortLabel ? <span className={cdsClassNames(effortTop ? MODEL_PILL_TOP_EFFORT_CLASS : MODEL_PILL_FAST_CLASS, "sc-effort-tail")} data-top-tier={effortTop ? "" : undefined}>{" "}{effortLabel}</span> : null}{toggleLabel ? <span className={cdsClassNames(MODEL_PILL_TOP_EFFORT_CLASS, "sc-ultracode-tail")}>{" "}{"· "}{toggleLabel}</span> : null}</span>}
   </CdsButton>;
 }
 

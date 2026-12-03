@@ -2,7 +2,6 @@
 // Edit the extractor or src/source-mcp-app-card-adapters.jsx, never this file.
 import { Ct as e, wt as t } from "./shared-9.mjs";
 function n() {
-  let n = t("CaretRightFilled");
-  return n === void 0 ? void 0 : { name: n, headSize: "sm", dropStyle: e };
+  return (void t, { name: "CaretDownSmall", headSize: "sm", dropStyle: e });
 }
 export { n as t };

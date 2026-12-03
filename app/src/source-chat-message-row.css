@@ -8,7 +8,14 @@
    `mb-1 mt-[var(--msg-gap,1.5rem)]`; a Chat answer (c7dd2633f re with `pb-[var(--msg-assistant-pb,0.75rem)]`) ends with
    its own padding, no extra margin. These restate exactly those utilities over the host rules. */
 .source-transcript-content .source-message.source-user-message[data-chat-user-row] { margin-bottom: .25rem; }
-.source-transcript-content .source-message.source-user-message[data-chat-user-row]:not(:first-child) { margin-top: var(--msg-gap, 1.5rem); }
+/* chat-conversation r4-05 (fix2): cc1aae219's prompt row (sr) is a plain block holding the sr-only h3 and the
+   `flex flex-col items-end gap-1` column; the host's flex-column user row (source-session.css) stays off it. */
+.source-transcript-content .source-message.source-user-message[data-chat-user-row] { display: block; }
+/* U-ALL-FIX-1126 Q12 (option a): cc1aae219's prompt row keeps `mt-[var(--msg-gap,1.5rem)]` on the first prompt too, and the
+   Chat rows' container starts at ca2ef848d's `pt-1` (the messages branch: `l("pt-1", y.rowsProps.className, …)` on $9),
+   not the Code transcript's 48px top reserve (V9, source-transcript.css). The bottom reserve stays. */
+.source-transcript-content[data-chat-transcript] .source-message.source-user-message[data-chat-user-row] { margin-top: var(--msg-gap, 1.5rem); }
+.source-transcript-content[data-chat-transcript][data-transcript-spacing="regular"] { padding-top: .25rem; }
 .source-transcript-content .source-message.source-user-message[data-chat-user-row] + [data-chat-reply-row] > .source-message:first-child { margin-top: 0; }
 .source-transcript-content [data-chat-reply-row] > .source-message[data-testid="assistant-message"] { margin-bottom: 0; }
 /* chat-conversation r3-03: the reply's rows are the content blocks of its one kw / jw (cc1aae219 JY's Qt), not transcript

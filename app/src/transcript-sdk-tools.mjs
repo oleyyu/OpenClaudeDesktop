@@ -18,6 +18,7 @@ import { changeKind, changePath, fileAction } from "./file-tool-model.mjs";
 import { computerUseAction, computerUseToolName } from "./computer-use-model.mjs";
 import { OWN_COMPUTER_USE_TOOLS, SHARED_TOOL_NAMES, ownComputerUseTool } from "../electron/computer-use/actions.mjs";
 import { mcpCallOf, mcpServerSegmentOf, VISUALIZE_SERVER_NAME, VISUALIZE_TOOLS } from "./mcp-app-model.mjs";
+import { connectionInterrupted } from "./item-observation.mjs";
 
 const str = (value) => (typeof value === "string" ? value : "");
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -53,10 +54,11 @@ export const APP_SERVER = "code_desktop";
 export const DYNAMIC_TOOLS = Object.freeze({
   // DeepSeek Harness (codex-app-server) and the renamed OpenCode / ACP tools
   todo_write: "TodoWrite", todowrite: "TodoWrite", TodoWrite: "TodoWrite",
+  update_steps: "TodoWrite", "Run update_steps": "TodoWrite", write_todos: "TodoWrite",
   skill: "Skill", Skill: "Skill",
   exit_plan_mode: "ExitPlanMode", plan_exit: "ExitPlanMode", ExitPlanMode: "ExitPlanMode",
   enter_plan_mode: "EnterPlanMode", EnterPlanMode: "EnterPlanMode",
-  ask_user_question: "AskUserQuestion", question: "AskUserQuestion", AskUserQuestion: "AskUserQuestion",
+  ask_user_question: "AskUserQuestion", ask_question: "AskUserQuestion", question: "AskUserQuestion", AskUserQuestion: "AskUserQuestion",
   job_output: "TaskOutput", TaskOutput: "TaskOutput", BashOutput: "TaskOutput",
   job_list: "TaskList", TaskList: "TaskList",
   job_kill: "TaskStop", TaskStop: "TaskStop", KillShell: "TaskStop",
@@ -219,6 +221,7 @@ const failed = (item) => item.status === "failed" || item.result?.isError === tr
 
 /** The SDK status (and Bc's flags) of an engine item. `awaiting`: an unresolved approval names it. */
 export function sdkToolStatus(item, awaiting = false) {
+  if (item?.[connectionInterrupted] === true) return { status: "unknown", isError: false, unknown: true };
   const status = str(item?.status);
   if (item?.type === "imageGeneration" && ["generating", "inProgress", "in_progress"].includes(status)) return { status: awaiting ? "awaiting_approval" : "running" };
   if (RUNNING.has(status)) return { status: awaiting ? "awaiting_approval" : "running" };
@@ -275,6 +278,21 @@ function aliasedInput(name, input) {
     case "WebFetch": {
       const url = str(input.url) || (/^https?:\/\/\S+$/.test(line) ? line : "");
       return url && !str(input.url) ? { ...rest, url } : input;
+    }
+    case "TodoWrite": {
+      const raw = Array.isArray(input.todos) ? input.todos : Array.isArray(input.steps) ? input.steps : null;
+      if (!raw) return input;
+      const needsMap = !Array.isArray(input.todos) || raw.some((entry) => record(entry) && (!str(entry.content) || !["pending", "in_progress", "completed"].includes(entry.status)));
+      if (!needsMap) return input;
+      const todos = raw.filter(record).map((entry) => {
+        const base = str(entry.content) || str(entry.title) || str(entry.description) || str(entry.text) || str(entry.step);
+        const content = entry.status === "failed" && base && !base.startsWith("[failed]") ? `[failed] ${base}` : base;
+        const status = ["completed", "done", "skipped", "failed", "cancelled", "canceled"].includes(entry.status) ? "completed"
+          : entry.status === "in_progress" || entry.status === "inProgress" ? "in_progress" : "pending";
+        const activeForm = str(entry.activeForm);
+        return { ...(str(entry.id) ? { id: str(entry.id) } : {}), content, status, ...(activeForm ? { activeForm } : {}) };
+      }).filter((entry) => entry.content);
+      return { ...rest, todos };
     }
     default: return input;
   }

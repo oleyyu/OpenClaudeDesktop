@@ -1,5 +1,6 @@
 // E21 (composer-row-effort-in-model-menu): in the row / titlebar placement the Effort chord opens the model menu
 // with its Effort submenu already open on the current level (3.6556.2 c227f4d5e Q6, shared-7 ww / gw).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -215,7 +215,7 @@ export function PlanCommentPopover({ range, selectedText, initialValue, isEditin
 // a comment; while a draft has been typed into, a new selection does not replace it. A mark opens its comment. When
 // the editor closes, focus goes back to the mark it came from.
 const IDLE = Object.freeze({ mode: "idle" });
-function usePlanCommentLayer({ sessionId, canAdd, containerRef }) {
+function usePlanCommentLayer({ sessionId, document = null, canAdd, containerRef }) {
   const [state, setState] = useState(IDLE);
   const [hoveredId, setHoveredId] = useState(null);
   const modeRef = useRef("idle");
@@ -223,8 +223,11 @@ function usePlanCommentLayer({ sessionId, canAdd, containerRef }) {
   const draft = useRef({ opened: "", current: "" });
   const returnFocus = useRef(null), boundary = useRef(null);
   useLayoutEffect(() => { boundary.current = containerRef.current?.closest(`[${PLAN_SCROLL}]`) ?? containerRef.current; });
-  // The docked pane stays mounted across sessions: an open editor belongs to the session it was opened in.
-  useEffect(() => { returnFocus.current = null; setState(IDLE); }, [sessionId]);
+  // The docked pane stays mounted across sessions and plan revisions: an open editor belongs to the session & document it was opened in.
+  useEffect(() => { returnFocus.current = null; setState(IDLE); }, [sessionId, document]);
+  useEffect(() => {
+    if (!canAdd && modeRef.current === "selection") { returnFocus.current = null; setState(IDLE); }
+  }, [canAdd]);
   useEffect(() => {
     const value = state.mode === "editing" ? state.comment.text : "";
     draft.current = { opened: value, current: value };
@@ -259,7 +262,7 @@ function usePlanCommentLayer({ sessionId, canAdd, containerRef }) {
   }, [canAdd, sessionId, containerRef]);
   useEffect(() => {
     if (!sessionId) return undefined;
-    const doc = containerRef.current?.ownerDocument ?? (typeof document === "undefined" ? null : document), view = doc?.defaultView;
+    const doc = containerRef.current?.ownerDocument ?? (typeof globalThis.document === "undefined" ? null : globalThis.document), view = doc?.defaultView;
     if (!doc || !view) return undefined;
     let timer = null, pressedInside = false, selectionChanged = false;
     const cancel = () => { if (timer !== null) { view.clearTimeout(timer); timer = null; } };
@@ -297,10 +300,12 @@ function usePlanCommentLayer({ sessionId, canAdd, containerRef }) {
     setState({ mode: "editing", range, comment });
   }, [sessionId]);
   const submit = useCallback((text) => {
-    if (state.mode === "selection") planCommentsStore.add(sessionId, { quote: state.text, text, startOffset: state.start, endOffset: state.end });
-    else if (state.mode === "editing") planCommentsStore.edit(sessionId, state.comment.id, text);
+    if (state.mode === "selection") {
+      if (!canAdd) { dismiss(); return; }
+      planCommentsStore.add(sessionId, { quote: state.text, text, startOffset: state.start, endOffset: state.end });
+    } else if (state.mode === "editing") planCommentsStore.edit(sessionId, state.comment.id, text);
     dismiss();
-  }, [state, sessionId, dismiss]);
+  }, [state, sessionId, canAdd, dismiss]);
   const remove = useCallback(() => {
     if (state.mode === "editing") planCommentsStore.remove(sessionId, state.comment.id);
     dismiss();
@@ -322,9 +327,17 @@ export function SourcePlanPane({ plan, document = null, renderMarkdown = null, s
   const content = typeof document === "string" && document ? document : null;
   const commentable = !!content && !!sessionId;
   const prose = useRef(null);
+  const lastDocRef = useRef({ sessionId: null, content: null });
+  useEffect(() => {
+    const prev = lastDocRef.current;
+    if (sessionId && prev.sessionId === sessionId && prev.content && content && prev.content !== content) {
+      planCommentsStore.clear(sessionId);
+    }
+    lastDocRef.current = { sessionId, content };
+  }, [sessionId, content]);
   useSyncExternalStore(planCommentsStore.subscribe, planCommentsStore.version, planCommentsStore.version);
   const comments = commentable ? planCommentsStore.get(sessionId) : EMPTY;
-  const { context, popover } = usePlanCommentLayer({ sessionId: commentable ? sessionId : null, canAdd: commentable && commentsEnabled, containerRef: prose });
+  const { context, popover } = usePlanCommentLayer({ sessionId: commentable ? sessionId : null, document: content, canAdd: commentable && commentsEnabled, containerRef: prose });
   // Wh: the marks plugin only while there are comments; pre and math are skipped by both sides.
   const extension = useMemo(() => (commentable ? {
     rehypePlugins: comments.length ? [rehypePlanComments(comments)] : [],

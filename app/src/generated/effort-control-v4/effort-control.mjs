@@ -431,7 +431,7 @@ function S(ne) {
             "aria-keyshortcuts": Xe,
             "aria-disabled": B !== void 0 || void 0,
             className: m(
-              "min-w-0 shrink-0",
+              "min-w-0 shrink-0 whitespace-nowrap",
               B !== void 0 && "opacity-disabled",
               _e,
             ),

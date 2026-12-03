@@ -166,7 +166,19 @@
         "qa",
         "vo"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Aa",
+        "Ga",
+        "Ja",
+        "Ka",
+        "Kw",
+        "Ua",
+        "Wa",
+        "_o",
+        "ja",
+        "ka",
+        "vo"
+      ]
     },
     {
       "target": "shared-123.mjs",
@@ -528,11 +540,22 @@
         "zg"
       ],
       "heldByViewTabs": [
+        "AD",
+        "CD",
         "Cg",
+        "MD",
+        "ND",
         "Nh",
+        "PD",
         "Sg",
+        "TD",
         "Zj",
-        "bg"
+        "bg",
+        "hD",
+        "jD",
+        "kD",
+        "mD",
+        "wD"
       ]
     },
     {
@@ -2518,7 +2541,7 @@
       "target": "c21f11e6d.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "43621798662bb91aeb5261b3fa0f53a49a9d191afc25721423dcb4b8c32b6cdb",
+      "sha256": "548cbf54b2ffc3b92b818b6e0c2ae4dcd0b7f4c0d2a22699c48f065bf3154cf4",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3264,6 +3287,32 @@
         "uA as bm",
         "sA as Sm"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#bl (cowork-19): an unselected browser row hovers with the ghost fill",
+      "fromSha256": "03f369ec014d06ac83a522495bb79ef02b288b2b6a1785c5bf9262d2ac4ef89a",
+      "toSha256": "28a3cf825989177d7c7cfb530eb994e5b45fe30fa80bc5db52db30efab98f7af",
+      "from": "i?\"bg-neutral-30 hover:bg-neutral-30\":\"hover:bg-surface-0\"",
+      "to": "i?\"bg-neutral-30 hover:bg-neutral-30\":\"hover:bg-fill-ghost-hover\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#bl (cowork-19): the Choose in Chrome row hovers with the ghost fill",
+      "fromSha256": "833e624113956a43ea0d42ce6359612565d7080b7cd4d8700318e5af3eca560a",
+      "toSha256": "6b4f92a26268aed89d72a2e7f377fe99b2bf36268b5a98335c02d4ec22fbcfbe",
+      "from": "className:\"w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-surface-0 transition-colors\"",
+      "to": "className:\"w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-fill-ghost-hover transition-colors\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#jb",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#zl (cowork-07): the flat Claude in Chrome row may shrink (min-w-0), so long domains truncate instead of widening the panel",
+      "fromSha256": "432e0c796ab32330fa0ad35c023f4f1affb0d3086e782305e22ae2fe5f6275ef",
+      "toSha256": "e9502f151417c7c10250b9b7bd09282edf84a257e55b690024241a2674a35f81",
+      "from": "h(\"span\",{className:\"flex items-center gap-2.5 py-1.5\",children:[p(\"span\",{className:qg.glyph",
+      "to": "h(\"span\",{className:\"flex min-w-0 items-center gap-2.5 py-1.5\",children:[p(\"span\",{className:qg.glyph"
     }
   ],
   "publicAssets": []

@@ -1332,7 +1332,7 @@
       "target": "c2d611398.mjs",
       "source": "c2d611398-B4PMFQ_p.js",
       "sourceSha256": "1f598d74d0f409ded59ac613d7223c7de74aec06099c8b08022d43b746677eca",
-      "sha256": "6ebf683fecf78ca5ec1a7f1855f7d6859fb967b3fc89832014df57218465ee28",
+      "sha256": "03b8856cacf8df7dcff7d697b5797f76ba8d62d928d3330ae87f3fd8acf854d1",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3590,6 +3590,120 @@
         "r=ht??($e&&Ye===null?0:null),a=le!==null",
         "p(T3,{sessionRef:t,onCompact:e,autoCompactSettable:n,contextTokens:Ye,contextTokensOutdated:mt,cold:Ot,summary:gt,contextPct:r,contextUsage:qe,windowFacts:Je,isFetching:Wt,staleSince:ge,turnRunning:J,noData:Ut,reportDue:Kt,windowOnly:a,staleEngineNotice:Ze,expanded:x,onToggle:be,memoryFileLink:ye})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#ae",
+      "why": "6.28899.6 ce96f5751-pft2xzlm.js#ie (panes-15): Compute sinceRoomAt slot index when liveTokens is present without a since row",
+      "fromSha256": "da2643c81f9f23a2263522d2cfff76532ea4a588448687601659e466c56df059",
+      "toSha256": "e8153853fe4b39689cdda22bb277c9e7f3dfb42d06c97ea80452f0c080d64b13",
+      "from": "meterCategories:[",
+      "to": "sinceRoomAt:r!==null&&!x?a.length:null,meterCategories:["
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#ce",
+      "why": "6.28899.6 ce96f5751-pft2xzlm.js#le (panes-15): Destructure sinceRoomAt from breakdown model",
+      "fromSha256": "19132582119a41de269eb9c768929b1eea63122a1632067d29ded9d8a1ecba81",
+      "toSha256": "17290df7134aaa9c47b928591c0235aad8cefc1191672f41e3ac874356e987c1",
+      "from": "{legend:F,meterCategories:I,meterValues:z,barTotal:B,usedTokens:U,usedPct:W}=J3($,1,S,h,i)",
+      "to": "{legend:F,sinceRoomAt:sr,meterCategories:I,meterValues:z,barTotal:B,usedTokens:U,usedPct:W}=J3($,1,S,h,i)"
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#ce",
+      "why": "6.28899.6 ce96f5751-pft2xzlm.js#le (panes-15): Reserve context-since-room spacer row at sinceRoomAt in rail legend list",
+      "fromSha256": "3e37dada15d9f5a3bb4bf5e4fda37c951cb31b25e35a2f61c4f8db49b1c9993f",
+      "toSha256": "e404597430746edf32843fa3303238e2c7170df5e0efdf96b5bfa7af1311409d",
+      "from": "s=b.length>0&&e(de,{children:e(g,{children:S(b)})})",
+      "to": "s=(_r=>_r.length>0&&e(de,{children:e(g,{children:_r})}))(sr===null?S(b):S(b).toSpliced(sr,0,e(\"div\",{\"data-testid\":\"context-since-room\",\"aria-hidden\":!0,className:w?ve:_e},\"since-room\")))"
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#ce",
+      "why": "6.28899.6 ce96f5751-pft2xzlm.js#le (panes-15): Card breakdown header title uses min-w-0 instead of shrink-0",
+      "fromSha256": "7dacc7e19fa822964618e8ba5e7837e2b64decd45ec1c65655273ada56739812",
+      "toSha256": "43e00300fa1247819d25fed440deff2cf893bd34a1edf4ccca3457176ed56605",
+      "from": "className:\"text-body text-primary shrink-0\"",
+      "to": "className:\"text-body text-primary min-w-0\""
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#ce",
+      "why": "6.28899.6 ce96f5751-pft2xzlm.js#le (panes-15): Card breakdown header summary uses whitespace-nowrap instead of truncate",
+      "fromSha256": "bd671a45c1b2a3950a94cc86685f5839556116ecef8f311af2a346c40f185c89",
+      "toSha256": "cab19395e2441c900c7c08a86228db1d0bb070c5c25478ab0df335bc50eebb12",
+      "from": "className:\"text-footnote text-muted-as-secondary tabular-nums truncate flex-1 text-end\"",
+      "to": "className:\"text-footnote text-muted-as-secondary tabular-nums whitespace-nowrap flex-1 text-end\""
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#ce",
+      "why": "6.28899.6 ce96f5751-pft2xzlm.js#le (panes-15): Card breakdown percentage column uses min-w-[44px] and whitespace-nowrap",
+      "fromSha256": "bd240715d543962f7262c5503d70a3336638a1af7a7f482f7438aefeb381e257",
+      "toSha256": "0e8917775c6d427cffcafb5319b95628a588849fdafef0d528dcbe5c1e75cc5d",
+      "from": "className:\"text-primary shrink-0 tabular-nums w-[44px] text-end\"",
+      "to": "className:\"text-primary shrink-0 tabular-nums min-w-[44px] text-end whitespace-nowrap\""
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#Se",
+      "why": "6.28899.6 ce96f5751-pft2xzlm.js#be (panes-15): Rail breakdown percentage column uses min-w-11 and whitespace-nowrap",
+      "fromSha256": "edadb38b9e6305fa865adbff98994306e9577db1119fe7eb537843e329d498e6",
+      "toSha256": "7f813d9f4342423b389587e0808962a3925d804eccf470ef60e8d22c4acc493c",
+      "from": "\"w-11 shrink-0 text-end tabular-nums\"",
+      "to": "\"min-w-11 shrink-0 text-end tabular-nums whitespace-nowrap\""
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#Ce",
+      "why": "6.28899.6 ce96f5751-pft2xzlm.js#X (panes-15): Popover disclosure caret adds contrast-more:text-secondary",
+      "fromSha256": "464b880fa43b876ec786e2d0865866b93503b72b4070f3bf49532ff8cbf29576",
+      "toSha256": "f479cf12d5b0cc34b6e7ab521c5d143223e9460b5097d8313e1643652d135622",
+      "from": "caret:\"text-disabled transition-transform duration-fast motion-reduce:transition-none\"",
+      "to": "caret:\"text-disabled contrast-more:text-secondary transition-transform duration-fast motion-reduce:transition-none\""
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#Ye",
+      "why": "6.28899.6 c2d611398-0kDX5doX.js#q (panes-15): Context window toggle drops the outline on keyboard focus (the shadow ring stays)",
+      "fromSha256": "42bdaf2a1a8b271ed2fea57fee360f0e38825030c9e0c684e3d82d6665da40b1",
+      "toSha256": "0bbd3a624eeb39623ba53c98ddd3f2e388b8b73511cee4d8c9adc850d7358b66",
+      "from": "className:\"group flex items-center gap-2 px-lg py-xs min-h-[20px] text-start outline-none focus-visible:shadow-focus rounded\"",
+      "to": "className:\"group flex items-center gap-2 px-lg py-xs min-h-[20px] text-start outline-none focus-visible:shadow-focus focus-visible:outline-hidden rounded\""
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#Ye",
+      "why": "6.28899.6 c2d611398-0kDX5doX.js#q (panes-15): Support layout=\"railInPopover\" (rail markup without height hold/measure)",
+      "fromSha256": "a000f5edc7308d8c5f6cce7e651076d504586f453ae6d0a277fdc4b4d60900c5",
+      "toSha256": "0d1125dd2c299f31ace8d95501af33d94d2a13d3dfab49d522aa4aba93cfb03f",
+      "from": "M=k===\"rail\",N=M?\"px-xs\":\"px-lg\",P=(M?!T:j)&&o&&c===null,F=d(null),z=M&&o,B=z&&c===null&&!w&&(l||E),V=Je(F,z,B)",
+      "to": "M=k!==\"popover\",_rP=k===\"railInPopover\",N=M?\"px-xs\":\"px-lg\",P=(M?!T:j)&&o&&c===null,F=d(null),z=M&&o,B=z&&c===null&&!w&&(l||E),V=Je(F,z&&!_rP,B&&!_rP)"
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#Ye",
+      "why": "6.28899.6 c2d611398-0kDX5doX.js#q (panes-15): Suppress empty breakdown placeholder row in railInPopover unless fetching or windowOnly",
+      "fromSha256": "b9cf7d63af71bde48515f6109c2e2be51d35c606abbf16fdbf254d5afd8b4719",
+      "toSha256": "8a08daba32be3cd20502216a4b7cddb6965b5b6b1d7d05486083c83bf0653e00",
+      "from": "P&&e(\"div\",{className:`mt-pad-xs ${N} pb-xs flex min-h-6 items-center text-footnote text-secondary`,",
+      "to": "P&&(!_rP||l||B||(D&&!w&&!E))&&e(\"div\",{className:`mt-pad-xs ${N} pb-xs flex min-h-6 items-center text-footnote text-secondary`,"
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#Ye",
+      "why": "6.28899.6 c2d611398-0kDX5doX.js#q (panes-15): Stale engine notice uses inset `${q} py-xs`",
+      "fromSha256": "0124122106b58c0f1c77607f3cd171d0bcc5670de6265b24c3e6cdbbd0d2e899",
+      "toSha256": "b2553783870d05cc6a454c2e0f15c87f282068b112366755fd831d3dc95245b5",
+      "from": "className:`${M?\"px-xs\":\"px-3\"} pb-[3px] text-footnote text-secondary`",
+      "to": "className:`${N} py-xs text-footnote text-secondary`"
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#Ye",
+      "why": "6.28899.6 c2d611398-0kDX5doX.js#q (panes-15): Render data-testid=\"context-held-room\" spacer and hoist status line when holding height",
+      "fromSha256": "2b3c3be5e524d01995ce9f97e2fb9f0001f39f76bf52c4a7c1e9a349b67a44f8",
+      "toSha256": "34b428529156e5dff4cdd7178eb1d2f75d146f1ff4d272283022159a818ba086",
+      "from": "children:[W,q,J,Y,X,Z]",
+      "to": "children:[W,q,V>0&&Z,V>0&&e(\"div\",{\"data-testid\":\"context-held-room\",className:\"grow\"}),J,Y,X,!(V>0)&&Z]"
+    },
+    {
+      "binding": "c2d611398-B4PMFQ_p.js#$e",
+      "why": "6.28899.6 c2d611398-0kDX5doX.js#fe (panes-15): Compact action hint uses flex + CdsOverflowTooltip",
+      "fromSha256": "0fac0e5e513c713ac2f1fd89b5be3b07052b778191ef85de689a43b0a4582222",
+      "toSha256": "bb739f14bea820caf9a5b5855d356f1d09d93985633ab9090190f04acf3587ef",
+      "from": "e(\"span\",{id:c,className:\"flex-1 min-w-0 truncate text-secondary\",children:s})",
+      "to": "e(\"span\",{id:c,className:\"flex flex-1 min-w-0 text-secondary\",children:e(b,{children:s})})"
     }
   ],
   "publicAssets": []

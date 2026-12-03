@@ -14,12 +14,30 @@
 //   m = s ? "progressive-markdown" : "standard-markdown"; dC = c89efce1a us = "prose"; te / V are GrowthBook
 //   __gb__2215170874 / __gb__817024762, off without GrowthBook (E49); n = the block's citations (the local cores return
 //   none, so no citation pill is drawn until a core does).
-import React, { createContext, useCallback, useContext, useEffect } from 'react';
-import { ChatTextMarkdown } from './generated/chat-renderer/chat-text.mjs';
-import { useCodeBlockTheme } from './generated/chat-markdown/code-block.mjs';
-import { ChatCodeStyleContext } from './source-chat-markdown-adapters.jsx';
-import { registerChatLinkOpener } from './source-chat-renderer-adapters.jsx';
+//
+// chat-cowork-1to1-20261126 transcript lane (U-ALL-FIX-1126 Q16, chat-conversation-r4-06): the renderer is now the
+// 4.16336.0 one, src/generated/chat-renderer-v4 (scripts/extract-chat-renderer-v4.mjs): cc1aae219 EP (ChatTextMarkdown)
+// over c89efce1a Mu (StandardMarkdown), whose code blocks are chat-markdown-v4's (its own useCodeBlockTheme) and whose
+// links open through cds-core cdsOpenWindow (window.open, answered by electron/main.cjs setWindowOpenHandler ->
+// openExternalLink). 4.16336.0 cc1aae219 case "text" feeds it:
+//   m(EP, { text: e, blockCitations: n, messageUuid: ae, className: h, rootAttributes: g, isStreaming: s, mountedTextShown: Ae,
+//           holdBack: v, onOpenArtifact: ce, onLinkClick: ye, unlinkHref: be, headingLevelOffset: 1, typography: zv,
+//           smartQuotes: V, mathPlaceholders: H, rubyAnnotations: !0, onSettledCommit: De, onFirstChunk: y, onFirstPaint: Ne,
+//           letterDirection: te, directionTelemetry: !0 })
+//   zv = c89efce1a Pl = "prose"; g = u ? shared-183 Nd : void 0 with u = a `text` block not sent to the user, Nd =
+//   { [shared-0 t_ = "data-perf-reply-text"]: "" }; V / te / H are GrowthBook gates, off without GrowthBook (E49); the
+//   telemetry callbacks (De / y / Ne) report nothing here (E59). The 3.6556.2 graph (src/generated/chat-renderer) stays for
+//   its other consumers (generated/code-transcript, generated/sidebar-hover-card, the artifact library's preview in
+//   source-artifact-chat-preview.jsx), none of them a Chat answer.
+//   transcript fix2: this file no longer links the 3.6556.2 graph either; its link opener registry
+//   (source-chat-renderer-adapters.jsx registerChatLinkOpener) served only 3.6556.2 openChatLinkWindow, which the v4
+//   renderer never calls (its links go through cds-core cdsOpenWindow).
+import React, { createContext, useCallback, useContext } from 'react';
+import { ChatTextMarkdown } from './generated/chat-renderer-v4/index.mjs';
 import { chipPathOpenable } from './user-inline-model.mjs';
+
+// shared-183 Nd (official `rootAttributes` of a reply's text block): the prose root carries data-perf-reply-text="".
+const REPLY_TEXT_ROOT_ATTRIBUTES = Object.freeze({ 'data-perf-reply-text': '' });
 
 // The Chat surface around a row: source-transcript.jsx provides its link opener (href => void) when messageActions.surface
 // is "chat", and null otherwise (the Code transcript). A row's answer renderer reads it to pick SourceChatMarkdown.
@@ -33,7 +51,8 @@ export function ChatSurfaceAnswer({ text = '', fallback = null }) {
   const openLink = useContext(ChatMarkdownSurface);
   if (!openLink) return fallback;
   const { isStreaming = false, cwd = null, onOpenFileRef = null } = fallback?.props ?? {};
-  return <SourceChatMarkdown text={text} isStreaming={isStreaming} onOpenLink={openLink} cwd={cwd} onOpenFileRef={onOpenFileRef} />;
+  return <SourceChatMarkdown text={text} isStreaming={isStreaming} onOpenLink={openLink} cwd={cwd} onOpenFileRef={onOpenFileRef}
+    rootAttributes={REPLY_TEXT_ROOT_ATTRIBUTES} />;
 }
 
 const WEB_URL = /^(?:https?:|mailto:|tel:)/i;
@@ -58,12 +77,9 @@ export function openUnhandledAnchor(event, onOpenLink) {
 }
 
 export function SourceChatMarkdown({ text = '', isStreaming = false, onOpenLink = null, cwd = null, onOpenFileRef = null,
-  blockCitations, messageUuid }) {
-  const { codeStyle } = useCodeBlockTheme();
-  // c82d645d5 J / c89efce1a sc open a confirmed link or image through cdsOpenWindow, which the host answers with this.
-  useEffect(() => (onOpenLink ? registerChatLinkOpener((url) => onOpenLink(url)) : undefined), [onOpenLink]);
-  // J calls onLinkClick first (`p(e, z)`, z the rendered href) and stops when it is default-prevented: a `computer://`
-  // link opens its file (cc1aae219's handler opens it in the conversation's file drawer).
+  blockCitations, messageUuid, rootAttributes }) {
+  // J (shared-12) calls onLinkClick first (`u(e, P)`, P the rendered href) and stops when it is default-prevented: a
+  // `computer://` link opens its file (cc1aae219's handler opens it in the conversation's file drawer).
   const onLinkClick = useCallback((event, href) => {
     const path = computerLinkPath(href);
     if (path !== null && onOpenFileRef && chipPathOpenable(path, cwd)) { event.preventDefault(); onOpenFileRef({ path }); }
@@ -71,12 +87,10 @@ export function SourceChatMarkdown({ text = '', isStreaming = false, onOpenLink 
   const onClick = useCallback((event) => openUnhandledAnchor(event, onOpenLink), [onOpenLink]);
   const onAuxClick = useCallback((event) => { if (event.button === 1) openUnhandledAnchor(event, onOpenLink); }, [onOpenLink]);
   // `contents`: the click boundary takes no box, so the renderer's prose root lays out as cc1aae219 draws it.
-  return <ChatCodeStyleContext.Provider value={codeStyle}>
-    <div className="contents" onClick={onClick} onAuxClick={onAuxClick}>
-      <ChatTextMarkdown text={text} blockCitations={blockCitations} messageUuid={messageUuid}
-        className={isStreaming ? 'progressive-markdown' : 'standard-markdown'} isStreaming={isStreaming}
-        onLinkClick={onLinkClick} headingLevelOffset={1} typography="prose" smartQuotes={false}
-        letterDirection={false} directionTelemetry />
-    </div>
-  </ChatCodeStyleContext.Provider>;
+  return <div className="contents" onClick={onClick} onAuxClick={onAuxClick}>
+    <ChatTextMarkdown text={text} blockCitations={blockCitations} messageUuid={messageUuid}
+      className={isStreaming ? 'progressive-markdown' : 'standard-markdown'} rootAttributes={rootAttributes}
+      isStreaming={isStreaming} onLinkClick={onLinkClick} headingLevelOffset={1} typography="prose" smartQuotes={false}
+      mathPlaceholders={false} rubyAnnotations letterDirection={false} directionTelemetry />
+  </div>;
 }

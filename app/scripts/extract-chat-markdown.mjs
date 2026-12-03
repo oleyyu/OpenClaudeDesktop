@@ -52,6 +52,7 @@ import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle
 import * as official from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
 import { viewTabsManifestFor } from './view-tabs-compat.mjs';
+import { ports6, portVersion as official6Version } from './official-6-ports.mjs';
 
 const { referenceVersion, referenceSnapshot, ionSource: source, looseFeature } = official;
 const root = path.resolve(import.meta.dirname, '..');
@@ -440,12 +441,13 @@ const target4 = (() => {
       { target: 'invariant.mjs', source: 'vendor-all-0-uUCo-eCX.js', exports: { Ht: 'invariant' }, aliases: { Ht: 'r' },
         features: { Ht: [loose('if (!e) throw Error(Vt);', { keep: ['Vt'] })], Vt: ['"Invariant failed"'] } },
       { target: 'code-block-support.mjs', source: 'shared-31-C9BqSSuD.js',
-        exports: { lv: 'stripCitationDirectives', Kw: 'CodeBlockFindOmittedContext', Ww: 'CodeBlockHeaderActionsContext',
-          Gw: 'CodeBlockCopyCallbackContext', __: 'antCitationDirective' },
-        aliases: { lv: 'Ur', Kw: 'Et', Ww: 'Tt', Gw: 'wt', __: 'Wr' },
-        // The three contexts are told apart by the code block that reads them (code-block.mjs Jg / Kg features).
+        // cds-core wave cc3 (prep 11-26) publishes the three code-block contexts Kw / Ww / Gw (ctx_shared31_Kw / _Ww / _Gw: the
+        // UserMessage body's code fences read the same ones), so code-block.mjs links them from cds-core (one instance, D1).
+        // Was: exports also Kw: 'CodeBlockFindOmittedContext', Ww: 'CodeBlockHeaderActionsContext', Gw: 'CodeBlockCopyCallbackContext'
+        // (aliases Et / Tt / wt, features `Kw = w(!1)` / `Ww = w(null)` / `Gw = w(null)`).
+        exports: { lv: 'stripCitationDirectives', __: 'antCitationDirective' },
+        aliases: { lv: 'Ur', __: 'Wr' },
         features: { lv: [loose('return e.replace(y_, "");', { keep: ['y_'] })], y_: ['{citations="${v_}"\\}`'],
-          Kw: [loose('Kw = w(!1)', { keep: ['Kw'] })], Ww: [loose('Ww = w(null)', { keep: ['Ww'] })], Gw: [loose('Gw = w(null)', { keep: ['Gw'] })],
           __: ['__ = "antCitation"'] } },
       { target: 'stable-callback.mjs', source: 'shared-0-CnnWnVrT.js', exports: { Se: 'useStableCallback' }, aliases: { Se: 'NT' },
         features: { Se: [loose('return t.current(...n);'), loose('be(t, e);', { keep: ['be'] }), loose('[r] = p(n);')], be: [loose('e.current = t;')] } },
@@ -463,9 +465,11 @@ const target4 = (() => {
       { target: 'code-block.mjs', source: 'shared-11-CNsu0Zu8.js',
         exports: { Qg: 'ChatMarkdownComponents', Jg: 'ChatCodeBlock', Ns: 'useCodeBlockTheme', Dm: 'useCodeBlockStreaming' },
         aliases: { Qg: 'vn', Jg: null, Ns: '$n', Dm: 'Cn' },
-        // Em: the streaming context a renderer's block shell provides (3.6556.2 bv); Ms: the mode Ns falls back to when no
-        // CDS mode store is provided ("light"), exported so a host can provide it.
-        reexports: { Em: 'CodeBlockStreamingContext', Ms: 'CodeBlockModeFallbackContext' },
+        // Em (the streaming context a renderer's block shell provides, 3.6556.2 bv) and Ms (the mode Ns falls back to when no
+        // CDS mode store is provided, "light"), and Xg (the math classes set): cds-core wave cc3 (prep 11-26) publishes them
+        // (ctx_shared11_Em / ctx_shared11_Ms / state_shared11_Xg), so they are linked from there; a host provides them through
+        // the cds-core facade. Was: reexports { Em: 'CodeBlockStreamingContext', Ms: 'CodeBlockModeFallbackContext' } and
+        // features Ms `Ms = w("light")`, Em `Em = w(!1)`, Xg `new Set(["math", "math-inline", "math-display"])`.
         features: {
           Qg: ['blockQuote: (e) =>', '"border-s-2 border-border-100 ps-2"', loose('pre: Jg,', { keep: ['Jg'] }), loose('let o = a === void 0 ? "chip" : a,'),
             '"[&:not(:last-child)_ul]:pb-1 [&:not(:last-child)_ol]:pb-1 list-disc space-y-2.5 ps-7"', loose('let e = Zg(r);', { keep: ['Zg'] }),
@@ -484,9 +488,80 @@ const target4 = (() => {
           yi: ['"Syntax highlighting has been disabled due to code size."'],
           vi: ['"Only the beginning is shown: This text is too large to display in full."'],
           Ns: [loose('r = n === "dark" ? As : js;', { keep: ['As', 'js'] }), '{ codeStyle: r, mode: n }', loose('t = E(Ms),', { keep: ['Ms'] })],
-          Ms: ['Ms = w("light")'], Dm: [loose('return E(Em);', { keep: ['Em'] })], Em: [loose('Em = w(!1)', { keep: ['Em'] })],
-          ii: ['ii = 204800'], Yg: ['"bg-text-200/5 border border-0.5 border-border-300 text-danger-000 whitespace-pre-wrap rounded-[0.4rem] px-1 py-px text-[0.9rem]"'],
-          Xg: ['new Set(["math", "math-inline", "math-display"])'] },
+          Dm: [loose('return E(Em);', { keep: ['Em'] })],
+          ii: ['ii = 204800'], Yg: ['"bg-text-200/5 border border-0.5 border-border-300 text-danger-000 whitespace-pre-wrap rounded-[0.4rem] px-1 py-px text-[0.9rem]"'] },
+        // claude-6.28899.6-1to1-20261130 chat-13 / chat-14: 6.28899.6 shared-5-psTP1UDv.js Oy (the Markdown components) / Ty
+        // (the code block) changes, reproduced on this cut (scripts/official-6-ports.mjs). Not ported (new 6 bindings this
+        // cut has no counterpart for): kp (no-language blocks that read as tables keep `not-print:flow-root not-print:w-max
+        // print:!whitespace-pre-wrap pe-3.5` and do not wrap), xp (plain text in its own direction), Ku (arrived), wy
+        // (same normalisation as here), and the removal of `bare` (code-transcript-v4 still draws bare blocks).
+        ports: [
+          { item: 'chat-13', local: 'Yg', official: 'shared-5-psTP1UDv.js#Oy',
+            from: '"bg-text-200/5 border border-0.5 border-border-300 text-danger-000 whitespace-pre-wrap rounded-[0.4rem] px-1 py-px text-[0.9rem]"',
+            to: '"cds-inline-code"', evidence: ['o==="chip"&&"cds-inline-code"'],
+            why: 'chip inline code is the neutral .cds-inline-code (c6a992d55-8S23x7Br.css), not the red text-danger-000 chip' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: '/language-(\\w+)/.exec(t || "")', to: '/language-(\\w[\\w#+-]*)/.exec(t || "")', evidence: ['/language-(\\w[\\w#+-]*)/.exec(t||"")'],
+            why: 'the language id may carry # + - (c#, c++, objective-c)' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: '"code-block__code !my-0 !rounded-[var(--msg-block-radius,0.5rem)] !text-sm !leading-relaxed p-3.5"',
+            to: 's("code-block__code !my-0 !rounded-[var(--msg-block-radius,0.5rem)] !text-[length:var(--msg-code-block-size,0.875rem)] !leading-relaxed p-3.5", g.split("\\n", 33).length > 32 && "print:!break-inside-auto print:overflow-clip")',
+            evidence: ['"code-block__code !my-0 !rounded-[var(--msg-block-radius,0.5rem)] !text-[length:var(--msg-code-block-size,0.875rem)] !leading-relaxed p-3.5"',
+              '"print:!break-inside-auto print:overflow-clip"', '.split(`\n`,33)', '.length>32'],
+            why: 'the code size reads --msg-code-block-size; a block over 32 lines may break across printed pages' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: '"focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100"',
+            to: '"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-100"',
+            why: 'the focusable block hides its outline only for keyboard focus' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: '"sticky opacity-0 group-hover/copy:opacity-100 group-focus-within/copy:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100 top-2 py-2 h-12 w-0 float-right"',
+            to: '"static opacity-0 transition-[position] transition-discrete duration-0 delay-300 group-hover/copy:sticky group-hover/copy:opacity-100 group-hover/copy:delay-0 group-focus-within/copy:sticky group-focus-within/copy:opacity-100 group-focus-within/copy:delay-0 pointer-coarse:sticky pointer-coarse:opacity-100 [@media(hover:none)]:sticky [@media(max-resolution:1.99dppx)]:sticky [@media(hover:none)]:opacity-100 top-2 py-2 h-12 w-0 float-right"',
+            why: 'the copy button holder is static until the block is hovered / focused (sticky after a 300ms delay when it leaves)' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: '"text-secondary text-caption-regular font-sans p-3.5 pb-0"', to: '"text-secondary text-caption-regular font-sans p-3.5 pb-0 print:break-after-avoid"',
+            why: 'the language caption stays with its code when printed' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: 'className: "overflow-x-auto",', to: 'className: s("overflow-x-auto", g.split("\\n", 33).length > 32 && "print:overflow-x-clip"),',
+            evidence: ['"overflow-x-auto"', '"print:overflow-x-clip"'], why: 'a printed long block clips instead of scrolling' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: 'className: s(F, f && ["w-max min-w-full", P]),', to: 'className: s(F, f && ["w-max min-w-full", P], !f && l && !p && "before:float-end before:h-5 before:w-8"),',
+            evidence: ['o&&!c&&"before:float-end before:h-5 before:w-8"'],
+            why: 'a header-less (no language) block reserves the copy button corner with a floated ::before (l = flagShowCodeHeader, p = the language match; both fixed for a block, so the memo slot keeps its deps)' },
+          // claude-6.28899.6-1to1 chat-14 (fix2): the Mermaid branch passes scrollsWhenWide (= flagShowCodeHeader, fixed for a
+          // block, so the memo slot keeps its deps). The branch sits behind claude_ai_markdown_mermaid_render, which reads
+          // off here, so ChatMermaidDiagram is never reached; the prop is carried for the day the gate opens.
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: 'c(Ug, { code: g, mode: b, autoLabelDirection: !0 })', to: 'c(Ug, { code: g, mode: b, autoLabelDirection: !0, scrollsWhenWide: l })',
+            evidence: ['{code:p,mode:b,autoLabelDirection:!0,scrollsWhenWide:o}'], why: 'a wide diagram scrolls inside a headed block' },
+          // claude-6.28899.6-1to1 chat-14 (r2-fix): the shape tests. 6 Ty computes m = xp(p, u) (a plain-text fence of RTL prose
+          // keeps each line in its own direction) and P = o && !u && !m && kp(p) (a header-ful no-language fence that reads
+          // as a table keeps its columns: no wrapping, the code box as wide as its widest line). Both are pure functions,
+          // ported to src/source-chat-code-block-shape.mjs and linked through portImports below (no cds-core change). They
+          // are not memoised as in 6 (same values each render; g / h / f are slot-33 deps, l is fixed for a block). The bare
+          // branch (code-transcript-v4 only; 6 removed bare) keeps its 4.16 behaviour. 6 Ty's `arrived: Ku(wy)` reads the
+          // paced-stream context Bu, which nothing provides here (null -> undefined), so it is not passed (gate-off).
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: 'P = T ? "pe-20" : "pe-14",',
+            to: 'P = T ? "pe-20" : "pe-14", ownDirection = !f && codeLinesInOwnDirection(g, h), readsAsTable = !f && l && !h && !ownDirection && codeReadsAsTable(g),',
+            evidence: ['K2($,5,p,u,xp(p,u))', 'o&&!u&&!m&&kp(p)'], why: 'the code block tests its text for RTL prose lines (xp) and a plain-text table (kp)' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: 'codeTagClassName: f ? "!text-primary" : void 0,',
+            to: 'codeTagClassName: f ? "!text-primary" : readsAsTable ? "not-print:flow-root not-print:w-max print:!whitespace-pre-wrap pe-3.5" : void 0, linesInOwnDirection: ownDirection,',
+            evidence: ['codeTagClassName:P?"not-print:flow-root not-print:w-max print:!whitespace-pre-wrap pe-3.5":void 0,', 'linesInOwnDirection:m'],
+            why: 'a table-shaped fence is drawn as wide as its widest line (wrapping again in print); RTL prose lines keep their own direction' },
+          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
+            from: 'wrapLongLines: !f && !p,', to: 'wrapLongLines: !f && ((!p && !readsAsTable) || ownDirection),',
+            evidence: ['wrapLongLines:!c&&!P||m'], why: 'a no-language fence wraps unless it reads as a table; RTL prose lines always wrap' },
+        ],
+        // claude-6.28899.6-1to1 chat-14 (r2-fix): 6.28899.6 declarations with no 4.16 counterpart, ported with citation into
+        // a host module and imported under their own (non-minified) names. Each must be an export of `from`, and the cited
+        // 6.28899.6 declaration must still carry every `evidence` fragment (scripts/official-6-ports.mjs officialCarries).
+        portImports: {
+          codeReadsAsTable: { from: '../../source-chat-code-block-shape.mjs', name: 'codeReadsAsTable', official: 'shared-5-psTP1UDv.js#kp',
+            evidence: ['if(r===8&&t<2||i.split(wp).some(e=>Op(80,e)))return!1;', 'return t>=2'] },
+          codeLinesInOwnDirection: { from: '../../source-chat-code-block-shape.mjs', name: 'codeLinesInOwnDirection', official: 'shared-5-psTP1UDv.js#xp',
+            evidence: ['e.length>2e4', 'vp(e).length===1'] },
+        },
         // Same-chunk declarations the host answers: local -> { from, name, features } (features on the declaration).
         host: {
           // The shiki highlighter (worker / in-page engines, grammar registration, 2s in-page budget).
@@ -703,8 +778,37 @@ async function extractTarget(contract, { check }) {
     if (unreached.length) throw Error(`${spec.target}: listed bindings ${unreached.join(', ')} are not part of the module`);
     const unusedHosts = Object.keys(spec.host ?? {}).filter(name => !imports.has(name));
     if (unusedHosts.length) throw Error(`${spec.target}: host answers ${unusedHosts.join(', ')} are no longer reached`);
+    // spec.portImports (claude-6.28899.6-1to1 chat-14 r2-fix): a 6.28899.6 declaration with no 4.16 counterpart that a port
+    // below calls, answered by a host module that reproduces it with citation. The local must be free in this chunk, the
+    // host must export it, and the cited 6.28899.6 declaration must carry every evidence fragment (ports6 check only).
+    for (const [local, port] of Object.entries(spec.portImports ?? {})) {
+      if (selected.has(local) || imports.has(local) || src.program.scope.getBinding(local)) throw Error(`${spec.target}: port import ${local} collides with a binding of ${spec.source}`);
+      await assertHostExport(`${spec.target}: port import ${local}`, port.from, port.name);
+      await ports6([{ item: `${spec.target} ${local}`, official: port.official, binding: `${spec.source}#${local}`, from: local, to: local,
+        evidence: port.evidence, why: 'port import evidence' }]);
+      imports.set(local, { from: port.from, name: port.name, via: `${official6Version} ${port.official}`, kind: 'port6-host' });
+    }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, p]) => (p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p)));
+    // spec.ports (claude-6.28899.6-1to1-20261130, scripts/official-6-ports.mjs): cited 6.28899.6 changes reproduced on this
+    // 4.16336.0 cut (cds-core stays 4.16336.0). Each `from` is exact once in the prettier form of the 4.16 declaration;
+    // the 6.28899.6 declaration must carry every `evidence` fragment; the manifest keeps the official binding sha256 and
+    // records each port (rewrites).
+    const portRewrites = spec.ports ? await ports6(spec.ports.map(port => ({ ...port, binding: `${spec.source}#${port.local}` }))) : {};
+    const appliedRewrites = [];
+    const rewritten = (name, text) => {
+      for (const r of portRewrites[`${spec.source}#${name}`] ?? []) {
+        const count = text.split(r.from).length - 1;
+        if (count !== 1) throw Error(`${spec.target}: port of ${name}: ${JSON.stringify(r.from.slice(0, 80))} occurs ${count} times, expected 1`);
+        text = text.split(r.from).join(r.to);
+        appliedRewrites.push({ binding: `${spec.source}#${name}`, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to), from: r.from, to: r.to });
+      }
+      return text;
+    };
+    const blocks = order.map(([name, p]) => rewritten(name, p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p)));
+    for (const key of Object.keys(portRewrites)) for (const r of portRewrites[key])
+      if (!appliedRewrites.some(a => a.binding === key && a.from === r.from)) throw Error(`${spec.target}: port of ${key} was not applied (binding not cut)`);
+    for (const local of Object.keys(spec.portImports ?? {}))
+      if (!blocks.some(block => new RegExp(`\\b${local}\\(`).test(block))) throw Error(`${spec.target}: port import ${local} is not called by any port`);
     const groups = new Map();
     for (const [local, entry] of [...imports].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -713,7 +817,8 @@ async function extractTarget(contract, { check }) {
     const importText = [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([from, names]) => `import { ${names.join(', ')} } from ${JSON.stringify(from)};`).join('\n');
     const exportText = `export { ${Object.entries(exportsAll).map(([local, name]) => (local === name ? local : `${local} as ${name}`)).join(', ')} };`;
-    const header = `// Original Claude Desktop ${official.referenceVersion} bindings from ${spec.source}; generated by extract-chat-markdown.mjs.\n// Edit the extractor or the host adapter it names, never this file.\n`;
+    const header = `// Original Claude Desktop ${official.referenceVersion} bindings from ${spec.source}; generated by extract-chat-markdown.mjs.\n// Edit the extractor or the host adapter it names, never this file.\n`
+      + (appliedRewrites.length ? `// Carries cited 6.28899.6 ports (manifest rewrites; scripts/official-6-ports.mjs).\n` : '');
     const text = await format(`${header}${importText}\n${blocks.join('\n')}\n${exportText}\n`, { parser: 'babel' });
     let globals;
     babel.traverse(babel.babelParse(text, spec.target, true), { Program(p) { globals = Object.keys(p.scope.globals); } });
@@ -729,6 +834,7 @@ async function extractTarget(contract, { check }) {
       exports: exportsAll,
       ...(spec.compilerHelpers ? {} : { roots: Object.fromEntries(roots.map(name => [name, spec.aliases[name]])) }),
       heldByCdsCore,
+      ...(appliedRewrites.length ? { rewrites: appliedRewrites } : {}),
     });
     emitted.push({ ...spec, exports: exportsAll, selectedNames: [...selected.keys()] });
     for (const entry of imports.values()) if (entry.kind === 'host') hostAnswers.add(entry);

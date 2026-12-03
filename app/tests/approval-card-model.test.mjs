@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { approvalAnnouncement, approvalCardModel, approvalActionIndex, approvalHasVisibleIntersection, approvalKeyIntent, createApprovalHotkeyArming, detailsOverflow, PREVIEW_TOO_LARGE, scrollRegionProps } from "../src/approval-card-model.mjs";
@@ -15,7 +16,7 @@ test("command details retain exact text; the reason has its own slot beside cwd 
   // approval-current.js:15275-15284: the decision reason is its own block, never context.
   assert.equal(model.reason, "Needs a real API response");
   assert.deepEqual(model.context, [
-    { key: "cwd", text: "Working directory: /tmp/project with spaces" },
+    { key: "cwd", text: "Working directory: /tmp/project with spaces", value: "/tmp/project with spaces" },
     { key: "network", text: "Network access: https://example.test:8443" },
   ]);
   assert.equal(request.params.command, raw);
@@ -640,8 +641,9 @@ test("titles-host: cc32965c2 L renders a heading with one rich message per shape
 
 test("titles-host: run_in_terminal is nd's card — the action, the folder and tab as a tooltip description, the detail first", () => {
   const model = approvalCardModel(agentTool({ kind: "terminal-command", tabTitle: "dev" }, { command: "npm run dev" }));
+  // code-29: 6.28899.6 cc32965c2#iy dropped descriptionAsTooltip (was: descriptionAsTooltip: true).
   assert.deepEqual(model.heading, { action: "run a command in your terminal", meta: null, official: true,
-    overrideDescription: "In “/w”, in a tab named “dev”", descriptionAsTooltip: true, ownProse: true });
+    overrideDescription: "In “/w”, in a tab named “dev”", ownProse: true });
   assert.equal(model.title, "Allow DeepSeek to run a command in your terminal?");
   assert.deepEqual([model.detail.text, model.clampTitle, model.detailFirst, model.context], ["npm run dev", true, true, []]);
   assert.match(model.reason, /^It runs in your own shell, outside the sandbox/);
@@ -705,8 +707,9 @@ test("titles-host SSR: the run_in_terminal card's title, tooltip and order; open
   const terminal = render(agentTool({ kind: "terminal-command", tabTitle: "dev" }, { command: "npm run dev" }));
   // EFOijHTneN's no-meta shape wF6CuCZpBR: "Allow {name} to <b>{action}</b>?" with the <b> part span.text-primary.
   assert.match(terminal, /<span class="line-clamp-2">Allow DeepSeek to <span class="text-primary \[unicode-bidi:plaintext\]">run a command in your terminal<\/span>\?<\/span>/);
-  // Ie leads, then ie (the sr-only description), then the reason; the detail value carries the description as its tooltip (le).
-  assert.ok(terminal.includes('<div class="flex flex-col gap-[12px]"><div class="flow-root"><div data-approval-value="" class="bg-alpha-1 rounded-[5px] py-md px-lg text-code text-secondary whitespace-pre-wrap break-words select-text [unicode-bidi:plaintext]" title="In “/w”, in a tab named “dev”">npm run dev</div></div><span data-testid="approval-hidden-sentence" class="sr-only select-none">In “/w”, in a tab named “dev”</span><div class="epitaxy-scroll-clamp'));
+  // code-29: 6.28899.6 cc32965c2#iy dropped descriptionAsTooltip (was: title="In “/w”, in a tab named “dev”" + sr-only span);
+  // Ie leads, then visible ApprovalDescription, then the reason.
+  assert.ok(terminal.includes('<div class="flex flex-col gap-[12px]"><div class="flow-root"><div data-approval-value="" class="bg-alpha-1 rounded-[5px] py-md px-lg text-code text-secondary whitespace-pre-wrap break-words select-text [unicode-bidi:plaintext]">npm run dev</div></div><div class="epitaxy-scroll-clamp scroll-fade-y focus-visible:outline-hidden focus-visible:shadow-focus text-body text-secondary select-text break-words [unicode-bidi:plaintext]">In “/w”, in a tab named “dev”</div><div class="epitaxy-scroll-clamp'));
   const editor = render(agentTool({ kind: "open-path", action: "editor", path: "/w/src/app.js", editor: "Zed", line: 4 }));
   assert.match(editor, /Allow DeepSeek to <span class="text-primary \[unicode-bidi:plaintext\]">open<\/span> <span class="text-primary \[unicode-bidi:plaintext\]">app\.js<\/span>\?/);
   // j: so with w_ (ownProse), before the detail (We).

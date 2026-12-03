@@ -1,3 +1,4 @@
+import "./support/official-dom-at-load.mjs"; // cds-core (wave cc3) reads `document` at load
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

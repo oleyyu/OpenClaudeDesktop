@@ -338,3 +338,158 @@ test('approvals: a repeated browser: / computer: / webfetch: request supersedes 
   assert.deepEqual(signals.slice(2).map(signal => signal.aborted), [false, false, false]);
   await f.service.stop();
 });
+
+// VM session service fixes (2026-11-23). The CLI's stream-json carries ONE content block per `assistant` record: the
+// blocks of one API message arrive as several records that share message.id, each before its content_block_stop.
+test('a message split into one record per block keeps its thinking and one reply under the streamed item id', async t => {
+  const f = await fixture(t); await f.turn(); await setImmediate();
+  const stream = event => f.message({ type: 'stream_event', event });
+  const record = (uuid, id, block) => f.message({ type: 'assistant', uuid, message: { id, content: [block] } });
+  stream({ type: 'message_start', message: { id: 'msg_1' } });
+  stream({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+  record('u1', 'msg_1', { type: 'thinking', thinking: 'Let me think' });
+  stream({ type: 'content_block_stop', index: 0 });
+  stream({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't1', name: 'Read', input: {} } });
+  record('u2', 'msg_1', { type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'a.md' } });
+  stream({ type: 'content_block_stop', index: 1 });
+  stream({ type: 'content_block_start', index: 2, content_block: { type: 'text', text: '' } });
+  stream({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'The answer ' } });
+  stream({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'is 42' } });
+  record('u3', 'msg_1', { type: 'text', text: `The answer is 42, see ${guestWorkdir(f.id)}/outputs/a.md` });
+  stream({ type: 'content_block_stop', index: 2 });
+  f.message({ type: 'user', uuid: 'u4', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'read' }] } });
+  // The next API message starts its block numbers again; a CLI without partial messages sends the records alone.
+  record('u5', 'msg_2', { type: 'thinking', thinking: 'Wrap up' });
+  record('u6', 'msg_2', { type: 'text', text: 'Done' });
+  f.message({ type: 'result', subtype: 'success', is_error: false, result: 'Done' });
+  const { thread } = await f.service.request('thread/read', { threadId: f.id });
+  assert.deepEqual(thread.turns[0].items.slice(1).map(item => [item.id, item.type, item.text ?? item.content ?? item.tool]), [
+    ['msg_1:0', 'reasoning', ['Let me think']], ['t1', 'dynamicToolCall', 'Read'],
+    ['msg_1:2', 'agentMessage', `The answer is 42, see ${f.dataDir}/outputs/a.md`],
+    ['msg_2:0', 'reasoning', ['Wrap up']], ['msg_2:1', 'agentMessage', 'Done']]);
+  assert.deepEqual(f.events.filter(event => event.method === 'item/agentMessage/delta').map(event => event.params.itemId), ['msg_1:2', 'msg_1:2']);
+  assert.equal(f.events.filter(event => event.method === 'item/completed' && event.params.item.id === 'msg_1:2').length, 1, 'the streamed item is the one completed');
+  assert.deepEqual(thread.turns[0].items.filter(item => item.type === 'agentMessage').map(item => item.phase), ['commentary', 'final_answer']);
+
+  // One record carrying every block (the other shape) numbers them the same way.
+  const g = await fixture(t); await g.turn(); await setImmediate();
+  g.message({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm' } } });
+  g.message({ type: 'stream_event', event: { type: 'content_block_start', index: 2, content_block: { type: 'text', text: '' } } });
+  g.message({ type: 'stream_event', event: { type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'Hi' } } });
+  g.message({ type: 'assistant', message: { id: 'm', content: [{ type: 'thinking', thinking: 'Hm' },
+    { type: 'tool_use', id: 't', name: 'Read', input: {} }, { type: 'text', text: 'Hi' }] } });
+  g.message({ type: 'result', subtype: 'success', is_error: false });
+  const whole = (await g.service.request('thread/read', { threadId: g.id })).thread.turns[0].items.slice(1);
+  assert.deepEqual(whole.map(item => [item.id, item.type]), [['m:2', 'agentMessage'], ['m:0', 'reasoning'], ['t', 'dynamicToolCall']]);
+});
+
+test('turn/interrupt ends only the turn it stopped, and a close that fails or times out is not the user’s error', async t => {
+  const f = await fixture(t), request = f.host.request;
+  let release, held = 0;
+  f.host.request = async (method, params) => {
+    if (method === 'close' && params.turnId && !held++) await new Promise(resolve => { release = resolve; });
+    return request(method, params);
+  };
+  const read = async () => (await f.service.request('thread/read', { threadId: f.id })).thread;
+  const first = await f.turn(); await setImmediate();
+  const stopping = f.service.request('turn/interrupt', { threadId: f.id, turnId: first.turn.id });
+  await setImmediate();
+  // While that close is pending the first turn ends by itself and the user sends the next message.
+  f.host.emit('event', { event: 'message', sessionId: f.id, turnId: first.turn.id, record: { type: 'result', subtype: 'success', is_error: false, result: 'Done' } });
+  const second = await f.turn(); await setImmediate();
+  release(); assert.deepEqual(await stopping, {});
+  assert.deepEqual((await read()).turns.map(turn => turn.status), ['completed', 'inProgress'], 'the turn nobody stopped keeps running');
+  assert.equal(f.service.live.get(f.id)?.turn.id, second.turn.id);
+  // main-host.mjs honours the close timeout by rejecting: the turn still stops and the stop itself succeeds.
+  f.host.request = async (method, params) => { if (method === 'close') throw new Error('Cowork close timed out.'); return request(method, params); };
+  assert.deepEqual(await f.service.request('turn/interrupt', { threadId: f.id, turnId: second.turn.id }), {});
+  assert.equal(f.service.live.has(f.id), false);
+  assert.equal((await read()).turns[1].status, 'interrupted');
+
+  // cowork/rewind stops a running task through the same path: a close that times out does not fail the rewind.
+  const g = await fixture(t);
+  const uuids = await conversation(g, ['One', 'Two']);
+  await transcript(g, uuids, ['One', 'Two']);
+  await g.service.request('turn/start', { threadId: g.id, input: [{ type: 'text', text: 'Three' }] }); await setImmediate();
+  const pass = g.host.request;
+  g.host.request = async (method, params) => { if (method === 'close') throw new Error('Cowork close timed out.'); return pass(method, params); };
+  assert.deepEqual(await g.service.request('cowork/rewind', { threadId: g.id, targetMessageUuid: uuids[1] }), { prefill: 'Two' });
+  assert.equal(g.service.live.has(g.id), false);
+  assert.equal(g.service.rows.get(g.id).thread.turns.length, 1);
+});
+
+test('concurrent turn/start: one turn runs, the other is refused and no orphan turn is left', async t => {
+  let wait = Promise.resolve(), fail = false;
+  const f = await fixture(t, { provider: async model => { await wait; if (fail) throw new Error('No provider.'); return { model: model || 'test', env: {} }; } });
+  let ready; wait = new Promise(resolve => { ready = resolve; });
+  const both = Promise.allSettled([f.turn(), f.turn()]);
+  // A turn that is being started counts as running for archive / delete too.
+  await assert.rejects(f.service.request('thread/delete', { threadId: f.id }), /Stop the Cowork task/);
+  ready();
+  const [one, two] = await both; await setImmediate();
+  assert.equal(one.status, 'fulfilled'); assert.equal(two.status, 'rejected');
+  assert.match(two.reason.message, /already running/);
+  const read = async () => (await f.service.request('thread/read', { threadId: f.id })).thread;
+  assert.deepEqual((await read()).turns.map(turn => turn.id), [one.value.turn.id]);
+  assert.equal(f.service.live.get(f.id).turn.id, one.value.turn.id);
+  assert.equal(f.calls.filter(call => call.method === 'open').length, 1);
+  f.message({ type: 'result', subtype: 'success', is_error: false });
+  assert.deepEqual((await read()).turns.map(turn => turn.status), ['completed']);
+  // A start that fails on the provider frees the session for the next send.
+  fail = true; await assert.rejects(f.turn(), /No provider/);
+  fail = false; assert.equal((await f.turn()).turn.status, 'inProgress');
+  assert.equal((await read()).turns.length, 2);
+  await f.service.stop();
+});
+
+test('thread/delete removes the session’s CLI config folder with the thread, and only an app-owned one', async t => {
+  const sessionsOf = dataDir => path.join(dataDir, 'cowork-runtime', 'sessions');
+  const f = await fixture(t);
+  const uuids = await conversation(f, ['One']);
+  await transcript(f, uuids, ['One']);
+  const state = path.join(sessionsOf(f.dataDir), f.id), other = path.join(sessionsOf(f.dataDir), 'cw-00000000-0000-4000-8000-000000000000', '.claude');
+  await fs.mkdir(other, { recursive: true });
+  assert.equal((await fs.readdir(path.join(state, '.claude', 'projects', '-sessions-cw-x-mnt-work'))).length, 1, 'the transcript is on disk');
+  assert.equal(f.service.sendGen.has(f.id), true);
+  assert.deepEqual(await f.service.request('thread/delete', { threadId: f.id }), {});
+  assert.deepEqual(f.calls.at(-1), { method: 'close', params: { sessionId: f.id } }, 'the CLI process is awaited before its folder goes');
+  await assert.rejects(fs.lstat(state), { code: 'ENOENT' }, 'the transcript goes with the session');
+  assert.equal((await fs.lstat(other)).isDirectory(), true, 'another session keeps its folder');
+  assert.equal(f.service.sendGen.has(f.id), false);
+  await assert.rejects(f.service.request('thread/read', { threadId: f.id }), /could not be read/);
+
+  // The thread file is already gone: the delete still succeeds (and still clears the folder). A runtime that is not
+  // running (main-host.mjs rejects close then) and a session that never opened the CLI are both fine.
+  const g = await fixture(t);
+  g.host.request = async () => { throw new Error('Cowork runtime is not running.'); };
+  await fs.mkdir(path.join(sessionsOf(g.dataDir), g.id, '.claude'), { recursive: true });
+  await fs.rm(g.service.file(g.id));
+  assert.deepEqual(await g.service.request('thread/delete', { threadId: g.id }), {});
+  await assert.rejects(fs.lstat(path.join(sessionsOf(g.dataDir), g.id)), { code: 'ENOENT' });
+  const never = await fixture(t);
+  assert.deepEqual(await never.service.request('thread/delete', { threadId: never.id }), {});
+  assert.equal(never.calls.length, 0, 'no folder, nothing asked of the runtime');
+  const threads = path.join(never.dataDir, 'cowork-runtime', 'threads');
+  assert.equal(await never.service.dropState('../threads'), false, 'only a session id of this engine');
+  assert.equal((await fs.lstat(threads)).isDirectory(), true);
+
+  // Never through a link, and only a folder: the session folder or the sessions folder itself pointing elsewhere, or a
+  // file in the folder's place, is left alone — and the failed cleanup does not fail the delete.
+  const warn = t.mock.method(console, 'warn', () => {});
+  for (const shape of ['linked session', 'linked sessions', 'file']) {
+    const h = await fixture(t), outside = await fs.mkdtemp(path.join(os.tmpdir(), 'cowork-outside-'));
+    t.after(() => fs.rm(outside, { recursive: true, force: true }));
+    const own = path.join(sessionsOf(h.dataDir), h.id);
+    const kept = shape === 'linked session' ? path.join(outside, 'keep.txt') : shape === 'linked sessions' ? path.join(outside, h.id, '.claude', 'keep.txt') : own;
+    if (shape === 'linked sessions') { await fs.mkdir(path.dirname(sessionsOf(h.dataDir)), { recursive: true }); await fs.symlink(outside, sessionsOf(h.dataDir)); }
+    else await fs.mkdir(sessionsOf(h.dataDir), { recursive: true });
+    await fs.mkdir(path.dirname(kept), { recursive: true }); await fs.writeFile(kept, 'keep');
+    if (shape === 'linked session') await fs.symlink(outside, own);
+    const before = warn.mock.callCount();
+    assert.deepEqual(await h.service.request('thread/delete', { threadId: h.id }), {}, shape);
+    assert.equal(await fs.readFile(kept, 'utf8'), 'keep', shape);
+    assert.equal(warn.mock.callCount(), before + 1, shape);
+    assert.match(String(warn.mock.calls.at(-1).arguments.at(-1)), /app-owned/, shape);
+    await assert.rejects(h.service.request('thread/read', { threadId: h.id }), /could not be read/, shape);
+  }
+});

@@ -2,6 +2,7 @@
 // turn footer, pinned chapter headings and the turn error card, main and /btw child) each sit in their own row boundary,
 // so one of them throwing replaces only that row. 2.42304.0: every feed row goes through c96d752d0 u9; an API error is an
 // item of the assistant entry, so its row is a reply.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

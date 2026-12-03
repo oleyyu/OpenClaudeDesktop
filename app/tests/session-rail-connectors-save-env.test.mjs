@@ -267,6 +267,10 @@ test('fO stand-in: the Connectors card from the session list, loadMcp for the se
     assert.equal(connectorsCard(second.container), null);
     assert.deepEqual(quiet, []);
     await act(async () => { second.root.unmount(); });
+    // pass 2 Core (U-ALL-FIX-1126): since cds-core wave cc3 the rail graph holds shared-62 Ha / Va, whose background public
+    // suffix list load (absent chunk cd668e25e) retries on official timers (500 ms, 1000 ms) through the preload helper, which
+    // reads window.event. Wait for that chain while this window is still installed (in the app it always is). (was: none)
+    await (await server.ssrLoadModule('/src/cds-core.mjs')).writer_shared62_Ha();
   });
 });
 
@@ -381,7 +385,8 @@ test('main.jsx and zh-CN: the rail host gets the connector list, the opener and 
   // V3-w6-rail-host: the stand-in follows 3.6556.2 TN's Save row rule, Remote Control args, Cj / Dj inputs and plugin sections
   const view = read('src/source-session-rail.jsx');
   pin(view, [
-    'saveEnvironment={St && !o && (!K || St.savedAs !== undefined) ? <RailSaveEnvironmentRow scopeStore={t} sessionId={e.id} setup={St} /> : undefined}',
+    // panes-18: 6.28899.6 cf74bc599's SessionRail has no stacked Save row.
+    'saveEnvironment={undefined}',
     'environmentSave={St && !o && c && !K ? <RailSaveEnvironmentLink scopeStore={t} sessionId={e.id} setup={St} /> : undefined}',
     'const at = remoteControlState({ metaFetched: !!C, metaPending: rt, props: undefined, available: false, prefsPending: Ut });',
     'clonesRepos: false, repoSlugs: k.repoSlugs });', 'inCheckout: liveWorktree || k.git !== undefined || k.repoSlugs.length > 0 || ee.headUnread,',

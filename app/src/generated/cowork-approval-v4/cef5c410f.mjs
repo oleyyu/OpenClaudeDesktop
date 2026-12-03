@@ -39,6 +39,7 @@ function y(i) {
       wraps: l,
       keepChars: u,
       keepEmojiForm: p,
+      hint: mh,
       text: m,
     } = i,
     h = s !== void 0 && s,
@@ -108,24 +109,17 @@ function y(i) {
       ? K2($, 13, T, h, h && T > 0 ? { minWidth: `${T}ch` } : void 0)
       : $[15],
     M = h && "min-w-0 truncate",
-    N = J1($, 16, M) ? K1($, 16, M, e("[unicode-bidi:plaintext]", M)) : $[17],
-    P = J3($, 18, S, j, N)
-      ? K3(
-          $,
-          18,
-          S,
-          j,
-          N,
-          t("span", { ref: E, style: j, className: N, children: S }),
-        )
-      : $[21],
+    Nh = h && mh && "has-[>button]:overflow-visible",
+    N = e("[unicode-bidi:plaintext]", M, Nh),
+    Ph = mh ? mh(S) : S,
+    P = t("span", { ref: E, style: j, className: N, children: Ph }),
     F = J3($, 22, A, P, k)
       ? K3($, 22, A, P, k, n("span", { className: k, children: [A, P] }))
       : $[25];
   if (!h) return F;
   let I = J1($, 26, S)
     ? K1($, 26, S, () => {
-        let e = E.current;
+        let e = E.current?.querySelector("button") ?? E.current;
         return e !== null && e.scrollWidth > e.clientWidth
           ? t("span", { className: "[unicode-bidi:plaintext]", children: S })
           : void 0;
@@ -139,190 +133,167 @@ function x(e) {
   let $ = J9(33),
     {
       title: r,
+      detailsLabel: dl6,
       titleIcon: i,
+      titleIconOnTop: it6,
       badge: a,
       summary: o,
       details: l,
       detailsOpen: d,
       onDetailsOpenChange: f,
+      detailsFold: df6,
       footer: m,
+      within: wi6,
       className: h,
       titleClassName: g,
       "data-testid": _,
     } = e,
+    itOn = it6 !== void 0 && it6,
+    dfOn = df6 === void 0 || df6,
     v = _ === void 0 ? "hub-approval-card" : _,
     y = l != null && typeof l != "boolean",
     b = o != null && typeof o != "boolean",
     x = a != null && typeof a != "boolean",
     S = m != null && typeof m != "boolean",
-    C;
-  if (J5($, 0, d, y, r, g, i)) {
-    let e = u("text-heading text-primary text-start", "ps-1", g),
-      a = i != null,
-      o = J2($, 6, a, i)
-        ? K2(
-            $,
-            6,
-            a,
-            i,
-            a
-              ? t("span", {
-                  className:
-                    "me-xs inline-flex h-[1lh] shrink-0 items-center self-start text-secondary",
-                  children: i,
-                })
-              : null,
-          )
-        : $[8];
-    ((C = y
-      ? t(s.Trigger, {
-          render: n("button", {
-            type: "button",
-            className: u(
-              e,
-              "cds-reset flex min-w-0 max-w-full items-baseline select-none self-start rounded border-0 outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden",
-            ),
-            children: [
-              o,
-              t("span", {
-                className: "min-w-0 max-w-full overflow-x-clip text-balance",
-                children: r,
-              }),
-              t("span", {
-                className:
-                  "ms-1 inline-flex h-[1lh] shrink-0 items-center self-start",
-                children: t(c, {
-                  name: "CaretDown",
-                  size: "xs",
-                  rotate: d ? 0 : -90,
-                  className:
-                    "text-secondary transition-transform duration-fast motion-reduce:transition-none",
-                }),
-              }),
-            ],
-          }),
-        })
-      : a
-        ? n("p", {
-            className: u(e, "flex min-w-0 max-w-full items-baseline"),
-            children: [
-              o,
-              t("span", {
-                className: "min-w-0 max-w-full overflow-x-clip text-balance",
-                children: r,
-              }),
-            ],
+    kp6 =
+      "min-w-0 max-w-full overflow-x-clip text-balance [clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]",
+    e6 = u(
+      "text-heading text-primary text-start",
+      "ps-[var(--hub-card-text-indent,--spacing(1))]",
+      g,
+    ),
+    a6 = i != null,
+    o6 =
+      a6 && !itOn
+        ? t("span", {
+            className:
+              "me-xs inline-flex h-[1lh] shrink-0 items-center self-start text-secondary",
+            children: i,
           })
-        : t("p", {
-            className: u("min-w-0 max-w-full overflow-x-clip text-balance", e),
-            children: r,
-          })),
-      K5($, 0, d, y, r, g, i, C));
-  } else C = $[5];
-  let w = C,
-    T = J2($, 9, a, x)
-      ? K2(
-          $,
-          9,
-          a,
-          x,
-          x
-            ? t("div", {
-                className: "flex min-w-0 max-w-full pt-xs",
-                children: a,
-              })
-            : null,
-        )
-      : $[11],
-    E = J2($, 12, b, o)
-      ? K2(
-          $,
-          12,
-          b,
-          o,
-          b
-            ? t("div", {
-                className: u("pt-xs text-body text-secondary", "ps-1"),
-                children: o,
-              })
-            : null,
-        )
-      : $[14],
-    D = J2($, 15, m, S)
-      ? K2(
-          $,
-          15,
-          m,
-          S,
-          S
-            ? t("div", {
-                "data-size": "sm",
-                className: "pt-md empty:hidden",
-                children: m,
-              })
-            : null,
-        )
-      : $[17],
-    O = J1($, 18, h)
-      ? K1(
-          $,
-          18,
-          h,
-          u(
-            p,
-            "px-md py-md font-sans text-body text-primary transition-shadow duration-base ease-out hover:shadow-panel-md focus-within:shadow-panel-md motion-reduce:transition-none",
-            h,
-          ),
-        )
-      : $[19],
-    k = J5($, 20, T, l, d, D, y, f, E, w)
-      ? K5(
-          $,
-          20,
-          T,
-          l,
-          d,
-          D,
-          y,
-          f,
-          E,
-          w,
-          y
-            ? n(s.Root, {
-                className: "flex min-w-0 flex-col",
-                open: d,
-                onOpenChange: f,
-                children: [
-                  w,
-                  T,
-                  E,
-                  t(s.Panel, {
-                    className: "w-full",
-                    children: t("div", { className: "pt-sm", children: l }),
+        : null,
+    M6 =
+      a6 && itOn
+        ? t("div", {
+            className: u(
+              "mb-sm flex min-h-control items-center",
+              "ps-[var(--hub-card-text-indent,--spacing(1))]",
+            ),
+            children: i,
+          })
+        : null,
+    d6 = y ? "div" : "p",
+    A6 = y && dfOn,
+    C =
+      A6 && dl6 === void 0
+        ? t(s.Trigger, {
+            render: n("button", {
+              type: "button",
+              className: u(
+                e6,
+                "cds-reset flex min-w-0 max-w-full items-baseline select-none self-start rounded border-0 outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden",
+              ),
+              children: [
+                o6,
+                t("span", { className: kp6, children: r }),
+                t("span", {
+                  className:
+                    "ms-1 inline-flex h-[1lh] shrink-0 items-center self-start",
+                  children: t(c, {
+                    name: "CaretDown",
+                    size: "xs",
+                    rotate: d ? 0 : -90,
+                    className:
+                      "text-secondary transition-transform duration-fast motion-reduce:transition-none",
                   }),
-                  D,
-                ],
-              })
-            : n("div", {
-                className: "flex min-w-0 flex-col",
-                children: [w, T, E, D],
-              }),
-        )
-      : $[28];
-  return J3($, 29, O, k, v)
-    ? K3(
-        $,
-        29,
-        O,
-        k,
-        v,
-        t("div", {
-          "data-testid": v,
-          "data-surface": "popover",
-          className: O,
-          children: k,
+                }),
+              ],
+            }),
+          })
+        : a6
+          ? n("p", {
+              className: u(e6, "flex min-w-0 max-w-full items-baseline"),
+              children: [o6, t("span", { className: kp6, children: r })],
+            })
+          : t(d6, { className: u(kp6, e6), children: r }),
+    w = C,
+    P6 =
+      A6 && dl6 !== void 0
+        ? t(s.Trigger, {
+            render: n("button", {
+              type: "button",
+              className: u(
+                "cds-reset mt-sm flex items-center gap-xs self-start rounded border-0 text-body text-secondary outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden",
+                "ps-[var(--hub-card-text-indent,--spacing(1))]",
+              ),
+              children: [
+                t(c, {
+                  name: "CaretRight",
+                  size: "xs",
+                  rotate: d ? 90 : 0,
+                  className:
+                    "transition-transform duration-fast motion-reduce:transition-none",
+                }),
+                dl6,
+              ],
+            }),
+          })
+        : null,
+    T = x
+      ? t("div", { className: "flex min-w-0 max-w-full pt-xs", children: a })
+      : null,
+    E = b
+      ? t("div", {
+          className: u(
+            "pt-xs text-body text-secondary",
+            "ps-[var(--hub-card-text-indent,--spacing(1))]",
+          ),
+          children: o,
+        })
+      : null,
+    D = S
+      ? t("div", {
+          "data-size": "sm",
+          className: "pt-md empty:hidden",
+          children: m,
+        })
+      : null,
+    z6 = wi6 ? "" : void 0,
+    B6 = !wi6 && "px-md py-md",
+    O = u(
+      p,
+      B6,
+      "font-sans text-body text-primary transition-shadow duration-base ease-out hover:shadow-panel-md focus-within:shadow-panel-md motion-reduce:transition-none",
+      h,
+    ),
+    k = y
+      ? n(s.Root, {
+          className: "flex min-w-0 flex-col",
+          open: d,
+          onOpenChange: f,
+          children: [
+            M6,
+            w,
+            T,
+            E,
+            P6,
+            t(s.Panel, {
+              className: "w-full",
+              children: t("div", { className: "pt-sm", children: l }),
+            }),
+            D,
+          ],
+        })
+      : n("div", {
+          className: "flex min-w-0 flex-col",
+          children: [M6, w, T, E, D],
         }),
-      )
-    : $[32];
+    H6 = wi6 ? wi6(k) : k;
+  return t("div", {
+    "data-testid": v,
+    "data-surface": "popover",
+    "data-scrolls-inside": z6,
+    className: O,
+    children: H6,
+  });
 }
 export { g, h, x, y };

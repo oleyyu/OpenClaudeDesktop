@@ -3,6 +3,7 @@
 //           c227f4d5e PZ（cf74bc599 的 Xp）→ pg；宿主卡只留官方卡给不出的恢复（E93）；Status 走详情框的 muted 行。
 //   R2T-TA6 多个审批排队时卡片下的「Also waiting」与折叠工具行（c96d752d0 tke / ike → iL pendingCollapsed）。
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -96,7 +97,8 @@ test('R4T-08d: every host category is the renderer\'s turn_error card (E95); no 
   assert.doesNotMatch(html, />View usage<|>Sign in|>Open settings<|>Switch model<|>Rewind<|>Review findings<|Auto-continue when limits reset/);
   // main.jsx: the renderer gets them, the host card skips the turns it draws, the recovery scope is the host's.
   const main = read('src/main.jsx');
-  assert.match(main, /const codeTurnErrors = codeRendererOn \? rendererTurnErrors\(state\.turnErrors\?\.\[current\]\) : null;/);
+  // The failure times too (turnErrorAt): the card's timestamp, which settles a 401 card after a new sign-in.
+  assert.match(main, /const codeTurnErrors = codeRendererOn \? rendererTurnErrors\(state\.turnErrors\?\.\[current\], state\.turnErrorAt\?\.\[current\]\) : null;/);
   assert.match(main, /turnErrors=\{codeTurnErrors/);
   assert.match(main, /if \(codeRendererOn && codeTranscriptRendererOn\(current\) && codeTurnErrors\?\.\[item\.turnId\]\) return null;/);
   assert.match(main, /recovery: \{ readOnly: !!session\?\.archived \|\| !boot\?\.connected,/);

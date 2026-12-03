@@ -2,10 +2,10 @@
 // Edit the extractor or src/source-code-routines-v4-adapters.jsx, never this file.
 import {
   CloudRoutineCreateFormSurface as l,
-  lazySurface as o,
   viteChunkStylesheets as __vite__mapDeps,
 } from "../../source-code-routines-v4-adapters.jsx";
 import { s as e } from "../cds-core/browser-preload-helper.mjs";
+import { W$ as o } from "../cds-core/shared-123.mjs";
 import { CdsSkeleton as i } from "../cds-core/shared-frame.mjs";
 import { J1, J9, K1 } from "../routines-shared-v4/shared-frame-CJdE5Ria.mjs";
 import { createContext as n, useContext as r } from "react";

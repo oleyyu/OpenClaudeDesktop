@@ -244,10 +244,12 @@ class CodexClient extends EventEmitter {
     this.connections = new Set();
     this.stopPromise = null;
     this.stopping = false;
+    this.disposed = false;
   }
 
   start() {
     if (shuttingDown) return Promise.reject(coreError(this, "{core} is shutting down."));
+    if (this.disposed) return Promise.reject(coreError(this, "{core} stopped."));
     if (this.ready) return this.ready;
     this.stopping = false;
     this.stopPromise = null;
@@ -259,12 +261,12 @@ class CodexClient extends EventEmitter {
     // Publish the shared promise before spawning. Stop/restart may happen while
     // initialize is pending, so every callback belongs to this connection only.
     this.ready = Promise.resolve().then(async () => {
-      if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+      if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       this.approvalLedger.activate(connection);
-      if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+      if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       if (!this.options.binary && beforeSpawnHook) {
         try { await beforeSpawnHook(); } catch (error) { console.warn("Core launch preparation failed:", error?.message ?? error); }
-        if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+        if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       }
       const core = this.options.binary ? { command: this.options.binary, prefix: [] } : resolveCore();
       // The core this connection runs, for error copy before initialize names it (an override names none).
@@ -285,7 +287,7 @@ class CodexClient extends EventEmitter {
       const readVariables = typeof this.options.shellEnv === "function" ? this.options.shellEnv
         : readShell === loginShellProxy && names.length ? () => loginShellVariables(names) : null;
       const shellEnv = readVariables ? await Promise.resolve().then(readVariables).catch(() => ({})) : {};
-      if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+      if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       const base = {
         PATH: [path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]
           .filter(Boolean).join(":"),
@@ -349,7 +351,7 @@ class CodexClient extends EventEmitter {
         },
         capabilities: { experimentalApi: true },
       }, this.options.initializeTimeout ?? 30000, connection);
-      if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+      if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       connection.initialized = true;
       this.serverInfo = reportedServerInfo(result, this.spawnedCore);
       this.send({ method: "initialized", params: {} }, connection);
@@ -505,8 +507,8 @@ class CodexClient extends EventEmitter {
     }
     if (connection.terminating) return connection.exited;
     connection.terminating = true;
-    const hardTimeout = duration(this.options.shutdownHardTimeout, 2500);
-    const grace = Math.min(duration(this.options.shutdownTimeout, 1000), Math.max(0, hardTimeout - 1));
+    const hardTimeout = duration(this.options.shutdownHardTimeout, 5500);
+    const grace = Math.min(duration(this.options.shutdownTimeout, 4000), Math.max(0, hardTimeout - 1));
     const signal = (name) => {
       if (child.exitCode !== null || child.signalCode !== null) return;
       try { child.kill(name); } catch (error) { connection.killError = error.message; }
@@ -562,6 +564,11 @@ class CodexClient extends EventEmitter {
   stop() {
     this.stopping = true;
     this.disconnect(this.connection, coreError(this, "{core} stopped."), true, false);
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.stop();
   }
 
   stopAndWait() {

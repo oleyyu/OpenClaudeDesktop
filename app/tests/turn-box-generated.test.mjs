@@ -3,6 +3,7 @@
 // ET / wT / TT / xT / ST / nv / rv / iv / hT) and c4ea84cb3 Wr's pure derivation Br / Er (2.42304.0 c1ebb1aa4 Rt / Et) with
 // the dismissed next-row memory — over src/source-turn-box-adapters.jsx. SSR for the markup, the
 // pure functions called directly. No browser, no DOM, no network; nothing here reads a real session.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -180,8 +181,14 @@ test('TB-1 CT: the card renders DT while a touched plan is working; the next row
   const host = { turnTail: () => tail({ plan, planTouchedThisTurn: true }) };
   const html = render(host, { sessionRef: ref, isResponding: true, latestPromptId: 'p1',
     children: React.createElement(B.NextActionsRow, { sessionRef: ref, composerRef: { current: null }, latestPromptId: 'p1' }) });
-  assert.match(html, /^<div class="mt-\[var\(--chat-turn-gap,15px\)\] epitaxy-root motion-safe:animate-fade-in text-body text-primary break-words overflow-clip rounded-card shadow-\[inset_0_0_0_1px_var\(--cds-ring-color\)\]/);
-  assert.equal(count(html, 'class="flex flex-col gap-1 p-4 [&amp;:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&amp;:has(+[data-turn-next]_p:not([hidden]_p))]:hidden"'), 1);
+  // claude-6.28899.6-1to1-20261130 code-23 (c8abb834a#Kn/#J/#Xn): TurnBoxCard carries data-turn-box="" (was: no data-turn-box attr),
+  // and the [&:has(+[data-turn-next]...)] hiding classes sit on TurnBox's wrapper around TurnBoxTodos (was: on TurnBoxTodos's flex flex-col gap-1 p-4 div).
+  assert.match(html, /^<div data-turn-box="" class="mt-\[var\(--chat-turn-gap,15px\)\] epitaxy-root motion-safe:animate-fade-in text-body text-primary break-words overflow-clip rounded-card shadow-\[inset_0_0_0_1px_var\(--cds-ring-color\)\]/);
+  assert.equal(count(html, 'class=" [&amp;:has(+[data-turn-next]_button:not([hidden]_button):not([data-turn-dismiss]_button))]:hidden [&amp;:has(+[data-turn-next]_p:not([hidden]_p))]:hidden"'), 1);
+  assert.equal(count(html, 'class="flex flex-col gap-1 p-4"'), 1);
+  assert.equal(count(html, 'epitaxy-markdown-inherit-color epitaxy-step-words min-w-0 flex-1'), 3);
+  assert.ok(html.includes('[--cds-prose-code-color:currentColor]'), 'code-19: cb6930dae#Eg uses --cds-prose-code-color:currentColor (was: --code-chip-ink:currentColor)');
+  assert.ok(!html.includes('--code-chip-ink'), 'code-19: legacy --code-chip-ink is gone');
   for (const step of plan) assert.equal(count(html, step.content), 1, step.content);
   assert.equal(count(html, 'data-cds="Spinner"'), 1, 'the in-progress step spins');
   assert.match(html, /<div data-turn-next="" hidden="" class="p-4 /, 'the next row is hidden while the turn runs with a plan');
@@ -209,4 +216,27 @@ test('TB-1 CT: no tail, no card body; a waiting request parks the spinner; nextS
 test('TB-1 hT: with no wrap-up and no rule source the next row renders nothing', () => {
   const html = renderToStaticMarkup(React.createElement(B.NextActionsRow, { sessionRef: ref, composerRef: { current: null }, latestPromptId: 'p1', turnSettled: true }));
   assert.equal(html, '');
+});
+
+test('code-19 / code-23 (6.28899.6): TodoList tasksListMarks / fold and wrap_up afterAnswer / holdsRoom', async () => {
+  const { TodoList } = await server.ssrLoadModule('/src/generated/turn-box/todo-list.mjs');
+  const marksHtml = renderToStaticMarkup(React.createElement(TodoList, { todos: plan, mutedDone: true, tasksListMarks: true }));
+  assert.match(marksHtml, /class="flex items-start gap-3 group\/done-step text-primary"/);
+  assert.match(marksHtml, /data-crossed-out-step=""/);
+  assert.match(marksHtml, /group-hover\/done-step:no-underline/);
+  const foldHtml = renderToStaticMarkup(React.createElement(TodoList, { todos: plan, mutedDone: true, fold: { open: false, from: 1, to: 2 } }));
+  assert.ok(!foldHtml.includes('flex flex-col gap-xs'), 'fold mode omits gap-xs on ul');
+  assert.equal(count(foldHtml, 'grid-rows-[0fr] opacity-0'), 2);
+  assert.equal(count(foldHtml, 'grid-rows-[1fr]'), 1);
+  assert.equal(count(foldHtml, ' py-1"'), 3);
+  // code-23: afterAnswer wrap-up omits recap/ask and puts dismiss beside chips in flex h-control shrink-0 items-center;
+  // TurnBox sets data-holds-room="" when afterAnswer wrap-up wants action.
+  const wrapUp = { recap: 'Done', afterAnswer: true, next: { ask: 'Continue?', actions: [{ kind: 'send', label: 'Commit', text: 'Commit it' }] } };
+  const afterHtml = render({ turnTail: () => tail({ wrapUp, wrapUpCallId: 'wu1', turnSettled: true }) },
+    { sessionRef: ref, isResponding: false, latestPromptId: 'p1',
+      children: React.createElement(B.NextActionsRow, { sessionRef: ref, composerRef: { current: null }, latestPromptId: 'p1', wrapUp, wrapUpCallId: 'wu1', turnSettled: true }) });
+  assert.match(afterHtml, /data-turn-box="" data-holds-room=""/);
+  assert.doesNotMatch(afterHtml, />Done</);
+  assert.doesNotMatch(afterHtml, />Continue\?</);
+  assert.match(afterHtml, /flex h-control shrink-0 items-center/);
 });

@@ -124,7 +124,16 @@ test('SSR (4.16336.0): T3 over Ye\'s rail layout — headline, bar, Compact sess
   const breakdown = render({ ...base, contextUsage: report, contextTokens: 30000, summary: '30k / 200k', contextPct: 15, windowOnly: false });
   assert.ok(breakdown.includes('data-cds="StackedMeter"'), breakdown);
   assert.ok(breakdown.includes('Since last update'), breakdown);
-  assert.ok(!render({ ...base, contextUsage: report, contextTokens: 20000, summary: '20k / 200k', contextPct: 10, windowOnly: false }).includes('Since last update'));
+  assert.ok(breakdown.includes('min-w-11 shrink-0 text-end tabular-nums whitespace-nowrap'), 'panes-15: 6.28899.6 ce96f5751#be');
+  const equalBreakdown = render({ ...base, contextUsage: report, contextTokens: 20000, summary: '20k / 200k', contextPct: 10, windowOnly: false });
+  assert.ok(!equalBreakdown.includes('Since last update'));
+  assert.ok(equalBreakdown.includes('data-testid="context-since-room"'), 'panes-15: 6.28899.6 ce96f5751#le sinceRoomAt spacer');
+  const cardBreakdown = renderToString(h(gen.ContextBreakdown, { usage: report, defaultExpanded: true }));
+  assert.ok(cardBreakdown.includes('text-body text-primary min-w-0'), 'panes-15: 6.28899.6 ce96f5751#le card title min-w-0');
+  assert.ok(cardBreakdown.includes('min-w-[44px] text-end whitespace-nowrap'), 'panes-15: 6.28899.6 ce96f5751#le card pct column');
+  const railInPopover = renderToString(h(gen.ContextUsagePanel, { summary: '120k / 200k', contextPct: 60, contextUsage: null, expanded: true, onToggle() {}, isFetching: false, windowOnly: false, noData: false, layout: 'railInPopover' }));
+  assert.ok(railInPopover.includes('60% used'), 'panes-15: 6.28899.6 c2d611398#q railInPopover uses rail layout');
+  assert.ok(!railInPopover.includes('Send a message to see the breakdown.'));
 });
 
 test('SSR (4.16336.0): RailContextUsage follows w3\'s inline branch over the host; nothing without a host or outside inline', () => {

@@ -21,6 +21,69 @@
   padding-inline: var(--cds-pad-md);
   min-width: 0;
 }
+.sfv-subheader-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+.sfv-view-toggle {
+  display: inline-flex;
+  align-items: center;
+}
+.sfv-subheader-sep {
+  width: 1px;
+  height: 14px;
+  margin-inline: 2px;
+  background: var(--cds-border-subtle, rgba(128, 128, 128, 0.25));
+  flex-shrink: 0;
+}
+.sfv-outline-popover {
+  width: 240px;
+  max-height: 320px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sfv-outline-header {
+  padding: 4px 8px 6px;
+  font-size: var(--cds-font-size-caption, 11px);
+  font-weight: 500;
+  color: var(--cds-text-muted);
+  user-select: none;
+}
+.sfv-outline-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  min-height: 0;
+}
+.sfv-outline-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding-block: 5px;
+  padding-inline-end: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cds-text-primary);
+  font-size: var(--cds-font-size-body, 13px);
+  line-height: var(--cds-leading-body, 1.4);
+  text-align: start;
+  cursor: pointer;
+}
+.sfv-outline-item:hover,
+.sfv-outline-item:focus-visible {
+  background: var(--cds-fill-ghost-hover, rgba(128, 128, 128, 0.12));
+  outline: none;
+}
+.sfv-outline-empty {
+  padding: 8px;
+  font-size: var(--cds-font-size-caption, 12px);
+  color: var(--cds-text-muted);
+}
 /* The current source owns breadcrumb classes and geometry; its buttons' utilities apply over the layered
    native-button reset (D26). */
 .source-file-breadcrumb { display: contents; }

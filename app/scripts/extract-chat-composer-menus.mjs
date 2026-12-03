@@ -45,6 +45,7 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import { referenceVersion, referenceSnapshot, ionSource as source, looseFeature } from './official-4.16336.0.mjs';
+import { ports6, portVersion } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const output = path.join(root, 'src/generated/chat-composer-menus');
@@ -78,6 +79,9 @@ const roots = {
   ia: { source: ADD, features: ['case "toggle":', 'case "submenu":', 'return { ...e, testId: t };'] },
   Js: { source: ADD, features: ['"separator-tools"', '"separator-modes"', '"composer.plus_menu.upload_file"', '"composer.plus_menu.web_search"'] },
   Ws: { source: ADD, features: ['id: "vVSGqeakjA"', 'icon: "Attachment"', 'focusesNothing: !0'] },
+  // composer U-ALL-FIX-1126 (new#1): shared-8 wM (export Ta), the addFolder slot Js reads (`O = cn()`, an agent / Cowork
+  // route): "Add folder" (lhYeghbH/7) as a FolderPlus button row; disabled with a reason, or hidden (null) without a route.
+  wM: { source: SHARED8, exportAlias: 'Ta', features: ['id: "lhYeghbH/7"', 'icon: "FolderPlus"', 'disabled: !0,', 'tooltip: ', 'addPendingFolder: s,'] },
   Fs: { source: ADD, features: ['id: "fVVgugcqfW"', 'id: "uGOETn5bfV"', '"screenshot.png"'] },
   ks: { source: ADD, features: ['id: "VTbz0vOf5i"', 'icon: "Projects"'] },
   Es: { source: ADD, features: ['id: "x1GW6kgtFG"', 'id: "C1IFDydllb"', 'id: "gkvdf7tU5r"', 'id: "ld45uLSco8"'] },
@@ -120,6 +124,8 @@ const picks = [
   ['assembly', 'Js', new RegExp(`\\[${I}, ${I}, ${I}\\] = (${I})\\(\\s*(${I})\\(\\{([\\s\\S]*?)\\}\\),\\s*${I},\\s*${I},\\s*${I},\\s*${I},\\s*(${I}),\\s*\\)`), ['split', 'testIds', 'slots', 'artifactRows']],
   ['messages.addFilesOrPhotos', 'Ws', descriptor('vVSGqeakjA'), ['message']],
   ['items.uploadFile', 'Ws', new RegExp(`\\{\\s*type: ${STR},\\s*label: ${I},\\s*icon: ${STR},\\s*onAction: ${I},\\s*focusesNothing: !0,\\s*shortcut: ${I},\\s*\\}`), ['type', 'icon']],
+  ['messages.addFolder', 'wM', descriptor('lhYeghbH/7'), ['message']],
+  ['items.addFolder', 'wM', new RegExp(`\\{\\s*type: ${STR},\\s*label: ${I},\\s*icon: ${STR},\\s*onAction: ${I},?\\s*\\}`), ['type', 'icon'], 2],
   ['messages.takeAScreenshot', 'Fs', descriptor('fVVgugcqfW'), ['message']],
   ['messages.couldNotCaptureScreen', 'Fs', descriptor('uGOETn5bfV'), ['message']],
   ['items.screenshot', 'Fs', new RegExp(`\\{ type: ${STR}, label: ${I}, icon: ${STR}, onAction: ${I} \\}`), ['type', 'icon']],
@@ -261,6 +267,23 @@ export async function extractChatComposerMenus({ check = false } = {}) {
   Object.assign(data.items.webSearch, { closeOnClick: true });
   Object.assign(data.items.webSearchBlocked, { checked: false, disabled: true, closeOnClick: false });
   Object.assign(data.items.research, { closeOnClick: true });
+  // composer-09 r2-fix2 (claude-6.28899.6-1to1-20261130, FIDELITY POLICY 3, ported with citation): cds-core stays 4.16336.0,
+  // so these literals keep their 4.16336.0 picks; 6.28899.6 changed the two switch rows' descriptors (index-BGZ9T-YP.js Dcn
+  // web search, Lsn research — 4.16336.0 shared-33 Cq / _q) to also say `saysNewState: !0, focusesNothing: !0`: a pick
+  // announces "Turned on / off {name}" (shared-8 tD) and leaves focus where it was. ports6 checks each 6.28899.6 fragment
+  // against the cited declaration; the manifest records them as `ports6`.
+  const switchPorts = await ports6([
+    { item: 'composer-09', official: 'index-BGZ9T-YP.js#Dcn', binding: `${SHARED5}#Cq`,
+      from: 'icon:"Globe",checked:n,disabled:p,onAction:u,tooltip:o,closeOnClick:!0,...m}',
+      to: 'icon:"Globe",checked:n,disabled:p,onAction:u,tooltip:o,closeOnClick:!0,saysNewState:!0,focusesNothing:!0,...m}',
+      why: 'the web search switch row says its new state and focuses nothing' },
+    { item: 'composer-09', official: 'index-BGZ9T-YP.js#Lsn', binding: `${SHARED5}#_q`,
+      from: 'icon:"Research",checked:n,disabled:r,tooltip:g,onAction:m,closeOnClick:!0,...s}',
+      to: 'icon:"Research",checked:n,disabled:r,tooltip:g,onAction:m,closeOnClick:!0,saysNewState:!0,focusesNothing:!0,...v}',
+      why: 'the research switch row says its new state and focuses nothing' },
+  ]);
+  Object.assign(data.items.webSearch, { saysNewState: true, focusesNothing: true });
+  Object.assign(data.items.research, { saysNewState: true, focusesNothing: true });
   Object.assign(data.items.projectRow, { closeOnClick: true });
   Object.assign(data.items.projectNotice, { disabled: true });
   for (const k of ['callout', 'variant']) data.trigger.button[k] = unescape(data.trigger.button[k]);
@@ -408,7 +431,8 @@ export async function extractChatComposerMenus({ check = false } = {}) {
         exports: ['addMenuSlotGroups', 'splitAddMenuSlots', 'addMenuTestIds', 'withAddMenuTestIds'] },
       { target: 'add-menu.mjs', sources: [SHARED8, SHARED1, ADD, SHARED5, SHARED212], sha256: sha(menuText), exports: ['chatAddMenuMessages', 'chatAddMenu'] },
     ],
-    picks: pickRecords };
+    picks: pickRecords,
+    ports6: Object.entries(switchPorts).flatMap(([binding, list]) => list.map(r => ({ binding, portVersion, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to), to: r.to }))) };
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (check) {
     const present = (await fs.readdir(output).catch(() => [])).sort(), expected = Object.keys(files).sort();

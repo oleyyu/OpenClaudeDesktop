@@ -6,6 +6,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
+// The official modules' load-time `document` (cds-core vendor-markdown, wave cc3); test-only stand-in.
+import './support/official-dom-at-load.mjs';
 import { ionSource } from '../scripts/official-3.6556.2.mjs';
 import { designSnapshot, designStylesheets } from '../scripts/current-design-assets.mjs';
 import { extractChatArtifactCard } from '../scripts/extract-chat-artifact-card.mjs';
@@ -126,7 +128,8 @@ test('block: versions, edits, streaming, stopped and the open panel', () => {
   assert.equal(card.artifactCellOf(pair, 3).cellType, 'multi_edit_last');
   assert.equal(card.artifactCellOf([create(), answer], 0).cellType, 'individual_cell_create');
   const hidden = render(pair, 2);
-  assert.ok(hidden.startsWith('<div class="h-0" data-transcript-stays-put="">'), hidden);
+  // claude-6.28899.6-1to1 chat-11: 6.28899.6 cc1aae219 c1's hidden wrapper is `invisible h-0` (ported with citation).
+  assert.ok(hidden.startsWith('<div class="invisible h-0" data-transcript-stays-put="">'), hidden);
   assert.ok(hidden.includes('opacity-0 pointer-events-none transition-none'));
   // Streaming without a title yet: "Drafting artifact..." in the shimmer, no type line text.
   const drafting = render([call('c4', { command: 'create', id: 'draft' }, { status: 'inProgress', result: null })], 0, { isStreaming: true });
@@ -181,7 +184,9 @@ test('wiring: main.jsx draws the block for a Chat artifacts row and restores foc
   assert.ok(!/generated\/view-tabs\/index/.test(local('src/source-chat-artifact-card.jsx')));
   assert.ok(!/generated\/view-tabs\/index/.test(local('src/source-chat-artifact-card-adapters.jsx')));
   // The "artifact" region: the panel body, after sidePanel, passed through by F6; the jump command and its palette row.
-  assert.match(local('src/source-chat-artifact-panel.jsx'), /className="flex-1 min-h-0 bg-surface-3 overflow-auto" data-focus-region="artifact"/);
+  // U-ALL-FIX-1126 Q16: on ArtifactDetail fr's body wrapper (cbaae0d6d `relative flex min-h-0 w-full flex-1 flex-col rounded-b`);
+  // was the 3.6 stop-gap body `flex-1 min-h-0 bg-surface-3 overflow-auto`.
+  assert.match(local('src/source-chat-artifact-panel.jsx'), /className="relative flex min-h-0 w-full flex-1 flex-col rounded-b" data-focus-region="artifact"/);
   assert.deepEqual(REGION_ORDER.slice(REGION_ORDER.indexOf('sidePanel'), REGION_ORDER.indexOf('sidePanel') + 3), ['sidePanel', 'artifact', 'overview']);
   assert.ok(PASS_THROUGH_REGIONS.has('artifact'));
   const jump = JUMP_COMMANDS.find((command) => command.id === 'jump_to_artifact');

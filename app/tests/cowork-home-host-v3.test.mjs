@@ -146,7 +146,8 @@ test('home column and greeting take the new-page classes of the new_page_home ru
   // integration-3 review-0 P1: the user's official 4.16336.0 draws the new_page_home arm, so the column takes fS.home's
   // offset (shared-19 Gx: 0.28·vh + 0.56875rem, min 12rem; tall: 0.32·vh) instead of classic's 0.25·vh (Px / Wx), from the
   // 4.16336.0 table (host switch local_new_page_home in host-growthbook.mjs; false restores classic).
-  assert.match(column, /md:pt-\[max\(var\(--prerender-activation-viewport-height,100vh\)\*0\.28\+0\.56875rem,12rem\)\]/);
+  // composer-22: 6.28899.6 shared-19 X_ caps the 12rem floor by the viewport (min(12rem, vh - 17rem)).
+  assert.match(column, /md:pt-\[max\(var\(--prerender-activation-viewport-height,100vh\)\*0\.28\+0\.56875rem,min\(12rem,var\(--prerender-activation-viewport-height,100vh\)-17rem\)\)\]/);
   assert.doesNotMatch(column, /md:pt-\[calc\(var\(--prerender-activation-viewport-height,100vh\)\*0\.25\)\]/);
   const s2 = official('shared-2-TF8v67kg.js');
   assert.ok(s2.includes('var j1=["classic","home"],M1="classic",N1="new-page-layout-latch"') && s2.includes('M1 as nr'));
@@ -163,12 +164,14 @@ test('home column and greeting take the new-page classes of the new_page_home ru
   const greeting = renderToStaticMarkup(h(surfaces.SourceSurfaceGreeting, { name: 'Ada' }));
   // fS.home: greetingSlotClass "mt-3 w-full", seat "top" (no dock seat class), lockup "compact".
   // chat-home r1-07: shared-19 SD's slot is a div with aC (was a host header.surface-greeting).
-  assert.match(greeting, /^<div data-surface-greeting="" class="mt-3 w-full md:mt-\[calc\(0\.75rem_-_min\(var\(--chorus-composer-lift,0px\)_\+_var\(--band-slot-lift,0px\),5rem\)\)\]">/);
+  // composer-22: 6.28899.6 shared-19 bS adds the notice-room cap to the greeting lift.
+  assert.match(greeting, /^<div data-surface-greeting="" class="mt-3 w-full md:mt-\[calc\(0\.75rem_-_min\(var\(--chorus-composer-lift,0px\)_\+_var\(--band-slot-lift,0px\),5rem,var\(--new-page-notice-room,5rem\)\)\)\]">/);
   assert.match(greeting, /data-new-page-greeting-spark=""/);
   assert.match(greeting, /data-new-page-greeting-text=""/);
   // The compact lockup (4.16336.0 shared-19 uS("compact")): the ui serif at 360, not the display face.
+  // composer-22: 6.28899.6 shared-19 J_ (compact) is `wrap-anywhere font-voice font-[360] dark:[font-variation-settings:'wght'_320]`.
   // SSR has no clock yet (ix `l === null`): the empty text keeps the lockup invisible, as the Chat greeting does.
-  assert.match(greeting, /class="text-primary text-balance text-center font-ui-serif font-\[360\] [^"]*max-sm:px-\[0\.96em\] [^"]*invisible"/);
+  assert.match(greeting, /class="text-primary text-balance text-center wrap-anywhere font-voice font-\[360\] dark:\[font-variation-settings:&#x27;wght&#x27;_320\] [^"]*max-sm:px-\[0\.96em\] [^"]*invisible"/);
   assert.doesNotMatch(greeting, /text-center font-display /);
   // w13-close-cowork-ui (chatui-home-01): the Cowork greeting is shared-23 Fy → Dy, the one new-page greeting call site
   // for both tabs, whose table lookup is the "chat" surface only; 3.6556.2 has no `{name} returns!`.
@@ -193,7 +196,8 @@ test('progress panel: 3.6556.2 Progress, Outputs and Context sections in the doc
   const html = renderProgress({ plan, items: [{ type: 'fileChange', status: 'completed', changes: [{ path: '/w/out/total.csv', kind: { type: 'add' } }] }], cwd: '/w/out' });
   // chat-cowork-1to1 r1 (cowork-r1-08): 4.16336.0 xE puts no cds-root on the aside; r2 (cowork-r2-04): docked and shown it
   // spreads `fs` = { "data-gives-way-to-viewer": "" } first.
-  assert.match(html, /^<aside data-gives-way-to-viewer="" data-activity-peek-zone="" class="h-full flex-shrink-0 relative z-20" style="width:20rem" aria-label="Session activity panel">/);
+  // claude-6.28899.6-1to1 cowork-09 (6.28899.6 ce5658dc8 xh): the aside carries data-testid and data-plain-cover first.
+  assert.match(html, /^<aside data-testid="activity-panel" data-plain-cover="" data-gives-way-to-viewer="" data-activity-peek-zone="" class="h-full flex-shrink-0 relative z-20" style="width:20rem" aria-label="Session activity panel">/);
   assert.doesNotMatch(html, /aria-label="Task details"/);
   assert.match(text(html), /Progress/);
   assert.match(text(html), /Read the receipts/);
@@ -202,7 +206,8 @@ test('progress panel: 3.6556.2 Progress, Outputs and Context sections in the doc
   assert.match(text(html), /Context/);
   assert.equal((html.match(/data-section-header/g) ?? []).length, 3);
   // Card layout headers (cc5a62f6f L: flat false → "p-3"), not the flat "px-4 pt-4 pb-3".
-  assert.match(html, /data-section-header="" class="group\/section-header can-focus w-full flex items-center justify-between text-start select-none draggable-none p-3"/);
+  // claude-6.28899.6-1to1 cowork-01 (6.28899.6 cc5a62f6f N): role=presentation header around a toggle button, still p-3.
+  assert.match(html, /role="presentation" data-section-header="" class="group\/section-header w-full flex items-center justify-between cursor-interactive select-none draggable-none [^"]* p-3"><button type="button" aria-expanded="[a-z]+" data-section-toggle=""/);
   assert.doesNotMatch(html, /px-4 pt-4 pb-3/);
   assert.doesNotMatch(html, /aria-label="Comment on this item"/);
 });

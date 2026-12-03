@@ -35,7 +35,9 @@ test('4.16336.0 hy: the preview row is Globe only behind shared-123 yy (the Laun
   assert.equal(count(s0, 'GO as Bh'), 1);
 });
 
-test('host: no Launch bridge, the GrowthBook leg absent, so the Code preview toggle is the gate-off row (Play, Preview, ⇧⌘P)', () => {
+// shell lane 6.28899.6 (shell-09): 6 c73f45bc3-VNFl2JQP.js draws the preview row with Ro.preview (cc44b66a7-BqwO_Xn6.js#e
+// preview:"Globe") and the ungated label "Browser" (E3oB+tM0Ou); the shortcut stays ⇧⌘P (externalPreviewAvailable off).
+test('host: no Launch bridge, the GrowthBook leg absent; on 6.28899.6 the Code preview toggle is Globe, Browser, ⇧⌘P', () => {
   const preload = fs.readFileSync(path.join(app, 'electron/preload.cjs'), 'utf8');
   assert.doesNotMatch(preload, /exposeInMainWorld\(\s*["']claude\.web["']/);
   assert.doesNotMatch(preload, /\bLaunch\s*:/);
@@ -45,7 +47,7 @@ test('host: no Launch bridge, the GrowthBook leg absent, so the Code preview tog
   const row = specs => specs.find(spec => spec.pane === 'preview');
   for (const session of [true, false]) {
     const { icon, label, shortcut } = row(titlebarToggleSpecs({ ...input, session }));
-    assert.deepEqual([icon, label, shortcut], ['Play', 'Preview', 'cmd+shift+p']);
+    assert.deepEqual([icon, label, shortcut], ['Globe', 'Browser', 'cmd+shift+p']);
   }
   assert.deepEqual(row(titlebarFoldedToggles(input, 4)), row(titlebarToggleSpecs(input)));
 });

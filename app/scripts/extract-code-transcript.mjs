@@ -55,6 +55,7 @@ import { fileURLToPath } from 'node:url';
 import * as v3 from './official-3.6556.2.mjs';
 import { runSlicer } from './extract-working-line.mjs';
 import { TRANSCRIPT_ROWS } from './extract-transcript-rows.mjs';
+import { codeTranscriptPorts } from './code-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const C96 = 'c96d752d0-CWv_7-n9.js';
@@ -334,6 +335,10 @@ const CHUNK_EXTRAS = {
   'c227f4d5e-B-FYKrwT.js': { exports: { PZ: 'TurnErrorRecoveryProvider', S2: 'classifyFeedKeyScroll' },
     features: { PZ: ['attachmentsLocked: i,', 'onRetryWithFallback: s,', 'retryable: d,', 'y(hZ.Provider'],
       S2: ['(e.shiftKey && (i === "Home" || i === "End"))', 'return "none";'] } },
+  // claude-6.28899.6-1to1-20261130 code-01: export c5da7eb42 RN (EpitaxyTransportContext) so SourceCodeTranscript can
+  // provide the no-transport fallback directly and silence "[EPITAXY] useTransport called outside an EpitaxyTransportProvider".
+  'c5da7eb42-XijZdwf1.js': { internal: true, exports: { RN: 'EpitaxyTransportContext' },
+    features: { RN: ['C(null)'] } },
 };
 const ROOTS = { R3: 'CodeTranscriptRenderer', E3: 'CODE_TRANSCRIPT_SPEC', E4e: 'createRendererFragments', e7e: 'RendererItemRow', l3: 'RendererTurnRow',
   LSe: 'useLiveTexts', S2e: 'LiveTextProvider', kN: 'rendererTurnKey', ON: 'entryIndexById',
@@ -550,7 +555,9 @@ function inlineStyleCss(style) {
   return `/* Original Claude Desktop ${v3.referenceVersion} style text that ${style.source} injects as <style data-inline-css="${style.id}">;\n` +
     `   written out verbatim by scripts/extract-code-transcript.mjs (sha256 ${sha}). Never edit this file. */\n${css}\n`;
 }
-export function extractCodeTranscript(options) {
-  return runSlicer(CODE_TRANSCRIPT, options);
+// claude-6.28899.6-1to1-20261130 lane code (code-09 / code-11 / code-12 / code-14): cited 6.28899.6 ports on this 3.6556.2
+// cut (scripts/code-6-ports.mjs, runSlicer rewrites recorded in manifest.json); the area's provenance stays 3.6556.2.
+export async function extractCodeTranscript(options) {
+  return runSlicer({ ...CODE_TRANSCRIPT, rewrites: await codeTranscriptPorts() }, options);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await extractCodeTranscript({ check: process.argv.includes('--check'), dryRun: process.argv.includes('--dry-run') });

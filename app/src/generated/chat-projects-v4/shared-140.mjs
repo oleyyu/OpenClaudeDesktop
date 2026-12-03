@@ -42,16 +42,14 @@ function ts(e) {
     } = e,
     d = Ur(),
     f = Lt(),
-    { mutateAsync: p, isPending: m } = ht(i, s),
+    { mutateAsync: p } = ht(i, s),
     h = S(null),
-    g = S(null),
-    [_, v] = u(0),
     [y, b] = u(r),
     x = J1($, 0, r) ? K1($, 0, r, r.trim()) : $[1],
     [C, w] = u(x !== ""),
     [T, E] = u(t),
     [D, O] = u(!1);
-  t !== T && (E(t), t && (b(r), v(ns), w(r.trim() !== ""), O(!1)));
+  t !== T && (E(t), t && (b(r), w(r.trim() !== ""), O(!1)));
   let k = J1($, 2, n) ? K1($, 2, n, (e) => !e && n()) : $[3],
     j = J2($, 4, f.renameDialogTitle, d)
       ? I2($, 4, d.formatMessage(f.renameDialogTitle), f.renameDialogTitle, d)
@@ -59,21 +57,18 @@ function ts(e) {
     M = J1($, 7, j)
       ? K1($, 7, j, a(I.Header, { showClose: !1, children: j }))
       : $[8],
-    N = J5($, 9, n, c, l, _, p, y)
-      ? K5($, 9, n, c, l, _, p, y, (e) => {
-          e.preventDefault();
-          let t = g.current,
-            r = t?.openCount === _ ? t.name : y,
-            i = (h.current?.value ?? r).trim();
-          i &&
-            (p({ name: i }).then(
-              () => l?.(!0),
-              () => l?.(!1),
-            ),
-            c?.(i),
-            n());
-        })
-      : $[15],
+    N = (e) => {
+      e.preventDefault();
+      let r = h.current?.value.trim();
+      !r ||
+        !t ||
+        (p({ name: r }).then(
+          () => l?.(!0),
+          () => l?.(!1),
+        ),
+        c?.(r),
+        n());
+    },
     P = J1($, 16, d)
       ? K1(
           $,
@@ -82,12 +77,7 @@ function ts(e) {
           d.formatMessage({ defaultMessage: "Name", id: "HAlOn1ZsuY" }),
         )
       : $[17],
-    F = J1($, 18, _)
-      ? K1($, 18, _, (e) => {
-          ((g.current = { openCount: _, name: e.target.value }),
-            w(e.target.value.trim() !== ""));
-        })
-      : $[19],
+    F = J0($, 18) ? K0($, 18, (e) => w(e.target.value.trim() !== "")) : $[18],
     L = J1($, 20, D)
       ? K1($, 20, D, (e) => {
           D || (O(!0), e.currentTarget.select());
@@ -115,15 +105,10 @@ function ts(e) {
     ee = J0($, 27)
       ? K0($, 27, a(Q, { defaultMessage: "Cancel", id: "47FYwba+bI" }))
       : $[27],
-    z = J1($, 28, m)
-      ? K1(
-          $,
-          28,
-          m,
-          a(I.Close, { render: a(A, { disabled: m, children: ee }) }),
-        )
-      : $[29],
-    B = m || !C,
+    z = J0($, 28)
+      ? K0($, 28, a(I.Close, { render: a(A, { children: ee }) }))
+      : $[28],
+    B = !C,
     V = J0($, 30)
       ? K0($, 30, a(Q, { defaultMessage: "Save", id: "jvo0vs3nF0" }))
       : $[30],

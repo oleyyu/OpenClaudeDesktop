@@ -79,11 +79,11 @@ var Ck =
 var wk = "data-wrap-label";
 var Tk = { [wk]: "" };
 var Ek = _(
-  "w-full shrink-0 border-none text-start text-[length:var(--df-row-font)] text-secondary",
+  "w-full shrink-0 border-none text-start text-[length:var(--df-row-font)] text-primary",
   {
     variants: {
       variant: {
-        nav: "flex items-center gap-[var(--df-row-gap)] h-[var(--df-row-h)] px-[var(--df-row-px)] [&_.df-leading-slot]:text-secondary data-[selected=focused]:[&_.df-leading-slot]:text-primary",
+        nav: "flex items-center gap-[var(--df-row-gap)] h-[var(--df-row-h)] px-[var(--df-row-px)] [&_.df-leading-slot]:text-secondary [.km-list_&]:[&_.df-leading-slot]:text-primary data-[selected=focused]:[&_.df-leading-slot]:text-primary",
         recent:
           "flex items-center gap-[var(--df-row-gap)] h-[var(--df-row-h)] px-[var(--df-row-px)]",
         session: `flex ${xk} pe-[var(--df-row-px)]`,
@@ -620,7 +620,8 @@ function Ak(e) {
                   children: [
                     s &&
                       m("span", {
-                        className: "df-leading-slot text-secondary",
+                        className:
+                          "df-leading-slot text-secondary [.km-list_&]:text-primary",
                         children: s,
                       }),
                     s
@@ -635,11 +636,6 @@ function Ak(e) {
             : X
               ? y(b, {
                   children: [
-                    s &&
-                      m("span", {
-                        className: "df-leading-slot text-secondary",
-                        children: s,
-                      }),
                     m("span", {
                       "data-row-label": s ? "" : "iconless",
                       className: f(
@@ -685,6 +681,12 @@ function Ak(e) {
                               children: De,
                             }),
                     }),
+                    s &&
+                      m("span", {
+                        className:
+                          "df-leading-slot order-first text-secondary [.km-list_&]:text-primary",
+                        children: s,
+                      }),
                     R !== void 0 &&
                       m("span", {
                         className: f(
@@ -761,7 +763,7 @@ function Ak(e) {
         Y,
         Ck,
         "hit-row-main",
-        bk,
+        "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
         "group",
         n,
       ),
@@ -787,9 +789,10 @@ function Ak(e) {
     Ke = f(
       Ek({ variant: B, wrapLabel: G, described: J }),
       Y,
-      bk,
-      "hit-row-main rounded-[var(--df-radius-pill)] data-[selected=focused]:text-primary",
+      "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
+      "hit-row-main rounded-[var(--df-radius-pill)]",
       "touch:group-data-[touch-menu]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+4px)]",
+      "data-[beside-menu]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+var(--spacing))]",
     ),
     qe = Y ? "" : void 0,
     Je = (B ?? "nav") === "nav" ? "" : void 0,
@@ -852,7 +855,7 @@ function Ak(e) {
                     Yk,
                     u
                       ? "opacity-0"
-                      : "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
+                      : "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 not-touch:group-has-[[data-cds=Button]_[data-cds=Spinner]]:opacity-0 not-touch:group-data-[menu-at-rest]:opacity-0",
                   ),
                   children: w,
                 })),
@@ -860,7 +863,7 @@ function Ak(e) {
       : $[111],
     Qe = u
       ? "opacity-100"
-      : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto touch:group-data-[touch-menu]:opacity-100 touch:group-data-[touch-menu]:pointer-events-auto",
+      : "opacity-0 pointer-events-none has-[[data-cds=Spinner]]:opacity-100 motion-safe:has-[[data-cds=Spinner]]:transition-opacity motion-safe:has-[[data-cds=Spinner]]:delay-150 motion-safe:has-[[data-cds=Spinner]]:duration-0 group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto touch:group-data-[touch-menu]:opacity-100 touch:group-data-[touch-menu]:pointer-events-auto group-data-[action-at-rest]:opacity-100 group-data-[action-at-rest]:[pointer-events:inherit] not-touch:group-data-[menu-at-rest]:opacity-100 not-touch:group-data-[menu-at-rest]:[pointer-events:inherit]",
     $e = J2($, 112, Re, Qe)
       ? K2(
           $,
@@ -878,7 +881,18 @@ function Ak(e) {
       ? K4($, 115, i, l, Ee, ie, i !== void 0 && l !== void 0 ? i(Ee, ie) : Ee)
       : $[119],
     tt = J3($, 120, $e, et, z)
-      ? K3($, 120, $e, et, z, y("div", { className: $e, children: [z, et] }))
+      ? K3(
+          $,
+          120,
+          $e,
+          et,
+          z,
+          y("div", {
+            "data-row-controls": "",
+            className: $e,
+            children: [z, et],
+          }),
+        )
       : $[123];
   return J5($, 124, c, ce, ze, Be, Ve, He, Ue, We, Xe, Ze, tt)
     ? K5(
@@ -904,6 +918,8 @@ function Ak(e) {
           "data-menu-open": He,
           "data-context-menu-open": Ue,
           "data-touch-menu": We,
+          "data-menu-at-rest":
+            (ce !== void 0 && !V && l != null && z === void 0) || void 0,
           children: [c, Xe, Ze, tt],
         }),
       )
@@ -950,7 +966,7 @@ function Xk(e) {
   let s = t || void 0,
     c = t
       ? "opacity-0"
-      : "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
+      : "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 not-touch:group-has-[[data-cds=Button]_[data-cds=Spinner]]:opacity-0 not-touch:group-data-[menu-at-rest]:opacity-0",
     l = J2($, 2, c, n)
       ? K2(
           $,

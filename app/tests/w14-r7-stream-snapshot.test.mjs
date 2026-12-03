@@ -3,6 +3,7 @@
 // (cf74bc599 dw `He = fd(t, r, i ?? !0, Ve, je)`), the feed's entries take `Os(a, He, Ue)` (c96d752d0 fO) and the renderer
 // folds the raw entries (`rendererBaseEntries: ft`) with the snapshot as its live tick (`liveSnapshot: ct`). Official
 // chunks are only read as text; the generated slices run under vite SSR.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

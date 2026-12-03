@@ -5,6 +5,7 @@
 // row is cccc2cf0a cj (TurnNextActionsRow) with its sj proposal count. Also the TB-3 follow-ups: isReadOnly (shared-19
 // NM → Mte `on`) and the dropped `.epitaxy-markdown-inherit-color` rule.
 // SSR and pure calls only: no browser, no DOM, no network, no real session.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -71,8 +72,8 @@ test('TR1 generator: z$ and the rule evaluation are generated originals; the stu
   assert.equal(count(box, 'T5 as qf,'), 1, 'the turn observer id is the original T5 (2.42304.0 P$)');
   assert.equal(count(box, '} from "./epitaxy-session.mjs";'), 1);
   // 3.6556.2 ZA keeps the app-action rule chips only for a session with the per-session turnBox flag (ae = T1(t));
-  // otherwise it drops them (2.42304.0 hT dropped them whenever the box was hosted).
-  assert.equal(count(box, 'ae = cp(t),'), 1);
+  // claude-6.28899.6-1to1-20261130 code-23 (c8abb834a#jn): builtIn wrap-ups clear ae (was: `ae = cp(t),`).
+  assert.equal(count(box, 'ae = cp(t) && F?.builtIn !== !0,'), 1);
   assert.equal(count(box, 'let e = ae ? xe : xe.filter(tj),'), 1);
   assert.equal(A.NextActionChipRow, undefined);
   assert.equal(A.useTurnObserverId, undefined);
@@ -396,10 +397,11 @@ test('TR1 style: the inherit-color rule had no consumer and is gone; the first-l
   assert.equal(count(rules, '.epitaxy-markdown-first-line{height:1lh;'), 1);
   const official = v1('c19e90103-CuNz46ca.css');
   assert.equal(count(official, '.epitaxy-markdown-inherit-color .epitaxy-markdown{color:inherit}'), 1);
-  // Lu still carries the class (official DOM), but what renders inside it has no .epitaxy-markdown element.
-  assert.equal(count(generated('todo-list.mjs'), '"epitaxy-markdown-inherit-color min-w-0 flex-1"'), 1);
+  // claude-6.28899.6-1to1-20261130 code-19 (cb6930dae#Dg): TodoList step words wrapper adds epitaxy-step-words (was: "epitaxy-markdown-inherit-color min-w-0 flex-1").
+  assert.equal(count(generated('todo-list.mjs'), '"epitaxy-markdown-inherit-color epitaxy-step-words min-w-0 flex-1"'), 1);
   const html = renderToStaticMarkup(React.createElement(A.TodoMarkdown, null, 'Run **the** tests in `app/`'));
   assert.equal(count(html, 'epitaxy-markdown'), 0);
+  assert.match(html, /^<div>.*<\/div>$/, 'TodoMarkdown wraps inline runs in a block div so inline-flex step details start on their own line');
   // No host stylesheet carries the rule. public/assets (prepare-ui output) may hold c19e90103-CuNz46ca.css: 3.6556.2
   // preloads that official sheet for the inline diff / MCP app card (`"assets/v1/c19e90103-CuNz46ca.css"` in their
   // __vite__mapDeps) and prepare-ui ships it as is (only `/assets/v1/` → `./`), so a copy byte-equal to the official file
@@ -407,8 +409,10 @@ test('TR1 style: the inherit-color rule had no consumer and is gone; the first-l
   // integration-3: the 4.16336.0 home-chat-cowork graph (shared-23 __vite__mapDeps) preloads the 4.16336.0 sheet
   // c19e90103-CUD1JNzE.css (current-design-assets: the replacement of c19e90103-CuNz46ca.css), which prepare-ui ships the
   // same way; it counts as official only when it is byte-equal to the frozen 4.16336.0 snapshot file.
+  // claude-6.28899.6-1to1-20261130: include 6.28899.6 snapshot (c19e90103-CPQZNKnc.css replaced 4.16 c19e90103-CUD1JNzE.css).
   const snapshots = [path.resolve(app, '../reference/snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1'),
-    path.resolve(app, '../reference/snapshots/claude-4.16336.0-20261104/ion-dist/assets/v1')];
+    path.resolve(app, '../reference/snapshots/claude-4.16336.0-20261104/ion-dist/assets/v1'),
+    path.resolve(app, '../reference/snapshots/claude-6.28899.6-20261130/ion-dist/assets/v1')];
   const officialCopy = (dir, f) => dir === 'public/assets' && snapshots.some((snapshot) => fs.existsSync(path.join(snapshot, path.basename(f)))
     && fs.readFileSync(path.join(app, dir, f), 'utf8') === fs.readFileSync(path.join(snapshot, path.basename(f)), 'utf8').replaceAll('/assets/v1/', './'));
   for (const dir of ['src', 'public/assets']) {
@@ -418,11 +422,11 @@ test('TR1 style: the inherit-color rule had no consumer and is gone; the first-l
       .filter((f) => !officialCopy(dir, f));
     assert.deepEqual(hits, [], dir);
   }
-  // A shipped 4.16336.0 copy of the sheet must be the declared design replacement, not just any official file.
-  const shipped4 = path.join(app, 'public/assets/v1/c19e90103-CUD1JNzE.css');
-  if (fs.existsSync(shipped4)) {
+  // claude-6.28899.6-1to1-20261130: c19e90103-CuNz46ca.css is replacedBy 6.28899.6 c19e90103-CPQZNKnc.css (was: 4.16 c19e90103-CUD1JNzE.css).
+  const shipped6 = path.join(app, 'public/assets/v1/c19e90103-CPQZNKnc.css');
+  if (fs.existsSync(shipped6)) {
     const assets = fs.readFileSync(path.join(app, 'scripts/current-design-assets.mjs'), 'utf8');
-    assert.match(assets, /'c19e90103-CuNz46ca\.css': Object\.freeze\(\{ replacedBy: 'c19e90103-CUD1JNzE\.css',/);
+    assert.match(assets, /'c19e90103-CuNz46ca\.css': Object\.freeze\(\{ replacedBy: 'c19e90103-CPQZNKnc\.css',/);
   }
 });
 

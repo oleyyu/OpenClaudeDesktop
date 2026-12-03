@@ -202,7 +202,8 @@ test('SSR lP (Servers): 4.16336.0 rail card, this session\'s servers oldest firs
   assert.match(html, />1 running<\/span>/);
   assert.deepEqual(tooltipNames(html), ['api', 'web', 'docs'], 'stopped, other folder and hosted page left out');
   assert.match(html, /<span class="text-danger">Failed to start<\/span>/);
-  assert.match(html, /aria-label="Open web in Preview" class="[^"]*bg-fill-ghost-selected" aria-current="true"/);
+  // panes-13: 6.28899.6 cf74bc599 $W names the row "Open {name} in Browser" and keeps the selected fill on hover/active.
+  assert.match(html, /aria-label="Open web in Browser" class="[^"]*bg-fill-ghost-selected hover:bg-fill-ghost-selected active:bg-fill-ghost-selected hover:layers-1-fill-ghost-hover active:layers-1-fill-ghost-hover" aria-current="true"/);
   assert.match(html, />localhost:5173<\/span>/);
   assert.equal(occurrences(html, 'aria-label="Stop this server"'), 3);
   assert.match(html, /<span class="sr-only" role="status"><\/span>/);

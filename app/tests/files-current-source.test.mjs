@@ -2,6 +2,7 @@
 // (scripts/extract-files-changes.mjs) — generator check and provenance, then each new export by pure calls, controlled
 // events or a hook dispatcher (no DOM, no desktop): content results, editor path, selection store, tree pointer, drag,
 // frontmatter, diff navigation / tree expansion / whitespace pause, tree row classes, the gone hook and the menu gate.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

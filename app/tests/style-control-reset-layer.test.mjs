@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -763,7 +764,8 @@ test('hand-written host controls keep their disabled colour: the keep rule cover
     && text.includes(`className:"${control.classes.join(' ')}"`));
   const buttons = list.filter((c) => c.tag === 'button' && c.canDisable && !isOfficialReplica(c));
   // A sanity floor (W14-code r4: host buttons keep leaving for official ones, e.g. the goal strip's four with E95).
-  assert.ok(buttons.length > 40, `${buttons.length} disableable host buttons`);
+  // (11-24 sidebar-titlebar r4-02: the session title's host <button> is now ca2ef848d eae's ghost cds Button: 41 -> 40.)
+  assert.ok(buttons.length > 39, `${buttons.length} disableable host buttons`);
   const old = cascade({ reset: 'unlayered' }), shipped = cascade(), nokeep = cascade({ reset: 'nokeep' });
   const needed = new Set();
   for (const control of buttons) {

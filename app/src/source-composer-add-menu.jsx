@@ -28,14 +28,15 @@
 //   - Oj never disables the trigger in Code (`disabled: !r && j.length === 0` with a plus-menu scope), so neither does
 //     the host (the former host + was disabled while a turn/start was in flight).
 import React from "react";
-// 4.16336.0 (composer host cutover): the trigger sits in the v4 shell's Actions / Chin (generated/code-composer-v4), so its
-// CDS pieces are cds-core's (one graph with the parts' CdsButtonIconSizeContext / CdsSurfaceContext).
-import { CdsButton, CdsIcon, CdsTooltip, cdsClassNames } from "./cds-core.mjs";
+// 4.16336.0 (composer host cutover) + 6.28899.6 composer-12 (c953ed1e5#Q): the Code "+" menu uses CDS Dropdown
+// (CdsDropdown.Root / Trigger / Popup) alongside the trigger in the v4 shell's Actions / Chin.
+import { CdsButton, CdsDropdown, CdsIcon, CdsTooltip, cdsClassNames } from "./cds-core.mjs";
 import { autoGlyphSize, dockGlyphIconClass, dockGlyphProps } from "./generated/code-composer-v4/composer-glyph.mjs";
 import { addFilesMenuItem, addTriggerSizes } from "./generated/code-composer-v4/composer-add-menu.mjs";
 import { menuCollisionPadding } from "./generated/code-composer-v4/menu-collision-padding.mjs";
 import { useComposerIntl } from "./source-composer-current-adapters.jsx";
 import { SourceMenu, menuTriggerProps } from "./source-menu";
+import { isToolOff, requiredToolOff, sameSelection } from "../electron/prefs/tool-profiles.mjs";
 import { t } from "../electron/i18n/index.mjs";
 
 // Oj's trigger className and jj's popup className, verbatim.
@@ -53,20 +54,129 @@ export const CHIN_ADD_TRIGGER = Object.freeze({ ...dockGlyphProps });
  * for ArrowDown / ArrowUp on the closed trigger (menuTriggerProps), undefined for a press (SourceMenu then follows the
  * last input).
  */
-export function ComposerAddTrigger({ open = false, onOpen, tooltipOpen, icon = "Add", size = "small", dockGlyph, glyphSize = autoGlyphSize }) {
+export function ComposerAddTrigger({ open = false, onOpen, tooltipOpen, icon = "Add", size = "small", dockGlyph, glyphSize = autoGlyphSize, ref, ...rest }) {
   const label = t("Add");
   // wJ `x = f ?? v === "small"`, `b = {size: y}`, `he = x ? p(je, {name: le, ...b, className: hx}) : le` (je = CdsIcon,
   // hx = cfca6870a t = dockGlyphIconClass): the glyph is the icon itself, no box.
   const glyph = dockGlyph ?? size === "small";
   return (
     <CdsTooltip content={label} open={tooltipOpen}>
-      <CdsButton variant="ghost" size={addTriggerSizes[size]} iconOnly
+      <CdsButton ref={ref} variant="ghost" size={addTriggerSizes[size]} iconOnly
         icon={glyph ? <CdsIcon name={icon} size={glyphSize} className={dockGlyphIconClass} /> : icon}
         aria-label={label} tooltip={false} className={ADD_TRIGGER_CLASS}
         {...menuTriggerProps({ open, onOpen })}
-        onClick={(event) => onOpen?.(undefined, event)} />
+        {...rest}
+        onClick={(event) => { rest.onClick?.(event); onOpen?.(undefined, event); }} />
     </CdsTooltip>
   );
+}
+
+// composer-12 (6.28899.6 c953ed1e5#Q / #Ul / #Vl): Code "+" menu CDS Dropdown wrapper & plugin/connector status copy.
+export const CODE_ADD_MENU_MESSAGES = Object.freeze({
+  couldNotLoadPlugins: "Couldn’t load plugins",
+  couldNotLoadAllPlugins: "Some plugins didn’t load",
+  pluginsLoaded: "Plugins loaded",
+  loadingPlugins: "Loading plugins",
+  loadingConnectors: "Loading connectors",
+  tryAgain: "Try again",
+});
+
+/** composer-12 (6.28899.6 c953ed1e5#Q): CDS Dropdown for Code's "+" menu (side top, align start, collisionPadding GR). */
+export function ComposerAddMenu({ open = false, onOpenChange, trigger, side = "top", children }) {
+  return (
+    <CdsDropdown.Root open={open} onOpenChange={onOpenChange} sheetTitle={t("Add")}>
+      <CdsDropdown.Trigger render={trigger} />
+      <CdsDropdown.Popup side={side} align="start" collisionPadding={menuCollisionPadding}
+        className={cdsClassNames(ADD_MENU_POPUP_CLASS, "add-menu")}>
+        {children}
+      </CdsDropdown.Popup>
+    </CdsDropdown.Root>
+  );
+}
+
+/** composer-12 (6.28899.6 c953ed1e5#Ul): plugin / connector load failure retry row descriptor. */
+export function codeAddStatusRow({ kind = "couldNotLoadPlugins", busy = false, onRetry }) {
+  const isConnectors = kind === "couldNotLoadConnectors";
+  const labelKey = CODE_ADD_MENU_MESSAGES[kind] ?? CODE_ADD_MENU_MESSAGES.couldNotLoadPlugins;
+  return {
+    type: "button",
+    icon: isConnectors ? "Connectors" : "Plugin",
+    label: t(labelKey),
+    hint: t(busy ? "Loading" : CODE_ADD_MENU_MESSAGES.tryAgain),
+    busy,
+    busyLabel: t(isConnectors ? CODE_ADD_MENU_MESSAGES.loadingConnectors : CODE_ADD_MENU_MESSAGES.loadingPlugins),
+    closeOnClick: false,
+    onAction: onRetry,
+  };
+}
+
+/** composer-12: local Tools submenu as CDS Dropdown entries (replaces SourceMenu.Submenu in Code "+" menu). */
+export function codeToolsMenuSlot({ catalog, selection, profiles = [], onToggle, onProfile, onManage }) {
+  const tools = catalog?.tools ?? [], servers = catalog?.servers ?? [];
+  const serverOff = (name) => !!selection?.disabledServers?.includes(name);
+  const items = [
+    { type: "section-header", label: t("Tool profile") },
+    { type: "checkbox", label: t("All tools"), checked: !selection, checkedRole: "radio", onAction: () => onProfile(null) },
+    ...profiles.map((profile) => ({
+      type: "checkbox", label: profile.name, checked: !!selection && sameSelection(selection, profile.tools),
+      checkedRole: "radio", onAction: () => onProfile(profile),
+    })),
+    { type: "separator", label: "separator-tools-list" },
+    ...(catalog === null
+      ? [{ type: "loading", label: "loading-tools" }]
+      : [
+          ...(tools.length > 0 ? [{ type: "section-header", label: t("Tools") }] : []),
+          ...tools.map((tool) => {
+            const withTool = tool.disabledReason ? null : requiredToolOff(tool, selection);
+            const reason = tool.disabledReason ? t(tool.disabledReason) : withTool ? t("Turned off with {tool}", { tool: withTool }) : undefined;
+            return {
+              type: "checkbox", label: tool.name, checked: !reason && !isToolOff(tool.name, selection),
+              closeOnClick: false, disabled: !!reason, disabledReason: reason,
+              tooltip: tool.description ? t(tool.description) : undefined, onAction: () => onToggle(tool.name),
+            };
+          }),
+          ...(servers.length > 0 ? [{ type: "section-header", label: t("MCP servers") }] : []),
+          ...servers.map((server) => ({
+            type: "checkbox", label: server.name, checked: !serverOff(server.name),
+            closeOnClick: false, onAction: () => onToggle(server.name, { server: true }),
+          })),
+        ]),
+    { type: "separator", label: "separator-manage-profiles" },
+    { type: "button", icon: "Settings", label: t("Manage tool profiles"), onAction: onManage },
+  ];
+  return { type: "submenu", icon: "Tool", testId: "add-tools", label: t("Tools"), submenuClassName: "add-tools-popup", items };
+}
+
+/** composer-12: builds Code "+" menu CDS Dropdown entries in official c953ed1e5#Q order. */
+export function codeAddMenuEntries({
+  intl, attach, attachShortcut = "cmd+u", addFolder, teach, github, slashCommands,
+  tools, skills, connectors, plugins, pluginsStatus, onRetryPlugins,
+}) {
+  const files = addFilesMenuItem(intl ?? { formatMessage: (m) => t(m.defaultMessage) }, {
+    supportsFileAttachments: true, shortcut: attachShortcut, onSelect: attach,
+  });
+  const entries = [
+    { type: "button", icon: files.icon, label: files.label, shortcut: files.shortcut, onAction: files.onSelect },
+  ];
+  if (addFolder) entries.push({ type: "button", icon: "Folder", label: t("Add folder"), onAction: addFolder });
+  if (teach) entries.push(teach);
+  if (github) {
+    entries.push({
+      type: "button", icon: "Github", label: t("Import GitHub issue"),
+      disabled: !github.available, disabledReason: github.disabledReason,
+      onAction: github.available ? github.onSelect : undefined,
+    });
+  }
+  if (slashCommands) entries.push({ type: "button", icon: "SlashShortcutCommand", label: t("Slash commands"), onAction: slashCommands });
+  if (tools) entries.push(tools);
+  if (skills) entries.push(skills);
+  if (connectors) entries.push(connectors);
+  if (pluginsStatus === "error" && onRetryPlugins) {
+    entries.push(codeAddStatusRow({ kind: "couldNotLoadPlugins", onRetry: onRetryPlugins }));
+  } else if (plugins) {
+    entries.push({ ...plugins, testId: plugins.testId ?? "add-plugins" });
+  }
+  return entries;
 }
 
 /** jj: the Add menu popup on the host SourceMenu (side top, align start, the official class and collision padding). */

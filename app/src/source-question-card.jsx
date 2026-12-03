@@ -28,12 +28,12 @@ import {
 } from "./approval-draft-model.mjs";
 // chat-cowork-1to1 r2 (cowork-r2-02, partial): the option rows, the row pointer handlers, the answer options and the bidi
 // class are the 4.16336.0 originals (src/generated/question-card-v4: c9ed5627b _t over c2f6611a3 hr QuestionOptionButton,
-// with data-question-answer, the `relative … gap-0.5` text column with its id, and the link-row arm). What is bound to the
-// approval-landing store stays 3.6556.2 — markCardPick, the digit listener (its 4.16 body is the same statement for
-// statement, only reading the 4.16336.0 landing graph) and the primary button (its window-attention copy is watched only by the
-// landing hook): the old proposal-group / cowork-approval FS-IS-OS graphs the host still renders share that store, and
-// it moves with them (the 4.16336.0 landing graph's heldBy cluster, productionSwitchNotBeforeBatch 8).
-import { markCardPick } from "./generated/approval-landing/card-landing.mjs";
+// with data-question-answer, the `relative … gap-0.5` text column with its id, and the link-row arm).
+// U-ALL-FIX-1126 Q11 (cowork-r4-11): what is bound to the approval-landing store moved to 4.16336.0 together with every
+// other card of that store (source-approval-card.jsx FS/IS/OS → shared-26 cT/lT/eT, its landing / reveal guard, the plan
+// card, the btw card watch, the proposal group): markCardPick (approval-landing-v4 I), the digit listener (question-card-v4
+// c9ed5627b, the same statements over the 4.16336.0 landing graph) and the primary button (proposal-group-v4 c30607cef i).
+import { markCardPick } from "./generated/approval-landing-v4/card-landing.mjs";
 import {
   QuestionOptionRow,
   selectedRowClass,
@@ -42,15 +42,14 @@ import {
   stopClickPropagation,
 } from "./generated/question-card-v4/option-row.mjs";
 // chat-cowork-1to1 r1 (cowork-r1-10, partial): the card header is the 4.16336.0 one (shared-33-DtdykY0y rG / _I,
-// src/generated/question-card-v4: "text-primary min-h-[24px] shrink-0 …" inside a `contents` wrapper). It holds no state;
-// the rows / digit shortcuts stay 3.6556.2 until the approval-landing store moves with them (notes.md).
+// src/generated/question-card-v4: "text-primary min-h-[24px] shrink-0 …" inside a `contents` wrapper). It holds no state.
 import { QuestionCardHeader, questionDisplayText } from "./generated/question-card-v4/card-header.mjs";
 // W14-code r4 R4T-02: En's title is c2f6611a3 Nn → cb8c5a88f ii (`T(e, t, n || void 0, void 0, void 0, void 0, void 0, !0)`):
 // the question's links, inline code and paths drawn as the transcript draws prose.
 import { ii as questionRichText } from "./generated/code-transcript/cb8c5a88f-h6ooJ7Al.mjs";
 import { questionRowMouseDown, questionEndsDragSelect } from "./generated/question-card-v4/row-pointer.mjs";
-import { questionDigitShortcuts } from "./generated/question-card/digit-shortcuts.mjs";
-import { QuestionPrimaryButton } from "./generated/question-card/primary-button.mjs";
+import { questionDigitShortcuts } from "./generated/question-card-v4/digit-shortcuts.mjs";
+import { QuestionPrimaryButton } from "./generated/question-card-v4/primary-button.mjs";
 import {
   QuestionAnswerOption,
   QuestionRadioMark,
@@ -163,8 +162,9 @@ export function SourceQuestionCardDt({
   const digitsOn = !!question;
   useLayoutEffect(
     digitsOn
-      ? questionDigitShortcuts({ w: isActive, T: isFocusedPane, z: !!view?.busy, U: false, A: collapsed, E: true, N: root,
-          W: optionCount, xt: hasComposerPopup, Yt: activeSince, H: focusOnPage, B: pickDigit })
+      // 4.16336.0 c9ed5627b's closure names (3.6556.2 w T z U A E N W xt Yt H B → _ v P R w y O z Bt gn sn I).
+      ? questionDigitShortcuts({ _: isActive, v: isFocusedPane, P: !!view?.busy, R: false, w: collapsed, y: true, O: root,
+          z: optionCount, Bt: hasComposerPopup, gn: activeSince, sn: focusOnPage, I: pickDigit })
       : () => {},
     [digitsOn, isActive, isFocusedPane, view?.busy, collapsed, optionCount, pickDigit, hasComposerPopup],
   );
@@ -305,10 +305,15 @@ export function SourceQuestionCardDt({
   };
   const showDigitHint = isActive && !menuOpen;
   const { onRowMouseDown, endsDragSelect } = rowPointer.current;
-  const onOptionClick = (index) => {
+  // c9ed5627b's row passes `d(r, !ye(e.nativeEvent) && !ie(e.nativeEvent))` (viaPointer) to c8cf7b513 handleOptionClick,
+  // whose selection effect ends `e && !(I && t && !n) && A.current?.focus()` (e: Other is selected, I: multiSelect, t: Other
+  // was already selected on this question, n: viaPointer). A single-select pick drops Other, so only the multiSelect arm
+  // is left: with Other on, a pointer pick of a row hands the focus to Other's field; a keyboard pick leaves it (cowork-r4-12).
+  const onOptionClick = (index, viaPointer = false) => {
     if (unavailable || menuOpen) return;
     markHighlight(index);
     runtime.selectOption(ticket, question.id, question.options[index].label);
+    if (multi && custom && viaPointer) focusOther();
   };
   // dt qn: the Other row's surface follows the option rows'.
   const otherRow = `flex flex-col gap-[12px] rounded-[5px] px-md py-md ${custom ? selectedRowClass : multi && highlighted === -1 ? "bg-alpha-2" : "bg-alpha-1 hover:bg-alpha-2"}`;
@@ -410,6 +415,7 @@ export function SourceQuestionCardDt({
                 isHighlighted={multi && highlighted === index}
                 isMultiSelect={multi}
                 showDigitHint={showDigitHint}
+                look={option.look}
                 onRowMouseDown={onRowMouseDown}
                 endsDragSelect={endsDragSelect}
                 onOptionClick={onOptionClick}
@@ -428,7 +434,10 @@ export function SourceQuestionCardDt({
                       if (endsDragSelect(event) || unavailable || menuOpen) return;
                       markHighlight(-1);
                       runtime.selectOther(ticket, question.id);
+                      // c9ed5627b `I(-1)`: turning a multiSelect Other off focuses the card; selecting Other focuses its
+                      // field through the same effect (e, and not `I && t`), however the row was pressed (cowork-r4-12).
                       if (multi && custom) root.current?.focus();
+                      else focusOther();
                     }}
                   >
                     <span className="flex-1 select-text">{t("Other")}</span>
@@ -690,7 +699,7 @@ function SourceQuestionCardEn(props) {
         <div className="flex flex-col">
           {question.options.map((option, index) => (
             <QuestionAnswerOption key={`${index}-${option.label}`} option={option} index={index}
-              isSelected={optionSelected(option.label)} isMultiSelect={multi} disabled={inert} onSelect={select} />
+              isSelected={optionSelected(option.label)} isMultiSelect={multi} disabled={inert} look={option.look} onSelect={select} />
           ))}
           {other}
         </div>

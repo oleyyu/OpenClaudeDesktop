@@ -93,7 +93,9 @@ test("account menu: 17rem popup, DeepSeek key row, View changelog, Learn more ho
   assert.doesNotMatch(account, /appearance"\)/, "no invented Dark / Light appearance item");
   assert.match(account, /\{boot\?\.account\?\.deepseek && <CdsDropdown\.Item icon="Key" data-testid="user-menu-deepseek-key" onClick=\{\(\) => setSettings\("account#account"\)\}>\{t\("DeepSeek API key"\)/);
   assert.match(account, /<CdsDropdown\.Item icon="Scroll" onClick=\{\(\) => setWhatsNew\(true\)\}>\{t\("View changelog"\)/);
-  assert.match(account, /<CdsDropdown\.Popup className="min-w-\[208px\]">[\s\S]*<CdsDropdown\.Item shortcut=\{SHORTCUTS_DIALOG_KEYS\} onClick=\{\(\)=>setActionDialog\(\{kind:"shortcuts"\}\)\}>\{t\("Keyboard shortcuts"\)/);
+  // U-ALL-FIX-1126 Q4: the Learn more popup is shared-19 xF's `Y.Popup {className: "min-w-[208px]", collisionAvoidance: {side:
+  // "shift"}, collisionPadding}`, drawn by frame-sidebar-host.jsx AccountSubmenuPopup (the bare popup had neither).
+  assert.match(account, /<AccountSubmenuPopup className="min-w-\[208px\]">[\s\S]*<CdsDropdown\.Item shortcut=\{SHORTCUTS_DIALOG_KEYS\} onClick=\{\(\)=>setActionDialog\(\{kind:"shortcuts"\}\)\}>\{t\("Keyboard shortcuts"\)/);
   assert.doesNotMatch(account, /icon="Keyboard"/, "Keyboard shortcuts left the top level");
   assert.doesNotMatch(account, /https?:\/\//, "no invented Learn more URLs");
 });
@@ -102,10 +104,10 @@ test("account menu: 17rem popup, DeepSeek key row, View changelog, Learn more ho
 // (the first-paint assistant name), so a Kimi or Codex window never reads "DeepSeek API" while its core starts.
 test("without a reported core the account label names the window's core, not 'DeepSeek API'", () => {
   try {
-    setAssistantName("Kimi");
-    assert.deepEqual(accountIdentity("", undefined, undefined), { identity: coreName("kimi"), orgPrimary: null, orgSecondary: null });
-    assert.notEqual(coreName("kimi"), "DeepSeek API");
-    assert.equal(accountMenuLines(null).orgPrimary, coreName("kimi"));
+    setAssistantName("OpenCode");
+    assert.deepEqual(accountIdentity("", undefined, undefined), { identity: coreName("opencode"), orgPrimary: null, orgSecondary: null });
+    assert.notEqual(coreName("opencode"), "DeepSeek API");
+    assert.equal(accountMenuLines(null).orgPrimary, coreName("opencode"));
     setAssistantName("Codex");
     assert.equal(accountIdentity("", null).identity, coreName("codex"));
     // A reported core still wins over the window's.

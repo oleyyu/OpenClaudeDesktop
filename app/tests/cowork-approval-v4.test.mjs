@@ -77,9 +77,11 @@ test('the v4 graph pins the official 4.16336.0 roots, adapters, links and call s
   assert.equal(manifest.referenceVersion, '4.16336.0');
   assert.equal(manifest.referenceSnapshot, 'snapshots/claude-4.16336.0-20261104');
   assert.equal(manifest.sharedGraph, 'cds-core');
-  assert.equal(provenance.sharedGraph.manifestSha256, 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd');
+  assert.equal(provenance.sharedGraph.manifestSha256, '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9');
   assert.deepEqual(provenance.roots.map(r => `${r.file}#${r.local}=${r.name}/${r.export}`), [
-    'c96142a4d-DqOQjECe.js#gt=ToolApprovalCard/i', 'c14f706e5-Bqtc_XFV.js#Zt=ToolApprovalActions/t']);
+    'c96142a4d-DqOQjECe.js#gt=ToolApprovalCard/i', 'c14f706e5-Bqtc_XFV.js#Zt=ToolApprovalActions/t',
+    // U-ALL-FIX-1126 Q11: the generic decision row the host approval cards draw (3.6556.2 shared-10 FS / IS / OS).
+    'shared-26-B-POtn5S.js#cT=ApprovalActions/Vf', 'shared-26-B-POtn5S.js#lT=ApprovalActionButton/null', 'shared-26-B-POtn5S.js#eT=useApprovalAllowArm/Xf']);
   assert.ok(provenance.roots.every(r => r.pinned) && provenance.adapters.every(a => a.pinned));
   assert.deepEqual(provenance.adapters.map(a => `${a.original}=>${a.name}`).sort(), [
     'c14f706e5-Bqtc_XFV.js#Vt=>ToolApprovalNotifyOptIn', 'c96142a4d-DqOQjECe.js#at=>GmailFileAskRows', 'cb3e475a7-DVRcQh8O.js#H=>useToolAppResource',
@@ -94,7 +96,10 @@ test('the v4 graph pins the official 4.16336.0 roots, adapters, links and call s
   // (shared-2 eB over its qz state) are frame-sidebar-nav's, the render error boundary (shared-26 Ds) r3b-transcript-v4's,
   // the motion config reader (vendor-motion ol over the C context) working-line-v4's: imported, not cut again.
   const imports = manifest.modules.flatMap(m => m.imports ?? []).filter(i => i.kind === 'linked');
-  for (const [original, from] of [['X', '../frame-sidebar-nav/shared-183.mjs'], ['Z', '../frame-sidebar-nav/shared-183.mjs'], ['dE', '../frame-sidebar-nav/shared-183.mjs'],
+  // cds-core wave cc3 (chat-cowork 11-26 prep): the connector store shared-183 X is cds-core's (a cc3 state), a shared-graph import
+  // (was: ['X', '../frame-sidebar-nav/shared-183.mjs'] in the linked list below).
+  assert.ok(manifest.modules.flatMap(m => m.imports ?? []).some(i => i.kind === 'shared-graph' && i.original === 'X' && i.from === '../cds-core/shared-183.mjs'), 'X from cds-core');
+  for (const [original, from] of [['Z', '../frame-sidebar-nav/shared-183.mjs'], ['dE', '../frame-sidebar-nav/shared-183.mjs'],
     ['fU', '../frame-sidebar-nav/shared-1.mjs'], ['eB', '../frame-sidebar-nav/shared-2.mjs'], ['Ds', '../r3b-transcript-v4/render-error-boundary.mjs'],
     ['ol', '../working-line-v4/vendor-motion.mjs']])
     assert.ok(imports.some(i => i.original === original && i.from === from), `${original} from ${from}`);
@@ -161,4 +166,25 @@ test('SSR: file changes name Edit / Write', (t) => {
   if (!ssr(t)) return;
   assert.match(text(render(request('item/fileChange/requestApproval', { changes: [{ path: '/Users/x/Docs/a.md', kind: { type: 'update' } }] }))), /DeepSeek wants to use Edit/);
   assert.match(text(render(request('item/fileChange/requestApproval', { changes: [{ path: '/Users/x/Docs/b.md', kind: { type: 'add' } }] }))), /DeepSeek wants to use Write/);
+});
+
+test('cowork-r2-03: coworkApprovalData supports 6.28899.6 ca44d5dae#Qb approvalData keys', () => {
+  const decisions = host.coworkApprovalDecisions(command(), null);
+  const data = host.coworkApprovalData(decisions, {
+    submit: async () => {},
+    cardDecisionLabels: { once: 'Run once' },
+    otherRoad: { label: 'Other' },
+    approveKeysOff: true,
+    allowOnceWithheld: true,
+    allowOnceByClickOnly: true,
+    phiWarning: 'PHI notice',
+  });
+  assert.deepEqual(data.cardDecisionLabels, { once: 'Run once' });
+  assert.deepEqual(data.decisionLabels, { once: 'Run once' });
+  assert.deepEqual(data.otherRoad, { label: 'Other' });
+  assert.equal(data.approveKeysOff, true);
+  assert.equal(data.allowOnceWithheld, true);
+  assert.equal(data.declineByDefault, true);
+  assert.equal(data.allowOnceByClickOnly, true);
+  assert.equal(data.phiWarning, 'PHI notice');
 });

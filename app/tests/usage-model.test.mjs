@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {USAGE_DAILY_DAYS,usageEmptyText,usagePresentation,usageVariant,usageResetLabel,creditDisplay,creditCount,resetCreditsPresentation,usageLimitNotice,planUsageSummary,planWindowSummary,usageResetCountdown,mergeRateLimits,planLabel} from '../src/usage-model.mjs';
+import {USAGE_DAILY_DAYS,usageEmptyText,usagePresentation,usageVariant,usageResetLabel,creditDisplay,creditCount,resetCreditsPresentation,usageLimitNotice,planUsageSummary,planWindowSummary,usageResetCountdown,mergeRateLimits,composerUsageNotice,planLabel,usageHeadsUp} from '../src/usage-model.mjs';
 import {accountTokenUsage} from '../../harness/packages/codex-app-server/src/usage.js';
 const window=(usedPercent,windowDurationMins=300)=>({usedPercent,windowDurationMins,resetsAt:1790035200});
 test('usage prefers named buckets and displays used amounts, actual plan and extra model names',()=>{
@@ -37,8 +37,10 @@ test('credit balance follows Codex /status: counts, Available, Unlimited and an 
 });
 test('earned usage-limit resets: Codex reset_credit_options order, cap and defaults',()=>{
  assert.equal(resetCreditsPresentation(null),null);assert.equal(resetCreditsPresentation({availableCount:'x'}),null);
- assert.deepEqual(resetCreditsPresentation({availableCount:0,credits:[]}),{available:0,options:[]});
- assert.deepEqual(resetCreditsPresentation({availableCount:2,credits:null}).options,[{creditId:null,title:'Full reset',detail:null,description:'Reset your current usage limits.'}],'count without details: one backend-picked reset');
+ assert.deepEqual(resetCreditsPresentation({availableCount:0,credits:[]}),{available:0,options:[],groups:[]});
+ const generic=resetCreditsPresentation({availableCount:2,credits:null});
+ assert.deepEqual(generic.options,[{creditId:null,title:'Full reset',detail:null,description:'Reset your current usage limits.',expiresAt:null}],'count without details: one backend-picked reset');
+ assert.deepEqual(generic.groups.map(g=>[g.title,g.count,g.expiry,g.expiries]),[['Full reset',2,'Does not expire',[]]],'the generic reset stands for every available one');
  const r=resetCreditsPresentation({availableCount:2,credits:[
   {id:'late',status:'available',expiresAt:1800000000,title:'Weekly bonus',description:'Clears your weekly limit.',resetType:'codexRateLimits',grantedAt:1},
   {id:'never',status:'available',expiresAt:null,title:null,description:'  ',resetType:'codexRateLimits',grantedAt:1},
@@ -47,6 +49,13 @@ test('earned usage-limit resets: Codex reset_credit_options order, cap and defau
  assert.equal(r.available,2);assert.deepEqual(r.options.map(o=>[o.creditId,o.title,o.description]),[['soon','Full reset','Reset your current usage limits.'],['late','Weekly bonus','Clears your weekly limit.']],'soonest first, capped at availableCount, redeemed left out');
  assert.match(r.options[0].detail,/^Expires /);
  assert.equal(resetCreditsPresentation({availableCount:1,credits:[{id:'n',status:'available',expiresAt:null}]}).options[0].detail,'Does not expire');
+ // claude.ai 'Limit resets': one row per kind ('Weekly reset · 2'), soonest first, with the kind's expiry line.
+ const day=86400,base=Math.floor(Date.now()/1000);
+ const kind=(id,expiresAt,title)=>({id,status:'available',expiresAt,title,description:`${title} now.`});
+ const g=resetCreditsPresentation({availableCount:4,credits:[kind('w2',base+20*day,'Weekly reset'),kind('w1',base+13*day,'Weekly reset'),kind('f1',base+30*day,'5-hour reset'),kind('f2',base+30*day,'5-hour reset')]},'en-US').groups;
+ assert.deepEqual(g.map(x=>[x.title,x.count,x.options[0].creditId,x.expiry.split(' ').slice(0,2).join(' '),x.expiries.length]),
+  [['Weekly reset',2,'w1','First expires',2],['5-hour reset',2,'f1','All expire',2]]);
+ assert.equal(g[0].expiries[0],g[0].options[0].detail,'the expanded list reads like the confirm');
 });
 test('limit notices: reached types, spend control and ordinary usage, with their remedies',()=>{
  const snap=extra=>({rateLimitsByLimitId:{codex:{primary:window(100),...extra}}});
@@ -165,11 +174,11 @@ test('Usage page source: formatted dates and counts, Last updated beside Refresh
 test('usage copy is core-neutral and translated',async()=>{
  const {setAssistantName,setLocale}=await import('../electron/i18n/index.mjs');
  try{
-  for(const [core,name] of [['opencode','OpenCode'],['mimo','MiMo Code'],[{engine:'zcode',capabilities:{perTokenBilling:true}},'ZCode']])
+  for(const [core,name] of [['opencode','OpenCode'],[{engine:'antigravity',capabilities:{perTokenBilling:true}},'Antigravity']])
    assert.equal(usageEmptyText(core),`Usage on ${name} is billed per token by your provider; there are no plan usage limits.`,name);
-  for(const core of ['zcode',{engine:'zcode'},{engine:'zcode',capabilities:{perTokenBilling:false}},'kimi'])assert.equal(usageEmptyText(core),'Usage limits are unavailable for this account or connection.');
+  for(const core of ['antigravity',{engine:'antigravity'},{engine:'antigravity',capabilities:{perTokenBilling:false}},'codex'])assert.equal(usageEmptyText(core),'Usage limits are unavailable for this account or connection.');
   setAssistantName('Codex');
-  for(const core of ['opencode','mimo','deepseek',{engine:'zcode',capabilities:{perTokenBilling:true}}])assert.doesNotMatch(usageEmptyText(core).replace('DeepSeek Harness',''),/DeepSeek/);
+  for(const core of ['opencode','deepseek',{engine:'antigravity',capabilities:{perTokenBilling:true}}])assert.doesNotMatch(usageEmptyText(core).replace('DeepSeek Harness',''),/DeepSeek/);
   setLocale('zh-CN');
   assert.equal(usageEmptyText('codex'),'此账户或连接无法获取用量限制。');
   assert.match(usageEmptyText('opencode'),/OpenCode/);assert.doesNotMatch(usageEmptyText('opencode'),/billed|DeepSeek/);
@@ -182,4 +191,84 @@ test('usage copy is core-neutral and translated',async()=>{
   assert.equal(planWindowSummary({used:45,minutes:300,label:'当前会话'}),'已用会话限额的 45%');
   assert.equal(resetCreditsPresentation({availableCount:1,credits:null}).options[0].title,'完全重置');
  }finally{setLocale('en-US');setAssistantName('DeepSeek');}
+});
+test('heads-up: linear pace over the weekly window, only when it runs out before the reset',()=>{
+ const H=3600,D=86400,now=Date.UTC(2026,10,26,4,0)/1000,week=(used,resetIn)=>({rateLimitsByLimitId:{codex:{primary:{usedPercent:10,windowDurationMins:300,resetsAt:now+H},secondary:{usedPercent:used,windowDurationMins:10080,resetsAt:now+resetIn}}}});
+ const hit=usageHeadsUp(week(83,1.25*D),{now:now*1000,locale:'en-US'});
+ // 5.75 days elapsed at 83%: (17/83)*5.75 d ≈ 1.18 d left, before the reset 1.25 d out.
+ assert.ok(hit&&hit.runsOutAt<hit.resetsAt&&Math.abs(hit.runsOutAt-(now+5.75*D*17/83)*1000)<1);
+ assert.match(hit.text,/^Heads up\. At this pace you’ll run out .+, before .+ reset\.$/);
+ assert.equal(usageHeadsUp(week(40,3*D),{now:now*1000}),null,'on pace: no heads-up');
+ assert.equal(usageHeadsUp(week(90,6.5*D),{now:now*1000}),null,'first day of the window: too early to project');
+ assert.equal(usageHeadsUp(week(100,D),{now:now*1000}),null,'already out: the reached notice speaks instead');
+ assert.equal(usageHeadsUp({rateLimits:{primary:{usedPercent:95,windowDurationMins:300,resetsAt:now+H}}},{now:now*1000}),null,'no day-long window');
+});
+test('a model’s own limit folds under the plan window of the same length, as claude.ai’s This week › Fable',()=>{
+ const week={usedPercent:40,windowDurationMins:10080,resetsAt:1790035200},day={usedPercent:5,windowDurationMins:1440,resetsAt:1790035200};
+ const {rows}=usagePresentation({limits:{rateLimitsByLimitId:{codex:{primary:window(10),secondary:week},spark:{limitName:'Spark',primary:window(70),secondary:week},daily:{limitName:'Daily',primary:day}}}});
+ assert.deepEqual(rows.map(r=>[r.key,r.name,r.parent]),[['codex:primary',null,null],['codex:secondary',null,null],['spark:primary','Spark','codex:primary'],['spark:secondary','Spark','codex:secondary'],['daily:primary','Daily',null]],'a window no plan row shares stays a row of its own');
+});
+test('mergeRateLimits replaces an empty initial snapshot and initializes rateLimitsByLimitId for multi-bucket cores (AUDIT-04)',()=>{
+ const emptyRead={
+  ordinaryUsageAllowed:null,
+  rateLimits:{limitId:null,limitName:null,normalModelSlug:null,primary:null,secondary:null,credits:null,individualLimit:null,spendControlReached:null,planType:null,rateLimitReachedType:null},
+  rateLimitsByLimitId:null,rateLimitResetCredits:null,accountId:null,rateLimitUpsell:null,
+ };
+ const agyPrimary={limitId:'antigravity',limitName:'Gemini',primary:window(85),secondary:window(40,10080)};
+ const agyExtra={limitId:'antigravity-claude-and-gpt-models',limitName:'Claude and GPT models',primary:window(60),secondary:null};
+
+ // 1) Initial empty read (formatRateLimits(null)) followed by Antigravity primary + extra rolling updates.
+ const afterPrimary=mergeRateLimits(emptyRead,agyPrimary);
+ assert.equal(afterPrimary.rateLimits.limitId,'antigravity');
+ assert.equal(afterPrimary.rateLimits.primary.usedPercent,85);
+ assert.equal(afterPrimary.rateLimitsByLimitId.antigravity.primary.usedPercent,85);
+ assert.equal(afterPrimary.rateLimitsByLimitId.antigravity.secondary.usedPercent,40);
+ assert.equal(planUsageSummary(afterPrimary).top.used,85);
+ assert.equal(composerUsageNotice(afterPrimary,{core:'Antigravity',now:1790000000*1000}).summary,'Approaching session usage limit');
+
+ const afterExtra=mergeRateLimits(afterPrimary,agyExtra);
+ assert.equal(afterExtra.rateLimits.limitId,'antigravity','secondary bucket does not overwrite base rateLimits');
+ assert.deepEqual(Object.keys(afterExtra.rateLimitsByLimitId),['antigravity','antigravity-claude-and-gpt-models']);
+ assert.equal(afterExtra.rateLimitsByLimitId['antigravity-claude-and-gpt-models'].primary.usedPercent,60);
+ const presentation=usagePresentation({limits:afterExtra});
+ assert.deepEqual(presentation.rows.map(r=>[r.key,r.name,r.used,r.parent]),[
+  ['antigravity:primary',null,85,null],
+  ['antigravity:secondary',null,40,null],
+  ['antigravity-claude-and-gpt-models:primary','Claude and GPT models',60,'antigravity:primary'],
+ ]);
+
+ // Sparse rolling update to primary preserves existing secondary window and extra bucket.
+ const afterSparse=mergeRateLimits(afterExtra,{limitId:'antigravity',primary:window(92),secondary:null});
+ assert.equal(afterSparse.rateLimits.primary.usedPercent,92);
+ assert.equal(afterSparse.rateLimits.secondary.usedPercent,40);
+ assert.equal(afterSparse.rateLimitsByLimitId.antigravity.primary.usedPercent,92);
+ assert.equal(afterSparse.rateLimitsByLimitId.antigravity.secondary.usedPercent,40);
+ assert.equal(afterSparse.rateLimitsByLimitId['antigravity-claude-and-gpt-models'].primary.usedPercent,60);
+
+ // 2) Starting from null (e.g. after account/updated), sequential multi-bucket pushes keep both buckets.
+ const fromNull1=mergeRateLimits(null,agyPrimary);
+ assert.equal(fromNull1.rateLimits.limitId,'antigravity');
+ assert.equal(fromNull1.rateLimitsByLimitId.antigravity.primary.usedPercent,85);
+ const fromNull2=mergeRateLimits(fromNull1,agyExtra);
+ assert.deepEqual(Object.keys(fromNull2.rateLimitsByLimitId),['antigravity','antigravity-claude-and-gpt-models']);
+ assert.equal(fromNull2.rateLimits.limitId,'antigravity');
+ assert.equal(fromNull2.rateLimitsByLimitId['antigravity-claude-and-gpt-models'].primary.usedPercent,60);
+
+ // 3) Legacy unnamed codex snapshot (no map) retains codex as base when a second named bucket arrives.
+ const legacyBase=mergeRateLimits(null,{limitId:null,primary:window(25)});
+ assert.equal(legacyBase.rateLimitsByLimitId,null);
+ const legacyWithExtra=mergeRateLimits(legacyBase,{limitId:'spark',limitName:'Spark',primary:window(75)});
+ assert.deepEqual(Object.keys(legacyWithExtra.rateLimitsByLimitId),['codex','spark']);
+ assert.equal(legacyWithExtra.rateLimits.primary.usedPercent,25);
+ assert.equal(legacyWithExtra.rateLimitsByLimitId.codex.primary.usedPercent,25);
+ assert.equal(legacyWithExtra.rateLimitsByLimitId.spark.primary.usedPercent,75);
+
+ // 4) Empty map {} with valid rateLimits seeds the prior base bucket before adding another bucket.
+ const emptyMapPrior={rateLimits:agyPrimary,rateLimitsByLimitId:{}};
+ const emptyMapMerged=mergeRateLimits(emptyMapPrior,agyExtra);
+ assert.deepEqual(Object.keys(emptyMapMerged.rateLimitsByLimitId),['antigravity','antigravity-claude-and-gpt-models']);
+
+ // 5) An all-null snapshot is a no-op and never inserts a phantom codex bucket.
+ assert.equal(mergeRateLimits(afterExtra,{limitId:null,primary:null,secondary:null}),afterExtra);
+ assert.equal(mergeRateLimits(emptyRead,{limitId:null,primary:null,secondary:null}),emptyRead);
 });

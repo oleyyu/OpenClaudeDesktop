@@ -8,13 +8,17 @@
 // - the rail's output files come from the host transcript (SessionRailOutputsContext, filled by the mount, SR-7);
 // - branches the host can never reach (Remote Control row, Goal / Progress card bodies, artifact rows, the bridge's
 //   "Learn more" link) refuse to render instead of approximating the original.
-import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import React, { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 // R6: view-tabs through the facade, by semantic name.
 import { cdsClassNames } from "./generated/view-tabs/index.js";
+import { CdsBanner, CdsButton, CdsIcon } from "./generated/cds-core/shared-frame.mjs";
+import { BandActionCell, BandFrame } from "./generated/session-rail-v4/c0b46114c.mjs";
+import { x as DismissButton } from "./generated/session-rail-changes-v4/c0b46114c.mjs";
+import { preventMouseDown } from "./generated/r3b-transcript-v4/prevent-mouse-down.mjs";
+import { UsageNoticeCardContext } from "./generated/usage-countdown-v4/index.mjs";
 import { useSessionFileOpener } from "./generated/r3b-transcript/session-file-access.mjs";
 import { recentOutputPaths } from "./generated/code-current/file-output-order.mjs";
 import { useStableArray } from "./generated/session-rail/stable-array.mjs";
-import { InlineBand } from "./generated/session-rail/inline-band.mjs";
 import { createStore, useStore } from "./generated/session-rail-kit/react-store.mjs";
 import { t } from "../electron/i18n/index.mjs";
 import { useSourceToasts } from "./source-toast.jsx";
@@ -428,6 +432,111 @@ export function useOnSessionScopeHiddenChange() {}
  * cf74bc599 vA only) and keep the host's notice-stack banner they had before; there SourceSessionBands provides an
  * InlineBandSlotContext ({sink, name}) and the band's k_ props go to that sink, which the host stack draws in its own
  * order (source-sleep-notice.jsx useInlineBandNotices). */
+// panes-17b (6.28899.6 c8d7a2567-B7Y7deuv.js#KS + #bs): InlineBand drops built-in usage tiers (exceeded/overage/approaching,
+// UsageGaugeHigh/Middle, aria-busy/disabled); kind === "info" uses accent "blue" and text-accent, and voiced / hub-shown
+// decides role "note" vs "status" (and aria-live).
+export const BandVoicedContext = createContext(null);
+function readBandWords(el) {
+  const clone = el.cloneNode(true);
+  clone.querySelectorAll('[hidden], [aria-hidden="true"], :scope > a').forEach((n) => n.remove());
+  clone.querySelectorAll("*").forEach((n) => n.before(" "));
+  return (clone.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+function useBandVoiced() {
+  const voice = useContext(BandVoicedContext);
+  const id = useId();
+  const wordsRef = useCallback((node) => {
+    if (voice === null || node === null) return;
+    const report = () => voice(id, readBandWords(node));
+    report();
+    const MO = node.ownerDocument?.defaultView?.MutationObserver ?? globalThis.MutationObserver;
+    if (!MO) return () => voice(id, "");
+    const observer = new MO(report);
+    observer.observe(node, { characterData: true, childList: true, subtree: true });
+    return () => { observer.disconnect(); voice(id, ""); };
+  }, [id, voice]);
+  return { voiced: voice !== null, wordsRef };
+}
+export function InlineBand(props) {
+  const {
+    kind, message, detail, ctaLabel, onCta, ctaDisabled, ctaBusy, cta,
+    onDismiss, icon, ctaInline, detailBelow, standsInForComposer, className,
+  } = props;
+  const hubStandingIn = useHubToolApprovalBodyShown() && standsInForComposer === true;
+  const { voiced, wordsRef } = useBandVoiced();
+  const role = hubStandingIn || voiced ? "note" : "status";
+  const ariaLive = hubStandingIn || voiced ? undefined : "polite";
+  const accent = kind === "info" ? "blue" : undefined;
+  const iconNode = icon ? <CdsIcon name={icon} size="sm" className={kind === "info" ? "text-accent" : "text-muted-as-secondary"} /> : null;
+  const actionsNode = cta ?? (ctaLabel ? (
+    <BandActionCell>
+      <CdsButton variant="secondary" size="sm" onClick={onCta} disabled={ctaDisabled} busy={ctaBusy} onMouseDown={preventMouseDown} className="shrink-0">
+        {ctaLabel}
+      </CdsButton>
+    </BandActionCell>
+  ) : null);
+  const actionsInline = detailBelow || ctaInline;
+  const dismissNode = onDismiss ? <DismissButton onClick={onDismiss} /> : null;
+  const innerRole = hubStandingIn && !voiced ? "status" : undefined;
+  const innerLive = hubStandingIn && !voiced ? "polite" : undefined;
+  return (
+    <BandFrame role={role} aria-live={ariaLive} standsInForComposer={standsInForComposer} className={className}
+      accent={accent} icon={iconNode} actions={actionsNode} actionsInline={actionsInline} actionsCentered={detailBelow} dismiss={dismissNode}>
+      <div ref={wordsRef} role={innerRole} aria-live={innerLive} className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.75">
+        <span className="min-w-0 text-primary">{message}</span>
+        {detail ? <span className={cdsClassNames("min-w-0 text-muted-as-secondary", detailBelow && "basis-full")}>{detail}</span> : null}
+      </div>
+    </BandFrame>
+  );
+}
+// panes-17b (6.28899.6 c8d7a2567-B7Y7deuv.js#JS + #GS + #qS): usage / warning / notice cards route through GS (CdsBanner
+// with UsageGaugeMiddle/UsageGaugeHigh size="auto" and UsageNoticeCardContext) while band===true || kind==="info" uses KS.
+const BAND_CARD_LOOK = {
+  approaching: "approaching", exceeded: "reached", overage: "reached",
+  notice: "plain", success: "plain", info: "plain", warning: "warning",
+};
+export function InlineBandCard(props) {
+  if (props.band === true || props.kind === "info") return <InlineBand {...props} />;
+  const {
+    kind = "notice", message, detail, detailBelow, icon, ctaLabel, onCta, ctaDisabled, ctaBusy, ctaDone, cta,
+    secondaryCtaLabel, onSecondaryCta, secondaryCtaDisabled, secondaryCtaBusy, secondaryCtaBoxed, onDismiss,
+    standsInForComposer, className, alert = true,
+  } = props;
+  const look = BAND_CARD_LOOK[kind] ?? "plain";
+  const reachedDanger = alert && look === "reached";
+  const variant = reachedDanger || look === "danger" ? "danger" : look === "warning" ? "warning" : undefined;
+  const iconClassName = kind === "success" ? "text-success" : undefined;
+  const iconNode = look === "approaching" || look === "reached"
+    ? <CdsIcon name={look === "approaching" ? "UsageGaugeMiddle" : "UsageGaugeHigh"} size="auto" className={reachedDanger ? "text-danger" : undefined} data-testid="usage-limit-card-gauge" />
+    : icon ? <CdsIcon name={icon} size="auto" className={iconClassName} /> : icon === null ? null : undefined;
+  const primaryAction = ctaLabel ? (
+    <CdsButton key="cta" variant="secondary" onClick={ctaDone ? undefined : onCta}
+      disabled={(ctaDisabled && !ctaBusy && !ctaDone) || undefined} busy={ctaBusy === true}
+      {...(ctaDone ? { "aria-disabled": true } : {})} onMouseDown={preventMouseDown}>{ctaLabel}</CdsButton>
+  ) : null;
+  const secondaryAction = secondaryCtaLabel ? (
+    <CdsButton key="secondary" variant="secondary" onClick={onSecondaryCta}
+      disabled={(secondaryCtaDisabled && !secondaryCtaBusy) || undefined} busy={secondaryCtaBusy === true}
+      onMouseDown={preventMouseDown}>{secondaryCtaLabel}</CdsButton>
+  ) : null;
+  const orderedActions = secondaryCtaBoxed ? [secondaryAction, primaryAction].filter(Boolean) : [primaryAction, secondaryAction].filter(Boolean);
+  const actionNode = cta ?? (orderedActions.length ? <>{orderedActions}</> : undefined);
+  const msgClass = cdsClassNames("min-w-0", reachedDanger ? "text-danger" : look === "warning" ? "text-warning" : "text-primary");
+  const detailClass = cdsClassNames("min-w-0", look !== "danger" && "text-muted-as-secondary", detailBelow && "basis-full");
+  return (
+    <CdsBanner variant={variant} role="status" aria-live="polite" composerCalibration="glyph"
+      className={cdsClassNames("@container", className)} data-composer-stand-in={standsInForComposer ? "" : undefined}
+      icon={iconNode} action={actionNode} onDismiss={onDismiss}>
+      <UsageNoticeCardContext.Provider value={true}>
+        <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.75">
+          <span className={msgClass}>{message}</span>
+          {detail ? <span className={detailClass}>{detail}</span> : null}
+        </span>
+      </UsageNoticeCardContext.Provider>
+    </CdsBanner>
+  );
+}
+
 export const InlineBandSlotContext = createContext(null);
 export function InlineCodeBand(props) {
   const slot = useContext(InlineBandSlotContext);

@@ -125,7 +125,7 @@ test('css3-archived-band-enter / fr3-04: the composer column carries c0b46114c\'
   const main = read('src/main.jsx');
   assert.ok(main.includes('const bandEnterRef = useBandEnter(current && !loading ? current : null);'));
   // chat-home r1-06: the new Chat page's scroll column also carries shared-23 TT's data-new-page-scroll-column.
-  assert.ok(main.includes('<div ref={bandEnterRef} {...(!current && mode === \'chat\' && section === \'new\' ? { [NEW_PAGE_SCROLL_COLUMN]: "" } : {})} className={`conversation '));
+  assert.ok(main.includes('<div ref={bandEnterRef} {...(!current && mode !== \'code\' && section === \'new\' ? { [NEW_PAGE_SCROLL_COLUMN]: "" } : {})} className={`conversation '));
   assert.ok(fs.readFileSync(path.join(app, 'public/assets/v1/shared-styles-D_GJawPO.css'), 'utf8').includes('@starting-style{.epitaxy-root [data-band-enter] .epitaxy-band-enter{opacity:0;translate:0 6px}'));
   const queued = rules(read('src/source-queued-messages.css'));
   assert.doesNotMatch(queued, /@starting-style|\.sqm-band \{[^}]*transition/);

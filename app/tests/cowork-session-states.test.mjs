@@ -57,11 +57,16 @@ test('the official notice and its call sites are the 3.6556.2 text the generator
 
 test('archived: "This task is archived", the archived body, Unarchive task (primary) and New task (secondary)', () => {
   const html = renderHost({ id: 'cw-1', archived: true });
-  assert.match(html, /^<div class="px-2 md:px-0 in-data-cds-dock-masked:bg-page"><div data-testid="cowork-session-ended-notice" data-composer-stand-in=""/);
+  // claude-6.28899.6-1to1 cowork-11: the stand-in wrapper takes 6.28899.6 c04a1223c O1's bg-ground (bg-page has no rule),
+  // and fy's ly (data-question-stop-name) sits on the heading and the body.
+  assert.match(html, /^<div class="px-2 md:px-0 in-data-cds-dock-masked:bg-ground"><div data-testid="cowork-session-ended-notice" data-composer-stand-in=""/);
   assert.ok(html.includes(`class="${NOTICE_CLASS}"`));
-  assert.ok(html.includes('<div class="text-heading font-medium text-primary">This task is archived</div>'));
-  assert.ok(html.includes('<div class="text-pretty">It can’t take new messages while archived. Unarchive it to keep working here, or start a new task.</div>'));
+  assert.ok(html.includes('<div class="text-heading font-medium text-primary" data-question-stop-name="">This task is archived</div>'));
+  assert.ok(html.includes('<div class="text-pretty" data-question-stop-name="">It can’t take new messages while archived. Unarchive it to keep working here, or start a new task.</div>'));
   assert.equal(text(html), 'This task is archived It can’t take new messages while archived. Unarchive it to keep working here, or start a new task. Unarchive task New task');
+  // cowork-r2-04 (6.28899.6 c21f11e6d#fy): data-box-at-rest="replaced" when !askOpen, omitted when askOpen=true.
+  assert.ok(html.includes('data-box-at-rest="replaced"'));
+  assert.doesNotMatch(renderHost({ id: 'cw-1', archived: true }, { askOpen: true }), /data-box-at-rest=/);
   // CdsButton: Unarchive task is a primary button, New task a secondary link to the official new-task route.
   assert.match(html, /<button type="button" data-cds="Button"(?:(?!<\/button>).)* bg-fill-primary (?:(?!<\/button>).)*Unarchive task<\/span><\/button>/);
   assert.match(html, /<a data-cds="Button"[^>]* href="\/new\?surface=cowork">(?:(?!<\/a>).)* bg-fill-secondary (?:(?!<\/a>).)*New task<\/span><\/a>/);
@@ -123,7 +128,9 @@ test('zh-CN: the notice reads the V3 block', () => {
 test('main.jsx: the Cowork composer slot is wrapped; Code and Chat pass no session and keep the host archived band', () => {
   const main = local('src/main.jsx');
   assert.equal(main.split("import { SourceCoworkSessionStates } from './source-cowork-session-states.jsx';").length - 1, 1);
-  const open = "<SourceCoworkSessionStates session={mode === 'cowork' ? session : undefined} status={current ? state.threadStatus?.[current] : undefined}\n                  onUnarchive={(row) => sessionAction(\"unarchive\", row)} onNewTask={() => navigate(null)}>";
+  // cowork-r2-04 (6.28899.6 c21f11e6d#fy): main.jsx forwards askOpen alongside session/status.
+  // was: const open = "<SourceCoworkSessionStates session={mode === 'cowork' ? session : undefined} status={current ? state.threadStatus?.[current] : undefined}\n                  onUnarchive={(row) => sessionAction(\"unarchive\", row)} onNewTask={() => navigate(null)}>";
+  const open = "<SourceCoworkSessionStates session={mode === 'cowork' ? session : undefined} status={current ? state.threadStatus?.[current] : undefined}\n                  askOpen={shownApprovals.some((request) => !!dismissQuestionPayload(request))}\n                  onUnarchive={(row) => sessionAction(\"unarchive\", row)} onNewTask={() => navigate(null)}>";
   assert.equal(main.split(open).length - 1, 1);
   const start = main.indexOf(open), end = main.indexOf('</SourceCoworkSessionStates>', start);
   assert.ok(end > start && main.indexOf('</SourceCoworkSessionStates>', end + 1) === -1);

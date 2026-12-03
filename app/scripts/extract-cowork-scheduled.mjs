@@ -46,6 +46,7 @@ import { viewTabsManifestFor } from './view-tabs-compat.mjs';
 import { routinesSharedManifestFor } from './routines-shared-compat.mjs';
 import * as official3 from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
@@ -353,7 +354,8 @@ const target4 = (() => {
       U: { name: 'SessionHostHoldNote', features: ['"session host connection hold"', '"session-host-connection-hold-none"'] },
     },
     'shared-36-fqRFYwOb.js': {
-      Db: { name: 'ConnectorServerIcon', features: ['"connector-icon-globe-fallback"'] },
+      // prep 11-26 (cds-core wave cc3 publishes shared-36 Db as ConnectorFavicon): linked from cds-core, not replaced.
+      // Was: Db: { name: 'ConnectorServerIcon', features: ['"connector-icon-globe-fallback"'] }.
       // This device's name (3.6556.2 shared-7 hk) over the device registry row.
       eb: { name: 'useThisDeviceName', features: ['n?.registryRowId', 'n?.displayName'] },
       AD: { name: 'useRefusalFallback', features: ['"claudeai.cowork.refusal_fallback.edit_retry_clicked"'] },
@@ -363,9 +365,8 @@ const target4 = (() => {
       o: { name: 'unusedConfigSchema', features: ['start_hour: t().int().min(0)', 'end_hour: t().int().max(24)'] },
     },
     // 4.16336.0: a report with options (3.6556.2 shared-0 bN); the needs-review heading (c3a5facd2 Z) reports its save failure.
-    'shared-60-DmOyT7JJ.js': {
-      De: { name: 'SkillChip', features: ['{ id: a, info: o } = e,', 'if (o.unresolved) {'] },
-    },
+    // prep 11-26 (cds-core wave cc3 publishes shared-60 De as SlashCommandChip): linked from cds-core, not replaced.
+    // Was: 'shared-60-DmOyT7JJ.js': { De: { name: 'SkillChip', features: ['{ id: a, info: o } = e,', 'if (o.unresolved) {'] } }.
     'shared-18-Cfqwgjc5.js': {
       // The two zod schemas py hands GrowthBook's config reader (3.6556.2 shared-18 av / rv).
       fy: { name: 'unusedConfigSchema', features: ['autoDownloadInBackground: o().default(dy.autoDownloadInBackground),'] },
@@ -433,9 +434,112 @@ const target4 = (() => {
   // Uint8Array, TextDecoder), typeof-guarded PerformanceObserver probes (shared-0 WM, shared-25 Dm), location (shared-0
   // lW, shared-25 Tm) and Base UI's typeof-guarded ShadowRoot (vendor-frame zr).
   const allowedGlobals = new Set([...legacy.allowedGlobals, 'atob', 'Uint8Array', 'TextDecoder', 'PerformanceObserver', 'location', 'ShadowRoot']);
+  // ── 6.28899.6 ports (claude-6.28899.6-1to1-20261130 library lane; port-with-citation, FIDELITY POLICY 3) ────────────
+  const CCD6 = 'ccd3f68fe-hXQACfNu.js';
+  const C97_6 = 'c97b955f1-BSXVofn3.js';
+  const CCD4 = 'ccd3f68fe-D3_oyEUp.js';
+  const C97_4 = 'c97b955f1-7qm6xzAi.js';
+  const ports6List = [
+    // library-36: 6.28899.6 ccd3f68fe-hXQACfNu.js#nl removed "Queued to run" (x6ve4qFf7B) from ccd3f68fe.
+    { item: 'library-36', official: `${CCD6}#nl`, binding: `${CCD4}#ns`,
+      from: 'a.formatMessage({defaultMessage:"Queued to run",id:"x6ve4qFf7B"})',
+      to: 'a.formatMessage({defaultMessage:"Queued",id:"Cnm0QAkWnp"})',
+      evidence: ['Li.queued'],
+      why: '6.28899.6 ccd3f68fe removed "Queued to run" (x6ve4qFf7B); use "Queued" (Cnm0QAkWnp)' },
+
+    // library-33: 6.28899.6 ccd3f68fe-hXQACfNu.js#cl (4.16 os): remove Active/Paused/Completed/Auto-disabled status chip
+    // next to the toggle switch (keep heldLabel when present).
+    { item: 'library-33', official: `${CCD6}#cl`, binding: `${CCD4}#os`,
+      from: 'X||H&&t.enabled?null:r(is,{scheduledTask:t,heldLabel:en})',
+      to: 'en===void 0?null:r(is,{scheduledTask:t,heldLabel:en})',
+      evidence: ['flex flex-wrap items-center gap-x-2 gap-y-1.5 mt-4'],
+      why: '6.28899.6 ccd3f68fe#cl drops status chip (Auto-disabled/Completed/Paused/Active) next to detail switch' },
+
+    // library-33: 6.28899.6 ccd3f68fe-hXQACfNu.js#al (4.16 is): chip border class updates + lastRunFailed danger badge.
+    { item: 'library-33', official: `${CCD6}#al`, binding: `${CCD4}#is`,
+      from: '{scheduledTask:t,heldLabel:n}=e;',
+      to: '{scheduledTask:t,heldLabel:n,lastRunFailed:_lrf6}=e;',
+      evidence: ['lastRunFailed:'],
+      why: '6.28899.6 ccd3f68fe#al accepts lastRunFailed prop' },
+    { item: 'library-33', official: `${CCD6}#al`, binding: `${CCD4}#is`,
+      from: 'border-0.5 border-success-000/40 stacks:border-transparent text-success bg-success',
+      to: 'border-0.5 border-transparent text-success bg-success',
+      evidence: ['border-0.5 border-transparent text-success bg-success'],
+      why: '6.28899.6 ccd3f68fe#al Active chip uses border-transparent' },
+    { item: 'library-33', official: `${CCD6}#al`, binding: `${CCD4}#is`,
+      from: 'border-0.5 border-danger stacks:border-transparent text-danger bg-danger',
+      to: 'border-0.5 border-transparent text-danger bg-danger',
+      evidence: ['border-0.5 border-transparent text-danger bg-danger'],
+      why: '6.28899.6 ccd3f68fe#al Auto-disabled chip uses border-transparent' },
+    { item: 'library-33', official: `${CCD6}#al`, binding: `${CCD4}#is`,
+      from: 'let o=a==="completed",s=t.endedReason===Or,c=o?"Check":"Pause",',
+      to: 'let o=a==="completed",s=t.endedReason===Or;if(o&&!s&&_lrf6)return r(E,{variant:"danger",size:"xs",icon:"Warning",children:r(Z,{defaultMessage:"Last run failed",id:"TxaiQRBffd"})});let c=o?"Check":"Pause",',
+      evidence: ['variant:"danger",size:"xs",icon:"Warning"'],
+      why: '6.28899.6 ccd3f68fe#al renders danger Last run failed badge when completed and lastRunFailed' },
+    { item: 'library-33', official: `${CCD6}#al`, binding: `${CCD4}#is`,
+      from: 'border-0.5 border-border-300 text-muted-as-secondary bg-surface-0',
+      to: 'border-0.5 text-muted-as-secondary bg-surface-0',
+      evidence: ['border-0.5 text-muted-as-secondary bg-surface-0'],
+      why: '6.28899.6 ccd3f68fe#al Completed/Ran/Paused chip drops border-border-300' },
+
+    // library-33: 6.28899.6 ccd3f68fe-hXQACfNu.js#Tl (4.16 Ss): @container history row layout, size-4.5, Failed badge.
+    { item: 'library-33', official: `${CCD6}#Tl`, binding: `${CCD4}#Ss`,
+      from: 'n("flex items-center justify-between df-link-card",Xi)',
+      to: 'n("flex items-center df-link-card",Xi)',
+      evidence: ['"flex items-center df-link-card"'],
+      why: '6.28899.6 ccd3f68fe#Tl removes justify-between in favor of @container flex-1 wrapper' },
+    { item: 'library-33', official: `${CCD6}#Tl`, binding: `${CCD4}#Ss`,
+      from: '(p!=="idle"||t.error||_)&&r("span",{className:"flex size-[18px] items-center justify-center"',
+      to: 't.runFailed===!0&&p==="idle"?r(E,{variant:"warning",size:"xs",icon:"Warning",children:r(Z,{defaultMessage:"Failed",id:"vXCeIi67rj"})}):(p!=="idle"||t.error||_)&&r("span",{className:"flex size-4.5 items-center justify-center"',
+      evidence: ['defaultMessage:"Failed",id:"vXCeIi67rj"', '"flex size-4.5 items-center justify-center"'],
+      why: '6.28899.6 ccd3f68fe#Tl uses size-4.5 and shows Failed warning badge when runFailed and idle' },
+    { item: 'library-33', official: `${CCD6}#Tl`, binding: `${CCD4}#Ss`,
+      from: 'children:[T,j]',
+      to: 'children:[r("span",{className:"@container min-w-0 flex-1",children:r("span",{className:"flex flex-col items-start wrap-anywhere @xs:flex-row @xs:flex-wrap @xs:items-center @xs:justify-between @xs:gap-x-sm",children:T})}),j]',
+      evidence: ['"@container min-w-0 flex-1"', '"flex flex-col items-start wrap-anywhere @xs:flex-row @xs:flex-wrap @xs:items-center @xs:justify-between @xs:gap-x-sm"'],
+      why: '6.28899.6 ccd3f68fe#Tl wraps history row label in @container responsive flex layout' },
+
+    // library-33: 6.28899.6 ccd3f68fe-hXQACfNu.js#El (4.16 Cs): skipped history row uses explicit py-3 px-2 -mx-2 and border-t-0.5 divider.
+    { item: 'library-33', official: `${CCD6}#El`, binding: `${CCD4}#Cs`,
+      from: 'n("flex items-center justify-between",qi)',
+      to: 'n("flex items-center justify-between","py-3 px-2 -mx-2")',
+      evidence: ['"py-3 px-2 -mx-2"'],
+      why: '6.28899.6 ccd3f68fe#El uses py-3 px-2 -mx-2 padding on skipped history row' },
+    { item: 'library-33', official: `${CCD6}#El`, binding: `${CCD4}#Cs`,
+      from: 'r("li",{className:ea,',
+      to: 'r("li",{className:"border-t-0.5 first:border-t-0 [[data-history-divider]+&]:border-t-0",',
+      evidence: ['"border-t-0.5 first:border-t-0 [[data-history-divider]+&]:border-t-0"'],
+      why: '6.28899.6 ccd3f68fe#El uses border-t-0.5 divider on skipped history row' },
+
+    // library-35: 6.28899.6 ccd3f68fe-hXQACfNu.js#Ad (4.16 Rl): add couldntStart message.
+    { item: 'library-35', official: `${CCD6}#Ad`, binding: `${CCD4}#Rl`,
+      from: 'id:"1ioWq6alxB"}})',
+      to: 'id:"1ioWq6alxB"},couldntStart:{defaultMessage:"Couldn\\u2019t start this task. Try again in a moment.",id:"D5+o0d4W8a"}})',
+      evidence: ['couldntStart:{defaultMessage:"Couldn\\u2019t start this task. Try again in a moment.",id:"D5+o0d4W8a"}'],
+      why: '6.28899.6 ccd3f68fe#Ad adds couldntStart template start failure message' },
+
+    // library-34: 6.28899.6 c97b955f1-BSXVofn3.js#Ms & #xc (4.16 Xa & R):
+    // drop "Project or folder" / "Project" / "Work in a project" in Hu, add "Warning about the saved model" (tO89WRDdW8),
+    // and update remote-computer notice (+yMUBkpOBY); trusted device status is gate-off without local backend.
+    { item: 'library-34', official: `${C97_6}#Ms`, binding: `${C97_4}#Xa`,
+      from: 'Ru&&Bu?{label:O.formatMessage({defaultMessage:"Project or folder",id:"AMkAhMgTSc"}),placeholder:O.formatMessage({defaultMessage:"Work in a project or folder",id:"eTP2WIUJLu"})}:Bu?{label:O.formatMessage({defaultMessage:"Project",id:"k36uSwr4q5"}),placeholder:O.formatMessage({defaultMessage:"Work in a project",id:"bNgYGVAxfX"})}:{label:O.formatMessage({defaultMessage:"Folder",id:"ukQpDs7M+0"}),placeholder:O.formatMessage({defaultMessage:"Work in a folder",id:"lhSvii8BAv"})}',
+      to: '{label:O.formatMessage({defaultMessage:"Folder",id:"ukQpDs7M+0"}),placeholder:O.formatMessage(Ru&&Bu?{defaultMessage:"Work in a project or folder",id:"eTP2WIUJLu"}:{defaultMessage:"Work in a folder",id:"lhSvii8BAv"})}',
+      evidence: ['defaultMessage:"Work in a project or folder",id:"eTP2WIUJLu"', 'defaultMessage:"Work in a folder",id:"lhSvii8BAv"'],
+      why: '6.28899.6 c97b955f1#Ms removes "Project or folder" and "Work in a project" from Hu' },
+    { item: 'library-34', official: `${C97_6}#Ms`, binding: `${C97_4}#Xa`,
+      from: '$p=J2($,211,Yp,Xp)?K2($,211,Yp,Xp,Xp&&r(_,{icon:"Warning",content:Yp,"aria-label":Yp,className:ja})):$[213],em=J1($,214,$p)?K1($,214,$p,r("span",{role:"status",className:"inline-flex items-center",children:$p})):$[215]',
+      to: '$p=Xp&&r(_,{variant:"warning",content:Yp,"aria-label":O.formatMessage({defaultMessage:"Warning about the saved model",id:"tO89WRDdW8"}),className:ja}),em=i("span",{className:"inline-flex items-center",children:[r("span",{role:"status",className:"sr-only",children:Xp&&r("span",{children:Yp})}),$p]})',
+      evidence: ['defaultMessage:"Warning about the saved model",id:"tO89WRDdW8"'],
+      why: '6.28899.6 c97b955f1#Ms adds "Warning about the saved model" aria-label and sr-only status note (uc pattern)' },
+    { item: 'library-34', official: `${C97_6}#xc`, binding: `${C97_4}#R`,
+      from: 'other:{defaultMessage:"To change the instructions, model, permissions, or folders, use the Claude desktop app on that computer.",id:"ubiEXb3Qa/"}',
+      to: 'other:{defaultMessage:"To change the instructions, model, permissions, or folders, use the Claude desktop app on the computer this task runs on.",id:"+yMUBkpOBY"}',
+      evidence: ['defaultMessage:"To change the instructions, model, permissions, or folders, use the Claude desktop app on the computer this task runs on.",id:"+yMUBkpOBY"'],
+      why: '6.28899.6 c97b955f1#xc updates remote desktop edit notice wording' },
+  ];
   return { official, output: path.join(root, 'src/generated/cowork-scheduled-v4'), sharedGraph: 'cds-core', routinesShared: 'routines-shared-v4', uniqueRoots: true,
     isolatedGraph: { productionOutput: 'src/generated/cowork-scheduled', productionSwitchNotBeforeBatch: 11, heldBy: legacyConsumers },
-    roots, literals, namespaceImports, vendorCopies, copyableVendors, adapters, rawCallSites, allowedGlobals,
+    roots, literals, namespaceImports, vendorCopies, copyableVendors, adapters, rawCallSites, allowedGlobals, ports6List,
     // D1 (cds-integrate wave 5b): once D46 was lifted, code-routines-v4 and this graph both cut seven module states of the
     // routine form / model picker chunks (d1-gate: three shared-7 contexts and its read-only Set, the cae55dd08 context,
     // the shared-2 zustand store, the cd8a7d7c0 closure store). One copy: code-routines-v4 (generated first) holds them and
@@ -1063,6 +1167,8 @@ export async function extractCoworkScheduled({ check = false, survey = false, re
     error.stateConflicts = stateConflicts;
     throw error;
   }
+  const rewrites6 = contract.ports6List ? await ports6(contract.ports6List) : {};
+  const appliedRewrites = [];
   const files = {};
   const manifest = {
     referenceVersion, referenceSnapshot, generator: 'scripts/extract-cowork-scheduled.mjs', adapterModule: 'src/source-routine-cowork-adapters.jsx',
@@ -1133,7 +1239,17 @@ export async function extractCoworkScheduled({ check = false, survey = false, re
       .map(([from, names]) => `import { ${names.sort().join(', ')} } from ${JSON.stringify(from)};`).concat(namespaceLines.sort()).join('\n');
     const emittedNodes = new Set();
     const statementText = init => { const text = declarationText(src, init); return init.node.type === 'ExpressionStatement' && !text.endsWith(';') ? `${text};` : text; };
-    const blocks = [...order.filter(([, entry]) => !emittedNodes.has(entry.node) && emittedNodes.add(entry.node)).map(([, entry]) => [entry.node.start, emittedText(src, entry)]),
+    const applyBlockRewrites = (local, text) => {
+      let out = text;
+      for (const r of rewrites6[`${file}#${local}`] ?? []) {
+        const hits = out.split(r.from).length - 1;
+        if (hits !== 1) throw Error(`rewrite ${file}#${local}: expected 1 match for ${JSON.stringify(r.from.slice(0, 80))}, got ${hits}`);
+        out = out.split(r.from).join(r.to);
+        appliedRewrites.push({ binding: `${file}#${local}`, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to) });
+      }
+      return out;
+    };
+    const blocks = [...order.filter(([, entry]) => !emittedNodes.has(entry.node) && emittedNodes.add(entry.node)).map(([local, entry]) => [entry.node.start, applyBlockRewrites(local, emittedText(src, entry))]),
       ...inits.map(init => [init.node.start, statementText(init)])].sort((a, b) => a[0] - b[0]).map(([, text]) => text);
     const exportText = `export { ${order.map(([l]) => l).join(', ')} };`;
     const header = `// Original Claude Desktop ${referenceVersion} bindings from ${file}; generated by extract-cowork-scheduled.mjs.\n// Edit the extractor or src/source-routine-cowork-adapters.jsx, never this file.\n`;
@@ -1154,6 +1270,11 @@ export async function extractCoworkScheduled({ check = false, survey = false, re
     });
   }
   if (unboundGlobals.length && !rehearse) throw Error(`unbound globals:\n${unboundGlobals.join('\n')}`);
+  if (Object.keys(rewrites6).length) {
+    const expectedCount = Object.values(rewrites6).reduce((n, list) => n + list.length, 0);
+    if (appliedRewrites.length !== expectedCount) throw Error(`rewrites6: applied ${appliedRewrites.length}/${expectedCount}`);
+    manifest.rewrites = appliedRewrites;
+  }
   const state = new Map();
   const walk = (name, trail) => {
     if (state.get(name) === 'done') return;

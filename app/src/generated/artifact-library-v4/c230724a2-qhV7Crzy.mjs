@@ -540,7 +540,7 @@ function Fs(e) {
       : $[14],
     h = J1($, 15, i)
       ? K1($, 15, i, (e) => {
-          (e.stopPropagation(), e.preventDefault(), i?.(e));
+          (e.stopPropagation(), i?.(e));
         })
       : $[16];
   return J5($, 17, c, l, d, f, p, m, h)
@@ -561,6 +561,10 @@ function Fs(e) {
           icon: "DotsHorizontal",
           tooltip: !1,
           className: f,
+          busyLabel: u.formatMessage({
+            defaultMessage: "Working…",
+            id: "hsvAwBKpgC",
+          }),
           "aria-label": p,
           onClick: m,
           onMouseDown: h,
@@ -1473,12 +1477,14 @@ function vc(e) {
       tabs: n,
       tabPanel: r,
       contentGap: i,
+      header: _header,
       search: a,
       iconActions: u,
       viewToggle: d,
       actions: f,
       primaryAction: p,
       hero: h,
+      heroHidden: _heroHidden,
       promo: g,
       topBanner: _,
       topBannerPlaceholder: v,
@@ -1496,16 +1502,23 @@ function vc(e) {
       banner: j,
       errorState: M,
       emptyState: N,
+      searchEmptyState: _searchEmptyState,
       tabEmptyState: P,
       filterEmptyState: F,
       capNotice: I,
       belowGrid: L,
+      gridTail: _gridTail,
       padShortGrid: R,
       filterActive: z,
       hasMore: B,
       isFetching: ee,
       onLoadMore: H,
+      bodyRef: _bodyRef,
+      returnedTo: _returnedTo,
+      listingKey: _listingKey,
     } = e,
+    _returnedToNum = _returnedTo === void 0 ? 0 : _returnedTo,
+    [_listingTopRef] = c(() => ({ current: null })),
     te = i === void 0 ? "lg" : i,
     ne = x === void 0 ? "grid" : x,
     re = C !== void 0 && C,
@@ -1566,21 +1579,16 @@ function vc(e) {
     [Te, Ee] = c(ne);
   Te !== null && Te !== ne && Ee(null);
   let J = Te !== null,
-    De = J5($, 12, Ce, D, ne, S, Se)
-      ? K5(
-          $,
-          12,
-          Ce,
-          D,
-          ne,
-          S,
-          Se,
-          S ??
-            (ne === "list"
-              ? o(Qs, { items: D })
-              : o(Tc, { items: D, placeholders: Se, loadingMore: Ce })),
-        )
-      : $[17],
+    De =
+      S ??
+      (ne === "list"
+        ? o(Qs, { items: D })
+        : o(Tc, {
+            items: D,
+            placeholders: Se,
+            loadingMore: Ce,
+            tail: _gridTail,
+          })),
     Oe = J2($, 18, De, S)
       ? K2($, 18, De, S, (S ?? null) === null ? o(V, { children: De }) : De)
       : $[20],
@@ -1618,28 +1626,32 @@ function vc(e) {
           T,
           P,
           T
-            ? s("div", {
-                role: "status",
-                className:
-                  "mt-10 text-center text-body text-muted-as-secondary",
-                children: [
-                  o(Ma, {
-                    defaultMessage:
-                      "No artifacts matching \u201C{search}\u201D",
-                    id: "9R4NPWEKk0",
-                    values: { search: T },
-                  }),
-                  I &&
-                    o("div", { className: "mt-2 text-footnote", children: I }),
-                ],
-              })
+            ? (_searchEmptyState ??
+                s("div", {
+                  role: "status",
+                  className:
+                    "mt-10 text-center text-body text-secondary wrap-anywhere",
+                  children: [
+                    o(Ma, {
+                      defaultMessage:
+                        "No artifacts matching \u201C{search}\u201D",
+                      id: "9R4NPWEKk0",
+                      values: { search: T },
+                    }),
+                    I &&
+                      o("div", {
+                        className: "mt-2 text-footnote",
+                        children: I,
+                      }),
+                  ],
+                }))
             : P ||
                 (oe
                   ? (F ??
                     o("div", {
                       role: "status",
                       className:
-                        "mt-10 text-center text-body text-muted-as-secondary",
+                        "mt-10 text-center text-body text-secondary wrap-anywhere",
                       children: o(Ma, {
                         defaultMessage: "No artifacts match your search",
                         id: "CfUVWU/VXs",
@@ -1688,9 +1700,13 @@ function vc(e) {
       ? K4($, 44, L, e, t, n, s(l, { children: [e, t, n, L] }))
       : $[48];
   }
-  let je = J1($, 49, h)
-      ? K1($, 49, h, h && o("div", { className: "mb-10", children: h }))
-      : $[50],
+  let je =
+      h &&
+      o("div", {
+        hidden: _heroHidden,
+        className: "mb-10 empty:hidden",
+        children: h,
+      }),
     Me = r?.id,
     Ne = r === void 0 ? void 0 : "tabpanel",
     Pe = r?.labelledBy,
@@ -1711,107 +1727,79 @@ function vc(e) {
             : s(l, { children: [j, Ae] }),
         )
       : $[54],
-    Ie = J4($, 55, Me, Ne, Pe, Fe)
-      ? K4(
-          $,
-          55,
-          Me,
-          Ne,
-          Pe,
-          Fe,
-          o("div", {
-            id: Me,
-            role: Ne,
-            "aria-labelledby": Pe,
-            className: "flex flex-col",
-            children: Fe,
-          }),
-        )
-      : $[59],
+    Ie = o("div", {
+      ref: _listingTopRef,
+      id: Me,
+      role: Ne,
+      "aria-labelledby": Pe,
+      className:
+        _returnedToNum > 0
+          ? "flex flex-col [scroll-margin-top:var(--list-header-scroll-offset)] [&_li]:[overflow-anchor:none]"
+          : "flex flex-col [scroll-margin-top:var(--list-header-scroll-offset)]",
+      children: Fe,
+    }),
     Le = J3($, 60, J, je, Ie)
       ? K3($, 60, J, je, Ie, s(hc, { value: J, children: [je, Ie] }))
       : $[63],
     Re = T ? G : null,
-    ze = J5($, 64, me, Le, g, ge, he, v)
-      ? K5(
-          $,
-          64,
-          me,
-          Le,
-          g,
-          ge,
-          he,
-          v,
-          o("div", {
-            className: "flex flex-col pb-12",
-            children:
-              g === void 0
-                ? Le
-                : s(Zn, {
-                    children: [
-                      o(zn, {
-                        children: [
-                          me
-                            ? o(
-                                "div",
-                                {
-                                  "data-testid": "gallery-band-top",
-                                  className: "pb-6",
-                                  "aria-hidden": me === v || void 0,
-                                  children: me,
-                                },
-                                "top",
-                              )
-                            : null,
-                          he
-                            ? o(
-                                Js.Provider,
-                                { value: ge, children: g },
-                                "promo",
-                              )
-                            : null,
-                        ],
-                      }),
-                      o(Wn, { className: "flex flex-col", children: Le }),
-                    ],
-                  }),
-          }),
-        )
-      : $[70],
+    ze = o("div", {
+      ref: _bodyRef,
+      className:
+        "flex flex-col pb-12 [&_:is(a[href],button,input,select,textarea,[contenteditable],[tabindex])]:scroll-mt-(--cds-page-header-scroll-offset)",
+      children:
+        g === void 0
+          ? Le
+          : s(Zn, {
+              children: [
+                o(zn, {
+                  children: [
+                    me
+                      ? o(
+                          "div",
+                          {
+                            "data-testid": "gallery-band-top",
+                            className: "pb-6",
+                            "aria-hidden": me === v || void 0,
+                            children: me,
+                          },
+                          "top",
+                        )
+                      : null,
+                    he
+                      ? o(Js.Provider, { value: ge, children: g }, "promo")
+                      : null,
+                  ],
+                }),
+                o(Wn, { className: "flex flex-col", children: Le }),
+              ],
+            }),
+    }),
     Be = J2($, 71, xe, ze)
       ? K2($, 71, xe, ze, o(oc, { value: xe, children: ze }))
       : $[73];
-  return J5($, 74, f, te, u, p, a, pe, Re, Be, n, t, d)
-    ? K5(
-        $,
-        74,
-        f,
-        te,
-        u,
-        p,
-        a,
-        pe,
-        Re,
-        Be,
-        n,
-        t,
-        d,
-        o(Qo, {
-          contentGap: te,
-          title: t,
-          tabs: n,
-          search: a,
-          iconActions: u,
-          viewToggle: d,
-          actions: f,
-          primaryAction: p,
-          primaryActionCompactIcon: "Add",
-          banner: pe,
-          status: Re,
-          children: Be,
-        }),
-      )
-    : $[85];
+  return o(Qo, {
+    listing: _listingKey,
+    listingTopRef: _listingTopRef,
+    contentGap: te,
+    header: _header,
+    title: t,
+    tabs: n,
+    search: a,
+    iconActions: u,
+    viewToggle: d,
+    actions: f,
+    primaryAction: p,
+    primaryActionCompactIcon: "Add",
+    banner:
+      pe &&
+      o("div", {
+        className:
+          "[&_:is(a[href],button,input,select,textarea,[contenteditable],[tabindex])]:scroll-mt-(--cds-page-header-scroll-offset)",
+        children: pe,
+      }),
+    status: Re,
+    children: Be,
+  });
 }
 var yc = 1500;
 var bc = { visible: !0 };
@@ -1915,6 +1903,7 @@ function Tc(e) {
       placeholders: i,
       loadingMore: a,
       ownersOf: c,
+      tail: _tail,
     } = e,
     l = r === void 0 || r,
     u = i === void 0 ? 0 : i,
@@ -1944,7 +1933,7 @@ function Tc(e) {
         })
       : $[3],
     C = dn(S),
-    w = t.length === 0 || void 0,
+    w = (t.length === 0 && _tail === void 0) || void 0,
     T = J2($, 4, f, n)
       ? K2(
           $,
@@ -2017,24 +2006,13 @@ function Tc(e) {
           ),
         )
       : $[29];
-  return J5($, 30, O, A, w, T, E)
-    ? K5(
-        $,
-        30,
-        O,
-        A,
-        w,
-        T,
-        E,
-        s("ul", {
-          role: "list",
-          "aria-hidden": w,
-          "aria-label": T,
-          className: so.grid,
-          children: [E, O, A],
-        }),
-      )
-    : $[35];
+  return s("ul", {
+    role: "list",
+    "aria-hidden": w,
+    "aria-label": T,
+    className: u > 0 ? `${so.grid} ${so.withSlots}` : so.grid,
+    children: [E, _tail, O, A],
+  });
 }
 function Ec(e) {
   let $ = J9(7),

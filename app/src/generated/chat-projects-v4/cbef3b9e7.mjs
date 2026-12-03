@@ -43,6 +43,7 @@ var s = (s) => {
       ctaDisabledReason: x,
       ctaBusy: S,
       ctaBusyLabel: C,
+      announce: __announce,
     } = s,
     w = l === void 0 ? 3 : l,
     T = f === void 0 ? "" : f,
@@ -51,6 +52,7 @@ var s = (s) => {
     O = _ === void 0 ? "center" : _,
     k = b !== void 0 && b,
     A = S !== void 0 && S,
+    __alert = __announce ?? (E === "error" && !A),
     j = w === 2 ? "h2" : "h3",
     M =
       O === "start"
@@ -98,6 +100,7 @@ var s = (s) => {
             }),
         )
       : $[11],
+    __F = F && __alert ? t("div", { role: "alert", children: F }) : F,
     I = J1($, 12, d)
       ? K1(
           $,
@@ -131,8 +134,17 @@ var s = (s) => {
             }),
         )
       : $[20];
-  return J5($, 21, P, F, I, L, N)
-    ? K5($, 21, P, F, I, L, N, n(r, { className: N, children: [P, F, I, L] }))
+  return J5($, 21, P, __F, I, L, N)
+    ? K5(
+        $,
+        21,
+        P,
+        __F,
+        I,
+        L,
+        N,
+        n(r, { className: N, children: [P, __F, I, L] }),
+      )
     : $[26];
 };
 export { s as ProjectsEmptyState };

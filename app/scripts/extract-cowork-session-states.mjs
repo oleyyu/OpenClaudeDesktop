@@ -56,6 +56,7 @@ import { createHash } from 'node:crypto';
 import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -156,8 +157,47 @@ const target4 = (() => {
       features: [{ loose: 'K2($,608,b,Rc,xN(b,Rc))' }, { loose: 'p(SN,{reason:e},Z)' }, { loose: 'Oa==="archived"&&zo&&mc(Z)?async()=>{try{await zo(Z)}catch(e){let t=e;throw Gs(Z),t}' },
         { loose: 'p(SN,{reason:Oa,onRestore:e},Z)' }] },
   ];
+  // Cited 6.28899.6 ports (claude-6.28899.6-1to1-20261130, lane cowork, item cowork-11; FIDELITY POLICY 3,
+  // scripts/official-6-ports.mjs). cds-core stays 4.16336.0, so SN keeps its 4.16 cut; each reviewed change 6.28899.6 fy
+  // made is applied to the emitted raw declaration as an exact-once rewrite (manifest.rewrites; bindings keep the official
+  // sha256 and are flagged `rewritten`). Not ported: fy's dy child (focus / stand-in handoff on shared stores), the
+  // data-box-at-rest attribute (shared-36 Yt store), the shared-22 au success toast ("Unarchived task": no 4.16 binding)
+  // and the cowork_cannot_run_here body (no local backend raises that reason).
+  const C6 = 'c21f11e6d-c-0mrgBR.js', SN = 'c21f11e6d-Cyj5xu_D.js#SN';
+  const ports = [
+    { item: 'cowork-11', official: `${C6}#fy`, binding: SN,
+      from: 'r=t==="cowork_off"||t==="cowork_off_role"||t==="cowork_cloud_off_role"||t==="hub_off_role",',
+      to: 'r=t!=="archived"&&t!=="failed"&&t!=="read_only",', evidence: ['l=t!=="archived"&&t!=="failed"&&t!=="read_only",'],
+      why: 'every reason other than archived / failed / read_only is a read-only notice without actions (adds cowork_cannot_run_here; same result for the 4.16 reasons)' },
+    { item: 'cowork-11', official: `${C6}#fy`, binding: SN,
+      from: 'p("div",{className:"text-heading font-medium text-primary",children:',
+      to: 'p("div",{className:"text-heading font-medium text-primary","data-question-stop-name":"",children:',
+      evidence: ['f("div",{className:"text-heading font-medium text-primary",...ly,children:'],
+      why: 'the heading carries ly (data-question-stop-name), inlined' },
+    { item: 'cowork-11', official: `${C6}#fy`, binding: SN,
+      from: 'p("div",{className:"text-pretty",children:', to: 'p("div",{className:"text-pretty","data-question-stop-name":"",children:',
+      evidence: ['f("div",{className:"text-pretty",...ly,children:T})'], why: 'the description carries ly (data-question-stop-name), inlined' },
+    { item: 'cowork-11', official: `${C6}#ly`, binding: SN, from: '"data-question-stop-name":"",children:t==="read_only"?p(zr,{id:bN})',
+      to: '"data-question-stop-name":"",children:t==="read_only"?p(zr,{id:bN})', evidence: ['ly={"data-question-stop-name":""}'],
+      why: 'citation of the inlined attribute object ly' },
+    { item: 'cowork-r2-04', official: `${C6}#fy`, binding: SN,
+      from: 'let $=J9(25),{reason:t,onRestore:n}=e,',
+      to: 'let $=J9(26),{reason:t,onRestore:n,askOpen:aop,sessionId:sid}=e,a_ask=aop!==void 0&&aop,nref=J0($,25)?K0($,25,{current:null}):$[25],',
+      evidence: ['{reason:t,onRestore:n,askOpen:r,sessionId:i}=e', 'a=r!==void 0&&r'],
+      why: 'accept askOpen and sessionId props and hold noticeRef (6 c21f11e6d#fy)' },
+    { item: 'cowork-r2-04', official: `${C6}#fy`, binding: SN,
+      from: 'return J2($,22,m,g)?K2($,22,m,g,h("div",{"data-testid":"cowork-session-ended-notice",...u,className:"flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between",children:[m,g]})):$[24]}',
+      to: 'return h("div",{ref:el=>{nref.current=el;if(el&&sid!==void 0&&el.ownerDocument?.hasFocus?.()){let ring="relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2";for(let c of ring.split(" "))el.classList.add(c);el.matches?.(":focus-visible")&&el.scrollIntoView?.({block:"nearest"})}},"data-testid":"cowork-session-ended-notice",...u,"data-box-at-rest":!a_ask?"replaced":void 0,className:"flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between",children:[sid!==void 0&&p(dy6,{sessionId:sid,archived:t==="archived",noticeRef:nref}),m,g]})}function dy6(e){return null}',
+      evidence: ['s&&!a&&{"data-box-at-rest":"replaced"}', 'i!==void 0&&f(dy,{sessionId:i,archived:t==="archived",noticeRef:o})', 'children:[C,D,A]'],
+      why: 'set data-box-at-rest="replaced" when !askOpen and mount #dy focus-handoff / stand-in child when sessionId is set (6 c21f11e6d#fy/#dy)' },
+    { item: 'cowork-r2-04', official: `${C6}#dy`, binding: SN,
+      from: 'relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2',
+      to: 'relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2',
+      evidence: ['"relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2"', 'e.matches(":focus-visible")&&e.scrollIntoView({block:"nearest"})'],
+      why: 'citation of #dy focus-visible:after ring classes and scrollIntoView handoff (6 c21f11e6d#dy)' },
+  ];
   return { official, output: path.join(root, 'src/generated/cowork-session-states-v4'), sharedGraph: 'cds-core', uniqueRoots: true,
-    dependencyGraph: 'routines-shared-v4',
+    dependencyGraph: 'routines-shared-v4', ports,
     isolatedGraph: { productionOutput: 'src/generated/cowork-session-states', productionSwitchNotBeforeBatch: 6, heldBy: legacyConsumers },
     roots, namespaceImports: {}, vendorCopies, copyableVendors: [], adapters, rawCallSites, allowedGlobals: legacy.allowedGlobals };
 })();
@@ -435,6 +475,16 @@ export async function extractCoworkSessionStates({ check = false, survey = false
   const contract = variant ?? contracts[version];
   if (!contract) throw Error(`extract-cowork-session-states has no ${version} source contract`);
   const { official, output, roots, namespaceImports, vendorCopies, copyableVendors, adapters, rawCallSites, allowedGlobals } = contract;
+  const rewrites = contract.ports ? await ports6(contract.ports) : {}, appliedRewrites = [];
+  const rewritten = (file, local, text) => {
+    for (const r of rewrites[`${file}#${local}`] ?? []) {
+      const at = text.indexOf(r.from);
+      if (at < 0 || text.indexOf(r.from, at + 1) >= 0) throw Error(`rewrite ${file}#${local}: ${JSON.stringify(r.from.slice(0, 80))} must occur exactly once`);
+      text = text.slice(0, at) + r.to + text.slice(at + r.from.length);
+      appliedRewrites.push({ binding: `${file}#${local}`, from: r.from, to: r.to, why: r.why });
+    }
+    return text;
+  };
   const { referenceVersion, referenceSnapshot } = official;
   const source = official.ionSource;
   const cds = contract.sharedGraph === 'cds-core';
@@ -672,7 +722,7 @@ export async function extractCoworkSessionStates({ check = false, survey = false
     const importText = [...groups].sort((a, b) => a[0].localeCompare(b[0]))
       .map(([from, names]) => `import { ${names.sort().join(', ')} } from ${JSON.stringify(from)};`).concat(namespaceLines.sort()).join('\n');
     const emittedNodes = new Set();
-    const blocks = order.filter(([, entry]) => !emittedNodes.has(entry.node) && emittedNodes.add(entry.node)).map(([, entry]) => emittedText(src, entry));
+    const blocks = order.filter(([, entry]) => !emittedNodes.has(entry.node) && emittedNodes.add(entry.node)).map(([local, entry]) => rewritten(file, local, emittedText(src, entry)));
     const exportText = `export { ${order.map(([l]) => l).join(', ')} };`;
     const header = `// Original Claude Desktop ${referenceVersion} bindings from ${file}; generated by extract-cowork-session-states.mjs.\n// Edit the extractor or src/source-cowork-session-states-adapters.jsx, never this file.\n`;
     const target = moduleName(file);
@@ -685,7 +735,7 @@ export async function extractCoworkSessionStates({ check = false, survey = false
     files[target] = text;
     manifest.modules.push({
       target, source: file, sourceSha256: sha(src.bytes), sha256: sha(text), referenceVersion,
-      bindings: order.map(([name, entry]) => ({ name, sha256: sha(declarationText(src, entry)) })),
+      bindings: order.map(([name, entry]) => ({ name, sha256: sha(declarationText(src, entry)), ...(rewrites[`${file}#${name}`] ? { rewritten: true } : {}) })),
       imports: [...imports].map(([local, e]) => ({ local, from: e.from, name: e.name, kind: e.kind, via: e.via, ...(e.linkedSha256 ? { linkedSha256: e.linkedSha256 } : {}) })),
       ...(graph ? { heldByCdsCore: [...(heldByCdsCore.get(file) ?? [])].sort() } : {}),
     });
@@ -736,6 +786,9 @@ export async function extractCoworkSessionStates({ check = false, survey = false
     manifest.sharedGraphModules = Object.fromEntries([...sharedTargets].sort().map(target => [target, graph.modules.get(target).sha256]));
     manifest.linkedGraphModules = Object.fromEntries([...depTargets].sort().map(target => [`${dep.area}/${target}`, dep.modules.get(target).sha256]));
   }
+  const unapplied = Object.entries(rewrites).filter(([key, list]) => list.some(r => !appliedRewrites.some(a => a.binding === key && a.from === r.from))).map(([key]) => key);
+  if (unapplied.length) throw Error(`rewrites not applied: ${unapplied.join(', ')}`);
+  if (appliedRewrites.length) manifest.rewrites = appliedRewrites;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   const label = graph ? `Cowork session states ${referenceVersion}` : 'Cowork session states';
   if (check) {

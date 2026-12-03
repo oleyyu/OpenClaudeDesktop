@@ -3,20 +3,26 @@
 import { e as l } from "./browser-preload-helper.mjs";
 import {
   safeLocalStorage as A,
+  S_ as At,
   LO as F,
   P as Fe,
   e_ as Ft,
   H as I,
+  $N as Je,
   qB as L,
   qc as M,
   N as P,
   getWindowStorage as Qe,
   LF as Tn,
   ro as Ue,
+  T6 as Xe,
   KF as an,
   me as ge,
   Rc as he,
+  Wh as k,
+  Uc as ke,
   gj as lt,
+  Tl as rn,
   B as tt,
   wI as ue,
   Er as yt,
@@ -29,6 +35,7 @@ import {
   Qa as Xr,
   ma as Yn,
   RH as Zr,
+  IW as kr,
   ga as ri,
   rH as yr,
 } from "./shared-25.mjs";
@@ -39,21 +46,29 @@ import {
   Af as Fi,
   JG as Ga,
   Id as Ia,
+  ap as Ji,
   Lf as Li,
   Yl as Na,
+  Pf as Ni,
   If as Si,
+  mf as Ui,
+  Xd as Va,
   pf as Xi,
   Ff as Ya,
+  cp as _i,
   cf as ea,
+  lp as fi,
   S_ as la,
   to as ma,
+  hf as mi,
   xQ as na,
   _f as no,
   bQ as qa,
   up as wa,
+  sp as yi,
 } from "./shared-62.mjs";
 import { fe as go, v as vo } from "./vendor-all-0.mjs";
-import { createContext as x } from "react";
+import { useRef as w, createContext as x } from "react";
 function So() {
   let e = globalThis.scheduler;
   return e !== void 0 && typeof e.postTask == "function" ? e : null;
@@ -414,6 +429,15 @@ function Es(e, t) {
   for (let n = us.length - 1; n >= 0; --n)
     if (us[n].url === e && (t === void 0 || t(us[n]))) return us[n];
 }
+var Ls;
+var Rs = new Map();
+function zs(e, t, n) {
+  try {
+    if (t === "in_use" && Rs.has(e)) return;
+    let r = n ?? performance.now();
+    (t === "in_use" && Rs.set(e, r), Ls?.(e, t, r));
+  } catch {}
+}
 var Vs = "chat:latex_plugins_ready";
 var Js = "usable:";
 var Oc = {};
@@ -660,6 +684,9 @@ var pd = new Set();
 var md = !1;
 function gd(e) {
   return ((md = !0), pd.has(e) ? ad : void 0);
+}
+function _d(e) {
+  return gd(e) !== void 0;
 }
 function vd() {
   return fd;
@@ -1098,6 +1125,29 @@ function _p(e, t, n) {
       r(e, t, n);
     } catch {}
 }
+function vp(e) {
+  for (let t of dp)
+    try {
+      t(e);
+    } catch {}
+}
+function yp() {
+  return {
+    phase: "none",
+    attempts: 0,
+    episodeStartedAt: 0,
+    controller: null,
+    lowPriority: !1,
+    disowner: null,
+    timer: null,
+    disarm: null,
+    rearms: 0,
+    abandonReported: !1,
+    urls: void 0,
+    lastStatus: void 0,
+    lastErrorName: void 0,
+  };
+}
 var bp = 3e3;
 var xp = 6e4;
 function Sp(e) {
@@ -1344,6 +1394,18 @@ function Xp() {
 }
 function Zp(e, t) {
   return Yp(t) && e.controller !== null && e.lowPriority;
+}
+function Qp(e, t) {
+  let n = e.prime,
+    r;
+  return (
+    t !== void 0 && Zp(n, t)
+      ? (qp(e, t), (r = "aborted_for_load"))
+      : ((r = Jp(n) ? "retrying" : n.phase),
+        (n.attempts > 0 || Tp.has(e)) && Kp(e, t)),
+    n.disarm?.(),
+    r
+  );
 }
 function $p(e, t) {
   let n = [];
@@ -1745,6 +1807,14 @@ var Nm = new Map();
 function Pm(e) {
   e.slotFreed || ((e.slotFreed = !0), --Sm);
 }
+function Fm(e) {
+  (e.disowner.abort(), Pm(e), Nm.get(e.target) === e && Nm.delete(e.target));
+}
+function Im(e) {
+  jm(e);
+  let t = Nm.get(e);
+  t !== void 0 && (Fm(t), Mm());
+}
 var Lm = class extends Error {
   constructor(e, t) {
     (super(`chunk prime declined the import: ${t ?? "?"} ${e}`),
@@ -1809,6 +1879,235 @@ var Hm = 3e3;
 var Um = [2e3, 8e3, 2e4];
 var Wm = 3e4;
 var Gm = 3e5;
+function Km() {
+  return {
+    open: !1,
+    generation: 0,
+    waiting: null,
+    source: "direct",
+    prime: !0,
+    waited: !1,
+    settles: !1,
+    begun: "seen",
+    armedUnseen: !1,
+    declines: 0,
+    visibleDeclines: 0,
+    unseenDeclines: 0,
+    timer: null,
+    disarm: null,
+  };
+}
+function qm(e) {
+  return e.source === "intent" && !e.settles && !e.waited && e.prime;
+}
+var Jm = { idle: 0, open_idle: 1, intent: 2, direct: 3, open: 4 };
+function Ym(e, t, n) {
+  let r = e.episode;
+  if (r.open) {
+    let i = t === "open" && !r.waited,
+      a = Jm[t] > Jm[r.source];
+    if (
+      ((r.waited ||= t === "open"),
+      (r.settles ||= n.settles),
+      a && (r.source = t),
+      r.prime && !n.prime)
+    )
+      return ((r.prime = !1), Xm(e, "request"));
+    let o = n.settles || t !== "intent";
+    return a || (r.waiting === "retry" && o) || (r.waiting === "queued" && i)
+      ? Xm(e, "request")
+      : "deferred";
+  }
+  return (
+    (r.open = !0),
+    (r.generation += 1),
+    (r.waiting = null),
+    (r.source = t),
+    (r.prime = n.prime),
+    (r.waited = t === "open"),
+    (r.settles = n.settles),
+    (r.begun = _i() ? "asking" : Da() ? "unseen" : "seen"),
+    (r.declines = 0),
+    (r.visibleDeclines = 0),
+    (r.unseenDeclines = 0),
+    Xm(e, null)
+  );
+}
+function Xm(e, t) {
+  let n = e.episode;
+  if (
+    (rh(n),
+    (n.waiting = null),
+    t === "visible" &&
+      n.armedUnseen &&
+      ((n.visibleDeclines = 0), (n.unseenDeclines = 0)),
+    (n.armedUnseen = !1),
+    !e.loadable())
+  )
+    return (ih(e), "started");
+  if (!e.stillWanted()) return (ih(e), e.onEndedIdle("dropped"), "deferred");
+  let { source: r } = n,
+    i = Da(),
+    a = qm(n);
+  n.begun === "asking" && !Ji() && (n.begun = yi() ? "unseen" : "seen");
+  let o = n.begun === "unseen",
+    s = e.primesEveryWarm();
+  if (
+    n.prime &&
+    e.mayPrime &&
+    ((a && e.primesOnIntent) ||
+      s ||
+      Ji() ||
+      o ||
+      n.declines > 0 ||
+      e.linkSuspect())
+  ) {
+    let o = n.generation;
+    switch (
+      Om(e.intent, {
+        source: r,
+        pacing:
+          n.waited || n.settles
+            ? "now"
+            : a && !i && n.declines === 0 && !s
+              ? "hover"
+              : "queue",
+        onLimit: () => {
+          n.open &&
+            n.generation === o &&
+            n.waiting === "queued" &&
+            Xm(e, t ?? "request");
+        },
+        ignorePause: n.waited || n.settles || (!i && !a),
+        importUnprobed: n.settles || e.importUnprobed(),
+        ...(n.declines > 0 && {
+          retry: { attempt: n.declines + 1, trigger: t ?? "request" },
+        }),
+      })
+    ) {
+      case "priming":
+        return ((n.waiting = "priming"), Zm(e), "deferred");
+      case "queued":
+        return ((n.waiting = "queued"), Zm(e), "deferred");
+      case "parked":
+        return i
+          ? eh(e, null)
+          : (ih(e),
+            t === null && !n.settles
+              ? "paused"
+              : (e.onEndedIdle("dropped"), "deferred"));
+    }
+  }
+  return (e.importNow(r), "started");
+}
+function Zm(e) {
+  let t = e.episode;
+  if (t.begun !== "asking") return;
+  let n = t.generation,
+    r = fi(() => {
+      !t.open ||
+        t.generation !== n ||
+        (t.disarm === i && (t.disarm = null),
+        t.begun === "asking" && (t.begun = yi() || Ji() ? "unseen" : "seen"),
+        t.begun === "seen" &&
+          (t.waiting === "priming" || t.waiting === "queued") &&
+          Xm(e, "visible"));
+    }),
+    i = () => {
+      (r(), (t.disarm = null));
+    };
+  t.disarm = i;
+}
+function Qm(e, t) {
+  e.episode.open && e.episode.waiting === "priming" && eh(e, t);
+}
+function $m(e) {
+  let t = e.episode;
+  if (!(!t.open || t.waiting !== "priming")) {
+    if (!e.loadable()) {
+      ih(e);
+      return;
+    }
+    if (!e.stillWanted() || qm(t)) {
+      (ih(e), e.onEndedIdle("dropped"));
+      return;
+    }
+    e.importNow(t.source);
+  }
+}
+function eh(e, t) {
+  let n = e.episode;
+  (t !== null && !n.waited && n.declines === 0 && e.noteSpeculativeDecline(t),
+    (n.declines += 1),
+    Da() ? (n.unseenDeclines += 1) : t !== null && (n.visibleDeclines += 1),
+    (n.waiting = null));
+  let r = n.waited ? 8 : qm(n) ? 1 : 3;
+  return n.visibleDeclines >= r
+    ? (ih(e), e.onEndedIdle("declined"), "deferred")
+    : (nh(e), "deferred");
+}
+function th(e) {
+  let t = Um[Math.min(Math.max(e, 1), Um.length) - 1] ?? Um[0];
+  return Math.round(t * (0.8 + Math.random() * 0.4));
+}
+function nh(e) {
+  let t = e.episode;
+  (rh(t), (t.waiting = "retry"));
+  let n = t.generation,
+    r = (r) => {
+      t.open && t.generation === n && t.waiting === "retry" && Xm(e, r);
+    };
+  if (
+    ((t.armedUnseen = Da()),
+    (t.timer = setTimeout(
+      () => {
+        ((t.timer = null), r("backoff"));
+      },
+      t.armedUnseen
+        ? Math.round(
+            Math.min(Wm * 2 ** Math.max(0, t.unseenDeclines - 1), Gm) *
+              (1 + Math.random()),
+          )
+        : th(t.visibleDeclines),
+    )),
+    typeof window > "u" || typeof document > "u")
+  )
+    return;
+  let i = null,
+    a = () => {
+      i === null &&
+        (i = setTimeout(() => {
+          ((i = null), r("online"));
+        }, Hm));
+    },
+    o = () => {
+      document.visibilityState === "visible" && r("visible");
+    },
+    s = t.armedUnseen ? wa(() => r("visible")) : () => void 0;
+  (window.addEventListener("online", a),
+    document.addEventListener("visibilitychange", o),
+    (t.disarm = () => {
+      (window.removeEventListener("online", a),
+        s(),
+        document.removeEventListener("visibilitychange", o),
+        i !== null && (clearTimeout(i), (i = null)),
+        (t.disarm = null));
+    }));
+}
+function rh(e) {
+  (e.timer !== null && (clearTimeout(e.timer), (e.timer = null)), e.disarm?.());
+}
+function ih(e) {
+  let t = e.episode;
+  (rh(t),
+    t.waiting === "queued" && Im(e.intent),
+    (t.open = !1),
+    (t.generation += 1),
+    (t.waiting = null));
+}
+function ah(e) {
+  e.episode.open && ih(e);
+}
 function oh(e) {
   return Symbol.iterator in e;
 }
@@ -1874,6 +2173,24 @@ function mh(e, t) {
       ? !1
       : ph(e, t);
 }
+function hh(e) {
+  let t = w(void 0),
+    n = (r) => {
+      let i = e(r),
+        a = n.hasSlice ? n.slice : t.current;
+      return mh(a, i)
+        ? (n.hasSlice || ((n.hasSlice = !0), (n.slice = a)), a)
+        : ((n.hasSlice = !0), (n.slice = i), (t.current = i), i);
+    };
+  return ((n.hasSlice = !1), (n.slice = void 0), n);
+}
+var gh = "unable to preload css for";
+function _h(e) {
+  let t = typeof e == "string" ? e : e?.message;
+  return typeof t == "string" && t.toLowerCase().startsWith(gh);
+}
+var vh = 3e4;
+var yh = 3e5;
 var bh = null;
 var xh = 0;
 var Sh = null;
@@ -1886,11 +2203,184 @@ function Oh(e, t) {
   }
   ((bh = Date.now()), (xh += 1), (Sh = e));
 }
+function kh(e) {
+  Ah() || Oh("speculative", e);
+}
+function Ah() {
+  try {
+    return typeof navigator < "u" && navigator.onLine === !1;
+  } catch {
+    return !1;
+  }
+}
+function jh(e) {
+  Oh("render", e);
+}
 function Mh() {
   ((bh = null), (xh = 0), (Sh = null));
 }
+function Nh(e) {
+  if (bh === null) return !1;
+  let t = Math.min(vh * 2 ** Math.max(0, xh - 1), yh);
+  return e - bh < t;
+}
+function Ph(e, t) {
+  if (t.largeClosure !== !0) return null;
+  let n = e !== "idle" && Nh(Date.now());
+  return Va() > 0 || n
+    ? { reason: "recent_chunk_failure", armedBy: n ? Sh : null }
+    : null;
+}
+function Fh(e = {}) {
+  try {
+    return (
+      Ah() ||
+      Nh(Date.now()) ||
+      (Va() > 0 && (e.largeClosure === !0 || performance.now() < 1e4))
+    );
+  } catch {
+    return !1;
+  }
+}
+function Ih(e, t = {}) {
+  let n;
+  try {
+    n = Ph(e, t);
+  } catch {
+    return !0;
+  }
+  if (n === null) return !0;
+  let { reason: r, armedBy: i } = n,
+    a = `${t.id ?? t.tag ?? "unknown"}:${r}`;
+  if (!Ch.has(a)) {
+    Ch.add(a);
+    try {
+      I("app.preload_entry_skip", {
+        attributes: {
+          ...(t.id !== void 0 && { preload_entry_id: t.id }),
+          ...(t.tier !== void 0 && { preload_tier: t.tier }),
+          ...(t.tag !== void 0 && { chunk_load_tag: t.tag }),
+          preload_source: e,
+          skip_reason: r,
+          ...(i !== null && { backoff_armed_by: i }),
+          ...lt(),
+        },
+      });
+    } catch {}
+  }
+  return !1;
+}
+var Rh = Object.freeze({});
 var zh = new Map();
 var Bh = new Set();
+var Vh = 1e4;
+var Hh = 50;
+function Uh(e) {
+  return (
+    e.chunkFile === void 0 && (e.chunkFile = Ui(e.init.load) ?? null),
+    e.chunkFile ?? void 0
+  );
+}
+function Wh(e) {
+  return Uh(e) === void 0
+    ? mi(e.init.load)
+      ? "unreadable"
+      : "delegated"
+    : "readable";
+}
+function Gh(e) {
+  let t = Uh(e);
+  return t === void 0
+    ? void 0
+    : Fi(`https://x.invalid/assets/v1/${t}`)?.chunk_id;
+}
+function Kh(e) {
+  let t = (e) => e;
+  try {
+    let n = String(e);
+    if (n.split("import(").length !== 2 || n.split(".then(").length !== 2)
+      return t;
+    let r = new RegExp(
+      String.raw`import\(\s*["']\./[^"'/?#]+-${Ai}\.m?js["']\s*\)\s*\.then\(\s*\(?([\w$]+)\)?\s*=>\s*(?:\1\.([\w$]+)|\(\{\s*default:\s*\1\.([\w$]+)\s*\}\))\s*\)\s*(?:[,)]|$)`,
+    ).exec(n);
+    if (r === null) return t;
+    let [, , i, a] = r;
+    return (e) => {
+      let t = e;
+      return i === void 0 ? { default: t?.[a] } : t?.[i];
+    };
+  } catch {
+    return t;
+  }
+}
+var qh = { "fail-open": 0, silent: 1, "ui-unsized": 2, ui: 3 };
+function Jh(e, t) {
+  let n = e;
+  return n !== void 0 && n in qh && qh[n] >= qh[t] ? n : t;
+}
+function Yh(e) {
+  let t = e.settleListeners;
+  if (t !== null) {
+    for (let e of Array.from(t))
+      if (t.has(e))
+        try {
+          e();
+        } catch (e) {
+          setTimeout(() => {
+            throw e;
+          }, 0);
+        }
+  }
+}
+function Xh(e) {
+  return e.init.when === void 0 || e.init.when();
+}
+var Zh = null;
+function Qh(e) {
+  return (Zh === null || Zh.has(e.init.id)) && Xh(e);
+}
+function $h(e, t) {
+  return t === "idle" || t === "open_idle" ? Qh(e) : Xh(e);
+}
+function eg(e) {
+  return {
+    id: e.init.id,
+    tier: e.init.tier,
+    ...(e.init.largeClosure === !0 && { largeClosure: !0 }),
+  };
+}
+function tg(e, t, n, r) {
+  try {
+    I("app.preload_entry_failure", {
+      attributes: {
+        preload_entry_id: e.init.id,
+        preload_tier: e.init.tier,
+        preload_source: t.source,
+        preload_render_joined: t.render_joined === !0,
+        preload_prime: t.preload_prime,
+        retry_index: t.retry_attempt ?? 0,
+        ...(t.inline_recoverable !== void 0 && {
+          preload_inline_recoverable: t.inline_recoverable,
+        }),
+        ...(t.inline_claimed !== void 0 && {
+          preload_inline_claimed: t.inline_claimed,
+        }),
+        ...(t.retry_mechanism !== void 0 && {
+          preload_retry_mechanism: t.retry_mechanism,
+        }),
+        ...(t.inline_mode !== void 0 && { inline_mode: t.inline_mode }),
+        ...e.failureAttributes?.(),
+        ...(t.tag !== void 0 && { chunk_load_tag: t.tag }),
+        ...Ni(n),
+        error_name: n instanceof Error ? n.name : typeof n,
+        is_chunk_load_error: Je(n),
+        unloading: ea(),
+        ...$o(r),
+        entry_load_source: Wh(e),
+      },
+    });
+  } catch {}
+}
 var ng = new Set([
   "overlay_id",
   "tier",
@@ -1905,7 +2395,547 @@ var ng = new Set([
   "preload_tier",
   "duration_ms",
 ]);
+function rg(e) {
+  if (e.init.reportFired !== !0 || e.init.gateAttributes === void 0) return {};
+  try {
+    return Object.fromEntries(
+      Object.entries(e.init.gateAttributes()).filter(([e]) => !ng.has(e)),
+    );
+  } catch {
+    return {};
+  }
+}
+function ig(e, t) {
+  if (!(e.init.reportFired !== !0 || (t !== "idle" && t !== "open_idle")))
+    try {
+      I("page.preload_fired", {
+        attributes: {
+          ...e.gateAttrs,
+          overlay_id: e.init.id,
+          preload_entry_id: e.init.id,
+          preload_tier: e.init.tier,
+          preload_source: t,
+        },
+      });
+    } catch {}
+}
+function ag(e, t, n) {
+  if (e.promise === null) {
+    let {
+        primeTarget: r,
+        intentTarget: i,
+        fetchTarget: a,
+        warmTarget: o,
+      } = lg(e),
+      s = i.lastVerdict;
+    i.lastVerdict = void 0;
+    let c = Qp(r, t);
+    (Im(i), Im(a), ah(o), (e.declinedIdle = !1));
+    let l = s === "ok" || s === "fallback" || s === "isolated" ? s : c;
+    ((e.state = "requested"),
+      (e.source = t),
+      (e.startedAt = performance.now()),
+      hp(
+        e.init.id,
+        t,
+        t !== "none" || k(e.init.id) ? r.resolveUrls : () => [],
+        l,
+      ),
+      (e.gateAttrs = rg(e)),
+      ig(e, t));
+    let u = {
+      origin: "registry",
+      entry_id: e.init.id,
+      tier: e.init.tier,
+      source: t,
+      render_joined: t === "none",
+      preload_prime: l,
+      ...(n !== void 0 && {
+        inline_recoverable: !0,
+        inline_mode: n.mode,
+        retry_attempt: n.attempt,
+      }),
+    };
+    ((e.loadCtx = u), n !== void 0 && (e.attempts = n.attempt));
+    let d = n === void 0 ? () => e.init.load() : () => n.loader(u),
+      f = e.startedAt,
+      p = ke(u, () => d()).then(
+        (t) => {
+          if (e.promise !== p && e.state === "loaded") return e.module;
+          ((e.state = "loaded"),
+            (e.module = t),
+            (e.promise = p),
+            (e.loadCtx = null),
+            (e.recoveredByAttempt = n?.attempt ?? 0),
+            (e.recoveredByMechanism = u.retry_mechanism),
+            e.init.largeClosure === !0 && t != null && Mh());
+          try {
+            e.loadedListener?.();
+          } catch {}
+          return (Yh(e), t);
+        },
+        (r) => {
+          let i = performance.now(),
+            a = u.first_attempt_ms ?? i - f,
+            o = e.promise === p;
+          throw (
+            o &&
+              ((e.state = "failed"),
+              (e.promise = null),
+              (e.loadCtx = null),
+              e.init.largeClosure === !0 &&
+                (t === "none"
+                  ? u.inline_claimed === !0 && n === void 0 && a >= Hh && jh(r)
+                  : kh(r))),
+            e.state !== "loaded" &&
+              ((e.lastFailure = {
+                error: r,
+                ctx: u,
+                claimed: u.inline_claimed === !0,
+                css: _h(r),
+                chunkLoad:
+                  Je(r) || (n !== void 0 && e.lastFailure?.chunkLoad === !0),
+                instant: a < Hh,
+                firstFailedAt: e.lastFailure?.firstFailedAt ?? i,
+                firstStartedAt: e.lastFailure?.firstStartedAt ?? f,
+              }),
+              tg(e, u, r, a)),
+            o && Yh(e),
+            r
+          );
+        },
+      );
+    e.promise = p;
+  }
+  return e.promise;
+}
+function og(e, t, n, r) {
+  return {
+    ...e.gateAttrs,
+    overlay_id: e.init.id,
+    tier: e.init.tier,
+    chunk_state: e.recoveredByAttempt > 0 ? "retried" : t,
+    preload_source: e.source,
+    ...(r !== void 0 && { code_idle_warms_in_flight: r }),
+    ...(e.recoveredByAttempt > 0
+      ? {
+          retry_index: e.recoveredByAttempt,
+          preload_retry_mechanism: e.recoveredByMechanism,
+        }
+      : n),
+  };
+}
+function sg(e, t, n, r, i, a) {
+  let o = og(e, t, i, a);
+  if (r !== void 0) {
+    vp(e.init.id);
+    try {
+      r(o, n);
+    } catch {}
+    return;
+  }
+  (vp(e.init.id), I("page.overlay_open", { duration: n, attributes: o }));
+}
+function cg(e) {
+  At([e.id]);
+  let t = zh.get(e.id);
+  if (t !== void 0) return t.handle;
+  let n = {
+    init: e,
+    priority: e.priority ?? 100,
+    state: "idle",
+    source: "none",
+    promise: null,
+    module: null,
+    loadCtx: null,
+    startedAt: 0,
+    gateAttrs: Rh,
+    enqueued: !1,
+    attempts: 0,
+    recoveredByAttempt: 0,
+    recoveredByMechanism: void 0,
+    lastFailure: null,
+    failureAttributes: null,
+    loadedListener: null,
+    accepts: [],
+    host: null,
+    settleListeners: null,
+    handle: void 0,
+    machinery: null,
+    fetchedOk: !1,
+    idleAfterFetch: !1,
+    declinedIdle: !1,
+  };
+  return ((n.handle = new dg(n)), zh.set(e.id, n), n.handle);
+}
+function lg(e) {
+  return ((e.machinery ??= ug(e)), e.machinery);
+}
+function ug(e) {
+  let { init: t } = e,
+    n = () => !(t.largeClosure === !0 && Fh({ largeClosure: !0 })),
+    r = {
+      id: t.id,
+      tier: t.tier,
+      priority: e.priority,
+      summonedWhileTyping: t.summonedWhileTyping === !0,
+      wantedOnComposedArtifactPage: t.wantedOnComposedArtifactPage === !0,
+      holdBack: () => gg(t.id),
+      prime: yp(),
+      resolveUrls: () => (t.primeUrls === void 0 ? Bo(t.load) : t.primeUrls()),
+      isIdle: () => e.state === "idle",
+      stillWanted: () => e.state === "idle" && Qh(e),
+      importNow: () => {
+        ag(e, "idle").catch(() => void 0);
+      },
+      releaseLatch: () => {
+        e.state === "idle" && (e.enqueued = !1);
+      },
+      importUnprobed: n,
+    },
+    i = () => e.state === "idle" || e.state === "failed",
+    a = {
+      id: t.id,
+      tier: t.tier,
+      resolveUrls: r.resolveUrls,
+      isIdle: () => {
+        if (!i()) return !1;
+        try {
+          let e = t.primeUrls?.();
+          return e === void 0 || e.length > 0;
+        } catch {
+          return !0;
+        }
+      },
+      importNow: (t) => {
+        if (ea() || !Xh(e)) {
+          ((a.lastVerdict = void 0), $m(s));
+          return;
+        }
+        let { episode: n } = s;
+        ag(e, n.open ? n.source : t).catch(() => void 0);
+      },
+      onDeclined: (e) => {
+        Qm(s, e);
+      },
+      onStoodDown: () => {
+        $m(s);
+      },
+    },
+    o = {
+      id: t.id,
+      tier: t.tier,
+      resolveUrls: r.resolveUrls,
+      isIdle: () => a.isIdle(),
+      importNow: () => {
+        ((e.fetchedOk = o.lastVerdict === "ok"),
+          (a.lastVerdict = o.lastVerdict),
+          (o.lastVerdict = void 0));
+        let t = e.idleAfterFetch;
+        ((e.idleAfterFetch = !1), t && e.fetchedOk && e.handle.enqueueIdle());
+      },
+      onDeclined: (t) => {
+        ((e.idleAfterFetch = !1), kh(t));
+      },
+      onStoodDown: () => {
+        e.idleAfterFetch = !1;
+      },
+    },
+    s = {
+      episode: Km(),
+      intent: a,
+      primesOnIntent: t.largeClosure === !0 && t.primeOnIntent !== !1,
+      mayPrime: t.primeOnIntent !== !1,
+      primesEveryWarm: () => {
+        try {
+          return t.fetchBeforeImport?.() === !0;
+        } catch {
+          return !1;
+        }
+      },
+      linkSuspect: () =>
+        e.declinedIdle || Fh({ largeClosure: t.largeClosure === !0 }),
+      importUnprobed: n,
+      loadable: i,
+      stillWanted: () => !ea() && Xh(e),
+      importNow: (t) => {
+        ag(e, t).catch(() => void 0);
+      },
+      noteSpeculativeDecline: (e) => {
+        kh(e);
+      },
+      onEndedIdle: (t) => {
+        ((e.declinedIdle = t === "declined"), Yh(e));
+      },
+    };
+  return { primeTarget: r, intentTarget: a, fetchTarget: o, warmTarget: s };
+}
+var dg = class {
+  constructor(e) {
+    ((this.onSettled = (e) => {
+      let { entry: t } = this;
+      return (
+        (t.settleListeners ??= new Set()).add(e),
+        () => {
+          t.settleListeners?.delete(e);
+        }
+      );
+    }),
+      (this.entry = e));
+  }
+  get id() {
+    return this.entry.init.id;
+  }
+  get tier() {
+    return this.entry.init.tier;
+  }
+  get state() {
+    return this.entry.state;
+  }
+  get resident() {
+    let { entry: e } = this;
+    return e.state === "loaded" && e.module !== null && e.module !== void 0;
+  }
+  get episodeOpen() {
+    return this.entry.machinery?.warmTarget.episode.open === !0;
+  }
+  get source() {
+    let { entry: e } = this,
+      t = e.machinery?.warmTarget.episode;
+    return t?.open === !0 ? t.source : e.source;
+  }
+  get pending() {
+    return this.entry.state === "requested" || this.episodeOpen;
+  }
+  get lastOutcome() {
+    let { entry: e } = this;
+    if (e.state === "loaded")
+      return e.module !== null && e.module !== void 0 ? "loaded" : "failed";
+    if (!(e.state === "requested" || this.episodeOpen))
+      return e.state === "failed"
+        ? "failed"
+        : e.declinedIdle
+          ? "declined"
+          : void 0;
+  }
+  peek() {
+    return this.resident ? this.entry.module : void 0;
+  }
+  preload(e = "direct", t) {
+    let { entry: n } = this;
+    if (n.state !== "idle" || ea() || !$h(n, e) || !Ih(e, eg(n))) return !1;
+    let { warmTarget: r } = lg(n);
+    return (
+      Ym(r, e, {
+        prime: t?.prime !== !1 || !r.importUnprobed(),
+        settles: !1,
+      }) !== "paused"
+    );
+  }
+  prime(e = "intent", t) {
+    let { entry: n } = this;
+    try {
+      if (n.fetchedOk)
+        return (
+          t?.thenIdle === !0 && n.state === "idle" && n.handle.enqueueIdle(),
+          !1
+        );
+      let { warmTarget: r, fetchTarget: i } = lg(n);
+      if (
+        (typeof navigator < "u" && navigator.connection?.saveData === !0) ||
+        !r.mayPrime ||
+        n.state !== "idle" ||
+        r.episode.open ||
+        ea() ||
+        !$h(n, e) ||
+        !Ih(e, eg(n))
+      )
+        return !1;
+      let a = Om(i, {
+          source: e,
+          fetchOnly: !0,
+          pacing: "queue",
+          onLimit: () => {
+            n.handle.prime(e, t) || (n.idleAfterFetch = !1);
+          },
+        }),
+        o = a === "priming" || a === "queued";
+      return (
+        o
+          ? t?.thenIdle === !0 && (n.idleAfterFetch = !0)
+          : (i.lastVerdict = void 0),
+        o
+      );
+    } catch {
+      return !1;
+    }
+  }
+  warm(e = "direct") {
+    let { entry: t } = this;
+    return (t.state === "loaded" && t.module !== null && t.module !== void 0) ||
+      ea() ||
+      !$h(t, e)
+      ? Promise.resolve()
+      : (t.state === "loaded" && ((t.state = "failed"), (t.promise = null)),
+        new Promise((n) => {
+          let r = () => {
+            (t.settleListeners?.delete(r), n());
+          };
+          ((t.settleListeners ??= new Set()).add(r),
+            t.promise === null &&
+              Ym(lg(t).warmTarget, e, { prime: !0, settles: !0 }));
+        }));
+  }
+  warmIdleNow() {
+    let { entry: e } = this;
+    return e.state !== "idle" || ea() || Da() || !Qh(e) || !Ih("idle", eg(e))
+      ? !1
+      : (Rp(lg(e).primeTarget), !0);
+  }
+  enqueueIdle() {
+    let { entry: e } = this;
+    e.enqueued ||
+      ((e.enqueued = !0),
+      Ef({
+        priority: e.priority,
+        summonedWhileTyping: e.init.summonedWhileTyping === !0,
+        wantedOnComposedArtifactPage:
+          e.init.wantedOnComposedArtifactPage === !0,
+        holdBack: () => gg(e.init.id),
+        stillWanted: () => e.state === "idle" && Qh(e) && Ih("idle", eg(e)),
+        onSkipped: () => {
+          e.state === "idle" && (e.enqueued = !1);
+        },
+        fire: () => Rp(lg(e).primeTarget),
+      }));
+  }
+  loadForRender(e, t) {
+    let { entry: n } = this;
+    if (n.state === "loaded" && n.promise !== null)
+      return (sg(n, "warm", void 0, e), n.promise);
+    let r = n.state === "requested" ? "loading" : "cold",
+      i = n.loadCtx !== null;
+    i && n.loadCtx !== null && (n.loadCtx.render_joined = !0);
+    let a =
+        r === "cold" && n.init.reportFired === !0
+          ? n.enqueued && n.state === "idle"
+          : void 0,
+      o = mg(n.init.id),
+      s = performance.now(),
+      c = ag(n, "none"),
+      l = n.loadCtx?.preload_prime ?? "none",
+      u =
+        a === void 0
+          ? r === "cold" && l !== "none"
+            ? { preload_prime: l }
+            : void 0
+          : { warm_queued: a, preload_prime: l };
+    if (n.loadCtx !== null) {
+      let e = t?.inlineRecoverable === !0;
+      ((n.loadCtx.inline_recoverable = i
+        ? (n.loadCtx.inline_recoverable ?? !0) && e
+        : e),
+        e &&
+          t?.inlineMode !== void 0 &&
+          (n.loadCtx.inline_mode = Jh(n.loadCtx.inline_mode, t.inlineMode)));
+    }
+    return (
+      t?.accepts !== void 0 &&
+        !n.accepts.includes(t.accepts) &&
+        n.accepts.push(t.accepts),
+      c.then(
+        (t) => (sg(n, r, performance.now() - s, e, u, o), t),
+        (e) => {
+          if (t?.rejected !== void 0)
+            try {
+              t.rejected(og(n, r, u, o), n.lastFailure?.claimed === !0);
+            } catch {}
+          throw e;
+        },
+      )
+    );
+  }
+  moduleForRender(e) {
+    let { entry: t } = this;
+    return t.state !== "loaded" || t.module === null || t.module === void 0
+      ? null
+      : (sg(t, "warm", void 0, e), t.module);
+  }
+  recoveryHost() {
+    let { entry: e } = this;
+    return (
+      (e.host ??= {
+        id: e.init.id,
+        onUnrecoverable: e.init.onUnrecoverable,
+        lastFailure: () => e.lastFailure,
+        attempts: () => e.attempts,
+        importCanonical: () => e.init.load(),
+        entryChunkId: () => Gh(e),
+        entryChunkFile: () => Uh(e),
+        adoptRekeyed: (t) => Kh(e.init.load)(t),
+        accepts: (t) => e.accepts.every((e) => e(t)),
+        residentModule: () => (e.state === "loaded" ? e.module : null),
+        attemptLoad: (t, n, r) =>
+          ag(e, "none", { loader: t, attempt: n, mode: r }),
+        abandonLoad() {
+          e.state === "requested" &&
+            ((e.state = "failed"),
+            (e.promise = null),
+            (e.loadCtx = null),
+            Yh(e));
+        },
+        setFailureAttributes(t) {
+          e.failureAttributes = t;
+        },
+        setLoadedListener(t) {
+          e.loadedListener = t;
+        },
+      }),
+      e.host
+    );
+  }
+  whenSettled() {
+    let { entry: e } = this;
+    return e.state === "loaded"
+      ? Promise.resolve()
+      : new Promise((t) => {
+          let n = () => {
+            (e.settleListeners?.delete(n), t());
+          };
+          (e.settleListeners ??= new Set()).add(n);
+        });
+  }
+};
+function mg(e) {
+  let t = !1,
+    n = 0;
+  for (let r of Bh) {
+    let i = zh.get(r);
+    i !== void 0 &&
+      ((t ||= i.enqueued || i.state !== "idle"), r !== e && hg(i) && (n += 1));
+  }
+  return t ? n : void 0;
+}
+function hg(e) {
+  return (
+    e.state === "requested" && (e.source === "idle" || e.source === "open_idle")
+  );
+}
+function gg(e) {
+  if (!Bh.has(e) || !_d(od.oneCodeWarm)) return !1;
+  let t = performance.now() - Vh;
+  return [...Bh].some((n) => {
+    let r = zh.get(n);
+    if (n === e || r === void 0) return !1;
+    let i = r.machinery?.primeTarget.prime;
+    return (
+      (i !== void 0 && i.controller !== null && i.episodeStartedAt > t) ||
+      (hg(r) && r.startedAt > t)
+    );
+  });
+}
 var vg = "dframe-store";
+var yg = "/new";
 var Sg = { MIN: 200, MAX: 420, DEFAULT: 288 };
 function Cg(e) {
   return Math.min(Sg.MAX, Math.max(Sg.MIN, e));
@@ -2388,6 +3418,10 @@ var zb = $v(!1);
 var Ub = $v(!1);
 function Wb(e) {
   zb.set(e);
+}
+var Zb = typeof document < "u" && Ib();
+function $b() {
+  return Zb && Ub.read();
 }
 function ix(e) {
   try {
@@ -3852,6 +4886,12 @@ var wT = new Map([
   ["describe_capabilities", "guide"],
 ]);
 var RT = new Set(["delete", "delete_asset", "unknown"]);
+function GT(e) {
+  return kr(e, qT);
+}
+function qT(e, t) {
+  return mh(e, t) ? e : t;
+}
 var OE = new Set();
 function _k(e, t, n) {
   if (t.id === n) return e;
@@ -4060,6 +5100,401 @@ function Hk(e) {
     X.setState((t) =>
       t.titlePending.has(e) ? { titlePending: kk(t.titlePending, e) } : t,
     ));
+}
+var LA = "(?<![A-Za-z0-9_-])";
+var RA = [
+  String.raw`\\[bfnrt]`,
+  String.raw`\\x[0-9A-Fa-f]{2}`,
+  String.raw`\\u[0-9A-Fa-f]{4}`,
+  "%[0-9A-Fa-f]{2}",
+  "%25[0-9A-Fa-f]{2}",
+];
+var zA = "\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000";
+var BA = `\\t\\v\\f\\r\\n\\u2028\\u2029 ${zA}`;
+var VA = `[${BA}]*`;
+var HA = "-{4,5}";
+var UA = `[ \\t${zA}]*`;
+var WA = RegExp(`PRIVATE${VA}KEY(?:${VA}BLOCK)?${UA}${HA}`);
+var GA = RegExp(`${HA}${UA}BEGIN[A-Z0-9${BA}]*${WA.source}`);
+var KA = RegExp(`${HA}${UA}END[A-Z0-9${BA}]*${WA.source}`);
+var qA = "(?![A-Za-z0-9_-]*----BEGIN)";
+var JA = `eyJ[A-Za-z0-9_-]{10,}\\.(?:${qA}[A-Za-z0-9_-]*\\.(?!-?eyJ)${qA}[A-Za-z0-9_-]{10,}\\.(?!-?eyJ)${qA}[A-Za-z0-9_-]{10,}\\.(?!-?eyJ)(?:[A-Za-z0-9_]|-(?!---)){10,64}(?:(?![A-Za-z0-9_-]*----)[A-Za-z0-9_-]*)?|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})`;
+var YA = [
+  {
+    id: "anthropic",
+    inWord: !0,
+    regex: RegExp(`${LA}sk-ant-[A-Za-z0-9_-]{20,}`),
+    trigger: "sk-ant-",
+  },
+  {
+    id: "openai_proj",
+    inWord: !0,
+    regex: RegExp(`${LA}sk-(?:proj|svcacct|admin|None)-[A-Za-z0-9_-]{20,}`),
+    trigger: "sk-(?:proj|svcacct|admin|None)-",
+  },
+  {
+    id: "openai",
+    regex: RegExp(`${LA}sk-[A-Za-z0-9]{20,}`),
+    trigger: "sk-[A-Za-z0-9]{20}",
+  },
+  {
+    id: "github",
+    inWord: !0,
+    regex: RegExp(
+      `${LA}(?:(?:gh[opsu]_|github_pat_)[A-Za-z0-9_]{20,}|ghr_[A-Za-z0-9]{20,})`,
+    ),
+    trigger: "gh[oprsu]_|github_pat_",
+  },
+  {
+    id: "aws",
+    inWord: !0,
+    regex: RegExp(`${LA}AKIA[A-Z0-9]{16}`),
+    trigger: "AKIA",
+  },
+  {
+    id: "slack",
+    inWord: !0,
+    regex: RegExp(
+      `${LA}(?:xox[abceprs]-[A-Za-z0-9-]{10,}|xapp-[0-9]-[A-Z0-9]{1,20}-[0-9]{1,20}-[A-Za-z0-9]{10,})`,
+    ),
+    trigger: "xox[abceprs]-|xapp-[0-9]-",
+  },
+  {
+    id: "google",
+    inWord: !0,
+    regex: RegExp(`${LA}AIza[A-Za-z0-9_-]{35}`),
+    trigger: "AIza",
+  },
+  {
+    id: "stripe",
+    inWord: !0,
+    regex: RegExp(`${LA}(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}`),
+    trigger: "[sr]k_(?:live|test)_[A-Za-z0-9]{20}",
+  },
+  {
+    id: "stripe_webhook",
+    inWord: !0,
+    regex: RegExp(`${LA}whsec_[A-Za-z0-9]{20,}`),
+    trigger: "whsec_[A-Za-z0-9]{20}",
+  },
+  {
+    id: "age",
+    inWord: !0,
+    regex: RegExp(`${LA}AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}`),
+    trigger: "AGE-SECRET-KEY-1",
+  },
+  {
+    id: "gitlab",
+    inWord: !0,
+    regex: RegExp(`${LA}gl(?:pat|dt)-[A-Za-z0-9_-]{20,}`),
+    trigger: "gl(?:pat|dt)-",
+  },
+  {
+    id: "jwt",
+    regex: RegExp(`${LA}${JA}`),
+    trigger: "\\.eyJ|(?:^|[^A-Za-z0-9_-])-?eyJ[A-Za-z0-9_-]{10,}\\.",
+  },
+  {
+    id: "private_key",
+    regex: RegExp(
+      `${GA.source}[A-Za-z0-9+/=$\\\\\\r\\n\\u2028\\u2029${zA}]{0,5000}?${KA.source}`,
+    ),
+    trigger: WA.source,
+  },
+];
+var XA = YA.map((e) => `(?:${e.regex.source})`).join("|");
+var ZA = YA.filter(({ regex: e }) => e.source.startsWith(LA)).map(
+  ({ regex: e }) => `(?:${e.source.slice(18)})`,
+);
+var QA = `(?<=${LA}-)(?:${ZA.join("|")})`;
+var $A = `(?<=\\.)(?=(${JA}))`;
+var ej = /(?<!-)-{4,}(?=BEGIN|END|$)|PRIVATE/;
+var tj = `${`(?<![^0-9_-]${RA.map((e) => `(?<!${e})`).join("")})`}(?:${YA.filter(
+  (e) => e.inWord === !0 && e.regex.source.startsWith(LA),
+)
+  .map((e) => e.regex.source.slice(18))
+  .join("|")})|(?:${RA.join("|")})(?<jwt>${JA})`;
+var nj = new RegExp(YA.map((e) => `(?:${e.trigger})`).join("|"));
+var rj = rn(() => RegExp(`(?:${RA.join("|")})eyJ[A-Za-z0-9_-]{10,}\\.`));
+var ij = (e) => nj.test(e) || (e.includes("eyJ") && rj().test(e));
+function aj() {
+  return new RegExp(XA, "g");
+}
+function* oj(e, t, n) {
+  for (let t of e.matchAll(aj())) yield { index: t.index, value: t[0] };
+  for (let t of e.matchAll(new RegExp(QA, "g"))) {
+    let e = t[0].search(/(?<!-)-{4,}(?=BEGIN|END|$)/);
+    yield { index: t.index, value: e < 0 ? t[0] : t[0].slice(0, e) };
+  }
+  let r = -1,
+    i = -1,
+    a = -1;
+  for (let o of e.matchAll(new RegExp(tj, "g"))) {
+    let s = o.groups?.jwt ?? o[0],
+      c = o.index + o[0].length - s.length,
+      l = o.index + o[0].length;
+    if (l > r) {
+      ((r = Tj(e, l)), (i = -1));
+      for (let n = c; n < r; n++) {
+        let a = e.charCodeAt(n) === 80 ? Ej(e, n, "PRIVATE") : -1;
+        a >= 0 && a <= r && Mj(e, a, t) && (i = n);
+      }
+    }
+    let u = !1;
+    if (
+      (!t &&
+        r >= e.length &&
+        (l > a && (a = jj(e, l)),
+        (u = o.index - Aj >= e.length - 8192 || a >= e.length)),
+      i >= c || u)
+    )
+      continue;
+    let d = Fj(e, c, l, Pj(e, c, n));
+    yield { index: c, value: e.slice(c, d), added: !0 };
+  }
+  if (e.includes(".eyJ"))
+    for (let n of e.matchAll(new RegExp($A, "g"))) {
+      let r = e.codePointAt(n.index + n[1].length),
+        i = r === void 0 ? "" : String.fromCodePoint(r);
+      (i === "" ? t : !Sj.test(i) && !(fj.test(i) && uj(i))) &&
+        !ej.test(n[1]) &&
+        (yield { index: n.index, value: n[1] });
+    }
+}
+function sj(e) {
+  return YA.find((t) => t.regex.test(e));
+}
+var lj = rn(
+  () =>
+    new RegExp(String.raw`(?![\t\n\r])${Xe.source}|[\p{M}\p{Co}\p{Cn}]`, "u"),
+);
+function uj(e) {
+  return lj().test(e);
+}
+var dj = rn(() => RegExp(`(?:${lj().source})+`, "gu"));
+var fj = /[^\t\n\r\x20-\x7E]/;
+var pj = /[\u0100-\uffff]/;
+var mj = 1;
+var hj = Array.from({ length: 4352 }, () => void 0);
+var gj = 8;
+function _j(e) {
+  let t = hj[e];
+  if (t === void 0) {
+    t = new Uint8Array(256);
+    let n = [];
+    for (let t = 0; t < 256; t++) n.push((e << 8) | t);
+    let r = e > 255 ? 2 : 1,
+      { source: i, flags: a } = lj(),
+      o = new RegExp(i, a.includes("g") ? a : `g${a}`);
+    for (let e of String.fromCodePoint(...n).matchAll(o))
+      t[e.index >> (r - 1)] = mj;
+    hj[e] = t;
+  }
+  return t;
+}
+function vj(e) {
+  let t = fj.exec(e);
+  if (t === null) return !1;
+  if (!pj.test(e)) return lj().test(e);
+  let n = 0;
+  for (let r = t.index; r < e.length; r++) {
+    let t = e.codePointAt(r) ?? 0,
+      i = hj[t >> 8];
+    if (i === void 0) {
+      if (n === gj) return lj().test(e.slice(r));
+      ((n += 1), (i = _j(t >> 8)));
+    }
+    if (i[t & 255] === mj) return !0;
+    t > 65535 && r++;
+  }
+  return !1;
+}
+var yj = RegExp(`^(?:${ZA.concat(GA.source).join("|")})`);
+var bj = 512;
+var xj = /^eyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]*){0,2}$/;
+var Sj = /[A-Za-z0-9_-]/;
+var Cj = /(?:[A-Za-z0-9_]|(?<=[A-Za-z0-9_])-(?=[A-Za-z0-9_]))*/y;
+var wj = RegExp(`[${BA}]`);
+function Tj(e, t) {
+  let n = !0,
+    r = t;
+  for (; r < e.length; ) {
+    let t = e.codePointAt(r) ?? 0;
+    if (
+      (t >= 65 && t <= 90) ||
+      (t >= 48 && t <= 57) ||
+      (n && ((t >= 97 && t <= 122) || t === 95 || t === 45))
+    ) {
+      r += 1;
+      continue;
+    }
+    let i = String.fromCodePoint(t),
+      a = uj(i);
+    if (!a && !wj.test(i)) break;
+    ((n &&= a), (r += i.length));
+  }
+  return r;
+}
+function Ej(e, t, n) {
+  let r = t;
+  for (let t = 0; t < n.length; t++) {
+    for (; t > 0 && r < e.length; ) {
+      let t = String.fromCodePoint(e.codePointAt(r) ?? 0);
+      if (!fj.test(t) || !uj(t)) break;
+      r += t.length;
+    }
+    if (e[r] !== n[t]) return -1;
+    r += 1;
+  }
+  return r;
+}
+var Dj = RegExp(`^[${BA}]*KEY(?:[${BA}]*BLOCK)?${UA}-{4}`);
+var Oj = RegExp(
+  `^[${BA}]*(?:K|KE|KEY[${BA}]*(?:B|BL|BLO|BLOC|BLOCK)?${UA}-{0,3})?$`,
+);
+var kj = 64;
+var Aj = 6;
+function jj(e, t) {
+  return ((Cj.lastIndex = t), Cj.exec(e), Cj.lastIndex);
+}
+function Mj(e, t, n) {
+  let r = e.slice(t, t + kj).replace(dj(), "");
+  return Dj.test(r) || ((!n || t + kj < e.length) && Oj.test(r));
+}
+var Nj = 15;
+function Pj(e, t, n) {
+  let r = t;
+  for (; r > 0 && t - r < Nj; ) {
+    if (
+      (e.charCodeAt(r - 1) !== 45 || e[r - 2] === "-" || e[r] === "-") &&
+      !/[A-Za-z0-9_]/.test(e[r - 1]) &&
+      !fj.test(e[r - 1])
+    )
+      return !1;
+    --r;
+  }
+  return t - r >= Nj || !n;
+}
+function Fj(e, t, n, r = !1) {
+  for (let i = t; i < n; i++) {
+    if (e[i] !== "-") continue;
+    let t = 0,
+      n = i;
+    for (; n < e.length; ) {
+      let r = e.codePointAt(n) ?? 0;
+      if (e[n] === "-") t++;
+      else if (!uj(String.fromCodePoint(r))) break;
+      n += r > 65535 ? 2 : 1;
+    }
+    if (
+      t >= 4 &&
+      (r ||
+        !Sj.test(e[n] ?? "") ||
+        Ej(e, n, "BEGIN") >= 0 ||
+        Ej(e, n, "END") >= 0)
+    )
+      return i;
+    i = n - 1;
+  }
+  return n;
+}
+var Ij = "\0";
+function Lj(e, t) {
+  let n = 0,
+    r = [],
+    i = [],
+    a = 0,
+    o = 0;
+  return {
+    shadow: e.replace(dj(), (s, c) => {
+      let l = c - n;
+      n += s.length;
+      let u =
+          t !== void 0 && c > 0 && Sj.test(e[c - 1])
+            ? t.slice(l, l + bj)
+            : void 0,
+        d =
+          u !== void 0 && (yj.test(u) || (u.length === bj && xj.test(u)))
+            ? Ij
+            : "";
+      return (
+        (o += d.length),
+        r.push(c - a + d.length),
+        (a += s.length - d.length),
+        i.push(a),
+        d
+      );
+    }),
+    edges: o,
+    toRaw: (e) => {
+      let t = 0,
+        n = r.length;
+      for (; t < n; ) {
+        let i = (t + n) >>> 1;
+        r[i] <= e ? (t = i + 1) : (n = i);
+      }
+      return t === 0 ? e : e + i[t - 1];
+    },
+  };
+}
+function Rj(e) {
+  return Bj(e, !0).map(({ added: e, ...t }) => t);
+}
+function Bj(e, t, n = !0) {
+  if (e.length > 262144) return [];
+  let r = [],
+    i = (e, t, n, i = !1) => {
+      r.push({ start: e, end: t, patternId: sj(n)?.id ?? "unknown", added: i });
+    };
+  if (ij(e))
+    for (let r of oj(e, t, n))
+      i(r.index, r.index + r.value.length, r.value, r.added);
+  if (vj(e)) {
+    let r = (r) => {
+      let { shadow: a, edges: o, toRaw: s } = Lj(e, r);
+      if ((r === void 0 || o !== 0) && ij(a))
+        for (let e of oj(a, t, n))
+          i(s(e.index), s(e.index + e.value.length - 1) + 1, e.value, e.added);
+      return a;
+    };
+    r(r());
+  }
+  r.sort((e, t) => e.start - t.start);
+  let a = [],
+    o = (e, t) => {
+      e.added && t > e.start && (e.inner = Math.min(e.inner ?? t, t));
+    };
+  for (let e of r) {
+    let t = a[a.length - 1];
+    t !== void 0 && e.start < t.end
+      ? (o(t, e.start), (t.end = Math.max(t.end, e.end)))
+      : a.push({ ...e });
+  }
+  let s = [],
+    c = 0;
+  for (let t of a) {
+    let n = s[s.length - 1];
+    n !== void 0 && t.start < c
+      ? (o(n, t.start), (n.end = t.end))
+      : (n !== void 0 && (n.end = Math.max(n.end, c)), s.push(t));
+    let r = s[s.length - 1];
+    r.patternId === "private_key"
+      ? (c = r.end)
+      : r.end >= c &&
+        ((Cj.lastIndex = r.end), (c = r.end + (Cj.exec(e)?.[0].length ?? 0)));
+  }
+  let l = s[s.length - 1];
+  return (
+    l !== void 0 && (l.end = Math.max(l.end, c)),
+    s.map(({ start: t, end: n, patternId: r, added: i, inner: a }) => ({
+      start: t,
+      end: n,
+      value: e.slice(t, n),
+      patternId: r,
+      added: i,
+      ...(a === void 0 ? {} : { keep: a - t }),
+    }))
+  );
 }
 var _M = "01TeamNewsletter";
 function bM(e) {
@@ -4512,6 +5947,7 @@ var IZ = new WeakMap();
 export {
   ab as isFizzyLakePartEnabled,
   $L,
+  $b,
   $d,
   $f,
   $o,
@@ -4550,6 +5986,7 @@ export {
   FM,
   Fb,
   Fo,
+  GT,
   G_,
   Gd,
   Gm,
@@ -4578,6 +6015,7 @@ export {
   Lc,
   Ld,
   Lk,
+  Ls,
   Lu,
   ML,
   MR,
@@ -4616,6 +6054,8 @@ export {
   RT,
   Rc,
   Rd,
+  Rj,
+  Rs,
   Rx,
   SG,
   Sd,
@@ -4674,6 +6114,7 @@ export {
   cS,
   cT,
   cf,
+  cg,
   cm,
   cp,
   cw,
@@ -4696,6 +6137,7 @@ export {
   gx,
   hS,
   hf,
+  hh,
   iF,
   ib,
   id,
@@ -4790,6 +6232,7 @@ export {
   xN,
   xh,
   yf,
+  yg,
   yx,
   zL,
   zR,
@@ -4799,5 +6242,6 @@ export {
   zf,
   zh,
   zp,
+  zs,
   zu,
 };

@@ -2,6 +2,7 @@
 // removal (R5DC-01), the find bar's official SM / wM strings (css5-transcript-find-icons), the This computer variables
 // field (fr5-04), the official sr-only (css5-sr-only-handcopies) and the converted SourceSettingsButton call sites.
 // Official chunks are read as text only, never executed.
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

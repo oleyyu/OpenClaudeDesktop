@@ -9,6 +9,7 @@
 //   R7T-REG-01：⌘⌥↑/↓ 用句柄的 getViewport 当视口（ooe 下 content 的父节点是随滚动移动的内列），scrollend 也挂在它上面。
 //   R7T-04：渲染器下 settledTurnBox 行套 c96d752d0 n9 的 e9 card（TranscriptInsetRow card）。
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

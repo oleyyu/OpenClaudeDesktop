@@ -5,6 +5,7 @@
 //     the accessible name and the send failure;
 //  3. SSR: the elicitation url / form cards, the plan card with inline comments, the workflow token warning, the
 //     computer-use access title.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ import { createApprovalDraftRuntime } from '../src/approval-draft-model.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const v3 = path.resolve(app, '../reference/snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1');
+const v6 = path.resolve(app, '../reference/snapshots/claude-6.28899.6-20261130/ion-dist/assets/v1');
 const read = file => fs.readFileSync(file, 'utf8');
 const count = (text, needle) => text.split(needle).length - 1;
 const once = (text, needles) => { for (const needle of needles) assert.equal(count(text, needle), 1, needle); };
@@ -35,14 +37,19 @@ after(() => server?.close());
 
 // ---- 1. the official source ----------------------------------------------------------------------------------------
 
-test('c2d1aeb56: the card shell V, the body Y over J, the card-presentation outline, the backdrop only off the card', () => {
+test('c2d1aeb56: the card shell V, the body U over H (6.28899.6), the card-presentation outline, the backdrop only off the card', () => {
   const frame = read(path.join(v3, 'c2d1aeb56-BwMYdDs2.js'));
+  const frame6 = read(path.join(v6, 'c2d1aeb56-Cxyn2WAU.js'));
   const card = read(path.join(app, 'src/source-approval-card.jsx'));
   const V = 'epitaxy-approval-card relative isolate flex flex-col rounded-card p-[12px] gap-[12px] max-h-[60vh] origin-top @container animate-code-approval-promote group-data-[skip-approval-enter]/approval-dock:animate-none motion-reduce:animate-none';
-  const Y = 'epitaxy-approval-body flex min-h-0 flex-col gap-[12px] overflow-y-auto -mx-[12px] px-[12px] -mt-[4px] pt-[4px] -mb-[8px] pb-[8px] [&>*]:shrink-0';
+  // claude-6.28899.6-1to1-20261130 code-27 (c2d1aeb56-Cxyn2WAU.js#U): adds empty:hidden + notices-sibling shrink/min-h rules.
+  // was: 3.6556.2 Y without `empty:hidden` and `[&:has(~.epitaxy-approval-notices)]:...`.
+  const U6Base = 'epitaxy-approval-body flex min-h-0 flex-col gap-[12px] overflow-y-auto -mx-[12px] px-[12px] -mt-[4px] pt-[4px] -mb-[8px] pb-[8px] [&>*]:shrink-0 empty:hidden';
+  const U6Notices = '[&:has(~.epitaxy-approval-notices)]:shrink-[1000] [&:has(~.epitaxy-approval-notices)]:min-h-9 [&:has(~.epitaxy-approval-notices):has([data-approval-value])]:min-h-18';
   const J = 'epitaxy-scroll-clamp scroll-fade-y focus-visible:outline-hidden focus-visible:shadow-focus';
-  once(frame, [`V="${V}"`, `"${Y}"`, `o("${J}",r)`, 'w=d==="card"&&!f&&"epitaxy-card-outline"', 'S=J1($,14,p)?K1($,14,p,p?void 0:t(B,{})):$[15]']);
-  once(card, [`export const APPROVAL_CARD_SHELL = "${V}";`, `export const APPROVAL_CARD_BODY = "${J} ${Y}";`, 'export const APPROVAL_CARD_OUTLINE = "epitaxy-card-outline";']);
+  once(frame, [`V="${V}"`, `o("${J}",r)`, 'w=d==="card"&&!f&&"epitaxy-card-outline"', 'S=J1($,14,p)?K1($,14,p,p?void 0:t(B,{})):$[15]']);
+  once(frame6, [`"${U6Base}","${U6Notices}"`]);
+  once(card, [`export const APPROVAL_CARD_SHELL = "${V}";`, `export const APPROVAL_CARD_BODY = "${J} ${U6Base} ${U6Notices}";`, 'export const APPROVAL_CARD_OUTLINE = "epitaxy-card-outline";']);
   // cc32965c2 Sv: the tool card's className and body gap (the elicitation and plan cards take V's).
   const feed = read(path.join(v3, 'cc32965c2-BQu1bA_w.js'));
   once(feed, ['oa=J1($,268,aa)?K1($,268,aa,y("gap-[24px]",co,aa)):$[269]', 'a(lo,{className:"gap-[24px]",children:[la,ua]})']);
@@ -50,9 +57,12 @@ test('c2d1aeb56: the card shell V, the body Y over J, the card-presentation outl
 
 test('the card sheet carries the two original injections verbatim', () => {
   const css = read(path.join(app, 'src/source-approval-card.css')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const frame = read(path.join(v3, 'c2d1aeb56-BwMYdDs2.js'));
-  const actions = /\("c9bddf7be","([^"]+)"\)/.exec(frame)[1];
-  assert.ok(css.includes(actions), 'c9bddf7be');
+  // claude-6.28899.6-1to1-20261130 code-28 (c2d1aeb56-Cxyn2WAU.js "c9bddf7be"): 6.28899.6 footer(-inline)/tight/spare rules verbatim.
+  // was: 3.6556.2 c2d1aeb56-BwMYdDs2.js "c9bddf7be".
+  const frame6 = read(path.join(v6, 'c2d1aeb56-Cxyn2WAU.js'));
+  const actions = /\("c9bddf7be","([^"]+)"\)/.exec(frame6)[1];
+  assert.ok(css.includes(actions), '6.28899.6 c9bddf7be');
+  assert.ok(actions.includes('.epitaxy-approval-footer') && actions.includes('.epitaxy-approval-tight-lg') && actions.includes('[data-approval-spare]'));
   const plan = read(path.join(v3, 'cb6930dae-Dw_4c1QI.js'));
   const cards = /\("c031798b2","([^"]+)"\)/.exec(plan)[1];
   // The approval card rules of c031798b2 (up to its question receipt rules, which are the receipt's).
@@ -189,12 +199,37 @@ test('SSR: with comments on the plan the card is Fs with V open — Is, the fiel
     assert.match(html, /aria-label="Delete comment"/);
     assert.match(html, /<li class="sr-only">1 inline comment will be sent<\/li>/);
     assert.match(html, /placeholder="Anything else to add\?"/);
-    assert.match(html, /<span class="\[@container_\(max-width:420px\)\]:hidden"><\/span>/);
+    // claude-6.28899.6-1to1-20261130 code-39 (cc32965c2-BtwUANAc.js#Hh): revising spacer hides at 350px;
+    // was: [@container_(max-width:420px)]:hidden.
+    assert.match(html, /<span class="\[@container_\(max-width:350px\)\]:hidden"><\/span>/);
     assert.deepEqual([...html.matchAll(/data-approval-action="([^"]+)"/g)].map(match => match[1]), ['revise']);
     assert.match(html, /<span id="[^"]+">DeepSeek proposed a plan<\/span>/);
   } finally { Comments.planCommentsStore.remove('T14', id); }
   const plain = planCard({});
   assert.doesNotMatch(plain, /data-plan-comments|textarea/);
+});
+
+test('SSR (6.28899.6 code-27 / code-39): adaptive short labels, detailWarning, read hints, inline plan text and empty plan copy', () => {
+  // code-27: Allow for this session -> data-approval-whole + data-approval-short="Allow session", detailWarning notice.
+  const cmd = command({ command: 'npm test', availableDecisions: ['accept', 'acceptForSession'] });
+  const baseModel = approvalCardModel(cmd);
+  const html = render(A.SourceApprovalCardView, { request: cmd, model: { ...baseModel, detailWarning: 'Runs outside workspace.' }, onAction() {} });
+  assert.match(html, /epitaxy-approval-footer epitaxy-approval-tight-md/);
+  assert.match(html, /data-approval-whole=""[^>]*>Allow for this session<\/span><span data-approval-short=""[^>]*>Allow session<\/span>/);
+  assert.match(html, /class="epitaxy-approval-notices[^"]*"[\s\S]*data-testid="approval-detail-warning"[\s\S]*Runs outside workspace\./);
+  assert.deepEqual(A.approvalReadHints(), {
+    request: 'Scroll through this request to allow it.',
+    up: 'Scroll up to see what you’re allowing.',
+    title: 'Scroll the title to its end to allow this.',
+  });
+  // code-39: empty plan subtitle, inline plan text body, Accept and use auto mode + short label.
+  const emptyPlan = planCard({ planText: '' });
+  assert.match(emptyPlan, /Claude hasn’t written a plan, so there’s nothing to review\./);
+  const inlinePlan = planCard({ planText: '1. Inspect\n2. Implement', planTarget: 'auto' });
+  assert.match(inlinePlan, /data-testid="approval-plan-text" class="whitespace-pre-wrap break-words text-body text-secondary select-text \[unicode-bidi:plaintext\]">1\. Inspect\n2\. Implement<\/div>/);
+  assert.match(inlinePlan, /epitaxy-approval-footer flex min-w-0 items-center justify-between gap-sm epitaxy-approval-tight-lg/);
+  assert.match(inlinePlan, /data-approval-plain-accept=""/);
+  assert.match(inlinePlan, /data-approval-whole=""[^>]*>Accept and use auto mode<\/span><span data-approval-short=""[^>]*>Use auto mode<\/span>/);
 });
 
 test('SSR: a workflow card carries the token warning box, its tasks pane link a text link only with a pane to open', () => {

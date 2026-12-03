@@ -26,4 +26,4 @@ function tB(e, t) {
     } catch {}
   return e.slice(0, t);
 }
-export { tB as graphemeSafeLimit, Yz };
+export { tB as graphemeSafeLimit };

@@ -11,21 +11,32 @@
 //   - SourceChatProjectMenuItems: shared-16 yf for a chat row: the "Add to project" / "Change project" submenu
 //     (move-to-project-trigger, icon Projects; Cf's radio rows, "No projects yet") and "Remove from project"
 //     (remove-from-project-trigger, icon ProjectsX).
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 // E41: the sidebar's chat row menu (a menu-graph module) imports this file, so view-tabs comes by semantic name from the
 // concrete shared-frame file, not the facade (which evaluates every view-tabs module).
-import { CdsBadge, CdsSegmentedControl } from './cds-core.mjs'; // 4.16336.0 host wiring (frame): cds-core Badge vh / SegmentedControl
+import { CdsBadge, CdsSegmentedControl, CdsButton } from './cds-core.mjs'; // 4.16336.0 host wiring (frame): cds-core Badge vh / SegmentedControl
 // G5 (chatfn-projects-05 / 06): a knowledge file's card is c52b32660 fe over the sliced shared-7 mD / OD / GE and shared-3
 // FD; the Add files control is the sliced cf2f34ee4 _r; the capacity bar the sliced c52b32660 ge.
-import { KnowledgeFileThumbnail, KnowledgeFileTag, knowledgeFileTagName, formatKnowledgeFileSize, KnowledgeAddMenu, KnowledgeCapacityBar } from './generated/chat-knowledge-v4/index.mjs';
+import { KnowledgeFileThumbnail, knowledgeFileTagName, formatKnowledgeFileSize, KnowledgeAddMenu, KnowledgeCapacityBar } from './generated/chat-knowledge-v4/index.mjs';
+// library-pages r4-03 / r4-04: c52b32660 Te's multi-select (c618e4d0c y / x) and its focus hand-off (c52b32660 Ae).
+import { useKnowledgeSelection, KnowledgeSelectionToolbar, useKnowledgeRemovalFocus } from './generated/chat-knowledge-v4/index.mjs';
+// library-fix2 Q8: c52b32660 ge's card click (shared-36 S_) and its preview Y (Dialog 3xl, the file name header, c90ba2a6f's
+// Preview / Code toggle, c9260427e P's body: the host file viewer over local-projects knowledge-read).
+import { useKnowledgeCardPreview, KnowledgeFilePreviewDialog } from './generated/chat-knowledge-v4/index.mjs';
+import { SourceFileViewer } from './source-file-viewer.jsx';
+import { SourceMarkdown } from './source-session.jsx';
 import { ChatKnowledgeHostContext } from './source-chat-knowledge-adapters.jsx';
 // library-pages r3-02: c52b32660 xe's remove confirmation is the sliced c9260427e ue (chat-projects-v4 holds that chunk).
-import { KnowledgeRemoveDialog } from './generated/chat-projects-v4/index.mjs';
-import { useIntl } from './source-routines-shared-adapters.jsx';
+// c52b32660 Te's `te` / `te.Div` (shared-5 Ud, the lazy motion presence): a linked root of the projects graph (its one
+// copy is the composer graph's, D1; U-ALL-FIX-1126, the composer cut-over test's line 45).
+import { KnowledgeRemoveDialog, Presence } from './generated/chat-projects-v4/index.mjs';
+import { useIntl, useErrors } from './source-routines-shared-adapters.jsx';
 import { SourceMenu } from './source-menu';
 // Sf's SearchablePopup is the host's (shared-frame yC over SourceMenu.Popup), as the + menu's Es popup uses it; it reads the
 // view-tabs facade — tests/source-chat-composer-dictation.test.mjs and tests/import-graph.test.mjs show no new cycle (E41).
 import { EnvironmentSearchablePopup } from './source-environment-folder-adapters.jsx';
+import { swallowHeldEnter } from './source-row-menu-6.jsx';
+import { announcePolite } from './source-live-announcer.jsx';
 import { t } from '../electron/i18n/index.mjs';
 
 /** c71dee58b ns (non-landmark): the knowledge region's name. */
@@ -46,7 +57,86 @@ export const KNOWLEDGE_COPY = Object.freeze({
   uploadFailed: 'Failed to upload file',
   unsupported: 'File type not supported here',
   deleteFailed: 'Something went wrong while deleting. Refresh the page and try again',
+  // library-25: 6.28899.6 c52b32660-CdTHYhl8.js#Ge's failed-load branch (de "Couldn’t load files" / Ut "Try again").
+  loadFailed: 'Couldn’t load files',
+  tryAgain: 'Try again',
+  // library-25 (fix2): 6.28899.6 c4a59cc7e-DgXUK3Bb.js#f's busy label while a pressed retry runs.
+  retrying: 'Retrying…',
+  removed: 'Removed from project',
 });
+
+// ── library-25 (fix2): the failed-load card's retry pieces, ported from 6.28899.6 (cds-core / this host stay on the
+// 4.16336.0 graph, which has none of them; port with citation, not a generated slice) ──────────────────────────────────
+
+// 6.28899.6 shared-73-DfCPGdCT.js#Gf (mode "first"): hold the first value seen while `when` is true (qf), else pass the
+// live value through.
+function useHeldFirst(value, when) {
+  const [held, setHeld] = useState(() => (when ? { value } : null));
+  const next = held !== null ? held : when ? { value } : null;
+  if (next !== held) setHeld(next);
+  return next === null ? value : next.value;
+}
+
+// 6.28899.6 c2f8a30d3-BVrZOruG.js#i (Ie) over c4a59cc7e-DgXUK3Bb.js#f: a pressed retry goes none → pressed → running
+// (once the read is in flight) → none, counting each finished run as a failed retry (a successful one unmounts the card);
+// busyLabel "Retrying…" only while the pressed run is busy. `retrying` is the read's own in-flight state.
+function useKnowledgeRetry(knowledgeRetry) {
+  const fetching = knowledgeRetry?.retrying === true;
+  const [phase, setPhase] = useState('none'), [failedRetries, setFailedRetries] = useState(0);
+  if (phase === 'pressed' && fetching) setPhase('running');
+  else if (phase === 'running' && !fetching) { setPhase('none'); setFailedRetries(failedRetries + 1); }
+  const onRetry = knowledgeRetry?.onRetry;
+  const retry = useCallback(() => { setPhase('pressed'); void onRetry?.(); }, [onRetry]);
+  return { retry, retrying: fetching, busyLabel: phase === 'running' ? t(KNOWLEDGE_COPY.retrying) : undefined, failedRetries };
+}
+
+// 6.28899.6 c2f8a30d3-BVrZOruG.js#a (Le): the failure text is an alert once it has been shown idle (Gf "first" over
+// `!retrying && !quietAtFirst`, when `!retrying`) or after a further failed retry; its key is the failed-retry count so each
+// new failure is announced again, else "quiet". c52b32660 Ge passes quietAtFirst = its quietLoadError prop (no 6.28899.6
+// caller sets it).
+function KnowledgeLoadAlert({ pressed, quietAtFirst = false, className, children }) {
+  const { retrying, failedRetries } = pressed;
+  const [initialFailures] = useState(failedRetries);
+  const loud = useHeldFirst(!retrying && !quietAtFirst, !retrying) || failedRetries > initialFailures;
+  return <span key={loud ? failedRetries : 'quiet'} role={loud ? 'alert' : undefined} className={className}>{children}</span>;
+}
+
+// 6.28899.6 c52b32660-CdTHYhl8.js#Ut: "Try again" (ghost, sm, busy / busyLabel from the pressed retry). Its focusAfter
+// (Ge passes addFilesButtonRef) goes through shared-1-uKWXuHc9.js#LO. library-25b: LO's document-wide origin tracking
+// (FO records a click into kO only when wO, i.e. gate __gb__1111907105 xO, is on; IO then answers null; SO needs xO off
+// and bO, whose gate __gb__1951358650 is absent here) is the gate-off branch: only the button's own focus-visible focus
+// or non-modifier key press (`r`) moves focus, a pointer press clears it, and a mouse-clicked retry that recovers leaves
+// focus alone. After a move LO calls N(n) (shared-frame Co, swallowHeldEnter) and stops it on the next microtask if the
+// target is already gone.
+const RETRY_MODIFIER_KEYS = ['Alt', 'AltGraph', 'CapsLock', 'Control', 'Meta', 'Shift'];
+function KnowledgeRetryButton({ pressed, focusAfter }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    let keyboard = false, pointing = false;
+    const onFocusIn = event => { try { keyboard = !pointing && event.target?.matches?.(':focus-visible') === true; } catch { keyboard = false; } };
+    const onPointerDown = () => { keyboard = false; pointing = true; setTimeout(() => { pointing = false; }, 0); };
+    const onKeyDown = event => { if (!RETRY_MODIFIER_KEYS.includes(event.key)) keyboard = true; };
+    node.addEventListener('focusin', onFocusIn);
+    node.addEventListener('pointerdown', onPointerDown);
+    node.addEventListener('keydown', onKeyDown);
+    return () => {
+      node.removeEventListener('focusin', onFocusIn);
+      node.removeEventListener('pointerdown', onPointerDown);
+      node.removeEventListener('keydown', onKeyDown);
+      const doc = node.ownerDocument;
+      if (!keyboard || !node.contains(doc.activeElement)) return;
+      const target = focusAfter?.current ?? null;
+      if (!target) return;
+      // Ut's resolver: `N() || e?.scrollIntoView({block:"nearest"})`; N() (inside OO, the pointer case) is false here.
+      target.scrollIntoView?.({ block: 'nearest' });
+      target.focus({ preventScroll: true });
+      if (doc.activeElement === target) { const stop = swallowHeldEnter(doc); queueMicrotask(() => { if (!target.isConnected) stop(); }); }
+    };
+  }, [focusAfter]);
+  return <CdsButton ref={ref} variant="ghost" size="sm" busy={pressed.retrying} busyLabel={pressed.busyLabel} onClick={pressed.retry}>{t(KNOWLEDGE_COPY.tryAgain)}</CdsButton>;
+}
 
 /** The message for one file knowledge-add could not take (local-projects knowledge-add `failed`). */
 export function knowledgeFailureMessage({ name, reason }) {
@@ -55,25 +145,51 @@ export function knowledgeFailureMessage({ name, reason }) {
   return t(KNOWLEDGE_COPY.uploadFailed);
 }
 
+// library-42 (6.28899.6 port, cited): c52b32660-CdTHYhl8.js:613/625 tags the card with `r(v, { tagName: C })`, C =
+// D.toUpperCase(), v = shared-31-BVA5hc9B.js#Ig (exported $i): `<span class="flex min-w-0 rounded-full bg-surface-1">` around
+// the Badge (shared-frame vy: variant "neutral", size "xs", truncate), Tooltip only with tooltipText (none here). It
+// replaces 4.16336.0 shared-36 rv (the bordered 18px chip around `<p class="uppercase … text-[11px]">`). The badge is
+// cds-core's 4.16336.0 Badge (vh): for neutral / xs / truncate it draws what 6.28899.6 vy draws (same classes, data-size
+// "xs", the truncate span with the step-2 leading classes); vy's forced-colors outline classes are passed in className.
+const BADGE_FORCED_COLORS = 'forced-colors:[&:not(:focus-visible)]:[outline:1px_solid_CanvasText] forced-colors:[&:not(:focus-visible)]:[outline-offset:-1px]';
+function KnowledgeFileTagBadge({ tagName }) {
+  return <span className="flex min-w-0 rounded-full bg-surface-1"><CdsBadge variant="neutral" size="xs" truncate className={BADGE_FORCED_COLORS}>{tagName}</CdsBadge></span>;
+}
+
 /**
  * c52b32660 fe for a local knowledge file: the mD thumbnail (title, the FD size of its text as the subtitle — fe's
  * `Z(s, r)` over content_length —, the OD tag GE names, the accessible name "title, tag, size") in the rail list's
- * `{ size: "stretch", isEditable, isInSelectionMode: false }` (xe's H). No preview: fe's click opens c52b32660 de over the
- * claude.ai document, which a local file has no viewer for, so the card is not a button.
+ * `{ size: "stretch", isEditable, isInSelectionMode }` (Te's X) with Te's `isSelected` / `handleSelect` (library-pages
+ * r4-03: the hover checkbox "Select: {name}"). No preview: fe's click opens c52b32660 de over the claude.ai document,
+ * which a local file has no viewer for, so the card is not a button.
  */
-export function KnowledgeFileCard({ file, editable = true, onRemove }) {
+export function KnowledgeFileCard({ file, projectId, editable = true, onRemove, selecting = false, selected = false, onSelect }) {
   const intl = useIntl();
   const title = file.name;
   const tagName = knowledgeFileTagName(title);
   const subtitle = Number.isFinite(file.chars) ? formatKnowledgeFileSize(intl, file.chars) : undefined;
-  return <KnowledgeFileThumbnail size="stretch" isEditable={editable} isInSelectionMode={false} title={title} subtitle={subtitle}
-    tag={<KnowledgeFileTag tagName={tagName} />} accessibleName={[title, tagName, subtitle].filter(Boolean).join(', ')}
-    handleRemove={onRemove ? () => onRemove(file) : undefined} />;
+  const handleSelect = onSelect ? (checked, range) => onSelect(file, checked, range) : undefined;
+  // ge: `{onClick:d,onOpen:f,isPreviewOpen:p,setIsPreviewOpen:m} = ae({handleClick,isInSelectionMode,handleSelect,isSelected})`,
+  // the thumbnail with handleClick d / handleOpen f, then `t(Y,{doc:a,isOpen:p,onClose:()=>m(!1)})`. The doc is the local
+  // file as the claude.ai project doc Y / P read (uuid, project_uuid, file_name; content is read on open).
+  const { onClick, onOpen, isPreviewOpen, setIsPreviewOpen } = useKnowledgeCardPreview({ isInSelectionMode: selecting, handleSelect, isSelected: onSelect ? selected : undefined });
+  const doc = useMemo(() => ({ uuid: file.id, project_uuid: projectId, file_name: title, content: '', content_length: file.chars }), [file.id, projectId, title, file.chars]);
+  return <>
+    <KnowledgeFileThumbnail size="stretch" isEditable={editable} isInSelectionMode={selecting} title={title} subtitle={subtitle}
+      tag={<KnowledgeFileTagBadge tagName={tagName.toUpperCase()} />} accessibleName={[title, tagName, subtitle].filter(Boolean).join(', ')}
+      isSelected={onSelect ? selected : undefined} handleSelect={handleSelect} handleClick={onClick} handleOpen={onOpen}
+      handleRemove={onRemove ? () => onRemove(file) : undefined} />
+    {projectId && <KnowledgeFilePreviewDialog doc={doc} isOpen={isPreviewOpen} onClose={() => setIsPreviewOpen(false)} />}
+  </>;
 }
 
 /** A file larger than this is not read in the renderer (project-knowledge.mjs MAX_FILE_BYTES refuses it in main too). */
 export const KNOWLEDGE_FILE_MAX_BYTES = 32 * 1024 * 1024;
 const noop = () => {};
+// library-fix2 Q9: the illustration SVGs are not in the bundle; keep the 105x56 box, without Chromium's broken-image frame.
+const hideBrokenImage = event => { event.currentTarget.style.visibility = 'hidden'; };
+/** c52b32660 Ce: the selection item type of a project doc (Te's `z({ uuid, type: Ce }, checked, range)`). */
+const KNOWLEDGE_DOC_TYPE = 'project_docs';
 
 /**
  * cf2f34ee4 ni over a local project: the Xt header ("Files", the sliced _r "Add files" control), then c52b32660 xe: the
@@ -84,25 +200,76 @@ const noop = () => {};
  */
 export function SourceProjectKnowledge({ project, call, initial = null }) {
   const [files, setFiles] = useState(initial?.files ?? null), [stats, setStats] = useState(initial?.stats ?? null);
-  const [busy, setBusy] = useState(false), [errors, setErrors] = useState([]);
+  const [busy, setBusy] = useState(false);
+  // U-ALL-FIX-1126: the section's failures are toasts, as the official project doc mutations report them (shared-212's
+  // delete / upload hooks call the ErrorsProvider's addError); the section draws no inline alert lines of its own.
+  const { addError } = useErrors();
+  // 6.28899.6 c52b32660-CdTHYhl8.js#ft: a removal that went through says "Removed from project" through oe = shared-206
+  // _x (exported Dh; key "project-removal", inFrontWindow), the polite live region (library-13b: an announcement, not a
+  // visible toast), for one card and for the selection's delete alike.
+  const removedToast = useCallback(() => announcePolite(t(KNOWLEDGE_COPY.removed)), []);
+  const setErrors = useCallback(messages => { for (const message of messages) if (message) addError(message); }, [addError]);
   // c52b32660 xe `[G, ue] = r(null)`: the card's Remove asks first (q keeps { fileName, remove } for this project); ue
   // (Jl "Remove {name}?" / "Remove file", closeOnConfirm) removes on confirm. A removal kept for another project is dropped.
   const [pendingRemoval, setPendingRemoval] = useState(null);
   const apply = useCallback(result => { if (Array.isArray(result?.files)) setFiles(result.files); if (result?.stats) setStats(result.stats); }, []);
+  const refresh = useCallback(() => call('local-projects', { action: 'knowledge-list', id: project.id }).then(apply, () => {}), [call, project.id, apply]);
+  // library-25: 6.28899.6 c52b32660-CdTHYhl8.js#Ge: a list that failed to load (knowledgeRetry) shows "Couldn’t load
+  // files" with a "Try again" button (Ut: ghost sm, busy while retrying) in the empty card, not a toast. Ge's "You’re
+  // offline" branch reads the network query's paused state; the local list never pauses, so that branch stays off.
+  const [loadFailed, setLoadFailed] = useState(false), [retrying, setRetrying] = useState(false);
+  const loadAgain = useCallback(() => {
+    setRetrying(true);
+    return call('local-projects', { action: 'knowledge-list', id: project.id }).then(result => { setLoadFailed(false); apply(result); }, () => setLoadFailed(true)).finally(() => setRetrying(false));
+  }, [call, project.id, apply]);
+  // Wt's knowledgeRetry (`{ onRetry, retrying }` while nothing is listed and a read failed or is being retried) through
+  // c2f8a30d3 Ie (library-25 fix2).
+  const pressed = useKnowledgeRetry(loadFailed && !files?.length ? { retrying, onRetry: loadAgain } : undefined);
   useEffect(() => {
     let active = true;
-    call('local-projects', { action: 'knowledge-list', id: project.id }).then(result => { if (active) apply(result); }, error => { if (active) setErrors([error.message]); });
+    setLoadFailed(false);
+    call('local-projects', { action: 'knowledge-list', id: project.id }).then(result => { if (active) apply(result); }, () => { if (active) setLoadFailed(true); });
     return () => { active = false; };
   }, [call, project.id, apply]);
+  // A failed removal shows the official delete failure toast and re-reads the list (the mutation's settle invalidates the
+  // project docs query), so a file that is already gone leaves the grid.
   async function remove(file) {
-    setErrors([]);
-    try { apply(await call('local-projects', { action: 'knowledge-remove', id: project.id, fileId: file.id })); }
-    catch { setErrors([t(KNOWLEDGE_COPY.deleteFailed)]); }
+    try { apply(await call('local-projects', { action: 'knowledge-remove', id: project.id, fileId: file.id })); removedToast(); }
+    catch { setErrors([t(KNOWLEDGE_COPY.deleteFailed)]); void refresh(); }
   }
-  const askToRemove = file => setPendingRemoval({ projectId: project.id, removal: { fileName: file.name, remove: () => { void remove(file); } } });
+  // library-pages r4-03: c52b32660 Ve over the local files (c618e4d0c y: the selected { uuid, type } items, shift-range,
+  // select all, the selection mode) and Te's W (the selected ids). r4-04: c52b32660 Ae (U): called when a removal is
+  // asked for, its result when it is confirmed: once the alertdialog is gone the focus goes to the next card's checkbox,
+  // else to the "Add files" trigger.
+  const selectable = useMemo(() => (files ?? []).map(file => ({ uuid: file.id, type: KNOWLEDGE_DOC_TYPE })), [files]);
+  const { selectedItems, handleSelect, selectAllItems, isInSelectionMode, toggleSelectMode } = useKnowledgeSelection(selectable, false);
+  const selectedIds = useMemo(() => new Set(selectedItems.map(item => item.uuid)), [selectedItems]);
+  const gridRef = useRef(null), toolbarRef = useRef(null), addFilesButtonRef = useRef(null);
+  const [deleting, setDeleting] = useState(false);
+  const focusAfterRemoval = useKnowledgeRemovalFocus({ isInSelectionMode, gridRef, toolbarRef, addFilesButtonRef });
+  // Te's q: `let t = U(), n = () => { t?.(); e.remove(); }`.
+  const ask = removal => { const handOff = focusAfterRemoval(); setPendingRemoval({ projectId: project.id, removal: { ...removal, remove: () => { handOff?.(); removal.remove(); } } }); };
+  const askToRemove = file => ask({ fileName: file.name, remove: () => { void remove(file); } });
+  // Ve's handleDeleteSelected: leave the selection mode, then remove every selected file (knowledge-remove per file).
+  async function removeSelected() {
+    const ids = selectedItems.map(item => item.uuid);
+    toggleSelectMode(false); setDeleting(true);
+    try { for (const fileId of ids) apply(await call('local-projects', { action: 'knowledge-remove', id: project.id, fileId })); if (ids.length) removedToast(); }
+    catch { setErrors([t(KNOWLEDGE_COPY.deleteFailed)]); void refresh(); }
+    finally { setDeleting(false); }
+  }
   const removal = pendingRemoval?.projectId === project.id ? pendingRemoval.removal : null;
   const removeDialog = <KnowledgeRemoveDialog key="remove-dialog" removal={removal} onClose={() => setPendingRemoval(null)} />;
   const host = useMemo(() => ({
+    // library-fix2 Q8: c9260427e P's body (KnowledgeDocPreview): the file's text (knowledge-read changes nothing), drawn by
+    // the host file viewer in Y's bordered 70vh box, rendered ("normal") or as source ("raw").
+    readFile: fileId => call('local-projects', { action: 'knowledge-read', id: project.id, fileId }),
+    // The host viewer is a flex column that fills a sized box (as SourceArtifactViewer's body column does).
+    renderDoc: ({ fileName, content, viewing }) => <div className="relative h-full"><div className="absolute inset-0 flex flex-col overflow-hidden">
+      <SourceFileViewer showHeader={false} presentation="pane" file={{ path: fileName, text: content }} displayPath={fileName} fullPath={fileName}
+        scopeKey={`project-knowledge:${project.id}:${fileName}`} viewMode={viewing === 'raw' ? 'source' : 'preview'} onViewModeChange={noop}
+        renderMarkdown={text => <SourceMarkdown text={text} sessionKey={`project-knowledge:${project.id}`} />} />
+    </div></div>,
     tokens: stats?.tokens ?? 0,
     capacity: stats?.capacity ?? 200000,
     // _r's onSave: a refusal throws, so _r shows its own "Error saving text content".
@@ -133,7 +300,7 @@ export function SourceProjectKnowledge({ project, call, initial = null }) {
       } catch (error) { messages.push(error.message); }
       setErrors(messages);
     },
-  }), [call, project.id, apply, stats?.tokens, stats?.capacity]);
+  }), [call, project.id, apply, setErrors, stats?.tokens, stats?.capacity]);
   const list = files ?? [];
   // cf2f34ee4 ni: a plain Jt container (`w-full px-[1.375rem] py-4` + "flex flex-col gap-2 mb-1"); the "Project knowledge"
   // region is the page rail around it (c71dee58b Wp / ns, source-projects.jsx), so this section names no landmark.
@@ -142,12 +309,23 @@ export function SourceProjectKnowledge({ project, call, initial = null }) {
       <div className="h-6 w-full flex flex-row items-center justify-between gap-4">
         <h3 className="text-secondary text-body-medium">{t(KNOWLEDGE_COPY.files)}</h3>
         <div className="flex flex-row items-center gap-2">
-          <KnowledgeAddMenu projectUuid={project.id} isStarterProject={false} isUploading={busy} setIsUploadingDoc={setBusy}
+          <KnowledgeAddMenu projectUuid={project.id} isStarterProject={false} isUploading={busy} setIsUploadingDoc={setBusy} triggerRef={addFilesButtonRef}
             setIsUploadingGithubSync={noop} setIsUploadingMcpSync={noop} />
         </div>
       </div>
-      {files === null ? <div className="h-[10rem] w-full bg-surface-0 rounded-2xl" />
+      {files === null && !loadFailed ? <div className="h-[10rem] w-full bg-surface-0 rounded-2xl" />
+        : !list.length && loadFailed ? <div className="text-center h-[10rem] bg-surface-0 rounded-2xl flex flex-col gap-3 items-center justify-center text-muted-as-secondary text-caption-regular">
+          <KnowledgeLoadAlert pressed={pressed}>{t(KNOWLEDGE_COPY.loadFailed)}</KnowledgeLoadAlert>
+          <KnowledgeRetryButton pressed={pressed} focusAfter={addFilesButtonRef} />
+          {removeDialog}
+        </div>
         : !list.length ? <div className="text-center h-[10rem] bg-surface-0 rounded-2xl flex flex-col gap-3 items-center justify-center text-muted-as-secondary text-caption-regular">
+          {/* library-fix2 Q9: c52b32660's two illustrations, as official renders them (105x56, dark:hidden / hidden
+              dark:block). Neither the 4.16336.0 nor the 4.23118.1 bundle ships these SVGs, so they load nothing here
+              (alt "", the boxes keep official's layout; a failed load hides the box's broken-image frame); the missing art is
+              the recorded difference. */}
+          <img loading="lazy" src="/images/illustrations/project-knowledge-light-mode.svg" alt="" width={105} height={56} className="dark:hidden" onError={hideBrokenImage} />
+          <img loading="lazy" src="/images/illustrations/project-knowledge-dark-mode.svg" alt="" width={105} height={56} className="hidden dark:block" onError={hideBrokenImage} />
           <div className="max-w-[14.5rem]">{t(KNOWLEDGE_COPY.empty)}</div>
           {removeDialog}
         </div>
@@ -155,13 +333,22 @@ export function SourceProjectKnowledge({ project, call, initial = null }) {
           <div className="mb-3 grid grid-rows-[1fr] animate-knowledge-expand">
             <div className="min-h-0 min-w-0 self-start"><KnowledgeCapacityBar projectUuid={project.id} /></div>
           </div>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3 mt-3">
-            {list.map(file => <KnowledgeFileCard key={file.id} file={file} onRemove={askToRemove} />)}
+          {/* Te's ke: the selection toolbar (c618e4d0c x) in its presence wrapper, shown in selection mode. */}
+          <div className="ms-1 -me-2.5"><Presence>
+            {isInSelectionMode && <Presence.Div key="item-management-menu" className="grid grid-rows-[1fr]" enterClassName="animate-knowledge-expand" exit={{ opacity: 0, height: 0 }}>
+              <div ref={toolbarRef} className="min-h-0 min-w-0 self-start">
+                <KnowledgeSelectionToolbar isLoading={deleting} numSelected={selectedItems.length} totalNumItems={list.length} handleSelectAll={selectAllItems}
+                  handleCancel={() => toggleSelectMode(false)} handleDeleteSelected={() => ask({ count: selectedItems.length, remove: () => { void removeSelected(); } })} />
+              </div>
+            </Presence.Div>}
+          </Presence></div>
+          <ul ref={gridRef} className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3 mt-3">
+            {list.map(file => <KnowledgeFileCard key={file.id} file={file} projectId={project.id} onRemove={askToRemove} selecting={isInSelectionMode} selected={selectedIds.has(file.id)}
+              onSelect={(target, checked, range) => handleSelect({ uuid: target.id, type: KNOWLEDGE_DOC_TYPE }, checked, range)} />)}
           </ul>
           {removeDialog}
         </div>}
       {stats?.over && <p role="alert" className="text-danger text-body mt-2">{t(KNOWLEDGE_COPY.exceeds)}</p>}
-      {errors.map((message, index) => <p key={index} role="alert" className="text-danger text-body mt-2">{message}</p>)}
     </div>
   </ChatKnowledgeHostContext.Provider>;
 }

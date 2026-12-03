@@ -10,7 +10,10 @@
 //   - otherwise the type icon (N / F): Image for SVG, Atom for HTML / React, else Note, size lg, text-muted-as-secondary.
 // The chunk's inline stylesheet cf9803775 (.artifact-markdown-preview) is source-artifact-chat-preview.css, verbatim.
 // Concrete generated files, not facades (E41): the artifact library sits under the chat graph.
-import { StandardMarkdown } from './generated/chat-renderer/c89efce1a-C_nlrFif.mjs';
+// claude-6.28899.6-1to1 chat-25 (r2-fix): 6.28899.6 cfcabf2fa-iPus0849.js#D draws the same props through c89efce1a#cl, the
+// renderer the Chat answer uses; here that is the 4.16336.0 cut src/generated/chat-renderer-v4 (c89efce1a Mu) with the
+// cited 6.28899.6 ports (chip inline code .cds-inline-code, shared-5 Ty code block), not the 3.6556.2 renderer.
+import { StandardMarkdown } from './generated/chat-renderer-v4/index.mjs';
 import { CdsIcon } from './generated/view-tabs/shared-frame-6jtSkIit.js';
 import './source-artifact-chat-preview.css';
 

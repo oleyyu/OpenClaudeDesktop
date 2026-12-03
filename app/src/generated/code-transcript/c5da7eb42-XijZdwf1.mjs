@@ -894,6 +894,7 @@ function TB() {
   return e === null ? (wB(), SB) : e;
 }
 export {
+  RN as EpitaxyTransportContext,
   AR,
   BR,
   EC,

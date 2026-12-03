@@ -11,6 +11,7 @@
 //   R4T-08b     officialWorkflow 选项：workflow run = Workflow 工具（默认关，行为不变）
 //   fr4-16      state.js 删 isChildThread / childThreadIds
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -28,7 +28,7 @@
       "target": "c21f11e6d-Cyj5xu_D.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "b3e5f4c582dd1a230de968fe458557cd23a936b97f2cf14c41ed3d45df83ac83",
+      "sha256": "8f2098cddf896013992650291dafe6dac4fa745de6b667c585f98785370e5d0b",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -41,7 +41,8 @@
         },
         {
           "name": "SN",
-          "sha256": "297c5396d84b91fccf316e18dfb983ec059483b187f3a79e6ffa38d7306177da"
+          "sha256": "297c5396d84b91fccf316e18dfb983ec059483b187f3a79e6ffa38d7306177da",
+          "rewritten": true
         }
       ],
       "imports": [
@@ -532,5 +533,49 @@
   },
   "linkedGraphModules": {
     "routines-shared-v4/shared-62-DoCqVpIq.mjs": "c8ecddfaa6eb1094ac98571fe6a980356915815bbc59ffb1c71eb4159824d24f"
-  }
+  },
+  "rewrites": [
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "r=t===\"cowork_off\"||t===\"cowork_off_role\"||t===\"cowork_cloud_off_role\"||t===\"hub_off_role\",",
+      "to": "r=t!==\"archived\"&&t!==\"failed\"&&t!==\"read_only\",",
+      "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#fy (cowork-11): every reason other than archived / failed / read_only is a read-only notice without actions (adds cowork_cannot_run_here; same result for the 4.16 reasons)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "p(\"div\",{className:\"text-heading font-medium text-primary\",children:",
+      "to": "p(\"div\",{className:\"text-heading font-medium text-primary\",\"data-question-stop-name\":\"\",children:",
+      "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#fy (cowork-11): the heading carries ly (data-question-stop-name), inlined"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "p(\"div\",{className:\"text-pretty\",children:",
+      "to": "p(\"div\",{className:\"text-pretty\",\"data-question-stop-name\":\"\",children:",
+      "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#fy (cowork-11): the description carries ly (data-question-stop-name), inlined"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "\"data-question-stop-name\":\"\",children:t===\"read_only\"?p(zr,{id:bN})",
+      "to": "\"data-question-stop-name\":\"\",children:t===\"read_only\"?p(zr,{id:bN})",
+      "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#ly (cowork-11): citation of the inlined attribute object ly"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "let $=J9(25),{reason:t,onRestore:n}=e,",
+      "to": "let $=J9(26),{reason:t,onRestore:n,askOpen:aop,sessionId:sid}=e,a_ask=aop!==void 0&&aop,nref=J0($,25)?K0($,25,{current:null}):$[25],",
+      "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#fy (cowork-r2-04): accept askOpen and sessionId props and hold noticeRef (6 c21f11e6d#fy)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "return J2($,22,m,g)?K2($,22,m,g,h(\"div\",{\"data-testid\":\"cowork-session-ended-notice\",...u,className:\"flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between\",children:[m,g]})):$[24]}",
+      "to": "return h(\"div\",{ref:el=>{nref.current=el;if(el&&sid!==void 0&&el.ownerDocument?.hasFocus?.()){let ring=\"relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2\";for(let c of ring.split(\" \"))el.classList.add(c);el.matches?.(\":focus-visible\")&&el.scrollIntoView?.({block:\"nearest\"})}},\"data-testid\":\"cowork-session-ended-notice\",...u,\"data-box-at-rest\":!a_ask?\"replaced\":void 0,className:\"flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between\",children:[sid!==void 0&&p(dy6,{sessionId:sid,archived:t===\"archived\",noticeRef:nref}),m,g]})}function dy6(e){return null}",
+      "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#fy (cowork-r2-04): set data-box-at-rest=\"replaced\" when !askOpen and mount #dy focus-handoff / stand-in child when sessionId is set (6 c21f11e6d#fy/#dy)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2",
+      "to": "relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2",
+      "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#dy (cowork-r2-04): citation of #dy focus-visible:after ring classes and scrollIntoView handoff (6 c21f11e6d#dy)"
+    }
+  ]
 }

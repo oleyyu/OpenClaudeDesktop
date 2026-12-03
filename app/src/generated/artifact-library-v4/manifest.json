@@ -78,7 +78,9 @@
         "vu"
       ],
       "heldByViewTabs": [
-        "jh"
+        "_u",
+        "jh",
+        "vu"
       ]
     },
     {
@@ -586,7 +588,7 @@
       "target": "shared-9-BgdM6Y1f.mjs",
       "source": "shared-9-BgdM6Y1f.js",
       "sourceSha256": "216efe74f323608b469149c24d4168c15d82711d93a9b5ba7fcdb3dca94931d7",
-      "sha256": "d6d00da8061a9d3556517c1a7577a3fdfd0d954138b21574f5ffdba208de5174",
+      "sha256": "d34fd78ae77ace0aa6686c289daa960bbe473c6f247103cde45e90c16fdaaadd",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2881,7 +2883,7 @@
       "target": "c230724a2-qhV7Crzy.mjs",
       "source": "c230724a2-qhV7Crzy.js",
       "sourceSha256": "541e37ad6e76318758b0765fbacbe534cf6b5dd47724646541f08ca07ba7646a",
-      "sha256": "bc63c9809ba705dd6884507e45f80263b7879e64e1e8efb260cf93833e4d48a0",
+      "sha256": "78e6b8bb6477c2a2114e67218277b65bb85f1cb74a8df43c770bd51af980f821",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4215,7 +4217,7 @@
       "target": "c2bb74286-pk_O67sD.mjs",
       "source": "c2bb74286-pk_O67sD.js",
       "sourceSha256": "99f9f6f6b0be83a32459c4de619f844fdcec277ffe332bf4d62de7c48cf12b9c",
-      "sha256": "d288ab67a9792d84e7ece7e8a4b514bcae001d90639419a636b8e9cc4ecdf469",
+      "sha256": "963903f9061a77ee852b438dc58b332dbcd5f4ecb4bbbd81f94248cc3d1ab088",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4233,6 +4235,14 @@
       ],
       "initializers": [],
       "imports": [
+        {
+          "local": "CdsOverflowTooltip",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsOverflowTooltip",
+          "via": "shared-frame-CJdE5Ria.js:sd",
+          "kind": "shared-graph",
+          "original": "dm"
+        },
         {
           "local": "De",
           "from": "./frame-shell-header-BgKXZK73.mjs",
@@ -4438,6 +4448,168 @@
       "features": [
         "render:t(bt,{glyph:b,label:_,\"data-testid\":\"frame-artifact-switcher-button\"})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-9-BgdM6Y1f.js#cm",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#yk: grid uses contain-inline-size and applies @container via withSlots when placeholder slots are present (library-26).",
+      "fromSha256": "60fdda2cbddc00b8512d04976c6e12bebaa5a7601d7a266d7671867d409eaa93",
+      "toSha256": "184ea7906b53871b3f91e22365ff8ce06f34f0554ce82dfee8fe32e0a13b3841",
+      "from": "cm={grid:\"grid @container gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,30%)),1fr))]\",slotCap:\"@max-3xl:nth-[n+5]:hidden @max-[31.5rem]:nth-[n+3]:hidden\"}",
+      "to": "cm={grid:\"grid contain-inline-size gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,30%)),1fr))]\",withSlots:\"@container\",slotCap:\"@max-3xl:nth-[n+5]:hidden @max-[31.5rem]:nth-[n+3]:hidden\"}"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Fs",
+      "why": "6.28899.6 cce84abcc#Xu: onMouseDown only stops propagation (library-27).",
+      "fromSha256": "fc8a8f485f01fc0f964fa18b792ffb60cd8da7133b95236d02b56ffe06e79efc",
+      "toSha256": "52380854ec7fa72d9762c51ef1af9080587944acac259354d40ad907b31eeaac",
+      "from": "h=J1($,15,i)?K1($,15,i,e=>{e.stopPropagation(),e.preventDefault(),i?.(e)}):$[16]",
+      "to": "h=J1($,15,i)?K1($,15,i,e=>{e.stopPropagation(),i?.(e)}):$[16]"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Fs",
+      "why": "6.28899.6 cce84abcc#Xu: busyLabel \"Working…\" (library-27).",
+      "fromSha256": "227260065e743350750355b4033e777fca7cca70b93dfde6b98c67c9fb814285",
+      "toSha256": "61ba8b9d4a9f6793f510c39f1758fa130201a70770f8d572dd2bdcb5dc68f981",
+      "from": "\"aria-label\":p,onClick:m",
+      "to": "busyLabel:u.formatMessage({defaultMessage:\"Working…\",id:\"hsvAwBKpgC\"}),\"aria-label\":p,onClick:m"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc-CK7PKxif.js#kd: accept header prop for GalleryPageLayout (library-26).",
+      "fromSha256": "24c2e45fe9e87bdadd7f86c352bfe016a61b15cfc5259f0015072a296c210549",
+      "toSha256": "3a91f9a993bee5c5cd6417901b7ccaf26c084320f5ad894d19574b99d561611f",
+      "from": "contentGap:i,search:a,",
+      "to": "contentGap:i,header:_header,search:a,"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc-CK7PKxif.js#kd: accept heroHidden prop (library-26).",
+      "fromSha256": "8e86e6948bf96dc309d0905d56df56bd5fe9bf81ea45e5d9b7dcb333c18d1527",
+      "toSha256": "d617f53d9111d7ba6b427e1dc78d48474ad834afaf9e5035ddd851d307ed7c88",
+      "from": "hero:h,promo:g,",
+      "to": "hero:h,heroHidden:_heroHidden,promo:g,"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc-CK7PKxif.js#kd: accept searchEmptyState prop (library-26).",
+      "fromSha256": "3723c727883ee7ab8953e402da9116608eeff85d54507fbe7f65de2b1a4e36d3",
+      "toSha256": "842e2a29560f18cc7e9c3401ad936b847b3b741ae0665c356aae16886a82f269",
+      "from": "emptyState:N,tabEmptyState:P,",
+      "to": "emptyState:N,searchEmptyState:_searchEmptyState,tabEmptyState:P,"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc-CK7PKxif.js#kd: accept gridTail, bodyRef, returnedTo, listingKey and create listingTopRef (library-26).",
+      "fromSha256": "539862506890c8f297740ea3a37bc12ea928a488c90b0cb2b770135248d7dbc0",
+      "toSha256": "ce09d9cd4e33acbefa4b5e09427f2507bed1e0da9ec413e620b604b77b6a60c7",
+      "from": "belowGrid:L,padShortGrid:R,filterActive:z,hasMore:B,isFetching:ee,onLoadMore:H}=e,",
+      "to": "belowGrid:L,gridTail:_gridTail,padShortGrid:R,filterActive:z,hasMore:B,isFetching:ee,onLoadMore:H,bodyRef:_bodyRef,returnedTo:_returnedTo,listingKey:_listingKey}=e,_returnedToNum=_returnedTo===void 0?0:_returnedTo,[_listingTopRef]=c(()=>({current:null})),"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc-CK7PKxif.js#kd: forward gridTail as tail to grid Tc (library-26).",
+      "fromSha256": "5e6b5413a90c2a940a52a6f859cf4b37a10502c94dc4618bc19049f1b1a6e9e1",
+      "toSha256": "a055e8836a64122abeca7143806f167cced1aae6df119325304a23903534aaac",
+      "from": "De=J5($,12,Ce,D,ne,S,Se)?K5($,12,Ce,D,ne,S,Se,S??(ne===\"list\"?o(Qs,{items:D}):o(Tc,{items:D,placeholders:Se,loadingMore:Ce}))):$[17]",
+      "to": "De=S??(ne===\"list\"?o(Qs,{items:D}):o(Tc,{items:D,placeholders:Se,loadingMore:Ce,tail:_gridTail}))"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc#kd: searchEmptyState override and text-secondary wrap-anywhere on no-match line (library-26).",
+      "fromSha256": "3fbef71fdef1fe999010ee0cd1a807b0c3f88e666092f9372793a08dc8050f97",
+      "toSha256": "c7396b3969c93005b48dc1c3ac2b8ec7b66804f8a33d5d9bb600aca32cc515a6",
+      "from": "T?s(\"div\",{role:\"status\",className:\"mt-10 text-center text-body text-muted-as-secondary\",",
+      "to": "T?_searchEmptyState??s(\"div\",{role:\"status\",className:\"mt-10 text-center text-body text-secondary wrap-anywhere\","
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc#kd: the search no-match line is text-secondary wrap-anywhere (library-26).",
+      "fromSha256": "d62f95016994cc8b87c3c4d8d1c68fc95ee762fe7092d0905f08077218a8376a",
+      "toSha256": "178e302b2c72f8a327757813e72d230662508a689ea685030ab946639b140784",
+      "from": "oe?F??o(\"div\",{role:\"status\",className:\"mt-10 text-center text-body text-muted-as-secondary\",",
+      "to": "oe?F??o(\"div\",{role:\"status\",className:\"mt-10 text-center text-body text-secondary wrap-anywhere\","
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc#kd: header/hero slot has hidden={heroHidden} and collapses via empty:hidden (library-26).",
+      "fromSha256": "b4e6b91676e9ba51cbffe6778b1d474707b28826131ec412b831721543489dfd",
+      "toSha256": "df6b47bdaf7a032b7072840d30d4b8f3af48b937caded2feba4ebbb64294d5c8",
+      "from": "je=J1($,49,h)?K1($,49,h,h&&o(\"div\",{className:\"mb-10\",children:h})):$[50]",
+      "to": "je=h&&o(\"div\",{hidden:_heroHidden,className:\"mb-10 empty:hidden\",children:h})"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc#kd: listingTopRef, scroll-margin-top, and returnedTo > 0 overflow-anchor:none (library-26).",
+      "fromSha256": "1e8b2235cbbf10bfa7a183e2cd8c4960d57faa0179a1cc43f8f5d4419a0fc7df",
+      "toSha256": "1e74fdf79ed927a34df7e8382f80c7bdb25c66309600fd27f7a80094245f4e41",
+      "from": "Ie=J4($,55,Me,Ne,Pe,Fe)?K4($,55,Me,Ne,Pe,Fe,o(\"div\",{id:Me,role:Ne,\"aria-labelledby\":Pe,className:\"flex flex-col\",children:Fe})):$[59]",
+      "to": "Ie=o(\"div\",{ref:_listingTopRef,id:Me,role:Ne,\"aria-labelledby\":Pe,className:_returnedToNum>0?\"flex flex-col [scroll-margin-top:var(--list-header-scroll-offset)] [&_li]:[overflow-anchor:none]\":\"flex flex-col [scroll-margin-top:var(--list-header-scroll-offset)]\",children:Fe})"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc#kd: bodyRef and focusable descendants scroll-mt clear of page header (library-26).",
+      "fromSha256": "2d95ff0c6fe46eb0bfbf282237d05a309978228f611cd98beb80b0c7a6296c26",
+      "toSha256": "c0949d58ab9466513e2581f0aaa013429f850bedf5596045834e2146f66a0a12",
+      "from": "ze=J5($,64,me,Le,g,ge,he,v)?K5($,64,me,Le,g,ge,he,v,o(\"div\",{className:\"flex flex-col pb-12\",children:",
+      "to": "ze=o(\"div\",{ref:_bodyRef,className:\"flex flex-col pb-12 [&_:is(a[href],button,input,select,textarea,[contenteditable],[tabindex])]:scroll-mt-(--cds-page-header-scroll-offset)\",children:"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc#kd: close ze element after removing fixed-slot K5 wrapper for _bodyRef (library-26).",
+      "fromSha256": "78a69d2f24c0f66d9222eecf83943e8c2508f8c532b3881881f1e65e06b9407a",
+      "toSha256": "1f20ca538c2a33251fe30cfb06362d9e7f3e42624f2810a9dc05ea5f6a068c02",
+      "from": "children:Le})]})})):$[70]",
+      "to": "children:Le})]})})"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "6.28899.6 cce84abcc#kd: forward listing/listingTopRef/header and wrap banner with scroll-mt to GalleryPageLayout (library-26).",
+      "fromSha256": "9af9e7d5ad6d0bc963d0cda46cc1623263150c5df8e9010fdea29d7509819fbb",
+      "toSha256": "caf28ea75b5dec316ad462e028f8d31d571099e19004e1810055823426d235fc",
+      "from": "return J5($,74,f,te,u,p,a,pe,Re,Be,n,t,d)?K5($,74,f,te,u,p,a,pe,Re,Be,n,t,d,o(Qo,{contentGap:te,title:t,tabs:n,search:a,iconActions:u,viewToggle:d,actions:f,primaryAction:p,primaryActionCompactIcon:\"Add\",banner:pe,status:Re,children:Be})):$[85]",
+      "to": "return o(Qo,{listing:_listingKey,listingTopRef:_listingTopRef,contentGap:te,header:_header,title:t,tabs:n,search:a,iconActions:u,viewToggle:d,actions:f,primaryAction:p,primaryActionCompactIcon:\"Add\",banner:pe&&o(\"div\",{className:\"[&_:is(a[href],button,input,select,textarea,[contenteditable],[tabindex])]:scroll-mt-(--cds-page-header-scroll-offset)\",children:pe}),status:Re,children:Be})"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Tc",
+      "why": "6.28899.6 cce84abcc-CK7PKxif.js#Fd: grid accepts tail prop (library-26).",
+      "fromSha256": "3a5609235d91897b61a89b1fa870a23b7d9bcce2af7af515eca722d57a86a5b9",
+      "toSha256": "7d5417008a527ec82943f0b798d24743b1852d8fdacaff6cf8df48bb612925ab",
+      "from": "{items:t,label:n,priorityThumbs:r,placeholders:i,loadingMore:a,ownersOf:c}=e,",
+      "to": "{items:t,label:n,priorityThumbs:r,placeholders:i,loadingMore:a,ownersOf:c,tail:_tail}=e,"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Tc",
+      "why": "6.28899.6 cce84abcc-CK7PKxif.js#Fd: aria-hidden only when both items empty and no tail (library-26).",
+      "fromSha256": "6df5515f47bd8377003f3d180af1139ee768bd9a222a88cf886902ddba25dd02",
+      "toSha256": "81b5d155949cbb9142a3b3e430663400e28aaf5755f0df6bad38cd7825d04fb9",
+      "from": "w=t.length===0||void 0,",
+      "to": "w=(t.length===0&&_tail===void 0)||void 0,"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Tc",
+      "why": "6.28899.6 cce84abcc-CK7PKxif.js#Fd: render tail before placeholders and apply withSlots when placeholders > 0 (library-26).",
+      "fromSha256": "a9231fa9b716101dd51be7a2591a1dcba1ad9ab3345830e81795fd02cdb19268",
+      "toSha256": "8f21b937cc31db1ec379ece771af49c5a849fad3844c1b4f215eb4f766a9fe57",
+      "from": "return J5($,30,O,A,w,T,E)?K5($,30,O,A,w,T,E,s(\"ul\",{role:\"list\",\"aria-hidden\":w,\"aria-label\":T,className:so.grid,children:[E,O,A]})):$[35]",
+      "to": "return s(\"ul\",{role:\"list\",\"aria-hidden\":w,\"aria-label\":T,className:u>0?`${so.grid} ${so.withSlots}`:so.grid,children:[E,_tail,O,A]})"
+    },
+    {
+      "binding": "c2bb74286-pk_O67sD.js#pt",
+      "why": "6.28899.6 c2bb74286-BRDvOrXl.js#U: outer title no longer sets dir, so first:ps-3 is unconditional (library-28).",
+      "fromSha256": "b185e3f4dbcc65119d918849047befe281dfcb201f8db62784bb1a833fd6782f",
+      "toSha256": "8eeaa42f523740190f00a635b01fd2eb92edc2e86b2fc4482fd41454f2aa8106",
+      "from": "r?\"px-1 rtl:first:pr-3\":\"px-1 first:ps-3\"",
+      "to": "\"px-1 first:ps-3\""
+    },
+    {
+      "binding": "c2bb74286-pk_O67sD.js#mt",
+      "why": "6.28899.6 c2bb74286-BRDvOrXl.js#W + shared-49-Ucjo_u1E.js#pu: wrap title in CdsOverflowTooltip with bidi dir & match-parent class, removing native title/dir on heading (library-28).",
+      "fromSha256": "7bfd6d2744d4ac6fbf83962a0461936b74bfd96f4eb9e5c47e8e0a7e1ed910f6",
+      "toSha256": "3dbc62494bbaba8017c380aba1c4f8533d2aa85716f9f03c52cbfd1691a1c05a",
+      "from": "t(c,{dir:s,className:pt(o,!1,s!==void 0),title:l,\"data-testid\":\"frame-artifact-title\",children:l})",
+      "to": "t(c,{className:pt(o,!1),\"data-testid\":\"frame-artifact-title\",children:t(CdsOverflowTooltip,{dir:s??(/[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF\\u{10800}-\\u{10FFF}\\u{1E800}-\\u{1EFFF}]/u.test(l)?\"auto\":void 0),className:\"[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]\",children:l})})"
     }
   ],
   "publicAssets": []

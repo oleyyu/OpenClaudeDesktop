@@ -602,4 +602,5 @@ var Wi = c(function (e, n) {
 });
 var ro = d(!1);
 var Wo = new WeakMap();
-export { Di, Ei, Wi, Wo, Wt, ro };
+var Xo = "data-code-line-group";
+export { Di, Ei, Wi, Wo, Wt, Xo, ro };

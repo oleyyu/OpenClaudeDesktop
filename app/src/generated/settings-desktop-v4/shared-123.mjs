@@ -37,7 +37,6 @@ import {
   K3,
   K5,
 } from "../settings-nav/shared-frame.mjs";
-import { v as K } from "../settings-nav/vendor-all-0.mjs";
 import {
   z2 as $e,
   B2 as $t,
@@ -64,6 +63,7 @@ import {
 } from "./shared-25.mjs";
 import { nu as Ki, PA as Pr, Yl as Wa, Ru as ha } from "./shared-62.mjs";
 import { lk as Ps, H_ as ks, F_ as ys, fO as zo } from "./shared-92.mjs";
+import { v as K } from "./vendor-all-0.mjs";
 import { J as G, w as Us } from "./vendor-query.mjs";
 import {
   useSyncExternalStore as _,

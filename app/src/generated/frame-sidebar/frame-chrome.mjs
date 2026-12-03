@@ -1162,20 +1162,26 @@ function fO(e) {
         )
       : $[8];
   ju(p);
-  let S = J3($, 9, o, r, a)
-      ? K3($, 9, o, r, a, (e) => {
-          if (e.key !== "Escape" || e.defaultPrevented || !r || a) return;
-          e.preventDefault();
-          let t = gt(p.current);
-          (t && Rd(t), zd("escape"), o(), p.current?.focus());
-        })
-      : $[12],
-    C = Se(S);
-  Ll("keydown", C);
-  let w = m === "compact" ? "lg" : v ? "sm" : g ? "xs" : void 0,
-    T = J0($, 13) ? K0($, 13, l(dO, {})) : $[13],
-    D = J3($, 14, u, r, b)
-      ? K3($, 14, u, r, b, b || (u && !r) ? l(A, { animate: !1 }) : void 0)
+  let _c = r ? void 0 : u === !0 ? "newItems" : u || void 0,
+    _al =
+      _c === void 0 || b
+        ? x
+        : _c === "newItems"
+          ? n.formatMessage(
+              {
+                defaultMessage: "{label}, new items available",
+                id: "e0M/lRKLXb",
+              },
+              { label: y },
+            )
+          : n.formatMessage(
+              { defaultMessage: "{label}, {tabStatus}", id: "ZFJOxl6r4b" },
+              { label: y, tabStatus: _c.tabStatus },
+            ),
+    w = "sm",
+    T = Yn(),
+    D = J3($, 14, _c, r, b)
+      ? K3($, 14, _c, r, b, b || _c !== void 0 ? l(A, { animate: !1 }) : void 0)
       : $[17],
     O = J1($, 18, i)
       ? K1($, 18, i, (e) => {
@@ -1188,11 +1194,11 @@ function fO(e) {
     k = J1($, 20, f)
       ? K1($, 20, f, c(f, "df-compact-trigger draggable-none"))
       : $[21],
-    j = J5($, 22, x, r, t, k, w, D, O)
+    j = J5($, 22, _al, r, t, k, w, D, O)
       ? K5(
           $,
           22,
-          x,
+          _al,
           r,
           t,
           k,
@@ -1214,7 +1220,7 @@ function fO(e) {
             onPointerEnter: t,
             "aria-expanded": r,
             "aria-controls": np,
-            "aria-label": x,
+            "aria-label": _al,
             shortcut: "cmd+b",
             className: k,
           }),

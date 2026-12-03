@@ -101,10 +101,10 @@
   "hostAdapterSha256": "9aa282d35f656c0896244badecb2b8986b2dbf45d6b417947c1edb22a81d05c0",
   "cdsCore": {
     "manifest": "app/src/generated/cds-core/manifest.json",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "settingsNav": {
     "manifest": "app/src/generated/settings-nav/manifest.json",
-    "manifestSha256": "435f5b7252e981860470a2e95daf50f60eb6fe14bf70caf26cace55915d2da8d"
+    "manifestSha256": "f485e77f5458fb49dcc5c0168a8293e48c4deb339f46d0d0137783428986c774"
   }
 }

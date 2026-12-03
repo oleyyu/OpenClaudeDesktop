@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { rewrite6 } from './official-6-picks.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -42,7 +43,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 // The finalized cds-core graph this area was reviewed against (cds-integrate/wave4/wave4-merged.json manifestSha256.production).
 // The engine checks every cds-core module's bytes against that manifest; this pin makes a regenerated cds-core an explicit stop
 // (re-run, review the closure, update the pin) instead of a silent relink. No cds-core generator config is read.
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const START = 'cc43287c9-dzfX-J5i.js';
 const FACE = 'shared-20-DUEo90UF.js';
@@ -259,6 +260,7 @@ export async function extractCodeStartV4({ check = false, dryRun = false } = {})
     + `export const clawdReplayButtonClassName = ${JSON.stringify(clawd.classes)};\n`;
   const cfg = {
     ...CODE_START_V4,
+    rewrites: await codeStartRewrites6(),
     async artifacts(m) {
       const kinds = {};
       for (const mod of m.modules) for (const i of mod.imports) kinds[i.kind] = (kinds[i.kind] ?? 0) + 1;
@@ -276,6 +278,22 @@ export async function extractCodeStartV4({ check = false, dryRun = false } = {})
     },
   };
   return runSlicer(cfg, { check, dryRun });
+}
+
+// Composer lane, 6.28899.6 1:1 run round 2 (composer-25, port-with-citation; cds-core stays 4.16336.0, so this graph is not
+// re-sliced from 6.28899.6, plan/foundation-handoff.json): 6.28899.6 cc43287c9-BsXlqBzT.js nqe (4.16336.0 Aye) positions
+// the card root (`relative flex w-full …`), for its new held-height placeholder qKe. The rest of nqe's change is caller-
+// gated and stays off here, as the host's jye / Nye (src/source-code-start.jsx) passes none of it: `placeholder` (the
+// device-scoped _T {page: "code-new", block: "start-card-list"} held height, qKe) and `placeSearch` (lKe, the inline place
+// search offered above three environments without folders, with its tooltipSide "inline-end", the !oe "pt-1" and the
+// "{detail} · {reason}" Q9AwwGAu3t rows); without them nqe draws what Aye draws.
+async function codeStartRewrites6() {
+  const nqe = { file: 'cc43287c9-BsXlqBzT.js', local: 'nqe', pin: '59e7553a92f22382abe343ce6a76b90b8790b4286127943a85df249c39fa3ce9' };
+  return {
+    [`${START}#Aye`]: [await rewrite6({ ...nqe, evidence: 'de=`relative flex w-full min-w-0 flex-col items-center gap-3 ${t?"p-px":""}`' },
+      { from: 'P=`flex w-full min-w-0 flex-col items-center gap-3 ${t?"p-px":""}`', to: 'P=`relative flex w-full min-w-0 flex-col items-center gap-3 ${t?"p-px":""}`',
+        why: 'composer-25 start card root is position: relative' })],
+  };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))

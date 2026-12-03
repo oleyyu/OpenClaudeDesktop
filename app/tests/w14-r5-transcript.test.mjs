@@ -10,6 +10,7 @@
 //   gates-r5-05 Code 骨架：导航到别的会话后是 "delayed" hold（cacf551c6 m），之前是 "handoff"
 //   R5DC-09     code-transcript 从 working-line 引 x6（S6 读到 Provider 设的那一份）
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

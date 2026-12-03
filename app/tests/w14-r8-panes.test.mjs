@@ -1,4 +1,5 @@
 // W14-code r8 panes (r8pa-01 / r8pa-02 / r8pa-03): SSR and model checks against the 3.6556.2 originals (parsed, never run).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

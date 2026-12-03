@@ -152,7 +152,8 @@ test('main.jsx: the root writes data-collapsed and data-sidebar-density; the asi
   assert.match(block, /"data-sidebar-density": "compact",/);
   // frame-sidebar 4.16336.0: the main window's vB root and KR aside are comfortable (official, sliced).
   assert.ok(generatedFrame.includes('className: "dframe-root draggable-none",\n            "data-collapsed": P,'));
-  assert.ok(generatedFrame.includes('"data-sidebar-density": "comfortable",'));
+  // shell-11 (6.28899.6 shared-22-DOmtXs8Z.js#ds, ported): the root no longer writes data-sidebar-density / data-lights-follow.
+  assert.ok(!generatedFrame.includes('"data-sidebar-density"') && !generatedFrame.includes('"data-lights-follow"'));
   // The aside writes the same density (oR m and GI be are both Ha()).
   assert.match(fs.readFileSync(path.join(appRoot, 'src/source-sidebar.jsx'), 'utf8'), /className="app-sidebar dframe-sidebar source-sidebar cds-root" aria-label=\{t\("Sidebar"\)\} data-variant="web" data-density="compact"/);
   // SourceCollapsedChrome is rendered once, for SourceSidebar's collapsedChrome.

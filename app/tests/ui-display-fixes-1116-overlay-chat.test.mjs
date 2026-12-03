@@ -37,13 +37,15 @@ test('U-05: main.jsx measures the session body and switches the toggle / panels 
   assert.match(main, /<SourceTitlebar surface=\{mode\} activityOpen=\{activityShown\}\s+onToggleActivity=\{toggleActivity\}/);
   assert.match(main, /<div ref=\{sessionBody\.ref\} className="source-chat-body" data-panel-narrow=\{\(mode !== 'code' && sessionBody\.narrow\) \|\| undefined\}>/);
   // chat-cowork-1to1 r2 (cowork-r2-04): xE always renders the aside; activityShown is its `shown` (cn), not a mount condition.
-  assert.match(main, /mode !== 'code' && current && section === 'new' && <SourceCoworkProgress [^\n]*\n\s+overlay=\{sessionBody\.narrow\} shown=\{activityShown\} onCloseOverlay=\{\(\) => sessionBody\.setOverlayOpen\(false\)\}/);
+  // cowork-r4-01: xE is rendered by CoworkSessionView only (c21f11e6d `p(Vp,{surface:"cowork",…})`); a Chat session has no aside.
+  assert.match(main, /mode === 'cowork' && current && section === 'new' && <SourceCoworkProgress [^\n]*\n\s+overlay=\{sessionBody\.narrow\} shown=\{activityShown\} onCloseOverlay=\{\(\) => sessionBody\.setOverlayOpen\(false\)\}/);
   assert.match(main, /<SourceChatArtifactPanel key=\{`\$\{current\}:\$\{chatArtifact\.id\}`\} call=\{call\} overlay=\{sessionBody\.narrow\}/);
 });
 
 test('U-05: the overlay arms are c21f11e6d AT\'s (backdrop `as`, aside `ln`), and the artifact panel overlays from the end', () => {
   const surfaces = read('source-surfaces.jsx');
-  assert.match(surfaces, /overlay && shown && <div className="absolute inset-0 z-10 bg-neutral-50\/20" onClick=\{\(\) => onCloseOverlay\?\.\(\)\} aria-hidden="true" \/>/);
+  // claude-6.28899.6-1to1 cowork-09 (6.28899.6 ce5658dc8 xh): the backdrop carries data-plain-cover.
+  assert.match(surfaces, /overlay && shown && <div data-plain-cover="" className="absolute inset-0 z-10 bg-neutral-50\/20" onClick=\{\(\) => onCloseOverlay\?\.\(\)\} aria-hidden="true" \/>/);
   // xE's `ln` arm as clsx parts: the shadow / border only while shown (`cn && …`).
   assert.match(surfaces, /\['absolute end-\[var\(--df-ceded-gutter,0px\)\] top-0 z-20 bg-surface-3', 'stacks:bg-surface-2', shown && 'shadow-xl border-s border-strong'\]/);
   const panel = read('source-chat-artifact-panel.jsx');

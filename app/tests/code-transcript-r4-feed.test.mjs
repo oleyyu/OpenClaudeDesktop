@@ -5,6 +5,7 @@
 //   R4T-08b      model 发起的 workflow run = 渲染器的 Workflow 调用：c96d752d0 F$（运行中 N$ 紧凑卡，结束后 TurnStatus 步骤）
 //   R4DC-02      code-transcript-links.json 不再要求 transcript-rows 导出 shared-156 的 MC/Qv/VC/gC/vC/xC
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -74,9 +75,12 @@ test('gates-r4-11: turnStatusRows is not served; the Code session turns the rows
   const scope = (props) => renderToStaticMarkup(React.createElement(Rows.TranscriptRowsScope, { sessionKey: 'code:s', ...props }, React.createElement(Probe)));
   assert.equal(scope({}), 'true', 'the Code transcript scope (default)');
   assert.equal(scope({ statusRows: false }), 'false', 'Chat / Cowork');
-  // An outer value (a Code session's) is kept: cf74bc599 `Gn = eh() || Wn`.
+  // claude-6.28899.6-1to1-20261130 code-07: 6.28899.6 removed the turnStatusRows gate / TurnStatusRowsProvider;
+  // TranscriptRowsScope honors statusRows !== false directly without consulting an outer retired gate value.
+  // was: assert.equal(renderToStaticMarkup(React.createElement(Turn.TurnStatusRowsOverride, { value: true },
+  //   React.createElement(Rows.TranscriptRowsScope, { sessionKey: 'code:s', statusRows: false }, React.createElement(Probe)))), 'true');
   assert.equal(renderToStaticMarkup(React.createElement(Turn.TurnStatusRowsOverride, { value: true },
-    React.createElement(Rows.TranscriptRowsScope, { sessionKey: 'code:s', statusRows: false }, React.createElement(Probe)))), 'true');
+    React.createElement(Rows.TranscriptRowsScope, { sessionKey: 'code:s', statusRows: false }, React.createElement(Probe)))), 'false');
   // main.jsx passes the mode; source-transcript.jsx hands it to the scope.
   assert.match(read('src/main.jsx'), /statusRows=\{mode === "code" \/\* W14-code r4 gates-r4-11/);
   assert.match(read('src/source-transcript.jsx'), /awaiting=\{pendingInput\} statusRows=\{statusRows\}>/);

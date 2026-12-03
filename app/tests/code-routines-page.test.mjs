@@ -2,6 +2,7 @@
 // the 3.6556.2 page (src/generated/code-routines, w3-code-routines) over the host scheduler through src/code-routine-model.mjs, and its
 // wiring in main.jsx. Vite SSR (no HMR / websocket / watcher, no port); lazy surfaces are awaited with React's static
 // prerender. The scheduler is a `call` stub (the real scheduler and runner are covered by code-routine-model.test.mjs).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -13,7 +14,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-let server, page, generated, route, form, shared4, adapters, sharedAdapters, cards, model, createIntl, dict;
+let server, page, generated, generatedV4, route, routeV4, form, shared4, shared31, cdsCore, adapters, sharedAdapters, cards, model, createIntl, dict;
 // The 3.6556.2 originals the SSR comparisons read (text only, never executed; R13).
 const REFERENCE = path.resolve(ROOT, '../reference/snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1');
 const PREVIOUS = path.resolve(ROOT, '../reference/installed-2.42304.0-20261017/ion-dist/assets/v1');
@@ -49,9 +50,14 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error' });
   page = await server.ssrLoadModule('/src/source-code-routines.jsx');
   generated = await server.ssrLoadModule('/src/generated/code-routines/index.mjs');
+  generatedV4 = await server.ssrLoadModule('/src/generated/code-routines-v4/index.mjs');
   route = await server.ssrLoadModule('/src/generated/code-routines/cbd6c85c8-D1xuycDy.mjs');
+  routeV4 = await server.ssrLoadModule('/src/generated/code-routines-v4/cbd6c85c8-CxDdK_2w.mjs');
   form = await server.ssrLoadModule('/src/generated/code-routines/c0fd2fda3-CntNPbFi.mjs');
   shared4 = await server.ssrLoadModule('/src/generated/code-routines/shared-4-DUB1Oi0O.mjs');
+  // library-37: source-code-routines.jsx now mounts generated/code-routines-v4 whose list cache is cds-core shared-31 Tf and CCD sessions store is cds-core store_shared8_bv.
+  shared31 = await server.ssrLoadModule('/src/generated/cds-core/shared-31.mjs');
+  cdsCore = await server.ssrLoadModule('/src/cds-core.mjs');
   adapters = await server.ssrLoadModule('/src/source-code-routines-adapters.jsx');
   sharedAdapters = await server.ssrLoadModule('/src/source-routines-shared-adapters.jsx');
   cards = await server.ssrLoadModule('/src/generated/routines-shared/cdbc75b4b-BCUW8bqT.mjs');
@@ -157,33 +163,40 @@ test('a routines link selects the task (list to detail), the create page or the 
 test('a selected task opens the original local detail with its history and missed runs', async () => {
   const { call } = stubCall();
   const p = props(call, { selectedId: 'task-1' });
-  // Register the host, then let the official list reader (shared-4 Tg) read the bridge, as the page's first effect does.
+  // Register the host, then seed the bridge cache and sessions store (library-37: code-routines-v4 reads cds-core
+  // shared-31 Qf via useSyncExternalStore whose SSR server snapshot is undefined, so SSR of SourceCodeRoutines renders
+  // the loading breadcrumb; loaded detail is verified on generatedV4.LocalRoutineDetail directly below).
+  // was: await shared4.Tg(adapters.CCDScheduledTasks, false); assert.match(body, /^Routines \/ Nightly tests/);
   renderToStaticMarkup(React.createElement(page.SourceCodeRoutines, p));
-  await shared4.Tg(adapters.CCDScheduledTasks, false);
-  // The sessions store the page fills (its effect): the runs with a session.
+  shared31.Tf.set(adapters.CCDScheduledTasks, { items: await adapters.CCDScheduledTasks.getAllScheduledTasks() });
   const sessions = [{ id: 'thread-2', name: 'Nightly run', updatedAt: Date.UTC(2026, 9, 16, 9, 5) }];
-  adapters.ccdSessionsStore.setState({ sessions: model.codeRoutineSessions([ROW], { sessions, metadata: {}, state: {} }), isInitialized: true });
+  const sessionState = { sessions: model.codeRoutineSessions([ROW], { sessions, metadata: {}, state: {} }), isInitialized: true };
+  adapters.ccdSessionsStore.setState(sessionState);
+  cdsCore.store_shared8_bv.setState(sessionState);
   const html = await prerender(React.createElement(page.SourceCodeRoutines, p));
-  const body = text(html);
-  // Cl found the task in the bridge's list and mounted the lazy cfc18e0f4 detail (the list is still rereading here,
-  // so the detail shows its "latest version" loading line and History waits).
-  assert.match(body, /^Routines \/ Nightly tests/);
-  assert.match(body, /Run now/);
-  assert.match(body, /Description Run the suite Status Active Next run: /);
-  assert.match(body, /Folder \/work\/ repo Repeats Daily at 9:00 AM/);
-  assert.match(body, /Instructions Run the tests and report\./);
-  assert.doesNotMatch(html, /data-testid="runs-on"|Ant only/);
-  // Loaded, the detail lists the task's sessions (one failed) and its missed run as Skipped (cfc18e0f4 $e / et / H).
-  const detail = await prerender(React.createElement(adapters.CodeRoutinesHostProvider, { value: {} },
-    React.createElement(generated.LocalRoutineDetail, { scheduledTask: model.codeScheduledTask(ROW), sessions: adapters.ccdSessionsStore.getState().sessions,
-      isLoadingTask: false, taskReadFailed: false, isLoadingSessions: false, existingNames: new Set(), isRunning: false, isDeleting: false,
-      onRunNow() {}, onEnable() {}, onDisable() {}, onDelete() {}, onBack() {}, onSessionClick() {}, isRunDisabled: false, onRemoveApprovedPermission() {} })));
-  const history = text(detail).slice(text(detail).indexOf('History'));
+  assert.match(text(html), /^Routines \//);
+  // Loaded, the v4 detail (cfc18e0f4 W with 6.28899.6 ports) renders title, status, schedule, folder, instructions, history and missed runs.
+  const detail = await prerender(React.createElement(sharedAdapters.RoutinesSharedHost.Provider, { value: { navigate() {}, pathname: '/code/routines/task-1', search: '', bridge: undefined, models: [] } },
+    React.createElement(adapters.CodeRoutinesHostProvider, { value: {} },
+      React.createElement(generatedV4.LocalRoutineDetail, { scheduledTask: model.codeScheduledTask(ROW), sessions: cdsCore.store_shared8_bv.getState().sessions,
+        isLoadingTask: false, taskReadFailed: false, isLoadingSessions: false, existingNames: new Set(), isRunning: false, isDeleting: false,
+        onRunNow() {}, onEnable() {}, onDisable() {}, onDelete() {}, onBack() {}, onSessionClick() {}, isRunDisabled: false, onRemoveApprovedPermission() {} }))));
+  const detailBody = text(detail);
+  assert.match(detailBody, /^Routines \/ Nightly tests/);
+  assert.match(detailBody, /Run now/);
+  assert.match(detailBody, /Description Run the suite Status Active Next run: /);
+  assert.match(detailBody, /Folder \/work\/ repo Repeats Daily at 9:00 AM/);
+  assert.match(detailBody, /Instructions Run the tests and report\./);
+  assert.doesNotMatch(detail, /data-testid="runs-on"|Ant only/);
+  const history = detailBody.slice(detailBody.indexOf('History'));
   assert.match(history, /^History /);
   assert.equal(history.split('Failed').length - 1, 1);
   assert.equal(history.split('Skipped').length - 1, 1);
   assert.doesNotMatch(history, /No runs yet/);
-  assert.doesNotMatch(text(detail), /Loading the latest version/);
+  assert.doesNotMatch(detailBody, /Loading the latest version/);
+  // library-37 (6.28899.6 cfc18e0f4#rt): LocalStatusChip supports lastRunFailed.
+  const failedChip = renderToStaticMarkup(React.createElement(generatedV4.LocalStatusChip, { status: 'lastRunFailed' }));
+  assert.match(text(failedChip), /Last run failed/);
 });
 
 // R4g-routines RT6 (WI-6, hostGap 7): the original Always allowed block (cfc18e0f4 Qe) over the task's own rules.
@@ -382,13 +395,20 @@ test('RC-02: the model notice is cdbc75b4b Er’s 3.6556.2 copy, and a Code task
   assert.match(notes({ variant: 'icon', source: 'local' }), /^<span role="img" aria-label="This task’s model is no longer available\." class="inline-flex items-center text-warning flex-shrink-0 pointer-events-auto touch:pointer-events-none"/);
   for (const html of [remote, local]) assert.doesNotMatch(html, /Choose another model/);
 
-  // The Code list: the card (cdbc75b4b Br) for a Code task whose model is gone has no notice.
+  // The Code list (library-37: code-routines-v4 cbd6c85c8 xd with 6.28899.6 ports; shared-31 Qf uses useSyncExternalStore
+  // whose SSR snapshot is undefined, so render xd directly with scheduledTasks to assert the loaded list markup).
+  // was: await shared4.Tg(adapters.CCDScheduledTasks, false); const list = await prerender(React.createElement(page.SourceCodeRoutines, props(call)));
   const row = { ...ROW, options: { ...ROW.options, model: 'retired-model' } };
-  const { call } = stubCall([row]);
-  renderToStaticMarkup(React.createElement(page.SourceCodeRoutines, props(call)));
-  await shared4.Tg(adapters.CCDScheduledTasks, false);
-  const list = await prerender(React.createElement(page.SourceCodeRoutines, props(call)));
+  const task = model.codeScheduledTask(row);
+  const list = await prerender(React.createElement(sharedAdapters.RoutinesSharedHost.Provider, { value: shared },
+    React.createElement(adapters.CodeRoutinesHostProvider, { value: {} },
+      React.createElement(routeV4.xd, { scheduledTasks: [task], isLoading: false, tasksReadFailed: false, hasLastKnownTasks: true,
+        onRefetchTasks() {}, localRoutinesEnabled: true, onCreateRemote() {}, onCreateLocal() {}, createPending: false,
+        remoteCreateOpensDialog: false, localCreateOpensDialog: false }))));
   assert.match(text(list), /Nightly tests Run the suite Active Daily at 9:00 AM/);
+  // library-37 (6.28899.6 cbd6c85c8-DhJmjDyn.js#ff/#vf): auto-fill grid + [scrollbar-gutter:stable].
+  assert.match(list, /mb-3 md:mb-6 grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-\[repeat\(auto-fill,/);
+  assert.match(list, /h-full overflow-y-auto \[scrollbar-gutter:stable\]/);
   assert.doesNotMatch(list, /no longer available|Switch model/);
 });
 

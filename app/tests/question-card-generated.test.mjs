@@ -1,6 +1,7 @@
 // W12 question: the AskUserQuestion card's 3.6556.2 originals (scripts/extract-question-card.mjs → src/generated/question-card)
 // and the card that renders with them (c9ed5627b dt / ut). Source-only: the generator's --check, pins on the official
 // chunk, SSR markup of the generated row and the host card, and the document-level digit listener ($t) driven with fakes.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -199,7 +200,10 @@ test('$t: off while inactive, collapsed, submitting or with digits disabled; hel
 
 test('the host card runs $t with its own state (source wiring)', () => {
   const source = fs.readFileSync(path.join(ROOT, 'src/source-question-card.jsx'), 'utf8');
-  assert.match(source, /questionDigitShortcuts\(\{ w: isActive, T: isFocusedPane, z: !!view\?\.busy, U: false, A: collapsed, E: true, N: root,\s+W: optionCount, xt: hasComposerPopup, Yt: activeSince, H: focusOnPage, B: pickDigit \}\)/);
+  // U-ALL-FIX-1126 Q11: the host card runs the 4.16336.0 $t (question-card-v4 digit-shortcuts, its own parameter names); was:
+  // the 3.6556.2 graph's { w, T, z, U, A, E, N, W, xt, Yt, H, B } (this file still checks that graph byte for byte above).
+  assert.match(source, /questionDigitShortcuts\(\{ _: isActive, v: isFocusedPane, P: !!view\?\.busy, R: false, w: collapsed, y: true, O: root,\s+z: optionCount, Bt: hasComposerPopup, gn: activeSince, sn: focusOnPage, I: pickDigit \}\)/);
+  assert.match(source, /from "\.\/generated\/question-card-v4\/digit-shortcuts\.mjs"/);
   assert.match(source, /showDigitHint=\{showDigitHint\}/);
 });
 

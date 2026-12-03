@@ -4,6 +4,7 @@ import {
   useHubSwitcherInTitlebar as $_,
   useAnalytics as Ai,
   LazyCoworkSessionMachinery as Cc,
+  renderSessionGroups as Ck,
   sidebarStateForTelemetry as Dd,
   useFeatureIsOn as Fe,
   useDialogPreloadProps as Fr,
@@ -14,6 +15,7 @@ import {
   trackFeatureOk as Np,
   useEnabledModes as Nr,
   useIntl as Pf,
+  CodeHeaderFilterControl as UI,
   LazyEpitaxyProjectMembersDialog as Uc,
   CoworkSpaces as W,
   LazySidebarRow as WM,
@@ -29,6 +31,7 @@ import {
   subscribePathname as gt,
   useToast as hc,
   useHubSwitcherPinned as l_,
+  useGroupByOptions as qx,
   LazyEpitaxyProjectConfigDialog as ul,
   useNavigateToMode as um,
   useApiFetcher as ve,
@@ -50,6 +53,7 @@ import { U as Qm } from "../cds-core/shared-120.mjs";
 import {
   gq as Ar,
   id as Lr,
+  W$ as Or,
   Yu as Xr,
   ad as gi,
 } from "../cds-core/shared-123.mjs";
@@ -151,7 +155,6 @@ import {
   Vx as Er,
   ZS as Gr,
   uS as Ir,
-  W$ as Or,
   YS as Qr,
   zy as Sr,
   R$ as Tr,
@@ -785,7 +788,7 @@ import {
   jg as bb,
   RA as bx,
   ax as cC,
-  Wg as cS,
+  CodeClassicFilter as cS,
   Gb as cb,
   sh as cx,
   tx as dC,
@@ -835,7 +838,6 @@ import {
   Rb as px,
   gS as qS,
   Qm as qb,
-  a_ as qx,
   LA as rC,
   bj as rS,
   sx as rx,
@@ -852,7 +854,6 @@ import {
   Jh as vS,
   PA as vb,
   t_ as vx,
-  v_ as wS,
   Pg as wb,
   Ok as wx,
   ox as xS,
@@ -4605,7 +4606,17 @@ var $w = m((e) => {
         })
       : $[21],
     j = h || void 0,
-    M = J0($, 22) ? K0($, 22, a(Pu, Du, Bs)) : $[22],
+    M = J0($, 22)
+      ? K0(
+          $,
+          22,
+          a(
+            Pu,
+            "text-primary hover:bg-[var(--df-hover)] data-[selected=focused]:bg-[var(--df-selected)] data-[selected=open]:bg-[var(--df-selected)]",
+            Bs,
+          ),
+        )
+      : $[22],
     N = h || void 0,
     P =
       f &&
@@ -4683,9 +4694,9 @@ var $w = m((e) => {
                 "aria-label": E,
                 "aria-expanded": p,
                 className: a(
-                  "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
+                  "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
                   "absolute top-1/2 end-[var(--df-row-ctl-inset,calc((var(--df-row-h)-var(--df-row-ctl))/2))] flex size-[var(--df-row-ctl)] -translate-y-1/2 items-center justify-center rounded-md",
-                  "text-secondary opacity-0 pointer-events-none hover:bg-[var(--df-hover)] hover:text-primary focus-visible:opacity-100 focus-visible:pointer-events-auto",
+                  "text-primary opacity-0 pointer-events-none hover:bg-[var(--df-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto",
                 ),
                 children: o(B, {
                   size: "xs",
@@ -11388,11 +11399,6 @@ var Sk = {
   custom: { cowork: bk, code: bk },
   none: xk,
 };
-function Ck(e, t) {
-  let n = Sk[e],
-    r = typeof n == "function" ? n : (n?.[t.kind] ?? gk);
-  return o(f, { children: r(t) }, e);
-}
 function wk({ groupBy: e, ctx: t }) {
   return Ck(e, t);
 }
@@ -21566,18 +21572,13 @@ function HI(e, t) {
     ? K2($, 195, ut, P, o(Mh.Provider, { value: P, children: ut }))
     : $[197];
 }
-function UI() {
-  let $ = J9(2);
-  return Cl()
-    ? J0($, 0)
-      ? K0($, 0, o(wS, {}))
-      : $[0]
-    : J0($, 1)
-      ? K0($, 1, o(cS, { mode: "code", layout: "classic" }))
-      : $[1];
-}
 var WI = o(UI, {});
 function bB() {
   (fd(), ai(), Bt());
 }
-export { PI as SidebarNavBody, bB as frameMountResets };
+export {
+  PI as SidebarNavBody,
+  bB as frameMountResets,
+  Sk as SessionListRenderers,
+  ET as SessionBucket,
+};

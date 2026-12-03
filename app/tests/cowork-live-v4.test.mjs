@@ -162,7 +162,8 @@ test('SSR: a page in Chrome — the domain and the latest action replace the wor
   const words = text(html);
   assert.ok(words.includes('example.com') && words.includes('Read page'), words);
   assert.ok(!words.includes('Claude is working in Chrome.'), words);
-  assert.ok(html.includes('flex items-center gap-2.5 py-1.5'), 'flat row');
+  // claude-6.28899.6-1to1 cowork-07 (6.28899.6 ce5658dc8 zl): the flat row may shrink.
+  assert.ok(html.includes('flex min-w-0 items-center gap-2.5 py-1.5'), 'flat row');
 });
 
 test('SSR: computer use in progress — "Computer use", "Live" and "Background · {target}" / "Full control · {target}"', () => {

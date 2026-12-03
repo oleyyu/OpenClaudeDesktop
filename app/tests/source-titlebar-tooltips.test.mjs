@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -7,7 +8,7 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { RELEASE_NOTES } from '../src/release-notes.mjs';
+import { RELEASE_NOTES, RELEASE_NOTE_KINDS, RELEASE_NOTE_KIND_LABELS } from '../src/release-notes.mjs';
 
 // c360a9e1c-GPs-MV9u.js yp (6347-6360), mm (7387-7420) and Fp (6760-6810): the
 // origin glyph, title button and folder pill use CDS tooltips (Zt), so the SSR
@@ -133,7 +134,9 @@ test('LocalReleaseNotes is the md SourceDialog (standard Header) with versioned 
   assert.ok(html.includes('<div class="-mx-pad-xl -mb-pad-xl flex min-h-0 flex-1 flex-col gap-lg overflow-y-auto px-xl pb-xl pt-md in-data-cds-fizzy:flex-none in-data-cds-fizzy:overflow-visible in-data-cds-fizzy:pt-0"><section class="flex flex-col gap-md border-b pb-lg last:border-0 last:pb-0">'));
   assert.match(html, /<div class="flex items-center justify-between gap-sm"><h4 class="text-heading font-semibold text-primary">October 1, 2026<\/h4><span data-cds="Badge"[^>]*>(<[^>]*>)*0\.2\.130(<\/[a-z]+>)*<\/div>/);
   assert.match(html, /<span data-cds="Badge" class="[^"]* font-mono[^"]*"[^>]*>(<[^>]*>)*0\.2\.130</);
-  assert.deepEqual([...html.matchAll(/<h5 class="text-caption font-medium uppercase tracking-wide text-muted-as-secondary">([^<]+)<\/h5>/g)].map((match) => match[1]), RELEASE_NOTES.flatMap(() => ['New', 'Improved']));
+  assert.deepEqual([...html.matchAll(/<h5 class="text-caption font-medium uppercase tracking-wide text-muted-as-secondary">([^<]+)<\/h5>/g)].map((match) => match[1]),
+    // Each entry's groups in F's order (New / Improved / Fixed), only the kinds it has.
+    RELEASE_NOTES.flatMap((entry) => RELEASE_NOTE_KINDS.filter((kind) => entry.items.some((item) => item.kind === kind)).map((kind) => RELEASE_NOTE_KIND_LABELS[kind])));
   assert.match(html, /<div class="flex flex-col gap-xs"><h5 [^>]*>New<\/h5><ul class="flex list-disc flex-col gap-xs ps-lg text-body text-secondary"><li>/);
   assert.match(html, /<code class="rounded bg-alpha-1 px-1 py-0\.5 text-code text-primary">~\/\.dsh<\/code>/);
   assert.doesNotMatch(html, /st-release-limits|Known limits/);
@@ -243,17 +246,19 @@ test('home-07: the Code draft title is hidden while the first send spawns', () =
 // (`e === "remote" ? fy() && n : t`, cy() = `!!ce && V(sy) && !$v()`, ce = globalThis["claude.web"].Launch): the host has no
 // Launch bridge, so D is false — vl.preview "Play" (cc44b66a7 M), "Preview", ⇧⌘P. Other surfaces keep Globe + Browser
 // (the Cowork view's yE counterpart). Icons render client-side, so the glyph is checked through the spec and SY's Dp call.
-test('topbar-04: Code preview toggle is Play + Preview + ⇧⌘P (gate off: no Launch bridge), other surfaces Globe + Browser', async () => {
+// shell lane 6.28899.6 (shell-09): 6 c73f45bc3-VNFl2JQP.js draws the preview row with Ro.preview (cc44b66a7-BqwO_Xn6.js#e
+// preview:"Globe") and the ungated label "Browser" (E3oB+tM0Ou); the shortcut stays ⇧⌘P (externalPreviewAvailable off).
+test('topbar-04: Code preview toggle is Globe + Browser + ⇧⌘P on 6.28899.6 (gate off: no Launch bridge), other surfaces Globe + Browser', async () => {
   const M = await server.ssrLoadModule('/src/titlebar-controls-model.mjs');
   for (const session of [true, false]) {
     const [preview] = M.titlebarToggleSpecs({ session, previewAvailable: true }).filter((spec) => spec.pane === 'preview');
-    assert.deepEqual(preview, { pane: 'preview', icon: 'Play', label: 'Preview', shortcut: 'cmd+shift+p', active: false });
+    assert.deepEqual(preview, { pane: 'preview', icon: 'Globe', label: 'Browser', shortcut: 'cmd+shift+p', active: false });
   }
   const [cowork] = M.titlebarToggleSpecs({ surface: 'cowork', session: true, previewAvailable: true });
   assert.deepEqual([cowork.icon, cowork.label], ['Globe', 'Browser']);
   for (const props of [{}, { session: null }, { previewRunning: true }]) {
-    const button = toggleButton(render({ previewAvailable: true, ...props }), 'Preview');
-    assert.match(button, /aria-label="Preview" aria-keyshortcuts="(?:Meta|Control)\+Shift\+p"/);
+    const button = toggleButton(render({ previewAvailable: true, ...props }), 'Browser');
+    assert.match(button, /aria-label="Browser" aria-keyshortcuts="(?:Meta|Control)\+Shift\+p"/);
     assert.doesNotMatch(button, /dev server running/);
   }
   assert.match(toggleButton(render({ surface: 'cowork', previewAvailable: true }), 'Browser'), /aria-label="Browser" aria-keyshortcuts="(?:Meta|Control)\+Shift\+p"/);
@@ -331,12 +336,16 @@ test('Code title bar: CaretDown session menu beside the title and the View optio
   const trailing = html.slice(html.indexOf('epitaxy-titlebar-end'));
   assert.match(trailing, /aria-label="View options"/);
   assert.doesNotMatch(html, /Session options/);
-  // Other surfaces keep their own CaretDown 'Session options' and no Code caret.
+  // Other surfaces keep their own CaretDown and no Code caret. sidebar-titlebar r4-01: ca2ef848d $ie words the Cowork
+  // trigger through N5 ("More options for {label}", rKQPgfPvWS); the host's "Session options" is gone.
   const cowork = lead(render({ surface: 'cowork' }));
   assert.doesNotMatch(cowork, /st-session-caret/);
-  assert.match(cowork, /aria-label="Session options"/);
+  assert.match(cowork, /aria-label="More options for A title"/);
+  assert.doesNotMatch(cowork, /Session options/);
   const source = fs.readFileSync(path.resolve(import.meta.dirname, '../src/source-titlebar.jsx'), 'utf8');
-  assert.match(source, /<SourceTooltip content=\{\(\) => titleTooltipContent\(titleButton\.current, title\)\}>/);
+  // sidebar-titlebar r4-02: only the Code title (Mp) has the title / "Rename" tooltip; ca2ef848d eae / $ie's title button has none.
+  assert.match(source, /<SourceTooltip content=\{\(\) => onRename \? titleTooltipContent\(titleButton\.current, title\) : /);
+  assert.doesNotMatch(source, /<SourceTooltip content=\{\(\) => titleTooltipContent\(titleButton\.current, title\)\}>/);
   assert.match(source, /onContextMenu=\{openSessionContextMenu\}/);
   assert.match(source, /onMenu\?\.\(sessionMenuKind, event\.currentTarget, session, undefined, \{ x: event\.clientX, y: event\.clientY \}\)/);
 });

@@ -2,6 +2,7 @@
 // (wpe Yn + Ufe), per-command refusals (xme / Bhe), the Auto / Bypass consent dialog (c227f4d5e xR / vR, c73f45bc3 Au),
 // /cd (c227f4d5e Lz), /add-dir, /theme, failure toasts, queue take-back (Lc / cD), the history hint (c227f4d5e NA with
 // the cbd6db52c Kbd), the queue's Send now note (cf74bc599 UE) and the composer CSS items. Source and SSR only.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

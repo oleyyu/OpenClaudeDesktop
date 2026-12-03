@@ -4,6 +4,7 @@
 // src/generated/chat-projects is still generated for its old consumer cowork-approval). Source checks (manifest, --check,
 // pins, D1 links, adapter module), SSR of the generated roots, and SSR of the host page as it is on disk (the cutover
 // edits of account2/chat-projects/patches/source-projects.cutover.patch are asserted present, each exactly once).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -96,7 +97,8 @@ test('roots: the semantic names, AST-located and pinned, all exported by index.m
   assert.equal(count(official('c17beaa76-CF6cnZoR.js'), 'fn(Y.length,f,Sr)'), 1);
   const index = local(`${out}/index.mjs`);
   for (const [name, l] of Object.entries(LINKED_ROOTS)) {
-    assert.ok(index.includes(`export { ${l.key.split('#')[1]} as ${name} } from "../${l.area}/${l.target}";`), name);
+    // exportedAs: the linked module exports the binding under its semantic name (shared-5 Ud as Presence).
+    assert.ok(index.includes(`export { ${l.exportedAs ?? l.key.split('#')[1]} as ${name} } from "../${l.area}/${l.target}";`), name);
     assert.equal(typeof gen[name], 'function', name);
     assert.ok(!fs.existsSync(path.join(app, out, l.target)), `no local copy of ${l.target}`);
   }
@@ -190,8 +192,11 @@ test('r3-02: a knowledge file’s Remove asks first through the sliced c9260427e
     && mod.includes('confirmVariant: "danger",') && mod.includes('defaultMessage: "This can\\u2019t be undone.",'));
   const host = local('src/source-project-knowledge.jsx');
   assert.match(host, /onRemove=\{askToRemove\}/);
-  assert.match(host, /setPendingRemoval\(\{ projectId: project\.id, removal: \{ fileName: file\.name, remove: \(\) => \{ void remove\(file\); \} \} \}\)/);
-  assert.equal(count(host, '{removeDialog}'), 2, 'xe renders it last in the empty card and in the list column');
+  // library-pages r4-04 (the old assertion pinned the removal stored as asked): Te's q wraps it with the focus hand-off
+  // (`let t = U(), n = () => { t?.(); e.remove(); }`), so the card's Remove goes through `ask`.
+  assert.match(host, /const askToRemove = file => ask\(\{ fileName: file\.name, remove: \(\) => \{ void remove\(file\); \} \}\);/);
+  assert.match(host, /setPendingRemoval\(\{ projectId: project\.id, removal: \{ \.\.\.removal, remove: \(\) => \{ handOff\?\.\(\); removal\.remove\(\); \} \} \}\)/);
+  assert.equal(count(host, '{removeDialog}'), 3, 'xe renders it last in the failed-load card (library-25), the empty card and the list column');
   assert.ok(!/onRemove=\{remove\}/.test(host), 'Remove no longer deletes at once');
   // Closed: nothing renders.
   assert.equal(renderToStaticMarkup(h(gen.KnowledgeRemoveDialog, { removal: null, onClose() {} })), '');

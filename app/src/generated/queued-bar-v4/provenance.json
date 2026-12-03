@@ -13,19 +13,19 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "chat-projects-v4": "dcdb13b9ee31784b1d462d7ef142a2acb586d341fab7d7542a98203bec81abc9",
-    "code-composer-v4": "8bc461c9b527667c1f1a21a7c06600bd549fda04b0af793429305de8580ca20d",
-    "cowork-scheduled-v4": "6397e9a488ca12cbfed6715092e9e2f349a23dc8b9d904c1edd6f15c4a9b8921",
-    "frame-sidebar-nav": "130fb0fd5b7c760333f4e8868dcdce5d1cdfdc4877c3876625469f07c2855cbc",
-    "proposal-group-v4": "b61c81b10a01dec674d5635cde4f94981ffee8db70ba71b0d61ad8092f2fc8c9",
-    "r3b-transcript-v4": "96ab7cb70bf9a0b7ef8d8b094a5fb28b0590b51672b51eda7d56e765df33c2c8",
-    "titlebar": "8a99c5c6a464578ba13c6b81c3a5cc4ca8079d4f2f47db7f268e520c78e5372f",
-    "turn-plan-v4": "eeaa54a1891ff3941efa4271bcfdb9d96822919883beaadc87efc537e58e49cc",
-    "session-rail-changes-v4": "fd23545a7c4be524493f74e75d69170c3538554b15051026bb8622d8240903bf",
-    "working-line-v4": "a8643190175e64a76ad6b902c7071978a35e8bbca3aae07bc90f0b7e3f8e94a1"
+    "chat-projects-v4": "64d1bb9bf003ed9d4b8120ee8fc784d4415f2edf2723f8fb55d60e18f4160c1a",
+    "code-composer-v4": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8",
+    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "frame-sidebar-nav": "fa4a04e1e716285cc8985f270a00844074dc90faad91b64d628679a338fed8c4",
+    "proposal-group-v4": "3815109d59614fda7f877201aa36f2c30cd39d1142951caf2bcbec13d41fb4c2",
+    "r3b-transcript-v4": "e0a810607c37ae9830fa148d75d0ba11bf3ee906132273498215cfff8293c3b1",
+    "titlebar": "2dd44c38110a44ae9496e228233cf2f56f910e3813cd40a552416873a7c058ef",
+    "turn-plan-v4": "cff6aa36920792474e741b7b97f69530eb0927d6023048df635d41e010b04fc0",
+    "session-rail-changes-v4": "fc60edc8e3365bdf22473648db50392da1f19ae072bd277e5552129bb1ef79a4",
+    "working-line-v4": "6b011475f4bcf5d4c8a0ea4644ec345a3d4ae92f3c6def0e8f76856ba980762b"
   },
   "roots": [
     {
@@ -372,6 +372,14 @@
       "from": "../frame-sidebar-nav/shared-0.mjs",
       "name": "lH",
       "via": "shared-0-CnnWnVrT.js:od"
+    },
+    {
+      "module": "shared-3.mjs",
+      "local": "UF",
+      "kind": "shared-graph",
+      "from": "../cds-core/shared-3.mjs",
+      "name": "UF",
+      "via": "shared-3-IQTrO7Gx.js#UF"
     },
     {
       "module": "shared-3.mjs",

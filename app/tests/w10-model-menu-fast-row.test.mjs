@@ -2,6 +2,7 @@
 // name badges. Official: shared-7-DBAgAi5H _w / aw / iw / rw / ew, c227f4d5e R$ (fastModeUnavailableRow,
 // effortSliderOverlay, modelFallback). Loaded through Vite (the menu is JSX over the 4.16336.0 cds-core graph since
 // host-wiring/chat: its Badge and HiddenReasonText are src/cds-core.mjs's); nothing opens a window.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -96,7 +97,8 @@ test('official 3.6556.2 _w / aw / rw / ew pins', () => {
   assert.deepEqual([manifest.publicNames.CdsBadge.file, manifest.publicNames.CdsBadge.local], ['shared-frame-CJdE5Ria.js', 'vh']);
   assert.deepEqual([manifest.publicNames.CdsHiddenReasonText.file, manifest.publicNames.CdsHiddenReasonText.local], ['shared-frame-CJdE5Ria.js', 'Al']);
   const host = fs.readFileSync(path.join(ROOT, 'src/source-model-menu.jsx'), 'utf8');
-  assert.match(host, /import \{ CdsBadge, CdsHiddenReasonText, CdsTextInput \} from "\.\/cds-core\.mjs";/);
+  // U-MODEL-MENU-2: the picker also reads the window's density (useCdsDensity) for its comfortable rows.
+  assert.match(host, /import \{ CdsBadge, CdsHiddenReasonText, CdsTextInput, useCdsDensity \} from "\.\/cds-core\.mjs";/);
   assert.doesNotMatch(host, /generated\/view-tabs/);
 });
 

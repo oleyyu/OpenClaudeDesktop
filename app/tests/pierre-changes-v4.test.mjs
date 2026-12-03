@@ -189,6 +189,10 @@ test('SSR: the file header (fo) and the messages (Ff)', t => {
   assert.deepEqual(JSON.parse(JSON.stringify(gen.pierreChangesMessages)), { showMoreLines: { defaultMessage: 'Show more lines', id: 'UT3lU03eUR' } });
   const html = renderToStaticMarkup(h(gen.PierreChangesFileHeader, { filePath: 'src/app/main.ts', additions: 3, deletions: 1, status: 'modified', expanded: true }));
   assert.ok(text(html).includes('main.ts'), text(html));
+  // panes-05: 6.28899.6 c165e649d-lqVKtekY.js#Al uses text-muted-control on FileTypeIcon and text-primary on path ink
+  // (was: 4.16 text-muted-as-secondary and text-secondary).
+  assert.ok(html.includes('shrink-0 text-muted-control'), html);
+  assert.ok(html.includes('flex min-w-0 text-body text-primary'), html);
   const renamed = renderToStaticMarkup(h(gen.PierreChangesFileHeader, { filePath: 'b.ts', renamedFrom: 'a.ts', additions: 0, deletions: 0, status: 'renamed', expanded: false }));
   assert.ok(renamed.includes('a.ts'), renamed);
 });

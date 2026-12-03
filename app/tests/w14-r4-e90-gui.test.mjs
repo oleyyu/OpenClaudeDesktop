@@ -1,6 +1,7 @@
 // W14-code r4 e90-gui: the E90 / E95 whole-block replacements that need the user's GUI check (r4pa-c03 pane windows
 // without the inset, traffic lights in the header row) and the small items of this lane (fr4-13 gutter bleed and the
 // chat-only start padding, fr4-11 What's new). Source-only checks (E61): official strings, SSR and the host source.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

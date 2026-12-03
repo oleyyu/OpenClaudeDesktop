@@ -1,6 +1,7 @@
 // Production design assets on the 4.16336.0 pin (styles-audit §7 steps 2-4, §8): what public/assets/v1 and index.html
 // actually ship, checked against the frozen snapshots and fixed hashes rather than against the pin's own provenance; and
 // the host Icon, which is now the official CdsIcon, rendered for every size × weight against the official formula.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

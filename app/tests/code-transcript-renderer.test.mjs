@@ -2,6 +2,7 @@
 // by the 3.6556.2 CodeTranscriptRenderer (generated/code-transcript, scripts/extract-code-transcript.mjs) over the host's
 // engine items (src/code-transcript-entries.mjs, src/source-code-transcript.jsx). SSR in middleware mode; the official
 // chunks are only read as text (never executed).
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -91,7 +91,7 @@
       "target": "composer-notices.mjs",
       "source": "shared-26-CGuBxVt9.js",
       "sourceSha256": "ae470abead4f769bdf0661897b47c2b17f3a7f706c725e97b29f49e6060e57b3",
-      "sha256": "8dea9c6aa6c64d00cd489aa8e225b382a725bafb1039b84551ff94ab7f4ad209",
+      "sha256": "de81c395d3eb53a533368be32db7afe56c15954f8555824029247e56bf904c2d",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -564,7 +564,7 @@
       "target": "code-notice-slots.mjs",
       "source": "c227f4d5e-B-FYKrwT.js",
       "sourceSha256": "2c0354bdee6fb13985d759692e43f0ef91f15991b8adb68cb3ab576561d9bc28",
-      "sha256": "30b20fc00ff30c4e38525fe557126872ff0b89e023d1edaf27df351894dc2e8e",
+      "sha256": "36c32c24e2aac0ce12804e6a539041698ee8f0dbd136c527bd265a1f3fa311f8",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -932,6 +932,144 @@
         "className: \"@container\",",
         "p.render({ leaving: i })"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-26-CGuBxVt9.js#AM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#aw (composer-20): focus a leaving card held lands on the stack (iw)",
+      "fromSha256": "fb6a7d6a349b1108e3c5da398627a2f9fb3a521cde1c4c4767035bb947d113fc",
+      "toSha256": "2ed42abcfd78e0d5217d89ac00375ac5c03cba636959873b555c62fc7a9833f4",
+      "from": "(e.contains(r)||t&&(r===null||r===n.body))&&MM(e)?.focus({preventScroll:!0})}",
+      "to": "if(e.contains(r)||t&&(r===null||r===n.body)){let t=MM(e);t!==null&&noticesLandFocus(t)}}"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#jM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#ow (composer-20): focus a removed card held lands on the stack (iw)",
+      "fromSha256": "80e9382663ff156dd2afd36764b9a42fcca953a52a74da99ffe04aba5e33ad53",
+      "toSha256": "c2608c484a1e66dc3f95aff45fe19cc41c4f41f90e94a91ac91b59555caa2771",
+      "from": "&&n.focus({preventScroll:!0})})}",
+      "to": "&&noticesLandFocus(n)})}"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#jM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#iw (composer-20): iw, verbatim: a transient tabindex -1 / role group / aria-label landing on the stack",
+      "fromSha256": "ae0d1f9da3e2a7e984417aef3695b8dfaec74744e8c01e493f1c95a634a17c78",
+      "toSha256": "23a8e21c329b8af60bb816d502478edf888233c0d8cb2a11f06c48ab18bd7c6b",
+      "from": "!e.isConnected&&n?.isConnected===!0&&(r===null||r===t.body)&&noticesLandFocus(n)})}",
+      "to": "!e.isConnected&&n?.isConnected===!0&&(r===null||r===t.body)&&noticesLandFocus(n)})}function noticesLandFocus(e){let t=e.ownerDocument,n=()=>{t.activeElement!==e&&(e.removeEventListener(\"blur\",n),t.removeEventListener(\"focusin\",n),e.removeAttribute(\"role\"),e.removeAttribute(\"aria-label\"),e.removeAttribute(\"tabindex\"))};e.setAttribute(\"tabindex\",\"-1\"),e.setAttribute(\"role\",\"group\"),e.setAttribute(\"aria-label\",e.getAttribute(\"data-cds-landing-label\")??\"\"),e.addEventListener(\"blur\",n),t.addEventListener(\"focusin\",n),e.focus({preventScroll:!0}),n()}"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#PM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#lw (composer-20): the stack's landing label default",
+      "fromSha256": "53f8e541410fcc9265868254464f5e4b0f58497e37dbb89a579520ae842becf1",
+      "toSha256": "03213f8f691af462b8c04356ed8a9698b29ba385fbc370d271c1ceaa02d6974f",
+      "from": "PM={learnMore:\"Learn more\"}",
+      "to": "PM={learnMore:\"Learn more\",notices:\"Notices\"}"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#FM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#dw (composer-20): a leaving dismissible banner keeps a no-op Dismiss (one memo, keyed on the same three facts)",
+      "fromSha256": "8b5850d41afa021b0960e5523f376b0c523e8925fbaec4eea1658a8b8dae8c23",
+      "toSha256": "644a7a75026ccf0ef0621a0c375c042b83a640fa7b320ead5b7ef59cd70e76c6",
+      "from": "a=o!==void 0&&!i&&t.dismissible!==!1,l=J3($,5,t.key,o,a)?I3($,5,o!==void 0&&a?()=>o(t.key):void 0,t.key,o,a):$[8]",
+      "to": "a=o===void 0||t.dismissible===!1?0:i?1:2,l=J3($,5,t.key,o,a)?I3($,5,a===0?void 0:a===1?noticeLeavingDismiss:()=>o(t.key),t.key,o,a):$[8]"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#FM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#dw (composer-20): the action's busy passes a boolean through",
+      "fromSha256": "051b274a2e2c1f1e9f638c672b5e117fc74e1ee4e7ceaf50ee5fd6c2427f0d00",
+      "toSha256": "50d5f800511912bdd0c03e7bf794830f35ba6cae44a12f1874b52cf1e44d2999",
+      "from": "busy:n.busy===!0,",
+      "to": "busy:typeof n.busy==\"boolean\"?n.busy:void 0,"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#FM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#dw (composer-20): the fade-top card paints bg-ground",
+      "fromSha256": "ba3b3998f893707307a2824c4c6de84093f0243cb62cdc0ed5144dbc09f88812",
+      "toSha256": "2b2778f3a8994b18533dd6605a78a6f0d6bd076fbfae2612293b3c0c7a2f696a",
+      "from": "L=f&&\"relative z-0 bg-page\"",
+      "to": "L=f&&\"relative z-0 bg-ground\""
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#FM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#dw (composer-20): the dock-masked card paints bg-ground",
+      "fromSha256": "3cede46f2d2adf6e7b7994da83db7575046e983b52be4a70478342824bb014df",
+      "toSha256": "41f75d7cebbf2f697dbca5ea439b85c70a158511f8208ccdce2d2d947e11bf21",
+      "from": "l(Gt,I,qt,L,R)",
+      "to": "l(Gt,I,\"in-data-cds-dock-masked:relative in-data-cds-dock-masked:z-0 in-data-cds-dock-masked:bg-ground in-data-cds-dock-masked:before:pointer-events-none in-data-cds-dock-masked:before:absolute in-data-cds-dock-masked:before:inset-x-0 in-data-cds-dock-masked:before:bottom-full in-data-cds-dock-masked:before:-z-[1] in-data-cds-dock-masked:before:h-10 in-data-cds-dock-masked:before:content-[''] in-data-cds-dock-masked:before:page-fade-b-soft\",L,R)"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#FM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#uw (composer-20): uw, verbatim: the leaving banner's no-op Dismiss",
+      "fromSha256": "9469b2ed8b9141eb95198e24ae5e60e710280e79859d668ed8a709fbd90c8624",
+      "toSha256": "23e56c8b370ed7d179d7d8170eb33dce19f179b0b5d415db340b3b6136c7bb44",
+      "from": "children:[V,E]})):$[53]}",
+      "to": "children:[V,E]})):$[53]}function noticeLeavingDismiss(){}"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#RM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#mw (composer-20): mw's slot count",
+      "fromSha256": "a7df67dc526d4f2079f8c6a029c6cc232cdb454f55b9ae933b95692790419510",
+      "toSha256": "c3041dd496760619722d3faca5625a3bc5e19e1a402260b310b34be2a7c20bab",
+      "from": "let $=J9(47),",
+      "to": "let $=J9(50),"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#RM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#mw (composer-20): the stack reads its landing label",
+      "fromSha256": "a9f72d7f04eb2324b02ec663a4d795a3f1c1ef879087f308d4830032365ee2e4",
+      "toSha256": "d56d6104728abdb0ab79fdd5213d371ffe7db8f54776515cd2fc875749e8ce28",
+      "from": "m=j(),h=J1($,0,n)",
+      "to": "m=j(),noticesLabel=D(\"notices\",PM.notices),h=J1($,0,n)"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#RM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#mw (composer-20): unchanged effect; its deps local no longer shadows the label hook",
+      "fromSha256": "52a1e047f3e91bc66197c3ef579e14b527a2ae97d17819d501e94195685a7f6a",
+      "toSha256": "7be2e2b0f3bb2f4bd05edb0a33a865b7c6e9f9ef13edca8aba6bd40dc63cb10b",
+      "from": "D,O;J1($,14,T)?(O=()=>{if(T===\"[]\")return;let e=setTimeout(()=>{b(HM)},300);return()=>clearTimeout(e)},D=[T],K2($,14,T,D,O)):(D=$[15],O=$[16]),y(O,D);",
+      "to": "de,O;J1($,14,T)?(O=()=>{if(T===\"[]\")return;let e=setTimeout(()=>{b(HM)},300);return()=>clearTimeout(e)},de=[T],K2($,14,T,de,O)):(de=$[15],O=$[16]),y(O,de);"
+    },
+    {
+      "binding": "shared-26-CGuBxVt9.js#RM",
+      "why": "6.28899.6 shared-26-HtKWSjuR.js#mw (composer-20): landing label attribute, group/notices outline-none classes, no tabIndex, the live region's focus-visible ring",
+      "fromSha256": "6c57b42980c8d12a32f86cb1baf57ecbb41efc0ef2ecffcb311ddc8dfe90696d",
+      "toSha256": "e37b19e53b26989578cbc49d46477b7dd285ed3cad878c4b1ea6f378d2bcaf12",
+      "from": "let V=J0($,28)?K0($,28,{[Rt]:\"\"}):$[28],H=J1($,29,c)?K1($,29,c,k(\"w-full\",c)):$[30],te;if(J4($,31,p,f,r,x)){let e=J3($,36,p,f,r)?K3($,36,p,f,r,(e,t)=>d(FM,{notice:e.notice,masked:f,fadeTop:!p&&t===0,exiting:e.exiting,onExited:C,onDismiss:r},e.notice.key)):$[39];te=x.map(e),K4($,31,p,f,r,x,te)}else te=$[35];let U=J1($,40,te)?K1($,40,te,d(\"div\",{role:\"status\",\"aria-live\":\"polite\",\"aria-atomic\":\"false\",children:te})):$[41];return J4($,42,t,H,U,l)?K4($,42,t,H,U,l,d(\"div\",{ref:t,\"data-cds\":\"ChatComposerNotices\",...V,tabIndex:-1,className:H,\"data-testid\":l,children:U})):$[46]",
+      "to": "let V=J0($,28)?K0($,28,{[Rt]:\"\"}):$[28],noticesLanding=J1($,29,noticesLabel)?K1($,29,noticesLabel,{\"data-cds-landing-label\":noticesLabel}):$[30],H=J1($,31,c)?K1($,31,c,k(\"group/notices w-full outline-none\",c)):$[32],te;if(J4($,33,p,f,r,x)){let e=J3($,38,p,f,r)?K3($,38,p,f,r,(e,t)=>d(FM,{notice:e.notice,masked:f,fadeTop:!p&&t===0,exiting:e.exiting,onExited:C,onDismiss:r},e.notice.key)):$[41];te=x.map(e),K4($,33,p,f,r,x,te)}else te=$[37];let U=J1($,42,te)?K1($,42,te,d(\"div\",{role:\"status\",\"aria-live\":\"polite\",\"aria-atomic\":\"false\",className:\"relative after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:bottom-[var(--cds-gap-xs)] after:rounded-composer after:content-[''] group-focus-visible/notices:after:z-[1] group-focus-visible/notices:after:shadow-focus group-focus-visible/notices:after:outline-hidden\",children:te})):$[43];return J5($,44,t,noticesLanding,H,U,l)?K5($,44,t,noticesLanding,H,U,l,d(\"div\",{ref:t,\"data-cds\":\"ChatComposerNotices\",...V,...noticesLanding,className:H,\"data-testid\":l,children:U})):$[49]"
+    },
+    {
+      "binding": "c227f4d5e-B-FYKrwT.js#nI",
+      "why": "6.28899.6 c8f4a9082-BnxaLu9t.js#e (composer-20): 6.28899.6 17-slot analytics map (drops effort, adds accountNotice/eagerCookie/tokenLimit)",
+      "fromSha256": "76542ed7ff4b069fc7177187a6133fa386dfdd88b1268204a9e7f74d3266dbb5",
+      "toSha256": "3c37b167ef7c2423eb1b08b9bae8a972027ed9c67122401e7f419ee204ef439a",
+      "from": "nI={ops:\"code_ops_warning\",paused:\"code_paused_session\",environment:\"code_environment_status\",acorn:\"code_acorn\",credits:\"code_credits_required_info\",effort:\"code_max_effort_warning\",workflow:\"code_workflow_size_warning\",limit:\"code_usage_limit\",refusal:\"code_refusal_fallback\",sleep:\"code_sleep_interruption\",keptAwake:\"code_keep_awake\",bridge:\"code_offline_bridge\",hostSandbox:\"code_host_sandbox_warning\",repository:\"code_repository_review\",credentialNudge:\"code_credential_nudge\"}",
+      "to": "nI={ops:\"code_ops_warning\",accountNotice:\"code_account_notice\",paused:\"code_paused_session\",environment:\"code_environment_status\",acorn:\"code_acorn\",credits:\"code_credits_required_info\",workflow:\"code_workflow_size_warning\",eagerCookie:\"code_eager_cookie\",limit:\"code_usage_limit\",tokenLimit:\"code_token_limit\",refusal:\"code_refusal_fallback\",sleep:\"code_sleep_interruption\",keptAwake:\"code_keep_awake\",bridge:\"code_offline_bridge\",hostSandbox:\"code_host_sandbox_warning\",repository:\"code_repository_review\",credentialNudge:\"code_credential_nudge\"}"
+    },
+    {
+      "binding": "c227f4d5e-B-FYKrwT.js#rI",
+      "why": "6.28899.6 c8d7a2567-B7Y7deuv.js#z_ (composer-20): 6.28899.6 z_ 17-slot order (drops effort, adds accountNotice/eagerCookie/tokenLimit)",
+      "fromSha256": "44e414c25669a6f042aabc28815f93ab730d734ac583329fcbba05597fe22bae",
+      "toSha256": "58b9abf1c8553e6f2f14dcb3717c4807bd682c1d2dda5acddd6f10f8d7397c4b",
+      "from": "rI=[\"ops\",\"paused\",\"environment\",\"acorn\",\"credits\",\"effort\",\"workflow\",\"limit\",\"refusal\",\"sleep\",\"keptAwake\",\"bridge\",\"hostSandbox\",\"repository\",\"credentialNudge\"]",
+      "to": "rI=[\"ops\",\"accountNotice\",\"paused\",\"environment\",\"acorn\",\"credits\",\"workflow\",\"eagerCookie\",\"limit\",\"tokenLimit\",\"refusal\",\"sleep\",\"keptAwake\",\"bridge\",\"hostSandbox\",\"repository\",\"credentialNudge\"]"
+    },
+    {
+      "binding": "c227f4d5e-B-FYKrwT.js#uY",
+      "why": "6.28899.6 c8d7a2567-B7Y7deuv.js#Jy (composer-20): 6.28899.6 Jy tail notice selector adds pausedNotice and movedModelNotice",
+      "fromSha256": "05229bdbdf57cee92c1ffcbe8af98dbb402ce4102b583544ed2a268fdd0ea633",
+      "toSha256": "290d8c1d8966144e6ae1348f94b56750805056532723c46971bc4e59177f6f8c",
+      "from": "function uY({sleepNotice:e,refusalFallbackNotice:t,keepAwakeNotice:n,newerModelNotice:r}){return e??t??n??r??void 0}",
+      "to": "function uY({sleepNotice:e,pausedNotice:p,refusalFallbackNotice:t,keepAwakeNotice:n,movedModelNotice:m,newerModelNotice:r}){return e??p??t??n??m??r??void 0}"
+    },
+    {
+      "binding": "c227f4d5e-B-FYKrwT.js#fY",
+      "why": "6.28899.6 c8d7a2567-B7Y7deuv.js#Xy (composer-20): 6.28899.6 Xy scope-store setter adds pausedNotice and movedModelNotice",
+      "fromSha256": "a07ab6ba39cfd8a31416f66778f52a4f349ac6dd7d59075e3644459602ad5290",
+      "toSha256": "416a03e95586e60169551f3b9b66495ee0887c2205a9db9fa25c81a85021df29",
+      "from": "function fY(e,t){switch(e){case\"sleepNotice\":return{sleepNotice:t};case\"refusalFallbackNotice\":return{refusalFallbackNotice:t};case\"keepAwakeNotice\":return{keepAwakeNotice:t};case\"newerModelNotice\":return{newerModelNotice:t}}}",
+      "to": "function fY(e,t){switch(e){case\"sleepNotice\":return{sleepNotice:t};case\"pausedNotice\":return{pausedNotice:t};case\"refusalFallbackNotice\":return{refusalFallbackNotice:t};case\"keepAwakeNotice\":return{keepAwakeNotice:t};case\"movedModelNotice\":return{movedModelNotice:t};case\"newerModelNotice\":return{newerModelNotice:t}}}"
     }
   ],
   "publicAssets": []

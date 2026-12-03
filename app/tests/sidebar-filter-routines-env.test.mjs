@@ -3,6 +3,7 @@
 // unrelated snapshot; a right-click inside an open heading menu reaching the blank-area menu), checked against
 // 2.42304.0. Nothing opens a window: source locks, the pure model, SSR markup of the real SourceSidebar, and the pending
 // fold overlay driven directly.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) + chat-renderer-v4 read document / body.style / DOMParser at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

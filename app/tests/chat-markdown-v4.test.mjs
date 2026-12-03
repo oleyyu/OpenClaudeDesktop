@@ -60,6 +60,9 @@ i18n.setLocale('en-US');
 const prose = await load('chat-prose.mjs');
 const block = await load('code-block.mjs');
 const support = await load('code-block-support.mjs');
+// prep 11-26 (cds-core wave cc3): the five code-block contexts are cds-core's (ctx_shared31_Kw / _Ww / _Gw, ctx_shared11_Em / _Ms),
+// linked by code-block.mjs; a provider takes them from the facade. (was: support.CodeBlock*Context / block.CodeBlock*Context.)
+const facade = await server.ssrLoadModule('/src/cds-core.mjs');
 const { invariant } = await load('invariant.mjs');
 const C = block.ChatMarkdownComponents;
 const CITATION = ':antCitation[]{citations="0b7f2a52-1b4f-4b47-9e1f-3a7c2f1d0e9a"}';
@@ -77,7 +80,12 @@ test('both contracts regenerate byte for byte; the 3.6556.2 graph and its consum
     assert.match(texts, /from "\.\.\/chat-markdown\//, area);
     assert.doesNotMatch(texts, /chat-markdown-v4/, area);
   }
-  assert.match(readFileSync(path.join(app, 'src/source-chat-markdown.jsx'), 'utf8'), /from '\.\/generated\/chat-markdown\/code-block\.mjs'/);
+  // was: source-chat-markdown.jsx imported useCodeBlockTheme from the 3.6556.2 folder. U-ALL-FIX-1126 r4-06 (transcript lane):
+  // it draws through chat-renderer-v4 (EP → Mu, whose code blocks are this graph's) and imports no 3.6556.2 Markdown; the
+  // manifest's isolatedGraph.heldBy still names it (regenerating would re-pin every graph linking chat-markdown-v4).
+  const hostMarkdown = readFileSync(path.join(app, 'src/source-chat-markdown.jsx'), 'utf8');
+  assert.match(hostMarkdown, /from '\.\/generated\/chat-renderer-v4\/index\.mjs'/);
+  assert.doesNotMatch(hostMarkdown, /generated\/chat-markdown\//);
 
   assert.equal(manifest.referenceVersion, '4.16336.0');
   assert.equal(manifest.referenceSnapshot, 'snapshots/claude-4.16336.0-20261104');
@@ -107,7 +115,8 @@ test('each root is the 4.16336.0 binding its chunk exports under the proved alia
   assert.deepEqual(roots, {
     'cds-parts.mjs': { Ca: 'Nf', uo: 'If' },
     'invariant.mjs': { Ht: 'r' },
-    'code-block-support.mjs': { lv: 'Ur', Kw: 'Et', Ww: 'Tt', Gw: 'wt', __: 'Wr' },
+    // prep 11-26 (cds-core wave cc3): Kw / Ww / Gw are cds-core publicNames, linked (was: { lv: 'Ur', Kw: 'Et', Ww: 'Tt', Gw: 'wt', __: 'Wr' }).
+    'code-block-support.mjs': { lv: 'Ur', __: 'Wr' },
     'stable-callback.mjs': { Se: 'NT' },
     'clipboard.mjs': { J$: 'Ei' },
     'chat-prose.mjs': { X_: 'on', W_: 'cn' },
@@ -121,11 +130,15 @@ test('each root is the 4.16336.0 binding its chunk exports under the proved alia
     }
   }
   // The semantic exports keep the 3.6556.2 names (chat-renderer / code-transcript link them by name at the cutover).
-  assert.deepEqual(mod('code-block.mjs').exports, { Qg: 'ChatMarkdownComponents', Jg: 'ChatCodeBlock', Ns: 'useCodeBlockTheme', Dm: 'useCodeBlockStreaming',
-    Em: 'CodeBlockStreamingContext', Ms: 'CodeBlockModeFallbackContext' });
+  // prep 11-26 (cds-core wave cc3): Em / Ms (and shared-31 Kw / Ww / Gw below) are cds-core publicNames now, linked, not
+  // re-exported here. Was: code-block.mjs also Em: 'CodeBlockStreamingContext', Ms: 'CodeBlockModeFallbackContext';
+  // code-block-support.mjs also Kw: 'CodeBlockFindOmittedContext', Ww: 'CodeBlockHeaderActionsContext', Gw: 'CodeBlockCopyCallbackContext'.
+  assert.deepEqual(mod('code-block.mjs').exports, { Qg: 'ChatMarkdownComponents', Jg: 'ChatCodeBlock', Ns: 'useCodeBlockTheme', Dm: 'useCodeBlockStreaming' });
   assert.deepEqual(mod('chat-prose.mjs').exports, { X_: 'ChatProse', W_: 'Prose' });
-  assert.deepEqual(mod('code-block-support.mjs').exports, { lv: 'stripCitationDirectives', Kw: 'CodeBlockFindOmittedContext', Ww: 'CodeBlockHeaderActionsContext',
-    Gw: 'CodeBlockCopyCallbackContext', __: 'antCitationDirective' });
+  assert.deepEqual(mod('code-block-support.mjs').exports, { lv: 'stripCitationDirectives', __: 'antCitationDirective' });
+  for (const [target, local, name] of [['code-block.mjs', 'Em', 'ctx_shared11_Em'], ['code-block.mjs', 'Ms', 'ctx_shared11_Ms'], ['code-block.mjs', 'Xg', 'state_shared11_Xg'],
+    ['code-block.mjs', 'Kw', 'ctx_shared31_Kw'], ['code-block.mjs', 'Ww', 'ctx_shared31_Ww'], ['code-block.mjs', 'Gw', 'ctx_shared31_Gw']])
+    assert.ok(mod(target).imports.some(i => i.original === local && i.kind === 'shared-graph' && i.publicName === name), `${target} links ${local} as ${name}`);
   // Official evidence: Qg's `pre` is the code block, which reads the three shared-31 contexts and the shared-1 copy hook.
   const shared11 = chunk('shared-11-CNsu0Zu8.js');
   for (const s of ['pre:Jg', '"CodeBlock children must be a string"', 'Kg=y(function(e){', '"data-testid":"code-block-copy"', 'X_ as on', 'Qg as vn', 'Ns as $n',
@@ -133,7 +146,7 @@ test('each root is the 4.16336.0 binding its chunk exports under the proved alia
     assert.ok(shared11.includes(s) || shared11.includes(s.replace(/`/g, '"')), s);
 });
 
-test('sharedGraph cds-core: linked by publicName, held copies equal, compiler helpers proved, no module state cut twice (D46 = 0)', () => {
+test('sharedGraph cds-core: linked by publicName, held copies equal, compiler helpers proved, no module state cut twice (D46 = 0)', async () => {
   const held = new Map(core.modules.flatMap(m => m.bindings.map(b => [`${path.basename(m.source)}#${b.name}`, b.sha256])));
   const published = new Map(Object.entries(core.publicNames).map(([name, e]) => [`${e.file}#${e.local}`, { name, ...e }]));
   const linked = [];
@@ -147,8 +160,9 @@ test('sharedGraph cds-core: linked by publicName, held copies equal, compiler he
     assert.equal(i.linkedSha256, sha(rawDeclaration(file, i.original)));
     linked.push(entry.name);
   }
+  // prep 11-26 (cds-core wave cc3): plus the five code-block contexts and the shared-11 Xg collection (was: the nine without them).
   assert.deepEqual([...new Set(linked)].sort(), ['CdsBanner', 'CdsButton', 'CdsIcon', 'CdsOwnerWindowContext', 'cdsClassNames', 'clsx', 'useCdsModeSnapshot',
-    'useDirection', 'useEventCallback'].sort());
+    'useDirection', 'useEventCallback', 'ctx_shared11_Em', 'ctx_shared11_Ms', 'ctx_shared31_Gw', 'ctx_shared31_Kw', 'ctx_shared31_Ww', 'state_shared11_Xg'].sort());
   // Held by cds-core without a publicName: only the pure compiler helpers and cdsSizeAttributes, each hash-equal.
   const proved = official.assertCompilerHelpers(chunk(official.sharedFrame));
   assert.deepEqual(mod('compiler-helpers.mjs').bindings.map(b => b.name).sort(), Object.keys(mod('compiler-helpers.mjs').exports).sort());
@@ -159,11 +173,25 @@ test('sharedGraph cds-core: linked by publicName, held copies equal, compiler he
   const cut = manifest.modules.flatMap(m => m.bindings.map(b => `${m.source}#${b.name}`)).filter(key => held.has(key));
   assert.deepEqual(cut.sort(), manifest.modules.flatMap(m => m.heldByCdsCore.map(n => `${m.source}#${n}`)).sort());
   // None of them is module state (a context or a module-level collection): functions, the runtime alias, the sentinel.
+  // pass 2 Core (U-ALL-FIX-1126): since wave cc3 cds-core holds the whole code-block closure of shared-11 / shared-31 /
+  // vendor-all-0 unpublished, and this graph cuts it again as the same declarations (its closure binds the host answers rl
+  // ChatSyntaxHighlighter / Ug ChatMermaidDiagram, so it cannot link cds-core's copy): memo components (Jg / Kg / vi / yi), the
+  // markdown component table Qg, the second Prism theme js, the empty default Wg, the copy labels hi / gi / _i, class strings,
+  // size limits and the citation expressions. Named one by one and each classified pure by d1-lib (the D1 gate's own test),
+  // not a pattern. (was: functions, J9, J8 and As only)
+  const d1 = await import(path.resolve(app, '../analysis/claude-4.16336.0-migrate-20261104/d1/d1-lib.mjs'));
+  const heldValues = new Set(['vendor-all-0-uUCo-eCX.js#Vt', ...['y_', '__', 'v_'].map(n => `shared-31-C9BqSSuD.js#${n}`),
+    ...['Qg', 'Jg', 'ii', 'yi', 'ai', 'oi', 'si', 'ci', 'li', 'ui', 'vi', 'hi', 'gi', '_i', 'js', 'Wg', 'Kg', 'qg', 'Yg', 'xi'].map(n => `shared-11-CNsu0Zu8.js#${n}`)]);
   for (const key of cut) {
     const [file, name] = key.split('#'), text = rawDeclaration(file, name);
     // wave cc2 adds clipboard Y$, an async function (was: /^function /).
-    assert.ok(/^(async )?function /.test(text) || /^J9=[\w$]+$/.test(text) || /^J8=Symbol\.for\("react\.memo_cache_sentinel"\)$/.test(text), `${key}: ${text.slice(0, 60)}`);
+    // prep 11-26 (cds-core wave cc3): cds-core now also holds shared-11 As, the code block's Prism theme (a frozen-by-use style
+    // object literal that nothing writes), cut again as the same declaration; named here, not a pattern (was: no object literal).
+    assert.ok(/^(async )?function /.test(text) || /^J9=[\w$]+$/.test(text) || /^J8=Symbol\.for\("react\.memo_cache_sentinel"\)$/.test(text) ||
+      (key === 'shared-11-CNsu0Zu8.js#As' && /^As=\{'code\[class\*="language-"\]'/.test(text)) || heldValues.has(key), `${key}: ${text.slice(0, 60)}`);
+    if (heldValues.has(key)) assert.deepEqual(d1.classify(file, name).kinds, ['pure'], `${key} is no module state (d1-lib)`);
   }
+  assert.deepEqual(cut.filter(key => heldValues.has(key)).sort(), [...heldValues].sort());
   // No dynamic import, no 3.6556.2 view-tabs / working-line / chat-markdown import.
   for (const m of manifest.modules) {
     const text = readFileSync(path.join(out, m.target), 'utf8');
@@ -204,13 +232,13 @@ test('SSR: ChatProse is Prose with the font-claude-response body font', () => {
 
 test('SSR: a fence is shared-11 Jg: caption, copy button, code-block__code body; CR / citation directives are dropped', () => {
   const html = renderToStaticMarkup(h(C.pre, { className: 'language-python' }, `print(1)\r\n${CITATION}\n`));
-  assert.match(html, /^<div role="group" aria-label="python code" tabindex="0" dir="ltr" class="relative group\/copy bg-bg-000\/50 border-0\.5 border-border-400 rounded-\[var\(--msg-block-radius,0\.5rem\)\] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100">/);
+  assert.match(html, /^<div role="group" aria-label="python code" tabindex="0" dir="ltr" class="relative group\/copy bg-bg-000\/50 border-0\.5 border-border-400 rounded-\[var\(--msg-block-radius,0\.5rem\)\] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-100">/); // claude-6.28899.6-1to1 chat-14: shared-5 Ty focus-visible:outline-hidden
   const copy = html.match(/<button [^>]*data-testid="code-block-copy"[^>]*>/)?.[0] ?? '';
   assert.match(copy, /data-cds="Button"/);
   assert.match(copy, /aria-label="Copy to clipboard"/);
   assert.match(html, /<span role="status" class="sr-only"><\/span>/);
-  assert.match(html, /<div class="text-secondary text-caption-regular font-sans p-3\.5 pb-0">python<\/div>/);
-  assert.match(html, /<div class="overflow-x-auto"><pre class="code-block__code !my-0 !rounded-\[var\(--msg-block-radius,0\.5rem\)\] !text-sm !leading-relaxed p-3\.5"><code class="language-python" style="white-space:pre">print\(1\)\n<\/code><\/pre><\/div><\/div>$/);
+  assert.match(html, /<div class="text-secondary text-caption-regular font-sans p-3\.5 pb-0 print:break-after-avoid">python<\/div>/); // claude-6.28899.6-1to1 chat-14: shared-5 Ty caption, size variable
+  assert.match(html, /<div class="overflow-x-auto"><pre class="code-block__code !my-0 !rounded-\[var\(--msg-block-radius,0\.5rem\)\] !text-\[length:var\(--msg-code-block-size,0\.875rem\)\] !leading-relaxed p-3\.5"><code class="language-python" style="white-space:pre">print\(1\)\n<\/code><\/pre><\/div><\/div>$/);
   assert.doesNotMatch(html, /antCitation|data-find-omitted|\r/);
   // No language: no caption, long lines wrap.
   const plain = renderToStaticMarkup(h(C.pre, {}, 'long line'));
@@ -223,17 +251,17 @@ test('SSR: a fence is shared-11 Jg: caption, copy button, code-block__code body;
   assert.match(bare, /class="sticky opacity-0 pointer-events-none [^"]*float-end \[background:inherit\]"/);
   assert.match(bare, /<pre class="code-block__code w-max min-w-full pe-14"><code class="language-js !text-primary" style="white-space:pre">x<\/code><\/pre>/);
   // Find-omitted (shared-31 Et) marks the caption.
-  const omitted = renderToStaticMarkup(h(support.CodeBlockFindOmittedContext.Provider, { value: true }, h(C.pre, { className: 'language-sh' }, 'ls')));
-  assert.match(omitted, /<div class="text-secondary text-caption-regular font-sans p-3\.5 pb-0" data-find-omitted="">sh<\/div>/);
+  const omitted = renderToStaticMarkup(h(facade.ctx_shared31_Kw.Provider, { value: true }, h(C.pre, { className: 'language-sh' }, 'ls')));
+  assert.match(omitted, /<div class="text-secondary text-caption-regular font-sans p-3\.5 pb-0 print:break-after-avoid" data-find-omitted="">sh<\/div>/);
   // Header actions (shared-31 Tt) get the content, a getter and the language.
   let seen;
-  const actions = renderToStaticMarkup(h(support.CodeBlockHeaderActionsContext.Provider, { value: arg => { seen = arg; return h('b', null, 'act'); } }, h(C.pre, { className: 'language-sh' }, 'ls')));
+  const actions = renderToStaticMarkup(h(facade.ctx_shared31_Ww.Provider, { value: arg => { seen = arg; return h('b', null, 'act'); } }, h(C.pre, { className: 'language-sh' }, 'ls')));
   assert.equal(seen.content, 'ls');
   assert.equal(seen.language, 'sh');
   assert.equal(typeof seen.getContent, 'function');
   assert.match(actions, /<b>act<\/b><button [^>]*data-testid="code-block-copy"/);
   // A bare block keeps room for the actions at the end of its body (pe-20 with actions, pe-14 without).
-  const bareActions = renderToStaticMarkup(h(support.CodeBlockHeaderActionsContext.Provider, { value: () => null }, h(C.pre, { className: 'language-sh', bare: true }, 'ls')));
+  const bareActions = renderToStaticMarkup(h(facade.ctx_shared31_Ww.Provider, { value: () => null }, h(C.pre, { className: 'language-sh', bare: true }, 'ls')));
   assert.match(bareActions, /<pre class="code-block__code w-max min-w-full pe-20">/);
 });
 
@@ -246,7 +274,7 @@ test('SSR: oversize code shows the shared-11 yi notice instead of highlighting',
 test('SSR: inline code is Qg.code: plain, chip, a math class as a span, other classes dropped', () => {
   assert.equal(renderToStaticMarkup(h(C.code, { variant: 'plain' }, 'npm test')), '<code dir="ltr">npm test</code>');
   assert.equal(renderToStaticMarkup(h(C.code, { className: 'language-js foo' }, 'a')),
-    '<code dir="ltr" class="bg-text-200/5 border border-0.5 border-border-300 text-danger-000 whitespace-pre-wrap rounded-[0.4rem] px-1 py-px text-[0.9rem] language-js">a</code>');
+    '<code dir="ltr" class="cds-inline-code language-js">a</code>'); // claude-6.28899.6-1to1 chat-13: shared-5 Oy
   assert.equal(renderToStaticMarkup(h(C.code, { className: 'math-inline' }, 'x^2')), '<span dir="ltr" class="math-inline">x^2</span>');
   assert.equal(renderToStaticMarkup(h(C.code, { variant: 'plain' }, `a${CITATION}b`)), '<code dir="ltr">ab</code>');
 });
@@ -254,9 +282,9 @@ test('SSR: inline code is Qg.code: plain, chip, a math class as a span, other cl
 test('useCodeBlockTheme: the CDS mode store, else the fallback context ("light"); pure helpers', () => {
   const Theme = () => { const t = block.useCodeBlockTheme(); return h('i', null, `${t.mode}:${t.codeStyle['code[class*="language-"]'].color}`); };
   assert.equal(renderToStaticMarkup(h(Theme)), '<i>light:hsl(220, 20%, 10%)</i>');
-  assert.equal(renderToStaticMarkup(h(block.CodeBlockModeFallbackContext.Provider, { value: 'dark' }, h(Theme))), '<i>dark:hsl(220, 15%, 93%)</i>');
+  assert.equal(renderToStaticMarkup(h(facade.ctx_shared11_Ms.Provider, { value: 'dark' }, h(Theme))), '<i>dark:hsl(220, 15%, 93%)</i>');
   const Streaming = () => String(block.useCodeBlockStreaming());
-  assert.equal(renderToStaticMarkup(h(block.CodeBlockStreamingContext.Provider, { value: true }, h(Streaming))), 'true');
+  assert.equal(renderToStaticMarkup(h(facade.ctx_shared11_Em.Provider, { value: true }, h(Streaming))), 'true');
   assert.equal(support.stripCitationDirectives(`x${CITATION}y`), 'xy');
   assert.equal(support.antCitationDirective, 'antCitation');
   assert.throws(() => invariant(false, 'm'), /^Error: Invariant failed$/);
@@ -281,8 +309,10 @@ test('generation stops: a renamed alias, a root that is not unique, a cds-core p
   await assert.rejects(extractContract(variant(m => (m.target === 'chat-prose.mjs' ? { ...m, aliases: { ...m.aliases, X_: 'cn' } } : null), 'chat-prose.mjs'), { check: false }),
     /chat-prose\.mjs: shared-11-CNsu0Zu8\.js exports cn as W_, not X_/);
   await assert.rejects(extractContract(variant(m => (m.target === 'code-block-support.mjs'
-    ? { ...m, features: { ...m.features, Ww: [official.looseFeature('= w(null)')] } } : null), 'code-block-support.mjs'), { check: false }),
-  /code-block-support\.mjs: root Ww is not the unique declaration with its features \([^)]*Gw[^)]*\)/);
+    ? { ...m, features: { ...m.features, lv: [official.looseFeature('return')] } } : null), 'code-block-support.mjs'), { check: false }),
+  // prep 11-26 (cds-core wave cc3): Ww is linked now, so the non-unique root is lv with a feature every function matches (was: Ww
+  // with '= w(null)', which also matched Gw).
+  /code-block-support\.mjs: root lv is not the unique declaration with its features/);
   await assert.rejects(extractContract(variant(m => (m.target === 'cds-parts.mjs'
     ? { ...m, exports: { ...m.exports, Xu: 'CdsButton' }, aliases: { ...m.aliases, Xu: 'Id' }, features: { ...m.features, Xu: ['"data-cds": "Button"'] } } : null), 'cds-parts.mjs'), { check: false }),
   /root shared-frame-CJdE5Ria\.js#Xu is the cds-core publicName CdsButton; link it instead/);

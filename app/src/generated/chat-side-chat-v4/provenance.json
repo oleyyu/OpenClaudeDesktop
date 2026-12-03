@@ -9,13 +9,13 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "code-composer-v4": "8bc461c9b527667c1f1a21a7c06600bd549fda04b0af793429305de8580ca20d",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649",
-    "session-rail-kit-v4": "d503708edd688b20c3a92e35cfcd097c048a90deda862533044d2973cd6043e2",
-    "cowork-progress-v4": "e5501ac28f6c72be0c01e5278e0b22159f48d63e1a3a61349e0c4eca8bd504a7"
+    "code-composer-v4": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
+    "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061",
+    "cowork-progress-v4": "6a9ee1f9b09f60b505ecf45c019a033b9ec894a687c778c3b4976b8395b7af7b"
   },
   "roots": [
     {
@@ -112,14 +112,14 @@
     {
       "original": "shared-1-D1bGaTaN.js#C6",
       "name": "useShortcut",
-      "hostAdapter": "src/source-chat-side-chat-adapters.jsx",
+      "hostAdapter": "src/source-chat-side-chat-host.jsx",
       "declarationSha256": "05f2fc55fbc616ba5c8434c63158dd329eee83cd9b7a8c9782bd1ea3328131d4",
       "pinned": true
     },
     {
       "original": "c9451a5b2-CKJkvosR.js#o",
       "name": "streamChatSideQuestion",
-      "hostAdapter": "src/source-chat-side-chat-adapters.jsx",
+      "hostAdapter": "src/source-chat-side-chat-host.jsx",
       "declarationSha256": "71f32b953dec2e187dbd64622da53e3e52fd4560a13788beb664e49190a95575",
       "pinned": true
     },

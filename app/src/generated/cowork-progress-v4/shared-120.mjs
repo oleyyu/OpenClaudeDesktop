@@ -10,6 +10,6 @@ function Ye() {
 function Xe(e, t) {
   return t === "rtl" || (Ue(e, t) && !Array.from(e).some(fe));
 }
-var Xn = `dframe-card rounded-lg bg-[var(--df-sidebar-bg,var(--cds-surface-1))] [box-shadow:var(--df-shadow-card,none)] ${_}`;
+var Xn = `dframe-card rounded-lg ground-[var(--df-sidebar-bg,var(--cds-surface-1))] [box-shadow:var(--df-shadow-card,none)] ${_}`;
 var Zn = `rounded-[calc(var(--cds-radius)+2px)] bg-surface-2 shadow-panel-sm ${_}`;
 export { Xe, Xn, Ye, Zn };

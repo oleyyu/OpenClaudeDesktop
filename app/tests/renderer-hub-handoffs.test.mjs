@@ -1,5 +1,6 @@
 // Renderer hub wiring: the attachment note on cores that drop file mentions (sent, shown, titled, recalled, queued),
 // the MCP elicitation's correlated tool-call row, and the Plan → implement handoff on cores without permission hints.
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";

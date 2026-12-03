@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -286,6 +287,14 @@ test('settings-14 W linkifies the description through the original c79fa23ba lin
   // Plain text stays a string (no link, no wrapper).
   assert.equal(renderToStaticMarkup(h(Sections.OverviewDescription, { description: 'No links here' })),
     '<section class="flex flex-col gap-sm"><h3 class="text-caption text-secondary">Description</h3><p dir="auto" class="whitespace-pre-wrap break-words text-primary text-body">No links here</p></section>');
+  // panes-21: 6.28899.6 cae01a6fc#J connectorPageStyle uses "text-heading leading-[1.65rem]" outside unified plugins UI.
+  assert.equal(renderToStaticMarkup(h(Sections.OverviewDescription, { description: 'Connector copy', connectorPageStyle: true })),
+    '<section class="flex flex-col gap-sm"><p dir="auto" class="whitespace-pre-wrap break-words text-primary text-heading leading-[1.65rem]">Connector copy</p></section>');
+  // panes-21: 6.28899.6 shared-19#lD supports optional railTop and below slots.
+  const withTop = renderToStaticMarkup(h(Layout.PluginOverviewLayout, { main: h('div', null, 'M'), railTop: h('span', null, 'T') }));
+  assert.match(withTop, /<aside class="flex w-full shrink-0 flex-col gap-md md:w-60 max-md:hidden"><div class="max-md:hidden"><span>T<\/span><\/div><\/aside>/);
+  const withBelow = renderToStaticMarkup(h(Layout.PluginOverviewLayout, { main: h('div', null, 'M'), below: h('footer', null, 'B'), connectorPageStyle: true }));
+  assert.match(withBelow, /<footer>B<\/footer><\/div>$/);
   // The link element is the original b's: cds-core CdsTextLink with the c4acc1503 handlers.
   const tree = shallow(Sections.OverviewDescription, { description: 'https://example.com' });
   const [link] = findAll(tree, node => node.type === Cds.CdsTextLink);

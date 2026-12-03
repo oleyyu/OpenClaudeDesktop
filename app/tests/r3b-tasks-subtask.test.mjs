@@ -108,7 +108,10 @@ test('tasks-05 generated: yr (the fork\'s provisional title) and c8f38bf1f l (st
   assert.deepEqual(manifest.modules.map(entry => entry.exports), [{ Tl: 'lazyValue' }, { M_: 'isInvisibleCharacter', kv: 'isHiddenCharacter' },
     { ID: 'quotedMentionPrefix' }, { mk: 'pathBasename' },
     { o: 'stripLeadingInvisible', s: 'startsWithCommandAfterInvisible', c: 'stripLeadingHidden', l: 'startsWithCommand' }, { yr: 'subtaskTitle' }]);
-  assert.deepEqual(manifest.modules.map(entry => entry.bindings.map(b => b.name)), [['Tl'], ['j_', 'M_', 'yv', 'Cv', 'Dv', 'kv'], ['ID'], ['mk'],
+  // pass 2 Core (cds-core wave cc4): cds-core publishes shared-212 kv (isHiddenCharacter) and holds its closure, so kv is
+  // linked from cds-core (invisible-character.mjs re-exports it, command-prefix.mjs links it) and yv / Cv / Dv, read only
+  // by kv, are not cut here; M_ / j_ are cut again as cds-core's declarations. (was: ['j_', 'M_', 'yv', 'Cv', 'Dv', 'kv'])
+  assert.deepEqual(manifest.modules.map(entry => entry.bindings.map(b => b.name)), [['Tl'], ['j_', 'M_'], ['ID'], ['mk'],
     ['r', 'i', 'a', 'o', 's', 'c', 'l'], ['yr']]);
   // Every binding is the official declaration, byte for byte; every module matches its recorded hash; only generated
   // imports (routines-shared is 3.6556.2, so shared-0 Tl is cut here again). Since cds-core wave 5 cds-core holds Tl too
@@ -124,8 +127,14 @@ test('tasks-05 generated: yr (the fork\'s provisional title) and c8f38bf1f l (st
       assert.ok(node, `${entry.source} declares ${binding.name}`);
       assert.equal(binding.sha256, sha(chunk.slice(node.start, node.end)), `${entry.target} ${binding.name}`);
     }
-    assert.deepEqual(entry.heldByCdsCore, entry.target === 'lazy-value.mjs' ? ['Tl'] : [], entry.target);
-    for (const imported of entry.imports) assert.equal(imported.kind, 'generated', `${entry.target} ${imported.local}`);
+    // pass 2 Core (cds-core wave cc4): invisible-character.mjs cuts M_ / j_ as cds-core's held declarations and it and
+    // command-prefix.mjs link kv from cds-core (shared-graph). (was: held only Tl; only generated imports)
+    const heldExpected = { 'lazy-value.mjs': ['Tl'], 'invisible-character.mjs': ['M_', 'j_'] };
+    assert.deepEqual(entry.heldByCdsCore, heldExpected[entry.target] ?? [], entry.target);
+    for (const imported of entry.imports) {
+      if (imported.kind === 'shared-graph') assert.match(imported.via, /^shared-212-BHMAi0oa\.js(#kv|:ob \(kv\))$/, `${entry.target} ${imported.local}`);
+      else assert.equal(imported.kind, 'generated', `${entry.target} ${imported.local}`);
+    }
   }
   for (const entry of manifest.modules) assert.doesNotMatch(fs.readFileSync(path.join(app, 'src/generated/r3b-tasks', entry.target), 'utf8'), /routines-shared|3\.6556\.2/);
   // D1: no other 4.16336.0 graph slices these bindings (one copy). The one exception is the region-plan
@@ -141,7 +150,12 @@ test('tasks-05 generated: yr (the fork\'s provisional title) and c8f38bf1f l (st
   // unpublished, so by the rule above they cannot link it and cut the same declaration (byte-identity is asserted below).
   // When cds-core publishes Tl (addendum queue), every area here must link it instead and this set shrinks back.
   // was: new Set(['r4e-plugin', 'cds-core', 'routines-shared-v4'])
-  const resliceAllowed = new Map([['shared-0-CnnWnVrT.js#Tl', new Set(['r4e-plugin', 'cds-core', 'routines-shared-v4', 'settings-desktop-v4', 'settings-account-v4', 'transcript-rows-v4'])]]);
+  // pass 2 Core (cds-core wave cc4): cds-core holds shared-212 M_ / j_ unpublished (closure of the kv it publishes); the
+  // same rule applies to them. (was: Tl only)
+  // pass 2 Core: the integration lane area cowork-timeline-v4 (cowork progress timeline closure) reaches shared-0 Tl too and,
+  // by the same rule (cds-core holds it unpublished), cuts the same declaration. (was: the set without cowork-timeline-v4)
+  const resliceAllowed = new Map([['shared-0-CnnWnVrT.js#Tl', new Set(['r4e-plugin', 'cds-core', 'routines-shared-v4', 'settings-desktop-v4', 'settings-account-v4', 'transcript-rows-v4', 'cowork-timeline-v4'])],
+    ['shared-212-BHMAi0oa.js#M_', new Set(['cds-core'])], ['shared-212-BHMAi0oa.js#j_', new Set(['cds-core'])]]);
   const cdsCore = JSON.parse(fs.readFileSync(path.join(app, 'src/generated/cds-core/manifest.json'), 'utf8'));
   for (const key of resliceAllowed.keys()) {
     const [file, local] = key.split('#');

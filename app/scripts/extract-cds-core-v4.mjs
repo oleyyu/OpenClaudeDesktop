@@ -71,6 +71,15 @@
 //     (BaseMenuCheckboxItem), the UserMessage compound shared-3 Bd (UserMessage) and the module state its closure brings
 //     along (shared-2 km / zm / Bm / W8 / G8 / Q8 / Y5 / X5, shared-3 ll). Each is a pinned published binding, exported under
 //     its own local.
+//   - wave cc3 (pins.merge.wavecc3.publicNames, cds-integrate/merge-pins-wavecc3.mjs, stage 16cc3): names appended after the
+//     wave-cc2 ones in fragment order (chat-cowork-1to1-20261126 prep step, U-ALL-FIX-1126 Q16): HumanTextBlock (shared-60 ft,
+//     the UserMessage body), the c851b27a8 latex load / placeholder writers and the module state ft's closure brings along,
+//     with chunks shared-40 / vendor-utils; the eleven lazy chunks the closure imports are runSlicer absentChunks
+//     (pins.absentChunks). Each is a pinned published binding, exported under its own local.
+//   - wave cc4 (pins.merge.wavecc4.publicNames, cds-integrate/merge-pins-wavecc4.mjs, stage 17cc4): names appended after the
+//     wave-cc3 ones in fragment order (chat-cowork-1to1-20261126 pass 2 Core step): trackHoverQuickReplySent (c68c4283d Nu),
+//     the module state the shell / composer / library lane closures share (shared-0 / 25 / 62 / 123 / 212) and the module state
+//     its closure brings along. Each is a pinned published binding, exported under its own local.
 // Edit this file or the pilot config, never src/generated/cds-core.
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -191,6 +200,25 @@ for (const e of wavecc2) {
   if (!pin || pin.file !== e.file || pin.local !== e.local) throw Error(`cds-core wave-cc2 name ${e.name} is not pinned as a published binding ${e.file}#${e.local}`);
   if (stage4.has(e.name) || stage5.has(e.name) || stage5b.has(e.name) || stage6.has(e.name) || stage7.has(e.name) || stage8.has(e.name) || stage8s.has(e.name) || stage8a.has(e.name) || stage8b.has(e.name) || stage8c.has(e.name) || stage8d.has(e.name) || pins.roots[e.name] || contexts[e.name]) throw Error(`cds-core wave-cc2 name ${e.name} is already published`);
 }
+const stagecc2 = new Set(wavecc2.map((e) => e.name));
+// wave cc3 (pins.merge.wavecc3.publicNames, cds-integrate/merge-pins-wavecc3.mjs, stage 16cc3; chat-cowork-1to1-20261126 prep
+// step, U-ALL-FIX-1126 Q16): HumanTextBlock (shared-60 ft), the c851b27a8 latex writers and the module state ft's closure brings.
+const wavecc3 = pins.merge.wavecc3?.publicNames ?? [];
+for (const e of wavecc3) {
+  const pin = e.kind === "binding" ? pins.publicBindings?.[e.name] : null;
+  if (!pin || pin.file !== e.file || pin.local !== e.local) throw Error(`cds-core wave-cc3 name ${e.name} is not pinned as a published binding ${e.file}#${e.local}`);
+  if (stage4.has(e.name) || stage5.has(e.name) || stage5b.has(e.name) || stage6.has(e.name) || stage7.has(e.name) || stage8.has(e.name) || stage8s.has(e.name) || stage8a.has(e.name) || stage8b.has(e.name) || stage8c.has(e.name) || stage8d.has(e.name) || stagecc2.has(e.name) || pins.roots[e.name] || contexts[e.name]) throw Error(`cds-core wave-cc3 name ${e.name} is already published`);
+}
+const stagecc3 = new Set(wavecc3.map((e) => e.name));
+// wave cc4 (pins.merge.wavecc4.publicNames, cds-integrate/merge-pins-wavecc4.mjs, stage 17cc4; chat-cowork-1to1-20261126 pass 2
+// Core step, U-ALL-FIX-1126 第 2 遍): c68c4283d Nu, the module state the shell / composer / library lane closures share and the
+// module state its closure brings.
+const wavecc4 = pins.merge.wavecc4?.publicNames ?? [];
+for (const e of wavecc4) {
+  const pin = e.kind === "binding" ? pins.publicBindings?.[e.name] : null;
+  if (!pin || pin.file !== e.file || pin.local !== e.local) throw Error(`cds-core wave-cc4 name ${e.name} is not pinned as a published binding ${e.file}#${e.local}`);
+  if (stage4.has(e.name) || stage5.has(e.name) || stage5b.has(e.name) || stage6.has(e.name) || stage7.has(e.name) || stage8.has(e.name) || stage8s.has(e.name) || stage8a.has(e.name) || stage8b.has(e.name) || stage8c.has(e.name) || stage8d.has(e.name) || stagecc2.has(e.name) || stagecc3.has(e.name) || pins.roots[e.name] || contexts[e.name]) throw Error(`cds-core wave-cc4 name ${e.name} is already published`);
+}
 
 // Earlier roots, earlier Contexts, then the stage-3 roots and Contexts (so the 64 existing names keep their order), then
 // the wave-4 names in their pinned publication order (so the 119 existing names keep theirs), then the wave-5 names (so
@@ -215,7 +243,8 @@ const publicNames = Object.fromEntries([...named.filter(([n]) => !stage3.has(n))
   ...wave7.map((e) => [e.name, { file: e.file, local: e.local }]), ...wave8.map((e) => [e.name, { file: e.file, local: e.local }]),
   ...wave8s.map((e) => [e.name, { file: e.file, local: e.local }]), ...wave8a.map((e) => [e.name, { file: e.file, local: e.local }]),
   ...wave8b.map((e) => [e.name, { file: e.file, local: e.local }]), ...wave8c.map((e) => [e.name, { file: e.file, local: e.local }]),
-  ...wave8d.map((e) => [e.name, { file: e.file, local: e.local }]), ...wavecc2.map((e) => [e.name, { file: e.file, local: e.local }])]);
+  ...wave8d.map((e) => [e.name, { file: e.file, local: e.local }]), ...wavecc2.map((e) => [e.name, { file: e.file, local: e.local }]),
+  ...wavecc3.map((e) => [e.name, { file: e.file, local: e.local }]), ...wavecc4.map((e) => [e.name, { file: e.file, local: e.local }])]);
 
 async function checkContexts() {
   const cache = new Map(), proof = {};

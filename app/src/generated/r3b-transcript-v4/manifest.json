@@ -4,7 +4,7 @@
   "generator": "scripts/extract-r3b-transcript.mjs",
   "adapterModule": "src/source-r3b-transcript-adapters.jsx",
   "sharedGraph": "cds-core",
-  "cdsCoreManifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd",
+  "cdsCoreManifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9",
   "isolatedGraph": {
     "legacyOutput": "src/generated/r3b-transcript",
     "productionSwitchNotBeforeBatch": 10,
@@ -681,7 +681,18 @@
         "Ts": "ex",
         "Ss": "nx"
       },
-      "heldByCdsCore": []
+      "heldByCdsCore": [
+        "Ds",
+        "Ss",
+        "xs",
+        "vs",
+        "ys",
+        "bs",
+        "ws",
+        "Es",
+        "Ts",
+        "Cs"
+      ]
     },
     {
       "target": "row-part-boundary.mjs",

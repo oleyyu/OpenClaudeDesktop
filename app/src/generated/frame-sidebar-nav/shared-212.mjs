@@ -34,6 +34,7 @@ import {
   hY,
   jY,
   kY,
+  kv,
   lY,
   tY,
 } from "../cds-core/shared-212.mjs";
@@ -41,7 +42,6 @@ import { R as Fl } from "../cds-core/vendor-query.mjs";
 import { Ks as d, vs as t } from "../cds-core/vendor-zod.mjs";
 import { useQueryClient as J } from "../files-changes-v4/file-browser-query.mjs";
 import { kp, nm } from "../frame-sidebar/shared-212.mjs";
-import { isHiddenCharacter as kv } from "../r3b-tasks/invisible-character.mjs";
 import { lazyValue as z } from "../r3b-tasks/lazy-value.mjs";
 import { e as h, n as p } from "./preload-helper.mjs";
 import {

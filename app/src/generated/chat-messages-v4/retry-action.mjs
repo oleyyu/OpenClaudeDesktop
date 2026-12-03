@@ -4,11 +4,12 @@ import {
   ChatMessageRetryParts as Ad,
   useIntl as Gd,
   useRetryPacing as X_,
+  useRetryActionPress,
 } from "../../source-chat-messages-v4-adapters.jsx";
 import { cdsClassNames as B } from "../cds-core/shared-frame.mjs";
 import { PG as mc } from "./shared-26.mjs";
 import { xf as md } from "./shared-3.mjs";
-import { I5, J1, J2, J4, J5, J9, K1, K4, K5, Z2 } from "./shared-frame.mjs";
+import { I5, J1, J2, J4, J5, J9, K2, K4, K5, Z2 } from "./shared-frame.mjs";
 import { jsx as y } from "react/jsx-runtime";
 function Y_(e) {
   return e.formatMessage({
@@ -18,7 +19,7 @@ function Y_(e) {
 }
 var Z_ = "";
 function ev(e) {
-  let $ = J9(22),
+  let $ = J9(23),
     t,
     n,
     r,
@@ -41,11 +42,14 @@ function ev(e) {
     l = X_(Z_).pacedLabel !== void 0,
     u = s.formatMessage({ defaultMessage: "Retry", id: "62nsdyMyIO" });
   md();
-  let d = Ad,
-    f = J1($, 7, r)
-      ? K1($, 7, r, B("aria-disabled:opacity-disabled", r))
-      : $[8],
-    p = c || l || void 0,
+  let { waiting: _w, press: _p } = useRetryActionPress("retry"),
+    _f = _w && "opacity-disabled pointer-events-none",
+    _s = c || l,
+    d = Ad,
+    f = J2($, 7, r, _f)
+      ? K2($, 7, r, _f, B("aria-disabled:opacity-disabled", _f, r))
+      : $[9],
+    p = _s || void 0,
     m =
       t && n !== void 0
         ? mc(s, u, n)
@@ -54,18 +58,18 @@ function ev(e) {
             ? mc(s, u, Y_(s))
             : void 0
           : mc(s, u, a),
-    h = J4($, 9, t, i, l, c)
-      ? K4($, 9, t, i, l, c, () => {
-          t || c || l || i();
+    h = J4($, 10, t, _s, i, _p)
+      ? K4($, 10, t, _s, i, _p, (ev) => {
+          t || _s || _p(ev, i);
         })
-      : $[13];
-  return J2($, 14, t, o) || J5($, 16, d.RetryAction, f, p, m, h)
+      : $[14];
+  return J2($, 15, t, o) || J5($, 17, d.RetryAction, f, p, m, h)
     ? I5(
         $,
-        16,
+        17,
         Z2(
           $,
-          14,
+          15,
           y(d.RetryAction, {
             ...o,
             className: f,
@@ -83,6 +87,6 @@ function ev(e) {
         m,
         h,
       )
-    : $[21];
+    : $[22];
 }
 export { ev as ChatRetryAction };

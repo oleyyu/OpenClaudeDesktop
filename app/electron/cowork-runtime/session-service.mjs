@@ -34,6 +34,9 @@ export class CoworkSessions {
     this.supersede = createSupersede();
     // R4i-cowork CW2: 2.42304.0 CB6cNSrW `_sendCommitGen` — a send committed while a rewind reads aborts the rewind.
     this.sendGen = new Map();
+    // Sessions whose turn/start is waiting for its provider: they count as running, so a second start (or an archive /
+    // delete) arriving meanwhile is refused instead of leaving a turn nobody finishes.
+    this.starting = new Set();
     host.on('event', event => this.observe(event));
   }
   owns(id) { return typeof id === 'string' && /^cw-[a-f0-9-]{36}$/.test(id); }
@@ -88,8 +91,9 @@ export class CoworkSessions {
     if (method === 'thread/queue/list' || method === 'thread/backgroundTerminals/list') return { data: [], nextCursor: null };
     if (method === 'thread/goal/get') return { goal: null };
     if (method === 'thread/archive' || method === 'thread/unarchive' || method === 'thread/delete') {
-      if (this.live.has(id)) throw new Error('Stop the Cowork task before archiving or deleting it.');
-      if (method === 'thread/delete') { fs.unlinkSync(this.file(id)); this.rows.delete(id); }
+      if (this.live.has(id) || this.starting.has(id)) throw new Error('Stop the Cowork task before archiving or deleting it.');
+      // force: a thread file that is already gone is a finished delete, not an error.
+      if (method === 'thread/delete') { fs.rmSync(this.file(id), { force: true }); this.rows.delete(id); this.sendGen.delete(id); await this.dropState(id); }
       else { row.archived = method === 'thread/archive'; this.save(row); }
       return {};
     }
@@ -99,25 +103,29 @@ export class CoworkSessions {
       if (params.turnId && params.turnId !== live.turn.id) throw new Error('The Cowork turn changed.');
       live.cancelled = true;
       try { await this.host.request('close', { sessionId: id, turnId: live.turn.id }, 5000); }
-      finally { this.finish(id, 'interrupted'); }
+      catch { /* A close that fails or times out is not the user's error: the turn stops either way (finish closes again). */ }
+      // Only the turn this stop was for: it may have ended while the close was pending, and a new one begun.
+      if (this.live.get(id) === live) this.finish(id, 'interrupted');
       return {};
     }
     if (method === 'cowork/rewind') return this.rewind(row, params.targetMessageUuid);
     if (method !== 'turn/start') throw new Error(`Cowork does not support ${method}.`);
-    if (this.live.has(id)) throw new Error('A Cowork task is already running in this session.');
+    if (this.live.has(id) || this.starting.has(id)) throw new Error('A Cowork task is already running in this session.');
     if (params.cwd && params.cwd !== row.thread.cwd) throw new Error('Open a new Cowork session to change its folder.');
     if (!Array.isArray(params.input) || !params.input.length || params.input.some(item => item.type !== 'text' || typeof item.text !== 'string'))
       throw new Error('Cowork currently accepts text and files in its selected folder. Put attachments in that folder and reference them in your message.');
     const text = params.input.map(item => item.text).join('\n');
     if (!text.trim()) throw new Error('Enter a Cowork task.');
-    const chosen = await this.provider(params.model || row.model);
+    let chosen;
+    this.starting.add(id);
+    try { chosen = await this.provider(params.model || row.model); } finally { this.starting.delete(id); }
     const permission = params.codeDesktop?.permissionMode || params.codeDesktop?.workflowTurn?.permission;
     if (permission === 'bypass' || params.sandboxPolicy?.type === 'dangerFullAccess') throw new Error('Cowork VM requires tool approvals; bypass mode is not enabled.');
     const permissionMode = permission === 'plan' || params.collaborationMode?.mode === 'plan' || params.sandboxPolicy?.type === 'readOnly' ? 'plan' : permission === 'acceptEdits' ? 'acceptEdits' : 'default';
     const turn = { id: randomUUID(), items: [], status: 'inProgress', error: null, startedAt: now(), completedAt: null };
     this.sendGen.set(id, (this.sendGen.get(id) ?? 0) + 1);
     row.thread.turns.push(turn); row.thread.updatedAt = now(); row.thread.preview ||= text.slice(0, 160); row.model = params.model || row.model;
-    const live = { row, turn, streams: new Map(), cancelled: false, permissionMode, outputs: outputSnapshot(row.thread.cwd), launch: this.launchFor(row) };
+    const live = { row, turn, streams: new Map(), blocks: new Map(), cancelled: false, permissionMode, outputs: outputSnapshot(row.thread.cwd), launch: this.launchFor(row) };
     delete row.systemError;
     this.live.set(id, live); this.save(row);
     this.note('thread/status/changed', id, { status: this.status(row) });
@@ -125,6 +133,25 @@ export class CoworkSessions {
     this.item(live, { id: randomUUID(), type: 'userMessage', content: clone(params.input) }, true);
     setImmediate(() => void this.run(live, chosen, text).catch(error => { if (this.live.get(id) === live) this.finish(id, live.cancelled ? 'interrupted' : 'failed', error.message, { system: true }); }));
     return { turn: clone(turn) };
+  }
+  // thread/delete: the session's CLI config folder (provision.mjs guestWorkspace, <dataDir>/cowork-runtime/sessions/<id>;
+  // its .claude holds the whole transcript) goes with the thread. As careful as core-cowork.mjs removeCoworkStorage: an
+  // owned id only, a real folder directly under the app's own sessions folder (never a link, no link on the way — checked
+  // with realpath), missing is fine. A cleanup that fails is logged and never fails the delete.
+  async dropState(id) {
+    try {
+      if (!this.owns(id)) return false;
+      const dir = path.dirname(sessionConfigDir(this.dataDir, id)), entry = () => fs.lstatSync(dir, { throwIfNoEntry: false });
+      if (!entry()) return false;
+      // As rewind does: let the session's CLI process exit first, so it is not still writing into the folder.
+      try { await this.host.request('close', { sessionId: id }, 15_000); } catch { /* not running, or timed out */ }
+      const stat = entry();
+      if (!stat) return false;
+      if (stat.isSymbolicLink() || !stat.isDirectory() || fs.realpathSync(dir) !== path.join(fs.realpathSync(this.dataDir), 'cowork-runtime', 'sessions', id))
+        throw new Error('Cowork session state must be app-owned.');
+      await fs.promises.rm(dir, { recursive: true, force: true });
+      return true;
+    } catch (error) { console.warn('Cowork session state:', error?.message ?? error); return false; }
   }
   note(method, threadId, params) { this.emit({ kind: 'notification', method, params: clone({ threadId, ...params }) }); }
   item(live, item, completed = false) {
@@ -238,7 +265,13 @@ export class CoworkSessions {
       // R4i-cowork CW4 (X2 CW-7): a refused reply keeps the API's stop_reason / stop_details on each of its rows, the
       // fields 2.42304.0 shared-52 _B reads off the last assistant record (`e.stop_reason==="refusal"?{stopDetails:…}`).
       const stop = record.message?.stop_reason === 'refusal' ? { codeDesktop: { stopReason: 'refusal', stopDetails: record.message.stop_details ?? null } } : {};
-      for (const [index, block] of (record.message?.content || []).entries()) {
+      // The CLI sends one record per content block; the records of one API message share message.id. Number the blocks
+      // across those records (every block type takes a number, tool_use too) so an item id is the stream's
+      // `${messageId}:${content block index}`: thinking and text stay apart and a streamed text is completed in place.
+      const content = record.message?.content || [], first = live.blocks.get(record.message?.id) ?? 0;
+      live.blocks.set(record.message?.id, first + content.length);
+      for (const [offset, block] of content.entries()) {
+        const index = first + offset;
         if (block.type === 'text') this.item(live, { id: `${record.message.id}:${index}`, type: 'agentMessage', text: hostText(block.text), phase: 'commentary', ...stop }, true);
         if (block.type === 'thinking') this.item(live, { id: `${record.message.id}:${index}`, type: 'reasoning', summary: [], content: [block.thinking], ...stop }, true);
         if (block.type === 'tool_use') {

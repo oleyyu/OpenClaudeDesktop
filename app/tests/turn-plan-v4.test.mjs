@@ -3,6 +3,7 @@
 // src/generated/turn-plan-v4 (main side staged under main/), linking cds-core and the 4.16336.0 areas that already hold
 // shared bindings (D1). The 3.6556.2 graphs (src/generated/turn-plan, electron/generated/turn-plan) stay byte for byte:
 // code-transcript, pierre-changes and queued-bar still link them by original identity. No network, no port, no process.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

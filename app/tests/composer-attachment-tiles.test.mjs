@@ -6,6 +6,7 @@
 //  - cc43287c9 aK over shared-52 mb (composer-intake-route.mjs / composer-intake-split.mjs), wired in source-composer.jsx.
 // The official strings are counted in the shipped minified chunks (split().length - 1); markup is SSR; the presses run
 // under a minimal hook dispatcher with fake frames. Nothing opens a window.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

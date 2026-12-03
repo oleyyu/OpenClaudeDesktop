@@ -1,5 +1,10 @@
 import React, { useState } from "react";
 import "./source-question-receipt.css";
+import { VX as normalizeReceiptSpacing } from "./generated/code-routines/shared-156-BLTosN8U.mjs";
+import { Ea as receiptText } from "./generated/turn-plan/cb6930dae.mjs";
+import { yl as redactReceiptSecrets } from "./generated/turn-plan/secret-redaction.mjs";
+import { qj as stripReceiptMarkup } from "./generated/turn-plan/strip-markup.mjs";
+import { ReceiptAnswer, ReceiptQuestionText } from "./source-question-receipt-6.jsx";
 
 // vZ question receipt (approval-current.js:35628-35651), what wue (:45232-45240) renders for an
 // answered AskUserQuestion with inline approvals: "epitaxy-question-receipt epitaxy-card-outline flex
@@ -16,7 +21,18 @@ const questionKey = (sessionKey, itemId) => JSON.stringify([sessionKey ?? null, 
 export function notePendingQuestion(sessionKey, itemId) {
   pendingQuestions.add(questionKey(sessionKey, itemId));
 }
-const oneLine = (text) => String(text ?? "").split("\n").map((line) => line.trim()).filter(Boolean).join(" ");
+// claude-6.28899.6-1to1-20261130 code-20 / code-40 (6.28899.6 cac57de41 lAe / cAe / $V + cb6930dae#Rc):
+// the question goes through uS = Rc(e, " ") (generated/turn-plan cb6930dae#Ea) and lD; the answer goes through
+// $V = Rc(e, "\n") = pe(P(ye(e)).split("\n").map(line => line.trim()).filter(Boolean).join("\n")) (secret redaction,
+// markup strip, spacing normalization) in cAe's 250px scroller — both from source-question-receipt-6.jsx.
+export const answerLines = (text) =>
+  normalizeReceiptSpacing(
+    redactReceiptSecrets(stripReceiptMarkup(String(text ?? "")))
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join("\n"),
+  );
 
 export function SourceQuestionReceipt({ item, pairs, sessionKey = null }) {
   // The first mount after the pending row consumes the mark (React keeps the first initializer
@@ -26,8 +42,8 @@ export function SourceQuestionReceipt({ item, pairs, sessionKey = null }) {
     <div className="source-message sqr" data-transcript-item-id={item.id} data-cds="QuestionReceipt" data-enter={enter || undefined}>
       {pairs.map((pair, index) => (
         <div className="sqr-pair" key={`${index}-${pair.question}`}>
-          <div className="sqr-question">{oneLine(pair.question)}</div>
-          <div className="sqr-answer">{oneLine(pair.answer)}</div>
+          <div className="sqr-question"><ReceiptQuestionText text={receiptText(pair.question)} /></div>
+          <ReceiptAnswer text={answerLines(pair.answer)} />
         </div>
       ))}
     </div>

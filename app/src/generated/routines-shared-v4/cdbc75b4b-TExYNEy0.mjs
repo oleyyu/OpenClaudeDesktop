@@ -1510,7 +1510,12 @@ function Cr(e) {
               variant: "ghost",
               size: M,
               tooltip: !1,
-              className: "pointer-events-auto",
+              busyLabel: b.formatMessage({
+                defaultMessage: "Working\u2026",
+                id: "hsvAwBKpgC",
+              }),
+              className:
+                "pointer-events-auto [scroll-margin-top:var(--list-header-scroll-offset)]",
               "aria-label": N,
               onClick: Tr,
               onMouseDown: wr,
@@ -1529,8 +1534,12 @@ function Cr(e) {
           T,
           d &&
             r(g.Item, {
-              icon: "Play",
-              disabled: l || v || p !== void 0,
+              busy: l,
+              busyLabel: b.formatMessage({
+                defaultMessage: "Starting\u2026",
+                id: "RFCwI6lJ1a",
+              }),
+              disabled: !l && (v || p !== void 0),
               disabledReason: p,
               onClick: T(d),
               children: r(q, { defaultMessage: "Run now", id: "v+MsvNCgFi" }),
@@ -1547,7 +1556,6 @@ function Cr(e) {
               20,
               m &&
                 r(g.Item, {
-                  icon: t.enabled ? "Pause" : "Toggle",
                   disabled: v,
                   onClick: T(m),
                   children: t.enabled
@@ -1574,7 +1582,6 @@ function Cr(e) {
                 25,
                 t.ownerKind !== "agent" &&
                   r(g.Item, {
-                    icon: "Edit",
                     href: o ?? ae(t.id),
                     children: r(q, {
                       defaultMessage: "Edit",
@@ -1596,7 +1603,6 @@ function Cr(e) {
           n,
           n !== void 0 &&
             r(g.Item, {
-              icon: "Projects",
               href: n,
               onClick: (e) => {
                 x !== void 0 && !Ze(e) && Ge(x, "routine");
@@ -1622,7 +1628,6 @@ function Cr(e) {
                     r(g.Separator, {}),
                     r(g.Item, {
                       variant: "danger",
-                      icon: "Trash",
                       disabled: v,
                       onClick: O,
                       children: r(q, {
@@ -1811,7 +1816,7 @@ function Mr(e) {
           u,
           e,
           r(d, {
-            icon: "Warning",
+            variant: "warning",
             size: "md",
             className:
               "text-warning hover:text-warning focus-visible:text-warning data-[popup-open]:text-warning",
@@ -1832,7 +1837,13 @@ function Mr(e) {
 }
 function Pr(e) {
   let $ = J9(18),
-    { source: t, variant: n, scheduledTaskId: i, model: a } = e,
+    {
+      source: t,
+      variant: n,
+      scheduledTaskId: i,
+      model: a,
+      hasSuccessor: _hasSucc6,
+    } = e,
     o = J();
   if (n === "icon") {
     let e = J1($, 0, o)
@@ -1917,21 +1928,34 @@ function Pr(e) {
         )
       : $[16];
   }
-  return J0($, 17)
-    ? K0(
-        $,
-        17,
-        r(h, {
-          variant: "warning",
-          className: "w-full mb-6",
-          children: r(q, {
+  let _m6 = a ? T(a) : null,
+    _u6 = _hasSucc6 ? "neutral" : "warning",
+    _msg6 = _hasSucc6
+      ? _m6 === null
+        ? r(q, {
+            defaultMessage:
+              "This task\u2019s model is no longer available. It\u2019ll run with the next available model.",
+            id: "Dl0Hzv/2CQ",
+          })
+        : r(q, {
+            defaultMessage:
+              "This task\u2019s model ({name}) is no longer available. It\u2019ll run with the next available model.",
+            id: "bt2Jmi62sP",
+            values: { name: _m6 },
+          })
+      : _m6 === null
+        ? r(q, {
             defaultMessage:
               "This task\u2019s model is no longer available. It runs on your default model until you choose another.",
             id: "Ba5Cv84jGx",
-          }),
-        }),
-      )
-    : $[17];
+          })
+        : r(q, {
+            defaultMessage:
+              "This task\u2019s model ({name}) is no longer available. It runs on your default model until you choose another.",
+            id: "1+0holoh66",
+            values: { name: _m6 },
+          });
+  return r(h, { variant: _u6, className: "w-full mb-6", children: _msg6 });
 }
 var Fr = 280;
 var Ir = K({
@@ -1988,7 +2012,20 @@ function Br(e) {
     a = J(),
     o = H(),
     s = J3($, 0, i, t, o)
-      ? K3($, 0, i, t, o, n("size-2 rounded-full", nr(t, o), i))
+      ? K3(
+          $,
+          0,
+          i,
+          t,
+          o,
+          n(
+            "size-2 rounded-full forced-colors:border",
+            (t === "failed" || t === "needs_attention") &&
+              "forced-colors:bg-[color:CanvasText]",
+            nr(t, o),
+            i,
+          ),
+        )
       : $[3],
     c = J2($, 4, t, a) ? K2($, 4, t, a, Rr(t, a)) : $[6],
     l = J1($, 7, c)
@@ -2021,7 +2058,7 @@ function Vr(e) {
     f;
   if (o) l = J1($, 0, s) ? K1($, 0, s, U({ id: "1yf38d2", intl: s })) : $[1];
   else if (t === "slack") {
-    let e = b[c === "comfortable" ? "sm" : "xs"];
+    let e = b.sm;
     ((f = J1($, 2, e.px)
       ? I1($, 2, r(qe, { type: oe.SLACK, size: e.px }), e.px)
       : $[3]),
@@ -2101,7 +2138,8 @@ function Ur(e) {
               icon: "DotsHorizontal",
               variant: "ghost",
               tooltip: !1,
-              className: "pointer-events-auto",
+              className:
+                "pointer-events-auto [scroll-margin-top:var(--list-header-scroll-offset)]",
               "aria-label": c,
               onClick: Gr,
               onMouseDown: Wr,
@@ -2112,9 +2150,7 @@ function Ur(e) {
     u = J0($, 5)
       ? K0($, 5, r(q, { defaultMessage: "Open", id: "JfG49wNHKP" }))
       : $[5],
-    d = J1($, 6, n)
-      ? K1($, 6, n, r(g.Item, { icon: "ArrowUpRight", href: n, children: u }))
-      : $[7],
+    d = J1($, 6, n) ? K1($, 6, n, r(g.Item, { href: n, children: u })) : $[7],
     p = J1($, 8, o)
       ? K1(
           $,
@@ -2126,7 +2162,6 @@ function Ur(e) {
                 r(g.Separator, {}),
                 r(g.Item, {
                   variant: "danger",
-                  icon: "Trash",
                   onClick: o,
                   children: r(q, {
                     defaultMessage: "Delete",
@@ -2520,7 +2555,7 @@ function $r(e) {
           0,
           v,
           n(
-            "group relative hit-row hit-row-main flex w-full gap-md rounded-lg p-2 text-start outline-none hover:bg-alpha-1 focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
+            "group relative hit-row hit-row-main flex w-full gap-md rounded-lg p-2 text-start outline-none hover:bg-alpha-1 focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 [scroll-margin-top:var(--list-header-scroll-offset)]",
             v,
           ),
         )

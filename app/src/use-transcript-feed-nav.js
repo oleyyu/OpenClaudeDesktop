@@ -34,7 +34,7 @@ const OWN_HEADING = ':scope[data-testid="assistant-message"] > h3, [data-testid=
 export function describeRows(content, rows = []) {
   for (const element of content.children) {
     if (element.classList.contains("source-message") && element.matches(ROW)) {
-      rows.push({ element, key: rowKey(element), kind: element.matches('[data-cds="UserMessage"]') ? "user" : "response",
+      rows.push({ element, key: rowKey(element), kind: element.matches('[data-cds="UserMessage"], [data-chat-user-row]') ? "user" : "response",
         hidden: element.hidden || element.getClientRects().length === 0, turnStart: element.hasAttribute("data-turn-start") });
     } else if (element.matches(REPLY_ROW)) describeRows(element, rows);
     else if (element.getAttribute("aria-hidden") !== "true") rows.push({ element, kind: "boundary" });
@@ -58,7 +58,52 @@ function escapeOwnedElsewhere(article) {
   return document.querySelector(OPEN_POPUP) !== null;
 }
 
-export function useTranscriptFeedNav({ viewportRef, contentRef, api, responding = false, enabled = true, resolveMessage, onEscape, landsFocus = false }) {
+// U-ALL-FIX-1126 (feed keys): a Chat conversation's feed is ca2ef848d sL with `navigation: tL`, read by c4a9ee384's
+// row-nav onKeyDown — not 2.2553.1 N9. eL: no Shift/Ctrl/Alt/Meta (so no Ctrl+Home/End); `pastEnd`: a first ArrowDown
+// on the last article; `toEnd`: End anywhere (a repeat is swallowed); `onKey`: ArrowDown/ArrowUp on an article, Home
+// anywhere. PageUp/PageDown are not navigation keys (soe only counts them as scroll intent). An editable target or a
+// prevented event is skipped (c4a9ee384 `na(e.target) || e.defaultPrevented`).
+//   null — not ours; {type:'pastEnd'} — try onPastEnd first; {type:'hold'} — prevent only; {type:'move', index, last}
+function chatModifier(event) {
+  return event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
+}
+export function chatFeedKeyAction(event, { count, current, inArticle = false, editable = false }) {
+  if (event.key === "Escape") return inArticle ? { type: "escape" } : null;
+  if (count === 0 || editable || event.defaultPrevented || chatModifier(event)) return null;
+  const last = count - 1;
+  const stop = current < 0 || current > last ? last : current;
+  if (event.key === "End") return event.repeat ? { type: "hold" } : { type: "move", index: last, last: true };
+  if (event.key === "ArrowDown") {
+    if (!inArticle) return null;
+    if (!event.repeat && stop === last) return { type: "pastEnd" };
+    return stop === last ? { type: "hold" } : { type: "move", index: stop + 1, last: stop + 1 === last };
+  }
+  if (event.key === "ArrowUp") return inArticle ? (stop === 0 ? { type: "hold" } : { type: "move", index: stop - 1, last: false }) : null;
+  if (event.key === "Home") return stop === 0 && inArticle ? { type: "hold" } : { type: "move", index: 0, last: last === 0 };
+  return null;
+}
+// ca2ef848d `Ai` (onPastEnd) → shared-5 Cf (gx): the first focusable control of an approval card
+// (`[data-approval-card-root]`, shared-183 wi) that is not inside an article, hidden or aria-hidden; scrolled into view.
+const APPROVAL_CARD = "[data-approval-card-root]";
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+function focusableControl(element) {
+  return element.matches(FOCUSABLE) && element.tabIndex >= 0 && !element.matches(":disabled")
+    && (typeof element.checkVisibility !== "function" || element.checkVisibility());
+}
+export function focusApprovalCardPastEnd(root) {
+  if (!root) return false;
+  for (const card of root.querySelectorAll(APPROVAL_CARD)) {
+    if (card.closest('[role="article"], [hidden], [aria-hidden="true"]')) continue;
+    const controls = focusableControl(card) ? [card] : [...card.querySelectorAll(FOCUSABLE)].filter(focusableControl);
+    for (const control of controls) {
+      control.focus({ preventScroll: true });
+      if (control.matches(":focus")) { control.scrollIntoView({ block: "nearest" }); return true; }
+    }
+  }
+  return false;
+}
+
+export function useTranscriptFeedNav({ viewportRef, contentRef, api, responding = false, enabled = true, resolveMessage, onEscape, landsFocus = false, navigation = "n9" }) {
   const instructionsId = useId();
   const activeKey = useRef(null);
   const state = useRef({ articles: [], current: -1 });
@@ -69,7 +114,7 @@ export function useTranscriptFeedNav({ viewportRef, contentRef, api, responding 
   // DC-07: c96d752d0's `se` — the last pointer press anywhere in the transcript (f6 skips a focus that follows one).
   const anyPointerDownAt = useRef(-Infinity);
   const latest = useRef({});
-  latest.current = { responding, enabled, resolveMessage, onEscape, api, landsFocus };
+  latest.current = { responding, enabled, resolveMessage, onEscape, api, landsFocus, navigation };
 
   function clearRow(element) {
     element.removeAttribute(ARTICLE);
@@ -208,6 +253,21 @@ export function useTranscriptFeedNav({ viewportRef, contentRef, api, responding 
       syncRef.current();
       const { articles, current } = state.current;
       const currentElement = articles[current]?.element;
+      if (latest.current.navigation === "chat") {
+        const chatAction = chatFeedKeyAction(event.nativeEvent ?? event, {
+          count: articles.length, current, inArticle: !!article, editable: editableTarget(target) });
+        if (!chatAction) return;
+        if (chatAction.type === "pastEnd") {
+          // c4a9ee384: `pastEnd && onPastEnd()` (Ai searches the scroll element) prevents; otherwise onKey's ArrowDown
+          // returns the last article again, which is prevented too — the key never scrolls the feed either way.
+          focusApprovalCardPastEnd(viewport);
+          event.preventDefault();
+          return;
+        }
+        event.preventDefault();
+        if (chatAction.type === "move") focusArticle(chatAction.index, chatAction.last);
+        return;
+      }
       // The native event: a descendant's React handler that prevented the key
       // marks it there (N9 runs after the rows' own handlers).
       const action = feedKeyAction(event.nativeEvent ?? event, {

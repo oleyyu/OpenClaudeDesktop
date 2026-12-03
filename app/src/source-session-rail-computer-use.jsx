@@ -9,7 +9,11 @@
 // (the original's `frame ?? screenshotSrc`). The card shows once the session has a computer-use step. Pressing the frame
 // opens it in the image viewer (the original opens its activity detail, which this app does not have).
 import React, { useEffect, useRef, useState } from "react";
-import { RailCard, RailCardGripContext, useRailFlat } from "./generated/session-rail-kit/rail-card.mjs";
+// claude-6.28899.6-1to1 panes-10: the rail's other cards are the 4.16336.0 kit's RailCard (cdbb20c70 M, its classes equal to
+// 6.28899.6 c73f45bc3 eg, its header caret the cited 6.28899.6 DisclosureCaret port: extract-session-rail-kit-v4.mjs PORTS_6);
+// this card takes the same RailCard, grip context and flat hook (3.6556.2 rail-card.mjs before), so it reads the flat rail
+// and open state the sections around it read.
+import { RailCard, RailCardGripContext, useRailFlat } from "./generated/session-rail-kit-v4/index.mjs";
 // 4.16336.0 host wiring (frame): the Live Badge and the title Shimmer are host content the RailCard only places.
 import { CdsBadge, CdsShimmer } from "./cds-core.mjs";
 import { SourceImageViewer } from "./source-image-viewer.jsx";

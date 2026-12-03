@@ -9,20 +9,20 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
     "approval-landing-v4": {
-      "manifestSha256": "66f9f5e6062006d44a116f7671c26768d80cf9a13dc3e030aadaadaa11e1d94f"
+      "manifestSha256": "bcca4c8159127d0ba7a24e3a9f1d0830cf46774aaff837701668734a01e9dca4"
     },
     "btw-pane-v4": {
       "manifestSha256": "52a74dcfc2172d7e541028d29fe3cef3fd63f0c437c7ead56ed72bf2768bca93"
     },
     "routines-shared-v4": {
-      "manifestSha256": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649"
+      "manifestSha256": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
     },
     "proposal-group-v4": {
-      "manifestSha256": "b61c81b10a01dec674d5635cde4f94981ffee8db70ba71b0d61ad8092f2fc8c9",
+      "manifestSha256": "3815109d59614fda7f877201aa36f2c30cd39d1142951caf2bcbec13d41fb4c2",
       "modules": [
         "c30607cef.mjs",
         "shared-26.mjs"
@@ -1025,6 +1025,14 @@
     },
     {
       "module": "c9ed5627b.mjs",
+      "local": "J1",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "J1",
+      "via": "shared-frame-CJdE5Ria.js:lm"
+    },
+    {
+      "module": "c9ed5627b.mjs",
       "local": "J3",
       "kind": "linked",
       "from": "../routines-shared-v4/shared-frame-CJdE5Ria.mjs",
@@ -1054,6 +1062,14 @@
       "from": "../routines-shared-v4/shared-frame-CJdE5Ria.mjs",
       "name": "J9",
       "via": "shared-frame-CJdE5Ria.js:hm"
+    },
+    {
+      "module": "c9ed5627b.mjs",
+      "local": "K1",
+      "kind": "linked",
+      "from": "../routines-shared-v4/shared-frame-CJdE5Ria.mjs",
+      "name": "K1",
+      "via": "shared-frame-CJdE5Ria.js:_m"
     },
     {
       "module": "c9ed5627b.mjs",

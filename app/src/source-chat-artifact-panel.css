@@ -1,5 +1,5 @@
 /* w13-chatfn-artifacts: the Chat artifact panel's place beside the conversation (src/source-chat-artifact-panel.jsx).
-   Only layout lives here; the panel's own look is the official utility classes (ca2ef848d file detail view). The column
+   Only layout lives here; the panel's own look is the official utility classes (4.16336.0 cbaae0d6d ArtifactDetail). The column
    sits in the session body row (main.jsx, after the conversation), like the Cowork activity column. */
 .chat-artifact-panel {
   flex: 0 0 min(50%, 720px);
@@ -8,10 +8,23 @@
   min-height: 0;
   border-inline-start: 0.5px solid hsl(var(--border-300) / 0.25);
 }
-.chat-artifact-panel-header {
-  min-height: 3rem;
-  flex-shrink: 0;
-  border-bottom: 0.5px solid hsl(var(--border-300) / 0.25);
+/* U-ALL-FIX-1126 Q16: the header is the generated 4.16336.0 cbaae0d6d Sr row (its own classes: hn()'s Mac-app row, 52px,
+   the shadow-[0px_1px_0px_0px_theme(colors.border-300)] rule under it); the host adds nothing to it. */
+/* artifact-panel fix2: Sr's Mac-app row is the pane's corner row (cab779feb T spreads cd1d8a6ac's `data-pane-corner-row`;
+   hn(V): 52px, `draggable`): in the Mac app a side pane runs the window's full height and its header sits in the window's
+   top row beside the conversation title (official screen 02: the Background tasks pane). The host's docked panel is a
+   flex item in the session body row under the 48px Chat title row (source-surfaces.css), so it climbs over that row and
+   the title row stops at the panel's start edge; the overlay (narrow body) keeps its place in the body. */
+.source-chat-tile-content[data-section="new"]:not([data-surface="code"]):has(> .workspace-toolbar.st-toolbar) > .source-chat-body:not([data-panel-narrow]) .chat-artifact-panel:not([data-overlay]) {
+  height: auto;
+  align-self: stretch;
+  margin-top: -48px;
+  /* above the conversation's composer zone (source-composer.css `.sc-zone.composer-zone` z-index 2), whose box reaches
+     past the conversation column's end edge and covered the panel's start edge and separator at composer height. */
+  z-index: 3;
+}
+.source-chat-tile-content[data-section="new"]:not([data-surface="code"]):has(> .source-chat-body:not([data-panel-narrow]) .chat-artifact-panel:not([data-overlay])) > .workspace-toolbar.st-toolbar {
+  margin-inline-end: max(320px, min(50%, 720px));
 }
 .surface-artifact-library .chat-artifact-panel {
   flex: 1 1 auto;

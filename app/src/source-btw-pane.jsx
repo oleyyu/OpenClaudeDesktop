@@ -31,7 +31,7 @@ import { SourceTranscriptRowBoundary } from './source-r3b-transcript.jsx';
 import { turnErrorPlacements } from './turn-error-model.mjs';
 import { btwSessionNotice, btwNoticeDismissals, sendFailureToasts } from './btw-session-notice-model.mjs';
 import { SourceApprovalSlot } from './source-approval-card.jsx';
-import { ApprovalCardWatch } from './generated/approval-landing/card-landing.mjs';
+import { ApprovalCardWatch } from './generated/approval-landing-v4/card-landing.mjs'; // U-ALL-FIX-1126 Q11: the 4.16336.0 landing store
 // cccc2cf0a Qn = shared-frame Ii: the CDS ContextMenu whose Popup the ViewTabBar tab menu is (cfe7c4b3b ge `C.Popup`).
 // R6/E2: hand-written code reads view-tabs through its version-free facade.
 import { CdsContextMenu, CdsRoot } from './generated/view-tabs/index.js';

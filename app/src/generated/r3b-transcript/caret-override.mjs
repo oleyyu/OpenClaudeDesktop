@@ -5,7 +5,6 @@ import {
   fizzyIconOverride as t,
 } from "./icon-override.mjs";
 function n() {
-  let n = t("CaretRightFilled");
-  return n === void 0 ? void 0 : { name: n, headSize: "sm", dropStyle: e };
+  return void 0;
 }
 export { n as useCaretIconOverride };

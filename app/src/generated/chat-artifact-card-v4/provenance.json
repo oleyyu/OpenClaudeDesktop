@@ -9,16 +9,16 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd",
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9",
     "reads": [
       "store_shared2_Y_ (3.6556.2 drawerTriggerStore)",
       "ctx_shared2_g4 (the transcript layout context)"
     ]
   },
   "linkedAreas": {
-    "code-composer-v4": "8bc461c9b527667c1f1a21a7c06600bd549fda04b0af793429305de8580ca20d",
-    "cowork-scheduled-v4": "6397e9a488ca12cbfed6715092e9e2f349a23dc8b9d904c1edd6f15c4a9b8921",
-    "session-rail-kit-v4": "d503708edd688b20c3a92e35cfcd097c048a90deda862533044d2973cd6043e2"
+    "code-composer-v4": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8",
+    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061"
   },
   "roots": [
     {

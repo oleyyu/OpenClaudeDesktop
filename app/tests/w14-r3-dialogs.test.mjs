@@ -2,6 +2,7 @@
 // environment picker's ⌘⌥1…9 / ⌘⌥0 chords, the CDS text fields of the rename and review dialogs, the nested-sessions
 // confirm's checkAll, the two dead Dialog caller rules and the Runs pane comment. Source-only: official chunks are read
 // (never run), host modules are rendered with react-dom/server through Vite SSR, hooks through a test dispatcher.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

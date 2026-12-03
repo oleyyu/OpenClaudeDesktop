@@ -7,6 +7,7 @@
 // 2.42304.0 "epitaxy-folder-permission-mode" map through OR, which drops a Bypass remembered on any local folder key.
 // The host follows it: after the update a folder that remembered Bypass opens with the Settings default again (pick
 // Bypass once more to remember it); its other picks carry over, and the v1 map is left untouched.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

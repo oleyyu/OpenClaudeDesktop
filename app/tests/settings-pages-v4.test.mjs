@@ -2,6 +2,7 @@
 // Appearance group (c0db37792 Hn) over the settings-pages host value, the generated graph's bytes against its manifest,
 // D1 (the editorPrefs store and the interface-font state are this graph's own copies; Vt / Dz / mF are not sliced), and
 // the adapter's fail-loud contract. Fixture data only (no real account, no user profile, no session titles).
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

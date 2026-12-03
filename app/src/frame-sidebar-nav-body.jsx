@@ -6,7 +6,7 @@
 // (installFrameSidebarNavHost in frame-sidebar-nav-host.jsx) has to be installed before generated nav-body.mjs is evaluated.
 // ES modules evaluate a module's imports in order: frame-sidebar-nav-host.jsx (the table) first, then the nav body.
 import React from "react";
-import { FrameSidebarNavHost, navigateOfficialPathname, provideNavPins } from "./frame-sidebar-nav-host.jsx";
+import { FrameSidebarNavHost, navigateOfficialPathname, provideNavGroups, provideNavPins } from "./frame-sidebar-nav-host.jsx";
 import { SidebarNavBody, frameMountResets } from "./generated/frame-sidebar-nav/nav-body.mjs";
 import { PerformanceMetricsProvider } from "./generated/frame-sidebar-nav/shared-4.mjs";
 import { AppFeaturesBootstrap } from "./generated/frame-sidebar-nav/shared-23.mjs";
@@ -21,6 +21,12 @@ import { NavImportRow } from "./frame-sidebar-nav-import-row.jsx";
 // U-NAV-MENU: the official Code pins (shared-39 Vf, the persisted "dframe-starred-code" store: Kf reads a session id, Jf
 // writes it), the Pinned section's source. The host's own Pin / Unpin (session metadata `pinned`) is mirrored into them.
 import { Jf as setCodeSessionStarred, Kf as codeSessionStarred } from "./generated/frame-sidebar-nav/shared-39.mjs";
+// U-ALL-FIX-1126 fix2: cds-core shared-123 Xy, the desktop's Cowork support status (Qy), provided around the nav body
+// (frame-sidebar-hub-look.mjs HOST_COWORK_STATUS: why, and which nav rows read it).
+import { ctx_shared123_Xy as CoworkSupportStatusContext } from "./cds-core.mjs";
+import { HOST_COWORK_STATUS } from "./frame-sidebar-hub-look.mjs";
+// The Code list's group scope (Group and sort writes nothing without one) and Group by › Model (frame-sidebar-nav-groups.jsx).
+import { NAV_GROUP_ANSWERS, holdLocalGroupScope, loadModelGroupChoice } from "./frame-sidebar-nav-groups.jsx";
 
 // The frame-sidebar frameMountResets boundary (vB `useEffect(bB, [])`) is the sliced official shared-22 bB of this graph.
 provideFrameMountResets(frameMountResets);
@@ -28,6 +34,9 @@ provideFrameMountResets(frameMountResets);
 // routes through this host (officialPathToHostRoute); frame-sidebar-host.jsx keeps answering the settings routes itself.
 provideOfficialNavigation(navigateOfficialPathname);
 provideNavPins({ get: codeSessionStarred, set: setCodeSessionStarred });
+holdLocalGroupScope();
+loadModelGroupChoice();
+provideNavGroups(NAV_GROUP_ANSWERS);
 
 // The frame-sidebar SidebarNavBody slot: KR passes PI's props (coworkChecklistMounted, codeSessionListChrome,
 // classicSearchRow; official shared-22 KR `o(PI,{coworkChecklistMounted:_,codeSessionListChrome:u,classicSearchRow:de})`).
@@ -46,5 +55,5 @@ export function HostSidebarNavBody({ value, ...props }) {
   // look through cds-core reportHubLook (shared-123 nd → Zu / Qu / $u, read by useHubLook everywhere) and mounts the session-presets
   // latch (cds-core shared-39 Pu, gate claudeai_cc_epitaxy_session_presets_main through cds-core's go / Z boundaries,
   // host-session-presets.mjs) around the nav body, whose rows read Iu / Lu.
-  return <FrameSidebarNavHost value={value}><AppFeaturesBootstrap /><PerformanceMetricsProvider><HubSidebarFirstLook><SidebarNavBody {...props} /></HubSidebarFirstLook></PerformanceMetricsProvider><NavImportRow onOpen={value?.openImport} /></FrameSidebarNavHost>;
+  return <FrameSidebarNavHost value={value}><AppFeaturesBootstrap /><PerformanceMetricsProvider><CoworkSupportStatusContext.Provider value={HOST_COWORK_STATUS}><HubSidebarFirstLook><SidebarNavBody {...props} /></HubSidebarFirstLook></CoworkSupportStatusContext.Provider></PerformanceMetricsProvider><NavImportRow onOpen={value?.openImport} onOpenCore={value?.openImportCore} /></FrameSidebarNavHost>;
 }

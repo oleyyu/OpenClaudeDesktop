@@ -31,7 +31,7 @@ const ADAPTER_FILE = 'src/source-session-rail-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const RAIL = 'cf74bc599-BytvntCE.js';
 export const DERIVE = 'c8b5c2821-DrjqITWr.js';
@@ -332,6 +332,17 @@ const linkedCopies = {
   // a pure reader; files-changes-v4 file-type-icon.mjs slices it without exporting it. Its one piece of state, the context m
   // (c17ed8826 t), is linked from files-changes-v4 file-type-icon-context.mjs (FileTypeIconSetContext), never cut again.
   'c280f9bbb-BOcpax9X.js#L': 'pure function (reads FileTypeIconSetContext, linked from files-changes-v4)',
+  // wave cc3 (chat-cowork-1to1-20261126 prep): cds-core now holds, without publishing, more of shared-25 / shared-62 (the closure of
+  // HumanTextBlock and the 136 cc3 states): the stable-array helpers and the invisible-character strippers SessionRail's closure
+  // reads are cut again as the same declarations (d1: no module state; hq / gq are lazy-value regex wrappers, like shared-0 Tl).
+  'shared-25-D-aF0gt9.js#Qq': 'pure function (array shallow-equal; cds-core holds it unpublished)',
+  'shared-25-D-aF0gt9.js#eJ': 'pure function (keeps the previous array when Qq says equal; cds-core holds it unpublished)',
+  'shared-25-D-aF0gt9.js#tJ': 'pure hook (useStableArray over eJ; cds-core holds it unpublished)',
+  'shared-25-D-aF0gt9.js#hq': 'pure lazy regex (Qn lazy value; cds-core holds it unpublished)',
+  'shared-25-D-aF0gt9.js#gq': 'pure lazy regex (Qn lazy value; cds-core holds it unpublished)',
+  'shared-25-D-aF0gt9.js#vq': 'pure function (strips hq matches; cds-core holds it unpublished)',
+  'shared-25-D-aF0gt9.js#bq': 'pure function (strips default-ignorable code points; cds-core holds it unpublished)',
+  'shared-62-DoCqVpIq.js#ms': 'pure function (parses plugin:<name>:<id>; cds-core holds it unpublished)',
 };
 
 // D1 (plan.json session-rail linked.linkedAreas + linked.linkedGraphs): code-current-v4's manifest is not a runSlicer
@@ -380,7 +391,9 @@ export const CLOSURE_CHUNKS = ['cd0cf5b5e-DJvJrkr3.js', 'cead7e0c5-D7JCwl9-.js',
   // round4 relink-w8: the chunks SessionRail's closure enters (runSlicer --dry-run, round4/relink-w8/logs/probe-sr-3.json;
   // dnd-kit c09f6b4e5 is linked whole from queued-bar-v4, so it is not one of them).
   'c280f9bbb-BOcpax9X.js', 'c5304ebdb-BmR_E4_5.js', 'c8104f35e-D6niv4qy.js', 'caf3f05b8-BOg6Up7H.js',
-  'cd8a7d7c0-DuH0T8rm.js', 'shared-153-DMw2VzSq.js', 'shared-36-fqRFYwOb.js'];
+  'cd8a7d7c0-DuH0T8rm.js', 'shared-153-DMw2VzSq.js'];
+// wave cc3 (chat-cowork-1to1-20261126 prep): shared-36 left the list: cds-core publishes Db (ConnectorFavicon) with its closure
+// bb / xb / Cb / wb, so SessionRail links it and no longer enters the chunk (was: ..., 'shared-153-DMw2VzSq.js', 'shared-36-fqRFYwOb.js').
 const emitted = (file, roots) => Object.fromEntries(Object.entries(roots).filter(([local]) => !PENDING_ROOTS[`${file}#${local}`]));
 const modules = () => [
   ...Object.entries(ROOTS).map(([file, all]) => [file, emitted(file, all)]).filter(([file, roots]) => Object.keys(roots).length || CLOSURE_CHUNKS.includes(file)).map(([file, roots]) => ({

@@ -37,6 +37,7 @@ import { createHash } from 'node:crypto';
 import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
+import { ports6 } from './official-6-ports.mjs';
 import { referenceVersion, referenceSnapshot, ionSource as source, looseFeature } from './official-4.16336.0.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -70,16 +71,60 @@ const modules = [
       zF: ['e.canRewindToMessage', 'e.findLastHumanBubble()'] } },
 ];
 
-async function readSource(name, cache) {
+// Cited 6.28899.6 ports (claude-6.28899.6-1to1-20261130, lane cowork; FIDELITY POLICY 3, scripts/official-6-ports.mjs).
+// This generator has its own engine, so a port is applied here the way runSlicer applies cfg.rewrites: each `from` must
+// occur exactly once in the raw minified 4.16336.0 top-level declaration, it is replaced before prettier, and the manifest
+// records it (rewrites) next to the untouched official binding sha256 (bindings[].officialSha256).
+// cowork-12: 6.28899.6 c21f11e6d Wy (4.16 rP) gained `case"too_long":return Bo(n);` — Bo is shared-18 export Qd = IC
+// ({message: intl(PC.tooLong), options: {messageForLogging, errorContext}}). The 4.16 cut has no binding for IC/PC, so the
+// returned object is inlined with the same literals (IC and PC cited separately).
+const TOO_LONG = '{message:n.formatMessage({defaultMessage:"This message is too large to send. You can send fewer or smaller files, or shorten it.",id:"pCRs7Ycjjt"}),options:{messageForLogging:"Cowork message text too long",errorContext:{tags:{source:"cowork_message_text_too_long"}}}}';
+export const PORTS_6 = [
+  { item: 'cowork-12', official: 'c21f11e6d-c-0mrgBR.js#Wy', binding: 'c21f11e6d-Cyj5xu_D.js#rP',
+    from: 'switch(e.kind){case"sent":return null;', to: `switch(e.kind){case"sent":return null;case"too_long":return${TOO_LONG};`,
+    evidence: ['switch(e.kind){case"sent":return null;case"too_long":return Bo(n);'],
+    why: 'a rewind whose resend is too large shows the too-long toast (shared-18 Qd/IC inlined)' },
+  { item: 'cowork-12', official: 'shared-18-D9aEQHpt.js#IC', binding: 'c21f11e6d-Cyj5xu_D.js#rP',
+    from: 'options:{messageForLogging:"Cowork message text too long",errorContext:{tags:{source:"cowork_message_text_too_long"}}}}',
+    to: 'options:{messageForLogging:"Cowork message text too long",errorContext:{tags:{source:"cowork_message_text_too_long"}}}}',
+    why: 'citation of the inlined toast object IC' },
+  { item: 'cowork-12', official: 'shared-18-D9aEQHpt.js#PC', binding: 'c21f11e6d-Cyj5xu_D.js#rP',
+    from: '{defaultMessage:"This message is too large to send. You can send fewer or smaller files, or shorten it.",id:"pCRs7Ycjjt"}',
+    to: '{defaultMessage:"This message is too large to send. You can send fewer or smaller files, or shorten it.",id:"pCRs7Ycjjt"}',
+    why: 'citation of the inlined message PC.tooLong' },
+];
+
+// Apply rewrites ('<chunk>#<local>' -> [{from, to, why}]) to the raw minified chunk, inside the named top-level declaration.
+function applyRewrites(name, raw, rewrites, applied) {
+  let text = raw;
+  for (const [key, list] of Object.entries(rewrites)) {
+    const [file, local] = key.split('#');
+    if (file !== name) continue;
+    for (const r of list) {
+      const decl = parsers.babel.parse(text, {}).program.body.flatMap(n => (n.type === 'FunctionDeclaration' && n.id?.name === local ? [n]
+        : n.type === 'VariableDeclaration' ? n.declarations.filter(d => d.id.type === 'Identifier' && d.id.name === local) : []))[0];
+      if (!decl) throw Error(`rewrite ${key}: no top-level declaration ${local}`);
+      const body = text.slice(decl.start, decl.end), at = body.indexOf(r.from);
+      if (at < 0 || body.indexOf(r.from, at + 1) >= 0) throw Error(`rewrite ${key}: ${JSON.stringify(r.from.slice(0, 80))} must occur exactly once`);
+      text = text.slice(0, decl.start) + body.slice(0, at) + r.to + body.slice(at + r.from.length) + text.slice(decl.end);
+      applied.push({ binding: key, from: r.from, to: r.to, why: r.why });
+    }
+  }
+  return text;
+}
+
+async function readSource(name, cache, rewrites = {}, applied = []) {
   if (cache.has(name)) return cache.get(name);
   const bytes = await fs.readFile(path.join(source, name));
-  const code = await format(bytes.toString(), { parser: 'babel' });
+  const keys = Object.keys(rewrites).filter(k => k.startsWith(`${name}#`));
+  const official = keys.length ? await readSource(name, new Map()) : null;
+  const code = await format(applyRewrites(name, bytes.toString(), rewrites, applied), { parser: 'babel' });
   const ast = parsers.babel.parse(code, {});
   let program;
   babel.traverse(ast, { Program(p) { program = p; } });
   const exported = new Map(ast.program.body.filter(n => n.type === 'ExportNamedDeclaration' && !n.source)
     .flatMap(n => n.specifiers.map(s => [s.exported.name, s.local.name])));
-  const record = { name, bytes, code, program, exported };
+  const record = { name, bytes, code, program, exported, official };
   cache.set(name, record);
   return record;
 }
@@ -104,11 +149,11 @@ function assertUniqueRoot(src, spec, name) {
 }
 
 export async function extractCoworkSessionActions({ check = false } = {}) {
-  const cache = new Map(), files = {}, emitted = [];
+  const cache = new Map(), files = {}, emitted = [], rewrites = await ports6(PORTS_6), applied = [];
   const manifest = { referenceVersion, referenceSnapshot, generator: 'scripts/extract-cowork-session-actions.mjs', rootMatch: 'looseFeature, unique per chunk',
     adapterModule: 'src/source-cowork-session-actions-adapters.jsx', modules: [] };
   for (const raw of modules) {
-    const src = await readSource(raw.source, cache);
+    const src = await readSource(raw.source, cache, rewrites, applied);
     const byLocal = alias => {
       const local = src.exported.get(alias);
       if (!local) throw Error(`${raw.target}: ${raw.source} no longer exports ${alias}`);
@@ -126,7 +171,7 @@ export async function extractCoworkSessionActions({ check = false } = {}) {
       const p = binding.path;
       if (p.isImportSpecifier()) {
         const file = p.parent.source.value.replace(/^\.\//, ''), alias = p.node.imported.name, via = `${file}:${alias}`;
-        const dep = await readSource(file, cache);
+        const dep = await readSource(file, cache, rewrites, applied);
         const local = dep.exported.get(alias);
         const owner = local && emitted.find(m => m.source === file && m.exports[local]);
         if (!owner) throw Error(`${spec.target}: unresolved import ${via}${local ? ` (${local})` : ''}`);
@@ -164,13 +209,21 @@ export async function extractCoworkSessionActions({ check = false } = {}) {
     files[spec.target] = text;
     manifest.modules.push({
       target: spec.target, source: spec.source, sourceSha256: sha(src.bytes), sha256: sha(text),
-      bindings: order.map(([name, p]) => ({ name, sha256: sha(declarationText(src, p)) })),
+      bindings: order.map(([name, p]) => {
+        const sha256 = sha(declarationText(src, p));
+        if (!src.official || !rewrites[`${spec.source}#${name}`]) return { name, sha256 };
+        const officialPath = src.official.program.scope.getBinding(name)?.path;
+        return { name, sha256, officialSha256: sha(declarationText(src.official, officialPath)), rewritten: true };
+      }),
       imports: [...imports].map(([local, e]) => ({ local, from: e.from, name: e.name, via: e.via, kind: e.kind, original: e.original })),
       exports: spec.exports,
       features: spec.features,
     });
     emitted.push(spec);
   }
+  const unapplied = Object.entries(rewrites).flatMap(([key, list]) => list.filter(r => !applied.some(a => a.binding === key && a.from === r.from)).map(() => key));
+  if (unapplied.length) throw Error(`cowork session actions: rewrites not applied: ${unapplied.join(', ')}`);
+  if (applied.length) manifest.rewrites = applied;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (check) {
     const present = (await fs.readdir(output).catch(() => [])).sort(), expected = Object.keys(files).sort();

@@ -33,10 +33,11 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { LineTransport, RpcError, METHOD_NOT_FOUND, INVALID_PARAMS, INVALID_REQUEST, SERVER_ERROR, invalidParams } from './transport.js'
-import { AgentHost } from './agent-host.js'
+import { AgentHost, stopHosts } from './agent-host.js'
 import { ThreadProjector, blockText, planSteps, withCommandOutput } from './projection.js'
 import { importReplyBlocks, splitImportedReplies } from './import-display.js'
 import { ThreadStore } from './store.js'
@@ -47,7 +48,7 @@ import { permissionOf, sandboxFor, decide, realPath, pathsOf, outcomeForDecision
 import { wrapLaunch, sandboxAvailable } from './sandbox.js'
 import { ClientServices } from './client-services.js'
 import { commandSkills, mcpTable, coreSettingsView, coreSettingValue, withSetting, settingAt, readJsonFile, writeJsonFile } from './catalog.js'
-import { probeMcpServer, mcpServerStatus, clearMcpCache, getMcpPrompt, parsePromptArgs, promptText } from './mcp-probe.js'
+import { probeMcpServer, mcpServerStatus, clearMcpCache, getMcpPrompt, parsePromptArgs, promptText, abortAllMcpProbes } from './mcp-probe.js'
 import { RateLimitWatch } from './rate-limit-watch.js'
 import { agentProgram, commandLine, agentVersion } from './agents/index.js'
 import { sessionTranscript, sideQuestionPrompt, SIDE_QUESTION_SYSTEM } from './side-question.js'
@@ -64,9 +65,147 @@ const REPLAY_WAIT_MS = 30000
 // An agent-started turn with no end signal closes this long after its last model round went quiet.
 const AGENT_TURN_QUIET_MS = 2500
 const AGENT_TURN_STALL_MS = 90000
+// adapter.backgroundIdle: how long the agent stays quiet before its background state is read (again, while a turn runs).
+const BACKGROUND_IDLE_MS = 2000
 const AGENT_WORK_UPDATES = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'])
 /** How often a running turn's usage is read for an agent that reports it only at the turn's end (adapter.liveUsageMs: its own). */
 const LIVE_USAGE_MS = 2000
+const DELEGATE_WAKE_GRACE_MS = 180_000
+const WORKFLOW_STEP_DONE_GRACE_MS = 3000
+const BACKGROUND_WAKE_WINDOW_MS = 60_000
+const STEP_RUN_COMMAND = 132
+const STEP_STATUS_RUNNING = 2
+const STEP_STATUS_DONE = 3
+const UUID_EXACT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const UUID_GLOBAL = /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi
+const AUTH_ERROR_RE = /\b(?:unauthenticated|unauthorized|authentication\b|not\s+authenticated|(?:failed|unable|could\s+not)\s+to\s+authenticate|invalid\s+auth(?:entication|orization)?|auth(?:entication|orization)?\s+(?:failed|required|error|invalid|expired|missing|denied|token)|auth_(?:error|failed|required|invalid|expired)|oauth\s+(?:failed|required|error|expired|invalid|revoked|token)|not\s+logged\s+in|login\s+required|API\s+key\s+(?:not\s+valid|invalid|expired|missing|required|is\s+missing)|invalid\s+api\s+key|missing\s+api\s+key|API_KEY_INVALID|API_KEY_EXPIRED|ACCESS_TOKEN_EXPIRED|ACCESS_TOKEN_TYPE_UNSUPPORTED)\b/i
+const RUN_WORKFLOW_BYTES = Buffer.from('run_workflow')
+
+let nodeSqlite = null
+try { nodeSqlite = createRequire(import.meta.url)('node:sqlite') } catch {}
+
+function readProtoVarint(buf, offset) {
+  let value = 0
+  let shift = 0
+  let i = offset
+  while (i < buf.length) {
+    const b = buf[i++]
+    value += (b & 0x7f) * (2 ** shift)
+    if ((b & 0x80) === 0) return { value, next: i }
+    shift += 7
+    if (shift > 53) return null
+  }
+  return null
+}
+
+function parseProtoFields(buf) {
+  if (!buf || !buf.length) return null
+  const out = []
+  let i = 0
+  while (i < buf.length) {
+    const tag = readProtoVarint(buf, i)
+    if (!tag) return null
+    i = tag.next
+    const field = Math.floor(tag.value / 8)
+    const wire = tag.value & 7
+    if (wire === 0) {
+      const val = readProtoVarint(buf, i)
+      if (!val) return null
+      i = val.next
+      out.push({ field, wire, value: val.value })
+    } else if (wire === 2) {
+      const len = readProtoVarint(buf, i)
+      if (!len || i + len.value > buf.length) return null
+      i = len.next
+      out.push({ field, wire, value: buf.subarray(i, i + len.value) })
+      i += len.value
+    } else if (wire === 1) {
+      if (i + 8 > buf.length) return null
+      i += 8
+    } else if (wire === 5) {
+      if (i + 4 > buf.length) return null
+      i += 4
+    } else {
+      return null
+    }
+  }
+  return out
+}
+
+const protoAll = (buf, field) => (buf ? parseProtoFields(buf) ?? [] : []).filter((entry) => entry.field === field && entry.wire === 2).map((entry) => entry.value)
+function protoPath(buf, ...fields) {
+  let current = buf
+  for (const field of fields) { current = protoAll(current, field)[0]; if (!current) return null }
+  return current
+}
+function protoText(buf, field) {
+  const value = protoAll(buf, field)[0]
+  const text = value ? value.toString('utf8').trim() : ''
+  return text && !text.includes('\uFFFD') ? text : null
+}
+
+function readAgyDbMaxStepIdx(homeDir, sessionId) {
+  if (!nodeSqlite?.DatabaseSync || !homeDir || typeof sessionId !== 'string' || !sessionId) return null
+  const file = path.join(homeDir, 'conversations', `${sessionId}.db`)
+  if (!fs.existsSync(file)) return -1
+  let db
+  try {
+    db = new nodeSqlite.DatabaseSync(file, { readOnly: true, timeout: 150 })
+    const row = db.prepare('SELECT MAX(idx) AS maxIdx FROM steps').get()
+    return Number.isInteger(row?.maxIdx) ? row.maxIdx : -1
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+function readAgyDbWorkflows(homeDir, sessionId) {
+  if (!nodeSqlite?.DatabaseSync || !homeDir || typeof sessionId !== 'string' || !sessionId) return null
+  const file = path.join(homeDir, 'conversations', `${sessionId}.db`)
+  if (!fs.existsSync(file)) return null
+  let db
+  try {
+    db = new nodeSqlite.DatabaseSync(file, { readOnly: true, timeout: 150 })
+    const out = new Map()
+    for (const row of db.prepare('SELECT step_payload FROM steps WHERE step_type = ? AND step_payload IS NOT NULL ORDER BY idx').all(STEP_RUN_COMMAND)) {
+      const payload = Buffer.from(row.step_payload)
+      if (!payload.includes(RUN_WORKFLOW_BYTES)) continue
+      const call = protoPath(payload, 5, 4)
+      if (!call || protoText(call, 2) !== 'run_workflow') continue
+      const callId = protoText(call, 1)
+      if (!callId) continue
+      const view = protoPath(payload, 140, 2, 3)
+      const agents = out.get(callId) ?? new Set()
+      for (const group of protoAll(view, 10)) {
+        for (const agent of protoAll(group, 4)) {
+          const id = protoText(agent, 1)?.toLowerCase() ?? ''
+          if (UUID_EXACT.test(id)) agents.add(id)
+        }
+      }
+      out.set(callId, agents)
+    }
+    return out
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+function toolNameOfCall(call) {
+  const fromMeta = typeof call?._meta?.toolName === 'string' && call._meta.toolName.trim() ? call._meta.toolName.trim() : ''
+  if (fromMeta) return fromMeta
+  if (typeof call?.name === 'string' && call.name.trim()) return call.name.trim()
+  const title = String(call?.title ?? '').trim().replace(/^Run\s+/i, '')
+  const fromTitle = /^([a-z][a-z0-9_]*)\b/i.exec(title)?.[1] ?? ''
+  if (fromTitle) return fromTitle
+  const rawId = String(call?.toolCallId ?? '')
+  const stripped = rawId.includes(':') ? rawId.slice(rawId.indexOf(':') + 1) : rawId
+  return /^([a-z][a-z0-9_]*)(?:__|-|:|$)/i.exec(stripped)?.[1] ?? ''
+}
+
+const foldIdlePlan = (steps) => (Array.isArray(steps) ? steps.map((entry) => (entry?.status === 'inProgress' ? { ...entry, status: 'pending' } : entry)) : null)
 
 const seconds = (ms) => Math.floor((ms ?? Date.now()) / 1000)
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -142,6 +281,8 @@ function interpolate(text, variables) {
  * @param {{ input: NodeJS.ReadableStream, output: NodeJS.WritableStream, env?: Record<string, string>, adapter: object | null, log?: (line: string) => void }} options
  */
 export function serve({ input, output, env = process.env, adapter, log = (line) => process.stderr.write(`${line}\n`) }) {
+  // Per-server log wrapper so AgentHost instances spawned for this serve() (including adapter login hosts) have a unique identity.
+  const serverLog = (line) => log(line)
   const program = agentProgram(env, adapter)
   // The agent's own environment: the user's, without OpenClaude Desktop's launch variables.
   const agentEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE'))
@@ -155,7 +296,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (thread?.appToolsInLaunch) return []
     const entry = (thread?.tools?.disabledServers ?? []).includes(appTools?.name) ? null : acpAppToolsServer(appTools, session, { runAsNodeInCommand: adapter?.mcpDropsRunAsNode === true })
     // The chrome-devtools server (app-tools.js devtoolsServer) beside it, on the app's preview tabs.
-    const devtools = entry && !(thread?.tools?.disabledServers ?? []).includes(devtoolsMcp?.name) ? acpDevtoolsServer(devtoolsMcp, { runAsNodeInCommand: adapter?.mcpDropsRunAsNode === true }) : null
+    // adapter.devtoolsServer false (Antigravity): none; the app's preview tools (load_tools) cover the Preview pane.
+    const devtools = entry && adapter?.devtoolsServer !== false && !(thread?.tools?.disabledServers ?? []).includes(devtoolsMcp?.name) ? acpDevtoolsServer(devtoolsMcp, { runAsNodeInCommand: adapter?.mcpDropsRunAsNode === true }) : null
     return entry ? (devtools ? [entry, devtools] : [entry]) : []
   }
   // The server as the agent's own config declares it, for an adapter that takes it at launch (appToolsInLaunch): named
@@ -199,15 +341,28 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   let initError = null
   const threads = new Map()
   const opening = new Map()
+  const closingById = new Map()
+  const threadCloseGen = new Map()
+  const delegateLoading = new Map()
+  const delegateBackfillTried = new Set()
   const sideQuestions = new Map()
   const logins = new Map()
+  const activePreviews = new Set()
+  const mcpProbeAbort = new AbortController()
   let accountProfile = null
+
+  const isSuperseded = (thread) => {
+    const active = thread ? threads.get(thread.id) : null
+    return Boolean(active && active !== thread)
+  }
+  const isThreadActive = (thread) => !closed && Boolean(thread) && !thread.closing && !thread.deleted && threads.get(thread.id) === thread
+  const delegateOwnedByOther = (meta, threadId) => Boolean(meta && ((meta.rootThreadId && meta.rootThreadId !== threadId) || (!meta.rootThreadId && meta.parentThreadId && meta.parentThreadId !== threadId)))
 
   const transport = new LineTransport(input, output, {
     onRequest: (method, params) => handle(method, params ?? {}),
     onNotification: () => {},
     onClose: () => void shutdown(),
-    log,
+    log: serverLog,
   })
   const notify = (method, params) => transport.notify(method, params)
   const emit = (notes) => { for (const note of notes ?? []) notify(note.method, note.params) }
@@ -220,12 +375,22 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     runnerRole,
     program,
     stateDir,
-    log,
+    log: serverLog,
     commandLine: (args) => commandLine(program, args),
     utility: () => utilityHost(),
     // OpenClaude Desktop's code_desktop server too, so its calls read as that server's (Gemini names tools mcp_<server>_<tool>).
-    mcpServerNames: () => { let names = []; try { names = adapter.mcpServers(ctx, null).map((server) => server.name) } catch {} return appTools ? [...names, appTools.name] : names },
+    mcpServerNames: (cwd = null) => { let names = []; try { names = adapter.mcpServers(ctx, cwd).map((server) => server.name) } catch {} return appTools ? [...names, appTools.name] : names },
+    // Background stale-while-revalidate refresh (Antigravity): push changed buckets through account/rateLimits/updated.
+    onRateLimitsRefreshed: (snapshot) => { if (!closed && snapshot) quotaWatch.push(formatRateLimits(snapshot)) },
   }
+  // Thread-scoped ctx view: passes the thread's cwd when classify() calls ctx.mcpServerNames() with no arguments.
+  const ctxForCwd = (getCwd) => Object.create(ctx, {
+    cwd: { enumerable: true, get: () => (typeof getCwd === 'function' ? getCwd() : getCwd ?? null) },
+    mcpServerNames: {
+      enumerable: true,
+      value: (cwd) => ctx.mcpServerNames(cwd ?? (typeof getCwd === 'function' ? getCwd() : getCwd ?? null)),
+    },
+  })
 
   // One-time agent preparation (MiniMax: its native SQLite module) before the first process starts.
   let prepared = null
@@ -243,38 +408,107 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   function requireAgent() {
     if (initError) throw new RpcError(SERVER_ERROR, initError)
-    if (!adapter) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop could not tell which ACP agent to run (set CODE_DESKTOP_ACP_AGENT to gemini, qwen, kimi or minimax).')
+    if (!adapter) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop could not tell which ACP agent to run (set CODE_DESKTOP_ACP_AGENT to antigravity).')
     if (!program.binary) throw new RpcError(SERVER_ERROR, `${adapter.name} is not installed. Install it in Settings › Cores, or put \`${adapter.binaryNames[0]}\` on your PATH.`)
   }
 
   /** The adapter's own sandbox additions for its processes (MiniMax: ~/.Trash in workspace-write, shell rc files never written). */
   const sandboxExtras = () => { try { return adapter?.sandboxExtras?.(ctx) ?? {} } catch { return {} } }
 
+  const hostAlive = (host) => Boolean(host && !host.exited && !host.transport?.closed)
+
   // Utility process: session listing and deletion, model discovery. Stops when idle.
   let utility = null
+  let utilityInstance = null
   let utilityTimer = null
+  let utilityInFlight = 0
+  let utilityGen = 0
+
+  function scheduleUtilityIdle() {
+    clearTimeout(utilityTimer)
+    utilityTimer = null
+    if (!utility || utilityInFlight > 0) return
+    utilityTimer = setTimeout(() => {
+      utilityTimer = null
+      if (utilityInFlight > 0) return
+      void dropUtility()
+    }, UTILITY_IDLE_MS)
+    utilityTimer.unref?.()
+  }
+
+  function dropUtility() {
+    utilityGen += 1
+    clearTimeout(utilityTimer)
+    utilityTimer = null
+    const pending = utility
+    utility = null
+    utilityInstance = null
+    if (!pending) return Promise.resolve()
+    return pending.then((host) => host?.stop?.()).catch(() => {})
+  }
+
   async function utilityHost() {
     requireAgent()
+    if (utility && utilityInstance && !hostAlive(utilityInstance)) void dropUtility()
+    utilityInFlight += 1
     clearTimeout(utilityTimer)
-    utilityTimer = setTimeout(() => { const host = utility; utility = null; host?.then((value) => value.stop()).catch(() => {}) }, UTILITY_IDLE_MS)
-    utilityTimer.unref?.()
-    if (!utility) {
-      utility = (async () => {
-        await prepare()
-        const dir = path.join(stateDir, 'utility')
-        fs.mkdirSync(dir, { recursive: true })
-        const launch = adapter.launch(ctx, { threadDir: dir, utility: true })
-        // Unsandboxed (it lists and deletes the agent's own sessions), but never past the files no agent process may write.
-        const line = wrapLaunch(commandLine(program, launch.args), { profile: 'none', writable: [], agentPaths: [], profileFile: path.join(dir, 'utility.sb'), ...sandboxExtras() })
-        const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: line.command, args: line.args, env: { ...agentEnv, ...launch.env }, cwd: dir, clientCapabilities: {}, log, label: `${adapter.id}-utility` })
-        host.on('exit', () => { if (utility && utility === current) utility = null })
-        const current = utility
-        await host.start()
-        return host
-      })()
-      utility.catch(() => { utility = null })
+    utilityTimer = null
+    try {
+      if (!utility) {
+        const gen = utilityGen
+        const pending = (async () => {
+          await prepare()
+          if (gen !== utilityGen || closed) throw new RpcError(SERVER_ERROR, 'Utility host cancelled.')
+          const dir = path.join(stateDir, 'utility')
+          fs.mkdirSync(dir, { recursive: true })
+          const launch = adapter.launch(ctx, { threadDir: dir, utility: true })
+          // Unsandboxed (it lists and deletes the agent's own sessions), but never past the files no agent process may write.
+          const line = wrapLaunch(commandLine(program, launch.args), { profile: 'none', writable: [], agentPaths: [], profileFile: path.join(dir, 'utility.sb'), ...sandboxExtras() })
+          const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: line.command, args: line.args, env: { ...agentEnv, ...launch.env }, cwd: dir, clientCapabilities: {}, log: serverLog, label: `${adapter.id}-utility` })
+          host.on('exit', () => {
+            if (utility === pending) {
+              utility = null
+              utilityInstance = null
+              clearTimeout(utilityTimer)
+              utilityTimer = null
+            }
+          })
+          await host.start()
+          if (gen !== utilityGen || closed || utility !== pending) {
+            void host.stop()
+            throw new RpcError(SERVER_ERROR, 'Utility host cancelled.')
+          }
+          utilityInstance = host
+          return host
+        })()
+        utility = pending
+        pending.catch(() => {
+          if (utility === pending) {
+            utility = null
+            utilityInstance = null
+            clearTimeout(utilityTimer)
+            utilityTimer = null
+          }
+        })
+      }
+      return await utility
+    } finally {
+      utilityInFlight = Math.max(0, utilityInFlight - 1)
+      scheduleUtilityIdle()
     }
-    return utility
+  }
+
+  async function withUtility(fn) {
+    utilityInFlight += 1
+    clearTimeout(utilityTimer)
+    utilityTimer = null
+    try {
+      const host = await utilityHost()
+      return await fn(host)
+    } finally {
+      utilityInFlight = Math.max(0, utilityInFlight - 1)
+      scheduleUtilityIdle()
+    }
   }
 
   // ---------------------------------------------------------------- threads
@@ -288,7 +522,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       // session/cd relocates the live session, while its storage stays where it began): loads use it, then move again.
       this.agentCwd = meta.agentCwd ?? null
       const history = store.readHistory(id)
-      this.projector = new ThreadProjector({ threadId: id, cwd: this.cwd, turns: history?.turns ?? [], plan: history?.plan ?? null, classify: (call) => adapter.classify?.(call, ctx) ?? null, commandResult: adapter.commandResult })
+      this.projector = new ThreadProjector({ threadId: id, cwd: this.cwd, turns: history?.turns ?? [], plan: history?.plan ?? null, classify: (call) => adapter.classify?.(call, ctxForCwd(() => this.cwd)) ?? null, commandResult: adapter.commandResult })
       this.hasHistory = Boolean(history)
       this.permission = meta.permission ?? { mode: 'auto', afterPlan: 'auto', approvalPolicy: 'on-request', sandbox: 'workspace-write', writableRoots: [] }
       this.tools = meta.tools ?? null
@@ -308,7 +542,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       this.prompt = null
       this.grants = new SessionGrants()
       this.grantEpoch = 0
-      this.approvedPaths = new Set()
+      this.approvedPaths = new Map()
+      this.compactPending = null
+      this.replayHost = null
+      this.toolPlanSeq = 0
+      this.toolPlanAppliedSeq = 0
       this.usage = { total: meta.usageTotal ?? null, last: meta.lastUsage ?? null, contextUsed: meta.contextUsed ?? null, contextWindow: meta.contextWindow ?? null, turn: null }
       this.commands = []
       this.acp = { modes: null, models: null, configOptions: null, mode: null }
@@ -316,30 +554,36 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       this.terminalCalls = new Map()
       this.suppress = false
       this.closing = null
+      this.deleted = false
+      this.openEpoch = 0
+      this.releaseTimer = null
+      this.workflowMisses = new Map()
       this.services = new ClientServices({
         thread: () => this,
         profileFile: path.join(store.threadDir(id), 'terminal.sb'),
         missingAsEmpty: typeof adapter.missingFileReadsEmpty === 'function' ? (file) => adapter.missingFileReadsEmpty(file, ctx) : adapter.missingFileReadsEmpty === true,
         agentPaths: [...adapter.agentPaths(agentEnv), path.join(stateDir, 'threads')],
+        sandboxExtras,
         // Folders the agent writes as its own in any mode (Gemini's custom plans folder, which Plan mode writes to).
         ownPaths: () => { try { return adapter.ownWritePaths?.(ctx, this) ?? [] } catch { return [] } },
         onOutput: (terminalId, chunk) => {
           const callId = this.terminalCalls.get(terminalId)
           if (callId) emit(this.projector.commandOutput(callId, chunk, terminalId))
         },
+        onRelease: (terminalId) => { this.terminalCalls.delete(terminalId) },
       })
     }
 
     /** A turn the client started, or one the agent started on its own (Qwen's goal rounds, cron and background runs). */
     get running() {
-      return Boolean(this.prompt || this.agentTurn)
+      return Boolean(this.prompt || this.agentTurn || this.compactPending)
     }
 
     status() {
       // A detached card (a background question past its turn) waits without the session being busy.
       const waiting = [...this.pending.values()].filter((entry) => !entry.detached)
       if (waiting.length) return { type: 'active', activeFlags: [...new Set(waiting.map((entry) => entry.flag))] }
-      return this.prompt || this.agentTurn || this.projector.activeTurn ? { type: 'active', activeFlags: [] } : { type: 'idle' }
+      return this.running || this.projector.activeTurn ? { type: 'active', activeFlags: [] } : { type: 'idle' }
     }
 
     publishStatus() {
@@ -347,11 +591,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
 
     save() {
+      if (this.deleted || store.get(this.id).deleted || isSuperseded(this)) return
       store.writeHistory(this.id, { turns: this.projector.persist(), plan: this.projector.plan })
       this.hasHistory = true
     }
 
     remember(patch = {}) {
+      if (this.deleted || store.get(this.id).deleted || isSuperseded(this)) return this.meta
       this.meta = store.update(this.id, {
         cwd: this.cwd, permission: this.permission, tools: this.tools, custom: this.custom, model: this.model, effort: this.effort,
         developerInstructions: this.developerInstructions, usageTotal: this.usage.total, lastUsage: this.usage.last,
@@ -391,7 +637,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       // 'ask' | 'acceptEdits' (truthy) when the mode needs the agent to ask, else false; an adapter with askAllInLaunch
       // relaunches when it changes (keyOf), so the two modes get their own rules.
       askAll: thread.permission.mode === 'ask' || thread.permission.mode === 'acceptEdits' ? thread.permission.mode : false,
-      writable: [thread.cwd, ...(thread.permission.writableRoots ?? [])],
+      writable: [...new Set([thread.cwd, ...(thread.permission.writableRoots ?? [])].filter(Boolean).map((root) => realPath(root)))],
       cwd: thread.cwd,
       dynamicWorkflows: thread.dynamicWorkflows === true,
       // An agent that takes the reasoning effort only at launch (adapter.effortInLaunch: Gemini's thinking config).
@@ -483,25 +729,65 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     try { return adapter.backgroundQuestion(known?.call ?? { toolCallId: entry.toolCallId }, { ctx, thread, item: known?.item ?? null }) === true } catch { return false }
   }
 
+  /** Whether a pending request belongs to a background sub-agent delegate (never aborted by unrelated root turns). */
+  function isDelegatePending(thread, entry) {
+    if (entry.threadId && entry.threadId !== thread.id) {
+      const child = thread.children.get(entry.threadId)
+      if (!child || child.background || thread.delegates?.has(entry.threadId)) return true
+    }
+    const owner = typeof entry.toolCallId === 'string' && adapter.callOwner ? adapter.callOwner(entry.toolCallId, thread.id) : null
+    if (owner && (thread.delegates?.has(owner) || workflowAgentOf(thread, owner))) return true
+    return false
+  }
+
+  /** Whether a pending workflow request belongs to a background/detached workflow (not the current foreground turn). */
+  function isDetachedWorkflowPending(thread, entry) {
+    const owner = typeof entry.toolCallId === 'string' && adapter.callOwner ? adapter.callOwner(entry.toolCallId, thread.id) : null
+    const isWf = Boolean(entry.workflow)
+      || /^workflow:/.test(String(entry.toolCallId ?? ''))
+      || Boolean(owner && workflowAgentOf(thread, owner))
+    if (!isWf) return false
+    const detachedItemIds = new Set([...(thread.detachedWorkflows?.values() ?? [])].map((wf) => wf.itemId))
+    if (entry.workflowItemId && detachedItemIds.has(entry.workflowItemId)) return true
+    const items = workflowItems(thread)
+    const matched = items.find((candidate) =>
+      (entry.workflowItemId && candidate.item.id === entry.workflowItemId)
+      || (entry.workflowRunId && (candidate.item.workflowRun?.id === entry.workflowRunId || candidate.item.workflowRun?.runId === entry.workflowRunId))
+      || (entry.workflowAgentId && candidate.item.workflowRun?.workflowProgress?.some((part) => part.type === 'workflow_agent' && part.id === entry.workflowAgentId))
+    )
+    if (matched) return Boolean(matched.item.workflowRun?.background || detachedItemIds.has(matched.item.id) || matched.turn !== thread.projector.activeTurn)
+    return Boolean(thread.detachedWorkflows?.size || items.some((candidate) => candidate.item.workflowRun?.background && candidate.item.workflowRun?.status === 'running'))
+  }
+
+  /** Pending requests owned by background sub-agents or workflows, exempt from ordinary root turn completion. */
+  function isBackgroundPending(thread, entry) {
+    if (entry.detached) return true
+    if (isDelegatePending(thread, entry)) return true
+    if (entry.workflow || /^workflow:/.test(String(entry.toolCallId ?? ''))) return true
+    return false
+  }
+
   /**
-   * The cards a turn's end closes: all but the background questions, which leave the turn (detach) and close with their
-   * task, an interrupt of their turn or the session.
+   * The cards a turn's end closes: all but the background questions (which leave the turn) and background
+   * sub-agent / workflow approvals (which are reclaimed by abortDelegatePending / abortWorkflowPending / closeThread).
    */
   function abortTurnRequests(thread, why) {
     for (const entry of [...thread.pending.values()]) {
+      if (isBackgroundPending(thread, entry)) continue
       if (!backgroundQuestion(thread, entry)) entry.abort(why)
       else entry.detach?.()
     }
   }
 
   /** Opens an agent-started turn; `text` is the prompt the agent ran (a cron run's echo), shown as its user message. */
-  function startAgentTurn(thread, { text = null, idleClose = false } = {}) {
-    if (thread.prompt || thread.projector.activeTurn) return false
-    thread.agentTurn = { startedAtMs: Date.now(), idleClose: Boolean(idleClose), timer: null }
+  function startAgentTurn(thread, { text = null, idleClose = false, quietClose = false } = {}) {
+    if (thread.running || thread.projector.activeTurn) return false
+    thread.agentTurn = { startedAtMs: Date.now(), idleClose: Boolean(idleClose), quietClose: Boolean(quietClose), sawReply: false, timer: null, turnId: null }
     thread.usage.turn = null
     const notes = []
     const input = typeof text === 'string' && text.trim() ? [{ type: 'text', text, text_elements: [] }] : null
-    thread.projector.startTurn({ input }, notes)
+    const turn = thread.projector.startTurn({ input }, notes)
+    thread.agentTurn.turnId = turn.id
     emit(notes)
     thread.publishStatus()
     return true
@@ -513,26 +799,42 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!state || thread.prompt) return
     clearTimeout(state.timer)
     thread.agentTurn = null
+    thread.approvedPaths.clear()
     settleStale(thread)
     clearTimeout(thread.liveUsage?.timer)
+    const prevLiveUsage = thread.liveUsage?.usage ?? null
     thread.liveUsage = null
     thread.agentTurnUntil = state.idleClose && status === 'completed' ? Date.now() + 60000 : 0
     abortTurnRequests(thread, 'Turn ended.')
     const turn = thread.projector.activeTurn
     const toolCalls = turn ? turn.items.filter((item) => !['userMessage', 'agentMessage', 'reasoning', 'plan', 'contextCompaction'].includes(item.type)).length : 0
     const failure = status === 'failed' && error ? { message: namedMessage(error.message ?? 'The model request failed.'), codexErrorInfo: error.codexErrorInfo ?? null, additionalDetails: error.additionalDetails ?? null } : null
+    if (thread.autoCompaction) {
+      const { item, turnId: autoTurnId } = thread.autoCompaction
+      thread.autoCompaction = null
+      if (status === 'completed') notify('item/completed', { item, threadId: thread.id, turnId: autoTurnId, completedAtMs: Date.now() })
+    }
     if (failure) notify('error', { error: failure, willRetry: false, threadId: thread.id, turnId: turn?.id ?? '' })
-    emit(thread.projector.completeTurn({ status, ...(failure ? { error: failure } : {}) }))
+    settleTurnWorkflows(thread, turn, status)
+    const completion = thread.projector.completeTurn({ status, ...(failure ? { error: failure } : {}) })
+    fillSettledCommandOutputs(thread, turn, completion)
     const turnUsage = thread.usage.turn
     thread.usage.turn = null
     if (turnUsage) {
       thread.usage.total = addUsage(thread.usage.total, turnUsage)
       thread.usage.last = { ...addUsage(null, turnUsage) }
       ledger.record({ threadId: thread.id, model: thread.model ?? currentModelOf(thread), usage: turnUsage, toolCalls, startedAtMs: state.startedAtMs, completedAtMs: Date.now() })
+      if (!thread.deleted) thread.publishUsage(turn?.id)
+    } else if (prevLiveUsage && !thread.deleted) {
+      // Reconcile any provisional mid-turn liveUsage so renderer turnStats.lastUsage matches server thread.usage.total.
       thread.publishUsage(turn?.id)
     }
+    if (!thread.deleted) emit(completion)
     thread.save()
     thread.remember({ updatedAt: Date.now() })
+    if (!isThreadActive(thread)) return
+    // Keep the warm spare alive (and matching any permission mode change) for /clear or New session.
+    warmSpare(thread)
     thread.publishStatus()
     void refreshBackground(thread)
     setImmediate(() => drainQueue(thread))
@@ -549,15 +851,130 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     clearTimeout(state.timer)
     state.usageSeen = Boolean(afterUsage)
     const wait = () => {
+      const delay = state.usageSeen || (state.quietClose && state.sawReply) ? AGENT_TURN_QUIET_MS : AGENT_TURN_STALL_MS
       state.timer = setTimeout(() => {
         if (thread.agentTurn !== state) return
-        const busy = thread.pending.size || (thread.projector.activeTurn?.items ?? []).some((item) => item.status === 'inProgress')
+        const rootPending = [...thread.pending.values()].some((entry) => !isBackgroundPending(thread, entry))
+        const busy = rootPending || (thread.projector.activeTurn?.items ?? []).some((item) => item.status === 'inProgress')
         if (busy) return wait()
+        if (state.quietClose || adapter.turnUsage) agentTurnUsage(thread)
         endAgentTurn(thread)
-      }, state.usageSeen ? AGENT_TURN_QUIET_MS : AGENT_TURN_STALL_MS)
+      }, delay)
       state.timer.unref?.()
     }
     wait()
+  }
+
+  /**
+   * An agent whose session/prompt returns only once its background commands end (Antigravity): once it is quiet with
+   * nothing but those running (adapter.backgroundIdle), the app's turn ends (they move to Background tasks) while the
+   * prompt stays open (thread.detachedPrompt). What the agent says later (a command ended, one still running) is a turn
+   * of its own, closed the same way or when the prompt returns; a new prompt releases the open one at once.
+   */
+  function armBackgroundIdle(thread) {
+    if (!adapter.backgroundIdle) return
+    clearTimeout(thread.backgroundIdleTimer)
+    thread.backgroundIdleTimer = null
+    if (!thread.prompt && !thread.agentTurn) return
+    thread.backgroundIdleTimer = setTimeout(() => settleBackgroundIdle(thread), BACKGROUND_IDLE_MS)
+    thread.backgroundIdleTimer.unref?.()
+  }
+
+  /** The usage an agent-started turn of an agent that reports it per prompt (adapter.turnUsage) added since it began. */
+  function agentTurnUsage(thread, result = null) {
+    if (!adapter.turnUsage || !thread.agentTurn) return
+    try {
+      const reported = adapter.turnUsage(result, { ctx, thread, since: thread.agentTurn.startedAtMs })
+      const usage = normalizeUsage(reported?.usage)
+      if (usage) thread.usage.turn = usage
+    } catch (error) { log(`turn usage: ${error?.message ?? error}`) }
+  }
+
+  function settleBackgroundIdle(thread) {
+    thread.backgroundIdleTimer = null
+    if (thread.closing || threads.get(thread.id) !== thread) return
+    const state = thread.prompt
+    const own = !state && thread.agentTurn && !thread.agentTurn.fromLog ? thread.agentTurn : null
+    if (!(state?.promptSent && !state.cancelled && !thread.compaction) && !own) return
+    const turn = thread.projector.activeTurn
+    // { calls }: the agent is idle with commands in the background, calls naming the turn's own (none for a report).
+    let idle = null
+    try { idle = adapter.backgroundIdle(ctx, thread) ?? null } catch (error) { log(`background idle: ${error?.message ?? error}`) }
+    const calls = idle?.calls ?? []
+    const itemIds = new Set(calls.map((call) => thread.projector.calls.get(call.toolCallId)?.item?.id).filter(Boolean))
+    const rootPending = [...thread.pending.values()].some((entry) => !isBackgroundPending(thread, entry))
+    const busy = !idle || rootPending || thread.suppress || !turn
+      || turn.items.some((item) => item.status === 'inProgress' && !itemIds.has(item.id) && !['agentMessage', 'reasoning', 'userMessage', 'plan'].includes(item.type))
+    // Not yet: looked at again while the turn runs (the agent may have gone quiet for a long model call).
+    if (busy) { armBackgroundIdle(thread); return }
+    const notes = []
+    // A workflow's call among them: its run goes on (background) and its card keeps following it after the turn ends.
+    const workflows = []
+    for (const call of calls) {
+      const entry = thread.projector.calls.get(call.toolCallId)
+      if (entry?.item?.workflowRun?.status === 'running') workflows.push({ toolCallId: call.toolCallId, itemId: entry.item.id, call: { ...entry.call } })
+    }
+    for (const call of calls) {
+      if (!thread.projector.calls.has(call.toolCallId)) continue
+      try {
+        notes.push(...thread.projector.apply({ sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: call.notice } }] }))
+      } catch (error) { log(`background call: ${error?.message ?? error}`) }
+    }
+    emit(notes)
+    for (const workflow of workflows) {
+      (thread.detachedWorkflows ??= new Map()).set(workflow.toolCallId, workflow)
+      const run = workflowItems(thread).find((entry) => entry.item.id === workflow.itemId)?.item.workflowRun
+      if (run?.status === 'running' && !run.background) setWorkflowRun(thread, workflow.itemId, { ...run, background: true, sequence: (run.sequence ?? 0) + 1 })
+      watchWorkflows(thread)
+    }
+    try { adapter.backgroundShown?.(thread, calls.map((call) => call.toolCallId)) } catch (error) { log(`background shown: ${error?.message ?? error}`) }
+    if (state) {
+      state.detached = true
+      thread.detachedPrompt = state
+      finishTurn(thread, { status: 'completed', error: null, result: null })
+    } else {
+      agentTurnUsage(thread)
+      endAgentTurn(thread)
+    }
+  }
+
+  function formatTurnFailure(failure) {
+    const message = failure instanceof RpcError ? failure.message : String(failure?.message ?? failure)
+    const auth = AUTH_ERROR_RE.test(message)
+    const quota = !auth && /RESOURCE_EXHAUSTED|TerminalQuotaError|quota (?:exceeded|exhausted)|exceeded your (?:current )?(?:token )?quota|insufficient (?:account )?balance/i.test(message)
+    const own = adapter.errorInfo?.(message, failure) ?? null
+    const named = own && typeof own === 'object' ? own.codexErrorInfo ?? null : own
+    const shown = own && typeof own === 'object' && typeof own.message === 'string' && own.message ? own.message : message
+    const details = own && typeof own === 'object' && typeof own.additionalDetails === 'string' ? own.additionalDetails : failure?.data ? JSON.stringify(failure.data).slice(0, 500) : null
+    return { message: namedMessage(shown), codexErrorInfo: named ?? (auth ? 'unauthorized' : quota ? 'usageLimitExceeded' : null), additionalDetails: details }
+  }
+
+  /** The detached prompt returned (its background commands ended, or a new prompt released it). */
+  function releaseDetached(thread, state, result, failure = null) {
+    if (thread.detachedPrompt === state) thread.detachedPrompt = null
+    if (thread.detachedCancelled === state) thread.detachedCancelled = null
+    const cancelled = result?.stopReason === 'cancelled' || state.cancelled
+    const failed = Boolean(failure) && !cancelled
+    const error = failed ? formatTurnFailure(failure) : null
+    // Workflows it left running in the background: a cancelled/failed prompt stopped or failed them; one that returned
+    // with no new prompt after it ended them (their call's end came first, else it is taken from here). A new prompt
+    // that released it leaves them running (their end comes in a later prompt's updates).
+    if (thread.detachedWorkflows?.size && (cancelled || failed || !thread.prompt)) {
+      for (const [toolCallId, workflow] of [...thread.detachedWorkflows.entries()]) {
+        abortWorkflowPending(thread, { itemId: workflow.itemId }, cancelled ? 'Workflow stopped.' : failed ? 'Workflow failed.' : 'Workflow ended.')
+        void finishDetachedWorkflow(thread, toolCallId, { status: failed ? 'failed' : 'completed', cancelled, ...(failed ? { error: error?.message ?? null } : {}) })
+      }
+    } else if ((cancelled || failed) && !thread.prompt && !workflowItems(thread).some((entry) => entry.item.workflowRun.status === 'running')) {
+      abortWorkflowPending(thread, { all: true }, cancelled ? 'Workflow stopped.' : 'Workflow failed.')
+    }
+    if (!thread.prompt && thread.agentTurn && !thread.agentTurn.fromLog) {
+      clearTimeout(thread.backgroundIdleTimer)
+      thread.backgroundIdleTimer = null
+      agentTurnUsage(thread, result)
+      const status = cancelled || thread.agentTurn.cancelRequested ? 'interrupted' : failed ? 'failed' : 'completed'
+      endAgentTurn(thread, { status, ...(status === 'failed' ? { error } : {}) })
+    }
+    thread.publishStatus()
   }
 
   /**
@@ -595,7 +1012,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!adapter.agentTurnLog) return
     if (thread.closing || threads.get(thread.id) !== thread) { clearInterval(thread.agentLogTimer); thread.agentLogTimer = null; return }
     // A client turn's own records are read (and passed over) once it has ended.
-    if (thread.prompt || thread.suppress || !thread.host || thread.host.exited) return
+    if (thread.prompt || thread.suppress || !hostAlive(thread.host)) return
     if (thread.projector.activeTurn && !thread.agentTurn?.fromLog && !thread.agentTurn?.adopt) return
     let events = []
     try { events = adapter.agentTurnLog(ctx, thread) ?? [] } catch (error) { log(`agent turns: ${error?.message ?? error}`) }
@@ -643,6 +1060,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
   function staleAll() {
     for (const thread of threads.values()) markStale(thread)
+    void dropUtility()
+    void dropSpare()
   }
   /** A change that came during the turn, applied now that the turn has ended. */
   function settleStale(thread) {
@@ -654,24 +1073,47 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   /** Starts (or restarts) the thread's agent process for its current settings (one start at a time per thread). */
   async function ensureHost(thread, options = {}) {
     while (thread.ensuring) { try { await thread.ensuring } catch {} }
+    if (closed || thread.closing || threads.get(thread.id) !== thread) throw new RpcError(SERVER_ERROR, 'Session closed.')
+    if (options.guard?.() === false) throw new Error('Stopped before the prompt was sent.')
     thread.ensuring = startHost(thread, options)
     try { return await thread.ensuring } finally { thread.ensuring = null }
   }
 
+  const sessionMetaFor = (config) => {
+    const meta = adapter?.sessionMeta?.(ctx, config)
+    return isRecord(meta) ? { _meta: meta } : {}
+  }
+
   async function startHost(thread, { create = false, keepRunning = false, restarted = false } = {}) {
+    const ensureOpen = () => {
+      if (closed || thread.closing || threads.get(thread.id) !== thread) throw new RpcError(SERVER_ERROR, 'Session closed.')
+    }
     await prepare()
+    ensureOpen()
     settleStale(thread)
     const config = launchConfig(thread)
     const key = keyOf(config)
-    if (thread.host && !thread.host.exited && thread.sessionReady && (thread.hostKey === key || keepRunning)) return thread.host
+    if (hostAlive(thread.host) && thread.sessionReady && (thread.hostKey === key || keepRunning)) return thread.host
     // An agent that keeps nothing of a session until its first prompt (adapter.hasSavedSession: Gemini) can't reopen it in a
     // new process (session/load: "Invalid session identifier"): such a session keeps its process, and the new settings
     // apply from the next turn, once there is something to reopen.
-    if (thread.host && !thread.host.exited && thread.sessionReady && adapter?.hasSavedSession && !savedSession(thread)) return thread.host
-    if (thread.host && !thread.host.exited && thread.sessionReady && await deferRestart(thread, config, key)) return thread.host
-    if (thread.host && !thread.host.exited && thread.hostKey !== key) await stopHost(thread)
-    if (thread.host?.exited) thread.host = null
+    if (hostAlive(thread.host) && thread.sessionReady && adapter?.hasSavedSession && !savedSession(thread)) return thread.host
+    if (hostAlive(thread.host) && thread.sessionReady && await deferRestart(thread, config, key)) {
+      ensureOpen()
+      if (hostAlive(thread.host)) return thread.host
+    }
+    ensureOpen()
+    if (hostAlive(thread.host) && thread.hostKey !== key) await stopHost(thread)
+    ensureOpen()
+    if (thread.host && !hostAlive(thread.host)) {
+      const dead = thread.host
+      thread.host = null
+      thread.hostKey = null
+      thread.sessionReady = false
+      void dead.stop()
+    }
     if (!thread.host) await flushProfileOps(thread)
+    ensureOpen()
     const launch = adapter.launch(ctx, config)
     thread.appToolsInLaunch = launch.appToolsInLaunch === true
     if (launch.agentHome && !thread.agentHome) { thread.agentHome = launch.agentHome; thread.remember() }
@@ -679,7 +1121,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const wrapped = wrapLaunch(line, { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
     const host = new AgentHost({ stopSignal: adapter?.stopSignal,
       command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: thread.cwd,
-      clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(thread), log, label: `${adapter.id}:${thread.id.slice(0, 8)}`,
+      clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(thread), log: serverLog, label: `${adapter.id}:${thread.id.slice(0, 8)}`,
     })
     thread.host = host
     thread.hostKey = key
@@ -694,6 +1136,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     host.on('notification', (method, params) => onAgentNotification(thread, method, params))
     try {
       await host.start()
+      if (closed || thread.closing || threads.get(thread.id) !== thread) throw new RpcError(SERVER_ERROR, 'Session closed.')
       // State the agent creates on its first start (MiniMax's database) that the adapter fills in: one restart reads it.
       let again = false
       if (!restarted && adapter.afterStart) { try { again = adapter.afterStart(ctx, launch) === true } catch (error) { log(`after start: ${error?.message ?? error}`) } }
@@ -704,14 +1147,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         return startHost(thread, { create, keepRunning, restarted: true })
       }
       if (create) {
-        const result = await host.call('session/new', { cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread) }, 120000)
+        const result = await host.call('session/new', { cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(config) }, 120000)
         return { host, created: result }
       }
       await openSession(thread, host)
+      if (closed || thread.closing || threads.get(thread.id) !== thread) throw new RpcError(SERVER_ERROR, 'Session closed.')
       return host
     } catch (error) {
-      if (thread.host === host) { thread.host = null; thread.hostKey = null }
+      if (thread.host === host) { thread.host = null; thread.hostKey = null; thread.sessionReady = false }
       void host.stop()
+      if (closed || thread.closing || threads.get(thread.id) !== thread) throw error
       throw agentError(error, host)
     }
   }
@@ -734,9 +1179,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const rank = { none: 0, 'workspace-write': 1, 'read-only': 2 }
     const before = thread.hostConfig
     const askRank = (value) => (value === 'ask' ? 2 : value ? 1 : 0)
-    const tighter = (rank[config.sandbox] ?? 1) > (rank[before.sandbox] ?? 1) || (adapter.askAllInLaunch && askRank(config.askAll) > askRank(before.askAll))
+    const shrunkWritable = (before.writable ?? []).some((root) => !(config.writable ?? []).includes(root))
+    const tighter = (rank[config.sandbox] ?? 1) > (rank[before.sandbox] ?? 1)
+      || (adapter.askAllInLaunch && askRank(config.askAll) > askRank(before.askAll))
+      || shrunkWritable
     const listed = work.length ? work.slice(0, 3).join(', ') + (work.length > 3 ? ', …' : '') : 'scheduled tasks'
     if (tighter) {
+      await thread.services.killAll()
+      try { adapter.stopAllBackground?.(thread) } catch (error) { log(`stop background: ${error?.message ?? error}`) }
+      for (const entry of [...thread.pending.values()]) if (isBackgroundPending(thread, entry)) entry.abort('Permission mode tightened.')
+      settleLiveDelegatesOnHostGone(thread, 'interrupted')
       notify('warning', { threadId: thread.id, message: `${adapter.name} restarted to apply the stricter permission mode, which stopped its background work (${listed}).` })
       return false
     }
@@ -747,17 +1199,26 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     return true
   }
 
-  /** What runs in the background of a loaded session, for notices: its background commands and the agent's own tasks. */
+  /** What runs in the background of a loaded session, for notices: its background commands, delegates, workflows and agent tasks. */
   function backgroundWorkNames(thread) {
     const names = thread.services.running().map((term) => term.command).filter(Boolean)
-    try { for (const entry of adapter.backgroundProcesses?.(thread) ?? []) if (entry?.command) names.push(entry.command) } catch {}
+    try { for (const entry of adapter.backgroundProcesses?.(thread, ctx) ?? []) if (entry?.command) names.push(entry.command) } catch {}
+    for (const delegate of thread.delegates?.values() ?? []) {
+      if (delegate.status !== 'running' && delegate.status !== 'pendingInit') continue
+      const label = (store.has(delegate.id) ? store.get(delegate.id)?.agentLabel : null) ?? delegate.member?.agentName ?? 'Sub-agent'
+      names.push(label)
+    }
+    for (const entry of workflowItems(thread)) {
+      if (entry.item.workflowRun.status !== 'running') continue
+      names.push(entry.item.workflowRun.name || 'Workflow')
+    }
     return names.map((name) => String(name).replace(/\s+/g, ' ').slice(0, 60))
   }
 
   /** The agent's own background work, read again (adapter.refreshBackground: Qwen's task registry). */
   async function refreshBackground(thread) {
     if (!adapter.refreshBackground) return
-    const host = thread.host && !thread.host.exited && thread.sessionReady ? thread.host : null
+    const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : null
     try { await adapter.refreshBackground(ctx, thread, host) } catch (error) { log(`background tasks: ${error?.message ?? error}`) }
   }
 
@@ -777,7 +1238,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (hint && typeof hint === 'object' && typeof hint.message === 'string') return new RpcError(SERVER_ERROR, `${adapter.name}: ${hint.message}`, { codexErrorInfo: hint.codexErrorInfo ?? 'other' })
     const sentence = (text) => { const value = String(text ?? '').trim(); return /[.!?。！？]$/.test(value) ? value : `${value}.` }
     if (hint) return new RpcError(SERVER_ERROR, `${adapter.name}: ${sentence(error.message)} ${hint}`, { codexErrorInfo: 'unauthorized' })
-    if (error instanceof RpcError && /auth/i.test(error.message)) return new RpcError(SERVER_ERROR, `${adapter.name}: ${sentence(error.message)} Sign in from the account menu, or configure ${adapter.name} in its own settings.`, { codexErrorInfo: 'unauthorized' })
+    if (error instanceof RpcError && AUTH_ERROR_RE.test(error.message)) return new RpcError(SERVER_ERROR, `${adapter.name}: ${sentence(error.message)} Sign in from the account menu, or configure ${adapter.name} in its own settings.`, { codexErrorInfo: 'unauthorized' })
     const gone = host?.exited || host?.transport?.closed
     if (error instanceof RpcError && !gone) return error
     return new RpcError(SERVER_ERROR, `${adapter.name} ${gone ? 'stopped' : 'failed'}: ${error?.message ?? error}${host?.stderrTail?.(800) ?? ''}`)
@@ -790,13 +1251,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let result
     const storedIn = thread.agentCwd ?? thread.cwd
     if (host.can('resume')) {
-      result = await host.call('session/resume', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread) }, 120000)
+      result = await host.call('session/resume', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(thread.hostConfig) }, 120000)
     } else {
       thread.suppress = true
       // The agent's own copy may be gone (Gemini's session retention): the adapter can write it back from the history.
       const restored = adapter.beforeLoad?.(ctx, thread.id, { cwd: thread.cwd, turns: thread.projector.turns }) === true
       if (restored) thread.pendingNote = `${adapter.name} had deleted its copy of this conversation (its session retention period ended). OpenClaude Desktop restored the messages from its own history; earlier tool results are not included.`
-      result = await host.call('session/load', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread) }, 180000)
+      result = await host.call('session/load', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(thread.hostConfig) }, 180000)
       try { adapter.afterLoad?.(ctx, thread.id) } catch {}
       // An agent that replays the conversation after session/load answers (adapter.replaysAfterLoad: Gemini): the
       // replay stays suppressed until the stream has gone quiet, so it never lands in the next turn.
@@ -814,7 +1275,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   /** Resolves once `thread` got no agent update for REPLAY_QUIET_MS (at most REPLAY_WAIT_MS after the load answered). */
   async function replayQuiet(thread, host) {
     const answered = Date.now()
-    while (!host.exited && Date.now() - answered < REPLAY_WAIT_MS && Date.now() - Math.max(answered, thread.lastUpdateAt ?? 0) < REPLAY_QUIET_MS) {
+    while (hostAlive(host) && !thread.closing && !closed && Date.now() - answered < REPLAY_WAIT_MS && Date.now() - Math.max(answered, thread.lastUpdateAt ?? 0) < REPLAY_QUIET_MS) {
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
   }
@@ -829,8 +1290,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     return Promise.resolve().then(() => adapter.awaitSessionTools(ctx, host, thread.id, appTools.name)).catch(() => false)
   }
 
-  /** Applies the thread's mode, model and effort to a new or reopened session. */
-  async function afterSession(thread, host, result) {
+  /** Records the modes, models and config options a new or reopened session reported, synchronously. */
+  function recordSessionOpen(thread, host, result) {
+    void host
     thread.sessionOpenedAt = Date.now()
     thread.acp.modes = result?.modes ?? thread.acp.modes
     thread.acp.models = result?.models ?? thread.acp.models
@@ -840,12 +1302,24 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // thread's mode sent on every open, so the bridge's approvals and plan state are the ones in force.
     thread.acp.mode = adapter.syncModeOnOpen ? null : result?.modes?.currentModeId ?? thread.acp.mode
     rememberModels(thread)
-    await applyAgentMode(thread)
-    await applyModel(thread)
     // A new process: the agent's log is followed from here (its earlier records are history).
     if (adapter.agentTurnLog) { clearInterval(thread.agentLogTimer); thread.agentLogTimer = null; watchAgentTurns(thread) }
     // A run still going when the session reopens (a background workflow): followed again.
     if (adapter.workflowTasks && workflowItems(thread).some((entry) => entry.item.workflowRun.status === 'running')) watchWorkflows(thread)
+  }
+
+  /** Applies the thread's mode, model and effort to a live host. */
+  async function applySessionSettings(thread, host) {
+    if (closed || thread.closing || thread.host !== host || !hostAlive(host)) return
+    await applyAgentMode(thread)
+    if (closed || thread.closing || thread.host !== host || !hostAlive(host)) return
+    await applyModel(thread)
+  }
+
+  /** Applies the thread's mode, model and effort to a new or reopened session. */
+  async function afterSession(thread, host, result) {
+    recordSessionOpen(thread, host, result)
+    await applySessionSettings(thread, host)
   }
 
   function rememberModels(thread) {
@@ -856,6 +1330,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   function currentModelOf(thread) {
+    if (adapter?.preferConfigModels) {
+      const value = modelOption(thread)?.currentValue
+      if (value) return value
+    }
     if (thread.acp.models?.currentModelId) return thread.acp.models.currentModelId
     return modelOption(thread)?.currentValue ?? null
   }
@@ -921,10 +1399,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const info = modelInfo(thread, id, catalog)
       return { id, name: name ?? info.name ?? id, description: description || info.description || '', contextWindow: contextWindow ?? info.contextWindow ?? null, efforts: info.efforts ?? [], defaultEffort: info.defaultEffort ?? null, inputModalities: info.inputModalities ?? null, isDefault }
     }
+    const option = modelOption(thread)
+    if (adapter?.preferConfigModels && option) {
+      return choicesOf(option).map((entry) => row(entry.value, entry.name, entry.description, null, entry.value === option.currentValue))
+    }
     if (thread.acp.models?.availableModels?.length) {
       return thread.acp.models.availableModels.map((model) => row(model.modelId, model.name, model.description, model._meta?.contextLimit ?? null, model.modelId === thread.acp.models.currentModelId))
     }
-    const option = modelOption(thread)
     return choicesOf(option).map((entry) => row(entry.value, entry.name, entry.description, null, entry.value === option.currentValue))
   }
 
@@ -941,7 +1422,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const pending = choicesOf(option).map((choice) => choice.value).filter((value) => value !== option.currentValue && !Array.isArray(catalog.get(value)?.efforts)).slice(0, 40)
     const deadline = Date.now() + 25000
     for (const value of pending) {
-      if (Date.now() > deadline || host.exited) break
+      if (Date.now() > deadline || !hostAlive(host)) break
       try {
         const result = await host.call('session/set_config_option', { sessionId, configId: option.id, value }, 10000)
         if (!Array.isArray(result?.configOptions)) break
@@ -960,7 +1441,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    */
   async function applyAgentMode(thread) {
     const host = thread.host
-    if (!host || host.exited || !thread.sessionReady) return
+    if (!hostAlive(host) || !thread.sessionReady) return
     const wanted = usesAgentPlanMode(thread.permission.mode) ? adapter.modeIds.plan : adapter.modeIds.default
     const available = new Set([...(thread.acp.modes?.availableModes ?? []).map((mode) => mode.id), ...((thread.acp.configOptions ?? []).find((entry) => entry.category === 'mode')?.options ?? []).map((option) => option.value)])
     if (!wanted || !available.has(wanted) || thread.acp.mode === wanted) return
@@ -982,7 +1463,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    */
   async function applyModel(thread) {
     const host = thread.host
-    if (!host || host.exited || !thread.sessionReady) return
+    if (!hostAlive(host) || !thread.sessionReady) return
     const current = currentModelOf(thread)
     if (thread.model && thread.model !== current) {
       try {
@@ -991,7 +1472,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           const result = await host.call('session/set_config_option', { sessionId: thread.id, configId: option.id, value: thread.model }, 30000)
           thread.acp.configOptions = Array.isArray(result?.configOptions) ? result.configOptions : thread.acp.configOptions.map((entry) => (entry === option ? { ...entry, currentValue: thread.model } : entry))
         } else if (thread.acp.models) {
-          await host.call('session/set_model', { sessionId: thread.id, modelId: thread.model, _meta: { 'qwen.session.modelPersistDefault': false } }, 30000)
+          await host.call('session/set_model', { sessionId: thread.id, modelId: thread.model }, 30000)
         }
         if (thread.acp.models) thread.acp.models = { ...thread.acp.models, currentModelId: thread.model }
         rememberModelEfforts(thread)
@@ -1034,8 +1515,14 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.hostKey = null
     thread.sessionReady = false
     if (!host) return
-    try { if (host.can('close') && !host.exited) await host.call('session/close', { sessionId: thread.id }, 5000) } catch {}
+    host.sessions.delete(thread.id)
+    try { if (host.can('close') && hostAlive(host)) await host.call('session/close', { sessionId: thread.id }, 5000) } catch {}
     await host.stop()
+    // Intentional stop cleared thread.host before host.stop(), so onHostExit skipped settlement: settle any remaining
+    // pending requests, agentTurn, running delegates, and workflows that depended on the stopped host process.
+    for (const entry of [...thread.pending.values()]) entry.abort('The agent stopped.')
+    if (thread.agentTurn) endAgentTurn(thread, { status: 'interrupted' })
+    settleLiveDelegatesOnHostGone(thread, 'interrupted')
   }
 
   function onHostExit(thread, host, info) {
@@ -1049,6 +1536,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const message = `${adapter.name} stopped unexpectedly (${info?.signal ?? info?.code ?? 'exit'}).${host.stderrTail(600)}`
       finishTurn(thread, { status: 'failed', error: { message, codexErrorInfo: null, additionalDetails: null } })
     }
+    settleLiveDelegatesOnHostGone(thread, 'interrupted')
   }
 
   function onAgentNotification(thread, method, params) {
@@ -1061,6 +1549,35 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   // Sub-agents MiniMax reports by snapshot (mcode/session/delegation_update): each member is a child thread.
 
   const DELEGATE_STATUS = { running: 'running', queued: 'pendingInit', pending: 'pendingInit', starting: 'pendingInit', completed: 'completed', succeeded: 'completed', failed: 'errored', error: 'errored', errored: 'errored', cancelled: 'interrupted', canceled: 'interrupted', stopped: 'interrupted', interrupted: 'interrupted' }
+
+  /**
+   * For a delegate without a live child turn or parent collabAgentToolCall, emit an explicit terminal turn/completed
+   * alongside thread/status/changed: idle so the renderer converges orphan/reconnected sub-agents to Finished.
+   */
+  function notifyDelegateSettled(id, status, { hadTurnCompleted = false, hasCallId = false } = {}) {
+    if (hadTurnCompleted || hasCallId || !status || status === 'running' || status === 'pendingInit') return
+    const turnStatus = status === 'errored' ? 'failed' : status === 'interrupted' ? 'interrupted' : 'completed'
+    const meta = store.has(id) ? store.get(id) : null
+    const now = Date.now()
+    const startedAtMs = meta?.agentStats?.startedAtMs ?? meta?.createdAt ?? null
+    const completedAtMs = meta?.agentStats?.completedAtMs ?? now
+    const durationMs = Number.isFinite(meta?.agentStats?.durationMs)
+      ? meta.agentStats.durationMs
+      : Number.isFinite(startedAtMs) ? Math.max(0, completedAtMs - startedAtMs) : null
+    notify('turn/completed', {
+      threadId: id,
+      turn: {
+        id: `delegate-settled-${id}`,
+        items: [],
+        itemsView: 'notLoaded',
+        status: turnStatus,
+        error: turnStatus === 'failed' ? { message: meta?.delegateError || 'Sub-agent failed.', codexErrorInfo: null, additionalDetails: null } : null,
+        startedAt: Number.isFinite(startedAtMs) ? seconds(startedAtMs) : null,
+        completedAt: seconds(completedAtMs),
+        durationMs,
+      },
+    })
+  }
 
   /** A delegation snapshot: new members become child threads, linked to the call that spawned them. */
   function onDelegation(thread, snapshot) {
@@ -1083,9 +1600,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (!delegate.callId) delegate.callId = linkDelegate(thread, member)
       if (delegate.status === status) continue
       delegate.status = status
+      delegateBackfillTried.delete(id)
+      const settling = status !== 'running' && status !== 'pendingInit'
+      if (settling) {
+        abortDelegatePending(thread, id, status === 'interrupted' ? 'Sub-agent stopped.' : status === 'errored' ? 'Sub-agent failed.' : 'Sub-agent finished.')
+        thread.lastBackgroundEndedAt = Date.now()
+      }
       store.update(id, { updatedAt: member.updatedAtMs ?? Date.now(), delegateStatus: status, ...(typeof member.errorMessage === 'string' && member.errorMessage ? { delegateError: member.errorMessage } : {}) })
-      notify('thread/status/changed', { threadId: id, status: status === 'running' || status === 'pendingInit' ? { type: 'active', activeFlags: [] } : { type: 'idle' } })
+      notify('thread/status/changed', { threadId: id, status: settling ? { type: 'idle' } : { type: 'active', activeFlags: [] } })
       if (delegate.callId) updateDelegateCall(thread, delegate.callId, id, status)
+      else notifyDelegateSettled(id, status, { hadTurnCompleted: false, hasCallId: false })
     }
   }
 
@@ -1102,20 +1626,501 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   function updateDelegateCall(thread, callId, childId, status) {
-    const entry = thread.projector.calls.get(callId)
-    if (!entry) return
+    if (isSuperseded(thread)) return
+    // A call of a turn loaded from history has no live entry: its item in the turn is updated.
+    let entry = thread.projector.calls.get(callId)
+    if (!entry) {
+      const item = thread.projector.turns.flatMap((turn) => turn.items ?? []).find((candidate) => candidate?.id === callId && candidate.type === 'collabAgentToolCall')
+      if (!item) return
+      entry = { item }
+    }
+    // Preserve all linked workers on multi-worker calls (e.g. Antigravity swarm(action:'add')) while dropping the placeholder key.
+    const prevReceivers = Array.isArray(entry.item.receiverThreadIds) ? entry.item.receiverThreadIds.filter((rid) => typeof rid === 'string' && rid) : []
+    const receivers = [...new Set([...prevReceivers, childId])]
+    const prevStates = entry.item.agentsStates && typeof entry.item.agentsStates === 'object' ? entry.item.agentsStates : {}
     // The call's result text (what the delegate answered) stays with its state.
-    const states = entry.item.agentsStates ?? {}
-    const raw = states[childId]?.message ?? Object.values(states).find((state) => state?.message)?.message ?? null
-    const message = (adapter.delegateText ? adapter.delegateText(raw) : raw) ?? raw
-    entry.item = { ...entry.item, receiverThreadIds: [childId], agentsStates: { [childId]: { status, message } } }
+    const existingResult = store.has(childId) ? store.get(childId)?.delegateResult ?? null : null
+    const raw = prevStates[childId]?.message ?? prevStates[callId]?.message ?? (!prevReceivers.length ? Object.values(prevStates).find((state) => state?.message)?.message : null) ?? existingResult ?? null
+    const message = (adapter.delegateText ? adapter.delegateText(raw, { ctx, thread, callId, childId }) : raw) ?? raw
+    const nextStates = {}
+    for (const [rid, state] of Object.entries(prevStates)) {
+      if (rid === callId && !receivers.includes(callId)) continue
+      if (receivers.includes(rid)) nextStates[rid] = state
+    }
+    nextStates[childId] = { status, message }
+    const nextItemStatus = (() => {
+      if (entry.item.status === 'inProgress') return 'inProgress'
+      const all = Object.values(nextStates).map((state) => state?.status).filter(Boolean)
+      if (!all.length || all.some((s) => s === 'running' || s === 'pendingInit')) return entry.item.status
+      if (all.some((s) => s === 'errored')) return 'failed'
+      if (all.every((s) => s === 'interrupted')) return 'interrupted'
+      if (all.every((s) => s === 'completed')) return 'completed'
+      return entry.item.status
+    })()
+    entry.item = { ...entry.item, status: nextItemStatus, receiverThreadIds: receivers, agentsStates: nextStates }
     // What the child was asked and answered: its conversation when the agent cannot replay it.
-    store.update(childId, { delegatePrompt: entry.item.prompt ?? null, delegateResult: message ?? null })
+    store.update(childId, { delegatePrompt: entry.item.prompt ?? null, delegateResult: message ?? existingResult })
     const turn = thread.projector.turns.find((candidate) => candidate.items.some((item) => item.id === entry.item.id))
     if (!turn) return
     thread.projector.replaceItem(turn, entry.item)
     notify(entry.item.status === 'inProgress' ? 'item/started' : 'item/completed', { item: entry.item, threadId: thread.id, turnId: turn.id, ...(entry.item.status === 'inProgress' ? { startedAtMs: Date.now() } : { completedAtMs: Date.now() }) })
-    if (!thread.prompt) thread.save()
+    if (!thread.running) thread.save()
+  }
+
+  /** Persist a sub-agent's real timing, tool uses, token usage and model (adapter.delegateFacts) into the thread store. */
+  function syncDelegateStats(thread, id, status, { live = false, orphaned = false, callId = null, announce = true } = {}) {
+    if (!adapter.delegateFacts) return false
+    let facts = null
+    try { facts = adapter.delegateFacts(ctx, id, { orphaned, parentSessionId: thread?.id ?? null, callId, status, live }) ?? null } catch (error) { log(`delegate facts: ${error?.message ?? error}`) }
+    if (!facts) return false
+    const known = store.has(id) ? store.get(id) : null
+    const prev = known?.agentStats ?? {}
+    const prevStatsJson = JSON.stringify(known?.agentStats ?? null)
+    const prevModel = known?.model ?? null
+    const startedAtMs = facts.startedAtMs ?? prev.startedAtMs ?? known?.createdAt ?? null
+    const terminal = Boolean(status) && status !== 'running' && status !== 'pendingInit'
+    if (terminal) delegateBackfillTried.add(id)
+    const completedAtMs = terminal
+      ? (!live && Number.isFinite(prev.completedAtMs)
+        ? prev.completedAtMs
+        : (facts.completedAtMs ?? (live ? Date.now() : prev.completedAtMs ?? Date.now())))
+      : null
+    const durationMs = terminal
+      ? (!live && Number.isFinite(prev.durationMs)
+        ? prev.durationMs
+        : (facts.durationMs ?? (Number.isFinite(startedAtMs) && Number.isFinite(completedAtMs) ? Math.max(0, completedAtMs - startedAtMs) : prev.durationMs ?? null)))
+      : null
+    const tokens = facts.tokens ? normalizeUsage(facts.tokens) : prev.tokens ?? null
+    const toolUses = Number.isFinite(facts.toolUses) ? facts.toolUses : Number.isFinite(prev.toolUses) ? prev.toolUses : null
+    const agentStats = {
+      ...(Number.isFinite(startedAtMs) ? { startedAtMs } : {}),
+      ...(Number.isFinite(completedAtMs) ? { completedAtMs } : {}),
+      ...(Number.isFinite(durationMs) ? { durationMs } : {}),
+      ...(Number.isFinite(toolUses) ? { toolUses } : {}),
+      ...(tokens ? { tokens } : {}),
+    }
+    const nextStats = Object.keys(agentStats).length ? agentStats : null
+    const nextModel = facts.model || null
+    const statsChanged = Boolean(nextStats) && JSON.stringify(nextStats) !== prevStatsJson
+    const modelChanged = Boolean(nextModel) && nextModel !== prevModel
+    if (statsChanged || modelChanged) {
+      store.update(id, {
+        ...(nextStats ? { agentStats: nextStats } : {}),
+        ...(nextModel ? { model: nextModel } : {}),
+      })
+      if (announce) {
+        notify('codeDesktop/thread/updated', { thread: threadObject(id, { child: terminal ? null : thread?.children?.get(id) ?? null, parent: thread ?? null, backfill: false }) })
+      }
+      return true
+    }
+    return false
+  }
+
+  /** Settle all live delegates and running/detached workflows when a thread's host exits or closes. */
+  function settleLiveDelegatesOnHostGone(thread, status = 'interrupted') {
+    const now = Date.now()
+    clearInterval(thread.subagentTimer)
+    thread.subagentTimer = null
+    clearInterval(thread.workflowTimer)
+    thread.workflowTimer = null
+    clearTimeout(thread.backgroundIdleTimer)
+    thread.backgroundIdleTimer = null
+    thread.detachedPrompt = null
+    thread.detachedCancelled = null
+    thread.spontaneousBlockedUntil = 0
+    if (isSuperseded(thread)) {
+      if (thread.detachedWorkflows?.size) thread.detachedWorkflows.clear()
+      thread.agyWorkflows?.clear()
+      return
+    }
+    for (const delegate of thread.delegates?.values() ?? []) {
+      if (delegate.status !== 'running' && delegate.status !== 'pendingInit') continue
+      delegate.status = status
+      delegate.wakeBaseIdx = null
+      delegate.wokenAt = null
+      delegateBackfillTried.delete(delegate.id)
+      abortDelegatePending(thread, delegate.id, status === 'interrupted' ? 'Sub-agent stopped.' : 'Sub-agent ended.')
+      store.update(delegate.id, { updatedAt: now, delegateStatus: status })
+      syncDelegateStats(thread, delegate.id, status, { live: true, orphaned: Boolean(delegate.orphaned), callId: delegate.callId ?? null })
+      publishDelegateUsage(thread, delegate.id)
+      const hadTurnCompleted = restDelegateChild(thread, delegate.id, status)
+      notify('thread/status/changed', { threadId: delegate.id, status: { type: 'idle' } })
+      if (delegate.callId) updateDelegateCall(thread, delegate.callId, delegate.id, status)
+      notifyDelegateSettled(delegate.id, status, { hadTurnCompleted, hasCallId: Boolean(delegate.callId) })
+    }
+    if (thread.detachedWorkflows?.size) thread.detachedWorkflows.clear()
+    thread.agyWorkflows?.clear()
+    for (const entry of workflowItems(thread)) {
+      const run = entry.item.workflowRun
+      if (run.status !== 'running') continue
+      const next = adapter.workflowInterrupted?.(run, now) ?? { ...run, status: 'stopped', completedAt: now, durationMs: Number.isFinite(run.startedAt) ? Math.max(0, now - run.startedAt) : undefined }
+      setWorkflowRun(thread, entry.item.id, next)
+    }
+  }
+
+  // Sub-agents that run as conversations of their own (Antigravity's invoke_subagent): adapter.subagentChild names the
+  // child once its call has run. It becomes a delegate thread (its conversation opened with session/load, delegateTurns)
+  // and the call follows its state (adapter.delegateState) until it rests.
+
+  /** Links a sub-agent call's item to the child conversation(s) it started; true when any new child was linked. */
+  function linkSubagentCall(thread, item, call = null, { orphaned = false } = {}) {
+    const multi = typeof adapter.subagentChildren === 'function'
+    if ((!multi && !adapter.subagentChild) || item?.type !== 'collabAgentToolCall') return false
+    if (!multi && item.receiverThreadIds?.length) return false
+    const callArg = call ? { ...call, toolCallId: call.toolCallId ?? item.id, item } : { toolCallId: item.id, item }
+    let foundList = []
+    try {
+      if (multi) {
+        const list = adapter.subagentChildren(ctx, thread, callArg)
+        if (Array.isArray(list)) foundList = list
+      } else {
+        const one = adapter.subagentChild(ctx, thread, callArg)
+        if (one) foundList = [one]
+      }
+    } catch (error) { log(`sub-agent link: ${error?.message ?? error}`) }
+    // Sub-agent failed or was interrupted before creating a child transcript file: reflect the parent record's status and error text.
+    if (!foundList.length && item.status !== 'inProgress' && adapter.delegateState) {
+      let fallbackStatus = null
+      try { fallbackStatus = adapter.delegateState(ctx, item.id, { orphaned, parentSessionId: thread.id, callId: item.id }) ?? null } catch {}
+      if (fallbackStatus === 'errored' || fallbackStatus === 'interrupted') {
+        const prevStates = item.agentsStates && typeof item.agentsStates === 'object' ? item.agentsStates : {}
+        const raw = prevStates[item.id]?.message ?? Object.values(prevStates).find((state) => state?.message)?.message ?? null
+        let message = raw
+        try { message = (adapter.delegateText ? adapter.delegateText(raw, { ctx, thread, callId: item.id, childId: null }) : raw) ?? raw } catch {}
+        const nextItemStatus = fallbackStatus === 'errored' ? 'failed' : 'interrupted'
+        if (item.status === nextItemStatus && prevStates[item.id]?.status === fallbackStatus && prevStates[item.id]?.message === message) return false
+        const nextStates = { ...prevStates, [item.id]: { status: fallbackStatus, message } }
+        const updated = { ...item, status: nextItemStatus, agentsStates: nextStates }
+        const liveEntry = thread.projector.calls.get(item.id)
+        if (liveEntry) liveEntry.item = updated
+        const turn = thread.projector.turns.find((candidate) => candidate.items.some((candidateItem) => candidateItem.id === item.id))
+        if (turn) {
+          thread.projector.replaceItem(turn, updated)
+          if (!orphaned) notify('item/completed', { item: updated, threadId: thread.id, turnId: turn.id, completedAtMs: Date.now() })
+          if (!thread.running && !orphaned) thread.save()
+        }
+        return true
+      }
+    }
+    const existingReceivers = new Set(Array.isArray(item.receiverThreadIds) ? item.receiverThreadIds : [])
+    const seen = new Set()
+    let linkedAny = false
+    for (const found of foundList) {
+      const id = typeof found?.id === 'string' && found.id && found.id !== thread.id ? found.id : null
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      const prevDelegate = thread.delegates?.get(id)
+      if (existingReceivers.has(id) && (prevDelegate?.callId === item.id || orphaned)) continue
+      const delegateOrphaned = orphaned || (item.status === 'interrupted' && adapter.loadDelegates === false)
+      let status = null
+      try { status = adapter.delegateState?.(ctx, id, { ...(delegateOrphaned ? { orphaned: true } : {}), parentSessionId: thread.id, callId: item.id }) ?? null } catch {}
+      if (status === null) {
+        const keepRunning = !delegateOrphaned && (prevDelegate?.status === 'running' || prevDelegate?.status === 'pendingInit' || thread.children.has(id) || typeof adapter.delegateState === 'function')
+        status = keepRunning ? 'running' : item.status === 'interrupted' ? 'interrupted' : 'completed'
+      }
+      const known = store.has(id) ? store.get(id) : null
+      if (delegateOwnedByOther(known, thread.id)) continue
+      let promptText = item.prompt
+      if (!promptText && !known?.preview && adapter.toolArguments && !orphaned) {
+        try {
+          const args = adapter.toolArguments(ctx, thread.id, call ?? { toolCallId: item.id, item })
+          if (args && typeof args === 'object') {
+            promptText = [args.prompt, args.task, args.query, args.objective, args.description].find((value) => typeof value === 'string' && value.trim())?.trim() ?? null
+          }
+        } catch {}
+      }
+      const nextLabel = found.label ?? known?.agentLabel ?? item.description ?? null
+      const nextPreview = known?.preview || String(promptText ?? '').slice(0, 200)
+      const earlyChild = thread.children.get(id)
+      if (earlyChild) {
+        if (nextLabel && !earlyChild.label) earlyChild.label = nextLabel
+        if (!earlyChild.parentToolCallId) earlyChild.parentToolCallId = item.id
+      }
+      const isSwarmCall = toolNameOfCall(call) === 'swarm' && String(call?.rawInput?.action ?? call?.rawInput?.Action ?? '').trim().toLowerCase() === 'add'
+      const shouldAnnounce = !known || (!known.agentLabel && Boolean(nextLabel)) || (!known.preview && Boolean(nextPreview))
+      delegateBackfillTried.delete(id)
+      store.update(id, { cwd: thread.cwd, parentThreadId: thread.id, rootThreadId: thread.id, agentLabel: nextLabel, createdAt: known?.createdAt ?? Date.now(), updatedAt: Date.now(),
+        subagent: true, delegate: true, delegateStatus: status, preview: nextPreview, ...(isSwarmCall ? { delegateOrigin: 'swarm' } : {}) })
+      syncDelegateStats(thread, id, status, { orphaned, callId: item.id, announce: !shouldAnnounce })
+      thread.delegates ??= new Map()
+      thread.delegates.set(id, { ...(prevDelegate ?? {}), id, status, callId: item.id, polled: true, ...(isSwarmCall ? { isSwarm: true } : {}), ...(orphaned ? { orphaned: true } : {}) })
+      if (shouldAnnounce) {
+        notify('thread/started', { thread: threadObject(id, { child: earlyChild ?? null, parent: thread, backfill: false }) })
+      }
+      updateDelegateCall(thread, item.id, id, status)
+      if (status === 'running' || status === 'pendingInit') { delegateLive(thread, id); watchSubagents(thread) } else publishDelegateUsage(thread, id)
+      linkedAny = true
+    }
+    return linkedAny
+  }
+
+  /** A sub-agent call that just ran: its child(ren), once the agent has recorded them (a few tries). */
+  function linkSubagentSoon(thread, callId, attempt = 0, savedCall = null) {
+    if (closed || thread.closing || threads.get(thread.id) !== thread) return
+    const entry = thread.projector.calls.get(callId)
+    const item = entry?.item ?? thread.projector.turns.flatMap((turn) => turn.items ?? []).find((candidate) => candidate?.id === callId)
+    if (item?.type !== 'collabAgentToolCall') return
+    const multi = typeof adapter.subagentChildren === 'function'
+    if (!multi && item.receiverThreadIds?.length) return
+    const call = entry?.call ?? savedCall
+    const linked = linkSubagentCall(thread, item, call)
+    const currentItem = thread.projector.calls.get(callId)?.item ?? thread.projector.turns.flatMap((turn) => turn.items ?? []).find((candidate) => candidate?.id === callId) ?? item
+    const count = currentItem?.receiverThreadIds?.length ?? 0
+    const raw = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : null
+    const expected = multi && raw
+      ? Math.max(Array.isArray(raw.tasks) ? raw.tasks.length : 0, Number.isInteger(raw.n) && raw.n > 0 ? raw.n : 0, 1)
+      : 1
+    const needMore = count < expected && (!linked || multi)
+    if (needMore && attempt < 3) setTimeout(() => linkSubagentSoon(thread, callId, attempt + 1, call), 1000).unref?.()
+  }
+
+  /** Sub-agent calls an earlier bridge kept in the root's own turns (adapter.callOwner names another conversation): removed. */
+  function dropRelayedItems(thread) {
+    if (!adapter.callOwner) return
+    let dropped = 0
+    for (const turn of thread.projector.turns) {
+      const kept = (turn.items ?? []).filter((item) => !(typeof item?.id === 'string' && adapter.callOwner(item.id, thread.id)))
+      dropped += (turn.items?.length ?? 0) - kept.length
+      if (kept.length !== (turn.items?.length ?? 0)) turn.items = kept
+    }
+    if (dropped) { log(`dropped ${dropped} relayed sub-agent call(s) from ${thread.id}`); thread.save() }
+  }
+
+  /** The sub-agent calls of a thread opened from history (plus orphaned delegates not listed in any receiverThreadIds). */
+  function linkSubagentItems(thread) {
+    const canLink = Boolean(adapter.subagentChildren || adapter.subagentChild)
+    if (!canLink && !adapter.delegateState) return
+    let linked = false
+    for (const turn of thread.projector.turns) for (const item of [...(turn.items ?? [])]) {
+      if (item?.type !== 'collabAgentToolCall') continue
+      // First relink children already recorded on the item (with orphaned: true so stale runs settle properly).
+      for (const id of item.receiverThreadIds ?? []) if (relinkDelegate(thread, item, id)) linked = true
+      const current = turn.items.find((candidate) => candidate?.id === item.id) ?? item
+      // Then link any unlinked child(ren) (empty receiverThreadIds, or multi-worker calls with missing siblings).
+      if (canLink && (!current.receiverThreadIds?.length || adapter.subagentChildren)) {
+        if (linkSubagentCall(thread, current, null, { orphaned: true })) linked = true
+      }
+    }
+    // Historical orphan delegates (recorded in store for this root without any collabAgentToolCall receiverThreadIds).
+    if (adapter.delegateState) {
+      for (const id of store.ids()) {
+        if (id === thread.id || thread.delegates?.has(id)) continue
+        const meta = store.get(id)
+        if (!meta?.delegate || meta.deleted) continue
+        if (meta.rootThreadId !== thread.id && meta.parentThreadId !== thread.id) continue
+        relinkDelegate(thread, null, id)
+      }
+    }
+    if (linked) thread.save()
+  }
+
+  /** A delegate an earlier bridge linked (or an orphaned store delegate when item is null): tracked again with live state. */
+  function relinkDelegate(thread, item, id) {
+    const meta = store.has(id) ? store.get(id) : null
+    if (!meta?.delegate || meta.deleted || !adapter.delegateState || thread.delegates?.has(id) || delegateOwnedByOther(meta, thread.id)) return false
+    let status = null
+    try { status = adapter.delegateState(ctx, id, { orphaned: true }) ?? null } catch {}
+    status ??= meta.delegateStatus === 'running' || meta.delegateStatus === 'pendingInit' ? 'interrupted' : meta.delegateStatus ?? 'completed'
+    thread.delegates ??= new Map()
+    // orphaned until it is seen at work again (delegateActive): woken by the root, or its calls relayed.
+    thread.delegates.set(id, { id, status, callId: item?.id ?? null, polled: true, orphaned: true, ...(meta.delegateOrigin === 'swarm' ? { isSwarm: true } : {}) })
+    if (status !== meta.delegateStatus) store.update(id, { delegateStatus: status })
+    if (status !== 'running' && status !== 'pendingInit') {
+      abortDelegatePending(thread, id, status === 'interrupted' ? 'Sub-agent stopped.' : status === 'errored' ? 'Sub-agent failed.' : 'Sub-agent finished.')
+    }
+    syncDelegateStats(thread, id, status, { orphaned: true, callId: item?.id ?? null })
+    if (!item && status !== 'running' && status !== 'pendingInit') {
+      notify('thread/status/changed', { threadId: id, status: { type: 'idle' } })
+      notifyDelegateSettled(id, status, { hadTurnCompleted: false, hasCallId: false })
+    }
+    if (status === 'running' || status === 'pendingInit') { delegateLive(thread, id); watchSubagents(thread) } else publishDelegateUsage(thread, id)
+    if (!item || item.agentsStates?.[id]?.status === status) return false
+    updateDelegateCall(thread, item.id, id, status)
+    return true
+  }
+
+  /** Snapshot the delegate conversation's current step watermark (used to ignore stale Round-1 steps after a wake). */
+  function readDelegateMaxStepIdx(id) {
+    if (adapter?.delegateWatermark) {
+      try {
+        const mark = adapter.delegateWatermark(ctx, id)
+        if (Number.isInteger(mark)) return mark
+      } catch {}
+    }
+    if (adapter?.id === 'antigravity' && adapter.home) {
+      try { return readAgyDbMaxStepIdx(adapter.home(ctx.env), id) } catch {}
+    }
+    return null
+  }
+
+  /** A delegate sub-agent at work again (its relayed calls, or the root woke it with a message): running until it rests. */
+  function delegateActive(thread, id, { woken = false } = {}) {
+    const delegate = thread.delegates?.get(id)
+    // Stopped from the app: only the root waking it again (send_message) brings it back, not its last relayed calls.
+    if (delegate?.stopped && !woken) return
+    if (delegate) {
+      delegate.orphaned = false
+      delegate.stopped = false
+      delegate.restSeen = 0
+      if (woken) {
+        let currentDbState = null
+        try { currentDbState = adapter.delegateState?.(ctx, id, { orphaned: false }) ?? null } catch {}
+        if (currentDbState && currentDbState !== 'running' && currentDbState !== 'pendingInit') {
+          const baseIdx = readDelegateMaxStepIdx(id)
+          if (Number.isInteger(baseIdx)) {
+            delegate.wakeBaseIdx = baseIdx
+            delegate.wokenAt = Date.now()
+          }
+        } else {
+          delegate.wakeBaseIdx = null
+          delegate.wokenAt = null
+        }
+      }
+    }
+    delegateBackfillTried.delete(id)
+    if (!delegate?.polled) return
+    if (delegate.status === 'running') {
+      if (woken) watchSubagents(thread)
+      return
+    }
+    delegate.status = 'running'
+    const known = store.has(id) ? store.get(id) : null
+    let statsPatch = {}
+    if (known?.agentStats && (known.agentStats.completedAtMs !== undefined || known.agentStats.durationMs !== undefined)) {
+      const { completedAtMs: _c, durationMs: _d, ...restStats } = known.agentStats
+      statsPatch = { agentStats: Object.keys(restStats).length ? restStats : undefined }
+    }
+    store.update(id, { updatedAt: Date.now(), delegateStatus: 'running', ...statsPatch })
+    // Its conversation is read again once it rests (what was kept from an earlier rest is out of date).
+    try { fs.rmSync(store.historyFile(id), { force: true }) } catch {}
+    notify('thread/status/changed', { threadId: id, status: { type: 'active', activeFlags: [] } })
+    if (delegate.callId) updateDelegateCall(thread, delegate.callId, id, 'running')
+    delegateLive(thread, id)
+    watchSubagents(thread)
+  }
+
+  /**
+   * A delegate at work: its child thread has an open turn while it runs (the app's elapsed time and its Stop button
+   * read that turn), and its token usage so far (adapter.delegateUsage).
+   */
+  function delegateLive(thread, id) {
+    const delegate = thread.delegates?.get(id)
+    if (!delegate) return
+    let startedAtMs = null
+    try { startedAtMs = adapter.delegateFacts?.(ctx, id)?.startedAtMs ?? null } catch {}
+    startedAtMs ??= store.get(id)?.agentStats?.startedAtMs ?? Date.now()
+    const child = childFor(thread, { key: id, childId: id, parentToolCallId: delegate.callId ?? null, label: null, background: true, startedAtMs })
+    if (!child.projector.activeTurn) {
+      const opened = []
+      child.projector.startTurn({ time: startedAtMs, input: null }, opened)
+      emit(opened)
+    }
+    publishDelegateUsage(thread, id)
+  }
+
+  /** A delegate's token usage (its own conversation's, adapter.delegateUsage) to the app, when it changed. */
+  function publishDelegateUsage(thread, id) {
+    if (!adapter.delegateUsage) return
+    let usage = null
+    try { usage = normalizeUsage(adapter.delegateUsage(ctx, id)) } catch (error) { log(`delegate usage: ${error?.message ?? error}`) }
+    if (!usage) return
+    const delegate = thread.delegates?.get(id)
+    if (delegate) {
+      if (delegate.usageTotal === usage.totalTokens) return
+      delegate.usageTotal = usage.totalTokens
+    }
+    const projector = thread.children.get(id)?.projector
+    notify('thread/tokenUsage/updated', { threadId: id, turnId: projector?.activeTurn?.id ?? projector?.turns.at(-1)?.id ?? '', tokenUsage: threadTokenUsage({ total: usage, last: usage }) })
+  }
+
+  /** A delegate stopped from the app (adapter.stopDelegate has ended it): stopped now, whatever its conversation says. */
+  function delegateStopped(thread, id) {
+    abortDelegatePending(thread, id, 'Sub-agent stopped.')
+    const delegate = thread.delegates?.get(id)
+    if (!delegate) return
+    delegate.stopped = true
+    delegate.status = 'interrupted'
+    delegate.wakeBaseIdx = null
+    delegate.wokenAt = null
+    delegateBackfillTried.delete(id)
+    thread.lastBackgroundEndedAt = Date.now()
+    store.update(id, { updatedAt: Date.now(), delegateStatus: 'interrupted' })
+    syncDelegateStats(thread, id, 'interrupted', { live: true, orphaned: Boolean(delegate.orphaned), callId: delegate.callId ?? null })
+    publishDelegateUsage(thread, id)
+    const hadTurnCompleted = restDelegateChild(thread, id, 'interrupted')
+    notify('thread/status/changed', { threadId: id, status: { type: 'idle' } })
+    if (delegate.callId) updateDelegateCall(thread, delegate.callId, id, 'interrupted')
+    notifyDelegateSettled(id, 'interrupted', { hadTurnCompleted, hasCallId: Boolean(delegate.callId) })
+  }
+
+  /** A delegate's live child (its relayed calls) once it rests: its turn ends and reading it loads the conversation. */
+  function restDelegateChild(thread, id, status = 'completed') {
+    const child = thread.children.get(id)
+    if (!child || child.id !== id) return false
+    let completed = false
+    if (child.projector.activeTurn) {
+      emit(child.projector.completeTurn({ status: status === 'errored' ? 'failed' : status === 'interrupted' ? 'interrupted' : 'completed' }))
+      completed = true
+    }
+    thread.children.delete(id)
+    return completed
+  }
+
+  /** Polls the running sub-agents' state (adapter.delegateState) until each rests. */
+  function watchSubagents(thread) {
+    if (!isThreadActive(thread) || thread.subagentTimer || !adapter.delegateState) return
+    thread.subagentTimer = setInterval(() => {
+      if (!isThreadActive(thread)) {
+        clearInterval(thread.subagentTimer)
+        thread.subagentTimer = null
+        return
+      }
+      let waiting = 0
+      for (const delegate of thread.delegates?.values() ?? []) {
+        if (!delegate.polled || (delegate.status !== 'running' && delegate.status !== 'pendingInit')) continue
+        let status = null
+        try {
+          status = adapter.delegateState(ctx, delegate.id, {
+            orphaned: Boolean(delegate.orphaned),
+            ...(Number.isInteger(delegate.wakeBaseIdx) ? { afterIdx: delegate.wakeBaseIdx, wokenAt: delegate.wokenAt } : {}),
+          })
+        } catch {}
+        // After a wake (send_message / swarm(model)), ignore stale prior-round terminal steps until the DB writes a new step.
+        if (Number.isInteger(delegate.wakeBaseIdx)) {
+          const curIdx = readDelegateMaxStepIdx(delegate.id)
+          if (status === 'running' || status === 'pendingInit' || (curIdx !== null && curIdx > delegate.wakeBaseIdx)) {
+            delegate.wakeBaseIdx = null
+            delegate.wokenAt = null
+          } else if (status && curIdx !== null && curIdx <= delegate.wakeBaseIdx && Date.now() - (delegate.wokenAt ?? 0) < DELEGATE_WAKE_GRACE_MS) {
+            status = 'running'
+          }
+        }
+        if (!status || status === delegate.status) { delegate.restSeen = 0; waiting++; if (status === 'running') publishDelegateUsage(thread, delegate.id); continue }
+        // At rest only when two reads in a row say so: a sub-agent between two steps must not blink off and on.
+        if (status !== 'running' && status !== 'pendingInit' && (delegate.restSeen = (delegate.restSeen ?? 0) + 1) < 2) { waiting++; continue }
+        delegate.restSeen = 0
+        delegate.status = status
+        const settling = status !== 'running' && status !== 'pendingInit'
+        if (settling) {
+          delegate.wakeBaseIdx = null
+          delegate.wokenAt = null
+          delegateBackfillTried.delete(delegate.id)
+          thread.lastBackgroundEndedAt = Date.now()
+          abortDelegatePending(thread, delegate.id, status === 'interrupted' ? 'Sub-agent stopped.' : status === 'errored' ? 'Sub-agent failed.' : 'Sub-agent finished.')
+        }
+        store.update(delegate.id, { updatedAt: Date.now(), delegateStatus: status })
+        // At rest: the calls relayed while it worked give way to its whole conversation (delegateTurns, session/load).
+        if (settling) syncDelegateStats(thread, delegate.id, status, { live: true, orphaned: Boolean(delegate.orphaned), callId: delegate.callId ?? null })
+        publishDelegateUsage(thread, delegate.id)
+        const hadTurnCompleted = settling ? restDelegateChild(thread, delegate.id, status) : false
+        notify('thread/status/changed', { threadId: delegate.id, status: settling ? { type: 'idle' } : { type: 'active', activeFlags: [] } })
+        if (delegate.callId) updateDelegateCall(thread, delegate.callId, delegate.id, status)
+        if (settling) notifyDelegateSettled(delegate.id, status, { hadTurnCompleted, hasCallId: Boolean(delegate.callId) })
+        if (!settling) waiting++
+      }
+      if (!waiting) { clearInterval(thread.subagentTimer); thread.subagentTimer = null }
+    }, 2000)
+    thread.subagentTimer.unref?.()
   }
 
   /**
@@ -1123,46 +2128,97 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    * has finished; kept as the child's history.
    */
   async function delegateTurns(id, meta) {
-    if (meta.delegateStatus === 'running' || meta.delegateStatus === 'pendingInit') return []
-    // MiniMax keeps sub-agent sessions internal (session/load refuses them): the task and its answer.
-    if (adapter.loadDelegates === false) {
-      const projector = new ThreadProjector({ threadId: id, cwd: meta.cwd })
-      const prompt = typeof meta.delegatePrompt === 'string' && meta.delegatePrompt ? meta.delegatePrompt : meta.preview || ''
-      const answer = adapter.delegateText?.(meta.delegateResult) ?? meta.delegateResult
-      const started = meta.createdAt ?? Date.now()
-      const turn = projector.startTurn({ input: prompt ? [{ type: 'text', text: prompt, text_elements: [] }] : null, time: started })
-      if (typeof answer === 'string' && answer.trim()) projector.pushItem([], turn, { type: 'agentMessage', id: projector.nextId('agent'), text: answer.trim(), phase: null, memoryCitation: null, delivery: null, questions: null }, meta.updatedAt ?? started)
-      projector.completeTurn({ status: meta.delegateStatus === 'errored' ? 'failed' : meta.delegateStatus === 'interrupted' ? 'interrupted' : 'completed', time: meta.updatedAt ?? started })
-      const turns = projector.persist()
-      if (meta.delegateResult) store.writeHistory(id, { turns })
+    if (delegateLoading.has(id)) return delegateLoading.get(id)
+    let loadPromise = null
+    loadPromise = (async () => {
+      // A sub-agent whose root thread is no longer open to follow it: its state asked again.
+      if ((meta.delegateStatus === 'running' || meta.delegateStatus === 'pendingInit') && adapter.delegateState) {
+        let status = null
+        const root = threads.get(meta.rootThreadId) ?? null
+        const followed = root?.delegates?.get(id)
+        const orphaned = !followed || Boolean(followed.orphaned)
+        try {
+          status = adapter.delegateState(ctx, id, {
+            orphaned,
+            ...(Number.isInteger(followed?.wakeBaseIdx) ? { afterIdx: followed.wakeBaseIdx, wokenAt: followed.wokenAt } : {}),
+          })
+        } catch {}
+        if (Number.isInteger(followed?.wakeBaseIdx)) {
+          const curIdx = readDelegateMaxStepIdx(id)
+          if (status === 'running' || status === 'pendingInit' || (curIdx !== null && curIdx > followed.wakeBaseIdx)) {
+            followed.wakeBaseIdx = null
+            followed.wokenAt = null
+          } else if (status && curIdx !== null && curIdx <= followed.wakeBaseIdx && Date.now() - (followed.wokenAt ?? 0) < DELEGATE_WAKE_GRACE_MS) {
+            status = 'running'
+          }
+        }
+        if (status && status !== meta.delegateStatus) {
+          meta = store.update(id, { delegateStatus: status })
+          if (status !== 'running' && status !== 'pendingInit') {
+            syncDelegateStats(root, id, status, { orphaned, callId: followed?.callId ?? null })
+            meta = store.get(id)
+          }
+        }
+      }
+      if (meta.delegateStatus === 'running' || meta.delegateStatus === 'pendingInit') return []
+      // Agents that keep sub-agent transcripts locally (Gemini .jsonl): project full history before falling back.
+      if (adapter.delegateTurns) {
+        let own = null
+        try { own = await adapter.delegateTurns(ctx, id, meta) } catch (error) { log(`delegate ${id}: ${error?.message ?? error}`) }
+        if (Array.isArray(own) && own.length) {
+          if (!closed) store.writeHistory(id, { turns: own })
+          return own
+        }
+      }
+      // MiniMax keeps sub-agent sessions internal (session/load refuses them): the task and its answer.
+      if (adapter.loadDelegates === false) {
+        const projector = new ThreadProjector({ threadId: id, cwd: meta.cwd })
+        const prompt = typeof meta.delegatePrompt === 'string' && meta.delegatePrompt ? meta.delegatePrompt : meta.preview || ''
+        const answer = adapter.delegateText?.(meta.delegateResult, { ctx, thread: threads.get(meta.rootThreadId) ?? null, callId: null, childId: id }) ?? meta.delegateResult
+        const started = meta.createdAt ?? Date.now()
+        const turn = projector.startTurn({ input: prompt ? [{ type: 'text', text: prompt, text_elements: [] }] : null, time: started })
+        if (typeof answer === 'string' && answer.trim()) projector.pushItem([], turn, { type: 'agentMessage', id: projector.nextId('agent'), text: answer.trim(), phase: null, memoryCitation: null, delivery: null, questions: null }, meta.updatedAt ?? started)
+        projector.completeTurn({ status: meta.delegateStatus === 'errored' ? 'failed' : meta.delegateStatus === 'interrupted' ? 'interrupted' : 'completed', time: meta.updatedAt ?? started })
+        const turns = projector.persist()
+        if (meta.delegateResult && !closed) store.writeHistory(id, { turns })
+        return turns
+      }
+      const root = threads.get(meta.rootThreadId) ?? await openThread(meta.rootThreadId, { load: false })
+      if (!isThreadActive(root)) return []
+      const host = hostAlive(root.host) && root.sessionReady ? root.host : await ensureHost(root)
+      if (!isThreadActive(root) || !host.can('load')) return []
+      const projector = new ThreadProjector({ threadId: id, cwd: meta.cwd ?? root.cwd, classify: (call) => adapter.classify?.(call, ctxForCwd(() => meta.cwd ?? root.cwd)) ?? null, commandResult: adapter.commandResult })
+      let last = 0
+      const detach = host.attach(id, (update) => {
+        last = Date.now()
+        const filtered = adapter.filterUpdate ? adapter.filterUpdate(update, undefined, { replay: true }) : { update }
+        if (filtered.drop || filtered.child) return
+        try { projector.apply(filtered.update, { replay: true, time: null }) } catch {}
+      })
+      try {
+        await host.call('session/load', { sessionId: id, cwd: meta.cwd ?? root.cwd, mcpServers: [] }, 120000)
+        const answered = Date.now()
+        last = Math.max(last, answered)
+        while (hostAlive(host) && isThreadActive(root) && Date.now() - answered < REPLAY_WAIT_MS && Date.now() - Math.max(answered, last) < REPLAY_QUIET_MS) {
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+      } catch (error) {
+        // The child stays listed with its call's result; its own conversation is just not available.
+        log(`delegate ${id}: ${error?.message ?? error}`)
+        return []
+      } finally {
+        detach()
+        if (host.can('close') && hostAlive(host)) host.call('session/close', { sessionId: id }, 5000).catch(() => {})
+      }
+      projector.completeTurn({ time: null })
+      const turns = projector.turns.map((turn) => ({ ...turn, status: turn.status === 'inProgress' ? 'completed' : turn.status }))
+      if (isThreadActive(root) && turns.length) store.writeHistory(id, { turns })
       return turns
-    }
-    const root = threads.get(meta.rootThreadId) ?? await openThread(meta.rootThreadId, { load: false })
-    const host = root.host && !root.host.exited && root.sessionReady ? root.host : await ensureHost(root)
-    if (!host.can('load')) return []
-    const projector = new ThreadProjector({ threadId: id, cwd: meta.cwd ?? root.cwd, classify: (call) => adapter.classify?.(call, ctx) ?? null, commandResult: adapter.commandResult })
-    let last = Date.now()
-    const detach = host.attach(id, (update) => {
-      last = Date.now()
-      const filtered = adapter.filterUpdate ? adapter.filterUpdate(update, undefined, { replay: true }) : { update }
-      if (filtered.drop || filtered.child) return
-      try { projector.apply(filtered.update, { replay: true }) } catch {}
+    })().finally(() => {
+      if (delegateLoading.get(id) === loadPromise) delegateLoading.delete(id)
     })
-    try {
-      await host.call('session/load', { sessionId: id, cwd: meta.cwd ?? root.cwd, mcpServers: [] }, 120000)
-      while (Date.now() - last < 400) await new Promise((resolve) => setTimeout(resolve, 150))
-    } catch (error) {
-      // The child stays listed with its call's result; its own conversation is just not available.
-      log(`delegate ${id}: ${error?.message ?? error}`)
-      return []
-    } finally {
-      detach()
-      if (host.can('close')) host.call('session/close', { sessionId: id }, 5000).catch(() => {})
-    }
-    projector.completeTurn({})
-    const turns = projector.turns.map((turn) => ({ ...turn, status: turn.status === 'inProgress' ? 'completed' : turn.status }))
-    store.writeHistory(id, { turns })
-    return turns
+    delegateLoading.set(id, loadPromise)
+    return loadPromise
   }
 
   // ------------------------------------------------------------ updates
@@ -1180,12 +2236,35 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    * totals (what the thread had plus the turn so far), so a workflow card counts while its agents run. thread.usage is
    * left alone: the turn's own totals replace these when it ends.
    */
+  /**
+   * Publishes the thread's current token usage: while a turn is running with live usage, merges live tokens and
+   * live context fill onto thread.usage.total so mid-turn usage_update / thread/resume never regress turnStats.
+   */
+  function publishCurrentUsage(thread, turnId) {
+    if (thread.running && thread.liveUsage?.usage) {
+      const liveUsage = thread.liveUsage.usage
+      const tokenUsage = threadTokenUsage({
+        total: addUsage(thread.usage.total, liveUsage),
+        last: liveUsage,
+        contextUsed: thread.liveUsage.contextUsed ?? thread.usage.contextUsed ?? null,
+        contextWindow: thread.usage.contextWindow ?? adapter.contextWindow?.(thread.model) ?? null,
+      })
+      notify('thread/tokenUsage/updated', { threadId: thread.id, turnId: turnId ?? thread.projector.activeTurn?.id ?? thread.projector.turns.at(-1)?.id ?? '', tokenUsage })
+      return
+    }
+    const activeId = thread.projector.activeTurn?.id ?? null
+    const resolvedTurnId = thread.running && !thread.liveUsage?.usage
+      ? (turnId && turnId !== activeId ? turnId : thread.projector.turns.findLast((turn) => turn !== thread.projector.activeTurn)?.id ?? '')
+      : turnId
+    thread.publishUsage(resolvedTurnId)
+  }
+
   function scheduleLiveUsage(thread) {
     // A prompted turn, or one the agent started itself (Qwen's cron and /loop runs, Kimi's task turns).
     const running = () => thread.prompt ?? thread.agentTurn ?? null
     const turn = running()
     if (!turn || thread.liveUsage?.timer) return
-    const live = thread.liveUsage ??= { tokens: 0, timer: null }
+    const live = thread.liveUsage ??= { tokens: 0, usage: null, contextUsed: null, timer: null }
     live.timer = setTimeout(async () => {
       let reported = null
       try { reported = adapter.liveTurnUsage ? await adapter.liveTurnUsage(ctx, thread, { since: turn.startedAtMs }) : thread.usage.turn ? { usage: thread.usage.turn } : null } catch (error) { log(`live usage: ${error?.message ?? error}`) }
@@ -1194,26 +2273,41 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const usage = normalizeUsage(reported?.usage)
       if (!usage || usage.totalTokens <= live.tokens) return
       live.tokens = usage.totalTokens
-      const tokenUsage = threadTokenUsage({ total: addUsage(thread.usage.total, usage), last: usage, contextUsed: reported.contextUsed ?? thread.usage.contextUsed ?? null, contextWindow: thread.usage.contextWindow ?? adapter.contextWindow?.(thread.model) ?? null })
-      notify('thread/tokenUsage/updated', { threadId: thread.id, turnId: thread.projector.activeTurn?.id ?? '', tokenUsage })
+      live.usage = usage
+      if (Number.isFinite(reported?.contextUsed) && reported.contextUsed > 0) live.contextUsed = reported.contextUsed
+      publishCurrentUsage(thread, thread.projector.activeTurn?.id)
     }, adapter.liveUsageMs ?? LIVE_USAGE_MS)
     live.timer.unref?.()
   }
 
   function onUpdate(thread, rawUpdate) {
+    if (!isThreadActive(thread)) return
     thread.lastUpdateAt = Date.now()
-    const filtered = adapter.filterUpdate ? adapter.filterUpdate(rawUpdate, thread) : { update: rawUpdate }
+    const filtered = adapter.filterUpdate ? adapter.filterUpdate(rawUpdate, thread, { replay: Boolean(thread.suppress) }) : { update: rawUpdate }
+    // A workflow's call whose turn ended while the run went on (settleBackgroundIdle): its end settles the run's card,
+    // never a call of the turn running now.
+    const detachedId = !filtered.child && (rawUpdate?.sessionUpdate === 'tool_call' || rawUpdate?.sessionUpdate === 'tool_call_update') ? rawUpdate.toolCallId : null
+    if (detachedId && thread.detachedWorkflows?.has(detachedId)) {
+      if (rawUpdate.status === 'completed' || rawUpdate.status === 'failed') void finishDetachedWorkflow(thread, detachedId, rawUpdate)
+      return
+    }
+    // A sub-agent's or dropped background-command's update is not the root at work: never keep an idle root's turn open.
+    if (!filtered.child && !filtered.drop) armBackgroundIdle(thread)
     // A run the agent starts by itself (Qwen's cron and /loop runs echo their prompt first): its own turn.
     if (filtered.agentTurn && !thread.suppress) {
       if (!thread.prompt && !thread.projector.activeTurn && startAgentTurn(thread, filtered.agentTurn)) armAgentTurnClose(thread, false)
       return
     }
     // A run with no end signal that went on after it was closed (a slow tool start): it reopens.
-    if (!filtered.drop && !thread.suppress && !thread.prompt && !thread.projector.activeTurn && thread.agentTurnUntil > Date.now() && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) startAgentTurn(thread, { idleClose: true })
+    if (!filtered.drop && !thread.suppress && !thread.prompt && !thread.projector.activeTurn && thread.agentTurnUntil > Date.now() && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) startAgentTurn(thread, { idleClose: true, quietClose: !adapter.agentTurnLog })
+    if (thread.agentTurn) {
+      if (rawUpdate?.sessionUpdate === 'agent_message_chunk') thread.agentTurn.sawReply = true
+      else if (rawUpdate?.sessionUpdate === 'tool_call') thread.agentTurn.sawReply = false
+    }
     if (thread.agentTurn?.idleClose) armAgentTurnClose(thread, Boolean(filtered.usage))
     if (filtered.usage) thread.usage.turn = addUsage(thread.usage.turn, normalizeUsage(filtered.usage))
     if (!thread.suppress && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) scheduleLiveUsage(thread)
-    if (filtered.mode) { if (filtered.mode === adapter.modeIds?.plan && thread.acp.mode !== filtered.mode && !isReadOnlyMode(thread.permission.mode)) agentEnteredPlan(thread); thread.acp.mode = filtered.mode }
+    if (filtered.mode && !thread.suppress) { if (filtered.mode === adapter.modeIds?.plan && thread.acp.mode !== filtered.mode && !isReadOnlyMode(thread.permission.mode)) agentEnteredPlan(thread); thread.acp.mode = filtered.mode }
     if (filtered.compaction && !thread.suppress) onCompaction(thread, filtered.compaction)
     if (filtered.goal !== undefined && !thread.suppress) applyGoal(thread, filtered.goal)
     if (filtered.title && !thread.suppress) agentTitle(thread, filtered.title)
@@ -1227,6 +2321,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         notify('skills/changed', {})
         return
       case 'current_mode_update':
+        if (thread.suppress) return
         if (update.currentModeId && update.currentModeId === adapter.modeIds?.plan && thread.acp.mode !== update.currentModeId && !isReadOnlyMode(thread.permission.mode)) agentEnteredPlan(thread)
         thread.acp.mode = update.currentModeId ?? thread.acp.mode
         return
@@ -1252,9 +2347,12 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         if (thread.pendingPlan?.planId === update.planId) thread.pendingPlan = null
         return
       case 'usage_update':
-        if (Number.isFinite(update.used)) thread.usage.contextUsed = update.used
+        if (Number.isFinite(update.used)) {
+          thread.usage.contextUsed = update.used
+          if (thread.liveUsage) thread.liveUsage.contextUsed = update.used
+        }
         if (Number.isFinite(update.size)) thread.usage.contextWindow = update.size
-        thread.publishUsage(thread.projector.activeTurn?.id)
+        publishCurrentUsage(thread)
         return
       case 'session_info_update':
         if (typeof update.title === 'string' && update.title && !thread.meta.name) {
@@ -1268,7 +2366,38 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (thread.suppress) return
     // A late replayed call of an earlier turn (adapter.replaysAfterLoad) never joins the live one.
     if (adapter.replaysAfterLoad && kind === 'tool_call' && update.toolCallId && earlierCall(thread, update.toolCallId)) return
-    if (filtered.child) return childUpdate(thread, filtered.child, update)
+    if (filtered.child) {
+      // A delegate stopped from the app: what it still relays (a call in flight when it stopped) is not shown.
+      if (filtered.child.childId && thread.delegates?.get(filtered.child.childId)?.stopped) return
+      // A workflow agent's call (Antigravity's run_workflow agents relay theirs too): its run's card shows the agent.
+      if (filtered.child.childId && workflowAgentOf(thread, filtered.child.childId)) {
+        cleanupStrayWorkflowAgent(thread, filtered.child.childId)
+        return
+      }
+      childUpdate(thread, filtered.child, update)
+      // A sub-agent followed as a delegate (adapter.delegateState) is at work again.
+      if (filtered.child.childId) delegateActive(thread, filtered.child.childId)
+      if (kind === 'tool_call' || kind === 'tool_call_update') {
+        const childObj = thread.children.get(filtered.child.key ?? filtered.child.childId)
+        const childCall = childObj?.projector?.calls?.get(update.toolCallId)?.call ?? update
+        const childSettling = update.status === 'completed' || update.status === 'failed'
+        if (filtered.child.childId) trackNestedSubagentCall(thread, filtered.child.childId, childCall, childSettling)
+        if (childSettling && update.status === 'completed') {
+          handleDelegateWakes(thread, childCall)
+          handleDelegateKills(thread, childCall)
+        }
+      }
+      return
+    }
+    // What the agent says while a detached prompt is open, a native schedule fires, or background work reports back: a turn of its own.
+    if (!thread.prompt && !thread.projector.activeTurn && AGENT_WORK_UPDATES.has(kind)) {
+      const spontaneous = canStartSpontaneousAgentTurn(thread)
+      if (spontaneous && startAgentTurn(thread, { idleClose: true, quietClose: !spontaneous.fromDetached })) {
+        if (kind === 'agent_message_chunk' && thread.agentTurn) thread.agentTurn.sawReply = true
+        armAgentTurnClose(thread, false)
+        armBackgroundIdle(thread)
+      }
+    }
     if (!thread.prompt && !thread.projector.activeTurn) return // Nothing the client asked for (stray replay).
     if (thread.compaction && (kind === 'agent_message_chunk' || kind === 'agent_thought_chunk')) {
       thread.compaction.text += blockText(update.content)
@@ -1293,12 +2422,20 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         for (const child of thread.children.values()) if (child.parentToolCallId === update.toolCallId && child.fromLog) child.parentDoneAt ??= Date.now()
         finishChild(thread, update.toolCallId, update.status === 'failed', { foregroundOnly: true })
       }
-      if (kind === 'tool_call_update' && update.status === 'completed' && adapter.toolPlan) toolPlan(thread, update)
+      if ((kind === 'tool_call' || kind === 'tool_call_update') && update.status === 'completed' && adapter.toolPlan) toolPlan(thread, update)
       // After this update's own notifications (below): the filled item is announced last.
       if (kind === 'tool_call_update' && (update.status === 'completed' || update.status === 'failed') && adapter.toolArguments) setImmediate(() => fillToolArguments(thread, update.toolCallId))
       if (kind === 'tool_call_update' && (update.status === 'completed' || update.status === 'failed') && adapter.commandOutput) setImmediate(() => fillCommandOutput(thread, update.toolCallId))
     }
     emit(notes)
+    // A sub-agent call that ran a conversation of its own (Antigravity / Gemini): linked to that child thread(s).
+    if (settling && (adapter.subagentChildren || adapter.subagentChild) && thread.projector.calls.get(update.toolCallId)?.item?.type === 'collabAgentToolCall') linkSubagentSoon(thread, update.toolCallId)
+    // A root call that wakes a resting sub-agent (send_message / swarm(model)) or kills one (swarm(kill) / manage_subagents(kill/kill_all)).
+    if (settling && update.status === 'completed' && thread.delegates?.size) {
+      const fullCall = thread.projector.calls.get(update.toolCallId)?.call ?? update
+      handleDelegateWakes(thread, fullCall)
+      handleDelegateKills(thread, fullCall)
+    }
     // An agent's own dynamic workflow (Qwen's workflow tool): the call's updates move its run (item.workflowRun).
     if ((kind === 'tool_call' || kind === 'tool_call_update') && adapter.workflowRun) updateWorkflow(thread, update.toolCallId)
     // A delegate reported before its call: linked once the call arrives.
@@ -1308,6 +2445,167 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // A background delegate outlives its call: the call keeps showing the delegate's own state.
     if (kind === 'tool_call_update' && thread.delegates?.size && (update.status === 'completed' || update.status === 'failed')) {
       for (const delegate of thread.delegates.values()) if (delegate.callId === update.toolCallId) updateDelegateCall(thread, delegate.callId, delegate.id, delegate.status ?? 'completed')
+    }
+  }
+
+  /** Whether spontaneous agent updates should open an agentTurn (detached prompt, active schedule, or background work). */
+  function canStartSpontaneousAgentTurn(thread) {
+    if (thread.detachedCancelled || (thread.spontaneousBlockedUntil && Date.now() < thread.spontaneousBlockedUntil)) return null
+    if (thread.detachedPrompt && !thread.detachedPrompt.cancelled) return { fromDetached: true }
+    let keep = false
+    try { keep = Boolean(adapter.keepLoaded?.(thread)) } catch {}
+    if (keep || hasBackgroundWork(thread) || (thread.lastBackgroundEndedAt && Date.now() - thread.lastBackgroundEndedAt < BACKGROUND_WAKE_WINDOW_MS)) {
+      return { fromDetached: false }
+    }
+    return null
+  }
+
+  /** Resolves a delegate id by UUID (case-insensitive) or roster/agent label (swarm name, agentLabel, child.label). */
+  function resolveDelegateId(thread, candidate) {
+    const raw = String(candidate ?? '').replace(/^["']|["']$/g, '').trim()
+    if (!raw || !thread?.delegates?.size) return null
+    if (thread.delegates.has(raw)) return raw
+    const low = raw.toLowerCase()
+    for (const id of thread.delegates.keys()) {
+      if (id.toLowerCase() === low) return id
+    }
+    for (const [id, entry] of thread.agySubagentCalls ?? []) {
+      if (typeof entry?.label === 'string' && entry.label.trim().toLowerCase() === low && thread.delegates.has(id)) return id
+    }
+    for (const id of thread.delegates.keys()) {
+      const label = store.has(id) ? store.get(id)?.agentLabel : null
+      if (typeof label === 'string' && label.trim().toLowerCase() === low) return id
+      const childLabel = thread.children.get(id)?.label
+      if (typeof childLabel === 'string' && childLabel.trim().toLowerCase() === low) return id
+    }
+    return null
+  }
+
+  /** Wakes resting delegates targeted by send_message, swarm(action:'model'), or adapter.delegateWake. */
+  function handleDelegateWakes(thread, call) {
+    if (!thread?.delegates?.size || !call) return
+    const targets = new Set()
+    const addCandidate = (value) => {
+      const id = resolveDelegateId(thread, value)
+      if (id) targets.add(id)
+    }
+    if (adapter.delegateWake) {
+      let woken = null
+      try { woken = adapter.delegateWake(call, thread) } catch {}
+      if (Array.isArray(woken)) for (const item of woken) addCandidate(item)
+      else if (woken) addCandidate(woken)
+    }
+    const name = toolNameOfCall(call)
+    const raw = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : null
+    if (name === 'send_message' && raw) {
+      addCandidate(raw.Recipient ?? raw.recipient)
+    } else if (name === 'swarm' && raw) {
+      const action = String(raw.action ?? raw.Action ?? '').trim().toLowerCase()
+      const workerName = String(raw.name ?? raw.Name ?? '').trim()
+      if (action === 'model' && workerName && workerName.toLowerCase() !== 'coordinator') addCandidate(workerName)
+    }
+    for (const target of targets) delegateActive(thread, target, { woken: true })
+  }
+
+  /** Converges delegates killed by swarm(action:'kill'), manage_subagents(Action:'kill'|'kill_all'), or adapter.delegateKills. */
+  function handleDelegateKills(thread, call) {
+    if (!thread?.delegates?.size || !call) return
+    const targets = new Set()
+    const addCandidate = (value) => {
+      const id = resolveDelegateId(thread, value)
+      if (id) targets.add(id)
+    }
+    if (adapter.delegateKills) {
+      let killed = null
+      try { killed = adapter.delegateKills(call, thread) } catch {}
+      if (Array.isArray(killed)) for (const item of killed) addCandidate(item)
+      else if (killed) addCandidate(killed)
+    }
+    const name = toolNameOfCall(call)
+    const raw = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : null
+    const outputText = [
+      blockText(call?.content),
+      typeof call?.rawOutput === 'string' ? call.rawOutput : call?.rawOutput && typeof call.rawOutput === 'object' ? JSON.stringify(call.rawOutput) : '',
+    ].filter(Boolean).join('\n')
+    const addOutputUuids = () => {
+      for (const match of outputText.matchAll(UUID_GLOBAL)) addCandidate(match[1])
+    }
+    if (name === 'manage_subagents') {
+      const action = String(raw?.Action ?? raw?.action ?? '').trim().toLowerCase()
+      if (action === 'kill') {
+        const list = raw?.ConversationIds ?? raw?.conversationIds ?? raw?.conversation_ids
+        if (Array.isArray(list)) for (const id of list) addCandidate(id)
+        else if (typeof list === 'string') addCandidate(list)
+        if (!targets.size) addOutputUuids()
+      } else if (action === 'kill_all') {
+        addOutputUuids()
+        for (const [id, delegate] of thread.delegates.entries()) {
+          const isSwarm = Boolean(delegate.isSwarm) || (store.has(id) && store.get(id)?.delegateOrigin === 'swarm')
+          if (!isSwarm && (delegate.status === 'running' || delegate.status === 'pendingInit')) targets.add(id)
+        }
+      }
+    } else if (name === 'swarm') {
+      const action = String(raw?.action ?? raw?.Action ?? '').trim().toLowerCase()
+      if (action === 'kill') {
+        const workerName = raw?.name ?? raw?.Name
+        if (typeof workerName === 'string' && workerName.trim()) addCandidate(workerName)
+        addOutputUuids()
+      }
+    }
+    for (const target of targets) delegateStopped(thread, target)
+  }
+
+  /** Links nested helpers spawned by a subagent/worker's relayed invoke_subagent or swarm(action:'add') to that parent worker. */
+  function trackNestedSubagentCall(thread, parentWorkerId, call, settling) {
+    if (!parentWorkerId || !call) return
+    const name = toolNameOfCall(call)
+    const raw = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : null
+    const isSwarmAdd = name === 'swarm' && String(raw?.action ?? raw?.Action ?? '').trim().toLowerCase() === 'add'
+    if (name !== 'invoke_subagent' && !isSwarmAdd) return
+    let found = []
+    if (adapter.subagentChildren) {
+      const rawId = String(call.toolCallId ?? '')
+      const strippedId = rawId.includes(':') ? rawId.slice(rawId.indexOf(':') + 1) : rawId
+      try {
+        const list = adapter.subagentChildren(ctx, { id: parentWorkerId }, { ...call, toolCallId: strippedId, _meta: { ...(call._meta ?? {}), toolName: name } })
+        if (Array.isArray(list)) found = list
+      } catch {}
+    }
+    if (!found.length) {
+      const text = [blockText(call.content), typeof call.rawOutput === 'string' ? call.rawOutput : ''].join('\n')
+      const fallbackLabel = typeof (raw?.Role ?? raw?.name ?? raw?.title) === 'string' ? String(raw.Role ?? raw.name ?? raw.title).trim() : null
+      for (const match of text.matchAll(UUID_GLOBAL)) {
+        const id = match[1].toLowerCase()
+        if (id !== thread.id.toLowerCase() && id !== parentWorkerId.toLowerCase()) found.push({ id, label: fallbackLabel })
+      }
+    }
+    if (!found.length) return
+    thread.agySubagentCalls ??= new Map()
+    for (const child of found) {
+      const id = typeof child?.id === 'string' ? child.id : null
+      if (!id || id === thread.id || id === parentWorkerId) continue
+      const label = child.label ?? null
+      thread.agySubagentCalls.set(id, { callId: call.toolCallId ?? null, label, parentThreadId: parentWorkerId })
+      if (!settling) continue
+      const known = store.has(id) ? store.get(id) : null
+      const status = known?.delegateStatus ?? 'running'
+      store.update(id, {
+        cwd: thread.cwd,
+        parentThreadId: parentWorkerId,
+        rootThreadId: thread.id,
+        ...(label || !known?.agentLabel ? { agentLabel: label } : {}),
+        createdAt: known?.createdAt ?? Date.now(),
+        updatedAt: Date.now(),
+        subagent: true,
+        delegate: true,
+        delegateStatus: status,
+        ...(isSwarmAdd ? { delegateOrigin: 'swarm' } : {}),
+      })
+      thread.delegates ??= new Map()
+      if (!thread.delegates.has(id)) {
+        thread.delegates.set(id, { id, status, callId: null, polled: Boolean(adapter.delegateState), ...(isSwarmAdd ? { isSwarm: true } : {}) })
+        if (status === 'running' || status === 'pendingInit') watchSubagents(thread)
+      }
     }
   }
 
@@ -1322,8 +2620,305 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     return out
   }
 
+  /**
+   * Recursive map of workflow agent id → { topCallId, parentDelegateId } across the root conversation, its workflow
+   * agents, and active delegates (catches nested run_workflow agents before they escape as phantom sub-agent threads).
+   */
+  function readNestedWorkflowOwnership(thread, { force = false } = {}) {
+    const now = Date.now()
+    if (!force && thread.nestedWorkflowCache && now - thread.nestedWorkflowCache.at < 500) {
+      return thread.nestedWorkflowCache.owners
+    }
+    const owners = new Map()
+    const queue = []
+    const visited = new Set([String(thread.id ?? '').toLowerCase()])
+    const enqueue = (agentId, owner, depth) => {
+      const id = String(agentId ?? '').toLowerCase()
+      if (!id || visited.has(id)) return
+      visited.add(id)
+      owners.set(id, owner)
+      if (depth < 6) queue.push({ id, owner, depth })
+    }
+    for (const entry of workflowItems(thread)) {
+      const topCallId = entry.item.workflowRun?.callId ?? entry.item.id ?? null
+      for (const part of entry.item.workflowRun?.workflowProgress ?? []) {
+        if (part?.type === 'workflow_agent' && typeof part.id === 'string' && part.id) {
+          enqueue(part.id, { topCallId, parentDelegateId: null }, 1)
+        }
+      }
+    }
+    const homeDir = adapter?.id === 'antigravity' && adapter.home ? (() => { try { return adapter.home(ctx.env) } catch { return null } })() : null
+    if (homeDir) {
+      for (const [callId, agents] of readAgyDbWorkflows(homeDir, thread.id) ?? []) {
+        for (const aid of agents) enqueue(aid, { topCallId: callId, parentDelegateId: null }, 1)
+      }
+      for (const delegateId of thread.delegates?.keys() ?? []) {
+        for (const agents of readAgyDbWorkflows(homeDir, delegateId)?.values() ?? []) {
+          for (const aid of agents) enqueue(aid, { topCallId: null, parentDelegateId: delegateId }, 1)
+        }
+      }
+      while (queue.length) {
+        const { id, owner, depth } = queue.shift()
+        for (const agents of readAgyDbWorkflows(homeDir, id)?.values() ?? []) {
+          for (const aid of agents) enqueue(aid, owner, depth + 1)
+        }
+      }
+    }
+    thread.nestedWorkflowCache = { at: now, owners }
+    return owners
+  }
+
+  function workflowAgentOwnerOf(thread, id, { fresh = false } = {}) {
+    if (!id) return null
+    const low = String(id).toLowerCase()
+    const cached = readNestedWorkflowOwnership(thread, { force: fresh })
+    if (cached.has(low)) return cached.get(low)
+    if (!fresh) {
+      const refreshed = readNestedWorkflowOwnership(thread, { force: true })
+      if (refreshed.has(low)) return refreshed.get(low)
+    }
+    return null
+  }
+
+  /**
+   * A relayed call's conversation that is one of the thread's workflow agents (adapter.workflowAgent: Antigravity's
+   * run_workflow agents relay their calls like invoke_subagent's): never a child thread, its run's card shows it.
+   */
+  function workflowAgentOf(thread, id, { fresh = false } = {}) {
+    if (!id || !adapter.workflowAgent || thread.delegates?.get(id)?.callId) return false
+    const runs = workflowItems(thread)
+    if (runs.some((entry) => entry.item.workflowRun.workflowProgress?.some((part) => part.type === 'workflow_agent' && part.id === id))) return true
+    const hasActiveSource = runs.some((entry) => entry.item.workflowRun.status === 'running') || hasRunningDelegates(thread)
+    if (!fresh && !hasActiveSource) return false
+    // Not polled in yet (agy names an agent in its run's record when it starts it): read the record now, at most every 2 s an id.
+    const misses = (thread.workflowAgentMisses ??= new Map())
+    if (!fresh && Date.now() - (misses.get(id) ?? 0) < 2000) return false
+    let found = Boolean(workflowAgentOwnerOf(thread, id, { fresh: true }))
+    if (!found) {
+      try { found = Boolean(adapter.workflowAgent(ctx, thread.id, id)) } catch {}
+    }
+    if (!found) {
+      // Also check custom adapter.workflowAgent against known workflow agents and active delegates.
+      const parents = new Set([
+        ...runs.flatMap((entry) => (entry.item.workflowRun?.workflowProgress ?? []).filter((p) => p?.type === 'workflow_agent' && p.id).map((p) => p.id)),
+        ...(thread.delegates?.keys() ?? []),
+      ])
+      for (const parentId of parents) {
+        if (parentId === id) continue
+        try { if (adapter.workflowAgent(ctx, parentId, id)) { found = true; break } } catch {}
+      }
+    }
+    if (found) misses.delete(id)
+    else misses.set(id, Date.now())
+    return found
+  }
+
+  /** Masks Antigravity's ambiguous STEP_STATUS_DONE (3) as RUNNING (2) so agent progress is read without premature 'completed' / 'done' overwrite. */
+  function nonFinalizingTasks(tasks, callId) {
+    if (!(tasks?.found instanceof Map) || !callId) return tasks
+    const entry = tasks.found.get(callId)
+    if (!entry || entry.status !== STEP_STATUS_DONE) return tasks
+    const patched = new Map(tasks.found)
+    patched.set(callId, { ...entry, status: STEP_STATUS_RUNNING })
+    return { ...tasks, found: patched }
+  }
+
+  /**
+   * A session opened from history: its workflow runs get the agents they ran (runs saved before agents were read),
+   * orphaned runs left `running` on disk settle before afterSession can revive polling, and stray child threads made
+   * of workflow agents' relayed calls are removed.
+   */
+  async function fillWorkflowAgents(thread) {
+    if (!adapter.workflowAgent || !adapter.workflowTasks || !adapter.workflowFromTask) return
+    const runs = workflowItems(thread)
+    if (!runs.length) return
+    const linkedCollabIds = new Set()
+    for (const turn of thread.projector.turns) {
+      for (const item of turn.items ?? []) {
+        if (item?.type !== 'collabAgentToolCall') continue
+        for (const rid of item.receiverThreadIds ?? []) if (typeof rid === 'string' && rid) linkedCollabIds.add(rid)
+      }
+    }
+    let removed = 0
+    for (const id of store.ids()) {
+      const meta = store.get(id)
+      if ((meta?.parentThreadId !== thread.id && meta?.rootThreadId !== thread.id) || linkedCollabIds.has(id) || thread.delegates?.get(id)?.callId) continue
+      let agent = false
+      try { agent = Boolean(workflowAgentOf(thread, id, { fresh: true })) } catch {}
+      if (!agent) continue
+      cleanupStrayWorkflowAgent(thread, id)
+      removed++
+    }
+    if (removed) log(`removed ${removed} workflow agent thread(s) of ${thread.id}`)
+    const settled = runs.filter((entry) => entry.item.workflowRun.status !== 'running' && !entry.item.workflowRun.workflowProgress?.some((part) => part.type === 'workflow_agent'))
+    const liveHost = hostAlive(thread.host)
+    const staleRunning = !liveHost && !thread.running ? runs.filter((entry) => entry.item.workflowRun.status === 'running' && ![...(thread.detachedWorkflows?.values() ?? [])].some((wf) => wf.itemId === entry.item.id)) : []
+    if (!settled.length && !staleRunning.length) return
+    const now = Date.now()
+    let changed = false
+    if (settled.length) {
+      const tasks = await adapter.workflowTasks(ctx, null, thread.id, { settled: true })
+      if (!isThreadActive(thread)) return
+      for (const entry of settled) {
+        const run = entry.item.workflowRun
+        let next = adapter.workflowFromTask(run, tasks, { time: now })
+        if (!next || next === run) continue
+        const doneTime = run.completedAt ?? now
+        // Settled: an agent still looking busy ran no further than its run.
+        next = {
+          ...next,
+          workflowProgress: next.workflowProgress.map((part) => {
+            if (part.type !== 'workflow_agent' || (part.state !== 'progress' && part.state !== 'start')) return part
+            const durationMs = Number.isFinite(part.durationMs) ? part.durationMs : Number.isFinite(part.startedAt) ? Math.max(0, doneTime - part.startedAt) : undefined
+            return run.status === 'completed'
+              ? { ...part, state: 'done', ...(durationMs !== undefined ? { durationMs } : {}) }
+              : { ...part, state: 'error', error: run.status === 'stopped' ? 'Stopped before completion' : 'Workflow ended before completion', ...(durationMs !== undefined ? { durationMs } : {}) }
+          }),
+        }
+        for (const part of next.workflowProgress ?? []) if (part.type === 'workflow_agent' && part.id) cleanupStrayWorkflowAgent(thread, part.id, { itemId: entry.item.id, runId: next.runId ?? next.id ?? null })
+        entry.turn.items[entry.index] = { ...entry.item, workflowRun: next }
+        changed = true
+      }
+    }
+    if (staleRunning.length) {
+      const tasks = await adapter.workflowTasks(ctx, null, thread.id, { staleMs: 60_000 })
+      if (!isThreadActive(thread)) return
+      for (const entry of staleRunning) {
+        const run = entry.item.workflowRun
+        let next = adapter.workflowFromTask(run, tasks, { time: now })
+        if (next === undefined) next = (adapter.workflowLost ?? adapter.workflowInterrupted)?.(run, now) ?? run
+        else if (next.status === 'running') next = (adapter.workflowInterrupted ?? adapter.workflowLost)?.(next, now) ?? next
+        if (next && next !== run) {
+          for (const part of next.workflowProgress ?? []) if (part.type === 'workflow_agent' && part.id) cleanupStrayWorkflowAgent(thread, part.id, { itemId: entry.item.id, runId: next.runId ?? next.id ?? null })
+          entry.turn.items[entry.index] = { ...entry.item, workflowRun: next }
+          changed = true
+        }
+      }
+    }
+    if (changed) thread.save()
+  }
+
+  /** Settle any non-background, non-detached workflow still `running` in `turn` when that turn closes. */
+  function settleTurnWorkflows(thread, turn, status) {
+    if (!turn || !adapter.workflowRun) return
+    const now = Date.now()
+    const detachedItemIds = new Set([...(thread.detachedWorkflows?.values() ?? [])].map((wf) => wf.itemId))
+    for (const item of [...(turn.items ?? [])]) {
+      const run = item?.workflowRun
+      if (!run || run.status !== 'running' || run.background || detachedItemIds.has(item.id)) continue
+      abortWorkflowPending(thread, { itemId: item.id, runId: run.runId ?? run.id ?? null }, status === 'interrupted' ? 'Workflow stopped.' : 'Workflow ended.')
+      let next = null
+      if (status === 'interrupted') {
+        next = adapter.workflowInterrupted?.(run, now)
+      } else if (status === 'failed') {
+        next = (adapter.workflowLost ?? adapter.workflowInterrupted)?.(run, now)
+      } else {
+        const call = thread.projector.calls.get(item.id)?.call ?? { toolCallId: run.callId ?? item.id, _meta: { toolName: 'run_workflow' } }
+        try {
+          next = adapter.workflowRun(ctx, call, run, { time: now, done: true, failed: item.status === 'failed', cancelled: item.status === 'interrupted' || item.status === 'declined', output: blockText(call.content) || (typeof call.rawOutput === 'string' ? call.rawOutput : '') })
+        } catch (error) { log(`workflow settle: ${error?.message ?? error}`) }
+      }
+      if (next && next !== run) setWorkflowRun(thread, item.id, next)
+    }
+  }
+
+  /** Remove any stray child thread created from a workflow agent's relayed calls before its DB record appeared. */
+  function cleanupStrayWorkflowAgent(thread, agentId, workflowMeta = null) {
+    if (!agentId) return
+    thread.workflowAgentMisses?.delete(agentId)
+    const delegate = thread.delegates?.get(agentId)
+    if (delegate?.callId) return
+    const linkedByCollab = thread.projector.turns.some((turn) =>
+      (turn.items ?? []).some((item) => item?.type === 'collabAgentToolCall' && Array.isArray(item.receiverThreadIds) && item.receiverThreadIds.includes(agentId))
+    )
+    if (linkedByCollab) return
+    // Retarget any pending approval card still sitting on the phantom workflow-agent threadId to the root thread.
+    for (const entry of [...thread.pending.values()]) {
+      if (entry.threadId !== agentId) continue
+      entry.retarget?.(thread.id, {
+        workflow: true,
+        workflowAgentId: agentId,
+        workflowItemId: workflowMeta?.itemId ?? entry.workflowItemId ?? null,
+        workflowRunId: workflowMeta?.runId ?? entry.workflowRunId ?? null,
+      })
+    }
+    const meta = store.has(agentId) ? store.get(agentId) : null
+    const child = thread.children.get(agentId)
+    if (!child && !meta && !delegate) return
+    if (child?.projector?.activeTurn) emit(child.projector.completeTurn({ status: 'completed' }))
+    if (child) thread.children.delete(agentId)
+    if (delegate) thread.delegates.delete(agentId)
+    if (meta) store.remove(agentId)
+    notify('thread/status/changed', { threadId: agentId, status: { type: 'idle' } })
+  }
+
+  /**
+   * A detached workflow's end (its call's last update, or the detached prompt returning): the run's last agents are read
+   * once more, then it settles (adapter.workflowRun done) on the card it has had since its turn.
+   */
+  async function finishDetachedWorkflow(thread, toolCallId, update) {
+    const workflow = thread.detachedWorkflows?.get(toolCallId)
+    if (!workflow) return
+    thread.detachedWorkflows.delete(toolCallId)
+    thread.agyWorkflows?.delete(toolCallId)
+    const current = () => workflowItems(thread).find((entry) => entry.item.id === workflow.itemId)?.item.workflowRun ?? null
+    const existingRun = current()
+    const isStopped = Boolean(update?.cancelled || workflow.stopRequested)
+    const isFailed = !isStopped && update?.status === 'failed'
+    if (!isStopped) thread.lastBackgroundEndedAt = Date.now()
+    abortWorkflowPending(thread, { itemId: workflow.itemId, runId: existingRun?.runId ?? existingRun?.id ?? null }, isStopped ? 'Workflow stopped.' : 'Workflow ended.')
+    if (existingRun?.status !== 'running') return
+    const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : null
+    if (host && adapter.workflowTasks && adapter.workflowFromTask) {
+      try {
+        const tasks = await adapter.workflowTasks(ctx, host, thread.id)
+        if (!isThreadActive(thread)) return
+        const run = current()
+        if (!run || run.status !== 'running') return
+        const safeTasks = nonFinalizingTasks(tasks, run.callId ?? toolCallId)
+        const next = adapter.workflowFromTask(run, safeTasks, { time: Date.now(), finalizeFromStep: false })
+        for (const part of next?.workflowProgress ?? []) if (part.type === 'workflow_agent' && part.id) cleanupStrayWorkflowAgent(thread, part.id, { itemId: workflow.itemId, runId: next.runId ?? next.id ?? null })
+        if (next && next !== run) setWorkflowRun(thread, workflow.itemId, next)
+      } catch (error) { log(`workflow status: ${error?.message ?? error}`) }
+    }
+    if (!isThreadActive(thread)) return
+    const run = current()
+    if (!run || run.status !== 'running') return
+    let next
+    // Stopped (from its card, or its prompt was cancelled): however agy ends the call then (failed, cancelled), it was stopped.
+    if (isStopped) next = adapter.workflowInterrupted?.(run, Date.now())
+    else {
+      const call = { ...workflow.call, status: update.status, ...(update.content ? { content: update.content } : {}), ...(update.rawOutput !== undefined ? { rawOutput: update.rawOutput } : {}) }
+      const output = update.status === 'failed' && !update.content && update.rawOutput === undefined && typeof update.error === 'string' && update.error
+        ? update.error
+        : blockText(call.content) || (typeof call.rawOutput === 'string' ? call.rawOutput : '') || (typeof update.error === 'string' ? update.error : '')
+      try {
+        next = adapter.workflowRun(ctx, call, run, { time: Date.now(), done: true, failed: update.status === 'failed', output })
+      } catch (error) { log(`workflow: ${error?.message ?? error}`) }
+      if (update.status === 'failed' && (!next || next === run || next.status === 'running')) {
+        next = (adapter.workflowLost ?? adapter.workflowInterrupted)?.(run, Date.now()) ?? next
+      }
+    }
+    if (next && next !== run) setWorkflowRun(thread, workflow.itemId, next)
+  }
+
   /** A run's new state on its item, re-announced (item/started while the call runs, else item/completed). */
   function setWorkflowRun(thread, itemId, run) {
+    if (isSuperseded(thread)) return
+    for (const part of run?.workflowProgress ?? []) {
+      if (part?.type === 'workflow_agent' && part.id) cleanupStrayWorkflowAgent(thread, part.id, { itemId, runId: run.runId ?? run.id ?? null })
+    }
+    if (run?.status && run.status !== 'running') {
+      if (thread.detachedWorkflows?.size) {
+        for (const [callId, wf] of [...thread.detachedWorkflows.entries()]) {
+          if (wf.itemId === itemId) {
+            thread.detachedWorkflows.delete(callId)
+            thread.agyWorkflows?.delete(callId)
+          }
+        }
+      }
+      thread.agyWorkflows?.delete(itemId)
+    }
     const found = workflowItems(thread).find((entry) => entry.item.id === itemId)
       ?? (() => { const entry = thread.projector.calls.get(itemId); const turn = thread.projector.current; const index = turn ? turn.items.findIndex((item) => item.id === itemId) : -1; return entry && index >= 0 ? { turn, index, item: turn.items[index] } : null })()
     if (!found || found.item.workflowRun === run) return
@@ -1332,7 +2927,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const call = thread.projector.calls.get(itemId)
     if (call && call.item.id === itemId) call.item = item
     notify(item.status === 'inProgress' ? 'item/started' : 'item/completed', { item, threadId: thread.id, turnId: found.turn.id })
-    if (!thread.prompt) thread.save()
+    if (!thread.running) thread.save()
   }
 
   function updateWorkflow(thread, toolCallId) {
@@ -1342,7 +2937,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // The call settled while its run still looks live: the agent's run registry is read once more first, so the run's
     // last agents and tokens are in before it settles (Qwen ends a call with a text summary only, and the registry is
     // otherwise polled every 1.5 s, longer than a run's last agent takes to finish). The turn waits for that read.
-    const host = thread.host && !thread.host.exited && thread.sessionReady ? thread.host : null
+    const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : null
     if (settled && !entry.workflowFinalRead && host && adapter.workflowTasks && adapter.workflowFromTask) {
       const live = applyWorkflowUpdate(thread, entry, { done: false })
       if (live?.status === 'running' && !live.background) {
@@ -1350,10 +2945,17 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const read = (async () => {
           try {
             const tasks = await adapter.workflowTasks(ctx, host, thread.id)
+            if (!isThreadActive(thread)) return
             const current = workflowItems(thread).find((candidate) => candidate.item.id === entry.item.id)?.item.workflowRun ?? entry.item.workflowRun
-            const next = current ? adapter.workflowFromTask(current, tasks, { time: Date.now() }) : undefined
+            if (!current || current.status !== 'running') return
+            const safeTasks = nonFinalizingTasks(tasks, current.callId ?? toolCallId)
+            const next = adapter.workflowFromTask(current, safeTasks, { time: Date.now(), finalizeFromStep: false })
+            for (const part of next?.workflowProgress ?? []) if (part.type === 'workflow_agent' && part.id) cleanupStrayWorkflowAgent(thread, part.id, { itemId: entry.item.id, runId: next.runId ?? next.id ?? null })
             if (next && next !== current) setWorkflowRun(thread, entry.item.id, next)
           } catch (error) { log(`workflow status: ${error?.message ?? error}`) }
+          if (!isThreadActive(thread)) return
+          const latestRun = workflowItems(thread).find((candidate) => candidate.item.id === entry.item.id)?.item.workflowRun ?? entry.item.workflowRun
+          if (latestRun && latestRun.status !== 'running') return
           applyWorkflowUpdate(thread, entry, { done: true })
         })()
         const reads = (thread.workflowReads ??= new Set())
@@ -1367,9 +2969,12 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   /** The call's latest update folded into its run (adapter.workflowRun); `done` settles a run the call ended. */
   function applyWorkflowUpdate(thread, entry, { done }) {
+    if (entry.item.status === 'declined' && entry.item.workflowRun?.status && entry.item.workflowRun.status !== 'running') {
+      return entry.item.workflowRun
+    }
     let run
     try {
-      run = adapter.workflowRun(ctx, entry.call, entry.item.workflowRun ?? null, { time: Date.now(), done, failed: done && entry.item.status === 'failed', output: blockText(entry.call.content) || (typeof entry.call.rawOutput === 'string' ? entry.call.rawOutput : '') })
+      run = adapter.workflowRun(ctx, entry.call, entry.item.workflowRun ?? null, { time: Date.now(), done, failed: done && entry.item.status === 'failed', cancelled: Boolean(thread.prompt?.cancelled) || entry.item.status === 'interrupted' || entry.item.status === 'declined', output: blockText(entry.call.content) || (typeof entry.call.rawOutput === 'string' ? entry.call.rawOutput : '') })
     } catch (error) { log(`workflow: ${error?.message ?? error}`); return entry.item.workflowRun ?? null }
     if (!run || run === entry.item.workflowRun) return entry.item.workflowRun ?? run ?? null
     setWorkflowRun(thread, entry.item.id, run)
@@ -1379,34 +2984,96 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   /** While a run is active, the agent's run registry (adapter.workflowTasks) gives its phases and agents. */
   function watchWorkflows(thread) {
-    if (!adapter.workflowTasks || thread.workflowTimer) return
-    thread.workflowTimer = setInterval(() => void pollWorkflows(thread), 1500)
+    if (!isThreadActive(thread) || !adapter.workflowTasks || thread.workflowTimer) return
+    thread.workflowTimer = setInterval(() => {
+      if (!isThreadActive(thread)) {
+        clearInterval(thread.workflowTimer)
+        thread.workflowTimer = null
+        return
+      }
+      void pollWorkflows(thread)
+    }, 1400)
     thread.workflowTimer.unref?.()
   }
 
   async function pollWorkflows(thread) {
     if (thread.workflowPolling) return
     const running = workflowItems(thread).filter((entry) => entry.item.workflowRun.status === 'running')
-    const host = thread.host && !thread.host.exited && thread.sessionReady ? thread.host : null
-    if (!running.length || !host || thread.closing) {
+    const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : null
+    if (!running.length || !host || !isThreadActive(thread)) {
       clearInterval(thread.workflowTimer)
       thread.workflowTimer = null
       // The process is gone: a run it was running ended with it.
-      if (running.length && (!thread.host || thread.host.exited)) for (const entry of running) setWorkflowRun(thread, entry.item.id, adapter.workflowInterrupted?.(entry.item.workflowRun, Date.now()) ?? entry.item.workflowRun)
+      if (running.length && !hostAlive(thread.host) && isThreadActive(thread)) {
+        thread.detachedWorkflows?.clear()
+        thread.agyWorkflows?.clear()
+        for (const entry of running) setWorkflowRun(thread, entry.item.id, adapter.workflowInterrupted?.(entry.item.workflowRun, Date.now()) ?? entry.item.workflowRun)
+      }
       return
     }
     thread.workflowPolling = true
     try {
       const tasks = await adapter.workflowTasks(ctx, host, thread.id)
+      if (!isThreadActive(thread)) return
+      const detachedByItemId = new Map([...(thread.detachedWorkflows?.values() ?? [])].map((wf) => [wf.itemId, wf]))
       for (const entry of running) {
-        const current = workflowItems(thread).find((candidate) => candidate.item.id === entry.item.id)?.item.workflowRun ?? entry.item.workflowRun
-        let next = adapter.workflowFromTask?.(current, tasks, { time: Date.now() })
-        // A settled call whose run the registry no longer has, a background run included: the registry keeps every
-        // live run and the session's finished ones (Qwen: its terminal entries plus the persisted run history, where a
-        // restart files an interrupted run as failed), so one it has dropped is over and its result unknown. Settled,
-        // the run leaves `running` and the poll stops with the last live run.
-        if (next === undefined && entry.item.status !== 'inProgress') next = (adapter.workflowLost ?? adapter.workflowInterrupted)?.(current, Date.now())
-        if (next && next !== current) setWorkflowRun(thread, entry.item.id, next)
+        const now = Date.now()
+        const latestEntry = workflowItems(thread).find((candidate) => candidate.item.id === entry.item.id)
+        const current = latestEntry?.item?.workflowRun ?? null
+        if (!current || current.status !== 'running') continue
+        const itemStatus = latestEntry.item.status
+        const detached = detachedByItemId.get(entry.item.id) ?? null
+        const callId = current?.callId ?? entry.item.id
+        const dbStepDone = tasks?.found instanceof Map && tasks.found.get(callId)?.status === STEP_STATUS_DONE
+        let next
+        if (itemStatus === 'inProgress' && dbStepDone) {
+          // Foreground call still open: wait for its authoritative tool_call_update(completed/failed) before finalizing.
+          next = adapter.workflowFromTask?.(current, nonFinalizingTasks(tasks, callId), { time: now, finalizeFromStep: false })
+        } else if (detached && dbStepDone) {
+          if (detached.stopRequested) {
+            const refreshed = adapter.workflowFromTask?.(current, nonFinalizingTasks(tasks, callId), { time: now, finalizeFromStep: false }) ?? current
+            next = adapter.workflowInterrupted?.(refreshed, now) ?? refreshed
+          } else {
+            detached.stepDoneAt ??= now
+            if (now - detached.stepDoneAt < WORKFLOW_STEP_DONE_GRACE_MS) {
+              // Hold briefly so tool_call_update(failed/completed) can deliver the real outcome and error summary.
+              next = adapter.workflowFromTask?.(current, nonFinalizingTasks(tasks, callId), { time: now, finalizeFromStep: false })
+            } else {
+              next = adapter.workflowFromTask?.(current, tasks, { time: now })
+            }
+          }
+        } else {
+          next = adapter.workflowFromTask?.(current, tasks, { time: now })
+        }
+        if (next === undefined && itemStatus !== 'inProgress') {
+          if (detached) {
+            const misses = (thread.workflowMisses?.get(entry.item.id) ?? 0) + 1
+            thread.workflowMisses?.set(entry.item.id, misses)
+            if (misses >= 2) next = (adapter.workflowLost ?? adapter.workflowInterrupted)?.(current, now)
+          } else {
+            next = (adapter.workflowLost ?? adapter.workflowInterrupted)?.(current, now)
+          }
+        } else if (next !== undefined) {
+          thread.workflowMisses?.delete(entry.item.id)
+        }
+        if (next && next !== current) {
+          thread.workflowMisses?.delete(entry.item.id)
+          for (const part of next.workflowProgress ?? []) if (part.type === 'workflow_agent' && part.id) cleanupStrayWorkflowAgent(thread, part.id, { itemId: entry.item.id, runId: next.runId ?? next.id ?? null })
+          if (next.status !== 'running') {
+            thread.lastBackgroundEndedAt = now
+            abortWorkflowPending(thread, { itemId: entry.item.id, runId: next.runId ?? next.id }, 'Workflow ended.')
+            if (thread.detachedWorkflows?.size) {
+              for (const [wfCallId, wf] of [...thread.detachedWorkflows.entries()]) {
+                if (wf.itemId === entry.item.id) {
+                  thread.detachedWorkflows.delete(wfCallId)
+                  thread.agyWorkflows?.delete(wfCallId)
+                }
+              }
+            }
+            thread.agyWorkflows?.delete(entry.item.id)
+          }
+          setWorkflowRun(thread, entry.item.id, next)
+        }
       }
     } catch (error) {
       log(`workflow status: ${error?.message ?? error}`)
@@ -1422,10 +3089,21 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!entry) throw invalidParams('Unknown workflow run.')
     const run = entry.item.workflowRun
     if (run.status !== 'running') return { status: 'alreadyFinished' }
-    const host = thread.host && !thread.host.exited && thread.sessionReady ? thread.host : null
+    abortWorkflowPending(thread, { itemId: entry.item.id, runId: run.runId ?? run.id }, 'Workflow stopped.')
+    const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : null
     if (host && adapter.stopWorkflow && await adapter.stopWorkflow(ctx, host, thread.id, run)) { watchWorkflows(thread); return { status: 'stopping' } }
+    // A run its turn left running (detached): the prompt agy holds for it is cancelled (the turn running now, if one
+    // is); its end, or the cancelled prompt's, settles the card, at the latest after the cancel grace period.
+    const detached = [...(thread.detachedWorkflows?.values() ?? [])].find((workflow) => workflow.itemId === entry.item.id)
+    if (detached && host) {
+      detached.stopRequested = true
+      if (thread.prompt || thread.agentTurn) await interrupt(thread)
+      else try { host.notify('session/cancel', { sessionId: thread.id }) } catch {}
+      setTimeout(() => { if (thread.detachedWorkflows?.has(detached.toolCallId)) void finishDetachedWorkflow(thread, detached.toolCallId, { status: 'completed', cancelled: true }) }, CANCEL_GRACE_MS).unref?.()
+      return { status: 'stopping', scope: 'turn' }
+    }
     // No run id to cancel by yet (the agent has not named the run): only the turn running it can stop (run.stopScope).
-    if (entry.item.status === 'inProgress' && thread.prompt) { await interrupt(thread); return { status: 'stopping', scope: 'turn' } }
+    if (entry.item.status === 'inProgress' && (thread.prompt || thread.agentTurn)) { await interrupt(thread); return { status: 'stopping', scope: 'turn' } }
     setWorkflowRun(thread, entry.item.id, adapter.workflowInterrupted?.(run, Date.now()) ?? run)
     return { status: 'alreadyFinished' }
   }
@@ -1442,7 +3120,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const run = entry.item.workflowRun
     if (run.status !== 'running') return { status: 'alreadyFinished' }
     if (!run.runId || run.pauseControls !== true) throw new RpcError(-32000, `${adapter.name} can’t pause this workflow run.`)
-    const host = thread.host && !thread.host.exited && thread.sessionReady ? thread.host : null
+    const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : null
     if (!host) throw new RpcError(-32000, `${adapter.name} isn’t running this session right now.`)
     const result = await adapter.pauseWorkflow(ctx, host, thread.id, run, paused)
     const already = paused ? ['paused', 'pausing'].includes(result?.status) : result?.status === 'running'
@@ -1461,37 +3139,93 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    * (an MCP call's arguments are what its row, a review's findings, a sent file or a chapter is read from), announced
    * again and kept with the thread.
    */
-  function fillToolArguments(thread, toolCallId, attempt = 0) {
-    const entry = thread.projector.calls.get(toolCallId)
-    if (!entry || entry.argumentsFilled || !entry.item || !('arguments' in entry.item)) return
-    let args
-    try { args = adapter.toolArguments(ctx, thread.id, entry.call) } catch (error) { log(`tool arguments: ${error?.message ?? error}`); return }
-    if (args === undefined) return
-    if (!args) {
-      if (attempt < 5) setTimeout(() => fillToolArguments(thread, toolCallId, attempt + 1), 150 * (attempt + 1)).unref?.()
-      return
-    }
-    entry.argumentsFilled = true
-    entry.call = { ...entry.call, rawInput: args }
-    const item = { ...entry.item, arguments: args }
-    entry.item = item
+  function fillToolArguments(thread, toolCallId, attempt = 0, { quiet = false } = {}) {
+    if (closed || thread.closing || threads.get(thread.id) !== thread) return false
+    const filled = (thread.argumentsFilled ??= new Set())
+    if (filled.has(toolCallId)) return false
+    let entry = thread.projector.calls.get(toolCallId)
     const turns = [...thread.projector.turns]
     if (thread.projector.current && !turns.includes(thread.projector.current)) turns.push(thread.projector.current)
+    if (!entry) {
+      const found = turns.flatMap((turn) => turn.items ?? []).findLast((candidate) => candidate?.id === toolCallId)
+      if (!found) return false
+      entry = { item: found, call: { toolCallId, item: found } }
+    }
+    const isCollab = entry.item?.type === 'collabAgentToolCall'
+    if (entry.argumentsFilled || !entry.item || (!('arguments' in entry.item) && !isCollab)) return false
+    let args
+    try { args = adapter.toolArguments(ctx, thread.id, entry.call) } catch (error) { log(`tool arguments: ${error?.message ?? error}`); return false }
+    if (args === undefined) return false
+    if (!args) {
+      if (!quiet && attempt < 5) setTimeout(() => fillToolArguments(thread, toolCallId, attempt + 1, { quiet }), 150 * (attempt + 1)).unref?.()
+      return false
+    }
+    filled.add(toolCallId)
+    entry.argumentsFilled = true
+    entry.call = { ...entry.call, rawInput: args }
+    let item
+    if (isCollab) {
+      const firstStr = (...values) => values.find((value) => typeof value === 'string' && value.trim())?.trim() ?? null
+      const prompt = entry.item.prompt || firstStr(args.prompt, args.task, args.query, args.objective, args.description)
+      const description = firstStr(args.description, args.agent_name, args.role, entry.item.description)
+      item = { ...entry.item, ...(prompt ? { prompt } : {}), ...(description ? { description } : {}) }
+    } else {
+      item = { ...entry.item, arguments: args }
+    }
+    entry.item = item
     for (const turn of turns) {
       const index = turn.items.findIndex((candidate) => candidate?.id === item.id)
       if (index < 0) continue
       turn.items[index] = item
-      notify(item.status === 'inProgress' ? 'item/started' : 'item/completed', { item, threadId: thread.id, turnId: turn.id, ...(item.status === 'inProgress' ? {} : { completedAtMs: Date.now() }) })
+      if (!quiet) notify(item.status === 'inProgress' ? 'item/started' : 'item/completed', { item, threadId: thread.id, turnId: turn.id, ...(item.status === 'inProgress' ? {} : { completedAtMs: Date.now() }) })
       break
     }
-    if (!thread.prompt) thread.save()
+    if (isCollab) {
+      for (const rid of item.receiverThreadIds ?? []) {
+        if (!store.has(rid)) continue
+        const meta = store.get(rid)
+        if (delegateOwnedByOther(meta, thread.id)) continue
+        const patch = {}
+        if (!meta.delegatePrompt && item.prompt) patch.delegatePrompt = item.prompt
+        if (!meta.preview && item.prompt) patch.preview = String(item.prompt).slice(0, 200)
+        if (!meta.agentLabel && item.description) patch.agentLabel = item.description
+        if (Object.keys(patch).length) {
+          store.update(rid, patch)
+          if (!quiet && isThreadActive(thread)) {
+            notify('codeDesktop/thread/updated', { thread: threadObject(rid, { child: thread.children.get(rid) ?? null, parent: thread, backfill: false }) })
+          }
+        }
+      }
+    }
+    if (!quiet && !thread.running) thread.save()
+    return true
+  }
+
+  /** Replayed history calls missing their prompt/arguments (adapter.toolArguments): filled quietly before linking. */
+  function fillHistoryArguments(thread) {
+    if (!adapter.toolArguments) return false
+    let changed = false
+    for (const turn of thread.projector.turns) {
+      for (const item of [...(turn.items ?? [])]) {
+        if (!item) continue
+        if (('arguments' in item && !Object.keys(item.arguments ?? {}).length) || (item.type === 'collabAgentToolCall' && (!item.prompt || !item.description))) {
+          if (fillToolArguments(thread, item.id, 5, { quiet: true })) changed = true
+        }
+      }
+    }
+    return changed
   }
 
   /** At a turn's end: every call of the turn still without its arguments is read once more. */
   function fillTurnArguments(thread) {
     if (adapter.commandOutput) for (const item of thread.projector.activeTurn?.items ?? []) if (item?.type === 'commandExecution') fillCommandOutput(thread, item.id, 4)
     if (!adapter.toolArguments) return
-    for (const item of thread.projector.activeTurn?.items ?? []) if (item && 'arguments' in item && !Object.keys(item.arguments ?? {}).length) fillToolArguments(thread, item.id, 4)
+    for (const item of thread.projector.activeTurn?.items ?? []) {
+      if (!item) continue
+      if (('arguments' in item && !Object.keys(item.arguments ?? {}).length) || (item.type === 'collabAgentToolCall' && (!item.prompt || !item.description))) {
+        fillToolArguments(thread, item.id, 4)
+      }
+    }
   }
 
   /**
@@ -1500,7 +3234,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    * replayed history): set on the row, a non-zero exit failing it, announced again (item/completed) and kept with the
    * thread. Read from the turns, not the turn's calls (cleared when it ends), so a late read still lands.
    */
-  function fillCommandOutput(thread, itemId, attempt = 0, { quiet = false } = {}) {
+  function fillCommandOutput(thread, itemId, attempt = 0, { quiet = false, retryNotify = false } = {}) {
+    if (closed || thread.closing || threads.get(thread.id) !== thread) return false
     const filled = (thread.commandsFilled ??= new Set())
     if (filled.has(itemId)) return false
     const turns = [...thread.projector.turns]
@@ -1513,7 +3248,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     try { found = adapter.commandOutput(ctx, thread.id, itemId) } catch (error) { log(`command output: ${error?.message ?? error}`); return false }
     if (found === undefined) return false
     if (!found) {
-      if (attempt < 5) setTimeout(() => fillCommandOutput(thread, itemId, attempt + 1, { quiet }), 150 * (attempt + 1)).unref?.()
+      if (attempt < 5) setTimeout(() => fillCommandOutput(thread, itemId, attempt + 1, { quiet: retryNotify ? false : quiet }), 150 * (attempt + 1)).unref?.()
       return false
     }
     filled.add(itemId)
@@ -1525,8 +3260,23 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (quiet) return true
     // No completedAtMs: the row keeps the time it first completed.
     notify('item/completed', { item: next, threadId: thread.id, turnId: turn.id })
-    if (!thread.prompt) thread.save()
+    if (!thread.running) thread.save()
     return true
+  }
+
+  /** After completeTurn settles inProgress commands (e.g. turn/interrupt), backfill any partial output already in the session log. */
+  function fillSettledCommandOutputs(thread, turn, completion) {
+    if (!adapter.commandOutput || !turn) return
+    for (const item of [...(turn.items ?? [])]) {
+      if (item?.type !== 'commandExecution' || item.status === 'inProgress' || item.status === 'declined') continue
+      if (thread.commandsFilled?.has(item.id)) continue
+      if (!fillCommandOutput(thread, item.id, 4, { quiet: true, retryNotify: true })) continue
+      const updated = turn.items.find((candidate) => candidate?.id === item.id)
+      if (!updated || !Array.isArray(completion)) continue
+      for (const note of completion) {
+        if (note?.method === 'item/completed' && note.params?.item?.id === updated.id) note.params.item = updated
+      }
+    }
   }
 
   /**
@@ -1551,18 +3301,27 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    */
   function toolPlan(thread, update) {
     const call = { ...thread.projector.calls.get(update.toolCallId)?.call, ...update }
+    const seq = (thread.toolPlanSeq = (thread.toolPlanSeq ?? 0) + 1)
     let attempt = 0
     const read = () => {
+      if (closed || thread.closing || threads.get(thread.id) !== thread) return
+      if (seq < (thread.toolPlanAppliedSeq ?? 0)) return
       let entries
       try { entries = adapter.toolPlan(ctx, thread.id, call) } catch (error) { log(`todo list: ${error?.message ?? error}`); return }
       if (entries === undefined) return
       if (!Array.isArray(entries)) {
-        if (++attempt < 6) setTimeout(read, 200 * attempt).unref?.()
+        if (++attempt < 6 && seq >= (thread.toolPlanAppliedSeq ?? 0)) setTimeout(read, 200 * attempt).unref?.()
         return
       }
-      thread.projector.plan = planSteps(entries)
+      if (seq < (thread.toolPlanAppliedSeq ?? 0)) return
+      thread.toolPlanAppliedSeq = seq
+      let steps = planSteps(entries)
+      if (!thread.running) {
+        steps = steps.map((step) => (step?.status === 'inProgress' ? { ...step, status: 'pending' } : step))
+      }
+      thread.projector.plan = steps
       notify('turn/plan/updated', { threadId: thread.id, turnId: thread.projector.activeTurn?.id ?? thread.projector.turns.at(-1)?.id ?? '', explanation: null, plan: thread.projector.plan })
-      if (!thread.prompt) thread.save()
+      if (!thread.running) thread.save()
     }
     setTimeout(read, 60).unref?.()
   }
@@ -1603,7 +3362,17 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (thread.autoCompaction) {
       const { item, turnId } = thread.autoCompaction
       thread.autoCompaction = null
-      notify('item/completed', { item, threadId: thread.id, turnId, completedAtMs: Date.now() })
+      if (event.phase === 'failed' || event.phase === 'cancelled' || event.phase === 'skipped') {
+        const activeTurn = thread.projector.activeTurn
+        if (activeTurn && activeTurn.id === turnId) {
+          activeTurn.items = activeTurn.items.filter((entry) => entry.id !== item.id)
+        }
+        if (event.phase !== 'skipped') {
+          notify('item/completed', { item: { ...item, status: event.phase === 'failed' ? 'failed' : 'interrupted' }, threadId: thread.id, turnId, completedAtMs: Date.now() })
+        }
+      } else {
+        notify('item/completed', { item, threadId: thread.id, turnId, completedAtMs: Date.now() })
+      }
     }
   }
 
@@ -1617,16 +3386,46 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   // Sub-agents (Qwen, Kimi): child updates carry their parent tool call; each becomes a spawned thread. A call that
   // launches several (Kimi's AgentSwarm) gives each its own key and names every one as a receiver.
-  function childUpdate(thread, { parentToolCallId, label, key = parentToolCallId, background = false, prompt = null }, update) {
+  // childId: the child's own session id when the agent names one (Antigravity's relayed sub-agent calls), else derived.
+  function childUpdate(thread, descriptor, update) {
+    const childId = descriptor?.childId
+    const wasKnown = Boolean(childId && store.has(childId))
+    const recorded = childId ? thread.agySubagentCalls?.get(childId) : null
+    if (childId && adapter.delegateState && !thread.delegates?.has(childId) && !workflowAgentOf(thread, childId)) {
+      thread.delegates ??= new Map()
+      thread.delegates.set(childId, { id: childId, status: 'running', callId: descriptor.parentToolCallId ?? null, polled: true })
+      const known = wasKnown ? store.get(childId) : null
+      store.update(childId, {
+        cwd: thread.cwd,
+        parentThreadId: known?.parentThreadId ?? recorded?.parentThreadId ?? thread.id,
+        rootThreadId: known?.rootThreadId ?? thread.id,
+        ...(recorded?.label && !known?.agentLabel ? { agentLabel: recorded.label } : {}),
+        createdAt: known?.createdAt ?? Date.now(),
+        updatedAt: Date.now(),
+        subagent: true,
+        delegate: true,
+        delegateStatus: 'running',
+      })
+      watchSubagents(thread)
+    }
+    const nextDescriptor = childId ? { ...descriptor, ...(recorded?.label && !descriptor.label ? { label: recorded.label } : {}), announce: !wasKnown } : descriptor
+    emit(childFor(thread, nextDescriptor).projector.apply(update))
+  }
+
+  /** A sub-agent's live child thread (made on first use: its thread, projector and open turn, its call naming it). */
+  function childFor(thread, { parentToolCallId, label, key = parentToolCallId, background = false, prompt = null, childId = null, startedAtMs = null, announce = null }) {
     let child = thread.children.get(key)
     if (!child) {
-      const id = `${thread.id}~${key.replace(/[^A-Za-z0-9._-]/g, '_')}`
-      child = { id, projector: new ThreadProjector({ threadId: id, cwd: thread.cwd, classify: (call) => adapter.classify?.(call, ctx) ?? null, commandResult: adapter.commandResult }), label, parentToolCallId, background, createdAt: Date.now() }
+      const id = childId ?? `${thread.id}~${key.replace(/[^A-Za-z0-9._-]/g, '_')}`
+      child = { id, projector: new ThreadProjector({ threadId: id, cwd: thread.cwd, classify: (call) => adapter.classify?.(call, ctxForCwd(() => thread.cwd)) ?? null, commandResult: adapter.commandResult }), label, parentToolCallId, background, createdAt: Number.isFinite(startedAtMs) ? startedAtMs : Date.now() }
       thread.children.set(key, child)
-      store.update(id, { cwd: thread.cwd, parentThreadId: thread.id, agentLabel: label, createdAt: child.createdAt, subagent: true })
-      notify('thread/started', { thread: threadObject(id, { child, parent: thread }) })
+      const known = store.has(id) ? store.get(id) : null
+      store.update(id, { cwd: thread.cwd, parentThreadId: known?.parentThreadId ?? thread.id, ...(label || !known?.agentLabel ? { agentLabel: label } : {}), createdAt: known?.createdAt ?? child.createdAt, subagent: true })
+      if (announce === true || (announce === null && !known)) {
+        notify('thread/started', { thread: threadObject(id, { child, parent: thread }) })
+      }
       const opened = []
-      child.projector.startTurn({ time: Date.now(), input: typeof prompt === 'string' && prompt ? [{ type: 'text', text: prompt, text_elements: [] }] : null }, opened)
+      child.projector.startTurn({ time: Number.isFinite(startedAtMs) ? startedAtMs : Date.now(), input: typeof prompt === 'string' && prompt ? [{ type: 'text', text: prompt, text_elements: [] }] : null }, opened)
       emit(opened)
       // The parent's collab item now names its receiver (in whichever turn holds it: a background one outlives its turn,
       // and its agent may start only after that turn ended, when the projector no longer holds the call).
@@ -1639,7 +3438,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       if (turn) {
         const receivers = [...new Set([...(entry.item.receiverThreadIds ?? []), id])]
-        entry.item = { ...entry.item, receiverThreadIds: receivers, agentsStates: { ...entry.item.agentsStates, [id]: { status: 'running', message: null } } }
+        const prevMessage = entry.item.agentsStates?.[id]?.message ?? known?.delegateResult ?? null
+        entry.item = { ...entry.item, receiverThreadIds: receivers, agentsStates: { ...entry.item.agentsStates, [id]: { status: 'running', message: prevMessage } } }
         thread.projector.replaceItem(turn, entry.item)
         const started = entry.item.status === 'inProgress'
         notify(started ? 'item/started' : 'item/completed', { item: entry.item, threadId: thread.id, turnId: turn.id, ...(started ? { startedAtMs: Date.now() } : { completedAtMs: Date.now() }) })
@@ -1647,7 +3447,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         if (turn.status !== 'inProgress') { try { thread.save() } catch (error) { log(`history: ${error?.message ?? error}`) } }
       }
     }
-    emit(child.projector.apply(update))
+    return child
   }
 
   /** Ends the child threads of a launching call (or one of them, by key); foregroundOnly leaves background ones running. */
@@ -1683,7 +3483,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // A foreground child whose log never records its end (15 s after its call returned) ends with the call.
     for (const [key, child] of thread.children) if (child.fromLog && !child.background && child.parentDoneAt && now - child.parentDoneAt > 15000) finishChild(thread, child.parentToolCallId, false, { key })
     // Nothing left to follow, the logs silent for 10 minutes, or the process (and its sub-agents) gone: the rest ends here.
-    const gone = !thread.host || thread.host.exited
+    const gone = !hostAlive(thread.host)
     if (result?.pending && !gone && now - thread.childLogActiveAt < 600000) return
     if (thread.childLogTimer) { clearInterval(thread.childLogTimer); thread.childLogTimer = null }
     thread.childLogActiveAt = undefined
@@ -1697,27 +3497,108 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    * its turn: the same card asked again under no turn (the client expires a turn's requests when the turn completes),
    * the old request resolved, the waiter answered by the new one; a detached card no longer makes the thread active.
    */
-  async function clientRequest(thread, method, params, flag, toolCallId) {
-    let request = transport.request(method, params)
+  /** Aborts pending approvals belonging to a stopped sub-agent delegate (including its nested workflow agents). */
+  function abortDelegatePending(thread, childId, why = 'Sub-agent stopped.') {
+    if (!thread?.pending?.size || !childId) return
+    const low = String(childId).toLowerCase()
+    const owners = readNestedWorkflowOwnership(thread, { force: true })
+    const ownedNested = new Set()
+    for (const [aid, owner] of owners.entries()) {
+      if (owner?.parentDelegateId && String(owner.parentDelegateId).toLowerCase() === low) ownedNested.add(aid)
+    }
+    for (const entry of [...thread.pending.values()]) {
+      const ownerFromCall = typeof entry.toolCallId === 'string' && adapter.callOwner ? adapter.callOwner(entry.toolCallId, thread.id) : null
+      const ownedByCall = Boolean(ownerFromCall && (ownerFromCall.toLowerCase() === low || ownedNested.has(ownerFromCall.toLowerCase())))
+      const ownedByMeta = Boolean(entry.parentDelegateId && String(entry.parentDelegateId).toLowerCase() === low)
+        || Boolean(entry.workflowAgentId && ownedNested.has(String(entry.workflowAgentId).toLowerCase()))
+      if (entry.threadId === childId || ownedByCall || ownedByMeta) entry.abort(why)
+    }
+  }
+
+  /** Aborts pending approvals belonging to a stopped or finished workflow run (including nested run_workflow agents). */
+  function abortWorkflowPending(thread, { itemId = null, runId = null, agentIds = null, all = false } = {}, why = 'Workflow stopped.') {
+    if (!thread?.pending?.size) return
+    const items = workflowItems(thread)
+    const target = items.find((entry) => (itemId && entry.item.id === itemId) || (runId && (entry.item.workflowRun?.id === runId || entry.item.workflowRun?.runId === runId)))
+    const knownAgents = new Set(Array.isArray(agentIds) ? agentIds.map((id) => String(id).toLowerCase()) : [])
+    for (const part of target?.item?.workflowRun?.workflowProgress ?? []) {
+      if (part?.type === 'workflow_agent' && typeof part.id === 'string' && part.id) knownAgents.add(part.id.toLowerCase())
+    }
+    const targetItemId = itemId ?? target?.item?.id ?? null
+    const targetCallId = target?.item?.workflowRun?.callId ?? targetItemId
+    const nestedOwners = readNestedWorkflowOwnership(thread, { force: true })
+    for (const [aid, owner] of nestedOwners.entries()) {
+      if (all || (targetCallId && owner?.topCallId === targetCallId)) knownAgents.add(aid)
+    }
+    const targetRunIds = new Set([runId, target?.item?.workflowRun?.id, target?.item?.workflowRun?.runId].filter((v) => typeof v === 'string' && v))
+    const otherRunning = items.some((entry) => entry.item.workflowRun?.status === 'running' && entry.item.id !== targetItemId)
+    for (const entry of [...thread.pending.values()]) {
+      const ownerFromCall = typeof entry.toolCallId === 'string' && adapter.callOwner ? adapter.callOwner(entry.toolCallId, thread.id) : null
+      const ownerLow = ownerFromCall ? ownerFromCall.toLowerCase() : null
+      const wfAgentLow = typeof entry.workflowAgentId === 'string' ? entry.workflowAgentId.toLowerCase() : null
+      const threadLow = typeof entry.threadId === 'string' ? entry.threadId.toLowerCase() : null
+      const isWf = Boolean(entry.workflow)
+        || /^workflow:/.test(String(entry.toolCallId ?? ''))
+        || Boolean(ownerLow && (knownAgents.has(ownerLow) || workflowAgentOf(thread, ownerFromCall)))
+        || Boolean(threadLow && knownAgents.has(threadLow))
+      if (!isWf) continue
+      const match = all
+        || (targetItemId && entry.workflowItemId === targetItemId)
+        || (entry.workflowRunId && targetRunIds.has(entry.workflowRunId))
+        || (wfAgentLow && knownAgents.has(wfAgentLow))
+        || (ownerLow && knownAgents.has(ownerLow))
+        || (threadLow && knownAgents.has(threadLow))
+        || (!entry.workflowItemId && !entry.workflowRunId && !otherRunning)
+      if (match) entry.abort(why)
+    }
+  }
+
+  async function clientRequest(thread, method, params, flag, toolCallId, meta = null) {
+    let requestThreadId = typeof params?.threadId === 'string' && params.threadId ? params.threadId : thread.id
+    let currentParams = params
+    let request = transport.request(method, currentParams)
     let settled = false
     let wake = null
     const entry = {
-      flag, toolCallId, turnId: typeof params?.turnId === 'string' ? params.turnId : null, detached: false,
+      flag, toolCallId, turnId: typeof params?.turnId === 'string' ? params.turnId : null, threadId: requestThreadId, detached: false,
+      rootTurnId: thread.projector.activeTurn?.id ?? thread.prompt?.turnId ?? null,
+      workflow: Boolean(meta?.workflow),
+      workflowAgentId: meta?.workflowAgentId ?? null,
+      workflowItemId: meta?.workflowItemId ?? null,
+      workflowRunId: meta?.workflowRunId ?? null,
+      parentDelegateId: meta?.parentDelegateId ?? null,
       abort: (why = 'cancelled') => {
         if (settled) return
         settled = true
         transport.abandon(request.id, why)
-        notify('serverRequest/resolved', { threadId: thread.id, requestId: request.id })
+        notify('serverRequest/resolved', { threadId: requestThreadId, requestId: request.id })
+        try { meta?.onAbort?.(why) } catch {}
       },
       detach: () => {
         if (settled || entry.detached) return
         const old = request
         entry.detached = true
         thread.pending.delete(old.id)
-        request = transport.request(method, { ...params, turnId: '' })
+        currentParams = { ...currentParams, turnId: '' }
+        request = transport.request(method, currentParams)
         thread.pending.set(request.id, entry)
         transport.abandon(old.id, 'moved')
-        notify('serverRequest/resolved', { threadId: thread.id, requestId: old.id })
+        notify('serverRequest/resolved', { threadId: requestThreadId, requestId: old.id })
+        wake?.()
+      },
+      retarget: (newThreadId, extraMeta = {}) => {
+        if (settled || !newThreadId || newThreadId === requestThreadId) return
+        const old = request
+        const prevThreadId = requestThreadId
+        requestThreadId = newThreadId
+        entry.threadId = newThreadId
+        if (extraMeta && typeof extraMeta === 'object') Object.assign(entry, extraMeta)
+        currentParams = { ...currentParams, threadId: newThreadId }
+        thread.pending.delete(old.id)
+        request = transport.request(method, currentParams)
+        thread.pending.set(request.id, entry)
+        transport.abandon(old.id, 'moved')
+        notify('serverRequest/resolved', { threadId: prevThreadId, requestId: old.id })
         wake?.()
       },
     }
@@ -1737,6 +3618,38 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       thread.pending.delete(request.id)
       thread.publishStatus()
     }
+  }
+
+  /**
+   * Detects synthetic permission requests that have no tool_call/tool_call_update lifecycle (adapter.ephemeralPermission,
+   * or Gemini CLI 0.64.0's `resolve-prompt-*` outside-workspace attachment read prompts), extracting real paths so they
+   * cannot bypass approval or leave a ghost inProgress row in the transcript.
+   */
+  function ephemeralPermissionOf(call, cwd) {
+    let own = null
+    try { own = adapter.ephemeralPermission?.(call, { ctx, cwd }) ?? null } catch {}
+    const id = String(call?.toolCallId ?? '')
+    const isResolvePrompt = id.startsWith('resolve-prompt-')
+    if (!own && !isResolvePrompt) return null
+    let resolved = null
+    if (isResolvePrompt) {
+      const title = String(call?.title ?? '')
+      const contentText = blockText(call?.content)
+      const rawPath = /^Allow access to absolute path:\s*(.+)$/i.exec(title)?.[1]?.trim()
+        || /outside your workspace:\s*(.+)$/im.exec(contentText)?.[1]?.trim()
+        || /^resolve-prompt-(.+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.exec(id)?.[1]?.trim()
+        || null
+      resolved = rawPath ? (path.isAbsolute(rawPath) ? rawPath : path.resolve(cwd ?? '/', rawPath)) : null
+    }
+    const base = isResolvePrompt
+      ? {
+          ephemeral: true,
+          paths: resolved ? [resolved] : [],
+          askOutsideRoots: true,
+          reason: resolved ? `Read attached file outside workspace: ${resolved}` : 'Read an attached file outside the workspace.',
+        }
+      : { ephemeral: true }
+    return own && typeof own === 'object' ? { ...base, ...own, ephemeral: true } : base
   }
 
   async function onPermission(thread, params) {
@@ -1770,6 +3683,21 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         toolCall = child ? { ...found.call, ...(toolCall._meta ? { _meta: toolCall._meta } : {}) } : { ...toolCall, ...found.call }
       } else unresolved = true
     }
+    // A sub-agent's call the agent relays on this session (adapter.callOwner: Antigravity's "<its conversation id>:<call id>",
+    // asked about before it runs): its card and its row belong to the sub-agent's thread, never to this one's turn.
+    const relayedTo = !child && toolCall.toolCallId && adapter.callOwner ? adapter.callOwner(String(toolCall.toolCallId), thread.id) : null
+    if (relayedTo && thread.delegates?.get(relayedTo)?.stopped) return selected(optionFor(options, 'reject_once', 'reject_always'))
+    // A workflow agent's call: asked about as a workflow approval (its card, no row in any turn), like Qwen's below.
+    const workflowRelay = Boolean(relayedTo && workflowAgentOf(thread, relayedTo, { fresh: true }))
+    if (workflowRelay && relayedTo) cleanupStrayWorkflowAgent(thread, relayedTo)
+    if (relayedTo && !workflowRelay) {
+      if (!thread.children.get(relayedTo)?.projector.calls.has(toolCall.toolCallId)) {
+        const recorded = thread.agySubagentCalls?.get(relayedTo)
+        childUpdate(thread, { key: relayedTo, childId: relayedTo, parentToolCallId: thread.delegates?.get(relayedTo)?.callId ?? recorded?.callId ?? null, label: recorded?.label ?? null, background: true }, { ...toolCall, sessionUpdate: 'tool_call', status: 'pending' })
+      }
+      delegateActive(thread, relayedTo)
+      child = thread.children.get(relayedTo) ?? null
+    }
     const projector = child?.projector ?? thread.projector
     const known = projector.calls.get(toolCall.toolCallId)
     // The title the call showed before the request (Kimi titles a call by what it does; its request names the tool).
@@ -1789,7 +3717,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const questions = adapter.questions?.(params)
     if (questions) return askQuestions(thread, params, questions)
     const plan = adapter.planExit?.(params, { ctx, thread }) ?? genericPlanExit(params, call)
-    if (plan) return reviewPlan(thread, params, plan, call)
+    if (plan) {
+      if (thread.permission.mode === 'readOnly') {
+        emit(projector.declineCall(call.toolCallId))
+        return plan.rejectOption ? { outcome: { outcome: 'selected', optionId: plan.rejectOption } } : selected(optionFor(options, 'reject_once', 'reject_always'))
+      }
+      return reviewPlan(thread, params, plan, call)
+    }
     // The agent switching itself into plan mode (Kimi's EnterPlanMode, Gemini's enter_plan_mode): read-only, so it is
     // allowed, but the session follows it into Plan (agentEnteredPlan) so the app's picker shows it and leaving it later
     // goes through the plan card, instead of the agent staying in plan mode behind an 'Auto' picker.
@@ -1802,10 +3736,14 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (!isReadOnlyMode(thread.permission.mode)) agentEnteredPlan(thread)
       return selected(optionFor(options, 'allow_once', 'allow_always'))
     }
-    // An agent inside a running workflow asks (Qwen: _meta.workflowApproval, toolCallId workflow:<session>:<run>:<id>):
-    // its card shows the call, but no row joins the parent turn (the run's agents are in its workflow card).
-    const fromWorkflow = toolCall?._meta?.workflowApproval === true || /^workflow:/.test(String(toolCall?.toolCallId ?? ''))
-    const detached = fromWorkflow && !projector.calls.has(call.toolCallId)
+    // An agent inside a running workflow asks (Qwen: _meta.workflowApproval, toolCallId workflow:<session>:<run>:<id>),
+    // or a synthetic lifecycle-less permission request (Gemini resolve-prompt-*): shown in a card, never as a ghost row.
+    const ephemeral = ephemeralPermissionOf(call, thread.cwd)
+    if (ephemeral?.paths?.length && !(call.locations?.length)) {
+      call.locations = ephemeral.paths.map((file) => ({ path: file }))
+    }
+    const fromWorkflow = workflowRelay || toolCall?._meta?.workflowApproval === true || /^workflow:/.test(String(toolCall?.toolCallId ?? ''))
+    const detached = (fromWorkflow || Boolean(ephemeral)) && !projector.calls.has(call.toolCallId)
     // A request outside any turn (the agent working on its own: MiniMax's background-task follow-up) opens an agent turn
     // that closes once the agent goes quiet, or that the agent's log adopts (agentTurnLog): never a turn left open.
     if (!detached && !child && !thread.prompt && !thread.agentTurn && !thread.projector.activeTurn && startAgentTurn(thread, { idleClose: true })) {
@@ -1831,6 +3769,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (adapter.mustAsk && (thread.permission.mode !== 'bypass' || adapter.mustAskInBypass)) {
       try { mustAsk = adapter.mustAsk(ctx, { call, tool: String(toolCall.title ?? call.title ?? ''), title: shownTitle, paths, cwd: thread.cwd, mode: thread.permission.mode }) ?? null } catch (error) { log(`must ask: ${error?.message ?? error}`) }
     }
+    if (!mustAsk && ephemeral?.askOutsideRoots && thread.permission.mode !== 'bypass' && (!paths.length || !insideRoots(paths, roots))) {
+      mustAsk = { reason: ephemeral.reason || 'Access to read a file outside the workspace.', ...(ephemeral.always ? { always: true } : {}) }
+    }
     const offer = isReadOnlyMode(thread.permission.mode) || noGrants || mustAsk?.always ? { key: null, grantable: false } : thread.grants.offer(call, { cwd: thread.cwd, roots })
     const granted = offer.key !== null && thread.grants.keys.has(offer.key)
     let verdict = decide({ mode: thread.permission.mode, kind, paths, roots, sandboxed: thread.sandboxed, granted })
@@ -1839,12 +3780,28 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (verdict === 'allow' && unresolved && thread.permission.mode !== 'bypass') verdict = 'ask'
     // readOnly: nobody can answer a card (the agent's own asks included), so it is refused.
     if (verdict === 'ask' && thread.permission.mode === 'readOnly') verdict = 'deny'
+    const approvePath = (file) => {
+      const target = realPath(file)
+      thread.approvedPaths.set(target, (thread.approvedPaths.get(target) ?? 0) + 1)
+    }
     if (verdict === 'allow') {
-      if (kind === 'edit' || kind === 'delete' || kind === 'move') for (const file of paths) thread.approvedPaths.add(realPath(file))
+      if (thread.permission.mode !== 'bypass' && (kind === 'edit' || kind === 'delete' || kind === 'move')) for (const file of paths) approvePath(file)
       return selected(optionFor(options, 'allow_once', 'allow_always'))
     }
+    const declinePermissionCall = (toolCallId) => {
+      const hadWorkflow = projector === thread.projector && Boolean(projector.calls.get(toolCallId)?.item?.workflowRun)
+      emit(projector.declineCall(toolCallId))
+      if (hadWorkflow) {
+        thread.agyWorkflows?.delete(toolCallId)
+        thread.detachedWorkflows?.delete(toolCallId)
+        const settledItem = projector.calls.get(toolCallId)?.item
+        if (settledItem?.workflowRun) {
+          abortWorkflowPending(thread, { itemId: settledItem.id, runId: settledItem.workflowRun.runId ?? settledItem.workflowRun.id ?? null }, 'Workflow declined.')
+        }
+      }
+    }
     if (verdict === 'deny') {
-      emit(projector.declineCall(call.toolCallId))
+      declinePermissionCall(call.toolCallId)
       return selected(optionFor(options, 'reject_once', 'reject_always'))
     }
     const owner = child ?? thread
@@ -1865,17 +3822,39 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         ...(agentTool ? { codeDesktop: { agentTool } } : {}) }
     }
     const epoch = thread.grantEpoch
+    let pendingMeta = null
+    if (fromWorkflow) {
+      const wfRunFromId = /^workflow:[^:]+:([^:]+):/.exec(String(call.toolCallId ?? ''))?.[1] ?? null
+      const wfRunMeta = typeof toolCall?._meta?.workflowRunId === 'string' && toolCall._meta.workflowRunId ? toolCall._meta.workflowRunId : wfRunFromId
+      const wfRuns = workflowItems(thread)
+      const nestedOwner = workflowRelay && relayedTo ? workflowAgentOwnerOf(thread, relayedTo, { fresh: true }) : null
+      const matchedWf = (nestedOwner?.topCallId
+        ? wfRuns.find((entry) => entry.item.workflowRun?.callId === nestedOwner.topCallId || entry.item.id === nestedOwner.topCallId)
+        : null)
+        ?? (workflowRelay && relayedTo
+          ? wfRuns.find((entry) => entry.item.workflowRun?.workflowProgress?.some((part) => part.type === 'workflow_agent' && part.id === relayedTo))
+          : null)
+        ?? (wfRunMeta ? wfRuns.find((entry) => entry.item.workflowRun?.runId === wfRunMeta || entry.item.workflowRun?.id === wfRunMeta) : null)
+        ?? (() => { const running = wfRuns.filter((entry) => entry.item.workflowRun?.status === 'running'); return running.length === 1 ? running[0] : null })()
+      pendingMeta = {
+        workflow: true,
+        workflowAgentId: workflowRelay ? relayedTo : null,
+        workflowItemId: matchedWf?.item?.id ?? null,
+        workflowRunId: wfRunMeta ?? matchedWf?.item?.workflowRun?.runId ?? matchedWf?.item?.workflowRun?.id ?? null,
+        parentDelegateId: nestedOwner?.parentDelegateId ?? null,
+      }
+    }
     let result
     try {
-      result = await clientRequest(thread, method, request, 'waitingOnApproval', call.toolCallId)
+      result = await clientRequest(thread, method, request, 'waitingOnApproval', call.toolCallId, pendingMeta)
     } catch {
       return { outcome: { outcome: 'cancelled' } }
     }
     const answer = outcomeForDecision(result?.decision, options)
     // A grant counts only where the card offered one, and only if the mode did not change while it was open.
     if (answer.grant && offer.grantable && offer.key !== null && thread.grantEpoch === epoch && !isReadOnlyMode(thread.permission.mode)) thread.grants.keys.add(offer.key)
-    if (answer.allowed && (kind === 'edit' || kind === 'delete' || kind === 'move')) for (const file of paths) thread.approvedPaths.add(realPath(file))
-    if (!answer.allowed) emit(projector.declineCall(call.toolCallId))
+    if (answer.allowed && thread.grantEpoch === epoch && !isReadOnlyMode(thread.permission.mode) && (kind === 'edit' || kind === 'delete' || kind === 'move')) for (const file of paths) approvePath(file)
+    if (!answer.allowed) declinePermissionCall(call.toolCallId)
     if (answer.interrupt) queueMicrotask(() => interrupt(thread))
     return answer.outcome
   }
@@ -1885,14 +3864,42 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    * item/tool/requestUserInput. A pending plan (plan_update) turns it into the plan card.
    */
   async function onElicitation(thread, params) {
+    if (thread.permission.mode === 'readOnly') return { action: 'decline' }
     if (adapter.agentTurnLog && !thread.prompt && !thread.agentTurn) pollAgentTurns(thread)
     const schema = params?.requestedSchema ?? {}
     const properties = Object.entries(schema.properties ?? {})
-    const otherFor = new Map()
-    for (const [key, prop] of properties) if (/ — Other$/.test(prop?.title ?? '')) otherFor.set(prop.title.replace(/ — Other$/, ''), key)
-    const fields = properties.filter(([key]) => ![...otherFor.values()].includes(key))
     const optionsOf = (prop) => (prop?.oneOf ?? prop?.items?.anyOf ?? prop?.items?.oneOf ?? (Array.isArray(prop?.items?.enum) ? prop.items.enum.map((value) => ({ const: value, title: String(value) })) : null) ?? (Array.isArray(prop?.enum) ? prop.enum.map((value) => ({ const: value, title: String(value) })) : []))
       .map((option) => ({ value: option.const ?? option.title, label: String(option.title ?? option.const), description: typeof option.description === 'string' ? option.description : '' }))
+    // Pair each choice field with its free-form "Other" partner so the UI shows one inline Other row instead of an
+    // extra question page. MiniMax / claude-acp title the partner "<question> — Other"; Antigravity (`agy acp`
+    // ask_question) sends `q<n>_other` with title "Other" and description "Optional free-form answer to: <question>".
+    const propByKey = new Map(properties)
+    const otherFor = new Map() // primary field key → free-form partner key
+    const otherKeys = new Set()
+    for (const [key, prop] of properties) {
+      if ((prop?.type && prop.type !== 'string') || optionsOf(prop).length) continue
+      const title = String(prop?.title ?? '').trim()
+      const description = String(prop?.description ?? '').trim()
+      const keyMatch = /^(.+?)__?other$/i.exec(key)
+      const titledOther = / — Other$/.test(title)
+      const descTarget = /^Optional free-form answer to:\s*(.+)$/i.exec(description)?.[1]
+        ?? /^Optional free-form answer to:\s*(.+)$/i.exec(title)?.[1]
+        ?? null
+      let primaryKey = null
+      if (keyMatch && propByKey.has(keyMatch[1]) && !otherFor.has(keyMatch[1]) && optionsOf(propByKey.get(keyMatch[1])).length > 0
+        && (titledOther || /^Other$/i.test(title) || descTarget !== null)) {
+        primaryKey = keyMatch[1]
+      } else if (titledOther || descTarget !== null) {
+        const target = (titledOther ? title.replace(/ — Other$/, '') : descTarget).trim()
+        const match = properties.find(([pKey, pProp]) => pKey !== key && !otherFor.has(pKey) && !otherKeys.has(pKey) && String(pProp?.title ?? '').trim() === target)
+        if (match) primaryKey = match[0]
+      }
+      if (primaryKey !== null) {
+        otherFor.set(primaryKey, key)
+        otherKeys.add(key)
+      }
+    }
+    const fields = properties.filter(([key]) => !otherKeys.has(key))
     // MiniMax asks after its turn ended: the card belongs to the last turn (no new turn is opened).
     const turn = thread.projector.activeTurn ?? thread.projector.turns.at(-1) ?? thread.projector.ensureTurn([], Date.now())
     const plan = thread.pendingPlan
@@ -1917,8 +3924,39 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         return { action: 'accept', content: { [key]: prop?.type === 'array' ? [approve.value] : approve.value } }
       }
       const feedback = values.filter((value) => value !== 'Keep planning').join('\n').trim()
-      if (keep) return { action: 'accept', content: { [key]: prop?.type === 'array' ? [keep.value] : keep.value, ...(feedback && otherFor.get(prop?.title) ? { [otherFor.get(prop.title)]: feedback } : {}) } }
+      if (keep) return { action: 'accept', content: { [key]: prop?.type === 'array' ? [keep.value] : keep.value, ...(feedback && otherFor.get(key) ? { [otherFor.get(key)]: feedback } : {}) } }
       return { action: 'decline' }
+    }
+    // Standard ACP elicitation forms with typed primitives (boolean/number/integer), empty confirmation schemas, or
+    // URL mode forward directly to Codex's native mcpServer/elicitation/request so types & confirm dialogs stay intact.
+    const isUrl = params?.mode === 'url'
+    const hasTypedField = fields.some(([, prop]) => prop?.type === 'boolean' || prop?.type === 'number' || prop?.type === 'integer')
+    const isMessageConfirm = fields.length === 0
+    if (isUrl || isMessageConfirm || (hasTypedField && otherFor.size === 0)) {
+      const askedBy = typeof params?.toolCallId === 'string' ? thread.projector.calls.get(params.toolCallId)?.item?.id : null
+      const reqParams = {
+        threadId: thread.id,
+        turnId: turn.id,
+        ...(askedBy ? { itemId: askedBy } : {}),
+        serverName: typeof params?.serverName === 'string' && params.serverName ? params.serverName : adapter?.name ?? 'Agent',
+        mode: isUrl ? 'url' : 'form',
+        message: typeof params?.message === 'string' ? params.message : '',
+        ...(isUrl
+          ? { ...(typeof params?.url === 'string' ? { url: params.url } : {}), ...(typeof params?.elicitationId === 'string' ? { elicitationId: params.elicitationId } : {}) }
+          : { requestedSchema: { type: 'object', ...schema, properties: isRecord(schema.properties) ? schema.properties : {} } }),
+        ...(isRecord(params?._meta) ? { _meta: params._meta } : {}),
+      }
+      let response
+      try {
+        response = await clientRequest(thread, 'mcpServer/elicitation/request', reqParams, 'waitingOnUserInput', params?.toolCallId ?? null)
+      } catch {
+        return { action: 'cancel' }
+      }
+      if (response?.action === 'accept') {
+        if (isUrl) return { action: 'accept' }
+        return { action: 'accept', content: isRecord(response.content) ? response.content : {} }
+      }
+      return { action: response?.action === 'cancel' ? 'cancel' : 'decline' }
     }
     // A questionnaire (Kimi's AskUserQuestion, MiniMax's ask_user): every field is one question. Kimi titles a
     // field by its header and puts the question texts, one per line, in the message.
@@ -1927,8 +3965,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // question, its description supporting text, and the message only the questionnaire's title (or the fixed 'MiniMax
     // Code needs your input'). Told by the adapter, or by every option field having its '<question> — Other' partner.
     const optionFields = fields.filter(([, prop]) => optionsOf(prop).length)
-    const titled = adapter.elicitationTitles === true || (optionFields.length > 0 && optionFields.every(([, prop]) => otherFor.has(prop?.title)))
-    const formTitle = titled && lines.length && !/^MiniMax Code needs your input$/i.test(lines.join(' ')) ? lines.join(' ') : ''
+    const titled = adapter.elicitationTitles === true || (optionFields.length > 0 && optionFields.every(([key]) => otherFor.has(key)))
+    const formTitle = titled && lines.length && !/^The agent has (?:a|\d+) questions?\.?$/i.test(lines.join(' ')) ? lines.join(' ') : ''
     const perLine = !titled && lines.length === fields.length && fields.length > 1
     const questions = fields.map(([key, prop], index) => {
       const title = String(prop?.title ?? '').trim()
@@ -1942,7 +3980,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       return {
         id: key, header, question: text,
         // Free text only where the form takes it: a text field, or an option field with its own "Other" field.
-        isOther: prop?.type !== 'boolean' && (!options.length || otherFor.has(prop?.title)), isSecret: false,
+        isOther: prop?.type !== 'boolean' && (!options.length || otherFor.has(key)), isSecret: false,
         options: options.map((option) => ({ label: option.label, description: option.description })), multiSelect: prop?.type === 'array',
       }
     })
@@ -1965,8 +4003,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const other = values.filter((value) => !options.some((option) => option.label === value)).join('\n').trim()
       if (prop?.type === 'array') { if (picked.length) content[key] = picked }
       else if (picked.length) content[key] = picked[0]
-      else if (other && !options.length) content[key] = other
-      if (other && options.length && otherFor.get(prop?.title)) content[otherFor.get(prop.title)] = other
+      else if (other && !options.length) {
+        if (prop?.type === 'boolean') content[key] = /^(?:true|yes|1)$/i.test(other)
+        else if (prop?.type === 'integer') { const n = Number.parseInt(other, 10); if (Number.isInteger(n)) content[key] = n }
+        else if (prop?.type === 'number') { const n = Number(other); if (Number.isFinite(n)) content[key] = n }
+        else content[key] = other
+      }
+      if (other && options.length && otherFor.get(key)) content[otherFor.get(key)] = other
     }
     return Object.keys(content).length ? { action: 'accept', content } : { action: 'decline' }
   }
@@ -2057,20 +4100,37 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   async function reviewPlan(thread, params, plan, call) {
     const turn = thread.projector.activeTurn ?? thread.projector.ensureTurn([], Date.now())
     const text = planTextOf(plan, call)
-    const itemId = `plan-${call.toolCallId ?? randomUUID()}`
+    const planItemId = `plan-${call.toolCallId ?? randomUUID()}`
+    const requestItemId = call.toolCallId && thread.projector.calls.has(call.toolCallId) ? call.toolCallId : planItemId
     if (text) {
       const notes = []
-      thread.projector.pushItem(notes, turn, { type: 'plan', id: itemId, text }, Date.now())
+      // Keep status 'inProgress' until explicitly approved so Reject/Revise/Stop/Disconnect/Restart never render "Plan approved".
+      thread.projector.pushItem(notes, turn, { type: 'plan', id: planItemId, text, status: 'inProgress' }, Date.now())
       emit(notes)
+    }
+    const settlePlan = (status) => {
+      if (!text) return
+      const existing = turn.items.find((entry) => entry?.id === planItemId)
+      if (existing && existing.status !== 'inProgress') return
+      const settledItem = { type: 'plan', id: planItemId, text, status }
+      thread.projector.replaceItem(turn, settledItem)
+      notify('item/completed', { item: settledItem, threadId: thread.id, turnId: turn.id, completedAtMs: Date.now() })
+    }
+    const abortPlanReview = (why) => {
+      const message = String(why ?? '')
+      const isTurnInterrupt = Boolean(thread.prompt?.cancelled || thread.agentTurn?.cancelRequested || /interrupt/i.test(message))
+      settlePlan(/fail/i.test(message) ? 'failed' : 'interrupted')
+      if (!isTurnInterrupt && call.toolCallId) emit(thread.projector.declineCall(call.toolCallId))
     }
     const approaches = plan.approaches ?? []
     let response
     try {
       response = await clientRequest(thread, 'item/tool/requestUserInput', {
-        threadId: thread.id, turnId: turn.id, itemId, isBlocking: true, autoResolutionMs: null,
+        threadId: thread.id, turnId: turn.id, itemId: requestItemId, plan: text || null, isBlocking: true, autoResolutionMs: null,
         questions: [{ id: PLAN_REVIEW, header: 'Plan', question: 'Approve this plan?', isOther: true, isSecret: false, options: [{ label: 'Approve', description: approaches.length ? `Choose which of the ${approaches.length} approaches to implement next.` : 'Start implementing the plan.' }, { label: 'Keep planning', description: 'Stay in Plan mode.' }], multiSelect: false }],
-      }, 'waitingOnUserInput', call.toolCallId)
-    } catch {
+      }, 'waitingOnUserInput', call.toolCallId, { onAbort: abortPlanReview })
+    } catch (error) {
+      abortPlanReview(error?.message)
       return { outcome: { outcome: 'cancelled' } }
     }
     const values = response?.answers?.[PLAN_REVIEW]?.answers ?? []
@@ -2081,29 +4141,42 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         let picked
         try {
           picked = await clientRequest(thread, 'item/tool/requestUserInput', {
-            threadId: thread.id, turnId: turn.id, itemId, isBlocking: true, autoResolutionMs: null,
+            threadId: thread.id, turnId: turn.id, itemId: requestItemId, plan: text || null, isBlocking: true, autoResolutionMs: null,
             questions: [{
               id: PLAN_APPROACH, header: 'Approach', question: `Which approach should ${adapter.name} implement?`, isOther: false, isSecret: false, multiSelect: false,
               options: [...approaches.map((approach) => ({ label: approach.label, description: approach.description })), ...(plan.exitOption ? [{ label: PLAN_LEAVE, description: `${adapter.name} leaves Plan mode and implements nothing.` }] : [])],
             }],
-          }, 'waitingOnUserInput', call.toolCallId)
-        } catch {
+          }, 'waitingOnUserInput', call.toolCallId, { onAbort: abortPlanReview })
+        } catch (error) {
+          abortPlanReview(error?.message)
           return { outcome: { outcome: 'cancelled' } }
         }
         const label = picked?.answers?.[PLAN_APPROACH]?.answers?.[0]
         if (label === PLAN_LEAVE && plan.exitOption) {
+          settlePlan('declined')
+          if (call.toolCallId) emit(thread.projector.declineCall(call.toolCallId))
           leavePlanMode(thread, response)
           return { outcome: { outcome: 'selected', optionId: plan.exitOption } }
         }
         const approach = approaches.find((entry) => entry.label === label)
-        if (!approach) return plan.rejectOption ? { outcome: { outcome: 'selected', optionId: plan.rejectOption } } : { outcome: { outcome: 'cancelled' } }
+        if (!approach) {
+          settlePlan('declined')
+          if (call.toolCallId) emit(thread.projector.declineCall(call.toolCallId))
+          return plan.rejectOption ? { outcome: { outcome: 'selected', optionId: plan.rejectOption } } : { outcome: { outcome: 'cancelled' } }
+        }
         optionId = approach.optionId
       }
+      settlePlan('completed')
       leavePlanMode(thread, response)
       return { outcome: { outcome: 'selected', optionId } }
     }
+    settlePlan('declined')
+    if (call.toolCallId) emit(thread.projector.declineCall(call.toolCallId))
     const feedback = values.filter((value) => value !== 'Keep planning').join('\n').trim()
-    if (feedback) thread.queue.push({ id: randomUUID(), input: [{ type: 'text', text: feedback, text_elements: [] }], clientUserMessageId: null })
+    if (feedback) {
+      thread.queue.push({ id: randomUUID(), input: [{ type: 'text', text: feedback, text_elements: [] }], clientUserMessageId: null })
+      notify('thread/queue/changed', { threadId: thread.id })
+    }
     return plan.rejectOption ? { outcome: { outcome: 'selected', optionId: plan.rejectOption } } : { outcome: { outcome: 'cancelled' } }
   }
 
@@ -2179,6 +4252,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   async function runTurnBody(thread, { input, turnId, clientId = null, compaction = false, review = false, prompt: promptOverride, local = null, continuation = false }) {
     void review
+    if (closed || thread.closing || threads.get(thread.id) !== thread) return
     // continuation: the agent's own resume of the last turn (adapter.continueMeta on an empty prompt), no user message.
     const turn = thread.projector.startTurn({ id: turnId, input: compaction || continuation ? null : input, clientId, synthetic: compaction || continuation })
     const notes0 = []
@@ -2198,6 +4272,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       notify('item/started', { item, threadId: thread.id, turnId: turn.id, startedAtMs: Date.now() })
     }
     const state = { turnId: turn.id, cancelled: false, startedAtMs: turn.startedAtMs }
+    thread.detachedCancelled = null
+    thread.spontaneousBlockedUntil = 0
     thread.prompt = state
     thread.publishStatus()
     thread.remember({ lastPromptAt: Date.now(), preview: thread.meta.preview || inputText(input).slice(0, 200) })
@@ -2206,18 +4282,26 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let retries = null
     // A stop while the agent is still starting (a cold start takes seconds): nothing reaches the agent after it. interrupt()
     // ends such a turn at once; these checks keep the prompt from going out once the start finishes.
-    const stopped = () => { if (state.cancelled) throw new Error('Stopped before the prompt was sent.') }
+    const stopped = () => { if (state.cancelled || thread.prompt !== state) throw new Error('Stopped before the prompt was sent.') }
     try {
-      let host = await ensureHost(thread)
+      let host = await ensureHost(thread, { guard: () => !state.cancelled && thread.prompt === state })
       thread.suppress = false
       stopped()
       // OpenClaude Desktop's tools, where the agent declares them only once their server has connected (awaitSessionTools).
       if (thread.toolsReady) { const ready = thread.toolsReady; thread.toolsReady = null; await ready }
-      // A model or effort picked since the session opened (the process stays up across turns).
+      stopped()
+      // Mode / model / effort applied in the background right after thread/start: settle before sending the first prompt.
+      if (thread.postOpenReady) { const ready = thread.postOpenReady; thread.postOpenReady = null; await ready }
+      stopped()
+      // A mode, model or effort picked since the session opened (the process stays up across turns / deferred restarts).
+      await applyAgentMode(thread)
       await applyModel(thread)
+      stopped()
+      if (!hostAlive(thread.host ?? host)) throw agentError(new Error('Connection closed.'), thread.host ?? host)
       await ensureModelApplied(thread)
       stopped()
       host = thread.host ?? host
+      if (!hostAlive(host)) throw agentError(new Error('Connection closed.'), host)
       try { adapter.beforeTurn?.(ctx, thread) } catch (error) { log(`before turn: ${error?.message ?? error}`) }
       const capabilities = host.capabilities?.promptCapabilities ?? {}
       const expanded = local ? { reply: await local(state) } : promptOverride || continuation ? null : await expandCommand(thread, input)
@@ -2236,7 +4320,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           result = await host.call('session/prompt', { sessionId: thread.id, prompt: blocks, ...(continuation && adapter.continueMeta ? { _meta: { ...adapter.continueMeta } } : {}) }, 0)
           break
         } catch (error) {
-          if (attempt >= 30 || state.cancelled || !/active turn|agent_busy|already has an active|is busy|turn in progress/i.test(`${error?.message} ${JSON.stringify(error?.data ?? '')}`)) throw error
+          if (attempt >= 30 || state.cancelled || thread.prompt !== state || !/active turn|agent_busy|already has an active|is busy|turn in progress/i.test(`${error?.message} ${JSON.stringify(error?.data ?? '')}`)) throw error
           await new Promise((resolve) => setTimeout(resolve, 1000))
         }
       }
@@ -2245,6 +4329,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     } finally {
       if (retries) { clearInterval(retries); retries = null }
     }
+    if (state.detached) { releaseDetached(thread, state, result, failure); return }
     // A compaction the agent runs in the background (Kimi's /compact answers at once): the turn, and its
     // compaction item, stay open until the agent reports the result (or the user stops it).
     const job = thread.compaction
@@ -2311,7 +4396,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       finishTurn(thread, { status: 'interrupted', error: null, result })
     } else if (failure) {
       const message = failure instanceof RpcError ? failure.message : String(failure?.message ?? failure)
-      const auth = /auth/i.test(message)
+      const auth = AUTH_ERROR_RE.test(message)
       // A plan quota that ran out (Gemini's RESOURCE_EXHAUSTED / TerminalQuotaError, any 'quota exceeded'): Codex's
       // usage-limit error, so the card says so and offers the Usage page instead of a generic failure.
       const quota = !auth && /RESOURCE_EXHAUSTED|TerminalQuotaError|quota (?:exceeded|exhausted)|exceeded your (?:current )?(?:token )?quota|insufficient (?:account )?balance/i.test(message)
@@ -2353,16 +4438,17 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let commands = []
     if (adapter.commands && adapter.expandCommand) { try { commands = adapter.commands(ctx, thread.cwd) ?? [] } catch (error) { log(`commands: ${error?.message ?? error}`) } }
     // MCP prompt commands (adapter.mcpPrompts), read now when the typed name may be one of them.
-    if (adapter.mcpPrompts && input.some((part) => (part?.type === 'text' && /^\s*\//.test(part.text ?? '')) || (part?.type === 'skill' && String(part.path ?? '').startsWith('mcp-prompt:')))) {
+    if (adapter.mcpPrompts && input.some((part) => (part?.type === 'text' && /^\s*\//.test(part.text ?? '')) || (part?.type === 'skill' && /^(?:command:)?mcp-prompt:/.test(String(part.path ?? ''))))) {
       commands = [...commands, ...(promptCommandCache.get(thread.cwd ?? '')?.commands?.length ? promptCommandsCached(thread.cwd) : await refreshPromptCommands(thread.cwd))]
     }
     if (!commands.length) return null
     let command = null
     let args = ''
     let rest = input
-    const picked = input.find((part) => part?.type === 'skill' && typeof part.path === 'string' && commands.some((entry) => entry.file === part.path))
+    const matchesCommandPath = (entry, targetPath) => entry.file === targetPath || (typeof entry.file === 'string' && !path.isAbsolute(entry.file) && `command:${entry.file}` === targetPath)
+    const picked = input.find((part) => part?.type === 'skill' && typeof part.path === 'string' && commands.some((entry) => matchesCommandPath(entry, part.path)))
     if (picked) {
-      command = commands.find((entry) => entry.file === picked.path)
+      command = commands.find((entry) => matchesCommandPath(entry, picked.path))
       args = input.filter((part) => part?.type === 'text').map((part) => part.text).join(' ').trim()
       rest = input.filter((part) => part !== picked && part?.type !== 'text')
     } else {
@@ -2443,8 +4529,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let note = turnNote
     const state = thread.prompt
     thread.prompt = null
+    thread.approvedPaths.clear()
     settleStale(thread)
     clearTimeout(thread.liveUsage?.timer)
+    const prevLiveUsage = thread.liveUsage?.usage ?? null
     thread.liveUsage = null
     abortTurnRequests(thread, 'Turn ended.')
     fillTurnArguments(thread)
@@ -2452,7 +4540,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const turnId = turn?.id ?? state?.turnId
     if (thread.compaction) {
       const outcome = thread.compaction.outcome
-      if (outcome?.phase === 'skipped' && turn && status === 'completed') {
+      if (status !== 'completed') {
+        // Failed or interrupted compaction: leave the item without item/completed so the turn's terminal status
+        // settles it consistently across live state.js (turn/completed) and reopened hydrate.
+      } else if (outcome?.phase === 'skipped' && turn) {
         // Nothing was compacted: no compaction marker (the turn is read again when it completes), the agent's words instead.
         turn.items = turn.items.filter((entry) => entry.id !== thread.compaction.itemId)
         note ??= outcome.message || null
@@ -2463,6 +4554,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       thread.compaction = null
     }
+    if (thread.autoCompaction) {
+      const { item, turnId: autoTurnId } = thread.autoCompaction
+      thread.autoCompaction = null
+      if (status === 'completed') {
+        notify('item/completed', { item, threadId: thread.id, turnId: autoTurnId, completedAtMs: Date.now() })
+      }
+    }
     // A one-time notice about the session (a restored conversation) rides on the next completed turn.
     if (!note && thread.pendingNote && turn && status === 'completed') { note = thread.pendingNote; thread.pendingNote = null }
     if (note && turn && status === 'completed') {
@@ -2470,25 +4568,24 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       thread.projector.pushItem(notes, turn, { type: 'agentMessage', id: thread.projector.nextId('note'), text: `_${note}_`, phase: 'commentary', memoryCitation: null, delivery: null, questions: null })
       emit(notes)
     }
-    if (error) notify('error', { error, willRetry: false, threadId: thread.id, turnId })
+    if (error && !thread.deleted) notify('error', { error, willRetry: false, threadId: thread.id, turnId })
+    settleTurnWorkflows(thread, turn, status)
     // The workflow runner reads an agent's tokens the moment its turn completes (budget.spent(), the run's totals, the
     // task notification), from thread/tokenUsage/updated: there turn/completed waits until that went out, for an agent
     // whose usage is settled after the prompt returns (adapter.settleUsage: MiniMax, Kimi) and for one that reports it
     // with the prompt's answer (Gemini, Qwen) alike.
-    const completion = thread.projector.completeTurn({ status, error })
-    const holdCompletion = runnerRole
-    if (!holdCompletion) emit(completion)
-    // An agent with plan limits (Kimi, Gemini, MiniMax): the windows are read again after the turn (at once after a
-    // limit error) and account/rateLimits/updated sent when they changed, as Codex does after every turn.
-    if (adapter?.rateLimits) quotaWatch.turnCompleted({ error })
-    // Steered messages the agent never pulled: a stopped turn discards them (the app hands them back to the composer);
-    // otherwise they run next, ahead of the queue, as Codex runs its pending input.
-    const unsent = (thread.steerBuffer ?? []).splice(0)
-    if (unsent.length && status !== 'interrupted') {
-      thread.queue.unshift(...unsent.map((entry) => ({ id: randomUUID(), input: entry.input, clientUserMessageId: entry.clientId })))
-      notify('thread/queue/changed', { threadId: thread.id })
+    const pendingSubagents = turn && (adapter.subagentChildren || adapter.subagentChild)
+      ? (turn.items ?? [])
+          .filter((item) => item?.type === 'collabAgentToolCall' && item.status === 'inProgress' && (!item.receiverThreadIds?.length || typeof adapter.subagentChildren === 'function'))
+          .map((item) => ({ id: item.id, call: thread.projector.calls.get(item.id)?.call ?? null }))
+      : []
+    const linkPendingSubagents = () => {
+      if (!pendingSubagents.length || thread.deleted) return
+      for (const { id, call } of pendingSubagents) linkSubagentSoon(thread, id, 0, call)
     }
-    // Usage: the agent's turn totals (or what usage frames added up to) and its context fill.
+    const completion = thread.projector.completeTurn({ status, error })
+    fillSettledCommandOutputs(thread, turn, completion)
+    const holdCompletion = runnerRole
     // Usage: the agent's turn totals (or what usage frames added up to) and its context fill. An agent that
     // writes its totals to its session log a moment after the prompt returns (Kimi) reports them via settleUsage.
     const toolCalls = turn ? turn.items.filter((item) => !['userMessage', 'agentMessage', 'reasoning', 'plan', 'contextCompaction'].includes(item.type)).length : 0
@@ -2501,28 +4598,60 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       const model = reported?.model ?? thread.model ?? currentModelOf(thread)
       if (state) ledger.record({ threadId: thread.id, model, usage: turnUsage, toolCalls, startedAtMs: state.startedAtMs, completedAtMs, costUsd: reported?.costUsd ?? null })
+      return Boolean(turnUsage)
     }
+    const skipUsage = Boolean(state && !state.promptSent && !thread.usage.turn)
+    let publishedSync = false
     if (!adapter.settleUsage) {
-      let reported = null
-      try { reported = adapter.turnUsage?.(result, { ctx, thread, since: state?.startedAtMs }) ?? null } catch (error) { log(`turn usage: ${error?.message ?? error}`) }
-      recordUsage(reported)
-      if (holdCompletion) {
-        if (thread.usage.last) thread.publishUsage(turnId)
-        emit(completion)
+      let recordedTurnUsage = false
+      if (!skipUsage) {
+        let reported = null
+        try { reported = adapter.turnUsage?.(result, { ctx, thread, since: state?.startedAtMs }) ?? null } catch (error) { log(`turn usage: ${error?.message ?? error}`) }
+        recordedTurnUsage = recordUsage(reported)
       }
+      // Publish settled/reconciled turn usage synchronously BEFORE turn/completed so rapid follow-up turns see the exact baseline.
+      if (!thread.deleted && ((!skipUsage && recordedTurnUsage) || prevLiveUsage)) {
+        thread.publishUsage(turnId)
+        publishedSync = true
+      }
+      if (!thread.deleted) emit(completion)
+      linkPendingSubagents()
+    } else if (!holdCompletion && !thread.deleted) {
+      emit(completion)
+      linkPendingSubagents()
+    }
+    const inactive = !isThreadActive(thread)
+    // An agent with plan limits (Kimi, Gemini, MiniMax): the windows are read again after the turn (at once after a
+    // limit error) and account/rateLimits/updated sent when they changed, as Codex does after every turn.
+    if (!inactive && adapter?.rateLimits) quotaWatch.turnCompleted({ error })
+    // Steered messages the agent never pulled: a stopped turn discards them (the app hands them back to the composer);
+    // otherwise they run next, ahead of the queue, as Codex runs its pending input.
+    const unsent = (thread.steerBuffer ?? []).splice(0)
+    if (!inactive && unsent.length && status !== 'interrupted') {
+      thread.queue.unshift(...unsent.map((entry) => ({ id: randomUUID(), input: entry.input, clientUserMessageId: entry.clientId })))
+      notify('thread/queue/changed', { threadId: thread.id })
     }
     thread.save()
     thread.remember({ updatedAt: Date.now() })
+    if (inactive) return
+    // Keep the warm spare alive (and matching any permission mode change) for /clear or New session.
+    warmSpare(thread)
     const refreshContext = async () => {
       if (adapter.settleUsage) {
-        let reported = null
-        try { reported = await adapter.settleUsage(ctx, thread) } catch (error) { log(`turn usage: ${error?.message ?? error}`) }
-        recordUsage(reported)
-        if (holdCompletion) {
-          if (thread.usage.last) thread.publishUsage(turnId)
+        if (!skipUsage) {
+          let reported = null
+          try { reported = await adapter.settleUsage(ctx, thread) } catch (error) { log(`turn usage: ${error?.message ?? error}`) }
+          recordUsage(reported)
+        }
+        if (holdCompletion && !thread.deleted) {
+          if ((!skipUsage && thread.usage.last) || prevLiveUsage) thread.publishUsage(turnId)
           emit(completion)
+          linkPendingSubagents()
         }
       }
+      if (!isThreadActive(thread)) return
+      const prevContextUsed = thread.usage.contextUsed
+      const prevContextWindow = thread.usage.contextWindow
       try {
         const fill = await adapter.contextUsage?.(ctx, thread.id, thread.host)
         if (fill?.used) {
@@ -2530,11 +4659,17 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           if (fill.size) thread.usage.contextWindow = fill.size
         }
       } catch {}
-      if (thread.usage.last || thread.usage.contextUsed) thread.publishUsage(turnId)
+      if (!isThreadActive(thread)) return
+      const contextChanged = thread.usage.contextUsed !== prevContextUsed || thread.usage.contextWindow !== prevContextWindow
+      if ((!skipUsage && (contextChanged || !publishedSync) && (thread.usage.last || thread.usage.contextUsed)) || (!publishedSync && prevLiveUsage)) {
+        if (thread.running && thread.projector.activeTurn?.id !== turnId) publishCurrentUsage(thread)
+        else thread.publishUsage(turnId)
+      }
       thread.remember()
       await refreshBackground(thread)
     }
     const settling = refreshContext().finally(() => {
+      if (!isThreadActive(thread)) return
       thread.publishStatus()
       // Queued messages run next, in order (Codex runs its queue after a turn, also a stopped one).
       setImmediate(() => drainQueue(thread))
@@ -2545,6 +4680,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   function drainQueue(thread) {
+    if (!isThreadActive(thread)) return
     if (adapter.agentTurnLog && !thread.prompt && !thread.agentTurn && thread.queue.length) pollAgentTurns(thread)
     if (thread.prompt || thread.agentTurn || thread.closing || !thread.queue.length) return
     const next = thread.queue.shift()
@@ -2554,22 +4690,50 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   async function interrupt(thread, { force = false } = {}) {
     const state = thread.prompt
-    // A background question from an earlier turn stays open (stopping this turn does not stop the agent's tasks).
+    const hadCompactPending = Boolean(thread.compactPending)
+    thread.compactPending = null
+    // A background question from an earlier turn, or an approval owned by a background sub-agent/detached workflow,
+    // stays open on ordinary root turn interrupts (reclaimed by its own stop path or on force/closeThread).
     const current = thread.projector.activeTurn?.id ?? state?.turnId ?? null
-    for (const entry of thread.pending.values()) if (force || !backgroundQuestion(thread, entry) || (current && entry.turnId === current)) entry.abort('Turn interrupted.')
+    for (const entry of [...thread.pending.values()]) {
+      if (force) { entry.abort('Turn interrupted.'); continue }
+      const isDelegate = isDelegatePending(thread, entry)
+      const isCurrentTurnDelegate = isDelegate
+        && Boolean(current && entry.rootTurnId === current)
+        && (() => {
+          const ownerId = entry.threadId !== thread.id ? entry.threadId : adapter.callOwner?.(entry.toolCallId, thread.id)
+          const delegate = ownerId ? thread.delegates?.get(ownerId) : null
+          if (!delegate?.callId) return true
+          const callEntry = thread.projector.calls.get(delegate.callId)
+          return Boolean(callEntry && callEntry.item.status === 'inProgress' && thread.projector.activeTurn?.items.some((item) => item.id === callEntry.item.id))
+        })()
+      if ((isDelegate && !isCurrentTurnDelegate) || isDetachedWorkflowPending(thread, entry)) continue
+      if (!backgroundQuestion(thread, entry) || (current && entry.turnId === current)) entry.abort('Turn interrupted.')
+    }
     if (!state) {
       // A turn the agent started itself (a goal round, a cron run): cancelled in the agent and closed here.
       if (thread.agentTurn) {
         try { thread.host?.notify('session/cancel', { sessionId: thread.id }) } catch {}
         // An agent whose own turns ignore session/cancel (no prompt is running: MiniMax) stops them its own way.
-        if (adapter.cancelAgentTurn && thread.host && !thread.host.exited) void Promise.resolve().then(() => adapter.cancelAgentTurn(ctx, thread.host, thread.id)).catch((error) => log(`cancel agent turn: ${error?.message ?? error}`))
+        if (adapter.cancelAgentTurn && hostAlive(thread.host)) void Promise.resolve().then(() => adapter.cancelAgentTurn(ctx, thread.host, thread.id)).catch((error) => log(`cancel agent turn: ${error?.message ?? error}`))
         // A turn followed through the agent's log ends when the log records its end (the agent is busy until then),
         // or after the cancel grace period at the latest.
-        const state = thread.agentTurn
-        if (state.fromLog && !force && !thread.closing) {
-          state.cancelRequested = true
-          setTimeout(() => { if (thread.agentTurn === state) endAgentTurn(thread, { status: 'interrupted' }) }, CANCEL_GRACE_MS).unref?.()
-        } else endAgentTurn(thread, { status: 'interrupted' })
+        const agentState = thread.agentTurn
+        if (agentState.fromLog && !force && !thread.closing) {
+          agentState.cancelRequested = true
+          setTimeout(() => { if (thread.agentTurn === agentState) endAgentTurn(thread, { status: 'interrupted' }) }, CANCEL_GRACE_MS).unref?.()
+        } else {
+          if (thread.detachedPrompt) {
+            thread.detachedPrompt.cancelled = true
+            thread.detachedCancelled = thread.detachedPrompt
+            thread.detachedPrompt = null
+          }
+          thread.spontaneousBlockedUntil = Date.now() + 1500
+          endAgentTurn(thread, { status: 'interrupted' })
+        }
+      } else if (hadCompactPending) {
+        thread.publishStatus()
+        setImmediate(() => drainQueue(thread))
       }
       return
     }
@@ -2615,6 +4779,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.permission = next
     if (scope(previous) === scope(next)) return
     thread.grants?.clear()
+    thread.approvedPaths?.clear()
     thread.grantEpoch = (thread.grantEpoch ?? 0) + 1
   }
 
@@ -2659,6 +4824,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   function requireId(value) {
     if (typeof value !== 'string' || !value) throw new RpcError(INVALID_PARAMS, 'threadId is required')
+    if (value === '.' || value === '..' || /[/\\\0]/.test(value)) throw new RpcError(INVALID_PARAMS, 'Invalid threadId')
     return value
   }
 
@@ -2693,12 +4859,17 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     threads.set(id, thread)
     host.attach(id, (update) => onUpdate(thread, update))
     thread.toolsReady = awaitSessionTools(thread, host)
-    await afterSession(thread, host, created)
+    recordSessionOpen(thread, host, created)
+    // Apply mode, model and effort in the background so /clear and New session answer as soon as session/new returns;
+    // runTurnBody awaits postOpenReady before sending the first prompt.
+    thread.postOpenReady = applySessionSettings(thread, host).catch((error) => log(`post-open ${thread.id}: ${error?.message ?? error}`))
     thread.hostConfig = launchConfig(thread)
     thread.hostKey = keyOf(thread.hostConfig)
     thread.remember()
     thread.save()
     setImmediate(() => { warnPermission(thread); warnFolder(thread, folderMessages) })
+    // The next /clear or New session in this folder starts on a warm process.
+    warmSpare(thread)
     return thread
   }
 
@@ -2738,20 +4909,165 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     void host.exit.then(() => { try { launch.onExit() } catch (error) { log(`after exit: ${error?.message ?? error}`) } })
   }
 
+  // A warm agent process for the next new session (adapter.spareHost, only for an agent whose launch ignores the
+  // session's settings: they go with session/new). Antigravity spends ~7 s on the first request a new `agy acp` process
+  // answers, while later session/new calls take milliseconds, so every /clear and New session waited those 7 s. The
+  // spare is warmed with a read-only session/list (no conversation is created), handed to the next thread/start whose
+  // launch matches (folder, sandbox, writable roots, command and env), and stopped after SPARE_IDLE_MS unused.
+  const SPARE_IDLE_MS = 10 * 60 * 1000
+  let spare = null
+  let spareTarget = null
+  let spareGen = 0
+  const takingSpares = new Set()
+  const spareFingerprint = (config, launch) => JSON.stringify([commandLine(program, launch.args), launch.env, config.sandbox, config.sandbox === 'workspace-write' ? config.writable : [], config.cwd])
+
+  function dropSpare() {
+    spareGen += 1
+    spareTarget = null
+    const entries = []
+    if (spare) { entries.push(spare); spare = null }
+    for (const entry of takingSpares) entries.push(entry)
+    takingSpares.clear()
+    if (!entries.length) return Promise.resolve()
+    return Promise.allSettled(entries.map((entry) => {
+      clearTimeout(entry.timer)
+      return entry.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} })
+    }))
+  }
+
+  function warmSpare(source) {
+    if (!adapter?.spareHost || closed || runnerRole || !source?.cwd) return
+    void (async () => {
+      await prepare()
+      if (closed) return
+      const draft = new Thread('pending', { cwd: source.cwd })
+      draft.draftId = randomUUID()
+      draft.id = `pending-${draft.draftId}`
+      if (source.permission) draft.permission = { ...source.permission, writableRoots: [...(source.permission.writableRoots ?? [])] }
+      const config = launchConfig(draft)
+      const launch = adapter.launch(ctx, config)
+      const fingerprint = spareFingerprint(config, launch)
+      if (spare && spare.fingerprint === fingerprint && hostAlive(spare.host)) {
+        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
+        spare.touch()
+        return
+      }
+      if (spareTarget === fingerprint) {
+        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
+        spare?.touch()
+        return
+      }
+      const gen = ++spareGen
+      spareTarget = fingerprint
+      const old = spare
+      spare = null
+      if (old) {
+        clearTimeout(old.timer)
+        await old.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(old.threadDir, { recursive: true, force: true }) } catch {} })
+      }
+      if (gen !== spareGen || closed) {
+        if (spareTarget === fingerprint) spareTarget = null
+        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
+        return
+      }
+      const wrapped = wrapLaunch(commandLine(program, launch.args), { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
+      const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log: serverLog, label: `${adapter.id}:spare` })
+      settleOnExit(host, launch)
+      const entry = { fingerprint, host, launch, threadDir: config.threadDir, sandboxed: wrapped.sandboxed, timer: null }
+      entry.touch = () => {
+        clearTimeout(entry.timer)
+        entry.timer = setTimeout(() => { if (spare === entry) void dropSpare() }, SPARE_IDLE_MS)
+        entry.timer.unref?.()
+      }
+      host.on('exit', () => { if (spare === entry) { clearTimeout(entry.timer); spare = null; if (spareTarget === fingerprint) spareTarget = null; try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} } })
+      entry.ready = (async () => { await host.start(); await host.call('session/list', { cwd: draft.cwd }, 60000) })()
+      entry.ready.catch((error) => { log(`spare: ${error?.message ?? error}`); if (spare === entry) void dropSpare() })
+      spare = entry
+      entry.touch()
+    })().catch((error) => log(`spare: ${error?.message ?? error}`))
+  }
+
+  /** Pre-warm a spare on startup using the most recent active folder and permission mode in the store. */
+  function warmRecentSpare() {
+    if (!adapter?.spareHost || closed || runnerRole || !program.binary) return
+    let best = null
+    for (const id of store.ids()) {
+      const meta = store.get(id)
+      if (!meta || meta.deleted || meta.subagent || !meta.cwd) continue
+      const ts = Math.max(meta.lastPromptAt ?? 0, meta.updatedAt ?? 0, meta.createdAt ?? 0)
+      if (!best || ts > best.ts) best = { ts, cwd: meta.cwd, permission: meta.permission }
+    }
+    if (best && fs.existsSync(best.cwd)) warmSpare(best)
+  }
+
+  /** The warm spare when it fits this new session's launch (it then belongs to the draft), else null. */
+  async function takeSpare(draft, config, launch) {
+    if (closed) return null
+    const entry = spare
+    if (!entry || !hostAlive(entry.host) || entry.fingerprint !== spareFingerprint(config, launch)) return null
+    spare = null
+    spareTarget = null
+    spareGen += 1
+    clearTimeout(entry.timer)
+    takingSpares.add(entry)
+    try { await entry.ready } catch {
+      takingSpares.delete(entry)
+      void entry.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} })
+      return null
+    }
+    const dropped = !takingSpares.delete(entry)
+    if (closed || dropped || !hostAlive(entry.host)) {
+      await entry.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} })
+      return null
+    }
+    // The process reads its launch files from the spare's folder: the session keeps it as its launch folder.
+    if (config.threadDir !== entry.threadDir) { try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {} }
+    draft.launchDir = entry.threadDir
+    entry.host.handlers = hostHandlers(draft)
+    entry.host.removeAllListeners('exit')
+    return entry
+  }
+
   async function ensureHostForNew(draft, restarted = false) {
     await prepare()
+    if (closed) throw new RpcError(SERVER_ERROR, 'Session closed.')
     const config = launchConfig(draft)
     const launch = adapter.launch(ctx, config)
+    const warm = restarted ? null : await takeSpare(draft, config, launch)
+    if (closed) {
+      if (warm) await warm.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(warm.threadDir, { recursive: true, force: true }) } catch {} })
+      try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
+      throw new RpcError(SERVER_ERROR, 'Session closed.')
+    }
+    if (warm) {
+      draft.agentHome = warm.launch.agentHome ?? null
+      draft.appToolsInLaunch = warm.launch.appToolsInLaunch === true
+      draft.hostKey = keyOf(config)
+      draft.sandboxed = warm.sandboxed
+      try {
+        const created = await warm.host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession), ...additionalDirectoriesFor(warm.host, draft), ...sessionMetaFor(launchConfig(draft)) }, 120000)
+        if (closed) throw new RpcError(SERVER_ERROR, 'Session closed.')
+        if (!created?.sessionId) throw new Error('The agent did not return a session id.')
+        return { host: warm.host, created }
+      } catch (error) {
+        log(`spare session/new failed, falling back to fresh host: ${error?.message ?? error}`)
+        await warm.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(warm.threadDir, { recursive: true, force: true }) } catch {} })
+        draft.launchDir = null
+        if (closed) throw error instanceof RpcError ? error : new RpcError(SERVER_ERROR, 'Session closed.')
+        return ensureHostForNew(draft, true)
+      }
+    }
     draft.agentHome = launch.agentHome ?? null
     draft.appToolsInLaunch = launch.appToolsInLaunch === true
     const line = commandLine(program, launch.args)
     const wrapped = wrapLaunch(line, { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
-    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log, label: `${adapter.id}:new` })
+    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log: serverLog, label: `${adapter.id}:new` })
     settleOnExit(host, launch)
     draft.hostKey = keyOf(config)
     draft.sandboxed = wrapped.sandboxed
     try {
       await host.start()
+      if (closed) throw new RpcError(SERVER_ERROR, 'Session closed.')
       // As startHost: state filled in after the agent's first start (MiniMax's database) is read by one restart.
       let again = false
       if (!restarted && adapter.afterStart) { try { again = adapter.afterStart(ctx, launch) === true } catch (error) { log(`after start: ${error?.message ?? error}`) } }
@@ -2759,105 +5075,364 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         await host.stop()
         return ensureHostForNew(draft, true)
       }
-      const created = await host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession), ...additionalDirectoriesFor(host, draft) }, 120000)
+      const created = await host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession), ...additionalDirectoriesFor(host, draft), ...sessionMetaFor(config) }, 120000)
+      if (closed) throw new RpcError(SERVER_ERROR, 'Session closed.')
       if (!created?.sessionId) throw new Error('The agent did not return a session id.')
       return { host, created }
     } catch (error) {
-      void host.stop()
+      void host.stop().catch(() => {}).finally(() => { if (closed) { try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {} } })
       throw agentError(error, host)
     }
   }
 
+  /** Settle stale inProgress turns, items (except collabAgentToolCall) and plan steps loaded from disk history. */
+  function settleInterruptedHistory(thread) {
+    let changed = false
+    for (const turn of thread.projector.turns) {
+      if (turn.status === 'inProgress') {
+        turn.status = 'interrupted'
+        changed = true
+      }
+      for (const [index, item] of (turn.items ?? []).entries()) {
+        if (item?.status !== 'inProgress' || item.type === 'collabAgentToolCall') continue
+        turn.items[index] = { ...item, status: 'interrupted' }
+        changed = true
+      }
+    }
+    if (Array.isArray(thread.projector.plan) && thread.projector.plan.some((step) => step?.status === 'inProgress')) {
+      thread.projector.plan = thread.projector.plan.map((step) => (step?.status === 'inProgress' ? { ...step, status: 'pending' } : step))
+      changed = true
+    }
+    if (changed) thread.save()
+  }
+
+  const bumpCloseGen = (id) => threadCloseGen.set(id, (threadCloseGen.get(id) ?? 0) + 1)
+
+  function cancelReleaseWhenSettled(thread) {
+    if (!thread) return
+    thread.releaseWhenIdle = false
+    if (thread.releaseTimer) {
+      clearInterval(thread.releaseTimer)
+      thread.releaseTimer = null
+    }
+  }
+
+  function evictThread(id, live, reason = 'Session closed.') {
+    bumpCloseGen(id)
+    if (threads.get(id) === live) threads.delete(id)
+    if (opening.get(id)?.thread === live) opening.delete(id)
+    return closeThread(live, reason)
+  }
+
+  function assertOpenThread(thread) {
+    if (!isThreadActive(thread)) throw new RpcError(SERVER_ERROR, 'Session is no longer open.')
+    return thread
+  }
+
   /** A known thread (loaded, in the index, or in the agent's own history). */
   async function openThread(id, { load = true } = {}) {
-    const live = threads.get(id)
-    // Used again: a release that waited for background work no longer applies.
-    if (live && !live.closing) { live.releaseWhenIdle = false; return live }
-    if (opening.has(id)) return opening.get(id)
-    const promise = (async () => {
-      let meta = store.get(id)
-      if (!store.has(id) || meta.deleted) {
-        const found = (await listAgentSessions().catch(() => [])).find((session) => session.sessionId === id)
-        if (!found || meta.deleted) throw threadNotFound(id)
-        meta = store.update(id, { cwd: found.cwd ?? os.homedir(), createdAt: found.createdAt ?? found.updatedAt ?? Date.now(), updatedAt: found.updatedAt ?? Date.now(), agentTitle: found.title ?? null, preview: found.preview ?? null, source: 'agent' })
+    const callerStartGen = threadCloseGen.get(id) ?? 0
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (closed) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+      const live = threads.get(id)
+      // Used again: a release that waited for background work no longer applies.
+      if (live && !live.closing && !live.deleted) {
+        cancelReleaseWhenSettled(live)
+        live.openEpoch = (live.openEpoch ?? 0) + 1
+        return live
       }
-      if (meta.subagent) throw threadNotFound(id)
-      const thread = new Thread(id, meta)
-      threads.set(id, thread)
-      if (load && !thread.hasHistory) await replayHistory(thread)
-      else if (thread.hasHistory && fillHistoryCommands(thread, { onlyBare: true })) thread.save()
-      // A goal kept in the agent's own log (adapter.readGoal) shows once the session is open (after this request).
-      if (adapter.readGoal) setTimeout(() => { try { const goal = adapter.readGoal(ctx, thread); if (goal) applyGoal(thread, goal) } catch {} }, 0)
-      return thread
-    })().finally(() => opening.delete(id))
-    opening.set(id, promise)
-    return promise
+      const pendingOpen = opening.get(id)
+      if (pendingOpen) {
+        if (pendingOpen.thread && (pendingOpen.thread.closing || pendingOpen.thread.deleted || threads.get(id) !== pendingOpen.thread)) {
+          if (opening.get(id) === pendingOpen) opening.delete(id)
+          continue
+        }
+        const waited = await pendingOpen.promise.catch((error) => ({ __openError: error }))
+        if (closed) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+        if (waited && waited.__openError) {
+          if (waited.__openError.__evicted) {
+            if ((threadCloseGen.get(id) ?? 0) !== callerStartGen) throw waited.__openError
+            continue
+          }
+          throw waited.__openError
+        }
+        if (isThreadActive(waited)) {
+          cancelReleaseWhenSettled(waited)
+          waited.openEpoch = (waited.openEpoch ?? 0) + 1
+          return waited
+        }
+        if ((threadCloseGen.get(id) ?? 0) !== callerStartGen) {
+          throw new RpcError(SERVER_ERROR, 'Session was closed while opening.')
+        }
+        continue
+      }
+      const pendingClose = closingById.get(id)
+      if (pendingClose) {
+        await pendingClose.catch(() => {})
+        if (closed) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+        continue
+      }
+      const openGen = threadCloseGen.get(id) ?? 0
+      const entry = { thread: null, promise: null }
+      const makeEvictedError = () => {
+        const err = new RpcError(SERVER_ERROR, 'Session was closed while opening.')
+        err.__evicted = true
+        return err
+      }
+      entry.promise = (async () => {
+        let meta = store.get(id)
+        if (!store.has(id) || meta.deleted) {
+          const found = (await listAgentSessions().catch(() => [])).find((session) => session.sessionId === id)
+          if (closed) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+          if ((threadCloseGen.get(id) ?? 0) !== openGen) throw makeEvictedError()
+          meta = store.get(id)
+          if (!found || meta.deleted) throw threadNotFound(id)
+          meta = store.update(id, { cwd: found.cwd ?? os.homedir(), createdAt: found.createdAt ?? found.updatedAt ?? Date.now(), updatedAt: found.updatedAt ?? Date.now(), agentTitle: found.title ?? null, preview: found.preview ?? null, source: 'agent' })
+        }
+        if (closed) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+        if (closingById.has(id)) {
+          await closingById.get(id).catch(() => {})
+          if (closed) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+        }
+        if ((threadCloseGen.get(id) ?? 0) !== openGen) throw makeEvictedError()
+        meta = store.get(id)
+        if (meta.deleted || meta.subagent) throw threadNotFound(id)
+        const thread = new Thread(id, meta)
+        thread.openEpoch = 1
+        entry.thread = thread
+        threads.set(id, thread)
+        try {
+          if (load && !thread.hasHistory) await replayHistory(thread)
+          else if (thread.hasHistory && fillHistoryCommands(thread, { onlyBare: true })) thread.save()
+        } catch (error) {
+          if (threads.get(id) === thread) threads.delete(id)
+          thread.suppress = false
+          throw error
+        }
+        if (closed) {
+          if (threads.get(id) === thread) threads.delete(id)
+          throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+        }
+        if (thread.closing || thread.deleted || threads.get(id) !== thread) throw makeEvictedError()
+        try { settleInterruptedHistory(thread) } catch (error) { log(`history settle: ${error?.message ?? error}`) }
+        try { dropRelayedItems(thread) } catch (error) { log(`relayed calls: ${error?.message ?? error}`) }
+        try { await fillWorkflowAgents(thread) } catch (error) { log(`workflow agents: ${error?.message ?? error}`) }
+        if (closed) {
+          if (threads.get(id) === thread) threads.delete(id)
+          throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+        }
+        if (thread.closing || thread.deleted || threads.get(id) !== thread) throw makeEvictedError()
+        try { linkSubagentItems(thread) } catch (error) { log(`sub-agent links: ${error?.message ?? error}`) }
+        // A goal kept in the agent's own log (adapter.readGoal) shows once the session is open (after this request).
+        if (adapter.readGoal) setTimeout(() => { try { if (!isThreadActive(thread)) return; const goal = adapter.readGoal(ctx, thread); if (goal) applyGoal(thread, goal) } catch {} }, 0).unref?.()
+        return thread
+      })().finally(() => {
+        if (opening.get(id) === entry) opening.delete(id)
+      })
+      opening.set(id, entry)
+      const opened = await entry.promise
+      return assertOpenThread(opened)
+    }
+    throw new RpcError(SERVER_ERROR, `Session ${id} could not be opened.`)
+  }
+
+  /** Extracts the latest completed tool-based plan (e.g. update_steps / write_todos) from projected turns. */
+  function planFromTurns(thread, turns) {
+    if (!adapter.toolPlan) return null
+    for (let t = (turns?.length ?? 0) - 1; t >= 0; t--) {
+      const items = turns[t]?.items ?? []
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i]
+        if (!item || item.status !== 'completed') continue
+        if (item.type !== 'dynamicToolCall' && item.type !== 'mcpToolCall') continue
+        const syntheticCall = {
+          toolCallId: item.id,
+          title: item.title ?? item.tool ?? '',
+          _meta: item.tool ? { toolName: item.tool } : undefined,
+          rawInput: item.arguments ?? {},
+          status: 'completed',
+        }
+        try {
+          const entries = adapter.toolPlan(ctx, thread.id, syntheticCall)
+          if (Array.isArray(entries)) return planSteps(entries)
+        } catch {}
+      }
+    }
+    return null
   }
 
   /** A session the bridge never projected: session/load replays it into Codex turns (then the process keeps it open). */
   async function replayHistory(thread) {
+    const aborted = () => Boolean(closed || thread.closing || threads.get(thread.id) !== thread)
     await prepare()
+    if (aborted()) return
     const config = launchConfig(thread)
     const launch = adapter.launch(ctx, config)
     thread.appToolsInLaunch = launch.appToolsInLaunch === true
     const line = commandLine(program, launch.args)
     const wrapped = wrapLaunch(line, { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
-    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: thread.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(thread), log, label: `${adapter.id}:${thread.id.slice(0, 8)}` })
+    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: thread.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(thread), log: serverLog, label: `${adapter.id}:${thread.id.slice(0, 8)}` })
+    thread.replayHost = host
     settleOnExit(host, launch)
-    const projector = new ThreadProjector({ threadId: thread.id, cwd: thread.cwd, classify: (call) => adapter.classify?.(call, ctx) ?? null, commandResult: adapter.commandResult })
-    let last = Date.now()
+    const projector = new ThreadProjector({ threadId: thread.id, cwd: thread.cwd, classify: (call) => adapter.classify?.(call, ctxForCwd(() => thread.cwd)) ?? null, commandResult: adapter.commandResult })
+    let last = 0
+    let replayedPlan = null
+    const replayedUsage = { contextUsed: null, contextWindow: null }
+    thread.suppress = true
     host.attach(thread.id, (update) => {
       last = Date.now()
       const filtered = adapter.filterUpdate ? adapter.filterUpdate(update, thread, { replay: true }) : { update }
       if (filtered.drop || filtered.child) return
-      try { projector.apply(filtered.update, { replay: true }) } catch {}
+      const u = filtered.update
+      if (u?.sessionUpdate === 'usage_update') {
+        if (Number.isFinite(u.used) && u.used > 0) replayedUsage.contextUsed = u.used
+        if (Number.isFinite(u.size) && u.size > 0) replayedUsage.contextWindow = u.size
+        return
+      }
+      const prevCall = (u?.sessionUpdate === 'tool_call' || u?.sessionUpdate === 'tool_call_update') && u.toolCallId
+        ? projector.calls.get(u.toolCallId)?.call ?? null
+        : null
+      try { projector.apply(u, { replay: true, time: null }) } catch {}
+      if (u?.sessionUpdate === 'plan' && Array.isArray(projector.plan)) {
+        replayedPlan = projector.plan
+      } else if ((u?.sessionUpdate === 'tool_call' || u?.sessionUpdate === 'tool_call_update') && u.status === 'completed' && adapter.toolPlan) {
+        const fullCall = { ...prevCall, ...projector.calls.get(u.toolCallId)?.call, ...u }
+        try {
+          const entries = adapter.toolPlan(ctx, thread.id, fullCall)
+          if (Array.isArray(entries)) replayedPlan = planSteps(entries)
+        } catch {}
+      }
     })
     try {
       await host.start()
+      if (aborted()) { await host.stop(); return }
       adapter.beforeLoad?.(ctx, thread.id)
-      const result = await host.call('session/load', { sessionId: thread.id, cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread) }, 180000)
+      const result = await host.call('session/load', { sessionId: thread.id, cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(config) }, 180000)
       try { adapter.afterLoad?.(ctx, thread.id) } catch {}
-      // Gemini replays after answering: wait for the stream to go quiet.
-      while (Date.now() - last < 400) await new Promise((resolve) => setTimeout(resolve, 150))
-      projector.completeTurn({})
+      if (aborted()) { await host.stop(); return }
+      // Gemini replays asynchronously after session/load answers: reset the quiet window after load returns.
+      const answered = Date.now()
+      last = Math.max(last, answered)
+      while (hostAlive(host) && !aborted() && Date.now() - answered < REPLAY_WAIT_MS && Date.now() - Math.max(answered, last) < REPLAY_QUIET_MS) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      if (aborted()) { await host.stop(); return }
+      projector.completeTurn({ time: null })
       thread.projector.turns = projector.turns.map((turn) => ({ ...turn, status: turn.status === 'inProgress' ? 'completed' : turn.status }))
       thread.projector.current = null
       fillHistoryCommands(thread)
+      fillHistoryArguments(thread)
+      let recoveredPlan = replayedPlan ?? (Array.isArray(projector.plan) ? projector.plan : null)
+      if (recoveredPlan === null && adapter.toolPlan) recoveredPlan = planFromTurns(thread, thread.projector.turns)
+      if (recoveredPlan !== null) thread.projector.plan = recoveredPlan.length ? foldIdlePlan(recoveredPlan) : null
+      if (adapter.historyPlan) {
+        try {
+          const plan = await adapter.historyPlan(ctx, thread.id)
+          if (Array.isArray(plan)) {
+            if (plan.length) {
+              const normalized = plan.every((entry) => typeof entry?.step === 'string' && !('content' in entry)) ? plan : planSteps(plan)
+              thread.projector.plan = foldIdlePlan(normalized)
+            } else {
+              thread.projector.plan = null
+            }
+          }
+        } catch (error) { log(`history plan: ${error?.message ?? error}`) }
+      }
+      if (!adapter.replaysAfterLoad) thread.suppress = false
       thread.host = host
+      if (thread.replayHost === host) thread.replayHost = null
       thread.hostKey = keyOf(config)
       thread.hostConfig = config
       thread.sandboxed = wrapped.sandboxed
       thread.sessionReady = true
       host.on('exit', (info) => onHostExit(thread, host, info))
       host.attach(thread.id, (update) => onUpdate(thread, update))
+      // Backfill historical usage and actual session model before afterSession so rememberModels does not fall back to the global default.
+      let hist = null
+      if (adapter.historyUsage) {
+        try { hist = await adapter.historyUsage(ctx, thread.id, { thread, host }) ?? null } catch (error) { log(`history usage: ${error?.message ?? error}`) }
+      } else if (adapter.id === 'antigravity' && adapter.turnUsage) {
+        try { hist = adapter.turnUsage(null, { ctx, thread, since: 0 }) ?? null } catch (error) { log(`history usage: ${error?.message ?? error}`) }
+      }
+      if (hist && typeof hist === 'object') {
+        const histTotal = normalizeUsage(hist.total ?? hist.usage)
+        const histLast = normalizeUsage(hist.last) ?? histTotal
+        if (histTotal && !thread.usage.total) thread.usage.total = { ...addUsage(null, histTotal) }
+        if (histLast && !thread.usage.last) thread.usage.last = { ...addUsage(null, histLast) }
+        if (!thread.model && typeof hist.model === 'string' && hist.model) thread.model = hist.model
+        if (!thread.effort && typeof hist.effort === 'string' && hist.effort) thread.effort = hist.effort
+      }
+      let fill = null
+      if (adapter.contextUsage) {
+        try { fill = await adapter.contextUsage(ctx, thread.id, host) ?? null } catch {}
+      }
+      const contextUsed = Number.isFinite(fill?.used) && fill.used > 0
+        ? fill.used
+        : (Number.isFinite(hist?.contextUsed) && hist.contextUsed > 0 ? hist.contextUsed : replayedUsage.contextUsed)
+      const contextWindow = Number.isFinite(fill?.size) && fill.size > 0
+        ? fill.size
+        : (Number.isFinite(hist?.contextWindow) && hist.contextWindow > 0 ? hist.contextWindow : replayedUsage.contextWindow)
+      if (Number.isFinite(contextUsed) && contextUsed > 0) thread.usage.contextUsed = contextUsed
+      if (Number.isFinite(contextWindow) && contextWindow > 0) thread.usage.contextWindow = contextWindow
       await afterSession(thread, host, result)
+      if (aborted()) {
+        if (thread.host === host) { thread.host = null; thread.hostKey = null; thread.sessionReady = false }
+        await host.stop()
+        return
+      }
       thread.save()
+      thread.remember()
     } catch (error) {
+      if (thread.replayHost === host) thread.replayHost = null
       void host.stop()
+      if (aborted()) return
       throw agentError(error, host)
+    } finally {
+      if (thread.replayHost === host) thread.replayHost = null
     }
   }
 
-  /** Running background commands of a loaded session (thread/backgroundTerminals/list's sources). */
+  function hasRunningDelegates(thread) {
+    return [...(thread?.delegates?.values() ?? [])].some((d) => d.status === 'running' || d.status === 'pendingInit')
+  }
+
+  function hasRunningWorkflows(thread) {
+    return Boolean(thread?.detachedWorkflows?.size) || workflowItems(thread).some((entry) => entry.item.workflowRun.status === 'running')
+  }
+
+  /** Running background work of a loaded session (commands, delegates, detached prompts and workflows). */
   function hasBackgroundWork(thread) {
     if (thread.services.running().length) return true
-    try { return Boolean(adapter.backgroundProcesses?.(thread)?.length) } catch { return false }
+    if (thread.detachedPrompt) return true
+    if (hasRunningDelegates(thread)) return true
+    if (hasRunningWorkflows(thread)) return true
+    try { return Boolean(adapter.backgroundProcesses?.(thread, ctx)?.length) } catch { return false }
   }
   /** Close an unsubscribed session once its background work, turn and queue have settled (unless it is used again). */
   function releaseWhenSettled(thread) {
-    if (thread.releaseWhenIdle) return
+    if (!isThreadActive(thread)) return
+    if (thread.releaseWhenIdle && thread.releaseTimer) return
+    cancelReleaseWhenSettled(thread)
     thread.releaseWhenIdle = true
     const timer = setInterval(async () => {
-      if (!thread.releaseWhenIdle || thread.closing || threads.get(thread.id) !== thread) { clearInterval(timer); return }
+      if (!thread.releaseWhenIdle || !isThreadActive(thread) || thread.releaseTimer !== timer) {
+        clearInterval(timer)
+        if (thread.releaseTimer === timer) thread.releaseTimer = null
+        return
+      }
       await refreshBackground(thread)
-      if (!thread.releaseWhenIdle || thread.closing || threads.get(thread.id) !== thread) return
+      if (!thread.releaseWhenIdle || !isThreadActive(thread) || thread.releaseTimer !== timer) {
+        clearInterval(timer)
+        if (thread.releaseTimer === timer) thread.releaseTimer = null
+        return
+      }
       let scheduled = false
       try { scheduled = Boolean(adapter.keepLoaded?.(thread)) } catch {}
-      if (thread.running || thread.pending.size || thread.queue.length || scheduled || hasBackgroundWork(thread)) return
-      clearInterval(timer)
-      threads.delete(thread.id)
-      void closeThread(thread)
+      if (thread.running || thread.pending.size || thread.queue.length || thread.ensuring || scheduled || hasBackgroundWork(thread)) return
+      cancelReleaseWhenSettled(thread)
+      void evictThread(thread.id, thread)
     }, 5000)
+    thread.releaseTimer = timer
     timer.unref?.()
   }
 
@@ -2871,7 +5446,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const live = threads.get(id)
     const meta = store.has(id) ? store.get(id) : null
     const extra = { cwd: live?.cwd ?? meta?.cwd ?? null, launch: () => (live ? adapter.launch(ctx, launchConfig(live)) : null) }
-    if (live && live.host && !live.host.exited && !live.closing) {
+    if (live && hostAlive(live.host) && !live.closing) {
       let scheduled = false
       try { scheduled = Boolean(adapter.keepLoaded?.(live)) } catch {}
       if (live.running || live.pending.size || live.queue.length || scheduled || hasBackgroundWork(live) || live.ensuring) {
@@ -2886,7 +5461,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   /** Session changes held back while the agent's process ran (profileOp), now that it has stopped. */
   async function flushProfileOps(thread) {
     const ops = thread.profileOps
-    if (!ops?.size || (thread.host && !thread.host.exited)) return
+    if (!ops?.size || hostAlive(thread.host)) return
     thread.profileOps = null
     const extra = { cwd: thread.cwd, launch: () => adapter.launch(ctx, launchConfig(thread)) }
     for (const [kind, run] of ops) { try { await run(extra) } catch (error) { log(`${kind}: ${error?.message ?? error}`) } }
@@ -2902,17 +5477,41 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   async function closeThread(thread, reason = 'Session closed.') {
     if (thread.closing) return thread.closing
+    thread.compactPending = null
+    cancelReleaseWhenSettled(thread)
     clearInterval(thread.agentLogTimer)
     thread.agentLogTimer = null
-    thread.closing = (async () => {
+    clearInterval(thread.subagentTimer)
+    thread.subagentTimer = null
+    clearInterval(thread.workflowTimer)
+    thread.workflowTimer = null
+    clearInterval(thread.childLogTimer)
+    thread.childLogTimer = null
+    clearTimeout(thread.liveUsage?.timer)
+    if (thread.liveUsage) thread.liveUsage.timer = null
+    clearTimeout(thread.agentTurn?.timer)
+    if (thread.agentTurn) thread.agentTurn.timer = null
+    clearTimeout(thread.backgroundIdleTimer)
+    thread.backgroundIdleTimer = null
+    thread.host?.sessions?.delete(thread.id)
+    thread.replayHost?.sessions?.delete(thread.id)
+    const closingPromise = (async () => {
       for (const entry of thread.pending.values()) entry.abort(reason)
       if (thread.prompt || thread.agentTurn) await interrupt(thread, { force: true })
-      thread.services.killAll()
+      await thread.services.killAll()
       try { adapter.stopAllBackground?.(thread) } catch (error) { log(`stop background: ${error?.message ?? error}`) }
+      const replay = thread.replayHost
+      thread.replayHost = null
+      if (replay && replay !== thread.host) await replay.stop().catch(() => {})
       await stopHost(thread)
+      settleLiveDelegatesOnHostGone(thread, 'interrupted')
       await flushProfileOps(thread)
-    })()
-    return thread.closing
+    })().finally(() => {
+      if (closingById.get(thread.id) === closingPromise) closingById.delete(thread.id)
+    })
+    thread.closing = closingPromise
+    closingById.set(thread.id, closingPromise)
+    return closingPromise
   }
 
   // ------------------------------------------------------------ listing
@@ -2921,21 +5520,22 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   async function listAgentSessions() {
     requireAgent()
     if (adapter.listSessions) return adapter.listSessions(ctx)
-    const host = await utilityHost()
-    if (!host.can('list')) return []
-    const rows = []
-    let cursor
-    for (let page = 0; page < 20; page++) {
-      const result = await host.call('session/list', cursor ? { cursor } : {}, 30000)
-      for (const session of result?.sessions ?? []) rows.push({ sessionId: session.sessionId, cwd: session.cwd, title: session.title ?? null, preview: session._meta?.preview ?? null, createdAt: Date.parse(session._meta?.createdAt) || null, updatedAt: Date.parse(session.updatedAt) || null })
-      cursor = result?.nextCursor
-      if (!cursor) break
-    }
-    return rows
+    return withUtility(async (host) => {
+      if (!host.can('list')) return []
+      const rows = []
+      let cursor
+      for (let page = 0; page < 20; page++) {
+        const result = await host.call('session/list', cursor ? { cursor } : {}, 30000)
+        for (const session of result?.sessions ?? []) rows.push({ sessionId: session.sessionId, cwd: session.cwd, title: session.title ?? null, preview: session._meta?.preview ?? null, createdAt: Date.parse(session._meta?.createdAt) || null, updatedAt: Date.parse(session.updatedAt) || null })
+        cursor = result?.nextCursor
+        if (!cursor) break
+      }
+      return rows
+    })
   }
 
-  function threadObject(id, { child = null, parent = null, includeTurns = false } = {}) {
-    const meta = store.get(id)
+  function threadObject(id, { child = null, parent = null, includeTurns = false, backfill = true } = {}) {
+    let meta = store.get(id)
     const live = threads.get(id)
     const projector = child?.projector ?? live?.projector ?? null
     const turns = projector?.turns ?? (includeTurns ? store.readHistory(id)?.turns ?? [] : [])
@@ -2943,9 +5543,33 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const activity = Math.max(projector?.lastActivityMs ?? 0, meta.lastPromptAt ?? 0, meta.updatedAt ?? 0)
     const updatedMs = Math.max(createdMs, activity || createdMs)
     const parentThreadId = meta.parentThreadId ?? parent?.id ?? null
-    const delegateActive = meta.delegateStatus === 'running' || meta.delegateStatus === 'pendingInit'
+    let delegateActive = meta.delegateStatus === 'running' || meta.delegateStatus === 'pendingInit'
+    // A delegate whose root session is not loaded or does not track it (e.g. after bridge restart or orphan): verify real state against the agent DB.
+    const rootLive = meta.rootThreadId ? threads.get(meta.rootThreadId) : null
+    if (!live && !child && meta.subagent && meta.delegate && delegateActive && (!rootLive || !rootLive.delegates?.has(id)) && adapter?.delegateState) {
+      let verified = null
+      try { verified = adapter.delegateState(ctx, id, { orphaned: true }) ?? null } catch {}
+      if (verified && verified !== 'running' && verified !== 'pendingInit') {
+        meta = store.update(id, { delegateStatus: verified })
+        syncDelegateStats(rootLive, id, verified, { orphaned: true, announce: false })
+        meta = store.get(id)
+        delegateActive = false
+      }
+    }
+    // Backfill agentStats/model once for historical settled delegates whose index.json entry predated stat recording.
+    if (backfill && !live && !child && meta.subagent && meta.delegate && !delegateActive && adapter?.delegateFacts && !delegateBackfillTried.has(id) && (!meta.agentStats || !Number.isFinite(meta.agentStats.durationMs) || !meta.model)) {
+      delegateBackfillTried.add(id)
+      syncDelegateStats(rootLive, id, meta.delegateStatus || 'completed', { orphaned: true, announce: false })
+      meta = store.get(id)
+    }
     const status = live && !live.closing ? live.status() : child ? (child.projector.activeTurn ? { type: 'active', activeFlags: [] } : { type: 'idle' }) : meta.subagent ? (delegateActive ? { type: 'active', activeFlags: [] } : { type: 'idle' }) : { type: 'notLoaded' }
     const preview = projector?.preview || meta.preview || meta.name || meta.agentTitle || ''
+    const codeDesktop = {
+      ...(meta.pr && (meta.pr.number || meta.pr.url) ? { pr: meta.pr } : {}),
+      ...(meta.delegate && meta.delegateStatus ? { delegateStatus: meta.delegateStatus } : {}),
+      ...(meta.delegate && meta.agentStats ? { agentStats: meta.agentStats } : {}),
+      ...(meta.delegate && adapter?.stopDelegate ? { stoppable: true } : {}),
+    }
     return {
       id, sessionId: id,
       forkedFromId: meta.forkedFromId ?? null,
@@ -2970,8 +5594,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       gitInfo: null,
       name: meta.name ?? meta.agentTitle ?? null,
       turns: includeTurns ? turns.map((turn) => (projector ?? new ThreadProjector({ threadId: id })).snapshot(turn)) : [],
-      // The pull request the agent opened for this session (bindPullRequest).
-      ...(meta.pr && (meta.pr.number || meta.pr.url) ? { codeDesktop: { pr: meta.pr } } : {}),
+      ...(Object.keys(codeDesktop).length ? { codeDesktop } : {}),
     }
   }
 
@@ -3039,6 +5662,17 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
   }
 
+  /** Throwaway bridge sessions (side questions, model discovery, prompt preview) never belong in the sidebar. */
+  function isEphemeralSession(session) {
+    if (typeof session?.cwd !== 'string' || !session.cwd) return false
+    return insideRoots([session.cwd], [
+      path.join(stateDir, 'side'),
+      path.join(stateDir, 'discover'),
+      path.join(stateDir, 'utility'),
+      path.join(stateDir, 'preview'),
+    ])
+  }
+
   async function listThreads(params) {
     const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat())
     // Workflow agents' sessions (a runner's folder, live or not yet swept) are never the user's.
@@ -3052,7 +5686,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (wantMain) {
       try {
         for (const session of await listAgentSessions()) {
-          if (!session?.sessionId || store.has(session.sessionId) || workflowAgents.has(session.sessionId)) continue
+          if (!session?.sessionId || store.has(session.sessionId) || workflowAgents.has(session.sessionId) || isEphemeralSession(session)) continue
           store.update(session.sessionId, { cwd: session.cwd ?? os.homedir(), createdAt: session.createdAt ?? session.updatedAt ?? Date.now(), updatedAt: session.updatedAt ?? Date.now(), agentTitle: session.title ?? null, preview: session.preview ?? null, source: 'agent' })
         }
       } catch (error) {
@@ -3078,7 +5712,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         if (adopt) notify(state.archived ? 'thread/archived' : 'thread/unarchived', { threadId: id })
       }
     }
-    let rows = store.ids().map((id) => [id, store.get(id)]).filter(([, meta]) => !meta.deleted && Boolean(meta.archived) === wantArchived)
+    let rows = store.ids().map((id) => [id, store.get(id)]).filter(([, meta]) => !meta.deleted && !meta.hidden && !isEphemeralSession(meta) && Boolean(meta.archived) === wantArchived)
     rows = rows.filter(([, meta]) => (meta.subagent ? wantSub : wantMain))
     if (cwdFilter) rows = rows.filter(([, meta]) => cwdFilter.has(meta.cwd))
     let data = rows.map(([id]) => threadObject(id)).filter((thread) => thread.preview || thread.name || threads.get(thread.id)?.projector.turns.length)
@@ -3132,7 +5766,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       // that cannot delete sessions, kept out of its history by an ephemeral launch).
       let ephemeral = null
       try {
-        let host
+        const discoverOn = async (host, cwd, isEphemeral) => {
+          const created = await host.call('session/new', { cwd, mcpServers: [] }, 60000)
+          if (created?.sessionId) store.update(created.sessionId, { deleted: true, hidden: true })
+          const probe = { acp: { models: created.models ?? null, configOptions: created.configOptions ?? null } }
+          await probeModelEfforts(host, created.sessionId, probe)
+          const found = modelsFromSession(probe)
+          if (found.length) { store.setCache('modelRows', found); if (changed) store.setCache('modelRowsConfigAt', changed) }
+          if (!isEphemeral) void removeAgentSession(created.sessionId, cwd).catch(() => {})
+          return found
+        }
         if (adapter.sessionFeatures?.ownHome || adapter.sessionFeatures?.deleteHistory === false) {
           await prepare()
           const dir = path.join(stateDir, 'discover')
@@ -3141,16 +5784,12 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           const launch = adapter.launch(ctx, { threadDir: dir, ephemeral: true, sandbox: 'read-only' })
           // Read-only, as a side question runs: a throwaway home may write only itself (never the user's dotfiles).
           const line = wrapLaunch(commandLine(program, launch.args), { profile: 'read-only', writable: [], agentPaths: [...adapter.agentPaths(agentEnv), stateDir, dir], profileFile: path.join(stateDir, 'discover.sb'), ...sandboxExtras() })
-          ephemeral = host = new AgentHost({ stopSignal: adapter?.stopSignal, command: line.command, args: line.args, env: { ...agentEnv, ...launch.env }, cwd: dir, clientCapabilities: {}, log, label: `${adapter.id}-discover` })
-          await host.start()
-        } else host = await utilityHost()
-        const cwd = ephemeral ? path.join(stateDir, 'discover') : path.join(stateDir, 'utility')
-        const created = await host.call('session/new', { cwd, mcpServers: [] }, 60000)
-        const probe = { acp: { models: created.models ?? null, configOptions: created.configOptions ?? null } }
-        await probeModelEfforts(host, created.sessionId, probe)
-        models = modelsFromSession(probe)
-        if (models.length) { store.setCache('modelRows', models); if (changed) store.setCache('modelRowsConfigAt', changed) }
-        if (!ephemeral) void removeAgentSession(created.sessionId, cwd).catch(() => {})
+          ephemeral = new AgentHost({ stopSignal: adapter?.stopSignal, command: line.command, args: line.args, env: { ...agentEnv, ...launch.env }, cwd: dir, clientCapabilities: {}, log: serverLog, label: `${adapter.id}-discover` })
+          await ephemeral.start()
+          models = await discoverOn(ephemeral, dir, true)
+        } else {
+          models = await withUtility((host) => discoverOn(host, path.join(stateDir, 'utility'), false))
+        }
       } catch (error) {
         log(`model discovery: ${error?.message ?? error}`)
       } finally {
@@ -3191,9 +5830,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   async function removeAgentSession(sessionId, cwd) {
     if (adapter.deleteSession) return adapter.deleteSession(ctx, sessionId, cwd)
-    const host = await utilityHost()
-    if (host.can('delete')) { await host.call('session/delete', { sessionId }, 30000); return true }
-    return false
+    return withUtility(async (host) => {
+      if (host.can('delete')) { await host.call('session/delete', { sessionId }, 30000); return true }
+      return false
+    })
   }
 
   /** The agent's own usage records (sessions run outside OpenClaude Desktop) folded into the ledger; OpenClaude Desktop's threads count once. */
@@ -3225,7 +5865,19 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         custom = [...custom, ...promptCommandsCached(cwd)]
         const customRows = custom.filter((command) => !known.has(command.name)).map((command) => {
           known.add(command.name)
-          return { name: command.name, description: command.description ?? '', path: command.file, scope: command.scope ?? 'user', enabled: false, userInvocable: true, modelInvocable: false, pluginId: command.extension ?? null, command: true, argumentHint: command.argumentHint ?? null }
+          const isFile = typeof command.file === 'string' && path.isAbsolute(command.file)
+          const rowPath = isFile ? command.file : `command:${String(command.file || command.name)}`
+          const template = typeof command.prompt === 'string' && command.prompt.trim()
+            ? command.prompt
+            : command.mcpPrompt
+              ? `MCP prompt \`${command.mcpPrompt.name}\` from connector \`${command.mcpPrompt.server}\`${command.argumentHint ? `\n\nArguments: \`${command.argumentHint}\`` : ''}${command.description ? `\n\n${command.description}` : ''}`
+              : command.description || null
+          return {
+            name: command.name, description: command.description ?? '', path: rowPath, scope: command.scope ?? 'user',
+            enabled: true, toggleable: false, userInvocable: true, modelInvocable: false,
+            pluginId: command.extension ?? null, command: true, argumentHint: command.argumentHint ?? null,
+            ...(template ? { codeDesktop: { template } } : {}),
+          }
         })
         return { cwd, skills: [...skills, ...customRows, ...commandSkills(commands, known)], errors }
       }),
@@ -3253,7 +5905,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (hit?.pending) return hit.pending
     const pending = (async () => {
       const servers = mcpServersFor(cwd).filter((server) => !server.disabled && !server.trustRequired && !server.disabledReason).map(withAgentAuth)
-      const found = await Promise.all(servers.map(async (server) => ((await probeMcpServer(server, { prompts: true }).catch(() => null))?.prompts ?? []).map((prompt) => ({ server, prompt }))))
+      const found = await Promise.all(servers.map(async (server) => ((await probeMcpServer(server, { prompts: true, signal: mcpProbeAbort.signal }).catch(() => null))?.prompts ?? []).map((prompt) => ({ server, prompt }))))
       let taken = new Set()
       try { taken = new Set((adapter.commands?.(ctx, cwd) ?? []).map((command) => command.name)) } catch {}
       const commands = []
@@ -3287,7 +5939,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (parsed instanceof Error) return { reply: `/${command.name}: ${parsed.message}` }
     const server = mcpServersFor(thread.cwd).find((entry) => entry.name === command.mcpPrompt.server)
     if (!server) return { reply: `/${command.name}: the connector ${command.mcpPrompt.server} is no longer configured.` }
-    const answer = await getMcpPrompt(withAgentAuth(server), command.mcpPrompt.name, parsed)
+    const answer = await getMcpPrompt(withAgentAuth(server), command.mcpPrompt.name, parsed, { signal: mcpProbeAbort.signal })
     const text = promptText(answer)
     if (!text) return { reply: `/${command.name}: ${server.name} returned an empty prompt.` }
     return text
@@ -3329,7 +5981,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (server.source !== 'project') return null
     const thread = threadId ? await openThread(threadId).catch(() => null) : null
     if (!thread) throw new RpcError(METHOD_NOT_FOUND, adapter.mcpSignInHint?.(server) || `${adapter.name} signs in to ${server.name} itself the first time it uses it.`)
-    return thread.host && !thread.host.exited && thread.sessionReady ? thread.host : ensureHost(thread, { keepRunning: true })
+    return hostAlive(thread.host) && thread.sessionReady ? thread.host : ensureHost(thread, { keepRunning: true })
   }
 
   const mcpLogins = new Map()
@@ -3341,9 +5993,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     void (async () => {
       const deadline = Date.now() + 10 * 60000
       let outcome = null
-      while (Date.now() < deadline && mcpLogins.get(server.name) === watch) {
-        await new Promise((resolve) => setTimeout(resolve, 2000))
-        try { outcome = await adapter.mcpLoginStatus?.(ctx, server, { host: host && !host.exited ? host : null }) } catch (error) { log(`MCP sign-in ${server.name}: ${error?.message ?? error}`) }
+      while (!closed && Date.now() < deadline && mcpLogins.get(server.name) === watch) {
+        await new Promise((resolve) => { const t = setTimeout(resolve, 2000); t.unref?.() })
+        if (closed || mcpLogins.get(server.name) !== watch) return
+        try { outcome = await adapter.mcpLoginStatus?.(ctx, server, { host: hostAlive(host) ? host : null }) } catch (error) { log(`MCP sign-in ${server.name}: ${error?.message ?? error}`) }
         if (outcome?.state === 'succeeded' || outcome?.state === 'failed') break
       }
       if (mcpLogins.get(server.name) !== watch) return
@@ -3356,7 +6009,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   async function mcpStatusList(params) {
-    const cwd = params.threadId ? threads.get(params.threadId)?.cwd ?? store.get(params.threadId)?.cwd : null
+    const threadId = typeof params?.threadId === 'string' && params.threadId ? params.threadId : null
+    const cwd = threadId ? threads.get(threadId)?.cwd ?? store.get(threadId)?.cwd ?? null : typeof params?.cwd === 'string' && path.isAbsolute(params.cwd) ? params.cwd : null
     const servers = mcpServersFor(cwd).map(withAgentAuth)
     const statuses = await Promise.all(servers.map(async (server) => {
       // A project server of an untrusted folder (Kimi): the agent won't load it, so it is never run here either; the
@@ -3366,7 +6020,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         codeDesktop: { trustRequired: true, cwd, launch: server.url ? server.url : [server.command, ...(server.args ?? [])].join(' ') } }
       // A server the agent will not load (Gemini: blocked by mcp.allowed / mcp.excluded or the organization): off, with why.
       if (server.disabledReason) return { ...mcpServerStatus(server, { runtimeStatus: 'disabled' }), error: server.disabledReason, codeDesktop: { blocked: server.blocked ?? 'settings', launch: server.url ? server.url : [server.command, ...(server.args ?? [])].join(' ') } }
-      const status = mcpServerStatus(server, await probeMcpServer(server).catch((error) => ({ runtimeStatus: 'failed', error: error?.message })))
+      const status = mcpServerStatus(server, await probeMcpServer(server, { signal: mcpProbeAbort.signal }).catch((error) => ({ runtimeStatus: 'failed', error: error?.message })))
       // The agent signs in to MCP servers itself: no Sign in here (it would only fail), but how to do it.
       // An agent that runs the sign-in on request (adapter.mcpLogin: Qwen) keeps Sign in.
       if (status.authStatus === 'notLoggedIn' && !adapter.mcpLogin) return { ...status, authStatus: 'unsupported', error: adapter.mcpSignInHint?.(server) ?? `${adapter.name} signs in to ${server.name} itself the first time it uses it.` }
@@ -3378,7 +6032,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   async function toolsList(params) {
     const cwd = params?.threadId ? threads.get(params.threadId)?.cwd : params?.cwd
     const servers = mcpServersFor(cwd ?? null).filter((server) => !server.trustRequired).map(withAgentAuth)
-    const probes = await Promise.all(servers.map((server) => probeMcpServer(server).catch(() => null)))
+    const probes = await Promise.all(servers.map((server) => probeMcpServer(server, { signal: mcpProbeAbort.signal }).catch(() => null)))
     const summary = (text) => (typeof text === 'string' ? text.trim().split('\n')[0].slice(0, 200) : '')
     // A tool the agent's own settings keep off (Kimi's [tools] enabled / disabled): disabledReason says so, and the
     // session's switch cannot turn it on.
@@ -3420,18 +6074,20 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       codeDesktop: {
         core: adapter.id, coreName: adapter.name, label: info.label ?? adapter.name, kind: info.kind ?? null, email: info.email ?? null,
         detail: info.detail ?? null, method: info.method ?? null, hint: info.hint ?? null,
-        canSignIn: Boolean(adapter.login || adapter.connectProvider), canSignOut: Boolean(adapter.logout) && info.kind === 'oauth', signInType: adapter.login?.type ?? null,
+        canSignIn: Boolean(adapter.login || adapter.connectProvider),
+        canSignOut: Boolean(adapter.logout) && (info.canSignOut === true || (info.canSignOut !== false && (info.kind === 'oauth' || (info.kind === 'apiKey' && info.detail === 'Saved in OpenClaude Desktop')))),
+        signInType: adapter.login?.type ?? null,
       },
     }
   }
 
   // account/rateLimits/updated after turns (rate-limit-watch.js, shared with the ZCode bridge).
-  const quotaWatch = new RateLimitWatch({ read: () => rateLimits(), notify, log })
+  const quotaWatch = new RateLimitWatch({ read: () => rateLimits({ force: true }), notify, log })
+  let rateLimitsPending = null
+  let rateLimitsEpoch = 0
 
-  async function rateLimits() {
+  function formatRateLimits(snapshot) {
     const empty = { limitId: null, limitName: null, normalModelSlug: null, primary: null, secondary: null, credits: null, individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null }
-    let snapshot = null
-    try { snapshot = (await adapter?.rateLimits?.(ctx)) ?? null } catch (error) { log(`rate limits: ${error?.message ?? error}`) }
     // The plan the account's profile names (Kimi's membership) when the limits carry none.
     if (snapshot && !snapshot.planType && accountProfile?.value?.plan) snapshot = { ...snapshot, planType: accountProfile.value.plan }
     // snapshot.extra: further buckets of the same account (Kimi's monthly limit), keyed by their own limitId.
@@ -3442,15 +6098,34 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     return { ordinaryUsageAllowed: null, rateLimits, rateLimitsByLimitId: byId, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null }
   }
 
+  async function rateLimits({ force = false } = {}) {
+    if (!force && rateLimitsPending) return rateLimitsPending
+    const run = (async () => {
+      let snapshot = null
+      try { snapshot = (await adapter?.rateLimits?.(ctx, { force })) ?? null } catch (error) { log(`rate limits: ${error?.message ?? error}`) }
+      return formatRateLimits(snapshot)
+    })()
+    if (!force) {
+      rateLimitsPending = run
+      run.finally(() => { if (rateLimitsPending === run) rateLimitsPending = null })
+    }
+    return run
+  }
+
   // ------------------------------------------------------------ login
 
   /** A sign-in or sign-out: the models (and their efforts) the account offers are discovered again. */
   function accountChanged() {
-    // Open sessions run on the credentials their process started with: they restart onto the new ones.
+    // Open sessions and utility host run on the credentials their process started with: they restart onto the new ones.
     staleAll()
+    void dropUtility()
+    dropSpare()
     store.setCache('modelRows', null)
     store.setCache('modelEfforts', null)
     accountProfile = null
+    rateLimitsEpoch += 1
+    rateLimitsPending = null
+    quotaWatch.reset()
     notify('account/updated', { authMode: null })
   }
 
@@ -3471,12 +6146,18 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!spec) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} signs in with an API key in its own settings.`)
     const type = params?.type
     if (type !== spec.type && !(spec.type === 'chatgptDeviceCode' && type === 'chatgpt')) throw new RpcError(INVALID_PARAMS, `${adapter.name} signs in with ${spec.type === 'chatgpt' ? 'a browser page' : 'a device code'}.`)
+    if (closed) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
     const loginId = randomUUID()
     const result = await adapter.startLogin(ctx, { loginId, codeDesktop: params?.codeDesktop && typeof params.codeDesktop === 'object' ? params.codeDesktop : null, onDone: (success, error) => {
       logins.delete(loginId)
+      if (closed) return
       notify('account/login/completed', { loginId, success, error: error ?? null })
       if (success) accountChanged()
     } })
+    if (closed) {
+      try { await result?.cancel?.() } catch {}
+      throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
+    }
     logins.set(loginId, result)
     if (spec.type === 'chatgpt') return { type: 'chatgpt', loginId, authUrl: result.url }
     return { type: 'chatgptDeviceCode', loginId, verificationUrl: result.url, userCode: result.code }
@@ -3491,31 +6172,54 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const custom = customizationOf(params) ?? {}
     const draft = { cwd, model: byId?.model ?? params?.model ?? null, custom: { ...(byId?.custom ?? {}), ...custom }, developerInstructions: byId?.developerInstructions ?? null, tools: byId?.tools ?? null, permission: byId?.permission ?? { mode: 'auto', writableRoots: [] }, id: byId?.id ?? 'preview' }
     const render = async (customization) => {
-      if (!adapter.previewEnv) return null
+      if (!adapter.previewEnv || closed) return null
       const dir = path.join(stateDir, 'preview', randomUUID())
       fs.mkdirSync(dir, { recursive: true })
       const file = path.join(dir, 'assembled.md')
       const config = { ...launchConfig({ ...draft, custom: customization }), threadDir: dir, sandbox: 'none', appToolsEntry: null }
       const launch = adapter.launch(ctx, config)
       const line = commandLine(program, launch.args)
-      const host = new AgentHost({ stopSignal: adapter?.stopSignal, ...line, env: { ...agentEnv, ...launch.env, ...adapter.previewEnv(file) }, cwd, clientCapabilities: adapter.clientCapabilities, log, label: `${adapter.id}-preview` })
+      const host = new AgentHost({ stopSignal: adapter?.stopSignal, ...line, env: { ...agentEnv, ...launch.env, ...adapter.previewEnv(file) }, cwd, clientCapabilities: adapter.clientCapabilities, log: serverLog, label: `${adapter.id}-preview` })
+      const entry = { host, dir, aborted: false, cleanup: null }
+      const cleanup = (sessionId = null) => {
+        if (entry.cleanup) return entry.cleanup
+        entry.cleanup = (async () => {
+          try { await host.stop() } catch {}
+          if (sessionId && !closed) { try { await removeAgentSession(sessionId, cwd) } catch {} }
+          try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+        })().finally(() => activePreviews.delete(entry))
+        return entry.cleanup
+      }
+      entry.stop = () => { entry.aborted = true; return cleanup() }
+      activePreviews.add(entry)
       try {
         await host.start()
+        if (closed || entry.aborted) { await cleanup(); return null }
         const created = await host.call('session/new', { cwd, mcpServers: [] }, 60000)
-        for (let wait = 0; wait < 40 && !fs.existsSync(file); wait++) await new Promise((resolve) => setTimeout(resolve, 100))
+        if (created?.sessionId && !closed) store.update(created.sessionId, { deleted: true, hidden: true })
+        for (let wait = 0; wait < 40 && !closed && !entry.aborted && !fs.existsSync(file); wait++) {
+          await new Promise((resolve) => { const t = setTimeout(resolve, 100); t.unref?.() })
+        }
+        if (closed || entry.aborted) { await cleanup(created?.sessionId ?? null); return null }
         const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null
-        void (async () => { try { await host.stop(); await removeAgentSession(created.sessionId, cwd) } catch {} fs.rmSync(dir, { recursive: true, force: true }) })()
+        void cleanup(created?.sessionId ?? null)
         return text
       } catch (error) {
-        void host.stop()
-        fs.rmSync(dir, { recursive: true, force: true })
+        void cleanup()
+        if (closed || entry.aborted) return null
         throw agentError(error, host)
       }
     }
     const config = launchConfig(draft)
     let text = null, defaultText = null, exact = false
     if (adapter.previewEnv) {
-      ;[text, defaultText] = await Promise.all([render(draft.custom), render({ systemPrompt: null, instructions: null, persona: null, modelParams: null })])
+      const hasCustom = Boolean(draft.custom?.systemPrompt || draft.custom?.instructions || draft.custom?.persona || draft.custom?.modelParams)
+      if (hasCustom) {
+        ;[text, defaultText] = await Promise.all([render(draft.custom), render({ systemPrompt: null, instructions: null, persona: null, modelParams: null })])
+      } else {
+        text = await render(draft.custom)
+        defaultText = text
+      }
       exact = text !== null
     }
     if (text === null) text = [config.systemPrompt ?? '(the agent\'s built-in system prompt)', config.appendPrompt].filter(Boolean).join('\n\n')
@@ -3530,27 +6234,46 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   // ------------------------------------------------------------ side question
 
   async function sideQuestion(params) {
-    await prepare()
     const id = requireId(params.threadId)
     const question = typeof params.question === 'string' ? params.question.trim() : ''
     if (!question) throw invalidParams('question is required')
     const requestId = typeof params.requestId === 'string' && params.requestId ? params.requestId : randomUUID()
-    const turns = await turnsOf(id)
-    const transcript = sessionTranscript(turns)
-    const live = threads.get(id)
-    const model = live?.model ?? store.get(id).model ?? null
-    const controller = { cancelled: false, host: null }
+    const controller = { cancelled: false, host: null, dir: null, cleanup: null }
+    const entry = {
+      cancel: () => {
+        controller.cancelled = true
+        return controller.host?.stop().catch(() => {}) ?? Promise.resolve()
+      },
+      stopAndClean: async () => {
+        controller.cancelled = true
+        await controller.host?.stop().catch(() => {})
+        if (controller.cleanup) await controller.cleanup.catch(() => {})
+        else if (controller.dir) { try { fs.rmSync(controller.dir, { recursive: true, force: true }) } catch {} }
+      },
+    }
     sideQuestions.get(requestId)?.cancel?.()
-    sideQuestions.set(requestId, { cancel: () => { controller.cancelled = true; void controller.host?.stop() } })
+    sideQuestions.set(requestId, entry)
+    let model = threads.get(id)?.model ?? store.get(id).model ?? null
+    let transcript = { text: '', messages: 0, truncated: false }
+    const cancelledResult = (text = '') => ({ requestId, text, finish: 'cancelled', model, contextMessages: transcript.messages, truncated: transcript.truncated })
     try {
+      await prepare()
+      if (controller.cancelled || closed) return cancelledResult()
+      const turns = await turnsOf(id)
+      if (controller.cancelled || closed) return cancelledResult()
+      transcript = sessionTranscript(turns)
+      const live = threads.get(id)
+      model = live?.model ?? store.get(id).model ?? null
       // Qwen answers side questions itself over the loaded session (qwen/control/session/btw).
-      if (adapter.sideQuestion && live?.host && live.sessionReady && !live.running) {
+      if (adapter.sideQuestion && hostAlive(live?.host) && live.sessionReady && !live.running) {
         const text = await adapter.sideQuestion(ctx, id, question, live.host)
+        if (controller.cancelled || closed) return cancelledResult(text ?? '')
         if (text) notify('codeDesktop/sideQuestion/delta', { threadId: id, requestId, text })
         return { requestId, text, finish: 'stop', model, contextMessages: transcript.messages, truncated: transcript.truncated }
       }
       // Otherwise: a throwaway session with no tools whose only input is the transcript.
       const dir = path.join(stateDir, 'side', randomUUID())
+      controller.dir = dir
       fs.mkdirSync(dir, { recursive: true })
       // The user's own system prompt, when set, replaces ours here too.
       const custom = live?.custom?.systemPrompt ? interpolate(live.custom.systemPrompt, { model: model ?? '', cwd: live.cwd, provider: adapter.name }) : null
@@ -3559,13 +6282,17 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const line = commandLine(program, launch.args)
       const wrapped = wrapLaunch(line, { profile: 'read-only', writable: [], agentPaths: [...adapter.agentPaths(agentEnv), stateDir, dir], profileFile: path.join(dir, 'agent.sb'), ...sandboxExtras() })
       let text = ''
-      const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env, ...(launch.sideEnv ?? {}) }, cwd: dir, clientCapabilities: {}, handlers: { permission: async (request) => selected(optionFor(request.options, 'reject_once', 'reject_always')) }, log, label: `${adapter.id}-btw` })
+      const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env, ...(launch.sideEnv ?? {}) }, cwd: dir, clientCapabilities: {}, handlers: { permission: async (request) => selected(optionFor(request.options, 'reject_once', 'reject_always')) }, log: serverLog, label: `${adapter.id}-btw` })
       controller.host = host
       let sessionId = null
       try {
+        if (controller.cancelled || closed) return cancelledResult(text)
         await host.start()
-        const created = await host.call('session/new', { cwd: dir, mcpServers: [] }, 60000)
+        if (controller.cancelled || closed) return cancelledResult(text)
+        const created = await host.call('session/new', { cwd: dir, mcpServers: [], ...sessionMetaFor(config) }, 60000)
         sessionId = created.sessionId
+        if (sessionId) store.update(sessionId, { deleted: true, hidden: true })
+        if (controller.cancelled || closed) return cancelledResult(text)
         // A session nobody lists (adapter.hiddenSession: MiniMax titles it, so its title model is never called for it).
         try { adapter.hiddenSession?.(ctx, { launch, sessionId }) } catch (error) { log(`side question session: ${error?.message ?? error}`) }
         if (model) {
@@ -3573,9 +6300,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
             // The model option changes this session only (Qwen's session/set_model also rewrites its global default).
             const option = modelOption({ acp: { configOptions: created.configOptions ?? null } })
             if (option) { if (option.currentValue !== model) await host.call('session/set_config_option', { sessionId, configId: option.id, value: model }, 20000) }
-            else if (created.models && created.models.currentModelId !== model) await host.call('session/set_model', { sessionId, modelId: model, _meta: { 'qwen.session.modelPersistDefault': false } }, 20000)
+            else if (created.models && created.models.currentModelId !== model) await host.call('session/set_model', { sessionId, modelId: model }, 20000)
           } catch {}
         }
+        if (controller.cancelled || closed) return cancelledResult(text)
         host.attach(sessionId, (update) => {
           const filtered = adapter.filterUpdate ? adapter.filterUpdate(update) : { update }
           if (filtered.drop || filtered.update?.sessionUpdate !== 'agent_message_chunk') return
@@ -3584,21 +6312,34 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           text += delta
           notify('codeDesktop/sideQuestion/delta', { threadId: id, requestId, text: delta })
         })
-        const prompt = sideQuestionPrompt({ transcript: transcript.text, history: Array.isArray(params.history) ? params.history.slice(-20) : [], question })
-        await host.call('session/prompt', { sessionId, prompt: [{ type: 'text', text: prompt }] }, 0)
-        return { requestId, text, finish: 'stop', model, contextMessages: transcript.messages, truncated: transcript.truncated }
+        const history = Array.isArray(params.history) ? params.history.slice(-20) : []
+        let prompt = sideQuestionPrompt({ transcript: transcript.text, history, question })
+        // An agent that cuts a longer message (adapter.sideQuestionMaxBytes): the transcript gives up its oldest part.
+        const limit = adapter.sideQuestionMaxBytes
+        if (Number.isFinite(limit) && Buffer.byteLength(prompt) > limit) {
+          const rest = Buffer.byteLength(prompt) - Buffer.byteLength(transcript.text)
+          Object.assign(transcript, sessionTranscript(turns, undefined, { maxBytes: Math.max(1024, limit - rest) }))
+          prompt = sideQuestionPrompt({ transcript: transcript.text, history, question })
+        }
+        const promptResult = await host.call('session/prompt', { sessionId, prompt: [{ type: 'text', text: prompt }] }, 0)
+        const stopReason = promptResult?.stopReason
+        if (controller.cancelled || closed || stopReason === 'cancelled') return cancelledResult(text)
+        if (stopReason === 'refusal') throw new RpcError(SERVER_ERROR, `${adapter.name} refused to answer this side question.`)
+        const finish = stopReason === 'max_tokens' ? 'length' : 'stop'
+        return { requestId, text, finish, model, contextMessages: transcript.messages, truncated: transcript.truncated }
       } catch (error) {
-        if (controller.cancelled) return { requestId, text, finish: 'cancelled', model, contextMessages: transcript.messages, truncated: transcript.truncated }
+        if (controller.cancelled || closed) return cancelledResult(text)
         throw agentError(error, host)
       } finally {
-        void (async () => {
+        controller.cleanup = (async () => {
           await host.stop().catch(() => {})
-          if (sessionId && adapter.sessionFeatures?.deleteHistory !== false) await removeAgentSession(sessionId, dir).catch(() => {})
-          fs.rmSync(dir, { recursive: true, force: true })
+          if (sessionId && adapter.sessionFeatures?.deleteHistory !== false && !closed) await removeAgentSession(sessionId, dir).catch(() => {})
+          try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
         })()
+        void controller.cleanup
       }
     } finally {
-      sideQuestions.delete(requestId)
+      if (sideQuestions.get(requestId) === entry) sideQuestions.delete(requestId)
     }
   }
 
@@ -3619,6 +6360,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       modelParams: adapter ? adapter.modelParams !== false : false,
       permissionHints: true,
       systemPromptPreview: true,
+      contextUsage: Boolean(adapter?.contextBreakdown),
       livePermissions: true,
       toolSelection: true,
       // Claude tool names → this agent's tool ids that codeDesktop.tools.disabled turns off (the workflow runner's
@@ -3640,9 +6382,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       hooksList: Boolean(adapter?.hooks),
       // codeDesktop/hooks/setEnabled switches one listed hook in the agent's own settings (Gemini: hooksConfig.disabled).
       hooksToggle: Boolean(adapter?.setHookEnabled),
-      // codeDesktop/migration/read|run: the agent's own import of an older install (Kimi Code: `kimi migrate`).
-      legacyMigration: Boolean(adapter?.migration && adapter?.runMigration),
-      // codeDesktop/turn/continue: Try again resumes the failed turn the agent's own way (Qwen's session continue).
+      // codeDesktop/turn/continue: Try again resumes the failed turn the agent's own way.
       continueTurn: Boolean(adapter?.continueCheck),
       // plugin/list: the agent's own plugin catalog (MiniMax), installed by name through codeDesktop/plugin/install.
       pluginCatalog: Boolean(adapter?.availablePlugins),
@@ -3684,9 +6424,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       hooksList: Boolean(adapter?.hooks),
       // codeDesktop/hooks/setEnabled switches one listed hook in the agent's own settings (Gemini: hooksConfig.disabled).
       hooksToggle: Boolean(adapter?.setHookEnabled),
-      // codeDesktop/migration/read|run: the agent's own import of an older install (Kimi Code: `kimi migrate`).
-      legacyMigration: Boolean(adapter?.migration && adapter?.runMigration),
-      // codeDesktop/turn/continue: Try again resumes the failed turn the agent's own way (Qwen's session continue).
+      // codeDesktop/turn/continue: Try again resumes the failed turn the agent's own way.
       continueTurn: Boolean(adapter?.continueCheck),
       // codeDesktop/sessionLog/export: /export also saves the agent's own session archive (Kimi's `kimi export` ZIP).
       sessionLogExport: Boolean(adapter?.sessionLogExport),
@@ -3735,6 +6473,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         clientReady = true
         if (adapter && program.binary && !version) version = agentVersion(program, agentEnv)
         if (adapter && !program.binary) initError = null
+        warmRecentSpare()
         return {
           userAgent: `code-desktop-acp-bridge/${BRIDGE_VERSION} (${adapter?.id ?? 'unknown'} ${version}; ${process.platform})`,
           codexHome: adapter ? adapter.home(agentEnv) : stateDir,
@@ -3754,8 +6493,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         return { data: await modelList(), nextCursor: null }
       case 'account/read':
         return await accountRead()
-      case 'account/rateLimits/read':
-        return quotaWatch.observe(await rateLimits())
+      case 'account/rateLimits/read': {
+        const epoch = rateLimitsEpoch
+        const result = await rateLimits({ force: params?.codeDesktop?.force === true })
+        return rateLimitsEpoch === epoch ? quotaWatch.observe(result) : result
+      }
       case 'account/usage/read':
         mergeAgentUsage()
         return ledger.accountUsage(localDayKey())
@@ -3875,7 +6617,12 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'plugin/read': {
         requireAgent()
         await pluginsReady()
-        const plugin = ((await adapter.plugins?.(ctx)) ?? []).find((entry) => entry.name === params.pluginName || entry.id === params.pluginName)
+        const cwd = Array.isArray(params?.cwds) && typeof params.cwds[0] === 'string'
+          ? params.cwds[0]
+          : typeof params?.cwd === 'string' && params.cwd
+            ? params.cwd
+            : null
+        const plugin = ((await adapter.plugins?.(ctx, cwd)) ?? []).find((entry) => entry.name === params.pluginName || entry.id === params.pluginName)
         if (!plugin) throw invalidParams(`Unknown plugin: ${params.pluginName}`)
         let detail = null
         try { detail = adapter.pluginDetail?.(ctx, plugin) ?? null } catch (error) { log(`plugin detail: ${error?.message ?? error}`) }
@@ -3887,7 +6634,12 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         requireAgent()
         if (!adapter.availablePlugins) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} has no plugin catalog.`)
         await pluginsReady()
-        const installed = ((await adapter.plugins?.(ctx)) ?? []).map((plugin) => ({ ...plugin, installed: true }))
+        const cwd = Array.isArray(params?.cwds) && typeof params.cwds[0] === 'string'
+          ? params.cwds[0]
+          : typeof params?.cwd === 'string' && params.cwd
+            ? params.cwd
+            : null
+        const installed = ((await adapter.plugins?.(ctx, cwd)) ?? []).map((plugin) => ({ ...plugin, installed: true }))
         let available = [], errors = []
         try { available = (await adapter.availablePlugins(ctx)).map((plugin) => ({ ...plugin, installed: false })) }
         catch (error) { errors = [{ marketplacePath: adapter.home(agentEnv), message: String(error?.stderr || error?.message || error).trim().slice(-500) }] }
@@ -3895,8 +6647,19 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       case 'codeDesktop/plugin/inspect': {
         requireAgent()
-        const problem = adapter.pluginSpecProblem?.(params.spec) ?? null
-        return { spec: params.spec, kind: adapter.id, installable: Boolean(adapter.pluginCommand) && adapter.pluginInstall !== false && !problem, ...(problem ? { reason: problem } : {}), name: String(params.spec ?? '').split('/').pop()?.replace(/\.git$/, '') ?? null }
+        const specText = String(params.spec ?? '').trim()
+        const problem = adapter.pluginSpecProblem?.(params.spec) ?? (!specText || specText.startsWith('-') ? 'A plugin name or source is required.' : null)
+        const ok = Boolean(adapter.pluginCommand) && adapter.pluginInstall !== false && !problem
+        const reason = ok ? null : (problem ?? `${adapter.name} can’t install extensions from here.`)
+        return {
+          status: ok ? 'accepted' : 'rejected',
+          reason,
+          spec: params.spec,
+          kind: adapter.id,
+          installable: ok,
+          bundle: ok,
+          name: String(params.spec ?? '').split('/').pop()?.replace(/\.git$/, '') ?? null,
+        }
       }
       case 'codeDesktop/plugin/registries':
         return { registry: null, fallbackRegistries: [], resolved: null }
@@ -3961,7 +6724,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         for (const thread of threads.values()) {
           if (thread.cwd !== cwd) continue
           if (thread.running) thread.staleAfterTurn = true
-          else if (thread.host && !thread.host.exited) void stopHost(thread).catch(() => {})
+          else if (hostAlive(thread.host)) void stopHost(thread).catch(() => {})
         }
         return { trusted: true, cwd }
       }
@@ -3975,21 +6738,6 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           .map((entry) => ({ kind: entry.kind === 'extension' ? 'extension' : 'mcp', name: entry.name.slice(0, 120), text: entry.text.slice(0, 160), description: typeof entry.description === 'string' ? entry.description.slice(0, 200) : '' }))
         return { data }
       }
-      case 'codeDesktop/migration/read': {
-        requireAgent()
-        if (!adapter.migration) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} has nothing to bring over.`)
-        return { migration: adapter.migration(ctx) ?? null }
-      }
-      case 'codeDesktop/migration/run': {
-        requireAgent()
-        if (!adapter.runMigration) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} has nothing to bring over.`)
-        if (!adapter.migration?.(ctx)) throw invalidParams('There is nothing left to bring over.')
-        const result = await adapter.runMigration(ctx, { configOnly: params?.configOnly === true })
-        // Moved config, connectors and sessions: idle sessions restart, caches and the session list are read again.
-        clearMcpCache(); promptCommandCache.clear()
-        staleAll()
-        return { complete: result?.complete !== false, log: typeof result?.log === 'string' ? result.log.slice(0, 2000) : null }
-      }
       case 'codeDesktop/hooks/setEnabled': {
         requireAgent()
         if (!adapter.setHookEnabled) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} hooks can’t be switched from here.`)
@@ -3999,7 +6747,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         // A running agent read its hooks when it started: idle sessions restart with the change.
         for (const thread of threads.values()) {
           if (thread.running) thread.staleAfterTurn = true
-          else if (thread.host && !thread.host.exited) void stopHost(thread).catch(() => {})
+          else if (hostAlive(thread.host)) void stopHost(thread).catch(() => {})
         }
         return { key: params.key, enabled: params.enabled }
       }
@@ -4013,6 +6761,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         return toolsList(params)
       case 'codeDesktop/systemPrompt/preview':
         return systemPromptPreview(params)
+      case 'codeDesktop/contextUsage/read': {
+        const empty = { categories: {}, memoryFiles: [], mcpTools: [], agents: [], measure: null }
+        if (!adapter?.contextBreakdown || typeof params?.threadId !== 'string' || !params.threadId) return empty
+        const thread = threads.get(params.threadId) ?? null
+        const result = await Promise.resolve(adapter.contextBreakdown(ctx, params.threadId, thread?.host ?? null)).catch(() => null)
+        return result && typeof result === 'object' ? result : empty
+      }
       case 'codeDesktop/sideQuestion':
         return sideQuestion(params)
       case 'codeDesktop/sideQuestion/cancel': {
@@ -4028,28 +6783,41 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       case 'codeDesktop/thread/import': return importThread(params)
       case 'thread/resume': {
-        const thread = await openThread(requireId(params.threadId))
+        const thread = assertOpenThread(await openThread(requireId(params.threadId)))
         if (typeof thread.cwd === 'string') lastCwd = thread.cwd
-        const folderMessages = thread.host && !thread.host.exited ? [] : folderNotices(thread.cwd)
+        const folderMessages = hostAlive(thread.host) ? [] : folderNotices(thread.cwd)
         applySettings(thread, params)
         const response = sessionResponse(thread, { includeTurns: params.excludeTurns !== true })
-        setImmediate(() => warnFolder(thread, folderMessages))
+        setImmediate(() => { if (isThreadActive(thread)) warnFolder(thread, folderMessages) })
         if (params.initialTurnsPage) response.initialTurnsPage = pageTurns(thread.projector.turns, params.initialTurnsPage, thread.projector)
         response.turnsBackwardsCursor = null
         response.itemsBackwardsCursor = null
         thread.publishStatus()
         setImmediate(() => {
-          if (thread.usage.last || thread.usage.contextUsed) thread.publishUsage()
+          if (!isThreadActive(thread)) return
+          if (thread.usage.last || thread.usage.contextUsed || (thread.running && thread.liveUsage?.usage)) publishCurrentUsage(thread)
           if (thread.projector.plan?.length) notify('turn/plan/updated', { threadId: thread.id, turnId: thread.projector.turns.at(-1)?.id ?? '', explanation: null, plan: thread.projector.plan })
+          // Re-announce live delegates' active turn (with original startedAt) and usage for a reconnected renderer.
+          for (const delegate of thread.delegates?.values() ?? []) {
+            if (delegate.status !== 'running' && delegate.status !== 'pendingInit') continue
+            const child = thread.children.get(delegate.id)
+            if (child?.projector?.activeTurn) {
+              notify('turn/started', { threadId: delegate.id, turn: child.projector.snapshot(child.projector.activeTurn) })
+            }
+            delegate.usageTotal = undefined
+            publishDelegateUsage(thread, delegate.id)
+          }
         })
-        // The agent process starts in the background, so the first turn is quick.
-        void ensureHost(thread).then(async () => { await applyAgentMode(thread); await applyModel(thread) }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
+        // The agent process starts in the background, so the first turn is quick; a spare warms beside it for /clear.
+        warmSpare(thread)
+        void ensureHost(thread).then(async () => { if (!isThreadActive(thread)) return; await applyAgentMode(thread); await applyModel(thread) }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
         return response
       }
       case 'thread/read': {
         const id = requireId(params.threadId)
         if (!store.has(id) && !threads.has(id)) {
           const found = (await listAgentSessions().catch(() => [])).find((session) => session.sessionId === id)
+          if (closed) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
           if (!found) throw threadNotFound(id)
           store.update(id, { cwd: found.cwd ?? os.homedir(), createdAt: found.createdAt ?? Date.now(), updatedAt: found.updatedAt ?? Date.now(), agentTitle: found.title ?? null, preview: found.preview ?? null, source: 'agent' })
         }
@@ -4090,7 +6858,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const id = requireId(params.threadId)
         store.update(id, { archived: true, archiveChangedAt: Date.now() })
         const live = threads.get(id)
-        if (live && !live.running) { threads.delete(id); void closeThread(live).then(() => agentArchive(id, true)) }
+        if (live && !live.running) { void evictThread(id, live).then(() => agentArchive(id, true)) }
         else void agentArchive(id, true)
         notify('thread/archived', { threadId: id })
         return {}
@@ -4114,7 +6882,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const id = requireId(params.threadId)
         const live = threads.get(id)
         const loaded = Boolean(live && !live.closing)
-        if (loaded && method === 'thread/unsubscribe') await refreshBackground(live)
+        const openEpoch = live?.openEpoch ?? 0
+        if (method === 'thread/close' && !loaded && opening.has(id)) {
+          bumpCloseGen(id)
+          opening.delete(id)
+        }
+        if (loaded && method === 'thread/unsubscribe') {
+          await refreshBackground(live)
+          if (closed || live.closing || threads.get(id) !== live) return { status: 'notLoaded' }
+          if ((live.openEpoch ?? 0) !== openEpoch) return { status: 'unsubscribed' }
+        }
         // A session with work scheduled in its agent process (Qwen's cron jobs and /loop) stays loaded: closing it would
         // stop that work silently.
         let scheduled = false
@@ -4122,15 +6899,21 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         // Background commands (the agent's run_in_background shells in this bridge's terminals, or in processes of the
         // agent's own) die with the session's process: an unsubscribe while they run releases the session only once
         // they have finished, instead of killing a build or dev server the user started and walked away from.
-        const background = method === 'thread/unsubscribe' && loaded && hasBackgroundWork(live)
-        if (background) releaseWhenSettled(live)
-        else if (loaded && !live.running && !live.pending.size && !live.queue.length && !scheduled) { threads.delete(id); void closeThread(live) }
+        if (loaded && threads.get(id) === live && !live.closing) {
+          const busy = live.running || live.pending.size || live.queue.length || scheduled || (method === 'thread/unsubscribe' && (hasBackgroundWork(live) || Boolean(live.ensuring)))
+          if (!busy) {
+            void evictThread(id, live)
+          } else if (method === 'thread/unsubscribe') {
+            releaseWhenSettled(live)
+          }
+        }
         return method === 'thread/unsubscribe' ? { status: loaded ? 'unsubscribed' : 'notLoaded' } : {}
       }
       case 'turn/start': {
         if (params.outputSchema) throw new RpcError(INVALID_PARAMS, `${adapter?.name ?? 'This core'} cannot enforce an output schema.`)
-        const thread = await openThread(requireId(params.threadId))
+        const thread = assertOpenThread(await openThread(requireId(params.threadId)))
         applySettings(thread, params)
+        if (spare && hostAlive(spare.host)) spare.touch()
         const turnId = `turn-${randomUUID()}`
         const input = Array.isArray(params.input) ? params.input : []
         // A turn the agent just began on its own (adapter.agentTurnLog) makes this message wait for it.
@@ -4192,25 +6975,64 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       case 'turn/interrupt': {
         const id = requireId(params.threadId)
+        const expectedTurnId = typeof params.turnId === 'string' && params.turnId.trim() ? params.turnId.trim() : null
         const thread = threads.get(id)
-        if (thread) await interrupt(thread)
+        if (thread) {
+          const activeTurnId = thread.prompt?.turnId ?? thread.projector.activeTurn?.id ?? thread.agentTurn?.turnId ?? null
+          if (!expectedTurnId || (activeTurnId && activeTurnId === expectedTurnId)) {
+            await interrupt(thread)
+          }
+        }
         // A MiniMax delegate: its root thread stops its delegations (mcode/session/delegation/stop).
         const meta = !thread && store.has(id) ? store.get(id) : null
+        // A delegate that runs as its own conversation (Antigravity): that conversation alone is stopped.
+        if (meta?.delegate && meta.rootThreadId && adapter.stopDelegate) {
+          const root = threads.get(meta.rootThreadId)
+          if (root?.delegates?.has(id)) {
+            if (hostAlive(root.host)) { try { await adapter.stopDelegate(ctx, root.host, id) } catch (error) { log(`stop delegate: ${error?.message ?? error}`) } }
+            delegateStopped(root, id)
+          } else if (root) {
+            if (hostAlive(root.host)) { try { await adapter.stopDelegate(ctx, root.host, id) } catch (error) { log(`stop delegate: ${error?.message ?? error}`) } }
+            root.delegates ??= new Map()
+            root.delegates.set(id, { id, status: 'interrupted', callId: null, polled: true, stopped: true })
+            delegateStopped(root, id)
+          } else if (meta.delegateStatus === 'running' || meta.delegateStatus === 'pendingInit') {
+            store.update(id, { delegateStatus: 'interrupted', updatedAt: Date.now() })
+            syncDelegateStats(null, id, 'interrupted', { live: true, orphaned: true })
+            notify('thread/status/changed', { threadId: id, status: { type: 'idle' } })
+            notifyDelegateSettled(id, 'interrupted', { hadTurnCompleted: false, hasCallId: false })
+          }
+        } else if (meta?.delegate && (meta.delegateStatus === 'running' || meta.delegateStatus === 'pendingInit') && (!meta.rootThreadId || !threads.get(meta.rootThreadId)?.delegates?.has(id))) {
+          const root = meta.rootThreadId ? threads.get(meta.rootThreadId) : null
+          if (root) abortDelegatePending(root, id, 'Sub-agent stopped.')
+          store.update(id, { delegateStatus: 'interrupted', updatedAt: Date.now() })
+          syncDelegateStats(root, id, 'interrupted', { live: true, orphaned: true })
+          notify('thread/status/changed', { threadId: id, status: { type: 'idle' } })
+          notifyDelegateSettled(id, 'interrupted', { hadTurnCompleted: false, hasCallId: false })
+        }
         if (meta?.delegate && meta.rootThreadId && adapter.stopDelegation) {
           const root = threads.get(meta.rootThreadId)
-          if (root?.host && !root.host.exited && root.sessionReady) await adapter.stopDelegation(ctx, root.host, root.id).catch((error) => log(`stop delegation: ${error?.message ?? error}`))
+          if (hostAlive(root?.host) && root.sessionReady) await adapter.stopDelegation(ctx, root.host, root.id).catch((error) => log(`stop delegation: ${error?.message ?? error}`))
         }
         return {}
       }
       case 'thread/compact/start': {
         const thread = await openThread(requireId(params.threadId))
         if (!adapter.compactCommand) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} compacts its context on its own.`)
+        if (closed || thread.closing || threads.get(thread.id) !== thread) throw threadNotFound(thread.id)
         if (thread.running) throw new RpcError(INVALID_REQUEST, 'Wait for the current turn to finish before compacting.', { codexErrorInfo: 'activeTurnNotSteerable' })
         // codeDesktop.instructions: /compact's own instructions, for an agent whose command takes them (Kimi's
         // `/compact [<instruction>]`, adapter.compactInstructions); one line, so the command stays a command.
         const instructions = adapter.compactInstructions && typeof params.codeDesktop?.instructions === 'string' ? params.codeDesktop.instructions.replace(/\s+/g, ' ').trim().slice(0, 4000) : ''
         const prompt = instructions ? `${adapter.compactCommand} ${instructions}` : adapter.compactCommand
-        setImmediate(() => void runTurn(thread, { input: [], compaction: true, prompt }))
+        const pendingCompact = Symbol('compact')
+        thread.compactPending = pendingCompact
+        setImmediate(() => {
+          if (thread.compactPending !== pendingCompact) return
+          thread.compactPending = null
+          if (closed || thread.closing || threads.get(thread.id) !== thread || thread.running) return
+          void runTurn(thread, { input: [], compaction: true, prompt })
+        })
         return {}
       }
       case 'review/start': {
@@ -4252,27 +7074,45 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           }
         }
         const home = ownHome ? { agentHome: ownHome } : { ...(source.agentHome ? { agentHome: source.agentHome } : {}), ...(source.launchDir && source.agentHome && source.agentHome !== 'real' ? { launchDir: source.launchDir } : {}) }
-        const meta = store.update(newId, { cwd: source.cwd, createdAt: Date.now(), updatedAt: Date.now(), forkedFromId: source.id, source: 'bridge', preview: source.projector.preview, model: source.model, effort: source.effort, custom: source.custom, tools: source.tools, developerInstructions: source.developerInstructions, ...home, ...(source.agentCwd ? { agentCwd: source.agentCwd } : {}) })
-        store.writeHistory(newId, { turns: source.projector.persist(), plan: source.projector.plan })
+        const permission = source.permission ? { ...source.permission, writableRoots: [...(source.permission.writableRoots ?? [])] } : undefined
+        const usageMeta = !partial ? {
+          usageTotal: source.usage?.total ? { ...source.usage.total } : null,
+          lastUsage: source.usage?.last ? { ...source.usage.last } : null,
+          contextUsed: Number.isFinite(source.usage?.contextUsed) ? source.usage.contextUsed : null,
+          contextWindow: Number.isFinite(source.usage?.contextWindow) ? source.usage.contextWindow : null,
+        } : {}
+        const meta = store.update(newId, { cwd: source.cwd, createdAt: Date.now(), updatedAt: Date.now(), forkedFromId: source.id, source: 'bridge', preview: source.projector.preview, model: source.model, effort: source.effort, ...(permission ? { permission } : {}), custom: source.custom, tools: source.tools, developerInstructions: source.developerInstructions, ...home, ...(source.agentCwd ? { agentCwd: source.agentCwd } : {}), ...usageMeta })
+        store.writeHistory(newId, { turns: detachForkedDelegates(source.projector.persist()), plan: source.projector.plan })
         const fork = new Thread(newId, meta)
         applySettings(fork, params)
         threads.set(newId, fork)
         if (partial) {
           try {
             await revertThread(fork, keep, { quiet: true })
+            const droppedItemIds = new Set(fork.projector.turns.slice(keep).flatMap((turn) => (turn.items ?? []).map((item) => item?.id).filter(Boolean)))
             fork.projector.turns = fork.projector.turns.slice(0, keep)
-            fork.save()
+            await syncRevertedThread(fork, keep, { emitNotifications: false, droppedItemIds })
           } catch (error) {
             // No half-made fork is left behind: the agent's copy goes too.
             await discardThread(newId).catch(() => {})
             throw error instanceof RpcError ? error : new RpcError(SERVER_ERROR, `${adapter.name} could not fork from that message: ${error?.message ?? error}`)
           }
+        } else if (fork.usage.contextUsed === null && fork.projector.turns.length && adapter.contextUsage) {
+          try {
+            const fill = await adapter.contextUsage(ctx, fork.id, fork.host)
+            if (Number.isFinite(fill?.used) && fill.used > 0) {
+              fork.usage.contextUsed = fill.used
+              if (Number.isFinite(fill?.size) && fill.size > 0) fork.usage.contextWindow = fill.size
+              fork.remember()
+            }
+          } catch (error) { log(`fork context usage: ${error?.message ?? error}`) }
         }
         if (target && target !== fork.cwd && adapter.changeDirectory) {
           try { await moveThread(fork, target) } catch (error) { log(`fork cwd: ${error?.message ?? error}`) }
         }
         const response = sessionResponse(fork, { includeTurns: params.excludeTurns !== true })
         notify('thread/started', { thread: response.thread })
+        if (fork.usage.last || fork.usage.contextUsed) fork.publishUsage()
         return response
       }
       case 'thread/revert':
@@ -4292,15 +7132,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         // An agent that restores its own checkpoints in the same rewind (sessionFeatures.revertFiles 'live': Qwen's
         // file history) does both at once and says which files came back.
         const files = await revertThread(thread, index, { restoreFiles: restoreLive })
+        const droppedItemIds = new Set(thread.projector.turns.slice(index).flatMap((turn) => (turn.items ?? []).map((item) => item?.id).filter(Boolean)))
         thread.projector.turns = thread.projector.turns.slice(0, index)
-        thread.save()
+        await syncRevertedThread(thread, index, { emitNotifications: true, droppedItemIds })
         notify('thread/reverted', { threadId: thread.id })
         const restored = restoreLive && files && typeof files === 'object' ? { filesRestored: Array.isArray(files.filesChanged) ? files.filesChanged : [], filesFailed: Array.isArray(files.filesFailed) ? files.filesFailed : [] } : null
         if (restored?.filesFailed.length) notify('warning', { threadId: thread.id, message: `${adapter.name} could not restore some files: ${restored.filesFailed.slice(0, 10).join(', ')}${restored.filesFailed.length > 10 ? ', …' : ''}` })
         return { thread: threadObject(thread.id), turnsBackwardsCursor: null, itemsBackwardsCursor: null, ...(restored ? { codeDesktop: restored } : {}) }
       }
       case 'thread/queue/add': {
-        const thread = await openThread(requireId(params.threadId))
+        const thread = assertOpenThread(await openThread(requireId(params.threadId)))
         const entry = { id: randomUUID(), input: Array.isArray(params.input) ? params.input : [], clientUserMessageId: typeof params.clientUserMessageId === 'string' ? params.clientUserMessageId : null }
         thread.queue.push(entry)
         notify('thread/queue/changed', { threadId: thread.id })
@@ -4385,11 +7226,17 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'thread/backgroundTerminals/list': {
         const live = threads.get(requireId(params.threadId))
         if (live) await refreshBackground(live)
-        const data = live ? live.services.running().map((term) => ({ itemId: live.terminalCalls.get(term.id) ?? term.id, processId: term.id, command: term.command, cwd: term.cwd, osPid: term.pid ?? null, cpuPercent: null, rssKb: null })) : []
+        // codeDesktop.startedAtMs: when it started, for the task's running time (the app otherwise counts from when it saw it).
+        const data = live ? live.services.running().map((term) => ({ itemId: live.terminalCalls.get(term.id) ?? term.id, processId: term.id, command: term.command, cwd: term.cwd, osPid: term.pid ?? null, cpuPercent: null, rssKb: null, ...(Number.isFinite(term.startedAtMs) ? { codeDesktop: { startedAtMs: term.startedAtMs } } : {}) })) : []
         // Commands the agent backgrounded in processes of its own (Gemini's is_background shell commands).
         if (live && adapter.backgroundProcesses) {
           // stoppable: false (Kimi's background sub-agents: ACP has no way to stop one): the app offers no Stop for it.
-          try { for (const entry of adapter.backgroundProcesses(live)) data.push({ itemId: entry.itemId, processId: entry.processId, command: entry.command, cwd: entry.cwd ?? live.cwd, osPid: entry.osPid ?? null, cpuPercent: null, rssKb: null, ...(entry.stoppable === false ? { codeDesktop: { stoppable: false } } : {}) }) } catch (error) { log(`background processes: ${error?.message ?? error}`) }
+          try {
+            for (const entry of adapter.backgroundProcesses(live, ctx)) {
+              const codeDesktop = { ...(entry.stoppable === false ? { stoppable: false } : {}), ...(Number.isFinite(entry.startedAtMs) ? { startedAtMs: entry.startedAtMs } : {}) }
+              data.push({ itemId: entry.itemId, processId: entry.processId, command: entry.command, cwd: entry.cwd ?? live.cwd, osPid: entry.osPid ?? null, cpuPercent: null, rssKb: null, ...(Object.keys(codeDesktop).length ? { codeDesktop } : {}) })
+            }
+          } catch (error) { log(`background processes: ${error?.message ?? error}`) }
         }
         return { data, nextCursor: null }
       }
@@ -4417,7 +7264,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       case 'thread/backgroundTerminals/clean': {
         const live = threads.get(requireId(params.threadId))
-        if (live) for (const [id, term] of live.services.terminals) if (term.exit) live.services.terminals.delete(id)
+        if (live) for (const [id, term] of live.services.terminals) if (term.exit) {
+          live.services.terminals.delete(id)
+          live.terminalCalls.delete(id)
+        }
         return {}
       }
       case 'codeDesktop/thread/permissions': {
@@ -4439,9 +7289,12 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   /** Removes a thread and the agent's own copy of its session (thread/delete; a fork that could not be finished). */
   async function discardThread(id) {
+    bumpCloseGen(id)
+    opening.delete(id)
     const live = threads.get(id)
     const cwd = live?.agentCwd ?? store.get(id).agentCwd ?? live?.cwd ?? store.get(id).cwd
-    if (live) { threads.delete(id); await closeThread(live, 'Session deleted.') }
+    if (live) { live.deleted = true; await evictThread(id, live, 'Session deleted.') }
+    else if (closingById.has(id)) await closingById.get(id).catch(() => {})
     let removed = false
     try { removed = await removeAgentSession(id, cwd) } catch (error) { log(`delete ${id}: ${error?.message ?? error}`) }
     // A thread that owns its agent home (MiniMax) takes it along, unless a fork still uses it.
@@ -4459,6 +7312,18 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
     store.remove(id)
     store.update(id, { deleted: true, agentHistoryRemoved: removed })
+    // Cascade deletion to sub-agent / delegate records belonging to this root thread so they never linger in index.json.
+    const childIds = store.ids().filter((other) => {
+      if (other === id) return false
+      const meta = store.get(other)
+      return !meta.deleted && (meta.subagent || meta.delegate) && (meta.rootThreadId === id || meta.parentThreadId === id)
+    })
+    for (const childId of childIds) {
+      const liveChild = threads.get(childId)
+      if (liveChild) { liveChild.deleted = true; threads.delete(childId); await closeThread(liveChild, 'Session deleted.') }
+      store.remove(childId)
+      store.update(childId, { deleted: true })
+    }
   }
 
   /**
@@ -4492,7 +7357,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const title = typeof params.title === 'string' ? params.title.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
     const importedFrom = importedFromOf(params.importedFrom)
     const turns = importTurnsOf(params.turns)
-    const taken = (id) => store.has(id) || threads.has(id) || opening.has(id)
+    const taken = (id) => store.has(id) || threads.has(id) || opening.has(id) || closingById.has(id)
     let written
     try {
       written = await adapter.importSession({ cwd, title, messages: params.messages, home: agentEnv.HOME || os.homedir(), env: agentEnv, importedFrom, version: version || undefined, model: typeof params.model === 'string' && params.model ? params.model : undefined, taken })
@@ -4544,13 +7409,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   async function forkThread(source) {
     if (adapter.sessionFeatures?.fork === 'acp') {
-      const host = source.host && !source.host.exited && source.sessionReady ? source.host : await ensureHost(source)
+      const host = hostAlive(source.host) && source.sessionReady ? source.host : await ensureHost(source)
       const result = await host.call('session/fork', { sessionId: source.id, cwd: source.cwd, mcpServers: [] }, 60000)
       if (!result?.sessionId) throw new RpcError(SERVER_ERROR, `${adapter.name} did not return the fork.`)
       return result.sessionId
     }
     if (!adapter.forkSession) throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} cannot fork sessions.`)
-    const host = adapter.sessionFeatures?.fork === 'live' ? (source.host && !source.host.exited && source.sessionReady ? source.host : await ensureHost(source)) : null
+    const host = adapter.sessionFeatures?.fork === 'live' ? (hostAlive(source.host) && source.sessionReady ? source.host : await ensureHost(source)) : null
     const id = await adapter.forkSession(ctx, source.id, host)
     if (!id) throw new RpcError(SERVER_ERROR, `${adapter.name} did not return the fork.`)
     return id
@@ -4564,7 +7429,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const turnText = inputText(dropped?.items.find((item) => item.type === 'userMessage')?.content ?? []) || null
     let answer = null
     if (adapter.sessionFeatures?.revert === 'live') {
-      const host = thread.host && !thread.host.exited && thread.sessionReady ? thread.host : await ensureHost(thread)
+      const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : await ensureHost(thread)
       // restoreFiles only on a rewind the user asked to restore files for (a fork never touches files).
       answer = await adapter.revertSession(ctx, thread.id, keep, host, turnText, { restoreFiles: restoreFiles === true })
     } else {
@@ -4575,6 +7440,177 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
     if (adapter.revertNotice && !quiet) notify('warning', { threadId: thread.id, message: adapter.revertNotice })
     return answer
+  }
+
+  /** Strip source thread's live subagent thread links from forked history turns while preserving display snapshots. */
+  function detachForkedDelegates(turns) {
+    return (turns ?? []).map((turn) => ({
+      ...turn,
+      items: (turn.items ?? []).map((item) => {
+        if (item?.type !== 'collabAgentToolCall') return item
+        const receivers = Array.isArray(item.receiverThreadIds) ? item.receiverThreadIds : []
+        const states = item.agentsStates && typeof item.agentsStates === 'object' ? item.agentsStates : {}
+        if (!receivers.length && !Object.keys(states).length) return item
+        const messages = Object.values(states).map((s) => (typeof s?.message === 'string' && s.message.trim() ? s.message.trim() : null)).filter(Boolean)
+        const anyDeclined = item.status === 'declined' || Object.values(states).some((s) => s?.status === 'declined')
+        const anyErrored = item.status === 'failed' || Object.values(states).some((s) => s?.status === 'errored')
+        const anyInterrupted = item.status === 'interrupted' || Object.values(states).some((s) => s?.status === 'interrupted')
+        const snapshotStatus = anyDeclined ? 'declined' : anyErrored ? 'errored' : anyInterrupted ? 'interrupted' : 'completed'
+        const nextItemStatus = item.status === 'inProgress' ? 'interrupted' : item.status
+        return {
+          ...item,
+          status: nextItemStatus,
+          receiverThreadIds: [],
+          agentsStates: { [item.id]: { status: snapshotStatus, message: messages.join('\n\n') || null } },
+        }
+      }),
+    }))
+  }
+
+  /** Stop background processes / bridge terminals launched by turns discarded during rewind. */
+  async function stopRevertedBackground(thread, index, droppedItemIds) {
+    const keptItemIds = new Set(thread.projector.turns.flatMap((turn) => (turn.items ?? []).map((item) => item?.id).filter(Boolean)))
+    const shouldStopItem = (itemId) => index === 0 || (typeof itemId === 'string' && itemId && (droppedItemIds?.has(itemId) || !keptItemIds.has(itemId)))
+    const pidsToReap = new Set()
+    if (adapter.backgroundProcesses) {
+      let entries = []
+      try { entries = adapter.backgroundProcesses(thread, ctx) ?? [] } catch (error) { log(`revert background list: ${error?.message ?? error}`) }
+      for (const entry of entries) {
+        if (!shouldStopItem(entry.itemId)) continue
+        if (Number.isInteger(entry.osPid) && entry.osPid > 1) pidsToReap.add(entry.osPid)
+        if (adapter.stopBackground) {
+          try { await adapter.stopBackground(thread, String(entry.processId)) } catch (error) { log(`revert stop background: ${error?.message ?? error}`) }
+        }
+      }
+    }
+    if (index === 0 && adapter.stopAllBackground) {
+      try { adapter.stopAllBackground(thread) } catch (error) { log(`revert stop all background: ${error?.message ?? error}`) }
+    }
+    for (const [termId, term] of [...thread.services.terminals.entries()]) {
+      const callId = thread.terminalCalls.get(termId)
+      if (index === 0 || (callId && shouldStopItem(callId))) {
+        if (Number.isInteger(term.pid) && term.pid > 1) pidsToReap.add(term.pid)
+        thread.services.kill(term)
+      }
+    }
+    if (pidsToReap.size) {
+      const pidAliveCheck = (pid) => { try { process.kill(pid, 0); return true } catch (error) { return error?.code === 'EPERM' } }
+      const deadline = Date.now() + 500
+      while (Date.now() < deadline) {
+        let any = false
+        for (const pid of pidsToReap) if (pidAliveCheck(pid)) { any = true; break }
+        if (!any) break
+        await new Promise((resolve) => { const t = setTimeout(resolve, 25); t.unref?.() })
+      }
+      for (const pid of pidsToReap) {
+        if (!pidAliveCheck(pid)) continue
+        try { process.kill(-pid, 'SIGKILL') } catch { try { process.kill(pid, 'SIGKILL') } catch {} }
+      }
+      const hardDeadline = Date.now() + 250
+      while (Date.now() < hardDeadline) {
+        let any = false
+        for (const pid of pidsToReap) if (pidAliveCheck(pid)) { any = true; break }
+        if (!any) break
+        await new Promise((resolve) => { const t = setTimeout(resolve, 25); t.unref?.() })
+      }
+    }
+  }
+
+  /** Syncs context fill, plan, delegates, and adapter turn cursors after truncating thread.projector.turns to `index`. */
+  async function syncRevertedThread(thread, index, { emitNotifications = true, droppedItemIds = null } = {}) {
+    if (index === 0) {
+      thread.usage.contextUsed = null
+      thread.usage.last = null
+    } else {
+      let fill = null
+      try { fill = await adapter.contextUsage?.(ctx, thread.id, thread.host) ?? null } catch (error) { log(`revert context usage: ${error?.message ?? error}`) }
+      if (Number.isFinite(fill?.used) && fill.used > 0) {
+        thread.usage.contextUsed = fill.used
+        if (Number.isFinite(fill?.size) && fill.size > 0) thread.usage.contextWindow = fill.size
+      } else {
+        thread.usage.contextUsed = null
+        thread.usage.last = null
+      }
+    }
+    let nextPlan = null
+    let historyPlanResolved = false
+    if (index > 0 && adapter.historyPlan) {
+      try {
+        const plan = await adapter.historyPlan(ctx, thread.id)
+        if (Array.isArray(plan)) {
+          historyPlanResolved = true
+          if (plan.length) {
+            const normalized = plan.every((entry) => typeof entry?.step === 'string' && !('content' in entry)) ? plan : planSteps(plan)
+            nextPlan = foldIdlePlan(normalized)
+          } else {
+            nextPlan = null
+          }
+        }
+      } catch (error) { log(`revert history plan: ${error?.message ?? error}`) }
+    }
+    if (index > 0 && !historyPlanResolved && !nextPlan && adapter.toolPlan) {
+      const fromTurns = planFromTurns(thread, thread.projector.turns)
+      if (fromTurns?.length) nextPlan = foldIdlePlan(fromTurns)
+    }
+    thread.toolPlanAppliedSeq = (thread.toolPlanSeq = (thread.toolPlanSeq ?? 0) + 1)
+    thread.projector.plan = nextPlan
+    await stopRevertedBackground(thread, index, droppedItemIds)
+    const keptReceivers = new Set()
+    for (const turn of thread.projector.turns) {
+      for (const item of turn.items ?? []) {
+        if (item?.type === 'collabAgentToolCall' && Array.isArray(item.receiverThreadIds)) {
+          for (const rid of item.receiverThreadIds) if (typeof rid === 'string' && rid) keptReceivers.add(rid)
+        }
+      }
+    }
+    const ownedByThread = (childId) => {
+      if (!store.has(childId)) return false
+      const meta = store.get(childId)
+      if (!meta || (!meta.subagent && !meta.delegate)) return false
+      if (meta.rootThreadId) return meta.rootThreadId === thread.id
+      return meta.parentThreadId === thread.id
+    }
+    const removedChildren = new Set()
+    if (thread.delegates?.size) {
+      for (const delegateId of [...thread.delegates.keys()]) {
+        if (!keptReceivers.has(delegateId)) {
+          abortDelegatePending(thread, delegateId, 'Session rewound.')
+          restDelegateChild(thread, delegateId, 'interrupted')
+          thread.delegates.delete(delegateId)
+          thread.children.delete(delegateId)
+          if (ownedByThread(delegateId)) removedChildren.add(delegateId)
+        }
+      }
+    }
+    for (const childId of [...thread.children.keys()]) {
+      if (!keptReceivers.has(childId)) {
+        abortDelegatePending(thread, childId, 'Session rewound.')
+        restDelegateChild(thread, childId, 'interrupted')
+        thread.children.delete(childId)
+        if (ownedByThread(childId)) removedChildren.add(childId)
+      }
+    }
+    for (const other of store.ids()) {
+      if (other === thread.id || keptReceivers.has(other)) continue
+      const meta = store.get(other)
+      if (!meta?.deleted && ownedByThread(other)) {
+        removedChildren.add(other)
+      }
+    }
+    for (const childId of removedChildren) {
+      if (!ownedByThread(childId)) continue
+      store.remove(childId)
+      store.update(childId, { deleted: true })
+      if (emitNotifications) notify('thread/deleted', { threadId: childId })
+    }
+    try { await adapter.onRevert?.(thread, { ctx, keepTurns: index, droppedItemIds, removedChildren }) } catch (error) { log(`revert hook: ${error?.message ?? error}`) }
+    thread.save()
+    thread.remember({ updatedAt: Date.now(), preview: thread.projector.preview })
+    if (emitNotifications) {
+      thread.publishUsage()
+      notify('turn/plan/updated', { threadId: thread.id, turnId: thread.projector.turns.at(-1)?.id ?? '', explanation: null, plan: nextPlan ?? [] })
+      thread.publishStatus()
+    }
   }
 
   /**
@@ -4610,6 +7646,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (shuttingDown) return shuttingDown
     closed = true
     quotaWatch.stop()
+    const adapterStop = Promise.resolve().then(() => adapter?.shutdown?.(ctx))
+    mcpLogins.clear()
+    mcpProbeAbort.abort()
     const live = [...threads.values()]
     // The workflow runner's bridge exits right after its last agent's turn: turns whose usage is still being read
     // (settleUsage) are counted first, in the ledger (the runner's outbox), 5 s at most. The app's bridge stops at once.
@@ -4617,9 +7656,38 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     shuttingDown = settled.then(() => {
       transport.close()
       threads.clear()
+      opening.clear()
+      const activeSide = [...sideQuestions.values()]
+      sideQuestions.clear()
+      const activeLogins = [...logins.values()]
+      logins.clear()
+      const previews = [...activePreviews]
+      activePreviews.clear()
       store.flush()
-      return Promise.allSettled([...live.map((thread) => closeThread(thread, 'OpenClaude Desktop core stopped.')), utility?.then((host) => host.stop())])
-    }).then(() => undefined)
+      const loginPrefix = path.join(stateDir, 'login-')
+      const stopServerHosts = async () => {
+        const stopped = await stopHosts((host) => host.log === serverLog)
+        for (const host of stopped) {
+          const dir = host?.options?.cwd
+          if (typeof dir === 'string' && dir.startsWith(loginPrefix)) {
+            try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+          }
+        }
+      }
+      return Promise.allSettled([
+        ...live.map((thread) => closeThread(thread, 'OpenClaude Desktop core stopped.')),
+        ...closingById.values(),
+        dropUtility(),
+        dropSpare(),
+        ...activeSide.map((entry) => entry.stopAndClean?.()),
+        ...activeLogins.map((entry) => Promise.resolve().then(() => entry?.cancel?.())),
+        ...previews.map((entry) => entry.stop?.()),
+        abortAllMcpProbes(mcpProbeAbort.signal),
+        adapterStop,
+      ]).then(() => stopServerHosts())
+    }).then(() => {
+      store.flush()
+    })
     return shuttingDown
   }
 

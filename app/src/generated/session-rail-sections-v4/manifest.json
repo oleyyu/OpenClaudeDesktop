@@ -116,13 +116,17 @@
         "he"
       ],
       "heldByViewTabs": [
+        "$e",
         "Ge",
         "Ke",
+        "Qe",
         "Ue",
         "We",
         "Ye",
         "Ze",
+        "_t",
         "dt",
+        "et",
         "he",
         "lt",
         "nt",
@@ -264,7 +268,10 @@
         "rG",
         "wk"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Ck",
+        "wk"
+      ]
     },
     {
       "target": "c227f4d5e.mjs",
@@ -383,7 +390,9 @@
         "IW": "useStableValue"
       },
       "sharedExports": [],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "IW"
+      ]
     },
     {
       "target": "shared-20.mjs",
@@ -773,7 +782,10 @@
       "sharedExports": [
         "i_"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "i_",
+        "r_"
+      ]
     },
     {
       "target": "shared-3.mjs",
@@ -838,7 +850,11 @@
       "sharedExports": [
         "jP"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "_P",
+        "gP",
+        "jP"
+      ]
     },
     {
       "target": "cea7057eb.mjs",
@@ -1191,7 +1207,7 @@
       "target": "cf74bc599.mjs",
       "source": "cf74bc599-BytvntCE.js",
       "sourceSha256": "8bb84ff612c95bafa8c6e9dbde405570f6e259c185c0b25839f89eedba4bb10e",
-      "sha256": "3deee535ccaa7bfea29cca1391746cc647a408db034c11802e0e84f1625c6bf6",
+      "sha256": "2c22e6e2d252cb80f7c89897fa34e19fb354532d7b561d71d8c65f04745f4b56",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2046,6 +2062,48 @@
       "features": [
         "J2($,306,d,t)?(Vn=o(lP,{sessionRef:t,readOnly:d}),Hn=o(KN,{sessionRef:t,readOnly:d}),K3($,306,d,t,Vn,Hn)):(Vn=$[308],Hn=$[309])"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cf74bc599-BytvntCE.js#HN",
+      "why": "6.28899.6 cf74bc599-URt2ijZk.js#zW (panes-14): sub-agent task row label",
+      "fromSha256": "f32a69426231c665b0cf52474f5e751a8f7cf878b7b64fbe39bdf80f0d7355b3",
+      "toSha256": "65e51e51febaeb28bdcfad417ce179238e37c77657527cb7c423ff6d689696c9",
+      "from": "Z1($,16,a.formatMessage({defaultMessage:\"Open {name} in Background tasks\",id:\"fFubbBep+3\"},{name:t.title}),a)",
+      "to": "Z1($,16,t.kind===\"task\"&&t.agentToolUseId!==void 0?a.formatMessage({defaultMessage:\"View transcript for {description}\",id:\"Mf532BYrge\"},{description:t.title}):a.formatMessage({defaultMessage:\"Open {name} in Background tasks\",id:\"fFubbBep+3\"},{name:t.title}),a)"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#UN",
+      "why": "6.28899.6 cf74bc599-URt2ijZk.js#BW (panes-14): background tasks list role=group",
+      "fromSha256": "b2029caaeb5efdd0b98d47f16068600b555fd3bd256edf350a37e0e7d9174a75",
+      "toSha256": "2bcabf80f0e7f05164d1305de6eddc88723a48125c69065fe4f8ed519508c9a5",
+      "from": "c(\"div\",{ref:u,tabIndex:-1,className:\"flex flex-col outline-none\",children:[y,x]})",
+      "to": "c(\"div\",{ref:u,tabIndex:-1,role:\"group\",className:\"flex flex-col outline-none\",children:[y,x]})"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#aP",
+      "why": "6.28899.6 cf74bc599-URt2ijZk.js#$W (panes-13): server row label is always Browser",
+      "fromSha256": "f0ad059e42caaa290347e8f41769bf2b9ac7a6699690e4e45d2f9a9afea54d5e",
+      "toSha256": "eaf4eaa6fc51dfdd89a22bc927a69e747776587084b8dedb2e12a6146a2b869b",
+      "from": "label:n?s.formatMessage({defaultMessage:\"Open {name} in Browser\",id:\"UH4Po59ttY\"},{name:f}):s.formatMessage({defaultMessage:\"Open {name} in Preview\",id:\"rrBTXINTfh\"},{name:f})",
+      "to": "label:s.formatMessage({defaultMessage:\"Open {name} in Browser\",id:\"UH4Po59ttY\"},{name:f})"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#aP",
+      "why": "6.28899.6 cf74bc599-URt2ijZk.js#$W (panes-13): selected server row keeps its fill on hover / press",
+      "fromSha256": "6afe4e609f5bd2327c70bc77fb4dd27cb79394a2412811d8eec24431f6e40f5d",
+      "toSha256": "9c81d533acdbe1ad09ddb6fba9ff0e517a30bf3bbff42bf81eba072dd5a57c12",
+      "from": "r&&\"bg-fill-ghost-selected\")",
+      "to": "r&&\"bg-fill-ghost-selected hover:bg-fill-ghost-selected active:bg-fill-ghost-selected hover:layers-1-fill-ghost-hover active:layers-1-fill-ghost-hover\")"
+    },
+    {
+      "binding": "cf74bc599-BytvntCE.js#oP",
+      "why": "6.28899.6 cf74bc599-URt2ijZk.js#eG (panes-13): servers list role=group",
+      "fromSha256": "1ab86f50a3df709b4bcd355cb59c00d278e97bc06cc2b5a432b7bddaac26944a",
+      "toSha256": "267c924956454235782aceec72050532e940ebec0f02a0fdf1b70489ed4c44b6",
+      "from": "o(\"div\",{ref:s,tabIndex:-1,className:\"flex flex-col outline-none\",",
+      "to": "o(\"div\",{ref:s,tabIndex:-1,role:\"group\",className:\"flex flex-col outline-none\","
     }
   ],
   "publicAssets": []

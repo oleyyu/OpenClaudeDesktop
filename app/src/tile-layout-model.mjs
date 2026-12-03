@@ -193,6 +193,14 @@ export function trailingEdgeTileIds(layout) {
   walk(layout.root);
   return ids;
 }
+// claude-6.28899.6-1to1 panes-04: 6.28899.6 cc4128723 _o (`let t = ho(e); for (let n of go(e)) t.delete(n); return t`, ho the
+// trailing edge, go the leading edge): the row-end tiles, on the layout's trailing edge but not its leading edge. c10f0af0c
+// hands each tile `vk {value: rowEndIds.has(tile.id)}` (cadf264af `w`), which an "Automatic" file list / file tree reads.
+export function rowEndTileIds(layout) {
+  const ids = trailingEdgeTileIds(layout);
+  for (const id of leadingEdgeTileIds(layout)) ids.delete(id);
+  return ids;
+}
 export function topTrailingTileId(layout) {
   let node = layout.root;
   while (!isTile(node)) {
@@ -505,6 +513,17 @@ export function openPane(layout, kind, lastPaneFlexByKind = {}) {
 }
 export function chatOnlyLayout() {
   return fromSpec({ direction: "row", children: [[CHAT_TILE_ID, 1]] });
+}
+
+// chat-cowork-1to1 fix4（窄屏覆盖层）: 4.16336.0 ca2ef848d d7 puts the drawer beside the conversation only while its
+// container is at least `fae` = 696 px wide, and only in a (min-width: 768px) viewport: `rt = fr("(min-width: 768px)")
+// ? fae : 1 / 0`, `ct = ot > 0 && ot < rt`. Otherwise the open drawer lies over the chat (frameNarrowOverlay, placement
+// "over_chat") and the conversation keeps the row's width. `containerWidth` is the host's tiles row (chat + panes).
+export const DRAWER_SPLIT_MIN_PX = 696; // fae
+export const DRAWER_SPLIT_VIEWPORT_PX = 768;
+export function drawerOverChat({ viewportWidth, containerWidth } = {}) {
+  const splitMin = viewportWidth >= DRAWER_SPLIT_VIEWPORT_PX ? DRAWER_SPLIT_MIN_PX : Infinity; // rt
+  return containerWidth > 0 && containerWidth < splitMin; // ct
 }
 // Remember 2 * side.flex / chat.flex for changed root-row flanks (ai).
 export function rememberPaneFlex(layout, changedKeys, lastPaneFlexByKind = {}) {

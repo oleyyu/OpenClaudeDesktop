@@ -29,9 +29,10 @@ const usePreviewTabStripLabels = createPreviewTabStripLabels({ useIntl: useStart
 function useModalPresence(open) {
   useEffect(() => (open ? holdModalInert(globalThis.document?.getElementById('root')) : undefined), [open]);
 }
-// shared-18 fx (va's Pe): the Code pane's CdsRoot — density compact, experimental lx, className contents.
+// shared-18 fx (va's Pe): the Code pane's CdsRoot — density compact, experimental lx, className contents. 6.28899.6
+// shared-frame-DeSSgTpM.js#ia (CdsRoot) has no density: no density is passed (foundation F4).
 function CodePaneRoot({ children }) {
-  return <CdsRoot density="compact" experimental={codePaneExperimental} className="contents">{children}</CdsRoot>;
+  return <CdsRoot experimental={codePaneExperimental} className="contents">{children}</CdsRoot>;
 }
 // cf580efe9 va (TPT-2): "Close {host}?" with Cancel at the start and Stop server / Keep running at the end
 // (`E.Footer,{align:"between"}`), on the view-tabs CdsAlertDialog (shared-frame ib, published as Yc).

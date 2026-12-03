@@ -17,10 +17,11 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 // W14-code r6 r6pa-04: cccc2cf0a Zx "New terminal" / Restart / Reload are shared-frame Uu = CdsButton.
 // host-wiring code-b: the error row's "New terminal" and the close confirmation (CdsConfirmationDialog in its own
 // density-comfortable CdsRoot, cccc2cf0a Zx Ie) are the 4.16336.0 cds-core originals (shared-frame-CJdE5Ria, semantic
-// facade): the pane renders them itself. The covers' actions go to the generated EmptyState and the body menu's items are
-// children of the generated RowContextMenu (both 3.6556.2: r3b-transcript, session-rail-changes, whose Root / Popup are
-// the view-tabs CdsContextMenu), so they stay the 3.6556.2 view-tabs Button (ViewTabsCdsButton) and CdsContextMenu.
-import { CdsButton as ViewTabsCdsButton, CdsContextMenu } from "./generated/view-tabs/index.js";
+// facade): the pane renders them itself. The body menu's items are children of the generated RowContextMenu (3.6556.2
+// session-rail-changes, whose Root / Popup are the view-tabs CdsContextMenu), so they stay the view-tabs CdsContextMenu.
+// panes-07 (fix2): the covers' actions sit in the 6.28899.6 EmptyState port (source-pane-placeholder-v6.jsx), so they
+// are the cds-core Button now, as c6bf19e8f's are 6's `C`.
+import { CdsContextMenu } from "./generated/view-tabs/index.js";
 import { CdsButton, CdsConfirmationDialog, CdsRoot } from "./cds-core.mjs";
 // cccc2cf0a iS → c0cdf4a08 g (kf, the context menu around the terminal): session-rail-changes already slices it from
 // 3.6556.2 (RowContextMenu, with cd59309dc's open marker), so the pane imports that slice (D1) instead of a second one.
@@ -31,8 +32,10 @@ import { commandShortcut } from "./generated/session-rail-changes/command-shortc
 import { useCodeThemes } from "./code-theme-store.mjs";
 import { useReducedMotion } from "./use-reduced-motion.js";
 import {SourceTerminalFind} from "./source-terminal-find.jsx";
-// 3.6556.2 c6bf19e8f / cccc2cf0a import cc0a875c8 t (EmptyState): the generated slice, not a host copy.
-import { EmptyState } from "./generated/r3b-transcript/empty-state.mjs";
+// panes-07 (fix2): 6.28899.6 c6bf19e8f-CO0Xn1zp.js imports cc0a875c8-DDCwgnzc.js `t as Ve` (EmptyState), which 6 rebuilt
+// as a grid shell around a [data-pane-placeholder] scroll column; the 3.6556.2 cut (generated/r3b-transcript/empty-state.mjs)
+// is gone from this pane. The port is source-pane-placeholder-v6.jsx; its actions are the cds-core Button (6's `C`).
+import { PanePlaceholder as EmptyState } from "./source-pane-placeholder-v6.jsx";
 // w10-ccres-e31-terminal: the strip is the official ViewTabBar (cfe7c4b3b t) through the host wrapper that supplies
 // direction and density, as the side chat strip (source-btw-pane.jsx) uses it.
 import { SourceViewTabBar } from "./source-view-tabs.jsx";
@@ -150,7 +153,7 @@ function takeMenuFocusReturn(doc) {
 
 export function SourceTerminalPane({
   sessionId = null, homeWorkspace = null, cwd = null, headerCenter = null, controls = null, onClosePane, onOpenFile, onOpenExternal,
-  focusRequest = null, onAttachSelection = null, fileDragOwner = null,
+  focusRequest = null, onAttachSelection = null, fileDragOwner = null, elsewhere = false, onShowHere = null,
 }) {
   const terminals = store();
   // W14-code r4 r4pa-c03: in a pane window (c5638815a wt `isTopLeft: !0`) the header clears the traffic lights and drags the window.
@@ -389,7 +392,9 @@ export function SourceTerminalPane({
     } catch {}
   }, [terminals, sessionId, homeWorkspace]);
   useLayoutEffect(() => {
-    if (!modulesReady || !activeId || !host.current) return undefined;
+    // panes-07 (6.28899.6 c6bf19e8f-CO0Xn1zp.js: `Yt = … && Ee !== "here"`): a terminal shown in another window is not
+    // attached here.
+    if (!modulesReady || !activeId || !host.current || elsewhere) return undefined;
     // c6bf19e8f pi: a view that can't be created covers the terminal with its error ({kind:"raw"} with the message,
     // else loadFailed, 3.6556.2 "Couldn’t load the terminal") and Try again.
     const view = acquireTerminalView({ activeId, sessionId, homeWorkspace, terminals, createView: factory(modulesReady),
@@ -410,7 +415,7 @@ export function SourceTerminalPane({
       // No longer shown here: this window's size stops limiting the PTY (another window may show it wider).
       void terminals.detach?.(sessionId, homeWorkspace, view.id);
     };
-  }, [modulesReady, activeId, owner, viewAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [modulesReady, activeId, owner, viewAttempt, elsewhere]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     terminals.updateViewOptions(terminalViewOptions(viewSettings,reducedMotion));
     const view = viewRef.current;
@@ -709,23 +714,36 @@ export function SourceTerminalPane({
         <span className="sr-only" role="status" aria-live="polite">{attached ? t("Terminal output attached to chat") : ""}</span>
         {findOpen && <SourceTerminalFind ref={findRef} selectionSuppressed={searchSelecting} view={viewRef} onClose={() => { setFindOpen(false); focusTerminal(); }} />}
         {dropOver && !dropDisabled && <TerminalDropRing />}
-        {/* c6bf19e8f pi (absolute inset-0 bg-surface-1 + EmptyState): the error or "Shell exited" covers the surface; Try
-            again / Restart shell is described by the title and takes focus. A tab whose folder is gone says so without
-            the button (local). */}
+        {/* c6bf19e8f pi: the error or "Shell exited" covers the surface; Try again / Restart shell is described by the
+            title and takes focus. A tab whose folder is gone says so without the button (local).
+            panes-07: 6.28899.6 c6bf19e8f jn (error) / Mn (exited) are `r("div", {className: "absolute inset-0", children:
+            r(Ve, …)})`: no background and no z-index, because the xterm container is display:none while covered
+            (En = q ? "none" : void 0; here .stp-host is hidden). Their buttons spread Gi = {"ant-keystroke-sink": "",
+            "data-escape-spares-reply": ""} (line 2061). Mn has no role; "Shell disconnected" / Reconnect is the remote
+            shell's (z), which a local shell never has. */}
         {cover && (
-          <div className="stp-overlay" data-terminal-exited={cover.exited ? "" : undefined}
+          <div className="absolute inset-0" data-terminal-exited={cover.exited ? "" : undefined}
             onMouseDown={(event) => { if (!event.defaultPrevented && !event.target.closest?.("button")) { event.preventDefault(); restartButton.current?.focus(); } }}>
             {/* cc-rest-terminal-b (3.6556.2 Ei): an error cover is role="alert"; needsNewerApp adds its body. */}
             <EmptyState role={cover.role} title={<span id={`${hintId}-exited`}>{cover.text}</span>} body={cover.body}
-              actions={cover.action && <ViewTabsCdsButton ref={restartButton} size="sm" variant="secondary" aria-describedby={`${hintId}-exited`}
-                data-initial-focus="" onClick={cover.retry}>{cover.action}</ViewTabsCdsButton>} />
+              actions={cover.action && <CdsButton ref={restartButton} size="sm" variant="secondary" aria-describedby={`${hintId}-exited`}
+                data-initial-focus="" onClick={cover.retry} ant-keystroke-sink="" data-escape-spares-reply="">{cover.action}</CdsButton>} />
+          </div>
+        )}
+        {/* panes-07: 6.28899.6 c6bf19e8f-CO0Xn1zp.js `J && !_ && r("div", {className: "absolute inset-0", children: r(Ve,
+            {role: "status", title: "This terminal is open in another window", actions: Button secondary sm "Show here"})})`
+            (Ve = cc0a875c8 EmptyState; J = the PTY is open "elsewhere"). Here: the main window while a pane window shows it. */}
+        {elsewhere && !loadFailed && (
+          <div className="absolute inset-0">
+            <EmptyState role="status" title={t("This terminal is open in another window")}
+              actions={onShowHere ? <CdsButton variant="secondary" size="sm" onClick={onShowHere}>{t("Show here")}</CdsButton> : undefined} />
           </div>
         )}
         {/* cccc2cf0a Ay (ShellTerminalChunk's fallback): the terminal module (or the bridge) failed to load; Reload. */}
         {loadFailed && (
           <div className="stp-overlay">
             <EmptyState role="alert" icon="Warning" title={t("Couldn’t load the terminal")} body={t("Reload the page to try again.")}
-              actions={<ViewTabsCdsButton size="sm" variant="secondary" onClick={() => window.location.reload()}>{t("Reload")}</ViewTabsCdsButton>} />
+              actions={<CdsButton size="sm" variant="secondary" onClick={() => window.location.reload()}>{t("Reload")}</CdsButton>} />
           </div>
         )}
         {error && !exited && !loadFailed && (

@@ -30,7 +30,11 @@ export function titlebarToggleSpecs({ surface = "code", session = false, termina
   const terminal = spec("terminal", code && terminalAvailable, PANE_ICONS[PANE_ICON_KIND.terminal], "Terminal", "cmd+j");
   // r3 sidebar-titlebar-r3-01: yE is the Cowork session view's toggle; the Chat page (ca2ef848d) has no header Browser
   // toggle (its only "Browser" string is the pane header label), so the chat surface lists no preview row.
-  const preview = spec("preview", previewAvailable && surface !== "chat", code ?PANE_ICONS[PANE_ICON_KIND.preview] : "Globe", code ? "Preview" : "Browser", "cmd+shift+p");
+  // shell-09 (6.28899.6 1:1): 6 c73f45bc3-VNFl2JQP.js builds the preview row as `e("preview", !!j, o.formatMessage(
+  // {defaultMessage:"Browser",id:"E3oB+tM0Ou"}), O("togglePreview",{externalPreviewAvailable:k}), …)` with `icon: Ro[e]`,
+  // and Ro.preview is "Globe" (cc44b66a7-BqwO_Xn6.js#e, generated/titlebar PANE_ICONS via scripts/shell-6-ports.mjs):
+  // the label is "Browser" ungated; the shortcut stays cmd+shift+p (k = He() needs GrowthBook: false here).
+  const preview = spec("preview", previewAvailable && surface !== "chat", PANE_ICONS[PANE_ICON_KIND.preview], "Browser", "cmd+shift+p");
   const files = spec("files", code && (session || filesAvailable), PANE_ICONS[PANE_ICON_KIND.files], "Files", "cmd+shift+f");
   return session
     ? [...terminal, ...spec("changes", code, PANE_ICONS[PANE_ICON_KIND.changes], "Changes", "cmd+shift+d"), ...preview, ...files]

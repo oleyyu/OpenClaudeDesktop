@@ -99,8 +99,9 @@ test('official evidence: a Chat text block is OR → rc; c18fe02d2 is loaded onl
 
 test('SSR: the answer is rc in prose typography — Prose root, the blocks grid, standard / progressive class, heading offset 1', () => {
   const html = render('# Title\n\nHello **world**');
-  assert.match(html, /^<div class="contents"><div data-cds="Prose" class="prose" style="--_prose-font-body:var\(--font-claude-response, var\(--cds-font-voice\)\);--_prose-font-heading-display:var\(--_prose-font-heading\)">/);
-  assert.match(html, /<div class="_blocks_4za3l_47 standard-markdown grid-cols-1 grid \[&amp;_&gt;_\*\]:min-w-0 whitespace-normal break-words print:block standard-markdown">/);
+  // was: class="prose" (3.6556.2); U-ALL-FIX-1126 r4-06 4.16336.0 Prose adds the stacks list-marker rule.
+  assert.match(html, /^<div class="contents"><div data-cds="Prose" class="prose stacks:[^"]*" style="--_prose-font-body:var\(--font-claude-response, var\(--cds-font-voice\)\);--_prose-font-heading-display:var\(--_prose-font-heading\)">/);
+  assert.match(html, /<div class="_blocks_ta2es_47 standard-markdown grid-cols-1 grid \[&amp;_&gt;_\*\]:min-w-0 whitespace-normal break-words print:block standard-markdown">/);
   assert.match(html, /<h2 dir="ltr">Title<\/h2>/);
   assert.match(html, /<p dir="ltr">Hello <strong>world<\/strong><\/p>/);
   assert.match(render('streaming', { isStreaming: true }), /print:block progressive-markdown">/);
@@ -178,10 +179,11 @@ test('KaTeX: the loader resolves the official plugins over npm katex, and rehype
   assert.equal(katex.properties.role, 'math');
   assert.equal(katex.properties.dir, 'ltr');
   assert.ok(found.some(node => node.tagName === 'math'), 'MathML output');
-  // With the plugins ready, a streaming answer goes through the incremental renderer (shared-10 Fv): new text fades in
-  // word by word (shared-styles `_animating_4za3l_10`, data-newtext-seq), the settled answer through the plain path.
-  // (the trailing word is held back while it may still grow: Fv holdBack).
-  assert.match(render('Hello there', { isStreaming: true }), /<p dir="ltr"><span class="_animating_4za3l_10" data-newtext-seq="0">Hello<\/span><span><\/span><\/p>/);
+  // was: the 3.6556.2 shared-10 Fv word-fade spans in the markup. U-ALL-FIX-1126 r4-06: the answer is 4.16336.0 rc, which
+  // renders the streaming text plainly (progressive-markdown) and fades it in from a DOM effect (c89efce1a Qs → Zs/Ks).
+  const streamingAnswer = render('Hello there', { isStreaming: true });
+  assert.match(streamingAnswer, /print:block progressive-markdown"><p dir="ltr">Hello there<\/p>/);
+  assert.doesNotMatch(streamingAnswer, /data-newtext-seq/);
   assert.match(render('Hello there'), /<p dir="ltr">Hello there<\/p>/);
 });
 
@@ -224,13 +226,16 @@ test('zh-CN: the renderer reads in Chinese', () => {
 
 test('wiring: ChatSurfaceAnswer draws the Chat renderer with the row\'s streaming state; Code rows keep their Markdown', () => {
   const host = local('src/source-chat-markdown.jsx');
-  assert.match(host, /import \{ ChatTextMarkdown \} from '\.\/generated\/chat-renderer\/chat-text\.mjs';/);
+  // was: the 3.6556.2 OR (generated/chat-renderer/chat-text.mjs). U-ALL-FIX-1126 r4-06: the 4.16336.0 EP (chat-renderer-v4).
+  assert.match(host, /import \{ ChatTextMarkdown \} from '\.\/generated\/chat-renderer-v4\/index\.mjs';/);
+  assert.doesNotMatch(host, /generated\/chat-renderer\//);
   assert.doesNotMatch(host, /react-markdown|view-tabs\/index\.js/);
   const fallback = h('div', { 'data-code-markdown': '', isStreaming: true }, 'code');
   assert.equal(renderToStaticMarkup(h(chat.ChatSurfaceAnswer, { text: 'Hi', fallback: h('div', { 'data-code-markdown': '' }, 'code') })), '<div data-code-markdown="">code</div>');
   const inChat = renderToStaticMarkup(h(chat.ChatMarkdownSurface.Provider, { value: () => {} },
     h(chat.ChatSurfaceAnswer, { text: 'Hi', fallback: h(function Fallback() { return null; }, { isStreaming: true }) })));
   // The KaTeX test above loaded the plugins, so rc takes its streaming renderer (shared-10 Fv) for a streaming row.
-  assert.match(inChat, /^<div class="contents"><div data-cds="Prose" class="prose"[^>]*><div class="[^"]*progressive-markdown"><p dir="ltr">/);
+  // was: class="prose" (3.6556.2); 4.16336.0 Prose adds the stacks marker rule.
+  assert.match(inChat, /^<div class="contents"><div data-cds="Prose" class="prose[^"]*"[^>]*><div class="[^"]*progressive-markdown"><p dir="ltr">/);
   assert.ok(fallback);
 });

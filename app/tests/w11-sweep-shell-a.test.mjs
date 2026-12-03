@@ -5,6 +5,7 @@
 //   - dead host CSS removed after w11-frame-root-cont / w10-shell-model-menu (.df-collapsed-chrome, .df-collapsed-nav,
 //     .sm-model-badge);
 //   - the items judged matches-official, locked on the original text they rest on.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';

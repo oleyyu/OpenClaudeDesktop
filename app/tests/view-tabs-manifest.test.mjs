@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, {before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -360,7 +361,15 @@ test('D46 vendor-frame names are not React re-exports: the routines graphs impor
   for (const id of ['react', 'react-dom', 'react/jsx-runtime'])
     for (const value of Object.values(await import(id))) if (value && typeof value !== 'string') reactValues.add(value);
   assert.ok(reactValues.has(React.useState));
-  for (const {name} of d46.filter(entry => entry.file === vendorFrame)) assert.ok(!reactValues.has(exported(name)), name);
+  // pass 2 Core (U-ALL-FIX-1126): the graph now loads with official-dom-at-load's document (as in the renderer), so the
+  // official isomorphic layout effect (`typeof document<"u"?<React useLayoutEffect>:()=>{}`) is React's useLayoutEffect
+  // itself: that is the official value, asserted as such. Every other vendor-frame name is still no React value.
+  // (was: no exception; the graph loaded without a document, so useIsoLayoutEffect was the no-op)
+  const isomorphic = new Set(['useIsoLayoutEffect']);
+  for (const {name} of d46.filter(entry => entry.file === vendorFrame)) {
+    if (isomorphic.has(name)) assert.equal(exported(name), React.useLayoutEffect, name);
+    else assert.ok(!reactValues.has(exported(name)), name);
+  }
 });
 
 test('runtime helpers, storage and platform probes are the original values', () => {

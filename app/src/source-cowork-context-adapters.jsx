@@ -33,21 +33,40 @@ export const CoworkRemoteContextSources = () => null;
 // CoworkSuggestedConnectorsCard and locked by SSR).
 export const CoworkSuggestedConnectors = () => null;
 
+// 4.16336.0 xE Zo (readable c21f11e6d 15833-15960) branches on the row's rowKind: mcp_server → SELECT_MCP_SERVER,
+// web_search → SELECT_WEB_SEARCH, skill → SELECT_SKILL (the panel drawer's detail panes), cli_connector → the plugin's
+// connector settings; every other row (file, memory, skill_file, command) goes to Vi, which opens its file in the drawer
+// (SELECT_FILE with `messageId: latestId` — the latest step is only recorded, the file is what opens), except a
+// CLAUDE.md inside a selected folder, which opens the folder instructions dialog (`Ur(!0)`).
+const DETAIL_ROW_KINDS = new Set(["mcp_server", "web_search", "skill", "cli_connector"]);
+const slashPath = (value) => String(value ?? "").replace(/\\/g, "/");
+const underFolder = (filePath, folder) => { const base = slashPath(folder); return slashPath(filePath).startsWith(base.endsWith("/") ? base : `${base}/`); };
+
 /**
- * TT's handleContextActivityClick for this host. The original (AT Sa(e, "context")) opens the MCP server / web search /
- * skill detail drawer, which needs the claude.ai detail panes (not sliced, see source-cowork-progress-v3-adapters.jsx
- * unavailableActivityDetail); here a row reveals the step that produced it in the transcript (its latest operation),
- * or opens a file row's file.
+ * TT's handleContextActivityClick for this host, after xE Zo. The detail drawers of an MCP server / web search / skill
+ * / CLI connector row need the claude.ai detail panes and connector settings this host has not (not sliced, see
+ * source-cowork-progress-v3-adapters.jsx unavailableActivityDetail): such a row reveals the step that produced it in the
+ * transcript instead (host boundary). A file row opens its file (Vi), a CLAUDE.md of a selected folder opens the folder
+ * instructions dialog; a file row this host cannot open (no local path) falls back to revealing its step.
  */
-export function coworkContextActivityClick(activity, { onRevealStep, canRevealStep, onOpenFile } = {}) {
-  const stepId = activity?.latestId ?? activity?.operationHistory?.at?.(-1)?.id;
-  if (stepId && typeof onRevealStep === "function" && (typeof canRevealStep !== "function" || canRevealStep(stepId))) {
+export function coworkContextActivityClick(activity, { onRevealStep, canRevealStep, onOpenFile, onBeforeAction, folders, onOpenFolderInstructions } = {}) {
+  // Zo's first step is an unconditional `ft(!1)` (the narrow overlay closes), for every row kind.
+  onBeforeAction?.();
+  const reveal = () => {
+    const stepId = activity?.latestId ?? activity?.operationHistory?.at?.(-1)?.id;
+    if (!stepId || typeof onRevealStep !== "function" || (typeof canRevealStep === "function" && !canRevealStep(stepId))) return false;
     onRevealStep(stepId);
+    return true;
+  };
+  if (DETAIL_ROW_KINDS.has(activity?.rowKind)) return reveal();
+  if (activity?.fileName === "CLAUDE.md" && typeof onOpenFolderInstructions === "function"
+    && (folders ?? []).some((folder) => underFolder(activity.filePath, folder))) {
+    onOpenFolderInstructions();
     return true;
   }
   if (activity?.openWith?.via === "path" && activity.filePath && typeof onOpenFile === "function") {
-    onOpenFile(activity.filePath);
+    onOpenFile({ path: activity.filePath }); // the host's file reference shape (main.jsx openFileRef); Vi toggles a reopened file
     return true;
   }
-  return false;
+  return reveal();
 }

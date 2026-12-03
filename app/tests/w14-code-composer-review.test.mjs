@@ -1,6 +1,7 @@
 // W14-code composer review fixes: composer-15 Saved draft (c227f4d5e tD / shared-1 GC, c0fbbe82d Go's text pill, the
 // ca / sa dialog generated as composer-held-text-dialog.mjs, c4d199b75 xe's send order) and the Code card's drop panel
 // outside a pane (shared-5 vm ChatComposerDropPanel over Uf: qf off target, Kf / Jf on target, Xd fade-in). Source and SSR.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -79,8 +80,9 @@ test('Saved draft pill: Go ko {quiet, opensDialog, Note, wideLabel, 1ztYc4dAWB, 
   for (const s of ['defaultMessage:"Saved draft",id:"dxXfrwuTJF"', 'id:"1ztYc4dAWB"', 'defaultMessage:"Click to edit.",id:"Z3sULMIWJx"', 'quiet:!0,opensDialog:!0'])
     assert.ok(go.includes(s), s);
   const html = renderToStaticMarkup(h(Tiles.ComposerAttachmentTiles, { entries: [makeHeldText('x'.repeat(1_200_001), { id: 'held' })], onRemove() {}, onEditHeldText() {} }));
-  assert.match(html, /Saved draft/);
-  assert.match(html, /aria-label="Saved draft · 1\.2 million characters"/);
+  // composer-17: 6.28899.6 c3dfc423f Wr / qn "Pasted text" (ITAocR/OSW) and RTQtdG4UNt (generated/composer-v6/held-text.mjs).
+  assert.match(html, /Pasted text/);
+  assert.match(html, /aria-label="Pasted text · 1\.2 million characters"/);
   assert.match(html, /data-cds="Icon"/);
   assert.doesNotMatch(html, /Excerpt/);
 });

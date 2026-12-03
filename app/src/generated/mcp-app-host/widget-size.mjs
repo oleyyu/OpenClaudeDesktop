@@ -145,8 +145,9 @@ function m(e) {
             16,
             t,
             t.formatMessage({
-              defaultMessage: "Couldn\u2019t copy image. Try again.",
-              id: "Nh3peDP9Fi",
+              defaultMessage: `Couldn\u2019t copy image.
+Try again in a few seconds.`,
+              id: "azFfcjQII9",
             }),
           )
         : $[17],
@@ -235,17 +236,128 @@ var h = [
   ["zoomStatus", "17dmchl"],
 ];
 function g(e) {
-  return Object.fromEntries(
-    h
-      .filter(([, t]) => r(e.messages, t))
-      .map(([t, r]) => [
-        t,
-        n({
-          id: r,
-          intl: e,
-          dangerouslyVisiblePublicValues: { percent: "{percent}" },
-        }),
-      ]),
+  return (
+    void h,
+    void r,
+    void n,
+    {
+      elicitOptOut: e.formatMessage({
+        defaultMessage: "Don\u2019t ask again",
+        id: "3qjEwUuHJ/",
+      }),
+      elicitKeptInBox: e.formatMessage({
+        defaultMessage:
+          "Your reply was added to the message box instead of being sent. Claude continues once you send it.",
+        id: "r4vaumeObt",
+      }),
+      elicitPrevious: e.formatMessage({
+        defaultMessage: "Previous question",
+        id: "aXluVtf7Ei",
+      }),
+      elicitNext: e.formatMessage({
+        defaultMessage: "Next question",
+        id: "vdq4Hgc2QP",
+      }),
+      elicitLeave: e.formatMessage({
+        defaultMessage: "Finish now and skip the rest",
+        id: "OJuna4erV1",
+      }),
+      elicitCount: e.formatMessage(
+        { defaultMessage: "{current} of {total}", id: "stJYEYsqnV" },
+        { current: "{current}", total: "{total}" },
+      ),
+      elicitPlace: e.formatMessage(
+        { defaultMessage: "Question {current} of {total}", id: "9+B7itc4Ej" },
+        { current: "{current}", total: "{total}" },
+      ),
+      openLargerLabel: e.formatMessage({
+        defaultMessage: "View larger",
+        id: "ahEaczOkrl",
+      }),
+      zoomLabel: e.formatMessage({ defaultMessage: "Zoom", id: "R/MiDCk/1K" }),
+      zoomOutLabel: e.formatMessage({
+        defaultMessage: "Zoom out",
+        id: "FATKy1VVmv",
+      }),
+      zoomInLabel: e.formatMessage({
+        defaultMessage: "Zoom in",
+        id: "wiDQ6LbCq3",
+      }),
+      zoomStatus: e.formatMessage(
+        { defaultMessage: "Zoom {percent}%", id: "LI8xMhWMh7" },
+        { percent: "{percent}" },
+      ),
+      cardViewMore: e.formatMessage({
+        defaultMessage: "View more",
+        id: "BghPCBMW7w",
+      }),
+      cardViewLess: e.formatMessage({
+        defaultMessage: "View less",
+        id: "dEjq2ODmrf",
+      }),
+      cardDone: e.formatMessage({ defaultMessage: "Done", id: "rq3XkjWsx8" }),
+      cardNow: e.formatMessage({ defaultMessage: "Now", id: "e8LAonb4VK" }),
+      cardNext: e.formatMessage({ defaultMessage: "Next", id: "/FHbTgA8p3" }),
+      cardPlanned: e.formatMessage({
+        defaultMessage: "Planned",
+        id: "64h0ewgqJq",
+      }),
+      cardCopy: e.formatMessage({ defaultMessage: "Copy", id: "s40zRAQdC9" }),
+      cardSend: e.formatMessage({ defaultMessage: "Send", id: "xTDXze1/Qc" }),
+      cardMarked: e.formatMessage({
+        defaultMessage: "Marked",
+        id: "aztaBxwyyv",
+      }),
+      cardNotMarked: e.formatMessage({
+        defaultMessage: "Not marked",
+        id: "F2SH+MgsXL",
+      }),
+      cardUpcoming: e.formatMessage({
+        defaultMessage: "Upcoming",
+        id: "Jlbn0/CajG",
+      }),
+      cardIconSun: e.formatMessage({ defaultMessage: "Sun", id: "W/HMLkEps0" }),
+      cardIconCloud: e.formatMessage({
+        defaultMessage: "Cloud",
+        id: "6oOwd+1CU8",
+      }),
+      cardIconRain: e.formatMessage({
+        defaultMessage: "Rain",
+        id: "gEt9OY8El5",
+      }),
+      cardIconSnow: e.formatMessage({
+        defaultMessage: "Snow",
+        id: "xDhinmItrI",
+      }),
+      cardIconStorm: e.formatMessage({
+        defaultMessage: "Storm",
+        id: "d2Cn4EuM1x",
+      }),
+      cardIconMoon: e.formatMessage({
+        defaultMessage: "Moon",
+        id: "r8t9jNawtJ",
+      }),
+      cardIconCheck: e.formatMessage({
+        defaultMessage: "Check mark",
+        id: "AIwg1auHqp",
+      }),
+      cardIconX: e.formatMessage({
+        defaultMessage: "X mark",
+        id: "AYyG5lLu0y",
+      }),
+      cardIconWarning: e.formatMessage({
+        defaultMessage: "Warning",
+        id: "aYDPP+xLMO",
+      }),
+      cardIconStar: e.formatMessage({
+        defaultMessage: "Star",
+        id: "SX1Iodm6VN",
+      }),
+      cardViewCountMore: e.formatMessage(
+        { defaultMessage: "View {count} more", id: "Bl9rY5tDcQ" },
+        { count: "{count}" },
+      ),
+    }
   );
 }
 export {

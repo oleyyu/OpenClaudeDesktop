@@ -43,6 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -52,7 +53,7 @@ const ADAPTER_FILE = 'src/source-approval-elicitation-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const FIELD = 'c9e77b76c-BlVE1zzc.js';
 export const FORM = 'cd359c6df-BQfhCuAw.js';
@@ -240,8 +241,74 @@ export async function extractApprovalElicitationV4({ check = false, dryRun = fal
   }
   await assertAdapterModule();
   const linked = await linkedPins();
+  // claude-6.28899.6-1to1-20261130 code-31 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+  // Cited 6.28899.6 c9e77b76c-GH3LvrCo.js#V ports on 4.16336.0 c9e77b76c-BlVE1zzc.js#j (ElicitationField):
+  // - readKeptValue prop initializes field state from kept value when present;
+  // - marks prop overrides required marker (`marks.note`) and select placeholder (`marks.choose`);
+  // - date field tracks incomplete date (`onIncompleteChange`, `actionsRef`) and validates "Enter a full date, or clear it." (ZSO0Wftgai).
+  const rewrites = await ports6([
+    {
+      item: 'code-31',
+      official: 'c9e77b76c-GH3LvrCo.js#V',
+      binding: `${FIELD}#j`,
+      from: '{fieldName:t,fieldSchema:n,isRequired:r,initialValue:i,hasSubmitError:o,clearSubmitError:c,onValueChange:u,disabled:f,extendedForm:p,thumbnails:h,optionDescriptions:ie}=e,',
+      to: '{fieldName:t,fieldSchema:n,isRequired:r,initialValue:i,readKeptValue:_rkv,hasSubmitError:o,clearSubmitError:c,onValueChange:u,disabled:f,extendedForm:p,thumbnails:h,optionDescriptions:ie,marks:_mks}=e,',
+      evidence: ['readKeptValue:a', 'marks:y'],
+      why: 'accept readKeptValue and marks props on ElicitationField',
+    },
+    {
+      item: 'code-31',
+      official: 'c9e77b76c-GH3LvrCo.js#V',
+      binding: `${FIELD}#j`,
+      from: '[F,Le]=l(P),',
+      to: '[_incRef]=l(()=>({current:!1})),[_actRef]=l(()=>({current:null})),[F,Le]=l(()=>{let _k=_rkv?.(t);return _k?_k.value:P}),',
+      evidence: ['let e=a?.(t);return e?e.value:j'],
+      why: 'initialize ElicitationField value from readKeptValue(fieldName) and track incomplete-date/actions refs',
+    },
+    {
+      item: 'code-31',
+      official: 'c9e77b76c-GH3LvrCo.js#V',
+      binding: `${FIELD}#j`,
+      from: 'Je=J1($,66,r)?K1($,66,r,r&&a(ke,{})):$[67],',
+      to: 'Je=_mks===void 0?r&&a(ke,{}):_mks.note,',
+      evidence: ['y===void 0?r&&f(Ue,{}):y.note'],
+      why: 'allow marks.note to override required asterisk mark',
+    },
+    {
+      item: 'code-31',
+      official: 'c9e77b76c-GH3LvrCo.js#V',
+      binding: `${FIELD}#j`,
+      from: 'let{inline:r,labelProps:i,after:o}=t===void 0?{}:t,c=r!==void 0&&r;return s(oe,{invalid:!!H,validationMode:"onSubmit",disabled:f,',
+      to: 'let{inline:r,labelProps:i,after:o,validate:_val}=t===void 0?{}:t,c=r!==void 0&&r;return s(oe,{invalid:!!H,validate:_val,actionsRef:_actRef,validationMode:"onSubmit",disabled:f,',
+      evidence: ['validate:o', 'actionsRef:$e'],
+      why: 'forward validate and actionsRef to CdsField root',
+    },
+    {
+      item: 'code-31',
+      official: 'c9e77b76c-GH3LvrCo.js#V',
+      binding: `${FIELD}#j`,
+      from: 'let e=J5($,218,c,D,Z,t,U,r,Y,I,F)?K5($,218,c,D,Z,t,U,r,Y,I,F,e=>Z(a(v,{name:D,"aria-labelledby":Y,"aria-required":r||void 0,items:e,value:F==null?null:ye(F),onChange:e=>{I(be(e)),c?.(t)},onOpenChange:e=>{e?Ue():F!==void 0&&U()},searchable:!1,clearable:!0,size:"lg"}))):$[227];',
+      to: 'let e=e=>Z(a(v,{name:D,"aria-labelledby":Y,"aria-required":r||void 0,items:e,value:F==null?null:ye(F),onChange:e=>{I(be(e)),c?.(t)},onOpenChange:e=>{e?Ue():F!==void 0&&U()},searchable:!1,clearable:!0,size:"lg",placeholder:_mks?.choose}));',
+      evidence: ['placeholder:y?.choose'],
+      why: 'pass marks.choose as select placeholder',
+    },
+    {
+      item: 'code-31',
+      official: 'c9e77b76c-GH3LvrCo.js#V',
+      binding: `${FIELD}#j`,
+      from: 'if(O==="date"){let e=typeof F=="string"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??"")):$[285],n=J4($,286,D,r,e,t)?K4($,286,D,r,e,t,a(he,{name:D,required:r,value:e,onChange:t,size:"lg"})):$[290];return J2($,291,Z,n)?K2($,291,Z,n,Z(n)):$[293]}',
+      to: 'if(O==="date"){let e=typeof F=="string"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??"")):$[285],_inc=e=>{_incRef.current=e,e||_actRef.current?.validate()},n=a(he,{name:D,required:r,value:e,onChange:t,onIncompleteChange:_inc,size:"lg"});return Z(n,{validate:()=>_incRef.current&&!r?S.formatMessage({defaultMessage:"Enter a full date, or clear it.",id:"ZSO0Wftgai"}):null})}',
+      evidence: [
+        'Ye.current=e,e||$e.current?.validate()',
+        'onIncompleteChange:i',
+        'defaultMessage:"Enter a full date, or clear it.",id:"ZSO0Wftgai"',
+      ],
+      why: 'validate incomplete optional date field with "Enter a full date, or clear it."',
+    },
+  ]);
   const cfg = {
     ...approvalElicitationV4Config(),
+    rewrites,
     async artifacts(m) {
       return {
         'index.mjs': `// Semantic names for the approval-elicitation roots (${official.referenceVersion}); generated by extract-approval-elicitation-v4.mjs.\n`

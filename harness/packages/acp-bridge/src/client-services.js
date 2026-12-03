@@ -16,11 +16,44 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { RpcError, INVALID_PARAMS } from './transport.js'
 import { insideRoots, isReadOnlyMode, realPath } from './permissions.js'
-import { SANDBOX_EXEC, sandboxAvailable, seatbeltProfile } from './sandbox.js'
+import { wrapLaunch } from './sandbox.js'
 
 const OUTPUT_LIMIT = 1024 * 1024
+
+/** Truncate `text` from the end to at most `maxBytes` UTF-8 bytes without splitting a multi-byte character. */
+function truncateTailUtf8(text, maxBytes) {
+  const buf = Buffer.from(text, 'utf8')
+  if (buf.length <= maxBytes) return text
+  let start = buf.length - maxBytes
+  while (start < buf.length && (buf[start] & 0xc0) === 0x80) start++
+  return buf.subarray(start).toString('utf8')
+}
+
+/** Consume one approved path entry (Map count or legacy Set). */
+function consumeApprovedPath(thread, target) {
+  const approved = thread?.approvedPaths
+  if (!approved) return false
+  if (approved instanceof Map) {
+    const count = approved.get(target) ?? 0
+    if (count <= 0) return false
+    if (count === 1) approved.delete(target)
+    else approved.set(target, count - 1)
+    return true
+  }
+  if (typeof approved.has === 'function' && approved.has(target)) {
+    approved.delete?.(target)
+    return true
+  }
+  return false
+}
+
+const groupAlive = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try { process.kill(-pid, 0); return true } catch (error) { return error?.code === 'EPERM' }
+}
 
 /** ENOENT as the agents expect it (ACP resource-not-found, -32002). */
 const notFound = (file) => new RpcError(-32002, `Resource not found: ${file}`, { uri: file, code: 'ENOENT' })
@@ -32,6 +65,7 @@ export class ClientServices {
   constructor(options) {
     this.options = options
     this.terminals = new Map()
+    this.reaping = new Map() // pid → { timer }
     this.seq = 0
   }
 
@@ -65,7 +99,7 @@ export class ClientServices {
     // The agent's own files (its plan files, notes) are always its to write, as its sandbox allows.
     const own = insideRoots([file], [...(this.options.agentPaths ?? []), ...(this.options.ownPaths?.() ?? [])])
     if (isReadOnlyMode(mode) && !own) throw new RpcError(-32603, `Writing ${file} is not allowed in ${mode === 'plan' ? 'Plan' : 'read-only'} mode.`)
-    if (mode !== 'bypass' && !own && !insideRoots([file], this.roots()) && !thread?.approvedPaths?.has(realPath(file))) {
+    if (mode !== 'bypass' && !own && !insideRoots([file], this.roots()) && !consumeApprovedPath(thread, realPath(file))) {
       throw new RpcError(-32603, `OpenClaude Desktop only allows writes inside the session's folders (${this.roots().join(', ')}).`)
     }
     await fs.promises.mkdir(path.dirname(file), { recursive: true })
@@ -92,8 +126,10 @@ export class ClientServices {
       case 'terminal/release': {
         const term = this.terminals.get(params.terminalId)
         if (term) {
-          if (!term.exit) this.kill(term)
+          this.kill(term)
+          if (term.profileFile) { try { fs.rmSync(term.profileFile, { force: true }) } catch {} }
           this.terminals.delete(params.terminalId)
+          this.options.onRelease?.(params.terminalId)
           this.options.onTerminal?.()
         }
         return null
@@ -117,50 +153,99 @@ export class ClientServices {
     // A bare command line (no args) runs through the shell, as agents send it.
     let file = args.length ? command : '/bin/bash'
     let argv = args.length ? args : ['-lc', command]
+    const id = `term-${process.pid}-${++this.seq}`
     const mode = thread?.permission?.mode ?? 'auto'
     const profile = mode === 'bypass' ? 'none' : isReadOnlyMode(mode) ? 'read-only' : 'workspace-write'
-    if (profile !== 'none' && sandboxAvailable()) {
-      fs.mkdirSync(path.dirname(this.options.profileFile), { recursive: true })
-      fs.writeFileSync(this.options.profileFile, seatbeltProfile({ profile, writable: this.roots(), agentPaths: this.options.agentPaths ?? [] }))
-      argv = ['-f', this.options.profileFile, file, ...argv]
-      file = SANDBOX_EXEC
-    }
-    const id = `term-${process.pid}-${++this.seq}`
+    const profilePath = path.join(path.dirname(this.options.profileFile), `${id}.sb`)
+    const extras = this.options.sandboxExtras?.() ?? {}
+    const wrapped = wrapLaunch({ command: file, args: argv }, {
+      profile,
+      writable: this.roots(),
+      agentPaths: this.options.agentPaths ?? [],
+      profileFile: profilePath,
+      ...extras,
+    })
+    file = wrapped.command
+    argv = wrapped.args
+    const createdProfile = fs.existsSync(profilePath) ? profilePath : null
     // OpenClaude Desktop's launch variables (its tools channel secret among them) never reach the agent's commands.
     const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE'))
     const child = spawn(file, argv, { cwd: workdir, env: { ...baseEnv, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
     const limit = Number.isInteger(outputByteLimit) && outputByteLimit > 0 ? outputByteLimit : OUTPUT_LIMIT
-    const term = { id, command: args.length ? [command, ...args].join(' ') : command, cwd: workdir, child, output: '', truncated: false, exit: null, startedAtMs: Date.now(), pid: child.pid }
-    term.done = new Promise((resolve) => {
-      const finish = (code, signal) => {
-        if (term.exit) return
-        term.exit = { exitCode: Number.isInteger(code) ? code : null, signal: signal ?? null }
-        resolve(term.exit)
-        this.options.onTerminal?.()
-      }
-      child.on('exit', finish)
-      child.on('error', (error) => { term.output += `\n${error.message}`; finish(127, null) })
-    })
-    const onData = (chunk) => {
-      const text = String(chunk)
+    const term = { id, command: args.length ? [command, ...args].join(' ') : command, cwd: workdir, child, output: '', truncated: false, exit: null, startedAtMs: Date.now(), pid: child.pid, profileFile: createdProfile, killTimer: null }
+    const appendOutput = (text) => {
+      if (!text) return
       term.output += text
-      if (Buffer.byteLength(term.output) > limit) {
-        term.output = term.output.slice(-limit)
+      if (Buffer.byteLength(term.output, 'utf8') > limit) {
+        term.output = truncateTailUtf8(term.output, limit)
         term.truncated = true
       }
       this.options.onOutput?.(id, text)
     }
-    child.stdout.on('data', onData)
-    child.stderr.on('data', onData)
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
+    let stdoutEnded = false
+    let stderrEnded = false
+    child.stdout.on('data', (chunk) => appendOutput(stdoutDecoder.write(chunk)))
+    child.stderr.on('data', (chunk) => appendOutput(stderrDecoder.write(chunk)))
+    child.stdout.on('end', () => { stdoutEnded = true; appendOutput(stdoutDecoder.end()) })
+    child.stderr.on('end', () => { stderrEnded = true; appendOutput(stderrDecoder.end()) })
+    term.done = new Promise((resolve) => {
+      let exitCode = null
+      let exitSignal = null
+      let exited = false
+      let settleTimer = null
+      const finish = (code, signal) => {
+        if (term.exit) return
+        clearTimeout(settleTimer)
+        settleTimer = null
+        if (term.profileFile) { try { fs.rmSync(term.profileFile, { force: true }) } catch {} term.profileFile = null }
+        term.exit = { exitCode: Number.isInteger(code) ? code : null, signal: signal ?? null }
+        resolve(term.exit)
+        this.options.onTerminal?.()
+      }
+      child.on('exit', (code, signal) => {
+        exited = true
+        exitCode = code
+        exitSignal = signal
+        if (stdoutEnded && stderrEnded) { finish(code, signal); return }
+        // Wait briefly for buffered stdout/stderr to drain ('close'), without hanging if a detached grandchild inherits pipes.
+        settleTimer = setTimeout(() => finish(exitCode, exitSignal), 50)
+        settleTimer.unref?.()
+      })
+      child.on('close', (code, signal) => finish(exited ? exitCode : code, exited ? exitSignal : signal))
+      child.on('error', (error) => { appendOutput(`\n${error.message}`); finish(127, null) })
+    })
     this.terminals.set(id, term)
     this.options.onTerminal?.()
     return { terminalId: id }
   }
 
-  kill(term) {
-    if (term.exit) return
-    try { process.kill(-term.child.pid, 'SIGTERM') } catch { try { term.child.kill('SIGTERM') } catch {} }
-    setTimeout(() => { if (!term.exit) try { process.kill(-term.child.pid, 'SIGKILL') } catch {} }, 2000).unref?.()
+  kill(term, { graceMs = 2000 } = {}) {
+    const pid = term?.child?.pid
+    if (!pid) return
+    let signaled = false
+    try {
+      process.kill(-pid, 'SIGTERM')
+      signaled = true
+    } catch (error) {
+      if (error?.code !== 'ESRCH') {
+        try { term.child.kill('SIGTERM'); signaled = true } catch {}
+      }
+    }
+    if (!signaled && term.exit) return
+    clearTimeout(term.killTimer)
+    const prev = this.reaping.get(pid)
+    if (prev) clearTimeout(prev.timer)
+    const timer = setTimeout(() => {
+      term.killTimer = null
+      this.reaping.delete(pid)
+      try { process.kill(-pid, 'SIGKILL') } catch {}
+      if (!term.exit) { try { term.child.kill('SIGKILL') } catch {} }
+    }, graceMs)
+    timer.unref?.()
+    term.killTimer = timer
+    this.reaping.set(pid, { timer })
   }
 
   /** Running terminals, for thread/backgroundTerminals/list. */
@@ -168,7 +253,33 @@ export class ClientServices {
     return [...this.terminals.values()].filter((term) => !term.exit)
   }
 
-  killAll() {
-    for (const term of this.terminals.values()) this.kill(term)
+  async killAll(graceMs = 500) {
+    const pids = new Set()
+    for (const term of this.terminals.values()) {
+      if (term.profileFile) { try { fs.rmSync(term.profileFile, { force: true }) } catch {} term.profileFile = null }
+      if (term.child?.pid) pids.add(term.child.pid)
+      this.kill(term, { graceMs: Math.max(graceMs, 2000) })
+    }
+    for (const pid of this.reaping.keys()) pids.add(pid)
+    if (!pids.size) return
+    const deadline = Date.now() + Math.max(0, graceMs)
+    while (Date.now() < deadline) {
+      let anyAlive = false
+      for (const pid of pids) if (groupAlive(pid)) { anyAlive = true; break }
+      if (!anyAlive) break
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    for (const pid of pids) {
+      const tracked = this.reaping.get(pid)
+      if (tracked) { clearTimeout(tracked.timer); this.reaping.delete(pid) }
+      if (groupAlive(pid)) {
+        try { process.kill(-pid, 'SIGKILL') } catch {}
+      }
+    }
+    for (const term of this.terminals.values()) {
+      clearTimeout(term.killTimer)
+      term.killTimer = null
+      if (!term.exit) { try { term.child.kill('SIGKILL') } catch {} }
+    }
   }
 }

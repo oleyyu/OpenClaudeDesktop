@@ -49,6 +49,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -60,7 +61,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const stagedPublicAssets = path.resolve(root, '../analysis/claude-4.16336.0-migrate-20261104/round2/chat-renderer-a/staging/public/assets/v1');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const CC1 = 'cc1aae219-BbSf__8R.js', C89 = 'c89efce1a-CleBUUAy.js', C851 = 'c851b27a8-Chd9-72r.js', KATEX_PLUGIN = 'ca129fbf3-HnH_eJBK.js';
 export const KATEX = 'cf1a02a1a-A3V2xzb_.js', REMARK_MATH = 'c6369e48b-jalMQaq2.js';
@@ -81,24 +82,28 @@ export const ROOTS = {
     h: { name: 'remarkMath', export: 'default', emit: 'default', probe: 'micromarkExtensions||=[]', features: ['function h(e) {', 'n = e || m,',
       'o = (a.micromarkExtensions ||= []),', 's = (a.fromMarkdownExtensions ||= []),', 'c = (a.toMarkdownExtensions ||= []);', '(o.push(p(n)), s.push(r()), c.push(i(n)));'] },
   },
-};
-// Located and pinned like ROOTS, not emitted: `blockedBy` says why (see the header); :b moves each into ROOTS once its
-// blocker is gone (cds-core wave 7 publicNames), never by relaxing a check.
-export const PENDING_ROOTS = {
+  // chat-cowork-1to1-20261126 transcript lane (U-ALL-FIX-1126 Q16, chat-conversation-r4-06): the Markdown group joins
+  // ROOTS. Its blocker was the cds-core-held module state its closure writes; cds-core wave cc3 (prep step) publishes
+  // the c851b27a8 latex writers (Ai / ki / Ti / wi / Si / Ei / $r / qr / ht) and the state ft's closure brings, so Mu ->
+  // Ft -> Ni reaches Ai as cds-core writer_c851b27a8_Ai (imported, never re-sliced) and the guard below finds no write
+  // to an imported binding. Ai itself stays in PENDING_ROOTS (located and pinned, not emitted: cds-core owns it).
   [CC1]: {
     EP: { name: 'ChatTextMarkdown', export: null, probe: 'directionTelemetry:S', features: ['let $ = J9(23),', 'unlinkHref: d,', 'rubyAnnotations: C', 'letterDirection: x,',
-      'directionTelemetry: S,', 'w = i !== void 0 && i;', 'm(Uv, {'], blockedBy: 'closure (through Uv = c89efce1a Mu) writes cds-core module state; see Mu' },
+      'directionTelemetry: S,', 'w = i !== void 0 && i;', 'm(Uv, {'] },
   },
   [C89]: {
     Mu: { name: 'StandardMarkdown', export: 's', probe: 'normalizationMode:o', features: ['let $ = J9(113),', 'normalizationMode: o,', 'dialect: s,', 'markedText: c,',
       'rubyAnnotations: l,', 'showHtmlComments: d,', 'deferOffscreenBlocks: f,', 'smartQuotes: te,', 'hangingQuotes: M,', 'mathPlaceholders: ne,',
-      'useStreamingFadeIn: re,'],
-      blockedBy: 'closure re-slices writers of cds-core-held module state (c851b27a8 Ai/ki/Ti/Si/wi/Ei/fi/$r/qr/ht, shared-0 mC/bC, shared-62 Va/Ha, vendor-zod k): writes to read-only imports' },
+      'useStreamingFadeIn: re,'] },
   },
+};
+// Located and pinned like ROOTS, not emitted: `blockedBy` says why (see the header); :b moves each into ROOTS once its
+// blocker is gone (cds-core wave 7 publicNames), never by relaxing a check.
+export const PENDING_ROOTS = {
   [C851]: {
     Ai: { name: 'loadLatexPlugins', export: null, probe: 'rehypeKatexGuardedAndChecked', features: ['function Ai(e) {', 'status: "ready",', 'remarkMath: r.default,',
       'rehypeKatex: n.rehypeKatexGuardedAndChecked((t) => $r(t, e, i)),', 'katex: e.default,', 'inHouseLatexPlugin: ht,', '((xr = null), (Ar = !1), (Ir = null), (Lr = null))'],
-      blockedBy: 'assigns cds-core-held c851b27a8 xr/Ar/Ir/Lr/Z/jr/Mr/Pr/Fr (wave6 unblocks: state_c851b27a8_Ai blocked by vendor-markdown ee document-at-load and the ki dynamic imports)' },
+      blockedBy: 'owned by cds-core (wave cc3 publishes it as writer_c851b27a8_Ai); EP / Mu import it from there, so it is never emitted here' },
   },
 };
 // Reviewed pins: raw declaration sha256 (official bytes) of every root, pending ones included (`--locate` prints them).
@@ -119,9 +124,26 @@ export const HOST_ADAPTERS = {
   'shared-0-CnnWnVrT.js#eP': { name: 'reportHandledError', from: HERE, features: ['var eP = P(iP, N.O11Y_INTERNALS);'],
     also: { iP: ['source: "handled_severe",', 'handled_reason: e,'] } },
 };
+const PENDING_HOST_ADAPTERS_DRAFT = {
+  // U-ALL-FIX-1126 r4-06 (transcript lane): react-intl useIntl (vendor-intl q) and FormattedMessage (Gt), read by Mu's code
+  // block / citation / link copy and shared-12 J. Sliced, they read cds-core's react-intl context, which no IntlProvider in
+  // the app fills; the host i18n answers them instead (source-routines-shared-adapters.jsx, as chat-side-chat-v4 does).
+  'vendor-intl-BJgYK7RA.js#q': { name: 'useIntl', from: 'src/source-routines-shared-adapters.jsx', features: ['return (Mt(e), e);'] },
+  'vendor-intl-BJgYK7RA.js#Gt': { name: 'FormattedMessage', from: 'src/source-routines-shared-adapters.jsx', features: ['var Gt = a(Wt, Ut);'] },
+  'shared-0-CnnWnVrT.js#H': { name: 'logO11yInternals', from: HERE, features: ['var H = P(Zw, N.O11Y_INTERNALS);'] },
+  'shared-123-1Hc1RTKl.js#PD': { name: 'ChatSourceFavicon', from: HERE, features: ['name: "Globe",', 'customSize: l + 2,',
+    'fallbackSvg: r,', 'disableServerUrlLookups: t,', 'skipPrivateSuffixHosts: o,', 'if (!c) return m;'] },
+};
 export const ADAPTER_PINS = {
   'shared-0-CnnWnVrT.js#eP': 'cc9c7858d1d485031e8d798e43b910389b27f8487bf21cbe86b3e3513a77f671',
+  'shared-0-CnnWnVrT.js#H': 'e13bfb51ca0c80f098c73bedd739282ad7ea49e70db956178d06103fc7ca872b',
+  'shared-123-1Hc1RTKl.js#PD': '9729566c62397233832f901a1d7569f9fb89894088b012fde701b1190bd99c71',
+  // the same declarations chat-side-chat-v4 adapts (its ADAPTER_PINS).
+  'vendor-intl-BJgYK7RA.js#q': 'edf793bc7b87ae9a38cea39d25d752a5bcfef1d492e06a2219e120311feaaec0',
+  'vendor-intl-BJgYK7RA.js#Gt': 'bde2ec1630e0a679fa4135cf75389568e77fa98fdcb08519af8104d5306ff5b5',
 };
+// chat-cowork-1to1-20261126 (Q16): the Markdown roots are emitted, so the two drafts below are real boundaries now.
+Object.assign(HOST_ADAPTERS, PENDING_HOST_ADAPTERS_DRAFT);
 for (const key of Object.keys(HOST_ADAPTERS)) if (ADAPTER_PINS[key] === undefined) throw Error(`adapter ${key}: no reviewed pin`);
 // Unit :b drafts for the pending closure (surveyed with `--survey-pending --with-drafts`, never used by generation): the
 // two host boundaries 3.6556.2 already drew on the same paths. They are not in HOST_ADAPTERS (no adapter is written for
@@ -132,14 +154,10 @@ for (const key of Object.keys(HOST_ADAPTERS)) if (ADAPTER_PINS[key] === undefine
 //   shared-123 PD (exported eg): the source favicon (Globe fallback, server favicon lookups through ta -> shared-62 Ga ->
 //     Ha / Va, the public-suffix parser load writing shared-62 Na / Ma / za / Pa). 3.6556.2: shared-78 WF adapter
 //     ChatSourceFavicon (the renderer CSP forbids the favicon service; the host draws WF's own Globe fallback).
-export const PENDING_HOST_ADAPTERS = {
-  'shared-0-CnnWnVrT.js#H': { name: 'logO11yInternals', from: HERE, features: ['var H = P(Zw, N.O11Y_INTERNALS);'] },
-  'shared-123-1Hc1RTKl.js#PD': { name: 'ChatSourceFavicon', from: HERE, features: ['name: "Globe",', 'customSize: l + 2,',
-    'fallbackSvg: r,', 'disableServerUrlLookups: t,', 'skipPrivateSuffixHosts: o,', 'if (!c) return m;'] },
-};
+export const PENDING_HOST_ADAPTERS = {};
 
 // Pure bindings a linked area slices without exporting, cut again here (none in :a).
-const linkedCopies = {};
+
 // Unit :b, for the pending closure (survey `--with-drafts`; joins linkedCopies when the pending roots are emitted):
 // turn-plan-v4 shared-92.mjs slices shared-92's secret scanner without exporting it (56 bindings, reached from the
 // Markdown code path). Reviewed as pure (round2/chat-renderer-b/tools/unexported-classified.json): 17 functions, regular
@@ -152,10 +170,16 @@ export const PENDING_LINKED_COPIES = Object.fromEntries([
   'oj', 'aj', 'XA', 'QA', 'ZA', 'tj', 'Tj', 'uj', 'lj', 'wj', 'Ej', 'fj', 'Mj', 'kj', 'dj', 'Dj', 'Oj', 'jj', 'Cj',
   'Aj', 'Fj', 'Sj', 'Pj', 'Nj', '$A', 'ej', 'vj', 'pj', 'hj', 'gj', '_j', 'mj', 'Lj', 'bj', 'yj', 'xj', 'Ij',
 ].map(name => [`shared-92-BOgyxePb.js#${name}`, 'a pure binding turn-plan-v4 shared-92.mjs slices without exporting (secret scanner)']));
+// chat-cowork-1to1-20261126 (Q16): with the Markdown roots emitted, turn-plan-v4's unexported secret scanner is cut again
+// here (PENDING_LINKED_COPIES, reviewed pure in unit :b).
+const linkedCopies = { ...PENDING_LINKED_COPIES };
 export const LINKED_AREAS = ['chat-markdown-v4', 'r3b-transcript-v4', 'routines-shared-v4', 'working-line-v4', 'cowork-progress-v4', 'turn-plan-v4',
   // 3.6556.2 linked cowork-approval's shared-52 Qq (push all of an array, copying a self-append); 4.16336.0 is shared-123
   // ZS (`let n = t === e ? e.slice() : t; for (let t of n) e.push(t)`), which frame-sidebar-nav exports (D1: one copy).
   { area: 'frame-sidebar-nav', modules: ['shared-123.mjs'] },
+  // U-ALL-FIX-1126 (transcript lane): EP / Mu's closure reaches shared-38's artifact block (qa ArtifactBlock and its parts),
+  // which chat-artifact-card-v4 holds (D1: one copy; its test pins that no other graph cuts qa).
+  'chat-artifact-card-v4',
 ];
 // Unit :b: the main-workflow regions the 3.6556.2 renderer linked (transcript-rows, chat-artifact-card, chat-knowledge,
 // session-rail, session-rail-sections), on their 4.16336.0 graphs. The emitted closure (ROOTS) reaches none of them, so
@@ -164,14 +188,20 @@ export const LINKED_AREAS = ['chat-markdown-v4', 'r3b-transcript-v4', 'routines-
 // LINKED_AREAS together with the pending roots. An area without a 4.16336.0 manifest yet is skipped by the survey and
 // reported (mainWorkflowDepRule: never linked to its 3.6556.2 directory).
 export const MAIN_WORKFLOW_AREAS = ['transcript-rows-v4', 'chat-artifact-card-v4', 'chat-knowledge-v4', 'session-rail-v4', 'session-rail-sections-v4'];
-const target = file => `${/^(shared-\d+|shared-frame|vendor-[a-z]+(?:-\d+)?|rolldown-runtime|preload-helper|c[0-9a-f]+)-/.exec(file)[1]}.mjs`;
+// Two chunks of one prefix (ce8acc63b, the Markdown pipeline's two small helpers) keep their hash so their targets stay
+// apart, as the 3.6556.2 renderer named them.
+const FULL_NAMED = new Set(['ce8acc63b-DgynHTYa.js', 'ce8acc63b--p2KTarf.js']);
+const target = file => FULL_NAMED.has(file) ? file.replace(/\.js$/, '.mjs')
+  : `${/^(shared-\d+|shared-frame|shared-styles|vendor-[a-z]+(?:-\d+)?|rolldown-runtime|preload-helper|c[0-9a-f]+)-/.exec(file)[1]}.mjs`;
 // Chunks the original loads with import("./<chunk>.js") (c851b27a8 ki): emitted under their own file name, so the
 // original specifiers resolve when the loader joins this graph.
 const LAZY_NAMED = new Set([KATEX_PLUGIN, KATEX, REMARK_MATH]);
 const targetOf = file => LAZY_NAMED.has(file) ? file : target(file);
 // The originals the roots read that no linked area, adapter or cds-core publicName answers, one module per chunk (listing
 // a chunk the closure never enters, or entering one not listed, stops generation).
-export const MODULE_CHUNKS = ['shared-11-CNsu0Zu8.js', 'shared-31-C9BqSSuD.js', 'vendor-markdown-CoTLcoVs.js', C851];
+// chat-cowork-1to1-20261126 (Q16): with EP / Mu emitted the closure enters the Markdown pipeline's chunks (the survey's
+// planned modules; transcript/fix/logs/survey-pending-nomain.json).
+export const MODULE_CHUNKS = ['vendor-markdown-CoTLcoVs.js', 'vendor-zod-fszujTq6.js', 'shared-31-C9BqSSuD.js', C851, 'shared-0-CnnWnVrT.js', 'shared-92-BOgyxePb.js', 'shared-183-B2N6Zy4J.js', 'shared-5-u8kha2eH.js', 'shared-styles-DLE26zl_.js', 'shared-11-CNsu0Zu8.js', 'cf545579a-BPCUX83x.js', 'shared-frame-CJdE5Ria.js', 'shared-25-D-aF0gt9.js', 'c0ba26da8-cmxUWOw1.js', 'c76f98194-DmZF7TeF.js', 'shared-153-DMw2VzSq.js', 'ce8acc63b-DgynHTYa.js', 'ce8acc63b--p2KTarf.js', 'c705ac639-C2fv2F4z.js', 'cbc59f611-C-NPDqZZ.js', 'shared-33-DtdykY0y.js', /* vendor-intl: host adapters */ 'shared-62-DoCqVpIq.js', 'vendor-all-0-uUCo-eCX.js', 'shared-4-C_EiQb9h.js', 'shared-12-DVKzjo12.js', 'shared-2-CsjIBQD8.js', /* shared-38: imported from chat-artifact-card-v4 */ 'shared-39-ZCs0lAwB.js', 'shared-123-1Hc1RTKl.js', 'shared-36-fqRFYwOb.js'];
 // Copied byte for byte under their own names (runSlicer verbatim; sha256 in the manifest): cf1a02a1a is the KaTeX bundle
 // the desktop ships (katex 0.16.47 inlined behind rolldown's __export helper; its top level runs `for (var gt = …)`
 // symbol-table loops a declaration slicer cannot cut), and its only import, rolldown-runtime (the bundler's pure interop
@@ -180,7 +210,8 @@ export const MODULE_CHUNKS = ['shared-11-CNsu0Zu8.js', 'shared-31-C9BqSSuD.js', 
 export const VERBATIM_CHUNKS = [KATEX];
 const modules = [
   ...Object.entries(ROOTS).map(([file, roots]) => ({
-    source: file, target: targetOf(file),
+    // cc1aae219 EP is private (export null): the module is internal, as extract-chat-messages-v4.mjs marks its private roots.
+    source: file, target: targetOf(file), internal: Object.values(roots).some(r => r.export === null),
     exports: Object.fromEntries(Object.entries(roots).map(([local, r]) => [local, r.emit ?? r.name])),
     features: Object.fromEntries(Object.entries(roots).map(([local, r]) => [local, r.features])),
   })),
@@ -333,6 +364,27 @@ export async function importedWrites(manifest, cache = new Map()) {
   return found;
 }
 
+// claude-6.28899.6-1to1-20261130 chat-15 (scripts/official-6-ports.mjs, runSlicer rewrites): 6.28899.6 renamed the CSS module
+// of the Markdown renderer (shared-styles-B9XYWzDM.js e: _ta2es_ instead of _4za3l_, same rules in shared-styles-DyIGYKNa.css,
+// which the app loads); the 4.16336.0 cut names the 6 classes, so the restated _4za3l_ rules are no longer read by this graph.
+// Not ported: StandardMarkdown's LaTeX wait gate (4.16 Mu `Ge !== "ready"`), rewritten in 6 c89efce1a cl around new state.
+const STYLES_6 = 'shared-styles-B9XYWzDM.js#e';
+const PORTS_6 = ['animating_4za3l_10', 'wordAnimating_4za3l_12', 'fadeInText_4za3l_1', 'blocks_4za3l_47'].map(name => ({
+  item: 'chat-15', official: STYLES_6, binding: 'shared-styles-DLE26zl_.js#e',
+  from: `"_${name}"`, to: `"_${name.replace('_4za3l_', '_ta2es_')}"`, why: 'renderer CSS module class (same rule as 4.16)' }));
+// claude-6.28899.6-1to1 chat-23 (r2-fix): 6.28899.6 moved the Markdown table (4.16 c89efce1a uu) to ca10a5576 Ct and gave its
+// scroll holder `touch:scroll-fade-x focus-visible:mask-none [:root:not([dir=rtl])_&:dir(rtl)]:mask-none` (rules in the loaded
+// c6a992d55-8S23x7Br.css). xt is 4.16 cf545579a n = "md-table-scroll", the text 6 inlines.
+const TABLE_SCROLL_6 = ' touch:scroll-fade-x focus-visible:mask-none [:root:not([dir=rtl])_&:dir(rtl)]:mask-none';
+PORTS_6.push(
+  { item: 'chat-23', official: 'ca10a5576-C4koT8Bv.js#Ct', binding: 'c89efce1a-CleBUUAy.js#uu',
+    from: '`${xt} prose-scroll print:overflow-x-visible`', to: `\`\${xt} prose-scroll print:overflow-x-visible${TABLE_SCROLL_6}\``,
+    evidence: [`"md-table-scroll prose-scroll print:overflow-x-visible${TABLE_SCROLL_6}"`],
+    why: 'the prose table scroll holder fades its edges on touch and drops the mask while focused or right-to-left' },
+  { item: 'chat-23', official: 'ca10a5576-C4koT8Bv.js#Ct', binding: 'c89efce1a-CleBUUAy.js#uu',
+    from: '`${xt} overflow-x-auto w-full mb-6 print:overflow-x-visible`', to: `\`\${xt} overflow-x-auto w-full mb-6 print:overflow-x-visible${TABLE_SCROLL_6}\``,
+    evidence: [`"md-table-scroll overflow-x-auto w-full mb-6 print:overflow-x-visible${TABLE_SCROLL_6}"`],
+    why: 'the non-prose table scroll holder: same touch fade and mask rules' });
 export function chatRendererV4Config(extra = {}) {
   return {
     name: 'chat renderer (4.16336.0)', generator: 'extract-chat-renderer-v4.mjs', output: path.join(root, CHAT_RENDERER_V4_OUTPUT),
@@ -362,6 +414,7 @@ export async function extractChatRendererV4({ check = false, dryRun = false } = 
   if (writes.length) throw Error(`emitted declarations assign bindings this graph imports (read-only; the writer belongs to the state's owner):\n  ${writes.map(w => `${w.module}: ${w.file}#${w.writer} writes ${w.writes} (${w.kind} ${w.from ?? w.importedFrom} ${w.as})`).join('\n  ')}`);
   if (dryRun) return planned;
   const cfg = chatRendererV4Config({
+    rewrites: await ports6(PORTS_6),
     async artifacts(m) {
       return {
         'index.mjs': `// Semantic names for the chat-renderer roots (${official.referenceVersion}); generated by extract-chat-renderer-v4.mjs.\n`

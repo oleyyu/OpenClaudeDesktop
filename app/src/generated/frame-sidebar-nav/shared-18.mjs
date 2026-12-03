@@ -32,7 +32,7 @@ import {
   useEventCallback as gt,
 } from "../cds-core/shared-0.mjs";
 import { jg as ui } from "../cds-core/shared-1.mjs";
-import { id as ga } from "../cds-core/shared-123.mjs";
+import { id as ga, W$ as ia } from "../cds-core/shared-123.mjs";
 import {
   $N,
   AM,
@@ -171,7 +171,6 @@ import {
   Of as fo,
   CY as ha,
   Ah as ho,
-  W$ as ia,
   Ny as io,
   HB as jo,
   fR as ko,
@@ -1854,11 +1853,11 @@ var cP =
 var lP = "data-wrap-label";
 var uP = { [lP]: "" };
 var dP = v(
-  "w-full shrink-0 border-none text-start text-[length:var(--df-row-font)] text-secondary",
+  "w-full shrink-0 border-none text-start text-[length:var(--df-row-font)] text-primary",
   {
     variants: {
       variant: {
-        nav: "flex items-center gap-[var(--df-row-gap)] h-[var(--df-row-h)] px-[var(--df-row-px)] [&_.df-leading-slot]:text-secondary data-[selected=focused]:[&_.df-leading-slot]:text-primary",
+        nav: "flex items-center gap-[var(--df-row-gap)] h-[var(--df-row-h)] px-[var(--df-row-px)] [&_.df-leading-slot]:text-secondary [.km-list_&]:[&_.df-leading-slot]:text-primary data-[selected=focused]:[&_.df-leading-slot]:text-primary",
         recent:
           "flex items-center gap-[var(--df-row-gap)] h-[var(--df-row-h)] px-[var(--df-row-px)]",
         session: `flex ${oP} pe-[var(--df-row-px)]`,
@@ -2321,7 +2320,7 @@ function hP(e) {
     ae = C !== void 0 && ie,
     oe = ee && z !== void 0 && ie,
     se = oe && !ae,
-    ce = !oe || se,
+    ce = !oe,
     le = W && ae,
     ue = G && ae && !le && !oe && !f,
     de = w === !0 ? "focused" : w || void 0,
@@ -2480,7 +2479,8 @@ function hP(e) {
                   children: [
                     s &&
                       m("span", {
-                        className: "df-leading-slot text-secondary",
+                        className:
+                          "df-leading-slot text-secondary [.km-list_&]:text-primary",
                         children: s,
                       }),
                     s
@@ -2495,11 +2495,6 @@ function hP(e) {
             : re
               ? g(x, {
                   children: [
-                    s &&
-                      m("span", {
-                        className: "df-leading-slot text-secondary",
-                        children: s,
-                      }),
                     m("span", {
                       "data-row-label": s ? "" : "iconless",
                       className: p(
@@ -2547,14 +2542,21 @@ function hP(e) {
                               children: Me,
                             }),
                     }),
+                    s &&
+                      m("span", {
+                        className:
+                          "df-leading-slot order-first text-secondary [.km-list_&]:text-primary",
+                        children: s,
+                      }),
                     z !== void 0 &&
                       m("span", {
                         className: p(
                           "shrink-0 flex items-center gap-1.5 text-xs text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
                           oe
-                            ? se
-                              ? "me-[calc(var(--df-row-ctl-inset,calc((var(--df-row-h)-var(--df-row-ctl))/2))-var(--df-row-pad-end,var(--df-row-px)))]"
-                              : "me-[calc(var(--df-row-ctl-inset,calc((var(--df-row-h)-var(--df-row-ctl))/2))+var(--df-row-ctl)+var(--df-deco-extra,0px)-var(--df-row-pad-end,var(--df-row-px)))]"
+                            ? [
+                                "me-[calc(var(--df-row-ctl-inset,calc((var(--df-row-h)-var(--df-row-ctl))/2))+var(--df-row-ctl)+var(--df-deco-extra,0px)-var(--df-row-pad-end,var(--df-row-px)))]",
+                                "pe-[var(--df-shown-before-menu,0px)]",
+                              ]
                             : "pe-[calc((var(--df-leading-slot)-var(--df-icon-size))/2)]",
                         ),
                         children: z,
@@ -2652,7 +2654,7 @@ function hP(e) {
               Y,
               cP,
               "hit-row-main",
-              aP,
+              "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
               "group",
               n,
             ),
@@ -2722,10 +2724,11 @@ function hP(e) {
           p(
             dP({ variant: V, wrapLabel: K, described: J }),
             Y,
-            aP,
-            "hit-row-main rounded-[var(--df-radius-pill)] data-[selected=focused]:text-primary",
+            "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
+            "hit-row-main rounded-[var(--df-radius-pill)]",
             "touch:group-data-[touch-menu]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+4px)]",
             "group-data-[action-at-rest]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+var(--spacing))]",
+            "data-[beside-menu]:pe-[calc(var(--df-row-px)+var(--df-row-ctl)+var(--spacing))]",
           ),
         )
       : $[132],
@@ -2767,37 +2770,31 @@ function hP(e) {
           }),
         )
       : $[146],
-    nt = J4($, 147, u, C, Ue, le)
-      ? K4(
-          $,
-          147,
-          u,
-          C,
-          Ue,
-          le,
-          C !== void 0 &&
-            (le
-              ? m(RP, { menuOpen: u, topClass: Ue, children: C })
-              : m("span", {
-                  "data-size": "xs",
-                  "data-row-decoration": "",
-                  "aria-hidden": u || void 0,
-                  className: p(
-                    IP,
-                    Ue,
-                    "w-[var(--df-row-ctl)]",
-                    LP,
-                    u
-                      ? "opacity-0"
-                      : "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
-                  ),
-                  children: C,
-                })),
-        )
-      : $[151],
+    nt =
+      C !== void 0 &&
+      (le
+        ? m(RP, { menuOpen: u, topClass: Ue, children: C })
+        : m("span", {
+            "data-size": "xs",
+            "data-row-decoration": "",
+            "aria-hidden": (u && !(B === null && l === void 0)) || void 0,
+            className: p(
+              IP,
+              Ue,
+              "w-[var(--df-row-ctl)]",
+              !(B === null && l === void 0) &&
+                p(
+                  LP,
+                  u
+                    ? "opacity-0"
+                    : "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 not-touch:group-has-[[data-cds=Button]_[data-cds=Spinner]]:opacity-0 not-touch:group-data-[menu-at-rest]:opacity-0",
+                ),
+            ),
+            children: C,
+          })),
     rt = u
       ? "opacity-100"
-      : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto touch:group-data-[touch-menu]:opacity-100 touch:group-data-[touch-menu]:pointer-events-auto group-data-[action-at-rest]:opacity-100 group-data-[action-at-rest]:[pointer-events:inherit]",
+      : "opacity-0 pointer-events-none has-[[data-cds=Spinner]]:opacity-100 motion-safe:has-[[data-cds=Spinner]]:transition-opacity motion-safe:has-[[data-cds=Spinner]]:delay-150 motion-safe:has-[[data-cds=Spinner]]:duration-0 group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto touch:group-data-[touch-menu]:opacity-100 touch:group-data-[touch-menu]:pointer-events-auto group-data-[action-at-rest]:opacity-100 group-data-[action-at-rest]:[pointer-events:inherit] not-touch:group-data-[menu-at-rest]:opacity-100 not-touch:group-data-[menu-at-rest]:[pointer-events:inherit]",
     it = J2($, 152, Ue, rt)
       ? K2(
           $,
@@ -2812,10 +2809,21 @@ function hP(e) {
         )
       : $[154],
     at = J4($, 155, i, l, je, se)
-      ? K4($, 155, i, l, je, se, i !== void 0 && l !== void 0 ? i(je, se) : je)
+      ? K4($, 155, i, l, je, se, i !== void 0 && l !== void 0 ? i(je) : je)
       : $[159],
     ot = J3($, 160, it, at, B)
-      ? K3($, 160, it, at, B, g("div", { className: it, children: [B, at] }))
+      ? K3(
+          $,
+          160,
+          it,
+          at,
+          B,
+          g("div", {
+            "data-row-controls": "",
+            className: it,
+            children: [B, at],
+          }),
+        )
       : $[163];
   return J5($, 164, de, We, Ge, Ke, qe, Je, Ye, Xe, tt, nt, ot)
     ? K5(
@@ -2842,6 +2850,8 @@ function hP(e) {
           "data-context-menu-open": Je,
           "data-touch-menu": Ye,
           "data-action-at-rest": Xe,
+          "data-menu-at-rest":
+            (de !== void 0 && !H && l != null && B === void 0) || void 0,
           children: [tt, nt, ot],
         }),
       )
@@ -2888,7 +2898,7 @@ function RP(e) {
   let s = t || void 0,
     c = t
       ? "opacity-0"
-      : "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
+      : "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 not-touch:group-has-[[data-cds=Button]_[data-cds=Spinner]]:opacity-0 not-touch:group-data-[menu-at-rest]:opacity-0",
     l = J2($, 2, c, n)
       ? K2(
           $,
@@ -2991,8 +3001,8 @@ function KP(e) {
           $,
           4,
           p(
-            "df-row-control size-6 flex items-center justify-center rounded-md text-secondary hover:text-primary hover:bg-[var(--df-hover)]",
-            aP,
+            "df-row-control size-6 flex items-center justify-center rounded-md text-primary hover:bg-[var(--df-hover)]",
+            "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
           ),
         )
       : $[4],
@@ -3165,6 +3175,26 @@ function nF(e) {
       )
     : $[28];
 }
+var rFNoRowSections = new WeakMap();
+function rFNoRowRef(e) {
+  if (e === null) return;
+  let t = [];
+  for (let n = e.parentElement; n?.parentElement; n = n.parentElement) {
+    let e = n.parentElement;
+    e.firstElementChild === n &&
+      e.classList.contains("group/section") &&
+      (rFNoRowSections.set(e, (rFNoRowSections.get(e) ?? 0) + 1),
+      e.setAttribute("data-no-row-section", ""),
+      t.push(e));
+  }
+  return () => {
+    for (let e of t) {
+      let t = (rFNoRowSections.get(e) ?? 1) - 1;
+      (rFNoRowSections.set(e, t),
+        t === 0 && e.removeAttribute("data-no-row-section"));
+    }
+  };
+}
 function rF(
   {
     className: e,
@@ -3184,13 +3214,14 @@ function rF(
     y = v ? "auto" : void 0,
     b = v ? Xg : void 0,
     x = p(
-      "group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-24px)/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted",
+      "group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted [:where(.dframe-sidebar)_&]:text-primary",
       qP,
     ),
     S = o === "group" ? "group" : void 0,
     C = l ? "" : void 0;
   if (!n)
     return g("div", {
+      ref: h === void 0 ? void 0 : rFNoRowRef,
       "data-sidebar-group-label": "",
       "data-kind": S,
       "data-rowless": C,
@@ -3216,6 +3247,7 @@ function rF(
     });
   let w = tP;
   return g("div", {
+    ref: h === void 0 ? void 0 : rFNoRowRef,
     "data-sidebar-group-label": "",
     "data-kind": S,
     "data-rowless": C,
@@ -3233,9 +3265,9 @@ function rF(
             onClick: n,
             "aria-expanded": !t,
             className: p(
-              "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
+              "hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
               rP,
-              "group/label -my-1 -ms-1 flex min-w-0 flex-1 items-center rounded-[var(--df-radius-pill)] py-1 ps-1 text-start hover:text-secondary",
+              "group/label -my-1 -ms-1 flex min-w-0 flex-1 items-center rounded-[var(--df-radius-pill)] py-1 ps-1 text-start hover:text-primary",
               "gap-1.25",
             ),
             children: [
@@ -3253,21 +3285,30 @@ function rF(
                   }),
               a != null &&
                 m("span", {
-                  "data-group-mark": "",
                   className:
                     "flex shrink-0 text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
                   children: a,
                 }),
               m(X, {
-                customSize: 14,
-                name: "CaretRightFilled",
+                "data-open": t ? void 0 : "",
                 "data-group-caret": "stays",
-                style: w,
-                rotate: t ? 0 : 90,
+                name: "CaretDownSmall",
+                size: "md",
                 className: p(
-                  "shrink-0 transition-transform duration-fast motion-reduce:transition-none group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100",
-                  "opacity-100",
+                  "transition-transform duration-fast motion-reduce:transition-none",
+                  t && "-rotate-90 page-rtl:rotate-90",
+                  p(
+                    "group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100",
+                    "opacity-100",
+                  ),
                 ),
+                style: {
+                  width: "0.7em",
+                  height: "0.7em",
+                  contain: "layout paint",
+                  pointerEvents: "none",
+                  translate: "0 0.5px",
+                },
               }),
               i != null &&
                 m("span", {

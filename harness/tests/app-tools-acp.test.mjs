@@ -23,19 +23,16 @@ const TOOLS = {
   CODE_DESKTOP_AGENT_TOOLS_TOKEN: 'tok',
 }
 
-function bridge({ adapter = adapterById('kimi'), env = {}, home = tmp() } = {}) {
-  const kimiHome = path.join(home, '.kimi-code')
-  fs.mkdirSync(kimiHome, { recursive: true })
+function bridge({ adapter = { ...adapterById('antigravity'), spareHost: false }, env = {}, home = tmp() } = {}) {
   const logFile = path.join(home, 'agent.log')
   const toServer = new PassThrough()
   const toClient = new PassThrough()
   const server = serve({
     input: toServer, output: toClient, adapter, log: () => {},
     env: {
-      PATH: process.env.PATH, HOME: home, KIMI_CODE_HOME: kimiHome, QWEN_HOME: path.join(home, '.qwen'), CODE_DESKTOP_AGENT_BINARY: FAKE_AGENT, CODE_DESKTOP_AGENT_RUNNER: 'node',
+      PATH: process.env.PATH, HOME: home, CODE_DESKTOP_AGENT_BINARY: FAKE_AGENT, CODE_DESKTOP_AGENT_RUNNER: 'node',
       CODE_DESKTOP_NODE_BINARY: process.execPath, CODE_DESKTOP_AGENT_VERSION: '1.0.0', CODE_DESKTOP_BRIDGE_STATE: path.join(home, 'state'), CODE_DESKTOP_ACP_NO_SANDBOX: '1',
-      QWEN_CODE_SYSTEM_SETTINGS_PATH: path.join(home, 'no-qwen-system.json'), GEMINI_CLI_SYSTEM_SETTINGS_PATH: path.join(home, 'no-system-settings.json'),
-      FAKE_ACP_LOG: logFile, FAKE_ACP_WIRE: path.join(kimiHome, 'sessions', 'wd_test'), ...env,
+      FAKE_ACP_LOG: logFile, ...env,
     },
   })
   const notes = []
@@ -82,7 +79,6 @@ test('app-tools.js: the ACP entry carries the server env, the socket, the token 
   assert.equal(withRunAsNodeInCommand(plain), plain)
   const app = { name: 'x', command: 'C:\\App.exe', args: ['s.mjs'], env: { ELECTRON_RUN_AS_NODE: '1' } }
   assert.equal(withRunAsNodeInCommand(app, 'win32'), app)
-  assert.equal(adapterById('gemini').mcpDropsRunAsNode, true)
   assert.equal(acpAppToolsServer(server, null), null)
   assert.equal(acpAppToolsServer(null, 'thread-1'), null)
   assert.equal(appToolsServer({ ...TOOLS, CODE_DESKTOP_AGENT_TOOLS_SERVER: 'nope' }), null)
@@ -131,7 +127,7 @@ test('ACP: new threads use the app’s start token, reopened ones their id; disc
 })
 
 test('ACP: a fork opens in its own process, its server named by the fork’s id', async () => {
-  const b = bridge({ adapter: adapterById('qwen'), env: TOOLS })
+  const b = bridge({ adapter: { ...adapterById('antigravity'), spareHost: false, forkSession: async (_ctx, id) => `${id}-fork` }, env: TOOLS })
   try {
     await b.call('initialize', {})
     const { thread } = await b.call('thread/start', { cwd: b.home })
@@ -160,35 +156,11 @@ test('ACP: a code_desktop call needs no card, even in Ask mode; another server�
     await b.call('initialize', {})
     const { thread } = await b.call('thread/start', { cwd: b.home, approvalPolicy: 'untrusted', sandbox: 'workspace-write' })
     const replies = () => b.notes.filter((note) => note.method === 'item/agentMessage/delta').map((note) => note.params.delta).filter((text) => text.startsWith('mcp:'))
-    await b.turn(thread.id, 'mcp-call mcp__code_desktop__ping')
+    await b.turn(thread.id, 'mcp-call mcp_code_desktop_ping')
     assert.deepEqual(replies(), ['mcp:approve_once'])
     assert.equal(b.requests.length, 0)
-    await b.turn(thread.id, 'mcp-call mcp__github__create_issue')
+    await b.turn(thread.id, 'mcp-call mcp_github_create_issue')
     assert.ok(b.requests.some((request) => /requestApproval/.test(request.method)), 'another server’s call raised a card')
     assert.deepEqual(replies(), ['mcp:approve_once', 'mcp:approve_once'])
   } finally { await b.close() }
-})
-
-test('Gemini: OpenClaude Desktop’s server joins a user mcp.allowed list in the thread’s settings overlay (never the user’s file)', () => {
-  const gemini = adapterById('gemini')
-  const home = tmp()
-  fs.mkdirSync(path.join(home, '.gemini'), { recursive: true })
-  const userFile = path.join(home, '.gemini', 'settings.json')
-  const user = { security: { auth: { selectedType: 'gemini-api-key' } }, mcp: { allowed: ['github'] } }
-  fs.writeFileSync(userFile, JSON.stringify(user))
-  const env = { HOME: home, PATH: process.env.PATH, GEMINI_API_KEY: 'k', GEMINI_CLI_SYSTEM_SETTINGS_PATH: path.join(home, 'none.json') }
-  const ctx = { env, stateDir: path.join(home, 'state'), log: () => {}, program: {}, mcpServerNames: () => [] }
-  const out = gemini.launch(ctx, { threadDir: path.join(home, 't'), cwd: home, writable: [home], appTools: 'code_desktop' })
-  const overlay = JSON.parse(fs.readFileSync(path.join(out.env.GEMINI_CLI_HOME, '.gemini', 'settings.json'), 'utf8'))
-  assert.deepEqual(overlay.mcp.allowed, ['github', 'code_desktop'])
-  assert.deepEqual(JSON.parse(fs.readFileSync(userFile, 'utf8')), user)
-  // No allowed list: nothing to add (Gemini allows every server).
-  fs.writeFileSync(userFile, JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } } }))
-  const plain = gemini.launch(ctx, { threadDir: path.join(home, 't2'), cwd: home, writable: [home], appTools: 'code_desktop' })
-  const plainOverlay = JSON.parse(fs.readFileSync(path.join(plain.env.GEMINI_CLI_HOME, '.gemini', 'settings.json'), 'utf8'))
-  assert.equal(plainOverlay.mcp?.allowed, undefined)
-  // The overlay home only carries the Plan Mode policy for OpenClaude Desktop's tools (see the Plan Mode test).
-  assert.deepEqual(plainOverlay.policyPaths, [path.join(home, 't2', 'gemini-home', '.gemini', 'policies'), path.join(home, 't2', 'code-desktop-policy.toml')])
-  // Its calls read as the code_desktop server's (an underscore in the server name).
-  assert.deepEqual(gemini.classify({ toolCallId: 'mcp_code_desktop_preview_click__1' }, { mcpServerNames: () => ['code_desktop'] }), { type: 'mcp', server: 'code_desktop', tool: 'preview_click' })
 })

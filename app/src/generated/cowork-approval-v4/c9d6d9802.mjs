@@ -6,7 +6,7 @@ import {
 } from "../../source-cowork-approval-v4-adapters.jsx";
 import { nF as i } from "../approval-titles-v4/shared-123-1Hc1RTKl.mjs";
 import { d } from "../cds-core/c9d6d9802.mjs";
-import { X as o } from "../frame-sidebar-nav/shared-183.mjs";
+import { X as o } from "../cds-core/shared-183.mjs";
 import {
   J1,
   J2,

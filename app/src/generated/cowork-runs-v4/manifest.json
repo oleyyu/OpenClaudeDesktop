@@ -149,7 +149,7 @@
       "target": "c21f11e6d.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "b5940a878ed3cc582c979da8362590bac60b81fd8c7c1b9b6feb5ef6fdb8b9ef",
+      "sha256": "a48acd4f63115d0a03327fb5e2109e0eb89a3528680902cc414207e1e28fd878",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -665,6 +665,136 @@
         "if(pi(r.name,\"delete_trigger\")||pi(r.name,\"fire_trigger\"))",
         "if(!pi(r.name,\"send_later\"))continue;"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#gT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#nm (cowork-r2-01): forward heldPx and listRef into the runs list component (6 ce5658dc8)",
+      "fromSha256": "25bce868f9639ce9be5024d2ea69111910c0110894d054a16531ef39d4be7478",
+      "toSha256": "734308fcf26a2e95a7ad87ea9c0cb637e9ae038b37768daaeda517edce131421",
+      "from": "p(xT,{scheduledTaskId:t,taskDisplayName:s,runs:y,isExpanded:r,onToggle:i})",
+      "to": "p(xT,{scheduledTaskId:t,taskDisplayName:s,runs:y,isExpanded:r,onToggle:i,heldPx:e.heldPx,listRef:e.listRef})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#bT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#cm (cowork-04): the current run row takes the ghost-selected fill (current-nav-row); others hover with the ghost fill",
+      "fromSha256": "fbd3007031f9efc3dc7ea6e7436e032a5bfc30a6d577738734fdbed77e206b6f",
+      "toSha256": "f12e2d3bdf853a76f6cc29b1037f181ab42658b8c4ebcd3fe497ff8e3c9a8686",
+      "from": "c=i?\"bg-surface-0 text-primary\":\"text-secondary hover:bg-surface-0\"",
+      "to": "c=i?\"current-nav-row bg-fill-ghost-selected text-primary forced-colors:relative\":\"text-secondary hover:bg-fill-ghost-hover\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#bT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#cm (cowork-04): the row has no colour transition and an inset focus outline",
+      "fromSha256": "b12b06c6f158668c5f203baaf58a379cfb997506b6a5b2ea3c31ab8195a0e3fe",
+      "toSha256": "aca5c6882f9d2ceb69b86a5e21d54374cb008062f1d772ce8e2be86f201c423f",
+      "from": "\"flex items-center justify-between py-2 px-2 -mx-2 rounded-lg transition-colors text-sm df-link-card\"",
+      "to": "\"flex items-center justify-between py-2 px-2 -mx-2 rounded-lg text-sm df-link-card focus-visible:-outline-offset-2\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#bT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#cm (cowork-04): the unread dot stays visible in forced colours",
+      "fromSha256": "c162b11c3defd14f0ff27c274e2fd946e6e43616355347a811d39f5bcbb7621f",
+      "toSha256": "d76724fe721fae0e53165fd2fa1237f9372e7341d14dc03d94da82f553e877bf",
+      "from": "\"size-2 rounded-full bg-fill-accent flex-shrink-0\"",
+      "to": "\"size-2 rounded-full bg-fill-accent forced-colors:bg-[color:CanvasText] flex-shrink-0\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#bT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#cm (cowork-04): the current run row is aria-current=page",
+      "fromSha256": "8a2417bb5ce03f3e08cffb0a7c6d439f265c004dc4a30e5a76413e85950ce0ec",
+      "toSha256": "1bd380c95ee58f5777db1e53638a0cacc645ab783fc7b1171fbe51c535e90c8e",
+      "from": "h(_t,{href:s,className:l,children:[d,m]})",
+      "to": "h(_t,{href:s,\"aria-current\":i?\"page\":void 0,className:l,children:[d,m]})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#um (cowork-04): the section title is the toggle button (Yo = cc5a62f6f#ce with ringOnRow, unmemoised here because it reads isExpanded)",
+      "fromSha256": "72192645d314041f0400e1ddef91e5d9172b7737779c9c65cb030e6331c78031",
+      "toSha256": "9214efdd22d95b6ff7531e2012e94fded23a850a53e71acb7dd0505a3dc47469",
+      "from": "M=J2($,49,j,y)?K2($,49,j,y,h(\"span\",{className:\"font-medium text-sm text-primary flex items-center gap-1 min-w-0\",children:[y,j]})):$[51]",
+      "to": "M=h(\"button\",{type:\"button\",\"aria-expanded\":i,\"data-section-toggle\":\"\",\"data-testid\":\"activity-section-toggle\",className:\"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start outline-none font-medium text-sm text-primary\",children:[y,j]})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#ce (cowork-04): citation of the inlined toggle button: element, attributes and class order (base, ringOnRow \"outline-none\", caller class)",
+      "fromSha256": "91e9038b9643d9846870c5490487a2e445a686bec9fffdbf2d87a1d05e206b8c",
+      "toSha256": "91e9038b9643d9846870c5490487a2e445a686bec9fffdbf2d87a1d05e206b8c",
+      "from": "\"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start outline-none font-medium text-sm text-primary\"",
+      "to": "\"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start outline-none font-medium text-sm text-primary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#um (cowork-04): the header row is role=presentation; a click focuses the toggle and toggles (jo = cc5a62f6f#se); the ring is drawn on the row (Lo = #oe)",
+      "fromSha256": "9044c97c3f6dc728f81394087b70a2d1c42277d629de2eb6a03ed1ae22ce0a00",
+      "toSha256": "70371da299dd9ac5917e2c3ac1fef40598ec71be29a267e3cc0ec41b46a27ce7",
+      "from": "h(\"div\",{role:\"button\",tabIndex:0,onClick:a,onKeyDown:A,\"aria-expanded\":i,className:\"can-focus w-full flex items-center justify-between p-3 text-start select-none draggable-none\",children:[M,P]})",
+      "to": "h(\"div\",{role:\"presentation\",onClick:ev=>{ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)&&(ev.currentTarget.querySelector(\"[data-section-toggle]\")?.focus({preventScroll:!0}),a())},className:f(\"w-full flex items-center justify-between p-3 cursor-interactive select-none draggable-none\",f(\"has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]\",l?\"has-[[data-section-toggle]:focus-visible]:rounded-lg\":\"has-[[data-section-toggle]:focus-visible]:rounded-card\")),children:[M,P]})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#oe (cowork-04): citation of the inlined row focus ring",
+      "fromSha256": "6ed0493e350d1a34bc976686b615768b9bde5877244adb8159878d51f98d62c5",
+      "toSha256": "6ed0493e350d1a34bc976686b615768b9bde5877244adb8159878d51f98d62c5",
+      "from": "f(\"has-[[data-section-toggle]:focus-visible]:outline-2",
+      "to": "f(\"has-[[data-section-toggle]:focus-visible]:outline-2"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#se (cowork-04): citation of the inlined row click (l = shared-frame Ze, j = querySelector(\"[data-section-toggle]\"))",
+      "fromSha256": "a3eea58df4ed6216279647091d283bed88008b8788c6060f3ca5b1d04bd16e74",
+      "toSha256": "a3eea58df4ed6216279647091d283bed88008b8788c6060f3ca5b1d04bd16e74",
+      "from": "ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)",
+      "to": "ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#um (cowork-r2-01): destructure heldPx and listRef on runs list view (6 ce5658dc8#um)",
+      "fromSha256": "b8702d25101d3d9626cd1fcebd9a1771cf1a692659d5fe22f3b3355a8e826d15",
+      "toSha256": "1454591fe2fa36498201e2da593f7b733039cb92ba16797152fe82864509a8cd",
+      "from": "{scheduledTaskId:t,taskDisplayName:n,runs:r,isExpanded:i,onToggle:a}=e,",
+      "to": "{scheduledTaskId:t,taskDisplayName:n,runs:r,isExpanded:i,onToggle:a,heldPx:hpx,listRef:lref}=e,"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#um (cowork-r2-01): flat arm wraps ul in multi-run roving toolbar with heldPx minHeight (6 ce5658dc8#sm)",
+      "fromSha256": "7113564cc167cacf1f3689a252a9af64fd2bc742e9f00bc491eb1f3be89de804",
+      "toSha256": "6d084543a08a6e20ddfbcd8020b4b0438df59117b5bf83f516051f6b4cf03081",
+      "from": "let n=J2($,37,e,t)?K2($,37,e,t,h(\"ul\",{role:\"list\",className:\"-my-1 flex flex-col\",children:[e,t]})):$[39];",
+      "to": "let n=p(sm6,{count:r.length,className:\"-my-1 flex flex-col\",heldPx:hpx,listRef:lref,children:[e,t]});"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#um (cowork-r2-01): card arm wraps ul in multi-run roving toolbar with heldPx minHeight (6 ce5658dc8#sm)",
+      "fromSha256": "62ea85e93cca53a64a2470cb534d324d93b9aefcef58464925b3a2e99932a434",
+      "toSha256": "a8e55b71790401d28ae874ef3a0cb3d33a2517edcb5efcc9ca801615657c130a",
+      "from": "let H=J2($,71,B,V)?K2($,71,B,V,p(\"div\",{className:\"overflow-hidden\",children:p(\"div\",{className:\"px-3 pb-3 overflow-y-auto\",style:z,children:h(\"ul\",{role:\"list\",className:\"flex flex-col gap-px\",children:[B,V]})})})):$[73],",
+      "to": "let H=p(\"div\",{className:\"overflow-hidden\",children:p(\"div\",{className:\"px-3 pb-3 overflow-y-auto\",style:z,children:p(sm6,{count:r.length,className:\"flex flex-col gap-px\",heldPx:hpx,listRef:lref,children:[B,V]})})}),"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#ST",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#dm (cowork-r2-01): loading skeleton row uses h-9 flex container (6 ce5658dc8#dm)",
+      "fromSha256": "1eaf4ed5f9e7bb27b824c5da1e2e1385892d8c1b7e18f0a64831b0c6d2059142",
+      "toSha256": "0d79f497f5c7dc5dcd74a3f0fc7eec5db0e58a96a96845d546b826840ff9c5e3",
+      "from": "p(\"li\",{className:\"py-2\",children:p(H,{height:\"0.875rem\",width:\"55%\"})},t)",
+      "to": "p(\"li\",{children:p(\"div\",{className:\"flex h-9 items-center\",children:p(H,{height:\"0.875rem\",width:\"55%\"})})},t)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#ST",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#sm (cowork-r2-01): multi-run toolbar wrapper (role=toolbar, aria-orientation=vertical, aria-label=Runs), heldPx minHeight on ul, and ArrowUp/ArrowDown/Home/End roving focus (6 ce5658dc8#sm + c94fdb0fe#o)",
+      "fromSha256": "ebeaa3cb22bea7e58fc88bf9cbf786e76d48d505e9a5016dca413c27f139726c",
+      "toSha256": "0d9f40ef157838b9d74a69202b5581436b386e0b991a6f5dcc9884f9d94ca161",
+      "from": "function ST(e,t){return p(\"li\",{children:p(\"div\",{className:\"flex h-9 items-center\",children:p(H,{height:\"0.875rem\",width:\"55%\"})})},t)}",
+      "to": "function ST(e,t){return p(\"li\",{children:p(\"div\",{className:\"flex h-9 items-center\",children:p(H,{height:\"0.875rem\",width:\"55%\"})})},t)}function sm6(e){let $=J9(4),{count:t,className:n,heldPx:r,listRef:i,children:a}=e,o=su(),st=J0($,0)?K0($,0,{node:null,active:null,current:void 0,mo:null,ro:null}):$[0],items=el=>Array.from(el.querySelectorAll(\"a[href], button:not([disabled])\")),isCur=el=>el.matches('[aria-current]:not([aria-current=\"false\"])'),setAct=(ls,tg)=>{st.active=tg;for(let it of ls){let v=it===tg?0:-1;it.tabIndex!==v&&(it.tabIndex=v)}},sync=lv=>{let nd=st.node;if(nd===null)return;let ls=items(nd);if(ls.length===0&&nd.scrollHeight>nd.clientHeight+1?nd.tabIndex=0:nd.hasAttribute(\"tabindex\")&&(lv||nd.ownerDocument.activeElement!==nd)&&nd.removeAttribute(\"tabindex\"),ls.length===0){st.active=null;return}let cur=ls.find(isCur);cur!==void 0&&cur!==st.current&&!nd.contains(nd.ownerDocument.activeElement)&&(st.active=null),st.current=cur,setAct(ls,st.active!==null&&ls.includes(st.active)?st.active:cur??ls[0])},ref=J0($,1)?K0($,1,nd=>{if(st.mo?.disconnect(),st.mo=null,st.ro?.disconnect(),st.ro=null,st.node=nd,nd===null){st.active=null,st.current=void 0;return}sync();let wv=nd.ownerDocument?.defaultView;wv?.MutationObserver&&(st.mo=new wv.MutationObserver(()=>sync()),st.mo.observe(nd,{childList:!0,subtree:!0,attributeFilter:[\"aria-current\"]})),wv?.ResizeObserver&&(st.ro=new wv.ResizeObserver(()=>sync()),st.ro.observe(nd))}):$[1];S(()=>()=>{st.mo?.disconnect(),st.ro?.disconnect()},[]);let onFocus=ev=>{let nd=st.node,tg=ev.target;if(nd===null||tg===st.active)return;let ls=items(nd);ls.includes(tg)&&setAct(ls,tg)},onBlur=ev=>{let nd=st.node,keep=ev.relatedTarget===null&&nd?.ownerDocument.activeElement===nd;ev.target===nd&&!keep&&sync(!0)},onKeyDown=ev=>{let nd=st.node;if(nd===null||ev.defaultPrevented||ev.altKey||ev.ctrlKey||ev.metaKey)return;let tg=ev.target?.nodeType===1?ev.target:ev.target?.parentElement??null;if(!tg||!nd.contains(tg))return;let ls=items(nd),ix=ls.indexOf(nd.ownerDocument.activeElement);if(ls.length===0||ix===-1)return;let nx;switch(ev.key){case\"ArrowDown\":nx=Math.min(ix+1,ls.length-1);break;case\"ArrowUp\":nx=Math.max(ix-1,0);break;case\"Home\":nx=0;break;case\"End\":nx=ls.length-1;break;default:return}nx===ix&&ev.key.startsWith(\"Arrow\")||(ev.preventDefault(),setAct(ls,ls[nx]),ls[nx].focus())},f=t>1,ul=h(\"ul\",{ref:i,role:\"list\",className:n,style:r!==void 0?{minHeight:r}:void 0,children:a});return p(\"div\",{ref,role:f?\"toolbar\":void 0,\"aria-orientation\":f?\"vertical\":void 0,\"aria-label\":f?o.formatMessage({defaultMessage:\"Runs\",id:\"pYmrK6Njpr\"}):void 0,onKeyDown:f?onKeyDown:void 0,onFocus,onBlur,children:ul})}"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#ST",
+      "why": "6.28899.6 c94fdb0fe-CPKBQ8AZ.js#o (cowork-r2-01): citation of roving toolbar hook key handling (6 c94fdb0fe-CPKBQ8AZ.js#o)",
+      "fromSha256": "14b992d3fc6e97c79f25456d54685c653c94bfc3c5ce80fd0d0825cdff4e99d0",
+      "toSha256": "14b992d3fc6e97c79f25456d54685c653c94bfc3c5ce80fd0d0825cdff4e99d0",
+      "from": "case\"ArrowDown\":nx=Math.min(ix+1,ls.length-1);break;case\"ArrowUp\":nx=Math.max(ix-1,0);break;case\"Home\":nx=0;break;case\"End\":nx=ls.length-1;break;",
+      "to": "case\"ArrowDown\":nx=Math.min(ix+1,ls.length-1);break;case\"ArrowUp\":nx=Math.max(ix-1,0);break;case\"Home\":nx=0;break;case\"End\":nx=ls.length-1;break;"
     }
   ],
   "publicAssets": []

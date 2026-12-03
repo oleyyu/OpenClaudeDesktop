@@ -249,8 +249,9 @@ function k(r) {
           S,
           t("span", {
             id: S,
+            title: _,
             className:
-              "text-sm font-normal text-secondary [unicode-bidi:plaintext] [text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]",
+              "line-clamp-2 break-words text-sm font-normal text-secondary [unicode-bidi:plaintext] [text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]",
             children: _,
           }),
         )
@@ -351,7 +352,7 @@ function k(r) {
                   },
                   "aria-expanded": B,
                   className:
-                    "flex items-center w-fit text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5",
+                    "flex items-center w-fit max-w-full text-start text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5",
                   children: [
                     B
                       ? t(ee, { name: "CaretDown", size: "sm" })
@@ -362,7 +363,8 @@ function k(r) {
                           id: "dDjdBSpmOL",
                         })
                       : t("span", {
-                          className: "[unicode-bidi:plaintext]",
+                          className:
+                            "line-clamp-2 break-words [unicode-bidi:plaintext]",
                           children: g.formatMessage(
                             {
                               defaultMessage:
@@ -421,7 +423,7 @@ function k(r) {
             B &&
             t("div", {
               className: e(
-                "pt-2 pb-3 flex flex-col gap-1.5 ps-4",
+                "overflow-y-auto focus-visible:-outline-offset-2 pt-2 pb-3 flex flex-col gap-1.5 ps-4 max-h-64",
                 u && "opacity-50",
               ),
               children: Z.map((e) =>
@@ -432,13 +434,13 @@ function k(r) {
                     children: [
                       t("code", {
                         className:
-                          "text-xs font-mono text-secondary bg-surface-1 px-1 py-0.5 rounded shrink-0 [unicode-bidi:plaintext]",
+                          "text-xs font-mono text-secondary bg-surface-1 px-1 py-0.5 rounded min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]",
                         children: e.name,
                       }),
                       e.type &&
                         t("span", {
                           className:
-                            "text-xs font-mono text-muted-as-secondary italic shrink-0 [unicode-bidi:plaintext]",
+                            "text-xs font-mono text-muted-as-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]",
                           children: e.type,
                         }),
                       e.required &&
@@ -493,13 +495,12 @@ function k(r) {
                           "aria-expanded": H,
                           children: a.wholeInputSchema
                             ? t(v, {
-                                defaultMessage: "The whole schema",
-                                id: "gjXeU4pt4s",
+                                defaultMessage: "Schema",
+                                id: "gWyfkOhTxM",
                               })
                             : t(v, {
-                                defaultMessage:
-                                  "The whole schema, as this page holds it",
-                                id: "lWPYyc8l8D",
+                                defaultMessage: "Raw schema",
+                                id: "ELfwYAS65K",
                               }),
                         }),
                       ],
@@ -620,6 +621,10 @@ var z = _({
     defaultMessage:
       "{remaining, plural, one {# more not shown} other {# more not shown}}",
     id: "XclDiIZuhL",
+  },
+  count: {
+    defaultMessage: "{count, plural, one {# website} other {# websites}}",
+    id: "k7vlia6NBl",
   },
   fewer: { defaultMessage: "Show fewer", id: "zbsynPmzKO" },
 });
@@ -867,8 +872,8 @@ function le(e) {
           t(
             "span",
             {
-              className:
-                "text-xs text-muted-as-secondary bg-surface-1 border px-1.5 py-0.5 rounded [overflow-wrap:anywhere] [unicode-bidi:plaintext]",
+              className: `text-xs bg-surface-1 border px-1.5 py-0.5 rounded [overflow-wrap:anywhere] [unicode-bidi:plaintext] ${Object.hasOwn(I, e) ? "text-primary font-medium" : "text-muted-as-secondary font-mono"}`,
+              "data-stands-out": Object.hasOwn(I, e) || void 0,
               children: Object.hasOwn(I, e)
                 ? i.formatMessage(I[e])
                 : b(e).slice(0, h),
@@ -877,7 +882,11 @@ function le(e) {
           ),
         )
       : $[5];
-    ((o = r.map(e)), K2($, 1, i, r, o));
+    ((o = [
+      ...r.filter((k6) => Object.hasOwn(I, k6)),
+      ...r.filter((k6) => !Object.hasOwn(I, k6)),
+    ].map(e)),
+      K2($, 1, i, r, o));
   } else o = $[3];
   return J1($, 6, o)
     ? K1(
@@ -885,7 +894,8 @@ function le(e) {
         6,
         o,
         n("div", {
-          className: "flex items-center gap-1.5 flex-wrap",
+          className:
+            "overflow-y-auto focus-visible:-outline-offset-2 flex items-center gap-1.5 flex-wrap max-h-24",
           children: [a, o],
         }),
       )
@@ -893,7 +903,15 @@ function le(e) {
 }
 function Y(ee) {
   let $ = J9(59),
-    { sentence: u, entries: d, titleId: f } = ee,
+    {
+      sentence: u,
+      entries: d,
+      titleId: f,
+      openAtFirst: oaf,
+      whole: wh,
+      uncapped: uc,
+      short: sh,
+    } = ee,
     p = te(),
     m = o(),
     h = J1($, 0, d) ? K1($, 0, d, JSON.stringify(d.map(ue))) : $[1],
@@ -988,14 +1006,18 @@ function Y(ee) {
       n.push(e);
     }
     ((F = m), (I = x));
-    let r = D && "max-h-60 overflow-y-auto";
-    (J1($, 36, r)
-      ? ((L = e(
-          "text-caption text-muted-as-secondary [overflow-wrap:anywhere]",
-          r,
-        )),
-        K1($, 36, r, L))
-      : (L = $[37]),
+    let r = D && (sh ? "max-h-24" : "max-h-60"),
+      rv = D && "overflow-y-auto",
+      rf =
+        D &&
+        (uc || wh || oaf) &&
+        "scroll-fade-y focus-visible:[mask-image:none]";
+    ((L = e(
+      "text-caption text-muted-as-secondary [overflow-wrap:anywhere]",
+      r,
+      rv,
+      rf,
+    )),
       (R = "tool-info-sites"),
       J1($, 38, y) ? ((B = { minHeight: y }), K1($, 38, y, B)) : (B = $[39]),
       (j = D ? "group" : void 0),
@@ -1077,7 +1099,19 @@ function Y(ee) {
           role: j,
           "aria-labelledby": M,
           tabIndex: N,
-          children: [P, V, H],
+          children: [
+            D &&
+              (uc || wh || oaf) &&
+              n(a, {
+                children: [
+                  p.formatMessage(z.count, { count: d.length }),
+                  t("span", { "aria-hidden": "true", children: " \u00B7 " }),
+                ],
+              }),
+            P,
+            V,
+            H,
+          ],
         }),
       )
     : $[58];

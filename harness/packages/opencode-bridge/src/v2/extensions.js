@@ -10,7 +10,8 @@
  *                    mcp.transform applies: v2 drops an {enabled:false} entry); their state from GET /api/mcp
  *                    (connected | pending | disabled | failed | needs_auth: no needs_client_registration, so a refused
  *                    client registration is told from the error text); reload is POST /api/experimental/mcp/:n/connect
- *                    (stop + start); tools still from mcp-tools.js, dropped on mcp.status.changed. Sign-in is the
+ *                    (stop + start); tools still from mcp-tools.js, dropped on mcp.status.changed. A folder's first prompt
+ *                    waits for its servers, which v2 connects in the background (mcpReadyV2). Sign-in is the
  *                    connector's integration (mcp_<sha1>: GET /api/mcp names it) with its one OAuth method of the same
  *                    id, an attempt polled like an account's: OpenCode listens for the redirect itself, so nothing here
  *                    holds 1.x's port 19876 (oauth-callback.js is MiMo's and 1.x's). Sign-out deletes its credentials
@@ -60,6 +61,11 @@ const CLIENT_REGISTRATION = /client registration|registration endpoint|registrat
 const AGENT_WAIT_MS = 3000
 const PLUGIN_VERDICT_MS = 30000
 const POLL_MS = 200
+/** A folder's first prompt (mcpReadyV2): how long its MCP servers may take to connect, and how often they are asked. */
+const MCP_READY_MS = 4000
+const MCP_POLL_MS = 50
+/** After the last server settled: v2's tool registry takes its tools in 100 ms later (core/src/tool/mcp.ts debounce). */
+const MCP_SETTLE_MS = 200
 
 /**
  * 2.2.5's built-in tools as the tool switches list them (tool/plugin/*.ts; codesearch, list, lsp and todoread are gone):
@@ -307,6 +313,51 @@ export const EXTENSIONS_V2 = {
     return Array.isArray(list) ? list.filter((entry) => typeof entry?.name === 'string') : []
   },
 
+  /**
+   * Before a prompt: the folder's MCP servers have connected and their tools are registered. A folder v2 loaded just
+   * now connects its servers in the background (core/src/mcp/index.ts reconcile: `pending` in GET /api/mcp meanwhile),
+   * its tool registry takes a server's tools in 100 ms after it connected (tool/mcp.ts), and a step runs with the tools
+   * registered when it starts (session/context.ts select). A prompt sent meanwhile ran without OpenClaude Desktop's own
+   * tools and every connector's: the whole first turn of a CoWork session, whose folder is always new. So the servers
+   * are waited for (none pending, MCP_READY_MS at most), then the registry (MCP_SETTLE_MS). Never an error and never
+   * longer: at the cap, or when the list can't be read, the prompt is sent as before. A folder is waited for once
+   * (the cap too): nothing is asked of it again until its servers change (mcpChangedV2) or v2 loads it again
+   * (mcpReadyResetV2).
+   */
+  async mcpReadyV2(directory) {
+    const dir = directory || this.homeDir()
+    const ready = (this.v2.mcpReady ??= new Set())
+    if (ready.has(dir)) return
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const started = Date.now()
+    const until = started + (this.v2.mcpReadyMs ?? MCP_READY_MS)
+    try {
+      const api = await this.v2Api()
+      let servers
+      for (;;) {
+        const list = await api.get('/api/mcp', { location: dir, timeout: Math.max(1000, until - Date.now()) })
+        servers = Array.isArray(list) ? list : []
+        const pending = servers.filter((server) => server?.status?.status === 'pending').map((server) => server.name)
+        if (!pending.length) break
+        if (Date.now() >= until) { this.log(`mcp ${dir}: still connecting after ${Date.now() - started} ms: ${pending.join(', ')}`); break }
+        await sleep(Math.min(this.v2.mcpPollMs ?? MCP_POLL_MS, Math.max(1, until - Date.now())))
+      }
+      // Only a connected server has tools for the registry to take in.
+      if (servers.some((server) => server?.status?.status === 'connected')) await sleep(this.v2.mcpSettleMs ?? MCP_SETTLE_MS)
+      ready.add(dir)
+    } catch (error) { this.log(`mcp ready ${dir}: ${error?.message ?? error}`) }
+  },
+
+  /** mcp.status.changed: that folder's servers (every folder's, when the event names none) are waited for again. */
+  mcpChangedV2(directory) {
+    for (const dir of this.v2.mcpReady ?? []) if (!directory || sameDirectory(dir, directory)) this.v2.mcpReady.delete(dir)
+  },
+
+  /** A new serve process, a location built again, events missed: every folder's servers are waited for again. */
+  mcpReadyResetV2() {
+    this.v2.mcpReady?.clear()
+  },
+
   async mcpStatusListV2(params) {
     const directory = this.directoryFor(params)
     const [servers, listed] = await Promise.all([this.mcpServers(directory), this.mcpListV2(directory).catch((error) => { this.log(`mcp status: ${error?.message ?? error}`); return [] })])
@@ -323,7 +374,7 @@ export const EXTENSIONS_V2 = {
         ? this.credentialIdsV2(await integrationOf(live.integrationID)).length > 0 : false
       return {
         name, runtimeStatus, pluginId: null, serverInfo: null,
-        tools: Object.fromEntries(tools.map((tool) => [tool.name, { name: tool.name, description: tool.description, inputSchema: { type: 'object' } }])),
+        tools: Object.fromEntries(tools.map((tool) => [tool.name, { name: tool.name, description: tool.description, inputSchema: tool.inputSchema ?? { type: 'object' } }])),
         toolsError: error, resources: [], resourceTemplates: [],
         authStatus: config.type === 'remote' ? (kind === 'needs_auth' ? 'notLoggedIn' : config.headers ? 'bearerToken' : signedIn ? 'oAuth' : 'unknown') : 'unsupported',
         ...(clientRequired ? { codeDesktop: { oauthClientRequired: true } } : {}),

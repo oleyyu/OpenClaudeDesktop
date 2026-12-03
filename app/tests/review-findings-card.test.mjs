@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -141,12 +142,12 @@ test('SSR: header, file groups, rows and badges carry the original structure and
   const html = renderToStaticMarkup(mount(host, { item, sessionKey: 's-ssr', items: [item] }));
   assert.match(html, /^<div class="source-message" data-transcript-item-id="rf1" data-cds="FindingsCard"><div tabindex="-1" class="my-\[6px\] flex w-full select-text flex-col gap-1 rounded-lg px-md py-xs shadow-\[inset_0_0_0_1px_var\(--cds-border\)\] focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus"><span role="status" class="sr-only"><\/span>/);
   assert.match(html, /<div class="-me-0\.5 flex min-w-0 items-center gap-1 flex-wrap"><span class="shrink-0 text-body text-primary">Code review<\/span><span class="min-w-0 truncate text-body text-secondary">high · 3 findings<\/span><span class="grow"><\/span>/);
-  // Actionable: Apply fixes (ghost, muted) and Walk through in diff (secondary); Re-run review only once terminal.
-  assert.ok(html.indexOf('>Apply fixes<') > 0 && html.indexOf('>Apply fixes<') < html.indexOf('>Walk through in diff<'));
+  // code-26: 6.28899.6 cac57de41#JK renamed "Walk through in diff" -> "Walk through in Changes" and wrapped the grid in a Findings group (was: >Walk through in diff<, plain grid w-full).
+  assert.ok(html.indexOf('>Apply fixes<') > 0 && html.indexOf('>Apply fixes<') < html.indexOf('>Walk through in Changes<'));
   assert.doesNotMatch(html, /Re-run review/);
   // T5: 3.6556.2 c219730b0 Jr is text-muted-as-secondary (2.42304.0 nn text-muted).
   assert.match(html, /text-muted-as-secondary hover:text-secondary text-footnote shrink-0"/, 'Zx muted action class on the ghost button');
-  assert.match(html, /<div aria-hidden="true" class="-mx-\[calc\(var\(--cds-pad-md\)-1px\)\] h-px shrink-0 bg-alpha-2"><\/div><div class="grid w-full min-w-0 grid-cols-\[minmax\(0,max-content\)_1fr\] gap-y-0\.75">/);
+  assert.match(html, /<div aria-hidden="true" class="-mx-\[calc\(var\(--cds-pad-md\)-1px\)\] h-px shrink-0 bg-alpha-2"><\/div><div role="group" aria-label="Findings" data-slot="findings" class="-mx-pad-xs grid min-w-0 grid-cols-\[minmax\(0,max-content\)_1fr\] gap-y-0\.75 px-xs">/);
   // f0e: one group per file in first-seen order, its basename labelling the list, the path on the file menu trigger.
   assert.match(html, /<div id="rf1-file-0" class="col-span-full truncate pt-0\.75 text-body font-semibold text-secondary" title="src\/a\.js" data-file-ref="src\/a\.js">a\.js<\/div><ul role="list" aria-labelledby="rf1-file-0" class="col-span-full grid min-w-0 grid-cols-subgrid ps-\[calc\(var\(--cds-pad-lg\)\+var\(--cds-pad-xs\)\)\]">/);
   assert.match(html, /id="rf1-file-1"[^>]*title="lib\/b\.js"[^>]*>b\.js</);
@@ -200,22 +201,23 @@ test('without the host (the side chat, another session) the card has no actions 
   const item = review();
   for (const html of [renderToStaticMarkup(React.createElement(Card.SourceFindingsCard, { item, sessionKey: 'side' })),
     renderToStaticMarkup(mount(host, { item, sessionKey: 'side', items: [item] }))]) {
-    assert.doesNotMatch(html, /Apply fixes|Walk through in diff|Re-run review/);
+    // code-26: 6.28899.6 cac57de41#JK "Walk through in Changes" (was: "Walk through in diff").
+    assert.doesNotMatch(html, /Apply fixes|Walk through in Changes|Re-run review/);
     assert.match(html, /high · 3 findings/);
   }
   // Explicit hasSidePanes: false (as in a popout/side-chat store): no header actions either.
   assert.doesNotMatch(renderToStaticMarkup(mount(hostRecorder('s-np-off', { hasSidePanes: false }).host, { item, sessionKey: 's-np-off', items: [item] })), /Apply fixes|Walk through/);
   // Y1-R4e-findings-2: on the main pane host (hasSidePanes defaults to true) without a diff yet (canViewChanges: false →
-  // ae === false), w is still true: Apply fixes is shown and enabled, while Walk through in diff is shown and disabled.
+  // ae === false), w is still true: Apply fixes is shown and enabled, while Walk through in Changes is shown and disabled.
   const noDiffHtml = renderToStaticMarkup(mount(hostRecorder('s-np', { canViewChanges: false }).host, { item, sessionKey: 's-np', items: [item] }));
   assert.match(noDiffHtml, /<button type="button" data-cds="Button"[^>]*>[\s\S]*?>Apply fixes<\/span><\/button>/);
   assert.doesNotMatch(noDiffHtml, /<button[^>]*disabled=""[^>]*>[\s\S]*?>Apply fixes<\/span><\/button>/);
-  assert.match(noDiffHtml, /<button type="button" disabled="" data-cds="Button"[^>]*>[\s\S]*?>Walk through in diff<\/span><\/button>/);
+  assert.match(noDiffHtml, /<button type="button" disabled="" data-cds="Button"[^>]*>[\s\S]*?>Walk through in Changes<\/span><\/button>/);
   // Only the session's latest review (K$ = G$(items)) has actions.
   const later = review('rf9');
   const older = renderToStaticMarkup(mount(hostRecorder('s-two').host, { item, sessionKey: 's-two', items: [item, later] }));
   assert.doesNotMatch(older, /Apply fixes|Walk through/);
-  assert.match(renderToStaticMarkup(mount(hostRecorder('s-two').host, { item: later, sessionKey: 's-two', items: [item, later] })), /Walk through in diff/);
+  assert.match(renderToStaticMarkup(mount(hostRecorder('s-two').host, { item: later, sessionKey: 's-two', items: [item, later] })), /Walk through in Changes/);
 });
 
 // A small fake DOM (as tests/r3b-transcript-turn-edits.test.mjs), with what these components read.
@@ -347,11 +349,12 @@ test('expansion: a row opens to its summary, scenario, path and line, and rememb
     assert.deepEqual([truncated.getAttribute('dir'), truncated.getAttribute('title'), truncated.getAttribute('aria-label')], ['ltr', 'src/a.js:12', 'src/a.js']);
     assert.equal(visible(truncated), 'src/a.js');
     assert.deepEqual([trigger.children[1].getAttribute('class'), visible(trigger.children[1])], ['shrink-0 font-medium text-primary', ':12']);
-    assert.ok(buttonNamed(where, 'View in diff'), 'anchored: the row links into the diff');
+    // code-26: 6.28899.6 cac57de41#MFe renamed "View in diff" -> "View in Changes" (was: 'View in diff').
+    assert.ok(buttonNamed(where, 'View in Changes'), 'anchored: the row links into the diff');
     // m0e: "-" is no scenario; a row without a line has no ":N".
     click(third);
     const thirdBody = rowButtons(container)[2].parentNode.childNodes[1];
-    assert.deepEqual(thirdBody.children.map(node => visible(node).replace('View in diff', '')), ['Race', 'lib/b.js:3']);
+    assert.deepEqual(thirdBody.children.map(node => visible(node).replace('View in Changes', '')), ['Race', 'lib/b.js:3']);
     click(second);
     assert.doesNotMatch(visible(rowButtons(container)[1].parentNode.childNodes[1]), /:\d/);
     // Collapse, then remount: Y$ keeps the open rows of this card by `${session}:${tool}:${index}`.
@@ -368,7 +371,8 @@ test('View in diff and Walk through in diff seed the session review and reveal t
     const item = review('rf-walk');
     act(() => root.render(mount(host, { item, sessionKey: 's-walk', items: [item] })));
     click(rowButtons(container)[2]);
-    click(buttonNamed(container, 'View in diff'));
+    // code-26: 6.28899.6 cac57de41#MFe/#JK "View in Changes" / "Walk through in Changes" (was: "View in diff" / "Walk through in diff").
+    click(buttonNamed(container, 'View in Changes'));
     const state = Adapters.reviewFindingsStore.getState();
     assert.deepEqual(state.findingsBySession['s-walk'].map(f => [f.id, f.filePath, f.startLine, f.endLine, f.line, f.body, f.category, f.verdict]), [
       ['finding-rf-walk-0', 'src/a.js', 12, 12, 12, 'Off by one in the loop bound.', 'Off by one in a long category name', undefined],
@@ -380,14 +384,14 @@ test('View in diff and Walk through in diff seed the session review and reveal t
     assert.deepEqual(state.scrollTargetBySession['s-walk'], { filePath: 'lib/b.js', nonce: 1, fuzzy: true, tileId: 'diff', anchor: { side: 'additions', line: 3 } });
     assert.equal(Reveal.takeDiffReveal(['src/a.js', 'lib/b.js']), 'lib/b.js', 'the Changes diff reveals the file');
     assert.deepEqual(calls, [['changes']]);
-    click(buttonNamed(container, 'Walk through in diff'));
+    click(buttonNamed(container, 'Walk through in Changes'));
     assert.equal(Adapters.reviewFindingsStore.getState().currentFindingBySession['s-walk'], 'finding-rf-walk-0', 'the walkthrough starts at the first finding');
     assert.equal(Reveal.takeDiffReveal(['src/a.js']), 'src/a.js');
     assert.deepEqual(calls, [['changes'], ['changes']]);
     // After seeding, a finding whose file the loaded Changes diff does not list reads "Not in the current diff".
     act(() => root.render(mount({ ...host, fileInChanges: file => file !== 'lib/b.js' }, { item, sessionKey: 's-walk', items: [item] })));
     const third = rowButtons(container)[2].parentNode.childNodes[1];
-    assert.equal(buttonNamed(third, 'View in diff'), undefined);
+    assert.equal(buttonNamed(third, 'View in Changes'), undefined);
     assert.match(visible(third), /Not in the current diff$/);
   });
 });
@@ -435,7 +439,8 @@ test('Apply fixes sends the original fix message, marks the findings fixing, and
     click(buttonNamed(container, 'Re-run review'));
     await settle();
     assert.equal(calls.filter(entry => entry[0] === 'rerun').length, 2);
-    assert.equal(reactProps(buttonNamed(container, 'Walk through in diff')).disabled, true);
+    // code-26: 6.28899.6 cac57de41#JK "Walk through in Changes" (was: "Walk through in diff").
+    assert.equal(reactProps(buttonNamed(container, 'Walk through in Changes')).disabled, true);
   });
 });
 
@@ -591,10 +596,11 @@ test('R4h-findings (Y1-R4e-findings-2): canViewChanges: false keeps Apply fixes 
     const render = (extra = {}) => act(() => root.render(mount({ ...host, ...extra }, { item, sessionKey: 's-nodiff', items })));
     render();
     assert.equal(reactProps(buttonNamed(container, 'Apply fixes')).disabled, false);
-    assert.equal(reactProps(buttonNamed(container, 'Walk through in diff')).disabled, true);
-    // Expanding a row when ae === false (J = w && ae && ee is false) does not offer "View in diff".
+    // code-26: 6.28899.6 cac57de41#JK "Walk through in Changes" (was: "Walk through in diff").
+    assert.equal(reactProps(buttonNamed(container, 'Walk through in Changes')).disabled, true);
+    // Expanding a row when ae === false (J = w && ae && ee is false) does not offer "View in Changes".
     click(rowButtons(container)[0]);
-    assert.equal(buttonNamed(container, 'View in diff'), undefined);
+    assert.equal(buttonNamed(container, 'View in Changes'), undefined);
     // Apply fixes when ae === false sends Jw without opening the diff pane or seeding/marking the review store, and
     // latches le.current until the turn finishes (pe: true → false).
     click(buttonNamed(container, 'Apply fixes'));
@@ -624,7 +630,8 @@ test('R4h-findings (Y1-R4e-findings-2): canViewChanges: false keeps Apply fixes 
     });
     render({ running: false });
     assert.equal(reactProps(buttonNamed(container, 'Re-run review')).disabled, false);
-    assert.equal(reactProps(buttonNamed(container, 'Walk through in diff')).disabled, true);
+    // code-26: 6.28899.6 cac57de41#JK "Walk through in Changes" (was: "Walk through in diff").
+    assert.equal(reactProps(buttonNamed(container, 'Walk through in Changes')).disabled, true);
     click(buttonNamed(container, 'Re-run review'));
     await settle();
     assert.deepEqual(calls.at(-1), ['rerun', '/code-review high']);

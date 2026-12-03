@@ -1,3 +1,5 @@
+// panes-17 (6.28899.6 fix2): the 3.6556.2 yu render described below is history; ArchivedBannerContent now reproduces
+// 6.28899.6 cc4128723#Ts (see the import note further down). The worktree-status / Discard wiring is unchanged.
 // W14-code r2 css2-archived-note: an archived Code session shows 3.6556.2 c9543da06 yu (exported S; cc43287c9 imports it
 // as Mu and draws `p(Mu, {sessionRef: Hn}, `${t}:archived`)` in place of the composer) instead of the host's
 // "This session is archived." line above a disabled composer.
@@ -22,10 +24,19 @@
 // queue dialog, shared-46 WD copy), then the removal (main.cjs worktree-remove); "busy" (another session works there)
 // and a failure raise the official toasts, and the status is read again (Po / not_kept invalidate).
 import React, { useEffect, useState } from "react";
-// 4.16336.0 host wiring (frame): BandFrame / BandActionCell only place the actions (no CDS context of their own), so the
-// buttons this host draws are the 4.16336.0 cds-core Button (Xu) through the semantic facade.
-import { CdsButton } from "./cds-core.mjs";
-import { BandFrame, BandActionCell } from "./generated/session-rail/band-frame.mjs"; // c0b46114c _ / y (c9543da06 uo / lo)
+// The buttons are the 4.16336.0 cds-core Button (Xu) through the semantic facade (6's `T` in cc4128723).
+import { CdsButton, cdsClassNames } from "./cds-core.mjs";
+// panes-17 (claude-6.28899.6-1to1-20261130 fix2, FIDELITY POLICY 3: ported with citation). 6.28899.6 no longer draws the
+// archived Code session through a BandFrame: cc4128723-pipkrHIE.js#Ts renders `s(ma, {action: M, below: F, children: [I,
+// L]})`, ma = c5b2ed0bc-BDhSb2BE.js#p, which is #f `{live: !1, role: "note", standsInForComposer: !0}` (a div
+// `data-composer-stand-in` role=note, className `r("w-full", "epitaxy-band-enter", "rounded-composer")`) around
+// shared-6-Bi6NjF-Q.js#Zb (exported Fc): `span {aria-atomic: "true"}` holding the words, then shared-26#rw (imported as Ec)
+// `{icon: null, action, children: [span, below]}`. shared-26#rw is byte-for-byte 4.16336.0 shared-26#uH, generated here as
+// composer-notices-v4 ChatComposerBand; the CdsBanner inside it stays the 4.16336.0 cds-core one (6's shared-frame#PO
+// Banner is not in the 4.16 publicNames).
+import { ChatComposerBand } from "./generated/composer-notices-v4/index.mjs";
+// c5b2ed0bc#f's "epitaxy-band-enter" is the c0b46114c `f` the other bands read (R4DC-03: no literal here).
+import { BAND_ENTER_CLASS } from "./generated/session-rail-changes/band-enter.mjs";
 import { worktreeProbe } from "./worktree-dispose-model.mjs";
 import { getLocale, t } from "../electron/i18n/index.mjs";
 
@@ -104,23 +115,35 @@ export function SourceArchivedBanner({ onUnarchive, sessionId, call, confirmDisc
     onUnarchive={unarchive} onDiscard={confirmDiscard ? discard : undefined} />;
 }
 
-/** c9543da06 yu's render: uo {role note, standsInForComposer, actionsInline} with Unarchive and the ghost Discard changes. */
+/** 6.28899.6 cc4128723#Ts's render (c5b2ed0bc#p > shared-6#Zb > shared-26#rw): Unarchive and the ghost Discard changes. */
 export function ArchivedBannerContent({ folders = [], pending = false, confirming = false, discarding = false, onUnarchive, onDiscard }) {
   const sentence = keptWorktreeSentence(folders);
-  // yu: `d(g, {role: x, standsInForComposer: C, actionsInline: T, actions: _, children: [E, D, O]})`, _ = [D (lo >
-  // Unarchive), O (lo > Discard changes)].
+  // Ts: A = `T {variant: "secondary", onClick: w, busy: l, disabled: f}` "Unarchive" (ftDYZo4V2C), j = (x) `T {variant:
+  // "ghost", onClick: D, busy: f, disabled: l || d}` "Discard changes" (BB9rKMr46d); M = Fragment [A, j]. 6's Button has no
+  // size here (the 3.6556.2 yu cells' size sm / shrink-0 are gone).
+  const action = <>
+    <CdsButton variant="secondary" onClick={onUnarchive} busy={pending} disabled={discarding}>{t("Unarchive")}</CdsButton>
+    {folders.length > 0 && onDiscard
+      ? <CdsButton variant="ghost" onClick={onDiscard} busy={discarding} disabled={pending || confirming}>{t("Discard changes")}</CdsButton>
+      : null}
+  </>;
+  // Ts F (`below`): the sr-only statuses, N "Unarchiving…" (jBQAwvukAZ) and P "Discarding changes…" (U4ZVpKZ0tn; the host's
+  // worktrees are local, so never the remote "Connecting…").
+  const below = <>
+    {pending && <span role="status" className="sr-only">{t("Unarchiving…")}</span>}
+    {discarding && <span role="status" className="sr-only">{t("Discarding changes…")}</span>}
+  </>;
+  // c5b2ed0bc#f with live false: no Ic provider value, so Zb's span carries only aria-atomic.
+  // panes-17a: 6.28899.6 c5b2ed0bc#p `c = s === void 0 ? null : s` hands Zb (shared-6) -> rw (shared-26) an icon of null when
+  // the caller passes none, and the Banner (shared-frame PO) draws the icon cell only for `r !== null`: no icon. The 4.16
+  // band (uH) passes icon through as given, so undefined would draw the neutral default icon cell; null here.
   return (
-    <BandFrame role="note" standsInForComposer actionsInline actions={<>
-      <BandActionCell>
-        <CdsButton variant="secondary" size="sm" onClick={onUnarchive} busy={pending} disabled={discarding} className="shrink-0">{t("Unarchive")}</CdsButton>
-      </BandActionCell>
-      {folders.length > 0 && onDiscard ? <BandActionCell>
-        <CdsButton variant="ghost" size="sm" onClick={onDiscard} busy={discarding} disabled={pending || confirming} className="shrink-0">{t("Discard changes")}</CdsButton>
-      </BandActionCell> : null}
-    </>}>
-      <span className="text-primary">{t("This session is archived. Unarchive it to keep working in this session.")}{sentence ? <>{" "}{sentence}</> : null}</span>
-      {pending && <span role="status" className="sr-only">{t("Unarchiving…")}</span>}
-      {discarding && <span role="status" className="sr-only">{t("Discarding changes…")}</span>}
-    </BandFrame>
+    <div data-composer-stand-in="" role="note" className={cdsClassNames("w-full", BAND_ENTER_CLASS, "rounded-composer")}>
+      <ChatComposerBand action={action} icon={null}>
+        {/* Ts I "This session is archived." (7pk7KaKsvl) and L, the kept-worktree sentence after a space. */}
+        <span aria-atomic="true">{t("This session is archived.")}{sentence ? <>{" "}{sentence}</> : null}</span>
+        {below}
+      </ChatComposerBand>
+    </div>
   );
 }

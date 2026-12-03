@@ -88,6 +88,7 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const { referenceVersion, referenceSnapshot } = official;
@@ -513,6 +514,63 @@ async function extractTarget(contract, { check }) {
   const emitted = [...link.linked];
   const manifest = { referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot, generator: 'scripts/extract-approval-landing.mjs',
     sharedGraph: graph.area, linkedGraph: link.area, isolatedGraph: contract.isolatedGraph, modules: [] };
+  // claude-6.28899.6-1to1-20261130 code-30 (FIDELITY POLICY 3; scripts/official-6-ports.mjs):
+  // - shared-1-uKWXuHc9.js#mM (4.16 cd8405c1a#n): heading tags h1..h6 already name themselves; skip naming them.
+  // - shared-1-uKWXuHc9.js#yM (4.16 c37aeaf53#o): accept optional `{ preventScroll = !1 } = {}` on focusWithRing.
+  // - c8d7a2567-B7Y7deuv.js#Zp (4.16 c6dc54e94#ae): skip children carrying `data-not-a-card-landing` when finding card root.
+  // (c8d7a2567#om keeps the same after-ring on positioned cards and shadow-focus on static cards as 4.16 focus-ring.mjs.)
+  const rewrites = await ports6([
+    {
+      item: 'code-30',
+      official: 'shared-1-uKWXuHc9.js#mM',
+      binding: 'cd8405c1a-DmdA7k6H.js#n',
+      from: 'var n = `[aria-labelledby], [aria-label]:not([${t}])`;',
+      to: 'var n = `h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([${t}])`;',
+      evidence: ['h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])'],
+      why: 'skip heading elements h1-h6 in nameByMarkedParts selector',
+    },
+    {
+      item: 'code-30',
+      official: 'shared-1-uKWXuHc9.js#yM',
+      binding: 'c37aeaf53-Cm_eXF4J.js#o',
+      from: 'function o(t, r = "") {',
+      to: 'function o(t, r = "", { preventScroll: u = !1 } = {}) {',
+      evidence: ['{preventScroll:n=!1}={}'],
+      why: 'accept optional preventScroll option on focusWithRing',
+    },
+    {
+      item: 'code-30',
+      official: 'shared-1-uKWXuHc9.js#yM',
+      binding: 'c37aeaf53-Cm_eXF4J.js#o',
+      from: 't.focus({ focusVisible: !0 })',
+      to: 't.focus({ focusVisible: !0, preventScroll: u })',
+      evidence: ['focusVisible:!0,preventScroll:n'],
+      why: 'forward preventScroll to element.focus in focusWithRing',
+    },
+    {
+      item: 'code-30',
+      official: 'c8d7a2567-B7Y7deuv.js#Zp',
+      binding: 'c6dc54e94-Ci7MQEoh.js#ae',
+      from: '    r =\n      [...e.querySelectorAll("[data-approval-card-root]")].find(n) ??\n      e.firstElementChild;\n  for (; r !== null && !n(r); ) r = r.firstElementChild;\n  return o(r);',
+      to: '    r = [...e.querySelectorAll("[data-approval-card-root]")].find(n),\n    i = (e) =>\n      [...e.children].find((e) => !e.hasAttribute("data-not-a-card-landing")) ??\n      null,\n    a = r ?? i(e);\n  for (; a !== null && !n(a); ) a = i(a);\n  return o(a);',
+      evidence: ['i=e=>[...e.children].find(e=>!e.hasAttribute("data-not-a-card-landing"))??null'],
+      why: 'skip children carrying data-not-a-card-landing in approvalCardRoot',
+    },
+  ]);
+  const appliedRewrites = [];
+  const rewriteDecl = async (file, name, text) => {
+    const key = `${file}#${name}`;
+    const list = rewrites[key];
+    if (!list) return text;
+    let out = await format(text, { parser: 'babel' });
+    for (const r of list) {
+      const hits = out.split(r.from).length - 1;
+      if (hits !== 1) throw Error(`approval-landing-v4 rewrite ${key} (${r.why}): matched ${hits} times, expected 1`);
+      out = out.replace(r.from, r.to);
+      appliedRewrites.push({ binding: key, why: r.why });
+    }
+    return out;
+  };
   const sharedImport = (file, local) => {
     const shared = graph.published.get(`${file}#${local}`);
     return shared ? { from: `../${graph.area}/${shared.target}`, name: shared.exportName, kind: 'shared-graph' } : null;
@@ -623,7 +681,11 @@ async function extractTarget(contract, { check }) {
     const unreached = [...Object.keys(spec.reexports ?? {}), ...Object.keys(spec.features ?? {})].filter(name => !selected.has(name));
     if (unreached.length) throw Error(`${spec.target}: listed bindings ${unreached.join(', ')} are not part of the module`);
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, p]) => (p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p)));
+    const blocks = [];
+    for (const [name, p] of order) {
+      const rawDecl = p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p);
+      blocks.push(await rewriteDecl(spec.source, name, rawDecl));
+    }
     const groups = new Map();
     for (const [local, entry] of imports) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -649,6 +711,7 @@ async function extractTarget(contract, { check }) {
     });
     emitted.push({ ...spec, exports: exportsAll, selectedNames: [...selected.keys()] });
   }
+  manifest.rewrites = appliedRewrites;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (check) {
     const present = (await fs.readdir(output).catch(() => [])).sort(), expected = Object.keys(files).sort();

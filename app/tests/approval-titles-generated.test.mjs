@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import * as official from '../scripts/official-3.6556.2.mjs';
+import * as official6 from '../scripts/official-6.28899.6.mjs';
 import { t } from '../electron/i18n/index.mjs';
 import { approvalToolTitle, approvalToolSpec, approvalToolSpecs, terminalApprovalTitle } from '../src/generated/approval-titles/tool-titles.mjs';
 import * as messages from '../src/generated/approval-titles/messages.mjs';
@@ -17,6 +18,7 @@ const dir = path.join(app, 'src/generated/approval-titles');
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const raw = fs.readFileSync(path.join(official.ionSource, 'cc32965c2-BQu1bA_w.js'), 'utf8');
+const raw6 = fs.readFileSync(path.join(official6.ionSource, 'cc32965c2-BtwUANAc.js'), 'utf8');
 const generated = fs.readFileSync(path.join(dir, 'tool-titles.mjs'), 'utf8');
 const count = (text, needle) => text.split(needle).length - 1;
 
@@ -68,7 +70,11 @@ test('the tool table: names the desktop serves map to {server, kind}', () => {
   assert.deepEqual(approvalToolSpec('mcp__ccd_session_mgmt__set_session_title'), { server: 'ccd_session_mgmt', kind: 'setSessionTitle', sessionRefs: 'session_id' });
   assert.equal(approvalToolSpec('mcp__unknown__tool'), undefined);
   assert.equal(approvalToolSpec('hasOwnProperty'), undefined);
-  for (const [name, spec] of Object.entries(approvalToolSpecs)) assert.ok(raw.includes(`${JSON.stringify(name).replace(/^"(\w+)"$/, '$1')}:{server:"${spec.server}",kind:"${spec.kind}"`), name);
+  // code-29: mcp__ccd_session_mgmt__read_cloud_session is ported from 6.28899.6 cc32965c2#uy (was: every entry in 3.6 raw).
+  for (const [name, spec] of Object.entries(approvalToolSpecs)) {
+    const entry = `${JSON.stringify(name).replace(/^"(\w+)"$/, '$1')}:{server:"${spec.server}",kind:"${spec.kind}"`;
+    assert.ok(raw.includes(entry) || (name === 'mcp__ccd_session_mgmt__read_cloud_session' && raw6.includes(entry)), name);
+  }
 });
 
 test('plain-node module: no static view-tabs import; CdsIcon is a lazy reference', () => {
@@ -99,7 +105,8 @@ test('runInTerminal: a new tab, an open tab, a folder', () => {
   assert.equal(plain.detail, 'npm test');
   assert.equal(plain.overrideDescription, undefined);
   assert.equal(plain.clampTitle, true);
-  assert.deepEqual(plain.detailReadGate, { label: 'Command', hint: 'Scroll through the whole command to allow it.' });
+  // code-29: 6.28899.6 cc32965c2#ey shortened commandHint (was: 'Scroll through the whole command to allow it.').
+  assert.deepEqual(plain.detailReadGate, { label: 'Command', hint: 'Scroll through the command to allow it.' });
   assert.ok(plain.ids.includes('HL7kBz9ncy'));
   assert.ok(raw.includes('run:{defaultMessage:"run a command in your terminal",id:"HL7kBz9ncy"}'));
 
@@ -107,7 +114,9 @@ test('runInTerminal: a new tab, an open tab, a folder', () => {
   assert.equal(open.action, 'run a command in your terminal');
   assert.equal(open.overrideDescription, 'In a tab that’s already open');
   assert.equal(open.ownProse, true);
-  assert.equal(open.descriptionAsTooltip, true);
+  // code-29: 6.28899.6 cc32965c2#iy dropped descriptionAsTooltip (was: true) and added metaQuoted.
+  assert.equal(open.descriptionAsTooltip, undefined);
+  assert.equal(open.metaQuoted, true);
   assert.ok(open.ids.includes('ZGr6xKQ8Eq'));
   // A tab and a folder at once is not a shape the builder accepts: the generic card answers.
   assert.equal(terminalApprovalTitle(recordingIntl(), approvalToolSpec('mcp__terminal__run_in_terminal'), { command: 'ls', tab_id: 'x', cwd: '/tmp' }, ctx('mcp__terminal__run_in_terminal')), null);
@@ -116,11 +125,21 @@ test('runInTerminal: a new tab, an open tab, a folder', () => {
   assert.equal(fallback.clickOnly, true);
 
   const folder = title('mcp__terminal__run_in_terminal', { command: 'npm test', cwd: '/tmp/project' });
-  assert.equal(folder.overrideDescription, 'In “/tmp/project”');
+  // code-29: 6.28899.6 cc32965c2#iy omits overrideDescription folder when folderLine is already shown (was: 'In “/tmp/project”').
+  assert.equal(folder.overrideDescription, undefined);
   assert.equal(folder.folderLine, '/tmp/project');
-  assert.ok(folder.ids.includes('LhWcwAzX+V'));
   const inSession = title('mcp__terminal__run_in_terminal', { command: 'npm test', cwd: '/tmp/project', cwd_outside_session: false });
   assert.equal(inSession.folderLine, undefined);
+  assert.equal(inSession.overrideDescription, 'In “/tmp/project”');
+  assert.ok(inSession.ids.includes('LhWcwAzX+V'));
+  // code-29: 6.28899.6 cc32965c2#Jv startSession uses ", " join, metaQuoted, titleMessage, cloud clickOnly & default-open foldedDetail.
+  const cloudStart = title('mcp__ccd_session__start_session', { title: 'Fix', prompt: 'Go', target: 'cloud', background: 'ctx' });
+  assert.equal(cloudStart.metaQuoted, true);
+  assert.equal(cloudStart.clickOnly, true);
+  assert.equal(cloudStart.titleMessage?.object, 'name');
+  assert.equal(cloudStart.foldedDetail?.[0]?.open, true);
+  const localStart = title('mcp__ccd_session__start_session', { title: 'Fix', prompt: 'Go', use_worktree: true, context: 'fork' });
+  assert.equal(localStart.overrideDescription, 'Works in its own worktree, Starts from a copy of this conversation');
   // Multi-line commands are not titled.
   assert.equal(terminalApprovalTitle(recordingIntl(), approvalToolSpec('mcp__terminal__run_in_terminal'), { command: 'a\nb' }, ctx('mcp__terminal__run_in_terminal')), null);
   assert.equal(title('mcp__terminal__list_terminal_tabs', {}).action, 'see your open terminal tabs');

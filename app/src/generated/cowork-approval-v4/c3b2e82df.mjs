@@ -414,14 +414,25 @@ function ye(e, t) {
 }
 function V(n) {
   let $ = J9(20),
-    { rows: r, rowRoles: i, rowGap: a, servedSpacing: o, shrinkWrapped: s } = n,
+    {
+      rows: r,
+      rowRoles: i,
+      rowGap: a,
+      servedSpacing: o,
+      shrinkWrapped: s,
+      stackEveryRow: sr,
+      renderLabel: rl,
+    } = n,
     c = h(),
     u = f(),
     d = l(A, 0),
     _ = m(),
     v = p() ? "text-footnote" : _ ? "text-body" : "text-caption",
-    y = `font-sans ${v} font-normal text-muted`,
-    b = `min-w-0 break-words font-sans ${v} text-primary`,
+    y =
+      sr === !0
+        ? "font-sans text-footnote font-normal text-secondary forced-colors:text-[color:GrayText]"
+        : `font-sans ${v} font-normal text-muted`,
+    b = `min-w-0 break-words font-sans ${sr === !0 ? "text-body" : v} text-primary`,
     x,
     S,
     C;
@@ -459,9 +470,9 @@ function V(n) {
       p = o === !0 && l.some(Ce),
       m = f || p,
       h = l.some(Se),
-      _ = a !== "tight" && (f ? l.some(xe) : h);
+      _ = a !== "tight" && (f ? l.some(xe) : h || sr === !0);
     ((x = _ || void 0),
-      (S = `grid ${p ? "@container " : ""}${s ? "grid-cols-[fit-content(12em)_minmax(0,1fr)]" : "grid-cols-[fit-content(33%)_minmax(0,1fr)]"} gap-x-6 ${_ ? "gap-y-3" : "gap-y-1.5"}`),
+      (S = `grid ${p ? "@container " : ""}${s ? "grid-cols-[fit-content(12em)_minmax(0,1fr)]" : "grid-cols-[fit-content(33%)_minmax(0,1fr)]"} gap-x-6 ${sr === !0 ? "" : _ ? "gap-y-3" : "gap-y-1.5"}`),
       (C = l.map((n, r) => {
         let { label: a, text: o, stacked: s, node: l, truncated: u } = n,
           d = i?.[r] ?? null,
@@ -485,7 +496,7 @@ function V(n) {
             r,
           );
         let _ = d === "item_end",
-          x = !m && (s || (c && h && !Me(o, !0))),
+          x = !m && (s || sr === !0 || (c && h && !Me(o, !0))),
           S = p && pe(o),
           C = e("dt", {
             "data-one-line": S || void 0,
@@ -499,7 +510,7 @@ function V(n) {
                   className: "block overflow-x-clip text-ellipsis",
                   children: e("bdi", { className: g, children: a }),
                 })
-              : e("bdi", { children: a }),
+              : e("bdi", { children: rl ? rl(a, r) : a }),
           }),
           w =
             (x || m) &&
@@ -523,7 +534,7 @@ function V(n) {
               "div",
               {
                 "data-stacked": !0,
-                className: "col-span-2 flex min-w-0 flex-col gap-1",
+                className: `col-span-2 flex min-w-0 flex-col ${sr === !0 ? `gap-y-xs py-sm first:pt-0 last:pb-0 ${r > 0 ? "border-t-[0.5px]" : ""}` : "gap-1"}`,
                 children: [C, w],
               },
               r,

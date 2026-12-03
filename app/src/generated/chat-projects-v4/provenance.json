@@ -9,16 +9,16 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "code-routines-v4": "8b6ad388eb75da6cc5ebce647ed7e423873f59dd6cf1c0cc33e7c6d8e35396c3",
-    "cowork-scheduled-v4": "6397e9a488ca12cbfed6715092e9e2f349a23dc8b9d904c1edd6f15c4a9b8921",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649",
-    "working-line-v4": "a8643190175e64a76ad6b902c7071978a35e8bbca3aae07bc90f0b7e3f8e94a1",
-    "cowork-runs-v4": "36747ecf18d29dbe605aa00ab14dbb71e5da94489ed6f4df52b792c190b3bc4f",
-    "sessions-page-v4": "e032e0d7b6a33954227b893a26a05623a18d548bc04a06bd1dc18e632e34df7b",
-    "code-current-v4": "c08455eabfc2d1fe4c1eebdc3d427cd5f553b5dee189678f5e85f8af47888bcd"
+    "code-routines-v4": "cc96a76106a07231015e28dc56dc9587d033e140be8af3423b310536c780417a",
+    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
+    "working-line-v4": "6b011475f4bcf5d4c8a0ea4644ec345a3d4ae92f3c6def0e8f76856ba980762b",
+    "cowork-runs-v4": "56eff3e445558023f1f756c10f4d7540583d3c5ffacb44ac4c412583852aab24",
+    "sessions-page-v4": "0ae07382f4f31263a32c6a8766262f09d69e1ba9b00cc5c3cee2b858980b22ac",
+    "code-current-v4": "c83972154adb95b51d088c6b2c9e884812629fd71e3fc513f25b51de45a0e59a"
   },
   "roots": [
     {
@@ -183,6 +183,13 @@
       "area": "code-routines-v4",
       "target": "c365fd3fe-BLyjNvkI.mjs",
       "declarationSha256": "8e56d65a23cda685faebafd383adf06125ed496a43088997c54ba4ac69c9ebb8"
+    },
+    {
+      "name": "Presence",
+      "original": "shared-5-u8kha2eH.js#Ud",
+      "area": "code-composer-v4",
+      "target": "chat-composer-presence.mjs",
+      "declarationSha256": "452f4afc3ac9547415cca466f28c85b7813c3013618e2b316bdca46fb8beca01"
     }
   ],
   "adapters": [
@@ -429,7 +436,7 @@
     {
       "original": "shared-62-DoCqVpIq.js#rP",
       "name": "useErrors",
-      "hostAdapter": "src/source-routines-shared-adapters.jsx",
+      "hostAdapter": "src/source-chat-projects-v4-adapters.jsx",
       "declarationSha256": "8cc2e61ff0e38fe5049f326f836c21d0376246138aa501f16e392a882f9a8129"
     },
     {

@@ -23,8 +23,15 @@ function rv(e) {
   return J2($, 2, e, t) ? K2($, 2, e, t, g(te, { ...e, className: t })) : $[4];
 }
 function iv(e) {
-  let $ = J9(19),
-    { main: t, rail: n, connectorPageStyle: r, embedded: i } = e,
+  let $ = J9(20),
+    {
+      main: t,
+      rail: n,
+      railTop: rt,
+      below: bl,
+      connectorPageStyle: r,
+      embedded: i,
+    } = e,
     a = r !== void 0 && r,
     o = i !== void 0 && i;
   if (a) {
@@ -57,9 +64,11 @@ function iv(e) {
       s = J2($, 6, i, a)
         ? K2($, 6, i, a, v("div", { className: yg, children: [i, a] }))
         : $[8];
-    return J2($, 9, r, s)
-      ? K2($, 9, r, s, g("div", { className: r, children: s }))
-      : $[11];
+    return bl
+      ? v("div", { className: r, children: [s, bl] })
+      : J2($, 9, r, s)
+        ? K2($, 9, r, s, g("div", { className: r, children: s }))
+        : $[11];
   }
   let s = J1($, 12, t)
       ? K1(
@@ -72,22 +81,29 @@ function iv(e) {
           }),
         )
       : $[13],
-    c = J1($, 14, n)
-      ? K1(
+    c = J2($, 14, n, rt)
+      ? K2(
           $,
           14,
           n,
-          n &&
-            g("aside", {
-              className: "flex w-full shrink-0 flex-col gap-md md:w-60",
-              children: n,
+          rt,
+          (n || rt) &&
+            v("aside", {
+              className: h(
+                "flex w-full shrink-0 flex-col gap-md md:w-60",
+                !n && "max-md:hidden",
+              ),
+              children: [
+                rt && g("div", { className: "max-md:hidden", children: rt }),
+                n,
+              ],
             }),
         )
-      : $[15];
-  return J2($, 16, s, c)
+      : $[16];
+  return J2($, 17, s, c)
     ? K2(
         $,
-        16,
+        17,
         s,
         c,
         v("div", {
@@ -95,7 +111,7 @@ function iv(e) {
           children: [s, c],
         }),
       )
-    : $[18];
+    : $[19];
 }
 function av(e) {
   let $ = J9(3),

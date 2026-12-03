@@ -1,5 +1,5 @@
-import { connectionInterrupted } from "./item-observation.mjs";
-import { observeAgentEvent } from "./agent-model.mjs";
+import { connectionInterrupted, connectionInterruptedAt } from "./item-observation.mjs";
+import { agentStatus, observeAgentEvent } from "./agent-model.mjs";
 import { beginTurnStats, updateTurnUsage } from './transcript-runtime-stats.mjs';
 import { emptyApprovalTransport, reduceApprovalTransport } from "./approval-state.js";
 import { normalizeTurnError } from "./turn-error-model.mjs";
@@ -25,6 +25,9 @@ export const emptyState = {
   // from turn/completed status failed, error willRetry:false and history.
   // Kept per turn: a later turn/started never clears an earlier failure.
   turnErrors: {},
+  // threadId -> turnId -> true when a turn ended by interruption or disconnect
+  // even if no streaming/inProgress item carried status "interrupted".
+  interruptedTurns: {},
   // threadId -> {turnId, message, codexErrorInfo} while Codex retries
   // (ErrorNotification willRetry:true); local observation only.
   retrying: {},
@@ -131,8 +134,32 @@ function withSummarySection(item, index) {
   return { ...item, [summarySection]: index, ...(text.trim() && !text.endsWith(SUMMARY_BREAK) ? { reasoningText: text + SUMMARY_BREAK } : {}) };
 }
 
+const TERMINAL_AGENT = new Set(["completed", "failed", "stopped", "denied"]);
+const TERMINAL_ITEM_STATUS = new Set(["completed", "failed", "interrupted", "stopped", "cancelled", "canceled", "declined", "denied"]);
+function clearDisconnectMark(item) {
+  if (!item?.[connectionInterrupted]) return item;
+  const next = { ...item };
+  delete next[connectionInterrupted];
+  delete next[connectionInterruptedAt];
+  if (next.status === "interrupted") next.status = "inProgress";
+  return next;
+}
+
 function mergeLiveItem(snapshot, current, baseline) {
-  const merged = { ...snapshot, ...current };
+  const staleDisconnect = Boolean(current[connectionInterrupted] && baseline?.[connectionInterrupted]);
+  const snapshotTerminal = TERMINAL_ITEM_STATUS.has(snapshot.status) && !snapshot[connectionInterrupted];
+  const currentTerminal = TERMINAL_ITEM_STATUS.has(current.status) && !current[connectionInterrupted];
+  const preferSnapshot = snapshotTerminal && !currentTerminal;
+  const merged = preferSnapshot ? { ...current, ...snapshot } : { ...snapshot, ...current };
+  if (preferSnapshot || staleDisconnect) {
+    delete merged[connectionInterrupted];
+    delete merged[connectionInterruptedAt];
+    if (staleDisconnect && !preferSnapshot && current.status === "interrupted") {
+      if (snapshot.status !== undefined) merged.status = snapshot.status;
+      else delete merged.status;
+    }
+  }
+  if (merged.turnId == null && snapshot.turnId != null) merged.turnId = snapshot.turnId;
   for (const field of streamFields) {
     const live = current[field], saved = snapshot[field];
     if (typeof live !== "string" || typeof saved !== "string") continue;
@@ -210,16 +237,21 @@ function withLiveItems(items, live, extra, seen, turns) {
 }
 
 function hydrate(state, action) {
-  state = startThread(state, {...action.thread, id:action.id});
-  // Turn.startedAt/completedAt from thread/read, resume initialTurnsPage and
-  // thread/turns/list; live entries for turns absent from this page are kept.
-  state = withTurnTimes(state, action.id, action.thread.turns || []);
-  const snapshot = (action.thread.turns || []).flatMap((turn) =>
-    (turn.items || []).map((item) => ({ ...item, ...(item.type === "contextCompaction" ? {status:turn.status} : {}), turnId: turn.id })),
-  );
-  const snapshotActive = (action.thread.turns || []).find(
+  const activeChanged = owns(action, "baselineActiveVersion")
+    ? (state.activeVersions?.[action.id] || 0) !== (action.baselineActiveVersion || 0)
+    : owns(action, "baselineActive") && state.active[action.id] !== action.baselineActive;
+  const turnsList = action.thread.turns || [];
+  const snapshotActive = turnsList.find(
     (turn) => turn.status === "inProgress",
   )?.id || null;
+  const preserveStatus = activeChanged || (owns(state.active, action.id) && !state.active[action.id] && !snapshotActive);
+  state = startThread(state, { ...action.thread, id: action.id }, { preserveStatus });
+  // Turn.startedAt/completedAt from thread/read, resume initialTurnsPage and
+  // thread/turns/list; live entries for turns absent from this page are kept.
+  state = withTurnTimes(state, action.id, turnsList);
+  const snapshot = turnsList.flatMap((turn) =>
+    (turn.items || []).map((item) => ({ ...item, ...(item.type === "contextCompaction" ? {status:turn.status} : {}), turnId: turn.id })),
+  );
   const hasBaseline = owns(action, "baselineItems");
   let items = snapshot;
   if (hasBaseline) {
@@ -239,31 +271,110 @@ function hydrate(state, action) {
     // thread/read leaves out a declined call, a cut or a failed turn's reply),
     // not after the last turn.
     const extra = new Set([...current.values()].filter((item) => !seen.has(item.id) && (!action.replaceHistory || !baseline.has(item.id) || item !== baseline.get(item.id))));
-    if (extra.size) items = withLiveItems(items, [...current.values()], extra, seen, action.thread.turns || []);
+    if (extra.size) items = withLiveItems(items, [...current.values()], extra, seen, turnsList);
   }
-  const activeChanged = owns(action, "baselineActiveVersion")
-    ? (state.activeVersions?.[action.id] || 0) !== (action.baselineActiveVersion || 0)
-    : owns(action, "baselineActive") && state.active[action.id] !== action.baselineActive;
+  const factsTurn = (snapshotActive ? turnsList.find((turn) => turn.id === snapshotActive) : null) || turnsList.at(-1) || null;
+  const existingFacts = state.taskTurnFacts?.[action.id];
+  const sameFactsTurn = Boolean(existingFacts && factsTurn && factsTurn.id != null && existingFacts.id === factsTurn.id);
+  const hasFactsTime = factsTurn && (Number.isFinite(factsTurn.startedAt) || Number.isFinite(factsTurn.completedAt) || Number.isFinite(factsTurn.durationMs));
+  const taskTurnFacts = hasFactsTime && (!activeChanged || !existingFacts || sameFactsTurn)
+    ? {
+        ...state.taskTurnFacts,
+        [action.id]: {
+          id: factsTurn.id,
+          startedAt: Number.isFinite(factsTurn.startedAt) ? factsTurn.startedAt : (sameFactsTurn ? existingFacts.startedAt : undefined),
+          completedAt: Number.isFinite(factsTurn.completedAt) ? factsTurn.completedAt : (sameFactsTurn ? existingFacts.completedAt : undefined),
+          durationMs: Number.isFinite(factsTurn.durationMs) ? factsTurn.durationMs : (sameFactsTurn ? existingFacts.durationMs : undefined),
+        },
+      }
+    : state.taskTurnFacts;
   // Turn.status "failed" + Turn.error (ts/v2/Turn.ts) from thread/read,
   // thread/resume or thread/turns/list: the failure survives a relaunch.
   // Live entries for turns absent from this page are kept.
-  const historyErrors = Object.fromEntries((action.thread.turns || [])
+  const historyErrors = Object.fromEntries(turnsList
     // A completed turn keeps an error too: the bridge's output-limit stop (R08).
     .filter((turn) => turn?.id && (turn.status === "failed" || turn.status === "completed") && turn.error)
     .map((turn) => [turn.id, normalizeTurnError(turn.error)]));
   const turnErrors = Object.keys(historyErrors).length
     ? { ...state.turnErrors, [action.id]: { ...state.turnErrors?.[action.id], ...historyErrors } } : state.turnErrors;
+  let nextThreadInterrupted = state.interruptedTurns?.[action.id] ? { ...state.interruptedTurns[action.id] } : null;
+  let interruptedChanged = false;
+  for (const turn of turnsList) {
+    if (!turn?.id) continue;
+    if (turn.status === "interrupted" || (turn.status === "failed" && !turn.error)) {
+      if (!nextThreadInterrupted?.[turn.id]) {
+        nextThreadInterrupted = { ...(nextThreadInterrupted || {}), [turn.id]: true };
+        interruptedChanged = true;
+      }
+    } else if (turn.status === "completed" && nextThreadInterrupted?.[turn.id]) {
+      delete nextThreadInterrupted[turn.id];
+      interruptedChanged = true;
+    }
+  }
+  const interruptedTurns = interruptedChanged
+    ? { ...state.interruptedTurns, [action.id]: nextThreadInterrupted } : state.interruptedTurns;
+  let hydratedLifecycle = activeChanged || !turnsList.length ? state.agentLifecycle : observeAgentEvent(state.agentLifecycle, {
+      method:snapshotActive ? "turn/started" : "turn/completed", params:{threadId:action.id,turn:snapshotActive ? turnsList.find(turn=>turn.id===snapshotActive) : turnsList.at(-1)}
+    }, {});
+  if (!activeChanged) {
+    for (const item of items) {
+      if (item?.type !== "collabAgentToolCall" || !item.agentsStates) continue;
+      const filteredStates = {};
+      let any = false;
+      for (const [cid, info] of Object.entries(item.agentsStates)) {
+        const existing = state.agentLifecycle?.[cid];
+        const incoming = agentStatus(info?.status);
+        if (existing) {
+          if (TERMINAL_AGENT.has(existing.status)) continue;
+          if (existing.status === "running" && (state.active?.[cid] || existing.turnId || !TERMINAL_AGENT.has(incoming))) continue;
+          if (existing.status === "unknown" && !TERMINAL_AGENT.has(incoming)) continue;
+        }
+        filteredStates[cid] = info;
+        any = true;
+      }
+      if (any) {
+        hydratedLifecycle = observeAgentEvent(hydratedLifecycle, { method: "item/completed", params: { threadId: action.id, item: { ...item, agentsStates: filteredStates } } }, state.active);
+      }
+    }
+  }
+  const activeMutated = !activeChanged && (state.active[action.id] ?? null) !== (snapshotActive ?? null);
+  const settledByHydrate = !activeChanged && !snapshotActive;
+  let nextBackgroundStarts = state.backgroundStarts;
+  const hydrateStarts = state.backgroundStarts?.[action.id];
+  if (hydrateStarts && Object.keys(hydrateStarts).length) {
+    const byId = new Map(items.map((item) => [item?.id, item]));
+    const copy = { ...hydrateStarts };
+    let startsChanged = false;
+    for (const [itemId, start] of Object.entries(copy)) {
+      const item = byId.get(itemId);
+      const stillLive = item && ["inProgress", "running"].includes(item.status) && !item[connectionInterrupted]
+        && (!start?.processId || !item.processId || item.processId === start.processId);
+      if (!stillLive && (item || !snapshotActive)) {
+        delete copy[itemId];
+        startsChanged = true;
+      }
+    }
+    if (startsChanged) {
+      nextBackgroundStarts = { ...state.backgroundStarts };
+      if (Object.keys(copy).length) nextBackgroundStarts[action.id] = copy;
+      else delete nextBackgroundStarts[action.id];
+    }
+  }
   return {
     ...state,
+    ...(nextBackgroundStarts !== state.backgroundStarts ? { backgroundStarts: nextBackgroundStarts } : {}),
+    taskTurnFacts,
     turnErrors,
+    interruptedTurns,
     turnStats: activeChanged || !snapshotActive ? state.turnStats : { ...state.turnStats,
-      [action.id]: beginTurnStats(state.turnStats?.[action.id], action.thread.turns.find(turn => turn.id === snapshotActive), false) },
-    agentLifecycle: activeChanged || !(action.thread.turns || []).length ? state.agentLifecycle : observeAgentEvent(state.agentLifecycle, {
-      method:snapshotActive ? "turn/started" : "turn/completed", params:{threadId:action.id,turn:snapshotActive ? action.thread.turns.find(turn=>turn.id===snapshotActive) : action.thread.turns.at(-1)}
-    }, {}),
+      [action.id]: beginTurnStats(state.turnStats?.[action.id], turnsList.find(turn => turn.id === snapshotActive), false) },
+    agentLifecycle: hydratedLifecycle,
     items: { ...state.items, [action.id]: items },
     planDocs: withPlanDocument(state.planDocs, action.id, items.findLast((item) => item?.type === "plan" && typeof item.text === "string" && item.text)),
     active: { ...state.active, [action.id]: activeChanged ? state.active[action.id] : snapshotActive },
+    ...(activeMutated ? { activeVersions: nextActiveVersion(state, action.id) } : {}),
+    ...(settledByHydrate && state.retrying?.[action.id] ? { retrying: { ...state.retrying, [action.id]: null } } : {}),
+    ...(settledByHydrate && state.safetyBuffering?.[action.id] ? { safetyBuffering: { ...state.safetyBuffering, [action.id]: null } } : {}),
   };
 }
 // planDocs: a history replay or a completed plan item sets the thread's
@@ -276,6 +387,7 @@ function withPlanDocument(planDocs = {}, id, item) {
 function settleObservedItem(item, status) {
   const next = { ...item, status };
   delete next[connectionInterrupted];
+  delete next[connectionInterruptedAt];
   return next;
 }
 
@@ -286,7 +398,7 @@ function nextActiveVersion(state, id) {
 export function isItemStreaming(state, threadId, item) {
   if (!item || !["agentMessage", "reasoning", "plan", "contextCompaction"].includes(item.type)) return false;
   const active = state.active[threadId];
-  if (["completed", "failed", "interrupted", "stopped", "cancelled", "canceled"].includes(item.status)) return false;
+  if (["completed", "failed", "interrupted", "stopped", "cancelled", "canceled", "declined", "denied"].includes(item.status)) return false;
   const phase = state.itemPhases?.[threadId]?.[item.id];
   // A real delta may arrive before the initial thread/resume response. An
   // absent active entry is unknown, whereas an explicit null is known idle.
@@ -306,10 +418,152 @@ export function isItemStreaming(state, threadId, item) {
 }
 
 function observeItemPhase(state, threadId, itemId, phase) {
+  if (state.itemPhases?.[threadId]?.[itemId] === phase) return state.itemPhases;
   return {
     ...state.itemPhases,
     [threadId]: { ...state.itemPhases?.[threadId], [itemId]: phase },
   };
+}
+
+export const MAX_LIVE_COMMAND_OUTPUT_CHARS = 512_000;
+const OUTPUT_HEAD_CHARS = 64_000;
+const OUTPUT_TRUNCATION_MARKER = "\n… [earlier command output truncated to keep memory bounded] …\n";
+
+export function appendBoundedOutput(existing, delta, limit = MAX_LIVE_COMMAND_OUTPUT_CHARS) {
+  const prev = typeof existing === "string" ? existing : "";
+  const chunk = typeof delta === "string" ? delta : "";
+  if (!chunk) return prev;
+  if (prev.length + chunk.length <= limit) return prev + chunk;
+  const tailBudget = Math.max(0, limit - OUTPUT_HEAD_CHARS - OUTPUT_TRUNCATION_MARKER.length);
+  const head = prev.length >= OUTPUT_HEAD_CHARS ? prev.slice(0, OUTPUT_HEAD_CHARS) : (prev + chunk).slice(0, OUTPUT_HEAD_CHARS);
+  const tail = chunk.length >= tailBudget
+    ? chunk.slice(-tailBudget)
+    : prev.slice(-(tailBudget - chunk.length)) + chunk;
+  return head + OUTPUT_TRUNCATION_MARKER + tail;
+}
+
+const EVICTABLE_THREAD_BUCKETS = [
+  "items", "itemPhases", "diffs", "turnStats", "turnTimes", "plans", "planMarks", "planDocs",
+  "hookRuns", "autoReviews", "background", "backgroundReads", "backgroundStarts",
+  "taskTurnFacts", "warnings", "threadNotices", "promptBlocks", "retrying",
+  "safetyBuffering", "errors", "turnErrors", "interruptedTurns", "turnErrorAt", "errorKilledTurn",
+];
+const FORGET_THREAD_BUCKETS = [
+  ...EVICTABLE_THREAD_BUCKETS,
+  "active", "activeVersions", "usage", "operations", "goals", "threadNames",
+  "threads", "threadParents", "childThreads", "threadStatus", "agentLifecycle",
+];
+const STALE_BACKGROUND_PROTECT_MS = 60_000;
+
+function forgetThread(state, threadId) {
+  if (!threadId || typeof threadId !== "string") return state;
+  const drop = new Set();
+  const collect = (id) => {
+    if (!id || drop.has(id)) return;
+    drop.add(id);
+    for (const child of state.childThreads?.[id] || []) collect(child);
+  };
+  collect(threadId);
+  let next = state;
+  const parent = state.threadParents?.[threadId];
+  if (parent && !drop.has(parent) && Array.isArray(state.childThreads?.[parent])) {
+    const remaining = state.childThreads[parent].filter((cid) => !drop.has(cid));
+    if (remaining.length !== state.childThreads[parent].length) {
+      const childThreads = { ...state.childThreads };
+      if (remaining.length) childThreads[parent] = remaining;
+      else delete childThreads[parent];
+      next = { ...next, childThreads };
+    }
+  }
+  for (const bucket of FORGET_THREAD_BUCKETS) {
+    const map = next[bucket];
+    if (!map || typeof map !== "object") continue;
+    let changed = false;
+    for (const id of drop) {
+      if (owns(map, id)) { changed = true; break; }
+    }
+    if (!changed) continue;
+    const copy = { ...map };
+    for (const id of drop) delete copy[id];
+    if (next === state) next = { ...state };
+    next[bucket] = copy;
+  }
+  if (Array.isArray(next.approvals) && next.approvals.some((a) => drop.has(a?.params?.threadId))) {
+    if (next === state) next = { ...state };
+    next.approvals = next.approvals.filter((a) => !drop.has(a?.params?.threadId));
+  }
+  return next;
+}
+
+function evictIdleThreads(state, { keepIds = [], recentOrder = [], maxIdle = 6, now = Date.now() } = {}) {
+  const loaded = Object.keys(state.items || {});
+  if (loaded.length <= maxIdle) return state;
+  const protectedIds = new Set();
+  const protectTree = (id) => {
+    if (!id || protectedIds.has(id)) return;
+    protectedIds.add(id);
+    const parent = state.threadParents?.[id];
+    if (parent) protectTree(parent);
+    for (const child of state.childThreads?.[id] || []) protectTree(child);
+  };
+  for (const id of keepIds || []) protectTree(id);
+  for (const [id, turnId] of Object.entries(state.active || {})) if (turnId) protectTree(id);
+  for (const approval of state.approvals || []) {
+    const threadId = approval?.params?.threadId;
+    if (threadId) {
+      protectTree(threadId);
+      protectTree(ownerThreadId(state, threadId));
+    }
+  }
+  for (const [id, op] of Object.entries(state.operations || {})) {
+    if (op && ["starting", "running", "unknown"].includes(op.phase)) protectTree(id);
+  }
+  for (const [id, bg] of Object.entries(state.background || {})) {
+    if (!bg || bg.connectionId !== state.approvalConnectionId || !Array.isArray(bg.terminals) || bg.terminals.length === 0) continue;
+    if (bg.fresh === false && Number.isFinite(bg.staleAt) && now - bg.staleAt >= STALE_BACKGROUND_PROTECT_MS) continue;
+    const hasLiveTerminal = bg.terminals.some((t) => {
+      const k = t?.itemId ? bg.knownTerminals?.[t.itemId] : null;
+      if (!k) return true;
+      const sameProc = !t?.processId || !k.processId || t.processId === k.processId;
+      return !(sameProc && (Number.isFinite(k.goneAt) || Number.isFinite(k.stoppedAt)));
+    });
+    if (hasLiveTerminal) protectTree(id);
+  }
+  for (const [id, starts] of Object.entries(state.backgroundStarts || {})) {
+    if (starts && Object.values(starts).some((entry) => entry?.connectionId === state.approvalConnectionId)) protectTree(id);
+  }
+  for (const [id, list] of Object.entries(state.items || {})) {
+    if (Array.isArray(list) && list.some((item) => item?.workflowRun?.status === "running" && !item[connectionInterrupted])) protectTree(id);
+  }
+  for (const [id, entry] of Object.entries(state.agentLifecycle || {})) {
+    if (entry?.status === "running") protectTree(id);
+  }
+  for (const [id, status] of Object.entries(state.threadStatus || {})) {
+    if (status?.type === "active") protectTree(id);
+  }
+  const idle = loaded.filter((id) => !protectedIds.has(id));
+  if (idle.length <= maxIdle) return state;
+  const orderIndex = new Map();
+  if (Array.isArray(recentOrder)) recentOrder.forEach((id, idx) => orderIndex.set(id, idx));
+  // Sort oldest first so we evict the least-recently-used idle sessions first.
+  idle.sort((a, b) => (orderIndex.get(a) ?? -1) - (orderIndex.get(b) ?? -1));
+  const drop = new Set(idle.slice(0, idle.length - maxIdle));
+  if (drop.size === 0) return state;
+  let next = state;
+  for (const bucket of EVICTABLE_THREAD_BUCKETS) {
+    const map = state[bucket];
+    if (!map || typeof map !== "object") continue;
+    let changed = false;
+    for (const id of drop) {
+      if (owns(map, id)) { changed = true; break; }
+    }
+    if (!changed) continue;
+    const copy = { ...map };
+    for (const id of drop) delete copy[id];
+    if (next === state) next = { ...state };
+    next[bucket] = copy;
+  }
+  return next;
 }
 
 // Updates the named item. Without a `create` an unknown item is left alone:
@@ -331,24 +585,37 @@ function upsertItem(items, itemId, update, create) {
 // The parent link is what lets those buckets belong to the parent session;
 // the child is never a session of its own (official thread/list also omits
 // sub-agent sources unless asked, filters.rs:121-150).
-function startThread(state, thread) {
+function startThread(state, thread, { preserveStatus = false } = {}) {
   if (!thread?.id) return state;
+  const prev = state.threads?.[thread.id];
   const spawn = thread.source?.subAgent?.thread_spawn;
-  const parent = thread.parentThreadId || spawn?.parent_thread_id || null;
+  const parent = thread.parentThreadId || spawn?.parent_thread_id || (thread.parentThreadId === undefined ? prev?.parentThreadId ?? null : null);
+  const prevCodeDesktop = prev?.codeDesktop;
+  const hasCodeDesktop = thread.codeDesktop && typeof thread.codeDesktop === "object" && !Array.isArray(thread.codeDesktop);
+  const codeDesktop = hasCodeDesktop
+    ? {
+        ...(prevCodeDesktop && typeof prevCodeDesktop === "object" && !Array.isArray(prevCodeDesktop) ? prevCodeDesktop : {}),
+        ...thread.codeDesktop,
+        ...(prevCodeDesktop?.agentStats && typeof prevCodeDesktop.agentStats === "object" && thread.codeDesktop.agentStats && typeof thread.codeDesktop.agentStats === "object"
+          ? { agentStats: { ...prevCodeDesktop.agentStats, ...thread.codeDesktop.agentStats } }
+          : {}),
+      }
+    : undefined;
   const record = {
     id: thread.id,
     parentThreadId: parent,
-    source: thread.source ?? null,
-    cwd: thread.cwd ?? null,
-    agentNickname: thread.agentNickname ?? spawn?.agent_nickname ?? null,
-    agentRole: thread.agentRole ?? spawn?.agent_role ?? null,
-    model: thread.model ?? null,
-    historyMode: thread.historyMode ?? null,
-    canAcceptDirectInput: thread.canAcceptDirectInput ?? null,
-    status: thread.status ?? null,
+    source: thread.source !== undefined ? thread.source : (prev?.source ?? null),
+    cwd: thread.cwd !== undefined ? thread.cwd : (prev?.cwd ?? null),
+    agentNickname: thread.agentNickname ?? spawn?.agent_nickname ?? prev?.agentNickname ?? null,
+    agentRole: thread.agentRole ?? spawn?.agent_role ?? prev?.agentRole ?? null,
+    model: thread.model !== undefined ? thread.model : (prev?.model ?? null),
+    historyMode: thread.historyMode !== undefined ? thread.historyMode : (prev?.historyMode ?? null),
+    canAcceptDirectInput: thread.canAcceptDirectInput !== undefined ? thread.canAcceptDirectInput : (prev?.canAcceptDirectInput ?? null),
+    status: preserveStatus ? (prev?.status ?? null) : (thread.status ?? null),
+    ...(codeDesktop ? { codeDesktop } : {}),
   };
-  const next = { ...state, threads: { ...state.threads, [thread.id]: { ...state.threads[thread.id], ...record } } };
-  if (thread.status) next.threadStatus = { ...state.threadStatus, [thread.id]: thread.status };
+  const next = { ...state, threads: { ...state.threads, [thread.id]: { ...prev, ...record } } };
+  if (!preserveStatus && thread.status) next.threadStatus = { ...state.threadStatus, [thread.id]: thread.status };
   if (!parent) return next;
   const siblings = state.childThreads[parent] || [];
   next.threadParents = { ...state.threadParents, [thread.id]: parent };
@@ -390,13 +657,116 @@ export function ownerThreadId(state, threadId) {
 // thread's active entry as an explicit null (known idle, see isItemStreaming),
 // so a finished turn's key alone never counts as running.
 export function hasLiveWork(state) {
+  if (state?.connected === false) return false;
   return Object.values(state?.active || {}).some(Boolean) || (state?.approvals || []).length > 0;
 }
 export function hasPendingApproval(state, threadId) {
-  if (!threadId) return false;
+  if (!threadId || state?.connected === false) return false;
   return (state.approvals || []).some(
     (approval) => approval.params?.threadId && ownerThreadId(state, approval.params.threadId) === threadId,
   );
+}
+
+// Unified sidebar running-state derivation: disconnected state is never running;
+// live observations (state.active explicit turnId/null and state.threadStatus)
+// take precedence over stale session-list snapshots (session.status).
+export function isSessionRunning(session, state = {}, { connected = true, includeLiveStatus = false } = {}) {
+  if (!session?.id || !connected || state?.connected === false) return false;
+  const id = session.id;
+  const hasActive = !!state?.active && owns(state.active, id);
+  if (hasActive && state.active[id]) return true;
+  const liveStatus = state?.threadStatus?.[id];
+  if (liveStatus && typeof liveStatus === "object") return liveStatus.type === "active";
+  if (hasActive) return false;
+  if (session.status?.type === "active") return true;
+  return includeLiveStatus && session.liveStatus === "running";
+}
+
+function minFinite(a, b) {
+  if (Number.isFinite(a) && Number.isFinite(b)) return Math.min(a, b);
+  return Number.isFinite(a) ? a : Number.isFinite(b) ? b : undefined;
+}
+
+// Merge per-session knownTerminals across windows sharing the same connectionId
+// so a popout Tasks window inherits finished commands and stoppedAt marks.
+export function mergeKnownTerminals(localMap = {}, sharedMap = {}, { liveIds = null } = {}) {
+  const local = localMap && typeof localMap === "object" ? localMap : {};
+  const shared = sharedMap && typeof sharedMap === "object" ? sharedMap : {};
+  const keys = new Set([...Object.keys(local), ...Object.keys(shared)]);
+  if (!keys.size) return local;
+  let changed = false;
+  const out = {};
+  for (const id of keys) {
+    const a = local[id];
+    const b = shared[id];
+    if (!a) {
+      if (b && typeof b === "object") {
+        const entry = { ...b, itemId: b.itemId || id };
+        if (liveIds?.has(id) && !b.processId) {
+          delete entry.goneAt;
+        }
+        out[id] = entry;
+        changed = true;
+      }
+      continue;
+    }
+    if (!b || typeof b !== "object") { out[id] = a; continue; }
+    const isLive = Boolean(liveIds?.has(id));
+    const differentProcess = Boolean(a.processId && b.processId && a.processId !== b.processId);
+    const newerRun = Number.isFinite(b.goneAt) && Number.isFinite(a.seenAt) && a.seenAt > b.goneAt;
+    const restartedLive = isLive && (differentProcess || newerRun);
+    const sameProcessGone = isLive && !restartedLive && Number.isFinite(b.goneAt) && Boolean(a.processId && b.processId && a.processId === b.processId);
+    const seenAt = restartedLive ? (Number.isFinite(a.seenAt) ? a.seenAt : undefined) : minFinite(a.seenAt, b.seenAt);
+    const stoppedAt = restartedLive ? (Number.isFinite(a.stoppedAt) ? a.stoppedAt : undefined) : minFinite(a.stoppedAt, b.stoppedAt);
+    const goneAt = isLive && !sameProcessGone ? undefined : minFinite(a.goneAt, b.goneAt);
+    const merged = {
+      ...b,
+      ...a,
+      itemId: a.itemId || b.itemId || id,
+      ...(a.processId || b.processId ? { processId: a.processId || b.processId } : {}),
+      ...(a.command || b.command ? { command: a.command || b.command } : {}),
+      ...(a.cwd || b.cwd ? { cwd: a.cwd || b.cwd } : {}),
+      ...(a.codeDesktop || b.codeDesktop ? { codeDesktop: a.codeDesktop || b.codeDesktop } : {}),
+      ...(Number.isFinite(seenAt) ? { seenAt } : {}),
+      ...(Number.isFinite(goneAt) ? { goneAt } : {}),
+      ...(Number.isFinite(stoppedAt) ? { stoppedAt } : {}),
+    };
+    if (!Number.isFinite(goneAt)) delete merged.goneAt;
+    if (!Number.isFinite(stoppedAt)) delete merged.stoppedAt;
+    if (
+      merged.seenAt !== a.seenAt || merged.goneAt !== a.goneAt || merged.stoppedAt !== a.stoppedAt ||
+      merged.processId !== a.processId || merged.command !== a.command || merged.codeDesktop !== a.codeDesktop
+    ) changed = true;
+    out[id] = merged;
+  }
+  return changed ? out : local;
+}
+
+function applyBackgroundStopped(state, { id, connectionId, itemId, processId, at }) {
+  if (!id || !connectionId || connectionId !== state.approvalConnectionId) return state;
+  const prevBg = state.background?.[id];
+  const sameConn = prevBg?.connectionId === connectionId;
+  const known = sameConn ? (prevBg.knownTerminals || {}) : {};
+  const itemMatch = processId ? (state.items?.[id] || []).find((entry) => entry?.type === "commandExecution" && entry.processId === processId) : null;
+  const key = itemId || Object.entries(known).find(([, t]) => t?.processId === processId)?.[0] || itemMatch?.id;
+  if (!key) return state;
+  const prev = known[key];
+  const stoppedAt = Number.isFinite(at) ? at : Date.now();
+  if (prev && Number.isFinite(prev.stoppedAt) && prev.stoppedAt <= stoppedAt) return state;
+  const item = itemMatch || (state.items?.[id] || []).find((entry) => entry?.id === key && entry.type === "commandExecution");
+  const entry = prev
+    ? { ...prev, ...(processId && !prev.processId ? { processId } : {}), stoppedAt }
+    : {
+        itemId: key,
+        ...(processId || item?.processId ? { processId: processId || item.processId } : {}),
+        ...(item?.command ? { command: item.command } : {}),
+        ...(item?.cwd ? { cwd: item.cwd } : {}),
+        stoppedAt,
+      };
+  const nextBg = sameConn
+    ? { ...prevBg, knownTerminals: { ...known, [key]: entry } }
+    : { connectionId, coveredProcesses: {}, terminals: [], knownTerminals: { [key]: entry }, error: null };
+  return { ...state, background: { ...state.background, [id]: nextBg } };
 }
 
 function retainCompletedItemPhases(phases = {}) {
@@ -428,6 +798,23 @@ function withCompactionAfter(items, p, active) {
 }
 
 export function reduce(state, action) {
+  if (action.type === "batch") {
+    let next = state;
+    for (const event of Array.isArray(action.events) ? action.events : []) next = reduce(next, { event });
+    return next;
+  }
+  if (action.type === "evict-idle-threads") {
+    return evictIdleThreads(state, action);
+  }
+  if (action.type === "forget-thread") {
+    return forgetThread(state, action.id);
+  }
+  if (action.type === "backgroundStale") {
+    const prev = action.id ? state.background?.[action.id] : null;
+    if (!prev || prev.fresh === false) return state;
+    const staleAt = Number.isFinite(action.at) ? action.at : Date.now();
+    return { ...state, background: { ...state.background, [action.id]: { ...prev, fresh: false, staleAt } } };
+  }
   // expect: only that operation (an automatic dismissal must not clear a newer one that started meanwhile).
   if (action.type === "dismiss-operation") {
     if (action.expect !== undefined && state.operations?.[action.id] !== action.expect) return state;
@@ -459,14 +846,93 @@ export function reduce(state, action) {
     const coveredProcesses=action.requestId!==undefined?read.processes:Object.fromEntries((state.items[action.id]||[]).filter(item=>item.type==='commandExecution'&&item.processId).map(item=>[item.id,item.processId]));
     const backgroundReads={...state.backgroundReads};
     if(action.requestId!==undefined)delete backgroundReads[action.id];
-    for(const thread of action.snapshot.children||[])state=startThread(state,thread);
-    return {...state,backgroundReads,background:{...state.background,[action.id]:{connectionId:action.connectionId,coveredProcesses,terminals:action.snapshot.terminals,knownTerminals:{...(state.background?.[action.id]?.connectionId===action.connectionId?state.background[action.id].knownTerminals:{}),...Object.fromEntries((action.snapshot.terminals||[]).map(t=>[t.itemId,t]))},error:action.snapshot.errors?.join('\n')||null}}};
+    for(const thread of action.snapshot.children||[]){
+      const cid=thread?.id;
+      const childSettled=Boolean(cid&&((owns(state.active,cid)&&state.active[cid]===null)||TERMINAL_AGENT.has(state.agentLifecycle?.[cid]?.status)||(state.threadStatus?.[cid]&&state.threadStatus[cid].type!=='active'))&&thread?.status?.type==='active');
+      state=startThread(state,thread,{preserveStatus:childSettled});
+    }
+    // knownTerminals keep when each process was first listed (seenAt: its start when the core sends none) and when a full
+    // answer stopped listing it (goneAt: it ended, though its command row may not say so, e.g. a command the agent moved
+    // to the background, whose row ended with its turn).
+    const now=Number.isFinite(action.at)?action.at:Date.now();
+    const hasErrors=Boolean(action.snapshot.errors?.length);
+    const terminalsError=action.snapshot.terminalsError||(hasErrors&&!action.snapshot.childrenError?action.snapshot.errors.join('\n'):null);
+    const childrenError=action.snapshot.childrenError||null;
+    const terminalsAnswered=!terminalsError;
+    const prevBg=state.background?.[action.id]?.connectionId===action.connectionId?state.background[action.id]:null;
+    const earlier=prevBg?.knownTerminals||{};
+    const incomingTerminals=Array.isArray(action.snapshot.terminals)?action.snapshot.terminals:[];
+    const nextTerminals=terminalsAnswered?incomingTerminals:(prevBg?.terminals||[]);
+    const listed=new Set(incomingTerminals.map(t=>t.itemId));
+    const knownTerminals=terminalsAnswered?{...Object.fromEntries(Object.entries(earlier).map(([id,t])=>[id,listed.has(id)||t.goneAt?t:{...t,goneAt:now}])),
+     ...Object.fromEntries(incomingTerminals.map(t=>{
+       const prev=earlier[t.itemId]||{};
+       const sameProcess=!prev.processId||!t.processId||prev.processId===t.processId;
+       const {goneAt,stoppedAt,...rest}=prev;
+       return [t.itemId,{...t,seenAt:sameProcess&&Number.isFinite(rest.seenAt)?rest.seenAt:now,...(sameProcess&&Number.isFinite(stoppedAt)?{stoppedAt}:{})}];
+     }))}:earlier;
+    return {...state,backgroundReads,background:{...state.background,[action.id]:{
+      connectionId:action.connectionId,
+      coveredProcesses:terminalsAnswered?coveredProcesses:(prevBg?.coveredProcesses||coveredProcesses),
+      terminals:nextTerminals,
+      knownTerminals,
+      error:action.snapshot.errors?.join('\n')||null,
+      terminalsError,
+      childrenError,
+      fresh:terminalsAnswered?true:(prevBg?.fresh??false),
+      ...(terminalsAnswered?{polledAt:now}:Number.isFinite(prevBg?.polledAt)?{polledAt:prevBg.polledAt}:{}),
+      ...(!terminalsAnswered&&Number.isFinite(prevBg?.staleAt)?{staleAt:prevBg.staleAt}:{}),
+    }}};
+  }
+  if (action.type === "backgroundStopped") {
+    return applyBackgroundStopped(state, action);
+  }
+  if (action.type === "backgroundSync") {
+    if (!action.id || action.connectionId !== state.approvalConnectionId || !action.knownTerminals || typeof action.knownTerminals !== "object") return state;
+    const prev = state.background?.[action.id];
+    const sameConn = prev?.connectionId === action.connectionId;
+    const terminals = sameConn ? (prev.terminals || []) : [];
+    const liveIds = new Set(terminals.map((t) => t?.itemId).filter(Boolean));
+    const localKnown = sameConn ? (prev.knownTerminals || {}) : {};
+    const merged = mergeKnownTerminals(localKnown, action.knownTerminals, { liveIds });
+    const nextTerminals = terminals.filter((t) => {
+      const k = t?.itemId ? merged[t.itemId] : null;
+      if (!k || !Number.isFinite(k.goneAt)) return true;
+      if (t.processId && k.processId && t.processId !== k.processId) return true;
+      return Number.isFinite(k.seenAt) && k.seenAt > k.goneAt;
+    });
+    if (sameConn && merged === localKnown && nextTerminals.length === terminals.length) return state;
+    return {
+      ...state,
+      background: {
+        ...state.background,
+        [action.id]: {
+          ...(sameConn ? prev : {}),
+          connectionId: action.connectionId,
+          coveredProcesses: sameConn ? (prev.coveredProcesses || {}) : {},
+          terminals: nextTerminals,
+          knownTerminals: merged,
+          error: sameConn ? (prev.error ?? null) : null,
+        },
+      },
+    };
   }
   if (action.type === "hydrate") return hydrate(state, action);
   const e = action.event;
   if (!e) return state;
+  if (e.kind === "background-stopped") {
+    return applyBackgroundStopped(state, { id: e.threadId, connectionId: e.connectionId, itemId: e.itemId, processId: e.processId, at: e.at });
+  }
   if(['turn/started','turn/completed'].includes(e.method)&&e.params?.turn&&e.params.threadId){const turn=e.params.turn,id=e.params.threadId,old=state.taskTurnFacts?.[id];
-    if(e.method==='turn/started'||!old||old.id===turn.id)state={...state,taskTurnFacts:{...state.taskTurnFacts,[id]:{id:turn.id,startedAt:turn.startedAt,completedAt:turn.completedAt,durationMs:turn.durationMs}}};
+    if(e.method==='turn/started'||!old||(turn.id!=null&&old.id===turn.id)){
+      const sameTurn=Boolean(old&&turn.id!=null&&old.id===turn.id);
+      state={...state,taskTurnFacts:{...state.taskTurnFacts,[id]:{
+        id:turn.id,
+        startedAt:Number.isFinite(turn.startedAt)?turn.startedAt:(sameTurn?old.startedAt:undefined),
+        completedAt:Number.isFinite(turn.completedAt)?turn.completedAt:(sameTurn?old.completedAt:undefined),
+        durationMs:Number.isFinite(turn.durationMs)?turn.durationMs:(sameTurn?old.durationMs:undefined),
+      }}};
+    }
     state=withTurnTimes(state,id,[turn]);
   }
   const agentLifecycle = observeAgentEvent(state.agentLifecycle, e, state.active);
@@ -478,12 +944,50 @@ export function reduce(state, action) {
   const approvalUpdate = reduceApprovalTransport(state, e);
   if (approvalUpdate !== undefined) return approvalUpdate;
   // A new connection re-sends its notices (configWarning at initialize), so the old ones go with the old connection.
-  if (e.kind === "connection" && !e.connected)
-    return { ...state, notices: [], turnStats:{}, retrying:{}, backgroundStarts:{}, backgroundReads:{}, agentLifecycle: Object.fromEntries(Object.entries(state.agentLifecycle || {}).map(([id, entry]) => [id, {...entry, status:"unknown", completedObservedAt:null}])), active: {}, itemPhases: retainCompletedItemPhases(state.itemPhases), activeVersions: Object.fromEntries([...new Set([...Object.keys(state.active), ...Object.keys(state.items), ...Object.keys(state.activeVersions || {})])].map(id => [id, (state.activeVersions?.[id] || 0) + 1])), items: Object.fromEntries(Object.entries(state.items).map(([id, list]) => [id, list.map(item => ["inProgress", "running"].includes(item.status) ? { ...item, status: "interrupted", [connectionInterrupted]: true } : item)])) };
+  if (e.kind === "connection" && e.connected) {
+    return state.connected === false ? { ...state, connected: true } : state;
+  }
+  if (e.kind === "connection" && !e.connected) {
+    const disconnectedAt = Date.now();
+    const settlePlanOnDisconnect = (plan) => Array.isArray(plan) && plan.some((s) => s?.status === "inProgress" || s?.status === "in_progress")
+      ? plan.map((s) => s?.status === "inProgress" || s?.status === "in_progress" ? { ...s, status: "pending" } : s) : plan;
+    const baseState = e.approvalSnapshot
+      ? (reduceApprovalTransport(state, { ...e.approvalSnapshot, kind: "approval-snapshot" }) ?? state)
+      : e.connectionId && e.connectionId === state.approvalConnectionId && e.connectionEpoch === state.approvalConnectionEpoch
+        ? { ...state, approvals: [], approvalClosed: true }
+        : state;
+    let interruptedTurns = baseState.interruptedTurns || {};
+    for (const [tid, activeTurnId] of Object.entries(baseState.active || {})) {
+      if (activeTurnId && !interruptedTurns?.[tid]?.[activeTurnId]) {
+        interruptedTurns = { ...interruptedTurns, [tid]: { ...interruptedTurns?.[tid], [activeTurnId]: true } };
+      }
+    }
+    return { ...baseState, connected: false, notices: [], turnStats:{}, retrying:{}, safetyBuffering:{}, backgroundStarts:{}, backgroundReads:{}, threadStatus: {}, interruptedTurns,
+      operations: Object.fromEntries(Object.entries(baseState.operations || {}).filter(([, op]) => op && !["starting", "running"].includes(op.phase))),
+      threads: Object.fromEntries(Object.entries(baseState.threads || {}).map(([id, thread]) => {
+        const dropActive = thread?.status?.type === "active";
+        const dropDelegateRunning = thread?.codeDesktop?.delegateStatus === "running" || thread?.codeDesktop?.delegateStatus === "pendingInit";
+        if (!dropActive && !dropDelegateRunning) return [id, thread];
+        const nextThread = { ...thread, ...(dropActive ? { status: { type: "notLoaded" } } : {}) };
+        if (dropDelegateRunning) {
+          const { delegateStatus: _dropped, ...restCodeDesktop } = thread.codeDesktop;
+          nextThread.codeDesktop = Object.keys(restCodeDesktop).length ? restCodeDesktop : undefined;
+        }
+        return [id, nextThread];
+      })),
+      agentLifecycle: Object.fromEntries(Object.entries(baseState.agentLifecycle || {}).map(([id, entry]) => [id, TERMINAL_AGENT.has(entry?.status) ? entry : {...entry, status:"unknown", completedObservedAt:null}])),
+      plans: Object.fromEntries(Object.entries(baseState.plans || {}).map(([id, plan]) => [id, settlePlanOnDisconnect(plan)])),
+      active: {}, itemPhases: retainCompletedItemPhases(baseState.itemPhases), activeVersions: Object.fromEntries([...new Set([...Object.keys(baseState.active), ...Object.keys(baseState.items), ...Object.keys(baseState.activeVersions || {})])].map(id => [id, (baseState.activeVersions?.[id] || 0) + 1])), items: Object.fromEntries(Object.entries(baseState.items).map(([id, list]) => [id, list.map(item => {
+        if (item.workflowRun?.status === "running" && item.workflowRun.survivesDisconnect === true) return item;
+        const streamingCut = !item.status && ["agentMessage", "reasoning", "plan"].includes(item.type) && baseState.itemPhases?.[id]?.[item.id] === "streaming";
+        const mark = ["inProgress", "running"].includes(item.status) || streamingCut ? { ...item, status: "interrupted", [connectionInterrupted]: true, [connectionInterruptedAt]: disconnectedAt } : item;
+        return mark.workflowRun?.status === "running" ? { ...mark, [connectionInterrupted]: true, [connectionInterruptedAt]: disconnectedAt } : mark;
+      })])) };
+  }
   const p = e.params || {},
     id = p.threadId;
-  // deprecationNotice carries no threadId and thread/started only carries the
-  // Thread, so both are reduced before the per-thread guard below.
+  // deprecationNotice carries no threadId and thread/started / codeDesktop/thread/updated only carry the
+  // Thread, so they are reduced before the per-thread guard below.
   if (e.method === "deprecationNotice") {
     if (typeof p.summary !== "string" || !p.summary) return state;
     const notices = appendNotice(state.notices, { kind: "deprecation", summary: p.summary, details: p.details ?? null });
@@ -508,7 +1012,8 @@ export function reduce(state, action) {
       ...(typeof p.path === "string" && p.path ? { path: p.path } : {}), ...(line ? { line } : {}) });
     return notices === state.notices ? state : { ...state, notices };
   }
-  if (e.method === "thread/started") return startThread(state, p.thread);
+  if (e.method === "thread/started" || e.method === "codeDesktop/thread/updated") return startThread(state, p.thread);
+  if (e.method === "thread/deleted") return forgetThread(state, p.threadId || p.id);
   if (!id) return state;
   // Codex's ModelSafetyBufferingUpdatedNotification {threadId, turnId, model, showBufferingUi, fasterModel}: a request
   // held for extra checks (tui chatwidget/safety_buffering.rs). Shown until the answer starts streaming or the turn ends.
@@ -517,7 +1022,17 @@ export function reduce(state, action) {
     const entry = p.showBufferingUi === true ? { turnId: text(p.turnId), model: text(p.model), fasterModel: text(p.fasterModel) } : null;
     return { ...state, safetyBuffering: { ...state.safetyBuffering, [id]: entry } };
   }
-  if (state.safetyBuffering?.[id] && (e.method === "item/agentMessage/delta" || e.method === "turn/completed" || e.method === "turn/started"))
+  const isStaleTurnCompleted = () => {
+    if (e.method !== "turn/completed") return false;
+    const op = state.operations?.[id];
+    const associatedReview = op?.operation === "review" && op.turnId === p.turn?.id && op.activeTurnId === state.active[id];
+    return Boolean(state.active[id] && p.turn?.id && state.active[id] !== p.turn.id && !associatedReview);
+  };
+  if (state.safetyBuffering?.[id] && (
+    e.method === "turn/started" ||
+    (e.method === "turn/completed" && !isStaleTurnCompleted()) ||
+    (e.method === "item/agentMessage/delta" && (!state.safetyBuffering[id].turnId || !p.turnId || p.turnId === state.safetyBuffering[id].turnId))
+  ))
     state = { ...state, safetyBuffering: { ...state.safetyBuffering, [id]: null } };
   {
     const notice = threadNotice(e.method, p);
@@ -590,12 +1105,20 @@ export function reduce(state, action) {
   const items = state.items[id] || [];
   // Codex retrying (ErrorNotification willRetry:true) ends as soon as the
   // stream shows progress again or the turn changes.
-  if (state.retrying?.[id] && (e.method === "turn/started" || e.method === "turn/completed" || String(e.method).startsWith("item/")))
+  if (state.retrying?.[id] && (
+    e.method === "turn/started" ||
+    (e.method === "turn/completed" && !isStaleTurnCompleted() && (!state.retrying[id].turnId || !p.turn?.id || p.turn.id === state.retrying[id].turnId)) ||
+    (String(e.method).startsWith("item/") && (!state.retrying[id].turnId || !p.turnId || p.turnId === state.retrying[id].turnId))
+  ))
     state = { ...state, retrying: { ...state.retrying, [id]: null } };
   if (e.method === "thread/status/changed") {
     if (!p.status) return state;
+    const prevThread = state.threads[id];
+    const nextCodeDesktop = p.status?.type === "active" && prevThread?.codeDesktop?.delegateStatus && prevThread.codeDesktop.delegateStatus !== "running"
+      ? { ...prevThread.codeDesktop, delegateStatus: "running" }
+      : prevThread?.codeDesktop;
     return { ...state, threadStatus: { ...state.threadStatus, [id]: p.status },
-      threads: { ...state.threads, [id]: { ...state.threads[id], id, status: p.status } } };
+      threads: { ...state.threads, [id]: { ...prevThread, id, status: p.status, ...(nextCodeDesktop !== undefined ? { codeDesktop: nextCodeDesktop } : {}) } } };
   }
   // FileChangePatchUpdatedNotification {threadId, turnId, itemId, changes}:
   // the server replaces the whole change set, it is not a delta.
@@ -612,23 +1135,34 @@ export function reduce(state, action) {
   if (e.method === "item/fileChange/patchUpdated") {
     if (!Array.isArray(p.changes) || !items.some((item) => item.id === p.itemId)) return state;
     return { ...state, items: { ...state.items, [id]: upsertItem(items, p.itemId,
-      (item) => ({ ...item, changes: p.changes })) } };
+      (item) => ({ ...clearDisconnectMark(item), changes: p.changes })) } };
   }
   // McpToolCallProgressNotification {threadId, turnId, itemId, message}: a
   // local observation of the running call, never serialized back to Codex.
   if (e.method === "item/mcpToolCall/progress") {
     if (typeof p.message !== "string" || !items.some((item) => item.id === p.itemId)) return state;
     return { ...state, items: { ...state.items, [id]: upsertItem(items, p.itemId,
-      (item) => ({ ...item, progressMessage: p.message })) } };
+      (item) => ({ ...clearDisconnectMark(item), progressMessage: p.message })) } };
   }
-  if (e.method === "turn/started")
+  if (e.method === "turn/started") {
+    const prevThread = state.threads?.[id];
+    const resetDelegate = prevThread?.codeDesktop?.delegateStatus && prevThread.codeDesktop.delegateStatus !== "running";
+    let nextInterruptedTurns = state.interruptedTurns;
+    if (p.turn?.id && state.interruptedTurns?.[id]?.[p.turn.id]) {
+      const copy = { ...state.interruptedTurns[id] };
+      delete copy[p.turn.id];
+      nextInterruptedTurns = { ...state.interruptedTurns, [id]: copy };
+    }
     return {
       ...state,
+      ...(resetDelegate ? { threads: { ...state.threads, [id]: { ...prevThread, codeDesktop: { ...prevThread.codeDesktop, delegateStatus: "running" } } } } : {}),
+      ...(nextInterruptedTurns !== state.interruptedTurns ? { interruptedTurns: nextInterruptedTurns } : {}),
       turnStats: { ...state.turnStats, [id]: beginTurnStats(state.turnStats?.[id], p.turn) },
       active: { ...state.active, [id]: p.turn.id },
       activeVersions: nextActiveVersion(state, id),
       errors: { ...state.errors, [id]: null },
     };
+  }
   if (e.method === "turn/completed") {
     // Inline review has an observed nested active ID and an outer completion
     // ID (session-operations owns that association). Only that exact pair may
@@ -640,6 +1174,8 @@ export function reduce(state, action) {
     // is partial: it must not read as a finished plan ready to implement.
     const cutPlan = (item) => item.type === "plan" && item.status === undefined && (p.turn.status === "interrupted" || p.turn.error)
       && state.itemPhases?.[id]?.[item.id] === "streaming";
+    const cutStreaming = (item) => (item.type === "agentMessage" || item.type === "reasoning") && item.status === undefined && p.turn.status === "interrupted"
+      && state.itemPhases?.[id]?.[item.id] === "streaming";
     // display-bugs-20261114 D-07: Turn.items, when the core sends them (Codex: the
     // turn's final reply), say which of the turn's messages it kept: one that never
     // completed and is not among them was an abandoned attempt. No items (or an
@@ -647,14 +1183,75 @@ export function reduce(state, action) {
     const kept = Array.isArray(p.turn.items) && p.turn.items.length ? new Set(p.turn.items.map((item) => item?.id)) : null;
     const settled = kept ? items.filter((item) => !(item.type === "agentMessage" && item.turnId === p.turn.id && !kept.has(item.id)
       && state.itemPhases?.[id]?.[item.id] === "streaming")) : items;
+    const settleWorkflow = (item, turnStatus, wasConnInterrupted = false) => {
+      const run = item.workflowRun;
+      if (!run || run.status !== "running" || (run.background && !wasConnInterrupted)) return item;
+      const now = Date.now();
+      const wfStatus = wasConnInterrupted && run.background
+        ? (turnStatus === "failed" ? "failed" : "stopped")
+        : turnStatus === "interrupted" ? "stopped" : turnStatus === "failed" ? "failed" : "completed";
+      const progress = Array.isArray(run.workflowProgress) ? run.workflowProgress.map((entry) => entry?.type === "workflow_agent" && (entry.state === "progress" || entry.state === "start")
+        ? wfStatus === "completed" ? { ...entry, state: "done", ...(Number.isFinite(entry.startedAt) && !Number.isFinite(entry.durationMs) ? { durationMs: Math.max(0, now - entry.startedAt) } : {}) }
+          : { ...entry, state: "error", error: wfStatus === "stopped" ? "Stopped before completion" : "Workflow ended before completion", ...(Number.isFinite(entry.startedAt) && !Number.isFinite(entry.durationMs) ? { durationMs: Math.max(0, now - entry.startedAt) } : {}) }
+        : entry) : run.workflowProgress;
+      return { ...item, workflowRun: { ...run, status: wfStatus, completedAt: run.completedAt ?? now, durationMs: Number.isFinite(run.durationMs) ? run.durationMs : Number.isFinite(run.startedAt) ? Math.max(0, now - run.startedAt) : undefined, ...(progress ? { workflowProgress: progress } : {}) } };
+    };
+    const turnEndStatus = p.turn.status === "interrupted" ? "interrupted" : (p.turn.status === "failed" || p.turn.error) ? "failed" : "completed";
+    let nextInterruptedTurns = state.interruptedTurns;
+    if (p.turn?.id) {
+      if (p.turn.status === "interrupted" || (p.turn.status === "failed" && !p.turn.error)) {
+        if (!state.interruptedTurns?.[id]?.[p.turn.id]) {
+          nextInterruptedTurns = { ...state.interruptedTurns, [id]: { ...state.interruptedTurns?.[id], [p.turn.id]: true } };
+        }
+      } else if (p.turn.status === "completed" && state.interruptedTurns?.[id]?.[p.turn.id]) {
+        const copy = { ...state.interruptedTurns[id] };
+        delete copy[p.turn.id];
+        nextInterruptedTurns = { ...state.interruptedTurns, [id]: copy };
+      }
+    }
+    const curPlan = state.plans?.[id];
+    const settledPlan = !newerTurn && Array.isArray(curPlan) && curPlan.some((s) => s?.status === "inProgress" || s?.status === "in_progress")
+      ? curPlan.map((s) => s?.status === "inProgress" || s?.status === "in_progress" ? { ...s, status: "pending" } : s)
+      : curPlan;
+    const settledItems = settled.map(item => {
+      const wasConnInterrupted = Boolean(item[connectionInterrupted]);
+      const shouldSettleItem = ["inProgress", "running"].includes(item.status) || wasConnInterrupted || cutPlan(item) || cutStreaming(item);
+      if ((!item.turnId || item.turnId === p.turn.id) && (shouldSettleItem || (item.workflowRun?.status === "running" && !item.workflowRun.background))) {
+        const base = shouldSettleItem ? settleObservedItem(item, turnEndStatus) : item;
+        return settleWorkflow(base, turnEndStatus, wasConnInterrupted);
+      }
+      return item;
+    });
+    let nextBackgroundStarts = state.backgroundStarts;
+    const turnStarts = state.backgroundStarts?.[id];
+    if (turnStarts && Object.keys(turnStarts).length) {
+      const copy = { ...turnStarts };
+      let startsChanged = false;
+      for (const item of settledItems) {
+        if (item?.type === "commandExecution" && owns(copy, item.id) && TERMINAL_ITEM_STATUS.has(item.status) && !item[connectionInterrupted]) {
+          delete copy[item.id];
+          startsChanged = true;
+        }
+      }
+      if (startsChanged) {
+        nextBackgroundStarts = { ...state.backgroundStarts };
+        if (Object.keys(copy).length) nextBackgroundStarts[id] = copy;
+        else delete nextBackgroundStarts[id];
+      }
+    }
     return {
       ...state,
-      items: { ...state.items, [id]: settled.map(item =>
-        (["inProgress", "running"].includes(item.status) || item[connectionInterrupted] || cutPlan(item)) && (!item.turnId || item.turnId === p.turn.id)
-          ? settleObservedItem(item, p.turn.status === "interrupted" ? "interrupted" : p.turn.error ? "failed" : "completed")
-          : item,
-      ) },
+      ...(nextBackgroundStarts !== state.backgroundStarts ? { backgroundStarts: nextBackgroundStarts } : {}),
+      ...(settledPlan !== curPlan ? { plans: { ...state.plans, [id]: settledPlan } } : {}),
+      ...(nextInterruptedTurns !== state.interruptedTurns ? { interruptedTurns: nextInterruptedTurns } : {}),
+      items: { ...state.items, [id]: settledItems },
       active: newerTurn ? state.active : { ...state.active, [id]: null },
+      ...(!newerTurn && state.threadStatus?.[id]?.type === "active"
+        ? {
+            threadStatus: { ...state.threadStatus, [id]: { type: "idle" } },
+            ...(state.threads?.[id]?.status?.type === "active" ? { threads: { ...state.threads, [id]: { ...state.threads[id], status: { type: "idle" } } } } : {}),
+          }
+        : {}),
       activeVersions: newerTurn ? state.activeVersions : nextActiveVersion(state, id),
       // A failed Turn keeps its TurnError on that turn (scroll-messages error
       // item); only an error without a turn identity stays thread-wide.
@@ -671,6 +1268,7 @@ export function reduce(state, action) {
   // The DeepSeek bridge adds `retry {attempt, maxRetries}` ("Retrying (n/max)").
   if (e.method === "error") {
     if (p.willRetry === true) {
+      if (!state.active?.[id] || (p.turnId && p.turnId !== state.active[id])) return state;
       const count = (value) => Number.isInteger(value) && value > 0 ? value : null;
       // A bridge's codeDesktop {nextAt (ms), action {title, message, label, link}}: OpenCode's retry, which can wait
       // hours for a usage limit, says when it tries again and what fixes it.
@@ -721,7 +1319,8 @@ export function reduce(state, action) {
     const lifecycle = e.method === "item/started"
       ? (Number.isFinite(p.startedAtMs) ? { startedAtMs: p.startedAtMs } : {})
       : (Number.isFinite(p.completedAtMs) && !(thought && Number.isFinite(items[found]?.completedAtMs)) ? { completedAtMs: p.completedAtMs } : {});
-    const item = { ...p.item, ...lifecycle, ...(p.item.type === "contextCompaction" ? {status:e.method === "item/started" ? "inProgress" : "completed"} : {}), turnId: p.turnId || state.active[id] || items[found]?.turnId };
+    const resolvedTurnId = p.turnId || state.active[id] || items[found]?.turnId;
+    const item = { ...p.item, ...lifecycle, ...(p.item.type === "contextCompaction" ? { status: e.method === "item/started" ? "inProgress" : (p.item.status || "completed") } : {}), ...(resolvedTurnId ? { turnId: resolvedTurnId } : {}) };
     // A compaction remembers how full the context was when it started (the session's last thread/tokenUsage), so its
     // marker can say what it saved once the core re-sends the usage (withCompactionAfter). A local observation only.
     if (p.item.type === "contextCompaction" && e.method === "item/started" && !Number.isFinite(items[found]?.preTokens)) {
@@ -732,6 +1331,7 @@ export function reduce(state, action) {
     else next[found] = { ...next[found], ...item };
     if (thought && e.method === "item/started") delete next[found < 0 ? next.length - 1 : found].completedAtMs;
     delete next[found < 0 ? next.length - 1 : found][connectionInterrupted];
+    delete next[found < 0 ? next.length - 1 : found][connectionInterruptedAt];
     // D-07: a retried message that restarts or completes under its own id goes on; a new one replaces the cut attempt.
     delete next[found < 0 ? next.length - 1 : found][retriedOut];
     if (e.method === "item/completed") delete next[found < 0 ? next.length - 1 : found][deltaOnlyFields];
@@ -764,7 +1364,7 @@ export function reduce(state, action) {
   if (e.method === "item/commandExecution/terminalInteraction") {
     const at = items.findIndex((i) => i.id === p.itemId);
     if (at < 0 || typeof p.stdin !== "string") return state;
-    const next = items.slice(), item = { ...items[at] };
+    const next = items.slice(), item = { ...clearDisconnectMark(items[at]) };
     if (p.stdin) {
       item.terminalInputs = [...(Array.isArray(item.terminalInputs) ? item.terminalInputs : []), p.stdin].slice(-50);
       delete item.terminalWaitingAt;
@@ -795,10 +1395,11 @@ export function reduce(state, action) {
     if (at < 0 && field === "text" && !planDelta) next = withoutRetriedOut(next, p.turnId || state.active[id]);
     if (at < 0) {
       at = next.length;
+      const resolvedTurnId = p.turnId || state.active[id];
       next.push({
         id: p.itemId,
         [deltaOnlyFields]: [field],
-        turnId: p.turnId || state.active[id],
+        ...(resolvedTurnId ? { turnId: resolvedTurnId } : {}),
         type:
           planDelta
             ? "plan"
@@ -810,12 +1411,16 @@ export function reduce(state, action) {
       });
     }
     if (field === "reasoningText") next[at] = withSummarySection(next[at], p.summaryIndex);
-    next[at] = { ...next[at], [field]: (next[at][field] || "") + p.delta };
+    const nextValue = field === "aggregatedOutput"
+      ? appendBoundedOutput(next[at][field], p.delta)
+      : (next[at][field] || "") + p.delta;
+    next[at] = { ...clearDisconnectMark(next[at]), [field]: nextValue };
     delete next[at][retriedOut];
     // Output arrived: a wait on this process (terminalInteraction with empty stdin) is over.
     if (field === "aggregatedOutput" && next[at].terminalWaitingAt) delete next[at].terminalWaitingAt;
+    const itemPhases = observeItemPhase(state, id, p.itemId, state.itemPhases?.[id]?.[p.itemId] === "completed" ? "completed" : "streaming");
     return { ...state, items: { ...state.items, [id]: next },
-      itemPhases: observeItemPhase(state, id, p.itemId, state.itemPhases?.[id]?.[p.itemId] === "completed" ? "completed" : "streaming") };
+      ...(itemPhases !== state.itemPhases ? { itemPhases } : null) };
   }
   return state;
 }

@@ -6,6 +6,7 @@ import React, { createContext, useContext, useId, useRef, useSyncExternalStore }
 import { useSettledHighlight } from './use-settled-highlight.mjs';
 import { useStreamHighlight } from './use-stream-highlight.mjs';
 import { tokenCSS } from './highlight-model.mjs';
+import { OWN_DIRECTION_LINE, ownDirectionLines } from './source-chat-code-block-shape.mjs';
 
 // shared-10 Bu's `codeStyle` (Lu dark / Ru light), handed in by the host (source-chat-markdown.jsx calls the generated
 // useCodeBlockTheme and provides it), so this adapter never imports the generated graph back.
@@ -20,8 +21,11 @@ const languageClass = (language) => (typeof language === 'string' && LANGUAGE_ID
 // (plus codeTagClassName), R / ee the theme's pre / code rules, and q the shiki lines (plain text without a language or
 // before the grammar is ready). Here the tokens come from the host's shiki service (stream tokens while the fence grows,
 // settled tokens after), each a text span with its own colour, never innerHTML.
+// claude-6.28899.6-1to1 chat-14: 6.28899.6 shared-5-psTP1UDv.js#Pv takes `linesInOwnDirection` (from Ty's xp): the body is
+// then Ov(t), each line a `span[dir=auto].block.text-start[data-code-line-group]`, never highlighted (Ty passes it only for
+// a plain-text fence).
 export function ChatSyntaxHighlighter({ children = '', language, className, PreTag = 'pre', customStyle, codeTagProps, codeTagClassName,
-  wrapLongLines = false, streaming = false }) {
+  linesInOwnDirection = false, wrapLongLines = false, streaming = false }) {
   const text = typeof children === 'string' ? children : '';
   const codeStyle = useContext(ChatCodeStyleContext);
   const codeRef = useRef(null);
@@ -37,7 +41,8 @@ export function ChatSyntaxHighlighter({ children = '', language, className, PreT
   const code = codeTagClassName ? { ...tag, className: [tag.className, codeTagClassName].filter(Boolean).join(' ') } : tag;
   return <PreTag className={className} style={{ ...preRule, ...customStyle }}>
     <code {...code} ref={codeRef} style={{ ...code.style, whiteSpace: wrapLongLines ? 'pre-wrap' : 'pre' }}>
-      {tokens ? [...tokens.map((token, index) => <span key={index} style={tokenCSS(token)}>{token.text}</span>), trailing || null] : text}
+      {linesInOwnDirection ? ownDirectionLines(text).map((line, index) => <span key={index} {...OWN_DIRECTION_LINE}>{line}</span>)
+        : tokens ? [...tokens.map((token, index) => <span key={index} style={tokenCSS(token)}>{token.text}</span>), trailing || null] : text}
     </code>
   </PreTag>;
 }

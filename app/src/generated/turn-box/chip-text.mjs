@@ -5,7 +5,13 @@ import { tn as b } from "./define-messages.mjs";
 import { iW as ne } from "./session-title.mjs";
 import { CG as v } from "./shared-78.mjs";
 function He(e, t) {
-  return `PR #${e} (${t}) has merge conflicts with its base branch. Merge the base branch in, resolve the conflicts, and push.`;
+  let n = "This pull request";
+  return (
+    Number.isSafeInteger(e) &&
+      e > 0 &&
+      (n = t === void 0 ? `PR #${e}` : `PR #${e} (${t})`),
+    `${n} has merge conflicts with its base branch. Merge the base branch in, resolve the conflicts, and push.`
+  );
 }
 var j = b({
   view: { defaultMessage: "View PR", id: "OtsPuOcaGS" },
@@ -14,7 +20,8 @@ var j = b({
   compose: { defaultMessage: "Manually create PR", id: "rQcYK3TGb8" },
   merged: { defaultMessage: "Merged", id: "9O0Gdrs9M5" },
   queued: { defaultMessage: "Queued", id: "Cnm0QAkWnp" },
-  commit: { defaultMessage: "Commit changes", id: "PQy14pRnLi" },
+  commit: { defaultMessage: "Commit changes", id: "nel443WXTI" },
+  viewChanges: { defaultMessage: "View changes", id: "GjvELmv6Lt" },
 });
 var Ge = [
   "correct_slash_command",
@@ -49,7 +56,7 @@ var Ye = 100;
 var Xe = 12;
 var Ze = p(
   () =>
-    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\uFFFC\u{1D159}\u{13441}\u{13442}\u{16910}\u{16FE4}]/u,
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u0890\u0891\u180F\u2800\uFFFC\u{1D159}\u{13430}-\u{1343F}\u{13441}\u{13442}\u{16910}\u{16FE4}]/u,
 );
 function Qe(e) {
   return e.length < Ye && e.split(/\s+/).length <= Xe;

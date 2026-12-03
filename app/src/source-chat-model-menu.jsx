@@ -32,10 +32,10 @@ import React from 'react';
 // Group, Header, Separator, Submenu, SubmenuTrigger) and CdsSwitch, as KH / WH / wE / TE / hE render them (`Q` / `ie`), not
 // the host SourceMenu; the Root and Trigger are the composer's ($H: `Q.Root { open, onOpenChange }` around `Q.Trigger
 // render: Button`, source-chat-composer.jsx), so this module renders $H's `Q.Popup` and its KH content.
-import { CdsBadge, CdsDropdown, CdsSwitch, CdsTooltip } from './cds-core.mjs';
+import { CdsBadge, CdsDropdown, CdsIcon, CdsSwitch, CdsTooltip } from './cds-core.mjs';
 import { useDirection } from './source-sidebar-resize-adapters.jsx';
 import { effortMenuMessages, modelSelector, modelSelectorMessages, modelSelectorPopupClass, modelSelectorSubmenuPopupClass, splitModelName } from './generated/chat-composer/model-selector.mjs';
-import { effortId, effortName, modelMenuSections } from './model-menu-model.mjs';
+import { effortId, effortName, modelMenuSections, modelProviderGroups, pickableModels, providerMenuSections, providerModelName } from './model-menu-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
 
 const message = descriptor => t(descriptor.defaultMessage);
@@ -49,7 +49,8 @@ const hasText = value => typeof value === 'string' && value.trim() !== '';
  * listed model, else the default model, else the first), `main` Ce's models and `more` Ee's non-empty groups.
  */
 export function chatModelMenuGroups({ models = [], selected = null, defaultModel = null, isNewConversation = true } = {}) {
-  const listed = (Array.isArray(models) ? models : []).filter(model => typeof modelKey(model) === 'string');
+  // Hidden and user-removed models are left out (model-menu-model.mjs pickableModels), the checked one excepted.
+  const listed = pickableModels(models, selected).filter(model => typeof modelKey(model) === 'string');
   const { primary, overflow } = modelMenuSections({ models: listed, selected });
   const find = id => listed.find(model => modelKey(model) === id) ?? null;
   const legacy = !isNewConversation && !!selected && listed.length > 0 && !find(selected) ? selected : null;
@@ -76,14 +77,21 @@ function ModelRowTooltip({ content, children }) {
   return <CdsTooltip content={content} side={side} multiline>{children}</CdsTooltip>;
 }
 
-function ModelRow({ model, checked, showDescription, onPick }) {
+function ModelRow({ model, checked, showDescription, onPick, name = modelName(model), digit }) {
   const { menu } = modelSelector;
-  const name = modelName(model);
   const disabled = !checked && !!model.disabled;
   const badge = typeof model.badge?.message === 'string' && model.badge.message ? model.badge : null;
+  // A provider submenu's digit row (ProviderSubmenu) is shared-7 LI's: no check column, a menuitemradio whose trailing
+  // size-icon slot holds the accent Check on the current model, else its muted digit; the popup's keydown picks by digit.
+  const digitRow = digit ? {
+    role: 'menuitemradio', 'aria-checked': checked, 'data-number-key': String(digit), 'aria-keyshortcuts': String(digit),
+    trailing: <span aria-hidden className="-me-1 flex size-icon shrink-0 items-center justify-center">{checked
+      ? <CdsIcon name="Check" size="auto" bold style={{ color: 'var(--cds-fill-accent)' }} />
+      : <span className="pointer-coarse:hidden text-footnote text-muted">{digit}</span>}</span>,
+  } : null;
   const item = <CdsDropdown.Item data-testid={menu.row.testId} onClick={() => { if (!checked && !disabled) onPick?.(model); }} disabled={disabled}
-    checked={checked} checkedRole={menu.row.checkedRole} description={showDescription && hasText(model.description) ? model.description : undefined}
-    data-model-id={modelKey(model)}>
+    checked={digitRow ? undefined : checked} checkedRole={menu.row.checkedRole} description={showDescription && hasText(model.description) ? model.description : undefined}
+    data-model-id={modelKey(model)} {...digitRow}>
     <span className={menu.rowNameClass}><RowName name={name} />
       {badge && <CdsBadge variant={badge.variant} size={menu.badge.size} truncate data-testid={menu.badge.testId}>{badge.message}</CdsBadge>}</span>
   </CdsDropdown.Item>;
@@ -91,9 +99,57 @@ function ModelRow({ model, checked, showDescription, onPick }) {
 }
 
 /** shared-8 GH (zU): one CdsDropdown Group of WH rows. */
-function ModelGroup({ models, currentId, showDescription = true, onPick }) {
+function ModelGroup({ models, currentId, showDescription = true, onPick, nameOf, digits }) {
   return <CdsDropdown.Group>{models.map(model => <ModelRow key={modelKey(model)} model={model} checked={modelKey(model) === currentId}
-    showDescription={showDescription} onPick={onPick} />)}</CdsDropdown.Group>;
+    showDescription={showDescription} onPick={onPick} {...(nameOf ? { name: nameOf(model) } : {})} digit={digits?.get(modelKey(model))} />)}</CdsDropdown.Group>;
+}
+
+/** 1–9 for a list's enabled rows, in order (the Code picker's digit rows, source-model-menu.jsx). */
+function menuDigits(list) {
+  const digits = new Map();
+  let digit = 1;
+  for (const model of list) if (!model.disabled && digit <= 9) digits.set(modelKey(model), digit++);
+  return digits;
+}
+/** A digit key picks its row in this popup (data-number-key), ahead of the menu's typeahead; a key in a field, or in a
+ * nested popup (portaled, so outside this one's DOM though inside its React tree), is left alone. */
+function pickByDigit(event) {
+  if (!/^[1-9]$/.test(event.key) || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!event.currentTarget.contains(event.target) || event.target.matches?.('input,textarea')) return;
+  const target = event.currentTarget.querySelector(`[data-number-key="${event.key}"]:not([data-disabled])`);
+  if (target) { event.preventDefault(); event.stopPropagation(); target.click(); }
+}
+
+/**
+ * U-MODEL-MENU-2 (2026-11-27, user: Claude Desktop's "Model · this session" picker for both levels): a provider's submenu
+ * is that picker for one provider — its name as the muted header, its main models as digit rows (the check on the
+ * current one), the rest under More models (model-menu-model.mjs providerMenuSections).
+ */
+function ProviderSubmenu({ group, currentId, onPick }) {
+  const { menu } = modelSelector;
+  const { primary, overflow } = providerMenuSections(group);
+  const main = primary.length ? primary : overflow, more = primary.length ? overflow : [];
+  const inMore = more.find(model => modelKey(model) === currentId);
+  return <CdsDropdown.Submenu>
+    <CdsDropdown.SubmenuTrigger data-model-provider={group.id} hint={group.selected ? providerModelName(group.selected) : undefined}>
+      <span className={menu.moreModelsRowClass}>{group.name}</span>
+    </CdsDropdown.SubmenuTrigger>
+    <CdsDropdown.Popup className={modelSelectorSubmenuPopupClass} onKeyDownCapture={pickByDigit}>
+      <CdsDropdown.Header>{group.name}</CdsDropdown.Header>
+      <ModelGroup models={main} currentId={currentId} showDescription={false} onPick={onPick} nameOf={providerModelName} digits={menuDigits(main)} />
+      {more.length > 0 && <>
+        <CdsDropdown.Separator />
+        <CdsDropdown.Submenu>
+          <CdsDropdown.SubmenuTrigger data-model-provider-more={group.id} hint={inMore ? providerModelName(inMore) : undefined}>
+            <span className={menu.moreModelsRowClass}>{message(modelSelectorMessages.moreModels)}</span>
+          </CdsDropdown.SubmenuTrigger>
+          <CdsDropdown.Popup className={modelSelectorSubmenuPopupClass}>
+            <ModelGroup models={more} currentId={currentId} showDescription={false} onPick={onPick} nameOf={providerModelName} />
+          </CdsDropdown.Popup>
+        </CdsDropdown.Submenu>
+      </>}
+    </CdsDropdown.Popup>
+  </CdsDropdown.Submenu>;
 }
 
 /** shared-33 hE (Jx) rows as gE lists them: every thinking mode but "off" / "standard"; a toggle picks it, or none. The
@@ -157,9 +213,12 @@ function EffortSubmenu({ levels = [], value, onPick, thinking, defaultOpen = fal
  * `{effortOpen}` entry (the effort chord / slash command) opens the Effort submenu with the menu.
  */
 export function SourceChatModelMenu({ models = [], selected = null, defaultModel = null, isNewConversation = true, onSelect,
-  effort = null, thinking = null, effortOpen = false }) {
+  effort = null, thinking = null, effortOpen = false, groupByProvider = false }) {
   const { menu } = modelSelector;
   const { legacy, current, main, more } = chatModelMenuGroups({ models, selected, defaultModel, isNewConversation });
+  // OpenCode (main.jsx): the providers first, each one's models in a submenu (model-menu-model.mjs modelProviderGroups),
+  // the current model's provider hinting its name; a catalog of one provider keeps KH's layout.
+  const providers = groupByProvider ? modelProviderGroups(models, modelKey(current) ?? selected) : null;
   const currentId = modelKey(current);
   const pick = model => { if (modelKey(model) !== currentId) onSelect?.(model); };
   const levels = Array.isArray(effort?.levels) ? effort.levels : [];
@@ -167,11 +226,17 @@ export function SourceChatModelMenu({ models = [], selected = null, defaultModel
   return <CdsDropdown.Popup side="top" sideOffset={modelSelector.trigger.popupSideOffset} align={modelSelector.trigger.alignDefault}
     collisionPadding={MODEL_POPUP_COLLISION} className={modelSelectorPopupClass}>
     {legacy && <CdsDropdown.Header>{t(modelSelectorMessages.legacyModel.defaultMessage, { legacyModel: legacy, defaultModel: modelName(current) })}</CdsDropdown.Header>}
-    <ModelGroup models={main} currentId={currentId} onPick={pick} />
+    {providers
+      ? <>
+          {/* U-MODEL-MENU-2: the picker's muted "Model · this session" header above the providers. */}
+          <CdsDropdown.Header>{t('Model · this session')}</CdsDropdown.Header>
+          <CdsDropdown.Group>{providers.map(group => <ProviderSubmenu key={group.id} group={group} currentId={currentId} onPick={pick} />)}</CdsDropdown.Group>
+        </>
+      : <ModelGroup models={main} currentId={currentId} onPick={pick} />}
     {levels.length > 0
       ? <EffortSubmenu levels={levels} value={effort.value} onPick={effort.onPick} thinking={thinking} defaultOpen={effortOpen} />
       : thinking ? <><CdsDropdown.Separator /><ThinkingRows {...thinking} /></> : null}
-    {more.length > 0 && <>
+    {!providers && more.length > 0 && <>
       <CdsDropdown.Separator />
       <CdsDropdown.Submenu>
         <CdsDropdown.SubmenuTrigger data-testid={menu.moreModelsTestId}>

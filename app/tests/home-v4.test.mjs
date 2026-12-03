@@ -100,7 +100,17 @@ test('generator --check: byte-identical output, finalized cds-core pin, source p
   const unioncc2 = json(path.join(app, '../analysis/claude-4.16336.0-migrate-20261104/cds-integrate/wavecc2/union.json'));
   assert.deepEqual(unioncc2.problems, []);
   assert.equal(unioncc2.owner.before, union8d.owner.after);
-  assert.equal(CDS_CORE_MANIFEST_SHA256, unioncc2.owner.after);
+  // cds-core wave cc3 (chat-cowork-1to1-20261126 prep): the wavecc3 union proof's owner (after), built on the wave-cc2 owner
+  // (before) (was: assert.equal(CDS_CORE_MANIFEST_SHA256, unioncc2.owner.after)).
+  const unioncc3 = json(path.join(app, '../analysis/claude-4.16336.0-migrate-20261104/cds-integrate/wavecc3/union.json'));
+  assert.deepEqual(unioncc3.problems, []);
+  assert.equal(unioncc3.owner.before, unioncc2.owner.after);
+  // cds-core wave cc4 (chat-cowork 11-26 pass 2 Core): the wavecc4 union proof's owner (after), built on the wave-cc3 owner
+  // (before) (was: assert.equal(CDS_CORE_MANIFEST_SHA256, unioncc3.owner.after)).
+  const unioncc4 = json(path.join(app, '../analysis/claude-4.16336.0-migrate-20261104/cds-integrate/wavecc4/union.json'));
+  assert.deepEqual(unioncc4.problems, []);
+  assert.equal(unioncc4.owner.before, unioncc3.owner.after);
+  assert.equal(CDS_CORE_MANIFEST_SHA256, unioncc4.owner.after);
   assert.equal(closure5b.owner.manifestSha256.wave5, wave5.manifestSha256.production);
   for (const [file, want] of Object.entries(sourcePins)) assert.equal(sha(fs.readFileSync(path.join(v4.ionSource, file))), want, file);
   assert.match(read('scripts/verify-gen-home-v4.mjs'), /extractHomeV4\(\{ check: true \}\)/);
@@ -168,10 +178,18 @@ test('one cds-core: every CDS binding is a cds-core publicName import; only pure
   // Tb / bb / wb, shared-183 lJ) are cut again as the same declarations; shared-0 ge / he are no longer cut (their readers are linked).
   // cds-core wave 8s (W8S-T7) also holds shared-123 Fh / Ih / Mh / Ph (pure / load-time constants, unpublished): cut again here
   // as the same declarations (was: the eight keys without 'shared-123.mjs').
-  assert.deepEqual(Object.keys(held).sort(), ['shared-0.mjs', 'shared-123.mjs', 'shared-183.mjs', 'shared-25.mjs', 'shared-33.mjs', 'shared-62.mjs', 'shared-frame.mjs', 'vendor-all-0.mjs', 'vendor-intl.mjs']);
+  // cds-core wave cc4 (chat-cowork 11-26 pass 2 Core) also holds shared-212 Fp / Ip / Nf / Op / Pf / Pp / kp / vp / yp and shared-92 yg
+  // (pure, d1-lib; closure of its wave-cc4 shared-212 state), cut again here as the same declarations (was: the nine keys without
+  // 'shared-212.mjs' / 'shared-92.mjs').
+  assert.deepEqual(Object.keys(held).sort(), ['shared-0.mjs', 'shared-123.mjs', 'shared-183.mjs', 'shared-212.mjs', 'shared-25.mjs', 'shared-33.mjs', 'shared-62.mjs', 'shared-92.mjs', 'shared-frame.mjs', 'vendor-all-0.mjs', 'vendor-intl.mjs']);
+  assert.deepEqual([held['shared-212.mjs'], held['shared-92.mjs']], [['Fp', 'Ip', 'Nf', 'Op', 'Pf', 'Pp', 'kp', 'vp', 'yp'], ['yg']]);
   // cds-core wave 8a (R4-K1): shared-123 Fh is the publicName identity_shared123_Fh, linked from cds-core, and Mh / Ph, which
   // only it reached, are not cut here (was: ['Fh', 'Ih', 'Mh', 'Ph']).
-  assert.deepEqual(held['shared-123.mjs'], ['Ih']);
+  // cds-core wave cc3 (chat-cowork 11-26 prep) also holds shared-123 L$ / R$ unpublished (pure; closure of defineLazyEntry W$):
+  // cut again here as the same declarations (was: ['Ih']).
+  // cds-core wave cc4 also holds shared-123 v_ (`var v_ = "/home"`, pure string literal, unpublished): cut again here
+  // as the same declaration (was: ['Ih', 'L$', 'R$']).
+  assert.deepEqual(held['shared-123.mjs'], ['Ih', 'L$', 'R$', 'v_']);
   assert.ok(manifest.modules.some(m => m.source.startsWith('shared-123-') && m.imports.some(i => i.name === 'Fh' && i.from === '../cds-core/shared-123.mjs')), 'shared-123 Fh <- cds-core');
   const helpers = new Set(Object.values(v4.compilerHelpers).map(helper => helper.local));
   for (const local of held['shared-frame.mjs']) assert.ok(helpers.has(local), `shared-frame ${local} is a compiler helper`);
@@ -179,12 +197,18 @@ test('one cds-core: every CDS binding is a cds-core publicName import; only pure
   // cds-core wave 8 also holds shared-0 Kc / qc (pure, unpublished: closure of its wave-8 publicNames), cut again here as
   // the same declarations (was: ['T6', 'Tl', '_e', 've', 'yu']). W8-RT: shared-0 Tl is linked from r3b-tasks lazy-value.mjs,
   // no longer cut here (was: ['Kc', 'T6', 'Tl', '_e', 'qc', 've', 'yu']).
-  assert.deepEqual(held['shared-0.mjs'], ['Kc', 'T6', '_e', 'qc', 've', 'yu']);
+  // cds-core wave cc3 (chat-cowork 11-26 prep) also holds shared-0 M6 (a non-global regex literal), P6 (pure function) and k6 (a
+  // Tl lazy regex, like T6), unpublished: cut again here as the same declarations (was: ['Kc', 'T6', '_e', 'qc', 've', 'yu']).
+  // cds-core wave cc4 also holds shared-0 Ya (`var Ya = "incognito"`, pure string literal, unpublished): cut again here
+  // as the same declaration (was: ['Kc', 'M6', 'P6', 'T6', '_e', 'k6', 'qc', 've', 'yu']).
+  assert.deepEqual(held['shared-0.mjs'], ['Kc', 'M6', 'P6', 'T6', 'Ya', '_e', 'k6', 'qc', 've', 'yu']);
   assert.ok(!manifest.modules.some(m => m.source === 'shared-0-CnnWnVrT.js' && m.bindings.some(b => b.name === 'Tl')), 'shared-0 Tl is not cut again');
   // W8D-T1 (R6-W8D; addendum D replayed over addendum C, R4-K1): cds-core now also holds shared-62 IS (`function IS(){return!k(kS)}`,
   // a pure context read in Pu's closure, unpublished), cut again here as the same declaration (was: ['Cb', 'Eb', 'Sb', 'Tb', 'bb', 'wb']
   // for shared-62.mjs).
-  assert.deepEqual([held['shared-25.mjs'], held['shared-62.mjs'], held['shared-183.mjs']], [['Ci', 'Si', 'wi', 'xi'], ['Cb', 'Eb', 'IS', 'Sb', 'Tb', 'bb', 'wb'], ['lJ']]);
+  // cds-core wave cc3 (chat-cowork 11-26 prep) also holds shared-62 vB / yB (pure display-name helpers), cut again here (was: shared-62
+  // ['Cb', 'Eb', 'IS', 'Sb', 'Tb', 'bb', 'wb']).
+  assert.deepEqual([held['shared-25.mjs'], held['shared-62.mjs'], held['shared-183.mjs']], [['Ci', 'Si', 'wi', 'xi'], ['Cb', 'Eb', 'IS', 'Sb', 'Tb', 'bb', 'vB', 'wb', 'yB'], ['lJ']]);
   assert.deepEqual([held['vendor-intl.mjs'], held['vendor-all-0.mjs']], [['tn'], ['_', 'g', 'h', 'm', 'p', 'v']]);
   assert.deepEqual(coreManifest.publicNames.usageLimitHeadlineMessages, { file: 'shared-5-u8kha2eH.js', local: 'dH', target: 'shared-5.mjs', exportName: 'dH' });
   assert.ok(!manifest.modules.some(m => m.source === 'shared-5-u8kha2eH.js' && m.bindings.some(b => b.name === 'dH')), 'shared-5 dH is not cut again');
@@ -252,7 +276,8 @@ test('SSR Chat greeting (4.16336.0 fx seat): new_page_home ruling picks the slot
   const layout = Layout.homeLayout(variant);
   // chat-home r1-07: shared-19 SD — `div { className: h(greetingSlotClass + seat, aC) }` (was a host header.surface-greeting).
   const slotClass = [layout.greetingSlotClass, Seat.homeGreetingSeatClass(layout.greetingPhoneSeat), Layout.greetingSlotLiftClass].filter(Boolean).join(' ');
-  assert.equal(Layout.greetingSlotLiftClass, 'md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem))]');
+  // composer-22: 6.28899.6 shared-19 bS adds the notice-room cap (var(--new-page-notice-room,5rem)).
+  assert.equal(Layout.greetingSlotLiftClass, 'md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem,var(--new-page-notice-room,5rem)))]');
   assert.ok(html.includes(`<div data-surface-greeting="" class="${slotClass}">`), 'greeting slot follows the ruling');
   assert.match(read('src/source-surfaces.jsx'), /const homeVariant = homeLayout\(newPageLayoutVariant\);/);
   assert.ok(html.includes(`<div class="${Layout.greetingFrameClass}">`));
@@ -324,7 +349,7 @@ test('personalizedGreeting (shared-23 Hb) reads the local greeting table like th
 test('SSR Cowork home: local rows, approvals and the read state through HomeHost (sidebar expanded)', () => {
   const html = renderCowork();
   // U-MARLIN (2026-11-18): the below-composer slot takes shared-19's marlin width (was the non-marlin max-w-2xl).
-  assert.match(html, /<div class="surface-cowork-home mx-auto w-full max-w-\[40rem\] dock:order-2 dock:flex dock:flex-col" role="region" aria-label="Cowork tasks" aria-busy="false">/);
+  assert.match(html, /<div class="surface-cowork-home mx-auto w-full max-w-\[40rem\] dock:order-2 dock:flex dock:flex-col" aria-busy="false">/);
   assert.ok(html.includes('href="/cowork/fixture-running"'));
   assert.ok(html.includes('href="/cowork/fixture-waiting"'));
   assert.ok(html.includes('href="/cowork/fixture-unread"')); // unread (host metadata) and finished: listed until cleared
@@ -349,7 +374,7 @@ test('SSR Cowork home, sidebar collapsed: the pinned row joins the list under "P
 
 test('SSR Cowork home without rows: the list returns its lazy Ideas fallback (ssr false: nothing on the server)', () => {
   const html = renderCowork({ sessions: [], metadata: {}, state: {} });
-  assert.match(html, /role="region" aria-label="Cowork tasks" aria-busy="false"><\/div>/);
+  assert.match(html, /class="surface-cowork-home[^"]*" aria-busy="false"><\/div>/);
 });
 
 test('Ideas (ce266b9be Le, control arm) and the catalog chunk', () => {

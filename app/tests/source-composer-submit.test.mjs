@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -7,7 +8,7 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { withMemoCache } from './support/react-memo-cache.mjs';
-import { designEntryStylesheets, legacyGlobalStylesheets } from '../scripts/current-design-assets.mjs';
+import { designEntryStylesheets, designGlobalStylesheets, legacyGlobalStylesheets } from '../scripts/current-design-assets.mjs';
 
 // R2 composer-send-cell: the Code card's Send/Stop is the original 2.42304.0 c227f4d5e lM (generated
 // composer-send-cell.mjs). Its crossfade Ij (2.2553.1 sm, unchanged): the first mount renders only the active layer
@@ -175,9 +176,10 @@ test('sendButtonHeld: KM disables Send while held; the host holds it 1.5s from m
 });
 test('presets card: trailing-controls > send-cell with the inert size-control placeholder; Send only with a draft; Stop while running', () => {
   const empty = composer({ draft: '' });
-  // 4.16336.0 lM: the send cell carries data-hint-over-cell (`e = De ? "" : void 0`, De = !fe && !L && !Ee), set on
-  // this empty presets draft (c227f4d5e-DGDdGBTz `"data-hint-over-cell":e`).
-  assert.match(empty, /<div data-testid="code-prompt-trailing-controls" class="flex items-center gap-2"><div data-testid="code-prompt-send-cell" data-hint-over-cell="" class="grid shrink-0 items-center justify-items-end"><div aria-hidden="true" inert="" class="col-start-1 row-start-1 flex invisible"><span class="size-control"><\/span><\/div>/);
+  // composer-11: 6.28899.6 c5259f582 Sv moves data-hint-over-cell off the send cell (its ref mv puts it on the closest
+  // .epitaxy-prompt; a ref leaves no markup), hides the cell while a voice seat sits in the trailing group, and names that
+  // group group/card-trailing (ported onto 4.16336.0 pY by extract-code-composer).
+  assert.match(empty, /<div data-testid="code-prompt-trailing-controls" class="group\/card-trailing flex items-center gap-2"><div data-testid="code-prompt-send-cell" class="grid shrink-0 items-center justify-items-end group-has-\[\[data-voice-in-seat\]\]\/card-trailing:hidden"><div aria-hidden="true" inert="" class="col-start-1 row-start-1 flex invisible"><span class="size-control"><\/span><\/div>/);
   assert.doesNotMatch(empty, /code-prompt-send"/, 'w && !j ? null: no Send without a draft');
   assert.doesNotMatch(empty, /code-prompt-stop/);
   assert.match(composer({ draft: 'hello' }), /data-testid="code-prompt-send"/);
@@ -242,12 +244,15 @@ test('running with the queue lane: the editor names both lanes, with the spoken 
 // 3.6556.2 rule and names the generated region that draws it).
 function loadedStyles(appRoot) {
   const read = (file) => readFileSync(path.join(appRoot, file), 'utf8');
-  const names = [...designEntryStylesheets, ...legacyGlobalStylesheets];
+  // 6.28899.6 foundation (was: [...designEntryStylesheets, ...legacyGlobalStylesheets] + /assets/legacy-utilities.css):
+  // c3fde7009 moved to designGlobalStylesheets and 4.16 rules still used by legacy slices are served via official-4.16-restated.css.
+  const names = [...designEntryStylesheets, ...designGlobalStylesheets, ...legacyGlobalStylesheets];
   assert.deepEqual([...read('index.html').matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map((m) => m[1]),
-    [...names.map((name) => `/assets/v1/${name}`), '/assets/legacy-utilities.css'], 'index.html stylesheet links');
+    [...names.map((name) => `/assets/v1/${name}`), '/assets/official-4.16-restated.css', '/assets/legacy-utilities.css'], 'index.html stylesheet links');
   const registry = JSON.parse(read('public/style-compatibility.json'));
+  const restated = read('public/assets/official-4.16-restated.css');
   return {
-    official: names.map((name) => read(`public/assets/v1/${name}`)).join('\n'),
+    official: [...names.map((name) => read(`public/assets/v1/${name}`)), restated].join('\n'),
     compat: read('public/assets/legacy-utilities.css'),
     legacyRegions: (token) => (registry.rules.some((rule) => rule.baselineVersion === '3.6556.2' && rule.references.some((ref) => ref.className === token))
       ? registry.legacyDebt.owners.filter((owner) => owner.kind === 'region' && owner.classes.includes(token)).map((owner) => owner.area) : []),
@@ -261,9 +266,9 @@ function loadedStyles(appRoot) {
 // counts only as a registered code-composer legacy-region dependency served by legacy-utilities.css.
 test("lM's and the fit probe's classes are all in the official sheet, and the host's button reset is released for them", async () => {
   const fsp = await import('node:fs/promises');
-  const utilities = designEntryStylesheets.find(name => name.startsWith('c6a992d55-'));
-  const sheet = await fsp.readFile(path.resolve(import.meta.dirname, '../public/assets/v1', utilities), 'utf8');
-  const { compat, legacyRegions } = loadedStyles(path.resolve(import.meta.dirname, '..'));
+  // 6.28899.6 foundation (was: only c6a992d55-*): 4.16 cds-core CdsButton still emits 4.16 transition/focus classes
+  // restated in official-4.16-restated.css, included in loadedStyles().official alongside c6a992d55.
+  const { official: sheet, compat, legacyRegions } = loadedStyles(path.resolve(import.meta.dirname, '..'));
   const html = [composer({ draft: '' }), composer({ draft: 'hi' }), composer({ draft: '', running: true }), composer({ draft: 'hi', sending: true }),
     composer({ draft: 'hi', canSubmit: false, connectingHint: 'x' }), composer({ draft: '', running: true, queueEnabled: true })].join('');
   // Each code-prompt-trailing-controls subtree, cut at its matching </div>.

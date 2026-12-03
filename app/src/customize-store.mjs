@@ -195,7 +195,8 @@ export function createCustomizeStore({ call, setTimeout: schedule = globalThis.s
     if (!previous) throw new Error(t("Unknown skill."));
     patch("skills", { skills: applySkillEnabled(state.skills.skills, path, enabled) });
     try {
-      const result = await call("customize", { operation: "skill-toggle", path, enabled });
+      const cwd = (previous.scope === "repo" || previous.pluginId) && params.skills.cwd ? (previous.cwd || params.skills.cwd) : undefined;
+      const result = await call("customize", { operation: "skill-toggle", path, enabled, ...(cwd ? { cwd } : {}) });
       patch("skills", { skills: applySkillEnabled(state.skills.skills, path, result?.effectiveEnabled) });
       return result;
     } catch (error) {

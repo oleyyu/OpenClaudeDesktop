@@ -2,6 +2,7 @@
 // Ci, shared-18 ok / sk, c82eca2bd Se / B), the folder menu's isDirectory (cs / ss), the gutter "+" (Uc), the image
 // figure (nl), the scope arrow (cccc2cf0a $S) and the ⌥F9 match / IME split (ca6e98a55, Jd Qn). Official chunks are read
 // as text, never executed; host components render through Vite SSR.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

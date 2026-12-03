@@ -546,3 +546,37 @@ test('context openers: the MCP tools row opens the session MCP opener; tool rows
     } finally { await act(async () => { root.unmount(); }); }
   });
 });
+
+test('context-breakdown: fetches initial breakdown while a turn is running, and retries once connected flips true', { timeout: 60000 }, async () => {
+  await withPreviewDom(async (dom) => {
+    const desktop = desktopFor({ s1: { cwd: ROOT, originCwd: ROOT } });
+    dom.window.desktop = desktop;
+    const reads = [];
+    const counts = {
+      categories: { systemPrompt: { tokens: 3000 }, systemTools: { tokens: 6000 }, mcpTools: { tokens: 4000 }, skills: { tokens: 2000 } },
+      memoryFiles: [],
+      mcpTools: [{ name: 'read_page', serverName: 'code_desktop', tokens: 4000, isLoaded: true }],
+      agents: [],
+    };
+    // Case 1: session opened while a turn is running — initial breakdown must still fetch (not stuck on bare blue bar)
+    const context = contextOf({
+      usage: { last: { totalTokens: 218000 }, modelContextWindow: 1048576 },
+      core: { engine: 'antigravity' },
+      contextUsageId: 's1',
+      running: true,
+      connected: true,
+      readContextUsage: async (id) => { reads.push(id); return counts; },
+    });
+    const { container, root } = await mountTile(dom, hostFor(desktop, { context }));
+    try {
+      const fold = [...contextCard(container).querySelectorAll('[aria-expanded]')][0];
+      if (fold.getAttribute('aria-expanded') === 'false') await click(fold);
+      await flush();
+      assert.deepEqual(reads, ['s1'], 'fetched initial breakdown even while turn is running');
+      const card = contextCard(container);
+      assert.ok(card.querySelector('[data-cds="StackedMeter"]'), 'renders StackedMeter while turn is running');
+      assert.ok(card.textContent.includes('System tools'), card.textContent);
+      assert.ok(card.textContent.includes('Messages'), card.textContent);
+    } finally { await act(async () => { root.unmount(); }); }
+  });
+});

@@ -1,6 +1,7 @@
 // app/src round 2 fixes: workflow Advanced number validation (one message, not a failed save), the submenu hint
 // before its caret, Customize dialog fields drawn as CDS fields, a failing connector's error and saved config, and
 // session notices rendering Codex's code spans.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';

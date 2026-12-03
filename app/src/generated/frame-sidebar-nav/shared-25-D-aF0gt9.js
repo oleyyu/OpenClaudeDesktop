@@ -120,6 +120,7 @@ import {
   uR,
   vI,
   vL,
+  vS,
   vh,
   wC,
   wR,
@@ -3243,7 +3244,6 @@ function Px(e, t) {
   return yx(e, t);
 }
 var zx = "chat-draft";
-var vS = null;
 function xS() {
   return vS;
 }

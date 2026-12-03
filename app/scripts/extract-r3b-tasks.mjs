@@ -69,7 +69,10 @@ export const modules = Object.freeze([
   { target: 'lazy-value.mjs', source: 'shared-0-CnnWnVrT.js', officialExports: { nS: 'Tl' },
     exports: { Tl: 'lazyValue' }, features: { Tl: [{ loose: 'let t,n=!1;return()=>(n||=(t=e(),!0),t)' }] } },
   { target: 'invisible-character.mjs', source: 'shared-212-BHMAi0oa.js', officialExports: { bb: 'M_', ob: 'kv' },
-    exports: { M_: 'isInvisibleCharacter', kv: 'isHiddenCharacter' }, linkExports: ['j_', 'yv', 'Cv', 'Dv'],
+    // pass 2 Core (cds-core wave cc4): cds-core publishes kv as isHiddenCharacter, so kv is linked from cds-core (one copy)
+    // and re-exported here; yv / Cv / Dv (read only by kv) are no longer sliced here, so only j_ (M_'s expression) is
+    // still a link export. (was: linkExports: ['j_', 'yv', 'Cv', 'Dv'])
+    exports: { M_: 'isInvisibleCharacter', kv: 'isHiddenCharacter' }, linkExports: ['j_'],
     features: {
       // shared-212 has several `return x().test(e)` testers; M_ is the one reading the invisible-character expression.
       M_: [{ loose: 'function M_(e){return j_().test(e)}' }, { reads: ['/^(?![\\n\\r\\t])[\\p{Cc}\\p{Default_Ignorable_Code_Point}\\uFFF9-\\uFFFB\\uD800-\\uDFFF]$/u'] }],

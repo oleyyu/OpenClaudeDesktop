@@ -1,3 +1,4 @@
+import { releaseLoadDocument } from './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -28,6 +29,9 @@ before(async () => {
   ({ SettingsSearchResults } = await server.ssrLoadModule('/src/source-settings-search.jsx'));
   ({ SourceToolGroup } = await server.ssrLoadModule('/src/source-tool-group.jsx'));
   ({ toolGroupExpansion, groupExpansionKey, toolRowExpansion, rowExpansionKey } = await server.ssrLoadModule('/src/tool-group-expansion.mjs'));
+  // fix4: the renders below run without a DOM, as before cds-core wave cc3 — with the load stub left in place
+  // use-response-pacing.js (`typeof document !== 'undefined'`) paced streaming text, so SSR drew only a prefix.
+  releaseLoadDocument();
 });
 
 test('actual transcript and background command output share ANSI colors and never create HTML or OSC links', () => {

@@ -16,6 +16,14 @@
  *     also denies notebook_edit, which the alias does not hide.
  * MCP tools are named <server>_<tool> (both sanitized); a turned-off server
  * denies `<server>_*`.
+ *
+ * `disabled` names a tool as the model request names it (`webfetch`, `browser_cpu_start`, `chrome-devtools_emulate`);
+ * `disabledServers` names an MCP server as it is configured (`chrome-devtools`).
+ * OpenCode 2.x takes a tool out of a request by the action it checks the tool under, which is not always the tool's
+ * name (every browser_* tool asks `browser`, opencode_worktree_remove asks `edit`): a deny rule naming such a tool
+ * matches nothing. There the selection also goes into the session's runtime file and the bridge's plugin drops the
+ * named tools from each step's tool list (v2/plugin.js dropDisabledTools). `disabled: ['browser']` is a rule again:
+ * it turns off every browser_* tool.
  */
 
 const MAX_NAMES = 512

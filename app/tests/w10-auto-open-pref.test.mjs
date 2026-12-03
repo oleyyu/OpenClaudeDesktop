@@ -2,6 +2,7 @@
 // preference — its store (c22d6171c launchAutoOpenFiles over shared-78 MC), the Settings › Code › Browser row
 // (c71860c77-C3tXoNVw Or) and the Preview pane menu item (c224804cc-Ct9XIdre ae `G`, cf580efe9-BFcQCjF9 wiring).
 // Official chunks are read as text only.
+import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -193,7 +194,8 @@ test('host: main.cjs keeps and reads the preference; the pane and menu wire the 
   const menu = local('src/source-preview-settings-menu.jsx');
   assert.match(menu, /createPreviewSettingsMenu\(\{ useOptionalStable, PaneMenu, ConfirmDialog,/);
   assert.doesNotMatch(menu, /withAutoOpenFilesItem|AutoOpenFilesPaneMenu/);
-  assert.match(menu, /<source\.Menu paneName=\{t\('Preview'\)\} \{\.\.\.props\} labels=/);
+  // panes-03 (6.28899.6): cf580efe9 paneName is cadf264af#C "preview" → "Browser".
+  assert.match(menu, /<source\.Menu paneName=\{t\('Browser'\)\} \{\.\.\.props\} labels=/);
   assert.match(menu, /onAutoOpenFilesChange: state\.hasKey && sessionId \? store\.set : undefined/);
   assert.equal(zh['Auto-open files Claude writes'], '自动打开 Claude 写入的文件');
   assert.equal(zh[AUTO_OPEN_FILES_DESCRIPTION], 'Claude 写入的 HTML、图片、PDF 和视频会在预览面板中打开。');

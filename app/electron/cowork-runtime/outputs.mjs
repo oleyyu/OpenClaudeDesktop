@@ -11,20 +11,22 @@
 // outputs folder. Its refusal lists every file it can't present ("Cannot present {n} file(s), so nothing was presented.").
 //
 // Delivered files (O-43, BtY4LlaK autoSaveDeliveredFiles; the cards "appear at the end of your reply"): the turn's
-// presented files, then the outputs folder's new or changed files nobody presented (the same bounded scan as the VM
-// engine's deliverables.mjs: depth 4, 500 entries, no links followed), go out as one `present` card item before the
-// turn ends (createTurnDeliverables, fed main.cjs receive). artifact-index.mjs recordArtifactItem files them, as it
-// files the VM engine's.
+// presented files, then the outputs folder's new or changed files nobody presented (the VM engine's bounded scan,
+// deliverables.mjs: its bounds and what they mean are written there; no links followed), go out as one `present` card
+// item before the turn ends (createTurnDeliverables, fed main.cjs receive). artifact-index.mjs recordArtifactItem
+// files them, as it files the VM engine's.
 import nodeFs from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { coreCoworkMetadata, coworkStoragePaths } from './core-cowork.mjs';
 import { protectedSubpathRefusal, sessionGrants } from './folder-policy.mjs';
+import { snapshot, changed, SCAN_DEPTH, SCAN_ENTRIES } from './deliverables.mjs';
 
 export const UPLOADS_DIR = 'uploads';
-export const SCAN_DEPTH = 4;
-export const SCAN_ENTRIES = 500;
+// snapshot(dir, { fs }): the files under dir, path → size:mtime; changed(dir, baseline, { fs }): those new or changed
+// since, as deliverables ({ path, title }).
+export { snapshot, changed, SCAN_DEPTH, SCAN_ENTRIES };
 
 /** The outputs folder of a Cowork session on the connected core (meta: its sessionMetadata), or null. */
 export function outputsDir(meta, userData) {
@@ -38,34 +40,6 @@ export function uploadsDir(meta, userData) {
   const cowork = coreCoworkMetadata(meta);
   if (!cowork || typeof userData !== 'string' || !userData) return null;
   return nodePath.join(coworkStoragePaths(userData, cowork.storage).root, UPLOADS_DIR);
-}
-
-/** The files under dir (bounded, links not followed): path → size:mtime. */
-export function snapshot(dir, { fs = nodeFs } = {}) {
-  const files = new Map();
-  if (typeof dir !== 'string' || !dir) return files;
-  let visited = 0;
-  const walk = (directory, depth) => {
-    if (depth > SCAN_DEPTH || visited >= SCAN_ENTRIES) return;
-    let entries;
-    try { if (!fs.lstatSync(directory).isDirectory()) return; entries = fs.readdirSync(directory, { withFileTypes: true }); } catch { return; }
-    for (const entry of entries) {
-      if (++visited > SCAN_ENTRIES) break;
-      const file = nodePath.join(directory, entry.name);
-      if (entry.isDirectory()) walk(file, depth + 1);
-      else if (entry.isFile()) {
-        try { const stat = fs.lstatSync(file); if (stat.isFile()) files.set(file, `${stat.size}:${stat.mtimeMs}`); } catch { /* removed meanwhile */ }
-      }
-    }
-  };
-  walk(dir, 0);
-  return files;
-}
-
-/** The files under dir that are new or changed since baseline, as deliverables ({ path, title }). */
-export function changed(dir, baseline = new Map(), options) {
-  return [...snapshot(dir, options)].filter(([file, fingerprint]) => baseline.get(file) !== fingerprint)
-    .map(([file]) => ({ path: file, title: nodePath.basename(file) }));
 }
 
 const inside = (file, root) => file === root || file.startsWith(root.endsWith(nodePath.sep) ? root : root + nodePath.sep);

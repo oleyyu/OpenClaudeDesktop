@@ -4,6 +4,7 @@
 // markup is the behaviour, and the deciding source line otherwise. topbar-09 is NOT equivalent today: its test
 // asserts the current difference and says what the official path does, so it flips when the work item lands
 // (cov4-03 was the second such item; R4e-small aligned it). Nothing here launches Electron or a browser, calls a core, or reads a user profile.
+import './support/official-dom-at-load.mjs'; // cds-core (wave cc3) / chat-renderer-v4 read `document` / DOMParser at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

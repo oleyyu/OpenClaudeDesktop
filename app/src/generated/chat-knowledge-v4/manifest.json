@@ -4,6 +4,7 @@
   "generator": "scripts/extract-chat-knowledge-v4.mjs",
   "adapterModule": "src/source-chat-knowledge-v4-adapters.jsx",
   "linkedAreas": [
+    "files-changes-v4",
     "chat-markdown-v4",
     "code-routines-v4",
     "sessions-page-v4",
@@ -43,7 +44,11 @@
         "Mz",
         "cb"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Mz",
+        "Nz",
+        "Pz"
+      ]
     },
     {
       "target": "shared-1.mjs",
@@ -238,7 +243,7 @@
       "target": "shared-36.mjs",
       "source": "shared-36-fqRFYwOb.js",
       "sourceSha256": "46b37c8c361e9b83b9e10257008f0ace79f91e1ec68a8d20b136de35644b7719",
-      "sha256": "0bd64526771028b1bf04586c6398c4fde356d86682248ce26967fd46a55d1037",
+      "sha256": "de30b53f941a269c27e943d1cc01df52a5da528f990b615f1bb88e833518eb85",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -252,6 +257,10 @@
         {
           "name": "b_",
           "sha256": "c6c1105a79081362f5bc7c8c14847cd2cf6c87e22b5f821716de42a8b24ac569"
+        },
+        {
+          "name": "S_",
+          "sha256": "027c296d69c8cb0b1cf6e5ff442882685056c42f7595a47203fa118c84a590f7"
         },
         {
           "name": "C_",
@@ -533,6 +542,13 @@
           "kind": "react"
         },
         {
+          "local": "g",
+          "from": "react",
+          "name": "useState",
+          "via": "vendor-frame-BckkO60Y.js:To",
+          "kind": "react"
+        },
+        {
           "local": "kl",
           "from": "./shared-212.mjs",
           "name": "Uk",
@@ -572,7 +588,8 @@
       "exports": {
         "U_": "KnowledgeFileThumbnail",
         "rv": "KnowledgeFileTag",
-        "b_": "knowledgeFileTagName"
+        "b_": "knowledgeFileTagName",
+        "S_": "useKnowledgeCardPreview"
       },
       "sharedExports": [],
       "heldByViewTabs": []
@@ -581,7 +598,7 @@
       "target": "shared-4.mjs",
       "source": "shared-4-C_EiQb9h.js",
       "sourceSha256": "814c53812f2cab378d3d69b9ca35d4f05f7f4fa1e28857c0b1675a0e6b0fcbc5",
-      "sha256": "9f7b5db7c457d280a845ca643ddbe823ba5c7aa64c8eb8c44c01671d55aefe0e",
+      "sha256": "4227b9d108c152b81d14b6a51ea33dec510d07ae2206d7c1507b3a85b092b380",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -611,12 +628,279 @@
       "heldByViewTabs": []
     },
     {
+      "target": "shared-153.mjs",
+      "source": "shared-153-DMw2VzSq.js",
+      "sourceSha256": "7e609971286c1de3bb64e01d2567c0dc95a1407a6c4b5b6d8525c44093aedea9",
+      "sha256": "64ac6c2d2fb0b218c5d2e9169dedf9653c27389d1fd5167867d772da3b50b99d",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "J",
+          "sha256": "d3ee732177f1ebee040ef54f30ef1f288807b161659497287006ffd46bd77a48"
+        },
+        {
+          "name": "Y",
+          "sha256": "c18869d497e2cc56bcd74f40a94e0e64e690b192c1e6c8286d898386bea93f71"
+        },
+        {
+          "name": "ww",
+          "sha256": "71cd8d386acc07a102b51b516fd554116d5ab61b132e8c074b6601b12f62fad1"
+        },
+        {
+          "name": "Tw",
+          "sha256": "b861d18bcf83f5248f26ddc221e98a58045711375ad1a67ffd9ad6ce71ce3996"
+        },
+        {
+          "name": "Dw",
+          "sha256": "46dd68bdb3a55b328a8589abda55cc0d7a2a1a7ed0462d7c8f85a1989ab6c6c7"
+        },
+        {
+          "name": "Ow",
+          "sha256": "b9f01707a86e4c591630427119f5f2ed1cd3db41c215cfe5a6f68de58c8055e4"
+        },
+        {
+          "name": "jw",
+          "sha256": "a007d87f2607985a57faf7bf5306479b34c99216c6b1755cc8a93cb470da3bdf"
+        },
+        {
+          "name": "Mw",
+          "sha256": "1a8e53181f08dd39963ac68fd2177b7ffdf4a7b77165d9bd131b4335b2dc470b"
+        },
+        {
+          "name": "Lw",
+          "sha256": "ebf3b2b0dc6cef7a4fb265dffe2f01340c8753a9b79936f083af69fa61f2613a"
+        },
+        {
+          "name": "Rw",
+          "sha256": "93bc8d332401d9a6a751b48c3a655809fedaadeb38c437a523cfa500e724a3ae"
+        },
+        {
+          "name": "zw",
+          "sha256": "c308bc875e3a27a31fa7c442e2f858c490da9f90ba1b6535257fc54f8833c77a"
+        },
+        {
+          "name": "Bw",
+          "sha256": "a94d2110fd1e70a2207bc43f8be3459c2575bc0855698c617252e5bf7f917ca6"
+        },
+        {
+          "name": "Vw",
+          "sha256": "f46b3e42d1bfd5ef6377aad07f2227d9d770c81f213c1f26e3be3681bb22a2cc"
+        },
+        {
+          "name": "Uw",
+          "sha256": "36965b46a36eb3f55cc31ce994741d1db5daed690c7cef96d38e98bce2ecd1ac"
+        },
+        {
+          "name": "Gw",
+          "sha256": "7dc40ecca38646a0b5854eb69818731fc95632675c216bfec6b52390735fa19f"
+        },
+        {
+          "name": "Kw",
+          "sha256": "378591c1a6cebde6444a88b0f548449694cdc20b8c8740968b36dea5ccc8c5aa"
+        },
+        {
+          "name": "qw",
+          "sha256": "6310affd27c9f2c8bb6fde05b241b1b5c11d3cd752d04a1fc1a341be66ed1990"
+        },
+        {
+          "name": "Jw",
+          "sha256": "2454fa69a9cbb7e2e503d40c2289be50063175e9965a10f89b50616f2178a5ed"
+        },
+        {
+          "name": "Zw",
+          "sha256": "526a57fd19ab9cde968e1d763c97c1082d66be06c6aa48d5389693dffd6ccc90"
+        },
+        {
+          "name": "nT",
+          "sha256": "ce7eb5f9d772c2417aacf558383db4fee26e47294c880cd71fabd39a48e91c53"
+        },
+        {
+          "name": "rT",
+          "sha256": "ab92e88a80a3f13ad1902bb0af7ba01ca6abc9ab822c2b0ff34d5be0473211fd"
+        },
+        {
+          "name": "iT",
+          "sha256": "4092ecbc0779e6ea6bfabdfce6c207879cf1bb22e43eead27aefb46970738340"
+        },
+        {
+          "name": "aT",
+          "sha256": "af49c85427392c4237a4b494c807ddd80aa79f1b9b5e5d2645738d72b4f92236"
+        },
+        {
+          "name": "ZQ",
+          "sha256": "a5db2bb764a45e6ac5c97054d4370fd2814caef293a1404193883fbba266e3c6"
+        },
+        {
+          "name": "QQ",
+          "sha256": "d939ee8ee5a829d4ac10d9d09d94e6b0c811718e47d89b58c4b5226e78d9a5a1"
+        },
+        {
+          "name": "$Q",
+          "sha256": "f5ae5e008302b786deb59e8138f010bc5b72c06e9c2a99fb143735dc3fca19d6"
+        },
+        {
+          "name": "g$",
+          "sha256": "a590b607d9365732fd0e3e8c7c61d4ccc386b6a111e732943ae5b372de5ae141"
+        },
+        {
+          "name": "_$",
+          "sha256": "84870ac39b0b061c1ff6cb6c96f67867bb0e77ed2f384a887dbf372fbe6ad91a"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "Fw",
+          "from": "../files-changes-v4/image-path.mjs",
+          "name": "rasterImageExtensions",
+          "via": "shared-153-DMw2VzSq.js#Fw",
+          "kind": "linked",
+          "original": "Fw"
+        },
+        {
+          "local": "Hw",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "fileExtension",
+          "via": "shared-153-DMw2VzSq.js#Hw",
+          "kind": "adapter",
+          "original": "Hw"
+        },
+        {
+          "local": "tT",
+          "from": "../files-changes-v4/code-language-ids.mjs",
+          "name": "highlightLanguageIds",
+          "via": "shared-153-DMw2VzSq.js#tT",
+          "kind": "linked",
+          "original": "tT"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "_$"
+      ],
+      "heldByViewTabs": [
+        "Mw",
+        "Y"
+      ]
+    },
+    {
+      "target": "c90ba2a6f.mjs",
+      "source": "c90ba2a6f-r3CBfrDN.js",
+      "sourceSha256": "0d6568429fc6ad517ef64954157c86a4b536f4950d82b701eefc70ef85b5db66",
+      "sha256": "811a5ed5b5dd9b3168bf63add782246d5c996af68b5cf8134a2eb429041f9923",
+      "referenceVersion": "4.16336.0",
+      "bindings": [
+        {
+          "name": "i",
+          "sha256": "2c0f8cf200d0d56e44c8f903a1fc547f287262b5584b1e3cb293ffcbc8ef265e"
+        }
+      ],
+      "initializers": [],
+      "imports": [
+        {
+          "local": "J1",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "J1",
+          "via": "shared-frame-CJdE5Ria.js:lm",
+          "kind": "linked",
+          "original": "J1"
+        },
+        {
+          "local": "J2",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "J2",
+          "via": "shared-frame-CJdE5Ria.js:um",
+          "kind": "linked",
+          "original": "J2"
+        },
+        {
+          "local": "J5",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "J5",
+          "via": "shared-frame-CJdE5Ria.js:pm",
+          "kind": "linked",
+          "original": "J5"
+        },
+        {
+          "local": "J9",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "J9",
+          "via": "shared-frame-CJdE5Ria.js:hm",
+          "kind": "linked",
+          "original": "J9"
+        },
+        {
+          "local": "K1",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "K1",
+          "via": "shared-frame-CJdE5Ria.js:_m",
+          "kind": "linked",
+          "original": "K1"
+        },
+        {
+          "local": "K2",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "K2",
+          "via": "shared-frame-CJdE5Ria.js:vm",
+          "kind": "linked",
+          "original": "K2"
+        },
+        {
+          "local": "K5",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "K5",
+          "via": "shared-frame-CJdE5Ria.js:xm",
+          "kind": "linked",
+          "original": "K5"
+        },
+        {
+          "local": "e",
+          "from": "react/jsx-runtime",
+          "name": "jsx",
+          "via": "vendor-frame-BckkO60Y.js:Ga",
+          "kind": "react"
+        },
+        {
+          "local": "n",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsSegmentedControl",
+          "via": "shared-frame-CJdE5Ria.js:ua",
+          "kind": "shared-graph",
+          "original": "lF"
+        },
+        {
+          "local": "r",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "useIntl",
+          "via": "vendor-intl-BJgYK7RA.js:p",
+          "kind": "adapter",
+          "original": "q"
+        },
+        {
+          "local": "t",
+          "from": "react",
+          "name": "memo",
+          "via": "vendor-frame-BckkO60Y.js:co",
+          "kind": "react"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "i"
+      ],
+      "heldByViewTabs": []
+    },
+    {
       "target": "c52b32660.mjs",
       "source": "c52b32660-CmYsbpbF.js",
       "sourceSha256": "ba236499103cda985557192562cf193a2aa9bc0cf5321d43647a2e9baae34989",
-      "sha256": "3c03e94e960f3d04bba73cd4c7e4de033e7032d16d622ed14e4fdb7033e3c7c0",
+      "sha256": "e75638953d9829c7639b310a4c7a26eb9c8d72e5c6cb948b81ffc2d24ebd8d40",
       "referenceVersion": "4.16336.0",
       "bindings": [
+        {
+          "name": "Y",
+          "sha256": "56a28bf417df33585045ee281bfd329ed5da084e82aed70300419e720a446462"
+        },
         {
           "name": "be",
           "sha256": "ec0b3afaea9239b4ce4a611cca6870c0e13e57d930ca6b4c28e614ca6a29b31b"
@@ -624,10 +908,53 @@
         {
           "name": "xe",
           "sha256": "554faad67de480890403143795483af8d465274cccef54bfc16ff1fc0f8e79e6"
+        },
+        {
+          "name": "De",
+          "sha256": "b2f60bad508225fd83a631d201bca78f8f4526ba551aa8eacac05eb5b7175728"
+        },
+        {
+          "name": "Oe",
+          "sha256": "73b5f3fc8d787f7bdb20cb08fbec7428dce90e6ef1fd3104d4c4438b07224eb0"
+        },
+        {
+          "name": "ke",
+          "sha256": "6fe3eb67dc7e539439e3ebb693a9975b8e1e46211359b833966ad7f534398d9a"
+        },
+        {
+          "name": "Ae",
+          "sha256": "bd500440f3ad3beef5786b1dbba87e3619990de84bca0eab4718a0c036300e03"
+        },
+        {
+          "name": "je",
+          "sha256": "2f43d8ba9f0bc11688c0c8d1b577b162392c54df4e6dbbe5a7f44a79cd4ace60"
         }
       ],
       "initializers": [],
       "imports": [
+        {
+          "local": "I1",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "I1",
+          "via": "shared-frame-CJdE5Ria.js:rm",
+          "kind": "linked",
+          "original": "I1"
+        },
+        {
+          "local": "I3",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "I3",
+          "via": "shared-frame-CJdE5Ria.js:am",
+          "kind": "linked",
+          "original": "I3"
+        },
+        {
+          "local": "J",
+          "from": "./c90ba2a6f.mjs",
+          "name": "i",
+          "via": "c90ba2a6f-r3CBfrDN.js:t",
+          "kind": "generated"
+        },
         {
           "local": "J1",
           "from": "../working-line-v4/shared-frame.mjs",
@@ -748,6 +1075,29 @@
           "original": "qI"
         },
         {
+          "local": "Z1",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "Z1",
+          "via": "shared-frame-CJdE5Ria.js:Sm",
+          "kind": "linked",
+          "original": "Z1"
+        },
+        {
+          "local": "_",
+          "from": "../files-changes-v4/owner-window.mjs",
+          "name": "ownerWindowOrGlobal",
+          "via": "shared-25-D-aF0gt9.js:Wp",
+          "kind": "linked",
+          "original": "vd"
+        },
+        {
+          "local": "a",
+          "from": "react",
+          "name": "useEffect",
+          "via": "vendor-frame-BckkO60Y.js:go",
+          "kind": "react"
+        },
+        {
           "local": "c",
           "from": "../cds-core/shared-frame.mjs",
           "name": "CdsTextLink",
@@ -778,6 +1128,14 @@
           "via": "vendor-frame-BckkO60Y.js:Fa",
           "kind": "shared-graph",
           "original": "ke"
+        },
+        {
+          "local": "h",
+          "from": "../cds-core/shared-25.mjs",
+          "name": "getMutationObserverClass",
+          "via": "shared-25-D-aF0gt9.js:Hp",
+          "kind": "shared-graph",
+          "original": "xd"
         },
         {
           "local": "k",
@@ -811,6 +1169,28 @@
           "kind": "react"
         },
         {
+          "local": "o",
+          "from": "react",
+          "name": "useRef",
+          "via": "vendor-frame-BckkO60Y.js:wo",
+          "kind": "react"
+        },
+        {
+          "local": "pe",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "KnowledgeDocPreview",
+          "via": "c9260427e-CQ_106hh.js:l",
+          "kind": "adapter",
+          "original": "P"
+        },
+        {
+          "local": "r",
+          "from": "react",
+          "name": "useState",
+          "via": "vendor-frame-BckkO60Y.js:To",
+          "kind": "react"
+        },
+        {
           "local": "s",
           "from": "../cds-core/vendor-frame.mjs",
           "name": "useDirection",
@@ -834,12 +1214,27 @@
           "kind": "react"
         },
         {
+          "local": "u",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsDialog",
+          "via": "shared-frame-CJdE5Ria.js:Yl",
+          "kind": "shared-graph",
+          "original": "ax"
+        },
+        {
           "local": "ue",
           "from": "../routines-shared-v4/shared-33-DtdykY0y.mjs",
           "name": "Cb",
           "via": "shared-33-DtdykY0y.js:nl",
           "kind": "linked",
           "original": "Cb"
+        },
+        {
+          "local": "v",
+          "from": "./shared-153.mjs",
+          "name": "_$",
+          "via": "shared-153-DMw2VzSq.js:rt",
+          "kind": "generated"
         },
         {
           "local": "y",
@@ -851,39 +1246,82 @@
         }
       ],
       "exports": {
-        "be": "KnowledgeCapacityBar"
+        "be": "KnowledgeCapacityBar",
+        "Ae": "useKnowledgeRemovalFocus",
+        "Y": "KnowledgeFilePreviewDialog"
       },
       "sharedExports": [],
       "heldByViewTabs": []
     },
     {
-      "target": "shared-18.mjs",
-      "source": "shared-18-Cfqwgjc5.js",
-      "sourceSha256": "6828aa7109628e08360fd1e7b4ddc2ff022f5f369a297ce690cd4b19e4205436",
-      "sha256": "7488cdd37268b2fbd500e5ed13a45bf8997b7430b333c2efc0f9819cea30aa6f",
+      "target": "c618e4d0c.mjs",
+      "source": "c618e4d0c-CCZCj1Yk.js",
+      "sourceSha256": "114f59f8109e4d7cf1d800de8318720b8f9833cdd5a32d2683513b85752881b3",
+      "sha256": "7cb10d7ef7a752aa397bde181c08a2f1cea5551043b80d249af5987841114df2",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
-          "name": "nG",
-          "sha256": "6a502985945f58aff44528c958b1c48884b6958e985f621c1b9896bc51dee56e"
+          "name": "v",
+          "sha256": "2a1375829210dcf2517a2e00f0234debb9f1c356b004bac719bf6014a22206ea"
+        },
+        {
+          "name": "y",
+          "sha256": "0044d2019685f43c20ec3182713a63dbdfe0df33f457d2ffc5c4ebaa6ad9bbfa"
+        },
+        {
+          "name": "b",
+          "sha256": "649a5c02ecffad9613c1330dc0611c0fd7f7bd841fdbca2e9271c446c5f11801"
+        },
+        {
+          "name": "x",
+          "sha256": "32ddd6b61aeb4efaecc299be78bbe8d990b01a6ad021e739438b4fe21cd77009"
+        },
+        {
+          "name": "S",
+          "sha256": "aa01121c281b68ab4e3b4673e5777853f270d50943170c213785fa6a7bb89ecf"
         }
       ],
       "initializers": [],
       "imports": [
         {
-          "local": "D",
-          "from": "react",
-          "name": "useEffect",
-          "via": "vendor-frame-BckkO60Y.js:go",
-          "kind": "react"
+          "local": "J0",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "J0",
+          "via": "shared-frame-CJdE5Ria.js:cm",
+          "kind": "linked",
+          "original": "J0"
         },
         {
-          "local": "J3",
+          "local": "J1",
           "from": "../working-line-v4/shared-frame.mjs",
-          "name": "J3",
-          "via": "shared-frame-CJdE5Ria.js:dm",
+          "name": "J1",
+          "via": "shared-frame-CJdE5Ria.js:lm",
           "kind": "linked",
-          "original": "J3"
+          "original": "J1"
+        },
+        {
+          "local": "J2",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "J2",
+          "via": "shared-frame-CJdE5Ria.js:um",
+          "kind": "linked",
+          "original": "J2"
+        },
+        {
+          "local": "J4",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "J4",
+          "via": "shared-frame-CJdE5Ria.js:fm",
+          "kind": "linked",
+          "original": "J4"
+        },
+        {
+          "local": "J5",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "J5",
+          "via": "shared-frame-CJdE5Ria.js:pm",
+          "kind": "linked",
+          "original": "J5"
         },
         {
           "local": "J9",
@@ -894,18 +1332,152 @@
           "original": "J9"
         },
         {
+          "local": "K0",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "K0",
+          "via": "shared-frame-CJdE5Ria.js:gm",
+          "kind": "linked",
+          "original": "K0"
+        },
+        {
+          "local": "K1",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "K1",
+          "via": "shared-frame-CJdE5Ria.js:_m",
+          "kind": "linked",
+          "original": "K1"
+        },
+        {
+          "local": "K2",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "K2",
+          "via": "shared-frame-CJdE5Ria.js:vm",
+          "kind": "linked",
+          "original": "K2"
+        },
+        {
           "local": "K4",
           "from": "../working-line-v4/shared-frame.mjs",
           "name": "K4",
           "via": "shared-frame-CJdE5Ria.js:bm",
           "kind": "linked",
           "original": "K4"
+        },
+        {
+          "local": "K5",
+          "from": "../working-line-v4/shared-frame.mjs",
+          "name": "K5",
+          "via": "shared-frame-CJdE5Ria.js:xm",
+          "kind": "linked",
+          "original": "K5"
+        },
+        {
+          "local": "a",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsCheckbox",
+          "via": "shared-frame-CJdE5Ria.js:Wi",
+          "kind": "shared-graph",
+          "original": "lz"
+        },
+        {
+          "local": "d",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "useMoveToProjectAvailable",
+          "via": "shared-8-BqfCbkJd.js:xo",
+          "kind": "adapter",
+          "original": "FA"
+        },
+        {
+          "local": "f",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "FormattedMessage",
+          "via": "vendor-intl-BJgYK7RA.js:l",
+          "kind": "adapter",
+          "original": "Gt"
+        },
+        {
+          "local": "g",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "moveToProjectModalHandle",
+          "via": "c618e4d0c-CCZCj1Yk.js#g",
+          "kind": "adapter",
+          "original": "g"
+        },
+        {
+          "local": "i",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsButton",
+          "via": "shared-frame-CJdE5Ria.js:Id",
+          "kind": "shared-graph",
+          "original": "Xu"
+        },
+        {
+          "local": "l",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "useLazyModalPreloadProps",
+          "via": "shared-123-1Hc1RTKl.js:It",
+          "kind": "adapter",
+          "original": "v$"
+        },
+        {
+          "local": "m",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "useProjectsEntitlement",
+          "via": "shared-212-BHMAi0oa.js:pc",
+          "kind": "adapter",
+          "original": "zU"
+        },
+        {
+          "local": "n",
+          "from": "react/jsx-runtime",
+          "name": "jsxs",
+          "via": "vendor-frame-BckkO60Y.js:Ka",
+          "kind": "react"
+        },
+        {
+          "local": "o",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsTooltip",
+          "via": "shared-frame-CJdE5Ria.js:cd",
+          "kind": "shared-graph",
+          "original": "Kp"
+        },
+        {
+          "local": "p",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "useIntl",
+          "via": "vendor-intl-BJgYK7RA.js:p",
+          "kind": "adapter",
+          "original": "q"
+        },
+        {
+          "local": "r",
+          "from": "react",
+          "name": "useState",
+          "via": "vendor-frame-BckkO60Y.js:To",
+          "kind": "react"
+        },
+        {
+          "local": "t",
+          "from": "react/jsx-runtime",
+          "name": "jsx",
+          "via": "vendor-frame-BckkO60Y.js:Ga",
+          "kind": "react"
+        },
+        {
+          "local": "u",
+          "from": "../sessions-page-v4/shared-123.mjs",
+          "name": "sidebarMessages",
+          "via": "shared-123-1Hc1RTKl.js:jS",
+          "kind": "linked",
+          "original": "Ah"
         }
       ],
-      "exports": {},
-      "sharedExports": [
-        "nG"
-      ],
+      "exports": {
+        "y": "useKnowledgeSelection",
+        "x": "KnowledgeSelectionToolbar"
+      },
+      "sharedExports": [],
       "heldByViewTabs": []
     },
     {
@@ -926,7 +1498,9 @@
       "sharedExports": [
         "_E"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "_E"
+      ]
     },
     {
       "target": "c2b3583e6.mjs",
@@ -960,7 +1534,7 @@
       "target": "cf2f34ee4.mjs",
       "source": "cf2f34ee4-CGe8SQnD.js",
       "sourceSha256": "5b2837b88463e1dcc0d195bf46adf911133fc2db849eb0410bdb95505d53eef4",
-      "sha256": "207555bb48a1fd5388ea0638d6266d0e30263d3b5587a30550a7242ba2ed6c13",
+      "sha256": "e7d206e6c259ada8c28a1ee2d0c1b077a940c6ecc5afc30ee370ae44cdb3bc73",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1002,26 +1576,6 @@
         {
           "name": "_i",
           "sha256": "de9a580c2a11e74fed7064cf8e7a74baa81b0c2e91154b9f879d92cc540af70d"
-        },
-        {
-          "name": "vi",
-          "sha256": "c396eed84df175bc4f09031d98b47f3db021f4bf47a0a824a5e63f3e9a82dc14"
-        },
-        {
-          "name": "yi",
-          "sha256": "603f38c59a6eb15f334fafb7ef6d0e76d715b805486782cba50d84c521391b41"
-        },
-        {
-          "name": "bi",
-          "sha256": "52ff79e3ac0fe83e7d607d19ce09e4a7885d194c35592ee652094b11ffc161f0"
-        },
-        {
-          "name": "xi",
-          "sha256": "cf2eaadc5a77e5b41bd9758c948b7b1b0023d68b9858c6c5c9575e7050ab722d"
-        },
-        {
-          "name": "Si",
-          "sha256": "0ee9b65c6bbef6c799f03258f62904f66ffa33b61f2d8e53b977f2926a512097"
         }
       ],
       "initializers": [],
@@ -1035,22 +1589,6 @@
           "original": "$r"
         },
         {
-          "local": "A",
-          "from": "../cds-core/shared-frame.mjs",
-          "name": "CdsDialog",
-          "via": "shared-frame-CJdE5Ria.js:Yl",
-          "kind": "shared-graph",
-          "original": "ax"
-        },
-        {
-          "local": "B",
-          "from": "../cds-core/shared-frame.mjs",
-          "name": "CdsTextInput",
-          "via": "shared-frame-CJdE5Ria.js:pc",
-          "kind": "shared-graph",
-          "original": "ww"
-        },
-        {
           "local": "Ce",
           "from": "../../source-chat-knowledge-v4-adapters.jsx",
           "name": "useKnowledgeGithubAuth",
@@ -1059,28 +1597,12 @@
           "original": "ZM"
         },
         {
-          "local": "F",
-          "from": "../cds-core/shared-frame.mjs",
-          "name": "CdsFieldLabel",
-          "via": "shared-frame-CJdE5Ria.js:ea",
-          "kind": "shared-graph",
-          "original": "kI"
-        },
-        {
           "local": "Ge",
           "from": "../../source-chat-knowledge-v4-adapters.jsx",
           "name": "useKnowledgeProject",
           "via": "shared-212-BHMAi0oa.js:Bs",
           "kind": "adapter",
           "original": "RW"
-        },
-        {
-          "local": "H",
-          "from": "../cds-core/shared-frame.mjs",
-          "name": "CdsField",
-          "via": "shared-frame-CJdE5Ria.js:ta",
-          "kind": "shared-graph",
-          "original": "OI"
         },
         {
           "local": "J0",
@@ -1203,14 +1725,6 @@
           "original": "Bs"
         },
         {
-          "local": "Me",
-          "from": "../code-routines-v4/vendor-all-0-uUCo-eCX.mjs",
-          "name": "g",
-          "via": "vendor-all-0-uUCo-eCX.js:R",
-          "kind": "linked",
-          "original": "g"
-        },
-        {
           "local": "Ne",
           "from": "../code-routines-v4/vendor-all-0-uUCo-eCX.mjs",
           "name": "m",
@@ -1219,27 +1733,12 @@
           "original": "m"
         },
         {
-          "local": "O",
-          "from": "../cds-core/shared-frame.mjs",
-          "name": "CdsTextArea",
-          "via": "shared-frame-CJdE5Ria.js:Va",
-          "kind": "shared-graph",
-          "original": "oN"
-        },
-        {
           "local": "P",
           "from": "../cds-core/shared-frame.mjs",
           "name": "CdsTooltip",
           "via": "shared-frame-CJdE5Ria.js:cd",
           "kind": "shared-graph",
           "original": "Kp"
-        },
-        {
-          "local": "Pe",
-          "from": "./shared-18.mjs",
-          "name": "nG",
-          "via": "shared-18-Cfqwgjc5.js:Mi",
-          "kind": "generated"
         },
         {
           "local": "Q",
@@ -1380,13 +1879,6 @@
           "kind": "react"
         },
         {
-          "local": "t",
-          "from": "react",
-          "name": "useReducer",
-          "via": "vendor-frame-BckkO60Y.js:Co",
-          "kind": "react"
-        },
-        {
           "local": "un",
           "from": "./c2b3583e6.mjs",
           "name": "a",
@@ -1415,6 +1907,14 @@
           "via": "shared-62-DoCqVpIq.js:zl",
           "kind": "adapter",
           "original": "rP"
+        },
+        {
+          "local": "vi",
+          "from": "../../source-chat-knowledge-v4-adapters.jsx",
+          "name": "AddTextContentDialog",
+          "via": "cf2f34ee4-CGe8SQnD.js#vi",
+          "kind": "adapter",
+          "original": "vi"
         },
         {
           "local": "w",
@@ -1450,7 +1950,6 @@
         }
       ],
       "exports": {
-        "vi": "AddTextContentDialog",
         "si": "createTextContentDraft",
         "oi": "KnowledgeAddMenu"
       },
@@ -2171,5 +2670,223 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: the preview memo is keyed on the tag (m), not a text size (library-18).",
+      "fromSha256": "ceadfcf4d9f0321d048967648b5bb9296b8c492284c7dd9541541b21e6665b69",
+      "toSha256": "8d6e6fc3209e3c4e72790f5f45f0ac9e154963a010c60b66beae7b6c05872cdf",
+      "from": "W=J5($,9,z,I,_,j,R,N,s,c,U,M,l,o)?K5($,9,z,I,_,j,R,N,s,c,U,M,l,o,",
+      "to": "W=J5($,9,z,I,_,j,R,N,s,c,U,p,l,o)?K5($,9,z,I,_,j,R,N,s,c,U,p,l,o,"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: one caption-sized preview, 5 lines beside a tag, else 6 (library-18).",
+      "fromSha256": "2d62bf2759e41ba154053f653ab9ba33d185396de6cb4453117d3e9d064c2229",
+      "toSha256": "76dc6d1dd1e4d5de230dce04ed29e9c1f6e2c7e3ada1abd5ddd473cfbf9c33b6",
+      "from": "d(\"file-thumbnail-fade-in flex-1 min-w-0 overflow-hidden text-start\",M===\"medium\"?\"text-[11px] line-clamp-[7] leading-[14.5px] text-text-200 break-words\":\"text-[8px] text-text-500/80 break-all line-clamp-[6]\")",
+      "to": "d(\"file-thumbnail-fade-in flex-1 min-w-0 text-start text-caption leading-tight text-secondary wrap-anywhere\",p?\"line-clamp-5\":\"line-clamp-6\")"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: the title is text-footnote (library-18).",
+      "fromSha256": "67cb1341d46d2c9594d6437cf62221714b4edd640ecf01fbc105de703faba8e4",
+      "toSha256": "3b020a0da6a0656406bba26858fb5b74eb97b0d544c443d22e7f7ffbac993fb7",
+      "from": "\"file-thumbnail-fade-in text-[12px] break-words\"",
+      "to": "\"file-thumbnail-fade-in text-footnote break-words\""
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: the subtitle scales with --cds-rem-scale (library-18).",
+      "fromSha256": "a8de884d763693f0f0b2c68fb32bed3c105ed24956527c20ea4270b514faaecb",
+      "toSha256": "c90619c191c693f5ee9f3e3c5f199233c458ab58cbdbfd1c959ffaf3fa3c0d51",
+      "from": "\"file-thumbnail-fade-in text-[10px] break-words text-text-500\"",
+      "to": "\"file-thumbnail-fade-in text-[calc(0.625rem*var(--cds-rem-scale,1))] break-words text-text-500\""
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: the foot action sits in a control-height row on the pad-lg margin (library-18).",
+      "fromSha256": "63d42b6fc6ec55f0989c28bb208fcc62f9643aea5b523f8b48b07ccf4c6ecf73",
+      "toSha256": "c5ba438ae0bce7a79f3441d58dde80dfce92420ba0b3a5bf77ddd27018d959e8",
+      "from": "\"absolute end-2.5 bottom-2 flex\"",
+      "to": "\"absolute end-0 bottom-0 m-pad-lg flex h-control-nested items-center\""
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: the thumbnail root carries data-size=\"xs\" (library-18).",
+      "fromSha256": "9d8a86739f9ff02a17dece05bcb5043313b1fca3ef37b10687c013cf89639ff2",
+      "toSha256": "e26550e27b971d55842e206e50257c9ed85974e04be9a6cf5bf2560fad3a22c5",
+      "from": "m(\"div\",{className:\"group/thumbnail\",\"data-testid\":\"file-thumbnail\"",
+      "to": "m(\"div\",{className:\"group/thumbnail\",\"data-size\":\"xs\",\"data-testid\":\"file-thumbnail\""
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: two more cache slots for the wrapper class G and the J2 return (library-18).",
+      "fromSha256": "4b7007a3a2e916f980f1342a3e34cf9b2c832b9e7210faa5b871de9a7b19073c",
+      "toSha256": "5e02c2ee28a90054b6a98bf2cbe95e66806448f8677326b1515852ee8f3d6141",
+      "from": "function U_(e){let $=J9(69),",
+      "to": "function U_(e){let $=J9(74),"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg reads useState (`C(To)`); the 4.16 footAction local g shadows that alias here (library-18).",
+      "fromSha256": "4e42c382a366a2889cd5986fcb6db7fce9c5a7ba6937a8de437d9a46c0c12765",
+      "toSha256": "f5bfd832d6eead82becc319cee9952ec0c61685f238410e0f4e6053e07fa25b6",
+      "from": "footAction:g,",
+      "to": "footAction:__foot,"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: showsAtOnce (A), R = `C(To)` (shared-31 To), W = `(A||R)&&\"file-thumbnail-at-once\"`, G = `p(\"relative\",W)` (library-18).",
+      "fromSha256": "e41b2a92eec39f1c4f14f57e161acafbeb64ff706935286d42c2e2d048273594",
+      "toSha256": "e0113bc8c2d312efcc79a637f4d71a3019f8c4ed19428a02b3cce1598a500407",
+      "from": "subtitleLines:k,accessibleName:A}=e,",
+      "to": "subtitleLines:k,showsAtOnce:__A,accessibleName:A}=e,[__R]=g(()=>{try{let e=navigator.userActivation,t=performance.eventCounts;return typeof t?.get==\"function\"?!t.get(\"pointerdown\")&&!t.get(\"keydown\")&&!t.get(\"click\")&&e?.isActive!==!0:e?.hasBeenActive===!1}catch{return!1}}),__W=(__A||__R)&&\"file-thumbnail-at-once\",__G=J1($,69,__W)?K1($,69,__W,d(\"relative\",__W)):$[70],"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: the foot action (renamed footAction local, library-18).",
+      "fromSha256": "b281009058cc761b71bb44c2422713df8c292d07772be8908a1c4dd3dc31bdb3",
+      "toSha256": "40b32014b3e83eec44b4ee0f3c809f3c264d798457320c62550c8b2773e95504",
+      "from": "ne=J1($,63,g)?K1($,63,g,g&&",
+      "to": "ne=J1($,63,__foot)?K1($,63,__foot,__foot&&"
+    },
+    {
+      "binding": "shared-36-fqRFYwOb.js#U_",
+      "why": "6.28899.6 shared-31#wg: `ae` is the group/thumbnail root and the return wraps it in `u(\"div\",{\"data-find-omitted\":\"\",className:G,children:ae})` (library-18).",
+      "fromSha256": "d6dd08cd050405fe7a95fdc9bdd16be179706a0e26e05d272d6edd5a7f16b7bd",
+      "toSha256": "0b95d0170139d8ced30c000999619d8621ce7b58e9375bf111a3058550b49e0a",
+      "from": "items-center\",children:g})):$[64];return J3($,65,J,te,ne)?K3($,65,J,te,ne,f(\"div\",{\"data-find-omitted\":\"\",className:\"relative\",children:m(\"div\",{className:\"group/thumbnail\",\"data-size\":\"xs\",\"data-testid\":\"file-thumbnail\",children:[J,te,ne]})})):$[68]",
+      "to": "items-center\",children:__foot})):$[64];let __ae=J3($,65,J,te,ne)?K3($,65,J,te,ne,m(\"div\",{className:\"group/thumbnail\",\"data-size\":\"xs\",\"data-testid\":\"file-thumbnail\",children:[J,te,ne]})):$[68];return J2($,71,__G,__ae)?K2($,71,__G,__ae,f(\"div\",{\"data-find-omitted\":\"\",className:__G,children:__ae})):$[73]"
+    },
+    {
+      "binding": "shared-4-C_EiQb9h.js#Yj",
+      "why": "6.28899.6 dx: \"38 bytes\" / \"2.4 kB\" instead of 4.16336.0's narrow \"38B\" / \"2.4kB\" (library-23).",
+      "fromSha256": "432764bef2402e1d02bdd9aa334156911dedeee41f17c3c989c5f5b8d044fe42",
+      "toSha256": "993814cac3a400944b05be929a7a9777634f450854fb60829d86e5b26c60cf58",
+      "from": "function Yj(e,t,n=\"narrow\",{isolate:r=!0}={}){let i=1e3,a=t<i?0:Math.min(Jj.length-1,Math.floor(Math.log(t)/Math.log(i))),o=e.formatNumber(t/i**a,{style:\"unit\",unit:Jj[a],unitDisplay:n===\"short\"&&a===0?\"long\":n,maximumFractionDigits:a===0?0:1});return r?Jo(e.locale,o):o}",
+      "to": "function Yj(e,t,n={}){let r=t,i=0;for(;r>=999.95&&i<Jj.length-1;)r/=1e3,i+=1;let a=e.formatNumber(r,{style:\"unit\",unit:Jj[i],unitDisplay:i===0?\"long\":\"short\",maximumFractionDigits:i===0?0:1});return n===\"short\"||n.isolate!==!1?Jo(e.locale,a):a}"
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "6.28899.6 cdeaafbfc#_a: the track has no border-border-300 (library-19).",
+      "fromSha256": "df8fc756d580c457f7da1b9273281fca84b4ff27d8b77e323e16e3aaff4e1298",
+      "toSha256": "0ef7b67565961928e8aa153c7e99e604a10c976d2bdf9203856a351ed369197a",
+      "from": "\"bg-neutral-30 rounded-full p-px border-border-300 border-0.5 relative\"",
+      "to": "\"bg-neutral-30 rounded-full p-px border-0.5 relative\""
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "6.28899.6 cdeaafbfc#_a: forced-colors fill (library-19).",
+      "fromSha256": "3bbdc119e8a8d69b4b5ae579473fc02609a240ebfc1dc7357533a0f7509fdc9e",
+      "toSha256": "bc8b60dabc9fe5b55005a41627ea64c4b92f269c084c45c3e0560bc45e95dbb7",
+      "from": "\"h-1.5 w-full rounded-full transition-[transform,background-color] rtl:[--_dir:1]\"",
+      "to": "\"h-1.5 w-full rounded-full transition-[transform,background-color] rtl:[--_dir:1] forced-colors:bg-[color:Highlight]\""
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "6.28899.6 cdeaafbfc#_a: forced-colors threshold dot (library-19).",
+      "fromSha256": "546fd1e6e41008c00021136cdf4857078e40d2f9fea1325f1987b2e9a53fc614",
+      "toSha256": "85ef9553e532d7ee4fbfbfef9c5f98018c2a17f5a1d1e4672b96c02e61d929db",
+      "from": "\"absolute top-1/2 w-1.5 h-1.5 bg-fill-primary rounded-full mix-blend-normal\"",
+      "to": "\"absolute top-1/2 w-1.5 h-1.5 bg-fill-primary forced-colors:bg-[color:HighlightText] rounded-full mix-blend-normal\""
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "6.28899.6 cdeaafbfc#_a: help article URL (library-19).",
+      "fromSha256": "fc9db91dcbf10274e04ba838f5ef4bc166173dbe3b0c1e9bbb6a4acdfaf25f55",
+      "toSha256": "6e44ae99f0296d9f2b97d39941c53ea88c2f16908bebc444b8d6e8e2d8085074",
+      "from": "\"https://support.anthropic.com/en/articles/9517075-what-are-projects\"",
+      "to": "\"https://support.claude.com/articles/9517075-what-are-projects\""
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "6.28899.6 cdeaafbfc#_a: forced-colors search-mode dot (library-19).",
+      "fromSha256": "19ec8114fc6578aa7a0304bec85d1ad145e11f9b5dd83d0e5a3892354f57cf37",
+      "toSha256": "e270c22efb3a1a2a6ace477bb0051ba064b511b9ff97abcb998b09ae6b15eba4",
+      "from": "\"w-1.5 h-1.5 bg-fill-primary rounded-full\"",
+      "to": "\"w-1.5 h-1.5 bg-fill-primary forced-colors:bg-[color:CanvasText] rounded-full\""
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#Ae",
+      "why": "6.28899.6 c52b32660#zt: disabled Add files hands focus to its disabled-reason wrapper; scroll only on a focus-visible landing (library-45).",
+      "fromSha256": "e6ba2dce001e6c7959a0b5611e44f19807e8bbfbe236fdffc0544493a8877a2d",
+      "toSha256": "5b72cbc41e0e9b716873817174b0047dd52538c71f644376d6fddc213085b3c1",
+      "from": "(a===null||a===o||[r.current,...s].some(e=>e?.contains(a)))&&((c.current?.isConnected?c.current:Oe(n.current).find(e=>!s.includes(e)))?.querySelector(De)??i?.current)?.focus()",
+      "to": "if(a===null||a===o||[r.current,...s].some(e=>e?.contains(a))){let e=c.current?.isConnected?c.current:Oe(n.current).find(e=>!s.includes(e)),t=i?.current,r=e?.querySelector(De)??(t?.matches(\":disabled\")?t.closest(\"[data-cds-disabled-reason-wrapper]\"):t);r?.focus({preventScroll:!0}),r?.matches(\":focus-visible\")&&(e??r).scrollIntoView({block:\"nearest\"})}"
+    },
+    {
+      "binding": "c618e4d0c-CCZCj1Yk.js#x",
+      "why": "6.28899.6 c618e4d0c#f: no tooltip text while the list is empty (library-20).",
+      "fromSha256": "823eca0488d243c641a5b32c15f1ff444ebe77f5c753be7841d99d08043896cf",
+      "toSha256": "4eac2ef039dbd85c6bff653f68aeedc62e085b47023db396957b1ccea51b710e",
+      "from": "K2($,0,s,c,s<c?t(f,{defaultMessage:\"Select all\",id:\"94Fg25VD0N\"}):t(f,{defaultMessage:\"Deselect all\",id:\"Spd88Hdc8Z\"}))",
+      "to": "K2($,0,s,c,c>0&&(s<c?t(f,{defaultMessage:\"Select all\",id:\"94Fg25VD0N\"}):t(f,{defaultMessage:\"Deselect all\",id:\"Spd88Hdc8Z\"})))"
+    },
+    {
+      "binding": "c618e4d0c-CCZCj1Yk.js#x",
+      "why": "6.28899.6 c618e4d0c#f has no hover-reveal class for the checkbox (library-20; also frees the restated group/menu rules).",
+      "fromSha256": "326fd100fac9b88d381ceb0afa6aefb3a25438d43f45e33e4c7aceae69b6c725",
+      "toSha256": "31977281f7fc9b281c6ab9d8caeba38597965cc5616ecf9c6b05e602e7c242aa",
+      "from": "k=s>0?\"opacity-100 transition-opacity\":\"opacity-0 group-hover/menu:opacity-100 group-focus-within/menu:opacity-100 transition-opacity\",",
+      "to": "k=void 0,"
+    },
+    {
+      "binding": "c618e4d0c-CCZCj1Yk.js#x",
+      "why": "6.28899.6 c618e4d0c#f: the checkbox is not wrapped in the hover-only opacity div (library-20).",
+      "fromSha256": "74f31b5b1a60e2c575d171ef1b354c13919bcc115a3cbf8b800cafee8572e365",
+      "toSha256": "1bbff301fd6f5bb4fd07066031c722cc2a592c9d4bc807e984f975285196fad7",
+      "from": "K2($,12,k,P,t(\"div\",{className:k,children:P}))",
+      "to": "K2($,12,k,P,P)"
+    },
+    {
+      "binding": "c618e4d0c-CCZCj1Yk.js#x",
+      "why": "6.28899.6 c618e4d0c#p: the root drops group/menu (library-20).",
+      "fromSha256": "2bf6dd7bffd9d79bceb5bfa014d87877217db13652fbcde5345190e0e6451ad3",
+      "toSha256": "e0d1c1d40d39fdb0c4894a81b1c5ac185a0bb2db1d0cfa3f607499fa80728772",
+      "from": "n(\"div\",{className:\"group/menu flex items-center rounded-lg w-full gap-2.5\",",
+      "to": "n(\"div\",{className:\"flex items-center rounded-lg w-full gap-2.5\","
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#oi",
+      "why": "6.28899.6 cdeaafbfc#Ra reads the announcer (Fe, shared-206 _x) beside addError (library-22 / library-13b).",
+      "fromSha256": "7324254d42f7b49eccdf623a0f5854d0c28667446a5297608d4b76ab11c07f42",
+      "toSha256": "a3ca5c53072233897d30758725a3954055c0169bf9be7a649959914fae1db122",
+      "from": "{addError:D}=ve()",
+      "to": "{addError:D,announce:__announce}=ve()"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#oi",
+      "why": "6.28899.6 cdeaafbfc#Ra: `[T,E]=_(!1)` (isSaving) and `[D,O]=_(null)` (saveError) (library-21).",
+      "fromSha256": "6b9c1b4b13f44070fa0733a0dfe63dc54e1e79d63a21ae857628e8025cedb1c6",
+      "toSha256": "f1927cbd602dbc4a4864d5bb939d2c669a95c7455101d5e1670bd5c99246c099",
+      "from": "[T,E]=s(!1),",
+      "to": "[T,E]=s(!1),[__saving,__setSaving]=s(!1),[__saveError,__setSaveError]=s(null),"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#oi",
+      "why": "6.28899.6 cdeaafbfc#Ra ie: save with the dialog open, close on success, announce, inline saveError on failure (library-21 / library-22).",
+      "fromSha256": "9f3a9c6ad10994cb0da49e7e5741a04e9c3c54564e58d0ffa2cc8d93113323f9",
+      "toSha256": "082bb43378d097e9e80eade9931e972bab831fb02332ea3f1e1be2dbb33ab676",
+      "from": "async e=>{let{title:t,content:n}=e;w(!1),a(!0);let r=z(t);try{await O({file_name:t,content:n}),S.setState(_i)}catch(e){let t=e;D(b.formatMessage({defaultMessage:\"Error saving text content\",id:\"qi2JMfCKsu\"}),{error:t,messageForLogging:\"Error saving text content\"})}r(),a(!1)}",
+      "to": "async e=>{let{title:t,content:n}=e;__setSaveError(null),__setSaving(!0),a(!0);let r=z(t);try{await O({file_name:t,content:n}),S.setState(_i),w(!1),__announce(b.formatMessage({defaultMessage:\"File added to project\",id:\"aXguBORPUO\"}),\"project-upload\")}catch(e){let t=e,__msg=b.formatMessage({defaultMessage:\"Error saving text content\",id:\"qi2JMfCKsu\"});x.current!==null&&S.getState().content===n?(console.warn(\"Error saving text content\"),__setSaveError(__msg)):D(__msg,{error:t,messageForLogging:\"Error saving text content\"})}r(),__setSaving(!1),a(!1)}"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#oi",
+      "why": "6.28899.6 cdeaafbfc#Ra ue: closing clears saveError (library-21).",
+      "fromSha256": "7aa761917abb8758800f98ea8e370f4b57ffcd99b2ef1aabbf6deae39d8b4ca2",
+      "toSha256": "b0ed9bc6de9926732bf09164bb3a43a1f9bfda888a5d99af45ffe0fb81eceef4",
+      "from": "ne=J0($,39)?K0($,39,()=>w(!1)):$[39]",
+      "to": "ne=J0($,39)?K0($,39,()=>{w(!1),__setSaveError(null)}):$[39]"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#oi",
+      "why": "6.28899.6 cdeaafbfc#Ra: Za gets isSaving, saveError and finalFocus (de: the over-limit trigger's disabled-reason wrapper; Ra's buttonRef F is the trigger the caller's triggerRef y names here) (library-21).",
+      "fromSha256": "9580264008fe3ab6d51d23183a4c0561d4064b8bd8f4e651f64c8177fb19ffa8",
+      "toSha256": "341b80826f09e75f70a91a8ea79f5960a7ede9eed19643b25cb818aa33e5ed50",
+      "from": "re=J3($,40,W,C,S)?K3($,40,W,C,S,i(vi,{isOpen:C,onClose:ne,draft:S,onSave:W})):$[43]",
+      "to": "re=i(vi,{isOpen:C,isSaving:__saving,saveError:__saveError,onClose:ne,draft:S,onSave:W,finalFocus:I?()=>y?.current?.closest(\"[data-cds-disabled-reason-wrapper]\"):void 0})"
+    }
+  ],
   "publicAssets": []
 }

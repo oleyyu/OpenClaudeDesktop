@@ -104,3 +104,85 @@ export function reorderFileTab(tabs, path, toIndex) {
   next.splice(to, 0, ...next.splice(from, 1));
   return next;
 }
+
+// Unified file-tab right-click menu entries matching the 5-section layout:
+// 1) Close tab / Close other tabs / Close all tabs / Keep open
+// 2) Attach as context / Copy ▸ (from fileContextMenu)
+// 3) Open in ▸ / Show in Finder / Show in file tree (from fileContextMenu)
+// 4) Find in file (⌘F) / Reload file
+// 5) Reorder ▸ / Move to ▸ / Open in new window
+export function fileTabContextMenuItems({
+  tab = null,
+  index = -1,
+  count = 0,
+  previewTabs = true,
+  fileEntries = [],
+  canFind = false,
+  canReload = false,
+  reloading = false,
+  canReorder = false,
+  canMoveTo = false,
+  canPopOut = false,
+  findShortcut = "cmd+f",
+} = {}) {
+  const entries = [];
+  const lifecycle = [
+    { kind: "item", action: "close", label: t("Close tab") },
+    ...(count > 1 ? [
+      { kind: "item", action: "close-others", label: t("Close other tabs") },
+      { kind: "item", action: "close-all", label: t("Close all tabs") },
+    ] : []),
+    ...(previewTabs && tab?.preview === true ? [{ kind: "item", action: "keep", label: t("Keep open") }] : []),
+  ];
+  entries.push(...lifecycle);
+
+  const fileList = Array.isArray(fileEntries) ? fileEntries.filter(Boolean) : [];
+  if (fileList.length > 0) {
+    if (entries.length > 0 && fileList[0]?.kind !== "separator") entries.push({ kind: "separator" });
+    entries.push(...fileList);
+  }
+
+  const fileOps = [
+    ...(canFind ? [{ kind: "item", action: "find-in-file", label: t("Find in file"), shortcut: findShortcut }] : []),
+    ...(canReload ? [{ kind: "item", action: "reload-file", label: t("Reload file"), disabled: !!reloading }] : []),
+  ];
+  if (fileOps.length > 0) {
+    if (entries.length > 0) entries.push({ kind: "separator" });
+    entries.push(...fileOps);
+  }
+
+  const windowOps = [];
+  if (canReorder && count > 1 && index >= 0) {
+    windowOps.push({
+      kind: "submenu",
+      label: t("Reorder"),
+      items: [
+        { kind: "item", action: "reorder", toIndex: index - 1, label: t("Move left"), disabled: index <= 0 },
+        { kind: "item", action: "reorder", toIndex: index + 1, label: t("Move right"), disabled: index >= count - 1 },
+        { kind: "item", action: "reorder", toIndex: 0, label: t("Move to start"), disabled: index <= 0 },
+        { kind: "item", action: "reorder", toIndex: count - 1, label: t("Move to end"), disabled: index >= count - 1 },
+      ],
+    });
+  }
+  if (canMoveTo) {
+    windowOps.push({
+      kind: "submenu",
+      label: t("Move to"),
+      items: [
+        { kind: "item", action: "move-to", edge: "left", label: t("Left") },
+        { kind: "item", action: "move-to", edge: "right", label: t("Right") },
+        { kind: "item", action: "move-to", edge: "top", label: t("Top") },
+        { kind: "item", action: "move-to", edge: "bottom", label: t("Bottom") },
+      ],
+    });
+  }
+  if (canPopOut) {
+    windowOps.push({ kind: "item", action: "open-in-new-window", label: t("Open in new window") });
+  }
+  if (windowOps.length > 0) {
+    if (entries.length > 0) entries.push({ kind: "separator" });
+    entries.push(...windowOps);
+  }
+
+  return entries;
+}

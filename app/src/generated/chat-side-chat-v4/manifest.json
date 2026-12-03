@@ -108,7 +108,7 @@
       "target": "side-chat-panel.mjs",
       "source": "ca2ef848d-DA54buzo.js",
       "sourceSha256": "3d169ec3667c864eba04f72356f90aa55b2057354dd3fbb8e26d953d47840220",
-      "sha256": "e086837eeed2a52802f49aa781fcf717eb47a12db8c9f75471f1c25e97ca0b8d",
+      "sha256": "73e65bc1f9854237994ea9889d32fe8149625a43dcc970e4a9a064fc95480398",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -565,6 +565,16 @@
         "b0 as Wn,",
         "x0 as Un,"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "ca2ef848d-DA54buzo.js#b0",
+      "why": "6.28899.6 c04a1223c-DVf1fCeh.js#fR (chat-10): the close button carries its test id",
+      "fromSha256": "0238488069f2d90e17a2a7f59257605df426961a785183ca65a03ca978b51d82",
+      "toSha256": "418bbf9381f664853ccb3ddfad78cf766322231510af2d1680c77baa7b7aa4f5",
+      "from": "icon:\"X\",\"aria-label\":re,onClick:d",
+      "to": "icon:\"X\",\"aria-label\":re,\"data-testid\":\"side-chat-close\",onClick:d"
     }
   ],
   "publicAssets": []

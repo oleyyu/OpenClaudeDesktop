@@ -182,6 +182,7 @@ test('main.cjs: requestRpc and requestCowork decorate right after applyProjectCo
   const coworkProject = once('const project = applyProjectContext(config, p.method, params, surface);\n');
   const coworkContext = once("await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, surface, { dataDir: app.getPath('userData'), project });");
   assert.ok(coworkContext > coworkProject && coworkContext - coworkProject < 120);
-  const provide = once("agentTools.provide('sessionSurface', (await import('./chat-context.mjs')).sessionSurfaceResolver(() => config));");
+  // userData: a server that names no session is listed by its folder (a Cowork session's host-cwd, agent-tools-cowork-folder.test.mjs).
+  const provide = once("agentTools.provide('sessionSurface', (await import('./chat-context.mjs')).sessionSurfaceResolver(() => config, { userData: app.getPath('userData') }));");
   assert.ok(provide < main.indexOf('async function requestCowork(p) {'));
 });

@@ -80,11 +80,10 @@ import {
   isValidElement as s,
 } from "react";
 import { jsxs as a, Fragment as o, jsx as r } from "react/jsx-runtime";
-var Ye = "gap-5 compact:gap-4";
+var Ye = "gap-5";
 var Xe =
-  "[--cds-message-bubble-item-gap:1.25rem] compact:[--cds-message-bubble-item-gap:1rem] gap-[var(--cds-message-bubble-item-gap)]";
-var Ze =
-  "print:block print:[&>:where(:not(:first-child))]:mt-5 compact:print:[&>:where(:not(:first-child))]:mt-4";
+  "[--cds-message-bubble-item-gap:1.25rem] gap-[var(--cds-message-bubble-item-gap)]";
+var Ze = "print:block print:[&>:where(:not(:first-child))]:mt-5";
 var Qe = (e) => {
   if (!s(e)) return !1;
   let t = e.type?.displayName;

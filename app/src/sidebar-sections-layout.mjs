@@ -15,7 +15,7 @@
 //     20 for Pinned; sO passes no truncateAt (cap Infinity), so a sub-grouped section is never cut.
 // Rows that are pinned show in Pinned only (Cj `if (Bt.has(Z(n.ref))) continue;`).
 import { buildSidebarGroups, normalizeSidebarPreferences, sessionParentId, OTHER_PROJECT_KEY, withSectionOrder, sessionArchived } from './sidebar-model.js';
-import { hasPendingApproval, latestTurnError } from './state.js';
+import { hasPendingApproval, isSessionRunning, latestTurnError } from './state.js';
 import { sidebarSectionsFor } from '../electron/sidebar-sections-store.mjs';
 import {
   customGroupKey, defaultSection, sessionsSectionId, pinnedSectionId, legacyGroupByFromSessions, effectiveGroupBy,
@@ -204,18 +204,20 @@ export function buildSidebarSections({
  * liveStatus for it); unread is the sidebar's mark or the session's own (a row open in a pane is not told apart: the
  * host draws no open rows in a folded bucket, see source-sidebar-sections.jsx).
  */
-export function sectionStatusRows(sessions = [], { state = {}, metadata = {} } = {}) {
+export function sectionStatusRows(sessions = [], { state = {}, metadata = {}, connected = true } = {}) {
   const statusRows = new Map(), respondingIds = new Set();
   for (const session of sessions) {
     if (!session?.id || statusRows.has(session.id)) continue;
     const meta = metadata[session.id] ?? {};
-    if (state.active?.[session.id] || session.status?.type === 'active') respondingIds.add(session.id);
+    const responding = isSessionRunning(session, state, { connected });
+    const liveRunning = isSessionRunning(session, state, { connected, includeLiveStatus: true });
+    if (responding) respondingIds.add(session.id);
     const awaiting = hasPendingApproval(state, session.id) || session.liveStatus === 'awaiting';
     statusRows.set(session.id, {
       ref: { kind: 'code', id: session.id },
       source: { kind: 'code', data: { isArchived: sessionArchived(session) } },
       hasError: !!(latestTurnError(state, session.id) || state.errors?.[session.id] || session.hasError),
-      liveStatus: awaiting ? 'awaiting' : session.liveStatus === 'running' ? 'running' : 'idle',
+      liveStatus: awaiting ? 'awaiting' : liveRunning && session.liveStatus === 'running' ? 'running' : 'idle',
       pendingPermissions: Number.isFinite(session.pendingPermissions) ? session.pendingPermissions : 0,
       isUnread: !!meta.unread || !!session.isUnread,
     });

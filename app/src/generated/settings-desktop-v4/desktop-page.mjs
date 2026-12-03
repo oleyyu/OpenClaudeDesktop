@@ -19,6 +19,7 @@ import {
   hostAppFeatures as ye,
 } from "../../settings-desktop-adapter.mjs";
 import { ky as B } from "../cds-core/shared-0.mjs";
+import { yg as Xe } from "../cds-core/shared-183.mjs";
 import {
   CdsSwitch as A,
   CdsBanner as C,
@@ -34,7 +35,6 @@ import {
   CdsSkeleton as x,
   CdsCombobox as y,
 } from "../cds-core/shared-frame.mjs";
-import { settingsModalStore as Xe } from "../settings-nav/settings-store.mjs";
 import { RI as Be, zI as Le, FI as q } from "../settings-nav/shared-62.mjs";
 import {
   I1,

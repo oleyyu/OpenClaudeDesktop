@@ -1,3 +1,4 @@
+import { releaseLoadDocument } from './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -21,6 +22,7 @@ before(async () => {
   CB = await server.ssrLoadModule('/src/source-code-block.jsx');
   L = await server.ssrLoadModule('/src/code-block-layout-model.mjs');
   MS = await server.ssrLoadModule('/src/source-markdown-selection.jsx');
+  releaseLoadDocument(); // U-ALL-FIX-1126 integration: the renders below run without a DOM, as before cds-core wave cc3
 });
 after(() => server?.close());
 const h = React.createElement;

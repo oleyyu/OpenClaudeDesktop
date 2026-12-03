@@ -4,6 +4,7 @@
 // src/generated/r3b-transcript-v4. The 3.6556.2 graph stays what the host and its consumers (chat-renderer,
 // code-transcript, sessions-page, transcript-rows) import until the production switch (not before batch 10).
 // Nothing here renders, sends or reads a real session.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

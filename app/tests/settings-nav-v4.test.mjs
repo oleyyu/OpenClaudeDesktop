@@ -3,6 +3,7 @@
 // review P1 fixes of surface-pilots/settings-nav (initialSection undefined / '' opens; GrowthBook one answer source;
 // claude_ai_plugins_in_chat answered from the host table without throwing — the official 3P value true since host-native; Platform link analytics/configuration cut).
 // Fixture data only (no real account, no user profile, no session titles).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,7 +20,9 @@ const out = path.join(app, 'src/generated/settings-nav');
 let nav, store, adapter, core, compat, shell, gb, coreAdapter;
 before(async () => {
   nav = await import('../src/generated/settings-nav/settings-nav.mjs');
-  store = (await import('../src/generated/settings-nav/settings-store.mjs')).settingsModalStore;
+  // wave cc3 (chat-cowork 11-26 prep): shared-183 yg is cds-core's one copy (store_shared183_yg); settings-nav links it
+  // (was: settings-nav rooted it and exported settingsModalStore from settings-store.mjs).
+  store = (await import('../src/cds-core.mjs')).store_shared183_yg;
   adapter = await import('../src/settings-nav-adapter.mjs');
   core = await import('../src/generated/cds-core/shared-frame.mjs');
   compat = await import('../src/settings-tab-compat.mjs');
@@ -94,12 +97,15 @@ test('review P1: one GrowthBook answer source — hooks and the non-hook shared-
   assert.equal(adapter.readGrowthBookValue, coreAdapter.hostGrowthBookFeature);
   // Generated graph: Uu (shared-0 Rx) and Bg (shared-25) are adapter imports, never sliced (no module GrowthBook client).
   const s0 = fs.readFileSync(path.join(out, 'shared-0.mjs'), 'utf8'), s62 = fs.readFileSync(path.join(out, 'shared-62.mjs'), 'utf8');
-  const s183 = fs.readFileSync(path.join(out, 'settings-store.mjs'), 'utf8'), s25 = fs.readFileSync(path.join(out, 'shared-25.mjs'), 'utf8');
+  const s183 = fs.readFileSync(path.join(out, 'settings-store.mjs'), 'utf8');
   assert.doesNotMatch(s0, /function Uu\(|var ku = null|function y4|useConfiguration must be called/);
-  assert.doesNotMatch(s25, /function Jo\(/);
-  assert.match(s62, /readGrowthBookValue as xt/);
+  // wave cc3: with yg linked from cds-core the closure no longer enters shared-25 (was: shared-25.mjs sliced without Jo).
+  assert.equal(fs.existsSync(path.join(out, 'shared-25.mjs')), false);
+  // pass 2 Core (U-ALL-FIX-1126): since wave cc3 the shared-62 readers of xt sit in yg's closure, which cds-core holds (its
+  // copy reads cds-core-adapter hostGrowthBookFeature, the same function: asserted above). (was: assert.match(s62, /readGrowthBookValue as xt/))
+  assert.doesNotMatch(s62, /readGrowthBookValue/);
   assert.match(s62, /useGrowthBookFeatureOn as Fr/);
-  assert.match(s183, /readGrowthBookValue as xt/);
+  // wave cc3: readGrowthBookValue (xt) was read by yg's closure, which cds-core now holds (was: also /readGrowthBookValue as xt/).
   assert.match(s183, /useGrowthBookFeatureOn as or/);
   // unifiedPluginsUi / pluginsMergedSkills / simple nav are the official readers now (no host capability for them).
   assert.match(s62, /function bP\(\) \{\n  return Fr\(yP\);/);
@@ -135,11 +141,14 @@ test('P0: cds-core names are linked (DisabledReason / Skeleton no longer unreach
   // shared-62 kI (missingTranslationListeners) is a cds-core publicName since wave 5 (exported under its local); since
   // wave 6 also shared-183 L_ / Qg / Rh / gg / pg, shared-25 Dl / El, shared-62 Hs / Vs / ys and shared-92 Ub (module state
   // and readers the region graphs share, exported under their locals).
-  assert.deepEqual([...new Set(shared)].sort(), ['../cds-core/shared-11.mjs:CdsTabs', '../cds-core/shared-183.mjs:L_', '../cds-core/shared-183.mjs:Qg',
-    '../cds-core/shared-183.mjs:Rh', '../cds-core/shared-183.mjs:gg', '../cds-core/shared-183.mjs:pg', '../cds-core/shared-25.mjs:Dl', '../cds-core/shared-25.mjs:El',
+  // pass 2 Core (U-ALL-FIX-1126): since cds-core wave cc3 the settings modal store shared-183 yg is linked (store_shared183_yg);
+  // L_ / Qg / gg / pg, shared-25 Dl / El and shared-62 Hs / Vs / ys were read only by its closure, so they are no longer
+  // linked here. (was: the list with shared-183 L_ / Qg / gg / pg, shared-25 Dl / El, shared-62 Hs / Vs / ys and without yg)
+  assert.deepEqual([...new Set(shared)].sort(), ['../cds-core/shared-11.mjs:CdsTabs',
+    '../cds-core/shared-183.mjs:Rh', '../cds-core/shared-183.mjs:yg',
     // cds-core wave 8s (W8S-T9): + shared-33 M_ (settings_shared33_M_; was: the list without it)
     '../cds-core/shared-33.mjs:M_',
-    '../cds-core/shared-62.mjs:Hs', '../cds-core/shared-62.mjs:Vs', '../cds-core/shared-62.mjs:kI', '../cds-core/shared-62.mjs:ys', '../cds-core/shared-92.mjs:Ub',
+    '../cds-core/shared-62.mjs:kI', '../cds-core/shared-92.mjs:Ub',
     '../cds-core/shared-frame.mjs:CdsDisabledReason', '../cds-core/shared-frame.mjs:CdsIcon', '../cds-core/shared-frame.mjs:CdsSkeleton', '../cds-core/vendor-frame.mjs:clsx',
     '../cds-core/vendor-frame.mjs:useDirection']);
   const provenance = JSON.parse(fs.readFileSync(path.join(out, 'provenance.json'), 'utf8'));
@@ -191,7 +200,11 @@ test('official settings modal store (shared-183 yg): open() untargeted is Genera
     assert.equal(store.getState().openCount, before + 2);
     store.getState().close();
     assert.equal(store.getState().section, null);
-    assert.ok(globalThis.__settingsNavTelemetry.some(e => e.kind === 'start' && e.name === 'settings_load'));
+    // pass 2 Core (U-ALL-FIX-1126): since cds-core wave cc3 the store is cds-core's one copy (store_shared183_yg), whose
+    // closure times settings_load through the official shared-25 Y_ cds-core holds (it returns without a window), not
+    // through this area's startInteractionTiming adapter; the host sink is no second path. (was: the host sink records the
+    // settings_load start)
+    assert.deepEqual(globalThis.__settingsNavTelemetry, []);
   } finally { delete globalThis.__settingsNavTelemetry; }
 });
 
@@ -281,7 +294,10 @@ test('generated graph: pinned provenance, sharedGraph cds-core, held copies pure
   // wave-8s names) shared-0 iU / nU / rU / tU (capability predicates) and shared-183 ch / Th too (before: shared-0 (me|ve|_e|e_|ro),
   // shared-183 (Um|Wm|Ym|ah|ih|nh|rh|th|z_)).
   const held = manifest.modules.flatMap(m => m.heldByViewTabs.map(n => `${m.source}#${n}`));
-  for (const entry of held) assert.match(entry, /^(shared-frame-CJdE5Ria\.js#[IJKZ]\d|shared-33-DtdykY0y\.js#Cb|shared-0-CnnWnVrT\.js#(me|ve|_e|e_|ro|iU|nU|rU|tU)|shared-92-BOgyxePb\.js#Ib|vendor-intl-BJgYK7RA\.js#tn|vendor-all-0-uUCo-eCX\.js#[_ghmpv]|shared-62-DoCqVpIq\.js#(Ys|_s|xP|yP)|shared-183-B2N6Zy4J\.js#(Um|Wm|Ym|ah|ih|nh|rh|th|z_|ch|Th))$/);
+  // pass 2 Core (U-ALL-FIX-1126): cds-core wave cc3 (closure of store_shared183_yg) also holds shared-62 gP / vc, shared-92 Zb
+  // and shared-183 Dh / Gh / Kh / Oh / b_ / hh / mh / ph / wh / y_ (all pure, d1-lib), cut again here by hash. (was: the
+  // pattern without them)
+  for (const entry of held) assert.match(entry, /^(shared-frame-CJdE5Ria\.js#[IJKZ]\d|shared-33-DtdykY0y\.js#Cb|shared-0-CnnWnVrT\.js#(me|ve|_e|e_|ro|iU|nU|rU|tU)|shared-92-BOgyxePb\.js#(Ib|Zb)|vendor-intl-BJgYK7RA\.js#tn|vendor-all-0-uUCo-eCX\.js#[_ghmpv]|shared-62-DoCqVpIq\.js#(Ys|_s|xP|yP|gP|vc)|shared-183-B2N6Zy4J\.js#(Um|Wm|Ym|ah|ih|nh|rh|th|z_|ch|Th|Dh|Gh|Kh|Oh|b_|hh|mh|ph|wh|y_))$/);
   const core = JSON.parse(fs.readFileSync(path.join(app, 'src/generated/cds-core/manifest.json'), 'utf8'));
   for (const m of manifest.modules) for (const name of m.heldByViewTabs) {
     assert.equal(m.bindings.find(b => b.name === name)?.sha256, core.modules.find(c => c.source === m.source)?.bindings.find(b => b.name === name)?.sha256, `${m.source}#${name}`);
@@ -293,8 +309,8 @@ test('generated graph: pinned provenance, sharedGraph cds-core, held copies pure
     assert.doesNotMatch(text, /react\.production|__SECRET_INTERNALS|createElement = function/);
     for (const spec of text.matchAll(/from "([^"]+)"/g)) assert.ok(/^(\.\.?\/|react(\/jsx-runtime|\/compiler-runtime|-dom)?$)/.test(spec[1]), `${m.target}: ${spec[1]}`);
   }
-  // The official settings modal store has one copy: only this area slices shared-183 yg.
-  const others = fs.readdirSync(path.join(app, 'src/generated')).filter(dir => dir !== 'settings-nav' && fs.existsSync(path.join(app, 'src/generated', dir, 'manifest.json')))
+  // The official settings modal store has one copy: since wave cc3 cds-core's (was: only this area slices shared-183 yg).
+  const others = fs.readdirSync(path.join(app, 'src/generated')).filter(dir => dir !== 'cds-core' && fs.existsSync(path.join(app, 'src/generated', dir, 'manifest.json')))
     .filter(dir => JSON.parse(fs.readFileSync(path.join(app, 'src/generated', dir, 'manifest.json'), 'utf8')).modules?.some(m => m.source === 'shared-183-B2N6Zy4J.js' && m.bindings.some(b => (b.name ?? b) === 'yg')));
   assert.deepEqual(others, []);
 });

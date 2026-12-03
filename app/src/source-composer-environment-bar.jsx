@@ -31,6 +31,7 @@ import { EnvironmentBar, EnvironmentChip, EnvironmentChipGroup, EnvironmentIconO
 import { pathTooltipContent } from "./generated/code-composer-v4/path-tooltip-placement.mjs";
 import { EnvironmentModelEffort } from "./generated/composer-env-v4/model-effort.mjs";
 import { environmentRow } from "./generated/composer-env-v4/environment-row.mjs";
+import { folderChip6 } from "./generated/composer-v6/folder-chip.mjs";
 import { CdsButton, CdsIcon, CdsTextLink, CdsTooltip, cdsClassNames } from "./cds-core.mjs";
 import { environmentPathLabel, useHomeLabelContext } from "./source-composer-env-adapters.jsx";
 import { useStartIntl } from "./source-code-start-adapters.jsx";
@@ -86,6 +87,22 @@ export function EnvironmentModelTrigger({ name, fastLabel = null, effortLabel = 
   </CdsTooltip>;
 }
 
+/**
+ * composer-13 (port-with-citation, 6.28899.6 cc43287c9-BsXlqBzT.js#mqe, its inputs from #hqe): the bar's permission
+ * trigger carries data-testid "environment-row-permission" (4.16336.0 Hye's own testid, environment-row.mjs), is named
+ * "{name}: {value}" (DCd6P2bj7j) with name "Permissions" (bpmu8yHqXJ; no chipLevel here) and value the mode's label, and
+ * its tooltip is the Manual warning (cI.tooltip) or "Permissions", with the openModeMenu chord. OpenClaude's Bypass mode
+ * keeps its danger tooltip (a local mode 6.28899.6 has no tooltip for). While the mode loads the host keeps its own name.
+ */
+export function environmentPermissionTrigger({ permission, valueLabel, manualTooltip, bypassTooltip }) {
+  const name = t("Permissions");
+  return {
+    "data-testid": environmentRow.permissionTrigger.testId,
+    ...(permission == null ? {} : { "aria-label": t("{name}: {value}", { name, value: valueLabel }) }),
+    tooltip: permission === "bypass" ? bypassTooltip : (manualTooltip ?? name),
+  };
+}
+
 const basename = (path) => (typeof path === "string" ? path.split("/").filter(Boolean).pop() : "") || path || "";
 
 // The two menus the chips open; side bottom / align start like Jge (popupSide "bottom", popupAlign "start").
@@ -95,7 +112,10 @@ export const ENVIRONMENT_BAR_MENUS = Object.freeze({ place: "home-environment", 
 export function environmentBarChips({ workdir = "", environmentName = null, additionalFolders = [], labelContext } = {}) {
   const placeLabel = environmentName || t("This computer");
   const folderRowLabel = workdir ? basename(workdir) : t("Choose folder…");
-  const folderLabel = workdir ? folderRowLabel : t(FOLDER_CHIP.messages.choose.defaultMessage);
+  // composer-16 (6.28899.6 cc43287c9 hWe, generated/composer-v6/folder-chip.mjs): the empty chip reads "Choose folder"
+  // (BFbBbXwroR; 4.16336.0 Jge "Choose…"). hWe's icon is `pt && worktree.enabled ? "GitFork" : "Folder"` with pt the
+  // worktree toggle hWe builds as null, so it stays Folder.
+  const folderLabel = workdir ? folderRowLabel : t(folderChip6.choose.defaultMessage);
   // ze: the folder and the extra folders through Yg (~-relative under the home label context), comma-joined.
   const paths = workdir ? [workdir, ...additionalFolders].map((path) => environmentPathLabel(path, labelContext)).join(", ") : undefined;
   const extra = workdir ? additionalFolders.length : 0;

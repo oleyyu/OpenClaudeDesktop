@@ -1,0 +1,86 @@
+{
+  "hubChinRow": {
+    "file": "shared-19-CxubpVir.js",
+    "local": "db",
+    "sourceSha256": "067c801902aba76f488a489299d1bb6a069965873dd9a4d70748d696ac45f062",
+    "declarationSha256": "0ace70ea27a861a3ecbd42a201ea1d7254b2b7500c00c41ace3545187ff4fa85"
+  },
+  "hubPickerFrame": {
+    "file": "shared-19-CxubpVir.js",
+    "local": "ub",
+    "sourceSha256": "067c801902aba76f488a489299d1bb6a069965873dd9a4d70748d696ac45f062",
+    "declarationSha256": "1e8e4853e7d5d51a36ddeaf5c9584ffd4832b69ccaf11d3f50b3c6ece77e843a"
+  },
+  "hubProjectSlot": {
+    "file": "shared-19-CxubpVir.js",
+    "local": "fb",
+    "sourceSha256": "067c801902aba76f488a489299d1bb6a069965873dd9a4d70748d696ac45f062",
+    "declarationSha256": "1eec0df412fcd82d493abd281c0f10a91eecf1e0dda2136a51871b416f2b5564"
+  },
+  "hubPermissionSlot": {
+    "file": "shared-19-CxubpVir.js",
+    "local": "Vy",
+    "sourceSha256": "067c801902aba76f488a489299d1bb6a069965873dd9a4d70748d696ac45f062",
+    "declarationSha256": "dd671f4a006cc87926c46a62ba0d9a5451720508d64cec2a1cc69659464f2deb"
+  },
+  "hubPermissionPick": {
+    "file": "shared-19-CxubpVir.js",
+    "local": "hb",
+    "sourceSha256": "067c801902aba76f488a489299d1bb6a069965873dd9a4d70748d696ac45f062",
+    "declarationSha256": "f1493b946233477e64cfbf67731987f2d34f52fad323152a9d825c282755c2b8"
+  },
+  "placeholder": {
+    "file": "shared-9-BGHwpAny.js",
+    "local": "HN",
+    "sourceSha256": "3f183aca27926f4e7b904891221db2674f82e98c6aad560db6f7bbb956506dce",
+    "declarationSha256": "5e6889fc785aba1bb5d90e32d0642ce11e1d26ea91c68df9e10806e886666dee"
+  },
+  "marlinEditor": {
+    "file": "shared-9-BGHwpAny.js",
+    "local": "eN",
+    "sourceSha256": "3f183aca27926f4e7b904891221db2674f82e98c6aad560db6f7bbb956506dce",
+    "declarationSha256": "ad212d5a02202014b70ea68f966c442873a2f2ab1108e6da1e4a1b632767a57b"
+  },
+  "permissionTrigger": {
+    "file": "shared-48-y2tWIU7X.js",
+    "local": "Ry",
+    "sourceSha256": "ced0c40f0bad0d3734ba298b69cf718148d925f719fe28b5c54c5711d087f366",
+    "declarationSha256": "9f340cd86ecb3ef7910fa2becfdb2ea04553e53bfdb7e126b8c409a12dda6a8b"
+  },
+  "sendCluster": {
+    "file": "shared-8-DsNRSgHE.js",
+    "local": "c_",
+    "sourceSha256": "24423384b00a3c0600dc10e08673a7ff6b79e8c412c59850f5bf473523ada4a9",
+    "declarationSha256": "2cc0d55dbed00dee45171d0542b2fe25a2c157a3aee31d96e7a27e504c7e460b"
+  },
+  "folderChip": {
+    "file": "cc43287c9-BsXlqBzT.js",
+    "local": "hWe",
+    "sourceSha256": "14bde64ee1dd31c6e1e0d72299b461e44462eba61e28528135badea45bc0b398",
+    "declarationSha256": "17a9bd01a07c039ba9a114b567da48f73ecf275c327c777a1d967d4ba20387ff"
+  },
+  "heldTextPill": {
+    "file": "c3dfc423f-BJ7qyHuv.js",
+    "local": "Wr",
+    "sourceSha256": "245b0a889eeb5634544d53b8adbf6344cedefb1e2ed03bc850af921437f26683",
+    "declarationSha256": "8b0b81d10d2a1436df511ff50edbec5a8de1d5c58a50c10f589a110ad1048b09"
+  },
+  "heldTextRemove": {
+    "file": "c3dfc423f-BJ7qyHuv.js",
+    "local": "Jn",
+    "sourceSha256": "245b0a889eeb5634544d53b8adbf6344cedefb1e2ed03bc850af921437f26683",
+    "declarationSha256": "6fd7a85402f3e5a8378ac7a75c61ee1ced3b5c2112a11b3c9e30a3a2b71d1f82"
+  },
+  "folderPicker": {
+    "file": "shared-49-Ucjo_u1E.js",
+    "local": "zx",
+    "sourceSha256": "412515703553a53a19e82e4e47ece83f8cc0ebddfb68e4d2f66dab15795fb19e",
+    "declarationSha256": "8e6a58bf578994506ba099fc9457523e9c0ff1c4398c75419a98a361c3c2af9e"
+  },
+  "coworkIdeas": {
+    "file": "c2bf50d9e-Da01Hx6f.js",
+    "local": "o",
+    "sourceSha256": "8b0cfb4043b17ff21c8855aaacc359f0a89c42d89bffdcb25e025c03e5a7df02",
+    "declarationSha256": "b38538decb8fd43a81d20c329c267bc7b15a0339069a3cf5f8296f4bdeb2ccad"
+  }
+}

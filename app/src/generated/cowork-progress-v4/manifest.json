@@ -104,6 +104,7 @@
         "ch",
         "dh",
         "fh",
+        "hh",
         "lh",
         "mh",
         "oh",
@@ -208,6 +209,7 @@
         "$W",
         "QW",
         "ZV",
+        "_a",
         "eG",
         "tG"
       ]
@@ -328,7 +330,11 @@
         "e8",
         "el"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Se",
+        "Ya",
+        "be"
+      ]
     },
     {
       "target": "shared-153.mjs",
@@ -594,7 +600,9 @@
         "tu",
         "uU"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Sl"
+      ]
     },
     {
       "target": "shared-62.mjs",
@@ -674,13 +682,17 @@
         "rC",
         "yB"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "os",
+        "vB",
+        "yB"
+      ]
     },
     {
       "target": "shared-38.mjs",
       "source": "shared-38-DyF0_Fim.js",
       "sourceSha256": "7e4b9829ff53d9a2e0917de5fd1c2590bb54bca631c955f72b79905203f99f39",
-      "sha256": "0c8a1376f2abe88a2eb9b72b95c6f75ad4cd56330ef725b91d46a82a3079b570",
+      "sha256": "48b19cd4aca5e9421a6a0ee52c5f0b2367ec167696e1e7037d601f17e3739aaa",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -836,7 +848,7 @@
       "target": "shared-120.mjs",
       "source": "shared-120-DCdTP1_5.js",
       "sourceSha256": "b1a1dc9691fe9e451db638c8bec3f6df98fd4b0b8dbf10503f3d118fb29ec32e",
-      "sha256": "bf41804f97efe9d09e9c27a24e5681a843f292a7a62e2e9c5daaba7f4079e958",
+      "sha256": "e550de6fee70a16fe744ba34674481c371fbd578de5b1b9a276391745a1c290d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -901,7 +913,7 @@
       "target": "cc5a62f6f.mjs",
       "source": "cc5a62f6f-CsfnfFRu.js",
       "sourceSha256": "af8bd1045c8b3f160b1dcbfada4f48b9a5458521e303f9ae209aa806abf7d851",
-      "sha256": "cbae00c91581a8faa5d68d94f415207a0d7ff41cd0edac9b1c0d1df3e794dc2c",
+      "sha256": "a11fc953b9146b86d1d29a746a006d80d3316a417c99079000d536f644ec5cbf",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1392,7 +1404,7 @@
       "target": "c4038fd41.mjs",
       "source": "c4038fd41-DJ01Davd.js",
       "sourceSha256": "589144d5b083a047b655381e46b88a8ad23c1286ee396571ddabae449ca60ae1",
-      "sha256": "d7f695afccabd271f9b28beebedb41c8a9d9c29b698f81b6edc44ba12da19902",
+      "sha256": "de71f4c3d2b54a59a489a3bfac36c79164ec4017fa8d0b9ca11b6caecc932ffe",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2201,7 +2213,7 @@
       "target": "shared-9.mjs",
       "source": "shared-9-BgdM6Y1f.js",
       "sourceSha256": "216efe74f323608b469149c24d4168c15d82711d93a9b5ba7fcdb3dca94931d7",
-      "sha256": "8196c0e17cd9a4ca496aad71be17e5e0d022b5b0b6de854cced40a5a11165f40",
+      "sha256": "ffaf9e9c25181fb1a4b2598108c431e5a88262d7923fe94737a4683764149185",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2538,7 +2550,9 @@
         "Mb",
         "wb"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Ab"
+      ]
     },
     {
       "target": "shared-123.mjs",
@@ -2682,7 +2696,10 @@
         "uD"
       ],
       "heldByViewTabs": [
-        "Lj"
+        "Lj",
+        "SE",
+        "oD",
+        "uD"
       ]
     },
     {
@@ -4054,7 +4071,7 @@
       "target": "c21f11e6d.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "f1c973c6f9921966b7d78dc882f2fbd53a7e845014c93b91974c2e636cc09b0d",
+      "sha256": "2e27e4c1289dbfe6ca9541f2690582ecf876f7ecc07697b5ab3367db070d6b6a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5534,6 +5551,504 @@
         "disableTodoCommentAttachment:ge,revealTodo:xr,",
         "HF as CoworkSessionView"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-38-DyF0_Fim.js#aa",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#ZD (cowork-r2-05): filename stem shrinks with shrink-[100000] truncate so extension stays un-truncated (shared-9#ZD)",
+      "fromSha256": "2546ed7811683a7216e141042a29022ac6cd80b32dca064a4db33b234ad3c855",
+      "toSha256": "c0cbef48805a02b9f40f185addc88c1b9107f8f44134d9c1314c1f3e19d82476",
+      "from": "className:\"min-w-0 overflow-hidden text-ellipsis whitespace-pre\",children:o",
+      "to": "dir:\"ltr\",className:\"min-w-0 shrink-[100000] truncate\",children:o"
+    },
+    {
+      "binding": "shared-38-DyF0_Fim.js#aa",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#ZD (cowork-r2-05): filename container uses inline-flex max-w-full align-bottom (shared-9#ZD)",
+      "fromSha256": "bcb01c4697dea17a8be5bac218f48320425db67547609b9fbe6d2dcefb89679a",
+      "toSha256": "3509d605641b37f61233e9680bee550bb2c53ec472c70eba213281bc065e11e8",
+      "from": "className:\"inline-flex min-w-0 max-w-full [text-decoration:inherit]\"",
+      "to": "className:\"inline-flex max-w-full align-bottom\""
+    },
+    {
+      "binding": "shared-38-DyF0_Fim.js#oa",
+      "why": "6.28899.6 shared-9-BGHwpAny.js#ZD (cowork-r2-05): folder segment uses shrink-[100000] truncate (shared-9#ZD)",
+      "fromSha256": "8587d706c58338b3e0e6440709970435432d464f8e643b5889236c278c49f01f",
+      "toSha256": "471fd0ff13be8c383b715e977fb190e97df4c574bdff5e695b0a362939ff033c",
+      "from": "className:\"min-w-[1em] overflow-hidden text-ellipsis whitespace-pre\"",
+      "to": "dir:\"ltr\",className:\"min-w-0 shrink-[100000] truncate\""
+    },
+    {
+      "binding": "shared-38-DyF0_Fim.js#po",
+      "why": "6.28899.6 c6d95df57-C6Rv83st.js#P (cowork-14): archives use the File icon (gray)",
+      "fromSha256": "a8500467d79aa520d028b537379fd1d7ba18a478825cc0a1ddbe12587efa8b78",
+      "toSha256": "a1500738edd5d2a0d8c8aea12cb1c1e642fe5d4426af2ef4cf109f0ebbbe789b",
+      "from": "archive:{icon:\"Archive\",hue:\"gray\"}",
+      "to": "archive:{icon:\"File\",hue:\"gray\"}"
+    },
+    {
+      "binding": "shared-38-DyF0_Fim.js#ho",
+      "why": "6.28899.6 c6d95df57-C6Rv83st.js#F (cowork-14): no Archive icon name maps to a kind any more",
+      "fromSha256": "3878e3d07ff8aa028f8da2e995881c4c2ff221d5581d579f652a723dfc07122f",
+      "toSha256": "2ebec18717509589c393b402acd168f60cc5acd736ad5e7edefdefb914c33e29",
+      "from": "Globe:\"webPage\",Archive:\"archive\"}",
+      "to": "Globe:\"webPage\"}"
+    },
+    {
+      "binding": "shared-38-DyF0_Fim.js#go",
+      "why": "6.28899.6 c6d95df57-C6Rv83st.js#de (cowork-14): an archive extension is the archive kind (b = shared-174 Ev, inlined)",
+      "fromSha256": "8843ffd1a56c80ece7ed6283873ef79a14bccb8e657d069707d22c3babe03fc7",
+      "toSha256": "24bbb28a9b54669327736b506d5fcba38b62b73b9c3a8d236f4f59f5a927a2db",
+      "from": "q.includes(n)?\"audio\":ho[e]",
+      "to": "q.includes(n)?\"audio\":[\"zip\",\"tar\",\"gz\",\"rar\",\"7z\",\"bz2\",\"xz\",\"tgz\"].includes(n)?\"archive\":ho[e]"
+    },
+    {
+      "binding": "shared-38-DyF0_Fim.js#go",
+      "why": "6.28899.6 shared-174-Uzjlgfhw.js#Ev (cowork-14): citation of the inlined archive extension list",
+      "fromSha256": "4444c09eddd5a84b4987240ac393fe7f059383eb7c60f0b7d9c80000a8d874c9",
+      "toSha256": "4444c09eddd5a84b4987240ac393fe7f059383eb7c60f0b7d9c80000a8d874c9",
+      "from": "[\"zip\",\"tar\",\"gz\",\"rar\",\"7z\",\"bz2\",\"xz\",\"tgz\"]",
+      "to": "[\"zip\",\"tar\",\"gz\",\"rar\",\"7z\",\"bz2\",\"xz\",\"tgz\"]"
+    },
+    {
+      "binding": "shared-120-DCdTP1_5.js#Xn",
+      "why": "6.28899.6 shared-100-Clpp0bXi.js#ad (cowork-03): the panel card chrome sets its ground (ground-[…]) instead of a plain background",
+      "fromSha256": "e3a761eac52e68880aa6ae5c52eaad37228a777159bac7908310171b48b4e53a",
+      "toSha256": "fe6dad503428b59aec88ffaf4327d69471ed179560d41179729eec520d8e6a84",
+      "from": "bg-[var(--df-sidebar-bg,var(--cds-surface-1))]",
+      "to": "ground-[var(--df-sidebar-bg,var(--cds-surface-1))]"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-01): the hover-only caret also shows while the toggle has keyboard focus",
+      "fromSha256": "be88a965b7e52e444e9302b1ef2563b0c723b2bf16131f1069d544867622954c",
+      "toSha256": "29c63601a3f55688769ce53668a9ad2e1ba0ab188bb7f61aeef87f76f572eb34",
+      "from": "group-hover/section-header:opacity-100 group-focus-visible/section-header:opacity-100\"",
+      "to": "group-hover/section-header:opacity-100 group-has-[[data-section-toggle]:focus-visible]/section-header:opacity-100\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-01): the caret fade honours reduced motion",
+      "fromSha256": "4e7a01ca634b2fab798ae728baf5165d7e0fd07f5b3f0d43be62f73d5d6dd982",
+      "toSha256": "73d184e298ee13d6178cbefa5c821c36538da96e0f8f15a85141e6cb1ae3c73c",
+      "from": "transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)]\"",
+      "to": "transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-01): 6.28899.6 has no density: the header actions sit in a plain div (no nested compact CdsRoot)",
+      "fromSha256": "428653bef6d817165073a60a8fa6b5356cf1a043abf155be732139bd6a30d1dd",
+      "toSha256": "c03703fa6c1dcf593c0277739e28a14834e1e31989e0fe620657fab04f1813ed",
+      "from": "t(c,{density:\"compact\",className:fe,children:ue})",
+      "to": "t(\"div\",{className:fe,children:ue})"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-01): the header row is role=presentation; its toggle is a <button aria-expanded data-section-toggle>",
+      "fromSha256": "51e81333abefe75b76959c04d94ca5a188450cbae522d12b4e0b1a6b3d1a219f",
+      "toSha256": "374c3489d2a06f7e5f602204aeca2dfbbb696010bf83ec8eaa6af3c49075b2f6",
+      "from": "n(\"div\",{role:\"button\",tabIndex:0,onClick:g,onKeyDown:e=>{e.target===e.currentTarget&&(e.key===\"Enter\"||e.key===\" \")&&(e.preventDefault(),g())},\"aria-expanded\":h,\"data-section-header\":\"\",className:e(\"group/section-header can-focus w-full flex items-center justify-between text-start select-none draggable-none\",L&&\"shrink-0\",P&&N&&\"focus-visible:outline-none\",F,S),children:[n(\"span\",{id:l,className:e(\"flex items-center gap-1 min-w-0\",P&&N&&\"rounded-sm group-focus-visible/section-header:outline-2 group-focus-visible/section-header:outline-offset-2 group-focus-visible/section-header:outline-fill-accent\"),children:[V,N&&J]}),Y,X]})",
+      "to": "n(\"div\",{role:\"presentation\",onClick:ev=>{ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)&&(ev.currentTarget.querySelector(\"[data-section-toggle]\")?.focus({preventScroll:!0}),g())},\"data-section-header\":\"\",className:e(\"group/section-header w-full flex items-center justify-between cursor-interactive select-none draggable-none\",L&&\"shrink-0\",!(P&&N)&&e(\"has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]\",ce?\"has-[[data-section-toggle]:focus-visible]:rounded-lg\":\"has-[[data-section-toggle]:focus-visible]:rounded-card\"),F,S),children:[n(\"button\",{type:\"button\",id:l,\"aria-expanded\":h,\"data-section-toggle\":\"\",\"data-testid\":\"activity-section-toggle\",className:e(\"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start\",!(P&&N)?\"outline-none\":\"rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fill-accent\"),children:[V,N&&J]}),Y,X]})"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#ce (cowork-01): citation of the inlined toggle button (CoworkPanelSectionToggle): same element, attributes and classes",
+      "fromSha256": "760fc11d7f257a5dfd0e78029447e1da9004cd4d1c96205af07b3323db86b60d",
+      "toSha256": "760fc11d7f257a5dfd0e78029447e1da9004cd4d1c96205af07b3323db86b60d",
+      "from": "n(\"button\",{type:\"button\",id:l,\"aria-expanded\":h,\"data-section-toggle\":\"\",\"data-testid\":\"activity-section-toggle\",className:e(\"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start\",!(P&&N)?\"outline-none\":",
+      "to": "n(\"button\",{type:\"button\",id:l,\"aria-expanded\":h,\"data-section-toggle\":\"\",\"data-testid\":\"activity-section-toggle\",className:e(\"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start\",!(P&&N)?\"outline-none\":"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#oe (cowork-01): citation of the inlined row focus ring (desktop frame: rounded-lg, else rounded-card)",
+      "fromSha256": "3b6390ffeea926d048816641730632b964a8f1536e7fd36c8521bcacae851869",
+      "toSha256": "3b6390ffeea926d048816641730632b964a8f1536e7fd36c8521bcacae851869",
+      "from": "!(P&&N)&&e(\"has-[[data-section-toggle]:focus-visible]:outline-2",
+      "to": "!(P&&N)&&e(\"has-[[data-section-toggle]:focus-visible]:outline-2"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#se (cowork-01): citation of the inlined row click (l = shared-frame Ze `e?.nodeType===1?e:null`, j = `e.querySelector(\"[data-section-toggle]\")`)",
+      "fromSha256": "faa6a06cf16e8199c4368ed288af1a6452baf280889b35d630cb557ec265b33b",
+      "toSha256": "faa6a06cf16e8199c4368ed288af1a6452baf280889b35d630cb557ec265b33b",
+      "from": "ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)&&(ev.currentTarget.querySelector(\"[data-section-toggle]\")?.focus({preventScroll:!0}),g())",
+      "to": "ev.currentTarget.contains(ev.target?.nodeType===1?ev.target:null)&&(ev.currentTarget.querySelector(\"[data-section-toggle]\")?.focus({preventScroll:!0}),g())"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-02): the open body pads pt-2 -mt-2 (re)",
+      "fromSha256": "127d7ec25b7e8bc17e16fb467acc5ee369d261cb25235c78b8644c633fe52551",
+      "toSha256": "de9a6c53e30fc4fff6acee617383b62e6b86ebbe1c586c622e8f2494d22eaa11",
+      "from": "Te=M&&\"pt-1 -mt-1\"",
+      "to": "Te=M&&\"pt-2 -mt-2\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-02): a capped content layer scrolls; its padding moves to Ne",
+      "fromSha256": "3f5cd48ef2a839d114be3eecd6275cabd4e7249e2a81fe66372c6d278318dded",
+      "toSha256": "6329a3de913e312a90a92719401860b82343b64c81d3bbce7d472d2c8b43e108",
+      "from": "ke=C&&\"overflow-y-auto pt-1 -mt-1\"",
+      "to": "ke=C&&\"overflow-y-auto\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-02): a shrinking content layer's padding moves to Ne",
+      "fromSha256": "ed9ccacc1fd03447aa2d1807c220bd5c6c73ac284105721c01dfccc3f4b4aeca",
+      "toSha256": "0262d69427a03736d30d504c54af728bd333f51c08ebb9313f0dcef0bf2ddb18",
+      "from": "scroll-fade-y scroll-fade-size-10 pt-1 -mt-1\"",
+      "to": "scroll-fade-y scroll-fade-size-10\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-02): a capped or shrinking content layer pads pt-2 -mt-2 (Ne = (!!maxContentHeight || shrinks) && re)",
+      "fromSha256": "6b56c3b1e841adece847162b5ea1796a7cd482062bde61438992da6d9f514476",
+      "toSha256": "b3bebabdd559cc25c1a8bada04aa8a490966fe536ad228e9f2fc90506af77fd6",
+      "from": "e(\"pointer-events-auto\",I,ke,Z,Ae,x)",
+      "to": "e(\"pointer-events-auto\",I,ke,Z,Ae,(!!C||L)&&\"pt-2 -mt-2\",x)"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-02): the cap includes the extra 0.25rem of top padding",
+      "fromSha256": "bcd3f1ac12f2acc8a326f912db82d8331e57102ffb0c61d6ece81a8a832f8ffd",
+      "toSha256": "c86b6561f5a6050f151ab0a6950c4dd7a709d676afba2658c37fe1ac593c4dcd",
+      "from": "C?{maxHeight:C}:void 0",
+      "to": "C?{maxHeight:`calc(${C} + 0.25rem)`}:void 0"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#ne",
+      "why": "6.28899.6 c4038fd41-BTlCQBfH.js#ne (cowork-03): the fold button hides the focus outline (forced colours keep an inset one)",
+      "fromSha256": "3514ddca8cf24f0e29be0aa4bef4e347b17245966ff2042daffb70cb497e884b",
+      "toSha256": "6d7c6444a476d0ea4f69f4722ed81dc90fb5c11a5bdde1c8d11512e55e34e3bc",
+      "from": "\"group/fold relative flex shrink-0 items-stretch gap-2.5 text-start focus:outline-none\"",
+      "to": "\"group/fold relative flex shrink-0 items-stretch gap-2.5 text-start focus:outline-none focus-visible:outline-hidden forced-colors:focus-visible:-outline-offset-2\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#z",
+      "why": "6.28899.6 c4038fd41-BTlCQBfH.js#L (cowork-03): the todo row action fade runs from surface-1",
+      "fromSha256": "e4189c999f3d5df4562e68029ce7f6a366345be9ffa14e7c48c4d2aac5b15c89",
+      "toSha256": "4680fde147d8f94df13f06dce44ba3edb4585293f4ad34d53ea892b4bdffe5ba",
+      "from": "from-bg-100 via-bg-100 to-transparent",
+      "to": "from-surface-1 via-surface-1 to-transparent"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#H",
+      "why": "6.28899.6 c4038fd41-BTlCQBfH.js#B (cowork-03): the completed-step node is grounded and ringed with the ground colour",
+      "fromSha256": "e4a667a3c57a756884d098294c6a110a0aaccb5621f20abc7539b23e17b92308",
+      "toSha256": "40df2d8ccbfac0eec0dba7d967312f0d1b668385aab413e6c03cd386b6e8fb47",
+      "from": "rounded-full bg-[var(--panel-card-surface,var(--cds-surface-1))] text-secondary shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]\"",
+      "to": "rounded-full bg-ground text-secondary ring-2 ring-ground\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#U",
+      "why": "6.28899.6 c4038fd41-BTlCQBfH.js#V (cowork-03): the current-step node is grounded and ringed with the ground colour",
+      "fromSha256": "a4405f00fd0c31ba3127770f54f18923f4067e0e99a935f2df92ec82456017aa",
+      "toSha256": "bcfed254aec4c36c576946fe687efe2573220f106649cd7e057193f5df118617",
+      "from": "rounded-full bg-[var(--panel-card-surface,var(--cds-surface-1))] shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]\"",
+      "to": "rounded-full bg-ground ring-2 ring-ground\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#U",
+      "why": "6.28899.6 c4038fd41-BTlCQBfH.js#V (cowork-03): the pending-step dot is ringed with the ground colour",
+      "fromSha256": "6465f91ddfdf7cec6309b5d526d3b93b5f1ca4db6be6447e8573c60b58d030e7",
+      "toSha256": "7f4230c49967febf1cc8bf0177b88d4ac5c2f5873cdca70f7c8a3ebaceb03c1f",
+      "from": "text-muted-as-secondary shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]\"",
+      "to": "text-muted-as-secondary ring-2 ring-ground\""
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#mT",
+      "why": "6.28899.6 shared-31-BVA5hc9B.js#G_ (cowork-13): code files are recognised by extension (M_ ∪ N_, inlined), not by language name",
+      "fromSha256": "4873f10fba80a9b4a2da54f93ef700da0769d7207d963c6631f1ee025d3275c6",
+      "toSha256": "f5c801abc287f0ae8e5360473c465c201de6ddbf3c74fe1b28e56723942df389",
+      "from": "[\"jsx\",\"tsx\"].includes(t)?\"code\":[\"svg\"].includes(t)||gn.includes(t)?\"image\":wn.includes(t)?\"code\":null",
+      "to": "[\"svg\"].includes(t)||gn.includes(t)?\"image\":new Set(\"js.jsx.gs.ts.tsx.py.rb.go.rs.c.cpp.h.hpp.java.kt.swift.sh.bash.zsh.json.yaml.yml.toml.xml.html.css.scss.sql.graphql.proto.lua.r\".split(\".\")).has(t)||new Set([\"mjs\",\"cjs\",\"mts\",\"cts\",\"pyi\",\"pyw\",\"cs\",\"php\",\"pl\",\"dart\",\"scala\",\"groovy\",\"ex\",\"hs\",\"clj\",\"vue\",\"less\",\"htm\",\"xhtml\"]).has(t)?\"code\":null"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#mT",
+      "why": "6.28899.6 shared-31-BVA5hc9B.js#M_ (cowork-13): citation of the inlined extension set M_",
+      "fromSha256": "387e5e177e49364fbd5e9037c0597fd4fd7644ae10e58279bb7f7d1ed22d4866",
+      "toSha256": "387e5e177e49364fbd5e9037c0597fd4fd7644ae10e58279bb7f7d1ed22d4866",
+      "from": "new Set(\"js.jsx.gs.ts.tsx.py.rb.go.rs.c.cpp.h.hpp.java.kt.swift.sh.bash.zsh.json.yaml.yml.toml.xml.html.css.scss.sql.graphql.proto.lua.r\".split(\".\"))",
+      "to": "new Set(\"js.jsx.gs.ts.tsx.py.rb.go.rs.c.cpp.h.hpp.java.kt.swift.sh.bash.zsh.json.yaml.yml.toml.xml.html.css.scss.sql.graphql.proto.lua.r\".split(\".\"))"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#mT",
+      "why": "6.28899.6 shared-31-BVA5hc9B.js#N_ (cowork-13): citation of the inlined extension set N_",
+      "fromSha256": "a91f2cc2deccd0421fab68206b5fb511350801b5a33b8878a8652418607356c6",
+      "toSha256": "a91f2cc2deccd0421fab68206b5fb511350801b5a33b8878a8652418607356c6",
+      "from": "new Set([\"mjs\",\"cjs\",\"mts\",\"cts\",\"pyi\",\"pyw\",\"cs\",\"php\",\"pl\",\"dart\",\"scala\",\"groovy\",\"ex\",\"hs\",\"clj\",\"vue\",\"less\",\"htm\",\"xhtml\"])",
+      "to": "new Set([\"mjs\",\"cjs\",\"mts\",\"cts\",\"pyi\",\"pyw\",\"cs\",\"php\",\"pl\",\"dart\",\"scala\",\"groovy\",\"ex\",\"hs\",\"clj\",\"vue\",\"less\",\"htm\",\"xhtml\"])"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#AT",
+      "why": "6.28899.6 shared-12-DKR53H0E.js#jr (cowork-14): archive extensions are the doc kind (File icon) in the file-path icon",
+      "fromSha256": "81756903b8a389707b15b17f37120a77f4e8acf62cd84145f926b9c9a7ad1195",
+      "toSha256": "acb5d57e90cbccf3566164a3989011554564fe2b5292f078c1ec351d73d763e2",
+      "from": "if(Yw.has(e))return\"archive\";",
+      "to": "if(Yw.has(e))return\"doc\";"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#jT",
+      "why": "6.28899.6 shared-12-DKR53H0E.js#Mr (cowork-14): the file-path icon table has no Archive entry",
+      "fromSha256": "99134c1bce4965864d51157914f033cfbd40d9faec071dd932525417f087daef",
+      "toSha256": "6988c9be5cbabcc182a21e0ae3574e5291226ed03d94afef5873c2f9722ce212",
+      "from": "image:\"Image\",archive:\"Archive\",skill:\"Scroll\"}",
+      "to": "image:\"Image\",skill:\"Scroll\"}"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Vb",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Jl (cowork-24): the flat collapsible body bleeds 0.75rem each side",
+      "fromSha256": "5173d1f4ce094db44cc4aff90aa729e34ab6d971fda68ffd40e672432e8afadc",
+      "toSha256": "10adb538588fd84bfab842516b3095fd6396c17dd624030de90a2e6bdeca7c29",
+      "from": "\"-mx-2 -my-1 min-h-0 overflow-hidden px-2 py-1\"",
+      "to": "\"-mx-3 -my-1 min-h-0 overflow-hidden px-3 py-1\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Hb",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Yl (cowork-19): the connected-files toggle hovers with the ghost fill",
+      "fromSha256": "123c4447143399b2e118ced7d6025ff65102d8328060eb9d70c9edd07da5100e",
+      "toSha256": "4ce14ab63bb888d2baf190cc34650aa053f45eabb458856efc726f29cbd11df7",
+      "from": "\"hover:bg-surface-0 transition-colors\"",
+      "to": "\"hover:bg-fill-ghost-hover transition-colors\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Hb",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Yl (cowork-20): the connected-files list's clipping layer extends into the end gutter",
+      "fromSha256": "764069d918f3d37da41e209ca51fd55065dad0150174c345a249b5827738b029",
+      "toSha256": "c0431ce888083428176bf2e0ba55b58fb17cfd1e250d5a86491e0b0392496364",
+      "from": "p(\"div\",{className:\"min-h-0 overflow-hidden\",children:p(\"div\",{className:\"mt-1\",children:x})})",
+      "to": "p(\"div\",{className:\"min-h-0 overflow-hidden -me-2 pe-2\",children:p(\"div\",{className:\"mt-1\",children:x})})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Qb",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#ou (cowork-24): the Download all glyph is md, not bold sm",
+      "fromSha256": "ff5e11ecc5220369a3b9cbf9c1644859fea8ffdacd48f2873706a5a6d31337b3",
+      "toSha256": "90e4a66860e6490cfd6fa9d9b922f0f549f0e03893cb9168e901c9d7a07f25e3",
+      "from": "p(Y,{name:\"Download\",size:\"sm\",bold:!0})",
+      "to": "p(Y,{name:\"Download\",size:\"md\"})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Kd (cowork-24): the current output row is a current-nav-row (forced colours keep it visible); a pressed row keeps the hover fill",
+      "fromSha256": "9209fb69bb55bde57016493ab3b441af88e1d4bddc2cce8c3c1e0d13661bde7a",
+      "toSha256": "e9f45f1f3b74524b80f4c4dbb36ade17a58bfa3120c5ed0a8c8620dd5e458365",
+      "from": "ne=o?\"bg-neutral-30 rounded-md\":A&&\"hover:bg-fill-ghost-hover\"",
+      "to": "ne=o?\"current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover rounded-md forced-colors:relative\":A&&\"hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Kd (cowork-24): a row that can show its folder is a group/folder (same class order as me, he)",
+      "fromSha256": "784523a9c91c76d75ef790576d7cb0db2ded139851046be28aac05bd6bc8fa05",
+      "toSha256": "3796431ff6b227c827de610dc5c0b10415ed7d9fed8f40d3213367ec58a92532",
+      "from": "te=A&&\"group cursor-interactive\"",
+      "to": "te=f(A&&\"group cursor-interactive\",j&&\"group/folder\")"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Kd (cowork-24): the Show in Folder button appears on hover of its own row",
+      "fromSha256": "14da2d248589a85aef9229c923dbaa7e0f47390a7b2e28732a4a07de2f8bb0c9",
+      "toSha256": "46ef9c43e018bc3681137da51255122ef0ddf99fc64275a6a4d7fea1e3cb78c2",
+      "from": "group-hover:opacity-100 focus-visible:opacity-100 transition-opacity\"",
+      "to": "group-hover/folder:opacity-100 focus-visible:opacity-100 transition-opacity\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Kd (cowork-24): a second id names the row (useId is stable, so the memo slots below need no new dependency)",
+      "fromSha256": "e3d6b0ce8e47f5d73cb16af718cda25335ac4822717b312b483c041ffbf656da",
+      "toSha256": "e90f95355006e973dd9b4c2a36ece2f2a375a391652d7870b4f6ee853ea8cd26",
+      "from": "B=T(),V=E(!1)",
+      "to": "B=T(),B6id=T(),V=E(!1)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Kd (cowork-24): the row name carries that id",
+      "fromSha256": "617b8255ae7568af7d3022700cefd183de198474884ce6dbf16a9a46c6582062",
+      "toSha256": "ab882e59464b78aab1b5f40d6b6d264502b5db713d7164f3ee03f7a2275e2e62",
+      "from": "p(\"span\",{...U,className:J,dir:G,children:oe})",
+      "to": "p(\"span\",{id:B6id,...U,className:J,dir:G,children:oe})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Kd (cowork-24): Show in Folder is described by the row name",
+      "fromSha256": "ffcdd38fbc5b57543a8f0e7187750e7bb7b54db94d55459650965b88fe7be4a1",
+      "toSha256": "5f008a6e9dc0bb6244b36cfea77e0111373c9c9afd851845e00ed4090b4316db",
+      "from": "\"aria-label\":l.formatMessage({defaultMessage:\"Show in Folder\",id:\"qJzHPN7NHs\"}),onClick:M",
+      "to": "\"aria-label\":l.formatMessage({defaultMessage:\"Show in Folder\",id:\"qJzHPN7NHs\"}),\"aria-describedby\":B6id,onClick:M"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#fu (cowork-24): the output row div is the activity-row (Kd passes role/onClick/className through #fu)",
+      "fromSha256": "a53df7736280e59935c3895eb7c992b78363c834e55ab9741592284bbde09dff",
+      "toSha256": "e3fb57795f1dfc0e2f4b91c0f352f6d70e1f92cfb0e582ac90a1e20610ee83a7",
+      "from": "h(\"div\",{role:\"presentation\",onClick:k,...x,className:re,children:[K,ce,le,fe,pe,me]})",
+      "to": "h(\"div\",{\"data-testid\":\"activity-row\",role:\"presentation\",onClick:k,...x,className:re,children:[K,ce,le,fe,pe,me]})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Kd (cowork-r2-05): output row aria-describedby links to preview/hostPath sr-only description (ce5658dc8#Kd)",
+      "fromSha256": "73620d98d2b667267687c21c8244c0098c7f2f0aa6d24c9ceca922d2c3950b82",
+      "toSha256": "ab41a5f489ee4d3ac8f61506f2cc5faaaf5c8448a153566a1a05bb8f6abd2e39",
+      "from": "...z?{\"aria-disabled\":!0,\"aria-describedby\":B}:{},",
+      "to": "\"aria-disabled\":z?!0:void 0,\"aria-describedby\":((m||t.hostPath!==void 0)&&[F,yp(t.hostPath??t.filePath)].filter(Boolean).join(\". \"))?B:void 0,"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Kd (cowork-r2-05): output row sr-only description includes hostPath and sets hidden when interactive (ce5658dc8#Kd)",
+      "fromSha256": "cd92144f0a4bd2bd8fc741e2129a2aa097e3614c1e4b74ad94bbd6c71714e655",
+      "toSha256": "b07aa16bc3de3e6abac84ae1a4768ceed11f6eeeae200c29794feec17072a418",
+      "from": "fe=J2($,73,F,B)?K2($,73,F,B,F!==null&&p(\"span\",{id:B,className:\"sr-only\",children:F})):$[75],",
+      "to": "fe=(()=>{let _d=((m||t.hostPath!==void 0)&&[F,yp(t.hostPath??t.filePath)].filter(Boolean).join(\". \"))||null;return _d!==null&&p(\"span\",{id:B,className:\"sr-only\",hidden:H,children:_d})})(),"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#VS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Zd (cowork-24): the activity tooltip count line is muted-as-secondary",
+      "fromSha256": "67e3c62d94812f1c51641c0fc19ddc93cf0d58ff408916b2fb48b27f9962d507",
+      "toSha256": "e59fb2dcdc118d7c6e96edad6588ad20422b17dfc6c27ad25451142ee1d20412",
+      "from": "p(\"span\",{className:\"text-muted-as-tertiary text-xs\",children:s})",
+      "to": "p(\"span\",{className:\"text-muted-as-secondary text-xs\",children:s})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#HS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#ef (cowork-24): a context chip stands on the card ground and rings with it (the card sets --cds-ground, cowork-03)",
+      "fromSha256": "3a6a2147a80b52ffdb3e26209a4b364855f87c4212e6dfe37b13cda76bdc42e1",
+      "toSha256": "1b7a263c8b83c87d52af7626edf01df35575d5c3ded1c912ccc6b67996ba603e",
+      "from": "bg-page [box-shadow:0_0_0_2px_var(--cds-page-bg)]",
+      "to": "bg-ground ring-2 ring-ground"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#WS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Qd (cowork-r2-05): chip name with isFile renders filename component with ms-1 me-0.5 text-body (ce5658dc8#Qd)",
+      "fromSha256": "a396fa6c97e293b6a9f89bb3a47ed21c41f042a4cec6dd322534bde469f5237a",
+      "toSha256": "c844fd317921d75f26b7d515387243886d10a6ec84ca34cde948de94cc0e056b",
+      "from": "let $=J9(8),{name:t,rtl:n,isFile:r}=e,i=r!==void 0&&r,a=n?\"rtl\":\"ltr\",o=J2($,0,t,a)?K2($,0,t,a,lp(t,a)):$[2],s=i&&o;return o?J2($,5,s,t)?K2($,5,s,t,p(\"span\",{className:\"ms-1 me-0.5 flex min-w-0 text-body\",children:s?p(sp,{name:t}):p(\"span\",{dir:\"auto\",className:\"min-w-0 truncate\",children:t})})):$[7]:J1($,3,t)?K1($,3,t,p(\"span\",{className:\"ms-1 me-0.5 min-w-0 truncate text-body\",children:t})):$[4]",
+      "to": "let $=J9(8),{name:t,rtl:n,isFile:r}=e;if(r!==void 0&&r)return p(\"span\",{className:\"ms-1 me-0.5 text-body\",children:p(sp,{name:t})});let a=n?\"rtl\":\"ltr\",o=J2($,0,t,a)?K2($,0,t,a,lp(t,a)):$[2];return o?J1($,5,t)?K1($,5,t,p(\"span\",{className:\"ms-1 me-0.5 flex min-w-0 text-body\",children:p(\"span\",{dir:\"auto\",className:\"min-w-0 truncate\",children:t})})):$[7]:J1($,3,t)?K1($,3,t,p(\"span\",{className:\"ms-1 me-0.5 min-w-0 truncate text-body\",children:t})):$[4]"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#KS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#ef (cowork-24): a selected chip gets a forced-colours border; a focused chip takes the ghost-selected fill",
+      "fromSha256": "7fb2f88fffd4c9880ce7dd085a7f2a4717e9b2df43518082577af4b812c7bcae",
+      "toSha256": "b4bc5b1e8a44b30df551f087e430266f79c457261fd4023b0c65dec59575407d",
+      "from": "C=i?\"border-stronger bg-surface-1\":\"border-alpha-2 bg-surface-2 group-hover/chip:bg-fill-ghost-hover focus-visible:bg-fill-ghost-hover\"",
+      "to": "C=i?\"border-stronger bg-surface-1 forced-colors:border-2 forced-colors:border-[color:Highlight]\":\"border-alpha-2 bg-surface-2 group-hover/chip:bg-fill-ghost-hover focus-visible:bg-fill-ghost-selected\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#qS",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#tf (cowork-24): the chip stack no longer re-points --cds-page-bg (chips use the ground)",
+      "fromSha256": "097da2149bde7c1b445852fdc2ebe45941d937abfb5af2e58ec4f0dc2c607f3c",
+      "toSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "from": "\"[--cds-page-bg:var(--panel-card-surface,var(--df-sidebar-bg,var(--cds-surface-1)))]\",",
+      "to": ""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SC",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Cf (cowork-24): the Folder instructions dialog header has no description line",
+      "fromSha256": "28c2b433bbbefaa86352fb79b7ed7caa54903fc2d9882bd2d997e7ba69e6e346",
+      "toSha256": "5f73e89081cc59dd75844e7a69341fe10e853ab6adfddef8c2d32b5e9422a3e1",
+      "from": "p(ie.Header,{showClose:!1,description:p(Q,{defaultMessage:\"Use this to give Claude instructions for working in this folder.\",id:\"VOHzFFMkVd\"}),children:",
+      "to": "p(ie.Header,{showClose:!1,children:"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SC",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Cf (cowork-r2-05): pass isOpen into folder instructions editor body for post-close conflict detection (ce5658dc8#Cf/#wf)",
+      "fromSha256": "a5273397fcbc09cc5fdcdb8a12bf2ecad2464ee8d125745d36b122b4f8f069f4",
+      "toSha256": "a0750b09d5abfc923bcabf881f570a56dffb63d3964a6010b84ef03842ad7413",
+      "from": "p(CC,{sessionId:i,folderPath:r,onCancel:s,onSaved:n},u)",
+      "to": "p(CC,{isOpen:t,sessionId:i,folderPath:r,onCancel:s,onSaved:n},u)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#CC",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#wf (cowork-r2-05): folder instructions editor uses read-only textarea while loading, changed_on_disk conflict banner (Discard / Save anyway), post-close conflict error, and ConfirmDiscard (ce5658dc8#wf)",
+      "fromSha256": "bd7358cfb44b95eada289c051bf634748e09f1a880c8b15a6fd76068f0431636",
+      "toSha256": "8be1d6d732d514e7ad86b9715338e471567d017f74cc4dc055aed80cae81075c",
+      "from": "function CC(e){let $=J9(29),{sessionId:t,folderPath:n,onCancel:r,onSaved:i}=e,a=su(),o=ai(),{addError:s}=Oi(),[c,l]=_(\"\"),u=E(\"\"),[d,f]=_(!0),[m,g]=_(!1),y=`${n}/CLAUDE.md`,b,x;J3($,0,o,y,t)?(b=()=>{o.track({event_key:\"cowork.memory_editor.opened\",session_id:t});let e=!1;return bC({sessionId:t,claudeMdPath:y,analytics:o,setContent:e=>{u.current=e,l(e)},setIsLoading:f,isCancelled:()=>e}),()=>{e=!0}},x=[t,y,o],K4($,0,o,y,t,b,x)):(b=$[3],x=$[4]),S(b,x);let C=J5($,5,s,o,y,i,t)?K5($,5,s,o,y,i,t,()=>xC({sessionId:t,claudeMdPath:y,content:u.current,analytics:o,addError:s,onClose:i,setIsSaving:g})):$[10],w=J3($,11,a,d,c)?K3($,11,a,d,c,p(\"div\",{children:d?p(\"div\",{className:\"flex items-center justify-center h-64 text-muted-as-secondary\",children:p(Q,{defaultMessage:\"Loading...\",id:\"gjBiyjshwX\"})}):p(\"textarea\",{defaultValue:c,onChange:e=>{u.current=e.target.value},\"aria-label\":a.formatMessage({defaultMessage:\"Instructions\",id:\"Cntk+3fYyG\"}),className:\"w-full h-96 p-3 font-mono text-sm rounded-lg border bg-surface-1 text-primary resize-y focus:outline-none focus:ring-2 focus:ring-brand-100\",placeholder:a.formatMessage({defaultMessage:`Example:\nThis folder contains marketing campaign briefs written for external agencies\nTone: direct and professional, not chatty\nKeep deliverables and timelines in a table format`,id:\"RP0HgGFG5M\"}),spellCheck:!1})})):$[14],T=J0($,15)?K0($,15,p(Q,{defaultMessage:\"Cancel\",id:\"47FYwba+bI\"})):$[15],D=J1($,16,r)?K1($,16,r,p(L,{variant:\"secondary\",onClick:r,children:T})):$[17],O=J0($,18)?K0($,18,p(Q,{defaultMessage:\"Save\",id:\"jvo0vs3nF0\"})):$[18],k=J3($,19,C,d,m)?K3($,19,C,d,m,p(L,{variant:\"primary\",onClick:C,disabled:d,busy:m,children:O})):$[22],A=J2($,23,D,k)?K2($,23,D,k,h(ie.Footer,{children:[D,k]})):$[25];return J2($,26,w,A)?K2($,26,w,A,h(v,{children:[w,A]})):$[28]}",
+      "to": "function CC(e){let{isOpen:op,sessionId:t,folderPath:n,onCancel:r,onSaved:i}=e,a=su(),o=ai(),{addError:s}=Oi(),fref=E(null),u=E(\"\"),base=E(\"\"),[d,f]=_(!0),[cf,setCf]=_(),[m,g]=_(!1),openRef=E(op!==!1);openRef.current=op!==!1;let y=`${n}/CLAUDE.md`,vid=T(),showText=txt=>{base.current=txt,u.current=txt;let el=fref.current;el&&(el.value=txt,el.scrollTop=el.scrollHeight)};S(()=>{o.track({event_key:\"cowork.memory_editor.opened\",session_id:t});let cancelled=!1;return bC({sessionId:t,claudeMdPath:y,analytics:o,setContent:showText,setIsLoading:f,isCancelled:()=>cancelled}),()=>{cancelled=!0}},[t,y,o]);let doSave=replaces=>{g(!0);Promise.resolve(Te?.writeLocalFile?.(t,encodeURIComponent(y),u.current,replaces!==void 0?{replaces}:void 0)).then(res=>{if(res&&typeof res==\"object\"&&res.code===\"changed_on_disk\"){if(openRef.current&&fref.current){setCf(prev=>({onDisk:res.onDisk??\"\",refusals:(prev?.refusals??0)+1}));return}s(a.formatMessage({defaultMessage:\"Your changes to {name} weren\\u2019t saved because the file changed on disk. Reopen the file to see the latest version.\",id:\"+0+47o3Ngm\"},{name:\"CLAUDE.md\"}),{messageForLogging:\"folder instructions conflict after close\",errorContext:{tags:{source:\"memory_editor_conflict\"}}});return}if(!res)throw l(Error(\"File system is not available\"),\"File system is not available\",\"literal\");o.track({event_key:\"cowork.memory_editor.saved\",session_id:t,content_length:u.current.length}),i()},err=>{if(err?.code===\"changed_on_disk\"){if(openRef.current&&fref.current){setCf(prev=>({onDisk:err.onDisk??\"\",refusals:(prev?.refusals??0)+1}));return}s(a.formatMessage({defaultMessage:\"Your changes to {name} weren\\u2019t saved because the file changed on disk. Reopen the file to see the latest version.\",id:\"+0+47o3Ngm\"},{name:\"CLAUDE.md\"}),{messageForLogging:\"folder instructions conflict after close\",errorContext:{tags:{source:\"memory_editor_conflict\"}}});return}s(au({defaultMessage:\"Failed to save changes. You can try again.\",id:\"ielWbYQkat\"}),{error:err,errorContext:{tags:{source:\"memory_editor_save\"}}}),o.track({event_key:\"cowork.memory_editor.save_failed\",session_id:t})}).finally(()=>g(!1))},conflictBanner=cf&&h(\"div\",{role:\"none\",className:\"mb-md flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-tint-warning px-3 py-2 text-body\",children:[p(\"span\",{role:\"alert\",children:p(\"span\",{id:vid,children:p(Q,{defaultMessage:\"This file changed on disk since you started editing.\",id:\"aS2YDxiDxN\"})})},cf.refusals),h(\"div\",{className:\"flex items-center gap-2 shrink-0\",children:[p(L,{variant:\"ghost\",disabled:m,\"aria-describedby\":vid,onClick:()=>{showText(cf.onDisk),setCf(void 0),fref.current?.focus()},children:p(Q,{defaultMessage:\"Discard\",id:\"nmpevlUATU\"})}),p(L,{variant:\"secondary\",busy:m,\"aria-describedby\":vid,onClick:()=>doSave(cf.onDisk),children:p(Q,{defaultMessage:\"Save anyway\",id:\"ZTFoCug2OL\"})})]})]}),w=p(\"div\",{children:p(\"textarea\",{ref:fref,readOnly:d,onChange:ev=>{u.current=ev.target.value},\"aria-label\":a.formatMessage({defaultMessage:\"Instructions\",id:\"Cntk+3fYyG\"}),\"aria-describedby\":vid,className:\"w-full h-96 p-3 font-mono text-sm rounded-lg border bg-surface-1 text-primary resize-y focus:outline-none focus:ring-2 focus:ring-brand-100\",placeholder:d?a.formatMessage({defaultMessage:\"Loading...\",id:\"gjBiyjshwX\"}):a.formatMessage({defaultMessage:`Example:\nThis folder contains marketing campaign briefs written for external agencies\nTone: direct and professional, not chatty\nKeep deliverables and timelines in a table format`,id:\"RP0HgGFG5M\"}),spellCheck:!1})}),A=h(ie.Footer,{children:[p(L,{variant:\"secondary\",onClick:r,children:p(Q,{defaultMessage:\"Cancel\",id:\"47FYwba+bI\"})}),p(L,{variant:\"primary\",onClick:()=>doSave(base.current),disabled:d,busy:m,\"aria-describedby\":vid,children:p(Q,{defaultMessage:\"Save\",id:\"jvo0vs3nF0\"})})]}),cd=ie.ConfirmDiscard&&p(ie.ConfirmDiscard,{when:!m&&\"edited\"});return h(v,{children:[conflictBanner,w,A,cd]})}var _useId6=T;"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#ET",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#hm (cowork-20): the Scratchpad block's top rule uses the default border colour (no border-border-300)",
+      "fromSha256": "79be78f0144ff961a6b97783c932faf29f4cf10e272daf5314e4734a67718a1e",
+      "toSha256": "492ff41ab67c3e5f8b791744c0e5c92fc189bf5f132c394c4083a8321f04680e",
+      "from": "f(\"mt-2 -mx-3 px-3 border-t-0.5 border-border-300 pt-2\",u)",
+      "to": "f(\"mt-2 -mx-3 px-3 border-t-0.5 pt-2\",u)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#ET",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#hm (cowork-19): the Scratchpad toggle hovers with the ghost fill",
+      "fromSha256": "69db73ed9fe3e93a5255e79d18b51a3b00b1b683499707bafc4825181973a943",
+      "toSha256": "bfbc5190273e4679db8dacdde4e5f2cffa167825fd55436c90733312b46542d9",
+      "from": "text-muted-as-secondary hover:bg-surface-0 transition-colors\"",
+      "to": "text-muted-as-secondary hover:bg-fill-ghost-hover transition-colors\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#ET",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#hm (cowork-20): the Scratchpad list's clipping layer extends into the end gutter (-me-2 pe-2)",
+      "fromSha256": "ed0ccbda797fb9be82c34e053941b808b1c8ba43dc1b4db894edbe1456e9bfb0",
+      "toSha256": "8faee8e9ac423f735529e6fd46745fb81af66d870fdbc90d7c4110c01c7b85bd",
+      "from": "p(\"div\",{className:\"min-h-0 overflow-hidden\",children:p(\"div\",{className:\"ps-5 pt-1\"",
+      "to": "p(\"div\",{className:\"min-h-0 overflow-hidden -me-2 pe-2\",children:p(\"div\",{className:\"ps-5 pt-1\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Gm (cowork-19): the folder header row hovers with the ghost fill; 6.28899.6 has no density, so no nested compact CdsRoot",
+      "fromSha256": "f5d7f5dd2ed9a423a29dda042c6d94cc43b808db32b2d15867b30b4a15c8c3e2",
+      "toSha256": "8adf275177294763c80ac90b952e3a28e9c0e201197076d2bf73c63306617eb7",
+      "from": "p(P,{density:\"compact\",children:h(\"div\",{className:\"group flex items-center gap-1 py-1.5 px-1 -mx-1 rounded hover:bg-surface-0 transition-colors\",children:[B,V]})})",
+      "to": "h(\"div\",{className:\"group flex items-center gap-1 py-1.5 px-1 -mx-1 rounded hover:bg-fill-ghost-hover transition-colors\",children:[B,V]})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Gm (cowork-20): the folder group's clipping layer extends into the end gutter",
+      "fromSha256": "df44dec2d7f21057b3405f5a61ba59700bf75de64169272e692a970e1b3331be",
+      "toSha256": "44ebb87e640cc525c7f30d2f3b464bce06a2703135649e8d1104da08546ea2cd",
+      "from": "h(\"div\",{className:\"min-h-0 overflow-hidden ps-5\",children:[u,O&&j]})",
+      "to": "h(\"div\",{className:\"min-h-0 overflow-hidden ps-5 -me-2 pe-2\",children:[u,O&&j]})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Gm (cowork-r2-05): folder group allocates useId for aria-describedby (ce5658dc8#Gm)",
+      "fromSha256": "746e2c98233a3e31f58d1b039f4fe2b38358583091c062d7b953b51d3bde6c25",
+      "toSha256": "1707d4e67ad6ad976411ddf698973641826bbb4081447fc39220fd5d67180970",
+      "from": "b=su(),x=w(e_),S=D(),",
+      "to": "b=su(),G6id=_useId6(),x=w(e_),S=D(),"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Gm (cowork-r2-05): flat folder group wraps label in span#id and links Go to folder via aria-describedby (ce5658dc8#Gm)",
+      "fromSha256": "d01a88d31a57b37ea29830d3fe0277076d626a9d4acf73e294e25bbb7bb43c1b",
+      "toSha256": "2d93ce22eef884b7b01243a47050e553a43706916e6f1357848fac71d1016ad2",
+      "from": "\"aria-label\":b.formatMessage({defaultMessage:\"Go to folder\",id:\"Fk7Y4kOEei\"}),onClick:E}):void 0):$[27],r=J5($,28,A,y,l,e,n)?K5($,28,A,y,l,e,n,p(zb,{label:A,",
+      "to": "\"aria-label\":b.formatMessage({defaultMessage:\"Go to folder\",id:\"Fk7Y4kOEei\"}),\"aria-describedby\":G6id,onClick:E}):void 0):$[27],r=J5($,28,A,y,l,e,n)?K5($,28,A,y,l,e,n,p(zb,{label:p(\"span\",{id:G6id,children:A}),"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Gm (cowork-r2-05): card folder group label span gets id (ce5658dc8#Gm)",
+      "fromSha256": "61e68ce93a0be57f259a5ce82ce82560cf8dfe035e418f310be06e945e5258e2",
+      "toSha256": "7a3d136a403e99bff4069f748222b3a45da3f2ffebb66134dad3058a4d19e630",
+      "from": "p(\"span\",{className:\"truncate text-caption-regular font-sans text-muted-as-secondary\",children:A})",
+      "to": "p(\"span\",{id:G6id,className:\"truncate text-caption-regular font-sans text-muted-as-secondary\",children:A})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Gm (cowork-r2-05): card folder group Go to folder button gets aria-describedby (ce5658dc8#Gm)",
+      "fromSha256": "3b8543f0b63d479300420ac144b7a6268378e362237ea37fe48c84d07593eb7e",
+      "toSha256": "cf5c7a6d96f0bde0e014b4fc5441f73c250f78a14dd1ca8917872ce00171d98c",
+      "from": "\"aria-label\":b.formatMessage({defaultMessage:\"Go to folder\",id:\"Fk7Y4kOEei\"}),onClick:E})):$[60]",
+      "to": "\"aria-label\":b.formatMessage({defaultMessage:\"Go to folder\",id:\"Fk7Y4kOEei\"}),\"aria-describedby\":G6id,onClick:E})):$[60]"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#fE",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#dh (cowork-05): the single-folder Instructions row hovers with the ghost fill",
+      "fromSha256": "6dfec84cc5f4535ba637ebc5d819911acd17066fe8f6aa926d91fd7e38e6b24e",
+      "toSha256": "b4ee962f385004b6aff51c14a266c3b0e1cb03369343f8aa4fe264eb9cd1bb26",
+      "from": "writeLocalFile&&l&&(r?p(qT,{onClick:()=>g(!0)}):h(\"button\",{type:\"button\",onClick:()=>g(!0),className:\"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-surface-0 w-full text-start\"",
+      "to": "writeLocalFile&&l&&(r?p(qT,{onClick:()=>g(!0)}):h(\"button\",{type:\"button\",onClick:()=>g(!0),className:\"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#fE",
+      "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#dh (cowork-05): the per-folder Instructions row hovers with the ghost fill and insets its focus outline",
+      "fromSha256": "a9dbd89bf128c6b737fea84ddb3863b91f7f197eaaa0b8f3b49540f6d7061c01",
+      "toSha256": "94521ec59da411f6020c57a430d7f6526967d0afadc3b3d96cff3a2cbcc8d286",
+      "from": "writeLocalFile&&(r?p(qT,{onClick:()=>g(!0)}):h(\"button\",{type:\"button\",onClick:()=>g(!0),className:\"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-surface-0 w-full text-start\"",
+      "to": "writeLocalFile&&(r?p(qT,{onClick:()=>g(!0)}):h(\"button\",{type:\"button\",onClick:()=>g(!0),className:\"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start focus-visible:-outline-offset-2\""
     }
   ],
   "publicAssets": []

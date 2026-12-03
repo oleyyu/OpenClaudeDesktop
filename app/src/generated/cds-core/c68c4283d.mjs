@@ -7,4 +7,7 @@ function zn(e) {
 function Co(e) {
   u("claudeai.epitaxy.grouping.remote_control_add_folder_settled", e);
 }
-export { Co, zn };
+function Nu(e) {
+  u("claudeai.epitaxy.sidebar.hover_quick_reply_sent", e);
+}
+export { Co, Nu, zn };

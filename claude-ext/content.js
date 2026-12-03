@@ -17,6 +17,13 @@
   let nextRef = 1;
 
   const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "META", "LINK", "IFRAME", "OBJECT", "EMBED"]);
+  const INDICATOR_IDS = new Set([
+    "claude-agent-glow-border",
+    "claude-agent-stop-container",
+    "claude-static-indicator-container",
+    "claude-phantom-cursor",
+    "claude-agent-animation-styles",
+  ]);
   const MAX_NAME = 120;
   const MAX_TEXT = 400;
   const clean = (text, max = MAX_TEXT) => {
@@ -37,6 +44,7 @@
   }
 
   function hidden(el) {
+    if (el.id && INDICATOR_IDS.has(el.id)) return true;
     if (el.hidden || el.getAttribute("aria-hidden") === "true") return true;
     // display: contents has no box of its own, so checkVisibility calls it hidden; its children still show.
     if (typeof el.checkVisibility === "function") return !el.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }) && getComputedStyle(el).display !== "contents";
@@ -600,7 +608,46 @@
     return fail("not_a_form_control", `${ref} (${describe(el).role}) isn't a form field. Use computer left_click for buttons and links.`);
   }
 
-  const ops = { read_page: readPage, find, form_input: formInput, computer };
+  /** get_page_text({ maxChars }): extracts clean visible text (preferring main/article when present). */
+  function getPageText({ maxChars = 50000 } = {}) {
+    const pickRoot = () => {
+      for (const selector of ["main", "article", '[role="main"]']) {
+        const found = document.querySelector(selector);
+        if (found && !hidden(found) && (found.innerText || "").trim().length >= 80) return found;
+      }
+      return document.body ?? document.documentElement;
+    };
+    const root = pickRoot();
+    if (!root) return { result: { title: document.title ?? "", url: location.href, text: "", truncated: false } };
+    const chunks = [];
+    const walk = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const value = (node.textContent ?? "").replace(/\s+/g, " ");
+        if (value.trim()) chunks.push(value);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if (SKIP.has(node.tagName) || hidden(node)) return;
+        const block = /^(P|DIV|SECTION|ARTICLE|MAIN|HEADER|FOOTER|LI|TR|H[1-6]|BLOCKQUOTE|PRE|BR|HR|DT|DD)$/.test(node.tagName);
+        if (block && chunks.length && chunks[chunks.length - 1] !== "\n") chunks.push("\n");
+        for (const kid of childrenOf(node)) walk(kid);
+        if (block && chunks.length && chunks[chunks.length - 1] !== "\n") chunks.push("\n");
+        return;
+      }
+      for (const kid of childrenOf(node)) walk(kid);
+    };
+    walk(root);
+    let text = chunks.join("").replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    let truncated = false;
+    if (text.length > maxChars) {
+      text = text.slice(0, maxChars);
+      truncated = true;
+    }
+    return { result: { title: document.title ?? "", url: location.href, text, truncated } };
+  }
+
+  const ops = { read_page: readPage, find, form_input: formInput, computer, get_page_text: getPageText };
   globalThis.__openclaudeBridge = {
     run(op, args) {
       const fn = ops[op];

@@ -282,6 +282,8 @@ export default {
   'Loading models…': '正在加载模型…',
   'No models available': '没有可用的模型',
   'More models': '更多模型',
+  // The model menu's header (source-model-menu.jsx / source-chat-model-menu.jsx, Claude Desktop's picker).
+  'Model · this session': '模型 · 此会话',
   'Fast': '快速',
   'Fast mode': '快速模式',
   'Search models': '搜索模型',
@@ -733,6 +735,8 @@ export default {
   "All chats are private unless shared": "除非分享，所有聊天均为私密",
   "Your chats are private until shared": "你的聊天在分享前都是私密的",
   "{kind, select, tasks {Tasks} chats {Chats} other {Chats and tasks}}": "{kind, select, tasks {任务} chats {聊天} other {聊天和任务}}",
+  // shell-37: the Chat-only tasks page title in the top bar (conversationsTab kind "chats").
+  "Chats": "聊天",
   "Your chats": "你的聊天",
   "New chat in {projectName}": "在 {projectName} 中新建聊天",
   "{name} shared a chat": "{name} 分享了一个聊天",

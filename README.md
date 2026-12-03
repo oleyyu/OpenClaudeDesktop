@@ -9,7 +9,7 @@
 **English** · [简体中文](README.zh-CN.md)
 
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)
-![Cores](https://img.shields.io/badge/cores-DeepSeek%20·%20Codex%20·%20Kimi%20·%20Gemini%20·%20more-4D6BFE)
+![Cores](https://img.shields.io/badge/cores-DeepSeek%20·%20Codex%20·%20OpenCode%20·%20Antigravity-4D6BFE)
 ![Languages](https://img.shields.io/badge/UI-English%20%2F%20简体中文-D97757)
 [![MIT License](https://img.shields.io/badge/license-MIT-2EA44F)](LICENSE)
 
@@ -30,7 +30,7 @@ The official Claude Desktop Code interface, recreated 1:1. Not a look-alike: the
 
 - **Same UI, same behavior**: sidebar, composer and environment bar, transcript (working line, tool rows, diffs), task list and next-step box, session rail with the Context breakdown, settings, menus and shortcuts.
 - **Same features**: permission modes, plans, side chats, routines, dynamic workflows, terminal, preview, files and changes panes, MCP, skills, plugins and hooks.
-- **Your AI**: DeepSeek Harness (built in), Codex, Kimi, Qwen, MiniMax, Gemini, OpenCode, ZCode, MiMo, or any OpenAI-compatible endpoint. Per-model display names, context windows and image input.
+- **Your AI**: DeepSeek Harness (built in), Codex, OpenCode, Antigravity, or any OpenAI-compatible endpoint. Per-model display names, context windows and image input.
 - **No Claude account**: pay your provider directly. Settings and history stay on your Mac.
 
 ## Versions

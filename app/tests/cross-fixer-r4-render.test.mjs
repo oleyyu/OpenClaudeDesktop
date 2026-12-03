@@ -1,5 +1,6 @@
 // Cross-cutting fixes, round 4, rendered (W14-code r4 R4T-08b: the ZCode run card's part went with the host card): the
 // transcript's question / stall / settings notices; Qwen's MCP App note.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';

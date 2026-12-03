@@ -32,7 +32,7 @@ import { useCallback, useImperativeHandle, useMemo, useState } from "react";
 import { RailContextPanel, contextWindowMax, contextWindowView } from "./generated/session-rail-context/context-compact.mjs";
 import { contextSummary } from "./generated/session-rail-context/context-tokens.mjs";
 import { contextUsedTokens } from "./generated/session-rail-context/context-panel.mjs";
-import { useRailContextHost, railWindowFacts, railLiveContextTokens, useRailContextReport } from "./source-session-rail-context-adapters.jsx";
+import { useRailContextHost, railWindowFacts, railLiveContextTokens, useRailContextReport, useRailContextReportState } from "./source-session-rail-context-adapters.jsx";
 
 const NO_SERVED_WINDOWS = Object.freeze({});
 
@@ -63,7 +63,7 @@ export function RailContextUsage({ sessionRef: t, modelId: n, onCompact: i, pres
   const L = railLiveContextTokens(host);
   const se = useMemo(() => railWindowFacts(host), [host]);
   // F3 q = Qm(t, { breakdownOpen: M ? x : z, … }): the host's categories report while the card is open (useRailContextReport)
-  const report = useRailContextReport(host, M && x);
+  const { report, isFetching: fetching } = useRailContextReportState(host, M && x);
   const oe = report ?? host?.report ?? null;
   const ye = oe !== null;
   const ce = oe === null && L !== null ? se ?? null : null;
@@ -88,6 +88,6 @@ export function RailContextUsage({ sessionRef: t, modelId: n, onCompact: i, pres
   const a = ce !== null;
   if (!M || !host) return null;
   return <RailContextPanel sessionRef={t} onCompact={dt ? ot : undefined} autoCompactSettable={false} contextTokens={Je} contextTokensOutdated={false}
-    cold={kt} summary={mt} contextPct={r} contextUsage={Ke} windowFacts={qe} isFetching={false} staleSince={null} turnRunning={me} noData={Wt}
+    cold={kt} summary={mt} contextPct={r} contextUsage={Ke} windowFacts={qe} isFetching={fetching && !host?.report} staleSince={null} turnRunning={me} noData={Wt}
     reportDue={false} windowOnly={a} staleEngineNotice={null} expanded={x} onToggle={ve} memoryFileLink={undefined} />;
 }

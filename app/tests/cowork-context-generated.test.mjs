@@ -151,8 +151,27 @@ test('host click: a Context row reveals its latest step in the transcript, else 
   assert.equal(adapters.coworkContextActivityClick({ latestId: 'm2', openWith: { via: 'none' } }, handlers), true);
   assert.equal(adapters.coworkContextActivityClick({ latestId: 'gone', openWith: { via: 'path' }, filePath: '/m/a.md' }, handlers), true);
   assert.equal(adapters.coworkContextActivityClick({ openWith: { via: 'none' } }, handlers), false);
+  // cowork-r4-03: xE's Context handler starts with an unconditional ft(!1), also for a row (web search) that opens nothing here.
+  let closed = 0;
+  assert.equal(adapters.coworkContextActivityClick({ rowKind: 'web_search', openWith: { via: 'none' } }, { ...handlers, onBeforeAction: () => closed++ }), false);
+  assert.equal(closed, 1);
   assert.deepEqual(revealed, ['m2']);
-  assert.deepEqual(opened, ['/m/a.md']);
+  assert.deepEqual(opened, [{ path: '/m/a.md' }]); // cowork-r4-02: the host's file reference shape (a bare string opened nothing)
+  // U-ALL-FIX-1126 (cowork lane): xE Zo sends every row that is not an MCP server / web search / skill / CLI connector to Vi,
+  // which opens the file (SELECT_FILE, latestId only recorded as messageId) — a file row with a revealable step opens its
+  // file; a detail row (no drawer here) reveals its step; a CLAUDE.md inside a selected folder opens the instructions dialog.
+  revealed.length = 0; opened.length = 0;
+  assert.equal(adapters.coworkContextActivityClick({ rowKind: 'memory', latestId: 'm3', openWith: { via: 'path' }, filePath: '/m/b.md' }, handlers), true);
+  assert.equal(adapters.coworkContextActivityClick({ rowKind: 'mcp_server', latestId: 'm4', openWith: { via: 'none' }, filePath: 'mcp://linear/x' }, handlers), true);
+  assert.equal(adapters.coworkContextActivityClick({ rowKind: 'skill', latestId: 'gone', openWith: { via: 'none' }, filePath: 'skill://pdf' }, handlers), false);
+  let instructions = 0;
+  assert.equal(adapters.coworkContextActivityClick({ rowKind: 'file', fileName: 'CLAUDE.md', filePath: '/w/CLAUDE.md', openWith: { via: 'path' } },
+    { ...handlers, folders: ['/w'], onOpenFolderInstructions: () => instructions++ }), true);
+  assert.equal(adapters.coworkContextActivityClick({ rowKind: 'file', fileName: 'CLAUDE.md', filePath: '/elsewhere/CLAUDE.md', openWith: { via: 'path' } },
+    { ...handlers, folders: ['/w'], onOpenFolderInstructions: () => instructions++ }), true);
+  assert.equal(instructions, 1);
+  assert.deepEqual(opened, [{ path: '/m/b.md' }, { path: '/elsewhere/CLAUDE.md' }]);
+  assert.deepEqual(revealed, ['m4']);
   for (const name of ['CoworkAddFolderAction', 'CoworkMountedProjects', 'CoworkContextKindGroups', 'CoworkContextKindGroupsWithBrowser',
     'CoworkRemoteContextSources', 'CoworkSuggestedConnectors'])
     assert.equal(adapters[name]({}), null, name);

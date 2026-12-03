@@ -1,6 +1,7 @@
 // R4i-small SM2 (composer-05): the kept Bypass pick (2.42304.0 cef1e6037 picks store, c227f4d5e gn, cc0051c10 copy) on
 // the host: kept only where a mode change waits for the next turn/start (a core without capabilities.livePermissions,
 // i.e. Codex). The pure model runs directly; the bypass hook and the Mode menu render once with Vite SSR (hmr, ws off).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -285,7 +285,7 @@
       "target": "pierre-changes.mjs",
       "source": "c44d00c7f-DNez7133.js",
       "sourceSha256": "9c480e082273de5440edd9667025e423ecef58ac226c421f9eacf161871fd6bf",
-      "sha256": "a4bc99daafd66a50fd80ed520dc6e4c62ea9ba48e54285c49c43457d126f02e9",
+      "sha256": "5befeb365f236b7cffaf8f29833339fb7b6a30add233d997733e7c20dd1cce9b",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -853,6 +853,32 @@
         "mt=Re(!dt&&!Ye)",
         "ca as C"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c44d00c7f-DNez7133.js#so",
+      "why": "6.28899.6 c165e649d-lqVKtekY.js#Ol (panes-05): Add 6.28899.6 notPushedNothingAhead and differs file header note messages",
+      "fromSha256": "0a8e40d90ed9364e49328685d9822e524b20c81e5763b5ee684862d756ddac53",
+      "toSha256": "78f68f939d56d68f9c202f8f512b46eceb3371c4dda61dfbf80894ec02ac62d9",
+      "from": "id:\"NExGtQy+Wf\"}})}",
+      "to": "id:\"NExGtQy+Wf\"}}),notPushedNothingAhead:dt({row:{defaultMessage:\"Not pushed yet\",id:\"4Kf92ksSDT\"},tooltip:{defaultMessage:\"This file hasn\\u2019t been pushed to GitHub yet.\",id:\"NudGW4W3V1\"}}),differs:dt({row:{defaultMessage:\"Differs from GitHub\",id:\"5sqXIk31yd\"},tooltip:{defaultMessage:\"This session\\u2019s copy of the file differs from the one on GitHub, which is shown here.\",id:\"KTIlEiIUy+\"}})}"
+    },
+    {
+      "binding": "c44d00c7f-DNez7133.js#co",
+      "why": "6.28899.6 c165e649d-lqVKtekY.js#Al (panes-05): File header icon uses text-muted-control for regular files and text-secondary for synthetic summary rows",
+      "fromSha256": "25d333c1a2128746eeb1b9032ca12fda1618f6f5bdddd127e3f7e5d7173a3a18",
+      "toSha256": "97520e33d49608a28c5ba0f289f92a28ff37ac1de7e1010026ded8c71ebe61b4",
+      "from": "className:\"shrink-0 text-muted-as-secondary\"",
+      "to": "className:t(\"shrink-0\",r.startsWith(\"\\u2026 \")||r.includes(\" hidden from Git by index flags (\")?\"text-secondary\":\"text-muted-control\")"
+    },
+    {
+      "binding": "c44d00c7f-DNez7133.js#co",
+      "why": "6.28899.6 c165e649d-lqVKtekY.js#Al (panes-05): File header path uses text-primary for regular files and text-secondary for synthetic summary rows",
+      "fromSha256": "f64acdda92811542d11487a392d09e65921d24a59473615b6c2239b2051869de",
+      "toSha256": "3b5beccfdcdba3acff8ad70921f7203cb8207899ed8a3c9b226a09037b625ca9",
+      "from": "R=t(\"flex min-w-0 text-body\",f?.ink??\"text-secondary\")",
+      "to": "R=t(\"flex min-w-0 text-body\",f?.ink??(r.startsWith(\"\\u2026 \")||r.includes(\" hidden from Git by index flags (\")?\"text-secondary\":\"text-primary\"))"
     }
   ],
   "publicAssets": []

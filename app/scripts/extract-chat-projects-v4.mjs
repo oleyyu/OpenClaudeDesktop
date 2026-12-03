@@ -16,7 +16,7 @@ export const CHAT_PROJECTS_V4_OUTPUT = 'src/generated/chat-projects-v4';
 const ADAPTER_FILE = 'src/source-chat-projects-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 const SPACES = 'c17beaa76-CF6cnZoR.js', EMPTY = 'cbef3b9e7-CCVzzPIb.js', KEYS = 'c444bcdd7-BCWTQytB.js', S140 = 'shared-140-DfG6VwpK.js';
 const TOOLS = 'c9b54eb90-D0FvVL5w.js', RAIL = 'cf2f34ee4-CGe8SQnD.js', PROJECT = 'c71dee58b-CV9X9s_h.js';
@@ -154,7 +154,9 @@ export const HOST_ADAPTERS = {
   'vendor-intl-BJgYK7RA.js#Gt': { name: 'FormattedMessage', from: RS, features: ['var Gt = a(Wt, Ut);'] },
   'shared-25-D-aF0gt9.js#Ky': { name: 'RouterLink', from: RS, features: ['href: t,', 'replace: a,', 'prefetch: r,'] },
   'shared-25-D-aF0gt9.js#Z': { name: 'useCurrentAccount', from: RS, features: ['"Must call inside CurrentAccountProvider"'] },
-  'shared-62-DoCqVpIq.js#rP': { name: 'useErrors', from: RS, features: ['"Must be called within ErrorsProvider"'] },
+  // library-13b: the routines-shared errors plus `announce` (6.28899.6 shared-206 _x, the polite live region), declared by the
+  // adapter module: c9b54eb90#E's "Saved instructions" goes through it.
+  'shared-62-DoCqVpIq.js#rP': { name: 'useErrors', from: null, features: ['"Must be called within ErrorsProvider"'] },
   'shared-62-DoCqVpIq.js#OT': { name: 'useAnalytics', from: RS, features: ['return ZS;'] },
   'shared-123-1Hc1RTKl.js#_h': { name: 'useHubAvailable', from: RS, features: ['hubEngineAllowed: r,'] },
   'shared-6-2QYRw_Wv.js#zy': { name: 'useLazySurfacePending', from: CR, features: ['e.state !== "loaded" ? Ly(e, n) : Iy'] },
@@ -166,6 +168,85 @@ export const HOST_ADAPTERS = {
   // updateSpace (library-pages r2-02).
   'shared-0-CnnWnVrT.js#PO': { name: 'CoworkSpaces', from: 'src/source-project-spaces-bridge.mjs', features: ['PO = globalThis["claude.web"]?.CoworkSpaces'] },
 };
+// ── 6.28899.6 ports (claude-6.28899.6-1to1-20261130 library lane; port-with-citation, FIDELITY POLICY 3) ───────────────
+// cds-core stays 4.16336.0 (foundation-handoff.json cdsCore), so this area keeps its 4.16336.0 closure and provenance;
+// each rewrite below reproduces one 6.28899.6 change inside the sliced 4.16336.0 declaration and cites the 6.28899.6
+// chunk#local it comes from (runSlicer cfg.rewrites: exact once-only substrings, recorded in the manifest).
+export const REWRITES_6 = {
+  // library-10: 6.28899.6 c71dee58b-BckYXt8x.js#Vl (ProjectSessionsHeading): text-sm -> text-body, text-xs -> text-caption.
+  'c71dee58b-CV9X9s_h.js#iu': [
+    { from: 'if(!a)return J1($,0,t)?K1($,0,t,c("h2",{className:"text-sm text-muted-as-secondary"', to: 'if(!a)return J1($,0,t)?K1($,0,t,c("h2",{className:"text-body text-muted-as-secondary"',
+      why: '6.28899.6 c71dee58b#Vl: the plain heading is text-body (library-10).' },
+    { from: 'u=J1($,2,t)?K1($,2,t,c("h2",{className:"text-sm text-muted-as-secondary"', to: 'u=J1($,2,t)?K1($,2,t,c("h2",{className:"text-body text-muted-as-secondary"',
+      why: '6.28899.6 c71dee58b#Vl: the collapsible heading is text-body (library-10).' },
+    { from: '"text-xs text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity"', to: '"text-caption text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity"',
+      why: '6.28899.6 c71dee58b#Vl: the Show / Hide hint is text-caption (library-10).' },
+  ],
+  // library-10: 6.28899.6 c71dee58b#ml (ProjectSessionTable) adds [&_thead]:invisible to the table class (4.16336.0 #Ll).
+  'c71dee58b-CV9X9s_h.js#Ll': [
+    { from: '"w-full [&_thead]:!border-0', to: '"w-full [&_thead]:invisible [&_thead]:!border-0', why: '6.28899.6 c71dee58b#ml: the table head is invisible (library-10).' },
+  ],
+  // library-11: 6.28899.6 c71dee58b#Es (ProjectBreadcrumb) marks the frame title row it renders with data-project-title-row.
+  'c71dee58b-CV9X9s_h.js#mc': [
+    { from: 'c(_r,{contentStartInset:e,', to: 'c(_r,{"data-project-title-row":"",contentStartInset:e,', why: '6.28899.6 c71dee58b#Es: the title row carries data-project-title-row (library-11).' },
+  ],
+  // library-12: 6.28899.6 cdeaafbfc-C3V2Bw1l.js#Ao (ProjectInstructionsSection, 4.16336.0 cf2f34ee4#Ki).
+  'cf2f34ee4-CGe8SQnD.js#Ki': [
+    { from: 'let g=t.prompt_template,', to: 'let g=t.prompt_template?.trim(),', why: '6.28899.6 cdeaafbfc#Ao reads the trimmed instructions (library-12).' },
+    { from: 'icon:i(L,{name:g?"Edit":"Add",size:"sm"})', to: '"data-retry-landing":"",icon:i(L,{name:g?"Edit":"Add",size:"sm"})', why: '6.28899.6 cdeaafbfc#Ao: the edit button is a retry landing (library-12).' },
+    { from: 'icon:i(L,{name:"Info",size:"sm"})', to: '"data-retry-landing":"",icon:i(L,{name:"Info",size:"sm"})', why: '6.28899.6 cdeaafbfc#Ao: the view button is a retry landing (library-12).' },
+    { from: 'i("span",{className:"opacity-60",children:i(Q,{defaultMessage:"Add instructions', to: 'i("span",{children:i(Q,{defaultMessage:"Add instructions', why: '6.28899.6 cdeaafbfc#Ao: the placeholder has no opacity-60 (library-12).' },
+    { from: '!u&&i("div",{className:"mt-2",', to: '!1&&i("div",{className:"mt-2",',
+      why: '6.28899.6 cdeaafbfc#Ao renders `o && <div class="mt-2"><o.Rail/></div>` only for a tools prop (4.16336.0: the always-drawn zt strip); the host passes no tools (library-12).' },
+  ],
+  // library-12: 6.28899.6 cdeaafbfc#xo (ProjectMemorySection, 4.16336.0 cf2f34ee4#Li).
+  'cf2f34ee4-CGe8SQnD.js#Li': [
+    { from: 'icon:i(L,{name:"Edit",size:"sm"}),onClick:()=>d(!0)', to: '"data-retry-landing":"",icon:i(L,{name:"Edit",size:"sm"}),onClick:()=>d(!0)', why: '6.28899.6 cdeaafbfc#xo: the edit button is a retry landing (library-12).' },
+    { from: 'i("span",{className:"opacity-60",children:i(Q,{...a.memoryAfterAFew})})', to: 'i("span",{children:i(Q,{...a.memoryAfterAFew})})', why: '6.28899.6 cdeaafbfc#xo: no opacity-60 on the empty memory text (library-12).' },
+    { from: '"text-caption-regular text-muted-as-secondary opacity-60 pt-0.5"', to: '"text-caption-regular text-muted-as-secondary pt-0.5"', why: '6.28899.6 cdeaafbfc#xo: no opacity-60 on "Last updated" (library-12).' },
+  ],
+  // library-12: 6.28899.6 cb107efad-EUuZ5ePX.js#ct (ProjectToolsView, 4.16336.0 c9b54eb90#Ie): section headings text-body.
+  'c9b54eb90-D0FvVL5w.js#Ie': [
+    { from: 'r("h3",{className:"text-secondary text-sm mb-2",children:r(Z,{defaultMessage:"Tools"', to: 'r("h3",{className:"text-secondary text-body mb-2",children:r(Z,{defaultMessage:"Tools"', why: '6.28899.6 cb107efad#ct: text-body (library-12).' },
+    { from: 'r("h3",{className:"text-secondary text-sm mb-2",children:r(Z,{defaultMessage:"Connectors"', to: 'r("h3",{className:"text-secondary text-body mb-2",children:r(Z,{defaultMessage:"Connectors"', why: '6.28899.6 cb107efad#ct: text-body (library-12).' },
+  ],
+  // library-13: 6.28899.6 c9b54eb90-DgmLVeZ2.js#E (ProjectInstructionsDialog, 4.16336.0 #We).
+  'c9b54eb90-D0FvVL5w.js#We': [
+    { from: 'r(Z,{...x.instructionsWorkAlongside,values:K})', to: 'r(Z,{defaultMessage:"These work alongside your <link>instructions for Claude</link>.",id:"uQIXv73nBK",values:K})',
+      why: '6.28899.6 c9b54eb90#E: the description ends with "These work alongside your <link>instructions for Claude</link>." (library-13).' },
+    { from: '{addError:R}=I()', to: '{addError:R,announce:__savedToast}=I()',
+      why: '6.28899.6 c9b54eb90#E: `import { Dh as _ } from "./shared-206-DmJmFrn0.js"`, the polite live region (_x), not a toast (library-13 / library-13b).' },
+    { from: 'B({prompt_template:e}).catch(e=>{ee(f.uuid),v(n)||V(e)})',
+      to: 'B({prompt_template:e}).then(()=>{v(n)||__savedToast(S.formatMessage({defaultMessage:"Saved instructions",id:"LiA4o5y3Gk"}),"project-instructions",{inFrontWindow:!0})},e=>{ee(f.uuid),v(n)||V(e)})',
+      why: '6.28899.6 c9b54eb90#E: a background save that lands announces "Saved instructions" (`_(…, "project-instructions", {inFrontWindow: !0})`) (library-13 / library-13b).' },
+  ],
+  // library-43: 6.28899.6 cbef3b9e7-DldZABYv.js#s (the empty state): `announce` (default `variant === "error" && !ctaBusy`)
+  // wraps the headline in `<div role="alert">`.
+  'cbef3b9e7-CCVzzPIb.js#s': [
+    { from: 'ctaBusyLabel:C}=s,', to: 'ctaBusyLabel:C,announce:__announce}=s,', why: '6.28899.6 cbef3b9e7#s: the announce prop (library-43).' },
+    { from: 'A=S!==void 0&&S,', to: 'A=S!==void 0&&S,__alert=__announce??(E==="error"&&!A),', why: '6.28899.6 cbef3b9e7#s: `M = w ?? (D === "error" && !j)` (library-43).' },
+    { from: 'I=J1($,12,d)?', to: '__F=F&&__alert?t("div",{role:"alert",children:F}):F,I=J1($,12,d)?', why: '6.28899.6 cbef3b9e7#s: `R = P && M ? <div role="alert">{P}</div> : P` (library-43).' },
+    { from: 'J5($,21,P,F,I,L,N)?K5($,21,P,F,I,L,N,n(r,{className:N,children:[P,F,I,L]}))', to: 'J5($,21,P,__F,I,L,N)?K5($,21,P,__F,I,L,N,n(r,{className:N,children:[P,__F,I,L]}))',
+      why: '6.28899.6 cbef3b9e7#s: the headline slot is R (library-43).' },
+  ],
+  // library-44: 6.28899.6 shared-140-Bovgbp0D.js#Gh (RenameChatDialog, 4.16336.0 #ts): submit reads the field, needs the
+  // dialog open, and closes at once; no openCount name cache; Cancel is never disabled and Save only while the name is
+  // empty (4.16336.0 disabled both while the rename was pending). The host mutation keeps its mutateAsync / onSettled
+  // contract (6.28899.6's optimistic `mutate({ name, onFailed })` reports the same outcome).
+  'shared-140-DfG6VwpK.js#ts': [
+    { from: '{mutateAsync:p,isPending:m}=ht(i,s),h=S(null),g=S(null),[_,v]=u(0),', to: '{mutateAsync:p}=ht(i,s),h=S(null),', why: '6.28899.6 shared-140#Gh: one ref, no pending read, no open counter (library-44).' },
+    { from: 't&&(b(r),v(ns),w(r.trim()!==""),O(!1))', to: 't&&(b(r),w(r.trim()!==""),O(!1))', why: '6.28899.6 shared-140#Gh: no open counter (library-44).' },
+    { from: 'N=J5($,9,n,c,l,_,p,y)?K5($,9,n,c,l,_,p,y,e=>{e.preventDefault();let t=g.current,r=t?.openCount===_?t.name:y,i=(h.current?.value??r).trim();i&&(p({name:i}).then(()=>l?.(!0),()=>l?.(!1)),c?.(i),n())}):$[15]',
+      to: 'N=e=>{e.preventDefault();let r=h.current?.value.trim();!r||!t||(p({name:r}).then(()=>l?.(!0),()=>l?.(!1)),c?.(r),n())}',
+      why: '6.28899.6 shared-140#Gh k: `let r = m.current?.value.trim(); !r || !t || (p(…), s?.(r), n())` (library-44).' },
+    { from: 'F=J1($,18,_)?K1($,18,_,e=>{g.current={openCount:_,name:e.target.value},w(e.target.value.trim()!=="")}):$[19]', to: 'F=J0($,18)?K0($,18,e=>w(e.target.value.trim()!=="")):$[18]',
+      why: '6.28899.6 shared-140#Gh j: the change only tracks emptiness (library-44).' },
+    { from: 'z=J1($,28,m)?K1($,28,m,a(I.Close,{render:a(A,{disabled:m,children:ee})})):$[29]', to: 'z=J0($,28)?K0($,28,a(I.Close,{render:a(A,{children:ee})})):$[28]',
+      why: '6.28899.6 shared-140#Gh P: Cancel is never disabled (library-44).' },
+    { from: 'B=m||!C,', to: 'B=!C,', why: '6.28899.6 shared-140#Gh: `F = !y` (library-44).' },
+  ],
+};
+
 export const LINKED_AREAS = ['code-routines-v4', 'cowork-scheduled-v4', 'routines-shared-v4', 'working-line-v4', 'cowork-runs-v4', 'sessions-page-v4',
   { area: 'code-current-v4', modules: ['chunk-shared-2.mjs'] }];
 const target = file => `${/^(shared-\d+|shared-frame|vendor-[a-z0-9]+|c[0-9a-f]+|preload-helper|rolldown-runtime)-/.exec(file)[1]}.mjs`;
@@ -194,12 +275,18 @@ export const LINKED_ROOTS = {
   // ((count, query, messages, { delay, override })); 3.6556.2 held its own "No {plural} match" copy.
   useProjectsSearchAnnouncement: { key: 'c365fd3fe-BLyjNvkI.js#n', export: 't', area: 'code-routines-v4', target: 'c365fd3fe-BLyjNvkI.mjs',
     features: ['c = o === void 0 ? 500 : o,', 'l.formatMessage(i.noMatch, { query: r })'] },
+  // U-ALL-FIX-1126 (code-composer-v4:45): shared-5 Ud (exported Bm), the lazy motion presence c52b32660 Te wraps its
+  // selection toolbar in (`te` / `te.Div`). code-composer-v4 holds the one copy (D1) and exports it as Presence
+  // (exportedAs), so the knowledge page reads it through this graph instead of naming code-composer-v4 itself.
+  Presence: { key: 'shared-5-u8kha2eH.js#Ud', export: 'Bm', exportedAs: 'Presence', area: 'code-composer-v4', target: 'chat-composer-presence.mjs',
+    features: ['Ud = Object.assign(Rd, { Div: Hd("div"), Span: Hd("span") })'] },
 };
 export const LINKED_ROOT_PINS = {
   'cd75b47e6-BcflIwff.js#C': '1bc2f2fb8eda7a8ecbe732ec356abc957bcc7670bae3d172e246197d7f132487',
   'cf8745532-CfAsJsxA.js#u': '044a1def9c075ead6ed12d5760c8833cfaa082d90094eff2c02f914b749067a2',
   'shared-18-Cfqwgjc5.js#nE': '397eb4ed00ed06c87c3438a599b2d8df76969d6137037b2cec6d72b74a5b57d2',
   'c365fd3fe-BLyjNvkI.js#n': '8e56d65a23cda685faebafd383adf06125ed496a43088997c54ba4ac69c9ebb8',
+  'shared-5-u8kha2eH.js#Ud': '452f4afc3ac9547415cca466f28c85b7813c3013618e2b316bdca46fb8beca01',
 };
 
 // Pinned on the minified bytes (each exactly once): how the 4.16336.0 pages mount these roots, which the host pages
@@ -365,7 +452,7 @@ export function chatProjectsV4Config() {
     localAdapters: Object.fromEntries(Object.entries(HOST_ADAPTERS).map(([key, a]) => [key, { name: a.name, features: a.features }])),
     modules: modules(), rawCallSites, linkedCopies: {}, sharedGraph: 'cds-core', generatedRoot, sourceContract: official, linkedAreas: LINKED_AREAS,
     referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot, source: official.ionSource,
-    vendor: { [official.vendorFrame]: official.reactAliases },
+    vendor: { [official.vendorFrame]: official.reactAliases }, rewrites: REWRITES_6,
   };
 }
 export const probeConfig = chatProjectsV4Config;
@@ -391,7 +478,8 @@ export async function pinLinkedRoots(cache = new Map(), { report = false } = {})
     if (!mod || path.basename(mod.source) !== file) problems.push(`${spec.area}/${spec.target} does not slice ${file}`);
     else if (!(mod.bindings ?? []).some(b => (typeof b === 'string' ? b : b.name) === local)) problems.push(`${spec.area}/${spec.target} does not hold ${local}`);
     const text = await fs.readFile(path.join(generatedRoot, spec.area, spec.target), 'utf8');
-    if (!new RegExp(`export \\{[^}]*(?:^|[\\s,])${local.replace('$', '\\$')}(?:[\\s,]|$)[^}]*\\}`, 'm').test(text)) problems.push(`${spec.area}/${spec.target} does not export ${local}`);
+    const exported = spec.exportedAs ? `${local.replace('$', '\\$')}\\s+as\\s+${spec.exportedAs}` : local.replace('$', '\\$');
+    if (!new RegExp(`export \\{[^}]*(?:^|[\\s,])${exported}(?:[\\s,]|$)[^}]*\\}`, 'm').test(text)) problems.push(`${spec.area}/${spec.target} does not export ${local}${spec.exportedAs ? ` as ${spec.exportedAs}` : ''}`);
     out.push({ name, original: spec.key, area: spec.area, target: spec.target, declarationSha256 });
   }
   if (problems.length && !report) throw Error(problems.join('\n'));
@@ -444,7 +532,7 @@ export async function extractChatProjectsV4({ check = false, dryRun = false } = 
       if (new Set(names).size !== names.length) throw Error('a semantic name is used twice');
       return {
         'index.mjs': `// Semantic names for the chat-projects roots (${official.referenceVersion}); generated by extract-chat-projects-v4.mjs.\n`
-          + Object.entries(LINKED_ROOTS).map(([name, l]) => `export { ${l.key.split('#')[1]} as ${name} } from "../${l.area}/${l.target}";`).join('\n') + '\n'
+          + Object.entries(LINKED_ROOTS).map(([name, l]) => `export { ${l.exportedAs ?? l.key.split('#')[1]} as ${name} } from "../${l.area}/${l.target}";`).join('\n') + '\n'
           + Object.entries(ROOTS).map(([file, rs]) => `export { ${Object.values(rs).map(r => r.name).join(', ')} } from "./${target(file)}";`).join('\n') + '\n',
         'provenance.json': JSON.stringify({
           referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot, generator: 'scripts/extract-chat-projects-v4.mjs',

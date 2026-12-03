@@ -50,6 +50,7 @@ import { createRequire } from 'node:module';
 import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 // R1 / E6: version, snapshot and source directory come from the shared 3.6556.2 constants module.
@@ -1364,8 +1365,119 @@ const contract4 = (() => {
     adapters: CONTRACT4_ADAPTERS,
     hostGlobals: CONTRACT4_GLOBALS,
     modules: CONTRACT4_MODULES,
+    rewrites: codeComposerPorts6,
   };
 })();
+
+// Composer lane, 6.28899.6 1:1 run round 2 (claude-6.28899.6-1to1-20261130, FIDELITY POLICY 3): cds-core stays 4.16336.0
+// (plan/foundation-handoff.json, F3 fallback), so this graph keeps its 4.16336.0 cut and provenance; the reviewed 6.28899.6
+// changes below are reproduced as exact-once rewrites of the emitted declarations (ports6 checks every `evidence`
+// fragment against the cited 6.28899.6 declaration; the manifest's `rewrites` lists them). Read statically, never run.
+//   composer-11  c5259f582 Sv (4.16336.0 c227f4d5e pY): the send cell hides while a voice control sits in the card's
+//     trailing group; the trailing controls row is that group (group/card-trailing). The cell no longer carries
+//     data-hint-over-cell itself: it takes `ref: t`, `t = Ke ? mv : void 0` (Ke = !sendEndsRow && !usable stop && !content
+//     && !recording: 4.16336.0's De with sendEndsRow absent), and c5259f582 mv sets the attribute on the closest
+//     .epitaxy-prompt and its cleanup removes it (r2-fix2: mv is reproduced verbatim after pY as markHintOverCell, the
+//     one module-level helper a rewrite adds; c6a992d55 reads it as `.epitaxy-prompt[data-hint-over-cell]`). Sv's
+//     trailing order [sendEndsRow ? idle : null, cell, sendEndsRow ? null : idle] is [cell, idle] here, and its
+//     Cs.Provider (the focus-back callback, null unless sendEndsRow) has no reader on this host. Sv's other
+//     changes need props no caller here passes (blockedSendHint, sendEndsRow, sendFills, waveformInChin) or resolve to
+//     the same values on this host: its stop / fork_send keys come from the keybinding table (rt("stop", "escape"),
+//     rt("fork_send", "cmd+alt+enter")), whose defaults are 4.16336.0's literals, and the send button keeps its
+//     data-testid "code-prompt-send" (4.16336.0 $n).
+//   composer-14  c73f45bc3 p_ (4.16336.0 cc43287c9 vge): the model slot is empty:hidden, an (empty, gate-off) offer slot
+//     precedes it, and the row starts with p_'s invisible 20ch measuring span. r2-fix2: the span is u_'s fontRef
+//     (`s("span",{ref:A,…})`): 4.16336.0 _ge (the fit hook) keeps it, observes it with the row's ResizeObserver
+//     (`for(let e of[c.current,l.current])e&&r.observe(e)`), adds its offsetWidth to the fit signature (c8 → l_'s five
+//     arguments), and runs u_'s four passes. With oneLine absent u_'s step is 2, so its states are 0 / 2 and iconOnly ===
+//     placeIconOnly, which is _ge's boolean. oneLine / cardPickers / goesFirst / waveform (the shrink-0 variants) and
+//     the model slot's c_ context have no caller.
+//   composer-18  cc63499d2 l (4.16336.0 cc63499d2 l): the drop ring gets a forced-colors Highlight border.
+//   composer-17  c3dfc423f Jn / qn (4.16336.0 c0a74d72b fs / ds): the held text dialog says "Pasted text"
+//     (title and editor label), "Remove pasted text?" / "This action cannot be undone.".
+const C6_SEND = 'c5259f582-C--kx-wE.js', C6_BAR = 'c73f45bc3-VNFl2JQP.js', C6_DROP = 'cc63499d2-D9-57OBf.js', C6_HELD = 'c3dfc423f-BJ7qyHuv.js';
+const SEND_HIDDEN = 'grid shrink-0 items-center justify-items-end group-has-[[data-voice-in-seat]]/card-trailing:hidden';
+const BAR_OFFER = '"data-testid":"environment-bar-offer",className:`flex shrink-0 empty:hidden @max-[40rem]:hidden ${';
+const DROP_RING = 'pointer-events-none absolute inset-0 rounded shadow-[inset_0_0_0_2px_var(--cds-fill-accent)]';
+const DROP_IN = 'motion-safe:animate-[cds-drop-ring-in_0.15s_cubic-bezier(0.215,0.61,0.355,1)]';
+const HINT_OVER_CELL = 'let t=e?.closest(".epitaxy-prompt");return t?.setAttribute("data-hint-over-cell",""),()=>t?.removeAttribute("data-hint-over-cell")';
+const SIGNATURE6 = 'return[e.textContent,t.textContent,n?Math.round(n.getBoundingClientRect().width):0,r?.offsetWidth,i].join("|")';
+const heldMessage = (defaultMessage, id) => `{defaultMessage:${JSON.stringify(defaultMessage)},id:${JSON.stringify(id)}}`;
+async function codeComposerPorts6() {
+  return ports6([
+    { item: 'composer-11', official: `${C6_SEND}#Sv`, binding: 'c227f4d5e-DGDdGBTz.js#pY',
+      from: '"data-testid":"code-prompt-send-cell","data-hint-over-cell":e,className:eY,children:[t,n]',
+      to: `"data-testid":"code-prompt-send-cell",ref:e,className:${JSON.stringify(SEND_HIDDEN)},children:[t,n]`,
+      evidence: [`"data-testid":"code-prompt-send-cell",ref:t,className:${JSON.stringify(SEND_HIDDEN)},children:[n,r]`],
+      why: 'send cell: data-hint-over-cell moves to the prompt (the cell takes mv as its ref); hidden while a voice control sits in the trailing group' },
+    { item: 'composer-11', official: `${C6_SEND}#Sv`, binding: 'c227f4d5e-DGDdGBTz.js#pY',
+      from: 'if(O){let e=De?"":void 0,', to: 'if(O){let e=De?markHintOverCell:void 0,',
+      evidence: ['if(A){let e=j?gt:null,t=Ke?mv:void 0,'],
+      why: 'the cell ref is mv while the hint may sit over the cell (De is Sv\'s Ke without sendEndsRow)' },
+    { item: 'composer-11', official: `${C6_SEND}#mv`, binding: 'c227f4d5e-DGDdGBTz.js#pY',
+      from: '_("div",{className:"flex items-center gap-xs",children:[it,rt]})):$[153]}',
+      to: `_("div",{className:"flex items-center gap-xs",children:[it,rt]})):$[153]}function markHintOverCell(e){${HINT_OVER_CELL}}`,
+      evidence: [HINT_OVER_CELL],
+      why: 'mv, verbatim: data-hint-over-cell on the closest .epitaxy-prompt, removed by the ref cleanup' },
+    { item: 'composer-11', official: `${C6_SEND}#Sv`, binding: 'c227f4d5e-DGDdGBTz.js#pY',
+      from: '"data-testid":"code-prompt-trailing-controls",className:pp,',
+      to: '"data-testid":"code-prompt-trailing-controls",className:"group/card-trailing flex items-center gap-2",',
+      evidence: ['"data-testid":"code-prompt-trailing-controls",className:"group/card-trailing flex items-center gap-2",'],
+      why: 'the trailing controls row is the group/card-trailing group' },
+    { item: 'composer-14', official: `${C6_BAR}#p_`, binding: 'cc43287c9-dzfX-J5i.js#vge',
+      from: '"data-testid":"environment-bar-model",className:"flex items-center gap-1",children:l',
+      to: '"data-testid":"environment-bar-model",className:"flex items-center gap-1 empty:hidden",children:l',
+      evidence: ['"data-testid":"environment-bar-model",className:"flex items-center gap-1 empty:hidden"'],
+      why: 'the model slot hides when empty' },
+    { item: 'composer-14', official: `${C6_BAR}#p_`, binding: 'cc43287c9-dzfX-J5i.js#vge',
+      from: 'className:"flex grow items-center justify-end gap-x-1",children:[T,E,u]',
+      to: `className:"flex grow items-center justify-end gap-x-1",children:[p("div",{${BAR_OFFER}l8}\`}),T,E,u]`,
+      evidence: [BAR_OFFER, 'className:"flex grow items-center justify-end gap-x-1",children:[G,K,q,Y,ne,v]'],
+      why: 'the (gate-off, empty) offer slot before the model slot' },
+    { item: 'composer-14', official: `${C6_BAR}#p_`, binding: 'cc43287c9-dzfX-J5i.js#vge',
+      from: 'p("div",{ref:f,"data-testid":"environment-bar-row",className:`flex min-h-6 w-full min-w-0 items-center gap-x-1 gap-y-1.5 ${jy.row} ${Ry} ${By}`,children:O})',
+      to: 'h("div",{ref:f,"data-testid":"environment-bar-row",className:`flex min-h-6 w-full min-w-0 items-center gap-x-1 gap-y-1.5 ${jy.row} ${Ry} ${By}`,children:[p("span",{ref:fontRef,"aria-hidden":!0,className:"invisible absolute h-0 w-[20ch]"}),O]})',
+      evidence: ['s("span",{ref:A,"aria-hidden":!0,className:"invisible absolute h-0 w-[20ch]"})', '"data-testid":"environment-bar-row",className:I,children:[L,ie]'],
+      why: 'the row starts with the invisible 20ch measuring span, the fit hook\'s fontRef' },
+    { item: 'composer-14', official: `${C6_BAR}#p_`, binding: 'cc43287c9-dzfX-J5i.js#vge',
+      from: '{iconOnly:d,rowRef:f,chipsRef:g,pickersRef:_,modeRef:v}=_ge()', to: '{iconOnly:d,rowRef:f,chipsRef:g,pickersRef:_,modeRef:v,fontRef}=_ge()',
+      evidence: ['{iconOnly:w,placeIconOnly:T,rowRef:E,chipsRef:D,pickersRef:O,modeRef:k,fontRef:A}=u_(C)'],
+      why: 'the row reads the fit hook\'s fontRef' },
+    { item: 'composer-14', official: `${C6_BAR}#u_`, binding: 'cc43287c9-dzfX-J5i.js#_ge',
+      from: 'o=M(!1),s=M(null),c=J0($,0)', to: 'o=M(!1),s=M(null),d=M(null),c=J0($,0)',
+      evidence: ['c=u(null),l=u(null),d=u(0)'], why: 'the fit hook holds a font probe ref (u_ l)' },
+    { item: 'composer-14', official: `${C6_BAR}#u_`, binding: 'cc43287c9-dzfX-J5i.js#_ge',
+      from: 'for(let n=0;n<2;n+=1)', to: 'for(let n=0;n<4;n+=1)', evidence: ['for(let a=0;a<4;a+=1)'], why: 'four fit passes' },
+    { item: 'composer-14', official: `${C6_BAR}#u_`, binding: 'cc43287c9-dzfX-J5i.js#_ge',
+      from: 'e.signature===c8(c,l,a.current,r))return', to: 'e.signature===c8(c,l,a.current,d.current,r))return',
+      evidence: ['f=l_(t,u,c.current,l.current,o)'], why: 'the kept fit is checked against a signature that includes the font probe' },
+    { item: 'composer-14', official: `${C6_BAR}#u_`, binding: 'cc43287c9-dzfX-J5i.js#_ge',
+      from: 'signature:c8(c,l,a.current,r)}', to: 'signature:c8(c,l,a.current,d.current,r)}',
+      evidence: ['f=l_(t,u,c.current,l.current,o)'], why: 'the recorded fit signature includes the font probe' },
+    { item: 'composer-14', official: `${C6_BAR}#u_`, binding: 'cc43287c9-dzfX-J5i.js#_ge',
+      from: 's.observe(e),a.current&&s.observe(a.current);', to: 's.observe(e);for(let e of[a.current,d.current])e&&s.observe(e);',
+      evidence: ['r.observe(e);for(let e of[c.current,l.current])e&&r.observe(e);'], why: 'a font size change (the probe resizes) refits the row' },
+    { item: 'composer-14', official: `${C6_BAR}#u_`, binding: 'cc43287c9-dzfX-J5i.js#_ge',
+      from: '{iconOnly:e,rowRef:l,chipsRef:r,pickersRef:i,modeRef:a}', to: '{iconOnly:e,rowRef:l,chipsRef:r,pickersRef:i,modeRef:a,fontRef:d}',
+      evidence: ['modeRef:c,fontRef:l}'], why: 'the hook hands the probe ref to the row' },
+    { item: 'composer-14', official: `${C6_BAR}#l_`, binding: 'cc43287c9-dzfX-J5i.js#c8',
+      from: 'function c8(e,t,n,r){', to: 'function c8(e,t,n,r,i){', evidence: ['function l_(e,t,n,r,i){'], why: 'the signature takes the font probe' },
+    { item: 'composer-14', official: `${C6_BAR}#l_`, binding: 'cc43287c9-dzfX-J5i.js#c8',
+      from: 'n?Math.round(n.getBoundingClientRect().width):0,r].join("|")', to: 'n?Math.round(n.getBoundingClientRect().width):0,r?.offsetWidth,i].join("|")',
+      evidence: [SIGNATURE6], why: 'the signature adds the font probe\'s width before the wrapped flag' },
+    { item: 'composer-18', official: `${C6_DROP}#l`, binding: 'cc63499d2-BD7iFRH4.js#l',
+      from: `"${DROP_RING} ${DROP_IN}"`, to: `"${DROP_RING} forced-colors:border-2 forced-colors:border-[color:Highlight] ${DROP_IN}"`,
+      why: 'the drop ring draws a Highlight border in forced colors' },
+    { item: 'composer-17', official: `${C6_HELD}#Jn`, binding: 'c0a74d72b-BELp4TMv.js#fs',
+      from: heldMessage('Saved draft', 'dxXfrwuTJF'), to: heldMessage('Pasted text', 'ITAocR/OSW'), why: 'dialog title' },
+    { item: 'composer-17', official: `${C6_HELD}#Jn`, binding: 'c0a74d72b-BELp4TMv.js#fs',
+      from: heldMessage('Remove saved draft?', 'Z6Mb9r9ele'), to: heldMessage('Remove pasted text?', 'YWynO2T/fN'), why: 'remove confirmation title' },
+    { item: 'composer-17', official: `${C6_HELD}#Jn`, binding: 'c0a74d72b-BELp4TMv.js#fs',
+      from: heldMessage('This is the only copy of this text.', 'tK3aS6EQE+'), to: heldMessage('This action cannot be undone.', 'JDJoIZ0VZp'), why: 'remove confirmation description' },
+    { item: 'composer-17', official: `${C6_HELD}#qn`, binding: 'c0a74d72b-BELp4TMv.js#ds',
+      from: heldMessage('Saved draft text', 'Ue/4lPBQAy'), to: heldMessage('Pasted text', 'ITAocR/OSW'), why: 'editor label' },
+  ]);
+}
 
 const featureMatches4 = (text, f) => typeof f === 'string' ? text.includes(f) : official4.looseFeature(f.loose, { keep: f.keep ?? [] }).test(text);
 function assertFeatures4(label, text, features = []) {
@@ -1718,10 +1830,29 @@ async function extractTarget4(contract, { check = false, dry = false, survey = f
     isolatedGraph: contract.isolatedGraph,
     adapterModules: contract.adapterModules, modules: [] };
   const semantic = order.filter(m => m.kind === 'semantic'), chunks = order.filter(m => m.kind === 'chunk').sort((a, b) => a.target.localeCompare(b.target));
+  // contract.rewrites ('<chunk>#<binding>' -> [{ from, to, why }]): a cited 6.28899.6 change reproduced on the emitted
+  // 4.16336.0 declaration (exact once), as runSlicer's cfg.rewrites; the binding keeps its official sha256 (linked areas
+  // compare against it) and the manifest records each rewrite. A rewrite whose binding the full contract does not emit stops
+  // generation; a partial contract (a test's one-module graph) applies only the rewrites of the bindings it emits.
+  const fullGraph = contract === contract4;
+  const rewrites = contract.rewrites ? await contract.rewrites() : {}, appliedRewrites = [];
+  // The slice text is the prettier form of the chunk (readSource4 `code`); a rewritten binding starts from its raw minified
+  // declaration (rawDeclarationText4, the text the citation quotes) instead, and the module's prettier pass formats it.
+  const rewritten = (m, src, name, text) => {
+    const list = rewrites[`${m.source}#${name}`] ?? [];
+    if (list.length) text = rawDeclarationText4(src, name);
+    for (const r of list) {
+      const count = text.split(r.from).length - 1;
+      if (count !== 1) throw Error(`${label}: rewrite of ${m.source}#${name}: ${JSON.stringify(r.from.slice(0, 80))} occurs ${count} times, expected 1`);
+      text = text.split(r.from).join(r.to);
+      appliedRewrites.push({ binding: `${m.source}#${name}`, module: m.target, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to), from: r.from, to: r.to });
+    }
+    return text;
+  };
   for (const m of [...semantic, ...chunks]) {
     const src = await readSource4(m.source, cache);
     const sorted = [...m.selected].sort((a, b) => a[1].start - b[1].start);
-    const blocks = sorted.map(([, r]) => (r.isVar ? `var ${r.text};` : r.text));
+    const blocks = sorted.map(([name, r]) => { const text = rewritten(m, src, name, r.text); return r.isVar ? `var ${text};` : text; });
     const groups = new Map();
     for (const [local, entry] of m.imports) {
       const from = entry.from;
@@ -1752,6 +1883,9 @@ async function extractTarget4(contract, { check = false, dry = false, survey = f
     });
   }
   if (unbound.length) throw Error(unbound.join('\n'));
+  const unused = Object.entries(rewrites).flatMap(([key, list]) => list.filter(r => !appliedRewrites.some(a => a.binding === key && a.from === r.from)).map(() => key));
+  if (unused.length && fullGraph) throw Error(`${label}: rewrites of bindings this graph does not emit: ${unused.join(', ')}`);
+  if (appliedRewrites.length) manifest.rewrites = appliedRewrites;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (dry) {
     // nothing written

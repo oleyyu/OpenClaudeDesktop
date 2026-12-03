@@ -146,8 +146,13 @@ test('each generated declaration is the original AST, and nothing else is declar
     const declared = output.ast.program.body.flatMap(n => n.type === 'VariableDeclaration' ? n.declarations.map(d => d.id.name)
       : n.type === 'FunctionDeclaration' || n.type === 'ClassDeclaration' ? [n.id.name] : []);
     const selections = (module.sourceSelections ?? []).map(s => s.binding);
-    assert.deepEqual(declared.sort(), [...module.bindings.map(b => b.name), ...selections].sort(), `${module.target} declarations`);
-    for (const binding of module.bindings)
+    // shell-30 (6.28899.6 1:1): a binding whose whole declaration is a recorded, cited 6.28899.6 port (manifest.rewrites,
+    // `why` names the 6.28899.6 chunk#local) carries that port's own helpers (`<binding>NoRow…`) and is not the 3.6 AST.
+    const ported = new Set((manifest.rewrites ?? []).filter(r => r.from.startsWith('sha256:') && /^6\.28899\.6 \S+#\S+ \(shell-\d+\)/.test(r.why))
+      .map(r => r.binding.split('#')[1]).filter(name => module.bindings.some(b => b.name === name)));
+    const helpers = declared.filter(name => [...ported].some(local => name !== local && name.startsWith(`${local}NoRow`)));
+    assert.deepEqual(declared.filter(name => !helpers.includes(name)).sort(), [...module.bindings.map(b => b.name), ...selections].sort(), `${module.target} declarations`);
+    for (const binding of module.bindings) if (!ported.has(binding.name))
       assert.deepEqual(strip(topLevel(output.ast, binding.name)), strip(topLevel(source.ast, binding.name)), `${module.target}:${binding.name} AST`);
     for (const selection of module.sourceSelections ?? []) {
       // The store actions are the creator's own object properties, in a factory over the creator's (set, get).
@@ -437,30 +442,31 @@ const html = element => renderToStaticMarkup(element);
 // The CDS ContextMenu the header / reorder / blank-area rows live in (open, so its Base UI items render; the popup portals).
 const inContextMenu = element => h(M.viewTabs.CdsContextMenu.Root, { open: true }, element);
 
-test('SSR: the group / section label row is the original oA/lA (old uD/fD) markup (toggle, name, mark, caret, badge, kind, rowless)', async () => {
-  const { SidebarGroupLabel, sidebarGroupLabelMinHeight, sidebarGroupToggleHitClass } = M['group-label'];
+test('SSR: the group / section label row is oA over lA, lA ported to 6.28899.6 Cj (toggle in h3, name, mark, DisclosureCaret, badge, kind, rowless)', async () => {
+  const { SidebarGroupLabel, sidebarGroupToggleHitClass } = M['group-label'];
   const hit = (await server.ssrLoadModule('/src/generated/code-current/sidebar-row-primitive.mjs')).sidebarHitRowClass;
   assert.equal(sidebarGroupToggleHitClass, `${hit} hit-row-main`);
-  const rowClass = 'group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-group-pt)] pe-[calc((var(--df-row-h)-24px)/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted ' + sidebarGroupLabelMinHeight;
+  // shell-30 (scripts/shell-6-ports.mjs sidebarSectionsPorts): lA is 6.28899.6 shared-18-D9aEQHpt.js#Cj (own-pt, rem-scale
+  // pe, [:where(.dframe-sidebar)_&]:text-primary, Cj's min-h), h3 wrappers, ring-focus-width toggle, hover:text-primary.
+  const rowClass = 'group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted [:where(.dframe-sidebar)_&amp;]:text-primary min-h-[calc(var(--df-own-pt,var(--df-group-pt))+var(--df-row-h)-4px)]';
   const open = html(h(SidebarGroupLabel, { onToggle() {}, collapsed: false, kind: 'group', rowless: true, badge: h('i', { id: 'badge' }), nameMark: h('i', { id: 'mark' }),
     leading: h('i', { id: 'leading' }), trailing: h('i', { id: 'trailing' }) }, 'Alpha'));
-  assert.ok(open.startsWith(`<div data-sidebar-group-label="" data-kind="group" data-rowless="" class="${rowClass}"><i id="leading"></i><button type="button" data-group-toggle="" aria-expanded="true" class="`), open);
-  // 3.6556.2 lA: the name mark is text-muted-as-secondary.
-  assert.match(open, /<span data-group-name="" class="min-w-0 truncate">Alpha<\/span><span data-group-mark="" class="flex shrink-0 text-muted-as-secondary"><i id="mark"><\/i><\/span>/);
-  const caret = open.match(/<span data-cds="Icon"[^>]*data-group-caret=""[^>]*>/)?.[0];
-  assert.ok(caret, 'the caret is the view-tabs CdsIcon');
-  // 3.6556.2: the open caret turns through the CdsIcon rotate prop (data-cds-rotate, --cds-icon-rotate), not rotate-90.
-  assert.ok(caret.includes('class="shrink-0 transition-transform duration-fast motion-reduce:transition-none group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100 opacity-0"'), caret);
-  assert.match(caret, /data-cds-rotate=""[^>]*style="[^"]*--cds-icon-rotate:90deg/);
-  assert.ok(caret.includes('font-size:calc(0.75rem * var(--cds-rem-scale, 1))'), 'xs caret');
-  assert.match(open, /<span data-group-badge="" class="-my-1 ms-auto flex size-6 shrink-0 items-center justify-center"><i id="badge"><\/i><\/span><\/button><i id="trailing"><\/i><\/div>$/);
-  assert.ok(open.includes(`class="hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)] ${hit} hit-row-main group/label -my-1 -ms-1 flex min-w-0 flex-1 items-center rounded-[var(--df-radius-pill)] py-1 ps-1 text-start hover:text-secondary gap-1"`));
+  assert.ok(open.startsWith(`<div data-sidebar-group-label="" data-kind="group" data-rowless="" class="${rowClass}"><i id="leading"></i><h3 class="flex min-w-0 flex-1"><button type="button" data-group-toggle="" aria-expanded="true" class="`), open);
+  // Cj: the name mark span has no data-group-mark and is muted-as-secondary through the color var.
+  assert.match(open, /<span data-group-name="" class="min-w-0 truncate">Alpha<\/span><span class="flex shrink-0 text-\[color:var\(--muted-as-secondary,var\(--cds-text-muted\)\)\]"><i id="mark"><\/i><\/span>/);
+  const caret = open.match(/<span data-cds="Icon"[^>]*data-group-caret="stays"[^>]*>/)?.[0];
+  assert.ok(caret, 'the caret is the view-tabs CdsIcon drawing the 6 DisclosureCaret');
+  assert.ok(caret.includes('class="transition-transform duration-fast motion-reduce:transition-none group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100 opacity-100"'), caret);
+  assert.ok(caret.includes('data-open=""'), 'open: data-open, no -rotate-90');
+  assert.ok(caret.includes('width:0.7em;height:0.7em;contain:layout paint;pointer-events:none;translate:0 0.5px'), caret);
+  assert.match(open, /<span data-group-badge="" class="-my-1 ms-auto flex size-6 shrink-0 items-center justify-center"><i id="badge"><\/i><\/span><\/button><\/h3><i id="trailing"><\/i><\/div>$/);
+  assert.ok(open.includes(`class="hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)] ${hit} hit-row-main group/label -my-1 -ms-1 flex min-w-0 flex-1 items-center rounded-[var(--df-radius-pill)] py-1 ps-1 text-start hover:text-primary gap-1.25"`));
   const closed = html(h(SidebarGroupLabel, { onToggle() {}, collapsed: true }, 'Alpha'));
   assert.match(closed, /aria-expanded="false"/);
-  assert.match(closed, /group-focus-visible\/label:opacity-100 opacity-100"/);
-  assert.doesNotMatch(closed, /data-kind=|data-rowless=|data-group-badge|data-group-mark/);
+  assert.match(closed, /class="transition-transform duration-fast motion-reduce:transition-none -rotate-90 page-rtl:rotate-90 group-data-\[hover-within\]\/section:opacity-100 group-focus-visible\/label:opacity-100 opacity-100"/);
+  assert.doesNotMatch(closed, /data-kind=|data-rowless=|data-group-badge|data-group-mark|data-open=/);
   const fixed = html(h(SidebarGroupLabel, {}, 'Beta'));
-  assert.equal(fixed, `<div data-sidebar-group-label="" class="${rowClass}"><span data-group-name="" class="flex-1 truncate">Beta</span></div>`);
+  assert.equal(fixed, `<div data-sidebar-group-label="" class="${rowClass}"><h3 data-group-name="" class="flex-1 truncate">Beta</h3></div>`);
   // With onRename the row goes through dD (inline rename over code-current PE/FE); not editing, it is the same row.
   const renamable = html(h(SidebarGroupLabel, { onToggle() {}, collapsed: false, onRename() {}, renameValue: 'Alpha', startRenameRef: { current: null } }, 'Alpha'));
   assert.match(renamable, /data-group-toggle="" aria-expanded="true"/);

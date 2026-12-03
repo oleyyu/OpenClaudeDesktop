@@ -68,3 +68,13 @@ test('a sign-in the agent opened itself opens no second tab; a pasted code goes 
  // Reopening the sign-in page still works (the manual page).
  await f.service.reopen();assert.deepEqual(f.opened,['https://platform.example.test/authorize']);
 });
+test('sign out of one sign-in (a bridge core row: OpenCode ChatGPT, Claude, a saved key) names that provider; a bad provider is refused before the core is asked',async()=>{
+ const f=fixture();f.setHandler(async method=>method==='account/logout'?{}:{account:null,requiresOpenaiAuth:true});
+ await f.service.run({operation:'logout',confirmed:true,provider:'openai'});
+ assert.deepEqual(f.calls[0],{method:'account/logout',params:{codeDesktop:{provider:'openai'}}});assert.equal(f.calls[1].method,'account/read');assert.equal(f.service.snapshot().phase,'idle');
+ await f.service.run({operation:'logout',confirmed:true});assert.deepEqual(f.calls.at(-2),{method:'account/logout',params:{}},'no provider: every sign-in, as before');
+ const before=f.calls.length;
+ for(const provider of ['',' ',42,{id:'x'},'x'.repeat(201)])await assert.rejects(f.service.run({operation:'logout',confirmed:true,provider}),/Choose a sign-in/);
+ await assert.rejects(f.service.run({operation:'logout',provider:'openai'}),/Confirm/);
+ assert.equal(f.calls.length,before);
+});

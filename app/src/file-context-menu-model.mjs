@@ -27,7 +27,9 @@ export const FILE_MENU_LABELS = Object.freeze({
   relativePath: t("Relative path"),
   filename: t("Filename"),
   showInFinder: t("Show in Finder"),
-  revealInTree: t("Reveal in file tree"),
+  // 6.28899.6 cd2efac6e-BIqVm1f2.js / c9bd7af9c-CB9eJenD.js: "Show in file tree" (SXs/JdYqcr) replaced 4.16's
+  // "Reveal in file tree" (YUen2Ry932), which no 6.28899.6 chunk carries.
+  revealInTree: t("Show in file tree"),
   openIn: t("Open in"),
   openInTerminal: t("Open in terminal"),
 });
@@ -82,19 +84,24 @@ export function fileContextMenu({ surface = "file_browser", root, path, canAttac
   if (openIn) entries.push({ kind: "separator" }, { kind: "submenu", label: FILE_MENU_LABELS.openIn,
     items: editors.map((editor) => ({ kind: "item", action: "open-in-editor", label: editor.name, value: choices.absolute, editor: editor.type, ...(!directory && Number.isInteger(line) && line > 0 ? {line} : {}) })) });
   if (canShowInFinder && choices.absolute) entries.push(...(openIn ? [] : [{ kind: "separator" }]), { kind: "item", action: "show-in-finder", label: FILE_MENU_LABELS.showInFinder, value: choices.absolute });
+  // 6.28899.6 c9bd7af9c-CB9eJenD.js (the file tab menu, `ue = le ? [...se, {label:"Show in file tree", …}] : se`) and
+  // cd2efac6e-BIqVm1f2.js (the breadcrumb, `O = [...T, n]`): "Show in file tree" joins the file items right after the
+  // reveal item. 4.16 gave it its own `{key:"reveal"}` section behind a separator; 6 has no such section.
+  const showInTree = (value) => ({ kind: "item", action: "reveal-in-tree", label: FILE_MENU_LABELS.revealInTree, value });
   if (surface === "file_tab" && canRevealInTree && choices.relative)
-    entries.push({ kind: "separator" }, { kind: "item", action: "reveal-in-tree", label: FILE_MENU_LABELS.revealInTree, value: choices.relative });
+    entries.push(showInTree(choices.relative));
   if (surface === "file_browser" && canOpenTerminal && choices.absolute)
     entries.push({ kind: "separator" }, { kind: "item", action: "open-in-terminal", label: FILE_MENU_LABELS.openInTerminal, value: choices.absolute });
   // B32 ko (cd2efac6e readable :1354-1400): a breadcrumb segment's extra sections — Zt's "Open in terminal" for a
   // folder, then "Reveal in file tree" (a folder as `${dir}/`, so its own row is revealed) for a path inside the
   // working directory.
+  // 6.28899.6 cd2efac6e mp/`[...T, n]`: "Show in file tree" is the last file item, before the extraSections (Ep's
+  // "Open in terminal" for a folder).
   if (surface === "file_breadcrumb") {
+    const relative = choices.relative?.replace(/\/+$/, "");
+    if (canRevealInTree && relative) entries.push(showInTree(directory ? `${relative}/` : relative));
     if (directory && canOpenTerminal && choices.absolute)
       entries.push({ kind: "separator" }, { kind: "item", action: "open-in-terminal", label: FILE_MENU_LABELS.openInTerminal, value: choices.absolute });
-    const relative = choices.relative?.replace(/\/+$/, "");
-    if (canRevealInTree && relative)
-      entries.push({ kind: "separator" }, { kind: "item", action: "reveal-in-tree", label: FILE_MENU_LABELS.revealInTree, value: directory ? `${relative}/` : relative });
   }
   return entries;
 }

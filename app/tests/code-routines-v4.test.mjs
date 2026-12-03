@@ -84,17 +84,19 @@ test('the 4.16336.0 contract generates over cds-core: check passes, the combobox
   // instead of answered by the ccdSessionsStore host adapter (W8B-C2). Was 1059.
   assert.equal(manifest.modules.reduce((n, m) => n + m.bindings.length, 0), 1004);
   for (const m of manifest.modules) assert.equal(sha(fs.readFileSync(path.join(OUT_V4, m.target))), m.sha256, m.target);
-  // D1: the shared-212 invisible / hidden character predicates are r3b-tasks' (4.16336.0 production, invisible-character.mjs):
-  // kv is imported from there by its export name, its declaration hashes as r3b-tasks holds it, and none of the six
-  // r3b-tasks bindings of shared-212 is cut here.
-  const r3bTasks = JSON.parse(fs.readFileSync(path.join(app, 'src/generated/r3b-tasks/manifest.json'), 'utf8'));
-  const invisible = r3bTasks.modules.find(m => m.target === 'invisible-character.mjs');
-  assert.equal(invisible.source, 'shared-212-BHMAi0oa.js');
+  // D1: the shared-212 hidden character predicate kv is cds-core's since wave cc4 (pass 2 Core: cds-core holds it through the
+  // shared-212 state it publishes, and publishes it as isHiddenCharacter): kv is linked from cds-core by hash, and none of kv /
+  // j_ / M_ / yv / Cv / Dv is cut here. (was: kv imported from r3b-tasks invisible-character.mjs as a linked-graph, its module
+  // recorded in linkedGraphModules)
+  const coreForKv = cdsCoreManifest();
+  const kvHeld = coreForKv.modules.find(m => m.source === 'shared-212-BHMAi0oa.js').bindings.find(b => b.name === 'kv');
+  assert.deepEqual(coreForKv.publicNames.isHiddenCharacter, { file: 'shared-212-BHMAi0oa.js', local: 'kv', target: 'shared-212.mjs', exportName: 'kv' });
   const shared212 = manifest.modules.find(m => m.source === 'shared-212-BHMAi0oa.js');
-  for (const b of invisible.bindings) assert.equal(shared212.bindings.some(x => x.name === b.name), false, `shared-212 ${b.name} is r3b-tasks'`);
-  assert.deepEqual(shared212.imports.filter(i => i.kind === 'linked-graph').map(i => [i.local, i.from, i.name, i.linkedSha256]),
-    [['kv', '../r3b-tasks/invisible-character.mjs', 'isHiddenCharacter', invisible.bindings.find(b => b.name === 'kv').sha256]]);
-  assert.equal(manifest.linkedGraphModules['r3b-tasks/invisible-character.mjs'], invisible.sha256);
+  for (const name of ['j_', 'M_', 'yv', 'Cv', 'Dv', 'kv']) assert.equal(shared212.bindings.some(x => x.name === name), false, `shared-212 ${name} is not cut here`);
+  assert.deepEqual(shared212.imports.filter(i => i.local === 'kv').map(i => [i.kind, i.from, i.name, i.linkedSha256]),
+    [['shared-graph', '../cds-core/shared-212.mjs', 'kv', kvHeld.sha256]]);
+  assert.equal(shared212.imports.some(i => i.kind === 'linked-graph'), false);
+  assert.deepEqual(manifest.linkedGraphModules, {});
   // Every requested combobox part / labelable hook is imported from cds-core vendor-frame.mjs, never cut here.
   const fromCore = new Set(manifest.modules.flatMap(m => m.imports.filter(i => i.kind === 'shared-graph' && i.from === '../cds-core/vendor-frame.mjs').map(i => i.name)));
   for (const local of Object.keys(PUBLICATION_REQUEST)) assert.ok(fromCore.has(local), `${local} links cds-core vendor-frame.mjs`);
@@ -154,7 +156,9 @@ test('the 4.16336.0 adapters: the 3.6556.2 names, plus two answers the new host 
   // linked in 4.16336.0 (wave 7: ['useIsFocusedExtraPane']).
   // wave 8b (R4-K1, W8B-C2): the 3.6556.2 ccdSessionsStore answer (shared-8 bv) is the official store cds-core publishes
   // (store_shared8_bv). Was ['useIsFocusedExtraPane', 'zodNumber'].
-  assert.deepEqual([...v3].filter(n => !v4.has(n)), ['ccdSessionsStore', 'useIsFocusedExtraPane', 'zodNumber']);
+  // cds-core wave cc3 (chat-cowork 11-26 prep): the SlashCommandChip (shared-60 De), lazySurface (shared-123 W$, defineLazyEntry) and
+  // ConnectorFavicon (shared-36 Db) answers are the official bindings cds-core publishes, linked (was: the three below only).
+  assert.deepEqual([...v3].filter(n => !v4.has(n)), ['SlashCommandChip', 'lazySurface', 'ccdSessionsStore', 'useIsFocusedExtraPane', 'zodNumber', 'ConnectorFavicon']);
   const base = fs.readFileSync(path.join(app, 'src/source-code-routines-adapters.jsx'), 'utf8');
   for (const n of v4) if (!['removeSearchParams', 'useRouterSearchParam', 'useSidebarSectionsStore'].includes(n))
     assert.match(base, new RegExp(`export (?:const|function|async function|let|class) ${n.replace('$', '\\$')}\\b|export \\{[^}]*\\b${n}\\b`), n);

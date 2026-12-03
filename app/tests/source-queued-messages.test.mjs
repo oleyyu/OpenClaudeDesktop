@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -102,4 +103,11 @@ test('the row menu is the original BE\'s (Edit in composer, Send now, then the s
   const order = ['defaultMessage: "Edit in composer"', 'defaultMessage: "Send now"', 'defaultMessage: "Remove from queue"'].map(text => generated.indexOf(text));
   assert.ok(order.every(index => index > 0) && order.every((index, i) => i === 0 || index > order[i - 1]), 'menu order');
   assert.ok(generated.includes('defaultMessage: "Queued message actions"'));
+});
+
+test('epitaxy-band-exit CSS animation and safety fallback prevent landed queued bar from wedging inert forever', () => {
+  const css = fs.readFileSync(new URL('../src/source-queued-messages.css', import.meta.url), 'utf8');
+  assert.match(css, /@keyframes\s+epitaxy-band-exit\s*\{\s*to\s*\{\s*opacity:\s*0;\s*translate:\s*0 6px;\s*\}\s*\}/);
+  assert.match(css, /\.epitaxy-root\s+\.epitaxy-band-exit\s*\{\s*animation:\s*epitaxy-band-exit\s+var\(--cds-dur-snap/);
+  assert.ok(Number.isFinite(Q.QUEUED_BAND_EXIT_FALLBACK_MS) && Q.QUEUED_BAND_EXIT_FALLBACK_MS > 0 && Q.QUEUED_BAND_EXIT_FALLBACK_MS <= 500);
 });

@@ -145,6 +145,21 @@ export function createPreviewDom() {
     get previousSibling() { const siblings = this.parentNode?.childNodes; return siblings ? siblings[siblings.indexOf(this) - 1] ?? null : null; }
     get isConnected() { for (let at = this; at; at = at.parentNode) if (at === document) return true; return false; }
     remove() { this.parentNode?.removeChild(this); }
+    // pass 2 Core (U-ALL-FIX-1126): Node.compareDocumentPosition (DOM bitmask), which the official composite lists sort their
+    // items by once the graph loads with official-dom-at-load's document and its isomorphic layout effects run (as in the
+    // renderer). (was: not provided; those effects were no-ops in Node before cds-core wave cc3)
+    compareDocumentPosition(other) {
+      if (other === this) return 0;
+      const path = (node) => { const out = []; for (let at = node; at; at = at.parentNode) out.unshift(at); return out; };
+      const a = path(this), b = path(other);
+      if (a[0] !== b[0]) return 1 | 32;
+      let i = 0;
+      while (i < a.length && i < b.length && a[i] === b[i]) i++;
+      if (i === a.length) return 4 | 16; // other is inside this: following + contained by
+      if (i === b.length) return 2 | 8; // this is inside other: preceding + contains
+      const siblings = a[i - 1].childNodes;
+      return siblings.indexOf(b[i]) > siblings.indexOf(a[i]) ? 4 : 2;
+    }
   }
   class Text extends Node {
     constructor(text) { super(); Object.assign(this, { nodeType: 3, nodeName: '#text', data: String(text), ownerDocument: document, parentNode: null, childNodes: [] }); }

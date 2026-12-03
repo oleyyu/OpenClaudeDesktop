@@ -12,6 +12,7 @@
 // SR-7 mounted the rail: main.jsx passes jre's railToggle while a Code session has a rail; without one the titlebar draws
 // no toggle and ⋮ no row. R4f-rail fix: the lead's rail mode (c73f45bc3 w_: no origin glyph, no folder pill).
 // Nothing here launches Electron or a browser; the fake DOM is tests/fixtures/preview-r3b-dom.mjs.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -460,7 +461,7 @@ test('topbar-09: pressed titlebar toggles end on bg-accent / text-accent, hovere
   // surfaces wave 2 (titlebar): the pane toggles are 4.16336.0 SY (named by aria-label; no host data-pane-toggle).
   const pressed = { terminal: byAttr('aria-label', 'Terminal'), pin: byAttr('data-popout-pin', '') };
   const paintOf = (button) => find(button, (node) => node.attrs['data-cds-part'] === 'paint');
-  const unpressed = byAttr('aria-label', 'Preview');
+  const unpressed = byAttr('aria-label', 'Browser'); // shell-09: 6.28899.6 preview toggle label "Browser"
   for (const [name, node] of Object.entries(pressed)) {
     assert.equal(node.attrs['aria-pressed'], 'true', name);
     for (const hover of [false, true]) {

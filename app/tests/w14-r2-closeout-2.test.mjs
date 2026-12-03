@@ -2,6 +2,7 @@
 // (the chat tile's data-chat-gutter-start / -end, 3.6556.2 cc43287c9 Ne / Pe over cf53e1812 Q / Z / te) and fr2-09
 // (Delete environment with sessions started from it: ca690a791 onDeleteAsk, c6aeda0b7 runEnvironmentDelete, the
 // cc3b500c8 question). Source text, plain-node models and Vite SSR only; nothing opens a window.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

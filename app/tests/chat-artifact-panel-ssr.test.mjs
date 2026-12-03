@@ -19,12 +19,17 @@ const h = React.createElement;
 // The panel's cds-core parts and the 4.16336.0 library graph touch `document` when they evaluate (the stub
 // tests/narrow-layout-session-fixes.test.mjs uses for the same session / editor vendors).
 globalThis.document ??= { cookie: '', body: { nodeType: 1, style: {} }, head: { appendChild() {}, querySelector: () => null },
-  documentElement: { dataset: {}, style: {}, getAttribute: () => null, hasAttribute: () => false, querySelector: () => null, appendChild() {} }, createElement: () => ({ setAttribute() {}, appendChild() {}, style: {} }),
+  documentElement: { dataset: {}, style: {}, getAttribute: () => null, hasAttribute: () => false, querySelector: () => null, appendChild() {} }, createElement: () => ({ setAttribute() {}, appendChild() {}, remove() {}, style: {} }),
   querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 globalThis.window ??= { navigator: { userAgent: 'Mozilla/5.0 (Macintosh)' }, location: { pathname: '/', search: '', hash: '', href: 'app://local/' },
   addEventListener() {}, removeEventListener() {},
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+// The host body's markdown preview (source-chat-markdown → chat-renderer-v4 ca129fbf3) builds hast-util-from-dom's
+// DOMParser at load, and its Code view measures the root font size on a probe element it later removes (transcript-rows
+// Oo / ko); same stand-ins as tests/chat-renderer-v4.test.mjs.
+globalThis.DOMParser ??= class { parseFromString() { throw Error('DOMParser.parseFromString used'); } };
+globalThis.getComputedStyle ??= () => ({ lineHeight: '20px' });
 
 let server, i18n, panel, gen;
 before(async () => {
@@ -32,6 +37,10 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error' });
   i18n = await server.ssrLoadModule('/electron/i18n/index.mjs');
   i18n.setLocale('en-US');
+  // The generated header's useIsDesktopApp (shared-0 FH) is the frame graph's boundary; main.jsx installs it through
+  // frame-sidebar-host.jsx (`options.platform === live.platform`, "mac" here), as tests/chat-artifact-panel-v4.test.mjs.
+  const frame = await server.ssrLoadModule('/src/frame-sidebar-adapter.mjs');
+  frame.installFrameSidebarHost({ useIsDesktopApp: (options) => (options?.platform ? options.platform === 'mac' : true) });
   panel = await server.ssrLoadModule('/src/source-chat-artifact-panel.jsx');
   // library-pages-r1-01: the library host mounts the 4.16336.0 graph (was the 3.6556.2 artifact-library).
   gen = await server.ssrLoadModule('/src/generated/artifact-library-v4/index.mjs');
@@ -54,34 +63,38 @@ test('chip: cc1aae219’s "Created / Updated artifact: {id}" chip is the Cowork 
   assert.doesNotMatch(local('src/main.jsx'), /ChatArtifactToolCard/);
 });
 
-test('panel: the file detail root and body classes, the title, Version {n} with its history label, the Copy split button and Close', () => {
-  const ca2 = official('ca2ef848d-');
-  assert.ok(ca2.includes('"flex h-full flex-col relative outline-none bg-surface-3"'));
-  assert.ok(ca2.includes('className:"flex-1 min-h-0 bg-surface-3 overflow-auto"'));
-  assert.ok(ca2.includes('"text-sm font-normal text-secondary min-w-0"'));
-  assert.ok(ca2.includes('className:"flex items-center gap-1 text-sm text-success-200 ms-2 me-3 flex-shrink-0"'));
-  const html = renderToStaticMarkup(h(panel.SourceChatArtifactPanel, { call: pending, threadId: 't1', artifactId: 'report', initialData: artifact() }));
-  // chat-conversation r2-06 (stop-gap copy of 4.16336.0 cbaae0d6d's pane header; was the 3.6556.2 "Version {n}" / "Close"):
+// U-ALL-FIX-1126 Q16 (lane artifact-panel): the header is now the generated 4.16336.0 cbaae0d6d Sr
+// (src/generated/chat-artifact-panel-v4, tests/chat-artifact-panel-v4.test.mjs) inside ArtifactDetail fr's region and body
+// wrappers. Was: the 3.6 stop-gap — a <section> with the ca2ef848d file-detail classes, a host <h2> title, a host
+// `chat-artifact-panel-header … ps-3 pe-2` row, a host version menu, a `!rounded-lg` Copy split button and the
+// `flex-1 min-h-0 bg-surface-3 overflow-auto` body; none of those is in the official 4.16336.0 pane.
+test('panel: fr’s region and body classes, Sr’s Mac-app header row, v{n} · Latest, the Copy split button and Close; no title row', () => {
   const cba = fs.readFileSync(path.join(ionSource4, fs.readdirSync(ionSource4).find((name) => name.startsWith('cbaae0d6d-') && name.endsWith('.js'))), 'utf8');
-  for (const copy of ['defaultMessage:"Artifact panel{title}",id:"+1j1W0j1Pv"', 'defaultMessage:"Switch artifact version, currently version {versionNum}"',
-    '`v${e}`', 'children:"\\u00B7"', 'a>1?i(b.Root,', '"data-testid":"artifact-version-trigger"', 'defaultMessage:"Latest",id:"adThp5MDl0"', 'defaultMessage:"Copy options",id:"2kvXTlOKnF"', 'defaultMessage:"Close artifact",id:"92qI2JZM2l"'])
+  for (const copy of ['["bg-surface-3 flex h-full flex-col relative outline-none",Je]', 'className:"relative flex min-h-0 w-full flex-1 flex-col rounded-b"',
+    'defaultMessage:"Artifact panel{title}",id:"+1j1W0j1Pv"', 'defaultMessage:"Switch artifact version, currently version {versionNum}"',
+    '`v${e}`', 'children:"\\u00B7"', '"data-testid":"artifact-version-trigger"', 'defaultMessage:"Latest",id:"adThp5MDl0"', 'defaultMessage:"Copy options",id:"2kvXTlOKnF"', 'defaultMessage:"Close artifact",id:"92qI2JZM2l"'])
     assert.ok(cba.includes(copy), copy);
-  assert.ok(html.startsWith('<section tabindex="-1" aria-label="Artifact panel: Quarterly report" data-testid="chat-artifact-panel" data-artifact-type="text/markdown" class="chat-artifact-panel flex h-full flex-col relative outline-none bg-surface-3">'), html.slice(0, 240));
-  assert.match(html, /<h2 class="text-sm font-normal text-secondary min-w-0 truncate" title="Quarterly report">Quarterly report<\/h2>/);
+  const html = renderToStaticMarkup(h(panel.SourceChatArtifactPanel, { call: pending, threadId: 't1', artifactId: 'report', initialData: artifact() }));
+  assert.ok(html.startsWith('<div role="region" tabindex="-1" aria-label="Artifact panel: Quarterly report" data-testid="chat-artifact-panel" data-artifact-type="text/markdown" class="chat-artifact-panel own-scroll-layer-host bg-surface-3 flex h-full flex-col relative outline-none relative after:pointer-events-none'), html.slice(0, 300)); // claude-6.28899.6-1to1 chat-21: cbaae0d6d-DDAoi368.js#Nr
+  assert.doesNotMatch(html, /<h2 /, 'Sr’s classic row draws no title');
   assert.match(html, /aria-label="Switch artifact version, currently version 2"/);
   assert.match(html, /data-testid="artifact-version-trigger"/);
   assert.match(html, />v2<span class="text-muted-as-secondary">·<\/span>Latest</);
-  assert.match(html, /class="chat-artifact-panel-header flex items-center justify-between gap-2 select-none ps-3 pe-2"/);
+  assert.match(html, /<div data-pane-corner-row="" class="pe-2 ps-3 flex items-center justify-between gap-2 select-none shadow-\[0px_1px_0px_0px_theme\(colors\.border-300\)\] draggable" style="height:52px">/);
   assert.match(html, />Copy</);
   assert.match(html, /aria-label="Copy options"/, 'the split button’s menu half (cbaae0d6d menuLabel)');
+  assert.doesNotMatch(html, /!rounded-lg/);
   assert.match(html, /aria-label="Close artifact"/);
-  assert.match(html, /<div class="flex-1 min-h-0 bg-surface-3 overflow-auto" data-focus-region="artifact" data-focus-region-label="Quarterly report">/); // w13-chatui-artifact-inline: Jump to artifact (ca1d33d05 tn label)
+  assert.match(html, /<div class="relative flex min-h-0 w-full flex-1 flex-col rounded-b" data-focus-region="artifact" data-focus-region-label="Quarterly report">/); // w13-chatui-artifact-inline: Jump to artifact (ca1d33d05 tn label)
   assert.doesNotMatch(html, /Publish artifact|Share artifact/);
   assert.doesNotMatch(html, /data-testid="chat-artifact-safety"/, 'the safety note is for HTML');
   const one = renderToStaticMarkup(h(panel.SourceChatArtifactPanel, { call: pending, threadId: 't1', artifactId: 'report', initialData: artifact({ versions: [{ n: 1 }], shown: 1, version: 1 }) }));
   assert.doesNotMatch(one, /artifact-version-trigger|Switch artifact version/, 'cbaae0d6d draws the version menu only past one version (a > 1)');
   const loading = renderToStaticMarkup(h(panel.SourceChatArtifactPanel, { call: pending, threadId: 't1', artifactId: 'report' }));
-  assert.match(loading, /Loading artifact…/);
+  // claude-6.28899.6-1to1 chat-24: cbaae0d6d-DDAoi368.js#Nr with K undefined: the root is `go` (hidden), no role /
+  // tabIndex / aria-label, and no loading pane (its "Loading artifact" is only the rich sandbox cover).
+  assert.ok(loading.startsWith('<div data-testid="chat-artifact-panel" class="absolute opacity-0 w-0 h-0 overflow-hidden pointer-events-none">'), loading.slice(0, 200));
+  assert.doesNotMatch(loading, /Loading artifact/);
   assert.match(loading, /data-focus-region="artifact" data-focus-region-label="Artifact"/); // ca1d33d05 tn: no title → "Artifact" (07/fBlW5U3)
 });
 
@@ -128,8 +141,10 @@ test('main.jsx: the chip replaces an artifacts call’s row in a Chat, and the p
   // w13-chatui-artifact-inline: the row is the official artifact block (tests/w13-chat-artifact-card.test.mjs), opening the panel.
   assert.match(main, /<SourceChatArtifactCard rows=\{displayedItems\} index=\{index\} threadId=\{current\}/);
   assert.match(main, /mode === 'chat' && current && section === 'new' && chatArtifact\?\.threadId === current && <SourceChatArtifactPanel/);
-  // host-wiring code-a: the panel takes CDS by semantic name from the 4.16336.0 cds-core facade (R6), none from view-tabs.
+  // U-ALL-FIX-1126 Q16: the header's CDS parts come with the generated cbaae0d6d Sr (cds-core shared graph); was: the host
+  // imported CdsButton / CdsDropdown / CdsIcon / CdsSplitDropdownButton from ./cds-core.mjs for its stop-gap header.
   const panelSource = local('src/source-chat-artifact-panel.jsx');
-  assert.match(panelSource, /import \{ CdsButton, CdsDropdown, CdsIcon, CdsSplitDropdownButton \} from '\.\/cds-core\.mjs';/);
+  assert.match(panelSource, /import \{ ArtifactHeader, ARTIFACT_PANEL_FOCUS_RING \} from '\.\/generated\/chat-artifact-panel-v4\/index\.mjs';/);
+  assert.doesNotMatch(panelSource, /from '\.\/cds-core\.mjs'/);
   assert.doesNotMatch(panelSource, /generated\/view-tabs/);
 });

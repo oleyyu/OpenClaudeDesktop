@@ -7,3 +7,6 @@
    "reduce motion" preference (html[data-local-motion=reduce]) keeps stilling it, on the official selector so the queued
    bar and the archived banner both stop animating. */
 html[data-local-motion="reduce"] .epitaxy-root [data-band-enter] .epitaxy-band-enter { transition: none; }
+/* c6a992d55 epitaxy-band-exit: QueuedMessageBar holds a landed lone entry inert until onAnimationEnd. */
+@keyframes epitaxy-band-exit { to { opacity: 0; translate: 0 6px; } }
+.epitaxy-root .epitaxy-band-exit { animation: epitaxy-band-exit var(--cds-dur-snap, 160ms) var(--cds-ease-out, cubic-bezier(0.2, 0, 0, 1)) forwards; }

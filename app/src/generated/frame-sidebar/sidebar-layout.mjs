@@ -17,27 +17,17 @@ var La = 216;
 var Ra = { compact: 199, comfortable: 210 };
 function za({
   trafficLightSpacerPx: e,
-  density: t,
-  hasTitlebarSwitcher: n,
-  hasTitlebarSearch: r = !0,
-  hasWordmarkRowCollapse: i = !1,
-  hasAccountRowControls: a = !1,
-  hasDesktopNav: o = !1,
-  hasChromeBarSwitcher: s = !1,
-  titleRowSm: c = !1,
-  iconShiftPx: l = 0,
+  hasTitlebarSwitcher: t,
+  hasTitlebarSearch: n = !0,
+  hasWordmarkRowCollapse: r = !1,
+  hasDesktopNav: i = !1,
+  hasChromeBarSwitcher: a = !1,
+  iconShiftPx: o = 0,
 }) {
-  let u =
-      (e > 0 ? 0 : l) +
-      16 +
-      e +
-      (r ? ja[t] : Fa[t]) -
-      (c ? (r ? 2 : 1) * Pa : 0) +
-      (o ? (c ? Na : Ma[t]) : 0) +
-      (n ? Ia : 0),
-    d = i ? tr() : 0,
-    f = a ? Ra[t] + l : 0;
-  return Wn(Math.max(u, d, f, s ? La : 0));
+  let s =
+      (e > 0 ? 0 : o) + 16 + e + (n ? 58 : 30) + (i ? 64 : 0) + (t ? 70 : 0),
+    c = r ? tr() : 0;
+  return Wn(Math.max(s, c, a ? 216 : 0));
 }
 function Ba(e, t) {
   return e >= t / 2;

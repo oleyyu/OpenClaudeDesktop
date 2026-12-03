@@ -60,10 +60,18 @@ export default {
   // R4i-graph fix: the Code composer's attachment tiles (shared-2 Mf.playVideo / Mf.uploadFailed through useCdsLabel).
   'Play video: {item}': '播放视频：{item}',
   'Upload failed': '上传失败',
+  // 6.28899.6 foundation F5: CDS labels new in shared-frame-DeSSgTpM.js (discardChangesTitle / discardChangesDescription /
+  // keepEditing / unnamedPanelContent) and the view-tabs "Switching…" copy; `discard` ("Discard") and `sequenceThen` ("then")
+  // are already answered by settings.mjs / app.mjs.
+  'Discard unsaved changes?': '放弃未保存的修改？',
+  'Your changes will be lost.': '你的修改将会丢失。',
+  'Keep editing': '继续编辑',
+  'Panel content': '面板内容',
+  'Switching…': '正在切换…',
   // V3-w2-tr-r3b: 3.6556.2 shared-9 OT, the shared common copy table (generated/retry-decision/common-messages.mjs; c73f45bc3
   // u_ reads its tryAgain), and shared-46 wR (generated/session-load-error/error-page.mjs).
   "Add files, connectors, and more": "添加文件、连接器等",
-  "Artifacts aren’t available for your organization": "你的组织无法使用工件",
+  "Artifacts aren’t available for your organization": "你的组织无法使用作品",
   "Breadcrumb": "面包屑导航",
   "Categories": "类别",
   "Check {statusLink} for updates.": "请查看 {statusLink} 了解最新情况。",
@@ -73,7 +81,7 @@ export default {
   "Connections": "连接",
   "Connect {name}": "连接 {name}",
   "Copy as text": "复制为文本",
-  "Copy saved to your artifacts.": "副本已保存到你的工件。",
+  "Copy saved to your artifacts.": "副本已保存到你的作品。",
   "Couldn’t save your change. Try again.": "无法保存你的更改。请重试。",
   "Data and privacy": "数据与隐私",
   "Dense": "紧凑",
@@ -122,6 +130,20 @@ export default {
   "Scroll forward": "向前滚动",
   "Search directory": "搜索目录",
   "Spreadsheet": "电子表格",
+  "Skill": "技能",
+  "Plugin": "插件",
+  // cowork-timeline-v4 (4.16336.0 cc1aae219 MH / BU, c05b96c7f Px)
+  "Creating {fileName}": "正在创建 {fileName}",
+  "Created {fileName}": "已创建 {fileName}",
+  "Reading {fileName}": "正在读取 {fileName}",
+  "Read {fileName}": "已读取 {fileName}",
+  "Editing {fileName}": "正在编辑 {fileName}",
+  "Edited {fileName}": "已编辑 {fileName}",
+  "Loading skill": "正在加载技能",
+  "Loaded skill": "已加载技能",
+  "Hide steps": "隐藏步骤",
+  "{count, plural, one {# step} other {# steps}}": "{count, plural, other {# 个步骤}}",
+  "{collapsedCount, plural, one {# step} other {# steps}}": "{collapsedCount, plural, other {# 个步骤}}",
   "Start chat": "开始聊天",
   "{done, number} of {total, plural, one {# step} other {# steps}} done": "已完成 {done, number}/{total, plural, other {# 个步骤}}",
   "Stop dictation": "停止听写",
@@ -143,7 +165,7 @@ export default {
   "Your data": "你的数据",
   "You’re now viewing your copy.": "你现在查看的是你的副本。",
   "Your organization requires your approval": "你的组织要求你批准",
-  "Your plan or your organization’s settings don’t include artifacts.": "你的套餐或组织设置不包含工件。",
+  "Your plan or your organization’s settings don’t include artifacts.": "你的套餐或组织设置不包含作品。",
   "Back to landing page": "返回首页",
   // V3-w2-tr-r3b end.
   // V3-cc-rest-env-model: 3.6556.2 shared-78 QW (generated/code-current/environment-common-copy.mjs; 2.42304.0 shared-104 Fl),

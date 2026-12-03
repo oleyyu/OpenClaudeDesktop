@@ -10,6 +10,7 @@
 //   R3T-NEW-03  host.knownSlashCommands 进 renderer host
 //   r3pa-01     子代理面板「无结果 / 无活动 / Thinking」照 cccc2cf0a xP / CP / SP
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -229,7 +230,8 @@ test('r3pa-01: the sub-agent panel\'s states are cccc2cf0a xP / CP / SP (one sel
   void failed;
   assert.doesNotMatch(html, /sag-empty|sag-thinking/);
   const source = read('src/source-agent.jsx');
-  assert.match(source, /className="text-body text-muted-as-secondary select-text"><StartMessage defaultMessage="No result — task \{status, select, failed \{failed\} stopped \{stopped\} other \{ended\}\}" id="lEAPaAhXw3"/);
+  // panes-09: 6.28899.6 c9bd7af9c#dI replaced lEAPaAhXw3 with yO1FnkKvxl inside a select-text column.
+  assert.match(source, /<div className="flex flex-col gap-xs select-text"><p className="text-body text-muted-as-secondary"><StartMessage defaultMessage="\{status, select, failed \{No result\. The agent failed\.\} stopped \{No result\. The agent was stopped\.\} other \{No result\. The agent ended\.\}\}" id="yO1FnkKvxl"/);
   assert.match(source, /<div role="status" className="flex items-center min-h-5">/);
   assert.match(source, /<EmptyState title=\{<StartMessage \{\.\.\.NO_ACTIVITY_MESSAGE\}\/>\}\/>/);
   assert.doesNotMatch(read('src/source-agent.css'), /\.sag-(?:empty|thinking)/);

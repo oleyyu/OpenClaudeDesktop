@@ -65,22 +65,10 @@ export const WARNINGS = Object.freeze(["truncated", "secrets-redacted", "fork-fa
 // records a new one (agents/gemini.js beforeLoad), Kimi rewrites an older wire journal at its current protocol, Qwen's
 // resume takes the session's writer lease and appends to it — so those sources take the native path (a new session
 // from the text) too.
-const OWN_STORE = Object.freeze({ codex: "codex", dsh: "deepseek", opencode: "opencode", mimo: "mimo" });
-// A core whose handoff transcript has a byte bound besides the token budget (UTF-8; a CJK character is 3 bytes):
-// MiniMax writes developer instructions into the thread's global AGENTS.md, which mcode reads only up to 32 KiB
-// (acp-bridge agents/minimax.js MINIMAX_GLOBAL_MAX_BYTES). That file also holds, before the transcript, the user's own
-// ~/.minimax/AGENTS.md and the session's prompt and instructions, and after it the app-tools guidance; the bridge cuts
-// past 32 KiB from the END, which would lose the newest messages and the closing tag. So the prepared transcript is
-// bounded by the whole file here (the first, cheap bound), and sized exactly when the session starts: main's requestRpc
-// calls the handoff's appendFit with the decorated thread/start params, minimaxHandoffLimit takes what they and the
-// user's file (a read-only stat, index.cjs) leave, and fitHandoffInstructions drops the transcript's OLDEST lines.
-export const MINIMAX_GLOBAL_MAX_BYTES = 32 * 1024;
-export const HANDOFF_BYTES = Object.freeze({ minimax: MINIMAX_GLOBAL_MAX_BYTES });
-// What the size of the rest of MiniMax's AGENTS.md can't tell from the params: the bridge interpolates {model} / {cwd}
-// / {provider} into a custom system prompt (acp-bridge server.js launchConfig), and agents/minimax.js's truncation note.
-export const MINIMAX_HANDOFF_MARGIN = 1024;
-// The handoff transcript's frame (handoffInstructions) and the note fitHandoffInstructions leaves where it cut (the
-// MiniMax bridge's trimImportedConversation writes the same).
+const OWN_STORE = Object.freeze({ codex: "codex", dsh: "deepseek", opencode: "opencode" });
+// A core whose handoff transcript has a byte bound besides the token budget (UTF-8; a CJK character is 3 bytes).
+export const HANDOFF_BYTES = Object.freeze({});
+// The handoff transcript's frame (handoffInstructions) and the note fitHandoffInstructions leaves where it cut.
 export const IMPORTED_OPEN = "<imported_conversation>\n";
 export const IMPORTED_CLOSE = "\n</imported_conversation>";
 export const IMPORTED_LEFT_OUT = "[… the earlier part of this conversation was left out to fit …]\n";
@@ -182,23 +170,6 @@ export function fitHandoffInstructions(instructions, maxBytes) {
   const line = kept.indexOf("\n");
   if (line >= 0 && line < 2000 && line < kept.length - 1) kept = kept.slice(line + 1);
   return { text: head + IMPORTED_LEFT_OUT + kept + tail, trimmed: true };
-}
-
-/**
- * The bytes MiniMax's AGENTS.md leaves for the handoff instructions once a thread/start is decorated (`params`, as main
- * sends it): acp-bridge agents/minimax.js launch writes the user's own AGENTS.md (`ownBytes`; left out by the bridge
- * when over the limit by itself), then server.js launchConfig's prompt — the custom system prompt, or the persona —,
- * the custom instructions, the developer instructions (the transcript joins their end) and, without a custom system
- * prompt, the app-tools guidance (`appToolsBytes`), each joined by a blank line; MINIMAX_HANDOFF_MARGIN besides.
- */
-export function minimaxHandoffLimit(params, { ownBytes = 0, appToolsBytes = 0 } = {}) {
-  const custom = params?.codeDesktop?.customization && typeof params.codeDesktop.customization === "object" ? params.codeDesktop.customization : {};
-  const part = (value) => { const line = text(value).trim(); return line ? Buffer.byteLength(line) + 2 : 0; };
-  const persona = typeof custom.persona === "string" ? custom.persona : text(custom.persona?.prompt) || text(custom.persona?.text);
-  const own = ownBytes > 0 && ownBytes + 4 + 200 <= MINIMAX_GLOBAL_MAX_BYTES ? ownBytes + 2 : 0;
-  const prompt = text(custom.systemPrompt).trim() ? part(custom.systemPrompt) : part(persona) + (appToolsBytes > 0 ? appToolsBytes + 2 : 0);
-  const used = own + prompt + part(custom.instructions) + part(params?.developerInstructions) + 2 + MINIMAX_HANDOFF_MARGIN;
-  return MINIMAX_GLOBAL_MAX_BYTES - used;
 }
 
 /** The newest-last display turns within the prefix file's bounds. */

@@ -16,7 +16,9 @@
   min-width: 128px;
   max-width: 320px;
   max-height: var(--available-height);
-  border-radius: calc(var(--cds-radius, 6px) + .25rem * var(--cds-rem-scale, 1));
+  /* shared-frame menu popup "rounded-[calc(var(--cds-radius)+var(--cds-menu-gutter,calc(0.25rem*var(--cds-rem-scale,1))))]":
+     10px in compact (no gutter token), 14px in comfortable under panels (gutter .375rem). */
+  border-radius: calc(var(--cds-radius, 6px) + var(--cds-menu-gutter, .25rem * var(--cds-rem-scale, 1)));
   background: var(--cds-surface-3);
   box-shadow:
     inset 0 0 0 var(--cds-ring-inner, 0px) var(--cds-ring-color, transparent),
@@ -46,7 +48,8 @@
   overflow-x: hidden;
   border-radius: inherit;
   border-bottom: var(--cds-ring-inner, 0px) solid transparent;
-  padding: 4px;
+  /* "p-[var(--cds-menu-gutter,0.25rem)]" */
+  padding: var(--cds-menu-gutter, 4px);
 }
 /* 2.42304.0 shared-frame Hx with a header or footer: "flex min-h-0 flex-col overflow-hidden rounded-[inherit]";
    header zx "shrink-0 px-[var(--cds-menu-gutter,0.25rem)] pt-[var(--cds-menu-gutter,0.25rem)]"; the list Rx
@@ -149,6 +152,17 @@
   line-height: var(--cds-leading-footnote, 15px);
   font-weight: 500;
 }
+/* U-MODEL-MENU-2: a popup in comfortable density (the model picker, SourceMenu.Popup density) takes the official rows'
+   "comfortable:px-2.5" inset, the separator's "comfortable:mx-2.5" and font-control's weight (435 under the type
+   part; header "font-medium" resolves to it too). The token sizes (28px rows, 14/20 body, 13/17 footnote, 20px icon)
+   already come from the portal's data-density. */
+.smenu-portal[data-density="comfortable"] .smenu-item { padding-inline: 10px; font-weight: var(--cds-font-weight-control, var(--cds-font-weight-body, 400)); }
+.smenu-portal[data-density="comfortable"] :is(.smenu-header, .smenu-group-label) {
+  padding-inline: 10px;
+  font-weight: var(--cds-font-weight-control, var(--cds-font-weight-medium, 500));
+}
+.smenu-portal[data-density="comfortable"] .smenu-separator { margin-inline: 10px; }
+.smenu-portal[data-density="comfortable"] .smenu-skeleton-row { padding-inline: 10px; }
 .smenu-header-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .smenu-header-secondary { font-weight: 400; }
 @media (pointer: coarse) {

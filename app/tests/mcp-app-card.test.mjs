@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // cds-core/vendor-markdown reads `document` at load
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -270,9 +271,15 @@ test('third-party card: Widget from {server}, Rendering widget, and the SSH host
   const base = { tool, match: weatherMatch(), firstPartyServer: false, sessionOwned: true, expanded: false };
   const done = renderWidget(base);
   assert.match(done.html, />Widget from weather</);
-  assert.match(done.html, /text-code truncate min-w-0 text-primary">forecast</);
+  // panes-24: 6.28899.6 cac57de41-C_2Dz0RV.js#rPe uses text-muted-as-secondary shrink-[9999] on tool meta
+  // (was: 3.6556.2 `text-code truncate min-w-0 text-primary`).
+  assert.match(done.html, /truncate min-w-0 text-code text-muted-as-secondary shrink-\[9999\]">forecast</);
+  // panes-24: 6.28899.6 c19e90103-M-1VADm0.js#ul + shared-frame-DeSSgTpM.js#hO DisclosureCaret uses CaretDownSmall (U+F003), not CaretRightFilled.
+  assert.match(done.html, /class="transition-transform duration-fast motion-reduce:transition-none -rotate-90 page-rtl:rotate-90"[^>]*>\uF003</);
   assert.doesNotMatch(done.html, / p-md/);
-  assert.match(renderWidget({ ...base, tool: { ...tool, status: 'running' } }).html, />Rendering widget</);
+  // panes-24: 6.28899.6 cac57de41-C_2Dz0RV.js#rPe renders "Rendering widget from {server}" for non-bridge-held sessions
+  // (was: 3.6556.2 always rendered "Rendering widget").
+  assert.match(renderWidget({ ...base, tool: { ...tool, status: 'running' } }).html, />Rendering widget from weather</);
   const ssh = renderWidget({ ...base, sshHostLabel: 'build-box' }).html;
   assert.match(ssh, />Widget from a server on build-box: weather</);
   assert.match(ssh, /class="sr-only">A server on build-box: weather\. forecast</);

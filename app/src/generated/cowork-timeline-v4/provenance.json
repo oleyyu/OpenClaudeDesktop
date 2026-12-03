@@ -1,0 +1,107 @@
+{
+  "referenceVersion": "4.16336.0",
+  "referenceSnapshot": "snapshots/claude-4.16336.0-20261104",
+  "generator": "scripts/extract-cowork-timeline-v4.mjs",
+  "sharedGraph": {
+    "area": "cds-core",
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
+  },
+  "linkedAreas": {
+    "working-line-v4": "6b011475f4bcf5d4c8a0ea4644ec345a3d4ae92f3c6def0e8f76856ba980762b",
+    "code-composer-v4": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8",
+    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a"
+  },
+  "roots": [
+    {
+      "file": "cc1aae219-BbSf__8R.js",
+      "local": "HU",
+      "name": "TurnTimeline",
+      "export": null,
+      "declarationSha256": "3b6ad2e32adedb471e570d1acd476ca4164d747cd34982408c294a00060517a3",
+      "pinned": true
+    },
+    {
+      "file": "cc1aae219-BbSf__8R.js",
+      "local": "MH",
+      "name": "fileActionLabel",
+      "export": null,
+      "declarationSha256": "be09dd68b1c067fe9f16d5bb0a7519349e7d1f926b74b5aec899dbd19a93a260",
+      "pinned": true
+    },
+    {
+      "file": "cc1aae219-BbSf__8R.js",
+      "local": "kR",
+      "name": "fileCardStackClassName",
+      "export": null,
+      "declarationSha256": "c850131977de5f6d83cfd4788b50eaaa779954a92685844ecf534d2fa15a0469",
+      "pinned": true
+    },
+    {
+      "file": "cc1aae219-BbSf__8R.js",
+      "local": "ER",
+      "name": "fileKindLabels",
+      "export": "yn",
+      "declarationSha256": "9ee4775092ec300faa4dafbc8c59b5745857cb379d55a0c12cc862542ce53376",
+      "pinned": true
+    },
+    {
+      "file": "shared-9-BgdM6Y1f.js",
+      "local": "mT",
+      "name": "fileKind",
+      "export": "F",
+      "declarationSha256": "b5119bd0472bc1a673867fc499e19d96ca5fceabc08a4b2b4e897c7250f9395e",
+      "pinned": true
+    },
+    {
+      "file": "shared-9-BgdM6Y1f.js",
+      "local": "fT",
+      "name": "fileDisplayName",
+      "export": "P",
+      "declarationSha256": "070e1f113173b71153f3e1036aa2a07c4fdd878a3ae0b642052bd98e94fa2436",
+      "pinned": true
+    },
+    {
+      "file": "shared-38-DyF0_Fim.js",
+      "local": "Wa",
+      "name": "FileTypeSeparator",
+      "export": "k",
+      "declarationSha256": "e27e4766a12742531808e8a0ff4011478834e75ffdd57b0266d5e8ff2c6c2bdd",
+      "pinned": true
+    }
+  ],
+  "inner": [
+    {
+      "key": "cc1aae219-BbSf__8R.js#BU",
+      "sha256": "b12aad18719c30f00bfecbd5c6af5392b908270cd2c8b222ed1354cacd8763fa"
+    },
+    {
+      "key": "c05b96c7f-3na38kSt.js#Xi",
+      "sha256": "30e466ecbf6731f6fea51463872da62279146706adf711776ce450cf45851e17"
+    },
+    {
+      "key": "c05b96c7f-3na38kSt.js#qi",
+      "sha256": "59c696b18e61254376cdbfaa6fdd8f8fd04659c6fa48a06c3529dab1b6f5c6d6"
+    }
+  ],
+  "adapters": [
+    {
+      "original": "vendor-intl-BJgYK7RA.js#q",
+      "name": "useIntl",
+      "hostAdapter": "src/source-routines-shared-adapters.jsx",
+      "declarationSha256": "edf793bc7b87ae9a38cea39d25d752a5bcfef1d492e06a2219e120311feaaec0",
+      "pinned": true
+    },
+    {
+      "original": "vendor-intl-BJgYK7RA.js#Gt",
+      "name": "FormattedMessage",
+      "hostAdapter": "src/source-routines-shared-adapters.jsx",
+      "declarationSha256": "bde2ec1630e0a679fa4135cf75389568e77fa98fdcb08519af8104d5306ff5b5",
+      "pinned": true
+    }
+  ],
+  "hostBoundaries": {
+    "cc1aae219-BbSf__8R.js#VG": "present_files Shared files card: closure 68 chunks / 4740 bindings (claude.ai file, query, router, Drive graph); host deliverable card stays",
+    "cc1aae219-BbSf__8R.js#MR": "file-card-stack (IR, WL Open in / Show in Finder / Google Drive): closure 60 chunks, same app graph; the host card (source-deliverables.jsx) draws its stack with kR, each file as shared-38 qa (chat-artifact-card-v4 ArtifactBlock) with ER / mT / fT / Wa type line",
+    "c86bf9d9f-CfZbvpoT.js#xi": "hR tn = LL().OpenActions (local_session open / reveal menu, 544 cache slots, desktop file graph): host Open + Show in Finder buttons in the official action slot"
+  }
+}

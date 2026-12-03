@@ -222,8 +222,8 @@ var o = {
       }),
       prompt: e({
         defaultMessage:
-          "Ask me one question: what\u2019s the chore and when do I do it? Then build the routine immediately \u2014 run it once now, with sample data if you need it, and write down the repeatable steps.",
-        id: "PjeCeCJacu",
+          "Ask me one question: what\u2019s the chore and when do I do it? Then build the automation immediately \u2014 run it once now, with sample data if you need it, and write down the repeatable steps.",
+        id: "WYy6ijYiQX",
       }),
     },
     {

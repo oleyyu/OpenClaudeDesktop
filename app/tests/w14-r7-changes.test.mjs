@@ -7,6 +7,7 @@
 // - r7pa-05: workspaceGitFileText (cb61be3a2 getDiffFileContent → fetchFileLines): the two texts of a listed file, the same
 //   guards as the image viewer's read. Git never runs: the `exec` test seam answers each argv (as diff-large-withheld-main).
 // Source / SSR / main-process model only (E61).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

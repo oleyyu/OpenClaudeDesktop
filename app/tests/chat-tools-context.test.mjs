@@ -1,6 +1,7 @@
 // w13-chatfn-tools: electron/chat-context/tools.mjs (Research's instructions on a Chat thread/start|resume, Codex's
 // per-conversation web_search, main.cjs "chat-tools") and its wiring in main.cjs / main.jsx (the Chat + menu as
 // c752b32f8 Js on source-chat-tools-menu.jsx).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -126,7 +127,7 @@ test('main.cjs: the Codex decoration asks the conversation first; "chat-tools" s
 test('main.jsx: Chat’s + menu is Js with the conversation’s switches, xN’s Plugins slot and Memory', () => {
   const main = fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
   const add = main.indexOf('case "add": {');
-  const start = main.indexOf('if (mode === "chat") {', add), end = main.indexOf('return <ChatAddMenuItems entries={chatAddMenuEntries(slots)} />;', add);
+  const start = main.indexOf('if (mode === "chat" || mode === "cowork") {', add), end = main.indexOf('return <ChatAddMenuItems entries={chatAddMenuEntries(slots, { agentMode: mode === "cowork" })} />;', add);
   assert.ok(add > 0 && start > add && end > start && end < main.indexOf('case "titlebar":'));
   const chat = main.slice(start, end);
   for (const piece of ['searchSupport({ codexNative, toolSelection, catalog: toolsCatalog })', 'chatSettingsFor(boot?.config?.chatTools, current || null)',
@@ -139,8 +140,12 @@ test('main.jsx: Chat’s + menu is Js with the conversation’s switches, xN’s
     'teach: chatTeachSlot({', 'skills: chatSkillsSlot({', 'connectors: boot?.connected ? chatConnectorsSlot(addConnectorsEntry({',
     'plugins: hostGrowthBookFlag("claude_ai_plugins_in_chat")\n                ? chatPluginsSlot(addPluginsEntry({',
     ': { type: "button", label: t(chatToolsMessages.plugins.defaultMessage), icon: "Plugin", disabled: true, tooltip: t(chatToolsMessages.pluginsUnavailableInChat.defaultMessage) }',
-    'memory: { type: "checkbox", label: t("Memory"), icon: "Memory", checked: memoryOn, closeOnClick: true']) assert.ok(chat.includes(piece), piece);
-  assert.doesNotMatch(chat, /addFolder|github|Slash commands|add-tools/, 'no Add folder / GitHub / Slash commands / Tools in Chat');
+    // composer U-ALL-FIX-1126 new#1 (DECISIONS 新增第 1 题 A): the branch serves Chat and Cowork (Js in agent mode for
+    // Cowork); Memory (ns) is Chat's chat-memory only and Add folder (wM) Cowork's with a working folder. The old pieces
+    // (`if (mode === "chat")`, `memory: { …`, no addFolder at all) encoded the Chat-only branch before that ruling.
+    'memory: mode !== "chat" ? null : { type: "checkbox", label: t("Memory"), icon: "Memory", checked: memoryOn, closeOnClick: true',
+    'addFolder: mode === "cowork" && workdir ? addFolderFromMenu : undefined']) assert.ok(chat.includes(piece), piece);
+  assert.doesNotMatch(chat, /github|Slash commands|add-tools/, 'no GitHub / Slash commands / Tools in Chat or Cowork');
   // The Code menu still renders the same host rows.
   const code = main.slice(end, main.indexOf('case "titlebar":'));
   for (const row of ['{addTeachRow}', '{addSkillsRow}', '{addConnectorsRow}', '{t("Slash commands")}', 'data-testid="add-tools"']) assert.ok(code.includes(row), row);
@@ -372,7 +377,7 @@ test('Add to project: Es’s literals (generated), the local projects as its row
   assert.ok(add.includes('defaultMessage:"Search or create a project",id:"x1GW6kgtFG"') && add.includes('l({isOpen:!0,initialName:e})'));
   // The Chat branch passes the slot (not on the projects page) and Ns goes to local-projects / the draft.
   const main = fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
-  const chat = main.slice(main.indexOf('if (mode === "chat") {', main.indexOf('case "add": {')), main.indexOf('return <ChatAddMenuItems entries={chatAddMenuEntries(slots)} />;'));
+  const chat = main.slice(main.indexOf('if (mode === "chat" || mode === "cowork") {', main.indexOf('case "add": {')), main.indexOf('return <ChatAddMenuItems entries={chatAddMenuEntries(slots, { agentMode: mode === "cowork" })} />;'));
   // r2 chat-home-r2-01 (was `{ popup: <ChatProjectPopup … /> }` on the host SearchablePopup): ks's renderPopup over the CDS rows.
   for (const piece of ['const projectSlot = section !== "projects" ? chatProjectSlot({ projects: boot?.config?.localProjects ?? [], currentProjectId, onPick: pickChatProject,',
     'onCreate: (name) => setNewProjectFor(current ? { sessionId: current, name } : { draft: true, name }) }) : undefined;',
@@ -417,6 +422,11 @@ test('C9: a reply with a web link while the conversation doesn’t search shows 
   assert.ok(html.includes('Turn on web search in Search and tools menu. Otherwise, links provided may not be accurate or up to date.'));
   assert.equal(renderToStaticMarkup(h(MW.ChatMessageWarning, {})), '', 'nothing to say: null');
   const main = fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
-  const at = main.indexOf('const chatNudge = webSearchNudge({ text: footer.text, settings: chatSettingsFor(boot?.config?.chatTools, current)');
-  assert.ok(at > 0 && main.indexOf('{chatNudge && <ChatMessageWarning showWebSearchNudge />}<SourceChatMessageActions conversationUuid={current}', at) > at, 'before the toolbar, as r1 puts fP before it');
+  // claude-6.28899.6-1to1 chat-03: the row draws the nudge before its toolbar (source-chat-message-actions.jsx), with
+  // c15d0fe8c kT "Turn on web search" on the last reply; the page passes whether, and the switch (toggleWebSearch on).
+  const at = main.indexOf('const chatNudge = webSearchNudge({ text: footer.text, ...chatNudgeInput });');
+  assert.ok(at > 0 && main.indexOf('const result = toggleWebSearch({ ...chatNudgeInput, on: true });', at) > at);
+  assert.ok(main.indexOf('webSearchNudge={chatNudge} onTurnOnWebSearch={onTurnOnWebSearch}', at) > at, 'the row gets the nudge and its action');
+  const row = fs.readFileSync(path.join(app, 'src/source-chat-message-actions.jsx'), 'utf8');
+  assert.ok(row.indexOf('<>{nudge}<ChatFeedbackContext.Provider') > 0, 'before the toolbar, as 6 puts QE before it');
 });

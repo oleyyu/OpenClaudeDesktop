@@ -71,10 +71,7 @@ function ds(e) {
           $,
           12,
           l,
-          l.formatMessage({
-            defaultMessage: "Saved draft text",
-            id: "Ue/4lPBQAy",
-          }),
+          l.formatMessage({ defaultMessage: "Pasted text", id: "ITAocR/OSW" }),
         )
       : $[13],
     x = J1($, 14, r)
@@ -209,7 +206,7 @@ function fs(e) {
           $,
           9,
           i(A.Header, {
-            children: i(Q, { defaultMessage: "Saved draft", id: "dxXfrwuTJF" }),
+            children: i(Q, { defaultMessage: "Pasted text", id: "ITAocR/OSW" }),
           }),
         )
       : $[9],
@@ -320,8 +317,8 @@ function fs(e) {
           39,
           d,
           d.formatMessage({
-            defaultMessage: "Remove saved draft?",
-            id: "Z6Mb9r9ele",
+            defaultMessage: "Remove pasted text?",
+            id: "YWynO2T/fN",
           }),
         )
       : $[40],
@@ -331,8 +328,8 @@ function fs(e) {
           41,
           d,
           d.formatMessage({
-            defaultMessage: "This is the only copy of this text.",
-            id: "tK3aS6EQE+",
+            defaultMessage: "This action cannot be undone.",
+            id: "JDJoIZ0VZp",
           }),
         )
       : $[42],

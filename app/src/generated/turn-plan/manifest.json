@@ -1836,7 +1836,7 @@
       "target": "cb6930dae.mjs",
       "source": "cb6930dae-Dw_4c1QI.js",
       "sourceSha256": "950bd57f3a1576827fbcec5c9d003598664d58f243b9886124f935f29f6d8259",
-      "sha256": "87ac97d8611c45e1e48887c65d4b6135e91f8ad4dd470fd70fb2b3855a55c10b",
+      "sha256": "d36ff37d9ceceb02db308abc0be81bfad63fa363eeea25b0bedea9a18c33c69b",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -1908,11 +1908,25 @@
           "kind": "generated"
         },
         {
+          "local": "cAe$6",
+          "from": "../../source-question-receipt-6.jsx",
+          "name": "ReceiptAnswer",
+          "via": "claude-6.28899.6 port: cac57de41-C_2Dz0RV.js#cAe",
+          "kind": "port"
+        },
+        {
           "local": "i",
           "from": "react/jsx-runtime",
           "name": "jsx",
           "via": "vendor-frame-CnSY1sxv.js:Ha",
           "kind": "react"
+        },
+        {
+          "local": "lD$6",
+          "from": "../../source-question-receipt-6.jsx",
+          "name": "ReceiptQuestionText",
+          "via": "claude-6.28899.6 port: cac57de41-C_2Dz0RV.js#lD (c88cd06ec-CfoYe1Rb.js#v)",
+          "kind": "port"
         },
         {
           "local": "lt",
@@ -3106,6 +3120,32 @@
         "if(o&&Qi(r.name))continue;",
         "F as Qi"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cb6930dae-Dw_4c1QI.js#Da",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#eH (code-20): the receipt's ring is shadow-[0_0_0_1px_var(--cds-border)] with a forced-colors outline",
+      "fromSha256": "872dc4a50b87c47a26e340072a44105777503d87219183c948cee7a91505f086",
+      "toSha256": "34e92a2ad814e46ebe9e80b5213621bc2f182e361cb185c05b3fb48b315fb1d1",
+      "from": "l=`epitaxy-question-receipt epitaxy-card-outline flex",
+      "to": "l=`epitaxy-question-receipt shadow-[0_0_0_1px_var(--cds-border)] forced-colors:not-focus-visible:outline-1 forced-colors:not-focus-visible:outline-solid forced-colors:not-focus-visible:outline-[CanvasText] flex"
+    },
+    {
+      "binding": "cb6930dae-Dw_4c1QI.js#Da",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#lAe (code-20): the question renders its `code` spans and **bold** runs (lD); zt is \"[unicode-bidi:plaintext]\" (c8187a2dc e)",
+      "fromSha256": "f759615ec70050409e579663e31662b9b45828b652b5ac3ad2bc584464680a3e",
+      "toSha256": "68c562c4e91fa9977ddabe38f56333dd6a155e4bab16c7803ec9d50bb462c77d",
+      "from": "children:Ea(e.question)},\"q\")",
+      "to": "children:i(lD$6,{text:Ea(e.question)})},\"q\")"
+    },
+    {
+      "binding": "cb6930dae-Dw_4c1QI.js#Da",
+      "why": "6.28899.6 cac57de41-C_2Dz0RV.js#lAe (code-20): the answer keeps its lines ($V) in cAe's 250px scroller, a focusable \"Your answer\" group while it overflows",
+      "fromSha256": "4b67a7124461552a6da9d8f32445c3d4b6a067ea4dc57555170e6d8aac90f929",
+      "toSha256": "16909d803007d8527ea8304b2fe4e17b458a49b7bb45473efd14e60322db2531",
+      "from": "e.choices===void 0?i(\"div\",{className:`text-body text-secondary [overflow-wrap:anywhere] ${zt}`,children:Ea(e.answer)},\"a\"):null",
+      "to": "e.choices===void 0?i(cAe$6,{text:lt(Ve(Ye(e.answer)).split(\"\\n\").map(e=>e.trim()).filter(Boolean).join(\"\\n\"))},\"a\"):null"
     }
   ]
 }

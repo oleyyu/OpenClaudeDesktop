@@ -40,7 +40,8 @@
         "n"
       ],
       "heldByViewTabs": [
-        "e"
+        "e",
+        "n"
       ]
     },
     {
@@ -529,6 +530,7 @@
         "uF",
         "vI",
         "wI",
+        "y4",
         "yI",
         "yu",
         "zF",
@@ -2647,7 +2649,15 @@
         "K_",
         "Os"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Cs",
+        "Ds",
+        "Es",
+        "Os",
+        "Ss",
+        "Ts",
+        "ws"
+      ]
     },
     {
       "target": "shared-23.mjs",
@@ -7625,7 +7635,10 @@
         "Bg",
         "Mg"
       ],
-      "heldByViewTabs": []
+      "heldByViewTabs": [
+        "Bg",
+        "Mg"
+      ]
     },
     {
       "target": "shared-39.mjs",

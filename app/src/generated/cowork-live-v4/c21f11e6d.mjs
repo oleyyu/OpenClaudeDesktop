@@ -339,7 +339,7 @@ var Sb = x((e) => {
                         "transition-colors",
                         i
                           ? "bg-neutral-30 hover:bg-neutral-30"
-                          : "hover:bg-surface-0",
+                          : "hover:bg-fill-ghost-hover",
                       ),
                       children: [
                         p("div", {
@@ -398,7 +398,7 @@ var Sb = x((e) => {
                     (e.stopPropagation(), a(!1), s());
                   },
                   className:
-                    "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-surface-0 transition-colors",
+                    "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-fill-ghost-hover transition-colors",
                   children: [
                     p("div", { className: "w-4 flex-shrink-0" }),
                     p("span", {
@@ -600,7 +600,7 @@ var jb = x(function (e) {
           x
             ? a || r
               ? h("span", {
-                  className: "flex items-center gap-2.5 py-1.5",
+                  className: "flex min-w-0 items-center gap-2.5 py-1.5",
                   children: [
                     p("span", {
                       className: qg.glyph,

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 // w13-chatui-composer-tools (research/w13-chatui.md §1.6 K2, research/w13-chatfn.md §1.5 C1/C2): the Chat card's + button
 // and + menu as 3.6556.2 builds them.
 //   - ChatAddTrigger: shared-8 kF — CdsButton {"data-testid": "chat-input-attach" (shared-1 S_), "data-chorus-callout":
@@ -22,6 +22,8 @@ import { SkillDescriptionTooltip } from './source-menu.jsx';
 import { chatAddMenu, chatAddMenuMessages } from './generated/chat-composer-menus/add-menu.mjs';
 import { splitAddMenuSlots, withAddMenuTestIds } from './generated/chat-composer-menus/add-menu-slots.mjs';
 import { t } from '../electron/i18n/index.mjs';
+import { announcePolite } from './source-live-announcer.jsx';
+import { hostGrowthBookFlag } from './host-growthbook.mjs';
 
 const message = descriptor => t(descriptor.defaultMessage);
 
@@ -106,7 +108,8 @@ export function chatAddMenuSlots({ attach, attachShortcut, screenshot, project, 
   const element = key => !hostRows[key] ? null : !React.isValidElement(hostRows[key]) && typeof hostRows[key]?.type === 'string' ? hostRows[key]
     : { type: 'element', label: ELEMENT_SLOTS[key], element: hostRows[key] };
   return {
-    addFolder: element('addFolder'), teach: element('teach'), github: element('github'), skills: element('skills'),
+    // composer U-ALL-FIX-1126 (new#1): a function is shared-8 wM's enabled row (Add folder, FolderPlus) on its click.
+    addFolder: typeof hostRows.addFolder === 'function' ? { ...items.addFolder, label: message(m.addFolder), onAction: hostRows.addFolder } : element('addFolder'), teach: element('teach'), github: element('github'), skills: element('skills'),
     plugins: element('plugins'),
     uploadFile: attach ? { ...items.uploadFile, label: message(m.addFilesOrPhotos), onAction: attach, shortcut: attachShortcut } : null,
     screenshot: screenshot ? { ...items.screenshot, label: message(m.takeAScreenshot), onAction: screenshot } : null,
@@ -229,11 +232,13 @@ function ToggleSwitch({ checked, disabled }) {
 /** c752b32f8 _a `case "toggle"`: base-ui Menu.CheckboxItem {data-testid, checked, closeOnClick (default false), onClick (none
  * while toggleDisabled), aria-disabled (toggleDisabled), className t(k({variant}), "group", cursorDefault && …), disabled}
  * around [icon span, label stack (Oa + ka), trailing span (suffix + ma)]. */
-function ToggleRow({ entry }) {
+// composer-09 r2-fix2 (port-with-citation, 6.28899.6 shared-8-DsNRSgHE.js#rD `case "toggle"`): the CheckboxItem also takes
+// `label: r` (its typeahead text) and `onKeyDown: GE`.
+function ToggleRow({ entry, describedBy }) {
   const T = ROWS.toggle;
   const { icon, label, subtitle, suffix, onAction, checked, disabled, toggleDisabled, cursorDefault, closeOnClick, testId } = entry;
-  return <BaseMenuCheckboxItem data-testid={testId} checked={checked} closeOnClick={closeOnClick !== undefined ? closeOnClick : T.closeOnClickDefault}
-    onClick={toggleDisabled ? undefined : onAction} aria-disabled={toggleDisabled || undefined}
+  return <BaseMenuCheckboxItem data-testid={testId} label={label} checked={checked} closeOnClick={closeOnClick !== undefined ? closeOnClick : T.closeOnClickDefault}
+    onClick={toggleDisabled ? undefined : onAction} onKeyDown={holdKeyDoesNotRetoggle} aria-disabled={toggleDisabled || undefined} aria-describedby={describedBy}
     className={clsx(cdsMenuItemClass({ variant: T.variant }), T.groupClass, cursorDefault && T.cursorDefaultClass)} disabled={disabled}>
     {icon !== undefined && <span className={T.iconClass}>{typeof icon === 'string' ? <CdsIcon name={icon} size={T.iconSize} /> : icon}</span>}
     <span className={T.labelStackClass}><RowText text={label} />{subtitle && <span className={ROWS.subtitleClass}>{subtitle}</span>}</span>
@@ -241,17 +246,57 @@ function ToggleRow({ entry }) {
   </BaseMenuCheckboxItem>;
 }
 
-/** c752b32f8 _a: the row itself. */
-function RowBody({ entry }) {
+/** 6.28899.6 shared-8-DsNRSgHE.js#GE: a held Enter / Space (a repeat on the row itself) does not toggle the row again. */
+function holdKeyDoesNotRetoggle(event) {
+  if (event.repeat && event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    event.preventBaseUIHandler();
+  }
+}
+/** 6.28899.6 shared-8-DsNRSgHE.js#eD: an element icon (not a CdsIcon name) sits in an aria-hidden centring span. */
+const ELEMENT_ICON_CLASS = 'flex size-full items-center justify-center';
+const withElementIcon = entry => !('icon' in entry) || !React.isValidElement(entry.icon) ? entry
+  : { ...entry, icon: <span aria-hidden className={ELEMENT_ICON_CLASS}>{entry.icon}</span> };
+// 6.28899.6 shared-8-DsNRSgHE.js#U_ (`!Mt("__gb__3058222535", e === void 0 || e)`): a row that focuses nothing keeps doing
+// so while that flag is off; the host does not serve it (host-growthbook.mjs: an unlisted flag is off), so U_ is true.
+const FOCUSES_NOTHING_FLAG = '__gb__3058222535';
+/** 6.28899.6 shared-8-DsNRSgHE.js#tD: a checkbox row that says its new state (the Web search and Research switches,
+ * index-BGZ9T-YP.js Dcn / Lsn `saysNewState: !0`) runs its action, then announces "Turned on {name}" / "Turned off {name}"
+ * (SXuqHDMMBW, `isOn: t.checked ? "no" : "yes"`: the state it turns to). shared-206 _x's `"add-menu-switch"` channel and
+ * `{masked, inFrontWindow}` have no counterpart in the host's one polite announcer (source-live-announcer.jsx). */
+function SaysNewStateRow({ entry, describedBy }) {
+  const { onAction, ...row } = entry;
+  const focusesNothing = row.focusesNothing && !hostGrowthBookFlag(FOCUSES_NOTHING_FLAG);
+  const onSay = () => {
+    onAction?.();
+    announcePolite(t(row.checked ? 'Turned off {name}' : 'Turned on {name}', { name: row.label }));
+  };
+  return <RowBody entry={{ ...row, saysNewState: false, focusesNothing, onAction: onSay }} describedBy={describedBy} />;
+}
+/** 6.28899.6 shared-8-DsNRSgHE.js#nD: a row's accessible label with its whitespace collapsed (string labels only). */
+const spokenLabel = label => typeof label === 'string' ? (label.replace(/\s+/g, ' ').trim() || undefined) : undefined;
+/** c752b32f8 _a: the row itself. composer-09 (port-with-citation, 6.28899.6 shared-8-DsNRSgHE.js#rD): a button row passes
+ * `label: nD(label)`, `hint` with `hintDir: "auto"`, `busy` / `busyLabel`, and `aria-describedby` (the describedBy $E
+ * hands it); a checkbox row passes `checkedRole`, `label`, `disabledReason` and `aria-describedby`; a toggle row
+ * `aria-describedby`. r2-fix2: every row's element icon goes through eD (withElementIcon); a button row also passes
+ * onFocus / onBlur / onPointerDown; a checkbox row with `saysNewState` and a string label is tD (SaysNewStateRow). rD's
+ * `holdsLabels` (JE) / `spokenAction` (XE) and the "toggle-submenu" (mD) / "search-input" (iD) / "connector-tool" (TD)
+ * rows have no local caller. */
+function RowBody({ entry: given, describedBy }) {
+  const entry = withElementIcon(given);
   switch (entry.type) {
-    case 'button': return <CdsDropdown.Item data-testid={entry.testId} icon={entry.icon} trailing={entry.suffix} shortcut={entry.shortcut} focusesNothing={entry.focusesNothing}
+    case 'button': return <CdsDropdown.Item data-testid={entry.testId} icon={entry.icon} trailing={entry.suffix} hint={entry.hint} hintDir="auto" labelDir={entry.labelDir}
+      label={spokenLabel(entry.label)} shortcut={entry.shortcut} focusesNothing={entry.focusesNothing}
       onClick={entry.onAction ? () => entry.onAction() : undefined} onPointerEnter={entry.onPointerEnter} onPointerLeave={entry.onPointerLeave}
-      keepOpen={entry.closeOnClick === false} disabled={entry.disabled} disabledReason={entry.disabledReason} className={groupClass(entry.className)}>
+      onFocus={entry.onFocus} onBlur={entry.onBlur} onPointerDown={entry.onPointerDown} keepOpen={entry.closeOnClick === false} disabled={entry.disabled} disabledReason={entry.disabledReason} busy={entry.busy} busyLabel={entry.busyLabel}
+      aria-describedby={describedBy} className={groupClass(entry.className)}>
       <RowLabel label={entry.label} subtitle={entry.subtitle} /></CdsDropdown.Item>;
-    case 'checkbox': return <CdsDropdown.Item data-testid={entry.testId} icon={entry.icon} checked={entry.checked ?? false} trailing={entry.suffix} onClick={entry.onAction}
-      keepOpen={entry.closeOnClick === false} disabled={entry.disabled} className={groupClass(entry.className)}>
+    case 'checkbox': if (entry.saysNewState && typeof entry.label === 'string') return <SaysNewStateRow entry={entry} describedBy={describedBy} />;
+      return <CdsDropdown.Item data-testid={entry.testId} icon={entry.icon} checked={entry.checked ?? false} checkedRole={entry.checkedRole}
+      label={spokenLabel(entry.label)} trailing={entry.suffix} focusesNothing={entry.focusesNothing} onClick={entry.onAction}
+      keepOpen={entry.closeOnClick === false} disabled={entry.disabled} disabledReason={entry.disabledReason} aria-describedby={describedBy} className={groupClass(entry.className)}>
       <RowLabel label={entry.label} subtitle={entry.subtitle} /></CdsDropdown.Item>;
-    case 'toggle': return <ToggleRow entry={entry} />;
+    case 'toggle': return <ToggleRow entry={entry} describedBy={describedBy} />;
     case 'submenu': return <SubmenuRow item={entry} />;
     case 'skill': return <SkillRow item={entry} />;
     default: return null;
@@ -259,9 +304,13 @@ function RowBody({ entry }) {
 }
 
 /** c752b32f8 ga: separators, headers, the loading skeleton row, host elements, and the rows (a tooltip wraps a row
- * in a hoverable CdsTooltip at inline-end, except a button that carries its own disabledReason). */
+ * in a hoverable CdsTooltip at inline-end, except a button or checkbox that carries its own disabledReason).
+ * composer-09 (port-with-citation, 6.28899.6 shared-8-DsNRSgHE.js#$E): a button / checkbox row with a string tooltip
+ * also gets a hidden `<span id hidden>` with the tooltip text, linked by aria-describedby (useId); a disabled one shows
+ * no hover tooltip and carries the text as its disabledReason instead (`disabledReason: o ? i : null`). */
 export function ChatAddMenuRow({ entry }) {
   const direction = useDirection();
+  const describedById = useId();
   if (entry.type === 'separator') return <CdsDropdown.Separator />;
   if (entry.type === 'section-header') return <CdsDropdown.Header>{entry.label}</CdsDropdown.Header>;
   if (entry.type === 'loading') {
@@ -273,10 +322,17 @@ export function ChatAddMenuRow({ entry }) {
   }
   if (entry.type === 'element') return entry.element;
   const { tooltip, ...item } = entry;
-  if (item.type === 'button' && item.disabledReason !== undefined) return <RowBody entry={item} />;
+  const plain = item.type === 'button' || item.type === 'checkbox';
+  if (plain && item.disabledReason !== undefined) return <RowBody entry={item} />;
   if (!tooltip) return <RowBody entry={item} />;
-  return <CdsTooltip hoverable={ROWS.tooltip.hoverable} content={tooltip} side={inlineSide(ROWS.tooltip.side, direction)} sideOffset={ROWS.tooltip.sideOffset}>
-    <div><RowBody entry={item} /></div>
+  const textTip = plain && typeof tooltip === 'string';
+  const disabledTip = textTip && item.disabled === true;
+  const describedBy = disabledTip ? undefined : describedById;
+  return <CdsTooltip hoverable={ROWS.tooltip.hoverable} content={disabledTip ? undefined : tooltip} side={inlineSide(ROWS.tooltip.side, direction)} sideOffset={ROWS.tooltip.sideOffset}>
+    <div>
+      {textTip ? <RowBody entry={{ ...item, disabledReason: disabledTip ? tooltip : null }} describedBy={describedBy} /> : <RowBody entry={item} describedBy={describedBy} />}
+      {describedBy && <span id={describedBy} hidden>{tooltip}</span>}
+    </div>
   </CdsTooltip>;
 }
 const rowElement = (entry, index) => <ChatAddMenuRow key={'label' in entry ? `${entry.label}-${index}` : index} entry={entry} />;
@@ -294,6 +350,16 @@ export function ChatAddMenuItems({ entries }) {
  */
 export function ChatAddMenu({ open = false, onOpenChange, trigger, children }) {
   const { popup } = chatAddMenu;
+  // composer-08 (port-with-citation, 6.28899.6 shared-8-DsNRSgHE.js#kv, 4.16336.0 wP): while the menu is open a file drag
+  // entering the window closes it — `(D ?? document).addEventListener("dragenter", e => e.dataTransfer?.types
+  // .includes("Files") === !0 && (A(!1), ue()), !0)`. kv's double-click upload (4.16336.0 plus_button_double_click) is
+  // gone in 6.28899.6; the host never had it. kv's press / hover / focus open tracking is telemetry (no host sink).
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDragEnter = event => { if (event.dataTransfer?.types.includes('Files') === true) onOpenChange?.(false); };
+    document.addEventListener('dragenter', onDragEnter, true);
+    return () => document.removeEventListener('dragenter', onDragEnter, true);
+  }, [open, onOpenChange]);
   return <CdsDropdown.Root open={open} onOpenChange={onOpenChange} sheetTitle={message(chatAddMenuMessages.add)}>
     <CdsDropdown.Trigger render={trigger} />
     <CdsDropdown.Popup align={popup.align} side={popup.side} sideOffset={popup.sideOffset} collisionPadding={popup.collisionPadding}

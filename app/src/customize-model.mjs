@@ -24,16 +24,8 @@ export function skillDisplayName(skill) {
   return text(skill?.interface?.displayName).trim() || text(skill?.name);
 }
 
-// A core's built-in commands it translates on its own client (the bridge tags them with localizationKey): the app's
-// translation of the core's English text, so zh-CN reads like the core's own UI (MiMo tui/i18n en.ts / zh.ts).
-const KNOWN_SKILL_DESCRIPTIONS = {
-  'mimo.slash.init':() => t('guided AGENTS.md setup'),
-  'mimo.slash.review':() => t('review changes [commit|branch|pr], defaults to uncommitted'),
-  'mimo.slash.dream':() => t('manually consolidate project memory from memory files and raw trajectory'),
-  'mimo.slash.distill':() => t('find repeated workflows in recent work and package them into skills, subagents, or commands'),
-  'mimo.slash.goal':() => t('set a stop-condition goal; runs until a judge says it’s met. /goal clear to abort'),
-  'mimo.slash.deep-research':() => t('deep multi-source, fact-checked research report (runs the deep-research workflow)'),
-};
+// A core's built-in commands it translates on its own client (the bridge tags them with localizationKey).
+const KNOWN_SKILL_DESCRIPTIONS = {};
 
 export function skillDescription(skill) {
   const key = text(skill?.localizationKey);

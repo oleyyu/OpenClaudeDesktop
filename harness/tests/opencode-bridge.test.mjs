@@ -19,7 +19,7 @@ import { BridgeConfig, FALLBACK_SHELL, agentShell, parseJsonc, providerOverlay, 
 import { FAIL_CLOSED_PROFILE, seatbeltProfile, shellWrapper } from '../packages/opencode-bridge/src/sandbox.js'
 import { pluginSource } from '../packages/opencode-bridge/src/plugin.js'
 import { McpToolCache } from '../packages/opencode-bridge/src/mcp-tools.js'
-import { Bridge, LiveThread, capabilitiesFor, keptCatalogs, loginInputs, signOutElsewhere } from '../packages/opencode-bridge/src/index.js'
+import { Bridge, LiveThread, OPENCODE_PROGRESS_NOTE, capabilitiesFor, keptCatalogs, loginInputs, opencodeNeedsProgressNote, signOutElsewhere } from '../packages/opencode-bridge/src/index.js'
 import { PassThrough } from 'node:stream'
 
 const made = []
@@ -30,14 +30,11 @@ const READ = FLAVORS.opencode.readTools
 // ------------------------------------------------------------------ flavor
 
 test('flavor comes from the binary name or the cores/<id>/ path', () => {
-  assert.equal(flavorFromPath('/x/cores/mimo/0.1.15/mimo'), 'mimo')
-  assert.equal(flavorFromPath('/Users/a/.mimocode/bin/mimo'), 'mimo')
   assert.equal(flavorFromPath('/opt/homebrew/bin/opencode'), 'opencode')
   assert.equal(flavorFromPath('/data/cores/opencode/state'), 'opencode')
-  assert.equal(flavorFromPath('/data/cores/mimo/state'), 'mimo')
   assert.equal(flavorFromPath('/usr/bin/node'), null)
-  assert.equal(FLAVORS.mimo.envPrefix, 'MIMOCODE')
-  assert.equal(FLAVORS.mimo.promptRoute, 'message')
+  assert.equal(FLAVORS.opencode.envPrefix, 'OPENCODE')
+  assert.equal(FLAVORS.opencode.promptRoute, 'prompt_async')
 })
 
 // ------------------------------------------------------------------ permission modes
@@ -368,73 +365,28 @@ test('turn errors: provider 4xx answers are not connection problems', () => {
 
 test('credentials: a free tier or a keyless built-in provider is not an account', () => {
   const home = tmp()
-  const file = authFile(FLAVORS.mimo, { HOME: home })
-  assert.equal(file, path.join(home, '.local/share/mimocode/auth.json'))
+  const file = authFile(FLAVORS.opencode, { HOME: home })
+  assert.equal(file, path.join(home, '.local/share/opencode/auth.json'))
   assert.equal(authFile(FLAVORS.opencode, { HOME: home, XDG_DATA_HOME: '/d' }), '/d/opencode/auth.json')
   assert.deepEqual(storedCredentials(file), {})
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, JSON.stringify({ anthropic: { type: 'api', key: 'k' }, xiaomi: { type: 'oauth', refresh: 'r' }, broken: 3 }))
+  fs.writeFileSync(file, JSON.stringify({ anthropic: { type: 'api', key: 'k' }, openai: { type: 'oauth', refresh: 'r' }, broken: 3 }))
   const stored = storedCredentials(file)
-  assert.deepEqual(stored, { anthropic: 'api', xiaomi: 'oauth' })
-  const context = { stored: {}, free: FLAVORS.mimo.freeProviders, settings: ['fake'] }
-  // MiMo, fresh: xiaomi comes from the built-in config without a key; mimo is the anonymous free tier.
-  const xiaomi = { id: 'xiaomi', source: 'config', env: ['XIAOMI_API_KEY'], options: {} }
-  const mimo = { id: 'mimo', source: 'config', env: [], options: { apiKey: 'anonymous' } }
-  assert.equal(credentialOf(xiaomi, context), null)
-  assert.equal(credentialOf(mimo, context), null)
-  assert.equal(providerRank(xiaomi, context), 2)
-  assert.equal(providerRank(mimo, context), 1)
-  assert.equal(credentialOf(xiaomi, { ...context, stored }), 'oauth')
-  assert.equal(credentialOf({ ...xiaomi, source: 'env' }, context), 'env')
+  assert.deepEqual(stored, { anthropic: 'api', openai: 'oauth' })
+  const context = { stored: {}, free: FLAVORS.opencode.freeProviders, settings: ['fake'] }
   // OpenCode Zen: the public key is not a credential; a stored Zen key is.
   const zen = { id: 'opencode', source: 'custom', env: ['OPENCODE_API_KEY'], options: { apiKey: 'public' } }
   assert.equal(credentialOf(zen, { free: FLAVORS.opencode.freeProviders }), null)
   assert.equal(credentialOf(zen, { free: FLAVORS.opencode.freeProviders, stored: { opencode: 'api' } }), 'api')
+  assert.equal(providerRank(zen, context), 1)
+  assert.equal(freeTierActive(FLAVORS.opencode), true, 'OpenCode Zen has no sunset')
   // Settings › Models providers, keys in config, and providers that need no key.
   assert.equal(credentialOf({ id: 'fake', source: 'config', options: {} }, context), 'settings')
   assert.equal(credentialOf({ id: 'corp', source: 'config', env: ['CORP_KEY'], options: { apiKey: 'sk-1' } }, context), 'config')
   assert.equal(credentialOf({ id: 'ollama', source: 'config', env: [], options: { baseURL: 'http://127.0.0.1:11434/v1' } }, context), 'none')
 })
 
-test('MiMo Auto after its sunset: neither free nor a default, under More models; the ended-API error asks for a sign-in', async () => {
-  assert.equal(freeTierActive(FLAVORS.mimo, Date.parse('2026-07-26T09:59:00Z')), true)
-  assert.equal(freeTierActive(FLAVORS.mimo, Date.parse('2026-07-26T10:00:00Z')), false)
-  assert.equal(freeTierActive(FLAVORS.opencode), true, 'OpenCode Zen has no sunset')
-  const context = { stored: {}, free: FLAVORS.mimo.freeProviders, ended: FLAVORS.mimo.freeProviders, settings: [] }
-  const catalog = new ModelCatalog(async () => ({
-    providers: [
-      { id: 'xiaomi', name: 'Xiaomi', source: 'config', env: ['XIAOMI_API_KEY'], options: {}, models: { 'mimo-pro-ultraspeed': { id: 'mimo-pro-ultraspeed', name: 'Pro Ultraspeed', cost: { input: 4 } } } },
-      { id: 'mimo', name: 'MiMo', source: 'config', env: [], options: { apiKey: 'anonymous' }, models: { 'mimo-auto': { id: 'mimo-auto', name: 'MiMo Auto', cost: { input: 0 } } } },
-    ],
-    default: { xiaomi: 'mimo-pro-ultraspeed', mimo: 'mimo-auto' },
-  }), { rank: (provider) => providerRank(provider, context) })
-  assert.equal(providerRank({ id: 'mimo', source: 'config', env: [], options: { apiKey: 'anonymous' } }, context), 3)
-  assert.equal(await catalog.defaultId(), 'xiaomi/mimo-pro-ultraspeed')
-  assert.equal((await catalog.codexModels()).find((model) => model.id === 'mimo/mimo-auto').section, 'overflow')
-  assert.equal(errorInfoOf({ name: 'Error', message: 'MiMo free API service has ended. Sign in or configure a third-party API.' }).codexErrorInfo, 'unauthorized')
-})
-
 test('model/list on a fresh install: the free tier is the default and stays in the main list', async () => {
-  const context = { stored: {}, free: FLAVORS.mimo.freeProviders, settings: [] }
-  const fresh = new ModelCatalog(async () => ({
-    providers: [
-      { id: 'xiaomi', name: 'Xiaomi', source: 'config', env: ['XIAOMI_API_KEY'], options: {}, models: { 'mimo-pro-ultraspeed': { id: 'mimo-pro-ultraspeed', name: 'Pro Ultraspeed', cost: { input: 4 } } } },
-      { id: 'mimo', name: 'MiMo', source: 'config', env: [], options: { apiKey: 'anonymous' }, models: { 'mimo-auto': { id: 'mimo-auto', name: 'MiMo Auto', cost: { input: 0 } } } },
-    ],
-    default: { xiaomi: 'mimo-pro-ultraspeed', mimo: 'mimo-auto' },
-  }), { rank: (provider) => providerRank(provider, context) })
-  assert.equal(await fresh.defaultId(), 'mimo/mimo-auto')
-  const models = await fresh.codexModels()
-  assert.equal(models.find((model) => model.id === 'mimo/mimo-auto').section, 'main')
-  // The keyless provider's models move under More models while something usable exists.
-  assert.equal(models.find((model) => model.id === 'xiaomi/mimo-pro-ultraspeed').section, 'overflow')
-  // Signed in to xiaomi: its default wins and the free tier moves to More models.
-  context.stored = { xiaomi: 'oauth' }
-  fresh.invalidate()
-  assert.equal(await fresh.defaultId(), 'xiaomi/mimo-pro-ultraspeed')
-  const signed = await fresh.codexModels()
-  assert.equal(signed.find((model) => model.id === 'mimo/mimo-auto').section, 'overflow')
-  assert.equal(signed.find((model) => model.id === 'xiaomi/mimo-pro-ultraspeed').section, 'main')
   // OpenCode, fresh: only Zen's free models; the default (and the rest) stay main.
   const zen = { stored: {}, free: FLAVORS.opencode.freeProviders, settings: [] }
   const opencode = new ModelCatalog(async () => ({
@@ -523,6 +475,17 @@ test('usage folds: daily buckets, streaks, stats by model and hour', () => {
   assert.equal(usage.summary.currentStreakDays, 1)
   assert.equal(usage.summary.longestRunningTurnSec, 61)
   assert.equal(usage.opencode.costUsd, 0.5)
+  // breakdown (Settings › Usage tiles, panels and days): reasoning counts as output, the model by its own id.
+  const { breakdown } = usage
+  assert.equal(breakdown.priced, true)
+  assert.deepEqual(breakdown.allTime, { tokens: 135, inputTokens: 100, cacheReadTokens: 20, cacheWriteTokens: 0, outputTokens: 15, unpricedTokens: 0, costUsd: 0.5 })
+  assert.deepEqual(breakdown.today, breakdown.allTime)
+  assert.deepEqual(breakdown.models, [{ model: 'p/m', displayName: 'm', tokens: 135, costUsd: 0.5 }])
+  assert.deepEqual(breakdown.daily, [{ date: localDayKey(day), tokens: 135, costUsd: 0.5 }])
+  // Every step free: tokens only.
+  const free = accountUsage([foldSession([{ info: { id: 'a2', role: 'assistant', time: { created: day }, providerID: 'opencode', modelID: 'x-free', cost: 0, tokens: { input: 5, output: 1 } }, parts: [] }])], localDayKey(day))
+  assert.equal(free.breakdown.priced, false)
+  assert.deepEqual(free.breakdown.models, [{ model: 'opencode/x-free', displayName: 'x-free', tokens: 6, costCny: null }])
   const stats = codeStats([fold])
   assert.deepEqual(stats.dailyActivity, [{ date: localDayKey(day), messageCount: 2, sessionCount: 1, toolCallCount: 1 }])
   assert.equal(stats.modelUsage['p/m'].cacheReadInputTokens, 20)
@@ -564,10 +527,6 @@ test('config overlay: custom providers by env reference, MCP both ways, skills a
   assert.equal(env.SHELL, opencode.shellPath)
   assert.ok(fs.existsSync(path.join(state, 'config/plugin/code-desktop.js')))
   assert.ok(fs.statSync(opencode.shellPath).mode & 0o100)
-  const mimo = new BridgeConfig({ flavor: FLAVORS.mimo, stateDir: tmp(), env: { HOME: tmp() } })
-  assert.equal(mimo.overlay().shell, undefined)
-  assert.ok(mimo.configPath.endsWith('mimocode.json'))
-  assert.equal(mimo.write().MIMOCODE_CONFIG_DIR, path.join(mimo.stateDir, 'config'))
 })
 
 test('parseJsonc reads OpenCode config files: comments and trailing commas, strings untouched', () => {
@@ -613,10 +572,6 @@ test('the shell wrapper runs the user\'s own shell: OpenCode `shell` config, els
   // The bridge's own wrapper (an inherited $SHELL) never counts as the user's shell.
   fs.rmSync(path.join(home, '.config/opencode/opencode.jsonc'))
   assert.equal(config({ SHELL: env.SHELL }).userShell(), FALLBACK_SHELL)
-  // MiMo has no `shell` key: $SHELL only.
-  const mimo = new BridgeConfig({ flavor: FLAVORS.mimo, stateDir: path.join(home, 'mimo'), env: { HOME: home, PATH: bin, SHELL: '/bin/sh' } })
-  assert.equal(mimo.userShell(), '/bin/sh')
-  assert.equal(path.basename(mimo.write().SHELL), 'sh')
 })
 
 // ------------------------------------------------------------------ sandbox (real Seatbelt)
@@ -722,7 +677,7 @@ rl.on('line', (line) => { const m = JSON.parse(line)
 })
 
 test('initialize capabilities match the descriptors\' implies', async () => {
-  for (const id of ['opencode', 'mimo']) {
+  for (const id of ['opencode']) {
     const capabilities = capabilitiesFor(FLAVORS[id])
     const { default: descriptor } = await import(`../../app/electron/cores/${id}.mjs`)
     for (const [key, value] of Object.entries(descriptor.implies)) {
@@ -730,8 +685,7 @@ test('initialize capabilities match the descriptors\' implies', async () => {
       if (Array.isArray(value)) { assert.equal(capabilities[key], undefined, `${id} ${key}`); continue }
       assert.equal(capabilities[key], value, `${id} ${key}`)
     }
-    // MiMo's workflow tool projects as item.workflowRun (projection.js mimoWorkflowRun); OpenCode has none.
-    assert.equal(capabilities.modelWorkflows, id === 'mimo')
+    assert.equal(capabilities.modelWorkflows, false)
     assert.equal(capabilities.customProviders, true)
     assert.ok(capabilities.unsupportedMethods.includes('thread/rollback'))
     assert.equal(JSON.stringify(descriptor), JSON.stringify(JSON.parse(JSON.stringify(descriptor))))
@@ -783,16 +737,13 @@ test('account/read: another vendor\'s browser sign-in is named, never read as Ch
   assert.deepEqual(read.account, { type: 'chatgpt', email: null, planType: 'GitHub Copilot' })
   assert.equal(read.requiresOpenaiAuth, false)
   assert.equal(read.opencode.freeTier.provider, 'opencode')
-  const mimo = accountBridge('mimo', { all: [{ id: 'xiaomi', name: 'Xiaomi' }], connected: ['xiaomi'] })
-  mimo.store({ xiaomi: { type: 'oauth' } })
-  assert.equal((await mimo.bridge.readAccount()).account.planType, 'Xiaomi MiMo')
   const env = accountBridge('opencode', { all: [{ id: 'anthropic', name: 'Anthropic', source: 'env', env: ['ANTHROPIC_API_KEY'] }], connected: ['anthropic'] })
   const keyed = await env.bridge.readAccount()
   assert.deepEqual(keyed.account, { type: 'apiKey' })
   assert.equal(keyed.opencode.canSignOut, false)
   const message = signOutElsewhere(FLAVORS.opencode, keyed.opencode.providers)
   assert.match(message, /Anthropic reads its key from an environment variable/)
-  assert.match(signOutElsewhere(FLAVORS.mimo, [{ name: 'Fake Lab', auth: 'settings' }]), /Settings › Models/)
+  assert.match(signOutElsewhere(FLAVORS.opencode, [{ name: 'Fake Lab', auth: 'settings' }]), /Settings › Models/)
   assert.match(signOutElsewhere(FLAVORS.opencode, [{ name: 'Local', auth: 'none' }]), /needs no sign-in/)
 })
 
@@ -887,9 +838,9 @@ test('a repeated-call (doom loop) card offers no "Allow for this session" (decid
   assert.equal(cards.at(-1).params.sessionGrantable, true)
 })
 
-test('MiMo bash_delete (an irreversible delete) always asks a person, even in Auto; Bypass allows it, read-only modes refuse it, no grant covers it', () => {
+test('bash_delete (an irreversible delete) always asks a person, even in Auto; Bypass allows it, read-only modes refuse it, no grant covers it', () => {
   const request = { permission: 'bash_delete', patterns: ['rm -rf junkdir'], always: ['rm *'], metadata: { command: 'rm -rf junkdir', deletes: ['junkdir'] } }
-  const options = { tool: 'bash', readTools: FLAVORS.mimo.readTools, cwd: '/w' }
+  const options = { tool: 'bash', readTools: FLAVORS.opencode.readTools, cwd: '/w' }
   for (const mode of ['auto', 'acceptEdits', 'ask']) assert.deepEqual(decide({ mode }, request, options), { action: 'ask', reason: 'This command permanently deletes files.' }, mode)
   assert.deepEqual(decide({ mode: 'bypass' }, request, options), { action: 'allow' })
   assert.equal(decide({ mode: 'plan' }, request, options).action, 'reject')
@@ -966,7 +917,7 @@ test('rewind with restoreFiles runs OpenCode\'s own revert; history only still d
       assert.deepEqual(thread.projector.revert, { messageID: 'msg_2' })
     } else assert.deepEqual(calls.map((call) => [call.method, call.route]), [['DELETE', '/session/ses_r/message/msg_3'], ['DELETE', '/session/ses_r/message/msg_2']])
   }
-  for (const id of ['opencode', 'mimo']) {
+  for (const id of ['opencode']) {
     const capabilities = capabilitiesFor(FLAVORS[id])
     assert.equal(capabilities.rewindFiles, true)
     assert.equal(capabilities.forkCwd, false, '/cd is hidden: a session keeps its folder')
@@ -983,30 +934,24 @@ test('connector sign-out removes OpenCode\'s stored sign-in and disconnects it i
   await assert.rejects(bridge.mcpLogout({}), /name is required/)
 })
 
-test('core settings: MiMo telemetry opt-out and compaction/memory switches, OpenCode web search', async () => {
-  const { coreSettingDefs, coreSettingsConfig, coreSettingsEnv, coreSettingsView, storedCoreSettings } = await import('../packages/opencode-bridge/src/core-settings.js')
-  const settings = { coreSettings: { 'privacy.usageStatisticsEnabled': false, 'compaction.max_context': 300000, 'dream.auto': true, 'bogus': 1, 'compaction.auto': 'x' } }
-  assert.deepEqual(coreSettingsEnv(settings, FLAVORS.mimo), { MIMOCODE_ENABLE_ANALYSIS: 'false' })
-  assert.deepEqual(coreSettingsConfig(settings, FLAVORS.mimo), { compaction: { max_context: 300000 }, dream: { auto: true } })
-  const view = coreSettingsView(coreSettingDefs(FLAVORS.mimo), storedCoreSettings(settings, FLAVORS.mimo))
-  assert.equal(view.find((row) => row.key === 'compaction.auto').value, null, 'an invalid stored value reads as the default')
+test('core settings: OpenCode web search and validation', async () => {
+  const { coreSettingDefs, coreSettingsEnv, coreSettingsView, storedCoreSettings } = await import('../packages/opencode-bridge/src/core-settings.js')
   assert.deepEqual(coreSettingsEnv({ coreSettings: { 'websearch.enabled': true } }, FLAVORS.opencode), { OPENCODE_ENABLE_EXA: '1' })
   assert.deepEqual(coreSettingsEnv({}, FLAVORS.opencode), {})
-  // Through the bridge: written to its own settings.json, the env reaches serverEnv and the overlay gets the config keys.
-  const { bridge } = stubBridge('mimo', () => ({}))
+  const view = coreSettingsView(coreSettingDefs(FLAVORS.opencode), storedCoreSettings({ coreSettings: { 'websearch.enabled': 'bad' } }, FLAVORS.opencode))
+  assert.equal(view.find((row) => row.key === 'websearch.enabled').value, null, 'an invalid stored value reads as the default')
+  const { bridge } = stubBridge('opencode', () => ({}))
   bridge.restartServer = async () => true
   bridge.reloadConfig = async () => true
-  await bridge.coreSettingsWrite({ key: 'privacy.usageStatisticsEnabled', value: false })
-  assert.equal(bridge.serverEnv().MIMOCODE_ENABLE_ANALYSIS, 'false')
-  await bridge.coreSettingsWrite({ key: 'memory.disable_write', value: true })
-  assert.equal(bridge.config.overlay().memory.disable_write, true)
+  await bridge.coreSettingsWrite({ key: 'websearch.enabled', value: true })
+  assert.equal(bridge.serverEnv().OPENCODE_ENABLE_EXA, '1')
   const read = bridge.coreSettingsRead()
-  assert.equal(read.settings.find((row) => row.key === 'memory.disable_write').value, true)
-  await bridge.coreSettingsWrite({ key: 'memory.disable_write', value: null })
-  assert.equal(bridge.config.overlay().memory, undefined)
+  assert.equal(read.settings.find((row) => row.key === 'websearch.enabled').value, true)
+  await bridge.coreSettingsWrite({ key: 'websearch.enabled', value: null })
+  assert.equal(bridge.serverEnv().OPENCODE_ENABLE_EXA, undefined)
   await assert.rejects(bridge.coreSettingsWrite({ key: 'nope', value: true }), /Unknown setting/)
-  await assert.rejects(bridge.coreSettingsWrite({ key: 'compaction.max_context', value: -5 }), /Invalid value/)
-  assert.equal(capabilitiesFor(FLAVORS.mimo).coreSettings, true)
+  await assert.rejects(bridge.coreSettingsWrite({ key: 'websearch.enabled', value: 'yes' }), /Invalid value/)
+  assert.equal(capabilitiesFor(FLAVORS.opencode).coreSettings, true)
 })
 
 test('sign-in: GitHub Copilot\'s device code starts with its select default, prompt inputs reach authorize', async () => {
@@ -1027,4 +972,41 @@ test('sign-in: GitHub Copilot\'s device code starts with its select default, pro
   assert.deepEqual(calls.filter((call) => call.route.endsWith('/oauth/authorize')).at(-1).body, { method: 0, inputs: { deploymentType: 'enterprise', enterpriseUrl: 'co.ghe.com' } })
   await assert.rejects(bridge.loginStart({ type: 'chatgpt', codeDesktop: { provider: 'gitlab' } }), /no browser sign-in/)
   for (const entry of bridge.logins.values()) entry.controller.abort()
+})
+
+test('OpenCode progress narration note: added to runtime instructions for Refuseless / DeepSeek / Gemini models only', () => {
+  assert.equal(opencodeNeedsProgressNote('refuseless/deepseek-v4.1-flash-abliterated-fast'), true)
+  assert.equal(opencodeNeedsProgressNote('deepseek/deepseek-chat'), true)
+  assert.equal(opencodeNeedsProgressNote('google/gemini-3-pro'), true)
+  assert.equal(opencodeNeedsProgressNote('anthropic/claude-opus-5-5-fast'), false)
+  assert.equal(opencodeNeedsProgressNote('openai/gpt-5.4'), false)
+  assert.equal(opencodeNeedsProgressNote(null), false)
+
+  const { bridge } = stubBridge('opencode', () => ({}))
+  bridge.appTools = { name: 'code_desktop', command: 'node', args: [], env: {}, instructions: 'App tools.' }
+  const readRuntime = (id) => JSON.parse(fs.readFileSync(path.join(bridge.config.runtimeDir, 'sessions', `${id}.json`), 'utf8'))
+
+  const ds = new LiveThread(bridge, { info: { id: 'ses_ds', directory: '/w' } })
+  ds.model = 'refuseless/deepseek-v4.1-flash-abliterated-fast'
+  ds.custom = { systemPrompt: null, instructions: 'Project rule.', developer: null, modelParams: null }
+  ds.writeRuntime()
+  assert.equal(readRuntime('ses_ds').instructions, `Project rule.\n\n${OPENCODE_PROGRESS_NOTE}`)
+
+  // Custom systemPrompt suppresses the default narration note; Claude models do not get it; workflow agents do not get it.
+  ds.custom = { systemPrompt: 'Custom prompt.', instructions: 'Project rule.', developer: null, modelParams: null }
+  ds.writeRuntime()
+  assert.equal(readRuntime('ses_ds').instructions, 'Project rule.')
+
+  const claude = new LiveThread(bridge, { info: { id: 'ses_cl', directory: '/w' } })
+  claude.model = 'anthropic/claude-opus-5-5-fast'
+  claude.custom = { systemPrompt: null, instructions: null, developer: null, modelParams: null }
+  claude.writeRuntime()
+  assert.equal(readRuntime('ses_cl').instructions, null)
+
+  bridge.store.update('ses_wf', { cwd: '/w', workflowAgent: true })
+  const wf = new LiveThread(bridge, { info: { id: 'ses_wf', directory: '/w' } })
+  wf.model = 'refuseless/deepseek-v4.1-flash-abliterated-fast'
+  wf.custom = { systemPrompt: null, instructions: null, developer: null, modelParams: null }
+  wf.writeRuntime()
+  assert.equal(readRuntime('ses_wf').instructions, null)
 })

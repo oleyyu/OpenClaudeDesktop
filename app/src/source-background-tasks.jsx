@@ -10,8 +10,10 @@ import {pA as relativeTime} from './generated/routines-shared/shared-2-TF8v67kg.
 // "StopFilled"`, "xs" inside the pane frame's panels context), the workflow card's own (scripts/extract-workflow-card-v4.mjs).
 import {TaskStopButton} from './generated/workflow-card-v4/index.mjs';
 // W14-code r4 r4pa-05: the empty list is the EmptyState (cc0a875c8 t, cccc2cf0a nd), as source-agent.jsx uses it.
-import {f as EmptyState} from './generated/code-routines/cc0a875c8-Ba9KI-Fw.mjs';
-import {createDismissedTasksStore,createTaskRowsStore,loopDaysLeft,stopsInLabel,monitorTasks,previewServerTasks,scheduledLoops,taskKindLabel,taskOutput,taskSections} from './background-tasks-model.mjs';
+// panes-07 fix2: 6.28899.6 c9bd7af9c-CB9eJenD.js KN = `vu {icon: "AgentsSimple", title: GN}`, vu = cc0a875c8-DDCwgnzc.js#t
+// (6's rebuilt EmptyState), so the list takes the host port of it, not the 3.6556.2 code-routines cut.
+import {PanePlaceholder as EmptyState} from './source-pane-placeholder-v6.jsx';
+import {createDismissedTasksStore,createTaskRowsStore,sharedTaskRowsStore,loopDaysLeft,stopsInLabel,monitorTasks,previewServerTasks,scheduledLoops,taskKindLabel,taskOutput,taskSections,restorableRunningTaskIds,settledStoppingTaskIds} from './background-tasks-model.mjs';
 import { formatDuration } from './command-row-model.mjs';
 import { SourceAnsiText } from './source-ansi-text.jsx';
 import { SourceCommandLine } from './source-command.jsx';
@@ -28,7 +30,7 @@ import { compactTokens } from './context-usage-model.mjs';
 // ES/wS/TS: one dismissed-task store for the pane header's Clear button and the list.
 export const dismissedTasksStore=createDismissedTasksStore((()=>{try{return globalThis.localStorage;}catch{return null;}})());
 // c03935b01 openTaskRowsBySession / stoppingIdsBySession: open rows and pending stops outlive the pane and session switches.
-export const taskRowsStore=createTaskRowsStore();
+export const taskRowsStore=sharedTaskRowsStore;
 /** rw (cccc2cf0a :12505-12522): the header's ghost Trash button; aria-disabled (opacity) while nothing has finished.
  * W14-code r3 fr3-08: the CDS Button itself, as 3.6556.2 cccc2cf0a draws it: `u(F,{variant:"ghost",icon:"Trash",
  * "aria-disabled":a,className:"aria-disabled:opacity-disabled",onClick:o,"aria-label":s,iconOnly:!0})`. */
@@ -58,7 +60,18 @@ export function SourceTaskOutput({task,sessionId}) {
   </div>;
 }
 // OC (cccc2cf0a :11432-11446): a running Monitor's countdown to its deadline, hidden in the last second.
-function StopsIn({stopsAt}){const [now,setNow]=useState(Date.now);useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);const label=stopsInLabel(stopsAt,now,getLocale());return label?<span className="tabular-nums">{label}</span>:null;}
+function StopsIn({stopsAt}){
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{
+  const cur0=Date.now();
+  setNow(cur0);
+  if(!Number.isFinite(stopsAt)||stopsAt-cur0<1000)return undefined;
+  const timer=setInterval(()=>{const cur=Date.now();setNow(cur);if(stopsAt-cur<1000)clearInterval(timer);},1000);
+  return()=>clearInterval(timer);
+ },[stopsAt]);
+ const label=stopsInLabel(stopsAt,now,getLocale());
+ return label?<span className="tabular-nums">{label}</span>:null;
+}
 function Elapsed({task}){const [now,setNow]=useState(Date.now);useEffect(()=>{if(task.status!=='running'||!Number.isFinite(task.startedAt))return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[task.status,task.startedAt]);const ms=task.status==='running'&&Number.isFinite(task.startedAt)?Math.max(0,now-task.startedAt):task.durationMs;return Number.isFinite(ms)?<span className="tabular-nums">{formatDuration(ms/1000)}</span>:null;}
 // The session folder's preview servers (preview-service.cjs state), pushed as they change.
 // Both feeds are null until their first answer, so a remounted list keeps a pending stop until it knows the state.
@@ -69,7 +82,17 @@ function useAppFeed(sessionId,desktop,action,kind,key){const [list,setList]=useS
 const loopValue=chunks=><span className="text-secondary">{chunks}</span>;
 // W14-code r6 r6pa-06: cccc2cf0a eN — `u("span",{className:"tabular-nums",children:u(Z,{defaultMessage:"Next <v>{countdown}</v>",
 // id:"APhUc9212r",values:{countdown:o,v:jM}})})`.
-function Countdown({at}){const [now,setNow]=useState(Date.now);useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);return <span className="tabular-nums"><StartMessage defaultMessage="Next <v>{countdown}</v>" id="APhUc9212r" values={{countdown:formatDuration(Math.max(0,at-now)/1000),v:loopValue}}/></span>;}
+function Countdown({at}){
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{
+  const cur0=Date.now();
+  setNow(cur0);
+  if(!Number.isFinite(at)||cur0>=at)return undefined;
+  const timer=setInterval(()=>{const cur=Date.now();setNow(cur);if(cur>=at)clearInterval(timer);},1000);
+  return()=>clearInterval(timer);
+ },[at]);
+ return <span className="tabular-nums"><StartMessage defaultMessage="Next <v>{countdown}</v>" id="APhUc9212r" values={{countdown:formatDuration(Math.max(0,at-now)/1000),v:loopValue}}/></span>;
+}
 // zM: a running preview server's uptime (tabular-nums), in the UI language (formatDuration is the transcript timer's wording).
 function Uptime({startedAt}){const [now,setNow]=useState(Date.now);useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);return <span className="tabular-nums">{formatDuration(Math.max(0,now-startedAt)/1000)}</span>;}
 // W14-code r6 r6pa-06: cccc2cf0a $M — the loop / preview server card shell (Vn("panels") is fizzy-lake off, so the
@@ -133,7 +156,7 @@ function PreviewServerCard({server,stopping,onStop}){const failed=server.status=
 export function finishedSectionOpen(stored,sections,openRows){
  return stored??(sections.running.length===0||sections.finished.some(task=>task.kind==='bash'&&openRows.get(task.id)===true));
 }
-export function SourceBackgroundTasks({tasks:coreTasks,sessionId,onOpen,onStop,renderWorkflow,focusTask,onFocusDone,error,finishedExpanded,onFinishedExpanded,desktop=globalThis.desktop}){
+export function SourceBackgroundTasks({tasks:coreTasks,sessionId,onOpen,onStop,renderWorkflow,focusTask,onFocusDone,connected=true,workflowsLoaded=true,backgroundFresh=true,backgroundSettled=true,sessionLoaded=true,backgroundSnapshot=null,backgroundStarts=null,sharedTerminals=null,error,finishedExpanded,onFinishedExpanded,desktop=globalThis.desktop}){
  // Monitor commands are tasks of their own (Claude's monitor_mcp rows); scheduled prompts are Loop / Once rows.
  const monitorFeed=useAppFeed(sessionId,desktop,'monitor-state','monitors','monitors'),loopFeed=useAppFeed(sessionId,desktop,'schedule-state','schedules','jobs'),loops=scheduledLoops(loopFeed);
  const tasks=React.useMemo(()=>[...coreTasks,...monitorTasks(monitorFeed)],[coreTasks,monitorFeed]);
@@ -165,18 +188,41 @@ export function SourceBackgroundTasks({tasks:coreTasks,sessionId,onOpen,onStop,r
  const stopServer=server=>{if(!desktop?.call||!rowsStore.markStopping(sessionId,'server',server.id))return;root.current?.focus();desktop.call('preview-server-stop',{sessionId,name:server.name}).catch(e=>{rowsStore.releaseStopping(sessionId,'server',server.id);if(alive.current)setNotice(localizeBridgeText(e?.message||''));});};
  const dismissedIds=useSyncExternalStore(dismissedTasksStore.subscribe,()=>dismissedTasksStore.dismissed(sessionId)),[notice,setNotice]=useState(''),root=useRef(null),alive=useRef(true),toasts=useSourceToasts();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- const runningIds=tasks.filter(t=>t.status==='running').map(t=>t.id),visible=tasks.filter(t=>t.status==='running'||!dismissedIds.includes(t.id)),sections=taskSections(visible);
- // iw: a dismissed task running again comes back.
- useEffect(()=>{dismissedTasksStore.restore(sessionId,runningIds);},[runningIds.join('\0'),sessionId,dismissedIds]);
+ const restorableIds=restorableRunningTaskIds(tasks,{snapshot:backgroundSnapshot,starts:backgroundStarts,sharedKnown:sharedTerminals,backgroundFresh});
+ const restorableKey=restorableIds.join('\0');
+ const visible=tasks.filter(t=>t.status==='running'||!dismissedIds.includes(t.id)),sections=taskSections(visible);
+ // iw: a dismissed task running again comes back (never re-fired on peer storage dismiss events).
+ useEffect(()=>{if(restorableKey)dismissedTasksStore.restore(sessionId,restorableKey.split('\0'));},[restorableKey,sessionId]);
  // The header's Clear button (SourceClearFinishedTasks) clears what this list shows as finished.
  const finishedIds=sections.finished.map(t=>t.id);
  useLayoutEffect(()=>{dismissedTasksStore.setFinished(sessionId,finishedIds);},[sessionId,finishedIds.join('\0')]);
- // A stop settles once its task is no longer running; a Monitor missing before the feed answers is still unknown.
- useEffect(()=>{if(tasks.some(t=>t.status==='stopped'&&stopping.has(t.id)))setNotice(t('Task stopped'));rowsStore.releaseStopping(sessionId,'task',[...stopping].filter(id=>{const task=tasks.find(t=>t.id===id);return task?task.status!=='running':monitorFeed!==null||!id.startsWith('monitor:');}));},[tasks,stopping,monitorFeed,sessionId]);
- useEffect(()=>{if(!focusTask)return;rowsStore.setRowsOpen(sessionId,[focusTask],true);if(sections.finished.some(t=>t.id===focusTask))onFinishedExpanded(true);const frame=requestAnimationFrame(()=>{const node=root.current?.querySelector(`[data-task-id="${CSS.escape(focusTask)}"]`);/* pN: wN's wrapper is display:contents, so the card itself scrolls (`t?.firstElementChild ?? t`). */(node?.firstElementChild??node)?.scrollIntoView({block:'start'});onFocusDone?.();});return()=>cancelAnimationFrame(frame);},[focusTask]);
- useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(timer);},[notice]);
- async function stop(task){if(!rowsStore.markStopping(sessionId,'task',task.id))return;root.current?.focus();setNotice(t('Stop requested…'));try{if(task.monitorId&&desktop?.call)await desktop.call('monitor-stop',{sessionId,id:task.monitorId});else await onStop(task);}catch(e){rowsStore.releaseStopping(sessionId,'task',task.id);console.warn('task stop failed',e);toasts?.add?.(t('Couldn’t stop the task — check your connection and try again.'),{variant:'danger'});}}
+ // A stop settles only on an explicit terminal status or confirmed absence once its feed/snapshot is loaded.
+ useEffect(()=>{
+  if(tasks.some(t=>t.status==='stopped'&&stopping.has(t.id)))setNotice(t('Task stopped'));
+  if(!stopping.size)return;
+  const settled=settledStoppingTaskIds(stopping,tasks,{connected,backgroundSettled,workflowsLoaded,monitorsLoaded:monitorFeed!==null,sessionLoaded});
+  if(settled.length)rowsStore.releaseStopping(sessionId,'task',settled);
+ },[tasks,stopping,monitorFeed,connected,backgroundSettled,workflowsLoaded,sessionLoaded,sessionId]);
  const finishedOpen=finishedSectionOpen(finishedExpanded,sections,openRows);
+ useEffect(()=>{
+  if(!focusTask)return;
+  const target=tasks.find(t=>t.id===focusTask);
+  if(!target){
+   if(focusTask.startsWith('monitor:')&&monitorFeed===null)return;
+   if(focusTask.startsWith('workflow:')&&!workflowsLoaded)return;
+   onFocusDone?.();
+   return;
+  }
+  if(target.kind==='bash')rowsStore.setRowsOpen(sessionId,[focusTask],true);
+  if(sections.finished.some(t=>t.id===focusTask)&&!finishedOpen){
+   onFinishedExpanded?.(true);
+   if(finishedExpanded===false&&typeof onFinishedExpanded==='function')return;
+  }
+  const frame=requestAnimationFrame(()=>{const node=root.current?.querySelector(`[data-task-id="${CSS.escape(focusTask)}"]`);/* pN: wN's wrapper is display:contents, so the card itself scrolls (`t?.firstElementChild ?? t`). */(node?.firstElementChild??node)?.scrollIntoView?.({block:'start'});onFocusDone?.();});
+  return()=>cancelAnimationFrame(frame);
+ },[focusTask,sessionId,tasks,monitorFeed,workflowsLoaded,finishedOpen,finishedExpanded]);
+ useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(timer);},[notice]);
+ async function stop(task){if(!rowsStore.markStopping(sessionId,'task',task.id))return;root.current?.focus();setNotice(t('Stop requested…'));try{if(task.monitorId&&desktop?.call)await desktop.call('monitor-stop',{sessionId,id:task.monitorId});else await onStop(task);}catch(e){rowsStore.releaseStopping(sessionId,'task',task.id);console.warn('task stop failed',e);/* panes-09: 6.28899.6 c8424baec DP2JES5yK7 */toasts?.add?.(t('Couldn’t stop the task. Check your connection and try again.'),{variant:'danger'});}}
  // EN H (onClickCapture): a click on a button or link inside the open Finished list keeps it open (`L(O, !0)`).
  const keepFinishedOpen=event=>{if(event.target?.closest?.('button, a'))onFinishedExpanded?.(true);};
  const row=task=>task.kind==='workflow'?<React.Fragment key={task.id}>{renderWorkflow(task)}</React.Fragment>:<TaskCard key={task.id} task={task} sessionId={sessionId} expanded={openRows.get(task.id)===true} stopping={stopping.has(task.id)} onStop={()=>stop(task)} onOpen={onOpen} onToggle={()=>rowsStore.setRowsOpen(sessionId,[task.id],openRows.get(task.id)!==true)}/>;
@@ -184,9 +230,13 @@ export function SourceBackgroundTasks({tasks:coreTasks,sessionId,onOpen,onStop,r
  // the heading in `div.flex > h3.text-footnote.text-muted-as-secondary` (Finished's is the collapsible button with its
  // count and CdsIcon caret), the list `div.flex.flex-col.gap-1` (servers, loops, then the rows).
  const runningCount=sections.running.length+servers.length+loops.length,finishedCount=sections.finished.length;
- return <div ref={root} tabIndex={-1} className="h-full overflow-y-auto scroll-py-2.5 [scrollbar-gutter:stable_both-edges] outline-none"><span role="status" className="sr-only">{notice}</span>{error&&<p role="alert" className="px-2.5 pt-2.5 text-footnote text-danger">{error}</p>}{!visible.length&&!servers.length&&!loops.length?<EmptyState icon="AgentsSimple" title={t('Background tasks appear here')}/>:<div className="flex flex-col gap-[16px] px-2.5 py-2.5 min-w-[220px]">
+ // panes-09: 6.28899.6 c9bd7af9c _P (17714-17720): the root is `div[role=group][tabIndex=-1]` "h-full overflow-y-auto
+ // scroll-py-2.5 outline-none [scrollbar-gutter:stable]" and the column (17638) "flex flex-col min-w-[220px] px-md gap-8 py-md".
+ // wN "Show earlier agents" shows only for `offersEarlierAgents && sessionRef` (LP: Rp(sessionRef, meta), the server's
+ // earlier-agents page); this host has no such backend, so it never shows.
+ return <div ref={root} tabIndex={-1} role="group" className="h-full overflow-y-auto scroll-py-2.5 outline-none [scrollbar-gutter:stable]"><span role="status" className="sr-only">{notice}</span>{error&&<p role="alert" className="px-2.5 pt-2.5 text-footnote text-danger">{error}</p>}{!visible.length&&!servers.length&&!loops.length?<EmptyState icon="AgentsSimple" title={t('Background tasks appear here')}/>:<div className="flex flex-col min-w-[220px] px-md gap-8 py-md">
   {runningCount>0&&<section className="flex flex-col gap-sm"><div className="flex"><h3 className="text-footnote text-muted-as-secondary">{t('Running')}</h3></div><div className="flex flex-col gap-1">{servers.map(server=><PreviewServerCard key={server.id} server={server} stopping={stoppingServers.has(server.id)} onStop={desktop?.call?()=>stopServer(server):undefined}/>)}{loops.map(loop=><LoopCard key={'loop:'+loop.id} loop={loop} stopping={stoppingLoops.has(loop.id)} onStop={desktop?.call?()=>stopLoop(loop):undefined}/>)}{sections.running.map(row)}</div></section>}
-  {finishedCount>0&&<section className="flex flex-col gap-sm"><div className="flex"><h3 className="text-footnote text-muted-as-secondary"><button type="button" aria-expanded={finishedOpen} onClick={()=>onFinishedExpanded(!finishedOpen)}
+  {finishedCount>0&&<section className="flex flex-col gap-sm"><div className="flex"><h3 className="text-footnote text-muted-as-secondary"><button type="button" aria-expanded={finishedOpen} onClick={()=>onFinishedExpanded?.(!finishedOpen)}
    className="flex items-center gap-1 focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus rounded-[3px] hover:text-secondary"><span>{t('Finished')}</span><span>{finishedCount}</span>
    <CdsIcon name="CaretRight" size="xs" rotate={finishedOpen?90:0} className="transition-transform duration-fast motion-reduce:transition-none"/></button></h3></div>
    {finishedOpen&&<div className="flex flex-col gap-1" onClickCapture={keepFinishedOpen}>{sections.finished.map(row)}</div>}</section>}
@@ -213,8 +263,8 @@ export function TaskCard({task,sessionId,expanded,stopping,onStop,onOpen,onToggl
   {expandable&&<span className="flex h-[1lh] shrink-0 items-center"><CdsIcon name="CaretRight" size="xs" rotate={expanded?90:0}
    className="text-muted-as-secondary opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-transform duration-fast motion-reduce:transition-none"/></span>}
  </span>;
- const status=running?stopping?<span>{t('Stopping…')}</span>:null:task.status==='unknown'?null
-  :<span className={task.status==='failed'?'text-danger':undefined}>{({completed:t('Completed'),failed:t('Failed'),stopped:t('Stopped')})[task.status]}</span>;
+ const status=running?stopping?<span>{t('Stopping…')}</span>:null:task.status==='unknown'?(task.disconnected?<span>{t('Disconnected')}</span>:null)
+  :<span className={task.status==='failed'?'text-danger':undefined}>{({completed:t('Completed'),failed:t('Failed'),stopped:t('Stopped'),denied:t('Denied')})[task.status]}</span>;
  return <div className="contents" data-task-id={task.id} data-status={task.status}>
   <div className={`group flex flex-col rounded-lg bg-alpha-1 ${expandable?'[&:hover:not(:has(.epitaxy-task-row-secondary:hover))]:bg-alpha-2 focus-within:bg-alpha-2':''}`}>
    <div className="relative flex flex-col gap-1.25 p-md">
@@ -223,7 +273,7 @@ export function TaskCard({task,sessionId,expanded,stopping,onStop,onOpen,onToggl
       className="flex-1 min-w-0 flex text-start focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus after:content-[''] after:absolute after:inset-0">{title}</button>
       :<div className="flex-1 min-w-0 flex">{title}</div>}
      {/* W14-code r6 r6pa-03: cccc2cf0a QM (card variant) `u(Ho,{busy:i,busyLabel:"Stopping…",onClick:U,ariaLabel:"Stop this task"})`. */}
-     {running&&task.stoppable!==false&&(task.kind==='bash'||task.turnId)&&<span className="contents"><TaskStopButton busy={stopping} busyLabel={t('Stopping…')} onClick={onStop} ariaLabel={t('Stop this task')}/></span>}
+     {running&&task.stoppable!==false&&(task.kind==='bash'||task.turnId||task.stoppable===true)&&<span className="contents"><TaskStopButton busy={stopping} busyLabel={t('Stopping…')} onClick={onStop} ariaLabel={t('Stop this task')}/></span>}
     </div>
     <span className="flex flex-col gap-1.25 pb-0.75 text-footnote text-muted-as-secondary [overflow-wrap:anywhere]">
      <span className={TASK_META_ROW}>

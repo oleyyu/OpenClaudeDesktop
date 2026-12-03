@@ -972,7 +972,7 @@
       "target": "group-label.mjs",
       "source": "shared-18-D3y8YMFN.js",
       "sourceSha256": "ea0ef4b74193e2e73c04b942311076a0922533df2ddb3d333464d22003e3355b",
-      "sha256": "2084724bbdf95f0005b054946d78e435d21b24e060bd2881382f9f4952b5f4ff",
+      "sha256": "0a9c0df11de51db22c409f29ec7a9c8047acf22291ddc7749f6bc26d6fc61a6a",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -6010,6 +6010,14 @@
         "rv": "codeKeyPrefix",
         "sectionsStoreActions": "sectionsStoreActions"
       }
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-18-D3y8YMFN.js#lA",
+      "from": "sha256:1831ec4e10d7425cdb27741803232d66a0d92d997ed107a9ac670073aa9acf0e",
+      "toSha256": "8b8e0c791030c9489989602219bf2689ee6ac9aabc2b7b0404872d6bf149a376",
+      "why": "6.28899.6 shared-18-D9aEQHpt.js#Cj (shell-30): the label row is Cj: h3 wrappers, own-pt / rem-scale pe / Cj min-h, [:where(.dframe-sidebar)_&]:text-primary, ring-focus-width toggle, hover:text-primary, plain mark span, DisclosureCaret (CaretDownSmall md 0.7em, -rotate-90 collapsed), noRow ref (vj / _j as lANoRowRef / lANoRowSections)"
     }
   ]
 }

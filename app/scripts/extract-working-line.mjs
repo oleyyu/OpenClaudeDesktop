@@ -504,7 +504,9 @@ export async function runSlicer(cfg, { check = false, dryRun = false } = {}) {
   }
   const absentImporters = new Map();
   // cfg.rewrites ('<chunk>#<binding>' -> [{ from, to, why }]; prestage-btgap U-BT-KEEP): a user-requested local
-  // customisation of one sliced declaration, never an official rule. Each `from` is an exact substring of the official
+  // customisation of one sliced declaration, never an official rule of the sliced build — or (claude-6.28899.6-1to1-20261130,
+  // scripts/official-6-ports.mjs ports6) a newer official build's change ported onto this cut, its `why` citing that build's
+  // chunk#local. Each `from` is an exact substring of the official
   // minified declaration and must occur exactly once; `to` replaces it before formatting; every rewrite must apply and
   // needs its reason. The manifest keeps the binding's official sha256 and records each rewrite (rewrites).
   const rewrites = cfg.rewrites ?? {};
@@ -717,7 +719,38 @@ export async function runSlicer(cfg, { check = false, dryRun = false } = {}) {
     }
     if (/\bimport\s*\(\s*[^"\s]/.test(text)) throw Error(`${target}: computed dynamic import inside ${name}`);
     st.selected.set(name, entry);
-    for (const dep of declarationDeps(src, name)) await add(file, dep);
+    // cfg.depsFromRewrittenText (chat-02, opt-in): a rewritten binding's closure is read from its rewritten text only, so a
+    // binding a port stopped using is not cut (default: the official text's closure plus the rewritten text's additions).
+    if (!(cfg.depsFromRewrittenText && rewrites[`${file}#${name}`]?.length)) for (const dep of declarationDeps(src, name)) await add(file, dep);
+    // claude-6.28899.6-1to1 chat-04 (r2-fix): a cfg.rewrites port may name another top-level binding of the same chunk (6
+    // cb604277f js draws MessageActions.Action, which 4.16 cc1aae219 imports as Sd but xM never read); the rewritten text's
+    // own chunk bindings are part of the closure too. A rewrite that names none adds nothing (add() is idempotent).
+    if (rewrites[`${file}#${name}`]?.length) {
+      let rewrittenText = emittedText(src, entry);
+      for (const r of rewrites[`${file}#${name}`]) rewrittenText = rewrittenText.split(r.from).join(r.to);
+      let rewrittenGlobals;
+      babel.traverse(babel.babelParse(rewrittenText, `${file}#${name} (rewritten)`, true), { Program(p) { rewrittenGlobals = Object.keys(p.scope.globals); p.stop(); } });
+      // cfg.portImports ('<chunk>' -> { local: { file, alias, why } }; chat-09): a binding of another official chunk (resolved
+      // as if this chunk imported it: cds-core publicName, linked or sliced) that a port names but the chunk never imported.
+      // The local must be free in the chunk.
+      // { host: '<export>', why } instead names an export of the area's adapter module that reproduces a newer official
+      // declaration with citation (chat-08: 6 cf854d0e8 u / shared-25 VN).
+      for (const [local, imp] of Object.entries(cfg.portImports?.[file] ?? {})) {
+        if (!rewrittenGlobals.includes(local)) continue;
+        const have = src.top.get(local);
+        if (have && !(have.kind === 'import' && have.port6)) throw Error(`${areaName}: portImports ${file}#${local} collides with a binding of the chunk`);
+        if (imp.host !== undefined) {
+          if (typeof imp.host !== 'string' || typeof imp.why !== 'string' || !imp.why.trim()) throw Error(`${areaName}: portImports ${file}#${local} needs host, why`);
+          const hostText = await fs.readFile(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', adapterFile), 'utf8');
+          if (!new RegExp(`^export (?:async )?(?:function|const|let|class) ${imp.host}\\b`, 'm').test(hostText)) throw Error(`${areaName}: portImports ${file}#${local}: ${adapterFile} does not export ${imp.host}`);
+          state.get(file).imports.set(local, { from: adapterModule, name: imp.host, via: `port6 ${imp.why}`, kind: 'adapter', original: local });
+          continue;
+        }
+        if (typeof imp.file !== 'string' || typeof imp.alias !== 'string' || typeof imp.why !== 'string' || !imp.why.trim()) throw Error(`${areaName}: portImports ${file}#${local} needs file, alias, why`);
+        src.top.set(local, { kind: 'import', file: imp.file, alias: imp.alias, port6: imp.why });
+      }
+      for (const dep of rewrittenGlobals.filter(n => n !== name && src.top.has(n))) await add(file, dep);
+    }
   };
   for (const st of state.values()) {
     if (st.spec.verbatim) continue;
@@ -983,8 +1016,11 @@ export const WORKING_LINE = {
   referenceVersion, referenceSnapshot, source, vendor,
   gate: { flag: '__gb__2846116625', name: 'turnStatusRows', host: 'src/host-growthbook.mjs HOST_GROWTHBOOK, served to Xe by c26fb8b6b Je (TurnStatusRowsProvider)' },
 };
-export function extractWorkingLine(options) {
-  return runSlicer(WORKING_LINE, options);
+// claude-6.28899.6-1to1-20261130 lane code (code-04): cited 6.28899.6 ports on this 3.6556.2 cut (scripts/code-6-ports.mjs,
+// loaded only here so the slicer's other importers do not read the 6.28899.6 snapshot); provenance stays 3.6556.2.
+export async function extractWorkingLine(options) {
+  const { workingLinePorts } = await import('./code-6-ports.mjs');
+  return runSlicer({ ...WORKING_LINE, rewrites: await workingLinePorts() }, options);
 }
 export { vendor, readSourceIn as readSource, featureText, assertFeatures, referenceVersion, referenceSnapshot, source as referenceSource };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await extractWorkingLine({ check: process.argv.includes('--check'), dryRun: process.argv.includes('--dry-run') });

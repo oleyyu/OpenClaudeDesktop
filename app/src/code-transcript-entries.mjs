@@ -56,6 +56,7 @@ import { parseSelectedElementMessage } from "./generated/code-editor/preview-ele
 import { workflowTaskEvent } from "./task-event-model.mjs";
 import { chapterOf } from "./agent-tool-titles.mjs";
 import { demonstrationOf } from "./watch-record-model.mjs";
+import { t } from "../electron/i18n/index.mjs";
 
 // W14-code r8 R8T-02: Codex's sleep item is a tool call like imageGeneration (transcript-sdk-tools: no SDK counterpart, its
 // host name through the original rows' generic fallback, c96d752d0 K1e / m2e), so it joins the reply's tool run instead
@@ -250,13 +251,14 @@ export function codeSubagents(items, viewOf) {
   for (const item of Array.isArray(items) ? items : []) {
     if (item?.type !== "collabAgentToolCall" || sdkToolName(item) !== "Task" || typeof viewOf !== "function") continue;
     const view = viewOf(item);
-    if (!view || !["running", "completed", "failed", "stopped"].includes(view.status)) continue;
+    if (!view || !["running", "completed", "failed", "stopped", "unknown"].includes(view.status)) continue;
+    const status = view.status === "unknown" ? "stopped" : view.status;
     const latest = (Array.isArray(view.items) ? view.items : []).map((one) => sdkToolName(one)).filter(Boolean).at(-1);
     // display-bugs-20261114 D-02: the desktop builds subagentActivity on the sub-agent's first tool_use only
     // (`{latestToolName: O(e.name), toolCallCount, model}`); its heartbeat (`e.subagentActivity !== void 0` → rx(…,
     // latestToolName)) calls startsWith on the name, so a sub-agent with no tool call yet has none (React #520 otherwise).
-    out.set(str(item.id), latest ? { status: view.status, activity: { toolCallCount: Number.isFinite(view.toolCallCount) ? view.toolCallCount : 0,
-      latestToolName: latest, ...(str(view.model) ? { model: view.model } : {}) } } : { status: view.status });
+    out.set(str(item.id), latest ? { status, activity: { toolCallCount: Number.isFinite(view.toolCallCount) ? view.toolCallCount : 0,
+      latestToolName: latest, ...(str(view.model) ? { model: view.model } : {}) } } : { status });
   }
   return out;
 }
@@ -318,7 +320,10 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
     if (!error) return null;
     const message = str(error.message) || str(error);
     // W14-code r5 R5T-02 (c06cf64bb `...(Xn(r) !== void 0 && { apiErrorStatus: Xn(r) })`): the HTTP status, when known.
-    return { kind: "turn_error", id: `${turnId}:turn-error`, subtype: "error_during_execution", errors: message ? [message] : [],
+    // c06cf64bb `...D && {timestamp: D}`: when it failed (the host's arrival time, else the turn's end), which the card's
+    // 401 branch compares with reloginReturnedAt ($G) to settle into 'Signed in again' after a new sign-in.
+    const at = Number.isFinite(error.at) && error.at > 0 ? new Date(error.at).toISOString() : isoSeconds(turnTimes?.[turnId]?.completedAt);
+    return { kind: "turn_error", id: `${turnId}:turn-error`, ...(at ? { timestamp: at } : {}), subtype: "error_during_execution", errors: message ? [message] : [],
       ...(Number.isInteger(error.status) ? { apiErrorStatus: error.status } : {}) };
   };
   const flushed = new Set();
@@ -339,9 +344,12 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
     }
     // R2T-11: the turn's settled background tasks, each a task_event item (fields left out when unknown: sXe reads
     // `t.durationMs !== void 0` for its "took {elapsed}" and `t.description ?? t.summary`).
-    for (const event of taskEventItems(turnId, taskEvents)) {
-      open(turnId).items.push(event);
-      tools = null;
+    // Defer injecting task_event into an actively streaming turn so withStreamTail keeps trailing text at the tail.
+    if (!(responding && activeTurnId && turnId === activeTurnId)) {
+      for (const event of taskEventItems(turnId, taskEvents)) {
+        open(turnId).items.push(event);
+        tools = null;
+      }
     }
     const error = errorFor(turnId);
     if (!error) return;
@@ -466,6 +474,10 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
         // W14-code r3 R3T-REG-05: not for a session the window does not own (a sub-agent's thread, cccc2cf0a PP: only the
         // streaming prose is off, `isStreaming: !1`; the tool states are the entry's own).
         if (tool.status === "running" && !ownStatus && !(responding && liveRunningToolIds.has(str(item.id)))) tool.status = "completed";
+        if (tool.name === "TodoWrite" && !ownStatus && !(responding && (!activeTurnId || item.turnId === activeTurnId))
+          && Array.isArray(tool.input?.todos) && tool.input.todos.some((todo) => todo && typeof todo === "object" && todo.status === "in_progress")) {
+          tool.input = { ...tool.input, todos: tool.input.todos.map((todo) => (todo && typeof todo === "object" && todo.status === "in_progress" ? { ...todo, status: "pending" } : todo)) };
+        }
         // R2T-TM3: a Task call's sub-agent activity (BOe's heartbeat while its background task runs).
         // R2T-TS7: an MCP result's _meta as the desktop's `resultMcpMeta` (c52b02f3f Mt reads
         // `resultMcpMeta._meta.ccdSessionRenamed`: set_session_title's rename card, cb6930dae bc). Code renderer only.
@@ -477,6 +489,11 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
           const attachments = sentFileAttachments(hostItem);
           if (attachments.length) tool.toolUseResult = { attachments };
         }
+        // B6: a finished MCP call with no arguments and no result (no text, image or content block) would open on an empty
+        // panel (BOe only keeps a running / awaiting empty-input call closed); it says "(no output)" instead, the wording
+        // the official command body uses for an empty result (outside-handlers Dg pndT4iky5F).
+        if (hostItem?.type === "mcpToolCall" && tool.status === "completed" && !tool.isError && !tool.output && !tool.outputImages?.length
+          && !tool.rawResultContent?.length && !tool.resultMcpMeta && !Object.keys(tool.input ?? {}).length) tool.output = t("(no output)");
         const subagent = subagents?.get?.(tool.id);
         if (subagent?.activity && (tool.name === "Task" || tool.name === "Agent")) tool.subagentActivity = subagent.activity;
         if (!tools) {

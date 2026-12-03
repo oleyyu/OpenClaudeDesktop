@@ -28,6 +28,8 @@
 //                           div[data-state] around W$ (the interactive spark, U$'s tooltip lines) or s$ (the footer dots,
 //                           SU from working-line-v4's activity-sprites.mjs; shared-33 KH / shared-100 _r warm-ups are host
 //                           hints)
+//                       dB  ChatLiveRowSpark      (chat-conversation r4-03; chunk-internal): ele's holder of the
+//                           chat-live-row-spark, portaled into the last assistant row's anchor and moved onto the footer row
 //   cf854d0e8-YPmDYG3q  c   ChatJumpToLatest      (export t; chat-conversation r3-01): the Chat page's scroll-to-bottom
 //                           button uL draws (ca2ef848d JO)
 //   shared-2-CsjIBQD8   _J  CHAT_COLUMN_MESSAGE_INSETS (export Ea): the msg-* insets of the transcript column vJ
@@ -59,6 +61,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { ports6 } from './official-6-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -67,7 +70,7 @@ const ADAPTER_FILE = 'src/source-chat-messages-v4-adapters.jsx';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6, cds-integrate/wave6/apply-real.json).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const FEEDBACK = 'c49573414-CW4mWVDA.js';
 export const ROW = 'cc1aae219-BbSf__8R.js';
@@ -110,6 +113,14 @@ export const ROOTS = {
     Zce: { name: 'ChatFooterSpark', export: null, probe: 'Zce=b(function(e){let $=J9(33)',
       features: ['testId: t,', 'hidden: n,', 'collapsed: r,', 'atWorkingRow: i,', 'avatarState: a,', 'footerDots: o,', 'dotsActivity: s,',
         'T = S ? "collapsed" : n ? "hidden" : "shown",', 'E = C ? "working-row" : void 0,', '"data-testid": t,', '"data-state": T,', '"data-placement": E,'] },
+    // chat-conversation r4-03: ele's live-row spark holder, `Ye && Ke && u(dB, {anchor: Ke, footerRowRef: Xe, getScrollElement: B,
+    // lifted: Ge, children: st("chat-live-row-spark", ue)})`: a portal into the last assistant row's anchor
+    // (`div.absolute.left-0.top-0.size-0[data-testid=chat-live-row-spark-anchor]`) translated onto the (invisible) footer row,
+    // its vertical moves eased by the vendor-motion spring (oB) where linear() easing is supported.
+    dB: { name: 'ChatLiveRowSpark', export: null, probe: 'dB=b(function(e){let $=J9(13)',
+      features: ['anchor: t,', 'footerRowRef: n,', 'getScrollElement: r,', 'lifted: i,', 'let f = i && "-translate-y-[1.625rem]",',
+        '"flex items-center transition-transform duration-300 ease-out",', 'className: "absolute left-0 top-0",', 'd(m, t)',
+        'let y = t.closest("[data-rocksteady-sizer]");', `let b = i.closest('[data-testid="transcript-trailing"]');`] },
     H9: { name: 'ChatDisclaimer', export: null, probe: 'id:"GjG77Kioid"',
       features: ['conversationUuid: t,', 'isTemporary: n,', 'incognitoString: r,', 'hasWebSearchResponse: i,', 'isMcpAppFullscreen: a,', 'inline: o,', 'concealed: s,',
         '"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary",',
@@ -176,6 +187,7 @@ export const ROOT_PINS = {
   'shared-2-CsjIBQD8.js#_J': '80b98a1a67fce44bec78f7d43c0e1d50b8d5c1e3377b6fad631a231d68b1cc98',
   'ca2ef848d-DA54buzo.js#Zce': '2b737ed03c5831ecb5aa9be5c26eb4bfacc9262a2023512c33f34f0562f909e0',
   'cf854d0e8-YPmDYG3q.js#c': 'f2e1b1313d2834b3332e71ee489fb2806ca31dd99262b68079a23a7be959e6b1',
+  'ca2ef848d-DA54buzo.js#dB': 'f26cd2d63f61f4a24255ec25068e18013eb81e903bba13f23fc9d8803eede51a',
 };
 // Feature checks on parts the roots reach (a reused minified name cannot pass): file#local -> features.
 export const INNER = {
@@ -184,7 +196,7 @@ export const INNER = {
   'ca2ef848d-DA54buzo.js#W$': ['{ state: t, isInteractive: n } = e,', 'r = t === void 0 ? "idle" : t,', '[o, c] = s(G$, 0),', 'w(K$, f);',
     'g = !i || r === "thinking" || r === "writing",', 'x = l ? "tickle" : r,', 'u(de, { state: x, onEnd: _ })', 'className: "inline-flex",', 'onMouseDown: b,',
     'u(be, { content: v, side: y, lazy: !0, children: C })'],
-  'ca2ef848d-DA54buzo.js#U$': ['return e > 24 && e < 32', 'e > 18 && e <= 24', '"Alright, alright, you have my attention!"', '"Are you still doing that?"', '"Yes, yes. What can I do for you?"'],
+  // U$ left INNER (U-ALL-FIX-1126 Q14): it is a host boundary now (HOST_ADAPTERS chatSparkGreeting, features pinned there).
   // nt (3.6556.2 UF): the thumbs, pressed from the message's chat_feedback (or the type just submitted).
   'c49573414-CW4mWVDA.js#nt': ['conversationUuid: t,', 'message: o,', 'agentMode: s,', 'cdsPresets: l,', 'testIdPrefix: h,', 'T = h === void 0 ? "action-bar" : h,',
     'rating: e === "upvote" ? "up" : "down",', 'ratingSurface: x ?? "row",', 'renderer: "legacy",', 'G = le ?? o.chat_feedback?.type,',
@@ -240,6 +252,12 @@ export const HOST_ADAPTERS = {
   'shared-31-C9BqSSuD.js#Jm': { name: 'useChatClientFlag', from: OWN, features: ['return T(qm)[e] === !0;'] },
   'shared-153-DMw2VzSq.js#Ny': { name: 'useChatConversationQuery', from: OWN, features: ['suppressError: n,', 'enabled: r,', 'returnDanglingHumanMessage: i,', 'refetchOnMount: a,'] },
   'shared-153-DMw2VzSq.js#YJ': { name: 'useChatConversationMessage', from: OWN, features: ['n.getConversationMessages(e).find(t)'] },
+  // U-ALL-FIX-1126 Q14 (chat-cowork-1to1-20261126 transcript lane): W$'s tooltip U$ (the footer spark's click count -> a
+  // hard-coded English line, "Hi, I’m Claude. How can I help you today?" and four tickle replies). The assistant is named
+  // through the assistant-name adapter (E83: persona-store assistantName) and the lines are translated (t, zh-CN).
+  'ca2ef848d-DA54buzo.js#U$': { name: 'chatSparkGreeting', from: null, features: ['function U$(e) {', 'return e > 24 && e < 32',
+    '"Ugh, well you can\\u2019t do that forever"', '"Alright, alright, you have my attention!"', '"Are you still doing that?"',
+    '"Yes, yes. What can I do for you?"', '"Hi, I\\u2019m Claude. How can I help you today?";'] },
   'shared-153-DMw2VzSq.js#bx': { name: 'useSubmitChatFeedback', from: OWN, features: ['preview_feature_uses_artifacts', '({ chatBackend: u, refetchConversation: f, ...d } = i),'] },
   'shared-153-DMw2VzSq.js#Ep': { name: 'useChatConversationSettings', from: OWN, features: ['let e = D(Tp);', 'return e === void 0 ? null : e;'] },
   'shared-212-BHMAi0oa.js#qz': { name: 'useChatMemoryAvailability', from: OWN, features: ['return Jz(rz());'] },
@@ -287,6 +305,7 @@ export const ADAPTER_PINS = {
   'shared-31-C9BqSSuD.js#Jm': '2f6652b613dee4ff3af4fe067818447e3c3794a1d25f6444c2815a3964e71b77',
   'shared-153-DMw2VzSq.js#Ny': 'fabf96433a7436c08724bc887f686194a238dea125a4ea53abe58712a95e8ade',
   'shared-153-DMw2VzSq.js#YJ': '9a802187cea05b39fbade31e874ad1bc2916cd75b44b960b15c760d637988bb8',
+  'ca2ef848d-DA54buzo.js#U$': 'f6f5b687086ad86159adfface2dc3f1f4a94be096f2b2a57206f91a5dd553ae7',
   'shared-153-DMw2VzSq.js#bx': '34dc04e702afac7f404a8b06a89f726b931befa887043172971fc8a9a8ccc6e4',
   'shared-153-DMw2VzSq.js#Ep': '080b7fc9e7e8778296677accc9511caa4e06b8f79e9380689ccc8dc490ef3afc',
   'shared-212-BHMAi0oa.js#qz': '76a305bdb210c7f5949e38ae516b07d00b3783e6da6379f1a6cfe5696a7c7976',
@@ -312,7 +331,9 @@ export const LINKED_AREAS = [
 const linkedCopies = {};
 
 const SUPPORT = ['shared-frame-CJdE5Ria.js', 'shared-0-CnnWnVrT.js', 'shared-26-B-POtn5S.js', 'shared-183-B2N6Zy4J.js', 'shared-8-BqfCbkJd.js',
-  'shared-33-DtdykY0y.js', 'shared-3-IQTrO7Gx.js', 'shared-38-DyF0_Fim.js'];
+  'shared-33-DtdykY0y.js', 'shared-3-IQTrO7Gx.js', 'shared-38-DyF0_Fim.js',
+  // chat-conversation r4-03: dB's owner-window read (shared-25 Wp = vd over _d, pure) and its spring (vendor-motion k / C).
+  'shared-25-D-aF0gt9.js', 'vendor-motion-Ba5cqrBN.js'];
 const modules = [
   ...Object.entries(ROOTS).map(([file, roots]) => ({
     source: file, target: target(file), internal: Object.values(roots).some(r => r.export === null),
@@ -352,6 +373,11 @@ const rawCallSites = [
     features: ['ye?null:st("chat-footer-spark",Ye?"idle":ue,Qe,Ve)', '"data-testid":"chat-footer-row",className:gt', 'mt=et?"mt-1":"mt-6"',
       'l(pt,"ms-[calc(var(--msg-text-inset,0.5rem)_-_0.25rem)] items-center transition-transform duration-300 ease-out",mt,ht)',
       'ge=Jd("turnStatusOwnsSpark"),_e=he&&ge&&!le'] },
+  { source: PAGE, role: 'chat-conversation r4-03: once the streaming reply has content (Ye) ele hides the footer (invisible) and draws Zce as chat-live-row-spark in dB, portaled into the last assistant row\'s anchor',
+    features: ['Ye&&Ke&&u(dB,{anchor:Ke,footerRowRef:Xe,getScrollElement:B,lifted:Ge,children:st("chat-live-row-spark",ue)})',
+      'qe=Ke!==null&&t&&!Y&&!P&&!F&&!c&&!L&&!me&&!We&&!je&&!Ie&&!ie&&S!=="disconnected",Je=T(qe),Ye=qe&&Je', 'lt=ct||Ye||We',
+      'dt=ct?"hidden":lt?"invisible":nt?"-mb-[4.375rem]":void 0',
+      'u("div",{ref:n.setSparkRowAnchor,className:"absolute left-0 top-0 size-0","data-testid":"chat-live-row-spark-anchor"})'] },
 ];
 
 const declarations = src => [...new Set([...src.top.values()].filter(entry => entry.kind !== 'import'))];
@@ -425,6 +451,8 @@ async function assertAdapterModule() {
     for (const name of m[1].split(',').map(s => s.trim()).filter(Boolean)) exported.set(name, `src/${m[2]}`);
   for (const m of text.matchAll(/^export (?:function|const) (\w+)/gm)) exported.set(m[1], null);
   const wanted = new Map(Object.values(HOST_ADAPTERS).map(a => [a.name, a.from]));
+  // chat-08 (r2-fix): host answers of cited 6.28899.6 ports (PORT_IMPORTS_6 `host`) are defined here too.
+  for (const chunk of Object.values(PORT_IMPORTS_6)) for (const imp of Object.values(chunk)) if (imp.host) wanted.set(imp.host, null);
   for (const [name, from] of wanted) if (!exported.has(name) || exported.get(name) !== from)
     throw Error(`${ADAPTER_FILE}: ${name} is not ${from ? `re-exported from ${from}` : 'defined here'}`);
   for (const name of exported.keys()) if (!wanted.has(name)) throw Error(`${ADAPTER_FILE}: ${name} is not an adapter of this graph`);
@@ -442,12 +470,149 @@ async function cdsCorePin() {
   return now;
 }
 
+// claude-6.28899.6-1to1-20261130 (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites): cds-core stays
+// 4.16336.0, so these cited 6.28899.6 changes are reproduced on the 4.16336.0 cut. `from` is exact once in the 4.16 minified
+// declaration; every `evidence` fragment occurs in the named 6.28899.6 declaration.
+const DISCLAIMER_HREF_4 = 'href:"https://support.anthropic.com/en/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on",target:"_blank",rel:"noopener noreferrer",';
+const DISCLAIMER_HREF_6 = 'href:"https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on",target:"_blank",rel:"noopener noreferrer",';
+export const PORTS_6 = [
+  // chat-01: 6 c04a1223c L$ (4.16 ca2ef848d H9): the help link moved to support.claude.com, the link rests at text-muted, and the
+  // trailing "Please double-check responses." hides on a short chin line (data-short-line) instead of a chip.
+  { item: 'chat-01', official: 'c04a1223c-DVf1fCeh.js#L$', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: `${DISCLAIMER_HREF_4}className:"not-hover:not-focus-visible:text-muted-as-tertiary hover:underline underline-offset-2"`,
+    to: `${DISCLAIMER_HREF_6}className:"not-hover:not-focus-visible:text-muted hover:underline underline-offset-2"`, why: 'chin disclaimer link (inline)' },
+  { item: 'chat-01', official: 'c04a1223c-DVf1fCeh.js#L$', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: `${DISCLAIMER_HREF_4}className:"not-hover:not-focus-visible:text-muted-as-tertiary hover:text-secondary transition"`,
+    to: `${DISCLAIMER_HREF_6}className:"not-hover:not-focus-visible:text-muted hover:text-secondary transition"`, why: 'centred disclaimer link' },
+  { item: 'chat-01', official: 'c04a1223c-DVf1fCeh.js#L$', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: '@max-[60rem]:group-data-[chip]/chin-trail:!hidden', to: '@max-[60rem]:group-data-[short-line]/chin-trail:!hidden', why: 'trailing sentence hides on a short chin line' },
+  // chat-07: 6 c04a1223c XG (4.16 ca2ef848d dB): the live-row spark holder stops its transition under reduced motion.
+  { item: 'chat-07', official: 'c04a1223c-DVf1fCeh.js#XG', binding: 'ca2ef848d-DA54buzo.js#dB',
+    from: '"flex items-center transition-transform duration-300 ease-out"', to: '"flex items-center transition-transform duration-300 ease-out motion-reduce:transition-none"',
+    why: 'reduced motion: no spark slide' },
+  // chat-16: 6 c15d0fe8c Xv (4.16 c7dd2633f y): the reply text column is an equation scope.
+  { item: 'chat-16', official: 'c15d0fe8c-C48jEpgO.js#Xv', binding: 'c7dd2633f-CvrjtTGG.js#y',
+    from: 'n("div",{...a,className:d,children:p})', to: 'n("div",{...a,"data-equation-scope":"",className:d,children:p})',
+    evidence: ['m("div",{...r,"data-equation-scope":"",className:l,children:u})'], why: 'data-equation-scope on the text column' },
+  // chat-08: 6 cf854d0e8 l (4.16 cf854d0e8 c): the hidden jump button is also invisible (visibility waits 200ms for the fade),
+  // a shown one hides the focus outline for pointer focus, and the working mark ignores the pointer. Not ported: the new
+  // drawAhead callback and onMouseDown focus guard (shared-25 ns), which have no 4.16 counterpart here.
+  { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: 'k=g?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200"',
+    to: 'k=l?g?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200":g?"transition-[visibility,opacity,border-color] duration-[0s,200ms,200ms] delay-[200ms,0s,0s]":"transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]"',
+    evidence: ['l?v?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200":v?"transition-[visibility,opacity,border-color] duration-[0s,200ms,200ms] delay-[200ms,0s,0s]":"transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]"'],
+    why: 'hidden state transitions visibility after the fade' },
+  { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: 'M=l?"opacity-100 pointer-events-auto":"opacity-0 pointer-events-none"', to: 'M=l?"opacity-100 pointer-events-auto":"invisible opacity-0 pointer-events-none"',
+    evidence: ['l?"opacity-100 pointer-events-auto":"invisible opacity-0 pointer-events-none"'], why: 'hidden state is invisible' },
+  { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: 'j=_&&"group/latest"', to: 'j=e(_&&"group/latest",T&&"not-focus-visible:outline-none")',
+    evidence: ['I=y&&"group/latest",L=D&&"not-focus-visible:outline-none"', 'I,L,R'],
+    why: 'shown (or fading) button: no outline unless keyboard focus (class order group, outline as 6; e = clsx, T = 6 D)' },
+  { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: '"absolute inset-0 m-auto"', to: '"pointer-events-none absolute inset-0 m-auto"', why: 'working mark ignores the pointer' },
+  // chat-08 (r2-fix): 6 l's button takes onMouseDown u (keep the focus in an editable element, e.g. the composer, when the
+  // button is pressed), ported with citation into the adapter module (PORT_IMPORTS_6). Gate-off: drawAhead (6 c04a1223c HL
+  // passes BK, a pre-paint of the bottom of the transcript; no host counterpart) and the ref O that only feeds it.
+  { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: 'n("button",{"data-testid":"jump-to-latest",onClick:u,', to: 'n("button",{"data-testid":"jump-to-latest",onClick:u,onMouseDown:keepEditableFocusOnMouseDown,',
+    evidence: ['"data-testid":"jump-to-latest",onClick:d,onMouseDown:u,'], why: 'pressing the button does not take the focus from an editable element' },
+  // chat-04: 6 cb604277f js (4.16 cc1aae219 xM): both steps are MessageActions.Action (6 shared-26 $e.Action = $x Gx; here
+  // working-line-v4's 4.16 m7.Action o7, which cc1aae219 imports as Sd: same ghost icon-only CdsButton, `label` as its
+  // aria-label, size from the MessageActions size context, default "xs" both in 4.16 Y5 and 6 Nx) carrying data-version-step,
+  // instead of a hand-sized ghost xs button with not-touch:!w-6. Gate-off: 6 js's `held` (showHeldOptionSelector: invisible
+  // and both steps disabled while an option is held) has no host caller, so it stays false and the root class is 4.16's.
+  // The "Version {current} of {total}" announcement is host wiring (useChatBranches.select).
+  { item: 'chat-04', official: 'cb604277f-C8sWQ3nq.js#js', binding: 'cc1aae219-BbSf__8R.js#xM',
+    from: 'm(V,{variant:"ghost",iconOnly:!0,className:"not-touch:!w-6",size:"xs",icon:"CaretLeft","data-testid":d,disabled:a,"aria-label":f,onClick:l})',
+    to: 'm(Sd.Action,{"data-testid":d,"data-version-step":"previous",icon:"CaretLeft",label:f,disabled:a,onClick:l})',
+    evidence: ['i($e.Action,{"data-testid":v,"data-version-step":"previous",icon:"CaretLeft",label:y,disabled:u,onClick:m})'],
+    why: 'previous step is MessageActions.Action with data-version-step' },
+  { item: 'chat-04', official: 'cb604277f-C8sWQ3nq.js#js', binding: 'cc1aae219-BbSf__8R.js#xM',
+    from: 'm(V,{variant:"ghost",iconOnly:!0,className:"not-touch:!w-6",size:"xs",icon:"CaretRight","data-testid":g,disabled:o,"aria-label":v,onClick:u})',
+    to: 'm(Sd.Action,{"data-testid":g,"data-version-step":"next",icon:"CaretRight",label:v,disabled:o,onClick:u})',
+    evidence: ['i($e.Action,{"data-testid":x,"data-version-step":"next",icon:"CaretRight",label:S,disabled:d,onClick:h})'],
+    why: 'next step is MessageActions.Action with data-version-step' },
+  // chat-09: 6 shared-6 bf (4.16 shared-6 k_): the "report violative content" box gets mt-4. The categories (flag/…) and
+  // privacy links are already the 6 values in 4.16. Not ported: the details field as a CDS text area field (6 `I` with
+  // fieldClassName / label; this cut cannot import a cds-core name k_ does not read) and the two server error toasts
+  // (no server submission here: feedback is stored locally).
+  { item: 'chat-09', official: 'shared-6-Bi6NjF-Q.js#bf', binding: 'shared-6-2QYRw_Wv.js#k_',
+    from: 'className:"text-secondary border-0.5 rounded-lg p-12 text-sm"', to: 'className:"text-secondary border-0.5 mt-4 rounded-lg p-12 text-sm"',
+    why: 'report-content box spacing' },
+  // chat-09 (r2-fix): 6 shared-6 bf draws the details input as the CDS text area field (shared-frame $j: CdsField with the
+  // label, around CdsTextArea) with fieldClassName mt-4 and a bidi className, instead of div.mt-4 > label + text area. Here
+  // that is cds-core 4.16 CdsTextAreaField (shared-frame RI, exported as Xi; k_'s chunk never imported it, so portImports
+  // below links it). The 4.16 CdsTextArea sets no data-first-letter-dir, so the bidi className matches nothing yet; it is
+  // carried as 6 passes it. Gate-off: bf's onChange first checks K (the form locked while a report is sent to the server;
+  // feedback is stored locally here, never locked) and calls L.markTyped() (typing telemetry); the error toasts
+  // (addInfo "Couldn't save your feedback." on Ha, addWarning on Go) belong to the server submit and are not reached.
+  { item: 'chat-09', official: 'shared-6-Bi6NjF-Q.js#bf', binding: 'shared-6-2QYRw_Wv.js#k_',
+    from: 'h("div",{className:"mt-4 flex flex-col",children:[m("label",{id:Se,htmlFor:xe,className:"text-muted-as-secondary mb-2 text-sm",children:m(Z,{defaultMessage:"Please provide details: (optional)",id:"sxQgcVModh"})}),m(z,{id:xe,"aria-labelledby":Se,className:`text-sm ${mu}`,placeholder:',
+    to: 'm(cdsTextAreaField,{fieldClassName:"mt-4",label:O.formatMessage({defaultMessage:"Please provide details: (optional)",id:"sxQgcVModh"}),className:"[&[dir=ltr][data-first-letter-dir=ltr]]:[unicode-bidi:plaintext] [&[dir=rtl][data-first-letter-dir=rtl]]:[unicode-bidi:plaintext]",placeholder:',
+    evidence: ['y(I,{fieldClassName:"mt-4",label:w.formatMessage({defaultMessage:"Please provide details: (optional)",id:"sxQgcVModh"}),className:"[&[dir=ltr][data-first-letter-dir=ltr]]:[unicode-bidi:plaintext] [&[dir=rtl][data-first-letter-dir=rtl]]:[unicode-bidi:plaintext]",placeholder:'],
+    why: 'details input is the CDS text area field (label inside the field)' },
+  { item: 'chat-09', official: 'shared-6-Bi6NjF-Q.js#bf', binding: 'shared-6-2QYRw_Wv.js#k_',
+    from: 'onChange:e=>{k.current=e.target.value,gu(e.currentTarget)}})]})):$[89]', to: 'onChange:e=>{k.current=e.target.value,gu(e.currentTarget)}})):$[89]',
+    evidence: ['Ad(e.currentTarget)}})):$[89]'], why: 'the field element closes where the wrapper div did' },
+  // chat-02: 6 c15d0fe8c ZE / OT (4.16 cc1aae219 Vj): new nudge copy (Av+HIhgcO2), the warning text is drawn as plain text
+  // (ZE dropped the Markdown pass and parentWarningMarkdown), and the banner takes OT's `action` (the host hands the
+  // "Turn on web search" button, c15d0fe8c kT, only where it can turn web search on: src/source-chat-message-actions.jsx).
+  { item: 'chat-02', official: 'c15d0fe8c-C48jEpgO.js#ZE', binding: 'cc1aae219-BbSf__8R.js#Vj',
+    from: 'defaultMessage:"Turn on web search in Search and tools menu. Otherwise, links provided may not be accurate or up to date.",id:"uUjlNFGg26"',
+    to: 'defaultMessage:"Web search is off, so links may not be accurate or up to date.",id:"Av+HIhgcO2"', why: 'web search nudge copy' },
+  { item: 'chat-02', official: 'c15d0fe8c-C48jEpgO.js#OT', binding: 'cc1aae219-BbSf__8R.js#Vj',
+    from: 'return J2($,9,l,p)?K2($,9,l,p,m(ne,{"data-testid":"message-warning",className:l,children:p})):$[11]',
+    to: 'return m(ne,{"data-testid":"message-warning",className:l,action:e.action,children:f})',
+    evidence: ['m(U,{"data-testid":"message-warning",className:n,action:h,children:r})'],
+    why: 'the banner draws the plain text with the host-given action (OT); memo slot 9 is left unused so the action is never stale' },
+  // chat-02 (r2-fix): 6 c15d0fe8c ZE dropped parentWarningMarkdown (no longer read, nor in the text memo) and the Markdown pass
+  // of the warning text (the port above already draws the plain text, so the Markdown element p was built and unused).
+  { item: 'chat-02', official: 'c15d0fe8c-C48jEpgO.js#ZE', binding: 'cc1aae219-BbSf__8R.js#Vj',
+    from: 'showCodeExecutionOffNudge:r,parentWarningMarkdown:i}=e', to: 'showCodeExecutionOffNudge:r}=e',
+    evidence: ['showCodeExecutionOffNudge:r,reply:i}=e'], why: 'no parentWarningMarkdown input' },
+  { item: 'chat-02', official: 'c15d0fe8c-C48jEpgO.js#ZE', binding: 'cc1aae219-BbSf__8R.js#Vj',
+    from: 'J5($,0,c,i,s,o,a)?(u=[],', to: 'J4($,0,c,s,o,a)?(u=[],', evidence: ['J4($,0,c,s,o,a)?(u=[],'], why: 'text memo keyed without it' },
+  { item: 'chat-02', official: 'c15d0fe8c-C48jEpgO.js#ZE', binding: 'cc1aae219-BbSf__8R.js#Vj',
+    from: 'i!==void 0&&u.push(i),d=u.reverse().join(" "),K5($,0,c,i,s,o,a,u,d)):(u=$[5],d=$[6])',
+    to: 'd=u.reverse().join(" "),K5($,0,c,s,o,a,u,d)):(u=$[4],d=$[5])',
+    evidence: ['d=u.reverse().join(" "),K5($,0,c,s,o,a,u,d)):(u=$[4],d=$[5])'], why: 'the parent warning is no longer appended' },
+  { item: 'chat-02', official: 'c15d0fe8c-C48jEpgO.js#ZE', binding: 'cc1aae219-BbSf__8R.js#Vj',
+    from: 'let p=J1($,7,f)?K1($,7,f,m(f_,{components:uj,children:f})):$[8];', to: '',
+    evidence: ['let f=d;return u.length===0?null'], why: 'no Markdown pass over the warning text' },
+  // chat-06 (r3-waveA): 6 cc1aae219-DxWzxIKS.js#tS (4.16 shared-4-C_EiQb9h.js#ev): ChatRetryAction uses kf("retry")
+  // (c15d0fe8c#Ag -> useRetryActionPress) for waiting/press pending state ("opacity-disabled pointer-events-none" while
+  // waiting, and clicks routed through press(event, onRetry)). The Retry label & pacedLabel logic moved to cc1aae219#eS
+  // in 6 with identical semantics, so the 4.16 label branch stays intact.
+  { item: 'chat-06', official: 'cc1aae219-DxWzxIKS.js#tS', binding: 'shared-4-C_EiQb9h.js#ev',
+    from: 'let $=J9(22),t,n,r,i,a,o;',
+    to: 'let $=J9(23),t,n,r,i,a,o;',
+    evidence: ['{waiting:l,press:d}=kf("retry")'],
+    why: 'reserve one extra memo slot for waiting className dependency' },
+  { item: 'chat-06', official: 'cc1aae219-DxWzxIKS.js#tS', binding: 'shared-4-C_EiQb9h.js#ev',
+    from: 'let d=Ad,f=J1($,7,r)?K1($,7,r,B("aria-disabled:opacity-disabled",r)):$[8],p=c||l||void 0,m=t&&n!==void 0?mc(s,u,n):a===void 0?l?mc(s,u,Y_(s)):void 0:mc(s,u,a),h=J4($,9,t,i,l,c)?K4($,9,t,i,l,c,()=>{t||c||l||i()}):$[13];return J2($,14,t,o)||J5($,16,d.RetryAction,f,p,m,h)?I5($,16,Z2($,14,y(d.RetryAction,{...o,className:f,disabled:t,"aria-disabled":p,label:m,onClick:h}),t,o),d.RetryAction,f,p,m,h):$[21]',
+    to: 'let{waiting:_w,press:_p}=useRetryActionPress("retry"),_f=_w&&"opacity-disabled pointer-events-none",_s=c||l,d=Ad,f=J2($,7,r,_f)?K2($,7,r,_f,B("aria-disabled:opacity-disabled",_f,r)):$[9],p=_s||void 0,m=t&&n!==void 0?mc(s,u,n):a===void 0?l?mc(s,u,Y_(s)):void 0:mc(s,u,a),h=J4($,10,t,_s,i,_p)?K4($,10,t,_s,i,_p,ev=>{t||_s||_p(ev,i)}):$[14];return J2($,15,t,o)||J5($,17,d.RetryAction,f,p,m,h)?I5($,17,Z2($,15,y(d.RetryAction,{...o,className:f,disabled:t,"aria-disabled":p,label:m,onClick:h}),t,o),d.RetryAction,f,p,m,h):$[22]',
+    evidence: ['{waiting:l,press:d}=kf("retry")', 'f=l&&"opacity-disabled pointer-events-none"', 'z("aria-disabled:opacity-disabled",f,r)', 'e=>{t||s||d(e,i)}'],
+    why: 'Retry action uses kf("retry") waiting/press pending state with opacity-disabled pointer-events-none' },
+];
+// claude-6.28899.6-1to1 chat-09 (r2-fix; runSlicer cfg.portImports): official bindings a port names that the cut chunk never
+// imported, resolved as if it did.
+const PORT_IMPORTS_6 = {
+  'cf854d0e8-YPmDYG3q.js': { keepEditableFocusOnMouseDown: { host: 'keepEditableFocusOnMouseDown',
+    why: '6 cf854d0e8 u over shared-25 VN (src/source-chat-messages-v4-adapters.jsx, ported with citation)' } },
+  'shared-4-C_EiQb9h.js': { useRetryActionPress: { host: 'useRetryActionPress',
+    why: '6 cc1aae219#tS kf("retry") -> c15d0fe8c#Ag (src/source-chat-messages-v4-adapters.jsx, ported with citation)' } },
+  'shared-6-2QYRw_Wv.js': { cdsTextAreaField: { file: 'shared-frame-CJdE5Ria.js', alias: 'Xi',
+    why: '6 shared-6 bf draws shared-frame $j (CdsTextAreaField); 4.16 shared-frame RI is the same field (exported as Xi)' } },
+};
 export function chatMessagesV4Config() {
   return {
+    portImports: PORT_IMPORTS_6, depsFromRewrittenText: true,
     name: 'chat messages (4.16336.0)', generator: 'extract-chat-messages-v4.mjs', output: path.join(root, CHAT_MESSAGES_V4_OUTPUT),
     adapterModule: '../../source-chat-messages-v4-adapters.jsx', adapterFile: ADAPTER_FILE, adapters: {},
     localAdapters: Object.fromEntries(Object.entries(HOST_ADAPTERS).map(([key, a]) => [key, { name: a.name, features: a.features }])),
     modules, rawCallSites, linkedCopies, sharedGraph: 'cds-core', generatedRoot, sourceContract: official, linkedAreas: LINKED_AREAS,
+    extraGlobals: { DOMMatrixReadOnly: 'chat-conversation r4-03: dB reads the footer row\'s own translation (lB: `new DOMMatrixReadOnly(transform).f`)' },
     referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot, source: official.ionSource,
     vendor: { [official.vendorFrame]: official.reactAliases },
   };
@@ -465,6 +630,7 @@ export async function extractChatMessagesV4({ check = false, dryRun = false } = 
   for (const { area } of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
   const cfg = {
     ...chatMessagesV4Config(),
+    rewrites: await ports6(PORTS_6),
     async artifacts(m) {
       for (const key of Object.keys(INNER)) {
         const [file, local] = key.split('#');

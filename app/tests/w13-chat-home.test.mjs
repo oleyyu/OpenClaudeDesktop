@@ -150,7 +150,7 @@ test('server render: before the client clock exists Dy is "" (official `l === nu
 test('main.jsx: the Chat home uses SourceChatGreeting; Cowork keeps SourceSurfaceGreeting', () => {
   const main = local('src/main.jsx');
   assert.match(main, /import \{ SourceChatGreeting, SourceNewPageFrame, SourceNewPageCardSlot, NEW_PAGE_SCROLL_COLUMN \} from '\.\/source-chat-home\.jsx';/); // + chat-home r1-06 frame, r2-05 card slot (ED's data-chorus-card-slot column)
-  assert.ok(main.includes(": !current && mode === 'chat' ? <SourceNewPageCardSlot>{renderMainComposer({ notices: true })}</SourceNewPageCardSlot>"), 'r2-05: the New chat card sits in ED\'s card slot');
+  assert.ok(main.includes(": !current && mode !== 'code' ? <SourceNewPageCardSlot>{renderMainComposer({ notices: true })}</SourceNewPageCardSlot>"), 'r2-05: the New chat card sits in ED\'s card slot (cowork-r4-09: the Cowork new page is the same ED)');
   // w13-chatfn-history: the incognito New chat page passes Dy's `incognito` ("You’re incognito").
   assert.match(main, /\{!current && mode === 'chat' && <SourceChatGreeting incognito=\{incognitoDraft \|\| undefined\} \/>\}/);
   assert.match(main, /\{!current && mode === 'cowork' && <SourceSurfaceGreeting name=\{boot\?\.config\?\.displayName\} \/>\}/);
@@ -163,8 +163,14 @@ test('main.jsx: the Chat home uses SourceChatGreeting; Cowork keeps SourceSurfac
 test('SSR: SourceNewPageCardSlot is ED\'s card column with the home layout\'s headroom classes', async () => {
   const { newPageCardSlot: slot } = await server.ssrLoadModule('/src/generated/home-chat-cowork/new-page-card-slot.mjs');
   const html = renderToStaticMarkup(React.createElement(home.SourceNewPageCardSlot, null, React.createElement('i', { 'data-card': '' })));
-  assert.match(html, new RegExp(`^<div class="isolate mx-auto w-full max-w-2xl dock:contents md:contents" data-chorus-card-slot="">`));
+  // chat-home r4-03 / r4-04 / r4-05 (U-MARLIN, src/composer-marlin.mjs): the marlin arm — ED's `Ie` slot width max-w-[40rem]
+  // (was the off arm's max-w-2xl), shared-33 wk as the card block (shared-23 `ke = r ? Vh : dh`; was Pk) and no kw "below"
+  // tray under the card (ED `!X && …`; the closed tray was the off arm).
+  assert.match(html, new RegExp(`^<div class="isolate mx-auto w-full max-w-\\[40rem\\] dock:contents md:contents" data-chorus-card-slot="">`));
   assert.ok(html.includes(`<div class="relative -z-10 ${slot.band.dockClass} md:z-0 md:-mb-6 md:w-full md:max-w-[inherit]"></div>`), 'band');
-  assert.ok(html.includes(`<div class="${slot.cardBlock.dockClass} md:isolate md:w-full md:max-w-[inherit]"><div class="relative z-10"><i data-card=""></i></div>`), 'card block');
-  assert.ok(html.includes(`aria-hidden="true" inert="" class="${slot.tray.className} grid-rows-[0fr]"><div class="flex min-h-0 flex-col justify-end"></div></div>`), 'closed tray');
+  assert.match(slot.cardBlock.marlinDockClass, /dock:pb-10 .*\*0\.6_-_6rem\)\)\]$/);
+  assert.match(slot.cardBlock.dockClass, /dock:pb-\[3\.75rem\] .*\*0\.6_-_7rem_-_2px\)\)\]$/);
+  assert.ok(html.endsWith(`<div class="${slot.cardBlock.marlinDockClass} md:isolate md:w-full md:max-w-[inherit]"><div class="relative z-10"><i data-card=""></i></div></div></div>`), 'card block, no tray');
+  assert.equal(slot.tray.hiddenWhenMarlin, true);
+  assert.doesNotMatch(html, /aria-hidden|grid-rows-\[0fr\]/);
 });

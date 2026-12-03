@@ -124,6 +124,8 @@ test('main.cjs: local-projects passes the dialog and broadcasts the sidebar snap
   assert.match(block, /pickFiles: async \(\) => \{ const r = await dialog\.showOpenDialog\(windowRegistry\.windowForSender\(e\.sender\) \?\? win, \{ properties: \["openFile", "multiSelections"\] \}\); return r\.canceled \? \[\] : r\.filePaths; \}/);
   assert.match(block, /if \(\['create', 'update', 'open'\]\.includes\(p\.action\)\) \{ approvedWorkspaceRoots\.add\(result\.cwd\); observedThreadCwds\.add\(result\.cwd\); \}/);
   assert.match(block, /if \(p\.action === 'assign' \|\| p\.action === 'unassign'\) \{ config\.sidebarRevision = \(config\.sidebarRevision \|\| 0\) \+ 1; save\(\); const state = sidebarSnapshot\(\); emit\(\{ kind: "sidebar-state", state \}\); return \{ \.\.\.result, state \}; \}/);
+  // library-fix2 Q7: a delete re-broadcasts the sidebar snapshot (its sessions left the project), as assign does.
+  assert.match(block, /if \(p\.action === 'delete'\) \{ config\.sidebarRevision = \(config\.sidebarRevision \|\| 0\) \+ 1; save\(\); const state = sidebarSnapshot\(\); emit\(\{ kind: "sidebar-state", state \}\); return \{ \.\.\.result, state \}; \}/);
   assert.match(main, /agentTools\.provide\('projectKnowledge', \(session\) => \{/);
   // The Cowork and Chat starts both decorate after applyProjectContext (w13-chatfn-context).
   assert.equal((main.match(/applyProjectContext\(config, p\.method, params, (?:surface|requestedSurface)\);/g) ?? []).length, 2);

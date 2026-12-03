@@ -48,11 +48,3 @@ test('Create agent writes OpenCode\'s agent file (frontmatter + prompt), never o
   assert.equal(fs.existsSync(written.path), false)
   await assert.rejects(bridge.agentRemove({ cwd: project, name: 'build' }), /no file of its own/)
 })
-
-test('MiMo writes into its own folders', async () => {
-  const { bridge, home } = bridgeFor('mimo')
-  const project = path.join(home, 'p')
-  fs.mkdirSync(project)
-  const written = await bridge.agentWrite({ cwd: project, name: 'scout', description: 'Explores', prompt: 'Explore.' })
-  assert.equal(written.path, path.join(project, '.mimocode', 'agents', 'scout.md'))
-})

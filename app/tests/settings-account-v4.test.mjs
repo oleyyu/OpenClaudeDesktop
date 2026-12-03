@@ -2,6 +2,7 @@
 // (cf4f70727 pn → cc5f29bb3 F) sliced over the cds-core shared graph, its pins and cut contracts, the host seam
 // (src/settings-routes-account.mjs) and the host wiring (src/source-settings-privacy.jsx). React SSR over fixture data only
 // (the host's local profile; no real account, no user profile).
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

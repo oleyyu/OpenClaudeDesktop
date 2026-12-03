@@ -4,6 +4,7 @@
 //           整回合行照 i9 `case "user"` / `case "assistant"` 用 M7 包住；宿主菜单让给 TA，文件链接仍由宿主文件菜单在捕获阶段接管。
 //   R7T-05：本地图片的 file URL 逐段 encodeURIComponent（# ? % 不再被当成 URL 的片段 / 查询），不加 cwd/home 范围限制。
 // SSR 用 vite middleware 模式；官方 chunk 只当文本读。
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

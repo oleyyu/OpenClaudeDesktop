@@ -29,7 +29,7 @@ import { SettingsCdsLayers } from './settings-layers.jsx';
 // 4.16336.0 settings-nav (scripts/extract-settings-nav-v4.mjs): the official rail (shared-55 z_), stacked tabs (ev),
 // group rows (J_) and the official settings modal store (shared-183 yg, one copy) over the host's SettingsNavHost value.
 import { SettingsNavRail, SettingsNavStacked, SettingsNavGroup } from './generated/settings-nav/settings-nav.mjs';
-import { settingsModalStore } from './generated/settings-nav/settings-store.mjs';
+import { store_shared183_yg as settingsModalStore } from './cds-core.mjs'; // shared-183 yg: cds-core's one copy (wave cc3; was: generated/settings-nav/settings-store.mjs settingsModalStore)
 import { SettingsNavHostProvider } from './settings-nav-adapter.mjs';
 import { resolveHostTab, hostTabForSection, isLocalSection, UNTARGETED_SECTION } from './settings-tab-compat.mjs';
 import { holdModalInert } from './modal-inert.mjs';
@@ -37,6 +37,7 @@ import { settingsSearch, settingsHeading, sandboxFacts, mcpStatus, desktopErrors
 import { settingsCore, accountCore, accountGroupTitle, engineCopy } from './settings-core-copy.mjs';
 import { workflowSettingsGroup } from './source-settings-workflows.jsx';
 import { computerUseSettingsGroup, useComputerUseGrants, useComputerUseInstalledApps, useComputerUsePreferredMode, useComputerUseProbe } from './source-settings-computer-use.jsx';
+import { chromeExtensionSettingsGroup, useChromeBridgeStatus } from './source-settings-chrome-extension.jsx';
 import { ListBadge } from './source-customize-list.jsx';
 import { coreName, coreForEngine, coreCapabilities, coreSupports } from '../electron/core-registry.mjs';
 import { SettingsSearchResults } from './source-settings-search.jsx';
@@ -135,7 +136,7 @@ const tabs = [
   {id:'theme',label:'Theme',icon:'Palette',group:'Settings',keywords:['accent','colors','font size','corner radius','density','appearance'],page:SourceThemeSettings},
   {id:'code',label:'Code',icon:'Code',group:'Settings'},
   // w13-coworkui-settings: shared-46 pushes Cowork (id cowork, icon Fp = Tasks) right after Claude Code (c71860c77 De).
-  {id:'cowork',label:'Cowork',icon:'Tasks',group:'Settings',keywords:['global instructions','cowork files','trusted cowork folders','use memory in sessions','allowed sites'],page:SourceCoworkSettings},
+  {id:'cowork',label:'Cowork',icon:'Tasks',group:'Settings',keywords:['global instructions','cowork files','trusted cowork folders','use memory in sessions','allowed sites','open links in built-in browser'],page:SourceCoworkSettings},
   {id:'instructions',label:'Instructions',icon:'BookText',group:'Settings',keywords:['custom instructions','system prompt','agents.md','project instructions'],page:SourceInstructionsSettings},
   {id:'commands',label:'Commands',icon:'SlashShortcutCommand',group:'Settings',keywords:['slash commands','prompt templates','custom commands'],page:SourceCommandsSettings},
   {id:'models',label:'Models',icon:'Lightning',group:'Settings',keywords:['api key','relay','base url','proxy','max tokens','temperature','pricing','prices','cost','display name','rename model'],page:SourceModelsSettings},
@@ -246,7 +247,7 @@ export function SourceSettings({ open = true, ...props }) {
   const presence = useModalPresence(open);
   return presence.present ? <SettingsContent {...props} presence={presence}/> : null;
 }
-function SettingsContent({ presence, config, model, effort, permission, boot, busy, coreBusy, initialSection, surface = 'code', readUsage, usageActions, desktopCall, customize, onSave, onFolder, onReconnect, onSwitchCore, onQuickSetup, onLogin, onAccountAction, onRefreshAccount, onReveal, onClose }) {
+function SettingsContent({ presence, config, model, effort, permission, boot, busy, coreBusy, initialSection, surface = 'code', readUsage, initialUsage = null, usageActions, desktopCall, customize, onSave, onFolder, onReconnect, onSwitchCore, onQuickSetup, onLogin, onAccountAction, onRefreshAccount, onReveal, onClose }) {
   // initialSection 'tab' or 'tab#rowId' (the Mode menu's Bypass 'Enable' opens 'code#bypass': the page, then the row's anchor highlight).
   const [section,anchorRow]=String(initialSection??'').split('#');
   const [tab,setTab]=useState(()=>hostTabOf(initialSection)), [query,setQuery]=useState(''), [pending,setPending]=useState(''), [error,setError]=useState(''), [build,setBuild]=useState(null), [focus,setFocus]=useState(null);
@@ -429,12 +430,14 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const keepAwake=[booleanRow('keepAwake',t('Keep computer awake while DeepSeek works'),t('Prevent your computer from sleeping while a Code session is running, so long tasks can finish. Your display can still turn off. Closing the laptop lid will still put it to sleep.'),{checked:awake('keepAwake')}),...(awake('keepAwake')?[booleanRow('keepAwakeOnBattery',t('Keep awake on battery power'),'',{indent:true,checked:awake('keepAwakeOnBattery')})]:[])];
   // c71860c77:2240-2275: per-type items, unset reads as Banners, no disabled item.
   const level=id=>notificationLevel(shownValue(id,config[id]));
-  const levelRow=(id,label,description)=>row(id,label,description,<SourceSelect label={t('{setting} notification level',{setting:label})} value={level(id)} align="end" className="sselect-width-160" onChange={value=>save(id,value)} items={NOTIFICATION_LEVEL_ITEMS[id]}/>);
+  const levelRow=(id,label,description)=>row(id,label,description,<SourceSelect label={t('{setting} notification level',{setting:label})} value={level(id)} align="end" onChange={value=>save(id,value)} items={NOTIFICATION_LEVEL_ITEMS[id]}/>);
   // The running core's account, or the chosen core's while disconnected ("DeepSeek account" only on DeepSeek Harness).
   const accountTitle=accountGroupTitle(accountCore(boot,config));
   // Kr: Browser tools gates its two sub-rows. The links choice is the Preview pane's store (config.previewLinks); the
   // cookie mode is read from the preview service (preview-storage-read), falling back to the saved config.
   const browserTools=shownValue('agentPreview',config.agentPreview)!==false;
+  // The official Cowork page is listed (and drawn on the Code page) only while Cowork is on (navTabs above).
+  const coworkOnCodePage=navTabs.some(entry=>entry.id==='cowork');
   // cdc95db1a m (B39): Allowed sites › Manage opens the Allowed sites dialog over Settings (the settings layer).
   const [allowedSites,setAllowedSites]=useState(false);
   const desktopCallRef=useRef(desktopCall);desktopCallRef.current=desktopCall;
@@ -445,6 +448,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   // W14-code r2-shared-11: one probe for the teach row and the Accessibility / Screen recording rows; Denied apps' installed apps.
   const computerUseProbe=useComputerUseProbe(desktopCall,visibleHosts.has('general')),computerUseTeachStatus=computerUseProbe.teachStatus;
   const computerUseInstalledApps=useComputerUseInstalledApps(desktopCall,visibleHosts.has('general'));
+  const chromeBridge=useChromeBridgeStatus(desktopCall,visibleHosts.has('general'));
   const linksInPreview=useSyncExternalStore(previewLinksStore.subscribe,previewLinksStore.getSnapshot,previewLinksStore.getSnapshot);
   // V3-w10-shell-auto-open-pref: c71860c77-C3tXoNVw Or's Auto-open row (auto-open-files-model.mjs). V3-w11-sweep-shell-b:
   // before the first read it is drawn as Or's `invisible` placeholder (`className: f ? void 0 : "invisible"`).
@@ -465,7 +469,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const claudeCodeSave=React.useCallback(patch=>{if(patch.allowBypassPermissions===true&&!bypass.allowed&&!bypassChecking)return Promise.reject(Error(t(bypass.reason)));return appearanceSave(patch);},[appearanceSave,bypass.allowed,bypass.reason,bypassChecking]);
   const claudeCodePickDirectory=React.useCallback(async()=>{const picked=await desktopCall('desktop-worktree-folder');if(!picked?.worktreeDirectory)return undefined;await onSave({worktreeLocation:picked.worktreeLocation});setDesktopRevision(n=>n+1);return [picked.worktreeDirectory];},[desktopCall,onSave]);
   const claudeCodeDeepLink=React.useMemo(()=>section==='code'&&anchorRow==='bypass'?{param:'highlight',value:'bypass_permissions',highlight:elementId=>{const target=presence.popup.current?.querySelector(`#${CSS.escape(elementId)}`);if(target)highlightSettingsTarget(target,()=>{});}}:null,[section,anchorRow,presence.popup]);
-  const accountRows=useAccountSettings({snapshot:boot?.account,auth:boot?.auth,connected:boot?.connected,busy,engine:boot?.connected?engine:accountCore(boot,config),onLogin,onAccountAction,onRefreshAccount,onOpenExternal:url=>desktopCall('external',{url})});
+  const accountRows=useAccountSettings({snapshot:boot?.account,auth:boot?.auth,connected:boot?.connected,busy,engine:boot?.connected?engine:accountCore(boot,config),onLogin,onAccountAction,onRefreshAccount,onOpenExternal:url=>desktopCall('external',{url}),onModelSettings:payload=>desktopCall('model-settings',payload),onReconnect});
   const groups=[
     // Round 4 (settings lane general): General keeps the official c0db37792 zn order — Profile (zn's first group, Et =
     // c547d6690 gr) then Appearance (Hn). The official Profile reads / saves the claude.ai account profile and reaches
@@ -496,14 +500,14 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     {tab:'code',title:'Sessions',official:'claude-code-local',rows:[
       row('bypass',t('Allow bypass permissions mode'),<>{t('Bypass all permission checks and let DeepSeek work uninterrupted. This works well for workflows like fixing lint errors or generating boilerplate code. Letting DeepSeek run arbitrary commands is risky and can result in data loss, system corruption, or data exfiltration (e.g., via prompt injection attacks).')}{!bypass.allowed && !bypassChecking && <span className="ss-bypass-reason"> {t(bypass.reason)}</span>}</>,<SettingSwitch label={t('Allow bypass permissions mode')} checked={shownValue('allowBypassPermissions',config.allowBypassPermissions)===true} disabled={!config.allowBypassPermissions && (!boot?.connected || (!bypass.allowed && !bypassChecking))} onChange={value=>save('allowBypassPermissions',value,'bypass')}/>,t('Bypass all permission checks and let DeepSeek work uninterrupted.')),
       ...keepAwake,
-      row('archiveInactiveDays',t('Archive inactive sessions'),t('Automatically archive local sessions after a period of no activity. Sessions that are running or have background work are never archived, and a worktree with uncommitted changes is kept on disk.'),<SourceSelect label={t('Archive inactive sessions')} align="end" className="sselect-width-160" value={shownValue('archiveInactiveDays',config.archiveInactiveDays)||0} onChange={value=>save('archiveInactiveDays',Number(value))} items={[0,1,2,7,14,30].map(d=>({value:d,label:d?tn(d,'{count} day','{count} days'):t('Never')}))}/>),
+      row('archiveInactiveDays',t('Archive inactive sessions'),t('Automatically archive local sessions after a period of no activity. Sessions that are running or have background work are never archived, and a worktree with uncommitted changes is kept on disk.'),<SourceSelect label={t('Archive inactive sessions')} align="end" value={shownValue('archiveInactiveDays',config.archiveInactiveDays)||0} onChange={value=>save('archiveInactiveDays',Number(value))} items={[0,1,2,7,14,30].map(d=>({value:d,label:d?tn(d,'{count} day','{count} days'):t('Never')}))}/>),
       row('worktreeLocation',t('Worktree location'),t('Where to store Git worktrees for isolated coding sessions on this computer.'),<div className="ss-worktree-control"><SourceSelect label={t('Worktree location')} align="end" value={shownValue('worktreeLocation',config.worktreeLocation)||'project'} title={config.worktreeLocation==='custom'?config.worktreeDirectory:'.code/worktrees'} onChange={value=>value==='custom'?commit('worktreeLocation',{},async()=>{const c=await desktopCall('desktop-worktree-folder');if(c)await onSave({worktreeLocation:c.worktreeLocation});setDesktopRevision(n=>n+1);}):save('worktreeLocation','project')} items={[{value:'project',label:t('Inside project'),description:'.code/worktrees'},{value:'custom',label:t('Custom…')}]}/>{config.worktreeLocation==='custom'&&config.worktreeDirectory&&<div className="ss-worktree-path" title={config.worktreeDirectory}>{config.worktreeDirectory}</div>}</div>),
     ]},
     {tab:'code',title:'On this computer',official:'claude-code-notifications',rows:[
       levelRow('permissionNotifications',t('Permission requests'),t('DeepSeek needs your approval to use a tool.')),
       levelRow('questionNotifications',t('Questions'),t('DeepSeek is asking you to choose between options.')),
       levelRow('completeNotifications',t('Task complete'),t('DeepSeek finished and is waiting for your input.')),
-      row('notificationSound',t('Notification sound'),t('Played when an OS banner is shown.'),<SourceSelect label={t('Notification sound')} align="end" className="sselect-width-160" value={shownValue('notificationSound',config.notificationSound)||'system'} onChange={value=>save('notificationSound',value)} items={[{value:'system',label:t('System sound')},{value:'none',label:t('None')}]}/>),
+      row('notificationSound',t('Notification sound'),t('Played when an OS banner is shown.'),<SourceSelect label={t('Notification sound')} align="end" value={shownValue('notificationSound',config.notificationSound)||'system'} onChange={value=>save('notificationSound',value)} items={[{value:'system',label:t('System sound')},{value:'none',label:t('None')}]}/>),
       booleanRow('drawAttention',t('Draw attention on notifications'),t('Bounce the Dock icon when DeepSeek needs your attention and the app isn’t focused.'),{disabled:drawAttentionDisabled({permissionNotifications:level('permissionNotifications'),questionNotifications:level('questionNotifications')})}),
     ]},
     // Round 4 (settings lane general): the code looks are the Claude Code page's on desktop, not General's. shared-1 Vd is
@@ -523,6 +527,8 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     // OpenClaude Desktop's own session rows, after the official groups (as the official page's account-scoped behavior
     // group `zn {part:"behavior"}` follows them, also titled Sessions): DeepSeek workflow rows, prompt suggestions, sandbox.
     {tab:'code',title:'Sessions',rows:[
+      ...(((typeof navigator!=='undefined'&&/Mac/i.test(navigator.platform||''))||(typeof process!=='undefined'&&process.platform==='darwin'))
+        ?[booleanRow('keepAwakeLidClosed',t('Keep computer awake when lid is closed'),t('When keeping a session or computer awake, also prevent your Mac from sleeping after closing the lid. Automatically restores sleep if the system overheats.'),{checked:shownValue('keepAwakeLidClosed',config.keepAwakeLidClosed)===true})]:[]),
       // c71860c77:2188-2212 YlYBASRBOt with DeepSeek substituted; the <link> to Anthropic's security page has no
       // DeepSeek counterpart, so the link element is dropped.
       // c71860c77:2180-2245: the Dynamic workflows switch comes straight after Bypass; OpenClaude Desktop's extra workflow rows
@@ -550,18 +556,22 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     // w12c-wiring (w12b-settings-dialogs S4): Browser tools' description is Or's off-branch idMrSFp0DS (c71860c77-C3tXoNVw
     // `"Claude can start dev servers, open a live preview, and verify code changes with screenshots, snapshots, and DOM
     // inspection."`), Claude named DeepSeek as elsewhere here.
+    // The Code page also draws the official Cowork page (SETTINGS_NAV code hosts code + cowork), whose rows include the
+    // same two preferences (cdc95db1a f / p: Open links in built-in browser, Allowed sites), always shown. While Cowork is
+    // on the page the Browser group leaves them to it, so each row appears once whether Browser tools is on or off; without
+    // Cowork (CODE_DESKTOP_COWORK=0) they stay here under Browser tools.
     {tab:'code',title:'Browser',rows:[
       booleanRow('agentPreview',t('Browser tools'),t('DeepSeek can start dev servers, open a live preview, and verify code changes with screenshots, snapshots, and DOM inspection.'),{checked:browserTools}),
       ...(browserTools?[
-        row('previewLinks',t('Open links in built-in browser'),t('Links open in the built-in browser instead of your default browser.'),<SettingSwitch label={t('Open links in built-in browser')} checked={linksInPreview} onChange={value=>previewLinksStore.set(value)}/>),
+        ...(coworkOnCodePage?[]:[row('previewLinks',t('Open links in built-in browser'),t('Links open in the built-in browser instead of your default browser.'),<SettingSwitch label={t('Open links in built-in browser')} checked={linksInPreview} onChange={value=>previewLinksStore.set(value)}/>)]),
         // 3.6556.2 c71860c77-C3tXoNVw Or: Auto-open files Claude writes, right before Keep cookies (`checked: u, disabled: !d,
         // onCheckedChange: mn`); the Preview pane copy 4uNKbBb+5S, as frontend_preview_external_domains is off here (D36).
         ...(autoOpenFiles.shown?[{...row('launchAutoOpenFiles',t('Auto-open files Claude writes'),t('HTML, images, PDFs, and videos Claude writes open in the Preview pane.'),<SettingSwitch label={t('Auto-open files Claude writes')} checked={autoOpenFiles.checked} disabled={autoOpenFiles.disabled} onChange={value=>autoOpenFilesStore.set(value)}/>),className:autoOpenFiles.invisible?'invisible':undefined}]:[]),
         row('previewStorage',t('Keep cookies'),t('Browser tabs keep cookies and logins across restarts in one saved browser shared by every session and Cowork. Per session gives each Code session its own copy instead, so sessions never see each other’s logins.'),
           <SourceSelect label={t('Keep cookies')} align="end" value={shownValue('previewStorage',previewStorage)} items={PREVIEW_STORAGE_ITEMS}
             onChange={value=>{if(PREVIEW_STORAGE_ITEMS.some(item=>item.value===value))commit('previewStorage',{previewStorage:value},async()=>{const next=await desktopCall('preview-storage',{mode:value});setPreviewStorage(previewStorageChoice(next?.previewStorage,value!=='none'));});}}/>),
-        row('previewAllowedSites',t('Allowed sites'),t('Sites where DeepSeek can use its Browser tools without a permission prompt.'),
-          <SourceSettingsButton variant="secondary" size="sm" onClick={()=>setAllowedSites(true)}>{t('Manage')}</SourceSettingsButton>),
+        ...(coworkOnCodePage?[]:[row('previewAllowedSites',t('Allowed sites'),t('Sites where DeepSeek can use its Browser tools without a permission prompt.'),
+          <SourceSettingsButton variant="secondary" size="sm" onClick={()=>setAllowedSites(true)}>{t('Manage')}</SourceSettingsButton>)]),
       ]:[]),
     ]},
     // R4i-mcp MC1: the visualize group (agent-tools/visualize.mjs, config.agentVisualize; unset reads as on, D35). The
@@ -570,7 +580,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     {tab:'code',title:'Visuals',rows:[booleanRow('agentVisualize',t('Inline visualizations'),t('Allow DeepSeek to generate interactive visualizations, charts, and diagrams directly in the conversation.'),{checked:shownValue('agentVisualize',config.agentVisualize)!==false})]},
     {tab:'code',title:'Model and permissions',rows:[
       // Disabled only where the original disables: the model and effort pickers while a turn is busy.
-      row('model',t('Model'),t('Used for your next message.'),<SourceSelect label={t('Default model')} value={shownValue('model',model)} disabled={busy||!boot?.connected} items={models.map(m=>({value:m.model,label:m.displayName||m.model}))} onChange={value=>{const next=models.find(m=>m.model===value);if(next)commit('model',{model:next.model,effort:next.defaultReasoningEffort});}}/>),
+      row('model',t('Model'),t('Used for your next message.'),<SourceSelect label={t('Default model')} value={shownValue('model',model)} disabled={busy||!boot?.connected} items={models.filter(m=>m.hidden!==true||m.model===shownValue('model',model)).map(m=>({value:m.model,label:m.displayName||m.model}))} onChange={value=>{const next=models.find(m=>m.model===value);if(next)commit('model',{model:next.model,effort:next.defaultReasoningEffort});}}/>),
       // A model that reports no effort levels (a custom-provider or relay model) has nothing to pick: the row says so and
       // shows 'Model default', as the composer's effort chip does, instead of an empty list.
       ...(()=>{const shownModel=models.find(m=>m.model===shownValue('model',model))||chosen,efforts=shownModel?.supportedReasoningEfforts||[];
@@ -579,7 +589,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
           : row('effort',t('Reasoning effort'),t('Available levels come from the selected model.'),<SourceSelect label={t('Default reasoning effort')} value={shownValue('effort',effort)} disabled={busy||!chosen} items={efforts.map(e=>({value:e.reasoningEffort,label:effortName(e.reasoningEffort)}))} onChange={value=>save('effort',value)}/>)];})(),
       // Several faster tiers (Fast, Ultrafast): a Speed select of Standard and each tier in place of the Fast switch.
       speeds.length>1
-        ? row('fast',t('Speed'),t('Faster tiers answer sooner and use more of your plan. Applies to your next message.'),<SourceSelect label={t('Speed')} align="end" className="sselect-width-160" disabled={!boot?.connected||busy}
+        ? row('fast',t('Speed'),t('Faster tiers answer sooner and use more of your plan. Applies to your next message.'),<SourceSelect label={t('Speed')} align="end" disabled={!boot?.connected||busy}
             value={tierForSpeed(chosen,shownValue('speed',savedSpeed(config)))?.key??STANDARD_SPEED} onChange={value=>save('speed',value,'fast')}
             items={[{value:STANDARD_SPEED,label:t('Standard')},...speeds.map(tier=>({value:tier.key,label:tier.name,...(tier.description?{description:tier.description}:{})}))]}/>)
         : row('fast',t('Fast mode'),fast ? t('{description}. Applies to your next message.',{description:fast.description || t('Uses the model’s Fast service tier')}) : t('Not available for this model.'),<SettingSwitch label={t('Enable fast mode')} checked={!!fast&&!!shownValue('fastMode',config.fastMode)} disabled={!fast||!boot?.connected||busy} onChange={value=>save('fastMode',value,'fast')}/>),
@@ -701,7 +711,10 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
       row('storage',t('Storage'),t('See how much space Claude uses on this computer.'),<SourceSettingsButton size="sm" onClick={()=>setStorage(true)}>{t('Manage')}</SourceSettingsButton>),
     ]},
     // After the desktop snapshot, as System's own rows (no extra skeleton rows while it loads).
-    ...(desktop!==null?[computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,permissions:computerUseProbe.permissions,installedApps:computerUseInstalledApps,onOpenSystemSettings:kind=>{void Promise.resolve(desktopCall('computer-use:open-system-settings',{kind})).catch(()=>{});},onLearnMore:url=>{void Promise.resolve(desktopCall('external',{url})).catch(()=>{});},preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))})]:[]),
+    ...(desktop!==null?[
+      computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,permissions:computerUseProbe.permissions,installedApps:computerUseInstalledApps,onOpenSystemSettings:kind=>{void Promise.resolve(desktopCall('computer-use:open-system-settings',{kind})).catch(()=>{});},onLearnMore:url=>{void Promise.resolve(desktopCall('external',{url})).catch(()=>{});},preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))}),
+      chromeExtensionSettingsGroup({row,shownValue,config,save,bridge:chromeBridge,busy}),
+    ]:[]),
     {tab:'developer',title:'Local MCP servers',rows:[
       row('mcp-config',t('Configuration'),local.mcp,<button disabled={!boot?.connected} onClick={()=>action('mcp-config',()=>desktopCall('desktop-edit-config'))}>{t('Edit config')}</button>),
       ...(desktop?.servers||[]).map(server=>row('mcp-'+server.name,server.name,(server.toolsError&&t(server.toolsError))||`${tn(Object.keys(server.tools||{}).length,'{count} tool','{count} tools')} · ${server.authStatus}`,<span>{t(mcpStatus(server))}</span>)),
@@ -832,7 +845,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
         {id==='developer'&&<CdsLayerProvider base={500}><SettingsDeveloperPage theme={shownValue('theme',config.theme??'system')} motion={shownValue('motion',prefs.motion)} interfaceFont={shownValue('interfaceFont',prefs.interfaceFont)} desktop={desktop} removeServer={developerRemoveServer} revealConfig={developerRevealConfig}/></CdsLayerProvider>}
         {hostEntry?.customize&&id===tab?customizePage:null}
         {hostEntry?.page&&<hostEntry.page {...pageProps}/>}
-        {id==='usage'&&<SourceUsage key={usageIdentity} readUsage={readUsage} consumeResetCredit={usageActions?.consumeResetCredit} sendCreditsNudge={usageActions?.sendCreditsNudge} engine={engine} models={models} onOpenLink={url=>Promise.resolve(desktopCall('external',{url})).catch(()=>{})}/>}
+        {id==='usage'&&<SourceUsage key={usageIdentity} readUsage={readUsage} initialData={initialUsage?.data??null} initialUpdatedAt={initialUsage?.updatedAt??null} consumeResetCredit={usageActions?.consumeResetCredit} sendCreditsNudge={usageActions?.sendCreditsNudge} engine={engine} models={models} onOpenLink={url=>Promise.resolve(desktopCall('external',{url})).catch(()=>{})}/>}
       </>}
       {list.map(renderGroup)}
     </React.Fragment>;
@@ -844,7 +857,6 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const advancedGroupsHere=pageHosts.some(id=>groups.some(group=>group.tab===id&&group.advanced));
   const advancedForced=advancedHosts.includes(tab)||(!!highlight&&groups.some(group=>(group.advanced&&pageHosts.includes(group.tab)||advancedHosts.includes(group.tab))&&group.rows.some(row=>row.id===highlight.id)));
   const openEntry=entry=>{const id=entry.mode==='tabs'&&entry.hosts.includes(tab)?tab:entry.hosts[0]??entry.advanced?.[0];if(!id)return;const hostEntry=tabs.find(item=>item.id===id);const refocus=hostEntry?customizeNavFocus(hostEntry):null;selectTab(id);setFocus(refocus);};
-  const modelsEntry=navItems.find(entry=>entry.id==='models');
   const pageBody=usagePage?hostBody('usage'):<>
     <h2 className="sl-page-title">{t(shownEntry.label)}</h2>
     {shownEntry.mode==='tabs'&&shownEntry.hosts.length>1&&<div className="sl-subtabs" role="tablist" aria-label={t(shownEntry.label)}>
@@ -869,7 +881,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
         {searchField}
         <div className="sl-nav-list scroll-fade-x scroll-fade-size-16">{navItems.map((entry,index)=>entry.sep?<hr key={`sep-${index}`} className="sl-sep"/>:
           <button key={entry.id} type="button" className="sl-nav-item" data-testid={`settings-nav-${entry.id}`} aria-current={entry.id===shownEntry.id?'page':undefined} onClick={()=>openEntry(entry)}><Icon name={entry.icon} size={20}/><span>{t(entry.label)}</span></button>)}</div>
-        {modelsEntry&&<button type="button" className="sl-nav-footer" onClick={()=>openEntry(modelsEntry)}><span>{t('API keys')}</span><Icon name="ArrowUpRight" size={16}/></button>}
+        <button type="button" className="sl-nav-footer" onClick={()=>window.open('https://github.com/oleyyu/OpenClaudeDesktop','_blank','noopener,noreferrer')}><span>{t('GitHub Repo')}</span><Icon name="ArrowUpRight" size={16}/></button>
       </nav>}
       <div ref={pane} className="ss-pane sl-pane" data-customize="false">
         <div className="ss-content sl-content" key={shownEntry.id+(shownEntry.mode==='tabs'?':'+tab:'')} data-page={tab} data-entry={shownEntry.id}><SlDedupeHeadings/>{error&&<p className="ss-error" role="alert">{error}</p>}{pageBody}
@@ -888,7 +900,9 @@ function SlDedupeHeadings() {
     const content=mark.current?.parentElement;if(!content)return undefined;
     // A heading whose text already titles the page or an earlier section is hidden (the page title over its first group of the
     // same name; Code appearance's own "Appearance" block on the Appearance page), its rows staying under that section.
-    const run=()=>{const seen=new Set();for(const heading of content.querySelectorAll('h2,h3')){if(heading.closest('[role=dialog]')!==content.closest('[role=dialog]'))continue;const text=heading.textContent.trim();const dup=!heading.classList.contains('sl-page-title')&&seen.has(text);if(dup)heading.setAttribute('data-sl-dup','');else heading.removeAttribute('data-sl-dup');seen.add(text);}};
+    // A tabbed page (Customize) seeds the selected subtab's label: a page header repeating it (Skills, Connectors,
+    // Plugins, Hooks, Commands) is hidden like a repeated heading.
+    const run=()=>{const seen=new Set(),selected=content.querySelector(':scope > .sl-subtabs > [aria-selected=true]');if(selected)seen.add(selected.textContent.trim());for(const heading of content.querySelectorAll('h2,h3')){if(heading.closest('[role=dialog]')!==content.closest('[role=dialog]'))continue;const text=heading.textContent.trim();const dup=!heading.classList.contains('sl-page-title')&&seen.has(text);if(dup)heading.setAttribute('data-sl-dup','');else heading.removeAttribute('data-sl-dup');seen.add(text);}};
     run();const observer=new MutationObserver(run);observer.observe(content,{childList:true,subtree:true,characterData:true});return ()=>observer.disconnect();
   },[]);
   return <span ref={mark} hidden/>;

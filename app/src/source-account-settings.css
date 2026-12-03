@@ -24,3 +24,9 @@
 .ss-account-link:focus-visible{outline:none;box-shadow:var(--cds-focus-shadow)}
 .ss-account-link:hover{text-decoration:underline}
 .ss-account-paste{margin-top:6px}
+/* Key type "Third-party relay": key type and protocol on the first line, the endpoint and the model ids each on a line
+   of their own, then the relay's key and Save relay. */
+.ss-account-relay>.sselect+.sselect{flex:1 1 200px;width:auto;min-width:180px}
+.ss-account-relay>.ss-account-relay-wide{flex-basis:100%}
+.ss-account-relay-note{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cds-gap-sm,8px);margin-top:8px}
+.ss-account-relay-note>.ss-account-notice{margin:0}

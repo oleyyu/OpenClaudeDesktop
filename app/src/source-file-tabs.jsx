@@ -1,10 +1,10 @@
-import React, { useMemo, useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { SourceViewTabBar } from "./source-view-tabs.jsx";
 import { CdsDropdown, useDirection } from "./generated/view-tabs/index.js";
 // c96d752d0 LH (cccc2cf0a `jo`) is generated once, in r3b-transcript; its R0e runs LH over {path, label: basename,
 // detail: the folder} rows and returns the descriptions by path (D1: no second copy).
 import { turnEditFolderHints } from "./generated/r3b-transcript/turn-edits-card.mjs";
-import { FILE_TAB_LABELS, tabDetail, tabRelativePath } from "./file-tab-menu-model.mjs";
+import { FILE_TAB_LABELS, fileTabContextMenuItems, tabDetail, tabRelativePath } from "./file-tab-menu-model.mjs";
 import { t } from "../electron/i18n/index.mjs";
 
 // W12c files-tabbar (W12b cf-09 / TPT-9): the Files pane's open-file strip is 3.6556.2 cccc2cf0a ND's `ey` — the shared
@@ -47,6 +47,8 @@ export function fileTabRows(tabs, { cwd, previewTabs = true } = {}) {
 
 // cccc2cf0a vE ends in `u(lv,{items:V,extraSections:G})`: the file items, then the "reveal" section ("Reveal in file
 // tree"). The host's fileContextMenu list is flat, so the trailing separator + reveal item is that extra section.
+// 6.28899.6 c9bd7af9c-CB9eJenD.js puts "Show in file tree" among the items (no separator), so fileContextMenu no longer
+// emits a separated reveal and this split only applies to a list that still carries one.
 export function fileTabMenuSections(entries) {
   const list = Array.isArray(entries) ? entries : [];
   const at = list.findIndex((entry, index) => entry.kind === "separator" && list[index + 1]?.action === "reveal-in-tree");
@@ -65,7 +67,7 @@ function FileTabMenuList({ entries, onSelect }) {
           <FileTabMenuList entries={entry.items ?? []} onSelect={onSelect} />
         </CdsDropdown.Popup>
       </CdsDropdown.Submenu>
-    : <CdsDropdown.Item key={index} description={entry.description} disabled={entry.disabled} disabledReason={entry.disabledReason}
+    : <CdsDropdown.Item key={index} description={entry.description} shortcut={entry.shortcut} disabled={entry.disabled} disabledReason={entry.disabledReason}
         onClick={() => onSelect(entry)}>{entry.label}</CdsDropdown.Item>);
 }
 
@@ -90,9 +92,20 @@ function ringFocused(strip) {
   try { return focused.matches(":focus-visible"); } catch { return false; }
 }
 
+function tabNodeForPath(strip, path) {
+  const root = strip?.current;
+  if (!root || !path) return null;
+  for (const node of root.querySelectorAll("[data-vtb-id]")) {
+    if (node.dataset.vtbId === path) return node;
+  }
+  return null;
+}
+
 export function SourceFileTabs({ tabs = [], cwd, activePath = null, previewTabs = true, fileMenu = null, onActivate, onClose,
-  onCloseOthers, onCloseToRight, onCloseAll, onKeep, onReorder, onFocusFile }) {
+  onCloseOthers, onCloseToRight, onCloseAll, onKeep, onReorder, onFocusFile, onFindInFile, onReloadFile, reloadingPath = null,
+  onMoveToEdge, onPopOut }) {
   const strip = useRef(null);
+  const [contextMenu, setContextMenu] = useState(null);
   const rows = useMemo(() => fileTabRows(tabs, { cwd, previewTabs }), [tabs, cwd, previewTabs]);
   // le: a pressed (not keyboard-focused) open tab hands focus to its file view.
   const reselect = (path) => { if (!ringFocused(strip)) onFocusFile?.(path); };
@@ -103,8 +116,53 @@ export function SourceFileTabs({ tabs = [], cwd, activePath = null, previewTabs 
     const entries = fileMenu.entries(path, { surface: "file_tab", unavailable: tabs.find((file) => file.path === path)?.unavailable });
     return entries?.length ? <SourceFileTabMenuItems entries={entries} onSelect={(item) => fileMenu.select(item, path)} /> : null;
   } : undefined;
-  return <SourceViewTabBar ref={strip} className="min-w-0 flex-1" aria-label={t("Open files")} tabs={rows} activeId={activePath ?? ""}
-    onActivate={activate} onReselect={reselect} onKeep={previewTabs ? onKeep : undefined} onClose={onClose}
-    onCloseOthers={onCloseOthers} onCloseToRight={onCloseToRight} onReorder={onReorder} onCloseAll={onCloseAll}
-    renderTabMenuItems={renderTabMenuItems} labels={FILE_TAB_LABELS} minTabWidth={104} />;
+  const openTabContextMenu = (path) => {
+    const anchor = tabNodeForPath(strip, path);
+    if (!anchor) return;
+    setContextMenu({ path, anchor });
+  };
+  const menuIndex = contextMenu ? tabs.findIndex((file) => file.path === contextMenu.path) : -1;
+  const menuTab = menuIndex >= 0 ? tabs[menuIndex] : null;
+  const menuEntries = menuTab ? fileTabContextMenuItems({
+    tab: menuTab,
+    index: menuIndex,
+    count: tabs.length,
+    previewTabs,
+    fileEntries: fileMenu ? fileMenu.entries(menuTab.path, { surface: "file_tab", unavailable: menuTab.unavailable }) : [],
+    canFind: typeof onFindInFile === "function" && !menuTab.unavailable,
+    canReload: typeof onReloadFile === "function",
+    reloading: reloadingPath === menuTab.path,
+    canReorder: typeof onReorder === "function",
+    canMoveTo: typeof onMoveToEdge === "function",
+    canPopOut: typeof onPopOut === "function",
+  }) : [];
+  const selectTabMenuItem = (item) => {
+    if (!menuTab) return;
+    const path = menuTab.path;
+    setContextMenu(null);
+    if (item.action === "close") onClose?.(path);
+    else if (item.action === "close-others") onCloseOthers?.(path);
+    else if (item.action === "close-all") onCloseAll?.();
+    else if (item.action === "keep") onKeep?.(path);
+    else if (item.action === "find-in-file") onFindInFile?.(path);
+    else if (item.action === "reload-file") onReloadFile?.(path);
+    else if (item.action === "reorder") onReorder?.(path, item.toIndex);
+    else if (item.action === "move-to") onMoveToEdge?.(item.edge);
+    else if (item.action === "open-in-new-window") onPopOut?.(path);
+    else fileMenu?.select(item, path);
+  };
+  return <>
+    <SourceViewTabBar ref={strip} className="min-w-0 flex-1" aria-label={t("Open files")} tabs={rows} activeId={activePath ?? ""}
+      onActivate={activate} onReselect={reselect} onKeep={previewTabs ? onKeep : undefined} onClose={onClose}
+      onCloseOthers={onCloseOthers} onCloseToRight={onCloseToRight} onReorder={onReorder} onCloseAll={onCloseAll}
+      onTabContextMenu={openTabContextMenu}
+      renderTabMenuItems={renderTabMenuItems} labels={FILE_TAB_LABELS} minTabWidth={104} />
+    <CdsDropdown.Root open={!!menuTab} onOpenChange={(open) => { if (!open) setContextMenu(null); }}>
+      {menuTab && menuEntries.length > 0 && (
+        <CdsDropdown.Popup anchor={contextMenu.anchor} side="bottom" align="start" onContextMenu={(event) => event.preventDefault()}>
+          <SourceFileTabMenuItems entries={menuEntries} onSelect={selectTabMenuItem} />
+        </CdsDropdown.Popup>
+      )}
+    </CdsDropdown.Root>
+  </>;
 }

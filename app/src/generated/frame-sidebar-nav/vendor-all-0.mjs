@@ -86,28 +86,6 @@ function ce(e = S()) {
     return se(e, (e) => t.push(e.key)).then(() => t);
   });
 }
-var le = (e) => (t, n, r) => {
-  let i = r.subscribe;
-  return (
-    (r.subscribe = (e, t, n) => {
-      let a = e;
-      if (t) {
-        let i = n?.equalityFn || Object.is,
-          o = e(r.getState());
-        ((a = (n) => {
-          let r = e(n);
-          if (!i(o, r)) {
-            let e = o;
-            t((o = r), e);
-          }
-        }),
-          n?.fireImmediately && t(o, o));
-      }
-      return i(a);
-    }),
-    e(t, n, r)
-  );
-};
 function ue(e, t) {
   let n;
   try {
@@ -314,4 +292,4 @@ function De(e, t, n = { leading: !1 }) {
     [r, d]
   );
 }
-export { De, Ee, ae, b, ce, fe, g, ie, le, re, ue, v };
+export { De, Ee, ae, b, ce, fe, g, ie, re, ue, v };

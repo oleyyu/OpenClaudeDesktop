@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import * as v4 from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
+import { rewrite6 } from './official-6-picks.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 export const HOME_V4_OUTPUT = 'src/generated/home-chat-cowork';
@@ -34,7 +35,7 @@ const sha256 = text => createHash('sha256').update(text).digest('hex');
 
 // The finalized cds-core this graph links (wave 4, cds-integrate/wave4/wave4-merged.json manifestSha256.production).
 // A regenerated cds-core changes this hash: re-run this generator (--check fails until then, as for every cds-core area).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 // Official chunks this area slices its roots from, pinned (a changed snapshot stops generation).
 export const sourcePins = {
@@ -275,10 +276,17 @@ const modules = [
 // closure reaches (shared-0 Tl) are linked from r3b-tasks, their one 4.16336.0
 // owner (D1 survey: converge on r3b-tasks; r3b-tasks exports them, roots under their semantic names, the rest as linkExports),
 // never cut again here.
+// chat-home r4-01: new-page-column.mjs re-exports shared-18 uO from cowork-scheduled-v4 (its one 4.16336.0 owner), so the
+// manifest declares that graph in linkedAreas (tests/cowork-scheduled-v4.test.mjs: every graph importing it declares it).
+// `modules: []` — the closure links no binding of it: linking the whole graph would also take shared-18 qF (the task row
+// status), shared-92 jU, shared-123 Ih and shared-153 xg from there, where they run on the Scheduled page's adapters
+// (official permission / unread stores, empty in this host) instead of this graph's HomeHost ones (pending questions, mark
+// unread: useHomeSessionOnlyQuestions, markHomeSessionUnread, …), and the home task list would lose them.
+const NEW_PAGE_COLUMN_LINK = { area: 'cowork-scheduled-v4', modules: [] };
 export const HOME_V4 = {
   name: 'home-chat-cowork (4.16336.0)', generator: 'extract-home-v4.mjs', output: path.join(root, HOME_V4_OUTPUT),
   adapterModule: '../../source-home-v4-adapters.jsx', adapterFile: 'src/source-home-v4-adapters.jsx', adapters, localAdapters, modules,
-  sharedGraph: 'cds-core', generatedRoot: path.join(root, 'src/generated'), linkedAreas: ['r3b-tasks'],
+  sharedGraph: 'cds-core', generatedRoot: path.join(root, 'src/generated'), linkedAreas: ['r3b-tasks', NEW_PAGE_COLUMN_LINK],
   referenceVersion: v4.referenceVersion, referenceSnapshot: v4.referenceSnapshot, source: v4.ionSource,
   vendor: { [v4.vendorFrame]: v4.reactAliases }, sourceContract: v4,
 };
@@ -381,20 +389,29 @@ const CARD_SLOT_PICKS = {
   'shared-33-DtdykY0y.js': {
     cardSlotClass: /(?<![\w$])xk="(dock:contents)"/, cardSlotAttribute: /(?<![\w$])Dk="(data-chorus-card-slot)"/,
     bandSlotClass: /(?<![\w$])Ck="(dock:order-last dock:mt-auto [^"]*)"/, cardBlockClass: /(?<![\w$])Pk="(dock:order-last dock:mt-0 dock:sticky dock:bottom-0 dock:z-10 dock:bg-surface-1 dock:pb-\[3\.75rem\][^"]*)"/,
+    // chat-home r4-05: wk, the card block with chorusUnifiedComposerDesign on (shared-23 `ke = r ? Vh : dh`, Vh = export zo).
+    marlinCardBlockClass: /(?<![\w$])wk="(dock:order-last dock:mt-0 dock:sticky dock:bottom-0 dock:z-10 dock:bg-surface-1 dock:pb-10 [^"]*)"/, marlinCardBlockExport: /(?<![\w$])wk as (zo)[,}]/,
     cardPxProperty: /(?<![\w$])Sk="(--new-page-card-px)"/, cardPxExport: /(?<![\w$])Sk as (Bo)[,}]/,
     cardSlotAttributeExport: /(?<![\w$])Dk as (Vo)[,}]/, cardSlotExport: /(?<![\w$])xk as (Yo)[,}]/, bandSlotExport: /(?<![\w$])Ck as (Ro)[,}]/, cardBlockExport: /(?<![\w$])Pk as (Ko)[,}]/,
   },
   'shared-19-UalAfDtn.js': {
-    slotWidthClass: /Be=H\?\?\(Ie\?"mx-auto w-full max-w-\[40rem\]":"([^"]+)"\)/, slotHeadroomClass: /ea=vt&&"([^"]+)",ta=/,
+    slotWidthClass: /Be=H\?\?\(Ie\?"mx-auto w-full max-w-\[40rem\]":"([^"]+)"\)/,
+    // chat-home r4-03 / r4-04: ED's marlin arm — `X = Wi(), Ie = X && !projectUuid && !spaceId` picks the 40rem slot, and
+    // `!X && [Fp, kw { position: "below" }]` drops the tray under the card (the chin is the composer's own, kw "unified").
+    marlinSlotWidthClass: /Be=H\?\?\(Ie\?"([^"]+)":"mx-auto w-full max-w-2xl"\)/, marlinSlotGate: /let (X=Wi\(\),Ie=X&&!s&&!u),Le=/,
+    marlinTrayGate: /(!X)&&[\w$]+\([\w$]+,\{children:\[[\w$]+\(Fp,\{\}\),[\w$]+\(kw,\{position:"below"\}\)\]\}\)/, slotHeadroomClass: /ea=vt&&"([^"]+)",ta=/,
     slotBaseClass: /K3\(\$,301,K,ea,Be,h\("([^"]+)",Be,K,ea\)\)/, slotAttribute: /K0\(\$,305,\{\[(Sp)\]:""\}\)/, slotAttributeImport: /(?<![\w$])(Vo) as Sp[,}]/,
     bandBaseClass: /h\("([^"]+)",q,ra\)/, bandHeadroomClass: /ra=vt&&"([^"]+)",ia=/, cardBlockHeadroomClass: /ua=vt&&"([^"]+)",da=/,
     composerClass: /g\("div",\{ref:jt,className:"([^"]+)",children:v\(ZT,/,
     trayClass: /h\("(relative z-0 mx-2 -mt-5 grid [^"]+)",ee\)/, trayClosedRows: /ee=L\?"grid-rows-\[1fr\]":"([^"]+)"/,
     trayInnerClass: /g\("div",\{className:"([^"]+)",children:g\(El,\{initial:!1,children:q\}\)\}/,
     trayAttributes: /"aria-hidden":U,inert:W,"(data-chorus-tray-open)":G,className:te/,
+    // chat-home r4-06: kw "unified" marks its open Chin (`open: n, "data-chorus-chin-open": n ? "" : void 0`), which the
+    // card block's dock class reads (`dock:has-[[data-chorus-chin-open]]:pb-…`).
+    chinOpenAttribute: /\.Chin,\{ref:R,open:n,"(data-chorus-chin-open)":r,leading:e,trailing:o,children:s\}/, chinOpenValue: /(r=n\?"":void 0),o=/,
   },
   [S23]: {
-    cardSlotProp: /cardSlotClassName:(Ch),oneLineBelowSm:!0/, bandSlotProp: /bandSlotClassName:(gh),belowSlotClassName/, cardBlockProp: /ke=r\?Vh:(dh),/,
+    cardSlotProp: /cardSlotClassName:(Ch),oneLineBelowSm:!0/, bandSlotProp: /bandSlotClassName:(gh),belowSlotClassName/, cardBlockProp: /ke=r\?Vh:(dh),/, marlinCardBlockProp: /ke=r\?(Vh):dh,/, marlinCardBlockImport: /(?<![\w$])(zo) as Vh[,}]/,
     // r3 chat-home-r3-06: TT's resize effect writes Sk (imported as th) on the band slot, the card block's height, below 40rem.
     cardPxImport: /(?<![\w$])(Bo) as th[,}]/,
     cardPxWrite: /if\(!matchMedia\("(\(width < 40rem\))"\)\.matches\)\{[\w$]+\.set\(!1\),[\w$]+=null;return\}let\{bandSlot:([\w$]+),card:([\w$]+)\}=[\w$]+\(\);if\(\2 instanceof HTMLElement&&\3&&\2\.style\.setProperty\(th,`\$\{\3\.getBoundingClientRect\(\)\.height\}px`\)/,
@@ -413,17 +430,20 @@ async function cardSlotArtifact() {
     }
   }
   // E5: shared-23 hands ED the shared-33 constants (through their exports), and ED's slot attribute is shared-33's Dk.
-  if (picked.cardSlotImport !== picked.cardSlotExport || picked.bandSlotImport !== picked.bandSlotExport || picked.cardBlockImport !== picked.cardBlockExport)
+  if (picked.cardSlotImport !== picked.cardSlotExport || picked.bandSlotImport !== picked.bandSlotExport || picked.cardBlockImport !== picked.cardBlockExport
+    || picked.marlinCardBlockImport !== picked.marlinCardBlockExport)
     throw Error('shared-23 no longer passes shared-33 xk / Ck / Pk as ED\'s card slot / band slot / card block classes');
   if (picked.slotAttributeImport !== picked.cardSlotAttributeExport) throw Error('shared-19 ED\'s slot attribute is no longer shared-33 Dk');
   if (picked.cardPxImport !== picked.cardPxExport) throw Error('shared-23 TT no longer writes shared-33 Sk on the band slot');
+  for (const block of [picked.cardBlockClass, picked.marlinCardBlockClass])
+    if (!block.includes(`dock:has-[[${picked.chinOpenAttribute}]]:`)) throw Error('the card block dock class no longer reads kw\'s open-chin attribute');
   const out = {
-    slot: { baseClass: picked.slotBaseClass, widthClass: picked.slotWidthClass, dockClass: picked.cardSlotClass, headroomClass: picked.slotHeadroomClass, attribute: picked.cardSlotAttribute },
+    slot: { baseClass: picked.slotBaseClass, widthClass: picked.slotWidthClass, marlinWidthClass: picked.marlinSlotWidthClass, dockClass: picked.cardSlotClass, headroomClass: picked.slotHeadroomClass, attribute: picked.cardSlotAttribute },
     band: { baseClass: picked.bandBaseClass, dockClass: picked.bandSlotClass, headroomClass: picked.bandHeadroomClass,
       cardHeightProperty: picked.cardPxProperty, cardHeightQuery: picked.cardPxWrite },
-    cardBlock: { dockClass: picked.cardBlockClass, headroomClass: picked.cardBlockHeadroomClass },
-    composerClass: picked.composerClass,
-    tray: { className: picked.trayClass, closedRows: picked.trayClosedRows, innerClass: picked.trayInnerClass, openAttribute: picked.trayAttributes },
+    cardBlock: { dockClass: picked.cardBlockClass, marlinDockClass: picked.marlinCardBlockClass, headroomClass: picked.cardBlockHeadroomClass },
+    composerClass: picked.composerClass, chinOpenAttribute: picked.chinOpenAttribute,
+    tray: { className: picked.trayClass, closedRows: picked.trayClosedRows, innerClass: picked.trayInnerClass, openAttribute: picked.trayAttributes, hiddenWhenMarlin: picked.marlinTrayGate === '!X' },
   };
   return `// Original Claude Desktop ${v4.referenceVersion} literals: shared-19-UalAfDtn.js ED (card slot, band slot, card block, composer wrapper) and kw (closed tray),\n` +
     `// shared-33-DtdykY0y.js xk / Ck / Pk / Dk, as shared-23-BRmsPtuN.js TT passes them; generated by extract-home-v4.mjs. Edit the extractor, never this file.\n` +
@@ -478,12 +498,96 @@ async function newPageColumnArtifact() {
     `export { ${COLUMN_OWNER.local} as NewPageColumn } from "../${COLUMN_OWNER.area}/${COLUMN_OWNER.target}";\n` +
     `export const newPageColumn = Object.freeze(${JSON.stringify(out, null, 2)});\n`;
 }
+// Composer lane, 6.28899.6 1:1 run (2026-11-30): two 6.28899.6 changes ported with citation into this 4.16336.0 graph
+// (cds-core stays 4.16336.0, so the area cannot be re-sliced from 6.28899.6; plan/foundation-handoff.json). Each `to` is
+// checked against the pinned 6.28899.6 declaration (scripts/official-6-picks.mjs rewrite6); the manifest's `rewrites`
+// lists them, the area's referenceVersion stays 4.16336.0.
+//   composer-22: shared-23-C8IBEf2w.js Ys (4.16336.0 lx) wraps the greeting in "w-full flex items-end justify-center";
+//     Ys's new oneLine / font props have no host caller (Us's font is a stored greeting font the host never sets).
+//   composer-23: c2bf50d9e-Da01Hx6f.js o (the Cowork ideas catalog) says "automation" where 4.16336.0 said "routine"
+//     (WYy6ijYiQX replaces PjeCeCJacu).
+async function homeRewrites6() {
+  const ys = { file: 'shared-23-C8IBEf2w.js', local: 'Ys', pin: '9777a9d0be71ae076f2e90472e31f153db20b14a57c0c6af623e0d3b5fd810c9' };
+  const ideas = { file: 'c2bf50d9e-Da01Hx6f.js', local: 'o', pin: 'b38538decb8fd43a81d20c329c267bc7b15a0339069a3cf5f8296f4bdeb2ccad' };
+  const chore = verb => `{defaultMessage:"Ask me one question: what\\u2019s the chore and when do I do it? Then build the ${verb} immediately \\u2014 run it once now, with sample data if you need it, and write down the repeatable steps.",id:"${verb === 'routine' ? 'PjeCeCJacu' : 'WYy6ijYiQX'}"}`;
+  // Round 2 (composer-22 / composer-23 rest): shared-19-CxubpVir.js J_ (greeting class: wrap-anywhere, compact face
+  // font-voice), Y_ (spark: --greeting-spark-gap + pe instead of me, [&>svg]:w-auto), X_.home.columnTopOffsetClass
+  // (min(12rem, viewport-17rem)), bS (greeting lift min() gains var(--new-page-notice-room,5rem); 6 sets that variable
+  // from shared-23 Nc only while a new-page notice stack is absolutely placed, else the 5rem fallback applies), and
+  // ce266b9be-BfP5NtBF.js H (the Ideas <ul> gets role Y="list"). X_["home-raised"] is behind rC() and stays off.
+  const S19 = 'shared-19-UalAfDtn.js', s19 = 'shared-19-CxubpVir.js';
+  const j_ = { file: s19, local: 'J_', pin: '04948c331cba055c0d86e660ecff2d5bbeffa353946e5d1e80bfadab779ce018' };
+  const y_ = { file: s19, local: 'Y_', pin: '24207700babd09286fe29e38bc1ef1468a1bd7c0a05cb91041f07028df66a8d9' };
+  const x_ = { file: s19, local: 'X_', pin: '1c37e8c85e6d52602640fee057033314ee88ec37ac9a225b0b257662476e7e66' };
+  const bs = { file: s19, local: 'bS', pin: 'f245039d4f6a4d7c212355d9212a88acd50392a4de0695d1dcb6eb251d1e4e87' };
+  const h = { file: 'ce266b9be-BfP5NtBF.js', local: 'H', pin: '9d3ad5351fcdeba80e0e6e482666644d41893e986a3e1ac046e966fb5db7b587' };
+  // Cowork r2 (cowork-r2-07 / cowork-r2-06): scheduled task row hover & type scale (shared-23#Nl), Cowork task row
+  // isolate / -outline-offset-2 / text-body / text-caption / review popover max-w (shared-20#Md), archive icon
+  // contrast-more (shared-18#yA) and status action aria-description (shared-18#Uj).
+  const nl = { file: 'shared-23-C8IBEf2w.js', local: 'Nl', pin: 'b46d3d01823981bb1eae70b5c53f545e1a2d5d6a786004f4297ab125d2e1257a' };
+  const md = { file: 'shared-20-7JdJhhS_.js', local: 'Md', pin: 'f876ccffb55ae8cf9a0c59d4ec1ccfd81d9efe4e15885d927e692686655f50d9' };
+  const la = { file: 'shared-18-D9aEQHpt.js', local: 'lA', pin: '5421207bc55e80e0b61ad3360226e5f863f2a2fc6c12b7ba27a7cda6ba650d2d' };
+  const ya = { file: 'shared-18-D9aEQHpt.js', local: 'yA', pin: '5f0011f160427ae60505ced98d5f8d4482a13a0f51d6cb3a80e91b12394396f7' };
+  const uj = { file: 'shared-18-D9aEQHpt.js', local: 'Uj', pin: '0c1646fdf330b1b213608506786d94c7094e8af73f2ed1ab85f3063151c5ad18' };
+  const S55 = 'shared-55-BRv2XBP7.js', S18 = 'shared-18-Cfqwgjc5.js';
+  const vh = 'var(--prerender-activation-viewport-height,100vh)';
+  const spark = (gap, scale) => `"sm:[--greeting-spark-gap:${gap}] max-sm:me-[${gap}] inline-block size-[0.72em] pe-[calc(0.72em+var(--greeting-spark-gap,0em))] supports-[height:1cap]:size-[1cap] supports-[height:1cap]:pe-[calc(1cap+var(--greeting-spark-gap,0em))] [&>svg]:block [&>svg]:w-auto [&_svg]:scale-[${scale}] max-sm:-ms-[0.84em]"`;
+  return {
+    [`${S23}#lx`]: [await rewrite6({ ...ys, evidence: '"w-full flex items-end justify-center"' },
+      { from: 'className:"w-full flex justify-center"', to: 'className:"w-full flex items-end justify-center"', why: 'composer-22 greeting frame' })],
+    [`${S23}#QC`]: [
+      await rewrite6(nl, { from: '"transition-colors hover:bg-surface-0 hover:rounded-lg"', to: '"transition-colors hover:bg-fill-ghost-hover hover:rounded-lg"', why: 'cowork-r2-07 scheduled row hover uses bg-fill-ghost-hover' }),
+      await rewrite6(nl, { from: '"text-sm text-secondary"', to: '"text-body text-secondary"', why: 'cowork-r2-07 scheduled row title uses text-body' }),
+      await rewrite6(nl, { from: '"text-xs text-muted-as-secondary"', to: '"text-caption text-muted-as-secondary"', why: 'cowork-r2-07 scheduled row subtitle uses text-caption' }),
+    ],
+    [`${S55}#$S`]: [
+      await rewrite6({ ...md, evidence: 'defaultMessage:"Pinned",id:"UCOQzs9JSA"' }, { from: 'E=_r(),', to: 'E=_r(),_rid=`cw-row-${t.sessionId}`,_pinAlt=yu().formatMessage({defaultMessage:"Pinned",id:"UCOQzs9JSA"}),', why: 'cowork-r2-06 row id prefix and Pinned alt label' }),
+      await rewrite6({ ...md, evidence: '"gap-2 py-2 @max-3xs:flex-wrap @max-3xs:gap-y-0"' }, { from: 'z=u?"gap-2 py-2":"gap-3 py-3",', to: 'z=u?"gap-2 py-2 @max-3xs:flex-wrap @max-3xs:gap-y-0":"gap-3 py-3",', why: 'cowork-r2-06 compact row wraps at @max-3xs' }),
+      await rewrite6(md, { from: '"relative flex items-center px-2"', to: '"relative isolate flex items-center px-2"', why: 'cowork-r2-06 task row isolate stacking context' }),
+      await rewrite6({ ...md, evidence: '`${m}-status ${m}-title ${m}-star ${m}-time`' }, { from: 'a(Dt,{href:D,onClick:R,"aria-label":O,className:"absolute inset-0 rounded-lg"})', to: 'a(Dt,{href:D,onClick:R,"aria-labelledby":`${_rid}-status ${_rid}-title ${_rid}-star ${_rid}-time`,className:"absolute inset-0 rounded-lg -outline-offset-2"})', why: 'cowork-r2-06 task row overlay uses aria-labelledby (-status/-title/-star/-time) and -outline-offset-2' }),
+      await rewrite6({ ...md, evidence: 'alt:j' }, { from: 'a("div",{className:"flex-shrink-0 flex justify-center w-7",children:L&&E?a(J,{name:"Pin",size:"md",className:"text-muted-as-secondary"})', to: 'a("div",{id:`${_rid}-status`,className:"flex-shrink-0 flex justify-center w-7",children:L&&E?a(J,{name:"Pin",size:"md",className:"text-muted-as-secondary",alt:_pinAlt})', why: 'cowork-r2-06 status container id and Pin alt="Pinned"' }),
+      await rewrite6({ ...md, evidence: '"@max-3xs:whitespace-normal @max-3xs:wrap-anywhere"' }, { from: 'K=J1($,37,G)?K1($,37,G,i("min-w-0 truncate","text-sm",G)):$[38],ee=J2($,39,K,O)?K2($,39,K,O,a("span",{className:K,children:O})):$[41],', to: 'K=i("min-w-0 truncate","text-body",u&&"@max-3xs:whitespace-normal @max-3xs:wrap-anywhere",G),ee=a("span",{id:`${_rid}-title`,"aria-hidden":!0,className:K,children:O}),', why: 'cowork-r2-06 title span uses text-body, @max-3xs wrap, id=-title, aria-hidden' }),
+      await rewrite6({ ...md, evidence: 'id:`${m}-star`' }, { from: 'a(J,{name:"StarFilled",size:"sm",className:"text-muted-as-secondary"})', to: 'a(J,{id:`${_rid}-star`,name:"StarFilled",alt:_pinAlt,"aria-hidden":!0,size:"sm",className:"text-muted-as-secondary"})', why: 'cowork-r2-06 StarFilled id=-star, alt=Pinned, aria-hidden' }),
+      await rewrite6(md, { from: 'className:"text-xs text-muted-as-secondary"', to: 'className:"text-caption text-muted-as-secondary"', why: 'cowork-r2-06 task row metadata uses text-caption' }),
+      await rewrite6({ ...md, evidence: 'id:`${m}-time`,"aria-hidden":!0' }, { from: 'a("span",{className:i("first-letter:capitalize",x&&"before:content-[\'\\u00B7\'] before:mx-1 before:text-text-500/50"),children:a(gu,{value:M,numeric:"auto",updateIntervalInSeconds:60})})', to: 'a("span",{id:`${_rid}-time`,"aria-hidden":!0,className:i("first-letter:capitalize",x&&"before:content-[\'\\u00B7\'] before:mx-1 before:text-text-500/50"),children:a(gu,{value:M,numeric:"auto",updateIntervalInSeconds:60})})', why: 'cowork-r2-06 non-compact time span gets id=-time and aria-hidden' }),
+      await rewrite6({ ...md, evidence: '"aria-describedby":`${m}-title`' }, { from: 'a(I.Trigger,{render:a(j,{variant:"secondary",size:"sm",children:a(Q,{defaultMessage:"Review",id:"R+J5oxt1Fc"})})})', to: 'a(I.Trigger,{render:a(j,{variant:"secondary",size:"sm","aria-describedby":`${_rid}-title`,children:a(Q,{defaultMessage:"Review",id:"R+J5oxt1Fc"})})})', why: 'cowork-r2-06 Review popover trigger gets aria-describedby' }),
+      await rewrite6(md, { from: 'className:"max-w-[30rem]"', to: 'className:"max-w-[min(30rem,var(--available-width))]"', why: 'cowork-r2-06 review popover max-w clamps to available-width' }),
+      await rewrite6({ ...md, evidence: '"aria-describedby":`${m}-title`' }, { from: 'a(j,{variant:"secondary",size:"sm",className:i("relative z-10 pointer-events-none",u&&"-my-0.5"),children:a(Q,{defaultMessage:"Review",id:"R+J5oxt1Fc"})})', to: 'a(j,{variant:"secondary",size:"sm",href:D,onClick:R,"aria-describedby":`${_rid}-title`,className:i("relative z-10 pointer-events-none",u&&"-my-0.5"),children:a(Q,{defaultMessage:"Review",id:"R+J5oxt1Fc"})})', why: 'cowork-r2-06 Review fallback button gets href, onClick, aria-describedby' }),
+      await rewrite6({ ...md, evidence: '@max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100"' }, { from: 'a("span",{className:"pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100",children:a(gu,{value:M,numeric:"auto",updateIntervalInSeconds:60})})', to: 'a("span",{id:`${_rid}-time`,"aria-hidden":!0,className:"pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100 @max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100",children:a(gu,{value:M,numeric:"auto",updateIntervalInSeconds:60})})', why: 'cowork-r2-06 compact time span gets id=-time, aria-hidden, and @max-3xs full-row wrap' }),
+    ],
+    [`${S18}#TF`]: [
+      await rewrite6({ ...la, evidence: '"[--corner-dot-x:calc(100%_-_1px)] [&:where(:root[dir=rtl]_:dir(rtl))]:[--corner-dot-x:1px] [mask-image:radial-gradient(circle_at_var(--corner-dot-x)_4px,transparent_4px,black_4.5px)]"' }, { from: 'u=n&&(o?CF:SF),', to: 'u=n&&"[--corner-dot-x:calc(100%_-_1px)] [&:where(:root[dir=rtl]_:dir(rtl))]:[--corner-dot-x:1px] [mask-image:radial-gradient(circle_at_var(--corner-dot-x)_4px,transparent_4px,black_4.5px)]",', why: 'cowork-r2-06 corner dot mask unified for error and status dots (shared-18#lA)' }),
+      await rewrite6({ ...la, evidence: 'n&&T("span",{"aria-hidden":!0,className:"absolute top-px -end-0.5",children:T(uA,{kind:n})})' }, { from: 'n&&(o?m("span",{"aria-hidden":!0,className:"absolute -top-px -end-1",children:m(X,{name:"Warning",customSize:10,className:s})}):m("span",{"aria-hidden":!0,className:"absolute top-px -end-0.5",children:m(EF,{kind:n})}))', to: 'n&&m("span",{"aria-hidden":!0,className:"absolute top-px -end-0.5",children:m(EF,{kind:n})})', why: 'cowork-r2-06 error uses corner masked dot instead of Warning icon (shared-18#lA)' }),
+    ],
+    [`${S18}#LF`]: [
+      await rewrite6(ya, { from: '"text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80"', to: '"text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80 contrast-more:opacity-100"', why: 'cowork-r2-06 archive icon adds contrast-more:opacity-100' }),
+    ],
+    [`${S18}#HF`]: [
+      await rewrite6({ ...uj, evidence: '"aria-description":u' }, { from: '"aria-label":t.label,', to: '"aria-description":t.label,', why: 'cowork-r2-06 inline row action uses aria-description' }),
+    ],
+    [`${C2BF}#o`]: [await rewrite6(ideas, { from: chore('routine'), to: chore('automation'), why: 'composer-23 automate-weekly-chore idea copy' })],
+    [`${S19}#rS`]: [await rewrite6(j_, { from: '"text-primary text-balance text-center"', to: '"text-primary text-balance text-center wrap-anywhere"', why: 'composer-22 greeting text wraps anywhere' })],
+    [`${S19}#aS`]: [await rewrite6(j_, { from: '"font-ui-serif font-[360] dark:[font-variation-settings:\'wght\'_320]"',
+      to: '"font-voice font-[360] dark:[font-variation-settings:\'wght\'_320]"', why: 'composer-22 compact greeting face is font-voice' })],
+    [`${S19}#oS`]: [await rewrite6(y_, { from: '"me-[0.3em] inline-block size-[0.72em] supports-[height:1cap]:size-[1cap] [&>svg]:block [&_svg]:scale-[1.333] max-sm:-ms-[0.84em]"',
+      to: spark('0.3em', '1.333'), why: 'composer-22 inline greeting spark (gap variable + inline-end padding)' })],
+    [`${S19}#cS`]: [await rewrite6(y_, { from: '"me-[0.45em] inline-block size-[0.72em] supports-[height:1cap]:size-[1cap] [&>svg]:block [&_svg]:scale-[1.4] max-sm:-ms-[0.84em]"',
+      to: spark('0.45em', '1.4'), why: 'composer-22 compact greeting spark (gap variable + inline-end padding)' })],
+    [`${S19}#Gx`]: [await rewrite6({ ...x_, evidence: `md:pt-[max(${vh}*0.28+0.56875rem,min(12rem,${vh}-17rem))]` },
+      { from: `md:pt-[max(${vh}*0.28+0.56875rem,12rem)]`, to: `md:pt-[max(${vh}*0.28+0.56875rem,min(12rem,${vh}-17rem))]`, why: 'composer-22 home column top offset floor min(12rem, viewport - 17rem)' })],
+    [`${S19}#aC`]: [await rewrite6({ ...bs, evidence: '"md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem,var(--new-page-notice-room,5rem)))]"' },
+      { from: '"md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem))]"',
+        to: '"md:mt-[calc(0.75rem_-_min(var(--chorus-composer-lift,0px)_+_var(--band-slot-lift,0px),5rem,var(--new-page-notice-room,5rem)))]"', why: 'composer-22 greeting lift capped by the new-page notice room' })],
+    [`${CE26}#Le`]: [await rewrite6({ ...h, evidence: ['Y="list"', 'r("ul",{role:Y,children:X})'] },
+      { from: 'r("ul",{children:X})', to: 'r("ul",{role:"list",children:X})', why: 'composer-23 the Ideas list keeps list semantics (role="list")' })],
+  };
+}
 const quiet = async run => { const log = console.log; console.log = () => {}; try { return await run(); } finally { console.log = log; } };
 export async function extractHomeV4({ check = false, dryRun = false } = {}) {
   const located = await preflight();
   const cardSlot = await cardSlotArtifact();
   const column = await newPageColumnArtifact();
-  const cfg = { ...HOME_V4, artifacts: () => ({ 'roots.json': rootsJson(located), 'new-page-card-slot.mjs': cardSlot, 'new-page-column.mjs': column }) };
+  const cfg = { ...HOME_V4, rewrites: await homeRewrites6(), artifacts: () => ({ 'roots.json': rootsJson(located), 'new-page-card-slot.mjs': cardSlot, 'new-page-column.mjs': column }) };
   const planned = await quiet(() => runSlicer(cfg, { dryRun: true }));
   const unseen = await unseenHeldState(planned);
   if (unseen.length) throw Error(`module state cds-core holds without a semantic name, unseen by the engine (D46):\n  ${unseen.join('\n  ')}`);

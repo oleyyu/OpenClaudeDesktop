@@ -10,21 +10,8 @@
    sidebar-groups zP:12827 adds mt-1 to New; preserve that inset in our flattened primary navigation. */
 .source-sidebar-primary { flex-shrink: 0; margin-top: 4px; }
 .source-sidebar-header { flex-shrink: 0; }
-/* Original iI utilities keep layout/geometry. Restore the properties that
-   the host's unlayered button reset overrides; original CSS owns shadows. */
-.source-sidebar[data-code-list] .df-search-field {
-  padding-inline: var(--df-row-px);
-  background-color: var(--cds-fill-field);
-  color: var(--cds-text-muted);
-  font-size: var(--df-row-font);
-}
-.source-sidebar[data-code-list] .df-search-field:focus-visible { box-shadow: var(--source-focus-ring); }
-@media (hover: hover) {
-  .source-sidebar[data-code-list] .df-search-field:hover { background-color: var(--cds-fill-secondary-hover); }
-}
-@media (forced-colors: active) {
-  .source-sidebar[data-code-list] .df-search-field { border: 1px solid; }
-}
+/* shell-17 (6.28899.6): .df-search-field was removed in 6.28899.6; the sidebar Search row is rendered by
+   frame-sidebar-nav's official rj row rather than the legacy .df-search-field field. */
 /* Current desktop-layout:2267 gives web [data-row] a half-pixel rhythm.
    Our primary buttons do not carry that attribute; apply its spacing here. */
 .source-sidebar-nav-row { margin-bottom: .5px; }

@@ -3,6 +3,7 @@
 // the sketch canvas labels, preview-13 the tab cap's disabled reason and focus return.
 // The pane and the tab strip are mounted in a fake DOM (tests/fixtures/preview-r3b-dom.mjs) over a stub bridge: events
 // reach React's own handlers, main's answers are scripted, nothing is started, opened or fetched.
+import { releaseLoadDocument } from './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,6 +31,7 @@ before(async () => {
   P = await server.ssrLoadModule('/src/source-preview-pane.jsx');
   Tabs = await server.ssrLoadModule('/src/source-preview-tabs.jsx');
   M = await server.ssrLoadModule('/src/preview-model.mjs');
+  releaseLoadDocument(); // U-ALL-FIX-1126 integration: the renders below run without a DOM, as before cds-core wave cc3
 });
 after(() => server?.close());
 

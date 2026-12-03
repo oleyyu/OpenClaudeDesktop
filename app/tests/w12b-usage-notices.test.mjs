@@ -6,6 +6,7 @@
 // composerUsageNotice countdown / lead), and the Usage page's reset captions on shared-156 lU over the minute clock.
 // Source only: the official chunks are read as text (never run); the generated slice renders with Vite SSR and, for the
 // ticking branches, with React's client renderer in the R3b fake DOM under mocked Date / setTimeout. No window, no GUI.
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -202,10 +203,13 @@ test('Usage page: reset captions are lU over the minute clock (Resets in … hr 
   const source = local('src/source-usage.jsx');
   assert.ok(!source.includes('usageResetLabel'), 'fU (usageResetLabel) is the plan popover specCopy, not the Usage page');
   assert.ok(source.includes("import {useMinuteNow} from './generated/session-rail-sections/minute-clock.mjs';"));
-  assert.ok(source.includes('const reset=usageResetCountdown(row.resetsAt,row.minutes,{now,locale:getLocale()});'));
+  // claude.ai Settings › Usage (2026-11-27) writes a later reset with the full weekday ('Resets Saturday 6:08 PM').
+  assert.ok(source.includes("const reset=usageResetCountdown(row.resetsAt,row.minutes,{now,locale:getLocale(),weekday:'long'});"));
   const resetsAt = Math.floor(Date.now() / 1000) + 3 * 3600 + 30 * 60;
   const meter = renderToStaticMarkup(h(Usage.CreditsSection, { entry: { credit: null, spend: { key: 'spend', percent: 40, resetsAt, variant: 'accent', detail: '$4 of $10' } } }));
-  assert.match(meter, /\$4 of \$10 · Resets in 3 hr 3[01] min/);
+  // The meter row reads like the plan rows: label over its reset caption, the meter, then the amount at the end.
+  assert.match(meter, /su-row-label">Monthly credit limit<\/span><span [^>]*class="su-row-detail"><span>Resets in 3 hr 3[01] min<\/span><\/span>/);
+  assert.match(meter, /class="su-percent" aria-hidden="true">\$4 of \$10</);
   const text = renderToStaticMarkup(h(Usage.CreditsSection, { entry: { credit: null, spend: { key: 'spend', percent: null, resetsAt: Math.floor(Date.now() / 1000) + 20 * 60, detail: '$4 spent' } } }));
   assert.match(text, /Monthly credit limit: \$4 spent · Resets in (19|20|21) min/);
 });

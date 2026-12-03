@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // cds-core/vendor-markdown reads `document` at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -432,7 +433,13 @@ test('cc0e3547f Tt and the gates: the hostContext the host sends, _keepMenuClear
   assert.equal(strings.moreLabel, 'More actions');
   assert.equal(strings.clipLabel, 'Copy as image');
   assert.equal(strings.notSent, 'Not sent:');
-  assert.equal(strings.zoomLabel, undefined, 'catalog-less optional labels stay out');
+  // panes-24: 6.28899.6 ca6f8d170-DQk2S9Dl.js#O promotes zoom/elicit/card strings to first-class formatMessage entries
+  // and updates clipFailed (was: 3.6556.2 strings.zoomLabel === undefined without catalog entries).
+  assert.equal(strings.clipFailed, 'Couldn\u2019t copy image.\nTry again in a few seconds.');
+  assert.equal(strings.zoomLabel, 'Zoom');
+  assert.equal(strings.openLargerLabel, 'View larger');
+  assert.equal(strings.elicitOptOut, 'Don\u2019t ask again');
+  assert.equal(strings.cardViewMore, 'View more');
   assert.match(Styles.MCP_APP_FONT_FACES, /assets\.claude\.ai\/Fonts/, 'the original text is kept in the generated module');
 });
 

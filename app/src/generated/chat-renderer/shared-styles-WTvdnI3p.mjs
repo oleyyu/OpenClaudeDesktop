@@ -2,9 +2,9 @@
 // Edit the extractor or src/source-chat-renderer-adapters.jsx, never this file.
 
 var e = {
-  animating: "_animating_4za3l_10",
-  wordAnimating: "_wordAnimating_4za3l_12",
-  fadeInText: "_fadeInText_4za3l_1",
-  blocks: "_blocks_4za3l_47",
+  animating: "_animating_ta2es_10",
+  wordAnimating: "_wordAnimating_ta2es_12",
+  fadeInText: "_fadeInText_ta2es_1",
+  blocks: "_blocks_ta2es_47",
 };
 export { e };

@@ -84,6 +84,8 @@ import { SourceUserFileCard } from "./source-user-file-card.jsx"; // R2-topbar T
 import { SourceMenu } from "./source-menu.jsx";
 import { fileViewerMenuItems, fileTabsToRight, insertFileTab, reorderFileTab, tabRelativePath } from "./file-tab-menu-model.mjs";
 import { SourceFileTabs } from "./source-file-tabs.jsx"; // W12c files-tabbar
+import { SourceUnifiedTabBar } from "./source-unified-tabs.jsx";
+import { buildUnifiedTabs, fileTabId, reorderUnifiedTab } from "./unified-tab-bar-model.mjs";
 import { fileContextMenu, multiFileContextMenu, fileCopyChoices, fileLinkLabel } from "./file-context-menu-model.mjs";
 import { CurrentSessionIdContext, useFileGone, inMultiSelection, openWhenChecked } from "./file-gone-menu.mjs"; // R3-files FT-05
 import { SourceSessionFileViewer, FILE_VIEWER_LABELS } from "./source-file-viewer.jsx";
@@ -105,7 +107,7 @@ import { SourceUserText } from "./source-user-text.jsx";
 import { parseSelectedElementMessage } from './generated/code-editor/preview-element-parser.mjs';
 import { Xe as withoutAttachMarkers } from "./generated/code-transcript/c4d199b75-D3cQB-UP.mjs"; // W14-code r4 R4T-08f
 import { SourceSelectedElementTranscript } from './source-selected-element.jsx';
-import { SourceUserActions } from "./source-user-actions.jsx";
+import { SourceUserActions, chatUserActionsElement, isChatUserActions } from "./source-user-actions.jsx";
 import { notDeliveredLabel } from "./pending-send-model.mjs";
 import "./source-user-delivery.css";
 import { promptHeading } from "./transcript-feed-nav.mjs";
@@ -125,7 +127,9 @@ import { parseUnifiedDiff } from "./diff-model";
 // R3-files FT-14: the tree's official classes and kept guides (file-tree-row-model.mjs over generated/files-changes),
 // its glyphs (CDS Icon, the c280f9bbb file-type icon), the multi-selection Escape (c856385e2 nt) and the worktree start folder.
 import { FILE_TREE_CONTAINER_CLASS, FILE_TREE_GUIDE_LAYER_CLASS, fileTreeRowClassName, fileTreeRowPrimary, fileTreeIconClassName,
-  fileTreeNameClassName, fileTreeIconSize, applyKeptGuides } from "./file-tree-row-model.mjs";
+  fileTreeNameClassName, fileTreeIconSize, applyKeptGuides, FILE_TREE_CARET_CLASS } from "./file-tree-row-model.mjs";
+// panes-25: 6.28899.6 shared-frame hO (DisclosureCaret), the tree folder's disclosure (cited port, not in 4.16 cds-core).
+import { DisclosureCaret } from "./source-disclosure-caret-v6.jsx";
 // host-wiring code-b: the CDS parts this file draws in its own markup — PaneListToggle (Tooltip over the ghost ListBullet
 // Button; 4.16336.0 c9bd7af9c calls `u(q,{content,shortcut,side:"top",align,children:u(z,{…icon:"ListBullet"…})})` with
 // no hoverable, so the new default false stands), the delivery Retry / Discard, the thinking copy Button, the tree's
@@ -134,6 +138,8 @@ import { FILE_TREE_CONTAINER_CLASS, FILE_TREE_GUIDE_LAYER_CLASS, fileTreeRowClas
 // QuestionCardHeader's `trailing` (src/generated/question-card, 3.6556.2 renders it), so it stays the view-tabs one.
 import { CdsTextLink } from "./generated/view-tabs/index.js";
 import { CdsButton, CdsIcon, CdsTooltip, cdsClassNames, useCdsLayerAwareZIndex } from "./cds-core.mjs";
+import { UserMessage as CdsUserMessage } from "./cds-core.mjs"; // chat-conversation r4-05 (shared-3 Bd, cc1aae219 Ff)
+import { HumanTextBlock } from "./cds-core.mjs"; // U-ALL-FIX-1126 chat-conversation-r4-05 (shared-60 ft, cc1aae219 AD)
 import { FileTypeIcon } from "./generated/files-changes/file-type-icon.mjs";
 import { useMultiSelectionEscape } from "./generated/files-changes/file-selection-escape.mjs";
 import { FilesQueryScope, useTreeStartFolder, startRevealNonce } from "./file-tree-start-folder.jsx";
@@ -161,6 +167,8 @@ import "./source-session.css";
 import { getLocale, t, tn } from "../electron/i18n/index.mjs";
 import { formatTokenCount } from "./usage-cost-model.mjs";
 import { PaneWindowDragStrip, usePaneWindowHeaderProps } from "./pane-window-header.jsx";
+import { useDiffFileListPosition, writeDiffFileListPosition } from "./diff-file-list-position.mjs";
+import { filePositionMenuItem } from "./changes-menu-model.mjs"; // panes-04 fix2: ce12b3e72 Fo("files")
 
 // Source chain and deliberate Codex adaptations: analysis/source-session-batch1.md.
 const desktopCall = (action, params) =>
@@ -704,6 +712,81 @@ function SourceUserMessage({ item, turnStart, sessionKey, cwd = null, onOpenFile
   // 'Not delivered · {time}' with Retry / Discard once turn/start was refused.
   const delivery = item.localDelivery ?? null;
   const chatSurface = useChatThinkingSurface(); // w13-close-chat-messages: true in a Chat conversation's transcript
+  // chat-conversation r4-05 (fix2): ar's `id: xe` (cc1aae219 `xe = ov()`, a per-row id).
+  const chatTextId = useId();
+  // Dt, the prompt's link handler: a `computer://` link opens its file in the conversation, as the answer's does.
+  const onChatPromptLinkClick = useCallback((event, href) => {
+    if (typeof href !== "string" || !href.startsWith("computer://") || !onOpenFileRef) return;
+    let path = href.slice("computer://".length);
+    try { path = decodeURIComponent(path); } catch {}
+    if (chipPathOpenable(path, cwd)) { event.preventDefault(); onOpenFileRef({ path }); }
+  }, [cwd, onOpenFileRef]);
+  // Ff's toolbar child (zn) when the row draws the official toolbar (SourceUserActions' Chat branch); else it stays outside.
+  // U-ALL-FIX-1126 (transcript lane): cc1aae219 hands zn to Ff on every row with text (`Qt && !Zt && zn`, pending and failed
+  // sends included) and, for a row without text, draws it after Ff in the column (`Sr = !Qt && !Zt && (en || tn || …) && zn`).
+  // An undelivered send's toolbar offers only Copy (and its time): Retry / Edit act on a delivered prompt.
+  // transcript fix2: an optimistic send (main.jsx pendingSends, pendingUserRow) reaches this row without userActions; in a
+  // Chat it still gets zn (Timestamp + Copy) as cc1aae219 draws it for `E.pending` / `E.sendFailed` messages.
+  const chatActions = userActions?.chat ?? (chatSurface && delivery ? { versions: null, onEdit: null, onRetry: null } : null);
+  const chatOfficialToolbar = chatSurface && !agentNested
+    && isChatUserActions({ chat: chatActions, rewind: userActions?.rewind ?? null, onFork: userActions?.fork ?? null });
+  const chatToolbarInside = chatOfficialToolbar && !!text;
+  const chatToolbarAfter = chatOfficialToolbar && !text && ordinaryAttachments.length > 0;
+  // zn's Ff.Timestamp is `E.created_at && !Oe`: the turn's start for the row that opens it, an optimistic send's own time.
+  const chatStampMs = turnStart && Number.isFinite(turnStartedAtMs) ? turnStartedAtMs : Number.isFinite(delivery?.sentAt) ? delivery.sentAt : null;
+  // fix4 (failed-toolbar): Fe's `!E.sendFailed` — a failed send's toolbar is not deferred.
+  const chatToolbar = (key) => chatUserActionsElement({ key, Actions: CdsUserMessage.Actions, itemId: item.id, text, interacted, heading,
+    sendFailed: delivery?.status === "failed",
+    startedAtMs: chatStampMs, chat: delivery ? { ...chatActions, onRetry: null, onEdit: null, versions: null } : chatActions });
+  // Ff's `state: E.sendFailed ? Kt ? "failed" : void 0 : E.pending || mt ? "pending" : void 0` over the host's optimistic send.
+  const chatState = delivery?.status === "failed" ? (text ? "failed" : undefined) : delivery?.status === "sending" ? "pending" : undefined;
+  const chatAttachments = ordinaryAttachments.length > 0 && ordinaryAttachments.map((part, index) =>
+    isImagePart(part) || !part.path
+      ? <UserImageTile key={index} part={part} index={index} />
+      : <UserFileCard key={index} part={part} />);
+  if (chatSurface) return (
+    // chat-conversation r4-05 (fix2): cc1aae219's prompt row `_("div", {className: sr, children: [cr, wr]})`: sr the row
+    // classes, cr the sr-only h3 'You said: {prompt}', wr `div.flex.flex-col.items-end.gap-1` holding [lr (scheduled caption),
+    // ur (parsed attachments: the host's selected-element cards), fr = Ff (UserMessage) with children [ir (Ff.Attachments),
+    // ar (div#xe[data-testid=user-message]), zn (Ff.Actions)], …, br (the failed note when no bubble draws)]. Host boundary:
+    // the tiles are the host's (UserImageTile / UserFileCard), the pending row keeps the host's 'Sending…' status, and a
+    // failed bubble's footer action (Ff failedActions; official yM behind failedSendFooterActions) is the host's Discard
+    // (U-ALL-FIX-1126 new#5 B: that gate's value is unknown). The text inside ar is cds-core HumanTextBlock (AD).
+    <article
+      className={`source-message source-user-message ${CHAT_USER_ROW_CLASS}`}
+      data-chat-user-row=""
+      data-delivery-status={delivery?.status}
+      data-transcript-item-id={item.id}
+      data-turn-start={turnStart || undefined}
+      onPointerEnter={latch}
+      onFocusCapture={latch}
+    >
+      {heading && <h3 data-find-omitted="" className="sr-only select-none">{heading}</h3>}
+      <div className="flex flex-col items-end gap-1">
+        {item.codeDesktop?.origin?.kind === "cron" && <div className="source-user-scheduled" data-scheduled-prompt="">
+          <Icon name="Clock" size={14} aria-hidden="true" />
+          <span>{scheduledLabel(item.codeDesktop.origin.firedAt)}</span>
+        </div>}
+        {elementCards.map(({ view, screenshot }, index) => <SourceSelectedElementTranscript key={index} view={view} screenshot={screenshot} />)}
+        {(text || chatAttachments) && <CdsUserMessage collapsible={true} state={chatState}
+          onRetry={chatState === "failed" ? delivery.onRetry : undefined}
+          failedActions={chatState === "failed" && delivery.onDiscard
+            ? <CdsButton variant="ghost" size="xxs" className="source-user-failed-button" onMouseDown={(event) => event.preventDefault()} onClick={delivery.onDiscard}>{t("Discard")}</CdsButton>
+            : undefined}>
+          {chatAttachments && <CdsUserMessage.Attachments data-find-omitted=""
+            className={cdsClassNames("empty:hidden", chatState === "pending" && "animate-pulse motion-reduce:animate-none motion-reduce:opacity-60")}>{chatAttachments}</CdsUserMessage.Attachments>}
+          {/* U-ALL-FIX-1126 (chat-conversation-r4-05): ar's body `Gt.bubbleTexts.map((e, t) => e ? m(AD, { text: e, onLinkClick: Dt,
+              connectorFileLogos: Nt }, t) : null)`, AD = shared-60 P, cds-core HumanTextBlock (wave cc3). */}
+          {text && <div id={chatTextId} data-testid="user-message" className="grid grid-cols-1 gap-2 relative [&_ul]:!space-y-0 [&_ol]:!space-y-0 [&_ul]:ps-8 [&_ol]:ps-8 [--msg-block-radius:initial]"><HumanTextBlock text={text} onLinkClick={onChatPromptLinkClick} /></div>}
+          {chatToolbarInside && chatToolbar("sent")}
+        </CdsUserMessage>}
+        {chatState !== "failed" && <SourceUserDelivery delivery={delivery} />}
+        {chatToolbarAfter && chatToolbar("sent")}
+        {text && !agentNested && !delivery && !chatOfficialToolbar && <SourceUserActions sessionKey={sessionKey} itemId={item.id} text={text} interacted={interacted}
+          startedAtMs={turnStart ? turnStartedAtMs : null} rewind={userActions?.rewind ?? null} onFork={userActions?.fork ?? null} heading={heading} chat={userActions?.chat ?? null} />}
+      </div>
+    </article>
+  );
   return (
     <article
       // chat-conversation r2-03: a Chat prompt's row is cc1aae219's `p("mb-1", "mt-[var(--msg-gap,1.5rem)]", "group group/message-row")`
@@ -1466,8 +1549,13 @@ function SourceTreeNode({
       >
         {/* NS: a folder's CaretRight (rotate-90 when open) or the file-type icon (c280f9bbb), size Fl() = ca7840910 E
             ("xs"); the name; a symlink's xs ArrowUpRight whose alt is the link text (MS). */}
+        {/* panes-25: 6.28899.6 c9bd7af9c ut (5864-5885): a folder that toggles draws DisclosureCaret {open, size: M_() "sm",
+            data-tree-caret, "pointer-events-none self-center text-muted-as-secondary"}; one that cannot (a broken or
+            external link here) draws Icon "Folder"; a file its type icon. */}
         {entry.directory
-          ? <CdsIcon name="CaretRight" size={fileTreeIconSize()} className={fileTreeIconClassName({ directory: true, openable, expanded })} />
+          ? (openable
+            ? <DisclosureCaret open={expanded} size={fileTreeIconSize()} data-tree-caret="" className={FILE_TREE_CARET_CLASS} />
+            : <CdsIcon name="Folder" size={fileTreeIconSize()} className={fileTreeIconClassName({ openable })} />)
           : <FileTypeIcon fileName={entry.name} size={fileTreeIconSize()} className={fileTreeIconClassName({ openable })} />}
         <span ref={nameRef} className={fileTreeNameClassName(openable)}>{entry.name}</span>
         {linkText && <CdsIcon name="ArrowUpRight" size="xs" alt={linkText} data-testid="file-tree-link-mark"
@@ -1667,6 +1755,9 @@ function FilePane({
   call = desktopCall,
   view = null,
   onViewChange = null,
+  onMoveToEdge = null,
+  onPopOut = null,
+  unifiedTabBar = null,
   headerCenter = null,
   paneControls = null,
   // Review findings in the Changes pane (hh / Rn): {items, active, onSend(text), onRerun()} from main.jsx.
@@ -1697,6 +1788,8 @@ function FilePane({
   const [diffTreeWidth, setDiffTreeWidth] = useViewState(diffTree, onDiffTreeChange, "diffTreeWidth", 240);
   const [diffFileTree, setDiffFileTree] = useViewState(diffTree, onDiffTreeChange, "diffFileTree", true);
   const [diffGroupByKind, setDiffGroupByKind] = useViewState(diffTree, onDiffTreeChange, "diffGroupByKind", false);
+  // panes-04 (6.28899.6 ce12b3e72 Fo("diff")): the File list position preference.
+  const diffFileListPosition = useDiffFileListPosition();
   const [diffCommitsCollapsed, setDiffCommitsCollapsed] = useViewState(diffTree, onDiffTreeChange, "diffCommitsCollapsed", false);
   const [diffCanFitTree, setDiffCanFitTree] = useState(true);
   const [diffIsLarge, setDiffIsLarge] = useState(false);
@@ -1874,6 +1967,18 @@ function FilePane({
     setReloadingPath(path);
     loadFile(path).finally(() => { if (mounted.current) setReloadingPath((current) => (current === path ? null : current)); });
   };
+  const findInFile = (path) => {
+    if (path && path !== latest.current.activePath) {
+      selectFile(path);
+      setTimeout(() => { if (mounted.current) setFindRequest((value) => value + 1); }, 0);
+      return;
+    }
+    setFindRequest((value) => value + 1);
+  };
+  const popOutFileTab = onPopOut ? (path) => {
+    if (path && path !== latest.current.activePath) selectFile(path);
+    onPopOut();
+  } : undefined;
   const downloads = useRef(new Set());
   const [downloadingPaths, setDownloadingPaths] = useState(() => new Set());
   const downloadFile = async (file) => {
@@ -2330,7 +2435,10 @@ function FilePane({
           onReload: () => reloadFile(viewerText.path), reloading: reloadingPath === viewerText.path }) : [] },
         { key: "files-tree", items: [{ value: "files-tree", label: t("Show file tree"), checked: treeVisible, checkedRole: "checkbox", keepOpen: true,
           // f_ (panes-tile-current.js:6872-6900): the item carries the ⌘⇧Y shortcut.
-          shortcut: treeToggleRef ? TREE_TOGGLE_SHORTCUT : undefined, onSelect: () => setVisibleTree(!treeVisible) }] }, fileBehaviorMenu(fileViewSettings, setFileViewSetting), fileViewMenu(fileViewSettings, setFileViewSetting)]
+          shortcut: treeToggleRef ? TREE_TOGGLE_SHORTCUT : undefined, onSelect: () => setVisibleTree(!treeVisible) },
+          // panes-04 fix2: 6.28899.6 c9bd7af9c#Dk `{key: "files-tree", items: [n, m]}`, m = ce12b3e72 Fo("files") (File tree
+          // position, the same epitaxy-nifty-pudding preference as the Changes File list position).
+          filePositionMenuItem("files", diffFileListPosition, writeDiffFileListPosition)] }, fileBehaviorMenu(fileViewSettings, setFileViewSetting), fileViewMenu(fileViewSettings, setFileViewSetting)]
       : tab === 'changes' ? changesMenuSections({ hasPatch: !diffError && !loading && !!diffView.patch,
         layoutSplit: diffPreferences.layout === 'split', canFitSplit: diffCanFitSplit, wordWrap: diffPreferences.wordWrap,
         onFoldAll: (collapsed) => setDiffFoldAll((previous) => ({ collapsed, seq: (previous?.seq ?? 0) + 1 })),
@@ -2339,7 +2447,8 @@ function FilePane({
         onWordDiffChange: (value) => setDiffPreference('wordDiff', value), onHideWhitespaceChange: (value) => setDiffPreference('hideWhitespace', value),
         // R10 fh :3740-3779 diff-file-list group and :3791-3804 diffIsLarge.
         isLarge: diffIsLarge, fileList: { canFit: diffListAvailable, shown: diffShowTree, tree: diffFileTree, groupByKind: diffGroupByKind,
-          shortcut: treeToggleRef ? TREE_TOGGLE_SHORTCUT : undefined, onToggle: toggleDiffTree, onTreeChange: setDiffFileTree, onGroupByKindChange: setDiffGroupByKind },
+          shortcut: treeToggleRef ? TREE_TOGGLE_SHORTCUT : undefined, onToggle: toggleDiffTree, onTreeChange: setDiffFileTree, onGroupByKindChange: setDiffGroupByKind,
+          position: diffFileListPosition, onPositionChange: writeDiffFileListPosition },
         onRefresh: () => onRefresh?.() }) : [];
   return (
     <aside
@@ -2364,6 +2473,84 @@ function FilePane({
         }
       }}
     >
+      {tab === "files" && unifiedTabBar ? (() => {
+        const unifiedTabs = buildUnifiedTabs({
+          openPanes: unifiedTabBar.openPanes,
+          fileTabs,
+          customOrder: unifiedTabBar.customOrder,
+          cwd,
+          previewTabs: fileViewSettings.previewTabs,
+          includeNewTab: true,
+        });
+        const activeUnifiedId = activePath ? fileTabId(activePath) : (unifiedTabs[0]?.id ?? null);
+        const treeLead = cwd ? (
+          <PaneListToggle label={treeVisible ? t("Hide file tree") : t("Show file tree")} shortcut={treeToggleRef ? TREE_TOGGLE_SHORTCUT : undefined}
+            pressed={treeVisible} className="shrink-0 rounded text-secondary" onClick={() => setVisibleTree(!treeVisible)} />
+        ) : null;
+        return (
+          <SourceUnifiedTabBar
+            tabs={unifiedTabs}
+            activeId={activeUnifiedId}
+            previewTabs={fileViewSettings.previewTabs}
+            fileMenu={fileMenu}
+            expanded={!!unifiedTabBar.expanded}
+            createOptions={unifiedTabBar.createOptions}
+            leading={treeLead}
+            onActivate={(item) => {
+              if (item.kind === "file") {
+                selectFile(item.path);
+                setFileFocusRequest({ path: item.path, seq: opened.current.seq });
+              } else {
+                unifiedTabBar.onSelectPane?.(item.pane);
+              }
+            }}
+            onClose={(item) => {
+              if (item.kind === "file") closeFile(item.path);
+              else unifiedTabBar.onClosePane?.(item.pane);
+            }}
+            onCloseOthers={(item) => {
+              if (item.kind === "file") {
+                closeFiles(fileTabs.filter((value) => value.path !== item.path).map((value) => value.path), item.path);
+              } else {
+                closeFiles(fileTabs.map((value) => value.path), null);
+              }
+              for (const other of unifiedTabs) {
+                if (other.id !== item.id && other.kind !== "file") unifiedTabBar.onClosePane?.(other.pane);
+              }
+            }}
+            onCloseAll={() => {
+              closeFiles(fileTabs.map((value) => value.path), null);
+              for (const item of unifiedTabs) {
+                if (item.kind !== "file") unifiedTabBar.onClosePane?.(item.pane);
+              }
+            }}
+            onKeep={keepFile}
+            onReorder={(id, toIndex) => {
+              const nextOrder = reorderUnifiedTab(unifiedTabs, id, toIndex);
+              unifiedTabBar.onOrderChange?.(nextOrder);
+              const target = unifiedTabs.find((item) => item.id === id);
+              if (target?.kind === "file") {
+                const fileIndex = nextOrder.filter((entry) => entry.startsWith("file:")).indexOf(id);
+                if (fileIndex >= 0) setFileTabs((files) => reorderFileTab(files, target.path, fileIndex));
+              }
+            }}
+            onFindInFile={findInFile}
+            onReloadFile={reloadFile}
+            reloadingPath={reloadingPath}
+            onMoveToEdge={onMoveToEdge}
+            onPopOut={(item) => {
+              if (item?.kind === "file") popOutFileTab?.(item.path);
+              else unifiedTabBar.onPopOutPane?.(item?.pane);
+            }}
+            onCreateTab={(kind) => {
+              if (kind === "files") focusFilesFilter("filter");
+              else unifiedTabBar.onCreateTab?.(kind);
+            }}
+            onToggleExpand={unifiedTabBar.onToggleExpand}
+            onTogglePanel={onClose}
+          />
+        );
+      })() : (
       <header className="source-pane-header" data-pane-header={tab} {...paneWindowHeader}>
         <PaneWindowDragStrip />
         {nuxAllowed && treeNuxEligible && treeToggleAnchor && (
@@ -2415,7 +2602,9 @@ function FilePane({
               onCloseToRight={(path) => closeFiles(fileTabsToRight(fileTabs, path))}
               onCloseAll={() => closeFiles(fileTabs.map((value) => value.path), null)}
               onReorder={(path, toIndex) => setFileTabs((files) => reorderFileTab(files, path, toIndex))}
-              onFocusFile={(path) => setFileFocusRequest({ path, seq: opened.current.seq })} />
+              onFocusFile={(path) => setFileFocusRequest({ path, seq: opened.current.seq })}
+              onFindInFile={findInFile} onReloadFile={reloadFile} reloadingPath={reloadingPath}
+              onMoveToEdge={onMoveToEdge} onPopOut={popOutFileTab} />
           ) : tab === "changes" && diffScopeControl ? diffScopeControl : null;
           // Mt/Tl (shared-12 vm "text-body text-secondary select-none truncate
           // pl-[4px]", panes-toggle-current.js:1428-1431): regular weight, no
@@ -2445,11 +2634,16 @@ function FilePane({
             : <>{search}{paneControls ?? close}</>;
         })()}
       </header>
+      )}
       {tab === "changes" && reviewBar}
       {tab === "files" ? (
         <>
           <div
             className="source-file-body"
+            // panes-04 fix2: 6.28899.6 c9bd7af9c (Files body) `me("@container/files-body flex min-h-0 flex-1", Ne &&
+            // "flex-row-reverse")` and the tree column's `Ne ? "border-s" : "border-e"`, Ne = cbbf81135#de's onRight (#ae):
+            // the column follows the handle side (source-session.css [data-tree-on-right]).
+            data-tree-on-right={treeColumn.onRight || undefined}
             data-has-preview={!!preview}
             data-tree-visible={treeVisible}
             data-tree-peek={treePeek || undefined}
@@ -2541,6 +2735,8 @@ function FilePane({
                 onAttachFile={fileActions?.onAttachFile ? () => fileActions.onAttachFile(full) : null}
                 onAttachSelection={fileActions?.onAttachSelection ? selection => fileActions.onAttachSelection(selection.text, fileSelectionLabel(relative, selection)) : null}
                 onDownload={text => downloadFile({ ...preview, text })} downloading={downloadingPaths.has(preview.path)} canLoadDocument={!!cwd}
+                onCopyContents={() => copyText(preview.text)}
+                onReload={() => reloadFile(preview.path)} reloading={reloadingPath === preview.path}
                 onCopyImage={dataUrl => call('image:copy', { dataUrl })}
                 onEdit={preview.preview ? () => keepFile(preview.path) : null} sessionId={sessionId} onSaveFile={async (text, expectedHash) => {
                 const result = await call("file:save", { cwd, relative: preview.path, text, expectedHash });

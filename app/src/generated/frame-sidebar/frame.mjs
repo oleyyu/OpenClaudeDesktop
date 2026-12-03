@@ -568,14 +568,11 @@ var KR = m((e) => {
           q,
           np({
             trafficLightSpacerPx: we,
-            density: "comfortable",
             hasTitlebarSwitcher: Te,
             hasTitlebarSearch: q,
             hasWordmarkRowCollapse: Ee,
-            hasAccountRowControls: !1,
             hasDesktopNav: J,
             hasChromeBarSwitcher: G,
-            titleRowSm: Se,
             iconShiftPx: 2,
           }),
         )
@@ -602,6 +599,7 @@ var KR = m((e) => {
       ? K4($, 32, r, S, x, V, (e) =>
           o(Ue, {
             href: "/new",
+            "data-sidebar-home-link": "",
             onClick: (e) => {
               (Ma("/new", e), hd(), x(e));
             },
@@ -681,14 +679,7 @@ var KR = m((e) => {
             )
           : $[59];
       Re = J3($, 60, ie, e, r)
-        ? K3(
-            $,
-            60,
-            ie,
-            e,
-            r,
-            o("div", { "data-wordmark-size": ie, className: e, children: r }),
-          )
+        ? K3($, 60, ie, e, r, o("div", { className: e, children: r }))
         : $[63];
       break bb0;
     }
@@ -748,9 +739,9 @@ var KR = m((e) => {
       : ue
         ? null
         : c("div", {
-            ref: R ? W : ke ? Ae : void 0,
+            ref: ke ? Ae : void 0,
             className:
-              "df-titlebar draggable h-11 shrink-0 flex items-center px-2",
+              "df-titlebar draggable h-11 shrink-0 items-center px-2 flex",
             children: [
               F &&
                 o("div", {
@@ -793,7 +784,7 @@ var KR = m((e) => {
                     className: a(
                       e,
                       R ? "ms-auto" : ze ? "ms-2" : "ms-auto",
-                      "flex items-center",
+                      "flex items-center gap-1",
                     ),
                     children: o(Nv, {}),
                   }),
@@ -982,7 +973,7 @@ var KR = m((e) => {
           se,
           se
             ? o("div", {
-                className: "df-peek-mode-switch mb-2 flex shrink-0",
+                className: "df-peek-mode-switch mb-2 flex shrink-0 gap-1",
                 children: o(Nv, {}),
               })
             : ce && o(Xy, {}),
@@ -1079,7 +1070,14 @@ var KR = m((e) => {
             onPointerEnter: ve,
             onPointerLeave: ye,
             onClickCapture: _t,
-            children: [yt, bt, xt, wt, Tt, Et, Wt],
+            children: [
+              yt,
+              bt,
+              xt,
+              wt,
+              o("div", { className: "contents", children: [Tt, Et] }),
+              Wt,
+            ],
           }),
         )
       : $[201],
@@ -1105,17 +1103,14 @@ var KR = m((e) => {
           c("aside", {
             ref: i,
             className: it,
-            "data-density": "comfortable",
             "data-code-list": at,
             "data-titlebar-level": ot,
-            "data-flat-look": "",
-            "data-hub-rail": st,
             "aria-label": ct,
             onPointerEnter: he,
             onPointerLeave: _e,
             onContextMenuCapture: JR,
             onContextMenu: lt,
-            children: [ut, Ve, dt, ft, pt, Gt, Kt],
+            children: [o("div", { hidden: !0 }), ut, Ve, dt, ft, pt, Gt, Kt],
           }),
         )
       : $[218];
@@ -1132,7 +1127,6 @@ var KR = m((e) => {
         nt,
         qt,
         c(k, {
-          density: "comfortable",
           platform: We,
           className: "contents",
           children: [Ge, Ke, qe, Je, Ye, Xe, Ze, $e, et, tt, nt, qt],
@@ -1921,8 +1915,6 @@ function vB(e) {
             "data-web": L,
             "data-fullscreen": R,
             "data-variant": "web",
-            "data-lights-follow": z,
-            "data-sidebar-density": "comfortable",
             style: te,
           }),
         )
@@ -1934,7 +1926,18 @@ function vB(e) {
     W = J1($, 31, !1) ? K1($, 31, !1, "") : $[32],
     ie = J2($, 33, C, v) ? K2($, 33, C, v, !v && o(KR, { narrow: C })) : $[35],
     ae = J4($, 36, i, C, v, !1)
-      ? K4($, 36, i, C, v, !1, !v && i && !C && o(uv, {}))
+      ? K4(
+          $,
+          36,
+          i,
+          C,
+          v,
+          !1,
+          o("div", {
+            className: "contents",
+            children: !v && i && !C && o(uv, {}),
+          }),
+        )
       : $[40],
     oe = J0($, 41) ? K0($, 41, o(ed, { kind: "main", mainRef: r })) : $[41],
     G = J0($, 42) ? K0($, 42, Oe("main")) : $[42],
@@ -1988,7 +1991,14 @@ function vB(e) {
             ref: r,
             className: "dframe-content",
             ...G,
-            children: [de, fe],
+            children: [
+              de,
+              fe,
+              o("div", {
+                className: "pointer-events-none absolute start-0 top-0 size-px",
+                "aria-hidden": !0,
+              }),
+            ],
           }),
         )
       : $[57],

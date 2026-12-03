@@ -89,7 +89,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const esc = s => s.replace(/[$]/g, '\\$');
 
 // The cds-core graph this area was reviewed against (cds-core wave 6).
-export const CDS_CORE_MANIFEST_SHA256 = 'a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd';
+export const CDS_CORE_MANIFEST_SHA256 = '07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9';
 
 export const PATHS = 'c856385e2-Cqx37C-b.js', TASKS = 'cea7057eb-BrXukOIp.js', C96 = 'c96d752d0-D9VB6ArX.js';
 export const SESSION_PROVIDERS = 'c5259f582-BaPt7VSi.js', CF7 = 'cf74bc599-BytvntCE.js';

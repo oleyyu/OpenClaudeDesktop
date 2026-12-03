@@ -49,14 +49,16 @@ export function childAtEdge(parentAtEdge, direction, index, firstShown, lastShow
     : { ...parentAtEdge, top: parentAtEdge.top && start, bottom: parentAtEdge.bottom && end };
 }
 
-// Eje _n (Cp = h_, fm = l_, Wf = fb); `pp` (the wide title row) never applies in the host.
+// Eje _n (Cp = h_, fm = l_; 6.28899.6 shared-59 W_ no longer reads Wf = fb); `pp` (the wide title row) never applies in the host.
 export function lineTileStyle(tileId, gutters, rtl = false) {
   const chat = tileId === "chat";
   return tileShellStyle(
     chat && gutters?.end === undefined ? 8 : 0,
     isChatOrSessionTile(tileId) ? 8 : 0,
     chat && gutters?.start === undefined ? 8 : 0,
-    chat ? "chat" : paneTileStandsOnPage(officialTileKind(tileId)),
+    // panes-20: 6.28899.6 cc43287c9 `Jc(t&&Ct===void 0?8:0, Sl(e.id)?8:0, t&&St===void 0?8:0, t, ze==="rtl", …)` passes
+    // the chat boolean (shared-59 W_), where 4.16 Eje passed `n ? "chat" : Wf(e.id)`.
+    chat,
     rtl,
   );
 }

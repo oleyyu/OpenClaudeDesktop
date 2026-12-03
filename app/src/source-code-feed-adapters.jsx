@@ -75,7 +75,29 @@ const text = (value) => (typeof value === "string" && value ? value : undefined)
 export function workflowTask(run, toolUseId = null) {
   if (!run || typeof run !== "object") return null;
   const status = STATUSES.has(run.status) ? run.status : "running";
-  const progress = Array.isArray(run.workflowProgress) ? run.workflowProgress.filter((entry) => entry && typeof entry === "object" && typeof entry.type === "string") : [];
+  const progress = Array.isArray(run.workflowProgress)
+    ? run.workflowProgress
+        .filter((entry) => entry && typeof entry === "object" && typeof entry.type === "string")
+        .map((entry) => {
+          if (entry.type !== "workflow_agent") return entry;
+          let next = entry;
+          if (status === "stopped" && next.error === "Stopped before completion") {
+            const { error: _syntheticStop, ...rest } = next;
+            next = rest;
+          }
+          if (
+            (next.state === "progress" || (next.state === "start" && next.startedAt !== undefined)) &&
+            (next.progressSupported === false || (next.activeTools ?? 0) > 0) &&
+            next.lastProgressAt !== undefined
+          ) {
+            const { lastProgressAt: _ignoreStall, ...rest } = next;
+            next = rest;
+          }
+          return next;
+        })
+    : [];
+  const durationMs = finite(run.durationMs) ?? (finite(run.completedAt) !== undefined && finite(run.startedAt) !== undefined ? Math.max(0, run.completedAt - run.startedAt) : undefined);
+  const totalTokens = finite(run.usage?.totalTokens);
   return {
     taskId: text(run.runId) ?? text(run.id) ?? text(toolUseId) ?? "",
     toolUseId: text(toolUseId) ?? text(run.itemId) ?? text(run.id),
@@ -87,7 +109,9 @@ export function workflowTask(run, toolUseId = null) {
     startedAt: finite(run.startedAt),
     completedAt: finite(run.completedAt),
     summary: text(run.summary),
-    usage: Number.isFinite(run.usage?.totalTokens) ? { totalTokens: run.usage.totalTokens } : undefined,
+    usage: totalTokens !== undefined || durationMs !== undefined
+      ? { totalTokens: totalTokens ?? 0, ...(durationMs !== undefined ? { durationMs } : {}) }
+      : undefined,
     lastToolName: undefined,
     prompt: undefined,
     result: undefined,

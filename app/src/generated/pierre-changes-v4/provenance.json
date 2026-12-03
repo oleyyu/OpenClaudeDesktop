@@ -12,20 +12,20 @@
   },
   "sharedGraph": {
     "area": "cds-core",
-    "manifestSha256": "a0f228ae3f997f54f3e3ebafc254794bd26d8f1fc6999943a08b1d5730f638cd"
+    "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "chat-knowledge-v4": "c9b7145c372539e22e2cdac8caf9ed380d4953cb4c4be8cb40ba5f5d09c9ea91",
-    "code-current-v4": "c08455eabfc2d1fe4c1eebdc3d427cd5f553b5dee189678f5e85f8af47888bcd",
-    "files-changes-v4": "708013539535ccec0498a3f2272b037af2628234eca68c6d1f94353c24b2848b",
-    "frame-sidebar-nav": "130fb0fd5b7c760333f4e8868dcdce5d1cdfdc4877c3876625469f07c2855cbc",
-    "review-findings-v4": "539686c82407f012dc7920b9c68d2e92c16de3aa1700e25bf407f36f1ae495f4",
-    "routines-shared-v4": "79aa397be0c7daa4745103bbe2ea06fdcdbade14633a50d27248c2aea2b31649",
-    "session-rail-changes-v4": "fd23545a7c4be524493f74e75d69170c3538554b15051026bb8622d8240903bf",
-    "session-rail-kit-v4": "d503708edd688b20c3a92e35cfcd097c048a90deda862533044d2973cd6043e2",
-    "settings-pages-v4": "f6a0579888ca74f8a97bff68f33c0b800665bf168a43e6071df964a58485f8f2",
-    "turn-plan-v4": "eeaa54a1891ff3941efa4271bcfdb9d96822919883beaadc87efc537e58e49cc",
-    "working-line-v4": "a8643190175e64a76ad6b902c7071978a35e8bbca3aae07bc90f0b7e3f8e94a1"
+    "chat-knowledge-v4": "bad927a801606a0ece41874401d482fdc73e6fa8f83ad1d3152c883d26915495",
+    "code-current-v4": "c83972154adb95b51d088c6b2c9e884812629fd71e3fc513f25b51de45a0e59a",
+    "files-changes-v4": "f60bba19c644823576b55ab5537950c062167b10b883c6503b6a669cc8ec2dc7",
+    "frame-sidebar-nav": "fa4a04e1e716285cc8985f270a00844074dc90faad91b64d628679a338fed8c4",
+    "review-findings-v4": "dfa4a5675e467f27053e5b477638b354a65016adfbdbee561cb9bce48978aee9",
+    "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
+    "session-rail-changes-v4": "fc60edc8e3365bdf22473648db50392da1f19ae072bd277e5552129bb1ef79a4",
+    "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061",
+    "settings-pages-v4": "6a60c43061eb5838283ae3c808f73a9e4994af7995b8f318a0a8f2956f2ce780",
+    "turn-plan-v4": "cff6aa36920792474e741b7b97f69530eb0927d6023048df635d41e010b04fc0",
+    "working-line-v4": "6b011475f4bcf5d4c8a0ea4644ec345a3d4ae92f3c6def0e8f76856ba980762b"
   },
   "roots": [
     {

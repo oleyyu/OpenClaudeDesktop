@@ -21,9 +21,9 @@ test('no Attach as context without a composer; no Show in Finder without the rev
   assert.deepEqual(shape(fileContextMenu({ surface: 'file_browser', root: '/w', path: 'a.txt', canShowInFinder: true })), [['Copy', ['Absolute path', 'Relative path', 'Filename']], '---', 'Show in Finder']);
 });
 
-test('file_tab adds the Reveal in file tree section after the file items', () => {
+test('file_tab: 6.28899.6 appends Show in file tree to the file items (no separate section)', () => {
   const entries = fileContextMenu({ surface: 'file_tab', root: '/w', path: 'nested/deep.txt', canAttach: true, canShowInFinder: true, canRevealInTree: true });
-  assert.deepEqual(shape(entries), ['Attach as context', ['Copy', ['Absolute path', 'Relative path', 'Filename']], '---', 'Show in Finder', '---', 'Reveal in file tree']);
+  assert.deepEqual(shape(entries), ['Attach as context', ['Copy', ['Absolute path', 'Relative path', 'Filename']], '---', 'Show in Finder', 'Show in file tree']);
   assert.equal(entries.at(-1).action, 'reveal-in-tree');
   assert.equal(entries.at(-1).value, 'nested/deep.txt');
   // A missing tab (canRevealInTree false) and a path outside the working directory have no reveal.
@@ -127,16 +127,16 @@ test('file_viewer body menu: file items, separator, Copy file contents, Download
 });
 
 // B32 ko (cd2efac6e readable :1354-1400) over Jt (c856385e2 :644-720) and Zt (:829-860).
-test('B32 file_breadcrumb: a folder segment ends with Open in terminal, then Reveal in file tree as "dir/"', async () => {
+test('B32 file_breadcrumb (6.28899.6 cd2efac6e mp): Show in file tree as "dir/" ends the items, then Open in terminal', async () => {
   const editors = [{ name: 'VS Code', type: 'vscode' }];
   const folder = fileContextMenu({ surface: 'file_breadcrumb', root: '/work/space', path: 'src/lib', directory: true, canAttach: true,
     canShowInFinder: true, canRevealInTree: true, editors, canOpenTerminal: true });
   assert.deepEqual(shape(folder), ['Attach as context', ['Copy', ['Absolute path', 'Relative path', 'Filename']], '---', ['Open in', ['VS Code']],
-    'Show in Finder', '---', 'Open in terminal', '---', 'Reveal in file tree']);
-  assert.deepEqual(folder.at(-1), { kind: 'item', action: 'reveal-in-tree', label: 'Reveal in file tree', value: 'src/lib/' });
-  assert.equal(folder.at(-3).value, '/work/space/src/lib');
+    'Show in Finder', 'Show in file tree', '---', 'Open in terminal']);
+  assert.deepEqual(folder.at(-3), { kind: 'item', action: 'reveal-in-tree', label: 'Show in file tree', value: 'src/lib/' });
+  assert.equal(folder.at(-1).value, '/work/space/src/lib');
   const file = fileContextMenu({ surface: 'file_breadcrumb', root: '/work/space', path: 'src/lib/a.js', canShowInFinder: true, canRevealInTree: true, canOpenTerminal: true });
-  assert.deepEqual(shape(file), [['Copy', ['Absolute path', 'Relative path', 'Filename']], '---', 'Show in Finder', '---', 'Reveal in file tree']);
+  assert.deepEqual(shape(file), [['Copy', ['Absolute path', 'Relative path', 'Filename']], '---', 'Show in Finder', 'Show in file tree']);
   assert.equal(file.at(-1).value, 'src/lib/a.js');
   const outside = fileContextMenu({ surface: 'file_breadcrumb', root: '/work/space', path: '/etc', directory: true, canRevealInTree: true });
   assert.deepEqual(shape(outside), [['Copy', ['Absolute path', 'Filename']]], 'no relative path, no tree item outside the root');
@@ -168,7 +168,7 @@ test('gone: no Open in, Show in Finder or Open in terminal; Attach and Copy stay
 test('gone breadcrumb segment: no Open in, Show in Finder, Open in terminal or Reveal in file tree', () => {
   const editors = [{ type: 'vscode', name: 'VS Code' }];
   const live = fileContextMenu({ surface: 'file_breadcrumb', root: '/repo', path: 'src', directory: true, canAttach: true, canShowInFinder: true, canRevealInTree: true, editors, canOpenTerminal: true });
-  assert.deepEqual(live.filter((entry) => entry.kind !== 'separator').map((entry) => entry.label), ['Attach as context', 'Copy', 'Open in', 'Show in Finder', 'Open in terminal', 'Reveal in file tree']);
+  assert.deepEqual(live.filter((entry) => entry.kind !== 'separator').map((entry) => entry.label), ['Attach as context', 'Copy', 'Open in', 'Show in Finder', 'Show in file tree', 'Open in terminal']);
   const gone = fileContextMenu({ surface: 'file_breadcrumb', root: '/repo', path: 'src', directory: true, canAttach: true, canShowInFinder: true, canRevealInTree: true, editors, canOpenTerminal: true, gone: true });
   assert.deepEqual(gone.map((entry) => entry.label), ['Attach as context', 'Copy']);
   const file = fileContextMenu({ surface: 'file_breadcrumb', root: '/repo', path: 'src/a.ts', canRevealInTree: true, editors, gone: true });

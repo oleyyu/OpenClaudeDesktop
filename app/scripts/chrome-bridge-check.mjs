@@ -763,6 +763,100 @@ const phases = {
     }
   },
 
+  // P7: new debugging tools (get_page_text, screenshot, resize_window) and the official in-page visual indicator
+  // (agent-visual-indicator.js) in real Chrome for Testing, including the full MCP stdio path for chrome_screenshot.
+  async p7({ client, base, socketFile }) {
+    const allowedHosts = [new URL(base).host];
+    // Active tab: official visual indicator (assets/agent-visual-indicator.js) mounts when !document.hidden
+    const activeOpened = await client.executeTool("tabs_create", { url: `${base}/example`, active: true }, { allowedHosts });
+    const activeTabId = activeOpened.tabId;
+
+    // get_page_text: clean visible text, never polluted by official visual indicator overlays
+    const pageText = await client.executeTool("get_page_text", { tabId: activeTabId }, { allowedHosts });
+    assert.match(pageText.text, /Example Domain/);
+    assert.match(pageText.text, /illustrative examples/);
+    assert.doesNotMatch(pageText.text, /Stop Claude|Claude is active in this tab group/);
+    say(`get_page_text → ${pageText.text.length} chars (clean, no indicator text leaked)`);
+
+    // Official visual indicator (assets/agent-visual-indicator.js-BKHK7gXk.js) is mounted on the active controlled tab
+    const hasGlow = await client.executeTool("javascript_tool", {
+      tabId: activeTabId,
+      code: "Boolean(document.querySelector('#claude-agent-glow-border'))",
+    }, { allowedHosts });
+    assert.equal(hasGlow.value, true, "official #claude-agent-glow-border is mounted on active controlled tab");
+    say(`official visual indicator → #claude-agent-glow-border mounted (${hasGlow.value})`);
+
+    // Background tab: screenshot via CDP Page.captureScreenshot works even when the tab is in the background
+    const bgOpened = await client.executeTool("navigate", { url: `${base}/example` }, { allowedHosts });
+    const tabId = bgOpened.tabId;
+    const shot = await client.executeTool("screenshot", { tabId, quality: 75 }, { allowedHosts });
+    assert.equal(shot.mimeType, "image/jpeg");
+    const jpegBytes = Buffer.from(shot.data, "base64");
+    assert.equal(jpegBytes[0], 0xff, "JPEG SOI byte 0");
+    assert.equal(jpegBytes[1], 0xd8, "JPEG SOI byte 1");
+    assert.ok(jpegBytes.length > 1000, `non-trivial JPEG (${jpegBytes.length} bytes)`);
+    assert.ok(shot.width > 0 && shot.height > 0, `viewport size ${shot.width}x${shot.height}`);
+    say(`screenshot → JPEG ${jpegBytes.length} bytes (${shot.width}x${shot.height}) on background tab ${tabId}`);
+
+    // resize_window: preset tablet (768x1024)
+    const resized = await client.executeTool("resize_window", { tabId, preset: "tablet" }, { allowedHosts });
+    assert.equal(resized.preset, "tablet");
+    assert.ok(resized.width > 0 && resized.height > 0);
+    say(`resize_window → ${resized.width}x${resized.height} (${resized.preset})`);
+
+    // MCP stdio path: verify load_tools lists all 14 chrome_* tools and chrome_screenshot returns MCP image block
+    const service = createChromeBridgeService({ connect: () => ChromeBridgeClient.connect({ file: socketFile }) });
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ocb-p7-"));
+    const host = createAgentToolsHost({
+      toolsDir: path.join(root, "electron", "agent-tools"), tmpRoot, command: process.execPath, runAsNode: true,
+      resolveSession: (id, meta) => ((id ?? meta?.threadId) === "p7-session" ? { id: "p7-session", cwd: root } : null),
+      isGroupEnabled: (group) => group === "browser",
+      deferredGroups: () => ["browser"],
+      logger: { warn() {}, log() {} },
+    });
+    host.provide("chromeBridge", (session, ctx) => ({
+      call: (name, args, options) => service.call(session.id, name, args, { ...options, signal: ctx?.signal ?? null, approve: async () => true }),
+    }));
+    await host.start();
+    const child = spawn(process.execPath, [path.join(root, "electron", "agent-tools-server.mjs")], {
+      env: { PATH: process.env.PATH, ELECTRON_RUN_AS_NODE: "1", ...host.launchEnv(), CODE_DESKTOP_AGENT_SESSION: "p7-session" },
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    const pending = new Map();
+    let seq = 0;
+    const rl = readline.createInterface({ input: child.stdout });
+    rl.on("line", (line) => {
+      if (!line.trim()) return;
+      const msg = JSON.parse(line);
+      if (pending.has(msg.id)) { const p = pending.get(msg.id); pending.delete(msg.id); p.resolve(msg); }
+    });
+    const rpc = (method, params = {}) => new Promise((resolve, reject) => {
+      const id = ++seq;
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${method} timed out`)); }, 30_000);
+      pending.set(id, { resolve: (m) => { clearTimeout(timer); resolve(m); } });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+    try {
+      await rpc("initialize", { protocolVersion: "2025-06-18" });
+      await rpc("tools/call", { name: "load_tools", arguments: { groups: ["browser"] } });
+      const listed = (await rpc("tools/list", {})).result.tools.map((t) => t.name).filter((n) => n.startsWith("chrome_"));
+      assert.equal(listed.length, 14, `expected 14 chrome_ tools, got ${listed.length}: ${listed.join(", ")}`);
+      const mcpShot = (await rpc("tools/call", { name: "chrome_screenshot", arguments: { tabId, quality: 70 } })).result;
+      assert.equal(mcpShot.isError, undefined);
+      assert.equal(mcpShot.content[0].type, "image");
+      assert.equal(mcpShot.content[0].mimeType, "image/jpeg");
+      assert.match(mcpShot.content[1].text, /^Screenshot size: \d+x\d+ \(tab \d+\)$/);
+      const mcpText = (await rpc("tools/call", { name: "chrome_get_page_text", arguments: { tabId } })).result;
+      assert.match(mcpText.content[0].text, /Example Domain/);
+      say(`mcp stdio path → ${listed.length} chrome_ tools loaded · chrome_screenshot image block OK · chrome_get_page_text OK`);
+    } finally {
+      child.kill();
+      host.stop();
+      service.close();
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  },
+
   // A real session (opt-in: `-- session`, it spends one model turn): Codex with the code_desktop server as main.cjs
   // launches it, asked in the user's words to open example.com and tell the title. The model has to find and chain
   // the chrome_ tools by itself; the site card is answered Allow (recorded). Shell commands are declined, so the

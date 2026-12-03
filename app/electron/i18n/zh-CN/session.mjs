@@ -35,7 +35,7 @@ export default {
   "Forking…": "正在分叉…",
   "Waiting for your approval": "正在等待你的审批",
   "Working…": "正在处理…",
-  "{seconds}s": "{seconds} 秒",
+  "{seconds}s": "{seconds}秒",
   "This request cannot be answered because its type or required identity is unsupported.": "无法回应此请求，因为不支持其类型或所需身份。",
   "File actions": "文件操作",
   "Project files": "项目文件",
@@ -358,8 +358,8 @@ export default {
   "Agents run with read-only access in this mode.": "在此模式下，智能体以只读权限运行。",
   "Agents can create and edit files in the working directory without asking.": "智能体可以在工作目录中创建和编辑文件，无需询问。",
   "Bypass permissions: agents can edit files and run commands anywhere without asking.": "绕过权限：智能体可以在任何位置编辑文件和运行命令，无需询问。",
-  "{minutes}m {seconds}s": "{minutes} 分 {seconds} 秒",
-  "{hours}h {minutes}m {seconds}s": "{hours} 小时 {minutes} 分 {seconds} 秒",
+  "{minutes}m {seconds}s": "{minutes}分{seconds}秒",
+  "{hours}h {minutes}m {seconds}s": "{hours}小时{minutes}分{seconds}秒",
   "{done} of {total} agents done, {running} running, {stalled} stalled, {failed} failed": "{total} 个智能体中 {done} 个已完成，{running} 个正在运行，{stalled} 个停滞，{failed} 个失败",
   "Waiting for agents to start": "正在等待智能体启动",
   "{label}: {state}": "{label}：{state}",
@@ -719,6 +719,8 @@ export default {
   "Side question": "旁问",
   "Ask a quick side question without adding to the session": "快速问个旁支问题，不写入当前会话",
   "Side chat": "侧聊",
+  // claude-6.28899.6-1to1 panes-08: 6.28899.6 c9bd7af9c editorName (7Lc+3FoZqA).
+  "Side chat prompt": "侧聊提示词",
   "Reply in this session…": "在此会话中回复…",
   "Clear side chat": "清空侧聊",
   "Close side chat": "关闭侧聊",
@@ -858,19 +860,19 @@ export default {
   "Critical risk": "极高风险",
   "Goal": "目标",
   "Edit goal": "编辑目标",
-  "Started on {place}": "在{place}上开始",
-  "Started on {place} · saved as environment “{name}”": "在{place}上开始 · 已保存为环境“{name}”",
+  "Started on {place}": "开始位置：{place}",
+  "Started on {place} · saved as environment “{name}”": "开始位置：{place} · 已保存为环境“{name}”",
   "Started from {name} with {changes}": "从{name}开始，改动了{changes}",
   "Started from {name} · updated with {changes}": "从{name}开始 · 已更新{changes}",
   "Update environment": "更新环境",
   "Save as new": "另存为新环境",
   "branch {name}": "分支 {name}",
   "no worktree": "不使用工作树",
-  "Moving to {place} after this turn": "本轮结束后移到{place}",
-  "Working in {place} again": "再次在{place}中工作",
-  "Now working in {place}": "现在在{place}中工作",
-  "You often start on {place}; save it as an environment to start here in one click": "你经常在{place}上开始；把它保存为环境，一键就能从这里开始",
-  "Second session on {place}; an environment keeps it one click away": "这是在{place}上的第二个会话；保存为环境后一键即可开始",
+  "Moving to {place} after this turn": "本轮结束后移到：{place}",
+  "Working in {place} again": "回到原工作位置：{place}",
+  "Now working in {place}": "当前工作位置：{place}",
+  "You often start on {place}; save it as an environment to start here in one click": "你经常从这里开始（{place}）；把它保存为环境，一键就能开始",
+  "Second session on {place}; an environment keeps it one click away": "这是这里的第二个会话（{place}）；保存为环境后一键即可开始",
   "Can’t edit the goal while the message box has a draft. You can send or clear it first.": "消息框里有草稿时无法编辑目标。可以先发送或清空草稿。",
   "Pause": "暂停",
   "Resume": "继续",
@@ -1273,6 +1275,8 @@ export default {
   // R2-composer: the original 2.42304.0 Send cell (c227f4d5e lM, generated/code-composer/composer-send-cell.mjs);
   // Send / Stop / Queue for later / Send and stay here are already translated in sidebar.mjs.
   "More send options": "更多发送选项",
+  // composer-13 (6.28899.6 cc43287c9 t8 cnFuj8Cgy9): the environment bar's permission menu group label.
+  "Permissions · this session": "权限 · 此会话",
   // uM's running-turn placeholder (c227f4d5e mZ6xnUz7iS / FIL0bW8Kgx; composer-placeholder.mjs runningPlaceholder).
   "{sendKey} to send, {queueKey} to queue for later": "{sendKey} 发送，{queueKey} 加入队列稍后发送",
   "{queueKey} to queue": "{queueKey} 加入队列",
@@ -1427,10 +1431,10 @@ export default {
   "Artifact": "工件",
   "Open artifact {label}": "打开工件 {label}",
   // chat-conversation r2-06: 4.16336.0 cbaae0d6d artifact pane header (+1j1W0j1Pv, 92qI2JZM2l, ig8B3bgm/r, QRpL6J6Txn, adThp5MDl0, 2kvXTlOKnF).
-  "Artifact panel{title}": "工件面板{title}",
-  "Close artifact": "关闭工件",
-  "Switch artifact version": "切换工件版本",
-  "Switch artifact version, currently version {versionNum}": "切换工件版本，当前为版本 {versionNum}",
+  "Artifact panel{title}": "作品面板{title}",
+  "Close artifact": "关闭作品",
+  "Switch artifact version": "切换作品版本",
+  "Switch artifact version, currently version {versionNum}": "切换作品版本，当前为版本 {versionNum}",
   "Latest": "最新",
   "Copy options": "复制选项",
   // R4g-turnbox (TB-6): the Code session turn box (2.42304.0 cccc2cf0a DT l1PWymZINI / R8nH2v8dD8 / # more to go, OT
@@ -1605,6 +1609,14 @@ export default {
   "MCP tools": "MCP 工具",
   "Memory files": "记忆文件",
   "Custom agents": "自定义代理",
+  // B4: the report's other row names (context-breakdown-model: rows keep their id, the name is display text; "System
+  // prompt", "Skills" and "Messages" are keyed in official-v4 / session / app already).
+  "System tools": "系统工具",
+  "MCP server instructions": "MCP 服务器说明",
+  "MCP tools (deferred)": "MCP 工具（延迟加载）",
+  "System tools (deferred)": "系统工具（延迟加载）",
+  "Autocompact buffer": "自动压缩预留",
+  "Free space": "可用空间",
   "{used} / {max} ({pct}%)": "{used} / {max}（{pct}%）",
   // context-breakdown end.
   // working-line: the loading line in its turnStatusRows branch (2.42304.0 c96d752d0 w8 / h8; D23 keeps “Claude”).
@@ -1795,6 +1807,9 @@ export default {
   "No response from the API": "API 没有响应",
   "The API didn’t respond to {host}": "API 没有响应 {host}",
   "Trying once more, for up to {minutes} min": "正在再试一次，最多 {minutes} 分钟",
+  // claude-6.28899.6-1to1-20261130 code-05 / code-34: 6.28899.6 cac57de41 U8 nextTry / still (generated/working-line api-errors xm).
+  "Next try {time}": "下次重试：{time}",
+  "Still trying": "仍在重试",
   // V3-w2-tr-working end.
   // V3-w2-rail-kit: 3.6556.2 cc43287c9 TH (generated/session-rail-kit/rail-shell.mjs), the titlebar rail toggle's fixed
   // aria-label FUvHAfJy+j (C1-14; Hide / Show session rail stay the tooltip, R4f-rail block above).
@@ -1998,4 +2013,43 @@ export default {
   // W14-code r6 panes: css6-preview-focus-sentinel (cf580efe9 x6xKayd6jl) and r6pa-08 (cc32965c2 AfvuXLj2mW).
   "Browser page — press Enter to move into it. Inside, press F6 or Ctrl+F6 to move back out.": "浏览器页面——按 Enter 进入。在页面内按 F6 或 Ctrl+F6 返回。",
   "Don’t ask again for this tool": "此工具不再询问",
+  // claude-6.28899.6-1to1-20261130 code-27 / code-39 / code-38 (cc32965c2-BtwUANAc.js#WD/#Hh, ce7ba0094-LkuoAk4p.js).
+  "Allow session": "本会话允许",
+  "Allow all tasks": "允许所有任务",
+  "Scroll through this request to allow it.": "请滚动查看此请求后再允许。",
+  "Scroll up to see what you’re allowing.": "请向上滚动查看你要允许的内容。",
+  "Scroll the title to its end to allow this.": "请将标题滚动到末尾后再允许。",
+  "Accept and use auto mode": "接受并使用自动模式",
+  "Allow edits": "允许编辑",
+  "Use auto mode": "使用自动模式",
+  "Auto mode": "自动模式",
+  "Scroll to the end to allow this.": "请滚动到末尾后再允许。",
+  "Claude hasn’t written a plan, so there’s nothing to review.": "Claude 尚未编写计划，因此没有可审查的内容。",
+  "Starting a new session won’t help until the problem that stopped this one is fixed.": "在修复导致当前会话停止的问题之前，新建会话也无济于事。",
+  // claude-6.28899.6-1to1-20261130 code-29 / code-22 / code-31 / code-26 (code-cards-sm).
+  "Scroll through the command to allow it.": "请滚动查看命令后再允许。",
+  "Scroll through the folder path to allow it.": "请滚动查看文件夹路径后再允许。",
+  "Allow Claude to <b>read the transcript of your cloud session</b> <glued>{session}?</glued>": "允许 Claude <b>读取你的云端会话记录</b> <glued>{session}？</glued>",
+  "Remove message": "移除消息",
+  "Held message actions": "暂存消息操作",
+  "Reorder held message": "重新排序暂存消息",
+  "Claude starts a new response with this message.": "Claude 将使用此消息开始新的回复。",
+  "Collapse held messages": "收起暂存消息",
+  "Held messages": "暂存消息",
+  "Enter a full date, or clear it.": "请输入完整日期，或将其清空。",
+  "View in Changes": "在“变更”中查看",
+  "Walk through in Changes": "在“变更”中逐条查看",
+  // claude-6.28899.6-1to1-20261130 code-35 (6.28899.6 cf74bc599#dM retention copy when folderMissing is true).
+  "This session’s history may have been removed under your organization’s retention policy. You can archive or delete the session.": "此会话的历史记录可能已根据你组织的保留策略被移除。你可以归档或删除此会话。",
+  // claude-6.28899.6-1to1-20261130 composer-20 (6.28899.6 shared-26-HtKWSjuR.js#lw/#Xg/#$g/#e_).
+  "Notices": "通知",
+  "Couldn’t load part of the message box.": "无法加载消息框的部分内容。",
+  "Couldn’t load a notice.": "无法加载通知。",
+  "Couldn’t load slash commands.": "无法加载斜杠命令。",
+  // claude-6.28899.6-1to1-20261130 composer-12 (6.28899.6 c953ed1e5#Q Code "+" menu plugin/connector states).
+  "Couldn’t load plugins": "无法加载插件",
+  "Some plugins didn’t load": "部分插件未能加载",
+  "Plugins loaded": "插件已加载",
+  "Loading plugins": "正在加载插件",
+  "Loading connectors": "正在加载连接器",
 };

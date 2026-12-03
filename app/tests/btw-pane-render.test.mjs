@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, {before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -331,9 +332,9 @@ test('the child transcript draws its own failed turn (card, then markers); the t
   assert.match(notice,/data-turn-error="card" data-turn-id="thread"/);
   const noticeScope=notice.indexOf('data-approval-hotkey-scope="btw:notice-ssr"'),noticeCard=notice.indexOf('data-turn-id="thread"'),composer=notice.indexOf('Ask a quick question');
   assert.ok(noticeScope>=0&&noticeScope<noticeCard&&noticeCard<composer,'nT is the first child of the approval scope, before the composer');
-  // W14-code r4 btw-error-card (E95): the main session's official card (cb1a6e506 j) — its own header Dismiss
-  // (`span.-my-pad-xs -me-pad-xs flex shrink-0` > ghost sm icon-only X, "text-muted-as-secondary hover:text-primary").
-  assert.match(notice,/data-turn-id="thread"[^]*<span class="-my-pad-xs -me-pad-xs flex shrink-0"><button type="button" data-cds="Button" data-cds-icon-only="" data-cds-ghost="" data-size="sm" class="[^"]*text-muted-as-secondary hover:text-primary[^"]*" aria-label="Dismiss"/);
+  // claude-6.28899.6-1to1-20261130 code-38 (cb1a6e506-D-cRvWf-.js#se): header Dismiss wrapper is
+  // `span.-me-pad-xs flex h-[1lh] shrink-0 items-center`; was: `span.-my-pad-xs -me-pad-xs flex shrink-0` (3.6556.2 cb1a6e506 j).
+  assert.match(notice,/data-turn-id="thread"[^]*<span class="-me-pad-xs flex h-\[1lh\] shrink-0 items-center"><button type="button" data-cds="Button" data-cds-icon-only="" data-cds-ghost="" data-size="sm" class="[^"]*text-muted-as-secondary hover:text-primary[^"]*" aria-label="Dismiss"/);
   assert.doesNotMatch(notice,/ste-card|ste-dismiss/,'not the host card');
   assert.doesNotMatch(notice,/>Try again<|>Compact session</,'c3e34355f under nT: no onRetry, compactHelps: !1');
   const plain=renderToStaticMarkup(React.createElement(TurnError.SourceTurnError,{error:{message:'x'},turnId:'t'}));
@@ -419,12 +420,19 @@ test('a failed send toasts unless that failure put a new session error on screen
     assert.deepEqual(errors,kind==='new-notice'?[]:['send failed'],kind);assert.equal(Hook.btwDrafts.get(id),'Question','the draft is restored');f.close();
   }
 });
+// U-ALL-FIX-1126 Q11: the watch is the 4.16336.0 c6dc54e94 z (approval-landing-v4): btw-pane-v4 shared-1 CI on the place
+// (focusin / pointerdown / keydown, plus the capture-phase click sI reads) and R's capture-phase window listeners (covered by
+// tests/approval-landing-v4.test.mjs "z / R"); was: the 3.6556.2 c9ed5627b it over shared-1 mC (place listeners focusin /
+// keydown / pointerdown only, no window listeners). The decision rule this test pins is unchanged.
 test('the original card-left hook reports only a keyboard decision that left focus inside the card',()=>{
   for(const kind of ['keyboard','modifier','pointer','focus-outside']){
-    const left=[],listeners={},doc={body:{},activeElement:null,defaultView:{setTimeout:()=>0}},button={nodeType:1,matches:()=>false};
+    const left=[],listeners={},winListeners={};
+    const win={setTimeout:()=>0,addEventListener:(type,fn,capture)=>{winListeners[type]={fn,capture};},removeEventListener:type=>{delete winListeners[type];}};
+    const doc={body:{},activeElement:null,defaultView:win,addEventListener(){},removeEventListener(){}},button={nodeType:1,matches:()=>false};
     const place={ownerDocument:doc,addEventListener:(type,fn)=>{listeners[type]=fn;},removeEventListener:type=>{delete listeners[type];},contains:node=>node===button};
     const f=componentFixture(Pane.SourceBtwCardWatch,{place,onLeft:element=>left.push(element)});f.flush();
-    assert.deepEqual(Object.keys(listeners).sort(),['focusin','keydown','pointerdown']);
+    assert.deepEqual(Object.keys(listeners).sort(),['click','focusin','keydown','pointerdown']);
+    assert.deepEqual(Object.entries(winListeners).map(([type,l])=>[type,l.capture]).sort(),[['click',true],['focusin',true],['keydown',true],['pointerdown',true]]);
     if(kind==='keyboard')listeners.keydown({key:'Enter'});
     if(kind==='modifier')listeners.keydown({key:'Meta'});
     if(kind==='pointer'){listeners.keydown({key:'Enter'});listeners.pointerdown({});}
@@ -432,6 +440,7 @@ test('the original card-left hook reports only a keyboard decision that left foc
     doc.activeElement=kind==='focus-outside'?{}:button;
     f.close();
     assert.deepEqual(left,kind==='keyboard'?[place]:[],kind);assert.deepEqual(Object.keys(listeners),[],`${kind}: listeners removed`);
+    assert.deepEqual(Object.keys(winListeners),[],`${kind}: window listeners removed`);
   }
 });
 // R4g-btw BT4 (X7-16): one slot for the whole approval area, c96d752d0 $j's qj (generated, shared with the main session).
@@ -488,16 +497,27 @@ async function leaveCard({ next = true, draft = false, framed = false, lost = tr
   const onLeft = f.tree.props.children[0].props.onLeft, decided = element('button');decided.focus();
   await answer(runtime, command);f.render();
   const card = element('section', { attributes: { 'data-approval-card-root': '', tabindex: '0' }, style: { position: 'relative' } });
+  // U-ALL-FIX-1126 Q11: the 4.16336.0 focus ring's name step (approval-landing-v4 focus-name, cd8405c1a a) reads
+  // `e.matches(...)` for its two data-fallback-name selectors, as tests/approval-landing-v4.test.mjs's withMatches; was: none
+  // (the 3.6556.2 step read only hasAttribute).
+  // 6.28899.6 approval-landing-v4 focus-name selector adds h1..h6 prefix; was: `[aria-labelledby], [aria-label]:not([data-fallback-name])`.
+  card.matches = selector => {
+    if (selector === 'h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])' || selector === '[aria-labelledby], [aria-label]:not([data-fallback-name])') return card.hasAttribute('aria-labelledby') || (card.hasAttribute('aria-label') && !card.hasAttribute('data-fallback-name'));
+    if (selector === '[data-fallback-name]:not([aria-label])') return card.hasAttribute('data-fallback-name') && !card.hasAttribute('aria-label');
+    throw Error(`unexpected selector ${selector}`);
+  };
   if (next) slotEl.append(card);
   doc.activeElement = lost ? doc.body : decided;
   onLeft(slotEl);f.flush();await Promise.resolve();
   return { win, doc, card, composer, calls, dispatch, scope, f };
 }
 test('X7-16 qj: a keyboard decision lands focus on the next card with the ring; Gj then holds Enter and sends typing to the composer',async()=>{
-  const {afterCardState}=await server.ssrLoadModule('/src/generated/approval-landing/card-landing.mjs');
-  const {ringClassesPositioned}=await server.ssrLoadModule('/src/generated/approval-landing/focus-ring.mjs');
+  // U-ALL-FIX-1126 Q11: the slot's landing store is approval-landing-v4's (4.16336.0 c6dc54e94); was: the 3.6556.2 approval-landing graph.
+  const {afterCardState}=await server.ssrLoadModule('/src/generated/approval-landing-v4/card-landing.mjs');
+  const {ringClassesPositioned}=await server.ssrLoadModule('/src/generated/approval-landing-v4/focus-ring.mjs');
   const {win,doc,card,calls,dispatch,scope,composer,f}=await leaveCard();
-  assert.equal(doc.activeElement,card,'Hj: the next card root');assert.deepEqual(card.focused,[{focusVisible:true}]);
+  // 6.28899.6 approval-landing-v4 focus-ring passes preventScroll: false alongside focusVisible: true (was: { focusVisible: true }).
+  assert.equal(doc.activeElement,card,'Hj: the next card root');assert.deepEqual(card.focused,[{focusVisible:true,preventScroll:false}]);
   assert.ok(ringClassesPositioned.split(' ').every(c=>card.classList.contains(c)),'a positioned card gets the ::after ring (wle)');
   assert.deepEqual(calls,[],'the composer is not involved');
   const state=afterCardState.get(win);assert.equal(state.at,card);assert.equal(state.onCard,true);assert.equal(state.from,scope);
@@ -507,7 +527,7 @@ test('X7-16 qj: a keyboard decision lands focus on the next card with the ring; 
   assert.equal(doc.activeElement,composer);f.close();
 });
 test('X7-16 qj: with a draft, nothing next or an unattended window the composer takes focus; focus still somewhere is left alone',async()=>{
-  const {afterCardState}=await server.ssrLoadModule('/src/generated/approval-landing/card-landing.mjs');
+  const {afterCardState}=await server.ssrLoadModule('/src/generated/approval-landing-v4/card-landing.mjs'); // Q11; was: approval-landing
   for(const [name,options] of [['draft',{draft:true}],['nothing next',{next:false}],['frame',{framed:true}]]){
     const {win,doc,card,composer,calls,dispatch,f}=await leaveCard(options);
     assert.deepEqual(calls,['focusPreservingSelection','ignoreStrayEnter'],name);assert.equal(doc.activeElement,composer,name);
@@ -536,8 +556,9 @@ test('a card leaving focus nowhere hands it to the child composer through focusP
     const slot=findNode(f.tree,n=>n.type===Pane.SourceBtwApprovalSlot);assert.equal(slot.props.extraCard,'own-plan');
     assert.equal(findNode(slot,n=>n.props?.handoffKey)?.props.handoffKey,`btw:${id}:own-plan`,'the handoff card is inside the slot');
     // R4g-btw BT4: the slot is the generated qj; its watch's onLeft is qj f (no next card here, so the composer takes it).
+    // 6.28899.6 approval-landing-v4 card-landing iterates `e.children` (was: `firstElementChild` only).
     const sf=componentFixture(Pane.SourceBtwApprovalSlot,{...slot.props,landing:true}),place={nodeType:1,ownerDocument:doc,parentElement:{ownerDocument:doc},
-      querySelectorAll:()=>[],firstElementChild:null,addEventListener(){},removeEventListener(){}};
+      querySelectorAll:()=>[],children:[],firstElementChild:null,addEventListener(){},removeEventListener(){}};
     sf.tree.props.children[1].props.ref(place);sf.render();sf.flush();assert.equal(sf.tree.props.children[0].key,'plan:own-plan');
     sf.tree.props.children[0].props.onLeft(place);await Promise.resolve();
     assert.deepEqual(calls,lost?['focusPreservingSelection','ignoreStrayEnter']:[],'jT N in order');

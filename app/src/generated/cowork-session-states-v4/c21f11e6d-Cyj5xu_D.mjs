@@ -28,13 +28,11 @@ function xN(e, t) {
   return e === "read_only" ? (t ? "read_only" : "failed") : e;
 }
 function SN(e) {
-  let $ = J9(25),
-    { reason: t, onRestore: n } = e,
-    r =
-      t === "cowork_off" ||
-      t === "cowork_off_role" ||
-      t === "cowork_cloud_off_role" ||
-      t === "hub_off_role",
+  let $ = J9(26),
+    { reason: t, onRestore: n, askOpen: aop, sessionId: sid } = e,
+    a_ask = aop !== void 0 && aop,
+    nref = J0($, 25) ? K0($, 25, { current: null }) : $[25],
+    r = t !== "archived" && t !== "failed" && t !== "read_only",
     i = Nn(),
     a = bt(),
     o = Mo(),
@@ -60,6 +58,7 @@ function SN(e) {
           t,
           p("div", {
             className: "text-heading font-medium text-primary",
+            "data-question-stop-name": "",
             children:
               t === "read_only"
                 ? p(zr, { id: bN })
@@ -88,6 +87,7 @@ function SN(e) {
           t,
           p("div", {
             className: "text-pretty",
+            "data-question-stop-name": "",
             children:
               t === "read_only"
                 ? p(zr, { id: "xq7bz7" })
@@ -183,20 +183,31 @@ function SN(e) {
             }),
         )
       : $[21];
-  return J2($, 22, m, g)
-    ? K2(
-        $,
-        22,
-        m,
-        g,
-        h("div", {
-          "data-testid": "cowork-session-ended-notice",
-          ...u,
-          className:
-            "flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between",
-          children: [m, g],
-        }),
-      )
-    : $[24];
+  return h("div", {
+    ref: (el) => {
+      nref.current = el;
+      if (el && sid !== void 0 && el.ownerDocument?.hasFocus?.()) {
+        let ring =
+          "relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2";
+        for (let c of ring.split(" ")) el.classList.add(c);
+        el.matches?.(":focus-visible") &&
+          el.scrollIntoView?.({ block: "nearest" });
+      }
+    },
+    "data-testid": "cowork-session-ended-notice",
+    ...u,
+    "data-box-at-rest": !a_ask ? "replaced" : void 0,
+    className:
+      "flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between",
+    children: [
+      sid !== void 0 &&
+        p(dy6, { sessionId: sid, archived: t === "archived", noticeRef: nref }),
+      m,
+      g,
+    ],
+  });
+}
+function dy6(e) {
+  return null;
 }
 export { bN, xN, SN };
