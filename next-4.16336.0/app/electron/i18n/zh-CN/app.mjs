@@ -134,6 +134,9 @@ export default {
   'These release notes are included with this version of the app and may be one release behind. See the <changelogLink>online changelog</changelogLink> for the latest.': '这些发行说明随此版本的应用一同提供，可能比最新版本落后一个版本。最新内容请查看<changelogLink>在线更新日志</changelogLink>。',
   'No release notes yet.': '暂无发行说明。',
   // The bundled release notes (src/release-notes.mjs), read through t() by the What’s new dialog.
+  "Added Antigravity core support, including sub-agents, dynamic workflows, background tasks and usage reporting.": "新增 Antigravity 内核支持，涵盖子代理、动态工作流、后台任务与用量统计。",
+  "Streamlined the supported cores to DeepSeek Harness, Codex, OpenCode and Antigravity. Chat history import from external CLIs and custom API providers in Settings › Models stay available.": "精简支持的内核为 DeepSeek Harness、Codex、OpenCode 与 Antigravity；外部 CLI 聊天记录导入及「设置 › 模型」中的自定义 API 提供商继续保留。",
+  "Updated the sidebar and 4.16336.0 interface components, including multi-core session grouping, smoother core switching and Chrome extension settings.": "更新侧栏及 4.16336.0 界面组件，包括多内核会话分组、更顺滑的内核切换与 Chrome 扩展设置。",
   "With OpenCode, the model menu lists providers first (OpenCode Zen, Claude, OpenAI and the ones you added), each with its models in a submenu.": "使用 OpenCode 时，模型菜单先列出提供商（OpenCode Zen、Claude、OpenAI 和你自己添加的），各自的模型放在二级菜单里。",
   "With OpenCode, the Code session list can be grouped by model: Group by › Model puts sessions under their provider, and each provider’s + starts a new session on one of its models.": "使用 OpenCode 时，Code 会话列表可以按模型分组：「分组方式 › 模型」把会话归到各自的提供商下，每个提供商旁的 + 用它的模型新建会话。",
   "Models a core lists itself, such as OpenCode’s free Zen models, can be removed in Settings › Models and brought back under Removed models.": "内核自带的模型（例如 OpenCode 的免费 Zen 模型）现在可以在「设置 › 模型」中删除，并可在「已删除的模型」中恢复。",

@@ -10,6 +10,15 @@
 // line in electron/i18n/zh-CN/app.mjs (tests/release-notes-zh.test.mjs).
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.3.5",
+    date: "2026-12-03",
+    items: [
+      { kind: "feat", text: "Added Antigravity core support, including sub-agents, dynamic workflows, background tasks and usage reporting." },
+      { kind: "improvement", text: "Streamlined the supported cores to DeepSeek Harness, Codex, OpenCode and Antigravity. Chat history import from external CLIs and custom API providers in Settings › Models stay available." },
+      { kind: "improvement", text: "Updated the sidebar and 4.16336.0 interface components, including multi-core session grouping, smoother core switching and Chrome extension settings." },
+    ],
+  },
+  {
     version: "0.3.4",
     date: "2026-11-26",
     items: [
