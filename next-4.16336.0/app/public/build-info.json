@@ -1,7 +1,7 @@
 {
-  "version": "0.3.5",
-  "builtAt": "2026-12-03T15:25:00.900Z",
-  "sourceSha256": "2ec238f20654f66ed4614ee1e97ad0ca3c29bb568b218305dca295c732e79d0c",
+  "version": "0.3.6",
+  "builtAt": "2026-12-04T04:50:31.636Z",
+  "sourceSha256": "9da550badc014b6a849ade25538b48e829dd8116e55d2c57b89e1e69cd43abbf",
   "sources": [
     {
       "path": "build/editor-notices/manifest.json",
@@ -1289,7 +1289,7 @@
     },
     {
       "path": "electron/i18n/zh-CN/app.mjs",
-      "sha256": "fa886986a9dc6d44901bda23a4bf4356415783a646fdd435f7c835edc73fd5ac"
+      "sha256": "8fc7f7260119b88a5d742740e77edf4886a0bfbaa78b5da614580a5186f88c46"
     },
     {
       "path": "electron/i18n/zh-CN/claude-signin.mjs",
@@ -1833,7 +1833,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "ade0003a20438180e8aaba74439bcf0596c0bfc36378173c05fa8cb3a77bc03b"
+      "sha256": "9e71bf18a6494c81a3fc99b11cdcf8b72f2e4c314e09b5c08ab06169e546db22"
     },
     {
       "path": "scripts/build-workflow-parser.mjs",
@@ -2125,7 +2125,7 @@
     },
     {
       "path": "src/code-transcript-entries.mjs",
-      "sha256": "2f44c6ab8a0d14b4b4c019bc1ccaa249b3b1fdfabfa4ba9d1a0d9536c808afa6"
+      "sha256": "851a6f95559e68732bc9a5b98450e9630361256759a683aff155cd1291a6c924"
     },
     {
       "path": "src/code-transcript-entry-cache.mjs",
@@ -21717,7 +21717,7 @@
     },
     {
       "path": "src/item-observation.mjs",
-      "sha256": "8e49b36665390cd9130d3b70867bf57cdc5476bbf69a37a905c10e7a9cc71b67"
+      "sha256": "c44e115238da66bcd7cabe3165409de9154357de2ecd240132fda53b410b9322"
     },
     {
       "path": "src/keep-awake-model.mjs",
@@ -21933,7 +21933,7 @@
     },
     {
       "path": "src/release-notes.mjs",
-      "sha256": "912645bdb69b10dd23a177867924c6eb1901edd1775411efe3e63d0ef30da588"
+      "sha256": "2b0666cd2b66124b8156206b5e5b9ae1009db38eb9cf79900926da81d91d4f95"
     },
     {
       "path": "src/remark-response-footnotes.mjs",
@@ -24577,7 +24577,7 @@
     },
     {
       "path": "src/turn-plan-model.mjs",
-      "sha256": "edf6011f032d97b9ed466ca393ed3003fef8744d18ba226b8935eedf145c0f4e"
+      "sha256": "70a0cb18f049386ecaa46d9ebd61615c7d78a5e4a84de65ec78e688056196d73"
     },
     {
       "path": "src/unified-tab-bar-model.mjs",
@@ -24765,15 +24765,15 @@
     },
     {
       "path": "third-party/codex-workflows-runner/boundary-build.json",
-      "sha256": "53409b690c65c1c6d696741ac3de7b202875af8cd751864f661323f19c905254"
+      "sha256": "7edd4b484e2c748fd430f268836f5bb88b1619d8918d52ddd28403af1f462079"
     },
     {
       "path": "third-party/codex-workflows-runner/compiler-build.json",
-      "sha256": "4f65f55662e3781f9c9f9c72500ee0ac5f7890edc608ac4b4a923d0810c6551f"
+      "sha256": "d5c5444cd7f57c1da74d55cff933ccfa3b9c8893f59566727e22b1576acb3977"
     },
     {
       "path": "third-party/codex-workflows-runner/intrinsics-build.json",
-      "sha256": "9ef95f582b539a30013d551332eeded42594a80f2b0f8f7385f816ba61db2285"
+      "sha256": "4907faf2cb56dadc7cbc838fb59ee4eff6b94d9331638100c8db3b1bf7300ddb"
     },
     {
       "path": "third-party/codex-workflows-runner/notices/acorn-LICENSE",
@@ -24809,19 +24809,19 @@
     },
     {
       "path": "third-party/codex-workflows-runner/output-build.json",
-      "sha256": "d939bad812a280a474ee21ff316d9a5fbcb0d464daaa88d9becd420293046bfa"
+      "sha256": "fb547089801fd2433c2eb9d7b24dcf967c885d4a4140d525866a33a4d1dedf07"
     },
     {
       "path": "third-party/codex-workflows-runner/parser-build.json",
-      "sha256": "024cf690f6cd56b6cccab7423b8bd0693bc9438cbf45afb0c4fddc0e56499083"
+      "sha256": "7e2a901de6a63635bca3446816e47007cee0f8f36bda2020f11fb7c5256f8276"
     },
     {
       "path": "third-party/codex-workflows-runner/result-build.json",
-      "sha256": "585d4017acd5acd84045c96989cc23af5ccd31db8785ac0a16e187f28020794a"
+      "sha256": "1a5a7f0373877039a28a8ff6e4db67fbb68aff0e2f067fdb988563d65c06caf8"
     },
     {
       "path": "third-party/codex-workflows-runner/schema-build.json",
-      "sha256": "a15964fb046304dc376c47131c0a116f5f297d09cd24d638cbee0362c754f50b"
+      "sha256": "2f1ac287fb95bb3c1bda01c889cc8ac5a52c4bf8eeff94574631c7471795cc60"
     },
     {
       "path": "third-party/codex-workflows-runner/src/agentTypes.js",
@@ -24837,7 +24837,7 @@
     },
     {
       "path": "third-party/codex-workflows-runner/src/claude-metadata.js",
-      "sha256": "e51f0ac5d13dde22f6759726e6809ab6edd98ec14cef942bd39d79b1d51f46f2"
+      "sha256": "7798ca59a79f9636dfb7f5c0e7507807ab9a406bd30af19eb7281ea4883e5f0a"
     },
     {
       "path": "third-party/codex-workflows-runner/src/codexAgent.js",
@@ -24917,27 +24917,27 @@
     },
     {
       "path": "third-party/codex-workflows-runner/src/workflow-boundary.js",
-      "sha256": "37fc6178d19c70b269800514d23bc0a378a672eb5189f221db6d48395e7d9d9d"
+      "sha256": "78ef8d636ef7a34af5996706c962b366052602c11af794920dadfd87c63c6ae2"
     },
     {
       "path": "third-party/codex-workflows-runner/src/workflow-compiler.js",
-      "sha256": "139207767b36aad458ca5cb5560e7a647a2470abe8ada6bce1fd3d77f86e45cd"
+      "sha256": "0bdc45d48b3d41d024890ebdc377e636ac62a3ce80820e70080a9f77e12bf5f9"
     },
     {
       "path": "third-party/codex-workflows-runner/src/workflow-intrinsics.js",
-      "sha256": "1ea58c5ed33fc910db9110f6dfc064eab41c6c8f2d86aebc0ed0bf224835372a"
+      "sha256": "83f5958f9700ca1e5b8fced144d2ed2595b0308c2c9a937a67d7801fb3c709b6"
     },
     {
       "path": "third-party/codex-workflows-runner/src/workflow-output.js",
-      "sha256": "cfd31cf1cb7f42331c4095b16a53dbb370b17f309a9c9b6df8ea128a0591586f"
+      "sha256": "b34570a65ae34055d09e71020d57e3434cdf9fc46e399a4587b4c5723eaf8170"
     },
     {
       "path": "third-party/codex-workflows-runner/src/workflow-result.js",
-      "sha256": "0f101964b2a4de31dd6088e3d1486f8a47b1db48fa48c9aa404e431cb8aa62da"
+      "sha256": "8d220787685ba27e815e8198a75b19506885bf29d0894ce2ebfa4e84a28499b3"
     },
     {
       "path": "third-party/codex-workflows-runner/src/workflow-schema.js",
-      "sha256": "cb0a0873012c9bba9dcc1b02caab208e7728865e7f61b0bcedb43a06a2831b89"
+      "sha256": "ceadee62d35b993d5e42605bceb01d70596f5bdeb8907e83b2c15a804e522bfd"
     },
     {
       "path": "third-party/codex-workflows-runner/src/worktree.js",

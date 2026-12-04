@@ -10,6 +10,13 @@
 // line in electron/i18n/zh-CN/app.mjs (tests/release-notes-zh.test.mjs).
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.3.6",
+    date: "2026-12-04",
+    items: [
+      { kind: "fix", text: "Earlier task-list updates (`update_steps` / `TodoWrite`) in an active turn stop spinning once superseded by a newer update, `update_plan` or `wrap_up`." },
+    ],
+  },
+  {
     version: "0.3.5",
     date: "2026-12-03",
     items: [

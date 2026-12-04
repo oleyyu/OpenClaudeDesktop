@@ -29,7 +29,7 @@ import { EMPTY_TURN_TAIL, deriveTurnTail, wrapUpReceipt, wrapUpsByPrompt } from 
 const AT_REPLIES = true;
 import { UPDATE_PLAN_TOOL, WRAP_UP_TOOL, legacyWrapUpText, parseWrapUp } from "./generated/turn-plan/plan-update.mjs";
 import { sdkToolName } from "./transcript-sdk-tools.mjs";
-import { connectionInterrupted } from "./item-observation.mjs";
+import { connectionInterrupted, planSuperseded } from "./item-observation.mjs";
 
 const SERVER = "code_desktop";
 const OFFICIAL = { update_plan: UPDATE_PLAN_TOOL, wrap_up: WRAP_UP_TOOL };
@@ -280,11 +280,33 @@ export function promptRowOf(item) {
  * of the prompt row that answered it (c96d752d0 `settledTurnBox`, rendered by generated SettledTurnBox).
  *   settled   settledWrapUps(...)  (prompt id → receipt); the row carries the prompt row the receipt quotes (AL).
  */
+// WeakMap cache so marking a superseded TodoWrite preserves object identity across renders (entry-cache stability).
+const supersededTodoClones = new WeakMap();
+function markPlanSuperseded(item) {
+  let marked = supersededTodoClones.get(item);
+  if (!marked) {
+    marked = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(item), [planSuperseded]: { value: true } });
+    supersededTodoClones.set(item, marked);
+  }
+  return marked;
+}
+
 export function withTurnBoxRows(items, settled = null) {
   const list = Array.isArray(items) ? items : [];
   if (!list.some((item) => turnToolOf(item)) && !(settled?.size > 0)) return list;
+  // Any TodoWrite (e.g. Antigravity update_steps) followed by a non-failed update_plan or wrap_up is superseded:
+  // mark it before stripping the ccd_turn call so codeTranscriptEntries stops its stale in_progress spinner.
+  let lastTurnToolIdx = -1;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const tool = turnToolOf(list[i]);
+    if ((tool === "update_plan" || tool === "wrap_up") && !failedCall(list[i])) {
+      lastTurnToolIdx = i;
+      break;
+    }
+  }
   const out = [];
-  for (const item of list) {
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
     const tool = turnToolOf(item);
     if (tool === "update_plan") continue;
     if (tool === "wrap_up") {
@@ -294,6 +316,10 @@ export function withTurnBoxRows(items, settled = null) {
     }
     const receipt = item?.type === "userMessage" ? settled?.get(item.id) : undefined;
     if (receipt !== undefined) out.push({ id: `turn-box-${item.id}`, turnId: item.turnId, settledTurnBox: { wrapUp: receipt, promptRow: promptRowOf(item) } });
+    if (i < lastTurnToolIdx && TOOL_ITEMS.has(item?.type) && sdkToolName(item) === "TodoWrite") {
+      out.push(markPlanSuperseded(item));
+      continue;
+    }
     out.push(item);
   }
   return out;
