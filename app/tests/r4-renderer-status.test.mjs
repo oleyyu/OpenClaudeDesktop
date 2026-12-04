@@ -12,7 +12,7 @@ import react from '@vitejs/plugin-react';
 import { emptyState, reduce } from '../src/state.js';
 import { workflowEvent, workflowPhases } from '../src/workflow-progress-model.mjs';
 import { resolveModelWorkflowRun } from '../src/model-workflow-model.mjs';
-import { turnMessages, codeTurnTail } from '../src/turn-plan-model.mjs';
+import { turnMessages, codeTurnTail, withTurnBoxRows } from '../src/turn-plan-model.mjs';
 import { backgroundTasks, taskSections } from '../src/background-tasks-model.mjs';
 import { agentView, agentAggregateView, agentRowLabel } from '../src/agent-model.mjs';
 import { commandRowState, pendingUserInputItemIds } from '../src/command-row-model.mjs';
@@ -455,6 +455,85 @@ test('GUI-R4-08: settled/interrupted TodoWrite (update_steps/write_todos) normal
   const newerTurnEntries = codeTranscriptEntries(items, { responding: true, activeTurnId: 't2' });
   const olderTodo = newerTurnEntries.find((e) => e.author === 'assistant').items.find((i) => i.kind === 'tools').tools[0];
   assert.equal(olderTodo.input.todos[1].status, 'pending');
+});
+
+test('GUI-R4-08b: superseded TodoWrite in the same active turn stops spinning after a newer TodoWrite, update_plan, or wrap_up', () => {
+  const user = { id: 'u1', type: 'userMessage', turnId: 't1', content: [{ type: 'text', text: 'Build app' }] };
+  const td1 = {
+    id: 'td1',
+    type: 'dynamicToolCall',
+    namespace: null,
+    tool: 'update_steps',
+    turnId: 't1',
+    status: 'completed',
+    arguments: {
+      steps: [
+        { title: 'Scaffold project', status: 'in_progress' },
+        { title: 'Build store', status: 'pending' },
+      ],
+    },
+  };
+  const td2 = {
+    id: 'td2',
+    type: 'dynamicToolCall',
+    namespace: null,
+    tool: 'update_steps',
+    turnId: 't1',
+    status: 'completed',
+    arguments: {
+      steps: [
+        { title: 'Scaffold project', status: 'done' },
+        { title: 'Build store', status: 'in_progress' },
+      ],
+    },
+  };
+  const msg = { id: 'm1', type: 'agentMessage', turnId: 't1', text: 'Moving to step 2.' };
+  const updatePlan = {
+    id: 'up1',
+    type: 'mcpToolCall',
+    server: 'code_desktop',
+    tool: 'update_plan',
+    turnId: 't1',
+    status: 'completed',
+    arguments: { advance: true },
+  };
+  const failedPlan = { ...updatePlan, id: 'up-fail', status: 'failed' };
+  const wrapUp = {
+    id: 'wu1',
+    type: 'mcpToolCall',
+    server: 'code_desktop',
+    tool: 'wrap_up',
+    turnId: 't1',
+    status: 'completed',
+    arguments: { recap: 'Done.' },
+  };
+
+  // 1. Two update_steps in the same active turn: earlier td1 normalizes in_progress -> pending, latest td2 stays in_progress.
+  const twoSteps = codeTranscriptEntries([user, td1, msg, td2], { responding: true, activeTurnId: 't1' });
+  const toolGroups = twoSteps.find((e) => e.author === 'assistant').items.filter((i) => i.kind === 'tools');
+  assert.deepEqual(toolGroups[0].tools[0].input.todos.map((t) => t.status), ['pending', 'pending']);
+  assert.deepEqual(toolGroups[1].tools[0].input.todos.map((t) => t.status), ['completed', 'in_progress']);
+
+  // 2. update_steps followed by mcp_code_desktop_update_plan (stripped by withTurnBoxRows): td1 stops spinning, stable clone identity.
+  const rowsA = withTurnBoxRows([user, td1, msg, updatePlan], new Map());
+  const rowsB = withTurnBoxRows([user, td1, msg, updatePlan], new Map());
+  assert.equal(rowsA.length, 3, 'update_plan is stripped by withTurnBoxRows');
+  assert.equal(rowsA[1], rowsB[1], 'superseded TodoWrite clone preserves === identity across renders');
+  const afterUpdatePlan = codeTranscriptEntries(rowsA, { responding: true, activeTurnId: 't1' });
+  const td1AfterPlan = afterUpdatePlan.find((e) => e.author === 'assistant').items.find((i) => i.kind === 'tools').tools[0];
+  assert.deepEqual(td1AfterPlan.input.todos.map((t) => t.status), ['pending', 'pending']);
+
+  // 3. Failed later update_plan does NOT supersede td1.
+  const rowsFailed = withTurnBoxRows([user, td1, msg, failedPlan], new Map());
+  const afterFailedPlan = codeTranscriptEntries(rowsFailed, { responding: true, activeTurnId: 't1' });
+  const td1AfterFailed = afterFailedPlan.find((e) => e.author === 'assistant').items.find((i) => i.kind === 'tools').tools[0];
+  assert.equal(td1AfterFailed.input.todos[0].status, 'in_progress');
+
+  // 4. wrap_up after td1 also supersedes td1.
+  const rowsWrap = withTurnBoxRows([user, td1, wrapUp], new Map());
+  const afterWrap = codeTranscriptEntries(rowsWrap, { responding: true, activeTurnId: 't1' });
+  const td1AfterWrap = afterWrap.find((e) => e.author === 'assistant').items.find((i) => i.kind === 'tools').tools[0];
+  assert.deepEqual(td1AfterWrap.input.todos.map((t) => t.status), ['pending', 'pending']);
 });
 
 // ============================================================================

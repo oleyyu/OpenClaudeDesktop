@@ -56,6 +56,7 @@ import { parseSelectedElementMessage } from "./generated/code-editor/preview-ele
 import { workflowTaskEvent } from "./task-event-model.mjs";
 import { chapterOf } from "./agent-tool-titles.mjs";
 import { demonstrationOf } from "./watch-record-model.mjs";
+import { planSuperseded } from "./item-observation.mjs";
 import { t } from "../electron/i18n/index.mjs";
 
 // W14-code r8 R8T-02: Codex's sleep item is a tool call like imageGeneration (transcript-sdk-tools: no SDK counterpart, its
@@ -372,7 +373,31 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
     const members = Array.isArray(shown.toolGroup) && shown.toolGroup.length ? shown.toolGroup : [shown];
     for (const member of members) for (const one of Array.isArray(member?.fileRun) && member.fileRun.length ? member.fileRun : [member]) flat.push({ item: one, row: shown });
   }
-  for (const { item, row: shownRow, host, status, workflow } of flat) {
+  // Track the latest live TodoWrite in the active turn so earlier superseded TodoWrite calls (followed by another
+  // TodoWrite, update_plan, or wrap_up in the same turn) do not keep spinning stale `in_progress` steps.
+  let latestActiveTodoIndex = -1;
+  if (responding && !ownStatus) {
+    for (let i = 0; i < flat.length; i++) {
+      const entry = flat[i];
+      const item = entry?.item;
+      if (!item || entry.host || entry.status || entry.workflow) continue;
+      if (!activeTurnId && item.type === "userMessage") {
+        latestActiveTodoIndex = -1;
+        continue;
+      }
+      if (activeTurnId && item.turnId !== activeTurnId) continue;
+      const failed = item.status === "failed" || item.status === "declined" || item.result?.isError === true || !!item.error || item.success === false;
+      if (failed) continue;
+      const name = TOOL_TYPES.has(item.type) ? sdkToolName(item) : null;
+      if (name === "mcp__ccd_turn__update_plan" || name === "mcp__ccd_turn__wrap_up") {
+        latestActiveTodoIndex = -1;
+      } else if (name === "TodoWrite") {
+        latestActiveTodoIndex = item[planSuperseded] ? -1 : i;
+      }
+    }
+  }
+  for (let flatIndex = 0; flatIndex < flat.length; flatIndex++) {
+    const { item, row: shownRow, host, status, workflow } = flat[flatIndex];
     if (host) {
       close();
       entries.push({ id: str(host.id), author: "host", row: host });
@@ -474,7 +499,7 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
         // W14-code r3 R3T-REG-05: not for a session the window does not own (a sub-agent's thread, cccc2cf0a PP: only the
         // streaming prose is off, `isStreaming: !1`; the tool states are the entry's own).
         if (tool.status === "running" && !ownStatus && !(responding && liveRunningToolIds.has(str(item.id)))) tool.status = "completed";
-        if (tool.name === "TodoWrite" && !ownStatus && !(responding && (!activeTurnId || item.turnId === activeTurnId))
+        if (tool.name === "TodoWrite" && !ownStatus && flatIndex !== latestActiveTodoIndex
           && Array.isArray(tool.input?.todos) && tool.input.todos.some((todo) => todo && typeof todo === "object" && todo.status === "in_progress")) {
           tool.input = { ...tool.input, todos: tool.input.todos.map((todo) => (todo && typeof todo === "object" && todo.status === "in_progress" ? { ...todo, status: "pending" } : todo)) };
         }
