@@ -134,6 +134,7 @@ export default {
   'These release notes are included with this version of the app and may be one release behind. See the <changelogLink>online changelog</changelogLink> for the latest.': '这些发行说明随此版本的应用一同提供，可能比最新版本落后一个版本。最新内容请查看<changelogLink>在线更新日志</changelogLink>。',
   'No release notes yet.': '暂无发行说明。',
   // The bundled release notes (src/release-notes.mjs), read through t() by the What’s new dialog.
+  "Earlier task-list updates (`update_steps` / `TodoWrite`) in an active turn stop spinning once superseded by a newer update, `update_plan` or `wrap_up`.": "同一轮对话中，旧的任务列表更新（`update_steps` / `TodoWrite`）在被新的更新、`update_plan` 或 `wrap_up` 取代后不再继续转圈。",
   "Added Antigravity core support, including sub-agents, dynamic workflows, background tasks and usage reporting.": "新增 Antigravity 内核支持，涵盖子代理、动态工作流、后台任务与用量统计。",
   "Streamlined the supported cores to DeepSeek Harness, Codex, OpenCode and Antigravity. Chat history import from external CLIs and custom API providers in Settings › Models stay available.": "精简支持的内核为 DeepSeek Harness、Codex、OpenCode 与 Antigravity；外部 CLI 聊天记录导入及「设置 › 模型」中的自定义 API 提供商继续保留。",
   "Updated the sidebar and 4.16336.0 interface components, including multi-core session grouping, smoother core switching and Chrome extension settings.": "更新侧栏及 4.16336.0 界面组件，包括多内核会话分组、更顺滑的内核切换与 Chrome 扩展设置。",
