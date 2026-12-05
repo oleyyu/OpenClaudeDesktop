@@ -41,13 +41,15 @@ export const isHighestEffort = (id, levels) => !!id && id !== "off" && (isTopTie
 
 // Ultracode (6.28899.6, the separate switch: c4710d990 $d `ultracodeSeparate`, shared-36 GN MN/IN). It is no longer
 // an effort level: it is a per-session switch under the levels (divider, "Ultracode" + Switch), and the picked level
-// stays what the core runs (Ut(ze, on, {ultracodeSwitch:true}) keeps the current level). It is offered while Dynamic
-// workflows are on and the model reaches xhigh (CLI ultracodeAvailable = workflows on && xhigh; main Yx clamp), or
-// has its own top tier (Codex's 'ultra'). Picking a level keeps it on (afterLevelPick); a model without it turns it off.
+// stays what the core runs (Ut(ze, on, {ultracodeSwitch:true}) keeps the current level). Offered while Dynamic
+// workflows are on and the model reaches at least high (high/max/xhigh/ultra — e.g. Gemini 4 Carbon, DeepSeek
+// Harness, Claude 5.5, as well as xhigh models; models without multi-level high+ effort, like off/on toggles or [],
+// omit it). Picking a level keeps it on (afterLevelPick); a model without it turns it off.
 export const ULTRACODE_EFFORT = "ultracode";
+const ULTRACODE_LEVELS = new Set(["high", "xhigh", "max"]);
 export function ultracodeAvailable(levels, workflowsEnabled) {
   if (!workflowsEnabled || !Array.isArray(levels)) return false;
-  return levels.some((level) => { const id = effortId(level); return id === "xhigh" || isTopTierEffort(id); });
+  return levels.some((level) => { const id = effortId(level); return ULTRACODE_LEVELS.has(id) || isTopTierEffort(id); });
 }
 // Effort slider badges (c8e04f916 C :150-187, :384-391; slider c2d9b9a76 b :160-170, :424-440). A catalog level may
 // carry badge {message, variant}: the first non-warning badge marks its stop (a 9px tall stop and the label under
