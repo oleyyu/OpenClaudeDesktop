@@ -132,14 +132,19 @@ test('reminders: keyword, ultracode full → sparse after 10 turns → exit once
   assert.equal(withoutSystemReminders(`fix it ultracode\n${item.text}`), 'fix it ultracode');
 });
 
-test('ultracode (6.28899.6): a switch offered with workflows on for models that reach xhigh; the level stays the core\'s', () => {
+test('ultracode (6.28899.6): a switch offered with workflows on for models that reach high/max/xhigh; the level stays the core\'s', () => {
   const xhigh = [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }];
   assert.equal(ultracodeAvailable(xhigh, true), true);
   assert.equal(ultracodeAvailable(xhigh, false), false, 'workflows off: no switch');
+  const carbon = [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }];
+  assert.equal(ultracodeAvailable(carbon, true), true, 'high-tier models without xhigh (Gemini 4 Carbon) offer the switch');
   const deepseek = [{ reasoningEffort: 'off' }, { reasoningEffort: 'high' }, { reasoningEffort: 'max' }];
-  assert.equal(ultracodeAvailable(deepseek, true), false, 'no xhigh: no switch');
+  assert.equal(ultracodeAvailable(deepseek, true), true, 'max-tier models (DeepSeek) offer the switch');
   assert.equal(ultracodeAvailable([{ reasoningEffort: 'high' }, { reasoningEffort: 'ultra' }], true), true, 'Codex ultra reaches past xhigh');
   assert.equal(ultracodeAvailable(['low', 'xhigh'], true), true, 'plain id lists too');
+  assert.equal(ultracodeAvailable(['off', 'on'], true), false, 'thinking-toggle models: no switch');
+  assert.equal(ultracodeAvailable(['low', 'medium'], true), false, 'no high+ level: no switch');
+  assert.equal(ultracodeAvailable([], true), false);
   assert.equal(ultracodeAvailable(null, true), false);
   assert.equal(coreEffort('ultracode'), 'xhigh', 'a legacy ultracode level runs at xhigh'); assert.equal(coreEffort('ultra'), 'ultra'); assert.equal(coreEffort('high'), 'high');
 });

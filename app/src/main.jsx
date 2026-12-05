@@ -2140,7 +2140,7 @@ function App({ side = 0, initialSession = null }) {
   }, [workflowCommandsOn, workdir, cwd, boot?.connected, boot?.config?.workflowEngines]);
   const efforts = useMemo(() => chosen?.supportedReasoningEfforts || [], [chosen?.supportedReasoningEfforts]);
   // Ultracode (6.28899.6): a switch under the Effort levels, not a level. Offered in Code while Dynamic workflows are on
-  // and the model reaches xhigh (model-menu-model.mjs ultracodeAvailable); the picked level is what the core runs.
+  // and the model supports high+ effort (model-menu-model.mjs ultracodeAvailable); the picked level is what the core runs.
   const ultracodeOffered = mode === "code" && ultracodeAvailable(efforts, workflowState.enabled);
   const ultracodeOn = ultracodeOffered && (current ? sessionMetadata[current]?.ultracode === true : homeUltracode);
   // Flipping it: Home in memory; a session in its metadata (main keeps it), shown at once.
@@ -6387,7 +6387,7 @@ function App({ side = 0, initialSession = null }) {
     sessionModel.current = next;
     if (choice.model) setModel(choice.model);
     if (choice.effort) setEffort(choice.effort);
-    // A model that can't run Ultracode (no xhigh) turns the session's switch off (6.28899.6 main $x → qx).
+    // A model that can't run Ultracode (no high+ effort) turns the session's switch off (6.28899.6 main $x → qx).
     const levels = models.find((entry) => entry.model === next.model)?.supportedReasoningEfforts || [];
     const dropUltracode = sessionMetadata[id]?.ultracode === true && !ultracodeAvailable(levels, true);
     if (dropUltracode) setSessionMetadata((value) => ({ ...value, [id]: { ...value[id], ultracode: undefined } }));
