@@ -1,12 +1,13 @@
 const fs=require('node:fs/promises'),path=require('node:path');
+const {execFile,execFileSync,spawn}=require('node:child_process');
 const {t,getAssistantName}=require('./i18n/index.mjs');
 const {createKeepAwakeNotice}=require('./keep-awake-notice.cjs');
 const {createSleepInterruptions}=require('./sleep-interruption.cjs');
 // Fidelity F14: the original's first-run defaults. index.chunk-ChZ67Jhw.js preferences start with
 // notificationLevels {} and rH reads an unset level as banner (c71860c77-yvGrrWO9.js:2270 `A?.[e] ?? "banner"`);
-// ccKeepAwakeWhileWorking / ccKeepAwakeOnBattery default to true (tV: `Db(...) !== !1`). This reverses the
-// earlier "off until enabled" local policy (analysis/settings-complete-20260921/source-contract.md:10).
-const defaults={permissionNotifications:'banner',questionNotifications:'banner',completeNotifications:'banner',notificationSound:'system',drawAttention:false,keepAwake:true,keepAwakeOnBattery:true,keepAwakeEnabled:false,menuBarEnabled:true,archiveInactiveDays:0,worktreeLocation:'project'};
+// ccKeepAwakeWhileWorking defaults to true; ccKeepAwakeOnBattery defaults to false (plugged-in sessions always stay
+// awake while working; battery auto keep-awake is opt-in in Settings).
+const defaults={permissionNotifications:'banner',questionNotifications:'banner',completeNotifications:'banner',notificationSound:'system',drawAttention:false,keepAwake:true,keepAwakeOnBattery:false,keepAwakeEnabled:false,keepAwakeLidClosed:false,menuBarEnabled:true,archiveInactiveDays:0,worktreeLocation:'project'};
 // Cowork port (0.3 w13-close-cowork-ui scheduled-02): keepAwakeEnabled is the desktop's other keep-awake, the Scheduled
 // page banner's "Keep awake" switch (2.42304.0 ccd3f68fe -> c6ad19bb9, the desktop preference keepAwakeEnabled, default
 // off): while it is on the computer is held awake whether or not anything runs, so scheduled tasks start on time.
@@ -16,7 +17,7 @@ const NOTIFICATION_LEVELS={permissionNotifications:['off','badge','banner'],ques
 // A Task complete level saved as 'badge' by an older build reads as Banners, the nearest level the original offers.
 function desktopPreferences(config){const result={...defaults,...config};if(result.completeNotifications==='badge')result.completeNotifications='banner';return result;}
 function desktopPatch(patch){const result={};for(const [key,levels] of Object.entries(NOTIFICATION_LEVELS))if(key in patch){if(!levels.includes(patch[key]))throw Error('Invalid notification level.');result[key]=patch[key];}
- for(const key of ['drawAttention','keepAwake','keepAwakeOnBattery','keepAwakeEnabled','menuBarEnabled'])if(key in patch){if(typeof patch[key]!=='boolean')throw Error('Invalid desktop setting.');result[key]=patch[key];}
+ for(const key of ['drawAttention','keepAwake','keepAwakeOnBattery','keepAwakeEnabled','keepAwakeLidClosed','menuBarEnabled'])if(key in patch){if(typeof patch[key]!=='boolean')throw Error('Invalid desktop setting.');result[key]=patch[key];}
  if('notificationSound' in patch){if(!['system','none'].includes(patch.notificationSound))throw Error('Invalid notification sound.');result.notificationSound=patch.notificationSound;}
  if('archiveInactiveDays' in patch){if(![0,1,2,7,14,30].includes(patch.archiveInactiveDays))throw Error('Invalid archive interval.');result.archiveInactiveDays=patch.archiveInactiveDays;}
  if('worktreeLocation' in patch){if(!['project','custom'].includes(patch.worktreeLocation))throw Error('Invalid worktree location.');result.worktreeLocation=patch.worktreeLocation;}
@@ -38,9 +39,57 @@ async function directoryUsage(root){let bytes=0,files=0,incomplete=false;const t
 // Dock badge then). Without them the first window's focus stands in for both.
 // R4i-small SM1 (cov0-05): systemIdleMs (ms without keyboard or mouse input) defaults to powerMonitor.getSystemIdleTime;
 // keepAwakeClock / keepAwakeTimers / keepAwakeLog are injected by tests (keep-awake-notice.cjs).
-function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,getConfig,getClient,sessionOperations,save,emit,getWindow,gitStatus,isViewingSession,isAppFocused,systemIdleMs,keepAwakeClock,keepAwakeTimers,keepAwakeLog}){
- const active=new Map(),workflowThreads=new Map(),notices=new Map();let eventRevision=0;let blocker=null,timer=null,disposed=false,archiving=false;
+function createDarwinLidBlocker(){
+ let active=false,generation=0,caffeinate=null;
+ const stopCaffeinate=()=>{if(!caffeinate)return;try{caffeinate.kill('SIGTERM');}catch{}caffeinate=null;};
+ return {
+  isActive:()=>active,
+  start(){
+   if(active)return;
+   active=true;
+   const mine=++generation;
+   execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','1'],()=>{
+    if(!active||mine!==generation)execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],()=>{});
+   });
+   try{
+    caffeinate=spawn('/usr/bin/caffeinate',['-dimsu','-w',String(process.pid)],{stdio:'ignore'});
+    caffeinate.on('exit',()=>{caffeinate=null;});
+    caffeinate.unref();
+   }catch{caffeinate=null;}
+  },
+  stop({sync=false}={}){
+   if(!active)return;
+   active=false;
+   generation++;
+   stopCaffeinate();
+   if(sync){try{execFileSync('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],{stdio:'ignore'});}catch{}}
+   else execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],()=>{});
+  },
+ };
+}
+const NOOP_LID_BLOCKER={isActive:()=>false,start(){},stop(){}};
+const parentOfThread=(thread)=>thread?.parentThreadId||thread?.source?.subAgent?.thread_spawn?.parent_thread_id||null;
+const RUNNING_SUBAGENT_STATUS=new Set(['running','inProgress','active','pendingInit']);
+function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,getConfig,getClient,sessionOperations,save,emit,getWindow,gitStatus,isViewingSession,isAppFocused,isSessionBusy,onArchive,systemIdleMs,keepAwakeClock,keepAwakeTimers,keepAwakeLog,lidBlocker}){
+ const active=new Map(),workflowThreads=new Map(),modelWorkflows=new Map(),activeSubagents=new Map(),parents=new Map(),notices=new Map();let eventRevision=0;let blocker=null,timer=null,disposed=false,archiving=false,thermalNotified=false;
+ const lid=lidBlocker??(process.platform==='darwin'&&!process.env.NODE_TEST_CONTEXT?createDarwinLidBlocker():NOOP_LID_BLOCKER);
  const prefs=()=>desktopPreferences(getConfig());
+ const thermalState=()=>typeof powerMonitor.getCurrentThermalState==='function'?powerMonitor.getCurrentThermalState():'nominal';
+ const isOverheated=()=>{const s=thermalState();return s==='serious'||s==='critical';};
+ const hasKeepAwakeFor=(id,metadata)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(metadata[cur]?.keepAwake===true||metadata[cur]?.keepAwakeLidClosed===true)return true;return false;};
+ const hasLidClosedAwakeFor=(id,metadata)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(metadata[cur]?.keepAwakeLidClosed===true)return true;return false;};
+ const belongsTo=(id,sessionId)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(cur===sessionId)return true;return false;};
+ const anyLiveWork=()=>active.size>0||workflowThreads.size>0||modelWorkflows.size>0||activeSubagents.size>0;
+ const sessionLiveWork=(id)=>active.has(id)||[...workflowThreads.values()].includes(id)||[...modelWorkflows.values()].some(entry=>belongsTo(entry.threadId,id))||[...activeSubagents.entries()].some(([cid,pid])=>belongsTo(cid,id)||belongsTo(pid,id));
+ const anySessionMatching=(metadata,matches)=>{
+  for(const id of active.keys())if(matches(id,metadata))return true;
+  for(const id of workflowThreads.values())if(matches(id,metadata))return true;
+  for(const entry of modelWorkflows.values())if(matches(entry.threadId,metadata))return true;
+  for(const [cid,pid] of activeSubagents.entries())if(matches(cid,metadata)||matches(pid,metadata))return true;
+  return false;
+ };
+ const anySessionAwake=(metadata)=>anySessionMatching(metadata,hasKeepAwakeFor);
+ const anySessionLidAwake=(metadata)=>anySessionMatching(metadata,hasLidClosedAwakeFor);
  // cov0-05: index.chunk-CFJssAFf.js noteKeptAwake(e,t): only a session that still exists, is not archived, has no error
  // and is not running gets keptAwake={heldMs,endedAt:Date.now()} (here: a desktop-kept-awake event for the windows).
  // A new turn drops it (LG/Un clear e.keptAwake); turnFailed: the session's last turn failed (n.error).
@@ -55,11 +104,26 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  // powerMonitor suspend, resume on resume, message per turn event), sent to the windows as desktop-sleep-interruption.
  const sleep=createSleepInterruptions({onChange:(id,sleepInterruption)=>emit({kind:'desktop-sleep-interruption',threadId:id,sleepInterruption}),stillRunning:(id,turnId)=>active.get(id)===turnId});
  const sleepSuspended=()=>sleep.suspend(),sleepResumed=()=>sleep.resume();
- // A session the user keeps awake (its row menu's 'Keep computer awake', sessionMetadata keepAwake) holds the Mac awake while it runs, whatever the app-wide switch.
- function power(){if(disposed)return;const p=prefs(),metadata=getConfig()?.sessionMetadata||{},sessionAwake=[...active.keys()].some(id=>metadata[id]?.keepAwake===true),needed=(p.keepAwake&&(active.size>0||workflowThreads.size>0)||sessionAwake)&&(p.keepAwakeOnBattery||!powerMonitor.isOnBatteryPower())||p.keepAwakeEnabled===true;if(needed&&blocker===null)blocker=powerSaveBlocker.start('prevent-app-suspension');else if(!needed&&blocker!==null){powerSaveBlocker.stop(blocker);blocker=null;}
+ // 1. On AC power (!onBattery): always keep awake while any session/workflow/subagent runs, even when Settings keepAwake is off.
+ // 2. On battery: auto keep-awake for all running sessions when enabled in Settings (keepAwake && keepAwakeOnBattery),
+ //    or when a running session explicitly enables per-session keepAwake / keepAwakeLidClosed.
+ // 3. Closed-lid wake (lidBlocker) is strictly per-session (sessionMetadata[id].keepAwakeLidClosed === true).
+ function power(){if(disposed)return;const p=prefs(),metadata=getConfig()?.sessionMetadata||{},live=anyLiveWork(),onBattery=powerMonitor.isOnBatteryPower(),sessionAwake=anySessionAwake(metadata),sessionLidAwake=anySessionLidAwake(metadata),liveAwake=live&&(!onBattery||(p.keepAwake&&p.keepAwakeOnBattery)),needed=liveAwake||sessionAwake||p.keepAwakeEnabled===true;if(needed&&blocker===null)blocker=powerSaveBlocker.start('prevent-app-suspension');else if(!needed&&blocker!==null){powerSaveBlocker.stop(blocker);blocker=null;}
+  const overheated=isOverheated();
+  if(!overheated)thermalNotified=false;
+  const lidNeeded=sessionLidAwake&&!overheated;
+  if(lidNeeded&&!lid.isActive())lid.start();
+  else if(!lidNeeded&&lid.isActive()){
+   lid.stop();
+   if(overheated&&sessionLidAwake&&!thermalNotified&&Notification.isSupported()){
+    thermalNotified=true;
+    const n=new Notification({title:'OpenClaude Desktop',body:t('System temperature is high; closed-lid wake has been turned off automatically.'),silent:p.notificationSound==='none'});
+    const key=Symbol();notices.set(key,n);n.on('close',()=>notices.delete(key));n.show();
+   }
+  }
   // cov0-05: the working hold (official Fvr "code_turn": ccKeepAwakeWhileWorking and the battery rule) is what the
-  // stayed-awake notice measures; a session's own 'Keep computer awake' hold is the other hold (wvr()) that suppresses it.
-  const working=p.keepAwake&&(active.size>0||workflowThreads.size>0),batteryOk=()=>p.keepAwakeOnBattery||!powerMonitor.isOnBatteryPower();
+  // stayed-awake notice measures; another hold (plugged-in default or per-session awake) suppresses it when the setting is off.
+  const working=p.keepAwake&&live,batteryOk=()=>p.keepAwakeOnBattery||!onBattery;
   if(working&&batteryOk())keepAwake.held();else if(keepAwake.isHeld())keepAwake.released(!p.keepAwake?'setting_off':!batteryOk()?'battery':'idle',{otherHold:needed});}
  function clearNotices(){for(const n of notices.values())n.close();notices.clear();app.dock?.setBadge('');}
  // {who}: the persona name, else the running core's assistant (i18n getAssistantName, set by main from the chosen
@@ -84,23 +148,61 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
   app.dock?.setBadge('•');if(p.drawAttention)app.dock?.bounce('informational');if(!Notification.isSupported())return 'unsupported';
   const clean=(value,max)=>String(value??'').replace(/[\x00-\x08\x0b-\x1f\x7f]/g,'').trim().slice(0,max);
   const n=new Notification({title:clean(title,80)||'OpenClaude Desktop',body:clean(message,200),silent:p.notificationSound==='none'});const key=Symbol();notices.set(key,n);n.on('close',()=>notices.delete(key));n.on('click',()=>{getWindow()?.show();getWindow()?.focus();emit({kind:'desktop-navigate',threadId:id});});n.show();return 'sent';}
- function observe(e){eventRevision++;if(e.kind==='workflow'){if(e.run.status==='running')workflowThreads.set(e.run.id,e.run.threadId);else workflowThreads.delete(e.run.id);power();return;}const p=e.params||{};if(e.method==='turn/started'){active.set(p.threadId,p.turn?.id);turnFailed.delete(p.threadId);keepAwake.turnStarted(p.threadId);clearKeptAwake(p.threadId);sleep.turnStarted(p.threadId,p.turn?.id);sleep.message(p.threadId,'progress');}
- if(typeof e.method==='string'&&e.method.startsWith('item/')&&typeof p.threadId==='string')sleep.message(p.threadId,'progress');
- if(e.method==='turn/completed'&&typeof p.threadId==='string')sleep.message(p.threadId,'result',{isError:p.turn?.status==='failed'});if(e.method==='turn/completed'&&active.has(p.threadId)&&(active.get(p.threadId)===p.turn?.id||sessionOperations.isActive?.(p.threadId)===false)){active.delete(p.threadId);if(p.turn?.status==='failed')turnFailed.add(p.threadId);else turnFailed.delete(p.threadId);keepAwake.turnEnded(p.threadId,'completed');if(p.turn.status==='completed')notify('complete',p.threadId);}
+ function observe(e){eventRevision++;if(e.kind==='workflow'){if(e.run.status==='running')workflowThreads.set(e.run.id,e.run.threadId);else workflowThreads.delete(e.run.id);power();return;}const p=e.params||{};
+ if((e.method==='thread/started'||e.method==='codeDesktop/thread/updated')&&typeof p.thread?.id==='string'){const parent=parentOfThread(p.thread);if(typeof parent==='string'&&parent)parents.set(p.thread.id,parent);if(parent&&(p.thread.status?.type==='active'||p.thread.status==='active'))activeSubagents.set(p.thread.id,parent);else if(p.thread.status?.type==='idle'||p.thread.status==='idle')activeSubagents.delete(p.thread.id);}
+ if(e.method==='thread/status/changed'&&typeof p.threadId==='string'){const st=typeof p.status==='string'?p.status:p.status?.type;if(st==='active'&&parents.has(p.threadId))activeSubagents.set(p.threadId,parents.get(p.threadId));else if(st==='idle'||st==='notLoaded')activeSubagents.delete(p.threadId);}
+ if(e.method==='turn/started'){active.set(p.threadId,p.turn?.id);turnFailed.delete(p.threadId);keepAwake.turnStarted(p.threadId);clearKeptAwake(p.threadId);sleep.turnStarted(p.threadId,p.turn?.id);sleep.message(p.threadId,'progress');}
+ if(typeof e.method==='string'&&e.method.startsWith('item/')&&typeof p.threadId==='string'){
+  sleep.message(p.threadId,'progress');
+  const item=p.item;
+  if((e.method==='item/started'||e.method==='item/completed')&&item&&typeof item==='object'){
+   const run=item.workflowRun;
+   if(run&&typeof run==='object'&&typeof run.id==='string'&&run.id){
+    const key=`model:${p.threadId}:${typeof item.id==='string'&&item.id?item.id:run.id}`;
+    const settledByItem=e.method==='item/completed'&&!run.background&&['interrupted','failed','completed'].includes(item.status);
+    if(run.status==='running'&&!settledByItem){
+     const prev=modelWorkflows.get(key);
+     const turnId=(typeof p.turnId==='string'&&p.turnId)||(typeof item.turnId==='string'&&item.turnId)||(typeof active.get(p.threadId)==='string'?active.get(p.threadId):null);
+     modelWorkflows.set(key,{threadId:p.threadId,background:run.background===true,survivesDisconnect:run.survivesDisconnect===true,turnId:turnId??prev?.turnId??null});
+    }else modelWorkflows.delete(key);
+   }
+   if(item.type==='collabAgentToolCall'&&item.agentsStates&&typeof item.agentsStates==='object'){
+    const owner=typeof item.senderThreadId==='string'&&item.senderThreadId?item.senderThreadId:p.threadId;
+    for(const [cid,info] of Object.entries(item.agentsStates)){
+     if(!cid)continue;
+     if(!parents.has(cid)&&owner)parents.set(cid,owner);
+     if(RUNNING_SUBAGENT_STATUS.has(info?.status))activeSubagents.set(cid,owner);
+     else if(info?.status)activeSubagents.delete(cid);
+    }
+   }
+   if(item.type==='subAgentActivity'&&typeof item.agentThreadId==='string'&&item.agentThreadId){
+    if(!parents.has(item.agentThreadId))parents.set(item.agentThreadId,p.threadId);
+    if(item.kind==='started')activeSubagents.set(item.agentThreadId,p.threadId);
+    else if(item.kind==='completed'||item.kind==='interrupted')activeSubagents.delete(item.agentThreadId);
+   }
+  }
+ }
+ if(e.method==='turn/completed'&&typeof p.threadId==='string'){
+  sleep.message(p.threadId,'result',{isError:p.turn?.status==='failed'});
+  const completedTurnId=typeof p.turn?.id==='string'&&p.turn.id?p.turn.id:null;
+  for(const [key,entry] of modelWorkflows)if(entry.threadId===p.threadId&&!entry.background&&(!entry.turnId||!completedTurnId||entry.turnId===completedTurnId))modelWorkflows.delete(key);
+  if(activeSubagents.has(p.threadId))activeSubagents.delete(p.threadId);
+ }
+ if(e.method==='turn/completed'&&active.has(p.threadId)&&(active.get(p.threadId)===p.turn?.id||sessionOperations.isActive?.(p.threadId)===false)){active.delete(p.threadId);if(p.turn?.status==='failed')turnFailed.add(p.threadId);else turnFailed.delete(p.threadId);keepAwake.turnEnded(p.threadId,'completed');if(p.turn.status==='completed')notify('complete',p.threadId);}
  if(e.kind==='request')notify(e.method==='item/tool/requestUserInput'?'question':'permission',p.threadId);
- if((e.kind==='connection'&&!e.connected)||e.kind==='approval-invalidated'){for(const id of active.keys())keepAwake.turnEnded(id,'ended');active.clear();}power();}
- async function sweep(){if(archiving||disposed||!prefs().archiveInactiveDays)return;archiving=true;const owner=getClient();try{for(const id of [...getConfig().threadIds]){if(disposed||getClient()!==owner)return;if(active.has(id)||[...workflowThreads.values()].includes(id))continue;try{sessionOperations.assertAvailable(id);const revision=eventRevision;const {thread}=await owner.request('thread/read',{threadId:id,includeTurns:false});const restoredAt=getConfig().restoredAt?.[id],lastActivity=Math.max(thread?.updatedAt*1000,Number.isFinite(restoredAt)?restoredAt:0);if(!thread||!['idle','notLoaded'].includes(thread.status?.type)||!Number.isFinite(thread.updatedAt)||Date.now()-lastActivity<prefs().archiveInactiveDays*86400000)continue;
+ if((e.kind==='connection'&&!e.connected)||e.kind==='approval-invalidated'){for(const id of active.keys())keepAwake.turnEnded(id,'ended');active.clear();activeSubagents.clear();for(const [key,entry] of modelWorkflows)if(!entry.survivesDisconnect)modelWorkflows.delete(key);}power();}
+ async function sweep(){if(archiving||disposed||!prefs().archiveInactiveDays)return;archiving=true;const owner=getClient();try{for(const id of [...getConfig().threadIds]){if(disposed||getClient()!==owner)return;if(sessionLiveWork(id)||isSessionBusy?.(id)===true)continue;try{sessionOperations.assertAvailable(id);const revision=eventRevision;const {thread}=await owner.request('thread/read',{threadId:id,includeTurns:false});const restoredAt=getConfig().restoredAt?.[id],lastActivity=Math.max(thread?.updatedAt*1000,Number.isFinite(restoredAt)?restoredAt:0);if(!thread||!['idle','notLoaded'].includes(thread.status?.type)||!Number.isFinite(thread.updatedAt)||Date.now()-lastActivity<prefs().archiveInactiveDays*86400000)continue;
  // Unknown terminal state fails closed. Never archive a session with live background work.
  // modelProviders: [] counts Codex children recorded under any provider (OpenAI or a custom endpoint); bridges ignore it.
  // notLoaded: not loaded by this core, so nothing of it runs here; the checks below still apply.
  const background=await owner.request('thread/backgroundTerminals/list',{threadId:id});if(!Array.isArray(background.data)||background.data.length||background.nextCursor)continue;
  const children=await owner.request('thread/list',{sourceKinds:['subAgent'],limit:100,modelProviders:[]});if(!Array.isArray(children.data)||children.nextCursor)continue;if(children.data.some(child=>(child.parentThreadId===id||child.source?.subAgent?.thread_spawn?.parent_thread_id===id)&&child.status?.type!=='idle'))continue;
  if(thread.cwd&&(getConfig().worktreeBases?.[thread.cwd]||(getConfig().worktreeDirectories||[]).includes(thread.cwd))){const status=await gitStatus(thread.cwd);if(!status.isRepo||(status.workingTreeDirty??status.hasChanges))continue;}/* F12: hasChanges now spans the branch's commits; the sweep keeps its dirty-tree gate. */
- if(disposed||owner!==getClient())return;if(revision!==eventRevision||!prefs().archiveInactiveDays)continue;const release=sessionOperations.reserveMessage(id);try{await owner.request('thread/archive',{threadId:id});const c=getConfig();c.threadIds=c.threadIds.filter(x=>x!==id);c.archivedThreadIds=[...new Set([...c.archivedThreadIds,id])];save();keepAwake.turnEnded(id,'gone');keptAwakeSessions.delete(id);emit({kind:'desktop-archived',threadId:id});}finally{release();}
+ if(disposed||owner!==getClient())return;if(revision!==eventRevision||!prefs().archiveInactiveDays||isSessionBusy?.(id)===true)continue;const release=sessionOperations.reserveMessage(id);try{await owner.request('thread/archive',{threadId:id});try{onArchive?.(id);}catch{}const c=getConfig();c.threadIds=c.threadIds.filter(x=>x!==id);c.archivedThreadIds=[...new Set([...c.archivedThreadIds,id])];save();keepAwake.turnEnded(id,'gone');keptAwakeSessions.delete(id);emit({kind:'desktop-archived',threadId:id});}finally{release();}
  }catch{/* A failed state query is not permission to archive. */}}}finally{archiving=false;}}
- function start(){powerMonitor.on('on-ac',power);powerMonitor.on('on-battery',power);powerMonitor.on('suspend',keepAwakeSuspended);powerMonitor.on('suspend',sleepSuspended);powerMonitor.on('resume',sleepResumed);getWindow()?.on('focus',clearNotices);timer=setInterval(sweep,60000);timer.unref();power();} // power(): a saved keepAwakeEnabled holds from launch
- function dispose(){disposed=true;clearInterval(timer);keepAwake.dispose();powerMonitor.removeListener('on-ac',power);powerMonitor.removeListener('on-battery',power);powerMonitor.removeListener('suspend',keepAwakeSuspended);powerMonitor.removeListener('suspend',sleepSuspended);powerMonitor.removeListener('resume',sleepResumed);sleep.dispose();getWindow()?.removeListener('focus',clearNotices);clearNotices();if(blocker!==null)powerSaveBlocker.stop(blocker);blocker=null;}
+ function start(){powerMonitor.on('on-ac',power);powerMonitor.on('on-battery',power);powerMonitor.on?.('thermal-state-change',power);powerMonitor.on('suspend',keepAwakeSuspended);powerMonitor.on('suspend',sleepSuspended);powerMonitor.on('resume',sleepResumed);getWindow()?.on('focus',clearNotices);timer=setInterval(sweep,60000);timer.unref();power();} // power(): a saved keepAwakeEnabled holds from launch
+ function dispose(){disposed=true;clearInterval(timer);keepAwake.dispose();powerMonitor.removeListener('on-ac',power);powerMonitor.removeListener('on-battery',power);powerMonitor.removeListener?.('thermal-state-change',power);powerMonitor.removeListener('suspend',keepAwakeSuspended);powerMonitor.removeListener('suspend',sleepSuspended);powerMonitor.removeListener('resume',sleepResumed);sleep.dispose();getWindow()?.removeListener('focus',clearNotices);clearNotices();if(blocker!==null)powerSaveBlocker.stop(blocker);blocker=null;lid.stop({sync:true});}
  // clearNotices: main.cjs also calls it when any other main window takes the focus (start() binds only the first).
- return {observe,notifyWorkflow,notifyAgent,power,start,dispose,sweep,clearNotices,noteKeptAwake,keptAwake:id=>keptAwakeSessions.get(id)??null,sleepInterruption:id=>sleep.get(id),snapshot:()=>({notifications:Notification.isSupported(),runOnStartup:app.getLoginItemSettings().openAtLogin,powerActive:blocker!==null}),setStartup(value){if(typeof value!=='boolean')throw Error('Invalid startup setting.');app.setLoginItemSettings({openAtLogin:value});return app.getLoginItemSettings().openAtLogin;}};
+ return {observe,notifyWorkflow,notifyAgent,power,start,dispose,sweep,clearNotices,noteKeptAwake,keptAwake:id=>keptAwakeSessions.get(id)??null,sleepInterruption:id=>sleep.get(id),snapshot:()=>({notifications:Notification.isSupported(),runOnStartup:app.getLoginItemSettings().openAtLogin,powerActive:blocker!==null,lidActive:lid.isActive()}),setStartup(value){if(typeof value!=='boolean')throw Error('Invalid startup setting.');app.setLoginItemSettings({openAtLogin:value});return app.getLoginItemSettings().openAtLogin;}};
 }
 module.exports={defaults,NOTIFICATION_LEVELS,notificationTitle,desktopPreferences,desktopPatch,directoryUsage,createDesktopSettings};

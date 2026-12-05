@@ -53,8 +53,9 @@ import { createRendererEventBatcher } from "./event-batcher.mjs";
 import {mergeWorkflow} from "./workflow-progress-model.mjs";
 import {parseWorkflowLaunch} from "./workflow-launch-model.mjs";
 import {isModelWorkflow,modelWorkflowRuns,withModelWorkflowRows,workflowTask,workflowKey} from "./model-workflow-model.mjs";
-import {SourceBackgroundTasks,taskRowsStore} from "./source-background-tasks.jsx";
-import {backgroundTasks,taskSections} from "./background-tasks-model.mjs";
+import {SourceBackgroundTasks,taskRowsStore,dismissedTasksStore} from "./source-background-tasks.jsx";
+import {backgroundTasks,createBackgroundTerminalsSync,restorableRunningTaskIds,settledStoppingTaskIds,taskSections} from "./background-tasks-model.mjs";
+const backgroundTerminalsSync = createBackgroundTerminalsSync((() => { try { return globalThis.localStorage; } catch { return null; } })());
 import { SourceTasksPane } from "./source-agent.jsx";
 import { agentView, subAgentMessageError } from "./agent-model.mjs";
 import { ADD_TO_PROMPT_EVENT, promptAdditions, serializeLineComment } from "./inline-comments.mjs";
@@ -154,7 +155,7 @@ import { skillInvocable, skillMenuItems, pluginMenuGroups } from "./customize-mo
 import { agentMentionText, mentionInputs, sessionMentionMatches, agentMentionMatches, sessionMentionsBlock } from "./mention-model.mjs";
 import { githubIssueUnavailableMessage, issueSelection, withIssueBody, githubIssueContext, withIssueContext } from "./github-issue-model.mjs";
 import { SourceGithubIssuePicker } from "./source-github-issue-picker.jsx";
-import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, restoredOrder } from "./queued-messages-model.mjs";
+import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, canSteerCore, restoredOrder } from "./queued-messages-model.mjs";
 import { rpcResult } from "./rpc-error.mjs";
 import { SourceModelMenu } from "./source-model-menu";
 import { SourceMenu } from "./source-menu";
@@ -247,7 +248,7 @@ import { SourceSettingsButton } from "./source-settings-button.jsx";
 import { withLocalCommandRows, rewindChoices, transcriptMarkdown } from "./slash-actions-model.mjs";
 import { REWIND_PREVIEW_DELAY_MS, rewindPreview, rewindRequestStep, rewindRestoreItems, rewindRestoresFiles, turnRows } from "./rewind-flow-model.mjs";
 import { chapterOf, withWorkflowToolRuns } from "./agent-tool-titles.mjs";
-import { withTurnBoxRows } from "./turn-plan-model.mjs"; // turn-plan
+import { markSupersededTodos, withTurnBoxRows } from "./turn-plan-model.mjs"; // turn-plan
 import { SourceSettledTurnBox, useSettledWrapUps } from "./source-settled-turn-box.jsx"; // turn-plan
 import { CodeBlockActionsContext, terminalCommandText } from "./code-block-actions.mjs";
 import { runOpensPane } from "./code-block-run-model.mjs";
@@ -258,7 +259,9 @@ import { sessionChordArchives, isSessionChordCommand, handleSessionChordKeydown,
 import { bootEngine, coreEngine, partitionSessions } from "./session-engine-model.mjs";
 import { foreignCoreOf, foreignActionAllowed, coreLabel, savePendingForeignOpen, clearPendingForeignOpen, takePendingForeignOpen } from "./foreign-sessions-model.mjs";
 import { newMove, runCoreMove, takePendingMove, moveTargets, moveStatusText } from "./core-move-model.mjs";
-import { readSidebarCores, addSidebarCore, removeSidebarCore, sidebarCoreList, rememberCoreCatalog, coreCatalog, moveModelMenu } from "./core-groups-model.mjs";
+import { readSidebarCores, addSidebarCore, removeSidebarCore, readHideOtherCores, writeHideOtherCores, filterOtherCoreSessions, sidebarCoreList, rememberCoreCatalog, coreCatalog, moveModelMenu } from "./core-groups-model.mjs";
+import { CoreSwitchTransition } from "./source-core-switch-transition.jsx";
+import { CORE_SWITCH_EXIT_MS, CORE_SWITCH_MIN_ENTER_MS, clearCoreSwitchTransition, reloadDelayMs, saveCoreSwitchTransition, takeCoreSwitchTransition } from "./core-switch-transition-model.mjs";
 import { ImportCoreDialog } from "./source-import-core.jsx";
 import { SidebarCoreLogo } from "./source-sidebar-core-logo.jsx";
 import { importedNotice } from "./import-history-model.mjs";
@@ -275,7 +278,7 @@ import { carriedOverDiff } from "./diff-scope-model.mjs";
 import { sessionsPageRoute, isSessionsPageRoute, replaceSessionsPageSurface } from "./sessions-page-navigation.mjs";
 import { clearSessionsPageSearches, sessionsPageAccountScope } from "./sessions-page-search-state.mjs";
 import { SourceSessionsPage } from "./source-sessions-page.jsx";
-import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SourceSidebarForeignSessionMenu, SessionKeepAwakeItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
+import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SourceSidebarForeignSessionMenu, SessionKeepAwakeItem, SessionKeepAwakeLidClosedItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
 import { SourceSessionDeleteDialog, SourceWorktreeDirtyDialog } from "./source-worktree-dispose-dialog.jsx";
 import { SidebarBulkWorktreeConfirm } from "./source-sidebar-bulk-worktree.jsx";
 import { connectWorktreeConfirmQueue, worktreeConfirmVariant, sessionWorktreeGate, worktreeGatedAction, settleWorktreeQueue, connectNestedFamilies, confirmCouldntCheck } from "./sidebar-bulk-model.mjs";
@@ -296,7 +299,7 @@ import { titlebarFoldedToggles, titlebarRailMenuItems } from "./titlebar-control
 import { useSessionRail, useSessionRailHidesBand, SessionRailShownScope, SessionRailRow, SessionRailChatBody, SessionRailColumn } from "./source-session-rail.jsx";
 import { SourceMessage as Message, SourceApproval as Approval, SourceFilePanel as FilePanel, SourcePlanHandoffCard, sessionHasThinking, SourceMarkdown } from "./source-session";
 import { CardComposerContext } from "./use-card-hotkeys.js";
-import { pendingCommandItemIds } from "./command-row-model.mjs";
+import { pendingCommandItemIds, pendingUserInputItemIds } from "./command-row-model.mjs";
 import { approvalItem, pendingElicitationItemIds, planHandoff } from "./approval-card-model.mjs";
 import { setCodeThemes } from "./code-theme-store.mjs";
 import { applyAppearanceRoot, cdsFontFor } from "./appearance-root.mjs";
@@ -536,6 +539,7 @@ let terminalFocusRequests = 0;
 const nextTerminalFocusRequest = () => ++terminalFocusRequests;
 // How long a finished session action's status strip stays (main.jsx operationTimers).
 const OPERATION_DONE_MS = 5000;
+const INITIAL_CORE_SWITCH = takeCoreSwitchTransition(globalThis.sessionStorage);
 function App({ side = 0, initialSession = null }) {
   const [state, dispatch] = useReducer(reduce, emptyState);
   // "Open in {browserName}" (default-browser-name.mjs): keeps the default browser's name current for the transcript menu.
@@ -774,6 +778,22 @@ function App({ side = 0, initialSession = null }) {
   // only to the scope it was confirmed for (carryApplies: that session, or a draft in that folder); any other scope
   // drops it. Either way main forgets it, so a later reload of the window starts from the saved default again.
   const carriedBypass = useRef(null), coreSwitchReload = useRef(false); // see switchCore
+  const [coreSwitch, setCoreSwitch] = useState(() => (side === 0 && INITIAL_CORE_SWITCH ? { ...INITIAL_CORE_SWITCH, phase: "settling" } : null));
+  // Dissolve the post-reload core switch veil once init() and the session list have settled (with a safety fallback).
+  useEffect(() => {
+    if (coreSwitch?.phase !== "settling") return undefined;
+    if (initSettled && (sessionsLoaded || !boot?.connected)) {
+      const raf = requestAnimationFrame(() => setCoreSwitch((curr) => (curr?.phase === "settling" ? { ...curr, phase: "leaving" } : curr)));
+      return () => cancelAnimationFrame(raf);
+    }
+    const safety = setTimeout(() => setCoreSwitch((curr) => (curr?.phase === "settling" ? { ...curr, phase: "leaving" } : curr)), 6000);
+    return () => clearTimeout(safety);
+  }, [coreSwitch?.phase, initSettled, sessionsLoaded, boot?.connected]);
+  useEffect(() => {
+    if (coreSwitch?.phase !== "leaving") return undefined;
+    const timer = setTimeout(() => setCoreSwitch((curr) => (curr?.phase === "leaving" ? null : curr)), CORE_SWITCH_EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [coreSwitch?.phase]);
   useEffect(() => {
     const carry = boot?.bypassCarry, id = carry?.connectionId;
     if (!boot?.connected || !id || id !== state.approvalConnectionId || carriedBypass.current === id || coreSwitchReload.current || !bypassMode.available) return;
@@ -974,6 +994,15 @@ function App({ side = 0, initialSession = null }) {
   const sendingRef = useRef(false);
   sendingRef.current = sending;
   const [sidebarCores, setSidebarCores] = useState(() => readSidebarCores(globalThis.localStorage));
+  // Multi-core sidebar toggle: hides sessions (and empty sections) of other cores in the Code sidebar without dropping them.
+  const [hideOtherCores, setHideOtherCores] = useState(() => readHideOtherCores(globalThis.localStorage));
+  const updateHideOtherCores = (next) => {
+    setHideOtherCores((current) => {
+      const value = typeof next === "function" ? !!next(current) : !!next;
+      writeHideOtherCores(globalThis.localStorage, value);
+      return value;
+    });
+  };
   const [moveListing, setMoveListing] = useState(null);
   const moveCoresCache = useRef({ listing: null, at: 0, loading: null });
   const moveRunning = useRef(false);
@@ -1404,21 +1433,41 @@ function App({ side = 0, initialSession = null }) {
     if (next) btwPane.select(current, next.id, { focus }); else closePaneTile('session');
   };
   const [taskFocus,setTaskFocus]=useState(null);
+  const [workflowLoadedSession,setWorkflowLoadedSession]=useState(null);
   const workflows=workflowRuns.filter(run=>run.threadId===current);
-  const tasks=[...backgroundTasks(state,current,{connected:!!boot?.connected}),...[...workflows,...modelWorkflowRuns(items,current)].map(workflowTask)];
-  useEffect(()=>{if(!current)return;let alive=true;call('workflow-list',{threadId:current}).then(rows=>{if(alive)setWorkflowRuns(old=>rows.reduce(mergeWorkflow,old));}).catch(e=>{if(alive)setError(e.message);});return()=>{alive=false;};},[current]);
+  const tasks=[...backgroundTasks(state,current,{connected:!!boot?.connected}),...[...workflows,...modelWorkflowRuns(items,current,{connected:!!boot?.connected})].map(workflowTask)];
+  useEffect(()=>{if(!current){setWorkflowLoadedSession(null);return;}let alive=true;call('workflow-list',{threadId:current}).then(rows=>{if(alive){setWorkflowRuns(old=>rows.reduce(mergeWorkflow,old));setWorkflowLoadedSession(current);}}).catch(e=>{if(alive){setError(e.message);setWorkflowLoadedSession(current);}});return()=>{alive=false;};},[current]);
   const openWorkflow=id=>{changeTileView({taskViews:[]});setTaskFocus('workflow:'+id);openPaneTile('tasks');};
-  useEffect(()=>{if(!current||!boot?.connected)return;let live=true,timer;const id=current,connectionId=state.approvalConnectionId;const poll=async()=>{const requestId=Symbol('background-read');dispatch({type:'backgroundReadStarted',id,connectionId,requestId});try{const snapshot=await call('background-read',{threadId:id});if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot});}catch(e){if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot:{errors:[e.message],terminals:[]}});}finally{if(live)timer=setTimeout(poll,2000);}};poll();return()=>{live=false;clearTimeout(timer);};},[current,boot?.connected,state.approvalConnectionId]);
+  useEffect(()=>{if(!current||!boot?.connected||session?.archived||session?.otherEngine||foreignCoreOf(session,sessionsCoreRef.current))return;let live=true,timer;const id=current,connectionId=state.approvalConnectionId;
+    const shared=backgroundTerminalsSync.read(connectionId,id);
+    if(shared)dispatch({type:'backgroundSync',id,connectionId,knownTerminals:shared});
+    const offSync=backgroundTerminalsSync.subscribe(data=>{if(live&&data?.connectionId===connectionId&&data.sessions?.[id])dispatch({type:'backgroundSync',id,connectionId,knownTerminals:data.sessions[id]});});
+    const poll=async()=>{const requestId=Symbol('background-read');dispatch({type:'backgroundReadStarted',id,connectionId,requestId});try{const snapshot=await call('background-read',{threadId:id});if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot});}catch(e){if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot:{errors:[e.message],terminalsError:e.message,terminals:[]}});}finally{if(live)timer=setTimeout(poll,2000);}};poll();return()=>{live=false;clearTimeout(timer);offSync();dispatch({type:'backgroundStale',id});};},[current,boot?.connected,state.approvalConnectionId,session?.archived,session?.otherEngine,session?.foreignCore]);
+  useEffect(()=>{const bg=current?state.background?.[current]:null;if(bg?.connectionId&&bg.connectionId===state.approvalConnectionId&&bg.knownTerminals&&bg.fresh!==false){const liveIds=new Set((bg.terminals||[]).map(t=>t?.itemId).filter(Boolean));backgroundTerminalsSync.write(bg.connectionId,current,bg.knownTerminals,{liveIds});}},[current,state.approvalConnectionId,state.background?.[current]?.knownTerminals,state.background?.[current]?.terminals,state.background?.[current]?.fresh]);
   const openBackgroundTask=itemId=>{changeTileView({taskViews:[]});setTaskFocus('bash:'+itemId);openPaneTile('tasks');};
   // A task-event row (source-task-event.jsx, L2): the Background tasks pane, on the run its <task-id> names when listed.
   const openTaskEvent=event=>{const task=event?.taskKey?tasks.find(entry=>entry.id===event.taskKey):event?.taskId?tasks.find(entry=>entry.kind==='workflow'&&entry.run?.taskId===event.taskId):null;changeTileView({taskViews:[]});if(task)setTaskFocus(task.id);openPaneTile('tasks');};
   // Finished background commands and agents as Claude's task-event rows at the end of the turn they finished in.
-  const taskEventsByTurn=backgroundTaskEventsByTurn(tasks,{items:ownItems,turnTimes:state.turnTimes?.[current],activeTurnId:state.active[current],backgroundItemIds:new Set(Object.keys(state.background?.[current]?.knownTerminals||{}))});
+  const backgroundItemIds=new Set(Object.keys(state.background?.[current]?.connectionId===state.approvalConnectionId?state.background[current].knownTerminals||{}:{}));
+  const taskEventsByTurn=backgroundTaskEventsByTurn(tasks,{items:ownItems,turnTimes:state.turnTimes?.[current],activeTurnId:state.active[current],backgroundItemIds});
   const stopBackgroundTask=async task=>{const expected={connectionId:state.approvalConnectionId,connectionEpoch:state.approvalConnectionEpoch};
-    if(task.kind==='workflow')return isModelWorkflow(task.run)?rpc('codeDesktop/workflow/stop',{threadId:current,runId:task.run.runId??task.run.id,attemptId:task.run.attemptId}):call('workflow-stop',{id:task.run.id});
-    if(task.kind==='agent')await call('interrupt',{threadId:task.threadId,turnId:task.turnId,expected});
-    else {const result=await call('background-terminate',{threadId:current,processId:task.processId,expected});if(!result.terminated)throw Error(t('The process was not terminated.'));}
+    if(task.kind==='workflow')return isModelWorkflow(task.run)?call('rpc',{method:'codeDesktop/workflow/stop',params:{threadId:current,runId:task.run.runId??task.run.id,attemptId:task.run.attemptId},expected}).then(rpcResult):call('workflow-stop',{id:task.run.id});
+    if(task.kind==='agent')await call('interrupt',{threadId:task.threadId,turnId:task.turnId,...(task.stoppable===true&&!task.turnId?{threadOnly:true}:{}),expected});
+    else {const result=await call('background-terminate',{threadId:current,processId:task.processId,expected});if(!result.terminated)throw Error(t('The process was not terminated.'));const at=Date.now();dispatch({type:'backgroundStopped',id:current,connectionId:expected.connectionId,itemId:task.itemId,processId:task.processId,at});backgroundTerminalsSync.markStopped(expected.connectionId,current,{itemId:task.itemId,processId:task.processId,at});}
   };
+  const currentBg = current && state.background?.[current]?.connectionId === state.approvalConnectionId ? state.background[current] : null;
+  const currentBgStarts = current ? state.backgroundStarts?.[current] ?? null : null;
+  const sharedTerminals = current && state.approvalConnectionId ? backgroundTerminalsSync.read(state.approvalConnectionId, current) : null;
+  const backgroundFresh = currentBg?.fresh !== false;
+  const backgroundSettled = !!boot?.connected && !!currentBg && currentBg.fresh !== false && !currentBg.terminalsError && !(currentBg.error && !currentBg.childrenError);
+  const workflowsLoaded = workflowLoadedSession === current;
+  const sessionLoaded = !loading && !!boot?.connected && !!current && Object.hasOwn(state.items || {}, current);
+  const taskStatusFlags = { connected: !!boot?.connected, backgroundFresh, backgroundSettled, workflowsLoaded, sessionLoaded, backgroundSnapshot: currentBg, backgroundStarts: currentBgStarts, sharedTerminals };
+  const runningCoreTaskIdsKey = restorableRunningTaskIds(tasks, { snapshot: currentBg, starts: currentBgStarts, sharedKnown: sharedTerminals, backgroundFresh }).join("\0");
+  useEffect(() => {
+    if (!current || !runningCoreTaskIdsKey) return;
+    dismissedTasksStore.restore(current, runningCoreTaskIdsKey.split("\0"));
+  }, [current, runningCoreTaskIdsKey]);
   const openAgent = (item, childId, opener) => {
     const sessionId = currentRef.current;
     if (!sessionId || !childId) return;
@@ -1861,6 +1910,7 @@ function App({ side = 0, initialSession = null }) {
   // A start that failed reports no core (main.cjs init {connected:false, config}): name the chosen core, not Codex.
   const engine = bootEngine(boot);
   const unsupportedMethods = boot?.core?.capabilities?.unsupportedMethods;
+  const steerSupported = canSteerCore(boot?.core);
   const sessionsShareable = !!boot?.connected && boot?.core?.capabilities?.threadShare === true;
   // Plan/chat/review mode hint for the DeepSeek core (permission-policy.mjs); Codex gets none.
   // networkAccess rides along to turnPermissionParams (threadPermissionParams ignores it): Settings › Code ›
@@ -1930,9 +1980,12 @@ function App({ side = 0, initialSession = null }) {
   const chosen = models.find((m) => m.model === model);
   // A saved model the current core does not list (a Codex model on the DeepSeek core) or a
   // catalog that arrived after init falls back to the catalog default instead of "Default model".
+  // A model removed in Settings › Models (removedByUser) is left the same way, for the default or the first one kept.
   useEffect(() => {
-    if (!models.length || models.some((m) => m.model === model)) return;
-    const fallback = models.find((m) => m.isDefault) || models[0];
+    if (!models.length || models.some((m) => m.model === model && !m.removedByUser)) return;
+    const kept = models.filter((m) => !m.removedByUser && !m.hidden);
+    const fallback = kept.find((m) => m.isDefault) || kept[0] || models.find((m) => m.isDefault) || models[0];
+    if (fallback.model === model) return;
     setModel(fallback.model);
     setEffort((value) => fallback.supportedReasoningEfforts?.some((e) => e.reasoningEffort === value) ? value : fallback.defaultReasoningEffort || "medium");
   }, [models, model]);
@@ -2053,6 +2106,7 @@ function App({ side = 0, initialSession = null }) {
   // running footer is withheld. The link is the request's itemId; an MCP elicitation's is its in-progress
   // mcpToolCall when it is unambiguous (same server and turn, matching arguments; approval-card-model elicitationItem).
   const pendingApprovalItems = useMemo(() => new Set([...pendingCommandItemIds(approvals), ...approvals.filter(a => a.method === "item/fileChange/requestApproval").map(a => a.params?.itemId).filter(Boolean),
+    ...pendingUserInputItemIds(approvals),
     ...pendingElicitationItemIds(approvals, items)]), [approvals, items]);
   // R07 one card at a time (cc43287c9 :31744 om → mc, :37426): only the oldest answerable
   // request mounts; the rest stay pending and their rows keep 'Needs approval' above.
@@ -2676,7 +2730,7 @@ function App({ side = 0, initialSession = null }) {
   async function queueSteer(id) {
     const threadId = queue.threadId, index = queue.entries.findIndex((item) => item.id === id), entry = queue.entries[index];
     const turnId = threadId ? state.active[threadId] : null;
-    if (!entry || !canSendNow(queue, id, { turnId, connected: !!boot?.connected, archived: !!session?.archived, steeringId: queueSteering })) return;
+    if (!entry || !canSendNow(queue, id, { turnId, connected: !!boot?.connected, archived: !!session?.archived, steeringId: queueSteering, steerable: steerSupported })) return;
     setQueueSteering(id);
     setQueue((current) => lockEntry(current, id));
     let removed = false;
@@ -2894,7 +2948,13 @@ function App({ side = 0, initialSession = null }) {
         // override reports no engine (read as Codex) while the copy rightly stays the chosen core's.
         if (e.connected && typeof e.assistant === "string" && !coreSwitchReload.current && e.assistant !== getAssistantName()) {
           coreSwitchReload.current = true;
-          setTimeout(() => location.reload(), 150);
+          const to = coreEngine(e.core) || null;
+          if (side === 0 && to) {
+            const from = sessionsCoreRef.current || coreEngine(boot?.core) || null;
+            setCoreSwitch({ from, to, phase: "switching" });
+            saveCoreSwitchTransition(globalThis.sessionStorage, { from, to });
+          }
+          setTimeout(() => location.reload(), side === 0 && to ? CORE_SWITCH_MIN_ENTER_MS : 150);
         } else if (e.error && !coreSwitchReload.current) setError(e.error);
       }
       if (e.method === "thread/started" && e.params?.thread?.id && isSubAgentThread(e.params.thread)) childThreads.current.add(e.params.thread.id);
@@ -3419,7 +3479,7 @@ function App({ side = 0, initialSession = null }) {
         ? historyReadParams(id, known)
         : historyResumeParams({
             threadId: id,
-            ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd), mode: targetSurface, ...permissionHints()}),
+            ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd, targetSurface), mode: targetSurface, ...permissionHints()}),
           }, known));
       if (!isArchived) resumed.current.add(id);
       // Left while it was resuming: release it now, not at the next visit.
@@ -3674,6 +3734,12 @@ function App({ side = 0, initialSession = null }) {
       setSessions((rows) => rows.some((row) => row.id === id && !!row.archived !== archived) ? rows.map((row) => row.id === id ? { ...row, archived } : row) : rows);
     } else if (event.op === "deleted" && id) {
       setSessions((rows) => rows.some((row) => row.id === id) ? rows.filter((row) => row.id !== id) : rows);
+      dispatch({ type: "forget-thread", id });
+      setWorkflowRuns((rows) => rows.some((run) => run.threadId === id) ? rows.filter((run) => run.threadId !== id) : rows);
+      taskRowsStore.forget(id);
+      dismissedTasksStore.forget(id);
+      backgroundTerminalsSync.forget(id);
+      agentOpeners.current.delete(id);
       if (currentRef.current === id) (navigateRef.current ?? navigate)(null);
     }
   }
@@ -3829,9 +3895,10 @@ function App({ side = 0, initialSession = null }) {
     if (resumed.current.has(id)) return;
     const known = knownThread(id);
     const route = historyRoute(known);
+    const targetSurface = sessionSurface(id, sessionMetadata);
     const restored = await rpc("thread/resume", historyResumeParams({
       threadId: id,
-      ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd), mode, ...permissionHints()}),
+      ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd, targetSurface), mode: targetSurface, ...permissionHints()}),
     }, known));
     resumed.current.add(id);
     const history = await loadThreadHistory(rpc, { threadId: id, thread: restored.thread, route, initialPage: restored.initialTurnsPage ?? null });
@@ -4092,7 +4159,7 @@ function App({ side = 0, initialSession = null }) {
       await dismissPendingQuestions(id); // R07 Dd: answer a waiting question first, then steer or queue.
       const input = composerInput(text, workdir || cwd);
       const clientUserMessageId = crypto.randomUUID();
-      if (lane === "next") {
+      if (lane === "next" && steerSupported) {
         const outcome = await call("steer", { threadId: id, expectedTurnId: turnId, input, clientUserMessageId, ...(keyword ? { keyword: true } : {}) });
         if (!outcome.ok) {
           if (!isNotSteerable(outcome)) throw new Error(outcome.message || t("The message could not be sent to the running turn."));
@@ -4127,13 +4194,16 @@ function App({ side = 0, initialSession = null }) {
     await ensureResumed(id);
     const input = [{ type: "text", text, text_elements: [] }];
     const clientUserMessageId = crypto.randomUUID();
-    if (turnId) {
+    if (turnId && steerSupported) {
       const outcome = await call("steer", { threadId: id, expectedTurnId: turnId, input, clientUserMessageId });
       if (!outcome.ok) {
         if (!isNotSteerable(outcome)) throw new Error(outcome.message || t("The message could not be sent to the running turn."));
         await rpc("thread/queue/add", { threadId: id, input, clientUserMessageId });
         loadQueue(id);
       } else { const inputText = steerInputText(input); setPendingSteers((all) => ({ ...all, [id]: [...(all[id] ?? []), { id: clientUserMessageId, input, text, turnId, preview: previewText(input), inputText, baseline: steerTextCount(latestState.current.items?.[id], inputText) }] })); }
+    } else if (turnId) {
+      await rpc("thread/queue/add", { threadId: id, input, clientUserMessageId });
+      loadQueue(id);
     } else {
       setTurnRequested(id);
       try { await rpc("turn/start", { threadId: id, input, ...turnOptions(workdir || cwd) }); }
@@ -5238,10 +5308,15 @@ function App({ side = 0, initialSession = null }) {
         setSessions(list => list.filter(thread => thread.id !== target.id));
         setSessionMetadata(value => { const next = { ...value }; delete next[target.id]; return next; });
         setPinnedOrder(order => order.filter(id => id !== target.id));
+        dispatch({ type: "forget-thread", id: target.id });
+        setWorkflowRuns((rows) => rows.some((run) => run.threadId === target.id) ? rows.filter((run) => run.threadId !== target.id) : rows);
         if (currentRef.current === target.id) navigate(null);
         clearStashedDraft(target.id);
         // c03935b01 :4500-4555: a deleted session's open task rows and pending stops go with it.
         taskRowsStore.forget(target.id);
+        dismissedTasksStore.forget(target.id);
+        backgroundTerminalsSync.forget(target.id);
+        agentOpeners.current.delete(target.id);
         // c03935b01 lc → shared-9 H_: per-session state registered with onSessionEvicted (the remembered diff scope).
         notifySessionEvicted(target.id);
         return true;
@@ -5258,7 +5333,8 @@ function App({ side = 0, initialSession = null }) {
         const stopForkToast = forkingToast();
         let thrown;
         try {
-          const result = await call("session-action", { operation: "fork", threadId: target.id, permission: bypassMode.forSession(target.id, target.cwd), afterPlan: afterPlan.current, mode, expected,
+          const targetSurface = sessionSurface(target.id, sessionMetadata);
+          const result = await call("session-action", { operation: "fork", threadId: target.id, permission: bypassMode.forSession(target.id, target.cwd, targetSurface), afterPlan: afterPlan.current, mode: targetSurface, expected,
             ...(typeof payload.lastTurnId === "string" && payload.lastTurnId ? { lastTurnId: payload.lastTurnId } : {}) }).catch((error) => { thrown = error; throw error; });
           const fork = result.thread;
           recordForkPoint(target.id, fork.id, typeof payload.lastTurnId === "string" ? payload.lastTurnId : null);
@@ -5285,6 +5361,11 @@ function App({ side = 0, initialSession = null }) {
       case "mark-unread": return updateSessionMetadata(target.id, { unread: true });
       case "move-to-group": return updateSessionMetadata(target.id, { customGroupId: payload.groupId });
       case "keep-awake": return updateSessionMetadata(target.id, { keepAwake: payload?.value === true });
+      case "keep-awake-lid-closed":
+        return updateSessionMetadata(target.id, { keepAwakeLidClosed: payload?.value === true }).catch((error) => {
+          if (toasts) { toasts.add(cleanErrorReason(error), { variant: "danger", key: "action-error:keep-awake-lid-closed" }); return; }
+          throw error;
+        });
       // ce4f4374c Ne / c39a247c4 P (Set model for {count}): the session's own model, as the composer picks it
       // (sessionMetadata model; the open session's composer follows at once). Reports whether it changed.
       case "set-model": {
@@ -5860,14 +5941,36 @@ function App({ side = 0, initialSession = null }) {
     </>;
   }
   async function switchCore(id, { requireConnected = false } = {}) {
-    const carry = bypassMode.permission === "bypass" ? { carryBypass: true, carryCwd: cwd || "", carrySession: current || null } : null;
-    const next = await call("cores", { op: "select", id, ...carry });
-    const reload = coreAssistant(next?.selected ?? id) !== getAssistantName();
-    coreSwitchReload.current = reload;
-    const b = await reconnect(carry || undefined);
-    if (reload && (b?.connected || !requireConnected)) setTimeout(() => location.reload(), 150);
-    else coreSwitchReload.current = false;
-    return { next, b, reload: coreSwitchReload.current };
+    const from = sessionsCoreRef.current || coreEngine(boot?.core) || null;
+    const animate = side === 0 && typeof id === "string" && !!id && id !== from;
+    const startedAt = Date.now();
+    if (animate) setCoreSwitch({ from, to: id, phase: "switching" });
+    try {
+      const carry = bypassMode.permission === "bypass" ? { carryBypass: true, carryCwd: cwd || "", carrySession: current || null } : null;
+      const next = await call("cores", { op: "select", id, ...carry });
+      const targetCore = next?.selected ?? id;
+      const reload = coreAssistant(targetCore) !== getAssistantName();
+      coreSwitchReload.current = reload;
+      const b = await reconnect(carry || undefined);
+      if (reload && (b?.connected || !requireConnected)) {
+        if (animate) saveCoreSwitchTransition(globalThis.sessionStorage, { from, to: targetCore });
+        setTimeout(() => location.reload(), animate ? reloadDelayMs(startedAt) : 150);
+      } else {
+        coreSwitchReload.current = false;
+        if (animate) {
+          clearCoreSwitchTransition(globalThis.sessionStorage);
+          setCoreSwitch((curr) => (curr ? { ...curr, phase: "leaving" } : null));
+        }
+      }
+      return { next, b, reload: coreSwitchReload.current };
+    } catch (e) {
+      coreSwitchReload.current = false;
+      if (animate) {
+        clearCoreSwitchTransition(globalThis.sessionStorage);
+        setCoreSwitch(null);
+      }
+      throw e;
+    }
   }
   // Setup › Requirements → Continue: a core that couldn't start (no Node.js until now) starts again, so Choose your
   // agent and Connect a model have a connection to work with.
@@ -5938,7 +6041,11 @@ function App({ side = 0, initialSession = null }) {
   // every 30 s; until both answered the chip opens the menu rather than browsing (NZ frecentsLoading).
   const dismissedRecentFolders = boot?.config?.dismissedRecentFolders;
   const recentFoldersEnabled = mode === "code" && !current && sessionsLoaded;
-  const codeSessions = useMemo(() => surfaceSessions(sessions, "code", sessionMetadata), [sessions, sessionMetadata]);
+  const allCodeSessions = useMemo(() => surfaceSessions(sessions, "code", sessionMetadata), [sessions, sessionMetadata]);
+  const codeSessions = useMemo(() => filterOtherCoreSessions(allCodeSessions, {
+    hide: hideOtherCores,
+    isForeign: (session) => !!foreignCoreOf(session, sessionsCoreRef.current),
+  }), [allCodeSessions, hideOtherCores, sessionsLoaded]);
   // Multi-core sidebar: core lookup, sidebar core list, and persisted per-core catalogs for cross-core model selection.
   const navCoreOfSession = useMemo(() => {
     const running = sessionsCoreRef.current;
@@ -5946,9 +6053,14 @@ function App({ side = 0, initialSession = null }) {
     return (id) => cores.get(id) ?? null;
   }, [codeSessions, sessionsLoaded]);
   const installedCores = useMemo(() => (Array.isArray(moveListing?.cores) ? new Set(moveListing.cores.filter((core) => core.installed === true).map((core) => core.id)) : null), [moveListing]);
-  const navCores = useMemo(() => sidebarCoreList({ running: sessionsCoreRef.current ?? null, sessions: codeSessions, coreOf: (session) => navCoreOfSession(session.id),
-    added: sidebarCores, installed: installedCores, nameOf: coreLabel }), [codeSessions, sessionsLoaded, navCoreOfSession, sidebarCores, installedCores]);
-  useEffect(() => { if (boot?.connected && (sidebarCores.length || navCores.length > 1)) void loadMoveCores().catch(() => {}); }, [boot?.connected, sidebarCores.length, navCores.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allNavCores = useMemo(() => sidebarCoreList({ running: sessionsCoreRef.current ?? null, sessions: allCodeSessions,
+    coreOf: (session) => foreignCoreOf(session, sessionsCoreRef.current) ?? sessionsCoreRef.current ?? null,
+    added: sidebarCores, installed: installedCores, nameOf: coreLabel }), [allCodeSessions, sessionsLoaded, sidebarCores, installedCores]);
+  const navCores = useMemo(() => (hideOtherCores
+    ? sidebarCoreList({ running: sessionsCoreRef.current ?? null, sessions: codeSessions, coreOf: (session) => navCoreOfSession(session.id),
+      added: [], installed: installedCores, nameOf: coreLabel })
+    : allNavCores), [hideOtherCores, codeSessions, sessionsLoaded, navCoreOfSession, installedCores, allNavCores]);
+  useEffect(() => { if (boot?.connected && (sidebarCores.length || allNavCores.length > 1)) void loadMoveCores().catch(() => {}); }, [boot?.connected, sidebarCores.length, allNavCores.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (boot?.connected && models.length) rememberCoreCatalog(globalThis.localStorage, coreEngine(boot.core), models); }, [boot?.connected, boot?.core, models]);
   const sidebarMultiCore = useMemo(() => {
     if (mode !== "code") return null;
@@ -5960,6 +6072,7 @@ function App({ side = 0, initialSession = null }) {
       coreOf: (session) => navCoreOfSession(typeof session === "string" ? session : session?.id),
       foreignCoreOf: (session) => foreignCoreOf(session, sessionsCoreRef.current),
       coreList: navCores,
+      otherCoresToggle: { offered: allNavCores.length > 1 || hideOtherCores, hidden: hideOtherCores, onToggle: () => updateHideOtherCores((value) => !value) },
       extraGroupBy: activeExtra,
       groupByCore,
       groupByModel,
@@ -5974,10 +6087,10 @@ function App({ side = 0, initialSession = null }) {
       },
       onMoveToCore: (id, core, options) => void moveSessionToCore(id, core, options),
     };
-  }, [mode, navCores, modelMenuByProvider, models, model, extraGroupBy, navCoreOfSession, moveListing, setExtraGroupBy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, navCores, allNavCores, hideOtherCores, modelMenuByProvider, models, model, extraGroupBy, navCoreOfSession, moveListing, setExtraGroupBy]); // eslint-disable-line react-hooks/exhaustive-deps
   // The sidebar's list keeps its identity across renders: a fresh filter per render re-ran the sidebar's [sessionById]
   // effects on every keystroke, and their queued updates chained into React #185 under fast typing.
-  const sidebarSessions = useMemo(() => surfaceSessions(sessions, mode, sessionMetadata), [sessions, mode, sessionMetadata]);
+  const sidebarSessions = useMemo(() => (mode === "code" ? codeSessions : surfaceSessions(sessions, mode, sessionMetadata)), [sessions, mode, sessionMetadata, codeSessions]);
   const codeSessionFolders = useMemo(() => codeSessions.filter((session) => typeof session?.cwd === "string" && session.cwd).map((session) => ({ id: session.id, cwd: session.cwd })), [codeSessions]);
   const codeSessionFoldersKey = JSON.stringify(codeSessionFolders);
   const [recentFolderFields, setRecentFolderFields] = useState(null), [detectedProjects, setDetectedProjects] = useState(null);
@@ -6494,6 +6607,8 @@ function App({ side = 0, initialSession = null }) {
             <SourceMenu.Separator />
             <SessionKeepAwakeItem session={menu.data} metadata={sessionMetadata[menu.data.id]}
               onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} />
+            <SessionKeepAwakeLidClosedItem session={menu.data} metadata={sessionMetadata[menu.data.id]}
+              onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} />
           </>}
           {/* ZT ends with the pane items (wm It ← shared-21 Qse, kept by zt; only Om's title menu drops them): while
               split, this pane's moves ($7, J7 labels) and Close split view, after a separator. */}
@@ -6916,13 +7031,18 @@ function App({ side = 0, initialSession = null }) {
   // turn-plan: the ccd_turn calls draw no row where the turn box shows them (c06cf64bb), and each settled wrap-up's receipt
   // sits in front of the prompt that answered it (c96d752d0 settledTurnBox).
   const settledTurnBoxes = useSettledWrapUps({ sessionId: current, items, activeTurnId: state.active[current] ?? null, turnErrors: state.turnErrors?.[current] ?? null, enabled: mode === "code" });
-  const toolRuns = withWorkflowToolRuns(mode === "code" ? withTurnBoxRows(proposalItems, settledTurnBoxes) : proposalItems, workflows);
+  const baseRows = markSupersededTodos(mode === "code" ? withTurnBoxRows(proposalItems, settledTurnBoxes) : proposalItems, {
+    responding: running && !!boot?.connected,
+    activeTurnId: state.active[current] ?? null,
+    interruptedTurns: state.interruptedTurns?.[current] ?? null,
+  });
+  const toolRuns = withWorkflowToolRuns(baseRows, workflows);
   // R4g-mcp MA-7: ui/message only fills the composer in the Code transcript (official H_), never sends.
   const mcpAppRows = useMcpAppTranscript({ sessionId: current, onPrefillComposer: (text) => {
     if (!current || session?.archived || typeof text !== "string" || !text) return false;
     setDraft((value) => (value.trim() ? `${value}\n\n${text}` : text)); scheduleComposerFocus(textarea.current); return true; } });
   // In a Chat an `artifacts` call is its own card row, never a tool group member (chat-artifact-model withArtifactChips).
-  const shownRows =mcpAppRows.group(groupFileTools, withLocalCommandRows(withModelWorkflowRows(toolRuns.items),[...(localCommandRows[current]||[]),...toolRuns.rows]),transcriptView).flatMap((row) => (mode === "chat" ? withArtifactChips([row]) : [row]));
+  const shownRows =mcpAppRows.group(groupFileTools, withLocalCommandRows(withModelWorkflowRows(toolRuns.items, { connected: !!boot?.connected }),[...(localCommandRows[current]||[]),...toolRuns.rows]),transcriptView).flatMap((row) => (mode === "chat" ? withArtifactChips([row]) : [row]));
   shownRowCount.current = { id: current, count: shownRows.length };
   // QL's turnSuggestions rows: after the last shown row of each proposing turn.
   const proposalAnchors = proposalCards.anchors(shownRows);
@@ -7420,7 +7540,7 @@ function App({ side = 0, initialSession = null }) {
               onArtifact={isModelWorkflow(task.run)&&boot?.core?.capabilities?.workflowArtifacts===true?artifact=>rpc('codeDesktop/workflow/artifact',{threadId:current,runId:task.run.runId??task.run.id,artifactId:artifact.id,version:artifact.version}):undefined}
               renderMarkdown={text=><SourceMarkdown text={text} cwd={workdir} onOpenFileRef={openFileRef}/>} onOpenFile={openFileRef}
               onSettings={isModelWorkflow(task.run)&&boot?.core?.capabilities?.workflowRunSettings===true?settings=>rpc('codeDesktop/workflow/settings',{threadId:current,runId:task.run.runId??task.run.id,...settings}):undefined} models={models}
-              onSave={isModelWorkflow(task.run)?undefined:options=>call('workflow-save',{id:task.run.id,...options})}/>} onOpen={openAgent} onStop={stopBackgroundTask} focusTask={taskFocus} onFocusDone={()=>setTaskFocus(null)} error={state.background?.[current]?.error} finishedExpanded={tileEntry?.finishedExpanded||false} onFinishedExpanded={value=>changeTileView({finishedExpanded:value})}/>} onOpen={openAgent} onLoad={loadAgent}
+              onSave={isModelWorkflow(task.run)?undefined:options=>call('workflow-save',{id:task.run.id,...options})}/>} onOpen={openAgent} onStop={stopBackgroundTask} focusTask={taskFocus} onFocusDone={()=>setTaskFocus(null)} error={session?.archived || state.background?.[current]?.connectionId !== state.approvalConnectionId ? null : state.background?.[current]?.error} finishedExpanded={tileEntry?.finishedExpanded||false} onFinishedExpanded={value=>changeTileView({finishedExpanded:value})} connected={taskStatusFlags.connected} workflowsLoaded={taskStatusFlags.workflowsLoaded} backgroundFresh={taskStatusFlags.backgroundFresh} backgroundSettled={taskStatusFlags.backgroundSettled} sessionLoaded={taskStatusFlags.sessionLoaded} backgroundSnapshot={taskStatusFlags.backgroundSnapshot} backgroundStarts={taskStatusFlags.backgroundStarts} sharedTerminals={taskStatusFlags.sharedTerminals}/>} onOpen={openAgent} onLoad={loadAgent}
               canMessage={id=>!!boot?.connected&&state.threads?.[id]?.canAcceptDirectInput===true&&!!state.threads?.[id]?.parentThreadId}
               onMessage={(id,text)=>rpc('turn/start',{threadId:id,input:[{type:'text',text,text_elements:[]}]}).catch(error=>{throw new Error(subAgentMessageError(error));})}
               onBack={() => changeTileView({taskViews:(tileEntry?.taskViews || []).slice(0,-1)})} onClose={() => closePaneTile("tasks")}
@@ -7860,8 +7980,8 @@ function App({ side = 0, initialSession = null }) {
                 </div>}
                 {current && queue.threadId === current && queue.entries.length > 0 && (
                   <SourceQueuedMessages key={`${current}:queued`} entries={queue.entries} lockedIds={queue.lockedIds}
-                    steeringId={queueSteering} coreName={coreName(boot?.core)} onSteer={running ? queueSteer : undefined}
-                    sendNow={(id) => canSendNow(queue, id, { turnId: state.active[current], connected: !!boot?.connected, archived: !!session?.archived, steeringId: queueSteering })}
+                    steeringId={queueSteering} coreName={coreName(boot?.core)} onSteer={running && steerSupported ? queueSteer : undefined}
+                    sendNow={(id) => canSendNow(queue, id, { turnId: state.active[current], connected: !!boot?.connected, archived: !!session?.archived, steeringId: queueSteering, steerable: steerSupported })}
                     onCancel={queueCancel} onEdit={queueEdit} onReorder={queueReorder} />
                 )}
                 {/* R4f-error E36: cc43287c9's sr-only status just before the composer (N_'s 'Limits reset — resuming session'). */}
@@ -7996,8 +8116,9 @@ function App({ side = 0, initialSession = null }) {
         confirmLabel={t("Switch")} onClose={() => setActionDialog(null)}
         onConfirm={() => { const { id, core, model, modelName } = shownActionDialog.value; setActionDialog(null); void moveSessionToCore(id, core, { confirmed: true, model, modelName }); }} />}
       {shownActionDialog.value?.kind === "import-core" && <ImportCoreDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("import-core")} desktopCall={call}
-        running={boot?.connected ? coreEngine(boot.core) : null} inSidebar={navCores.map((core) => core.id)} removable={sidebarCores}
+        running={boot?.connected ? coreEngine(boot.core) : null} inSidebar={allNavCores.map((core) => core.id)} removable={sidebarCores}
         onAdd={addCoreToSidebar} onRemove={removeCoreFromSidebar} onClose={() => setActionDialog(null)} />}
+      {side === 0 && <CoreSwitchTransition state={coreSwitch} />}
       {/* A core's public share page (OpenCode /share) and OpenCode's /cd with uncommitted changes: the app's
           Claude-styled sheets, not native confirm() boxes (English OK/Cancel). */}
       {shownActionDialog.value?.kind === "share" && <SourceConfirmDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("share")}

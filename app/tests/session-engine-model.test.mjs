@@ -62,10 +62,10 @@ test("bootEngine: a reported core wins; a failed start names the chosen core (el
   assert.equal(bootEngine({ connected: true, config: { core: "kimi" } }), "codex");
   assert.equal(bootEngine(null), "codex");
 });
-test("a failed Kimi start titles the sidebar connection menu after Kimi, not Codex (main.jsx engine = bootEngine(boot))", async () => {
+test("a failed Antigravity start titles the sidebar connection menu after Antigravity, not Codex (main.jsx engine = bootEngine(boot))", async () => {
   const { connectionMenuHeader } = await import("../src/account-label-model.mjs");
-  const header = connectionMenuHeader(bootEngine({ connected: false, config: { core: "kimi" } }), false);
-  assert.match(header, /Kimi/); assert.doesNotMatch(header, /Codex/);
+  const header = connectionMenuHeader(bootEngine({ connected: false, config: { core: "antigravity" } }), false);
+  assert.match(header, /Antigravity/); assert.doesNotMatch(header, /Codex/);
   const fs = await import("node:fs/promises"), path = await import("node:path");
   const main = await fs.readFile(path.resolve(import.meta.dirname, "../src/main.jsx"), "utf8");
   assert.match(main, /const engine = bootEngine\(boot\);/);

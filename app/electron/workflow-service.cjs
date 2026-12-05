@@ -193,7 +193,8 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   function settle(){try{onSettled(run);}catch(error){console.warn('Workflow settle hook failed:',error);}}
  }
  async function start(params){return startRun(params);}
- async function stop(id){await ready;trusted(id);const entry=running.get(id);if(!entry)throw fail('This workflow is no longer running.');return entry.stop();}
+ async function stop(id){await ready;trusted(id);const entry=running.get(id);if(!entry)return {status:'alreadyFinished'};return entry.stop();}
+ async function stopSession(threadId){await ready;if(typeof threadId!=='string'||!threadId)return 0;const targets=[];for(const [id,entry] of running)if(runs.get(id)?.threadId===threadId)targets.push(entry.stop());if(!targets.length)return 0;await Promise.allSettled(targets);return targets.length;}
  async function dispose(){disposed=true;await Promise.all([...running.values()].map(r=>r.quit()));}
  // Model-started runs of a session that a quit or crash ended and whose notification the model hasn't had yet.
  async function orphans(threadId){await ready;return [...runs.values()].filter(run=>run.threadId===threadId&&run.origin==='tool'&&run.status!=='running'&&!running.has(run.id)&&(()=>{
@@ -238,6 +239,6 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   recoveredNotices.delete(file);
   try{fs.rmSync(file,{force:true});}catch(error){console.warn('Workflow completion notification not cleared:',error.message);}
  }
- return {list,start,stop,member,pause,save,get,dispose,ready,agentIds,orphans,orphanDelivered,storeCompletionNotice,completionNotices,completionNoticeDelivered};
+ return {list,start,stop,stopSession,member,pause,save,get,dispose,ready,agentIds,orphans,orphanDelivered,storeCompletionNotice,completionNotices,completionNoticeDelivered};
 }
 module.exports={createWorkflowService,workflowCoreCommand};

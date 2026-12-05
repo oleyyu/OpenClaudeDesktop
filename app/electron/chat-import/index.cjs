@@ -221,18 +221,6 @@ function createChatImport(deps) {
     return config.sessionMetadata[threadId];
   }
 
-  // MiniMax's handoff bound (targets.mjs minimaxHandoffLimit): the user's own AGENTS.md as the bridge finds it
-  // (acp-bridge agents/minimax.js homeOf: MINIMAX_DATA_DIR, MAVIS_DATA_DIR, ~/.minimax), only stat'ed, and the
-  // app-tools guidance the bridge adds (agent-tools-instructions.cjs).
-  function minimaxLimit(tools) {
-    const dir = text(env?.MINIMAX_DATA_DIR) || text(env?.MAVIS_DATA_DIR) || (home ? path.join(home, ".minimax") : "");
-    let ownBytes = 0;
-    try { const stat = dir ? fs.statSync(path.join(dir, "AGENTS.md")) : null; if (stat?.isFile()) ownBytes = stat.size; } catch {}
-    let appToolsBytes = 0;
-    try { appToolsBytes = Buffer.byteLength(require("../agent-tools-instructions.cjs").INSTRUCTIONS || ""); } catch {}
-    return (params) => tools.minimaxHandoffLimit(params, { ownBytes, appToolsBytes });
-  }
-
   async function runImport(p, core) {
     const tools = await targets();
     const budgets = tools.importBudgets(core.contextWindow ?? null, core.id);
@@ -252,7 +240,6 @@ function createChatImport(deps) {
       ...(fork ? { fork: (threadId) => fork(threadId, owner, { folder }) } : {}),
       ...(importThread ? { importThread: async (params) => unwrapRpc(await importThread(params, owner)) } : {}),
       discard: (threadId) => discard?.(threadId, owner),
-      ...(core.id === "minimax" ? { handoffLimit: minimaxLimit(tools) } : {}),
     });
     if (result.details?.length) console.warn("Import Chat History:", result.details.join("; "));
     // A moved session names the core it came from (fromCore) and the session there (sourceId).

@@ -26,7 +26,7 @@
     }
   ],
   "output": "assets/legacy-utilities.css",
-  "outputSha256": "1e87b63a1f05e99c5fa0fdb6c68325d3551da98d6b657dada1587a5535da5bfc",
+  "outputSha256": "3c5e7328963c0403e8ec527e1a0efb31b5db15f0591ae7f3fde84035cb97b22f",
   "note": "Only absent utilities whose exact class token is still named by a src string literal, template fragment or CSS selector, plus their missing theme tokens. Hits list the owning file/binding, its generator and source version; reachable is informational (rules are never dropped for it). Remove as owning modules migrate.",
   "scanner": {
     "mode": "class-token",
@@ -439,6 +439,28 @@
       "sha256": "80c5724685ca4b7e639811f55a4ecac1f7b4683123ada15016c9d94788ffd4e4",
       "contexts": [],
       "fragmentSha256": "80c5724685ca4b7e639811f55a4ecac1f7b4683123ada15016c9d94788ffd4e4"
+    },
+    {
+      "selector": ".text-\\[length\\:var\\(--df-row-font\\,13px\\)\\]",
+      "references": [
+        {
+          "className": "text-[length:var(--df-row-font,13px)]",
+          "hits": [
+            {
+              "file": "src/source-sidebar-core-drop.jsx",
+              "binding": "ROW",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            }
+          ]
+        }
+      ],
+      "start": 450865,
+      "end": 450944,
+      "sha256": "9078f6232776f300bfeb2f10de9330b088fdaf85ba937ee0341428cc69683995",
+      "contexts": [],
+      "fragmentSha256": "9078f6232776f300bfeb2f10de9330b088fdaf85ba937ee0341428cc69683995"
     },
     {
       "selector": ".after\\:border-alpha-1:after",

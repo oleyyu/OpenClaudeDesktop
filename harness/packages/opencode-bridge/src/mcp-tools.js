@@ -124,6 +124,7 @@ export class McpToolCache {
         // readOnly: the server marks the tool read-only and not destructive (MCP ToolAnnotations), so it needs no card.
         return tools.filter((tool) => typeof tool?.name === 'string').map((tool) => ({
           name: tool.name, description: typeof tool.description === 'string' ? tool.description : '',
+          ...(tool.inputSchema && typeof tool.inputSchema === 'object' ? { inputSchema: tool.inputSchema } : {}),
           readOnly: tool.annotations?.readOnlyHint === true && tool.annotations?.destructiveHint !== true,
         }))
       } catch (error) {

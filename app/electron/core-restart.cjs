@@ -22,9 +22,10 @@ function changeNeedsRestart(operation, result) {
  * getClient(): the current core client. idle(client): resolves true when no session, workflow, goal, starting
  * operation or background command runs on it. restart(client): replaces it with a new client (main.cjs Reconnect).
  */
-function createCoreRestart({ getClient, idle, restart }) {
+function createCoreRestart({ getClient, idle, syncIdle = null, restart }) {
   let owner = null, running = null;
   const pending = (client = getClient()) => !!client && owner === client;
+  const isSyncIdle = (client) => typeof syncIdle !== "function" || syncIdle(client) === true;
   function mark(client = getClient()) { if (client) owner = client; }
   function noteCustomize(operation, result, client = getClient()) {
     if (changeNeedsRestart(operation, result)) mark(client);
@@ -34,11 +35,13 @@ function createCoreRestart({ getClient, idle, restart }) {
   async function beforeNewSession() {
     if (running) return running;
     const client = getClient();
-    if (!pending(client)) return false;
+    if (!pending(client) || !isSyncIdle(client)) return false;
     running = (async () => {
-      if (!(await idle(client)) || getClient() !== client || !pending(client)) return false;
+      if (!isSyncIdle(client)) return false;
+      if (!(await idle(client)) || getClient() !== client || !pending(client) || !isSyncIdle(client)) return false;
       owner = null;
-      await restart(client);
+      const done = await restart(client);
+      if (done === false) { if (getClient() === client) owner = client; return false; }
       return true;
     })();
     try { return await running; } finally { running = null; }

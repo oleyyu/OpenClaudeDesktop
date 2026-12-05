@@ -18,6 +18,7 @@ import { changeKind, changePath, fileAction } from "./file-tool-model.mjs";
 import { computerUseAction, computerUseToolName } from "./computer-use-model.mjs";
 import { OWN_COMPUTER_USE_TOOLS, SHARED_TOOL_NAMES, ownComputerUseTool } from "../electron/computer-use/actions.mjs";
 import { mcpCallOf, mcpServerSegmentOf, VISUALIZE_SERVER_NAME, VISUALIZE_TOOLS } from "./mcp-app-model.mjs";
+import { connectionInterrupted, planSuperseded } from "./item-observation.mjs";
 
 const str = (value) => (typeof value === "string" ? value : "");
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -53,10 +54,11 @@ export const APP_SERVER = "code_desktop";
 export const DYNAMIC_TOOLS = Object.freeze({
   // DeepSeek Harness (codex-app-server) and the renamed OpenCode / ACP tools
   todo_write: "TodoWrite", todowrite: "TodoWrite", TodoWrite: "TodoWrite",
+  update_steps: "TodoWrite", "Run update_steps": "TodoWrite", write_todos: "TodoWrite",
   skill: "Skill", Skill: "Skill",
   exit_plan_mode: "ExitPlanMode", plan_exit: "ExitPlanMode", ExitPlanMode: "ExitPlanMode",
   enter_plan_mode: "EnterPlanMode", EnterPlanMode: "EnterPlanMode",
-  ask_user_question: "AskUserQuestion", question: "AskUserQuestion", AskUserQuestion: "AskUserQuestion",
+  ask_user_question: "AskUserQuestion", ask_question: "AskUserQuestion", question: "AskUserQuestion", AskUserQuestion: "AskUserQuestion",
   job_output: "TaskOutput", TaskOutput: "TaskOutput", BashOutput: "TaskOutput",
   job_list: "TaskList", TaskList: "TaskList",
   job_kill: "TaskStop", TaskStop: "TaskStop", KillShell: "TaskStop",
@@ -67,6 +69,15 @@ export const DYNAMIC_TOOLS = Object.freeze({
   task: "Task", Task: "Task", Agent: "Agent", SendMessage: "SendMessage",
   TaskCreate: "TaskCreate", TaskUpdate: "TaskUpdate", TaskGet: "TaskGet",
   EnterWorktree: "EnterWorktree", ExitWorktree: "ExitWorktree",
+  // Other agents' tool names, as an imported conversation's rows carry them (chat-import: Codex shell / exec_command /
+  // apply_patch, Gemini and Qwen run_shell_command / replace / grep_search / google_web_search, Kimi Shell / ReadFile /
+  // StrReplaceFile / SearchWeb / FetchURL, OpenCode bash / read / edit / write / list): the rows of the same tools.
+  shell: "Bash", bash: "Bash", Shell: "Bash", exec_command: "Bash", local_shell: "Bash", run_shell_command: "Bash", run_terminal_cmd: "Bash",
+  read: "Read", ReadFile: "Read", view: "Read",
+  write: "Write", WriteFile: "Write", create_file: "Write",
+  edit: "Edit", replace: "Edit", apply_patch: "Edit", StrReplaceFile: "Edit", str_replace: "Edit", search_replace: "Edit",
+  grep_search: "Grep", search_file_content: "Grep", list: "LS", ls: "LS", list_dir: "LS",
+  google_web_search: "WebSearch", SearchWeb: "WebSearch", FetchURL: "WebFetch",
 });
 /**
  * The host's app tools (the code_desktop MCP server) under the names Claude Desktop gives the same tools: its built-in
@@ -211,6 +222,7 @@ const failed = (item) => item.status === "failed" || item.result?.isError === tr
 
 /** The SDK status (and Bc's flags) of an engine item. `awaiting`: an unresolved approval names it. */
 export function sdkToolStatus(item, awaiting = false) {
+  if (item?.[connectionInterrupted] === true) return { status: "unknown", isError: false, unknown: true };
   const status = str(item?.status);
   if (item?.type === "imageGeneration" && ["generating", "inProgress", "in_progress"].includes(status)) return { status: awaiting ? "awaiting_approval" : "running" };
   if (RUNNING.has(status)) return { status: awaiting ? "awaiting_approval" : "running" };
@@ -218,6 +230,76 @@ export function sdkToolStatus(item, awaiting = false) {
   if (DECLINED.has(status)) return { status: "error", isError: true, rejected: true };
   if (failed(item)) return { status: "error", isError: true };
   return { status: "completed", isError: false };
+}
+
+// A dynamic tool's arguments as the official rows read them. A conversation imported before its calls' arguments
+// travelled whole (chat-import convert.mjs toolCallDisplay) holds only their text form's arguments line, {input}: the
+// command, `update <path>` for an edit, the query or URL, else the arguments as JSON — so a lone JSON object there is the
+// arguments, and the line is the command / file / query / URL of a call that has none. Other agents name the same
+// arguments otherwise (absolute_path, dir_path, …): the official names are added beside theirs.
+const firstText = (...values) => values.find((value) => typeof value === "string" && value) ?? "";
+function dynamicInput(input) {
+  if (typeof input.input !== "string" || Object.keys(input).length !== 1) return input;
+  try { const value = JSON.parse(input.input); if (record(value)) return value; } catch {}
+  return input;
+}
+function aliasedInput(name, input, superseded = false) {
+  const line = typeof input.input === "string" && Object.keys(input).length === 1 ? input.input : "";
+  const rest = line ? {} : input;
+  switch (name) {
+    case "Bash": {
+      if (str(input.command)) return input;
+      const command = str(input.code) || (Array.isArray(input.cmd) ? input.cmd.filter((part) => typeof part === "string").join(" ") : firstText(input.cmd, input.script)) || line;
+      return { ...rest, command };
+    }
+    case "Read": {
+      const file = str(input.file_path) || firstText(input.absolute_path, input.filePath, input.path, input.target_file, input.notebook_path) || line.split("\n")[0];
+      return file && !str(input.file_path) ? { ...rest, file_path: file } : input;
+    }
+    case "Edit": case "Write": case "MultiEdit": case "NotebookEdit": {
+      const named = /^(?:add|update|delete) (.+)$/.exec(line.split("\n")[0])?.[1] ?? "";
+      const file = str(input.file_path) || firstText(input.filePath, input.path, input.absolute_path, input.target_file, input.notebook_path) || named;
+      return file && !str(input.file_path) ? { ...rest, file_path: file } : input;
+    }
+    case "Grep": case "Glob": {
+      const pattern = str(input.pattern) || firstText(input.query, input.regex, input.glob_pattern);
+      const dir = str(input.path) || firstText(input.dir_path, input.directory, input.dir);
+      const include = name === "Grep" ? str(input.glob) || firstText(input.include, input.file_pattern) : "";
+      if (!pattern) return input;
+      return { ...input, pattern, ...(dir ? { path: dir } : {}), ...(include ? { glob: include } : {}) };
+    }
+    case "LS": {
+      const dir = str(input.path) || firstText(input.dir_path, input.directory, input.relative_workspace_path, input.target_directory) || line;
+      return dir && !str(input.path) ? { ...rest, path: dir } : input;
+    }
+    case "WebSearch": {
+      const query = str(input.query) || (Array.isArray(input.queries) ? input.queries.filter((value) => typeof value === "string").join(", ") : "") || line;
+      return query && !str(input.query) ? { ...rest, query } : input;
+    }
+    case "WebFetch": {
+      const url = str(input.url) || (/^https?:\/\/\S+$/.test(line) ? line : "");
+      return url && !str(input.url) ? { ...rest, url } : input;
+    }
+    case "TodoWrite": {
+      const raw = Array.isArray(input.todos) ? input.todos : Array.isArray(input.steps) ? input.steps : null;
+      if (!raw) return input;
+      const needsMap = !Array.isArray(input.todos) || raw.some((entry) => record(entry) && (
+        !str(entry.content) || !["pending", "in_progress", "completed"].includes(entry.status)
+        || (superseded && (entry.status === "in_progress" || entry.status === "inProgress"))
+      ));
+      if (!needsMap) return input;
+      const todos = raw.filter(record).map((entry) => {
+        const base = str(entry.content) || str(entry.title) || str(entry.description) || str(entry.text) || str(entry.step);
+        const content = entry.status === "failed" && base && !base.startsWith("[failed]") ? `[failed] ${base}` : base;
+        const status = ["completed", "done", "skipped", "failed", "cancelled", "canceled"].includes(entry.status) ? "completed"
+          : entry.status === "in_progress" || entry.status === "inProgress" ? (superseded ? "pending" : "in_progress") : "pending";
+        const activeForm = str(entry.activeForm);
+        return { ...(str(entry.id) ? { id: str(entry.id) } : {}), content, status, ...(activeForm ? { activeForm } : {}) };
+      }).filter((entry) => entry.content);
+      return { ...rest, todos };
+    }
+    default: return input;
+  }
 }
 
 /** The input of an engine item's tool_use (fileChange: the first change; see sdkTools for the others). */
@@ -246,13 +328,19 @@ export function sdkToolInput(item) {
         ...(item.receiverThreadIds?.[0] ? { to: item.receiverThreadIds[0] } : {}) };
     }
     case "dynamicToolCall": {
-      const input = args(item);
+      const input = dynamicInput(args(item));
       const name = sdkToolName(item);
       if (name === "Skill" && !str(input.skill) && str(input.name)) return { ...input, skill: input.name };
-      if (name === "Bash" && !str(input.command)) return { ...input, command: str(input.code) || str(input.command) };
+      const superseded = item?.[planSuperseded] === true || item?.[connectionInterrupted] === true;
+      return aliasedInput(name, input, superseded);
+    }
+    default: {
+      const input = args(item);
+      if (sdkToolName(item) === "TodoWrite") {
+        return aliasedInput("TodoWrite", input, item?.[planSuperseded] === true || item?.[connectionInterrupted] === true);
+      }
       return input;
     }
-    default: return args(item);
   }
 }
 

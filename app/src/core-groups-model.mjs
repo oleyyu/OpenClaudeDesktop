@@ -8,6 +8,8 @@ const modelKey = (model) => model?.model || model?.id;
 
 /** localStorage: the cores Import Core put in the sidebar, in the order they were added. */
 export const SIDEBAR_CORES_KEY = "openclaude.sidebarCores";
+/** localStorage: "1" while the Code sidebar hides sessions (and empty sections) of other cores. */
+export const HIDE_OTHER_CORES_KEY = "openclaude.hideOtherCores";
 /** localStorage: each core's model catalog as it last reported it ({[core]: {at, models}}). */
 export const CORE_CATALOGS_KEY = "openclaude.coreCatalogs";
 const MAX_CORES = 32, MAX_MODELS = 400;
@@ -35,6 +37,21 @@ export function removeSidebarCore(storage, id) {
   const next = readSidebarCores(storage).filter((entry) => entry !== id);
   writeJson(storage, SIDEBAR_CORES_KEY, next);
   return next;
+}
+/** Whether the Code sidebar currently hides sessions of other agent cores. */
+export function readHideOtherCores(storage) {
+  try { return storage?.getItem(HIDE_OTHER_CORES_KEY) === "1"; } catch { return false; }
+}
+/** Persists whether the Code sidebar hides sessions of other agent cores. */
+export function writeHideOtherCores(storage, hidden) {
+  const next = hidden === true;
+  try { if (next) storage?.setItem(HIDE_OTHER_CORES_KEY, "1"); else storage?.removeItem(HIDE_OTHER_CORES_KEY); } catch { /* private mode */ }
+  return next;
+}
+/** Keeps only the running core's sessions when `hide` is on; returns `sessions` unchanged otherwise. */
+export function filterOtherCoreSessions(sessions, { hide = false, isForeign = () => false } = {}) {
+  if (!hide || !Array.isArray(sessions)) return Array.isArray(sessions) ? sessions : [];
+  return sessions.filter((session) => !isForeign(session));
 }
 
 // The fields of a catalog entry the menus read (model-menu-model.mjs: modelKey, modelProviderId, providerModelName,

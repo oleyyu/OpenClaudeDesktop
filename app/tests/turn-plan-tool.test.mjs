@@ -223,3 +223,47 @@ test('the server instructions carry no host wording about the task list (the off
   assert.ok(!INSTRUCTIONS.includes('update_plan'));
   assert.match(INSTRUCTIONS, /Verifying changes in the preview/);
 });
+
+test('markSupersededTodos and withTurnBoxRows clear stale in_progress spinners on superseded or settled update_steps', async () => {
+  const { planSuperseded } = await import('../src/item-observation.mjs');
+  const { markSupersededTodos, withTurnBoxRows, taskTodosOf, codeTurnTail } = await import('../src/turn-plan-model.mjs');
+  const { sdkToolInput } = await import('../src/transcript-sdk-tools.mjs');
+  const { todoChecklist } = await import('../src/generic-tool-model.mjs');
+  const stepCall = (id, turnId, steps, extra = {}) => ({
+    id, turnId, type: 'dynamicToolCall', namespace: null, tool: 'update_steps', status: 'completed',
+    arguments: { steps }, ...extra,
+  });
+  const first = stepCall('u1', 't1', [{ title: 'Inspect', status: 'in_progress' }, { title: 'Edit', status: 'pending' }]);
+  const second = stepCall('u2', 't1', [{ title: 'Inspect', status: 'completed' }, { title: 'Edit', status: 'in_progress' }]);
+  const prompt = { id: 'p1', turnId: 't1', type: 'userMessage', content: [{ type: 'text', text: 'Go' }] };
+
+  // Active turn with two update_steps: earlier u1 is superseded, latest u2 stays live.
+  const active = markSupersededTodos([prompt, first, second], { responding: true, activeTurnId: 't1' });
+  assert.equal(active[1][planSuperseded], true);
+  assert.equal(active[2][planSuperseded], undefined);
+  assert.equal(sdkToolInput(active[1]).todos[0].status, 'pending');
+  assert.equal(sdkToolInput(active[2]).todos[1].status, 'in_progress');
+  assert.equal(todoChecklist(active[1])[0].status, 'pending');
+  assert.equal(todoChecklist(active[2])[1].status, 'inProgress');
+
+  // Settled turn (responding: false): both u1 and u2 are superseded so no spinner remains.
+  const settled = markSupersededTodos([prompt, first, second], { responding: false, activeTurnId: null });
+  assert.equal(settled[1][planSuperseded], true);
+  assert.equal(settled[2][planSuperseded], true);
+  assert.equal(sdkToolInput(settled[2]).todos[1].status, 'pending');
+
+  // Interrupted active turn: latest u2 is also superseded.
+  const cut = markSupersededTodos([prompt, first, second], { responding: true, activeTurnId: 't1', interruptedTurns: { t1: true } });
+  assert.equal(cut[2][planSuperseded], true);
+
+  // Followed by non-failed update_plan: withTurnBoxRows strips update_plan and marks prior update_steps superseded.
+  const updatePlan = { id: 'up1', turnId: 't1', type: 'mcpToolCall', server: 'code_desktop', tool: 'update_plan', status: 'completed', arguments: { items: [{ content: 'All done', status: 'completed' }], scope: 'first_task' } };
+  const afterPlan = markSupersededTodos(withTurnBoxRows([prompt, second, updatePlan]), { responding: true, activeTurnId: 't1' });
+  assert.equal(afterPlan.length, 2);
+  assert.equal(afterPlan[1][planSuperseded], true);
+
+  // taskTodosOf and codeTurnTail support update_steps and mark interrupted turns cut short.
+  assert.equal(taskTodosOf([prompt, second]).length, 2);
+  const cutTail = codeTurnTail({ items: [prompt, second], latestPromptId: 'p1', activeTurnId: null, interruptedTurns: { t1: true } });
+  assert.equal(cutTail.planCutShort, true);
+});

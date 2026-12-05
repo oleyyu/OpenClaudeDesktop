@@ -3,11 +3,11 @@ import { SettingsGroup, settingRow } from './source-settings-kit.jsx';
 import { SourceSettingsButton } from './source-settings-button.jsx';
 import { SourceDialog, SourceDialogFooter } from './source-dialog.jsx';
 import { cleanErrorReason } from './action-error-model.mjs';
-import { coreById, coreForEngine, coreName, registerCores } from '../electron/core-registry.mjs';
+import { coreById, coreForEngine, registerCores } from '../electron/core-registry.mjs';
 import { getAssistantName } from '../electron/i18n/index.mjs';
 import { useExtensionImport, SourceExtensionDropZone } from './source-extension-import.jsx';
 import { SourceBrandLogo } from './source-brand-logo.jsx';
-import { t, tn } from '../electron/i18n/index.mjs';
+import { t } from '../electron/i18n/index.mjs';
 import './source-profile-setting.css';
 import './commands-settings.css';
 import './cores-settings.css';
@@ -35,7 +35,7 @@ function InstallDialog({ core, restart, busy, onCancel, onConfirm }) {
   const source = core.release?.url ? new URL(core.release.url) : null;
   const update = !!core.appInstall && core.updateAvailable === true;
   const description = [
-    t('{size} from {host}, checksum-verified, kept in app data. Your own installs aren’t touched.', { size: mb(core.release.size), host: source ? `${source.host}${source.pathname.split('/').slice(0, 3).join('/')}` : '' }),
+    t('{size} from {host}. It is checked against the release checksum and kept in the app’s data folder; your own installs aren’t touched.', { size: mb(core.release.size), host: source ? `${source.host}${source.pathname.split('/').slice(0, 3).join('/')}` : '' }),
     restart ? t('{core} restarts on the new version once it is installed.', { core: core.name }) : null,
     restart && busy ? t('A response is running or waiting for your approval; restarting stops it.') : null,
   ].filter(Boolean).join(' ');
@@ -193,30 +193,6 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
       description: t('{core} is running from this pack. It stops, and OpenClaude Desktop switches to the core chosen next.', { core: pack.name }) + busyNote(), run: go });
   };
 
-  // The running core's own import of an older install (capabilities.legacyMigration: Kimi Code's `kimi migrate`, which
-  // its terminal offers on first launch and ACP never does): settings only, or settings and the old conversations.
-  const migrates = !!boot?.connected && boot?.core?.capabilities?.legacyMigration === true;
-  const [migration, setMigration] = useState(null), [migrated, setMigrated] = useState(null);
-  useEffect(() => {
-    if (!migrates) { setMigration(null); return undefined; }
-    let live = true;
-    Promise.resolve(desktopCall('rpc', { method: 'codeDesktop/migration/read', params: {} })).then(result => { if (live) setMigration(result?.migration ?? null); }, () => { if (live) setMigration(null); });
-    return () => { live = false; };
-  }, [migrates, desktopCall, migrated]);
-  const migrate = configOnly => act('core-migration', async () => {
-    const result = await desktopCall('rpc', { method: 'codeDesktop/migration/run', params: { configOnly } });
-    setMigrated(result?.complete === false ? 'incomplete' : 'done');
-    await onReconnect?.();
-  });
-  const coreLabel = coreName(boot?.core);
-  const migrationRow = migrates && (migration || migrated) ? [settingRow('core-migration', t('Bring over your kimi-cli setup'),
-    migrated ? (migrated === 'done' ? t('Done. {core} now has your kimi-cli settings.', { core: coreLabel }) : t('{core} brought over what it could. Some items were skipped; its migration-report.json in {core}’s folder lists them.', { core: coreLabel }))
-      : migration.sessions > 0 ? tn(migration.sessions, '{core} found the settings, connectors and {count} conversation of the older kimi-cli on this Mac.', '{core} found the settings, connectors and {count} conversations of the older kimi-cli on this Mac.', { core: coreLabel })
-        : t('{core} found the settings and connectors of the older kimi-cli on this Mac.', { core: coreLabel }),
-    migrated ? null : <div className="ccmd-actions">
-      <SourceSettingsButton size="sm" variant="ghost" busy={pending === 'core-migration'} disabled={!!pending} data-core-migrate="config" onClick={() => migrate(true)}>{t('Settings only')}</SourceSettingsButton>
-      {migration.sessions > 0 && <SourceSettingsButton size="sm" variant="primary" busy={pending === 'core-migration'} disabled={!!pending} data-core-migrate="all" onClick={() => migrate(false)}>{tn(migration.sessions, 'Settings + {count} conversation', 'Settings + {count} conversations', { count: migration.sessions })}</SourceSettingsButton>}
-    </div>)] : [];
   const rows = (state?.cores ?? []).map(core => {
     const id = `core-${core.id}`, isRunning = running === core.id && boot?.connected;
     return settingRow(id, <span className="cores-title"><SourceBrandLogo brand={core.brand} size={28} className="cores-logo" />{core.name}<span className="cores-vendor">{core.vendor}</span>
@@ -240,9 +216,8 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
 
   return <div className="ccmd-page cores-page">
     <SettingsGroup title={t('Cores')} rowErrors={rowErrors} showErrorReason rows={[
-      settingRow('cores-intro', t('Agent cores'), t('The core is the agent that runs your sessions. Download only the ones you use; your settings apply to all.'), null),
+      settingRow('cores-intro', t('Agent cores'), t('OpenClaude Desktop is the frame; the core is the agent that runs your sessions. Download only the cores you use. Your instructions, tools and permission modes apply to whichever core is running.'), null),
       ...(state ? rows : [settingRow('cores-loading', t('Loading…'), '', null)]),
-      ...migrationRow,
     ]}/>
     <SettingsGroup title={t('Extension packs')} rowErrors={rowErrors} showErrorReason rows={[
       ...packs.map(pack => settingRow(`pack-${pack.id}`, <span className="cores-title"><SourceBrandLogo brand={coreForEngine(pack.id).brand} size={28} className="cores-logo" />{pack.name}<span className="cores-vendor">{pack.vendor}</span><span className="ccmd-badge">{pack.version}</span></span>,

@@ -48,14 +48,6 @@ function serverWith({ child = fakeChild(), fake = createV2Fake(), timing = {}, e
 
 // ---------------------------------------------------------------- detectApi
 
-test('detectApi: MiMo is v1 without running anything, even with the override', async () => {
-  let ran = 0
-  const exec = () => { ran++ }
-  assert.deepEqual(await detectApi(FLAVORS.mimo, '/bin/mimo', { env: { CODE_DESKTOP_OPENCODE_API: 'v2' }, exec }), { api: 'v1', version: null, source: 'mimo' })
-  assert.equal(ran, 0)
-  assert.equal(withApi(FLAVORS.mimo, 'v2'), FLAVORS.mimo, 'MiMo never gets the v2 API')
-})
-
 test('detectApi: CODE_DESKTOP_OPENCODE_API forces the generation without running the binary', async () => {
   let ran = 0
   const exec = () => { ran++ }
@@ -103,7 +95,6 @@ test('detectApi: `--version` major ≥ 2 is v2, 1.x is v1, no version is v1 (log
 
 test('the frozen flavors default to v1, and withApi copies one with its generation', () => {
   assert.equal(FLAVORS.opencode.api, 'v1')
-  assert.equal(FLAVORS.mimo.api, 'v1')
   const v2 = withApi(FLAVORS.opencode, 'v2')
   assert.equal(v2.api, 'v2')
   assert.equal(v2.id, 'opencode')

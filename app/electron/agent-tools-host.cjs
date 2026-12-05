@@ -165,6 +165,7 @@ function createAgentToolsHost({
   isToolListed = () => true,
   requestApproval = async () => false,
   refuseCall = () => null,
+  isSubAgent = () => false,
   deferredGroups = () => [],
   stableLoadTool = () => false,
   prefersSharedTool = () => false,
@@ -290,7 +291,7 @@ function createAgentToolsHost({
     sessions: "list_sessions, get_session, list_events, set_session_title: read the user's other sessions (one they @-mention) and name this one",
     host: "tools that open a file in the user's editor or show it in Finder",
     window: "get_window_layout, open_session_in, close_split, set_sidebar_collapsed: read the app's window layout and arrange where this session shows",
-    browser: "chrome_navigate, chrome_read_page, chrome_find, chrome_form_input, chrome_computer, chrome_javascript_tool, chrome_read_console_messages, chrome_read_network_requests, chrome_browser_batch, chrome_tabs_create_mcp, chrome_tabs_context_mcp: read, debug and operate pages in the user's own Chrome (Claude in Chrome)",
+    browser: "chrome_navigate, chrome_read_page, chrome_screenshot, chrome_computer, chrome_javascript_tool…: read, debug, screenshot and operate pages in the user's Chrome (Claude in Chrome)",
   };
   // load_tools groups by server: identity (a session, or none for a server shared by a folder) and the server's folder.
   const loads = new Map(); // key → Set<group>
@@ -435,17 +436,25 @@ function createAgentToolsHost({
   }
 
   const ids = (value) => (typeof value === "string" && value && value.length <= 200 ? value : null);
-  /** The thread the core says is calling (Codex _meta.threadId), else null: information only (see the header). */
-  const callerOf = (meta) => ids(meta?.threadId);
-  function context(session, signal, meta = {}) {
+  /** The thread/conversation/agent the core says is calling (_meta.threadId / conversationId / agentId), else null. */
+  const callerOf = (meta) => ids(meta?.threadId) ?? ids(meta?.conversationId) ?? ids(meta?.conversation_id) ?? ids(meta?.agentId) ?? ids(meta?.agent_id);
+  const subAgentCall = (meta, sessionId, connection = null) => {
     const caller = callerOf(meta);
+    if (meta?.subAgent === true || meta?.subagent === true || connection?.subAgent === true) return true;
+    if (ids(meta?.agentId) || ids(meta?.agent_id)) return true;
+    if (caller && caller !== sessionId) return true;
+    try { return isSubAgent({ sessionId, caller, meta, connection }) === true; } catch { return false; }
+  };
+  function context(session, signal, meta = {}, connection = null) {
+    const caller = callerOf(meta);
+    const subAgent = subAgentCall(meta, session.id, connection);
     const ctx = {
       sessionId: session.id,
       cwd: session.cwd ?? null,
       signal,
       // The core's own names for this call, when it sends them (Codex: _meta.callId / _meta.itemId), and the thread
-      // calling (thread; subAgent: a sub-agent thread of the session, Codex's spawn_agent, not the session's own).
-      call: { callId: ids(meta?.callId), itemId: ids(meta?.itemId), thread: caller, subAgent: !!caller && caller !== session.id },
+      // calling (thread; subAgent: a sub-agent thread/conversation of the session, not the session's own).
+      call: { callId: ids(meta?.callId), itemId: ids(meta?.itemId), thread: caller, subAgent },
       requestApproval: (request = {}, options = {}) => requestApproval(session, request, { ...options, signal: options?.signal ?? signal, call: options?.call ?? ctx.call }),
       log: (...args) => logger.log?.("[agent tools]", session.id, ...args),
     };
@@ -465,7 +474,7 @@ function createAgentToolsHost({
     // A surface's tools (a module's `surfaces`) answer that surface's sessions only, whatever list the core holds.
     if (!servedToSurface(entry, typeof identity === "string" && identity ? identity : session.id)) throw new Error(`${name} isn’t available in this session.`);
     const caller = callerOf(meta);
-    if (entry.tool.mainOnly === true && caller && caller !== session.id)
+    if (entry.tool.mainOnly === true && subAgentCall(meta, session.id, connection))
       throw new Error(`${name} is for the main conversation only: a sub-agent can’t use it. Finish your task and report back; the main agent can use ${name} if it is needed.`);
     const refusal = refuseCall(session, name);
     if (typeof refusal === "string" && refusal) throw new Error(refusal);
@@ -476,7 +485,7 @@ function createAgentToolsHost({
     const record = { controller, session: session.id, caller };
     pendingCalls.add(record);
     try {
-      const result = toolResult(await entry.tool.handler(args && typeof args === "object" ? args : {}, context(session, controller.signal, meta)));
+      const result = toolResult(await entry.tool.handler(args && typeof args === "object" ? args : {}, context(session, controller.signal, meta, connection)));
       rememberImages(session.id, name, result);
       return result;
     } catch (error) {
@@ -533,7 +542,7 @@ function createAgentToolsHost({
     const callControllers = new Map(); // channel request id → the call's AbortController
     const send = (message) => { if (!socket.destroyed) socket.write(JSON.stringify(message) + "\n"); };
     let closed = null;
-    const entry = { socket, send, get identity() { return identity; }, closed: new Promise((resolve) => { closed = resolve; }), listWaiters: new Set(), loaded: null, folder: null };
+    const entry = { socket, send, get identity() { return identity; }, closed: new Promise((resolve) => { closed = resolve; }), listWaiters: new Set(), loaded: null, folder: null, subAgent: false };
     socket.setEncoding("utf8");
     const authTimer = setTimeout(() => { if (!authed) socket.destroy(); }, 5000);
     socket.on("data", (chunk) => {
@@ -559,6 +568,7 @@ function createAgentToolsHost({
           entry.loaded = rememberedLoads(identity, message?.cwd);
           // The folder it runs in: what a server that names no session is listed by (surfaceOf).
           entry.folder = folderOf(message?.cwd);
+          entry.subAgent = message?.subAgent === true;
           connections.add(entry);
           // The welcome names the session's instructions when they aren't the ones the server sends by itself (a Cowork
           // session's: agent-tools-instructions.cjs); the server answers its core's initialize with them.

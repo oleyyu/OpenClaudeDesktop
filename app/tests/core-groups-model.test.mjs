@@ -4,8 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { addSidebarCore, coreCatalog, coreSessionBuckets, importCoreRows, moveModelMenu, readSidebarCores, rememberCoreCatalog, removeSidebarCore,
-  sidebarCoreList, CORE_CATALOGS_KEY } from "../src/core-groups-model.mjs";
+import { addSidebarCore, coreCatalog, coreSessionBuckets, filterOtherCoreSessions, importCoreRows, moveModelMenu, readHideOtherCores, readSidebarCores,
+  rememberCoreCatalog, removeSidebarCore, sidebarCoreList, writeHideOtherCores, CORE_CATALOGS_KEY, HIDE_OTHER_CORES_KEY } from "../src/core-groups-model.mjs";
 
 const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 const memoryStorage = () => { const map = new Map(); return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k), map }; };
@@ -93,13 +93,32 @@ test("Import Core's rows: in the sidebar, ready to add, to install (release or b
   ]);
 });
 
-test("host wiring: Import Core row, Group by › Core answers, section drops and the model menu", () => {
+test("hide other cores preference: persisted in localStorage and filters foreign sessions without dropping them", () => {
+  const storage = memoryStorage();
+  assert.equal(readHideOtherCores(storage), false);
+  assert.equal(writeHideOtherCores(storage, true), true);
+  assert.equal(storage.getItem(HIDE_OTHER_CORES_KEY), "1");
+  assert.equal(readHideOtherCores(storage), true);
+  assert.equal(writeHideOtherCores(storage, false), false);
+  assert.equal(storage.getItem(HIDE_OTHER_CORES_KEY), null);
+  assert.equal(readHideOtherCores(storage), false);
+
+  const sessions = [{ id: "a" }, { id: "b", foreignCore: "codex" }, { id: "c" }, { id: "d", foreignCore: "opencode" }];
+  const isForeign = (session) => !!session.foreignCore;
+  assert.equal(filterOtherCoreSessions(sessions, { hide: false, isForeign }), sessions);
+  assert.deepEqual(filterOtherCoreSessions(sessions, { hide: true, isForeign }).map((session) => session.id), ["a", "c"]);
+});
+
+test("host wiring: Import Core row, Group by › Core answers, section drops, other-cores toggle and the model menu", () => {
   const sidebar = read("src/source-sidebar.jsx"), sections = read("src/source-sidebar-sections.jsx");
+  const filter = read("src/source-sidebar-filter-current.jsx");
   const drop = read("src/source-sidebar-core-drop.jsx"), main = read("src/main.jsx");
   assert.match(sidebar, /Import Core/);
   assert.match(sections, /data-core-section/);
+  assert.match(filter, /data-other-cores-toggle=""/);
   assert.match(drop, /const SECTION = "\[data-core-section\]";/);
   assert.match(main, /onOpenImportCore:/);
+  assert.match(main, /otherCoresToggle:/);
   assert.match(main, /onMoveToCore:/);
   assert.match(main, /case "move-model":/);
   assert.match(main, /\["session", "session-title", "titlebar", "move-model"\]\.includes\(menu\?\.kind\) \? <SourceSidebarMenu/, "the drop's model chooser renders");

@@ -144,19 +144,12 @@
 // Shared by the main process (require) and the renderer (import).
 import deepseek from "./cores/deepseek.mjs";
 import codex, { CODEX_PROTOCOL } from "./cores/codex.mjs";
-import zcode from "./cores/zcode.mjs";
 import opencode from "./cores/opencode.mjs";
-import mimo from "./cores/mimo.mjs";
-import kimi from "./cores/kimi.mjs";
-import qwen from "./cores/qwen.mjs";
-import gemini from "./cores/gemini.mjs";
-import minimax from "./cores/minimax.mjs";
 import antigravity from "./cores/antigravity.mjs";
-import claudeCode from "./cores/claude-code.mjs";
 
 export { CODEX_PROTOCOL };
 // Codex is not among them: it comes from its Extension Pack (extensions/codex, cores/codex.mjs), offered once added.
-const BUILT_IN = Object.freeze([deepseek, zcode, opencode, mimo, kimi, qwen, gemini, minimax, antigravity, claudeCode]);
+const BUILT_IN = Object.freeze([deepseek, opencode, antigravity]);
 // Cores from imported Extension Packs (extension-packs.cjs; the renderer gets them in boot.extensionCores). A pack
 // replaces a built-in descriptor with its id, except the built-in DeepSeek core itself.
 let fromPacks = [];

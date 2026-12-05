@@ -124,6 +124,9 @@ const TITLES = {
   // tabs", javascript_tool "Running page script", …); computer by its action (EI), a batch by its steps (XI / AI).
   chrome_navigate: (args) => ({ ...(CHROME_HISTORY[str(args.url)] ?? { verbs: [t("Opening a page"), t("Opened a page"), t("Couldn’t open the page")] }), meta: CHROME_HISTORY[str(args.url)] ? null : host(args.url) }),
   chrome_read_page: (args) => ({ verbs: args.filter === "interactive" ? [t("Reading page (interactive)"), t("Read page (interactive)"), t("Couldn’t read page")] : [t("Reading page"), t("Read page"), t("Couldn’t read page")], meta: str(args.ref_id) || null }),
+  chrome_get_page_text: () => ({ verbs: [t("Reading page text"), t("Read page text"), t("Couldn’t read page text")], meta: null }),
+  chrome_screenshot: () => ({ verbs: [t("Taking screenshot"), t("Took screenshot"), t("Couldn’t take screenshot")], meta: null }),
+  chrome_resize_window: (args) => ({ verbs: [t("Resizing Chrome"), t("Resized Chrome"), t("Couldn’t resize Chrome")], meta: str(args.preset) || (Number.isFinite(args.width) && Number.isFinite(args.height) ? `${args.width} × ${args.height}` : null) }),
   chrome_find: (args) => ({ verbs: [t("Finding on page"), t("Found on page"), t("Couldn’t search the page")], meta: clip(args.query, 60) }),
   chrome_form_input: (args) => ({ verbs: [t("Filling in a field"), t("Filled in a field"), t("Couldn’t fill in a field")], meta: str(args.ref) || null }),
   chrome_computer: (args) => ({ verbs: chromeActionVerbs(args), meta: chromeActionMeta(args) }),
@@ -163,7 +166,7 @@ function chromeActionMeta(args) {
   return point;
 }
 // A batch row: its steps' verbs, each kind once, at most three and "+N" for the rest (2.42304.0 XI / AI, TI = 3).
-const CHROME_STEP_TITLES = { navigate: "chrome_navigate", read_page: "chrome_read_page", find: "chrome_find", form_input: "chrome_form_input", computer: "chrome_computer",
+const CHROME_STEP_TITLES = { navigate: "chrome_navigate", read_page: "chrome_read_page", get_page_text: "chrome_get_page_text", resize_window: "chrome_resize_window", find: "chrome_find", form_input: "chrome_form_input", computer: "chrome_computer",
   javascript_tool: "chrome_javascript_tool", read_console_messages: "chrome_read_console_messages", read_network_requests: "chrome_read_network_requests", tabs_context: "chrome_tabs_context_mcp", tabs_context_mcp: "chrome_tabs_context_mcp", tabs_create: "chrome_tabs_create_mcp", tabs_create_mcp: "chrome_tabs_create_mcp" };
 function chromeBatchVerbs(args) {
   const steps = Array.isArray(args?.actions) ? args.actions : [];

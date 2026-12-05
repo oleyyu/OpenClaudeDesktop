@@ -247,7 +247,6 @@ export class BridgeConfig {
    * opencode.json is per folder while the agent server (and its overlay) is shared, so it is not read here.
    */
   configuredShell() {
-    if (this.flavor.id !== 'opencode') return undefined // MiMo's schema has no `shell` key: $SHELL only.
     const home = this.homeDir()
     const globalDir = path.join(this.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode')
     const files = [...['config.json', 'opencode.json', 'opencode.jsonc'].map((name) => path.join(globalDir, name)),
@@ -269,7 +268,6 @@ export class BridgeConfig {
    * relative to the file that named it.
    */
   userReferences() {
-    if (this.flavor.id !== 'opencode') return {}
     const home = this.homeDir()
     const globalDir = path.join(this.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode')
     const files = [...['config.json', 'opencode.json', 'opencode.jsonc'].map((name) => path.join(globalDir, name)),
@@ -336,17 +334,14 @@ export class BridgeConfig {
     // The chrome-devtools server beside it (app-tools.js devtoolsServer), on the app's preview tabs.
     const devtools = appTools ? devtoolsServer(this.env) : null
     if (devtools && !mcp.disabled.includes(devtools.name)) servers[devtools.name] = opencodeDevtoolsEntry(devtools)
-    // MiMo's mcp.<name>.sampling, merged over the connector's own entry (the overlay is the highest config layer).
-    if (this.flavor.id === 'mimo') for (const [name, policy] of Object.entries(mcp.sampling ?? {})) servers[name] = { ...(servers[name] ?? {}), sampling: policy }
     // OpenCode reads `shell` from config before $SHELL (a user's own `shell` would bypass the
-    // sandbox wrapper), so the overlay points it at the wrapper, which execs that same shell (userShell);
-    // MiMo's schema has no `shell` key and uses $SHELL.
+    // sandbox wrapper), so the overlay points it at the wrapper, which execs that same shell (userShell).
     // share 'manual': a user's `share: "auto"` (or legacy autoshare) would publish every session the bridge creates to a
     // public share page and keep it in sync (share/session.ts create); 'manual' stops that and still lets the session
     // menu's Share link (codeDesktop/thread/share → POST /session/:id/share) publish one session on request. The overlay
     // is the highest-precedence config layer, so it wins over the user's files.
     // Windows: no wrapper, so no `shell` override either (the user's own config, else OpenCode's Windows default).
-    let config = { autoupdate: false, share: 'manual', ...(this.flavor.id === 'opencode' && this.platform !== 'win32' ? { shell: this.shellPath } : {}) }
+    let config = { autoupdate: false, share: 'manual', ...(this.platform !== 'win32' ? { shell: this.shellPath } : {}) }
     const provider = providerOverlay(this.providers(), this.env)
     if (Object.keys(provider).length) config.provider = provider
     if (Object.keys(servers).length) config.mcp = servers
@@ -372,9 +367,7 @@ export class BridgeConfig {
     fs.mkdirSync(path.join(this.configDir, 'plugin'), { recursive: true })
     for (const kind of ['sessions', 'prompts', 'shell']) fs.mkdirSync(path.join(this.runtimeDir, kind), { recursive: true })
     writeAtomic(this.configPath, JSON.stringify(this.overlay(), null, 2) + '\n', 0o600)
-    // MiMo runs a tool with the args tool.execute.before leaves in its output (session/prompt.ts); OpenCode with the
-    // object it passed (session/tools.ts).
-    writeAtomic(path.join(this.configDir, 'plugin', PLUGIN_FILE), pluginSource({ replaceArgs: this.flavor.id === 'mimo' }))
+    writeAtomic(path.join(this.configDir, 'plugin', PLUGIN_FILE), pluginSource({ replaceArgs: false }))
     const shell = this.writeShell()
     // The {env:…} references of OpenClaude Desktop's tools server (app-tools.js) resolve in the agent server's environment.
     const appTools = appToolsServer(this.env) ? { CODE_DESKTOP_AGENT_TOOLS_SOCKET: this.env.CODE_DESKTOP_AGENT_TOOLS_SOCKET, CODE_DESKTOP_AGENT_TOOLS_TOKEN: this.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN } : {}

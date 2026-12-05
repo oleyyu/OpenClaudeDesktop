@@ -1,5 +1,6 @@
 import { t } from "../electron/i18n/index.mjs";
 import { formatDuration } from "./command-row-model.mjs";
+import { describeVerb } from "./description-verb-model.mjs";
 
 // Background task events in the transcript (2.2553.1 ion-dist c06cf64bb Vl/Hl parse <task-notification> into
 // {kind:'task_event', taskId, taskType, status, summary, durationMs}; approval-current.js:44082-44440 M2/N2/P2/F2/aue/R2
@@ -51,11 +52,21 @@ export function workflowTaskEvent(notification) {
     durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null };
 }
 
+// c96d752d0 sXe: `h=t.taskType==="local_agent"||t.taskType==="remote_agent"||t.taskType==="in_process_teammate"`.
+const VERB_TASK_TYPES = new Set(["local_agent", "remote_agent", "in_process_teammate"]);
+
 /** aue (:44297-44400): the settled single row's parts. */
 export function taskEventRow(entry) {
   const status = normalStatus(entry?.status), noun = taskEventNoun(entry?.taskType);
   const running = status === "running";
+  // c96d752d0 sXe: an agent that started or completed with a description reads as the description's tense sentence
+  // (`g=t.description&&m&&h?Dhe(p??t.description)?.[t.status==="running"?"running":"done"]:void 0`, Dhe = c52b02f3f g,
+  // ported as describeVerb), shown alone in place of 'Background agent {status} · {description}'; failed/stopped and a
+  // description whose first word is not a known verb keep that line.
+  const tense = entry?.description && (running || status === "completed") && VERB_TASK_TYPES.has(entry?.taskType)
+    ? describeVerb(entry.description)?.[running ? "running" : "done"] ?? null : null;
   return {
+    tense,
     label: t(SINGLE[noun][status]),
     description: entry?.description || entry?.summary || null,
     elapsed: !running && Number.isFinite(entry?.durationMs) ? t("took {elapsed}", { elapsed: formatDuration(Math.round(entry.durationMs / 1000)) }) : null,
@@ -100,18 +111,32 @@ export function backgroundTaskEventsByTurn(tasks, { items = [], turnTimes = {}, 
   const out = new Map();
   const turnIds = new Set(), itemTurn = new Map(), shown = new Set();
   for (const item of items || []) { if (item?.id) shown.add(item.id); if (item?.turnId) { turnIds.add(item.turnId); if (item.id) itemTurn.set(item.id, item.turnId); } }
-  const starts = [...turnIds].map((id) => [id, Number(turnTimes?.[id]?.startedAt)]).filter(([, at]) => Number.isFinite(at) && at > 0)
-    .map(([id, at]) => [id, at * 1e3]).sort((a, b) => a[1] - b[1]);
+  const turnOrder = [...turnIds];
+  const starts = turnOrder.map((id) => {
+    const tInfo = turnTimes?.[id];
+    const atMs = tInfo?.startedAtMs != null && tInfo?.startedAtMs !== "" ? Number(tInfo.startedAtMs) : NaN;
+    if (Number.isFinite(atMs) && atMs > 0) return { id, atMs, sec: Math.floor(atMs / 1e3), precise: true };
+    const atSec = tInfo?.startedAt != null && tInfo?.startedAt !== "" ? Number(tInfo.startedAt) : NaN;
+    if (Number.isFinite(atSec) && atSec > 0) return { id, atMs: atSec * 1e3, sec: Math.floor(atSec), precise: false };
+    return null;
+  }).filter(Boolean).sort((a, b) => a.atMs - b.atMs);
   const events = [];
   for (const task of tasks || []) {
     if (!["completed", "failed", "stopped"].includes(task?.status)) continue;
     if (task.kind === "bash" ? !(backgroundItemIds.has(task.itemId) || task.taskType) : task.kind !== "agent") continue;
     if (task.status === "completed" && shown.has(task.kind === "bash" ? task.itemId : task.sourceItem?.id)) continue;
-    const completedAt = Number(task.completedAt);
-    if (!Number.isFinite(completedAt)) continue;
+    const completedAt = task.completedAt != null && task.completedAt !== "" ? Number(task.completedAt) : NaN;
+    if (!Number.isFinite(completedAt) || completedAt <= 0) continue;
+    const completedSec = Math.floor(completedAt / 1e3);
     const source = task.kind === "bash" ? itemTurn.get(task.itemId) : task.sourceItem?.turnId ?? itemTurn.get(task.sourceItem?.id);
-    const landed = starts.filter(([, at]) => at <= completedAt).at(-1)?.[0];
-    const turnId = landed && (!source || starts.findIndex(([id]) => id === landed) >= starts.findIndex(([id]) => id === source)) ? landed : source;
+    const strictLanded = starts.filter((entry) => entry.precise ? entry.atMs <= completedAt : (entry.id === source ? entry.sec <= completedSec : entry.sec < completedSec)).at(-1)?.id;
+    const landed = strictLanded ?? (!source ? starts.find((entry) => entry.precise ? entry.atMs <= completedAt : entry.sec <= completedSec)?.id : undefined);
+    const sourceStartIdx = source ? starts.findIndex((entry) => entry.id === source) : -1;
+    const landedStartIdx = landed ? starts.findIndex((entry) => entry.id === landed) : -1;
+    const sourceOrderIdx = source ? turnOrder.indexOf(source) : -1;
+    const landedOrderIdx = landed ? turnOrder.indexOf(landed) : -1;
+    const canLand = landed && (!source || (sourceStartIdx >= 0 ? landedStartIdx >= sourceStartIdx : sourceOrderIdx >= 0 && landedOrderIdx >= sourceOrderIdx));
+    const turnId = canLand ? landed : source;
     if (!turnId || turnId === activeTurnId && turnId === source) continue;
     const durationMs = Number.isFinite(task.durationMs) ? task.durationMs : Number.isFinite(task.startedAt) ? completedAt - task.startedAt : null;
     events.push({ turnId, completedAt, event: { taskKey: task.id, taskType: task.kind === "bash" ? task.taskType ?? "local_bash" : "local_agent",

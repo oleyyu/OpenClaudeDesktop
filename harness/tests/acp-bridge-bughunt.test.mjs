@@ -15,18 +15,16 @@ const tmp = () => { const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpd
 test.after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }) })
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function bridge({ adapter = adapterById('kimi'), env = {}, home = tmp(), onRequest = async () => ({ decision: 'accept' }) } = {}) {
-  const kimiHome = path.join(home, '.kimi-code')
-  fs.mkdirSync(kimiHome, { recursive: true })
+function bridge({ adapter = { ...adapterById('antigravity'), spareHost: false }, env = {}, home = tmp(), onRequest = async () => ({ decision: 'accept' }) } = {}) {
   const logFile = path.join(home, 'agent.log')
   const toServer = new PassThrough()
   const toClient = new PassThrough()
   const server = serve({
     input: toServer, output: toClient, adapter, log: () => {},
     env: {
-      PATH: process.env.PATH, HOME: home, KIMI_CODE_HOME: kimiHome, CODE_DESKTOP_AGENT_BINARY: FAKE_AGENT, CODE_DESKTOP_AGENT_RUNNER: 'node',
+      PATH: process.env.PATH, HOME: home, CODE_DESKTOP_AGENT_BINARY: FAKE_AGENT, CODE_DESKTOP_AGENT_RUNNER: 'node',
       CODE_DESKTOP_NODE_BINARY: process.execPath, CODE_DESKTOP_AGENT_VERSION: '1.0.0', CODE_DESKTOP_BRIDGE_STATE: path.join(home, 'state'), CODE_DESKTOP_ACP_NO_SANDBOX: '1',
-      FAKE_ACP_LOG: logFile, FAKE_ACP_WIRE: path.join(kimiHome, 'sessions', 'wd_test'), ...env,
+      FAKE_ACP_LOG: logFile, ...env,
     },
   })
   const notes = []

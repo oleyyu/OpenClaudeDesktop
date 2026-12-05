@@ -26,6 +26,8 @@ const CONTEXT_WINDOW = 1048576
 // node:sqlite is built into Node 22+ / Electron 44 (DatabaseSync readOnly); loaded once at module init.
 let sqlite = null
 const sqliteReady = import('node:sqlite').then((mod) => { sqlite = mod }).catch(() => {})
+const SQLITE_BUSY_TIMEOUT_MS = 150
+const openReadOnlyDb = (file) => new sqlite.DatabaseSync(file, { readOnly: true, timeout: SQLITE_BUSY_TIMEOUT_MS })
 
 function readVarint(buf, offset) {
   let value = 0
@@ -130,23 +132,101 @@ function readConversationModel(db) {
   }
 }
 
-export function readAntigravitySessionUsage(env, sessionId, { since = 0 } = {}) {
+const CHARS_PER_TOKEN = 4
+
+function splitAntigravityMcpToolName(name, knownServers = []) {
+  const servers = [...new Set(['code_desktop', 'chrome-devtools', ...knownServers.filter((s) => typeof s === 'string' && s)])]
+    .sort((a, b) => b.length - a.length)
+  for (const server of servers) {
+    if (name.startsWith(`mcp_${server}_`)) return { serverName: server, name: name.slice(`mcp_${server}_`.length) }
+  }
+  const rest = name.slice(4)
+  const at = rest.indexOf('_')
+  if (at > 0 && at < rest.length - 1) return { serverName: rest.slice(0, at), name: rest.slice(at + 1) }
+  return { serverName: 'mcp', name: rest || name }
+}
+
+/**
+ * Parse per-category context usage counts from an Antigravity `gen_metadata.data` protobuf blob.
+ * Verified against agy 1.5.21 SQLite conversation databases (both Gemini and Claude models):
+ *   top.f1 -> request payload:
+ *     f1  -> full rendered system prompt text
+ *     f8  -> repeated tool declarations { f1: name, f2: description, f3: schemaJson }
+ *     f16 -> repeated named prompt sections { f1: sectionName, f2: sectionText }
+ *            ('skills' -> Skills, 'mcp_servers' -> MCP server instructions, others -> System prompt)
+ */
+export function parseAntigravityContextBreakdown(buf, { mcpServerNames = [] } = {}) {
+  const top = parseProtoFields(buf)
+  if (!top) return null
+  const payloadField = top.find((f) => f.field === 1 && f.wire === 2 && f.value.length > 0)
+  if (!payloadField) return null
+  const sub = parseProtoFields(payloadField.value)
+  if (!sub) return null
+
+  const categories = {}
+  const mcpTools = []
+  const add = (key, tokens) => {
+    if (tokens > 0) categories[key] = { tokens: (categories[key]?.tokens ?? 0) + tokens }
+  }
+  const tokensOfChars = (chars) => (chars > 0 ? Math.ceil(chars / CHARS_PER_TOKEN) : 0)
+
+  const sections = sub.filter((f) => f.field === 16 && f.wire === 2)
+  if (sections.length > 0) {
+    for (const sec of sections) {
+      const fields = parseProtoFields(sec.value)
+      if (!fields) continue
+      const name = fields.find((f) => f.field === 1 && f.wire === 2)?.value?.toString('utf8') ?? ''
+      const textBuf = fields.find((f) => f.field === 2 && f.wire === 2)?.value
+      const chars = textBuf ? textBuf.toString('utf8').length : 0
+      const tokens = tokensOfChars(chars)
+      if (!tokens) continue
+      if (name === 'skills') add('skills', tokens)
+      else if (name === 'mcp_servers') add('mcpServerInstructions', tokens)
+      else add('systemPrompt', tokens)
+    }
+  } else {
+    const sysField = sub.find((f) => f.field === 1 && f.wire === 2)
+    if (sysField) add('systemPrompt', tokensOfChars(sysField.value.toString('utf8').length))
+  }
+
+  const tools = sub.filter((f) => f.field === 8 && f.wire === 2)
+  for (const tool of tools) {
+    const fields = parseProtoFields(tool.value)
+    if (!fields) continue
+    const name = fields.find((f) => f.field === 1 && f.wire === 2)?.value?.toString('utf8') ?? ''
+    if (!name) continue
+    const desc = fields.find((f) => f.field === 2 && f.wire === 2)?.value?.toString('utf8') ?? ''
+    const schema = fields.find((f) => f.field === 3 && f.wire === 2)?.value?.toString('utf8') ?? ''
+    const chars = name.length + desc.length + schema.length
+    const tokens = tokensOfChars(chars > 0 ? chars : tool.value.length)
+    if (!tokens) continue
+    if (/^mcp_/i.test(name)) {
+      const parts = splitAntigravityMcpToolName(name, mcpServerNames)
+      add('mcpTools', tokens)
+      mcpTools.push({ name: parts.name, serverName: parts.serverName, tokens, isLoaded: true })
+    } else {
+      add('systemTools', tokens)
+    }
+  }
+
+  if (Object.keys(categories).length === 0) return null
+  return { categories, memoryFiles: [], mcpTools, agents: [], measure: 'antigravity-gen-metadata' }
+}
+
+export function readAntigravityContextBreakdown(env, sessionId, { mcpServerNames = [] } = {}) {
   if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
   if (!fs.existsSync(file)) return null
   let db
   try {
-    db = new sqlite.DatabaseSync(file, { readOnly: true })
-    const rows = db.prepare('SELECT idx, metadata FROM steps WHERE metadata IS NOT NULL ORDER BY idx ASC').all()
-    const entries = []
+    db = openReadOnlyDb(file)
+    const rows = db.prepare('SELECT data FROM gen_metadata WHERE data IS NOT NULL ORDER BY idx DESC LIMIT 10').all()
     for (const row of rows) {
-      const parsed = parseAntigravityStepUsage(Buffer.from(row.metadata))
-      if (!parsed) continue
-      if (since > 0 && parsed.startedAtMs && parsed.startedAtMs + 2000 < since) continue
-      entries.push({ idx: row.idx, ...parsed })
+      if (!row?.data) continue
+      const parsed = parseAntigravityContextBreakdown(Buffer.from(row.data), { mcpServerNames })
+      if (parsed) return parsed
     }
-    const model = readConversationModel(db)
-    return { entries, model }
+    return null
   } catch {
     return null
   } finally {
@@ -154,17 +234,283 @@ export function readAntigravitySessionUsage(env, sessionId, { since = 0 } = {}) 
   }
 }
 
+export function readAntigravityMaxStepIdx(env, sessionId) {
+  if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
+  const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
+  if (!fs.existsSync(file)) return -1
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    const row = db.prepare('SELECT MAX(idx) AS maxIdx FROM steps').get()
+    const maxIdx = row?.maxIdx
+    return Number.isInteger(maxIdx) ? maxIdx : -1
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+function readSessionUsageFromDb(db, { since = 0, afterIdx = null } = {}) {
+  const hasWatermark = Number.isInteger(afterIdx)
+  let rows
+  try {
+    rows = hasWatermark
+      ? db.prepare('SELECT idx, step_type, metadata FROM steps WHERE metadata IS NOT NULL AND idx > ? ORDER BY idx ASC').all(afterIdx)
+      : db.prepare('SELECT idx, step_type, metadata FROM steps WHERE metadata IS NOT NULL ORDER BY idx ASC').all()
+  } catch {
+    rows = hasWatermark
+      ? db.prepare('SELECT idx, metadata FROM steps WHERE metadata IS NOT NULL AND idx > ? ORDER BY idx ASC').all(afterIdx)
+      : db.prepare('SELECT idx, metadata FROM steps WHERE metadata IS NOT NULL ORDER BY idx ASC').all()
+  }
+  const entries = []
+  for (const row of rows) {
+    const parsed = parseAntigravityStepUsage(Buffer.from(row.metadata))
+    if (!parsed) continue
+    if (!hasWatermark && since > 0 && (!parsed.startedAtMs || parsed.startedAtMs + 2000 < since)) continue
+    entries.push({ idx: row.idx, stepType: Number.isInteger(row.step_type) ? row.step_type : null, ...parsed })
+  }
+  const model = readConversationModel(db)
+  return { entries, model }
+}
+
+export function readAntigravitySessionUsage(env, sessionId, { since = 0, afterIdx = null } = {}) {
+  if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
+  const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
+  if (!fs.existsSync(file)) return null
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    return readSessionUsageFromDb(db, { since, afterIdx })
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+function turnAfterIdx(thread) {
+  const base = Number.isInteger(thread?.agyTurnBaseIdx) ? thread.agyTurnBaseIdx : null
+  const settled = Number.isInteger(thread?.agySettledIdx) ? thread.agySettledIdx : null
+  if (base === null && settled === null) return null
+  return Math.max(base ?? -1, settled ?? -1)
+}
+
 const homeOf = (env) => path.join(env.HOME || os.homedir(), '.gemini', 'antigravity-cli')
 
-// conversations/<id>.db steps: step_type (CortexStepType) and status (CortexStepStatus) as agy 1.5.21 writes them.
+// conversations/<id>.db steps: step_type (CortexStepType) and status (CortexStepStatus) as agy 1.5.21+ writes them.
+const STEP_USER_INPUT = 14
 const STEP_PLANNER_RESPONSE = 15
 const STEP_RUN_COMMAND = 132
+const STEP_STATUS_PENDING = 1
 const STEP_STATUS_RUNNING = 2
 const STEP_STATUS_DONE = 3
+const STEP_STATUS_INVALID = 4
+const STEP_STATUS_CANCELLED = 6
+const STEP_STATUS_ERROR = 7
+// Written while the model produces the step (8: its reply streaming, 9: a tool call being formed); never left behind.
+const STEP_STATUS_GENERATING = 8
+const STEP_STATUS_GENERATING_CALL = 9
+const STEP_ERROR = 17 // "Agent execution terminated due to error." / retriable model/API error
+const STEP_CHECKPOINT = 23 // Written by `/compact` or auto-compaction checkpoint (metadata reflects pre-compaction summary call).
+// A sub-agent between steps with no write for this long is taken as stopped there.
+const SUBAGENT_QUIET_MS = 180_000
+const SCHEDULE_TIMER_GRACE_MS = 15_000
+const compactedStepFloor = new Map()
+const replayThreads = new Map()
+const sessionEnvs = new Map()
+function boundedSet(map, key, value, max = 64) {
+  if (!key) return
+  if (map.size >= max && !map.has(key)) map.delete(map.keys().next().value)
+  map.set(key, value)
+}
+function recordCompactedFloor(file, idx) {
+  if (!file || !Number.isInteger(idx)) return
+  boundedSet(compactedStepFloor, file, idx, 256)
+}
+
+function readBreakdownTokensFromDb(db, { mcpServerNames = [] } = {}) {
+  try {
+    const rows = db.prepare('SELECT data FROM gen_metadata WHERE data IS NOT NULL ORDER BY idx DESC LIMIT 10').all()
+    for (const row of rows) {
+      if (!row?.data) continue
+      const parsed = parseAntigravityContextBreakdown(Buffer.from(row.data), { mcpServerNames })
+      if (parsed) {
+        return Object.values(parsed.categories).reduce((sum, entry) => sum + (Number(entry?.tokens) || 0), 0)
+      }
+    }
+  } catch {}
+  return 0
+}
+
+function checkpointSummaryPayloadTokens(stepPayload) {
+  if (!stepPayload) return 0
+  try {
+    const buf = Buffer.from(stepPayload)
+    const f30 = protoPath(buf, 30)
+    if (!f30) return 0
+    const f5 = protoAll(f30, 5)[0]
+    if (f5?.length) return Math.ceil(f5.toString('utf8').length / CHARS_PER_TOKEN)
+    const f30Inner = protoAll(f30, 30)[0]
+    if (f30Inner?.length) return Math.ceil(f30Inner.toString('utf8').length / CHARS_PER_TOKEN)
+  } catch {}
+  return 0
+}
 
 /**
- * The conversation's root agent at rest while commands run in the background: its last step is a finished model
- * response and run_command steps are still RUNNING. { idle, running } (running: how many), or null when unreadable.
+ * Estimate pre-compaction and post-compaction context tokens around a `STEP_CHECKPOINT` (step_type=23) row.
+ * `postUsed` is returned only when static breakdown (`gen_metadata`) or checkpoint summary payload (`f30.f5`/`f30.f30`)
+ * is present, and is clamped strictly below `prevUsed` when static overhead chars/4 estimation slightly overshoots.
+ */
+function readCheckpointFromDb(db, checkpointIdx, { mcpServerNames = [] } = {}) {
+  if (!Number.isInteger(checkpointIdx)) return null
+  let prevUsed = null
+  try {
+    const prevRows = db.prepare('SELECT idx, metadata FROM steps WHERE idx < ? AND metadata IS NOT NULL ORDER BY idx DESC').all(checkpointIdx)
+    for (const row of prevRows) {
+      const parsed = parseAntigravityStepUsage(Buffer.from(row.metadata))
+      if (!parsed) continue
+      prevUsed = parsed.inputTokens + parsed.outputTokens
+      break
+    }
+  } catch {}
+  let ckRow = null
+  try {
+    ckRow = db.prepare('SELECT metadata, step_payload FROM steps WHERE idx = ?').get(checkpointIdx)
+  } catch {
+    try { ckRow = db.prepare('SELECT metadata FROM steps WHERE idx = ?').get(checkpointIdx) } catch {}
+  }
+  const ckUsage = ckRow?.metadata ? parseAntigravityStepUsage(Buffer.from(ckRow.metadata)) : null
+  const ckSum = ckUsage ? ckUsage.inputTokens + ckUsage.outputTokens : null
+  const bdSum = readBreakdownTokensFromDb(db, { mcpServerNames })
+  const payloadSummaryTokens = checkpointSummaryPayloadTokens(ckRow?.step_payload)
+  let postUsed = null
+  if (bdSum > 0 || payloadSummaryTokens > 0) {
+    const ckOutNet = ckUsage?.outputTokens ? Math.max(1, ckUsage.outputTokens - (ckUsage.reasoningOutputTokens || 0)) : 0
+    const summaryTokens = ckOutNet || payloadSummaryTokens
+    let est = bdSum + summaryTokens
+    if (est > 0) {
+      if (prevUsed !== null && prevUsed > 0 && est >= prevUsed) {
+        est = summaryTokens > 0 && summaryTokens < prevUsed
+          ? Math.max(summaryTokens, Math.floor(prevUsed * 0.9))
+          : Math.max(1, prevUsed - 1)
+      }
+      postUsed = est
+    }
+  }
+  return { checkpointIdx, prevUsed, ckSum, postUsed, ckUsage }
+}
+
+function readLatestCheckpointInfo(env, sessionId, { mcpServerNames = [] } = {}) {
+  if (!sqlite?.DatabaseSync || !env || typeof sessionId !== 'string' || !sessionId) return null
+  const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
+  if (!fs.existsSync(file)) return null
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    let checkpointIdx = null
+    try {
+      const row = db.prepare('SELECT MAX(idx) AS maxIdx FROM steps WHERE step_type = ?').get(STEP_CHECKPOINT)
+      if (Number.isInteger(row?.maxIdx)) checkpointIdx = row.maxIdx
+    } catch {}
+    let lastUsageIdx = null
+    let lastUsageUsed = null
+    try {
+      for (const row of db.prepare('SELECT idx, metadata FROM steps WHERE metadata IS NOT NULL ORDER BY idx DESC').all()) {
+        const parsed = parseAntigravityStepUsage(Buffer.from(row.metadata))
+        if (!parsed) continue
+        lastUsageIdx = row.idx
+        lastUsageUsed = parsed.inputTokens + parsed.outputTokens
+        break
+      }
+    } catch {}
+    if (Number.isInteger(checkpointIdx) && (lastUsageIdx === null || checkpointIdx >= lastUsageIdx)) {
+      const info = readCheckpointFromDb(db, checkpointIdx, { mcpServerNames })
+      return { ...info, atLatestCheckpoint: true, lastUsageUsed }
+    }
+    return { checkpointIdx, prevUsed: lastUsageUsed, ckSum: null, postUsed: null, ckUsage: null, atLatestCheckpoint: false, lastUsageUsed }
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+function readAntigravityCheckpoints(env, sessionId) {
+  if (!sqlite?.DatabaseSync || !env || typeof sessionId !== 'string' || !sessionId) return []
+  const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
+  if (!fs.existsSync(file)) return []
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    const rows = db.prepare('SELECT idx, step_type FROM steps ORDER BY idx ASC').all()
+    const manual = []
+    const all = []
+    for (let i = 0; i < rows.length; i++) {
+      if (Number(rows[i].step_type) !== STEP_CHECKPOINT) continue
+      const info = readCheckpointFromDb(db, rows[i].idx)
+      if (!info) continue
+      all.push(info)
+      if (i > 0 && Number(rows[i - 1].step_type) === STEP_USER_INPUT) manual.push(info)
+    }
+    return manual.length ? manual : all
+  } catch {
+    return []
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+const COMPACT_USER_TEXT = /^\/compact(?:\s+[\s\S]*)?$/i
+
+/**
+ * Normalize cold-replayed `/compact` turns (`session/load` replays `/compact` as a lone `user_message_chunk` with no
+ * reply or checkpoint event) into completed `contextCompaction` items, enriched with DB pre/post token estimates when available.
+ */
+export function normalizeAntigravityReplayedTurns(turns, { env = null, sessionId = null } = {}) {
+  if (!Array.isArray(turns) || !turns.length) return turns
+  const compactTurnIndices = []
+  for (let i = 0; i < turns.length; i++) {
+    const items = turns[i]?.items
+    if (!Array.isArray(items) || items.length !== 1) continue
+    const item = items[0]
+    if (item?.type !== 'userMessage' || !Array.isArray(item.content) || !item.content.length) continue
+    if (item.content.some((part) => part?.type !== 'text')) continue
+    const text = item.content.map((part) => (typeof part.text === 'string' ? part.text : '')).join('').trim()
+    if (COMPACT_USER_TEXT.test(text)) compactTurnIndices.push(i)
+  }
+  if (!compactTurnIndices.length) return turns
+  const checkpoints = readAntigravityCheckpoints(env, sessionId)
+  compactTurnIndices.forEach((turnIndex, order) => {
+    const turn = turns[turnIndex]
+    const ck = checkpoints[order] ?? null
+    const preTokens = Number.isFinite(ck?.prevUsed) && ck.prevUsed > 0 ? ck.prevUsed : null
+    const postTokens = Number.isFinite(ck?.postUsed) && ck.postUsed >= 0 && (preTokens === null || ck.postUsed < preTokens) ? ck.postUsed : null
+    turn.items = [{
+      type: 'contextCompaction',
+      id: `compaction-${turn.id || `replay-${turnIndex + 1}`}`,
+      ...(preTokens !== null ? { preTokens } : {}),
+      ...(postTokens !== null ? { postTokens } : {}),
+    }]
+  })
+  return turns
+}
+
+/** Last write time of a SQLite database: only count `-wal` when it exists and has bytes (opening readOnly creates a 0-byte WAL). */
+export function dbTouchedMs(file) {
+  let best = 0
+  try { best = Math.max(best, fs.statSync(file).mtimeMs) } catch {}
+  try {
+    const wal = fs.statSync(`${file}-wal`)
+    if (wal.size > 0) best = Math.max(best, wal.mtimeMs)
+  } catch {}
+  return best
+}
+
+/**
+ * The conversation's root agent at rest while background tasks run: its last step is a finished model response and
+ * backgroundable tool steps (run_command / run_workflow / schedule) are still RUNNING.
+ * Returns { idle, running, runningCommands, runningWorkflows, runningSchedules }, or null when unreadable.
  */
 export function antigravityBackgroundState(env, sessionId) {
   if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
@@ -172,10 +518,73 @@ export function antigravityBackgroundState(env, sessionId) {
   if (!fs.existsSync(file)) return null
   let db
   try {
-    db = new sqlite.DatabaseSync(file, { readOnly: true })
-    const last = db.prepare('SELECT step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
-    const running = db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ? AND status = ?').get(STEP_RUN_COMMAND, STEP_STATUS_RUNNING)?.n ?? 0
-    return { idle: Boolean(last) && Number(last.step_type) === STEP_PLANNER_RESPONSE && Number(last.status) === STEP_STATUS_DONE, running: Number(running) }
+    db = openReadOnlyDb(file)
+    const last = db.prepare('SELECT idx, step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
+    const lastIdx = Number.isInteger(last?.idx) ? last.idx : null
+    const idle = Boolean(last) && Number(last.step_type) === STEP_PLANNER_RESPONSE && Number(last.status) === STEP_STATUS_DONE
+    let rows
+    try {
+      rows = db.prepare('SELECT step_payload FROM steps WHERE step_type = ? AND status = ?').all(STEP_RUN_COMMAND, STEP_STATUS_RUNNING)
+    } catch {
+      const count = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ? AND status = ?').get(STEP_RUN_COMMAND, STEP_STATUS_RUNNING)?.n ?? 0)
+      const fallback = { idle, running: count, runningCommands: count, runningWorkflows: 0, runningSchedules: 0 }
+      Object.defineProperty(fallback, 'lastIdx', { value: lastIdx, enumerable: false })
+      return fallback
+    }
+    let runningCommands = 0
+    let runningWorkflows = 0
+    let runningSchedules = 0
+    const runningCommandIds = new Set()
+    const runningWorkflowIds = new Set()
+    const runningScheduleIds = new Set()
+    let commandIdsComplete = true
+    let scheduleIdsComplete = true
+    for (const row of rows) {
+      if (!row?.step_payload) {
+        runningCommands++
+        commandIdsComplete = false
+        continue
+      }
+      const payload = Buffer.from(row.step_payload)
+      const call = protoPath(payload, 5, 4)
+      const callId = call ? protoText(call, 1) : null
+      const toolName = call ? protoText(call, 2) : null
+      if (toolName === 'run_command') {
+        runningCommands++
+        if (callId) runningCommandIds.add(callId)
+        else commandIdsComplete = false
+      } else if (toolName === 'run_workflow') {
+        runningWorkflows++
+        if (callId) runningWorkflowIds.add(callId)
+      } else if (toolName === 'schedule') {
+        runningSchedules++
+        if (callId) runningScheduleIds.add(callId)
+        else scheduleIdsComplete = false
+      } else if (!toolName) {
+        const raw = payload.toString('latin1')
+        if (raw.includes('run_workflow')) {
+          runningWorkflows++
+          if (callId) runningWorkflowIds.add(callId)
+        } else if (raw.includes('schedule')) {
+          runningSchedules++
+          if (callId) runningScheduleIds.add(callId)
+          else scheduleIdsComplete = false
+        } else {
+          runningCommands++
+          if (callId) runningCommandIds.add(callId)
+          else commandIdsComplete = false
+        }
+      }
+    }
+    const running = runningCommands + runningWorkflows + runningSchedules
+    const result = { idle, running, runningCommands, runningWorkflows, runningSchedules }
+    Object.defineProperties(result, {
+      lastIdx: { value: lastIdx, enumerable: false },
+      runningCommandIds: { value: commandIdsComplete ? runningCommandIds : null, enumerable: false },
+      runningWorkflowIds: { value: runningWorkflowIds, enumerable: false },
+      runningScheduleIds: { value: scheduleIdsComplete ? runningScheduleIds : null, enumerable: false },
+    })
+    return result
   } catch {
     return null
   } finally {
@@ -183,14 +592,513 @@ export function antigravityBackgroundState(env, sessionId) {
   }
 }
 
-const isRunCommand = (update) => update?.name === 'run_command' || antigravityToolName(update) === 'run_command'
-const squash = (text) => String(text ?? '').replace(/\\012/g, ' ').replace(/['"]/g, '').replace(/\s+/g, ' ').trim()
+const CONVERSATION_ID_ALL = /"(?:conversationId|conversation_id|cascadeId|sessionId|threadId)":\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi
+const UUID_ANY = /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi
+const ROSTER_BEFORE_UUID = /([a-z0-9][a-z0-9_-]{0,31})\s*(?:\(|:\s*)$/i
+const NAME_FIELD = /"(?:name|role|Role|label|member)":\s*"([^"\n]{1,80})"/i
+const IGNORED_SUBAGENT_LABELS = new Set(['swarm', 'invoke_subagent', 'add', 'id', 'uuid', 'subagent', 'agent', 'session', 'thread', 'conversation', 'conversationid', 'sessionid', 'threadid', 'cascadeid'])
+const cleanSubagentLabel = (value) => {
+  const s = cleanStr(value)
+  return s && !IGNORED_SUBAGENT_LABELS.has(s.toLowerCase()) ? s : null
+}
+
+const isSwarmAdd = (name, args) => name === 'swarm' && cleanStr(args?.action ?? args?.Action)?.toLowerCase() === 'add'
+
+function collectUuidsFromValue(value, out, depth = 0) {
+  if (depth > 5 || value == null) return
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(UUID_ANY)) out.add(match[1].toLowerCase())
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectUuidsFromValue(item, out, depth + 1)
+    return
+  }
+  if (typeof value === 'object') {
+    for (const item of Object.values(value)) collectUuidsFromValue(item, out, depth + 1)
+  }
+}
+
+function collectChildrenFromObject(value, exclude, out, seen, depth = 0) {
+  if (depth > 6 || value == null || typeof value !== 'object') return
+  if (Array.isArray(value)) {
+    for (const item of value) collectChildrenFromObject(item, exclude, out, seen, depth + 1)
+    return
+  }
+  const rawId = value.conversationId ?? value.conversation_id ?? value.cascadeId ?? value.sessionId ?? value.threadId ?? value.id
+  if (typeof rawId === 'string') {
+    const id = rawId.trim().toLowerCase()
+    if (UUID.test(id) && !exclude.has(id) && !seen.has(id)) {
+      seen.add(id)
+      const label = cleanSubagentLabel(value.name ?? value.role ?? value.Role ?? value.label ?? value.member)
+      out.push({ id, label })
+    }
+  }
+  for (const child of Object.values(value)) {
+    if (child && typeof child === 'object') collectChildrenFromObject(child, exclude, out, seen, depth + 1)
+  }
+}
+
+function collectChildrenFromText(text, exclude, out, seen, { allowBare = false, convDir = null } = {}) {
+  if (typeof text !== 'string' || !text) return
+  const trimmed = text.trim()
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      const before = out.length
+      collectChildrenFromObject(parsed, exclude, out, seen)
+      if (out.length > before) return
+    } catch {}
+  }
+  const beforeKeyed = out.length
+  for (const match of text.matchAll(CONVERSATION_ID_ALL)) {
+    const id = match[1].toLowerCase()
+    if (exclude.has(id) || seen.has(id)) continue
+    seen.add(id)
+    const start = Math.max(0, (match.index ?? 0) - 160)
+    const end = Math.min(text.length, (match.index ?? 0) + match[0].length + 160)
+    const snippet = text.slice(start, end)
+    const label = cleanSubagentLabel(NAME_FIELD.exec(snippet)?.[1])
+    out.push({ id, label })
+  }
+  if (out.length > beforeKeyed || !allowBare) return
+  for (const match of text.matchAll(UUID_ANY)) {
+    const id = match[1].toLowerCase()
+    if (exclude.has(id) || seen.has(id)) continue
+    if (convDir && !fs.existsSync(path.join(convDir, `${id}.db`))) continue
+    seen.add(id)
+    const idx = match.index ?? 0
+    const before = text.slice(Math.max(0, idx - 64), idx)
+    const label = cleanSubagentLabel(ROSTER_BEFORE_UUID.exec(before)?.[1])
+    out.push({ id, label })
+  }
+}
+
+function applyDefaultSubagentLabels(children, call) {
+  if (!children.length) return children
+  const name = antigravityToolName(call)
+  const args = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {}
+  const baseName = cleanStr(args.Role ?? args.name ?? args.title) ?? cleanStr(call?.item?.description) ?? null
+  const swarmBase = name === 'swarm' ? cleanStr(args.name) : null
+  const sharded = Boolean(swarmBase && (children.length > 1 || (Array.isArray(args.tasks) && args.tasks.length > 1) || Number(args.n) > 1))
+  return children.map((entry, index) => ({
+    id: entry.id,
+    label: entry.label ?? (sharded ? `${swarmBase}-${index + 1}` : baseName),
+  }))
+}
+
+function extractSubagentChildrenFromCall(sessionId, call) {
+  const exclude = new Set()
+  if (typeof sessionId === 'string' && sessionId) exclude.add(sessionId.toLowerCase())
+  const toolCallId = typeof call?.toolCallId === 'string' ? call.toolCallId : null
+  if (toolCallId) exclude.add(toolCallId.toLowerCase())
+  if (call?.rawInput && typeof call.rawInput === 'object') collectUuidsFromValue(call.rawInput, exclude)
+  const out = []
+  const seen = new Set()
+  for (const block of Array.isArray(call?.content) ? call.content : []) {
+    const text = block?.content?.text ?? block?.text
+    if (typeof text === 'string') collectChildrenFromText(text, exclude, out, seen, { allowBare: true })
+  }
+  if (!out.length && call?.rawOutput !== undefined && call?.rawOutput !== null) {
+    if (typeof call.rawOutput === 'string') collectChildrenFromText(call.rawOutput, exclude, out, seen, { allowBare: true })
+    else if (typeof call.rawOutput === 'object') collectChildrenFromObject(call.rawOutput, exclude, out, seen)
+  }
+  return applyDefaultSubagentLabels(out, call)
+}
 
 /**
- * The commands agy runs: children of the `agy acp` process, each in a process group of its own (its MCP servers stay in
- * agy's group). The one whose arguments start like the command; with a single background command, any of them.
+ * The conversation(s) an invoke_subagent or swarm(action:'add') call created: checks call content/rawOutput first,
+ * then falls back to the parent's conversations/<id>.db step payload for the call. Returns [{ id, label }, ...].
  */
-function commandGroups(hostPid, command, { only = false } = {}) {
+export function antigravitySubagentChildren(env, sessionId, call) {
+  const fromCall = extractSubagentChildrenFromCall(sessionId, call)
+  if (fromCall.length) return fromCall
+  const toolCallId = typeof call?.toolCallId === 'string' ? call.toolCallId : null
+  if (!toolCallId || !sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return []
+  const convDir = path.join(homeOf(env), 'conversations')
+  const file = path.join(convDir, `${sessionId}.db`)
+  if (!fs.existsSync(file)) return []
+  const exclude = new Set([sessionId.toLowerCase(), toolCallId.toLowerCase()])
+  if (call?.rawInput && typeof call.rawInput === 'object') collectUuidsFromValue(call.rawInput, exclude)
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    const out = []
+    const seen = new Set()
+    for (const row of db.prepare('SELECT step_payload FROM steps WHERE step_payload IS NOT NULL ORDER BY idx').all()) {
+      const payload = Buffer.from(row.step_payload).toString('latin1')
+      if (!payload.includes(toolCallId)) continue
+      collectChildrenFromText(payload, exclude, out, seen, { allowBare: true, convDir })
+      if (out.length) return applyDefaultSubagentLabels(out, call)
+    }
+    return []
+  } catch {
+    return []
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+/**
+ * The conversation an invoke_subagent or swarm(action:'add') call created (agy 1.5.21: the call's result says
+ * `Created the following subagent: "conversationId": "<id>", …`; ACP replays the call without its result, so the
+ * parent's conversations/<id>.db step that holds the call is read too). The first id, or null.
+ */
+export function antigravitySubagentId(env, sessionId, call) {
+  return antigravitySubagentChildren(env, sessionId, call)[0]?.id ?? null
+}
+
+/** The conversation a relayed call belongs to ("<conversation id>:<call id>"), when not `sessionId`'s own; else null. */
+export function antigravityCallOwner(toolCallId, sessionId) {
+  const match = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):./i.exec(String(toolCallId ?? ''))
+  const owner = match?.[1]?.toLowerCase() ?? null
+  return owner && owner !== String(sessionId ?? '').toLowerCase() ? owner : null
+}
+
+function subagentStateFromDb(db, touchedMs, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false } = {}) {
+  const last = db.prepare('SELECT idx, step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
+  if (!last) return settled ? 'completed' : 'running'
+  const [type, status] = [Number(last.step_type), Number(last.status)]
+  const quietWindow = Number.isFinite(staleMs) ? Math.min(quietMs, staleMs) : quietMs
+  // Terminal error step wins over any earlier uncollected RUNNING/PENDING step; when settled, even a retriable error will not retry.
+  if (type === STEP_ERROR) {
+    return !settled && retriableErrorStep(db, last) && now - touchedMs < quietWindow ? 'running' : 'errored'
+  }
+  // A step still pending, running or being generated: at work. staleMs: no process of ours can be running it (the
+  // agy that ran it is gone), so a conversation left that way and quiet for that long was cut off.
+  if (Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE status IN (?, ?, ?, ?)').get(STEP_STATUS_PENDING, STEP_STATUS_RUNNING, STEP_STATUS_GENERATING, STEP_STATUS_GENERATING_CALL)?.n ?? 0) > 0) {
+    return Number.isFinite(staleMs) && now - touchedMs >= staleMs ? 'interrupted' : 'running'
+  }
+  if (status === STEP_STATUS_CANCELLED) return 'interrupted'
+  if (type === STEP_PLANNER_RESPONSE && status === STEP_STATUS_DONE) return 'completed'
+  if (status === STEP_STATUS_ERROR || status === STEP_STATUS_INVALID) {
+    if (!settled && now - touchedMs < quietWindow) return 'running'
+    if (type === STEP_PLANNER_RESPONSE) return 'errored'
+  }
+  // A workflow agent ends on its `finish` call (the result its schema asks for), not on a model reply.
+  if (finishStep(db, last)) return 'completed'
+  // Between steps (a message just received, a tool just done, the model's reply not begun): at work while the
+  // conversation is still being written, else it was left there.
+  return !settled && now - touchedMs < quietWindow ? 'running' : 'completed'
+}
+
+/**
+ * A sub-agent's conversation state from its steps: 'running', 'completed' (its last step a finished model response, or
+ * quiet between steps), 'errored' (agy's error step 17) or 'interrupted' (cancelled); null when unreadable.
+ */
+export function antigravitySubagentState(env, conversationId, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false } = {}) {
+  if (!sqlite?.DatabaseSync || typeof conversationId !== 'string' || !conversationId) return null
+  const file = path.join(homeOf(env), 'conversations', `${conversationId}.db`)
+  if (!fs.existsSync(file)) return null
+  // Sample mtime BEFORE opening SQLite (opening a WAL-mode DB readOnly can create a 0-byte -wal file with fresh mtime).
+  const touchedMs = dbTouchedMs(file)
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    return subagentStateFromDb(db, touchedMs, { now, quietMs, staleMs, settled })
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+/**
+ * run_workflow's own record of its agents (agy 1.5.21): the root conversation's step for the call (steps.step_payload:
+ * f5.f4 = {1: call id, 2: tool name}) shows the run as f140.f2.f3, its f10 blocks in order: a phase's heading
+ * (f1 "### <phase>") and after it blocks of that phase's agents, f4 one per agent {1: its conversation id, 2: its label
+ * (the role, else its prompt cut), 3: its type}; agents before any heading are in no phase. agy writes an agent there when it starts it, so it is there before the agent's first call.
+ * Map of call id → { status (the step's), groups: [{ title, agents: [{ id, label }] }] }; null when unreadable.
+ */
+function parseErrorDetails(raw) {
+  if (raw == null) return null
+  if (typeof raw === 'string') return cleanStr(raw)?.slice(0, 300) ?? null
+  if (!(raw instanceof Uint8Array) && !Buffer.isBuffer(raw)) return null
+  const buf = Buffer.from(raw)
+  if (!buf.length) return null
+  const text = protoText(buf, 2) ?? protoText(buf, 3) ?? protoText(buf, 1)
+  if (text) return text.slice(0, 300)
+  if (!buf.includes(0)) {
+    const plain = buf.toString('utf8').trim()
+    if (plain && !plain.includes('\uFFFD')) return plain.slice(0, 300)
+  }
+  return null
+}
+
+export function readAntigravityWorkflows(env, sessionId) {
+  if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
+  const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
+  if (!fs.existsSync(file)) return null
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    const out = new Map()
+    let rows
+    try {
+      rows = db.prepare('SELECT status, step_payload, error_details FROM steps WHERE step_type = ? AND step_payload IS NOT NULL ORDER BY idx').all(STEP_RUN_COMMAND)
+    } catch {
+      rows = db.prepare('SELECT status, step_payload FROM steps WHERE step_type = ? AND step_payload IS NOT NULL ORDER BY idx').all(STEP_RUN_COMMAND)
+    }
+    for (const row of rows) {
+      const payload = Buffer.from(row.step_payload)
+      if (!payload.includes(RUN_WORKFLOW_NAME)) continue
+      const call = protoPath(payload, 5, 4)
+      if (!call || protoText(call, 2) !== 'run_workflow') continue
+      const callId = protoText(call, 1)
+      if (!callId) continue
+      const view = protoPath(payload, 140, 2, 3)
+      // A phase's heading is a block of its own; the agents' blocks after it are that phase's (none before any heading).
+      const groups = []
+      let title = null
+      for (const group of protoAll(view, 10)) {
+        const heading = protoText(group, 1) ?? ''
+        if (heading.startsWith('#')) { title = heading.replace(/^#+\s*/, '').trim() || null; if (title) groups.push({ title, agents: [] }) }
+        const agents = protoAll(group, 4)
+          .map((agent) => ({ id: protoText(agent, 1)?.toLowerCase() ?? '', label: protoText(agent, 2) }))
+          .filter((agent) => UUID.test(agent.id))
+        if (!agents.length) continue
+        const last = groups.at(-1)
+        if (last && last.title === title) last.agents.push(...agents)
+        else groups.push({ title, agents })
+      }
+      const error = parseErrorDetails(row.error_details)
+      out.set(callId, { status: Number(row.status), groups, ...(error ? { error } : {}) })
+    }
+    return out
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const RUN_WORKFLOW_NAME = Buffer.from('run_workflow')
+// The call name field (f2, 6 bytes) of a `finish` call.
+const FINISH_CALL = Buffer.from([0x12, 0x06, ...Buffer.from('finish')])
+const RETRIABLE_API_ERROR = /API error \(attempt \d+\)/i
+const RETRIABLE_MODEL_OUTPUT = /Model produced invalid output\./i
+const TERMINAL_ERROR_TEXT = /Agent execution terminated due to error\./i
+const protoVarint = (buf, field) => {
+  const entry = (buf ? parseProtoFields(buf) ?? [] : []).find((item) => item.field === field && item.wire === 0)
+  return entry ? entry.value : null
+}
+/** A transient retryable error step (agy auto-retries API errors and invalid/empty model output steps). */
+function retriableErrorStep(db, step) {
+  if (Number(step?.step_type) !== STEP_ERROR) return false
+  try {
+    const payload = db.prepare('SELECT step_payload FROM steps WHERE idx = ?').get(step.idx)?.step_payload
+    if (!payload) return false
+    const buf = Buffer.from(payload)
+    const f24 = protoPath(buf, 24)
+    if (f24) {
+      if (protoVarint(f24, 5) === 1) return false
+      const f3 = protoPath(f24, 3)
+      const headline = f3 ? protoText(f3, 1) : null
+      if (headline && TERMINAL_ERROR_TEXT.test(headline)) return false
+      if (protoVarint(f24, 4) === 1) return true
+      const detail = f3 ? protoText(f3, 2) : null
+      if ((headline && RETRIABLE_MODEL_OUTPUT.test(headline)) || (detail && RETRIABLE_API_ERROR.test(detail))) return true
+    }
+    const text = buf.toString('latin1')
+    if (TERMINAL_ERROR_TEXT.test(text)) return false
+    return RETRIABLE_API_ERROR.test(text) || RETRIABLE_MODEL_OUTPUT.test(text)
+  } catch { return false }
+}
+/** A finished `finish` call step (a workflow agent's last). */
+function finishStep(db, step) {
+  if (Number(step?.step_type) !== STEP_RUN_COMMAND || Number(step.status) !== STEP_STATUS_DONE) return false
+  try {
+    const payload = db.prepare('SELECT step_payload FROM steps WHERE idx = ?').get(step.idx)?.step_payload
+    return Boolean(payload) && Buffer.from(payload).includes(FINISH_CALL)
+  } catch { return false }
+}
+const protoAll = (buf, field) => (buf ? parseProtoFields(buf) ?? [] : []).filter((entry) => entry.field === field && entry.wire === 2).map((entry) => entry.value)
+function protoPath(buf, ...fields) {
+  let current = buf
+  for (const field of fields) { current = protoAll(current, field)[0]; if (!current) return null }
+  return current
+}
+function protoText(buf, field) {
+  const value = protoAll(buf, field)[0]
+  const text = value ? value.toString('utf8').trim() : ''
+  return text && !text.includes('�') ? text : null
+}
+
+/** A workflow agent's own conversation: { state (antigravitySubagentState), tokens, toolCalls, activeTools, startedAt, lastAt }, or null before agy wrote it. */
+export function antigravityAgentFacts(env, conversationId, { now = Date.now(), staleMs = null, settled = false, workflow = false } = {}) {
+  if (!sqlite?.DatabaseSync || typeof conversationId !== 'string' || !conversationId) return null
+  const file = path.join(homeOf(env), 'conversations', `${conversationId}.db`)
+  if (!fs.existsSync(file)) return null
+  // Sample mtime BEFORE opening any DatabaseSync handle so a freshly created 0-byte -wal file cannot poison it.
+  const touchedMs = dbTouchedMs(file)
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    const state = subagentStateFromDb(db, touchedMs, { now, ...(staleMs !== null ? { staleMs } : {}), settled })
+    if (!state) return null
+    let entries = []
+    try { entries = readSessionUsageFromDb(db)?.entries ?? [] } catch {}
+    let toolCalls = 0
+    let activeTools = 0
+    let ended = false
+    try {
+      toolCalls = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ?').get(STEP_RUN_COMMAND)?.n ?? 0)
+      activeTools = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ? AND status IN (?, ?)').get(STEP_RUN_COMMAND, STEP_STATUS_PENDING, STEP_STATUS_RUNNING)?.n ?? 0)
+      const last = db.prepare('SELECT idx, step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
+      // Its end: workflow agents only finish on their `finish` call (an intermediate planner response before a tool call
+      // is not terminal); regular sub-agents end on either a finished planner response or `finish`. Quiet after a
+      // non-terminal step is kept 'running' only while live and within SUBAGENT_QUIET_MS (never when settled or staleMs is finite).
+      ended = Boolean(last) && Number(last.status) === STEP_STATUS_DONE && (
+        workflow ? finishStep(db, last) : (Number(last.step_type) === STEP_PLANNER_RESPONSE || finishStep(db, last))
+      )
+    } catch {}
+    const times = entries.flatMap((entry) => [entry.startedAtMs, entry.completedAtMs]).filter(Number.isFinite)
+    const stepsEnd = times.length ? Math.max(...times) : null
+    const keepRunning = !settled && !Number.isFinite(staleMs) && (now - touchedMs < SUBAGENT_QUIET_MS)
+    const effectiveState = state === 'completed' && !ended
+      ? (keepRunning ? 'running' : workflow ? 'interrupted' : state)
+      : state
+    return {
+      state: effectiveState,
+      tokens: entries.reduce((sum, entry) => sum + (Number(entry.inputTokens) || 0) + (Number(entry.outputTokens) || 0), 0),
+      toolCalls,
+      activeTools: effectiveState === 'running' ? activeTools : 0,
+      startedAt: times.length ? Math.min(...times) : null,
+      lastAt: effectiveState === 'running' ? touchedMs || stepsEnd : stepsEnd ?? (touchedMs || null),
+    }
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch {}
+  }
+}
+
+const AGENT_STATE = { running: 'progress', completed: 'done', errored: 'error', interrupted: 'error' }
+/** A run's agents still going when it ended without completing: cut off there with durationMs filled in. */
+const cutAgents = (progress, error, time = Date.now()) => (progress ?? []).map((entry) => (
+  entry.type === 'workflow_agent' && (entry.state === 'progress' || entry.state === 'start')
+    ? { ...entry, state: 'error', error, ...(Number.isFinite(entry.startedAt) ? { durationMs: Math.max(0, time - entry.startedAt) } : {}) }
+    : entry
+))
+
+/**
+ * A run_workflow run with its agents from agy's record (readAntigravityWorkflows) and each agent's conversation
+ * (facts(id): antigravityAgentFacts): phases by title, agents as workflow_agent entries.
+ * Returns undefined when run is still running and `found === undefined` (missing from the DB record), so the caller
+ * can settle it as lost; returns the same run when nothing changed.
+ */
+export function antigravityWorkflowFromProgress(run, found, facts, { time = Date.now() } = {}) {
+  if (!run) return run
+  if (!found) return found === undefined && run.status === 'running' ? undefined : run
+  const isErrorStatus = found.status === STEP_STATUS_ERROR || found.status === STEP_STATUS_INVALID
+  const stepDone = run.status === 'running' && (found.status === STEP_STATUS_DONE || found.status === STEP_STATUS_CANCELLED || isErrorStatus)
+  if (!found.groups?.length && !stepDone) return run
+  const progress = (run.workflowProgress ?? []).map((entry) => ({ ...entry }))
+  const phaseCount = () => progress.filter((entry) => entry.type === 'workflow_phase').length
+  const agentCount = () => progress.filter((entry) => entry.type === 'workflow_agent').length
+  const seen = new Set()
+  const wfRunning = found.status === STEP_STATUS_RUNNING
+  const resolvedRunId = run.runId ?? run.callId ?? run.id ?? null
+  for (const group of found.groups ?? []) {
+    let phase = null
+    if (group.title) {
+      phase = progress.find((entry) => entry.type === 'workflow_phase' && entry.title === group.title && !seen.has(entry))
+      if (!phase) { phase = { type: 'workflow_phase', index: phaseCount(), title: group.title }; progress.push(phase) }
+      seen.add(phase)
+    }
+    for (const { id, label } of group.agents) {
+      let agent = progress.find((entry) => entry.type === 'workflow_agent' && entry.id === id)
+      if (!agent) {
+        agent = { type: 'workflow_agent', index: agentCount() + 1, id, label: label ?? 'Agent', state: 'start', childId: id, ...(phase ? { phaseIndex: phase.index, phaseTitle: phase.title } : {}) }
+        progress.push(agent)
+      }
+      // agy may list an agent before its phase's heading: it joins the phase once that is there.
+      if (phase && agent.phaseIndex === undefined) Object.assign(agent, { phaseIndex: phase.index, phaseTitle: phase.title })
+      if (agent.state === 'skipped') continue
+      if (!wfRunning && !stepDone && (agent.state === 'done' || agent.state === 'error')) continue
+      const fact = facts?.(id)
+      if (!fact) continue
+      const nextState = AGENT_STATE[fact.state] ?? agent.state
+      const prevTokens = agent.tokens ?? 0
+      const nextTokens = Number.isFinite(fact.tokens) && fact.tokens > 0 ? fact.tokens : prevTokens
+      const prevToolCalls = agent.toolCalls
+      const nextToolCalls = Number.isFinite(fact.toolCalls) ? fact.toolCalls : prevToolCalls
+      if ((agent.state === 'done' && nextState === 'done') || (agent.state === 'error' && nextState === 'error')) {
+        if (nextTokens === prevTokens && nextToolCalls === prevToolCalls) continue
+      }
+      if (Number.isFinite(fact.tokens) && fact.tokens > 0) agent.tokens = fact.tokens
+      if (Number.isFinite(fact.toolCalls)) agent.toolCalls = fact.toolCalls
+      if (Number.isFinite(fact.startedAt)) agent.startedAt = Math.min(agent.startedAt ?? fact.startedAt, fact.startedAt)
+      agent.startedAt ??= time
+      if (Number.isFinite(fact.lastAt)) agent.lastProgressAt = fact.lastAt
+      agent.state = nextState
+      if (agent.state === 'error') {
+        agent.error = fact.state === 'interrupted' ? 'Stopped before completion' : 'Agent failed'
+        agent.durationMs = Math.max(0, (fact.lastAt ?? time) - agent.startedAt)
+        delete agent.activeTools
+      } else if (agent.state === 'done') {
+        delete agent.error
+        agent.durationMs = Math.max(0, (fact.lastAt ?? time) - agent.startedAt)
+        delete agent.activeTools
+      } else {
+        delete agent.error
+        delete agent.durationMs
+        if (Number.isFinite(fact.activeTools)) agent.activeTools = fact.activeTools
+      }
+    }
+  }
+  if (stepDone) {
+    const nextStatus = found.status === STEP_STATUS_CANCELLED ? 'stopped' : isErrorStatus ? 'failed' : 'completed'
+    for (const entry of progress) {
+      if (entry.type !== 'workflow_agent' || (entry.state !== 'progress' && entry.state !== 'start')) continue
+      if (nextStatus === 'completed') entry.state = 'done'
+      else {
+        entry.state = 'error'
+        entry.error = nextStatus === 'stopped' ? 'Stopped before completion' : 'Workflow ended before completion'
+      }
+      delete entry.activeTools
+      if (Number.isFinite(entry.startedAt) && !Number.isFinite(entry.durationMs)) entry.durationMs = Math.max(0, time - entry.startedAt)
+    }
+    const tokens = progress.reduce((sum, entry) => sum + (entry.type === 'workflow_agent' ? entry.tokens || 0 : 0), 0)
+    const summaryPatch = nextStatus === 'stopped'
+      ? { summary: run.summary ?? 'Stopped' }
+      : nextStatus === 'failed'
+        ? { summary: cleanStr(found.error)?.slice(0, 300) ?? run.summary ?? 'Workflow failed' }
+        : {}
+    return {
+      ...run,
+      runId: resolvedRunId,
+      status: nextStatus,
+      completedAt: time,
+      durationMs: Number.isFinite(run.startedAt) ? Math.max(0, time - run.startedAt) : undefined,
+      ...summaryPatch,
+      sequence: (run.sequence ?? 0) + 1,
+      workflowProgress: progress,
+      usage: { totalTokens: tokens || run.usage?.totalTokens || 0 },
+    }
+  }
+  const before = JSON.stringify(run.workflowProgress ?? [])
+  if (JSON.stringify(progress) === before && run.runId === resolvedRunId) return run
+  const tokens = progress.reduce((sum, entry) => sum + (entry.type === 'workflow_agent' ? entry.tokens || 0 : 0), 0)
+  return { ...run, runId: resolvedRunId, sequence: (run.sequence ?? 0) + 1, workflowProgress: progress, usage: { totalTokens: tokens || run.usage?.totalTokens || 0 } }
+}
+
+/** The conversation ids of a session's run_workflow agents (relayed calls of these belong to their workflow card). */
+export function antigravityWorkflowAgentIds(env, sessionId) {
+  const ids = new Set()
+  for (const found of readAntigravityWorkflows(env, sessionId)?.values() ?? []) for (const group of found.groups) for (const agent of group.agents) ids.add(agent.id)
+  return ids
+}
+
+const isRunCommand = (update) => update?.name === 'run_command' || antigravityToolName(update) === 'run_command'
+const isSchedule = (update) => update?.name === 'schedule' || antigravityToolName(update) === 'schedule'
+const isManageTask = (update) => update?.name === 'manage_task' || antigravityToolName(update) === 'manage_task'
+const GENERIC_CMD_TITLE = /^(?:Run\s+run_command|run_command|Background command)$/i
+const squash = (text) => String(text ?? '').replace(/\\012/g, ' ').replace(/['"]/g, '').replace(/\s+/g, ' ').trim()
+
+/** Direct children of `hostPid` that lead their own process group (MCP servers stay in agy's own group). */
+function hostCommandGroups(hostPid) {
   if (!Number.isInteger(hostPid) || hostPid <= 1) return []
   let rows = []
   try {
@@ -203,9 +1111,196 @@ function commandGroups(hostPid, command, { only = false } = {}) {
     const [pid, ppid, pgid] = [Number(match[1]), Number(match[2]), Number(match[3])]
     if (ppid === hostPid && pgid === pid) own.push({ pid, args: squash(match[4]) })
   }
-  const head = squash(command).slice(0, 40)
-  const named = head ? own.filter((entry) => entry.args.includes(head)) : []
-  return named.length ? named.map((entry) => entry.pid) : only ? own.map((entry) => entry.pid) : []
+  return own
+}
+
+/**
+ * The commands agy runs: children of the `agy acp` process, each in a process group of its own (its MCP servers stay in
+ * agy's group). Exact full-command match first; prefix fallback only when `entry.args` is a non-diverging truncation of
+ * `command` (so concurrent commands sharing a >40-char prefix never steal each other's pgid).
+ */
+function commandGroups(hostPid, command, { only = false, own = null, exactOnly = false } = {}) {
+  const list = own ?? hostCommandGroups(hostPid)
+  if (!list.length) return []
+  const full = squash(command)
+  if (full) {
+    const exact = list.filter((entry) => entry.args.includes(full))
+    if (exact.length) return exact.map((entry) => entry.pid)
+    if (exactOnly) return []
+    const head = full.slice(0, 40)
+    if (head) {
+      const prefix = list.filter((entry) => {
+        const pos = entry.args.indexOf(head)
+        return pos !== -1 && full.startsWith(entry.args.slice(pos))
+      })
+      if (prefix.length) return prefix.map((entry) => entry.pid)
+    }
+  }
+  return only ? list.map((entry) => entry.pid) : []
+}
+
+function extractUpdateText(update) {
+  const parts = (Array.isArray(update?.content) ? update.content : []).map((b) => b?.content?.text ?? b?.text ?? '')
+  if (typeof update?.rawOutput === 'string') parts.push(update.rawOutput)
+  return parts.filter(Boolean).join('\n')
+}
+
+function extractTaskId(update) {
+  if (update?.rawOutput && typeof update.rawOutput === 'object') {
+    const outTaskId = cleanStr(update.rawOutput.taskId ?? update.rawOutput.TaskId ?? update.rawOutput.task_id)
+    if (outTaskId) return outTaskId
+  }
+  const text = extractUpdateText(update)
+  const taskMatch = /\b(?:task[-_ ]?id|TaskId)["':\s=]+([A-Za-z0-9/_-]+)/i.exec(text)
+  return taskMatch?.[1] ?? null
+}
+
+function clearHostBackground(thread) {
+  if (!thread) return
+  thread.agySchedules?.clear()
+  thread.agyCommands?.clear()
+  thread.agyWorkflows?.clear()
+  thread.agyWorkflowTaskIds?.clear()
+  thread.agyManageTasks?.clear()
+  thread.agyLaunchCalls?.clear()
+  if (thread.id) replayThreads.delete(thread.id)
+  if (thread.agyBackground) {
+    for (const entry of thread.agyBackground.values()) entry.ended = true
+  }
+}
+
+function syncHostState(thread) {
+  if (!thread) return
+  const host = thread.host ?? null
+  if (thread.agyHost && (thread.agyHost !== host || thread.agyHost.exited)) {
+    clearHostBackground(thread)
+    thread.agyHost = host && !host.exited ? host : null
+  } else if (host?.exited) {
+    clearHostBackground(thread)
+    thread.agyHost = null
+  } else if (!thread.agyHost && host && !host.exited) {
+    thread.agyHost = host
+  }
+}
+
+function isTerminalDelegateStatus(status) {
+  return status === 'completed' || status === 'errored' || status === 'interrupted'
+}
+
+function observeScheduleSignals(thread, entry, env) {
+  if (!entry) return
+  // Observe wakeup / agent-initiated turns completed after schedule creation for finite crons and TimerCondition='any'.
+  const turns = Array.isArray(thread?.projector?.turns) ? thread.projector.turns : []
+  const startIdx = Number.isInteger(entry.createdTurnCount) ? entry.createdTurnCount : 0
+  for (let i = startIdx; i < turns.length; i++) {
+    const turn = turns[i]
+    if (!turn || turn.id === entry.createdTurnId || turn.status === 'inProgress') continue
+    const isAgentInitiated = !(turn.items ?? []).some((item) => item?.type === 'userMessage')
+    if (isAgentInitiated && turn.id) {
+      if (entry.kind === 'cron' && Number.isFinite(entry.maxIterations)) {
+        entry.seenFireTurns ??= new Set()
+        entry.seenFireTurns.add(turn.id)
+        entry.firesObserved = entry.seenFireTurns.size
+      }
+      if (entry.kind === 'timer' && entry.timerCondition === 'any') entry.conditionMet = true
+    }
+  }
+  if (entry.kind === 'timer' && entry.timerCondition && entry.timerCondition !== 'never' && !entry.conditionMet) {
+    const cond = entry.timerCondition
+    if (cond === 'any') {
+      for (const [did, del] of thread?.delegates ?? []) {
+        if (isTerminalDelegateStatus(del?.status) && !entry.settledDelegatesAtStart?.has(did)) {
+          entry.conditionMet = true
+          break
+        }
+      }
+      if (!entry.conditionMet) {
+        for (const [bid, bg] of thread?.agyBackground ?? []) {
+          if (bg?.ended && !entry.endedBgAtStart?.has(bid)) {
+            entry.conditionMet = true
+            break
+          }
+        }
+      }
+    } else {
+      const del = thread?.delegates?.get(cond)
+      if (del && isTerminalDelegateStatus(del.status)) entry.conditionMet = true
+      if (!entry.conditionMet) {
+        for (const [bid, bg] of thread?.agyBackground ?? []) {
+          if (bg?.ended && (bid === cond || bg.taskId === cond)) { entry.conditionMet = true; break }
+        }
+      }
+      if (!entry.conditionMet && env && UUID.test(cond.toLowerCase())) {
+        const st = antigravitySubagentState(env, cond.toLowerCase())
+        if (isTerminalDelegateStatus(st)) entry.conditionMet = true
+      }
+    }
+  }
+}
+
+function pruneSettledSchedules(thread, state, env = null) {
+  if (!thread?.agySchedules?.size) return
+  const now = Date.now()
+  const resolvedEnv = env ?? thread.agyEnv ?? null
+  for (const [id, entry] of [...thread.agySchedules.entries()]) {
+    observeScheduleSignals(thread, entry, resolvedEnv)
+    if (state) {
+      if (state.runningSchedules > 0) {
+        if (state.runningScheduleIds instanceof Set) {
+          if (state.runningScheduleIds.has(id)) {
+            entry.dbStepSeenRunning = true
+            continue
+          }
+          if (entry.dbStepSeenRunning) {
+            thread.agySchedules.delete(id)
+            continue
+          }
+        } else {
+          entry.dbStepSeenRunning = true
+          continue
+        }
+      } else if (entry.dbStepSeenRunning) {
+        thread.agySchedules.delete(id)
+        continue
+      }
+    }
+    if (entry.kind === 'timer' && Number.isFinite(entry.durationMs) && !thread.detachedPrompt && !thread.running && now >= entry.startedAt + entry.durationMs + SCHEDULE_TIMER_GRACE_MS) {
+      thread.agySchedules.delete(id)
+      continue
+    }
+    if (entry.kind === 'timer' && entry.timerCondition && entry.timerCondition !== 'never' && entry.conditionMet && !thread.detachedPrompt && !thread.running) {
+      thread.agySchedules.delete(id)
+      continue
+    }
+    if (entry.kind === 'cron' && Number.isFinite(entry.maxIterations) && entry.maxIterations > 0 && (entry.firesObserved ?? 0) >= entry.maxIterations && !thread.detachedPrompt && !thread.running) {
+      thread.agySchedules.delete(id)
+    }
+  }
+}
+
+function cleanupInterruptedTurnState(thread, state = null) {
+  if (!thread) return
+  const runningCmds = state?.runningCommandIds instanceof Set ? state.runningCommandIds : null
+  if (thread.agyCommands?.size) {
+    for (const id of [...thread.agyCommands.keys()]) {
+      if (!runningCmds || !runningCmds.has(id)) thread.agyCommands.delete(id)
+    }
+  }
+  const runningScheds = state?.runningScheduleIds instanceof Set ? state.runningScheduleIds : null
+  if (thread.agySchedules?.size) {
+    for (const [id, entry] of [...thread.agySchedules.entries()]) {
+      if (entry.isDaemon) continue
+      if (runningScheds?.has(id)) continue
+      thread.agySchedules.delete(id)
+    }
+  }
+  const runningWfs = state?.runningWorkflowIds instanceof Set ? state.runningWorkflowIds : null
+  if (thread.agyWorkflows?.size) {
+    for (const id of [...thread.agyWorkflows]) {
+      if (!runningWfs?.has(id)) thread.agyWorkflows.delete(id)
+    }
+  }
+  thread.agyManageTasks?.clear()
 }
 
 function stopGroup(pgid) {
@@ -262,10 +1357,11 @@ export function antigravityProxyEnv(env = {}) {
  * the user informed in OpenClaude Desktop's transcript while keeping replies concise.
  */
 export const ANTIGRAVITY_PROGRESS_NOTE = [
-  'Working visibly in OpenClaude Desktop (keep it sparse):',
-  '- Stay silent during quick lookups or short tasks (a few tool calls) and just give the final answer.',
-  '- On longer multi-step tasks, share at most a few brief one-sentence updates at real milestones only (e.g. once after finding the root cause before editing, or when hitting an unexpected blocker) — in the user’s language, right before your next tool call.',
-  '- Keep each mid-turn update to a single concise sentence. Do not narrate individual tool calls, routine file reads, or every step transition, and do not repeat what `update_steps` already shows.',
+  'Working visibly in OpenClaude Desktop:',
+  '- Your internal thinking/reasoning blocks are collapsed from the user while you work, so do not run long multi-step tasks in complete silence.',
+  '- Skip mid-turn commentary on quick lookups or short tasks (1–3 tool calls) and go straight to the final answer.',
+  '- On multi-step tasks, write one brief sentence in the user’s language right before your next tool call at real milestones — such as kicking off a non-trivial investigation, after finding the root cause before editing, before running tests/verification, or when hitting a blocker or pivoting (and avoid going more than ~6–8 tool rounds without a quick status line).',
+  '- Keep each update to one concise sentence (~15–25 words, roughly 2–4 updates across a long task). Skip empty filler ("Sure!", "Let me check"), do not narrate individual file reads or routine tool calls, and do not repeat what `update_steps` already shows.',
 ].join('\n')
 
 export function antigravitySessionMeta(config) {
@@ -336,8 +1432,27 @@ const RATE_LIMIT_CACHE_MS = 60_000
 const RATE_LIMIT_STALE_MS = 30 * 60_000
 const RATE_LIMIT_SETTLE_MS = 50
 const RATE_LIMIT_TIMEOUT_MS = 15_000
+const RATE_LIMIT_KILL_GRACE_MS = 250
 const rateLimitCache = new Map()
 const rateLimitPending = new Map()
+const rateLimitEpochs = new Map()
+const activeRateLimitChildren = new Set()
+let rateLimitGlobalEpoch = 0
+let rateLimitExitHooksInstalled = false
+
+function ensureRateLimitExitHooks() {
+  if (rateLimitExitHooksInstalled) return
+  rateLimitExitHooksInstalled = true
+  process.on('exit', () => {
+    if (rateLimitPending.size > 0) cancelAntigravityRateLimits()
+    for (const entry of [...activeRateLimitChildren]) {
+      activeRateLimitChildren.delete(entry)
+      try { entry.forceKill() } catch {}
+    }
+  })
+}
+
+const rateLimitEpochOf = (home) => rateLimitGlobalEpoch + (rateLimitEpochs.get(home) ?? 0)
 
 const rateLimitCacheFile = (ctx) => (ctx?.stateDir ? path.join(ctx.stateDir, 'antigravity-rate-limits.json') : null)
 
@@ -360,9 +1475,30 @@ function writeDiskRateLimitCache(ctx, home, entry) {
   } catch {}
 }
 
+export function cancelAntigravityRateLimits(ctx) {
+  if (ctx?.env) {
+    const home = homeOf(ctx.env)
+    rateLimitEpochs.set(home, (rateLimitEpochs.get(home) ?? 0) + 1)
+    const pending = rateLimitPending.get(home)
+    rateLimitPending.delete(home)
+    try { pending?.cancel?.() } catch {}
+  } else {
+    rateLimitGlobalEpoch++
+    const entries = [...rateLimitPending.values()]
+    rateLimitPending.clear()
+    for (const pending of entries) {
+      try { pending?.cancel?.() } catch {}
+    }
+  }
+}
+
 export function clearAntigravityRateLimitCache(ctx) {
-  if (ctx?.env) rateLimitCache.delete(homeOf(ctx.env))
-  else rateLimitCache.clear()
+  cancelAntigravityRateLimits(ctx)
+  if (ctx?.env) {
+    rateLimitCache.delete(homeOf(ctx.env))
+  } else {
+    rateLimitCache.clear()
+  }
   const file = rateLimitCacheFile(ctx)
   if (file) try { fs.rmSync(file, { force: true }) } catch {}
 }
@@ -374,36 +1510,91 @@ export function clearAntigravityRateLimitCache(ctx) {
 function fetchAntigravityUsage(ctx) {
   const { command, args } = ctx.commandLine(['-p', '/usage', '--print-timeout', '15s'])
   const env = { ...ctx.env, ...antigravityProxyEnv(ctx.env), NO_COLOR: '1' }
-  return new Promise((resolve) => {
+  const detached = process.platform !== 'win32'
+  let cancel = () => {}
+  const promise = new Promise((resolve) => {
     let stdout = ''
     let settled = false
+    let cancelled = false
+    let exited = false
     let settleTimer = null
     let timeoutTimer = null
+    let killTimer = null
     let child
+    let childEntry = null
+    const isAlive = () => Boolean(child && child.pid && !exited && child.exitCode === null && child.signalCode === null)
+    const signalChild = (sig) => {
+      if (!isAlive()) return false
+      if (detached && child.pid) {
+        try { process.kill(-child.pid, sig); return true } catch {}
+      }
+      try { return child.kill(sig) } catch { return false }
+    }
+    const cleanupChildTracking = () => {
+      exited = true
+      clearTimeout(killTimer)
+      killTimer = null
+      if (childEntry) {
+        activeRateLimitChildren.delete(childEntry)
+        childEntry = null
+      }
+    }
+    const destroyStdout = () => {
+      const stream = child?.stdout
+      if (!stream) return
+      try { stream.removeAllListeners?.('data') } catch {}
+      try { if (!stream.destroyed) stream.destroy() } catch {}
+    }
     const finish = (killChild = false) => {
       if (settled) return
       settled = true
       clearTimeout(settleTimer)
       clearTimeout(timeoutTimer)
-      const parsed = parseAntigravityUsageOutput(stdout)
-      if (killChild && child && !child.killed) {
-        try { child.kill('SIGTERM') } catch {}
+      settleTimer = null
+      timeoutTimer = null
+      const parsed = cancelled ? null : parseAntigravityUsageOutput(stdout)
+      destroyStdout()
+      if (killChild && isAlive()) {
+        signalChild('SIGTERM')
+        if (isAlive() && !killTimer) {
+          killTimer = setTimeout(() => {
+            killTimer = null
+            signalChild('SIGKILL')
+          }, RATE_LIMIT_KILL_GRACE_MS)
+          killTimer.unref?.()
+        }
       }
       resolve(parsed)
+    }
+    cancel = () => {
+      cancelled = true
+      finish(true)
     }
     try {
       child = spawn(command, args, {
         cwd: os.tmpdir(),
         env,
         stdio: ['ignore', 'pipe', 'ignore'],
+        detached,
       })
     } catch {
       resolve(null)
       return
     }
+    ensureRateLimitExitHooks()
+    childEntry = {
+      forceKill: () => {
+        clearTimeout(killTimer)
+        killTimer = null
+        destroyStdout()
+        signalChild('SIGKILL')
+      },
+    }
+    activeRateLimitChildren.add(childEntry)
     child.unref?.()
     timeoutTimer = setTimeout(() => finish(true), RATE_LIMIT_TIMEOUT_MS)
     timeoutTimer.unref?.()
+    child.stdout?.on('error', () => {})
     child.stdout?.on('data', (chunk) => {
       if (settled) return
       stdout += chunk.toString('utf8')
@@ -414,9 +1605,12 @@ function fetchAntigravityUsage(ctx) {
         settleTimer.unref?.()
       }
     })
-    child.on('error', () => finish(false))
-    child.on('close', () => finish(false))
+    child.stdout?.unref?.()
+    child.once('exit', cleanupChildTracking)
+    child.on('error', () => { cleanupChildTracking(); finish(false) })
+    child.on('close', () => { cleanupChildTracking(); finish(false) })
   })
+  return { promise, cancel }
 }
 
 export function antigravityModelRows(rows) {
@@ -459,7 +1653,9 @@ function extractWorkflowPhases(script) {
   return phases
 }
 
-export function antigravityWorkflowRun(call, prev, { time = Date.now(), done = false, failed = false, output = '' } = {}) {
+const EXPLICIT_WORKFLOW_CANCELLED = /^(?:Workflow\s+)?(?:was\s+)?(?:cancelled|canceled|stopped)(?:\s+by\s+user)?[.!]?$/i
+
+export function antigravityWorkflowRun(call, prev, { time = Date.now(), done = false, failed = false, cancelled = false, output = '' } = {}) {
   const input = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {}
   const desc = cleanStr(input.Description ?? input.description)
   const scriptPath = cleanStr(input.ScriptPath ?? input.scriptPath)
@@ -469,12 +1665,13 @@ export function antigravityWorkflowRun(call, prev, { time = Date.now(), done = f
   const phases = prev?.workflowProgress?.length
     ? prev.workflowProgress.map((entry) => ({ ...entry }))
     : extractWorkflowPhases(input.Script ?? input.script).map((title, index) => ({ type: 'workflow_phase', index, title }))
+  const hasAgents = phases.some((entry) => entry.type === 'workflow_agent')
 
   const next = {
     id: prev?.id ?? `call-${call.toolCallId}`,
     source: 'model',
     callId: prev?.callId ?? call.toolCallId,
-    runId: prev?.runId ?? null,
+    runId: prev?.runId ?? (hasAgents || done ? call.toolCallId : null),
     name,
     description,
     status: prev?.status ?? 'running',
@@ -488,11 +1685,19 @@ export function antigravityWorkflowRun(call, prev, { time = Date.now(), done = f
 
   if (done) {
     const textOut = cleanStr(output)
-    const cancelled = !failed && Boolean(textOut && /\b(cancelled|canceled|stopped)\b/i.test(textOut))
-    next.status = failed ? 'failed' : cancelled ? 'stopped' : 'completed'
+    const isCancelled = Boolean(cancelled) || (!failed && Boolean(textOut && !/\bOutput:/i.test(textOut) && EXPLICIT_WORKFLOW_CANCELLED.test(textOut)))
+    next.status = isCancelled ? 'stopped' : failed ? 'failed' : 'completed'
     next.completedAt = time
     next.durationMs = Number.isFinite(next.startedAt) ? Math.max(0, time - next.startedAt) : undefined
     if (next.status !== 'completed') next.summary = textOut?.slice(0, 300) ?? (next.status === 'stopped' ? 'Stopped' : 'Workflow failed')
+    // The run's agents end with it: a completed run finished them; otherwise one still going was cut off.
+    for (const entry of next.workflowProgress) {
+      if (entry.type !== 'workflow_agent' || (entry.state !== 'progress' && entry.state !== 'start')) continue
+      if (next.status === 'completed') entry.state = 'done'
+      else { entry.state = 'error'; entry.error = next.status === 'stopped' ? 'Stopped before completion' : 'Workflow ended before completion' }
+      delete entry.activeTools
+      if (Number.isFinite(entry.startedAt) && !Number.isFinite(entry.durationMs)) entry.durationMs = Math.max(0, time - entry.startedAt)
+    }
   }
   return next
 }
@@ -530,6 +1735,78 @@ export const BUILTIN_TOOLS = [
 ]
 const BUILTIN_TOOL_SET = new Set(BUILTIN_TOOLS.map(([name]) => name))
 
+function parseApiErrorBody(text) {
+  const value = String(text ?? '')
+  const start = value.indexOf('{')
+  const end = value.lastIndexOf('}')
+  if (start < 0 || end <= start) return null
+  try {
+    const parsed = JSON.parse(value.slice(start, end + 1))
+    const error = Array.isArray(parsed) ? parsed[0]?.error : parsed?.error ?? parsed
+    return error && typeof error === 'object' && !Array.isArray(error) ? error : null
+  } catch { return null }
+}
+
+const STRICT_AUTH_ERROR = /\b(?:UNAUTHENTICATED|API_KEY_INVALID|API_KEY_EXPIRED|ACCESS_TOKEN_EXPIRED|ACCESS_TOKEN_TYPE_UNSUPPORTED)\b|API key not valid|API key expired|invalid api key|missing api key|API key is missing|invalid authentication credentials|authentication required|not authenticated|not logged in|\bunauthorized\b|login required|sign in (?:again|required)|oauth token (?:expired|invalid|revoked)|failed to refresh (?:oauth )?token|credentials? (?:are |is )?(?:missing|invalid|expired)/i
+
+/**
+ * Map an Antigravity turn/RPC failure onto Codex's structured `codexErrorInfo` so UI error categories and
+ * Retry / Switch model / Sign in / Compact buttons match the true cause instead of falling through to server.js's
+ * broad `/auth/i` substring check.
+ */
+export function antigravityErrorInfo(message, failure = null) {
+  const text = String(message ?? '').trim()
+  if (!text) return null
+  const api = parseApiErrorBody(text)
+  const rpcCode = Number.isInteger(failure?.code) && failure.code >= 400 && failure.code < 600 ? failure.code : null
+  const statusMatch = /(?:^|\b(?:HTTP(?:\/\d(?:\.\d)?)?|code|status(?:\s*code)?)\s*:?\s*)(4\d{2}|5\d{2})\b/i.exec(text)
+    ?? /\b(400|401|402|403|404|413|429|500|502|503|504|529)\s+(?:INVALID_ARGUMENT|UNAUTHENTICATED|PERMISSION_DENIED|NOT_FOUND|RESOURCE_EXHAUSTED|UNAVAILABLE|INTERNAL|BAD_REQUEST|UNAUTHORIZED|FORBIDDEN|TOO MANY REQUESTS|SERVICE UNAVAILABLE|OVERLOADED)\b/i.exec(text)
+  const textCode = statusMatch ? Number(statusMatch[1]) : null
+  const code = Number.isInteger(api?.code) && api.code >= 400 && api.code < 600 ? api.code : (rpcCode ?? textCode)
+  const reasons = [api?.status, ...(Array.isArray(api?.details) ? api.details.map((d) => d?.reason) : [])].filter((r) => typeof r === 'string' && r)
+  const said = typeof api?.message === 'string' && api.message.trim() ? api.message.trim() : null
+  const shown = said ?? (api ? 'Antigravity refused the request.' : text)
+  const additionalDetails = api ? [code ? `Antigravity API ${code}` : null, ...new Set(reasons)].filter(Boolean).join(' · ') || null : null
+  const named = (codexErrorInfo) => ({ codexErrorInfo, message: shown, ...(additionalDetails ? { additionalDetails } : {}) })
+
+  if (reasons.some((r) => /^(?:API_KEY_INVALID|API_KEY_EXPIRED|UNAUTHENTICATED|ACCESS_TOKEN_EXPIRED|ACCESS_TOKEN_TYPE_UNSUPPORTED)$/.test(r))
+    || code === 401
+    || STRICT_AUTH_ERROR.test(text)) {
+    return named('unauthorized')
+  }
+  if (reasons.includes('RESOURCE_EXHAUSTED')
+    || /\b(?:RESOURCE_EXHAUSTED|TerminalQuotaError)\b|exhausted your (?:daily |weekly )?quota|exhausted your capacity|quota (?:exceeded|exhausted)|exceeded your (?:current )?(?:token )?quota|insufficient (?:account )?balance|usage limit (?:reached|exceeded)/i.test(text)) {
+    return named('usageLimitExceeded')
+  }
+  if (code === 429 || /rate limit(?:ed| exceeded)?|too many requests|requests per minute|\b(?:RPM|TPM) limit\b/i.test(text)) {
+    return named('rateLimitExceeded')
+  }
+  if (code === 503 || code === 529 || reasons.includes('UNAVAILABLE') || /\b(?:UNAVAILABLE|overloaded)\b|service (?:is )?(?:temporarily )?unavailable|model is overloaded/i.test(text)) {
+    return named('serverOverloaded')
+  }
+  if (/context (?:window|length) (?:exceeded|limit|full)|exceeds? (?:the )?(?:maximum )?(?:context|token) (?:window|length|limit)|input token count.*exceeds|prompt is too long|maximum context length/i.test(text)) {
+    return named('contextWindowExceeded')
+  }
+  if (code === 403 || reasons.includes('PERMISSION_DENIED') || /\bPERMISSION_DENIED\b/i.test(text)) {
+    return named({ httpConnectionFailed: { httpStatusCode: 403 } })
+  }
+  if (code === 413) {
+    return named({ httpConnectionFailed: { httpStatusCode: 413 } })
+  }
+  if ((code >= 500 && code < 600) || reasons.includes('INTERNAL') || /\bINTERNAL\b|internal (?:server )?error|bad gateway|gateway timeout/i.test(text)) {
+    return named('internalServerError')
+  }
+  if (/^(?:terminated|fetch failed|socket hang up|other side closed)$|stream reading error|unexpected EOF|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR_|transport error.*(?:connection|timeout|closed|eof|reset)/i.test(text)) {
+    return named({ responseStreamDisconnected: { httpStatusCode: null } })
+  }
+  if (api && code >= 400) {
+    return named(code === 400 ? 'badRequest' : { httpConnectionFailed: { httpStatusCode: code } })
+  }
+  // Prevent server.js's broad `/auth/i` fallback from misclassifying non-auth errors mentioning "auth" (e.g. "auth.ts", "author").
+  if (/auth/i.test(text)) return named('other')
+  return null
+}
+
 export default {
   id: 'antigravity',
   name: 'Antigravity',
@@ -547,6 +1824,10 @@ export default {
     path.join(env.HOME || os.homedir(), 'Library', 'Application Support', 'antigravity'),
   ],
   modeIds: { plan: 'plan', default: 'default' },
+  // agy acp advertises `/compact` in available_commands_update and compacts the conversation (writing a checkpoint step
+  // 23 and lowering usage_update.used), accepting optional trailing instructions (`/compact <instructions>`).
+  compactCommand: '/compact',
+  compactInstructions: true,
   contextWindow: () => CONTEXT_WINDOW,
   modelParams: false,
   preferConfigModels: true,
@@ -556,9 +1837,49 @@ export default {
   // No chrome-devtools server (its 33 definitions, ~32k characters, go out with every model request): the app's preview
   // tools (code_desktop load_tools "preview") click, type, read, screenshot and evaluate on the Preview pane instead.
   devtoolsServer: false,
+  // agy keeps about 192,000 bytes of one user message and cuts the rest ("<truncated N bytes>"): /btw's transcript
+  // stays under that, with room for agy's own wrapping.
+  sideQuestionMaxBytes: 180_000,
   sessionFeatures: { deleteHistory: false },
   configFile: (env) => userSettingsFile(env),
   presentModels: (rows) => antigravityModelRows(rows),
+
+  authHint(_ctx, message) {
+    const text = String(message ?? '').trim()
+    if (!text) return null
+    if (STRICT_AUTH_ERROR.test(text)) {
+      return 'Sign in with Google from the account menu, or add a Gemini API key in Settings.'
+    }
+    if (/auth/i.test(text)) {
+      const info = antigravityErrorInfo(text)
+      return { message: info?.message ?? text, codexErrorInfo: info?.codexErrorInfo ?? 'other' }
+    }
+    return null
+  },
+
+  errorInfo(message, failure) {
+    return antigravityErrorInfo(message, failure)
+  },
+
+  stopReasons: {
+    max_tokens: { note: 'The reply hit the output token limit.' },
+    max_turn_requests: { note: 'The turn hit Antigravity’s step limit.' },
+  },
+
+  beforeLoad(ctx, sessionId) {
+    if (ctx?.env && typeof sessionId === 'string' && sessionId) boundedSet(sessionEnvs, sessionId, ctx.env)
+  },
+
+  historyPlan(ctx, sessionId) {
+    if (typeof sessionId !== 'string' || !sessionId) return null
+    const thread = replayThreads.get(sessionId) ?? null
+    replayThreads.delete(sessionId)
+    if (thread && ctx?.env) thread.agyEnv = ctx.env
+    if (thread?.projector?.turns?.length) {
+      normalizeAntigravityReplayedTurns(thread.projector.turns, { env: ctx?.env ?? sessionEnvs.get(sessionId) ?? null, sessionId })
+    }
+    return null
+  },
 
   classify(call, ctx) {
     const name = antigravityToolName(call)
@@ -572,11 +1893,11 @@ export default {
     }
     if (name === 'run_workflow') return { type: 'other', tool: 'run_workflow' }
     if (name === 'update_steps') return { type: 'other', tool: 'update_steps' }
-    if (name === 'invoke_subagent' || name === 'swarm' || name === 'define_subagent') {
+    if (name === 'invoke_subagent' || isSwarmAdd(name, args)) {
       return {
         type: 'subagent',
         prompt: cleanStr(args.Prompt ?? args.brief ?? args.prompt),
-        label: cleanStr(args.Role ?? args.title ?? args.name ?? call?.title),
+        label: cleanStr(args.Role ?? args.name ?? args.title ?? call?.title),
       }
     }
     if (name === 'search_web') return { type: 'webSearch' }
@@ -591,22 +1912,275 @@ export default {
    * run_command calls followed while they run (thread.agyCommands); once moved to Background tasks (backgroundShown),
    * their late updates (completed, or failed when stopped) stay out of the turn that is running then.
    */
-  filterUpdate(update, thread) {
+  filterUpdate(update, thread, opts) {
     const kind = update?.sessionUpdate
+    // A sub-agent's call agy relays on the root session ("<its conversation id>:<call id>": its commands and file edits):
+    // its own child thread, never the root's turn (nor the root's background commands).
+    const owner = thread?.id && (kind === 'tool_call' || kind === 'tool_call_update') ? antigravityCallOwner(update.toolCallId, thread.id) : null
+    if (owner) {
+      const delegate = thread?.delegates?.get(owner)
+      const recorded = thread?.agySubagentCalls?.get(owner)
+      return {
+        child: {
+          key: owner,
+          childId: owner,
+          parentToolCallId: delegate?.callId ?? recorded?.callId ?? null,
+          label: recorded?.label ?? null,
+          background: true,
+        },
+        update,
+      }
+    }
+    // Historical replay (session/load) must never pollute live runtime background tracking maps.
+    if (opts?.replay) {
+      if (thread?.id && thread?.projector) boundedSet(replayThreads, thread.id, thread)
+      if (kind === 'usage_update' && Number.isFinite(update.used) && thread?.id) {
+        const env = thread.agyEnv ?? sessionEnvs.get(thread.id) ?? null
+        const ck = env ? readLatestCheckpointInfo(env, thread.id) : null
+        if (ck?.atLatestCheckpoint && (ck.ckSum === update.used || (ck.prevUsed !== null && update.used >= ck.prevUsed))) {
+          if (Number.isFinite(ck.postUsed) && ck.postUsed > 0) return { update: { ...update, used: ck.postUsed } }
+          return { drop: true }
+        }
+      }
+      return { update }
+    }
+    syncHostState(thread)
+    if (thread && kind === 'agent_message_chunk') thread.agyTurnReplied = true
+    if (thread && kind === 'usage_update' && Number.isFinite(update.used)) {
+      const env = thread.agyEnv ?? sessionEnvs.get(thread.id) ?? null
+      if (thread.compaction) {
+        const preUsed = Number.isFinite(thread.agyPreCompactUsed) && thread.agyPreCompactUsed > 0
+          ? thread.agyPreCompactUsed
+          : (Number.isFinite(thread.usage?.contextUsed) && thread.usage.contextUsed > 0 ? thread.usage.contextUsed : null)
+        const ck = env ? readLatestCheckpointInfo(env, thread.id) : null
+        const effectivePre = preUsed ?? ck?.prevUsed ?? ck?.lastUsageUsed ?? null
+        const inflated = Boolean(
+          (ck?.atLatestCheckpoint && ck.ckSum === update.used)
+          || (effectivePre !== null && update.used >= effectivePre),
+        )
+        if (inflated) return { drop: true }
+        thread.agyCompactionUsageSeen = true
+        thread.agyCompactPostUsed = update.used
+        return { update }
+      }
+      if (env && thread.id) {
+        const ck = readLatestCheckpointInfo(env, thread.id)
+        if (ck?.atLatestCheckpoint && ck.ckSum === update.used) {
+          if (Number.isFinite(ck.postUsed) && ck.postUsed > 0) return { update: { ...update, used: ck.postUsed } }
+          return { drop: true }
+        }
+      }
+    }
     if (thread && (kind === 'tool_call' || kind === 'tool_call_update') && update.toolCallId) {
       const id = String(update.toolCallId)
       const ended = update.status === 'completed' || update.status === 'failed'
       const moved = thread.agyBackground?.get(id)
       if (moved) {
+        const taskId = extractTaskId(update)
+        if (taskId) moved.taskId = taskId
         if (ended) moved.ended = true
         return { drop: true }
+      }
+      // Track invoke_subagent / swarm(action:'add') calls so relayed worker calls bind to their launch call & label.
+      const callName = antigravityToolName(update)
+      const args = update.rawInput && typeof update.rawInput === 'object' ? update.rawInput : null
+      const tracked = thread.agyLaunchCalls?.get(id)
+      const launchName = callName || tracked?.name || ''
+      const launchArgs = args ?? tracked?.args ?? null
+      if (launchName === 'invoke_subagent' || isSwarmAdd(launchName, launchArgs)) {
+        thread.agyLaunchCalls ??= new Map()
+        thread.agyLaunchCalls.set(id, { name: launchName, args: launchArgs })
+        const children = extractSubagentChildrenFromCall(thread.id, { toolCallId: id, name: launchName, rawInput: launchArgs, content: update.content, rawOutput: update.rawOutput })
+        if (children.length) {
+          thread.agySubagentCalls ??= new Map()
+          for (const child of children) thread.agySubagentCalls.set(child.id, { callId: id, label: child.label ?? null })
+        }
+        if (ended) thread.agyLaunchCalls.delete(id)
+      } else if (callName === 'swarm' && args && !isSwarmAdd(callName, args)) {
+        thread.agyLaunchCalls?.delete(id)
+      }
+      // A run_workflow call runs as long as its workflow (agy holds the prompt for it too): followed like a command.
+      if (callName === 'run_workflow' || thread.agyWorkflows?.has(id)) {
+        const wfTaskId = extractTaskId(update)
+        if (wfTaskId) {
+          thread.agyWorkflowTaskIds ??= new Map()
+          thread.agyWorkflowTaskIds.set(id, wfTaskId)
+        }
+        if (thread.detachedWorkflows?.has(id)) {
+          if (ended) {
+            thread.agyWorkflows?.delete(id)
+            thread.agyWorkflowTaskIds?.delete(id)
+          }
+          return { update }
+        }
+        thread.agyWorkflows ??= new Set()
+        if (ended) {
+          thread.agyWorkflows.delete(id)
+          thread.agyWorkflowTaskIds?.delete(id)
+        } else {
+          thread.agyWorkflows.add(id)
+        }
+        return { update }
+      }
+      // A schedule call creates a background timer/cron job inside the agy process; tool status 'completed' settles the
+      // tool call row (`ended: true`) while the schedule itself stays active until it finishes, is killed, or host exits.
+      if (isSchedule(update) || thread.agySchedules?.has(id)) {
+        thread.agySchedules ??= new Map()
+        if (update.status === 'failed') {
+          thread.agySchedules.delete(id)
+        } else {
+          const prev = thread.agySchedules.get(id) ?? {
+            id,
+            startedAt: Date.now(),
+            ended: false,
+            taskId: null,
+            kind: 'unknown',
+            durationMs: null,
+            isDaemon: false,
+            maxIterations: null,
+            firesObserved: 0,
+            seenFireTurns: new Set(),
+            timerCondition: null,
+            conditionMet: false,
+            createdTurnId: thread.projector?.activeTurn?.id ?? null,
+            createdTurnCount: thread.projector?.turns?.length ?? 0,
+            settledDelegatesAtStart: new Set([...(thread.delegates ?? [])].filter(([, d]) => isTerminalDelegateStatus(d?.status)).map(([k]) => k)),
+            endedBgAtStart: new Set([...(thread.agyBackground ?? [])].filter(([, bg]) => bg?.ended).map(([k]) => k)),
+            dbStepSeenRunning: false,
+          }
+          const raw = (update.rawInput && typeof update.rawInput === 'object' ? update.rawInput : null)
+            ?? (update.args && typeof update.args === 'object' ? update.args : null)
+          if (raw) {
+            const cron = cleanStr(raw.CronExpression ?? raw.cronExpression)
+            const dur = Number(raw.DurationSeconds ?? raw.durationSeconds)
+            if (cron) prev.kind = 'cron'
+            else if (Number.isFinite(dur) && dur > 0) {
+              prev.kind = 'timer'
+              prev.durationMs = dur * 1000
+            }
+            if (raw.IsDaemon === true || raw.isDaemon === true) prev.isDaemon = true
+            const maxIter = Number(raw.MaxIterations ?? raw.maxIterations)
+            if (Number.isInteger(maxIter) && maxIter > 0) prev.maxIterations = maxIter
+            const cond = cleanStr(raw.TimerCondition ?? raw.timerCondition)
+            if (cond) prev.timerCondition = cond
+          }
+          const taskId = extractTaskId(update)
+          if (taskId) prev.taskId = taskId
+          if (update.status === 'completed') prev.ended = true
+          thread.agySchedules.set(id, prev)
+        }
+        return { update }
+      }
+      // manage_task: hold parameters until `completed`; never mutate state on `in_progress` or `failed`, and never
+      // wipe an unrelated active schedule whose known taskId differs from the killed task.
+      if (isManageTask(update) || thread.agyManageTasks?.has(id)) {
+        const raw = (update.rawInput && typeof update.rawInput === 'object' ? update.rawInput : null)
+          ?? (update.args && typeof update.args === 'object' ? update.args : null)
+        const prevMt = thread.agyManageTasks?.get(id)
+        const action = cleanStr(raw?.Action ?? raw?.action)?.toLowerCase() ?? prevMt?.action ?? null
+        const taskId = cleanStr(raw?.TaskId ?? raw?.taskId) ?? prevMt?.taskId ?? null
+        if (!ended) {
+          thread.agyManageTasks ??= new Map()
+          thread.agyManageTasks.set(id, { action, taskId })
+        } else {
+          thread.agyManageTasks?.delete(id)
+          if (update.status === 'completed') {
+            const outText = extractUpdateText(update)
+            const targetId = taskId ?? extractTaskId(update)
+            if (action === 'kill') {
+              if (targetId) {
+                let matchedSched = false
+                let matchedOther = false
+                if (thread.agySchedules?.size) {
+                  for (const [schedId, entry] of [...thread.agySchedules.entries()]) {
+                    if (schedId === targetId || (entry.taskId && entry.taskId === targetId)) {
+                      thread.agySchedules.delete(schedId)
+                      matchedSched = true
+                    }
+                  }
+                }
+                if (thread.agyBackground?.size) {
+                  for (const [bgId, entry] of thread.agyBackground) {
+                    if (!entry.ended && (bgId === targetId || (entry.taskId && entry.taskId === targetId))) {
+                      entry.ended = true
+                      matchedOther = true
+                    }
+                  }
+                }
+                if (thread.agyCommands?.size) {
+                  for (const [cmdId, entry] of [...thread.agyCommands.entries()]) {
+                    if (cmdId === targetId || (entry.taskId && entry.taskId === targetId)) {
+                      thread.agyCommands.delete(cmdId)
+                      matchedOther = true
+                    }
+                  }
+                }
+                if (thread.agyWorkflows?.size || thread.agyWorkflowTaskIds?.size) {
+                  if (thread.agyWorkflows?.has(targetId)) {
+                    thread.agyWorkflows.delete(targetId)
+                    thread.agyWorkflowTaskIds?.delete(targetId)
+                    matchedOther = true
+                  } else if (thread.agyWorkflowTaskIds?.size) {
+                    for (const [wfId, wfTaskId] of [...thread.agyWorkflowTaskIds.entries()]) {
+                      if (wfTaskId === targetId) {
+                        thread.agyWorkflows?.delete(wfId)
+                        thread.agyWorkflowTaskIds.delete(wfId)
+                        matchedOther = true
+                      }
+                    }
+                  }
+                }
+                // Only fall back to clearing a sole schedule when its own taskId is unknown and no other unlabelled
+                // background command/workflow could be the kill target.
+                if (!matchedSched && !matchedOther && thread.agySchedules?.size === 1) {
+                  const [[soleId, soleEntry]] = [...thread.agySchedules.entries()]
+                  const hasOtherLiveBg = [...(thread.agyBackground?.values() ?? [])].some((e) => !e.ended && !e.taskId)
+                    || [...(thread.agyCommands?.values() ?? [])].some((e) => !e.taskId)
+                    || (thread.agyWorkflows?.size ?? 0) > 0
+                  if (!soleEntry.taskId && !hasOtherLiveBg) thread.agySchedules.delete(soleId)
+                }
+              } else {
+                thread.agySchedules?.clear()
+              }
+            } else if (action === 'list') {
+              if (/\bno\s+(?:running|active)\s+tasks?\b|\b0\s+running\s+tasks?\b|^\s*\[\s*\]\s*$|\(none\)|no background tasks/i.test(outText)) {
+                thread.agySchedules?.clear()
+                thread.agyCommands?.clear()
+                if (thread.agyBackground) for (const entry of thread.agyBackground.values()) entry.ended = true
+              }
+            } else if (action === 'status' && targetId) {
+              const terminalStatus = /\b(?:completed|finished|stopped|killed|cancelled|canceled|exited|expired|not found|no such task)\b/i.test(outText)
+                && !/\b(?:running|active|pending|scheduled)\b/i.test(outText)
+              if (terminalStatus) {
+                for (const [schedId, entry] of [...(thread.agySchedules ?? [])]) {
+                  if (schedId === targetId || entry.taskId === targetId) thread.agySchedules.delete(schedId)
+                }
+                for (const [bgId, entry] of thread.agyBackground ?? []) {
+                  if (!entry.ended && (bgId === targetId || entry.taskId === targetId)) entry.ended = true
+                }
+                for (const [cmdId, entry] of [...(thread.agyCommands ?? [])]) {
+                  if (cmdId === targetId || entry.taskId === targetId) thread.agyCommands.delete(cmdId)
+                }
+              }
+            }
+          }
+        }
+        return { update }
       }
       if (isRunCommand(update) || thread.agyCommands?.has(id)) {
         thread.agyCommands ??= new Map()
         if (ended) thread.agyCommands.delete(id)
-        else if (!thread.agyCommands.has(id)) {
-          const command = cleanStr(update.rawInput?.CommandLine) ?? cleanStr(update.args?.CommandLine) ?? cleanStr(update.title) ?? 'Background command'
-          thread.agyCommands.set(id, { command, startedAt: Date.now() })
+        else {
+          const specific = cleanStr(update.rawInput?.CommandLine) ?? cleanStr(update.args?.CommandLine)
+          const taskId = extractTaskId(update)
+          const existing = thread.agyCommands.get(id)
+          if (!existing) {
+            const command = specific ?? cleanStr(update.title) ?? 'Background command'
+            thread.agyCommands.set(id, { command, startedAt: Date.now(), ...(taskId ? { taskId } : {}) })
+          } else {
+            if (specific && (!existing.command || GENERIC_CMD_TITLE.test(existing.command))) existing.command = specific
+            if (taskId) existing.taskId = taskId
+          }
         }
       }
     }
@@ -614,55 +2188,326 @@ export default {
   },
 
   /**
-   * The root agent idle while commands run in the background (see the header): { calls } names the turn's commands agy
-   * backgrounded (the rest of thread.agyCommands); null while it works or nothing runs in the background.
+   * The root agent idle while commands/workflows/schedules/sub-agents run in the background: { calls } names the turn's
+   * calls agy backgrounded; null while it works or nothing runs in the background.
    */
   backgroundIdle(ctx, thread) {
-    if (!thread?.agyCommands?.size && ![...(thread?.agyBackground?.values() ?? [])].some((entry) => !entry.ended)) return null
+    syncHostState(thread)
+    if (ctx?.env && thread) thread.agyEnv = ctx.env
+    // agy also holds the root's prompt open while its sub-agents or scheduled tasks work.
+    const agents = [...(thread?.delegates?.values() ?? [])].some((entry) => entry.polled && entry.status === 'running')
+    const workflows = thread?.agyWorkflows?.size > 0
+    const schedules = thread?.agySchedules?.size > 0
+    const commands = thread?.agyCommands?.size > 0 || [...(thread?.agyBackground?.values() ?? [])].some((entry) => !entry.ended)
+    if (!agents && !workflows && !schedules && !commands) return null
     const state = antigravityBackgroundState(ctx.env, thread.id)
-    if (!state?.idle || !state.running) return null
+    if (!state?.idle) return null
+    // Guard against stale `[STEP_PLANNER_RESPONSE, STEP_STATUS_DONE]` left over from a previous turn while the current
+    // turn is still thinking before writing its own DB steps.
+    if (Number.isInteger(thread?.agyIdleBaseIdx)) {
+      const advanced = Number.isInteger(state.lastIdx) && state.lastIdx > thread.agyIdleBaseIdx
+      const file = path.join(homeOf(ctx.env), 'conversations', `${thread.id}.db`)
+      const rewrittenWithReply = Number.isInteger(state.lastIdx)
+        && state.lastIdx === thread.agyIdleBaseIdx
+        && Boolean(thread.agyTurnReplied)
+        && Number.isFinite(thread.agyIdleBaseMtime)
+        && dbTouchedMs(file) > thread.agyIdleBaseMtime
+      if (!advanced && !rewrittenWithReply) return null
+    }
+    if (schedules) pruneSettledSchedules(thread, state, ctx.env)
+    const activeSchedules = (thread?.agySchedules?.size ?? 0) > 0 && state.runningSchedules > 0
+    if (!state.running && !agents) return null
+    if (!agents && !workflows && !commands && !activeSchedules) return null
     const notice = 'Running in the background (Background tasks). Antigravity reports here when it ends.'
-    return { calls: [...(thread.agyCommands?.keys() ?? [])].map((toolCallId) => ({ toolCallId, notice })) }
-  },
-
-  backgroundShown(thread, ids) {
-    thread.agyBackground ??= new Map()
-    for (const id of ids) {
-      const entry = thread.agyCommands?.get(id)
-      if (!entry) continue
-      thread.agyCommands.delete(id)
-      thread.agyBackground.set(id, { ...entry, ended: false })
+    // A running workflow's call: its run goes on in the background (server.js: its card keeps following it).
+    const workflowNotice = 'The workflow runs in the background; its card shows its progress and result.'
+    const scheduleNotice = 'Scheduled task is active in the background. Antigravity notifies here when it triggers.'
+    return {
+      calls: [
+        ...[...(thread.agyCommands?.keys() ?? [])].map((toolCallId) => ({ toolCallId, notice })),
+        ...[...(thread.agyWorkflows ?? [])].map((toolCallId) => ({ toolCallId, notice: workflowNotice })),
+        ...(activeSchedules ? [...(thread.agySchedules?.values() ?? [])].filter((entry) => !entry.ended).map((entry) => ({ toolCallId: entry.id, notice: scheduleNotice })) : []),
+      ],
     }
   },
 
+  backgroundShown(thread, ids, ctx) {
+    syncHostState(thread)
+    thread.agyBackground ??= new Map()
+    const hostPid = thread.host?.child?.pid
+    const own = hostPid ? hostCommandGroups(hostPid) : []
+    const claimed = new Set([...thread.agyBackground.values()].filter((e) => !e.ended && Number.isInteger(e.pgid)).map((e) => e.pgid))
+    const env = ctx?.env ?? thread.agyEnv ?? null
+    const dbState = env && thread?.id ? antigravityBackgroundState(env, thread.id) : null
+    if (dbState && Number.isInteger(dbState.lastIdx)) {
+      thread.agyIdleBaseIdx = dbState.lastIdx
+      thread.agyIdleBaseMtime = dbTouchedMs(path.join(homeOf(env), 'conversations', `${thread.id}.db`))
+      thread.agyTurnReplied = false
+    }
+    const pendingBind = []
+    for (const id of ids) {
+      thread.agyWorkflows?.delete(id)
+      const sched = thread.agySchedules?.get(id)
+      if (sched) sched.ended = true
+      const entry = thread.agyCommands?.get(id)
+      if (!entry) continue
+      thread.agyCommands.delete(id)
+      const moved = { ...entry, ended: false }
+      const dbEnded = Boolean(dbState && (
+        (dbState.runningCommands ?? dbState.running) === 0
+        || (dbState.runningCommandIds instanceof Set && !dbState.runningCommandIds.has(id))
+      ))
+      if (dbEnded) {
+        moved.ended = true
+        thread.agyBackground.set(id, moved)
+        continue
+      }
+      thread.agyBackground.set(id, moved)
+      pendingBind.push(moved)
+    }
+    if (own.length && pendingBind.length) {
+      for (const moved of pendingBind) {
+        const groups = commandGroups(hostPid, moved.command, { own, exactOnly: true }).filter((pgid) => !claimed.has(pgid))
+        if (groups.length) {
+          moved.pgid = groups[0]
+          moved.seenAlive = true
+          claimed.add(moved.pgid)
+        }
+      }
+      for (const moved of pendingBind) {
+        if (Number.isInteger(moved.pgid)) continue
+        const groups = commandGroups(hostPid, moved.command, { own }).filter((pgid) => !claimed.has(pgid))
+        if (groups.length) {
+          moved.pgid = groups[0]
+          moved.seenAlive = true
+          claimed.add(moved.pgid)
+        }
+      }
+    }
+  },
+
+  /** Native `schedule` timers/crons live inside the `agy acp` process: keep the session loaded across unsubscribe/release checks. */
+  keepLoaded(thread) {
+    syncHostState(thread)
+    if (thread && 'host' in thread && (!thread.host || thread.host.exited)) return false
+    pruneSettledSchedules(thread, null)
+    return (thread?.agySchedules?.size ?? 0) > 0
+  },
+
+  /** Clean up non-daemon schedules and in-flight commands after `session/cancel` / `turn/interrupt`. */
+  onInterrupt(thread, ctx = null) {
+    if (!thread) return
+    const env = ctx?.env ?? thread.agyEnv ?? null
+    const state = env && thread.id ? antigravityBackgroundState(env, thread.id) : null
+    cleanupInterruptedTurnState(thread, state)
+  },
+
+  /** Sync in-process schedule tracking against the host liveness and conversation DB before unsubscribe/restart/list checks. */
+  refreshBackground(ctx, thread, host) {
+    if (!thread) return
+    if (ctx?.env) thread.agyEnv = ctx.env
+    syncHostState(thread)
+    if (!host && (!thread.host || thread.host.exited)) {
+      clearHostBackground(thread)
+      thread.agyHost = null
+      return
+    }
+    const lastTurn = thread.projector?.turns?.at(-1) ?? null
+    const justInterrupted = Boolean(
+      lastTurn?.status === 'interrupted'
+      && lastTurn.id
+      && lastTurn.id !== thread.agyLastHandledInterruptTurnId
+      && !thread.running
+      && !thread.detachedPrompt,
+    )
+    const needsDb = Boolean(thread.agySchedules?.size || justInterrupted || (thread.agyCommands?.size && !thread.running && !thread.detachedPrompt))
+    if (!needsDb) return
+    const state = ctx?.env && thread.id ? antigravityBackgroundState(ctx.env, thread.id) : null
+    if (justInterrupted) {
+      thread.agyLastHandledInterruptTurnId = lastTurn.id
+      cleanupInterruptedTurnState(thread, state)
+    } else if (thread.agyCommands?.size && !thread.running && !thread.detachedPrompt && lastTurn && lastTurn.status !== 'inProgress') {
+      const runningCmds = state?.runningCommandIds instanceof Set ? state.runningCommandIds : null
+      for (const id of [...thread.agyCommands.keys()]) {
+        if (!runningCmds || !runningCmds.has(id)) thread.agyCommands.delete(id)
+      }
+    }
+    if (thread.agySchedules?.size) pruneSettledSchedules(thread, state, ctx?.env ?? null)
+  },
+
+  clearBackground(thread) {
+    clearHostBackground(thread)
+    if (thread) thread.agyHost = null
+  },
+
+  onHostExit(thread) {
+    clearHostBackground(thread)
+    if (thread) thread.agyHost = null
+  },
+
   /** Background tasks: the moved commands agy has not reported ended (all of them end with its process). */
-  backgroundProcesses(thread) {
+  backgroundProcesses(thread, ctx) {
+    syncHostState(thread)
     const out = []
-    for (const [id, entry] of thread.agyBackground ?? []) {
+    const entries = [...(thread.agyBackground ?? [])]
+    if (!entries.length) return out
+    const hostPid = thread.host?.child?.pid
+    const own = hostPid ? hostCommandGroups(hostPid) : []
+    const aliveSet = new Set(own.map((g) => g.pid))
+    const claimed = new Set()
+    for (const [, entry] of entries) {
+      if (!entry.ended && Number.isInteger(entry.pgid) && aliveSet.has(entry.pgid)) claimed.add(entry.pgid)
+    }
+    let dbState
+    const getDbState = () => {
+      if (dbState === undefined) dbState = thread?.id ? antigravityBackgroundState(ctx?.env ?? thread.agyEnv ?? process.env, thread.id) : null
+      return dbState
+    }
+    for (const [id, entry] of entries) {
       if (!entry.ended && (!thread.host || thread.host.exited)) entry.ended = true
       if (entry.ended) continue // kept, so the late updates of an ended command stay dropped
-      out.push({ itemId: id, processId: id, command: entry.command, cwd: thread.cwd ?? null, osPid: null })
+      let osPid = null
+      if (Number.isInteger(entry.pgid)) {
+        if (aliveSet.has(entry.pgid)) {
+          entry.seenAlive = true
+          osPid = entry.pgid
+        } else {
+          entry.ended = true
+          continue
+        }
+      } else {
+        const state = getDbState()
+        const dbEnded = Boolean(state && (
+          (state.runningCommands ?? state.running) === 0
+          || (state.runningCommandIds instanceof Set && !state.runningCommandIds.has(id))
+        ))
+        if (dbEnded) {
+          entry.ended = true
+          continue
+        }
+        // agy may never report a backgrounded command's end: bind an unclaimed process group, or verify via DB on cold start.
+        const groups = own.length ? commandGroups(hostPid, entry.command, { own }).filter((pgid) => !claimed.has(pgid)) : []
+        if (groups.length) {
+          entry.pgid = groups[0]
+          entry.seenAlive = true
+          claimed.add(entry.pgid)
+          osPid = entry.pgid
+        } else if (entry.seenAlive) {
+          entry.ended = true
+          continue
+        }
+      }
+      out.push({ itemId: id, processId: id, command: entry.command, cwd: thread.cwd ?? null, osPid, startedAtMs: entry.startedAt ?? null })
     }
     return out
   },
 
   /** ACP has no per-task stop (session/cancel ends them all): the command's own process group is stopped. */
   stopBackground(thread, processId) {
-    const entry = thread.agyBackground?.get(String(processId))
+    syncHostState(thread)
+    const id = String(processId)
+    const entry = thread.agyBackground?.get(id)
     if (!entry || entry.ended) return false
+    const hostPid = thread.host?.child?.pid
+    const own = hostPid ? hostCommandGroups(hostPid) : []
+    const aliveSet = new Set(own.map((g) => g.pid))
+    if (Number.isInteger(entry.pgid)) {
+      if (!aliveSet.has(entry.pgid)) { entry.ended = true; return true }
+      const stopped = stopGroup(entry.pgid)
+      if (stopped) { entry.ended = true; return true }
+      try { process.kill(-entry.pgid, 0) } catch (err) { if (err?.code === 'ESRCH') { entry.ended = true; return true } }
+      return false
+    }
+    if (thread.agyEnv && thread.id) {
+      const state = antigravityBackgroundState(thread.agyEnv, thread.id)
+      if (state && ((state.runningCommands ?? state.running) === 0 || (state.runningCommandIds instanceof Set && !state.runningCommandIds.has(id)))) {
+        entry.ended = true
+        return true
+      }
+    }
+    const claimed = new Set([...thread.agyBackground.values()].filter((candidate) => candidate !== entry && Number.isInteger(candidate.pgid)).map((candidate) => candidate.pgid))
     const live = [...thread.agyBackground.values()].filter((candidate) => !candidate.ended)
-    const groups = commandGroups(thread.host?.child?.pid, entry.command, { only: live.length === 1 })
-    let stopped = false
-    for (const pgid of groups) stopped = stopGroup(pgid) || stopped
-    if (stopped) entry.ended = true
-    return stopped
+    const groups = commandGroups(hostPid, entry.command, { only: live.length === 1, own }).filter((pgid) => !claimed.has(pgid))
+    if (!groups.length) {
+      entry.ended = true
+      return true
+    }
+    const stopped = stopGroup(groups[0])
+    if (stopped) { entry.ended = true; return true }
+    try { process.kill(-groups[0], 0) } catch (err) { if (err?.code === 'ESRCH') { entry.ended = true; return true } }
+    return false
   },
 
   stopAllBackground(thread) {
+    thread.agySchedules?.clear()
     if (![...(thread.agyBackground?.values() ?? [])].some((entry) => !entry.ended)) return
     for (const pgid of commandGroups(thread.host?.child?.pid, '', { only: true })) stopGroup(pgid)
     for (const entry of thread.agyBackground.values()) entry.ended = true
   },
+
+  /**
+   * invoke_subagent / swarm(action:'add') runs sub-agents as conversations of their own (conversations/<id>.db,
+   * loadable with session/load): server.js links them to the call as delegate child threads, { id, label }.
+   */
+  // call: the live tool call, or { toolCallId, item } for a stored collab item (its call name is gone; the DB decides).
+  subagentChildren(ctx, thread, call) {
+    const name = antigravityToolName(call)
+    const args = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {}
+    if (name) {
+      if (name !== 'invoke_subagent' && !isSwarmAdd(name, args)) return []
+    } else if (call?.item?.type !== 'collabAgentToolCall') {
+      return []
+    }
+    return antigravitySubagentChildren(ctx.env, thread?.id, call)
+  },
+  subagentChild(ctx, thread, call) {
+    return this.subagentChildren(ctx, thread, call)[0] ?? null
+  },
+  // { orphaned }: the agy process that ran it is gone (the bridge restarted, or the root was closed), so it runs only
+  // if the conversation is still being written.
+  delegateState: (ctx, id, { orphaned = false } = {}) => antigravitySubagentState(ctx.env, id, orphaned ? { staleMs: 60_000 } : {}),
+  /** A sub-agent's token usage so far: its own conversation's model steps (steps.metadata m.9). */
+  delegateUsage(ctx, id) {
+    const entries = readAntigravitySessionUsage(ctx.env, id)?.entries ?? []
+    if (!entries.length) return null
+    const sum = (key) => entries.reduce((total, entry) => total + (Number(entry[key]) || 0), 0)
+    return { inputTokens: sum('inputTokens'), cachedInputTokens: sum('cachedInputTokens'), outputTokens: sum('outputTokens'), reasoningOutputTokens: sum('reasoningOutputTokens') }
+  },
+  /** A sub-agent's persisted timing, tool uses, model and token usage from its own conversation DB. */
+  delegateFacts(ctx, id, { orphaned = false, status = null, live = false } = {}) {
+    const terminal = Boolean(status) && status !== 'running' && status !== 'pendingInit'
+    const facts = antigravityAgentFacts(ctx.env, id, {
+      ...(orphaned ? { staleMs: 60_000 } : {}),
+      ...(terminal && !live ? { settled: true } : {}),
+    })
+    const session = readAntigravitySessionUsage(ctx.env, id)
+    if (!facts && !session) return null
+    const entries = session?.entries ?? []
+    const times = entries.flatMap((entry) => [entry.startedAtMs, entry.completedAtMs]).filter(Number.isFinite)
+    const stepsEnd = times.length ? Math.max(...times) : null
+    const startedAtMs = facts?.startedAt ?? (times.length ? Math.min(...times) : null)
+    const resolvedState = facts?.state && facts.state !== 'running'
+      ? facts.state
+      : (terminal && !live ? status : facts?.state ?? null)
+    const completedAtMs = resolvedState && resolvedState !== 'running' && resolvedState !== 'pendingInit'
+      ? (facts?.state && facts.state !== 'running' ? (facts.lastAt ?? null) : (stepsEnd ?? facts?.lastAt ?? null))
+      : null
+    const durationMs = Number.isFinite(startedAtMs) && Number.isFinite(completedAtMs) ? Math.max(0, completedAtMs - startedAtMs) : null
+    const sum = (key) => entries.reduce((total, entry) => total + (Number(entry[key]) || 0), 0)
+    const tokens = entries.length
+      ? { inputTokens: sum('inputTokens'), cachedInputTokens: sum('cachedInputTokens'), outputTokens: sum('outputTokens'), reasoningOutputTokens: sum('reasoningOutputTokens') }
+      : null
+    return { startedAtMs, completedAtMs, durationMs, toolUses: facts?.toolCalls ?? 0, model: session?.model ?? null, tokens }
+  },
+  /** Stops one sub-agent: session/cancel on its own conversation id ends it alone (measured on agy 1.5.21; siblings run on). */
+  stopDelegate: async (_ctx, host, id) => { host.notify('session/cancel', { sessionId: id }) },
+  /** The sub-agent a root call wakes again: send_message's recipient. */
+  delegateWake(call) {
+    if (antigravityToolName(call) !== 'send_message') return null
+    return cleanStr(String(call?.rawInput?.Recipient ?? '').replace(/^["']|["']$/g, ''))
+  },
+  /** The conversation whose call a stored item is, when not the session's own (sub-agent calls relayed before this was split). */
+  callOwner: (toolCallId, sessionId) => antigravityCallOwner(toolCallId, sessionId),
 
   toolPlan(_ctx, _sessionId, call) {
     return antigravityToolPlan(call)
@@ -672,13 +2517,59 @@ export default {
     if (antigravityToolName(call) !== 'run_workflow') return undefined
     return antigravityWorkflowRun(call, run, opts)
   },
-  workflowInterrupted: (run, time = Date.now()) => ({ ...run, status: 'stopped', completedAt: time, durationMs: Number.isFinite(run.startedAt) ? Math.max(0, time - run.startedAt) : undefined, summary: 'Stopped' }),
-  workflowLost: (run, time = Date.now()) => ({ ...run, status: 'failed', completedAt: time, durationMs: Number.isFinite(run.startedAt) ? Math.max(0, time - run.startedAt) : undefined, summary: 'Workflow ended before completion' }),
+  /** A running run_workflow's agents: agy's record in the root conversation, each agent read from its own (server.js polls it). */
+  async workflowTasks(ctx, _host, threadId, { staleMs = null, settled = false } = {}) {
+    const found = readAntigravityWorkflows(ctx.env, threadId)
+    const now = Date.now()
+    const facts = new Map()
+    return {
+      found,
+      facts: (id) => {
+        if (!facts.has(id)) facts.set(id, antigravityAgentFacts(ctx.env, id, { now, staleMs, settled, workflow: true }))
+        return facts.get(id)
+      },
+    }
+  },
+  workflowFromTask(run, tasks, { time } = {}) {
+    const entry = tasks?.found instanceof Map ? tasks.found.get(run?.callId) : null
+    return antigravityWorkflowFromProgress(run, entry, tasks?.facts, { time })
+  },
+  /** Whether a relayed call's conversation is one of the session's workflow agents (shown in its workflow card only). */
+  workflowAgent: (ctx, sessionId, id) => antigravityWorkflowAgentIds(ctx.env, sessionId).has(String(id).toLowerCase()),
+  workflowInterrupted: (run, time = Date.now()) => ({ ...run, status: 'stopped', completedAt: time, durationMs: Number.isFinite(run.startedAt) ? Math.max(0, time - run.startedAt) : undefined, summary: 'Stopped', workflowProgress: cutAgents(run.workflowProgress, 'Stopped before completion', time) }),
+  workflowLost: (run, time = Date.now()) => ({ ...run, status: 'failed', completedAt: time, durationMs: Number.isFinite(run.startedAt) ? Math.max(0, time - run.startedAt) : undefined, summary: 'Workflow ended before completion', workflowProgress: cutAgents(run.workflowProgress, 'Workflow ended before completion', time) }),
 
-  /** Turn token usage from the conversation's SQLite steps.metadata (m.9). */
-  turnUsage(_result, { ctx, thread, since } = {}) {
+  /** Snapshot the conversation's SQLite step watermark before each prompt so queued/rapid turns never recount prior steps. */
+  beforeTurn(ctx, thread) {
+    if (!ctx?.env || !thread?.id) return
+    syncHostState(thread)
+    thread.agyEnv = ctx.env
+    replayThreads.delete(thread.id)
+    thread.agyTurnReplied = false
+    thread.agyCompactionTurn = Boolean(thread.compaction)
+    thread.agyCompactionItemId = thread.compaction?.itemId ?? null
+    thread.agyCompactionUsageSeen = false
+    thread.agyCompactPostUsed = null
+    thread.agyPreCompactUsed = thread.compaction && Number.isFinite(thread.usage?.contextUsed) && thread.usage.contextUsed > 0
+      ? thread.usage.contextUsed
+      : null
+    if (thread.agySchedules?.size) {
+      const state = antigravityBackgroundState(ctx.env, thread.id)
+      pruneSettledSchedules(thread, state, ctx.env)
+    }
+    const maxIdx = readAntigravityMaxStepIdx(ctx.env, thread.id)
+    if (Number.isInteger(maxIdx)) {
+      thread.agyIdleBaseIdx = maxIdx
+      thread.agyIdleBaseMtime = dbTouchedMs(path.join(homeOf(ctx.env), 'conversations', `${thread.id}.db`))
+      if (!thread.agyTurnUsageMissed) thread.agyTurnBaseIdx = maxIdx
+    }
+  },
+
+  /** Running turn's cumulative token usage and latest context fill from SQLite steps.metadata. */
+  liveTurnUsage(ctx, thread, { since } = {}) {
     if (!ctx || !thread?.id) return null
-    const data = readAntigravitySessionUsage(ctx.env, thread.id, { since: since ?? 0 })
+    const afterIdx = turnAfterIdx(thread)
+    const data = readAntigravitySessionUsage(ctx.env, thread.id, { since: since ?? 0, afterIdx })
     if (!data?.entries?.length) return null
     let inputTokens = 0
     let cachedInputTokens = 0
@@ -690,23 +2581,139 @@ export default {
       outputTokens += entry.outputTokens
       reasoningOutputTokens += entry.reasoningOutputTokens
     }
+    const last = data.entries.at(-1)
+    const isCheckpoint = last?.stepType === STEP_CHECKPOINT
+    if (isCheckpoint && thread.liveUsage) thread.liveUsage.contextUsed = null
+    return {
+      usage: { inputTokens, cachedInputTokens, outputTokens, reasoningOutputTokens },
+      contextUsed: thread?.agyCompactionUsageSeen || thread?.compaction || isCheckpoint
+        ? null
+        : (last ? last.inputTokens + last.outputTokens : null),
+    }
+  },
+
+  /** Turn token usage from the conversation's SQLite steps.metadata (m.9). */
+  turnUsage(_result, { ctx, thread, since } = {}) {
+    if (!ctx || !thread?.id) return null
+    const file = path.join(homeOf(ctx.env), 'conversations', `${thread.id}.db`)
+    if (thread.agyCompactionTurn) {
+      thread.agyCompactionTurn = false
+      const hadReducedAcpUsage = Boolean(thread.agyCompactionUsageSeen)
+      const acpPostUsed = thread.agyCompactPostUsed
+      const savedPre = thread.agyPreCompactUsed
+      const compactItemId = thread.agyCompactionItemId
+      thread.agyCompactionItemId = null
+      thread.agyPreCompactUsed = null
+      thread.agyCompactPostUsed = null
+      if (hadReducedAcpUsage) {
+        thread.agyCompactionUsageSeen = false
+        const maxIdx = readAntigravityMaxStepIdx(ctx.env, thread.id)
+        if (Number.isInteger(maxIdx)) recordCompactedFloor(file, maxIdx)
+      }
+      const lastTurn = thread.projector?.turns?.at(-1) ?? null
+      if (lastTurn?.status === 'completed' && Array.isArray(lastTurn.items)) {
+        const compactItem = lastTurn.items.find((entry) => entry?.type === 'contextCompaction' && (!compactItemId || entry.id === compactItemId))
+        if (compactItem) {
+          const ck = readLatestCheckpointInfo(ctx.env, thread.id)
+          const preTokens = Number.isFinite(savedPre) && savedPre > 0
+            ? savedPre
+            : (Number.isFinite(ck?.prevUsed) && ck.prevUsed > 0 ? ck.prevUsed : null)
+          const postTokens = hadReducedAcpUsage && Number.isFinite(acpPostUsed) && acpPostUsed >= 0
+            ? acpPostUsed
+            : (this.contextUsage(ctx, thread.id)?.used ?? null)
+          if (preTokens !== null) compactItem.preTokens = preTokens
+          if (Number.isFinite(postTokens) && postTokens >= 0 && (preTokens === null || postTokens < preTokens)) {
+            compactItem.postTokens = postTokens
+          }
+        }
+      }
+    }
+    const afterIdx = turnAfterIdx(thread)
+    const data = readAntigravitySessionUsage(ctx.env, thread.id, { since: since ?? 0, afterIdx })
+    if (data === null) {
+      if (fs.existsSync(file)) thread.agyTurnUsageMissed = true
+      return null
+    }
+    thread.agyTurnUsageMissed = false
+    if (!data.entries.length) return null
+    let inputTokens = 0
+    let cachedInputTokens = 0
+    let outputTokens = 0
+    let reasoningOutputTokens = 0
+    for (const entry of data.entries) {
+      inputTokens += entry.inputTokens
+      cachedInputTokens += entry.cachedInputTokens
+      outputTokens += entry.outputTokens
+      reasoningOutputTokens += entry.reasoningOutputTokens
+    }
+    const last = data.entries.at(-1)
+    if (last && Number.isInteger(last.idx)) {
+      thread.agySettledIdx = Math.max(thread.agySettledIdx ?? -1, last.idx)
+    }
     return {
       usage: { inputTokens, cachedInputTokens, outputTokens, reasoningOutputTokens },
       model: data.model ?? thread.model ?? null,
     }
   },
 
-  /** Latest context window fill from the conversation's last model step. */
+  /**
+   * Latest context window fill from the conversation's last model step. When the latest step is a `/compact` or
+   * auto-compaction checkpoint (step_type=23), estimates post-compaction context from static prompt/tool breakdown plus
+   * summary tokens (clamped below pre-compaction usage), or returns null when no breakdown/payload exists.
+   */
   contextUsage(ctx, sessionId) {
-    const data = readAntigravitySessionUsage(ctx.env, sessionId)
-    const last = data?.entries?.at(-1)
-    if (!last) return null
-    return {
-      used: last.inputTokens + last.outputTokens,
-      size: CONTEXT_WINDOW,
-      cached: last.cachedInputTokens,
-      reasoning: last.reasoningOutputTokens,
+    if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId || !ctx?.env) return null
+    const file = path.join(homeOf(ctx.env), 'conversations', `${sessionId}.db`)
+    if (!fs.existsSync(file)) return null
+    let db
+    try {
+      db = openReadOnlyDb(file)
+      let checkpointIdx = null
+      try {
+        const row = db.prepare('SELECT MAX(idx) AS maxIdx FROM steps WHERE step_type = ?').get(STEP_CHECKPOINT)
+        if (Number.isInteger(row?.maxIdx)) checkpointIdx = row.maxIdx
+      } catch {}
+      const rows = db.prepare('SELECT idx, metadata FROM steps WHERE metadata IS NOT NULL ORDER BY idx DESC').all()
+      let last = null
+      for (const row of rows) {
+        const parsed = parseAntigravityStepUsage(Buffer.from(row.metadata))
+        if (!parsed) continue
+        last = { idx: row.idx, ...parsed }
+        break
+      }
+      if (!last) return null
+      if (Number.isInteger(checkpointIdx) && checkpointIdx >= last.idx) {
+        let mcpServerNames = []
+        try { mcpServerNames = (this.mcpServers(ctx) ?? []).map((s) => s.name) } catch {}
+        const ck = readCheckpointFromDb(db, checkpointIdx, { mcpServerNames })
+        if (Number.isFinite(ck?.postUsed) && ck.postUsed > 0) {
+          return { used: ck.postUsed, size: CONTEXT_WINDOW, cached: 0, reasoning: 0 }
+        }
+        return null
+      }
+      const floor = compactedStepFloor.get(file)
+      if (Number.isInteger(floor)) {
+        if (last.idx <= floor) return null
+        compactedStepFloor.delete(file)
+      }
+      return {
+        used: last.inputTokens + last.outputTokens,
+        size: CONTEXT_WINDOW,
+        cached: last.cachedInputTokens,
+        reasoning: last.reasoningOutputTokens,
+      }
+    } catch {
+      return null
+    } finally {
+      try { db?.close() } catch {}
     }
+  },
+
+  /** Per-category context breakdown from the conversation's latest gen_metadata request snapshot. */
+  contextBreakdown(ctx, sessionId) {
+    let mcpServerNames = []
+    try { mcpServerNames = (this.mcpServers(ctx) ?? []).map((s) => s.name) } catch {}
+    return readAntigravityContextBreakdown(ctx.env, sessionId, { mcpServerNames })
   },
 
   /** External sessions' token usage across ~/.gemini/antigravity-cli/conversations/*.db (for Settings › Usage). */
@@ -721,13 +2728,17 @@ export default {
     for (const name of entries) {
       const sessionId = name.slice(0, -3)
       const file = path.join(dir, name)
-      let mtimeMs = 0
-      try { mtimeMs = Math.floor(fs.statSync(file).mtimeMs) } catch { continue }
+      const touched = dbTouchedMs(file)
+      if (!touched) continue
+      const mtimeMs = Math.floor(touched)
+      let walSize = 0
+      try { walSize = fs.statSync(`${file}-wal`).size } catch {}
       const state = prev[sessionId]
-      if (state && state.mtimeMs === mtimeMs) continue
+      if (state && state.mtimeMs === mtimeMs && (state.walSize ?? 0) === walSize) continue
       const data = readAntigravitySessionUsage(ctx.env, sessionId)
-      if (!data?.entries?.length) {
-        nextCursor[sessionId] = { mtimeMs, lastIdx: state?.lastIdx ?? -1 }
+      if (data === null) continue // DB locked (SQLITE_BUSY) or unreadable: never advance cursor so usage is retried.
+      if (!data.entries.length) {
+        nextCursor[sessionId] = { mtimeMs, walSize, lastIdx: state?.lastIdx ?? -1 }
         continue
       }
       const model = data.model ?? 'antigravity'
@@ -751,7 +2762,7 @@ export default {
           },
         })
       }
-      nextCursor[sessionId] = { mtimeMs, lastIdx: maxIdx }
+      nextCursor[sessionId] = { mtimeMs, walSize, lastIdx: maxIdx }
     }
     return { cursor: nextCursor, records }
   },
@@ -762,6 +2773,7 @@ export default {
     const acct = this.account(ctx)
     if (acct?.kind !== 'oauth') return null
     const home = homeOf(ctx.env)
+    const callEpoch = rateLimitEpochOf(home)
     const now = Date.now()
     let cached = rateLimitCache.get(home) ?? null
     if (!cached) {
@@ -774,7 +2786,10 @@ export default {
     const refresh = () => {
       let pending = rateLimitPending.get(home)
       if (!pending) {
-        pending = fetchAntigravityUsage(ctx).then((parsed) => {
+        const epoch = rateLimitEpochOf(home)
+        const task = fetchAntigravityUsage(ctx)
+        const promise = task.promise.then((parsed) => {
+          if (rateLimitEpochOf(home) !== epoch) return null
           if (parsed) {
             const entry = { at: Date.now(), value: parsed }
             rateLimitCache.set(home, entry)
@@ -783,18 +2798,25 @@ export default {
           }
           return parsed
         }).finally(() => {
-          if (rateLimitPending.get(home) === pending) rateLimitPending.delete(home)
+          if (rateLimitPending.get(home)?.promise === promise) rateLimitPending.delete(home)
         })
+        pending = { promise, cancel: task.cancel }
         rateLimitPending.set(home, pending)
       }
-      return pending
+      return pending.promise
     }
 
     if (!force && cached && age < RATE_LIMIT_STALE_MS) {
       void refresh()
       return cached.value
     }
-    return (await refresh()) ?? cached?.value ?? null
+    const fresh = await refresh()
+    if (rateLimitEpochOf(home) !== callEpoch) return null
+    return fresh ?? cached?.value ?? null
+  },
+
+  shutdown(ctx) {
+    cancelAntigravityRateLimits(ctx)
   },
 
   launch(ctx, config) {
@@ -857,6 +2879,7 @@ export default {
     const temp = `${file}.${process.pid}.tmp`
     fs.writeFileSync(temp, JSON.stringify({ apiKey }) + '\n', { mode: 0o600 })
     fs.renameSync(temp, file)
+    clearAntigravityRateLimitCache(ctx)
     return true
   },
 
@@ -886,6 +2909,7 @@ export default {
       if (success) {
         const saved = savedKeyFile(ctx)
         try { if (saved) fs.rmSync(saved, { force: true }) } catch (removeError) { ctx.log?.(`saved key: ${removeError?.message ?? removeError}`) }
+        clearAntigravityRateLimitCache(ctx)
       }
       onDone(success, error)
     }
@@ -927,6 +2951,7 @@ export default {
         await host.stop().catch(() => {})
       }
     }
+    clearAntigravityRateLimitCache(ctx)
     return true
   },
 

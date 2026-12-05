@@ -80,4 +80,6 @@ export default {
   "Not imported": "未导入",
   "Stop after this one": "导完这个就停止",
   "Import more": "继续导入",
+  "{count} selected": "已选 {count} 个",
+  "Waiting": "等待中",
 };

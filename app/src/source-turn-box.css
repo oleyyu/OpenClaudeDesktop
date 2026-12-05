@@ -6,3 +6,4 @@
    todo's text with SourceInlineRuns (source-turn-box-adapters.jsx TodoMarkdown), which emits no `.epitaxy-markdown`
    element, so the rule matched nothing; the inline runs take the row's colour by plain inheritance. */
 .epitaxy-markdown-first-line{height:1lh;font-size:var(--chat-body,var(--cds-font-size-body));line-height:var(--chat-leading,var(--cds-leading-body))}
+.epitaxy-markdown-first-line+div>div:first-child{font-size:var(--chat-body,var(--cds-font-size-body));line-height:var(--chat-leading,var(--cds-leading-body))}

@@ -374,7 +374,7 @@ export const EXTENSIONS_V2 = {
         ? this.credentialIdsV2(await integrationOf(live.integrationID)).length > 0 : false
       return {
         name, runtimeStatus, pluginId: null, serverInfo: null,
-        tools: Object.fromEntries(tools.map((tool) => [tool.name, { name: tool.name, description: tool.description, inputSchema: { type: 'object' } }])),
+        tools: Object.fromEntries(tools.map((tool) => [tool.name, { name: tool.name, description: tool.description, inputSchema: tool.inputSchema ?? { type: 'object' } }])),
         toolsError: error, resources: [], resourceTemplates: [],
         authStatus: config.type === 'remote' ? (kind === 'needs_auth' ? 'notLoggedIn' : config.headers ? 'bearerToken' : signedIn ? 'oAuth' : 'unknown') : 'unsupported',
         ...(clientRequired ? { codeDesktop: { oauthClientRequired: true } } : {}),

@@ -189,114 +189,35 @@ function projectFileTarget(prefs, cwd, options) {
 const CORE_INSTRUCTION_NAMES = ["AGENTS.md", "CLAUDE.md", "AGENTS.local.md", "CLAUDE.local.md"];
 /**
  * Which instruction files a core loads itself: the global file and the names looked up in every folder from the project
- * root down to the session folder. The DeepSeek core (above); Qwen Code (below: context.fileName or QWEN.md and
- * AGENTS.md, global and per folder, QWEN.local.md, rules); Gemini CLI (memoryDiscovery.ts: GEMINI.md, plus settings context.fileName,
- * global ~/.gemini/GEMINI.md); Codex (AGENTS.override.md or AGENTS.md, global $CODEX_HOME/AGENTS.md); MiniMax Code (below:
- * cwdOnly, firstMatch); OpenCode and MiMo Code (below: globals, walkUp); ZCode (below: nearest). null: none known.
+ * root down to the session folder. DeepSeek Harness (above), Antigravity (below), Codex (AGENTS.override.md or
+ * AGENTS.md, global $CODEX_HOME/AGENTS.md), and OpenCode (below: globals, walkUp). null: none known.
  */
-function coreInstructionSpec(engine, { home, env = process.env, fs: fsys = fs } = {}) {
+function coreInstructionSpec(engine, { home, env = process.env } = {}) {
   if (engine === "deepseek") return { global: path.join(typeof env.DSH_HOME === "string" && env.DSH_HOME ? env.DSH_HOME : path.join(home, ".dsh"), "AGENTS.md"), names: CORE_INSTRUCTION_NAMES };
-  // Qwen Code 0.24.7 (memoryDiscovery.ts, memory-constants.ts, config/rulesDiscovery.ts): the names in settings
-  // context.fileName replace QWEN.md + AGENTS.md, each read globally (<QWEN_HOME or ~/.qwen>/<name>) and in every
-  // folder up to the project root; then <project root>/.qwen/QWEN.local.md (a git root only), and the rule files under
-  // <qwen dir>/rules and <project root, else the session folder>/.qwen/rules (a rule with `paths:` loads when the model
-  // touches a matching file).
-  if (engine === "qwen") {
-    const dir = typeof env.QWEN_HOME === "string" && env.QWEN_HOME ? env.QWEN_HOME : path.join(home, ".qwen");
-    let names = ["QWEN.md", "AGENTS.md"];
-    try {
-      const configured = JSON.parse(fsys.readFileSync(path.join(dir, "settings.json"), "utf8"))?.context?.fileName;
-      const list = (Array.isArray(configured) ? configured : [configured]).map((name) => typeof name === "string" ? name.trim() : "").filter((name) => name && /^[^/\\]+$/.test(name) && name !== "." && name !== "..");
-      if (list.length) names = [...new Set(list)];
-    } catch {}
-    return { global: path.join(dir, names[0]), extraGlobals: names.slice(1).map((name) => path.join(dir, name)), names, qwenDir: dir,
-      local: path.join(".qwen", "QWEN.local.md"), rules: { global: path.join(dir, "rules"), project: path.join(".qwen", "rules") } };
-  }
-  if (engine === "gemini") {
-    const dir = path.join(home, ".gemini");
-    let extra = [];
-    try {
-      const configured = JSON.parse(fsys.readFileSync(path.join(dir, "settings.json"), "utf8"))?.context?.fileName;
-      extra = (Array.isArray(configured) ? configured : [configured]).filter((name) => typeof name === "string" && /^[^/\\]+\.md$/i.test(name));
-    } catch {}
-    return { global: path.join(dir, "GEMINI.md"), names: [...new Set(["GEMINI.md", ...extra])] };
-  }
   if (engine === "antigravity") {
     return { global: path.join(home, ".gemini", "GEMINI.md"), names: ["GEMINI.md", "AGENTS.md", "CLAUDE.md"] };
   }
-  // Claude Code: <CLAUDE_CONFIG_DIR or ~/.claude>/CLAUDE.md and its rules/, then CLAUDE.md, .claude/CLAUDE.md and
-  // CLAUDE.local.md in every folder down to the session folder, and the project's .claude/rules.
-  if (engine === "claude-code") {
-    const dir = typeof env.CLAUDE_CONFIG_DIR === "string" && env.CLAUDE_CONFIG_DIR.trim() ? env.CLAUDE_CONFIG_DIR.trim() : path.join(home, ".claude");
-    return { global: path.join(dir, "CLAUDE.md"), names: ["CLAUDE.md", path.join(".claude", "CLAUDE.md"), "CLAUDE.local.md"],
-      rules: { global: path.join(dir, "rules"), project: path.join(".claude", "rules") } };
-  }
   if (engine === "codex") return { global: path.join(typeof env.CODEX_HOME === "string" && env.CODEX_HOME ? env.CODEX_HOME : path.join(home, ".codex"), "AGENTS.md"), names: ["AGENTS.override.md", "AGENTS.md"] };
-  // MiniMax Code (local-runtime-v2 static-prompt-reader.ts): <data dir>/AGENTS.md ($MINIMAX_DATA_DIR, $MAVIS_DATA_DIR or
-  // ~/.minimax), and one project file read from the session folder only (no walk up to the repo root): CLAUDE.md, else
-  // AGENTS.md, whichever is first with text. Each is capped at 32 KiB.
-  if (engine === "minimax") {
-    const dir = [env.MINIMAX_DATA_DIR, env.MAVIS_DATA_DIR].map((value) => typeof value === "string" ? value.trim() : "").find(Boolean) || path.join(home, ".minimax");
-    return { global: path.join(dir, "AGENTS.md"), names: ["CLAUDE.md", "AGENTS.md"], cwdOnly: true, firstMatch: true };
-  }
-  // OpenCode and MiMo Code (session/instruction.ts systemPaths): the first global file that exists of
-  // <config>/AGENTS.md and ~/.claude/CLAUDE.md (unless *_DISABLE_CLAUDE_CODE_PROMPT); per project, every AGENTS.md from
-  // the session folder up to the worktree, else every CLAUDE.md, else every CONTEXT.md (deprecated). MiMo also adds
-  // the CLAUDE.md files when its AGENTS.md files hold fewer than 500 characters.
-  if (engine === "opencode" || engine === "mimo") {
-    const mimo = engine === "mimo";
+  // OpenCode (session/instruction.ts systemPaths): the first global file that exists of
+  // <config>/AGENTS.md and ~/.claude/CLAUDE.md (unless OPENCODE_DISABLE_CLAUDE_CODE_PROMPT); per project, every
+  // AGENTS.md from the session folder up to the worktree, else every CLAUDE.md, else every CONTEXT.md (deprecated).
+  if (engine === "opencode") {
     const flag = (name) => /^(1|true)$/i.test(String(env[name] ?? "").trim());
-    const claude = !flag(mimo ? "MIMOCODE_DISABLE_CLAUDE_CODE_PROMPT" : "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT");
+    const claude = !flag("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT");
     const configHome = typeof env.XDG_CONFIG_HOME === "string" && env.XDG_CONFIG_HOME ? env.XDG_CONFIG_HOME : path.join(home, ".config");
-    return { globals: [path.join(configHome, mimo ? "mimocode" : "opencode", "AGENTS.md"), ...(claude ? [path.join(home, ".claude", "CLAUDE.md")] : [])],
-      names: ["AGENTS.md", ...(claude ? ["CLAUDE.md"] : []), "CONTEXT.md"], walkUp: true, sparseClaude: mimo && claude ? 500 : 0 };
+    return { globals: [path.join(configHome, "opencode", "AGENTS.md"), ...(claude ? [path.join(home, ".claude", "CLAUDE.md")] : [])],
+      names: ["AGENTS.md", ...(claude ? ["CLAUDE.md"] : []), "CONTEXT.md"], walkUp: true };
   }
-  // ZCode (adapters/src/context/index.ts resolveUserInstructions, DEFAULT_PRIORITY_FILES ["AGENTS.md"]): the user file
-  // ~/.zcode/AGENTS.md (findDefaultUserInstructionFile, $HOME of the bridge = this home), plus the workspace file: the
-  // nearest AGENTS.md from the session folder up to the git root, else up to the filesystem root (findInstructionFile).
-  // ZCode's /init writes that workspace file, not the user one.
-  if (engine === "zcode") return { global: path.join(home, ".zcode", "AGENTS.md"), names: ["AGENTS.md"], nearest: true };
   return null;
 }
 function coreInstructionFiles(cwd, { home, env = process.env, fs: fsys = fs, engine = "deepseek" } = {}) {
-  const spec = coreInstructionSpec(engine, { home, env, fs: fsys });
+  const spec = coreInstructionSpec(engine, { home, env });
   if (!spec) return [];
   const stat = (file) => { try { const info = fsys.statSync(file); return info.isFile() ? { exists: true, bytes: info.size } : { exists: false, bytes: 0 }; } catch { return { exists: false, bytes: 0 }; } };
   // globals: the core reads the first one that exists (none existing: the first is where to create one).
   const global = spec.globals ? spec.globals.find((file) => stat(file).exists) ?? spec.globals[0] : spec.global;
   const files = [{ path: global, scope: "global", ...stat(global) }];
-  // extraGlobals: more global files the core reads too, listed when they exist (Qwen: one per context file name).
-  for (const file of spec.extraGlobals ?? []) { const info = stat(file); if (info.exists) files.push({ path: file, scope: "global", ...info }); }
-  if (spec.rules) files.push(...ruleFiles(spec.rules.global, "global", fsys));
   if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return files;
-  if (spec.cwdOnly) {
-    // firstMatch: only the first file the core actually reads (one with text; an empty or blank file is skipped).
-    for (const name of spec.names) {
-      const file = path.join(cwd, name), info = stat(file);
-      if (!info.exists) continue;
-      if (spec.firstMatch) {
-        let text = "";
-        try { text = fsys.readFileSync(file, "utf8"); } catch {}
-        if (!text.trim()) continue;
-        files.push({ path: file, scope: "project", ...info });
-        break;
-      }
-      files.push({ path: file, scope: "project", ...info });
-    }
-    return files;
-  }
-  if (spec.nearest) {
-    // One file: the first match walking up from the session folder, stopping at the git root (else at "/"); a match
-    // that is the global file itself is read once, as the global.
-    let root = null;
-    for (let dir = cwd; ; dir = path.dirname(dir)) { if (fsys.existsSync(path.join(dir, ".git"))) { root = dir; break; } if (path.dirname(dir) === dir) break; }
-    for (let dir = cwd; ; dir = path.dirname(dir)) {
-      const match = spec.names.map((name) => path.join(dir, name)).find((file) => stat(file).exists);
-      if (match) { if (path.resolve(match) !== path.resolve(global)) files.push({ path: match, scope: "project", ...stat(match) }); break; }
-      if (dir === root || path.dirname(dir) === dir) break;
-    }
-    return files;
-  }
   let root = null;
   for (let dir = cwd; ; dir = path.dirname(dir)) {
     if (fsys.existsSync(path.join(dir, ".git"))) { root = dir; break; }
@@ -312,80 +233,14 @@ function coreInstructionFiles(cwd, { home, env = process.env, fs: fsys = fs, eng
     const agents = up(first);
     if (agents.length) {
       add(agents);
-      if (spec.sparseClaude) {
-        let text = "";
-        for (const { file } of agents) { try { text += fsys.readFileSync(file, "utf8"); } catch {} }
-        if (text.trim().length < spec.sparseClaude) add(up("CLAUDE.md"));
-      }
     } else for (const name of rest) { const matches = up(name); if (matches.length) { add(matches); break; } }
     return files;
   }
   for (const dir of chain) for (const name of spec.names) {
     const file = path.join(dir, name), info = stat(file);
-    if (info.exists && !(spec.qwenDir && path.dirname(path.resolve(file)) === path.resolve(spec.qwenDir))) files.push({ path: file, scope: "project", ...info });
-  }
-  // Qwen: the per-developer QWEN.local.md at a git root (none without one), then the project's rules.
-  if (spec.local && root) {
-    const file = path.join(root, spec.local), info = stat(file);
-    if (info.exists) files.push({ path: file, scope: "project", local: true, ...info });
-  }
-  if (spec.rules) {
-    const projectRules = path.join(root ?? cwd, spec.rules.project);
-    if (path.resolve(projectRules) !== path.resolve(spec.rules.global)) files.push(...ruleFiles(projectRules, "project", fsys));
+    if (info.exists) files.push({ path: file, scope: "project", ...info });
   }
   return files;
-}
-
-const MAX_RULE_FILES = 200, MAX_RULE_DEPTH = 8;
-/** The `paths:` globs of a rule file's YAML frontmatter (a string, a [a, b] list or a "- a" list), else null. */
-function rulePaths(text) {
-  const match = /^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/.exec(String(text).replace(/\r\n?/g, "\n"));
-  if (!match) return { paths: null, body: String(text) };
-  const lines = match[1].split("\n");
-  const unquote = (value) => value.trim().replace(/^(["'])(.*)\1$/, "$2");
-  let paths = null;
-  for (let index = 0; index < lines.length; index++) {
-    const key = /^paths\s*:\s*(.*)$/.exec(lines[index]);
-    if (!key) continue;
-    const value = key[1].trim();
-    if (value.startsWith("[")) paths = value.replace(/^\[|\]$/g, "").split(",").map(unquote).filter(Boolean);
-    else if (value) paths = [unquote(value)];
-    else {
-      paths = [];
-      for (let next = index + 1; next < lines.length && /^\s*-\s*/.test(lines[next]); next++) paths.push(unquote(lines[next].replace(/^\s*-\s*/, "")));
-      paths = paths.filter(Boolean);
-    }
-    break;
-  }
-  return { paths: paths && paths.length ? paths : null, body: match[2] };
-}
-/**
- * Qwen's rule files in one rules folder (rulesDiscovery.ts loadRulesFromDir): every .md below it, sorted, that keeps
- * text once its frontmatter and HTML comments are removed. paths: the globs that make it load only for matching files.
- */
-function ruleFiles(dir, scope, fsys = fs) {
-  const found = [];
-  const walk = (folder, depth) => {
-    if (depth > MAX_RULE_DEPTH || found.length >= MAX_RULE_FILES) return;
-    let entries = [];
-    try { entries = fsys.readdirSync(folder, { withFileTypes: true }); } catch { return; }
-    for (const entry of entries) {
-      const full = path.join(folder, entry.name);
-      if (entry.isDirectory()) walk(full, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith(".md") && found.length < MAX_RULE_FILES) found.push(full);
-    }
-  };
-  walk(dir, 0);
-  found.sort();
-  const out = [];
-  for (const file of found) {
-    let text = "", bytes = 0;
-    try { text = fsys.readFileSync(file, "utf8"); bytes = fsys.statSync(file).size; } catch { continue; }
-    const { paths, body } = rulePaths(text);
-    if (!stripComments(body).trim()) continue;
-    out.push({ path: file, scope, rule: true, paths, exists: true, bytes });
-  }
-  return out;
 }
 
 // The running core's instruction-file family: the DeepSeek core by its profile capability, else by descriptor id.

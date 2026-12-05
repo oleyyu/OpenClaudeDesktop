@@ -1,29 +1,22 @@
 /**
  * Which ACP agent this bridge drives, and how to start it.
  *
- * OpenClaude Desktop starts the same bridge script for Gemini CLI, Qwen Code, Kimi
- * Code and MiniMax Code and passes only the agent program
- * (CODE_DESKTOP_AGENT_BINARY, CODE_DESKTOP_AGENT_RUNNER …). The agent is told
- * apart, in order, by:
+ * OpenClaude Desktop starts this bridge script for Antigravity and passes the
+ * agent program (CODE_DESKTOP_AGENT_BINARY, CODE_DESKTOP_AGENT_RUNNER …).
+ * The agent is told apart, in order, by:
  *   1. CODE_DESKTOP_ACP_AGENT / CODE_DESKTOP_CORE_ID (an explicit id),
  *   2. the npm package that owns the entry file (package.json "name" walking up),
- *   3. the binary's name (gemini, qwen, kimi, mcode) or the app's core folder
- *      (<userData>/cores/<id>/…),
+ *   3. the binary's name (agy) or the app's core folder (<userData>/cores/<id>/…),
  *   4. `<binary> --version` / `--help` output.
  */
 
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import gemini from './gemini.js'
-import qwen from './qwen.js'
-import kimi from './kimi.js'
-import minimax from './minimax.js'
 import antigravity from './antigravity.js'
-import claudeCode from './claude-code.js'
 import { npmShimTarget, platformSpawn, resolveWindowsCommand } from '../win-process.js'
 
-export const ADAPTERS = [gemini, qwen, kimi, minimax, antigravity, claudeCode]
+export const ADAPTERS = [antigravity]
 export const adapterById = (id) => ADAPTERS.find((adapter) => adapter.id === id) ?? null
 
 /** The package.json name owning a file, walking up a few levels. */
@@ -42,7 +35,7 @@ export function owningPackage(file) {
 }
 
 function onPath(name, env, platform = process.platform) {
-  // Windows: PATH is `;`-separated (and may be spelled Path), and a name means name + PATHEXT (gemini.cmd, kimi.exe).
+  // Windows: PATH is `;`-separated (and may be spelled Path), and a name means name + PATHEXT (agy.cmd, agy.exe).
   if (platform === 'win32') return resolveWindowsCommand(name, { env })
   for (const dir of String(env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
     const file = path.join(dir, name)
@@ -85,7 +78,7 @@ export function detectAdapter(env = process.env) {
     const pkg = owningPackage(resolved)
     const byPackage = pkg && ADAPTERS.find((adapter) => adapter.packageNames.includes(pkg))
     if (byPackage) return byPackage
-    // Windows names: gemini.cmd, kimi.exe (path.win32.basename also splits on `\`).
+    // Windows names: agy.cmd, agy.exe (path.win32.basename also splits on `\`).
     const base = path.win32.basename(binary).replace(/\.(c|m)?js$/, '').replace(/\.(cmd|bat|exe)$/i, '')
     const byName = ADAPTERS.find((adapter) => adapter.binaryNames.includes(base))
     if (byName) return byName

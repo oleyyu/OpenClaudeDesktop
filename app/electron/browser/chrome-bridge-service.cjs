@@ -61,8 +61,8 @@ function createChromeBridgeService({ connect = (options) => ChromeBridgeClient.c
   }
 
   /** Runs one extension tool for a session. approve({host, url}) → true when the user allows the site, false when they
-   * decline it, null when the card ended without an answer. */
-  async function call(sessionId, name, args = {}, { approve = null, signal = null } = {}) {
+   * decline it, null when the card ended without an answer. writeHosts: the sites a write script may run on. */
+  async function call(sessionId, name, args = {}, { approve = null, signal = null, writeHosts = null } = {}) {
     const sites = sitesOf(sessionId);
     let asks = 0;
     const allow = async ({ host, url }) => {
@@ -93,7 +93,7 @@ function createChromeBridgeService({ connect = (options) => ChromeBridgeClient.c
       if (signal?.aborted) throw new ChromeToolError("stopped", "The turn was stopped.");
       const bridge = await ensureClient();
       // signal: Stop gives up on the call and tells the extension to stop it (a batch runs no further steps).
-      return bridge.executeTool(name, input, { allowedHosts: [...sites.allowed], timeoutMs: timeoutFor(name, input), signal });
+      return bridge.executeTool(name, input, { allowedHosts: [...sites.allowed], ...(Array.isArray(writeHosts) ? { writeHosts } : {}), timeoutMs: timeoutFor(name, input), signal });
     };
 
     if (name !== "browser_batch") {

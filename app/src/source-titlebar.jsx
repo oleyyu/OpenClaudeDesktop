@@ -736,7 +736,7 @@ function ReleaseNoteGroup({ kind, items }) {
   return (
     <div className="st-release-group">
       <h5>{t(RELEASE_NOTE_KIND_LABELS[kind])}</h5>
-      <ul>{shown.map((item, index) => <li key={index}><ReleaseNoteText text={item.text} /></li>)}</ul>
+      <ul>{shown.map((item, index) => <li key={index}><ReleaseNoteText text={t(item.text)} /></li>)}</ul>
     </div>
   );
 }

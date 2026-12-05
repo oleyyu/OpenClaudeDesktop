@@ -1,5 +1,5 @@
-// Settings › Code › '{core} settings' (codeDesktop/coreSettings/read|write) for OpenCode and MiMo Code. Values live in
-// the bridge's own settings.json (`coreSettings`), never in the user's opencode.json / mimocode.jsonc: config keys go
+// Settings › Code › '{core} settings' (codeDesktop/coreSettings/read|write) for OpenCode. Values live in
+// the bridge's own settings.json (`coreSettings`), never in the user's opencode.json: config keys go
 // into the overlay (config.js overlay, the highest config layer), env switches into the agent server's environment
 // (index.js serverEnv), which a change restarts once nothing runs.
 
@@ -10,20 +10,6 @@ const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArr
  * switch of the agent server. default: what the agent does when OpenClaude Desktop sets nothing.
  */
 export function coreSettingDefs(flavor) {
-  if (flavor?.id === 'mimo') return [
-    // MiMo posts model_call / tool_call / agent_request metrics, tagged with the session id, to Xiaomi's tracking
-    // endpoint unless MIMOCODE_ENABLE_ANALYSIS=false (flag/flag.ts, metrics/subscriber.ts); on by default.
-    { key: 'privacy.usageStatisticsEnabled', type: 'boolean', default: true, kind: 'env' },
-    // config.ts compaction.auto (default true) and compaction.max_context (its /context-limit: compact earlier than the
-    // model's window; 0 means no budget).
-    { key: 'compaction.auto', type: 'boolean', default: true, kind: 'config' },
-    { key: 'compaction.max_context', type: 'integer', min: 0, max: 10_000_000, default: null, kind: 'config' },
-    // memory.disable_write: stop writing new memory (checkpoints, MEMORY.md, notes) and skip automatic dream/distill runs.
-    { key: 'memory.disable_write', type: 'boolean', default: false, kind: 'config' },
-    // Automatic memory consolidation (dream) and workflow packaging (distill) on new sessions; both off by default.
-    { key: 'dream.auto', type: 'boolean', default: false, kind: 'config' },
-    { key: 'distill.auto', type: 'boolean', default: false, kind: 'config' },
-  ]
   // OpenCode 2.x: web search is its config `websearch` (false turns it off; Exa needs no key there, so it is on unless
   // set), written to the overlay (v2/config.js) and reloaded without a restart; it no longer reads
   // OPENCODE_ENABLE_EXA. Background sub-agents are always available there (the subagent tool's `background`), so that
@@ -106,9 +92,8 @@ export function coreSettingsEnv(settings, flavor) {
   const env = {}
   // OpenCode 2.x reads neither OPENCODE_ENABLE_EXA nor OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS.
   if (flavor?.api === 'v2') return env
-  if (flavor?.id === 'mimo' && stored['privacy.usageStatisticsEnabled'] === false) env.MIMOCODE_ENABLE_ANALYSIS = 'false'
-  if (flavor?.id !== 'mimo' && stored['websearch.enabled'] === true) env.OPENCODE_ENABLE_EXA = '1'
-  if (flavor?.id !== 'mimo' && stored['subagents.background'] === true) env.OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS = 'true'
+  if (stored['websearch.enabled'] === true) env.OPENCODE_ENABLE_EXA = '1'
+  if (stored['subagents.background'] === true) env.OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS = 'true'
   return env
 }
 

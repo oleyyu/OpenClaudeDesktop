@@ -113,9 +113,10 @@ function humanSchedule(expression) {
  * @param {(threadId: string) => boolean} o.isIdle   whether the session has no turn running (a job waits until it has)
  * @param {(event: object) => void} [o.emit]        {kind: "schedules", sessionId, jobs} as a session's jobs change
  */
-function createScheduleService({ deliver, isIdle = () => true, emit = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+function createScheduleService({ deliver, isIdle = () => true, emit = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, currentCore = () => null } = {}) {
   if (typeof deliver !== "function") throw new Error("deliver is required.");
   const jobs = new Map(); // id → job
+  const activeCore = () => { try { const value = currentCore(); return typeof value === "string" && value ? value : null; } catch { return null; } };
   const view = (job) => ({ id: job.id, cron: job.cron, humanSchedule: job.humanSchedule, prompt: job.prompt, recurring: job.recurring, createdAt: job.createdAt,
     expiresAt: job.recurring ? job.createdAt + EXPIRY_MS : null, nextFireAt: job.due ? now() : job.nextFireAt, fired: job.fired, ...(job.lastFiredAt ? { lastFiredAt: job.lastFiredAt } : {}) });
   const sessionJobs = (sessionId) => [...jobs.values()].filter((job) => job.sessionId === sessionId).sort((a, b) => a.createdAt - b.createdAt);
@@ -138,11 +139,17 @@ function createScheduleService({ deliver, isIdle = () => true, emit = () => {}, 
   async function tick(id) {
     const job = jobs.get(id);
     if (!job) return;
+    const core = activeCore();
+    if (job.core && core && job.core !== core) { remove(job.sessionId, id); return; }
     if (now() < job.nextFireAt && !job.due) { arm(job, job.nextFireAt - now()); return; }
     job.due = true;
     // Only while the session is idle: a due job waits for the running turn to end.
     let idle = false;
-    try { idle = isIdle(job.sessionId) !== false; } catch { idle = false; }
+    try {
+      const state = isIdle(job.sessionId);
+      if (state === "gone") { remove(job.sessionId, id); return; }
+      idle = state !== false;
+    } catch { idle = false; }
     if (!idle) { arm(job, BUSY_RETRY_MS); return; }
     const firedAt = now();
     let sent = false;
@@ -179,7 +186,7 @@ function createScheduleService({ deliver, isIdle = () => true, emit = () => {}, 
     if (typeof sessionId !== "string" || !sessionId) throw new Error("This tool works only in an OpenClaude Desktop session.");
     const { expression, parsed, prompt: text } = check({ cron, prompt });
     const id = crypto.randomBytes(4).toString("hex");
-    const job = { id, sessionId, cron: expression, parsed, humanSchedule: humanSchedule(expression), prompt: text, recurring: recurring !== false, createdAt: now(), fired: 0, due: false, timer: null, nextFireAt: null };
+    const job = { id, sessionId, core: activeCore(), cron: expression, parsed, humanSchedule: humanSchedule(expression), prompt: text, recurring: recurring !== false, createdAt: now(), fired: 0, due: false, timer: null, nextFireAt: null };
     jobs.set(id, job);
     schedule(job);
     changed(sessionId);
@@ -195,8 +202,23 @@ function createScheduleService({ deliver, isIdle = () => true, emit = () => {}, 
   }
   function list(sessionId) { return sessionJobs(sessionId).map(view); }
   function removeSession(sessionId) { let count = 0; for (const job of sessionJobs(sessionId)) if (remove(sessionId, job.id)) count += 1; return count; }
+  function removeMatching(predicate) {
+    const sessions = new Set();
+    let count = 0;
+    for (const [id, job] of [...jobs.entries()]) {
+      if (!predicate(job)) continue;
+      clearTimer(job.timer);
+      jobs.delete(id);
+      sessions.add(job.sessionId);
+      count += 1;
+    }
+    for (const sessionId of sessions) changed(sessionId);
+    return count;
+  }
+  function removeForeign(coreId) { return removeMatching((job) => !coreId || !job.core || job.core !== coreId); }
+  function removeAll() { return removeMatching(() => true); }
   function dispose() { for (const job of jobs.values()) clearTimer(job.timer); jobs.clear(); }
-  return { check, create, remove, list, removeSession, dispose, tick, get size() { return jobs.size; } };
+  return { check, create, remove, list, removeSession, removeForeign, removeAll, dispose, tick, get size() { return jobs.size; } };
 }
 
 /**

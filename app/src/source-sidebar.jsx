@@ -1,5 +1,6 @@
 import { sidebarComposerFocus } from './sidebar-open-model.mjs';
 import { fileManagerName, hostPlatform } from "./file-manager-labels.mjs";
+import { isMacPlatform } from "./pane-keys-model.mjs";
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { ToolButton, SIDEBAR_TOGGLE_TOOLTIP } from "./code-ui";
@@ -356,17 +357,6 @@ export function SourceSidebarSessionMenu({
     {!busy && !header && <Choice shortcut="u" onClick={() => act(metadata.unread ? "mark-read" : "mark-unread")}>{metadata.unread ? t("Mark as read") : t("Mark as unread")}</Choice>}
     <Choice shortcut="r" onClick={() => { onClose(); onRename(); }}>{t("Rename")}</Choice>
     {onFork && <Choice shortcut="f" disabled={!!forkReason} disabledReason={forkReason} onClick={() => { onClose(); onFork(session); }}>{t("Fork")}</Choice>}
-    {!header && !running && onMoveToCore && Array.isArray(moveCoreTargets) && moveCoreTargets.length > 0 && <Submenu label={t("Continue in")} onOpenChange={trackSubmenu("continue-in")}>
-      {moveCoreTargets.map((core) => {
-        const providerMenus = moveModelMenu(coreCatalog(typeof localStorage !== "undefined" ? localStorage : null, core.id));
-        if (providerMenus?.length) return <Submenu key={core.id} label={core.name}>
-          {providerMenus.map((group) => <Submenu key={group.id} label={group.name}>
-            {group.models.slice(0, 20).map((entry) => <Choice key={entry.model} raw onClick={() => { onClose(); onMoveToCore(session.id, core.id, null, { model: entry.model, modelName: entry.name }); }}>{entry.name}</Choice>)}
-          </Submenu>)}
-        </Submenu>;
-        return <Choice key={core.id} raw onClick={() => { onClose(); onMoveToCore(session.id, core.id); }}>{core.name}</Choice>;
-      })}
-    </Submenu>}
     {!header && nested && nested.childCount > 0 && <Choice onClick={() => { onClose(); nested.onToggle(); }}>{nested.collapsed ? t("Show nested sessions") : t("Hide nested sessions")}</Choice>}
     </SourceMenu.Group>
     <Divider />
@@ -406,7 +396,10 @@ export function SourceSidebarSessionMenu({
       <SourceMenu.Group>{settingsItems}</SourceMenu.Group>
     </> : <>
       <Divider />
-      <SourceMenu.Group><SessionKeepAwakeItem session={session} metadata={metadata} onAction={onAction} /></SourceMenu.Group>
+      <SourceMenu.Group>
+        <SessionKeepAwakeItem session={session} metadata={metadata} onAction={onAction} />
+        <SessionKeepAwakeLidClosedItem session={session} metadata={metadata} onAction={onAction} />
+      </SourceMenu.Group>
     </>}
     <Divider />
     <SourceMenu.Group>
@@ -477,6 +470,14 @@ export function SessionKeepAwakeItem({ session, metadata = {}, onAction }) {
   return <SourceMenu.Item keepOpen role="menuitemcheckbox" aria-checked={metadata.keepAwake === true} description={t("Only for this session")} data-keep-awake=""
     trailing={<SourceSwitch decorative size="xs" checked={metadata.keepAwake === true} />}
     onClick={() => onAction("keep-awake", session, { value: metadata.keepAwake !== true })}>{t("Keep computer awake")}</SourceMenu.Item>;
+}
+
+/** macOS-only per-session closed-lid keep awake toggle (sessionMetadata keepAwakeLidClosed). */
+export function SessionKeepAwakeLidClosedItem({ session, metadata = {}, onAction }) {
+  if (!isMacPlatform()) return null;
+  return <SourceMenu.Item keepOpen role="menuitemcheckbox" aria-checked={metadata.keepAwakeLidClosed === true} description={t("Only for this session")} data-keep-awake-lid-closed=""
+    trailing={<SourceSwitch decorative size="xs" checked={metadata.keepAwakeLidClosed === true} />}
+    onClick={() => onAction("keep-awake-lid-closed", session, { value: metadata.keepAwakeLidClosed !== true })}>{t("Keep awake when lid is closed")}</SourceMenu.Item>;
 }
 
 /** sidebar-rows.js:8060-8088 aO: every leading status glyph sits in a 14px-minimum centred span with
@@ -892,7 +893,7 @@ export function SourceSidebar({
   const intl = useStartIntl();
   const splitSides = useSplitSides();
   const openNestedIds = useMemo(() => new Set([current, ...splitSides.sides.map(side => side.current)].filter(Boolean)), [current, splitSides.sides]);
-  const bulkModels = useMemo(() => (Array.isArray(models) ? models : []).map((model) => ({ id: model?.model || model?.id, name: model?.displayName || model?.name || model?.model || model?.id }))
+  const bulkModels = useMemo(() => (Array.isArray(models) ? models : []).filter((model) => model?.hidden !== true).map((model) => ({ id: model?.model || model?.id, name: model?.displayName || model?.name || model?.model || model?.id }))
     .filter((model) => typeof model.id === "string" && model.id), [models]);
   // Ro addSuccess / addError (sidebar-groups.js:18676-18682): row and bulk results are CDS toasts.
   const notify = (message, options) => toasts?.add(message, options);
@@ -1338,7 +1339,7 @@ export function SourceSidebar({
   // the CDS Dropdown (source-sidebar-filter-current.jsx); the classic Filter below stays the chat list's.
   const headerControls = mode === "code" ? <SourceCodeSidebarFilter preferences={preferences} listRef={navRef}
     extraGroupBy={multiCore?.extraGroupBy ?? null} groupByCore={!!multiCore?.groupByCore} groupByModel={!!multiCore?.groupByModel}
-    onExtraGroupBy={multiCore?.onExtraGroupBy ?? null} /> : <>
+    onExtraGroupBy={multiCore?.onExtraGroupBy ?? null} otherCoresToggle={multiCore?.otherCoresToggle ?? null} /> : <>
     {/* sidebar-groups.js:5352-5377 _w: aria-label and Kl content "Search" with the
         search_palette shortcut (⇧⌘K), hoverable false; it opens the command palette in
         search mode (DF("search"), source-sidebar-palette.jsx). */}

@@ -27,7 +27,7 @@ export function useKeptAwakeNotice({ sessionId, running = false, archived = fals
   if (shownFor === null) return null;
   const save = (patch) => { if (typeof saveSettings === "function") saveSettings(patch); };
   return keptAwakeNotice({
-    keptAwake, shownFor, onBattery: config?.keepAwakeOnBattery !== false, locale: getLocale(),
+    keptAwake, shownFor, onBattery: config?.keepAwakeOnBattery === true, locale: getLocale(),
     onBatteryOff: () => { save({ keepAwakeOnBattery: false }); use(shownFor); },
     onTurnOff: () => { save({ keepAwake: false }); use(shownFor); },
     onDismiss: () => use(shownFor),

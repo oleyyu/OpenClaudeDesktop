@@ -873,4 +873,5 @@ export default {
   "{count, plural, one {The worktree is still on disk. Unarchive the session to keep working in it.} other {The worktrees are still on disk. Unarchive the sessions to keep working in them.}}": "{count, plural, =1 {工作树仍在磁盘上。取消归档该会话即可继续在其中工作。} other {这些工作树仍在磁盘上。取消归档这些会话即可继续在其中工作。}}",
   "{count, plural, one {Unarchive} other {Unarchive all}}": "{count, plural, =1 {取消归档} other {全部取消归档}}",
   "“{sessionTitle}” will be permanently deleted. This can’t be undone.": "“{sessionTitle}”将被永久删除。此操作无法撤销。",
+  "Keep awake when lid is closed": "关盖保持电脑唤醒",
 };

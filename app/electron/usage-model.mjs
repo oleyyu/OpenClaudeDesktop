@@ -423,17 +423,32 @@ export function usageHeadsUp(limits, {now = Date.now(), locale} = {}) {
   : t('Heads up. At this pace you’ll run out {runOut}, before the {date} reset.', {runOut, date: formatDate(resetAt, locale, {month: 'short', day: 'numeric'})});
  return {runsOutAt, resetsAt: reset, text};
 }
+// A snapshot with no bound limitId and no meter/credit/limit fields (such as an empty read from formatRateLimits(null))
+// is an empty shell rather than a bound 'codex' bucket, so the first rolling update for any core replaces it.
+const hasRateLimitBucket = value => !!value && typeof value === 'object' && (
+ !!text(value.limitId) || value.primary != null || value.secondary != null ||
+ value.credits != null || value.individualLimit != null ||
+ value.spendControlReached != null || !!text(value.rateLimitReachedType)
+);
 // account/rateLimits/updated is a sparse rolling update (AccountRateLimitsUpdatedNotification): its snapshot merges
 // into the last read, keyed by limitId (codex when absent); a null field never clears a value seen before.
 export function mergeRateLimits(previous, snapshot) {
  if (!snapshot || typeof snapshot !== 'object') return previous ?? null;
- const id = text(snapshot.limitId) || 'codex', prior = previous && typeof previous === 'object' ? previous : {};
+ if (!Object.values(snapshot).some(value => value !== null && value !== undefined && (typeof value !== 'string' || !!value.trim()))) return previous ?? null;
+ const explicitId = text(snapshot.limitId), id = explicitId || 'codex';
+ const prior = previous && typeof previous === 'object' ? previous : {};
  const merge = old => {const next = {...(old && typeof old === 'object' ? old : {})};for (const [key, value] of Object.entries(snapshot)) if (value !== null && value !== undefined) next[key] = value;return next;};
- const map = prior.rateLimitsByLimitId && typeof prior.rateLimitsByLimitId === 'object' && !Array.isArray(prior.rateLimitsByLimitId) ? prior.rateLimitsByLimitId : null;
- const legacyId = text(prior.rateLimits?.limitId) || 'codex';
- return {...prior,
-  rateLimits: id === legacyId || !prior.rateLimits ? merge(prior.rateLimits) : prior.rateLimits,
-  rateLimitsByLimitId: map ? {...map, [id]: merge(map[id])} : prior.rateLimitsByLimitId ?? null};
+ const rawMap = prior.rateLimitsByLimitId && typeof prior.rateLimitsByLimitId === 'object' && !Array.isArray(prior.rateLimitsByLimitId) ? prior.rateLimitsByLimitId : null;
+ const hasMapEntries = !!rawMap && Object.keys(rawMap).length > 0;
+ const hasPriorBase = hasRateLimitBucket(prior.rateLimits);
+ const legacyId = hasPriorBase ? (text(prior.rateLimits?.limitId) || 'codex') : null;
+ const nextRateLimits = !hasPriorBase || id === legacyId ? merge(prior.rateLimits) : prior.rateLimits;
+ let nextMap = prior.rateLimitsByLimitId ?? null;
+ if (rawMap || explicitId || (hasPriorBase && id !== legacyId)) {
+  const seed = hasMapEntries ? rawMap : (hasPriorBase ? {[legacyId]: prior.rateLimits} : {});
+  nextMap = {...seed, [id]: merge(seed[id] ?? (!hasMapEntries && !hasPriorBase ? prior.rateLimits : null))};
+ }
+ return {...prior, rateLimits: nextRateLimits, rateLimitsByLimitId: nextMap};
 }
 // The notice above the composer, in the copy of Claude 3.6556.2's Code usage-limit band (c227f4d5e-B-FYKrwT $I/tL:
 // 'Approaching session usage limit' / 'Approaching weekly usage limit' / 'Approaching usage limit' while approaching,

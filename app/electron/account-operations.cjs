@@ -204,6 +204,36 @@ function perTokenAccount(account){
   if(!account||typeof account!=='object')return false;
   return account.account?.type==='apiKey'||account.account?.type==='amazonBedrock'||(!account.account&&account.requiresOpenaiAuth===false);
 }
+// Live capability override for capabilities.perTokenBilling once an account snapshot is known.
+// initialize computes perTokenBilling only once at startup; switching between API key and OAuth in the same process
+// must both set true (OAuth -> API key) and clear back to false (API key -> OAuth or signed out on an OAuth core).
+// Cores that always bill per token (descriptor.implies.perTokenBilling === true: DeepSeek, OpenCode, MiMo) stay true.
+function perTokenBillingPatch(serverInfo,account){
+  if(!account||typeof account!=='object')return {};
+  const descriptor=coreForEngine(serverInfo?.engine);
+  if(descriptor.implies?.perTokenBilling===true)return {};
+  if(perTokenAccount(account))return {perTokenBilling:true};
+  if(account.account?.type==='chatgpt')return {perTokenBilling:false};
+  if(!account.account&&account.requiresOpenaiAuth===true&&(descriptor.login?.browser?.length>0||descriptor.login?.deviceCode?.length>0))
+    return {perTokenBilling:false};
+  return {};
+}
+const hasRateLimitBucket=value=>!!value&&typeof value==='object'&&((typeof value.limitId==='string'&&!!value.limitId.trim())||value.primary!=null||value.secondary!=null||value.credits!=null||value.individualLimit!=null||value.spendControlReached!=null||(typeof value.rateLimitReachedType==='string'&&!!value.rateLimitReachedType.trim()));
+function hasRateLimitData(result){
+  if(!result||typeof result!=='object')return false;
+  if(result.ordinaryUsageAllowed===false||result.rateLimitResetCredits!=null||result.rateLimitUpsell!=null)return true;
+  if(hasRateLimitBucket(result.rateLimits))return true;
+  const byId=result.rateLimitsByLimitId;
+  return !!byId&&typeof byId==='object'&&!Array.isArray(byId)&&Object.values(byId).some(hasRateLimitBucket);
+}
+// Bridges (acp-bridge formatRateLimits(null)) answer a per-token account's account/rateLimits/read with an empty shell
+// instead of Codex's -32600 refusal: tag codeDesktop.perTokenBilling when no actual quota bucket came back so Usage
+// renders the per-token message on the very first frame (without affecting Coding Plan keys that return real buckets).
+function markPerTokenRateLimits(result,account){
+  if(!result||typeof result!=='object'||!perTokenAccount(account)||hasRateLimitData(result))return result;
+  if(result.codeDesktop?.perTokenBilling===true)return result;
+  return {...result,codeDesktop:{...(result.codeDesktop&&typeof result.codeDesktop==='object'?result.codeDesktop:{}),perTokenBilling:true}};
+}
 // The empty, valid answers to a per-token account's refused account/rateLimits/read and account/usage/read (Codex
 // 0.155.1 GetAccountRateLimitsResponse / GetAccountTokenUsageResponse; Codex answers "chatgpt authentication
 // required"), marked codeDesktop.perTokenBilling: the Usage page shows its empty state instead of the raw refusal.
@@ -224,4 +254,4 @@ function perTokenRefusal(method,error,{serverInfo,account}={}){
   if(coreForEngine(serverInfo?.engine).kind!=='native'||coreSupports(serverInfo,'perTokenBilling'))return null;
   return perTokenUsage(method,account);
 }
-module.exports={createAccountOperations,perTokenAccount,perTokenUsage,perTokenRefusal};
+module.exports={createAccountOperations,perTokenAccount,perTokenBillingPatch,markPerTokenRateLimits,perTokenUsage,perTokenRefusal};

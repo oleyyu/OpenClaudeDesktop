@@ -27,6 +27,7 @@ const CALL_TIMEOUT_MS = Number(process.env.CODE_DESKTOP_AGENT_TOOLS_TIMEOUT_MS) 
 const socketPath = process.env.CODE_DESKTOP_AGENT_TOOLS_SOCKET || "";
 const token = process.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN || "";
 const session = process.env.CODE_DESKTOP_AGENT_SESSION || "";
+const subAgentEnv = process.env.CODE_DESKTOP_AGENT_SUBAGENT === "1" || process.env.CODE_DESKTOP_AGENT_SUBAGENT === "true";
 
 const write = (message) => { try { process.stdout.write(JSON.stringify(message) + "\n"); } catch { /* stdout closed */ } };
 const reply = (id, result) => write({ jsonrpc: "2.0", id, result });
@@ -55,7 +56,7 @@ function connect() {
     };
     socket.on("connect", () => {
       // cwd: the folder the core started this server in (the host keeps what load_tools loaded per session and folder).
-      socket.write(JSON.stringify({ type: "hello", token, session, pid: process.pid, ppid: process.ppid, cwd: process.cwd() }) + "\n");
+      socket.write(JSON.stringify({ type: "hello", token, session, pid: process.pid, ppid: process.ppid, cwd: process.cwd(), ...(subAgentEnv ? { subAgent: true } : {}) }) + "\n");
     });
     socket.on("data", (chunk) => {
       buffer += chunk;
@@ -169,7 +170,18 @@ async function handle(message) {
       try {
         // Codex names the call too (_meta.callId, _meta.itemId: its transcript item), so a workflow's card sits at its call.
         const id200 = (value) => (typeof value === "string" && value && value.length <= 200 ? value : null);
-        const result = await ask("call", { name, arguments: args, meta: { threadId: typeof meta.threadId === "string" ? meta.threadId : null, session: named, callId: id200(meta.callId), itemId: id200(meta.itemId) } }, CALL_TIMEOUT_MS, (channelId) => running.set(callKey(id), channelId));
+        const forwardedMeta = {
+          threadId: id200(meta.threadId),
+          session: named,
+          callId: id200(meta.callId),
+          itemId: id200(meta.itemId),
+          ...(id200(meta.conversationId) ? { conversationId: id200(meta.conversationId) } : {}),
+          ...(id200(meta.conversation_id) ? { conversation_id: id200(meta.conversation_id) } : {}),
+          ...(id200(meta.agentId) ? { agentId: id200(meta.agentId) } : {}),
+          ...(id200(meta.agent_id) ? { agent_id: id200(meta.agent_id) } : {}),
+          ...(meta.subAgent === true || meta.subagent === true || subAgentEnv ? { subAgent: true } : {}),
+        };
+        const result = await ask("call", { name, arguments: args, meta: forwardedMeta }, CALL_TIMEOUT_MS, (channelId) => running.set(callKey(id), channelId));
         return reply(id, result && Array.isArray(result.content) ? result : { content: [{ type: "text", text: String(result ?? "") }] });
       } catch (error) {
         return reply(id, { content: [{ type: "text", text: error.message || String(error) }], isError: true });

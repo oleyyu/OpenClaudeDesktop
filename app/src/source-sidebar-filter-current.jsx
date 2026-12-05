@@ -34,6 +34,8 @@ import { useCodeRoutineRows, useRoutinesSectionShown } from './source-sidebar-ro
 import { hasCodeRoutines } from './sidebar-routines-model.mjs';
 import { hd as routinesCopy } from './generated/routines-shared/shared-16-B0xHzPjj.mjs';
 import { t } from '../electron/i18n/index.mjs';
+import { Icon } from './icons';
+import { SourceTooltip } from './source-tooltip';
 
 export { sidebarNestedCommands, sidebarViewAllValue } from './sidebar-filter-current-model.mjs';
 
@@ -53,7 +55,7 @@ export function writeSessionsEmptyGroups(emptyGroups) {
  * ascending / metadata / empty groups); `listRef`: the list element (gU moves focus to its first heading after a
  * keyboard regroup).
  */
-export function SourceCodeSidebarFilter({ preferences, listRef, extraGroupBy = null, groupByCore = false, groupByModel = false, onExtraGroupBy = null }) {
+export function SourceCodeSidebarFilter({ preferences, listRef, extraGroupBy = null, groupByCore = false, groupByModel = false, onExtraGroupBy = null, otherCoresToggle = null }) {
   const { handle, hasBody, triggerProps } = useLazyMenu();
   const [state, setState] = useState(CLOSED_FILTER_STATE);
   useSidebarRegroupFocus(listRef, state);
@@ -76,7 +78,27 @@ export function SourceCodeSidebarFilter({ preferences, listRef, extraGroupBy = n
   const intl = useStartIntl();
   const comfortable = useCdsDensity() === 'comfortable';
   const marked = useMemo(() => ({ ...triggerProps, className: FILTER_TRIGGER_MARKER }), [triggerProps]);
+  const otherHidden = otherCoresToggle?.hidden === true;
+  const otherLabel = otherHidden ? t('Show other cores’ chats') : t('Hide other cores’ chats');
   return <>
+    {otherCoresToggle?.offered && (
+      <span className={otherHidden ? 'flex' : trailingControlClass(false, false)}>
+        <SourceTooltip content={otherLabel} hoverable={false}>
+          <button
+            type="button"
+            className="code-icon-button df-chrome-btn relative -my-1"
+            aria-label={otherLabel}
+            aria-pressed={otherHidden}
+            data-row-action=""
+            data-other-cores-toggle=""
+            data-hidden={otherHidden ? '' : undefined}
+            onClick={(event) => { event.stopPropagation(); event.preventDefault(); otherCoresToggle.onToggle?.(); }}
+          >
+            <Icon name={otherHidden ? 'EyeSlash' : 'Eye'} size={14} />
+          </button>
+        </SourceTooltip>
+      </span>
+    )}
     <span className={trailingControlClass(state.open, false)}>
       {SidebarFilterTrigger({ handle, triggerProps: marked, open: state.open, label: intl.formatMessage(sidebarFilterMessages.groupAndSort), comfortable, sm: false, id })}
     </span>

@@ -379,7 +379,7 @@ function createTerminalService(options = {}) {
   async function create({ owner, sessionId = null, cwd, cols, rows, title = null, openedBy = "user", runCommand = null }) {
     if (disposed) throw new Error("The app is quitting.");
     const mine = ownerRecords(owner);
-    if (mine.length >= model.MAX_TERMINALS_PER_OWNER) throw new Error("Too many terminals are open in this session.");
+    if (openedBy === "agent" && mine.length >= model.MAX_TERMINALS_PER_OWNER) throw new Error("Too many terminals are open in this session.");
     let id;
     do id = `term-${crypto.randomBytes(9).toString("hex").slice(0, 12)}`; while (records.has(id));
     const record = {
@@ -850,9 +850,8 @@ function createTerminalService(options = {}) {
         const real = (dir) => { try { return fs.realpathSync(dir); } catch { return dir; } };
         if (real(from.cwd) !== real(target.cwd)) return [];
         const moving = ownerRecords(from.owner);
-        const room = Math.max(0, model.MAX_TERMINALS_PER_OWNER - ownerRecords(target.owner).length);
         const moved = [];
-        for (const record of moving.slice(0, room)) {
+        for (const record of moving) {
           toEveryone({ kind: "removed", id: record.id, owner: record.owner, reason: "moved" });
           record.owner = target.owner;
           record.sessionId = target.sessionId;

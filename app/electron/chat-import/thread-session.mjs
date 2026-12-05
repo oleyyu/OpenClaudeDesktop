@@ -21,7 +21,7 @@ import { MAX_RESULT_CHARS, NO_RESULT_TEXT, clip, isRecord, oneLine, sessionKey, 
 // The chat-import source each core's sessions belong to (model.mjs SOURCES; its label names where the conversation came
 // from). A core without one (an Extension Pack of another agent) keeps its own id.
 export const CORE_SOURCES = Object.freeze({
-  codex: 'codex', deepseek: 'dsh', gemini: 'gemini', kimi: 'kimi', qwen: 'qwen', opencode: 'opencode', mimo: 'mimo', minimax: 'minimax', zcode: 'zcode',
+  codex: 'codex', deepseek: 'dsh', opencode: 'opencode',
 });
 export const coreSource = core => (typeof core === 'string' && core ? CORE_SOURCES[core] ?? core : '');
 

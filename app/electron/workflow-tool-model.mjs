@@ -243,7 +243,20 @@ export function findSavedWorkflow({ cwd, home, name, nameOnly = false, folders }
   const match = workflows.find((entry) => entry.name === name);
   return match ? { workflow: match } : { error: `Workflow "${name}" not found. Available: ${workflows.map((entry) => entry.name).join(", ") || "(none)"}` };
 }
-// W14-code r5 cleanup R5DC-03 (E95): saveWorkflowTarget left with the run card's Save (workflow-service save).
+/** Where /workflows › Save writes a run's script (Claude: user → ~/.claude/workflows, project → nearest existing folder, else git root, else cwd). */
+export function saveWorkflowTarget({ scope, cwd, home, name, folders: extraFolders }) {
+  const slug = workflowSlug(name), folders = workflowFolders(extraFolders);
+  let dir;
+  if (scope === "user") dir = folderPath(home, folders[0]);
+  else {
+    // The nearest folder level that has a workflows folder, in the core's own folder there (folders[0]), so the core's
+    // own engine finds the script too; else the git root, else cwd.
+    const levels = projectWorkflowDirs(cwd, home, [folders[0]]).map((candidate) => path.resolve(candidate, ...folders[0].split("/").map(() => "..")));
+    const level = levels.find((base) => folders.some((folder) => fs.existsSync(folderPath(base, folder))));
+    dir = folderPath(level ?? gitRoot(cwd) ?? cwd, folders[0]);
+  }
+  return { dir, file: path.join(dir, `${slug}.js`), slug };
+}
 
 // --- Tool result and notification (Claude mapToolResultToToolResultBlockParam, gdn/ki).
 /**

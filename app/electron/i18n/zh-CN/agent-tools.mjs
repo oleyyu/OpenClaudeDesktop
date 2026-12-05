@@ -1321,4 +1321,7 @@ export default {
   "Cleared (the scheduled task shows its id)": "已清除（定时任务会显示其 ID）",
   "Runs once on {date} {tz}": "在 {date} {tz} 运行一次",
   "Runs once": "运行一次",
+  "Resizing Chrome": "正在调整 Chrome 窗口大小",
+  "Resized Chrome": "已调整 Chrome 窗口大小",
+  "Couldn’t resize Chrome": "无法调整 Chrome 窗口大小",
 };

@@ -26,8 +26,7 @@ test("every core has an assistant name for the copy, never the DeepSeek default"
     assert.equal(coreAssistant(core.id), core.available === false ? "DeepSeek" : core.assistant);
   }
   assert.deepEqual(Object.fromEntries(offeredCores().map((core) => [core.id, core.assistant])), {
-    deepseek: "DeepSeek", zcode: "GLM", opencode: "OpenCode", mimo: "MiMo",
-    kimi: "Kimi", qwen: "Qwen", gemini: "Gemini", minimax: "MiniMax", codex: "Codex",
+    deepseek: "DeepSeek", opencode: "OpenCode", antigravity: "Antigravity", codex: "Codex",
   });
 });
 
@@ -47,9 +46,6 @@ test("a core's login lists at least one sign-in option, or the core has none (no
     for (const entry of core.login.apiKey) assert.ok(entry.template && entry.label, `${core.id} API key entry`);
     if (core.login.store !== undefined) assert.match(core.login.store, /^~\//, `${core.id} login.store is a ~/ folder`);
   }
-  // Qwen Code: an API key for one of its own providers (qwen/providers/connect), no browser sign-in.
-  assert.deepEqual(coreById("qwen").login.browser, []);
-  assert.ok(coreById("qwen").login.apiKey.some((entry) => entry.template === "coding-plan:aliyun"));
 });
 
 test("hasSignInOptions reads a login, a descriptor, boot.core or an engine/core id", () => {
@@ -57,7 +53,7 @@ test("hasSignInOptions reads a login, a descriptor, boot.core or an engine/core 
   assert.equal(hasSignInOptions({ browser: [], apiKey: [] }), false, "an empty login");
   for (const value of [undefined, null, "", { login: null }]) assert.equal(hasSignInOptions(value), false, JSON.stringify(value));
   assert.equal(hasSignInOptions({ deviceCode: [{ type: "chatgptDeviceCode", label: "x" }] }), true);
-  for (const id of ["codex", "zcode", "opencode", "mimo", "kimi", "gemini", "minimax", "qwen"]) {
+  for (const id of ["codex", "opencode", "antigravity"]) {
     assert.equal(hasSignInOptions(id), true, id);
     assert.equal(hasSignInOptions({ engine: coreById(id).engine }), true, `${id} boot.core`);
     assert.equal(hasSignInOptions(coreById(id)), true, `${id} descriptor`);
@@ -95,39 +91,36 @@ test("the ACP descriptors' sign-in options are what the ACP bridge's account/log
 
 test("a pack core inherits the built-in descriptor's assistant and sign-in options; a pack-only core is called by its name", () => {
   registerCores([
-    { id: "zcode", name: "ZCode", engine: "zcode", kind: "bridge", implies: {} },
-    { id: "kimi", name: "Kimi Code", engine: "kimi", kind: "bridge", assistant: "Kimi K3", implies: {} },
+    { id: "opencode", name: "OpenCode", engine: "opencode", kind: "bridge", implies: {} },
+    { id: "antigravity", name: "Antigravity", engine: "antigravity", kind: "bridge", assistant: "AGY Custom", implies: {} },
     { id: "acme", name: "Acme Agent", engine: "acme", kind: "bridge", implies: {} },
   ]);
-  assert.equal(coreById("zcode").assistant, "GLM");
-  assert.equal(coreById("zcode").login.browser[0].provider, "zai");
-  assert.equal(coreById("kimi").assistant, "Kimi K3", "the pack's own name wins");
+  assert.equal(coreById("opencode").assistant, "OpenCode");
+  assert.equal(coreById("opencode").login.browser[0].provider, "openai");
+  assert.equal(coreById("antigravity").assistant, "AGY Custom", "the pack's own name wins");
   assert.equal(coreById("acme").assistant, "Acme Agent");
   assert.equal(coreAssistant("acme"), "Acme Agent");
 });
 
 test("a pack core keeps the built-in sandbox fact, history folder and plugin copy, and an empty pack login falls back", () => {
   registerCores([
-    { id: "zcode", name: "ZCode", engine: "zcode", kind: "bridge", implies: {}, login: null },
-    { id: "kimi", name: "Kimi Code", engine: "kimi", kind: "bridge", implies: {}, login: { browser: [], apiKey: [] } },
+    { id: "opencode", name: "OpenCode", engine: "opencode", kind: "bridge", implies: {}, login: null },
+    { id: "antigravity", name: "Antigravity", engine: "antigravity", kind: "bridge", implies: {}, login: { browser: [], apiKey: [] } },
     { id: "acme", name: "Acme Agent", engine: "acme", kind: "bridge", implies: {}, sandbox: false, historyLocation: "~/.acme/sessions" },
   ]);
-  assert.equal(coreById("zcode").sandbox, false);
-  assert.equal(coreById("zcode").historyLocation, "~/.zcode/cli/db");
-  assert.match(coreById("zcode").plugins.format, /zcode-plugin/);
-  assert.equal(coreById("kimi").login.deviceCode[0].type, "chatgptDeviceCode", "an empty pack login keeps the built-in options");
+  assert.equal(coreById("opencode").historyLocation, "~/.local/share/opencode");
+  assert.ok(coreById("opencode").plugins?.format);
+  assert.ok(coreById("antigravity").login.browser.length > 0, "an empty pack login keeps the built-in options");
   assert.equal(coreById("acme").login, null);
   assert.equal(coreSandboxed("acme"), false);
   assert.equal(coreById("acme").historyLocation, "~/.acme/sessions");
 });
 
-test("coreSandboxed: ZCode has no sandbox; an ACP agent reporting none or seatbelt; Codex and others undeclared", () => {
-  assert.equal(coreSandboxed("zcode"), false);
-  assert.equal(coreSandboxed({ engine: "zcode", capabilities: {} }), false);
-  assert.equal(coreSandboxed({ engine: "kimi", capabilities: { sandbox: "none" } }), false);
-  assert.equal(coreSandboxed({ engine: "kimi", capabilities: { sandbox: "seatbelt" } }), true);
+test("coreSandboxed: descriptor false or reported none/seatbelt; Codex and others undeclared", () => {
+  assert.equal(coreSandboxed({ engine: "antigravity", capabilities: { sandbox: "none" } }), false);
+  assert.equal(coreSandboxed({ engine: "antigravity", capabilities: { sandbox: "seatbelt" } }), true);
   assert.equal(coreSandboxed({ engine: "opencode", capabilities: { sandbox: false } }), false);
-  for (const id of ["codex", "deepseek", "opencode", "mimo", undefined]) assert.equal(coreSandboxed(id), null, String(id));
+  for (const id of ["codex", "deepseek", "opencode", undefined]) assert.equal(coreSandboxed(id), null, String(id));
 });
 
 test("Codex implies what its upstream protocol serves: Plan modes, outputSchema and its own /side (as /btw), no file mentions", () => {
@@ -153,7 +146,7 @@ test("Codex implies what its upstream protocol serves: Plan modes, outputSchema 
 });
 
 test("every OpenClaude Desktop core that serves codeDesktop/sideQuestion implies sideQuestion", () => {
-  const serves = { deepseek: "codex-app-server/src/index.js", zcode: "zcode-bridge/src/server.js", opencode: "opencode-bridge/src/index.js", mimo: "opencode-bridge/src/index.js" };
+  const serves = { deepseek: "codex-app-server/src/index.js", opencode: "opencode-bridge/src/index.js" };
   for (const adapter of ADAPTERS) serves[adapter.id] = "acp-bridge/src/server.js";
   for (const [id, file] of Object.entries(serves)) {
     assert.match(read(file), /case 'codeDesktop\/sideQuestion'/, `${id}: ${file} serves it`);
@@ -162,15 +155,10 @@ test("every OpenClaude Desktop core that serves codeDesktop/sideQuestion implies
 });
 
 test("bridge descriptors agree with what their bridge reports in initialize", () => {
-  for (const id of ["opencode", "mimo"]) {
+  for (const id of ["opencode"]) {
     const reported = capabilitiesFor(FLAVORS[id]), implied = coreById(id).implies;
     for (const [key, value] of Object.entries(implied)) if (key in reported) assert.equal(value, reported[key], `${id}.${key}`);
   }
-  // ZCode: structuredOutput false and no sandbox (zcode-bridge BASE_CAPABILITIES and README).
-  const zcode = read("zcode-bridge/src/server.js");
-  assert.match(zcode, /structuredOutput: false/);
-  assert.equal(coreCapabilities("zcode").structuredOutput, false);
-  assert.match(read("zcode-bridge/README.md"), /ZCode has no sandbox/);
   // The ACP bridge: no outputSchema, network left open by its Seatbelt profile.
   const acp = read("acp-bridge/src/server.js");
   assert.match(acp, /structuredOutput: false/);
@@ -181,8 +169,6 @@ test("bridge descriptors agree with what their bridge reports in initialize", ()
     // A core with its own dynamic workflows says so before it connects (Settings › Dynamic workflows, /workflow).
     assert.equal(coreCapabilities(adapter.id).modelWorkflows === true, Boolean(adapter.workflowRun), `${adapter.id} modelWorkflows`);
   }
-  // modelParams travel inside customization, so only a core that ignores them declares modelParams: false (MiniMax,
-  // whose adapter says modelParams: false); every other ACP adapter reads config.modelParams and follows customization.
   for (const adapter of ADAPTERS) {
     const source = read(`acp-bridge/src/agents/${adapter.id}.js`), modelParams = coreCapabilities(adapter.id).modelParams;
     const ignores = adapter.modelParams === false || !/config\.modelParams/.test(source);
@@ -191,26 +177,18 @@ test("bridge descriptors agree with what their bridge reports in initialize", ()
   }
 });
 
-test("OpenCode and MiMo offer the ChatGPT headless sign-in their bridge serves as a device code", () => {
+test("OpenCode offers the ChatGPT headless sign-in its bridge serves as a device code", () => {
   assert.match(read("opencode-bridge/src/index.js"), /params\.type === 'chatgptDeviceCode'/);
-  for (const id of ["opencode", "mimo"]) {
-    const openai = coreById(id).login.browser.find((entry) => entry.provider === "openai");
-    assert.equal(openai?.deviceCode, true, id);
-  }
-  // MiMo's own provider has no headless method (flavor.js login.headless null).
-  assert.equal(FLAVORS.mimo.login.headless, null);
-  assert.equal(coreById("mimo").login.browser.find((entry) => entry.provider === "xiaomi").deviceCode, undefined);
+  const openai = coreById("opencode").login.browser.find((entry) => entry.provider === "openai");
+  assert.equal(openai?.deviceCode, true);
 });
 
 test("historyLocation and plugin copy: the cores that delete their own history name where it lives", () => {
-  for (const [id, location] of Object.entries({ zcode: "~/.zcode/cli/db", opencode: "~/.local/share/opencode", mimo: "~/.local/share/mimocode" }))
-    assert.equal(coreById(id).historyLocation, location, id);
+  assert.equal(coreById("opencode").historyLocation, "~/.local/share/opencode");
   assert.match(coreById("deepseek").historyLocation, /^~\/\.dsh\/sessions$/);
   for (const core of allCores()) if (core.historyLocation) assert.equal(coreSupports(core.id, "deleteHistory"), true, `${core.id}: historyLocation without deleteHistory`);
-  for (const id of ["zcode", "opencode", "mimo"]) {
-    assert.ok(coreById(id).plugins?.format && coreById(id).plugins?.placeholder, id);
-    assert.equal(coreSupports(id, "pluginManage"), true, id);
-  }
+  assert.ok(coreById("opencode").plugins?.format && coreById("opencode").plugins?.placeholder);
+  assert.equal(coreSupports("opencode", "pluginManage"), true);
 });
 
 test("worktree branches are named after the running core, never Codex for other cores", () => {

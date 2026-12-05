@@ -190,12 +190,14 @@ test('TR1 style: the inherit-color rule had no consumer and is gone; the first-l
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.equal(count(rules, '.epitaxy-markdown-inherit-color'), 0);
   assert.equal(count(rules, '.epitaxy-markdown-first-line{height:1lh;'), 1);
+  assert.equal(count(rules, '.epitaxy-markdown-first-line+div>div:first-child{font-size:var(--chat-body,var(--cds-font-size-body));line-height:var(--chat-leading,var(--cds-leading-body))}'), 1);
   const official = v1('c19e90103-CuNz46ca.css');
   assert.equal(count(official, '.epitaxy-markdown-inherit-color .epitaxy-markdown{color:inherit}'), 1);
   // Lu still carries the class (official DOM), but what renders inside it has no .epitaxy-markdown element.
   assert.equal(count(generated('todo-list.mjs'), '"epitaxy-markdown-inherit-color min-w-0 flex-1"'), 1);
   const html = renderToStaticMarkup(React.createElement(A.TodoMarkdown, null, 'Run **the** tests in `app/`'));
   assert.equal(count(html, 'epitaxy-markdown'), 0);
+  assert.match(html, /^<div>.*<\/div>$/, 'TodoMarkdown wraps inline runs in a block div so inline-flex step details start on their own line');
   for (const dir of ['src', 'public/assets']) {
     const hits = fs.readdirSync(path.join(app, dir), { recursive: true }).filter((f) => /\.css$/.test(f))
       .filter((f) => fs.readFileSync(path.join(app, dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').includes('.epitaxy-markdown-inherit-color'));

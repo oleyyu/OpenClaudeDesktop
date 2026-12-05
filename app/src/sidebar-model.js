@@ -1,6 +1,6 @@
 // Classic Code sidebar branch: desktop-sidebar.js xF/SF, Ck, rA/oA.
 // Keep this model free of UI/browser state so Codex records remain the source.
-import { hasPendingApproval, latestTurnError } from "./state.js";
+import { hasPendingApproval, isSessionRunning, latestTurnError } from "./state.js";
 import { t, tn } from "../electron/i18n/index.mjs";
 import { sessionProviderGroup } from "./model-menu-model.mjs";
 import {orderSidebarFamilies,splitSidebarFamilies} from './generated/code-current/sidebar-family-sort.mjs';
@@ -113,14 +113,14 @@ export const CLASSIC_STATE_OPTIONS = Object.freeze([
   ["done", "Completed"],
 ]);
 
-export function sessionState(session, state = {}) {
+export function sessionState(session, state = {}, { connected = true } = {}) {
   if (sessionArchived(session)) return "done";
   // A sub-agent's approval belongs to the session that owns it (state.js
   // hasPendingApproval): the sub-agent thread itself is never a sidebar row.
   const hasApproval = hasPendingApproval(state, session.id);
   // A failed latest turn (state.turnErrors) keeps the pre-turn-card meaning.
   if (hasApproval || state.errors?.[session.id] || latestTurnError(state, session.id) || session.hasError) return "blocked";
-  if (state.active?.[session.id] || session.status?.type === "active" || session.liveStatus === "running") return "working";
+  if (isSessionRunning(session, state, { connected, includeLiveStatus: true })) return "working";
   if (["open", "draft", "approved", "changesRequested", "conflicting"].includes(session.prState)) return "review";
   return "done";
 }

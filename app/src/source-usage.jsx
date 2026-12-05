@@ -1,6 +1,9 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {SourceSettingsButton} from './source-settings-button.jsx';
-import {localUsagePresentation,usageEmptyText,usagePresentation,usageResetLabel} from './usage-model.mjs';
+import {localUsagePresentation,usageEmptyText,usageHeadsUp,usagePresentation,usageResetCountdown} from './usage-model.mjs';
+import {Icon} from './icons.jsx';
+// W12b: the minute clock the desktop's usage meters read (shared-156 fK, exported Rr; session-rail-sections slices it).
+import {useMinuteNow} from './generated/session-rail-sections/minute-clock.mjs';
 import {SourceTimestamp} from './source-timestamp.jsx';
 import {formatDayKey,localDayKey} from './home-model.mjs';
 import {COST_FOOTNOTE,CUSTOM_COST_FOOTNOTE,USAGE_RANGE_DAYS,compactTokens,formatMoney,formatTokenCount,usageCostPresentation,usageSpendPresentation} from './usage-cost-model.mjs';
@@ -12,17 +15,41 @@ import {t,tn,getLocale} from '../electron/i18n/index.mjs';
 // Keep the server reason, omitting only Electron's known transport wrapper.
 const usageErrorText = value => String(value).replace(/^Error invoking remote method 'desktop:call': (?:Error: )?/gm, '');
 
-function UsageRow({row}) {
- const title=useId(),description=useId();
- const reset=usageResetLabel(row.resetsAt,row.minutes,getLocale());
- const detail=[row.description,reset].filter(Boolean).join(' · ');
+// claude.ai Settings › Usage meter row (live page 2026-11-27): `flex w-full flex-wrap items-center justify-between
+// gap-x-lg gap-y-sm` — the label and its reset line in a w-52 column (text-body over text-footnote text-secondary), then
+// a 4px rounded-full track (its fill at 12%) and the value, min-w-20 text-end text-footnote tabular-nums text-secondary.
+// The reset caption keeps lU over the minute clock (c51de9054 / c71860c77 J): 'Resets in {minutes} min' within the
+// hour, 'Resets in {hours} hr {minutes} min' within the day, else the weekday in full ('Resets Saturday 6:00 AM').
+// value: the visible text when it isn't the percent (the credit limit's '13 of 500 credits used').
+// The detail lines stack (claude.ai's `span.block` per line): a separate limit's note, then its reset.
+// subRows: separate limits that share this window (usage-model row.parent). As claude.ai's 'This week ⌄'
+// (data-testid pace-week-toggle), the label becomes a disclosure: the caret turns over in 150ms, and a panel (pt 16px, rows
+// gap-lg) opens in 200ms. It starts closed, and each folded row is named for its model alone ('Fable').
+export function UsageRow({row,value:shown,subRows=[],folded=false}) {
+ const title=useId(),description=useId(),panel=useId();
+ const [open,setOpen]=useState(false);
+ const now=useMinuteNow();
+ const reset=usageResetCountdown(row.resetsAt,row.minutes,{now,locale:getLocale(),weekday:'long'});
+ const lines=[folded?null:row.description,reset].filter(Boolean);
  const value=t('{percent}% used',{percent:Math.round(row.used).toLocaleString(getLocale())});
- return <div className="su-row" data-variant={row.variant}>
-  <div className="su-row-copy"><div id={title}>{row.label}</div>{detail&&<p id={description}>{detail}</p>}</div>
-  <div className="su-meter" role="meter" aria-labelledby={title} aria-describedby={detail?description:undefined}
-   aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.used} aria-valuetext={value} data-empty={row.used===0||undefined}>
-   {row.used>0&&<div className="su-indicator" style={{'--usage-percent':`${row.used.toFixed(1)}%`}}/>}
-  </div><span className="su-percent" aria-hidden="true">{value}</span>
+ const label=<span id={title} className="su-row-label">{folded?row.name:row.label}</span>;
+ const main=<div className="su-row" data-variant={row.variant}>
+  <div className="su-row-copy">
+   {subRows.length?<button type="button" className="su-row-toggle" aria-expanded={open} aria-controls={panel} onClick={()=>setOpen(was=>!was)}>{label}<Icon name="CaretDown" size={16}/></button>:label}
+   {lines.length>0&&<span id={description} className="su-row-detail">{lines.map((line,index)=><span key={index}>{line}</span>)}</span>}
+  </div>
+  <div className="su-row-value">
+   <div className="su-meter" role="meter" aria-labelledby={title} aria-describedby={lines.length?description:undefined}
+    aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.used} aria-valuetext={value} data-empty={row.used===0||undefined}>
+    {row.used>0&&<div className="su-indicator" style={{'--usage-percent':`${row.used.toFixed(1)}%`}}/>}
+   </div><span className="su-percent" aria-hidden="true">{shown??value}</span>
+  </div>
+ </div>;
+ if(!subRows.length)return main;
+ return <div className="su-row-block">{main}
+  <div id={panel} className="su-row-panel" data-open={open||undefined}><div className="su-row-panel-clip"><div className="su-row-panel-rows">
+   {subRows.map(sub=><UsageRow key={sub.key} row={sub} folded/>)}
+  </div></div></div>
  </div>;
 }
 // Daily table cells: a harness day key as "Sep 30" / "9月30日" in the app's locale (home-model formatDayKey, UTC so the key's day is kept;
@@ -41,9 +68,10 @@ function CostTile({tile,cost}) {
  </div>;
 }
 function CostBreakdown({cost}) {
- const byCost=cost.categoryBasis==='cost';
  const money=value=>cost.priced&&<span className="su-legend-cost">{formatMoney(value,cost.currency,getLocale())}</span>;
- const percent=share=>`${Math.round((Number(share)||0)*100)}%`;
+ // Split by cost only when the source prices each category (categoryBasis); else by tokens, with each share in place of a cost.
+ const byCost=cost.priced&&cost.categoryBasis==='cost';
+ const percent=share=>`${Math.round(share*100).toLocaleString(getLocale())}%`;
  return <div className="su-cost-panels">
   <section className="su-panel" aria-label={byCost?t('Where the cost goes'):t('Where the tokens go')}>
    <div className="su-panel-heading"><h4 className="text-body-semibold">{byCost?t('Where the cost goes'):t('Where the tokens go')}</h4><span>{t('All time')}</span></div>
@@ -106,8 +134,10 @@ export function SpendSection({spend,engine}) {
   <p>{t('All time, from the prices {core} records. Your provider’s bill is authoritative.',{core:coreName(engine)})}</p>
  </section>;
 }
-// A limit-reached or credits notice (usage-model usageLimitNotice) above the meters: Claude's inline callout, with
-// Codex's remedies as buttons: use an earned reset, or (a workspace member) ask the owner for credits or a higher limit.
+// A limit-reached or credits notice (usage-model usageLimitNotice) as the plan group's first row, where claude.ai's
+// Usage page puts its own ('Heads up. …' / limit hit: `flex flex-col items-start gap-md` with a text-heading-semibold
+// line and size lg buttons), with Codex's remedies as buttons: use an earned reset, or (a workspace member) ask the
+// owner for credits or a higher limit.
 const NUDGE_RESULTS={credits:{sent:'Workspace owner notified.',cooldown_active:'Workspace owner was already notified recently.',error:'Couldn’t notify your workspace owner. Try again.'},
  usage_limit:{sent:'Limit increase requested.',cooldown_active:'A limit increase was already requested recently.',error:'Couldn’t request a limit increase. Try again.'}};
 export function UsageNotice({notice,canReset,onReset,onNudge}) {
@@ -115,36 +145,43 @@ export function UsageNotice({notice,canReset,onReset,onNudge}) {
  const [nudge,setNudge]=useState({busy:false,message:'',done:false});
  const send=async()=>{setNudge({busy:true,message:'',done:false});let result='error';try{const value=await onNudge(notice.nudge);if(['sent','cooldown_active'].includes(value?.status))result=value.status;}catch{}setNudge({busy:false,message:t(NUDGE_RESULTS[notice.nudge][result]),done:result!=='error'});};
  return <div className="su-notice" role="status" data-tone={notice.tone} data-kind={notice.kind}>
-  <div className="su-notice-copy"><strong className="text-body-semibold">{notice.title}</strong><p>{notice.body}</p>{nudge.message&&<p className="su-notice-result">{nudge.message}</p>}</div>
+  <div className="su-notice-copy"><h3 className="text-heading-semibold">{notice.title}</h3><p>{notice.body}</p>{nudge.message&&<p className="su-notice-result">{nudge.message}</p>}</div>
   {((notice.reset&&canReset)||(notice.nudge&&onNudge))&&<div className="su-notice-actions">
-   {notice.reset&&canReset&&<SourceSettingsButton size="sm" onClick={onReset}>{t('Use a reset…')}</SourceSettingsButton>}
-   {notice.nudge&&onNudge&&<SourceSettingsButton size="sm" busy={nudge.busy} disabled={nudge.done} onClick={()=>{if(!nudge.busy&&!nudge.done)void send();}}>{notice.nudge==='credits'?t('Notify owner'):t('Request increase')}</SourceSettingsButton>}
+   {notice.reset&&canReset&&<SourceSettingsButton className="su-button-lg" onClick={onReset}>{t('Use a reset…')}</SourceSettingsButton>}
+   {notice.nudge&&onNudge&&<SourceSettingsButton className="su-button-lg" busy={nudge.busy} disabled={nudge.done} onClick={()=>{if(!nudge.busy&&!nudge.done)void send();}}>{notice.nudge==='credits'?t('Notify owner'):t('Request increase')}</SourceSettingsButton>}
   </div>}
  </div>;
 }
-// Codex credits (CreditsSnapshot + SpendControlLimitSnapshot) as Claude's 'Usage credits' group: the balance with
-// 'Current balance' beneath, then the monthly credit limit as a meter row ('{used} of {limit} credits used').
+// Codex credits (CreditsSnapshot + SpendControlLimitSnapshot) as claude.ai's 'Usage credits' section: the title with
+// its caption ('Current balance', text-footnote muted) and the balance at the end in the heading's type, then the
+// monthly credit limit as a meter row whose value is the amount ('{used} of {limit} credits used', as the site's
+// '$487.40 left of $500').
 export function CreditsSection({entry}) {
  const {credit,spend}=entry,name=credit?.name??spend?.name??null;
+ const now=useMinuteNow(),spendReset=spend?usageResetCountdown(spend.resetsAt,null,{now,locale:getLocale(),weekday:'long'}):null;
  const title=name?t('{name} usage credits',{name}):t('Usage credits');
  const caption=credit?.state==='unlimited'?t('Your plan includes unlimited credits.'):credit?.state==='none'?t('No credits are available for this account.'):credit?t('Current balance'):null;
- return <section className="su-section su-credits" aria-label={title}>
-  <div className="su-section-heading"><h3 className="text-heading-semibold">{title}</h3>{credit&&<strong data-state={credit.state}>{credit.balance}</strong>}</div>
-  {caption&&<p>{caption}</p>}
-  {spend&&(spend.percent===null
-   ?<p className="su-credit-limit">{t('Monthly credit limit')}: {spend.detail}{usageResetLabel(spend.resetsAt,undefined,getLocale())?` · ${usageResetLabel(spend.resetsAt,undefined,getLocale())}`:''}</p>
-   :<div className="su-limits su-credit-limit"><UsageRow row={{key:spend.key,label:t('Monthly credit limit'),used:spend.percent,minutes:null,resetsAt:spend.resetsAt,variant:spend.variant,description:spend.detail}}/></div>)}
+ return <section className="su-block su-credits" aria-label={title}>
+  <div className="su-block-heading"><div className="su-block-title"><h3 className="text-heading-semibold">{title}</h3>{caption&&<p>{caption}</p>}</div>{credit&&<strong data-state={credit.state}>{credit.balance}</strong>}</div>
+  {spend&&<div className="su-group">{spend.percent===null
+   ?<p className="su-credit-limit">{t('Monthly credit limit')}: {spend.detail}{spendReset?` · ${spendReset}`:''}</p>
+   :<div className="su-limits su-credit-limit"><UsageRow row={{key:spend.key,label:t('Monthly credit limit'),used:spend.percent,minutes:null,resetsAt:spend.resetsAt,variant:spend.variant,description:null}} value={spend.detail}/></div>}</div>}
  </section>;
 }
 // Earned usage-limit resets (codex-rs tui chatwidget/usage.rs: Usage › Redeem usage limit reset → pick → 'Use this
 // reset?' → account/rateLimitResetCredit/consume with one idempotency key per attempt, reused on Try again). The
 // confirmation is inline (the Usage page is itself a dialog); Cancel takes focus first, as Codex selects 'No, go back'.
 const newKey=()=>globalThis.crypto?.randomUUID?.()??`${Date.now().toString(16)}-${Math.random().toString(16).slice(2,10)}`;
-export function ResetCreditsSection({summary,eligible,open,onOpen,onClose,onConsume,onConsumed,refreshing}) {
- const [choice,setChoice]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null);
- const attempt=useRef(null),cancelRef=useRef(null),startRef=useRef(null),headingId=useId(),wasOpen=useRef(false);
- const options=summary.options,picked=options[Math.min(choice,options.length-1)]??null;
- useEffect(()=>{if(open){setChoice(0);setError('');attempt.current=null;cancelRef.current?.focus();}else if(wasOpen.current)startRef.current?.focus();wasOpen.current=open;},[open]);
+// claude.ai Settings › Usage 'Limit resets' (live page 2026-11-27): the heading with '{count} available' at its end,
+// then one settings row per kind of reset — 'Weekly reset · 2' (font-medium, a caret listing each expiry when there are
+// several), its expiry in text-primary over the description in text-muted-as-secondary, and a 'Reset for free' button
+// that uses that kind's soonest-expiring reset — closed by the text-caption note. openKey: the kind being confirmed.
+export function ResetCreditsSection({summary,eligible,openKey=null,onOpen,onClose,onConsume,onConsumed,refreshing}) {
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null),[expanded,setExpanded]=useState(()=>new Set());
+ const attempt=useRef(null),cancelRef=useRef(null),startRefs=useRef(new Map()),headingId=useId(),lastOpen=useRef(null);
+ const groups=summary.groups??[],group=groups.find(entry=>entry.key===openKey)??null,picked=group?.options[0]??null;
+ useEffect(()=>{if(openKey){setError('');attempt.current=null;cancelRef.current?.focus();}else if(lastOpen.current)startRefs.current.get(lastOpen.current)?.focus();lastOpen.current=openKey;},[openKey]);
+ const toggle=key=>setExpanded(previous=>{const next=new Set(previous);if(next.has(key))next.delete(key);else next.add(key);return next;});
  const confirm=async()=>{
   if(busy||!picked)return;
   attempt.current??={key:newKey(),creditId:picked.creditId};setBusy(true);setError('');
@@ -160,21 +197,33 @@ export function ResetCreditsSection({summary,eligible,open,onOpen,onClose,onCons
  };
  const message=result==='reset'?(refreshing?t('Usage reset. Checking your remaining resets…'):tn(summary.available,'Usage reset. You have {count} usage limit reset left.','Usage reset. You have {count} usage limit resets left.'))
   :result==='nothing'?t('Your usage doesn’t need a reset right now.'):result==='gone'?t('That reset is no longer available. Your current resets are shown above.'):result==='none'?t('No usage limit resets are available.'):'';
- return <section className="su-section su-resets" aria-label={t('Usage limit resets')}>
-  <div className="su-section-heading"><h3 className="text-heading-semibold">{t('Usage limit resets')}</h3><strong>{summary.available.toLocaleString(getLocale())}</strong></div>
-  <p>{summary.available>0?tn(summary.available,'You have {count} usage limit reset available. A reset clears your current usage limits right away.','You have {count} usage limit resets available. A reset clears your current usage limits right away.'):t('No usage limit resets available.')}</p>
-  {!open&&<div className="su-reset-start"><SourceSettingsButton ref={startRef} disabled={!eligible||summary.available===0} onClick={()=>{setResult(null);onOpen();}}>{t('Use a reset…')}</SourceSettingsButton>{!eligible&&summary.available>0&&<span className="su-reset-hint">{t('Sign in with ChatGPT to use a reset.')}</span>}</div>}
-  {open&&<div className="su-reset-confirm" role="group" aria-labelledby={headingId} onKeyDown={event=>{if(event.key==='Escape'&&!busy){event.preventDefault();event.stopPropagation();onClose();}}}>
-   <h4 id={headingId} className="text-body-semibold">{t('Use this reset?')}</h4>
-   {options.length>1?<div className="su-reset-options" role="radiogroup" aria-label={t('Available resets')}>{options.map((option,index)=><label key={option.creditId??index} className="su-reset-option" data-checked={index===choice||undefined}>
-     <input type="radio" name={headingId} checked={index===choice} disabled={busy} onChange={()=>{setChoice(index);attempt.current=null;}}/>
-     <span className="su-reset-option-copy"><span className="su-reset-option-title">{option.title}</span>{option.detail&&<span className="su-reset-option-detail">{option.detail}</span>}<span className="su-reset-option-detail">{option.description}</span></span>
-    </label>)}</div>
-   :picked&&<div className="su-reset-option" data-single=""><span className="su-reset-option-copy"><span className="su-reset-option-title">{picked.title}</span>{picked.detail&&<span className="su-reset-option-detail">{picked.detail}</span>}<span className="su-reset-option-detail">{picked.description}</span></span></div>}
-   <p className="su-reset-note">{t('This uses one earned reset and can’t be undone.')}</p>
-   {error&&<p className="su-reset-error" role="alert">{error}</p>}
-   <div className="su-reset-actions"><SourceSettingsButton ref={cancelRef} disabled={busy} onClick={onClose}>{t('Cancel')}</SourceSettingsButton><SourceSettingsButton variant="primary" busy={busy} onClick={()=>void confirm()}>{error?t('Try again'):t('Use reset')}</SourceSettingsButton></div>
-  </div>}
+ const count=value=>value.toLocaleString(getLocale());
+ return <section className="su-block su-resets" aria-label={t('Limit resets')}>
+  <div className="su-block-heading"><h3 className="text-heading-semibold">{t('Limit resets')}</h3><span>{t('{count} available',{count:count(summary.available)})}</span></div>
+  <div className="su-group">
+   {summary.available>0&&groups.length?groups.map(entry=>{
+    const open=entry.key===openKey,more=entry.expiries.length>1,shown=more&&expanded.has(entry.key);
+    return <div className="su-reset-row" key={entry.key} data-open={open||undefined}>
+     <div className="su-reset-main">
+      <div className="su-reset-copy">
+       <div className="su-reset-title"><span className="su-reset-name">{`${entry.title} · ${count(entry.count)}`}</span>
+        {more&&<button type="button" className="su-reset-toggle" aria-expanded={shown} aria-label={shown?t('Hide expiry dates'):t('Show expiry dates')} onClick={()=>toggle(entry.key)}><Icon name="CaretDown" size={16}/></button>}</div>
+       <div className="su-reset-detail"><span className="su-reset-expiry">{entry.expiry}</span>{entry.description&&<span className="su-reset-description">{entry.description}</span>}
+        {shown&&<ul className="su-reset-dates">{entry.expiries.map((detail,index)=><li key={index}>{detail}</li>)}</ul>}</div>
+      </div>
+      {!open&&<SourceSettingsButton ref={node=>{if(node)startRefs.current.set(entry.key,node);else startRefs.current.delete(entry.key);}} disabled={!eligible} onClick={()=>{setResult(null);onOpen(entry.key);}}>{t('Reset for free')}</SourceSettingsButton>}
+     </div>
+     {open&&picked&&<div className="su-reset-confirm" role="group" aria-labelledby={headingId} onKeyDown={event=>{if(event.key==='Escape'&&!busy){event.preventDefault();event.stopPropagation();onClose();}}}>
+      <h4 id={headingId} className="text-body-semibold">{t('Use this reset?')}</h4>
+      <div className="su-reset-option" data-single=""><span className="su-reset-option-copy"><span className="su-reset-option-title">{picked.title}</span>{picked.detail&&<span className="su-reset-option-detail">{picked.detail}</span>}<span className="su-reset-option-detail">{picked.description}</span></span></div>
+      <p className="su-reset-note">{t('This uses one earned reset and can’t be undone.')}</p>
+      {error&&<p className="su-reset-error" role="alert">{error}</p>}
+      <div className="su-reset-actions"><SourceSettingsButton ref={cancelRef} disabled={busy} onClick={onClose}>{t('Cancel')}</SourceSettingsButton><SourceSettingsButton variant="primary" busy={busy} onClick={()=>void confirm()}>{error?t('Try again'):t('Use reset')}</SourceSettingsButton></div>
+     </div>}
+    </div>;
+   }):<p className="su-reset-empty">{t('No usage limit resets available.')}</p>}
+   {summary.available>0&&groups.length>0&&<p className="su-reset-footnote">{t('Each button uses the reset that expires first.')}{!eligible&&<span className="su-reset-hint"> {t('Sign in with ChatGPT to use a reset.')}</span>}</p>}
+  </div>
   {message&&<p className="su-reset-result" role="status">{message}</p>}
  </section>;
 }
@@ -235,7 +284,9 @@ export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,en
    .finally(()=>{if(alive)setBusy(false);});
   return()=>{alive=false;};
  },[revision]);
- const [resetOpen,setResetOpen]=useState(false);
+ // The kind of reset being confirmed (ResetCreditsSection openKey); the notice's 'Use a reset…' opens the soonest kind.
+ const [resetOpen,setResetOpen]=useState(null);
+ const now=useMinuteNow();
  // W r / y: the time range (30 days first) and the chart metric, kept while the page is open.
  const [range,setRange]=useState(30),[metric,setMetric]=useState('tokens');
  const todayKey=localDayKey(new Date());
@@ -249,17 +300,21 @@ export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,en
  for(const entry of spending)if(!credits.some(credit=>credit.key===entry.key))creditGroups.push({key:entry.key,credit:null,spend:entry});
  // Codex offers a reset only to a ChatGPT sign-in (usage_menu_params reset_eligible = has_chatgpt_account).
  const resetEligible=data?.account?.account?.type==='chatgpt'&&typeof consumeResetCredit==='function';
+ // claude.ai's 'Heads up. At this pace…' line when no limit notice speaks first (usage-model usageHeadsUp).
+ const headsUp=!notice&&data?usageHeadsUp(data.limits,{now,locale:getLocale()}):null;
+ const lead=notice&&data?<UsageNotice notice={notice} canReset={resetEligible&&(resetCredits?.available??0)>0} onReset={()=>setResetOpen(resetCredits?.groups?.[0]?.key??null)} onNudge={typeof sendCreditsNudge==='function'?sendCreditsNudge:undefined}/>
+  :headsUp?<div className="su-lead" role="status"><h3 className="text-heading-semibold">{headsUp.text}</h3></div>:null;
+ const limitRows=<div className="su-limits">{rows.filter(row=>!row.parent).map(row=><UsageRow key={row.key} row={row} subRows={rows.filter(sub=>sub.parent===row.key)}/>)}{!cost&&!rows.length&&<p className="su-empty">{usageEmptyText(engine)}</p>}</div>;
+ // claude.ai Settings › Usage order: the plan group (lead line, then the meters), Limit resets, then credits.
  return <section className="source-usage" aria-label={t('Your usage')} aria-busy={busy} data-cost={cost?true:undefined}>
   <div className="su-heading"><h3 className="text-heading-semibold">{t('Your usage')}</h3>{plan&&<span>{plan}</span>}</div>
-  {notice&&data&&<UsageNotice notice={notice} canReset={resetEligible&&(resetCredits?.available??0)>0} onReset={()=>setResetOpen(true)} onNudge={typeof sendCreditsNudge==='function'?sendCreditsNudge:undefined}/>}
   {busy&&!data?<div className="su-loading" role="status"><span>{t('Loading usage limits')}</span>{[0,1,2].map(i=><div className="su-skeleton" aria-hidden="true" key={i}><i/><i/></div>)}</div>:<>
-   {cost?rows.length>0&&<div className="su-limits">{rows.map(row=><UsageRow key={row.key} row={row}/>)}</div>
-    :<div className="su-limits">{rows.map(row=><UsageRow key={row.key} row={row}/>)}{!rows.length&&<p className="su-empty">{usageEmptyText(engine)}</p>}</div>}
+   {(lead||!cost||rows.length>0)&&<section className="su-block su-plan" aria-label={t('Plan usage limits')}><div className="su-group">{lead}{(!cost||rows.length>0)&&limitRows}</div></section>}
    {cost&&<CostUsage cost={cost} onOpenLink={onOpenLink} onRange={setRange} metric={metric} onMetric={setMetric}/>}
    {spend&&<SpendSection spend={spend} engine={engine}/>}
-   {creditGroups.map(entry=><CreditsSection key={entry.key} entry={entry}/>)}
-   {resetCredits&&<ResetCreditsSection summary={resetCredits} eligible={resetEligible} open={resetOpen} onOpen={()=>setResetOpen(true)} onClose={()=>setResetOpen(false)}
+   {resetCredits&&<ResetCreditsSection summary={resetCredits} eligible={resetEligible} openKey={resetOpen} onOpen={key=>setResetOpen(key)} onClose={()=>setResetOpen(null)}
     onConsume={consumeResetCredit} refreshing={busy} onConsumed={()=>{setBusy(true);setFailure('');setRevision(r=>r+1);}}/>}
+   {creditGroups.map(entry=><CreditsSection key={entry.key} entry={entry}/>)}
    {/* The bridge's daily buckets, newest first over the last 30 days (catalog Rfvi9/BMNS), with the all-time total. */}
    {!cost&&daily.length>0&&<section className="su-section" aria-label={t('Daily token usage')}><h3 className="text-heading-semibold">{t(dailyLabel)}</h3><table className="su-daily"><thead><tr><th scope="col">{t('Date')}</th><th scope="col">{t('Tokens')}</th></tr></thead><tbody>{daily.map((bucket,index)=><tr key={`${bucket.startDate}:${index}`}><td>{dayCell(bucket.startDate)}</td><td>{tokenCount(bucket.tokens)}</td></tr>)}</tbody>
     {lifetimeTokens!==null&&<tfoot><tr><th scope="row">{t('All time')}</th><td>{tokenCount(lifetimeTokens)}</td></tr></tfoot>}</table></section>}

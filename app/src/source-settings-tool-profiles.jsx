@@ -10,6 +10,7 @@ import { isToolOff, newProfileId, normalizeProfiles, offCount, requiredToolOff, 
 import { t } from '../electron/i18n/index.mjs';
 import { coreName, coreSupports } from '../electron/core-registry.mjs';
 import { settingsCore } from './settings-core-copy.mjs';
+import { bootModelsCoreId, namedModels } from './model-names-model.mjs';
 import './source-profile-setting.css';
 import './commands-settings.css';
 import './tool-profiles-settings.css';
@@ -32,7 +33,7 @@ const PERMISSION_ITEMS = [
 /** The editor's Model items: Keep current, the running core's models, and a saved model it does not list (a profile
  *  made under another core keeps its model, and the select shows it rather than a blank trigger). */
 export function profileModelItems(models, saved) {
-  const items = [{ value: '', label: t('Keep current') }, ...(models || []).map(model => ({ value: model.model, label: model.displayName || model.model }))];
+  const items = [{ value: '', label: t('Keep current') }, ...(models || []).filter(model => model.hidden !== true || model.model === saved).map(model => ({ value: model.model, label: model.displayName || model.model }))];
   return saved && !items.some(item => item.value === saved) ? [...items, { value: saved, label: saved }] : items;
 }
 
@@ -118,7 +119,7 @@ function summary(profile, models) {
 export function SourceToolProfilesSettings({ config, boot, desktopCall, onSave }) {
   const profiles = normalizeProfiles(config?.toolProfiles);
   const defaultId = config?.defaultToolProfile || null;
-  const models = boot?.models || [];
+  const models = namedModels(boot?.models || [], config, bootModelsCoreId(boot, config));
   // capabilities.toolSelection (reported, or implied by the descriptor: ZCode, OpenCode, MiMo). Without it a profile
   // is never applied (main.cjs only sends codeDesktop.tools to such a core), so nothing new can be created or made the
   // default; existing profiles can still be turned off as the default, edited or deleted.

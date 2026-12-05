@@ -514,13 +514,13 @@ test('codeDesktop.stablePrefix: the same life as skillCatalog (set, kept when ab
   } finally { await bridge.stop() }
 })
 
-test('capabilities: OpenCode 2.x reports skillCatalog and stablePrefix in initialize; 1.x and MiMo report neither', async () => {
+test('capabilities: OpenCode 2.x reports skillCatalog and stablePrefix in initialize; 1.x reports neither', async () => {
   assert.deepEqual(promptBudgetCapabilities(OC2), { skillCatalog: true, stablePrefix: true })
   assert.deepEqual(promptBudgetCapabilities(FLAVORS.opencode, 'v2'), { skillCatalog: true, stablePrefix: true })
-  for (const flavor of [FLAVORS.opencode, FLAVORS.mimo]) assert.deepEqual(promptBudgetCapabilities(flavor), {}, 'a 1.x agent: nothing')
+  assert.deepEqual(promptBudgetCapabilities(FLAVORS.opencode), {}, 'a 1.x agent: nothing')
   assert.deepEqual(promptBudgetCapabilities(OC2, 'v1'), {})
   // The capability set both generations share stays as it was (opencode-bridge-v2-wrapup.test.mjs compares them).
-  for (const flavor of [OC2, FLAVORS.opencode, FLAVORS.mimo]) {
+  for (const flavor of [OC2, FLAVORS.opencode]) {
     assert.ok(!('skillCatalog' in capabilitiesFor(flavor)))
     assert.ok(!('stablePrefix' in capabilitiesFor(flavor)))
   }

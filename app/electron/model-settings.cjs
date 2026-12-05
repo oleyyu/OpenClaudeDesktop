@@ -165,7 +165,7 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
     if (relay) {
       try { base = await relayProxy.start(connection.relayBaseURL); }
       catch (error) { console.warn("Couldn’t start the relay forwarder; using the relay directly:", error?.message || error); base = connection.relayBaseURL; }
-    }
+    } else await relayProxy.stop();
     // Relay mode sends only the relay's own key: the launch environment's DEEPSEEK_API_KEY is an official key unless
     // it was launched for this relay's origin. Without one, an empty value outranks the inherited variable.
     const inheritedKey = !relay || (inherited.DEEPSEEK_BASE_URL && originOf(inherited.DEEPSEEK_BASE_URL) === originOf(connection.relayBaseURL)) ? inherited.DEEPSEEK_API_KEY : null;

@@ -32,6 +32,7 @@ import { settingsSearch, settingsHeading, sandboxFacts, mcpStatus, desktopErrors
 import { settingsCore, accountCore, accountGroupTitle, engineCopy } from './settings-core-copy.mjs';
 import { workflowSettingsGroup } from './source-settings-workflows.jsx';
 import { computerUseSettingsGroup, computerUseBackendValue, useAgentDesktopStatus, useComputerUseGrants, useComputerUseInstalledApps, useComputerUsePreferredMode, useComputerUseProbe } from './source-settings-computer-use.jsx';
+import { chromeExtensionSettingsGroup, useChromeBridgeStatus } from './source-settings-chrome-extension.jsx';
 import { ListBadge } from './source-customize-list.jsx';
 import { coreName, coreForEngine, coreCapabilities, coreSupports } from '../electron/core-registry.mjs';
 import { SettingsSearchResults } from './source-settings-search.jsx';
@@ -53,7 +54,7 @@ import { SourceInstructionsSettings } from './source-settings-instructions.jsx';
 import { hasAdvancedRows, advancedEmptyNotice } from './settings-advanced-model.mjs';
 import { bootModelsCoreId, namedModels } from './model-names-model.mjs';
 import { SourceCoworkSettings } from './source-cowork-settings.jsx';
-import { settingsNavSections, settingsInitialFocus, NOTIFICATION_LEVEL_ITEMS, notificationLevel, drawAttentionDisabled, keepAwakeEnabled, PREVIEW_STORAGE_ITEMS, previewStorageChoice, promptSuggestionsEnabled } from './settings-shell-model.mjs';
+import { settingsNavSections, settingsInitialFocus, NOTIFICATION_LEVEL_ITEMS, notificationLevel, drawAttentionDisabled, keepAwakeEnabled, keepAwakeOnBatteryEnabled, PREVIEW_STORAGE_ITEMS, previewStorageChoice, promptSuggestionsEnabled } from './settings-shell-model.mjs';
 import { previewLinksStore } from './preview-links-model.mjs';
 import { SourcePreviewAllowedSites } from './source-preview-allowed-sites.jsx';
 const noCatalogSubscription=()=>()=>{};
@@ -356,7 +357,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const booleanRow=(id,label,description,{indent=false,checked=!!shownValue(id,config[id]),disabled=false}={})=>({...row(id,label,description,<SettingSwitch label={label} checked={checked} disabled={disabled} onChange={value=>save(id,value)}/>),indent});
   // c71860c77 Jr (:1455-1500) on the Code page only; unset reads as on (index.chunk-ChZ67Jhw.js tV).
   const awake=key=>keepAwakeEnabled(shownValue(key,config[key]));
-  const keepAwake=[booleanRow('keepAwake',t('Keep computer awake while DeepSeek works'),t('Prevent your computer from sleeping while a Code session is running, so long tasks can finish. Your display can still turn off. Closing the laptop lid will still put it to sleep.'),{checked:awake('keepAwake')}),...(awake('keepAwake')?[booleanRow('keepAwakeOnBattery',t('Keep awake on battery power'),'',{indent:true,checked:awake('keepAwakeOnBattery')})]:[])];
+  const keepAwake=[booleanRow('keepAwake',t('Keep computer awake while DeepSeek works'),t('Prevent your computer from sleeping while a Code session is running, so long tasks can finish. Your display can still turn off. Closing the laptop lid will still put it to sleep.'),{checked:awake('keepAwake')}),...(awake('keepAwake')?[booleanRow('keepAwakeOnBattery',t('Keep awake on battery power'),'',{indent:true,checked:keepAwakeOnBatteryEnabled(shownValue('keepAwakeOnBattery',config.keepAwakeOnBattery))})]:[])];
   // c71860c77:2240-2275: per-type items, unset reads as Banners, no disabled item.
   const level=id=>notificationLevel(shownValue(id,config[id]));
   const levelRow=(id,label,description)=>row(id,label,description,<SourceSelect label={t('{setting} notification level',{setting:label})} value={level(id)} align="end" className="sselect-width-160" onChange={value=>save(id,value)} items={NOTIFICATION_LEVEL_ITEMS[id]}/>);
@@ -374,6 +375,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const computerUsePreferredMode=useComputerUsePreferredMode(desktopCall,tab==='general');
   const computerUseProbe=useComputerUseProbe(desktopCall,tab==='general');
   const computerUseInstalledApps=useComputerUseInstalledApps(desktopCall,tab==='general');
+  const chromeBridge=useChromeBridgeStatus(desktopCall,tab==='general');
   // Read again whenever agent-desktop is chosen (an install in Terminal shows up on the next pick or tab visit).
   const agentDesktopStatus=useAgentDesktopStatus(desktopCall,tab==='general'&&computerUseBackendValue(shownValue('computerUseBackend',config.computerUseBackend))==='agent-desktop');
   const linksInPreview=useSyncExternalStore(previewLinksStore.subscribe,previewLinksStore.getSnapshot,previewLinksStore.getSnapshot);
@@ -457,7 +459,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     {tab:'code',title:'Visuals',rows:[booleanRow('agentVisualize',t('Inline visualizations'),t('Allow DeepSeek to generate interactive visualizations, charts, and diagrams directly in the conversation.'),{checked:shownValue('agentVisualize',config.agentVisualize)!==false})]},
     {tab:'code',title:'Model and permissions',rows:[
       // Disabled only where the original disables: the model and effort pickers while a turn is busy.
-      row('model',t('Model'),t('Used for your next message.'),<SourceSelect label={t('Default model')} value={shownValue('model',model)} disabled={busy||!boot?.connected} items={models.map(m=>({value:m.model,label:m.displayName||m.model}))} onChange={value=>{const next=models.find(m=>m.model===value);if(next)commit('model',{model:next.model,effort:next.defaultReasoningEffort});}}/>),
+      row('model',t('Model'),t('Used for your next message.'),<SourceSelect label={t('Default model')} value={shownValue('model',model)} disabled={busy||!boot?.connected} items={models.filter(m=>m.hidden!==true||m.model===shownValue('model',model)).map(m=>({value:m.model,label:m.displayName||m.model}))} onChange={value=>{const next=models.find(m=>m.model===value);if(next)commit('model',{model:next.model,effort:next.defaultReasoningEffort});}}/>),
       // A model that reports no effort levels (a custom-provider or relay model) has nothing to pick: the row says so and
       // shows 'Model default', as the composer's effort chip does, instead of an empty list.
       ...(()=>{const shownModel=models.find(m=>m.model===shownValue('model',model))||chosen,efforts=shownModel?.supportedReasoningEfforts||[];
@@ -591,6 +593,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     // After the desktop snapshot, as System's own rows (no extra skeleton rows while it loads).
     // Computer use drives macOS apps (Accessibility / Screen Recording grants, the native helper): macOS only.
     ...(desktop!==null&&SETTINGS_PLATFORM==='darwin'?[computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseProbe.teachStatus,permissions:computerUseProbe.permissions,installedApps:computerUseInstalledApps,onOpenSystemSettings:pane=>{Promise.resolve(desktopCall('computer-use:open-system-settings',{pane})).catch(()=>{});},agentDesktopStatus,onOpenPermission:()=>{Promise.resolve(desktopCall('watch-record:request-permission',{kind:'accessibility'})).catch(()=>{});},preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))})]:[]),
+    ...(desktop!==null?[chromeExtensionSettingsGroup({row,shownValue,config,save,bridge:chromeBridge,busy})]:[]),
     {tab:'developer',title:'Local MCP servers',rows:[
       row('mcp-config',t('Configuration'),local.mcp,<button disabled={!boot?.connected} onClick={()=>action('mcp-config',()=>desktopCall('desktop-edit-config'))}>{t('Edit config')}</button>),
       ...(desktop?.servers||[]).map(server=>row('mcp-'+server.name,server.name,(server.toolsError&&t(server.toolsError))||`${tn(Object.keys(server.tools||{}).length,'{count} tool','{count} tools')} · ${server.authStatus}`,<span>{t(mcpStatus(server))}</span>)),

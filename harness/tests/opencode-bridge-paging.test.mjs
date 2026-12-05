@@ -151,7 +151,7 @@ test('an image the agent viewed is an imageView once it completed; PDFs, text an
 })
 
 test('live: a view_image call starts as a read row and completes as the Viewed image card', async () => {
-  const { bridge, notes } = bridgeFor('mimo')
+  const { bridge, notes } = bridgeFor('opencode')
   const thread = new LiveThread(bridge, { info: { id: 'ses_live', directory: '/w' } })
   thread.emit = (method, params) => notes.push({ method, params })
   thread.emitItem('turn_1', toolItem({ id: 'prt_v', tool: 'view_image', type: 'tool', state: { status: 'running', input: { path: '/w/a.png' } } }, { threadId: 'ses_live', cwd: '/w' }), { done: false })
@@ -179,19 +179,7 @@ test('MiMo tasks: abandoned ones say so, blocked ones stay pending and say so', 
   ])
 })
 
-test('MiMo: a resumed session asks MiMo for its task list and replays it as the plan', async () => {
-  const tasks = [{ id: 'T1', status: 'done', summary: 'Plan' }, { id: 'T2', status: 'in_progress', summary: 'Build' }]
-  const { bridge, calls } = bridgeFor('mimo', async (method, route) => (route === '/session/ses_m/task' ? tasks : []))
-  const thread = new LiveThread(bridge, { info: { id: 'ses_m', directory: '/w' } })
-  thread.projector.load([])
-  const notes = []
-  thread.emit = (method, params) => notes.push({ method, params })
-  thread.replay()
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.ok(calls.some((call) => call.route === '/session/ses_m/task'))
-  assert.deepEqual(notes.find((note) => note.method === 'turn/plan/updated')?.params.plan, [{ step: 'T1 Plan', status: 'completed' }, { step: 'T2 Build', status: 'inProgress' }])
-
-  // OpenCode keeps its plan in todowrite parts: no task request.
+test('OpenCode: a resumed session keeps its plan in todowrite parts with no task request', async () => {
   const open = bridgeFor('opencode', async () => [])
   const other = new LiveThread(open.bridge, { info: { id: 'ses_o', directory: '/w' } })
   other.projector.load([])
@@ -201,7 +189,7 @@ test('MiMo: a resumed session asks MiMo for its task list and replays it as the 
   assert.equal(open.calls.length, 0)
 })
 
-test('OpenCode share link: POST / DELETE /session/:id/share, the link on the thread; MiMo has none', async () => {
+test('OpenCode share link: POST / DELETE /session/:id/share, the link on the thread', async () => {
   const { bridge, calls } = bridgeFor('opencode', async (method, route) => (method === 'POST'
     ? { id: 'ses_1', share: { url: 'https://opncd.ai/s/abc' }, time: { created: 1 } }
     : { id: 'ses_1', time: { created: 1 } }))
@@ -210,6 +198,4 @@ test('OpenCode share link: POST / DELETE /session/:id/share, the link on the thr
   assert.deepEqual(calls.map((call) => [call.method, call.route]), [['POST', '/session/ses_1/share'], ['DELETE', '/session/ses_1/share']])
   const cold = bridge.coldThread({ id: 'ses_1', share: { url: 'https://opncd.ai/s/abc' }, time: { created: 1 }, title: 'x' })
   assert.equal(cold.codeDesktop.shareUrl, 'https://opncd.ai/s/abc')
-  const mimo = bridgeFor('mimo').bridge
-  await assert.rejects(mimo.shareThread({ threadId: 'ses_1', enabled: true }), /no share links/)
 })

@@ -477,7 +477,11 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
           {model.access && <ComputerUseAccessList rows={model.access.rows} />}
           {/* An MCP elicitation's own message (server text, shown as written). */}
           {model.message && <p className="sac-message">{model.message}</p>}
-          {model.context.map(part => <p key={part.key} className="sac-context" data-context={part.key}>{part.text}</p>)}
+          {model.context.map(part => {
+            const at = part.value ? part.text.lastIndexOf(part.value) : -1;
+            const content = at < 0 ? part.text : <>{at > 0 ? <span className="whitespace-nowrap">{part.text.slice(0, at)}</span> : null}<span className="break-all">{part.value}</span>{part.text.slice(at + part.value.length)}</>;
+            return <p key={part.key} className="sac-context" data-context={part.key}>{content}</p>;
+          })}
           {model.detail && <div id={detailsId} className="sac-details" hidden={!expanded}>
             {gatedRows ?? (renderDetails ? renderDetails(model.detail, model) : <pre className="sac-code" title={model.detail.raw}>{model.detail.text}</pre>)}
           </div>}

@@ -19,6 +19,18 @@
   background: var(--app-bg);
   -webkit-font-smoothing: antialiased;
 }
+/* Simplified Chinese on macOS: PingFang SC static faces stop at 100/200/300/400/500/600, so CDS in-between weights
+   (control 435, header 520, badge 540) round up a full step. Explicit weight ranges keep 400–479 Regular, 480–579
+   Medium, 580+ Semibold while keeping standard weights unchanged. */
+@font-face { font-family: "OpenClaude PingFang SC"; src: local("PingFangSC-Ultralight"), local("PingFang SC Ultralight"); font-weight: 1 199; }
+@font-face { font-family: "OpenClaude PingFang SC"; src: local("PingFangSC-Thin"), local("PingFang SC Thin"); font-weight: 200 299; }
+@font-face { font-family: "OpenClaude PingFang SC"; src: local("PingFangSC-Light"), local("PingFang SC Light"); font-weight: 300 399; }
+@font-face { font-family: "OpenClaude PingFang SC"; src: local("PingFangSC-Regular"), local("PingFang SC Regular"); font-weight: 400 479; }
+@font-face { font-family: "OpenClaude PingFang SC"; src: local("PingFangSC-Medium"), local("PingFang SC Medium"); font-weight: 480 579; }
+@font-face { font-family: "OpenClaude PingFang SC"; src: local("PingFangSC-Semibold"), local("PingFang SC Semibold"); font-weight: 580 1000; }
+html:root {
+  --font-cjk-sans-sc: "OpenClaude PingFang SC", "PingFang SC";
+}
 /* ion-dist/index.html inline style: focus shadows outside main read the page
    background from the root. */
 html.cds-root {

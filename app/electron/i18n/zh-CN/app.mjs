@@ -768,4 +768,7 @@ export default {
   "Couldn’t reorder the queued messages. Try again.": "无法调整排队消息的顺序，请重试。",
   "Couldn’t send the message now. It’s still in the queue.": "暂时无法立即发送这条消息，它仍在队列中。",
   "Session unarchived.": "已取消归档会话。",
+  "Resets in {duration}": "{duration}后重置",
+  "Resets in {minutes}:{seconds}": "{minutes}:{seconds} 后重置",
+  "Resetting…": "正在重置…",
 };

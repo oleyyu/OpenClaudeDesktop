@@ -15,7 +15,7 @@ const parentOf = (thread) => thread?.parentThreadId || thread?.source?.subAgent?
  * these notifications, so this needs no capability.
  */
 function createLiveWork({ getConfig }) {
-  const active = new Map(), parents = new Map(), workflows = new Map(), touched = new Set(), listeners = new Set();
+  const active = new Map(), parents = new Map(), workflows = new Map(), modelWorkflows = new Map(), touched = new Set(), listeners = new Set();
   const changed = () => { for (const listener of [...listeners]) { try { listener(); } catch {} } };
   const threadIds = () => new Set(Array.isArray(getConfig()?.threadIds) ? getConfig().threadIds : []);
   // The sidebar session a thread belongs to: itself, or the nearest ancestor that is one (sub-agents nest).
@@ -34,12 +34,16 @@ function createLiveWork({ getConfig }) {
       return;
     }
     if (event.kind === "connection" && !event.connected) {
-      if (!active.size) return;
-      active.clear(); changed();
+      let dirty = active.size > 0;
+      active.clear();
+      for (const [key, entry] of modelWorkflows) {
+        if (!entry.survivesDisconnect) { modelWorkflows.delete(key); dirty = true; }
+      }
+      if (dirty) changed();
       return;
     }
     const p = event.params || {};
-    if (event.method === "thread/started" && typeof p.thread?.id === "string") {
+    if ((event.method === "thread/started" || event.method === "codeDesktop/thread/updated") && typeof p.thread?.id === "string") {
       const parent = parentOf(p.thread);
       if (typeof parent === "string" && parent) parents.set(p.thread.id, parent);
       return;
@@ -47,14 +51,47 @@ function createLiveWork({ getConfig }) {
     if (typeof p.threadId !== "string") return;
     if (event.method === "turn/started") { active.set(p.threadId, p.turn?.id ?? true); touched.add(p.threadId); changed(); }
     // Any completion ends the thread's turn: an inline review completes under its outer ID, and a turn held open by a
-    // mismatched ID would keep "Wait" from ever quitting.
-    else if (event.method === "turn/completed" && active.delete(p.threadId)) changed();
+    // mismatched ID would keep "Wait" from ever quitting. Foreground model workflows (!entry.background) settle with
+    // their turn too (matching state.js:turn/completed), even when no separate item/completed arrives.
+    else if (event.method === "turn/completed") {
+      let dirty = active.delete(p.threadId);
+      const completedTurnId = typeof p.turn?.id === "string" && p.turn.id ? p.turn.id : null;
+      for (const [key, entry] of modelWorkflows) {
+        if (entry.threadId === p.threadId && !entry.background && (!entry.turnId || !completedTurnId || entry.turnId === completedTurnId)) {
+          modelWorkflows.delete(key);
+          dirty = true;
+        }
+      }
+      if (dirty) changed();
+    }
+    else if ((event.method === "item/started" || event.method === "item/completed") && p.threadId) {
+      const item = p.item, run = item?.workflowRun;
+      if (!run || typeof run !== "object" || typeof run.id !== "string" || !run.id) return;
+      const itemKey = typeof item.id === "string" && item.id ? item.id : run.id;
+      const key = `model:${p.threadId}:${itemKey}`;
+      // Matches renderer resolveModelWorkflowRun: foreground runs settle when their tool item settles; background runs outlive the turn.
+      const settledByItem = event.method === "item/completed" && !run.background && ["interrupted", "failed", "completed"].includes(item.status);
+      if (run.status === "running" && !settledByItem) {
+        const survivesDisconnect = run.survivesDisconnect === true;
+        const background = run.background === true;
+        const activeTurn = active.get(p.threadId);
+        const turnId = (typeof p.turnId === "string" && p.turnId)
+          || (typeof item.turnId === "string" && item.turnId)
+          || (typeof activeTurn === "string" && activeTurn ? activeTurn : null);
+        const prev = modelWorkflows.get(key);
+        modelWorkflows.set(key, { threadId: p.threadId, survivesDisconnect, background, turnId: turnId ?? prev?.turnId ?? null });
+        if (!prev || prev.threadId !== p.threadId) changed();
+      } else if (modelWorkflows.delete(key)) {
+        changed();
+      }
+    }
   }
   /** The session ids with a running turn (or a running sub-agent) or a running workflow. */
   function sessions() {
     const known = threadIds(), result = new Set();
     for (const id of active.keys()) { const owner = ownerOf(id, known); if (owner) result.add(owner); }
     for (const [runId, threadId] of workflows) result.add(threadId || `workflow:${runId}`);
+    for (const entry of modelWorkflows.values()) { const owner = ownerOf(entry.threadId, known); if (owner) result.add(owner); }
     return result;
   }
   /** Sessions that ran a turn since launch: the only ones that can have background commands left running. */
@@ -90,9 +127,14 @@ async function backgroundSessions({ client, ids, timeoutMs = 1500 }) {
  * `withShells` = sessions with live background commands (U8t countSessionsWithShells), a session doing both counted
  * in each. main.cjs can pass `count: () => workCounts({ liveWork, client })`.
  */
-async function workCounts({ liveWork, client, timeoutMs }) {
+async function workCounts({ liveWork, client, timeoutMs, monitorSessions = null }) {
   const working = liveWork.sessions().size;
-  const withShells = (await backgroundSessions({ client, ids: liveWork.touchedSessions(), timeoutMs })).length;
+  const shells = await backgroundSessions({ client, ids: liveWork.touchedSessions(), timeoutMs });
+  let monitors = [];
+  if (typeof monitorSessions === "function") {
+    try { const list = monitorSessions(); if (Array.isArray(list)) monitors = list; } catch {}
+  }
+  const withShells = new Set([...shells, ...monitors.filter((id) => typeof id === "string" && id)]).size;
   return { working, withShells };
 }
 

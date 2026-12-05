@@ -55,7 +55,7 @@ function exchange(fake, directory) {
 
 const routesOf = (fake, method, pattern) => fake.state.requests.filter((request) => request.method === method && pattern.test(request.path))
 
-test('capabilitiesFor: 2.x reports no share links and no structured output; 1.x and MiMo keep both', () => {
+test('capabilitiesFor: 2.x reports no share links and no structured output; 1.x keeps both', () => {
   const v1 = capabilitiesFor(FLAVORS.opencode)
   const v2 = capabilitiesFor(OC2)
   assert.equal(v1.structuredOutput, true)
@@ -65,10 +65,7 @@ test('capabilitiesFor: 2.x reports no share links and no structured output; 1.x 
   assert.equal(v2.threadShare, false)
   assert.deepEqual(capabilitiesFor(FLAVORS.opencode, 'v2'), v2, 'the generation can be named outright')
   assert.deepEqual(capabilitiesFor(OC2, 'v1'), v1)
-  const mimo = capabilitiesFor(FLAVORS.mimo)
-  assert.equal(mimo.structuredOutput, true)
-  assert.equal(mimo.threadShare, undefined)
-  // threadImport (codeDesktop/thread/import, Import history) is 1.x / MiMo only until the 2.x import path is wired
+  // threadImport (codeDesktop/thread/import, Import history) is 1.x only until the 2.x import path is wired
   // (index.js importThread's TODO; opencode-bridge-thread-import.test.mjs).
   assert.equal(v1.threadImport, true)
   assert.equal(v2.threadImport, undefined)

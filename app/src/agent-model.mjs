@@ -6,11 +6,12 @@ import { t, tn } from '../electron/i18n/index.mjs';
 import { compactTokens } from './context-usage-model.mjs';
 import { formatDuration } from './command-row-model.mjs';
 const TOOL_TYPES = new Set(['commandExecution','fileChange','mcpToolCall','dynamicToolCall','collabAgentToolCall','webSearch','imageView','imageGeneration','computerUse']);
-const TERMINAL = new Set(['completed','failed','stopped']);
+const TERMINAL = new Set(['completed','failed','stopped','denied']);
 export function agentStatus(status) {
   if (['running','inProgress','active'].includes(status)) return 'running';
   if (['completed'].includes(status)) return 'completed';
   if (['errored','failed','systemError','notFound'].includes(status)) return 'failed';
+  if (['declined','denied'].includes(status)) return 'denied';
   if (['interrupted','shutdown','stopped'].includes(status)) return 'stopped';
   return 'unknown';
 }
@@ -36,9 +37,9 @@ export function observeAgentEvent(previous = {}, event, active = {}, now = Date.
     const item=p.item || {};
     if (item.type === 'collabAgentToolCall') for (const [id,info] of Object.entries(item.agentsStates || {})) {
       const status=agentStatus(info.status);
-      // A late spawn acknowledgement cannot undo a child completion that
-      // already arrived. Resume/turn-start are the evidence of a new run.
-      if (item.tool === 'spawnAgent' && status === 'running' && TERMINAL.has(next[id]?.status)) continue;
+      // A late spawn/wait/sendInput acknowledgement cannot undo a child completion that
+      // already arrived. resumeAgent or child turn/started are the evidence of a new run.
+      if (item.tool !== 'resumeAgent' && status === 'running' && TERMINAL.has(next[id]?.status)) continue;
       set(id,status,{...(info.message != null ? {message:info.message} : {})});
     }
     if (item.type === 'subAgentActivity') {
@@ -87,7 +88,16 @@ export function agentView(state, item, id = agentTargets(item)[0]) {
   const parentItems=state.items?.[item.senderThreadId || thread?.parentThreadId] || [];
   const latest=[...parentItems].reverse().find(entry=>entry.type==='collabAgentToolCall' && entry.agentsStates?.[id]);
   const observed=state.agentLifecycle?.[id];
-  const status=state.active?.[id] ? 'running' : observed?.status || agentStatus(latest?.agentsStates[id]?.status || item.agentsStates?.[id]?.status || (thread?.status?.type==='active'?'running':null) || (item.status==='inProgress' ? 'running' : item.status==='failed' ? 'failed' : null));
+  const parentStatus=agentStatus(latest?.agentsStates[id]?.status || item.agentsStates?.[id]?.status);
+  const delegateStatus=agentStatus(thread?.codeDesktop?.delegateStatus);
+  const fallbackStatus=TERMINAL.has(delegateStatus) && !TERMINAL.has(parentStatus)
+    ? delegateStatus
+    : (parentStatus !== 'unknown' ? parentStatus
+      : delegateStatus !== 'unknown' ? delegateStatus
+      : agentStatus((thread?.status?.type==='active'?'running':null) || (item.status==='inProgress' ? 'running' : item.status==='failed' ? 'failed' : (item.status==='declined' || item.status==='denied') ? 'denied' : null)));
+  const status=state.active?.[id] ? 'running'
+    : observed?.status==='unknown' ? (TERMINAL.has(fallbackStatus) ? fallbackStatus : 'unknown')
+    : observed?.status || fallbackStatus;
   const tools=items.filter(entry=>TOOL_TYPES.has(entry.type));
   const lastText=[...items].reverse().find(entry=>entry.type==='agentMessage' && entry.text?.trim())?.text;
   const result=lastText || observed?.message || latest?.agentsStates[id]?.message || item.agentsStates?.[id]?.message || null;
@@ -95,12 +105,45 @@ export function agentView(state, item, id = agentTargets(item)[0]) {
     toolCallCount:tools.length,latestToolName:tools.length ? toolName(tools.at(-1)) : null,latestToolVerb:tools.length ? toolRunningVerb(tools.at(-1)) : null,result,
     completedObservedAt:observed?.completedObservedAt || null};
 }
+const AGGREGATE_STATUS_PRIORITY = ['running', 'unknown', 'failed', 'denied', 'stopped', 'completed'];
+export function agentAggregateView(state, item) {
+  const targets = agentTargets(item);
+  if (targets.length <= 1) return agentView(state, item, targets[0]);
+  const views = targets.map(id => agentView(state, item, id));
+  const status = AGGREGATE_STATUS_PRIORITY.find(st => views.some(v => v.status === st)) || 'unknown';
+  const toolCallCount = views.reduce((sum, v) => sum + (v.toolCallCount || 0), 0);
+  const active = views.find(v => v.status === 'running' && v.toolCallCount > 0)
+    || views.find(v => v.status === 'running')
+    || [...views].reverse().find(v => v.toolCallCount > 0)
+    || views[0];
+  const model = active.model || views.find(v => v.model)?.model || null;
+  const name = (typeof item?.description === 'string' && item.description.trim())
+    || views.map(v => v.name).filter(Boolean).join(', ')
+    || active.name;
+  return { ...active, name, model, status, toolCallCount };
+}
 // zw / _p (cccc2cf0a :13175-13190, c5da7eb42 :2270-2276): a completed sub-agent's transcript ends with a muted
 // stats line once its tool calls (loaded child items), tokens (its usage) and duration (its turn facts) are all known.
 export function agentConclusionStats(state, agent) {
   if (agent?.status !== 'completed' || !agent.id || !Object.hasOwn(state?.items || {}, agent.id)) return null;
-  const tokens=state.usage?.[agent.id]?.total?.totalTokens, durationMs=state.taskTurnFacts?.[agent.id]?.durationMs;
-  return Number.isFinite(tokens) && Number.isFinite(durationMs) ? { toolUses:agent.toolCallCount, tokens, durationMs } : null;
+  const facts = state.taskTurnFacts?.[agent.id];
+  const stats = state.threads?.[agent.id]?.codeDesktop?.agentStats;
+  const fallbackTurn = facts?.id ? state.turnTimes?.[agent.id]?.[facts.id] ?? null : facts ? null : Object.values(state.turnTimes?.[agent.id] || {}).at(-1);
+  const statsTokens = Number.isFinite(stats?.tokens) ? stats.tokens : Number.isFinite(stats?.tokens?.totalTokens) ? stats.tokens.totalTokens : undefined;
+  const tokens = state.usage?.[agent.id]?.total?.totalTokens ?? statsTokens;
+  const startedAt = Number.isFinite(facts?.startedAt) ? facts.startedAt * 1000 : Number.isFinite(fallbackTurn?.startedAt) ? fallbackTurn.startedAt * 1000 : Number.isFinite(stats?.startedAtMs) ? stats.startedAtMs : null;
+  const completedAt = Number.isFinite(facts?.completedAt) ? facts.completedAt * 1000 : Number.isFinite(fallbackTurn?.completedAt) ? fallbackTurn.completedAt * 1000 : Number.isFinite(stats?.completedAtMs) ? stats.completedAtMs : null;
+  const durationMs = Number.isFinite(facts?.durationMs) ? facts.durationMs : Number.isFinite(fallbackTurn?.durationMs) ? fallbackTurn.durationMs : Number.isFinite(stats?.durationMs) ? stats.durationMs : Number.isFinite(startedAt) && Number.isFinite(completedAt) ? Math.max(0, completedAt - startedAt) : undefined;
+  const toolUses = agent.toolCallCount > 0 ? agent.toolCallCount : Number.isFinite(stats?.toolUses) ? stats.toolUses : agent.toolCallCount;
+  return Number.isFinite(tokens) && Number.isFinite(durationMs) ? { toolUses, tokens, durationMs } : null;
+}
+// W14-code pa2-08: 3.6556.2 cccc2cf0a FP — one ICU message (dAbHM3tAVv) with `toolUses: r, tokenForm: t.tokens === 1 ?
+// "one" : "other", tokens: Na(t.tokens), duration: gs(n, t.durationMs)`; source-agent.jsx formats it (StartMessage).
+export const AGENT_CONCLUSION_MESSAGE = Object.freeze({ id: 'dAbHM3tAVv',
+  defaultMessage: '{toolUses, plural, one {# tool call} other {# tool calls}} \u00B7 {tokenForm, select, one {1 token} other {{tokens} tokens}} \u00B7 {duration}' });
+export function agentConclusionValues(stats) {
+  if (!stats) return null;
+  return { toolUses: stats.toolUses, tokenForm: stats.tokens === 1 ? 'one' : 'other', tokens: compactTokens(stats.tokens), duration: formatDuration(Math.round(stats.durationMs/1000)) };
 }
 // dAbHM3tAVv: '{toolUses} tool calls · {tokens} tokens · {duration}' ('1 token' for exactly one).
 export function agentConclusionText(stats) {
@@ -126,6 +169,13 @@ export function agentOperationLabel(item) {
 // status: agentStatus values plus 'denied'/'awaiting' for an unstarted spawn.
 export function agentRowLabel(item, name, status) {
   const description = typeof item?.description === 'string' && item.description.trim() ? item.description.trim() : null;
+  const multiTarget = agentTargets(item).length > 1;
+  const distinctWorkerName = multiTarget && typeof name === 'string' && name.trim() && name.trim() !== t('Agent') && name.trim() !== description ? name.trim() : null;
+  if (distinctWorkerName) {
+    if (status === 'running') return { label: t('Running agent'), name: distinctWorkerName, described: false };
+    if (status === 'failed') return { label: t('Failed to run agent'), name: distinctWorkerName, described: false };
+    return { label: t('Ran agent'), name: distinctWorkerName, described: false };
+  }
   const tenses = description ? describeVerb(description) : null, meta = description ?? name ?? null;
   if (status === 'running') return description ? { label: tenses?.running ?? description, name: null, described: true } : { label: t('Running agent'), name: meta, described: false };
   if (status === 'failed') return tenses ? { label: `Failed to ${tenses.infinitive}`, name: null, described: true } : { label: t('Failed to run agent'), name: meta, described: false };

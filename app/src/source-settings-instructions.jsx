@@ -33,7 +33,7 @@ export const GLOBAL_NOTE = {
   deepseek: t('This is the whole system prompt. Leave empty to use the built-in default. {{model}} and {{cwd}} are filled in.'),
   codex: t('Added to Codex’s built-in prompt for every project. The Codex core can’t replace its own system prompt.'),
 };
-export const TOOLS_NOTE = t('This also replaces the built-in tool guidance, so the agent may use tools less well.');
+export const TOOLS_NOTE = t('Your text replaces the built-in tool guidance too. Tools stay available to the agent, but it may use them less well without that guidance.');
 export const WHEN_IT_APPLIES = {
   deepseek: t('Changes apply from your next message in any session, including sessions that are already open.'),
   codex: t('Changes apply to new sessions and to sessions reopened after a restart.'),
@@ -185,7 +185,7 @@ export function SourceInstructionsSettings({ config = {}, boot = null, engine, d
 
   const globalRows = [
     settingRow('instructions-enabled', t('Use custom instructions'), deepseek
-      ? t('Use your global and project instructions as the system prompt. Off: the built-in one; your text is kept.')
+      ? t('Use your global instructions as the system prompt and add project instructions. Turn off to use the built-in prompt without losing your text.')
       : t('Append your instructions to the agent’s system prompt. Turn off to pause them without losing the text.'),
       <SourceSwitch label={t('Use custom instructions')} checked={shown.enabled} onChange={value => quiet(write('instructions-enabled', { ...shown, enabled: value }))} />),
     settingRow('instructions-global', t('Global instructions'), appendOnly ? t('Added to {core}’s built-in prompt for every project. {core} keeps its own system prompt.', { core: coreLabel }) : GLOBAL_NOTE[deepseek ? 'deepseek' : 'codex'], null,
@@ -199,10 +199,6 @@ export function SourceInstructionsSettings({ config = {}, boot = null, engine, d
           </> : null} />
         {prompt.error && prompt.failed === 'default' && <span className="ss-row-error" role="alert">{prompt.error}</span>}
         {customPrompt && <p className="ins-warning" role="note">{TOOLS_NOTE}</p>}
-        {/* MiniMax drops its whole global AGENTS.md past 32 KB (static-prompt-reader.ts GLOBAL_INSTRUCTIONS_MAX_BYTES), so the
-            bridge (agents/minimax.js minimaxGlobalInstructions) keeps the user's own file and cuts these to fit. */}
-        {coreForEngine(typeof engine === 'string' ? engine : engine?.engine).id === 'minimax' && new TextEncoder().encode(saved.global || '').length > 30 * 1024
-          && <p className="ins-warning" role="note">{t('MiniMax reads up to 32 KB of global instructions (AGENTS.md included); the rest is cut.')}</p>}
       </> }),
   ];
   const projectRows = project ? [

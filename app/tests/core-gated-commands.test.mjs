@@ -49,47 +49,41 @@ test('the side chat treats Codex’s -32600 unknown variant like -32601 method n
 
 test('/workflow runs on every core: structured output or the JSON fallback (runner jsonAgent.js); a core with its own engine runs it unless Settings chose OpenClaude Desktop',()=>{
  // OpenClaude Desktop's runner asks for JSON in the prompt where the core has no structured output, so no core is excluded.
- assert.equal(workflowsSupported({engine:'zcode',capabilities:{structuredOutput:false,modelWorkflows:false}}),true,'a ZCode that reports no workflows of its own: OpenClaude Desktop\'s engine');
- // ZCode's own engine (CreateWorkflow): never hidden, and it runs /workflow itself.
- assert.equal(workflowsSupported({engine:'zcode',capabilities:{structuredOutput:false}}),true);
- assert.equal(workflowsSupported('zcode'),true,'before it connects');
- assert.equal(workflowEngine({engine:'zcode',capabilities:{structuredOutput:false}}),'agent');
- assert.equal(workflowsSupported({engine:'gemini',capabilities:{structuredOutput:false,modelWorkflows:false}}),true);
+ // Antigravity's own engine (`run_workflow`): never hidden, and it runs /workflow itself.
+ assert.equal(workflowsSupported({engine:'antigravity',capabilities:{structuredOutput:false,modelWorkflows:false}}),true,'an Antigravity that reports no workflows of its own: OpenClaude Desktop\'s engine');
+ assert.equal(workflowsSupported({engine:'antigravity',capabilities:{structuredOutput:false}}),true);
+ assert.equal(workflowsSupported('antigravity'),true,'before it connects');
+ assert.equal(workflowEngine({engine:'antigravity',capabilities:{structuredOutput:false}}),'agent');
  // Settings › Code › Dynamic workflows › Workflow engine: OpenClaude Desktop's engine for a core that has its own.
- assert.equal(workflowEngine({engine:'zcode',capabilities:{structuredOutput:false}},{zcode:'codeDesktop'}),'runner');
+ assert.equal(workflowEngine({engine:'antigravity',capabilities:{structuredOutput:false}},{antigravity:'codeDesktop'}),'runner');
  assert.equal(workflowsSupported({engine:'opencode',capabilities:{structuredOutput:true}}),true);
  assert.equal(workflowsSupported({engine:'deepseek-harness',capabilities:{structuredOutput:true}}),true);
  assert.equal(workflowsSupported({capabilities:{}}),true,'Codex honors outputSchema natively');
  assert.equal(workflowsSupported(undefined),true);
- // A core with its own workflow engine (Qwen Code: modelWorkflows, no outputSchema) runs /workflow itself.
- const qwen={engine:'qwen',capabilities:{structuredOutput:false,modelWorkflows:true}};
- assert.equal(workflowsSupported(qwen),true);
- assert.equal(workflowEngine(qwen),'agent');
  // Every core with its own engine runs it itself (the runner is only for a core without one).
  // The DeepSeek Harness runs the launcher's script on its own engine (workflowScripts → workflow-harness.mjs startScript).
  assert.equal(workflowEngine({engine:'deepseek-harness',capabilities:{structuredOutput:true,modelWorkflows:true}}),'runner');
  assert.equal(workflowEngine({engine:'deepseek-harness',capabilities:{structuredOutput:true,modelWorkflows:true,workflowScripts:false}}),'agent');
- assert.equal(workflowEngine({engine:'mimo',capabilities:{structuredOutput:true,modelWorkflows:true}}),'agent');
  assert.equal(workflowEngine({engine:'opencode',capabilities:{structuredOutput:true,modelWorkflows:false}}),'runner');
  assert.equal(workflowEngine({capabilities:{}}),'runner','Codex has no engine of its own');
  assert.equal(workflowEngine(undefined),'runner');
  assert.equal(commandArgumentHint('/workflow ',{workflowEngine:'agent'}),'[name|path] [--args JSON]');
- // ZCode lists its own /workflow (path command:workflow): that command runs as typed, with ZCode's hint.
- const zcodeSkills=[{name:'workflow',description:'Design and run a dynamic workflow',path:'command:workflow',argumentHint:'[what the workflow should accomplish]'}];
- assert.deepEqual(coreWorkflowCommand(zcodeSkills),{name:'workflow',path:'command:workflow',argumentHint:'[what the workflow should accomplish]'});
- assert.equal(commandArgumentHint('/workflow ',{workflowEngine:'agent',skills:zcodeSkills}),'[what the workflow should accomplish]');
- assert.equal(commandArgumentHint('/workflow ',{workflowEngine:'agent',skills:[{...zcodeSkills[0],argumentHint:''}]}),'[what the workflow should accomplish]');
- assert.equal(commandArgumentHint('/workflow ',{workflowEngine:'runner',skills:zcodeSkills}),commandArgumentHint('/workflow ',{workflowEngine:'runner'}));
+ // A core listing its own /workflow (path command:workflow): that command runs as typed, with its hint.
+ const coreSkills=[{name:'workflow',description:'Design and run a dynamic workflow',path:'command:workflow',argumentHint:'[what the workflow should accomplish]'}];
+ assert.deepEqual(coreWorkflowCommand(coreSkills),{name:'workflow',path:'command:workflow',argumentHint:'[what the workflow should accomplish]'});
+ assert.equal(commandArgumentHint('/workflow ',{workflowEngine:'agent',skills:coreSkills}),'[what the workflow should accomplish]');
+ assert.equal(commandArgumentHint('/workflow ',{workflowEngine:'agent',skills:[{...coreSkills[0],argumentHint:''}]}),'[what the workflow should accomplish]');
+ assert.equal(commandArgumentHint('/workflow ',{workflowEngine:'runner',skills:coreSkills}),commandArgumentHint('/workflow ',{workflowEngine:'runner'}));
  assert.equal(coreWorkflowCommand([{name:'workflow',path:'/x/SKILL.md'}]),null);
  assert.equal(commandArgumentHint('/workflow ',{workflowEngine:'runner'}),'[path] [--plan] [--resume run-id] [--args JSON]');
  assert.match(agentWorkflowPrompt('review --args {"a":1}'),/^Use a dynamic workflow: run review --args \{"a":1\} with your dynamic workflow tool\.$/);
  assert.match(agentWorkflowPrompt(''),/saved workflows/);
- const zcode={...ready,coreName:'ZCode',workflows:false,dynamicWorkflows:true};
- assert.equal(commandUnavailable(workflow,zcode),'Not available with ZCode yet','checked before the Dynamic workflows setting');
- assert.equal(commandUnavailable(workflow,{...zcode,dynamicWorkflows:false}),'Not available with ZCode yet');
+ const noWf={...ready,coreName:'Antigravity',workflows:false,dynamicWorkflows:true};
+ assert.equal(commandUnavailable(workflow,noWf),'Not available with Antigravity yet','checked before the Dynamic workflows setting');
+ assert.equal(commandUnavailable(workflow,{...noWf,dynamicWorkflows:false}),'Not available with Antigravity yet');
  assert.equal(commandUnavailable(workflow,{...ready,workflows:true,dynamicWorkflows:false}),'Enable Dynamic workflows in Code settings first');
- assert.equal(matchCommands('workfl',zcode).some(r=>r.id==='workflow'),false);
- assert.equal(commandUnavailable(sessionCommands.find(c=>c.id==='workflows'),zcode),'','the run list stays');
+ assert.equal(matchCommands('workfl',noWf).some(r=>r.id==='workflow'),false);
+ assert.equal(commandUnavailable(sessionCommands.find(c=>c.id==='workflows'),noWf),'','the run list stays');
 });
 
 test('a core’s own commands (codeDesktop/commands/list rows) parse and list instead of “isn’t a command here”',()=>{
@@ -113,7 +107,7 @@ test('a core’s own commands (codeDesktop/commands/list rows) parse and list in
 test('account label keeps the chosen core while disconnected and shows a ChatGPT sign-in’s email',()=>{
  assert.deepEqual(accountMenuLines({account:null},{engine:undefined}),{orgPrimary:'Codex',orgSecondary:null});
  assert.deepEqual(accountMenuLines(null,'codex'),{orgPrimary:'Codex',orgSecondary:null},'config.core id');
- assert.deepEqual(accountMenuLines(null,'zcode').orgPrimary,'ZCode');
+ assert.deepEqual(accountMenuLines(null,'opencode').orgPrimary,'OpenCode');
  assert.deepEqual(accountMenuLines(null,'deepseek').orgPrimary,'DeepSeek API');
  assert.deepEqual(accountMenuLines({account:{type:'chatgpt',email:'ada@example.com',planType:'plus'}},{}),{orgPrimary:'Codex',orgSecondary:'ada@example.com'});
  assert.deepEqual(accountIdentity('',{account:{type:'chatgpt',email:'ada@example.com'}},'codex'),{identity:'Codex',orgPrimary:'ada@example.com',orgSecondary:null});
@@ -124,15 +118,11 @@ test('Home sign-in prompt follows the running core: Codex’s ChatGPT card only 
  assert.deepEqual(coreSignInPrompt({account:null,requiresOpenaiAuth:true},codex),{name:'Codex',action:'login'});
  assert.equal(coreSignInPrompt({account:null,requiresOpenaiAuth:false},codex),null,'Codex on a custom endpoint');
  assert.equal(coreSignInPrompt({account:{type:'chatgpt'},requiresOpenaiAuth:true},codex),null);
- // OpenCode/MiMo report requiresOpenaiAuth when nothing is usable: their own card, never "Sign in to Codex".
- assert.deepEqual(coreSignInPrompt({account:null,requiresOpenaiAuth:true,mimo:{freeTier:null}},{engine:'mimo'}),{name:'MiMo Code',action:'settings'});
+ // OpenCode reports requiresOpenaiAuth when nothing is usable: its own card, never "Sign in to Codex".
  assert.deepEqual(coreSignInPrompt({account:null,requiresOpenaiAuth:true},{engine:'opencode'}),{name:'OpenCode',action:'settings'});
  assert.equal(coreSignInPrompt({account:null,requiresOpenaiAuth:false,opencode:{freeTier:{provider:'opencode'}}},{engine:'opencode'}),null,'the free tier works signed out');
- // ZCode and the ACP agents always report requiresOpenaiAuth false: the missing account decides.
- assert.deepEqual(coreSignInPrompt({account:null,requiresOpenaiAuth:false,zcode:{codingPlan:[]}},{engine:'zcode'}),{name:'ZCode',action:'settings'});
- assert.deepEqual(coreSignInPrompt({account:null,requiresOpenaiAuth:false},{engine:'gemini'}),{name:'Gemini CLI',action:'settings'});
- // Qwen Code takes its providers' API keys in Settings › Account (qwen/providers/connect).
- assert.deepEqual(coreSignInPrompt({account:null,requiresOpenaiAuth:false},{engine:'qwen'}),{name:'Qwen Code',action:'settings'});
+ // Antigravity always reports requiresOpenaiAuth false: the missing account decides.
+ assert.deepEqual(coreSignInPrompt({account:null,requiresOpenaiAuth:false},{engine:'antigravity'}),{name:'Antigravity',action:'settings'});
  // The DeepSeek core has its own key card.
  assert.equal(coreSignInPrompt({account:null,requiresOpenaiAuth:true,deepseek:{apiKey:{configured:false}}},{engine:'deepseek-harness'}),null);
  assert.equal(coreSignInPrompt({account:null,requiresOpenaiAuth:true},{engine:'deepseek-harness'}),null,'no login options');

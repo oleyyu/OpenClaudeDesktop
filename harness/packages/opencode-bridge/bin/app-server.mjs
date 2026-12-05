@@ -1,19 +1,18 @@
 #!/usr/bin/env node
-// OpenClaude Desktop core bridge for OpenCode and MiMo Code: `app-server --stdio`.
+// OpenClaude Desktop core bridge for OpenCode: `app-server --stdio`.
 //
 // Environment (app/electron/codex.cjs resolveCore):
-//   CODE_DESKTOP_AGENT_BINARY   the agent program (empty → `opencode` / `mimo` on PATH)
+//   CODE_DESKTOP_AGENT_BINARY   the agent program (empty → `opencode` on PATH)
 //   CODE_DESKTOP_AGENT_RUNNER   "node" when the entry runs under Node
 //   CODE_DESKTOP_AGENT_VERSION  the installed release
 //   CODE_DESKTOP_NODE_BINARY    the Node to use for a node runner
 //   CODE_DESKTOP_BRIDGE_STATE   this bridge's own data folder
-//   CODE_DESKTOP_CORE_ID / CODE_DESKTOP_OPENCODE_FLAVOR  "opencode" | "mimo" (otherwise detected, flavor.js)
 //   CODE_DESKTOP_OPENCODE_API   "v1" | "v2": the OpenCode HTTP API generation (otherwise `--version`, flavor.js detectApi)
 //   CODE_DESKTOP_PROVIDERS_FILE   Settings › Models custom providers (optional)
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { detectApi, detectFlavor, FLAVORS, withApi } from '../src/flavor.js'
+import { detectApi, detectFlavor, withApi } from '../src/flavor.js'
 import { Bridge } from '../src/index.js'
 import { npmShimTarget, resolveWindowsCommand } from '../src/win-process.js'
 
@@ -37,7 +36,7 @@ function onPath(name) {
 const env = process.env
 let binary = env.CODE_DESKTOP_AGENT_BINARY || ''
 let flavor = await detectFlavor({ env, binary: binary || undefined })
-if (!binary) binary = onPath(flavor.binary) ?? (flavor === FLAVORS.mimo ? onPath('mimocode') : null) ?? ''
+if (!binary) binary = onPath(flavor.binary) ?? ''
 let runner = env.CODE_DESKTOP_AGENT_RUNNER || ''
 // Windows: an npm shim's script runs under Node directly (no cmd.exe between the bridge and `serve`).
 if (process.platform === 'win32' && !runner && /\.cmd$/i.test(binary)) {

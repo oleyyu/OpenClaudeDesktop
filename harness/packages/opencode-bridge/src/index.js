@@ -2301,7 +2301,7 @@ export class Bridge {
       const tools = params.detail === 'statusOnly' ? [] : await this.mcpTools.tools(name, config)
       return {
         name, runtimeStatus, pluginId: null, serverInfo: null,
-        tools: Object.fromEntries(tools.map((tool) => [tool.name, { name: tool.name, description: tool.description, inputSchema: { type: 'object' } }])),
+        tools: Object.fromEntries(tools.map((tool) => [tool.name, { name: tool.name, description: tool.description, inputSchema: tool.inputSchema ?? { type: 'object' } }])),
         toolsError: statuses?.[name]?.error ?? null, resources: [], resourceTemplates: [],
         authStatus: config.type === 'remote' ? (status === 'needs_auth' ? 'notLoggedIn' : config.headers ? 'bearerToken' : status === 'connected' ? 'oAuth' : 'unknown') : 'unsupported',
         // MiMo: whether this connector may ask for model calls (mcp.<name>.sampling; MiMo's default is ask).

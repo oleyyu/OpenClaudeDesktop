@@ -1,12 +1,10 @@
-# OpenCode / MiMo Code bridge for OpenClaude Desktop
+# OpenCode bridge for OpenClaude Desktop
 
-A zero-dependency Node bridge that makes the official **OpenCode** and **MiMo Code** (Xiaomi's OpenCode fork)
-binaries speak the Codex app-server protocol (v0.155.1, JSON-RPC lines on stdio) that OpenClaude Desktop drives.
-One bridge serves both agents; it ships as two Extension Packs (`opencode`, `mimo`) built by
-`work/agents/opencode-bridge/make-pack.mjs` (the pack's `bridge/src` must include `src/v2/`).
+A zero-dependency Node bridge that makes the official **OpenCode**
+binary speak the Codex app-server protocol (v0.155.1, JSON-RPC lines on stdio) that OpenClaude Desktop drives.
 
 OpenCode comes in two HTTP API generations: **2.x** (the pinned release, `src/v2/`, see "OpenCode 2.x" below) and
-**1.x** (a user's own install; MiMo Code is always 1.x). `<binary> --version` decides at start (`flavor.js detectApi`,
+**1.x** (a user's own install). `<binary> --version` decides at start (`flavor.js detectApi`,
 `CODE_DESKTOP_OPENCODE_API` overrides it); the sections up to "OpenCode 2.x" describe the 1.x path.
 
 ```
@@ -31,8 +29,6 @@ checked) or uses the user's own install.
 |---|---|---|---|
 | OpenCode | 2.2.5 (`v2.2.5`, github.com/anomalyco/opencode) | `opencode-darwin-arm64.zip` 105851917 B | `25ba9908979fa7d764792c82589b4b5768ab1511154e0317d98aa77d216ce767` |
 | | | `opencode-darwin-x64.zip` 111093657 B | `4d4419022e6ffbd48afc97c5101bdf001d38b0499f516169b9a80a87a340fd56` |
-| MiMo Code | 0.1.15 (`v0.1.15`, github.com/XiaomiMiMo/MiMo-Code) | `mimocode-darwin-arm64.zip` 33820063 B | `9805686d8e14a5bff091833ec021aba0e7f7d41361cebf90152482e5c38e40b3` |
-| | | `mimocode-darwin-x64.zip` 36144793 B | `42a3f0416dbcfb8590ae504538d27a0414e9625a7b766b2512aeafe7b8b35cad` |
 
 OpenCode 1.18.34 (`v1.18.34`: arm64 45538151 B `8522b70f…d31d1b`, x64 49165415 B `66bf0638…bb1088`) was the 1.x path's
 pinned release and is what its smoke runs against (`opencode-bridge-smoke.mjs --opencode <1.x binary>`). The app

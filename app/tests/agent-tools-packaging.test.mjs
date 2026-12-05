@@ -39,7 +39,7 @@ test.before(async () => {
   filter = userPathFilter(opts);
 });
 
-const TOOL_FILES = ['agent-tools-server.mjs', 'agent-tools-host.cjs', 'agent-tools-instructions.cjs', 'agent-tool-approval.cjs', 'agent-tools/preview.mjs', 'agent-tools/terminal.mjs',
+const TOOL_FILES = ['agent-tools-server.mjs', 'agent-tools-opencode.mjs', 'agent-tools-host.cjs', 'agent-tools-instructions.cjs', 'agent-tool-approval.cjs', 'agent-tools/preview.mjs', 'agent-tools/terminal.mjs',
   'preview-launch.mjs', 'terminal-model.mjs',
   // agent-tools/terminal.mjs refuses Windows UNC paths with fs-paths.cjs assertLocalPath (R6).
   'fs-paths.cjs',

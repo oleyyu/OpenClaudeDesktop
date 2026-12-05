@@ -40,8 +40,21 @@ const ACCESS = ["read-only", "workspace-write", "danger-full-access"];
  *        where a session's ultracode/size reminder state outlives the app (main.cjs: config.sessionMetadata): the core's
  *        history still holds "Ultracode is on" after a relaunch, so turning it off then must still say so
  */
-function createWorkflowToolService({ workflowService, getConfig, updateConfig, settings, dataRoot, home, requestApproval, startTurn, notify = () => {}, core = () => ({}), validateAccess = async () => {}, workflowTool = () => null, bypassAllowed = () => true, reminderStore = null, customPrompt = () => false }) {
-  const turns = new Map(); // threadId → {params, permission, mode, active}
+function createWorkflowToolService({ workflowService, getConfig, updateConfig, settings, dataRoot, home, requestApproval, startTurn, notify = () => {}, core = () => ({}), validateAccess = async () => {}, workflowTool = () => null, bypassAllowed = () => true, reminderStore = null, customPrompt = () => false, currentCore = () => null, ownsSession = null }) {
+  const turns = new Map(); // threadId → {params, permission, mode, active, core}
+  const activeCore = () => { try { const value = currentCore(); return typeof value === "string" && value ? value : null; } catch { return null; } };
+  const sessionAllowed = (threadId, expectedCore = activeCore()) => {
+    if (typeof threadId !== "string" || !threadId) return false;
+    if (typeof ownsSession === "function") {
+      try { if (!ownsSession(threadId, expectedCore)) return false; } catch { return false; }
+    } else {
+      const ids = getConfig?.()?.threadIds;
+      if (Array.isArray(ids) && !ids.includes(threadId)) return false;
+    }
+    const entry = turns.get(threadId);
+    if (expectedCore && entry?.core && entry.core !== expectedCore) return false;
+    return true;
+  };
   const reminders = new Map(); // threadId → ultracode/size state (also kept in reminderStore, read once per launch)
   const reminderState = (threadId) => {
     if (reminders.has(threadId)) return reminders.get(threadId);
@@ -74,9 +87,6 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
   // Sessions whose latest turn was started by a scheduled prompt or a Monitor event, not by the user: a workflow it starts
   // is automated, so no earlier typed message is relayed as the request that triggered it (Claude: kind 'automated').
   const automated = new Set();
-  // Sessions with such a message still waiting: automated once it is delivered as a turn (flush), not while the user's
-  // own turn is running.
-  const noticed = new Set();
   const delivering = new Set();
   // The plain prompts this service delivered as turns (a fired scheduled prompt), per session: the userMessage item such
   // a turn shows is not the user's own message (observe).
@@ -113,7 +123,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     ledger.poolPromise ??= load('../third-party/codex-workflows-runner/src/shared-budget.js').then(({ createSharedBudget }) => {
       ledger.pool = createSharedBudget(path.join(dataRoot, threadId, 'workflows', 'budgets'), ledger.main);
       return ledger.pool;
-    }).catch((error) => { ledger.poolPromise = null; throw error; }); // a failed setup is tried again by the next launch
+    });
     const pool = await ledger.poolPromise;
     return { ...pool.descriptor, baseline: state.baseline ?? 0 };
   }
@@ -137,7 +147,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     // this turn relays to its agents. Claude relays only a request of at most 4000 characters.
     await recordUserRequest(params.threadId, typedOf(input).typed);
     // active from now: a notification never starts beside a turn that is about to start (turnFailed undoes it).
-    turns.set(params.threadId, { params: structuredClone(options), permission: typeof turn.permission === "string" ? turn.permission : previous?.permission, mode: typeof turn.mode === "string" ? turn.mode : previous?.mode, active: true });
+    turns.set(params.threadId, { params: structuredClone(options), permission: typeof turn.permission === "string" ? turn.permission : previous?.permission, mode: typeof turn.mode === "string" ? turn.mode : previous?.mode, active: true, core: activeCore() ?? previous?.core ?? null });
     await orphanNotices(params);
     if (Array.isArray(params.input) && workflowService.completionNotices) {
       const notices = await workflowService.completionNotices(params.threadId);
@@ -190,13 +200,42 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     return [...input, reminderItem([reminderTexts(tool).keyword])];
   }
 
+  function clearSession(threadId) {
+    if (typeof threadId !== "string" || !threadId) return;
+    const queued = pending.get(threadId);
+    if (Array.isArray(queued)) for (const text of queued) completionFiles.delete(text);
+    turns.delete(threadId);
+    pending.delete(threadId);
+    deliveredTexts.delete(threadId);
+    requests.delete(threadId);
+    automated.delete(threadId);
+    budgets.delete(threadId);
+    turnOutput.delete(threadId);
+    budgetLedgers.delete(threadId);
+    reminders.delete(threadId);
+  }
+  function clearForCoreSwitch(nextCore = null) {
+    const target = typeof nextCore === "string" && nextCore ? nextCore : null;
+    const ids = new Set([...turns.keys(), ...pending.keys(), ...deliveredTexts.keys(), ...requests.keys(), ...automated, ...budgets.keys(), ...turnOutput.keys(), ...budgetLedgers.keys()]);
+    for (const threadId of ids) {
+      const entry = turns.get(threadId);
+      if (!target || !entry?.core || entry.core !== target) clearSession(threadId);
+    }
+  }
+
   function observe(event) {
     // The core's connection dropped (a crash, a restart, a core switch): its running turns ended with it and no
     // turn/completed follows. No session is busy any more — else a finished workflow's notification would wait for a
     // turn that never ends. Nothing is started while the core is away; what waits goes out once it is back.
     if (event?.kind === "connection") {
       if (event.connected === false) { for (const [threadId, entry] of turns) if (entry.active) turns.set(threadId, { ...entry, active: false }); }
-      else if (event.connected === true) { for (const [threadId, list] of pending) if (list.length) void flush(threadId).catch(() => {}); }
+      else if (event.connected === true) {
+        const nextCore = (typeof event.core?.id === "string" && event.core.id) || (typeof event.core?.engine === "string" && event.core.engine) || activeCore();
+        for (const threadId of new Set([...turns.keys(), ...pending.keys()])) {
+          if (!sessionAllowed(threadId, nextCore)) clearSession(threadId);
+        }
+        for (const [threadId, list] of pending) if (list.length) void flush(threadId).catch(() => {});
+      }
       return;
     }
     const p = event?.params;
@@ -327,7 +366,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       scriptFile = path.join(dataRoot, sessionId, "workflows", "scripts", `${model.workflowSlug(parsed.meta.name)}-${runId}.js`);
     }
     const turnModel = typeof entry?.params?.model === "string" && entry.params.model ? entry.params.model : config.model;
-    // Codex's 'ultra' (the ultracode tier on its models) adds Codex's own automatic task delegation: workflow agents
+    // Codex's 'ultra' level adds Codex's own automatic task delegation: workflow agents
     // run at xhigh instead, so a run never stacks a second orchestration under every one of its agents.
     const sessionEffort = typeof entry?.params?.effort === "string" && entry.params.effort ? entry.params.effort : undefined;
     const turnEffort = sessionEffort === "ultra" ? "xhigh" : sessionEffort;
@@ -370,7 +409,8 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       try {
         const text = fs.readFileSync(path.join(run.transcriptDir, "result.json"), "utf8");
         if (text) { const value = JSON.parse(text); if (value && typeof value === "object" && Array.isArray(value.workflowProgress) && Object.hasOwn(value, "summary")) { output = value; result = value.result; } else result = value; hasResult = result !== undefined; }
-      } catch { if (run.result !== undefined) { result = run.result; hasResult = true; } }
+      } catch { /* Fall back to the result recorded in the settlement event. */ }
+      if (!hasResult && run.result !== undefined) { result = run.result; hasResult = true; }
     }
     const progress = Array.isArray(output?.workflowProgress) ? output.workflowProgress : run.workflowProgress || [];
     const agents = progress.filter((row) => row.type === "workflow_agent");
@@ -399,6 +439,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
   async function flush(threadId) {
     const list = pending.get(threadId);
     if (!list?.length || delivering.has(threadId) || turns.get(threadId)?.active) return false;
+    if (!sessionAllowed(threadId)) { clearSession(threadId); return false; }
     const entry = turns.get(threadId);
     if (!entry?.params) return false; // never a turn here: delivered after the session's next turn
     delivering.add(threadId);
@@ -407,11 +448,6 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     for (const text of texts) { delivered.delete(text); delivered.add(text); }
     while (delivered.size > 20) delivered.delete(delivered.values().next().value);
     deliveredTexts.set(threadId, delivered);
-    const wasAutomated = automated.has(threadId), fromNotice = noticed.delete(threadId);
-    if (fromNotice) automated.add(threadId);
-    // active from now, like turnStart: the core answers turn/start before it sends turn/started, and nothing may start
-    // beside this turn in between.
-    turns.set(threadId, { ...entry, active: true });
     try {
       // The session's last turn options (already decorated for its core), with the notification as the input.
       await startTurn(threadId, { ...structuredClone(entry.params), threadId, input: texts.map((text) => ({ type: "text", text, text_elements: [] })) });
@@ -423,10 +459,8 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       }
       return true;
     } catch (error) {
-      pending.set(threadId, [...texts, ...(pending.get(threadId) ?? [])]);
-      if (fromNotice) { noticed.add(threadId); if (!wasAutomated) automated.delete(threadId); }
-      // Idle again, unless the user's own turn/start came in meanwhile (turnStart replaced the entry).
-      if (turns.get(threadId)?.params === entry.params) turnFailed(threadId);
+      if (sessionAllowed(threadId) && turns.get(threadId) === entry) pending.set(threadId, [...texts, ...(pending.get(threadId) ?? [])]);
+      else for (const text of texts) completionFiles.delete(text);
       console.warn("Workflow notification not delivered yet:", error?.message ?? error);
       return false;
     } finally { delivering.delete(threadId); }
@@ -436,16 +470,20 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
    * Another background source's message for the session (a Monitor event, a fired scheduled prompt: monitor-service.cjs,
    * schedule-service.cjs), delivered like a workflow's notification: as one turn once the session is idle, with its
    * last turn options. `notification` is a <task-notification> (wrapped as the system notice), `prompt` plain input.
+   * A notification waits here until it is delivered (true). A prompt (a scheduled job's fire) is true only when its turn
+   * started, or rides on the turn that starts when the running one ends; when its turn/start failed (or the session has
+   * had no turn here) it leaves the queue and the scheduler retries it, so a job never counts a fire that didn't run nor
+   * piles copies of its prompt into one later turn.
    */
   async function notice(threadId, { notification, prompt } = {}) {
-    if (typeof threadId !== "string" || !threadId) return false;
+    if (typeof threadId !== "string" || !threadId || !sessionAllowed(threadId)) return false;
     let text = typeof prompt === "string" && prompt ? prompt : null;
     if (!text && typeof notification === "string" && notification) text = (await load("workflow-tool-model.mjs")).notificationMessage(notification);
-    if (!text) return false;
+    if (!text || !sessionAllowed(threadId)) return false;
     const list = pending.get(threadId) ?? [];
     list.push(text);
     pending.set(threadId, list);
-    noticed.add(threadId);
+    automated.add(threadId);
     const busy = !!turns.get(threadId)?.params && (delivering.has(threadId) || !!turns.get(threadId)?.active);
     const started = await flush(threadId);
     if (started || busy || !(typeof prompt === "string" && prompt)) return true;
@@ -455,14 +493,14 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     return false;
   }
   /** Whether the session has no turn running or being delivered (and has had a turn in this run, so one can start). */
-  const idle = (threadId) => { const entry = turns.get(threadId); return !!entry?.params && !entry.active && !delivering.has(threadId); };
+  const idle = (threadId) => { const entry = turns.get(threadId); return sessionAllowed(threadId) && !!entry?.params && !entry.active && !delivering.has(threadId); };
 
   /** The core refused a turn/start: the session is idle again. */
   function turnFailed(threadId) { const entry = turns.get(threadId); if (entry) { const { orphans: _kept, completionFiles: _undelivered, ...rest } = entry; turns.set(threadId, { ...rest, active: false }); } }
 
   /** The session's last turn/start options as sent (its sandbox, permissions, model…), or null before its first turn. */
   const turnOptions = (threadId) => { const params = turns.get(threadId)?.params; return params ? structuredClone(params) : null; };
-  return { turnStart, keywordInput, userInput, turnFailed, observe, launch, stop, settled, flush, notice, idle, sessionAccess, permissionOf: (threadId) => turns.get(threadId)?.permission ?? null, turnOptions, pendingFor: (threadId) => [...(pending.get(threadId) ?? [])] };
+  return { turnStart, keywordInput, userInput, turnFailed, observe, launch, stop, settled, flush, notice, idle, clearSession, clearForCoreSwitch, sessionAccess, permissionOf: (threadId) => turns.get(threadId)?.permission ?? null, turnOptions, pendingFor: (threadId) => [...(pending.get(threadId) ?? [])] };
 }
 
 module.exports = { createWorkflowToolService };

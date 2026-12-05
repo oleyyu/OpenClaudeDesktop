@@ -34,4 +34,6 @@ export default {
   'Drag a chat here to continue it in {core}': '把聊天拖到这里，在 {core} 里继续',
   '{core}’s default model': '{core} 的默认模型',
   'Continue in {core} with': '在 {core} 里继续，使用',
+  'Hide other cores’ chats': '隐藏其他内核的聊天',
+  'Show other cores’ chats': '显示其他内核的聊天',
 };

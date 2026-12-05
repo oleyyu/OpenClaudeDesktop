@@ -204,12 +204,11 @@ test('delete confirm copy: Codex keeps the source strings; a core that deletes i
   // The DeepSeek core keeps telling users where its history lives (the Harness sessions folder).
   const harness = 'DeepSeek Harness (~/.dsh/sessions)';
   for (const [engine, core] of [['deepseek', harness], ['deepseek-harness', harness], [{ engine: 'deepseek-harness', capabilities: {} }, harness],
-    ['zcode', 'ZCode (~/.zcode/cli/db)'], [{ engine: 'zcode', capabilities: { deleteHistory: true } }, 'ZCode (~/.zcode/cli/db)'],
-    ['opencode', 'OpenCode (~/.local/share/opencode)'], ['mimo', 'MiMo Code (~/.local/share/mimocode)'],
-    // Reported capabilities count (boot.core): MiniMax doesn't imply deleteHistory, but its bridge reports it.
-    [{ engine: 'minimax', capabilities: { deleteHistory: true } }, 'MiniMax Code'],
+    ['opencode', 'OpenCode (~/.local/share/opencode)'],
+    // Reported capabilities count (boot.core): Antigravity doesn't imply deleteHistory, but a bridge can report it.
+    [{ engine: 'antigravity', capabilities: { deleteHistory: true } }, 'Antigravity'],
     // A folder the core reports itself is named too.
-    [{ engine: 'kimi', capabilities: { deleteHistory: true, historyLocation: '~/.kimi/sessions' } }, 'Kimi Code (~/.kimi/sessions)']]) {
+    [{ engine: 'antigravity', capabilities: { deleteHistory: true, historyLocation: '~/.gemini/antigravity/conversations' } }, 'Antigravity (~/.gemini/antigravity/conversations)']]) {
     const single = deleteConfirmCopy(one, { engine }), plural = deleteConfirmCopy(two, { engine });
     assert.deepEqual(single, { title: 'Delete session?', body: `“Middle task” and its history in ${core} will be permanently deleted. This can’t be undone.`, confirmLabel: 'Delete', danger: true });
     assert.deepEqual(plural, { title: 'Delete 2 sessions?', body: `These 2 sessions and their history in ${core} will be permanently deleted. This can’t be undone.`, confirmLabel: 'Delete', danger: true });
@@ -521,7 +520,18 @@ test('current row menu separates editing, sharing, organization, settings and re
   }));
   const sections = html.split('<div role="separator" class="smenu-separator"></div>')
     .map(section => [...section.matchAll(/data-label="([^"]+)"/g)].map(match => match[1]));
-  assert.deepEqual(sections, [['Open in'], ['Unpin', 'Mark as unread', 'Rename', 'Fork', 'Hide nested sessions'], ['Share', 'Export'], ['Move up', 'Move down', 'Move to group'], ['Keep computer awake'], ['Archive', 'Delete']]);
+  assert.deepEqual(sections, [['Open in'], ['Unpin', 'Mark as unread', 'Rename', 'Fork', 'Hide nested sessions'], ['Share', 'Export'], ['Move up', 'Move down', 'Move to group'], process.platform === 'darwin' ? ['Keep computer awake', 'Keep awake when lid is closed'] : ['Keep computer awake'], ['Archive', 'Delete']]);
+});
+
+test('row menu with moveCoreTargets renders Move to core without throwing (B.1 regression)', () => {
+  const html = renderToStaticMarkup(React.createElement(SourceSidebarSessionMenu, {
+    session: thread('s1'), onAction() {}, onClose() {}, onRename() {}, onFork() {}, onDelete() {},
+    moveTargets: [{ id: 'codex', name: 'Codex' }],
+    moveCoreTargets: [{ id: 'codex', name: 'Codex' }, { id: 'antigravity', name: 'Antigravity' }],
+    onMoveToCore() {},
+  }));
+  assert.match(html, /data-label="Continue in"/);
+  assert.equal(html.includes('moveModelMenu'), false);
 });
 
 // B10: ce4f4374c Me (multi menu over c39a247c4 ve) and shared-22 ZO/XO + SS (drag targets in the list).

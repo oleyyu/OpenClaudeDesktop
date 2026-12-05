@@ -45,21 +45,21 @@ test('terminal shims under a Chinese user name: ASCII files naming the paths thr
   const { root, env: shimEnv } = chineseProfile();
   try {
     const data = path.join(shimEnv.APPDATA, 'OpenClaude Desktop');
-    const script = path.join(data, 'cores', 'qwen', '1.0.0', 'package', 'cli-entry.js');
+    const script = path.join(data, 'cores', 'opencode', '1.0.0', 'package', 'cli-entry.js');
     fs.mkdirSync(path.dirname(script), { recursive: true });
     fs.writeFileSync(script, '');
-    fs.writeFileSync(path.join(data, 'cores', 'qwen', 'manifest.json'), JSON.stringify({ version: '1.0.0', binary: 'package/cli-entry.js', runner: 'node' }));
+    fs.writeFileSync(path.join(data, 'cores', 'opencode', 'manifest.json'), JSON.stringify({ version: '1.0.0', binary: 'package/cli-entry.js', runner: 'node' }));
     const node = path.join(shimEnv.LOCALAPPDATA, 'Programs', 'OpenClaude Desktop', 'node.exe');
     const shims = (nodeBinary) => createCoreManager({ dataDir: () => data, getConfig: () => ({}), save: () => {}, home: shimEnv.USERPROFILE, env: shimEnv, platform: 'win32', arch: 'x64', nodeBinary,
       fetchImpl: () => { throw new Error('no network'); } }).terminalShims(path.join(data, 'terminal-bin'));
-    let qwen = fs.readFileSync(path.join(shims(() => node), 'qwen.cmd'), 'utf8');
-    assert.ok(ascii.test(qwen), qwen);
-    assert.ok(qwen.includes(`"%LOCALAPPDATA%${node.slice(shimEnv.LOCALAPPDATA.length)}" "%APPDATA%${script.slice(shimEnv.APPDATA.length)}" %*\r\n`), qwen);
-    assert.doesNotMatch(qwen, /chcp/, 'no code page change when the variables cover it');
+    let oc = fs.readFileSync(path.join(shims(() => node), 'opencode.cmd'), 'utf8');
+    assert.ok(ascii.test(oc), oc);
+    assert.ok(oc.includes(`"%LOCALAPPDATA%${node.slice(shimEnv.LOCALAPPDATA.length)}" "%APPDATA%${script.slice(shimEnv.APPDATA.length)}" %*\r\n`), oc);
+    assert.doesNotMatch(oc, /chcp/, 'no code page change when the variables cover it');
     // A Node outside the profile, in a non-ASCII folder: the file switches to UTF-8 before that line.
-    qwen = fs.readFileSync(path.join(shims(() => 'D:\\工具\\node.exe'), 'qwen.cmd'), 'utf8');
-    assert.ok(qwen.indexOf('chcp 65001 >nul') > 0 && qwen.indexOf('chcp 65001 >nul') < qwen.indexOf('D:\\工具\\node.exe'), qwen);
-    assert.match(qwen, /exit \/b %CODE_DESKTOP_EXIT%\r\n$/);
+    oc = fs.readFileSync(path.join(shims(() => 'D:\\工具\\node.exe'), 'opencode.cmd'), 'utf8');
+    assert.ok(oc.indexOf('chcp 65001 >nul') > 0 && oc.indexOf('chcp 65001 >nul') < oc.indexOf('D:\\工具\\node.exe'), oc);
+    assert.match(oc, /exit \/b %CODE_DESKTOP_EXIT%\r\n$/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

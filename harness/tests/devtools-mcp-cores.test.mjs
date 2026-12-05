@@ -17,7 +17,6 @@ import { adapterById } from '../packages/acp-bridge/src/agents/index.js'
 import { SESSION_CONFIG_KEY } from '../packages/acp-bridge/src/app-tools.js'
 import { devtoolsServer as acpDevtools, acpDevtoolsServer } from '../packages/acp-bridge/src/app-tools.js'
 import { devtoolsServer as deepseekDevtools, sessionToken } from '../packages/codex-app-server/src/app-tools.js'
-import { zcodeDevtoolsServer } from '../packages/zcode-bridge/src/app-tools.js'
 import { devtoolsServer as opencodeDevtools, opencodeDevtoolsEntry, DEVTOOLS_WS_ENV } from '../packages/opencode-bridge/src/app-tools.js'
 import { FLAVORS, withApi } from '../packages/opencode-bridge/src/flavor.js'
 import { BridgeConfig } from '../packages/opencode-bridge/src/config.js'
@@ -50,14 +49,10 @@ test('every core parses the same definition; a broken one gives nothing', () => 
   }
   const acp = acpDevtoolsServer(acpDevtools(DEVTOOLS))
   assert.deepEqual(acp.env, Object.entries(definition().env).map(([name, value]) => ({ name, value })))
-  // Gemini drops ELECTRON_RUN_AS_NODE from a server's env: it rides in the command then.
-  const gemini = acpDevtoolsServer(acpDevtools(DEVTOOLS), { runAsNodeInCommand: true })
-  assert.equal(gemini.command, '/usr/bin/env')
-  assert.deepEqual(gemini.args.slice(0, 2), ['ELECTRON_RUN_AS_NODE=1', '/Apps/OpenClaude Desktop'])
-  const zcode = zcodeDevtoolsServer(DEVTOOLS)
-  assert.equal(zcode.isolation, 'session')
-  assert.equal(zcode.timeoutMs, 600000)
-  assert.deepEqual(zcode.args, definition().args)
+  // An adapter that drops ELECTRON_RUN_AS_NODE from a server's env passes it in the command.
+  const runAsNode = acpDevtoolsServer(acpDevtools(DEVTOOLS), { runAsNodeInCommand: true })
+  assert.equal(runAsNode.command, '/usr/bin/env')
+  assert.deepEqual(runAsNode.args.slice(0, 2), ['ELECTRON_RUN_AS_NODE=1', '/Apps/OpenClaude Desktop'])
   // OpenCode: the endpoint (its token) leaves the config file for an {env:} reference.
   const opencode = opencodeDevtools(DEVTOOLS)
   assert.equal(opencode.wsEndpoint, WS)
@@ -65,18 +60,16 @@ test('every core parses the same definition; a broken one gives nothing', () => 
   assert.equal(opencodeDevtools({ CODE_DESKTOP_DEVTOOLS_MCP_SERVER: JSON.stringify({ ...definition(), args: ['x', '--wsEndpoint', 'ws://evil.example/'] }) }), null)
 })
 
-function acpBridge(env, adapter = adapterById('kimi')) {
+function acpBridge(env, adapter = adapterById('antigravity')) {
   const home = tmp('cdt-devtools-acp-')
-  const kimiHome = path.join(home, '.kimi-code')
-  fs.mkdirSync(kimiHome, { recursive: true })
   const logFile = path.join(home, 'agent.log')
   const toServer = new PassThrough(), toClient = new PassThrough()
   const server = serve({
     input: toServer, output: toClient, adapter, log: () => {},
     env: {
-      PATH: process.env.PATH, HOME: home, KIMI_CODE_HOME: kimiHome, CODE_DESKTOP_AGENT_BINARY: path.join(root, 'packages/acp-bridge/testing/fake-acp-agent.mjs'), CODE_DESKTOP_AGENT_RUNNER: 'node',
+      PATH: process.env.PATH, HOME: home, CODE_DESKTOP_AGENT_BINARY: path.join(root, 'packages/acp-bridge/testing/fake-acp-agent.mjs'), CODE_DESKTOP_AGENT_RUNNER: 'node',
       CODE_DESKTOP_NODE_BINARY: process.execPath, CODE_DESKTOP_AGENT_VERSION: '1.0.0', CODE_DESKTOP_BRIDGE_STATE: path.join(home, 'state'), CODE_DESKTOP_ACP_NO_SANDBOX: '1',
-      FAKE_ACP_LOG: logFile, FAKE_ACP_WIRE: path.join(kimiHome, 'sessions', 'wd_test'), ...env,
+      FAKE_ACP_LOG: logFile, ...env,
     },
   })
   const client = new LineTransport(toClient, toServer, { onRequest: async () => ({ decision: 'accept' }), onNotification: () => {}, log: () => {} })
@@ -85,8 +78,9 @@ function acpBridge(env, adapter = adapterById('kimi')) {
   return { home, call: (method, params) => client.call(method, params, 30000), sessions, close: () => server.shutdown() }
 }
 
-test('ACP (Kimi): a session that gets code_desktop gets chrome-devtools beside it; without code_desktop, neither', async () => {
-  const b = acpBridge({ ...TOOLS, ...DEVTOOLS })
+test('ACP (devtoolsServer enabled): a session that gets code_desktop gets chrome-devtools beside it; without code_desktop, neither', async () => {
+  const adapterWithDevtools = { ...adapterById('antigravity'), devtoolsServer: true }
+  const b = acpBridge({ ...TOOLS, ...DEVTOOLS }, adapterWithDevtools)
   try {
     await b.call('initialize', {})
     await b.call('thread/start', { cwd: b.home, config: { [SESSION_CONFIG_KEY]: 'start-00000000-0000-4000-8000-0000000000d1' } })
@@ -98,7 +92,7 @@ test('ACP (Kimi): a session that gets code_desktop gets chrome-devtools beside i
     await b.call('thread/start', { cwd: b.home })
     assert.deepEqual(b.sessions('session/new')[1].params.mcpServers, [])
   } finally { b.close() }
-  const plain = acpBridge({ ...DEVTOOLS })
+  const plain = acpBridge({ ...DEVTOOLS }, adapterWithDevtools)
   try {
     await plain.call('initialize', {})
     await plain.call('thread/start', { cwd: plain.home, config: { [SESSION_CONFIG_KEY]: 'start-00000000-0000-4000-8000-0000000000d2' } })
@@ -117,28 +111,8 @@ test('ACP (Antigravity): code_desktop without chrome-devtools', async () => {
   } finally { b.close() }
 })
 
-test('ZCode: session/create carries chrome-devtools after the config servers and code_desktop', { timeout: 60000 }, async () => {
-  const home = tmp('cdt-devtools-zc-')
-  const logFile = path.join(home, 'zcode.log')
-  fs.mkdirSync(path.join(home, '.zcode', 'cli'), { recursive: true })
-  fs.writeFileSync(path.join(home, '.zcode', 'cli', 'config.json'), JSON.stringify({ mcp: { servers: { files: { command: 'files-mcp', args: ['--root', '/'], env: {} } } } }))
-  const child = spawn(process.execPath, [path.join(root, 'packages/zcode-bridge/bin/app-server.mjs'), 'app-server', '--stdio'], {
-    cwd: home, stdio: ['pipe', 'pipe', 'pipe'],
-    env: { PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), CODE_DESKTOP_AGENT_BINARY: path.join(root, 'packages/zcode-bridge/test-support/fake-zcode.mjs'), CODE_DESKTOP_AGENT_RUNNER: 'node', CODE_DESKTOP_NODE_BINARY: process.execPath, CODE_DESKTOP_BRIDGE_STATE: path.join(home, 'state'), FAKE_ZCODE_LOG: logFile, ...TOOLS, ...DEVTOOLS },
-  })
-  const client = new LineTransport(child.stdout, child.stdin, { onRequest: async () => ({ decision: 'accept' }), onNotification: () => {}, log: () => {} })
-  client.start()
-  try {
-    await client.call('initialize', { clientInfo: { name: 'test', version: '0' } }, 30000)
-    await client.call('thread/start', { cwd: home, config: { 'mcp_servers.code_desktop.env.CODE_DESKTOP_AGENT_SESSION': 'start-00000000-0000-4000-8000-0000000000d3' } }, 30000)
-    const creates = fs.readFileSync(logFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line)).filter((entry) => entry.method === 'session/create' && entry.params.mcpServers)
-    assert.deepEqual(creates[0].params.mcpServers.map((server) => server.name), ['files', 'code_desktop', 'chrome-devtools'])
-    assert.equal(creates[0].params.mcpServers[2].isolation, 'session')
-  } finally { child.kill('SIGTERM'); await sleep(200) }
-})
-
-test('OpenCode / MiMo (1.x) and OpenCode 2.x: the config layer registers chrome-devtools; its token only in the agent server\'s environment', () => {
-  for (const flavor of ['opencode', 'mimo']) {
+test('OpenCode (1.x) and OpenCode 2.x: the config layer registers chrome-devtools; its token only in the agent server\'s environment', () => {
+  for (const flavor of ['opencode']) {
     const home = tmp('cdt-devtools-oc-')
     const config = new BridgeConfig({ flavor: FLAVORS[flavor], stateDir: path.join(home, 'state'), env: { HOME: home, PATH: process.env.PATH, SHELL: '/bin/sh', ...TOOLS, ...DEVTOOLS } })
     const env = config.write()

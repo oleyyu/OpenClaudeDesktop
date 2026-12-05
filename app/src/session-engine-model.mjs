@@ -58,7 +58,7 @@ export function partitionSessions({ ids = [], results = [], metadata = {}, archi
     if (!meta) continue;
     const owner = sessionEngine(meta);
     // An unattributed row predates engine tags, so only Codex shows it.
-    if (meta.modelProvider === 'cowork-vm' || owner === engine || (owner === null && engine === "codex")) archived.push({ ...meta, archived: true });
+    if (meta.modelProvider === 'cowork-vm' || owner === engine || (owner === null && engine === "codex")) archived.push({ ...meta, status: { type: "notLoaded" }, archived: true });
     else if (foreign(id)) { otherEngine += 1; if (listed(id)) others.push(foreignRow(id, owner, true)); }
   }
   others.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));

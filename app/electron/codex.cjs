@@ -111,31 +111,16 @@ function currentCodexLaunch() {
  * endpoint key, plus every variable the Codex launch sets or removes (model-settings.cjs codexBlankEnv: all
  * Harness-managed keys). Undefined drops an inherited variable at spawn.
  */
-function foreignCoreEnv() {
+function foreignCoreEnv({ keepProviderKeys = false } = {}) {
   // CODE_DESKTOP_DEEPSEEK_SEARCH_KEY: relay mode's official key for web search (model-settings.cjs SEARCH_KEY_ENV).
   const blank = { DEEPSEEK_API_KEY: undefined, DEEPSEEK_BASE_URL: undefined, CODE_DESKTOP_DEEPSEEK_SEARCH_KEY: undefined };
   let providerPrefix = null, codexKey = null;
   try { providerPrefix = require("./prefs/model-settings.mjs").providerKeyEnv(""); } catch {}
   try { codexKey = require("./prefs/codex-provider.mjs").CODEX_KEY_ENV; } catch {}
   if (codexKey) blank[codexKey] = undefined;
-  if (providerPrefix) for (const key of Object.keys(process.env)) if (key.startsWith(providerPrefix)) blank[key] = undefined;
-  for (const key of Object.keys(currentCodexLaunch().env)) blank[key] = undefined;
-  return blank;
-}
-/**
- * A bridge core's adapter starts a third-party agent program, which (and every command it runs) inherits the
- * adapter's environment: the same secrets are dropped as for a native pack (integration D7). The OpenCode-based
- * adapters (OpenCode, MiMo) keep the custom providers' keys, which their config references by {env:…}
- * (opencode-bridge config.js providerOverlay); the DeepSeek and Codex keys are never theirs.
- */
-function bridgeCoreEnv(core) {
-  const blank = foreignCoreEnv();
-  const keepProviderKeys = (core?.providerKeys === true || /(^|[\\/])opencode-bridge[\\/]/.test(String(core?.bridge?.script ?? ""))) && typeof core?.bridge?.path !== "string";
-  if (keepProviderKeys) {
-    let providerPrefix = null;
-    try { providerPrefix = require("./prefs/model-settings.mjs").providerKeyEnv(""); } catch {}
-    if (providerPrefix) for (const key of Object.keys(blank)) if (key.startsWith(providerPrefix)) delete blank[key];
-  }
+  if (providerPrefix && !keepProviderKeys) for (const key of Object.keys(process.env)) if (key.startsWith(providerPrefix)) blank[key] = undefined;
+  const kept = (key) => keepProviderKeys && providerPrefix && key.startsWith(providerPrefix);
+  for (const key of Object.keys(currentCodexLaunch().env)) if (!kept(key)) blank[key] = undefined;
   return blank;
 }
 function chosenCore() {
@@ -173,9 +158,13 @@ function resolveCore() {
   }
   if (core.kind === "bridge") {
     // The adapter runs on Node and starts the agent program it is told about (CODE_DESKTOP_AGENT_*).
+    // A bridge's agent program and the commands it runs are third-party code: they get the blanked environment a native
+    // pack's agent gets (foreignCoreEnv). Only a built-in OpenCode-based core (descriptor providerKeys: the bridge hands
+    // Settings › Models' custom providers to the agent by {env:CODE_DESKTOP_PROVIDER_KEY_<ROUTE>} reference) keeps those
+    // keys; extension-packs.cjs never carries the field over, so a pack's bridge can't ask for them.
     const agent = coreChoice.agents[core.id] ?? {};
     return { command: nodeBinary(), prefix: [bridgeScript(core) || core.bridge.script], kind: core.id,
-      env: { ...bridgeCoreEnv(core), CODE_DESKTOP_CORE_ID: core.id, ...(process.env.CODE_DESKTOP_DATA_DIR ? { CODE_DESKTOP_PROVIDERS_FILE: path.join(process.env.CODE_DESKTOP_DATA_DIR, "harness/providers.json") } : {}), CODE_DESKTOP_AGENT_BINARY: agent.path ?? "", CODE_DESKTOP_AGENT_RUNNER: agent.runner ?? "", CODE_DESKTOP_AGENT_VERSION: agent.version ?? "", CODE_DESKTOP_BRIDGE_STATE: agent.state ?? "", CODE_DESKTOP_NODE_BINARY: nodeBinary() } };
+      env: { ...foreignCoreEnv({ keepProviderKeys: core.providerKeys === true && typeof core.bridge?.path !== "string" }), CODE_DESKTOP_CORE_ID: core.id, ...(process.env.CODE_DESKTOP_DATA_DIR ? { CODE_DESKTOP_PROVIDERS_FILE: path.join(process.env.CODE_DESKTOP_DATA_DIR, "harness/providers.json") } : {}), CODE_DESKTOP_AGENT_BINARY: agent.path ?? "", CODE_DESKTOP_AGENT_RUNNER: agent.runner ?? "", CODE_DESKTOP_AGENT_VERSION: agent.version ?? "", CODE_DESKTOP_BRIDGE_STATE: agent.state ?? "", CODE_DESKTOP_NODE_BINARY: nodeBinary() } };
   }
   if (core.kind === "native" && core.id !== "codex") return nativeCore(core);
   const launch = currentCodexLaunch();
@@ -283,10 +272,12 @@ class CodexClient extends EventEmitter {
     this.connections = new Set();
     this.stopPromise = null;
     this.stopping = false;
+    this.disposed = false;
   }
 
   start() {
     if (shuttingDown) return Promise.reject(coreError(this, "{core} is shutting down."));
+    if (this.disposed) return Promise.reject(coreError(this, "{core} stopped."));
     if (this.ready) return this.ready;
     this.stopping = false;
     this.stopPromise = null;
@@ -298,12 +289,12 @@ class CodexClient extends EventEmitter {
     // Publish the shared promise before spawning. Stop/restart may happen while
     // initialize is pending, so every callback belongs to this connection only.
     this.ready = Promise.resolve().then(async () => {
-      if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+      if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       this.approvalLedger.activate(connection);
-      if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+      if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       if (!this.options.binary && beforeSpawnHook) {
         try { await beforeSpawnHook(); } catch (error) { console.warn("Core launch preparation failed:", error?.message ?? error); }
-        if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+        if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       }
       const core = this.options.binary ? { command: this.options.binary, prefix: [] } : resolveCore();
       // The core this connection runs, for error copy before initialize names it (an override names none).
@@ -324,7 +315,7 @@ class CodexClient extends EventEmitter {
       const readVariables = typeof this.options.shellEnv === "function" ? this.options.shellEnv
         : readShell === loginShellProxy && names.length ? () => loginShellVariables(names) : null;
       const shellEnv = readVariables ? await Promise.resolve().then(readVariables).catch(() => ({})) : {};
-      if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+      if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       const base = {
         PATH: hostPath([path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]),
         ...proxyEnv(process.env, shellProxy),
@@ -394,7 +385,7 @@ class CodexClient extends EventEmitter {
         },
         capabilities: { experimentalApi: true },
       }, this.options.initializeTimeout ?? 30000, connection);
-      if (this.connection !== connection) throw coreError(this, "{core} stopped.");
+      if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       connection.initialized = true;
       this.serverInfo = reportedServerInfo(result, this.spawnedCore);
       this.send({ method: "initialized", params: {} }, connection);
@@ -617,6 +608,11 @@ class CodexClient extends EventEmitter {
   stop() {
     this.stopping = true;
     this.disconnect(this.connection, coreError(this, "{core} stopped."), true, false);
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.stop();
   }
 
   stopAndWait() {

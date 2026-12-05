@@ -77,7 +77,7 @@ function SideChatUserMessage({ text }) {
   </div>;
 }
 
-function SideChatMessages({ threadId, messages, status, interrupting, thinkingSince, progress, assistantName }) {
+function SideChatMessages({ threadId, messages, status, interrupting, thinkingSince, progress, assistantName, error, retry, onRetry }) {
   const list = useRef(null), scrollState = useRef(emptySideChatScroll);
   // Our transport reserves an empty assistant slot before its first delta. The
   // reference does not insert that turn until streaming begins, so omit the slot
@@ -87,8 +87,8 @@ function SideChatMessages({ threadId, messages, status, interrupting, thinkingSi
     if (!list.current) { scrollState.current = emptySideChatScroll; return; }
     const sourceStore = { getState: () => ({ messagesBySession: { [threadId]: shown }, queuedBySession: {} }) };
     syncSideChatScroll(list, threadId, sourceStore, scrollState);
-  }, [threadId, messages, status]);
-  if (!messages.length) return <div className="ssc-empty"><p>{t('Chat about this session without touching the main thread. {assistant} sees the full context, and nothing here is added to the session.', { assistant: assistantName })}</p></div>;
+  }, [threadId, messages, status, error]);
+  if (!messages.length) return <div className="ssc-empty">{!error && <p>{t('Chat about this session without touching the main thread. {assistant} sees the full context, and nothing here is added to the session.', { assistant: assistantName })}</p>}</div>;
   const streamingIndex = status === 'thinking' && shown.at(-1)?.role === 'assistant' ? shown.length - 1 : -1;
   return <div ref={list} className="ssc-messages">
     {shown.map((message, index) => message.role === 'user'
@@ -98,6 +98,10 @@ function SideChatMessages({ threadId, messages, status, interrupting, thinkingSi
 
       </div>)}
     <SourceSideChatStatus key={threadId} status={status} interrupting={interrupting} thinkingSince={thinkingSince} progress={progress} awaitingAnswer={!messages.at(-1)?.text} assistantName={assistantName}/>
+    {error && <div className="ssc-error-row" style={{ padding: 0 }}>
+      <p role="alert" className="ssc-error">{error}</p>
+      {retry && onRetry && <SourceSettingsButton variant="ghost" size="sm" icon="ArrowClockwise" iconSize={16} onClick={onRetry}>{t('Retry')}</SourceSettingsButton>}
+    </div>}
   </div>;
 }
 
@@ -188,8 +192,8 @@ export function SourceSideChat({ threadId, open, onClose, rpc, assistantName = '
         </SourceTooltip>
       </>}
     </header>
-    <SideChatMessages assistantName={assistantName} threadId={threadId} messages={messages} status={status} interrupting={state.interrupting} thinkingSince={state.thinkingSince} progress={state.progress}/>
-    {failure && <div className="ssc-error-row">
+    <SideChatMessages assistantName={assistantName} threadId={threadId} messages={messages} status={status} interrupting={state.interrupting} thinkingSince={state.thinkingSince} progress={state.progress} error={failure} retry={retry} onRetry={retry ? () => void askSideQuestion({ rpc, threadId, question: retry }) : null}/>
+    {!messages.length && failure && <div className="ssc-error-row">
       <p role="alert" className="ssc-error">{failure}</p>
       {retry && <SourceSettingsButton variant="ghost" size="sm" icon="ArrowClockwise" iconSize={16}
         onClick={() => void askSideQuestion({ rpc, threadId, question: retry })}>{t('Retry')}</SourceSettingsButton>}

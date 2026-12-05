@@ -316,7 +316,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (!known?.cwd) throw new Error("Unknown session.");
     entry = {
       id: sessionId, tabId: crypto.randomUUID(), group, placeholder: !createTab, faviconUrl: null, cwd: known.cwd, view: null, host: null, paneBounds: null, visible: false, occluded: false, subscribers: new Set(),
-      url: "", title: "", loading: false, error: null, crashed: false,
+      url: "", title: "", loading: false, error: null, crashed: false, rendererReady: false, emulationPending: false,
       viewport: { preset: "responsive", width: null, height: null, colorScheme: "system", setByAgent: false },
       console: [], network: [], requests: new Map(), approvedHosts: new Set(), debugger: false, notifyTimer: null, lastServer: null,
       reapTimer: null, reclaimed: false,
@@ -338,6 +338,17 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     return entry;
   }
   const alive = (entry) => entry?.view && !entry.view.webContents.isDestroyed();
+  // Electron 44.4.3 / Chromium's WebContentsImpl::SetDeviceEmulationSize dereferences
+  // PrimaryMainFrame()->GetView() without a null check (SIGSEGV at 0x0). The view is null on a
+  // fresh WebContentsView before navigation commits and after render-process-gone.
+  const hasLiveView = (entry) => {
+    if (!alive(entry) || entry.crashed || !entry.rendererReady) return false;
+    const contents = entry.view.webContents;
+    if (typeof contents.isCrashed === "function" && contents.isCrashed()) return false;
+    if (typeof contents.getOSProcessId === "function" && !(contents.getOSProcessId() > 0)) return false;
+    if (contents.mainFrame && typeof contents.mainFrame.osProcessId === "number" && !(contents.mainFrame.osProcessId > 0)) return false;
+    return true;
+  };
   // The pane showing the page right now (2.2553.1 claimantId): hidden, covered or gone, it holds nothing.
   const holder = (entry) => {
     const host = entry.host;
@@ -363,7 +374,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (!reclaimable(view.webContents.getURL() || entry.url)) return;
     stopSelection(entry, true);
     try { if (entry.parent && !entry.parent.isDestroyed()) entry.parent.contentView.removeChildView(view); } catch { /* already gone */ }
-    Object.assign(entry, { view: null, parent: null, debugger: false, loading: false, crashed: false, reclaimed: true, console: [], network: [], requests: new Map() });
+    Object.assign(entry, { view: null, parent: null, debugger: false, loading: false, crashed: false, rendererReady: false, emulationPending: false, reclaimed: true, console: [], network: [], requests: new Map() });
     try { view.webContents.close(); } catch { /* gone */ }
     logger.info?.(`preview: closed the hidden page of ${entry.id}; it reopens at ${entry.url} when shown`);
     notify(entry);
@@ -545,6 +556,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     entry.view = view;
     entry.crashed = false;
     entry.reclaimed = false;
+    entry.rendererReady = false;
+    entry.emulationPending = false;
     const contents = view.webContents;
     // State events of a page the reaper closed never reach the entry's next page.
     const mine = (fn) => (...args) => { if (entry.view === view) fn(...args); };
@@ -588,10 +601,22 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       }
       samplePageColors(entry);
     }));
-    contents.on("dom-ready", mine(() => samplePageColors(entry)));
+    contents.on("dom-ready", mine(() => {
+      entry.rendererReady = true;
+      if (entry.emulationPending && hasLiveView(entry)) entry.emulating = applyEmulation(entry).catch(() => {});
+      samplePageColors(entry);
+    }));
     contents.on("did-start-loading", mine(() => { stopSelection(entry);entry.loading = true; entry.loadFailed = false; entry.error = null; notify(entry); }));
     contents.on("did-stop-loading", mine(() => { entry.loading = false; notify(entry); }));
-    contents.on("did-navigate", mine((_event, url) => { entry.documentEpoch = (entry.documentEpoch ?? 0) + 1; entry.url = url; entry.title = contents.getTitle(); notify(entry); }));
+    contents.on("did-navigate", mine((_event, url) => {
+      entry.documentEpoch = (entry.documentEpoch ?? 0) + 1;
+      entry.crashed = false;
+      entry.rendererReady = true;
+      entry.url = url;
+      entry.title = contents.getTitle();
+      notify(entry);
+      if (entry.emulationPending && hasLiveView(entry)) entry.emulating = applyEmulation(entry).catch(() => {});
+    }));
     contents.on("did-navigate-in-page", mine((_event, url, isMainFrame) => { if (isMainFrame) { stopSelection(entry);entry.url = url; notify(entry); } }));
     contents.on("page-favicon-updated", mine((_event, urls) => { entry.faviconUrl = (urls || []).find(url => /^https?:/i.test(url)) ?? null; notify(entry); }));
     contents.on("page-title-updated", mine((_event, title) => { entry.title = title; notify(entry); }));
@@ -603,7 +628,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       entry.url = url || entry.url;
       notify(entry);
     }));
-    contents.on("render-process-gone", mine((_event, details) => { stopSelection(entry, true);entry.crashed = true; entry.error = { code: "crashed", description: details?.reason || "crashed", url: entry.url }; notify(entry); }));
+    contents.on("render-process-gone", mine((_event, details) => { stopSelection(entry, true); entry.crashed = true; entry.rendererReady = false; entry.emulationPending = true; entry.error = { code: "crashed", description: details?.reason || "crashed", url: entry.url }; notify(entry); }));
     contents.on("devtools-opened", () => notify(entry));
     contents.on("devtools-closed", () => notify(entry));
     // F6 / Ctrl+F6 leave the page for the app (the pane's skip link explains it). The pane's own chords also work
@@ -634,8 +659,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       sender.focus();
       sender.send("desktop:event", { kind: "preview-shortcut", action, sessionId: entry.id, instanceId: entry.host.instanceId });
     });
-    attachDebugger(entry);
     place(entry);
+    attachDebugger(entry);
     return view;
   }
 
@@ -700,6 +725,10 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   }
   function cdp(entry, method, params) {
     if (!alive(entry)) return Promise.reject(new Error("Nothing is open in the preview."));
+    if (method === "Emulation.setDeviceMetricsOverride" && !hasLiveView(entry)) {
+      entry.emulationPending = true;
+      return Promise.reject(new Error("The preview page isn’t ready for device emulation yet."));
+    }
     attachDebugger(entry);
     if (!entry.view.webContents.debugger.isAttached()) return Promise.reject(new Error("The page can’t be inspected while its developer tools hold it. Close them and try again."));
     return entry.view.webContents.debugger.sendCommand(method, params);
@@ -769,12 +798,15 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   }
   async function applyEmulation(entry) {
     if (!alive(entry) || !entry.debugger) return;
+    if (!hasLiveView(entry)) { entry.emulationPending = true; return; }
+    entry.emulationPending = false;
+    const contents = entry.view.webContents;
     const { colorScheme } = entry.viewport;
     const metrics = emulatedViewport(entry);
     if (!metrics.override) {
       await cdp(entry, "Emulation.clearDeviceMetricsOverride").catch(() => {});
       await cdp(entry, "Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
-      await cdp(entry, "Emulation.setUserAgentOverride", { userAgent: entry.view.webContents.session.getUserAgent() }).catch(() => {});
+      await cdp(entry, "Emulation.setUserAgentOverride", { userAgent: contents.session.getUserAgent() }).catch(() => {});
     } else {
       const { width, height, deviceScaleFactor, mobile, scale } = metrics;
       await cdp(entry, "Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile, scale }).catch(() => {});
