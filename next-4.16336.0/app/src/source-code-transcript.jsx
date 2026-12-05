@@ -547,6 +547,12 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
       const forkAfterTurn = rendererHost.onForkAfterAssistantTurn && !(responding && entry.turnId && entry.turnId === activeTurnId)
         ? () => rendererHost.onForkAfterAssistantTurn(position) : undefined;
       const user = entry.author === "user";
+      // 6.28899.6 cac57de41#$$e / #y8 / #r1e: an assistant entry directly after another assistant (or host) row — e.g.
+      // reactive wakeups, continuation turns, or hidden-reminder turns with no user bubble in between — needs the 20px
+      // item gap (`!mt-5`) rather than Kf's post-prompt `mt-xs` (4px), which otherwise collides with TurnStatus's
+      // `-my-pad-xs` (-4px) and causes consecutive tool-summary rows/diff pills to overlap vertically.
+      const prev = entryIndex > 0 ? listed[entryIndex - 1] : null;
+      const continuesWithoutPrompt = !user && ((prev !== null && prev.author !== "user") || orphanContextErrorsBefore.has(entryIndex - 1));
       return { id: turnKey, kind: entry.author === "user" ? "user" : "assistant", article: true, entryIndex: position, itemIds: [entry.id, ...(entry.rows ?? []).map((row) => row.id)],
         // W14-code r6 review fix: the host rows a later part of a split reply draws (its own itemIds in the feed list; the turn's
         // first row stays with the first part).
@@ -566,7 +572,9 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
             rendererPinAnchorOf={user ? undefined : pinAnchorOf} onForkAfterTurn={user ? undefined : forkAfterTurn}
             onForkAtMessage={user ? rendererHost.onForkAtMessage : undefined} onRewindToMessage={user ? rendererHost.onRewindToMessage : undefined}
             onAttachAsContext={attachOffered ? attach : undefined} viewerAccountId={undefined}>
-            <div className="contents" data-transcript-item-id={itemId} data-code-message-menu=""><RendererTurnRow turnKey={turnKey} opensTranscript={false} /></div>
+            {continuesWithoutPrompt
+              ? <div data-row-gap="item" className={ROW_GAP_CLASS.item} data-transcript-item-id={itemId} data-code-message-menu=""><RendererTurnRow turnKey={turnKey} opensTranscript={false} /></div>
+              : <div className="contents" data-transcript-item-id={itemId} data-code-message-menu=""><RendererTurnRow turnKey={turnKey} opensTranscript={false} /></div>}
           </RendererRowActions>
           {after()}
         </>,
@@ -580,7 +588,7 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
         // (the follow release, the host's message menu and the restore anchor find rows by it): the engine row of the item
         // the part draws (TM over the entry's items), else the turn's first.
         renderPart: (part) => {
-          const gap = part.isFirst ? "none" : "own";
+          const gap = part.isFirst ? (continuesWithoutPrompt ? "item" : "none") : "own";
           return <>
             <RendererRowActions entry={entries[position] ?? entry} turnKey={part.turnKey} userChaptersByAfterId={userChaptersByAfterId}
               onPinChapter={rendererHost.onPinChapter} onUnpinChapter={rendererHost.onUnpinChapter} rendererPinAnchorOf={pinAnchorOf}
@@ -701,10 +709,13 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
 }
 
 // claude-6.28899.6-1to1-20261130 code-33 (6.28899.6 cac57de41#r1e `_8`): own keeps the row's own top margin unless its
-// body was emptied into the tail outlet (`data-turn-mark-left-empty`).
+// body was emptied into the tail outlet (`data-turn-mark-left-empty`); item gives a consecutive assistant entry the 20px
+// inter-item gap (`!mt-5`) while still zeroing out emptied turn-mark rows.
+const ROW_GAP_LEFT_EMPTY = "[&>[data-transcript-row]:has(>[data-turn-key]>*>[data-turn-mark-left-empty])]:!mt-0";
 const ROW_GAP_CLASS = Object.freeze({
-  own: "[&>[data-transcript-row]:has(>[data-turn-key]>*>[data-turn-mark-left-empty])]:!mt-0",
+  own: ROW_GAP_LEFT_EMPTY,
   none: "[&>[data-transcript-row]]:!mt-0",
+  item: `[&>[data-transcript-row]]:!mt-5 ${ROW_GAP_LEFT_EMPTY}`,
 });
 
 /**

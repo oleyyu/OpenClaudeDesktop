@@ -35,7 +35,7 @@
    so no ~100px blank gap opens between the preceding reply text and the steered user message. */
 .source-transcript-content [data-transcript-row]:has(> [data-cds="AssistantMessage"] > :first-child > [data-turn-mark-home]:only-child:empty),
 .source-transcript-content [data-transcript-row]:has(> [data-reply-scope] > [data-cds="AssistantMessage"] > :first-child > [data-turn-mark-home]:only-child:empty),
-.source-transcript-content [data-transcript-row]:has(> [data-turn-key] > * > [data-turn-mark-left-empty]) { margin-top: 0; }
+.source-transcript-content [data-transcript-row]:has(> [data-turn-key] > * > [data-turn-mark-left-empty]) { margin-top: 0 !important; }
 .source-transcript-content [data-cds="AssistantMessage"]:has(> :first-child > [data-turn-mark-home]:only-child:empty) { gap: 0; }
 .source-transcript-content [data-cds="AssistantMessage"] > :first-child:has(> [data-turn-mark-home]:only-child:empty) { display: none; }
 /* A loaded but empty thread has no preceding row and therefore no turn gap. */

@@ -275,3 +275,25 @@ test('复核修复: a renderer failure draws the host rows at once (the session 
   assert.match(main, /onRewindTo: transcriptActions\.onRewindTo, onForkFrom: transcriptActions\.onForkFrom, pins: true,/);
   assert.match(main, /onRate: ratingsCore \? \(replyId, value\) => rateReply\(current, replyId, value\)/);
 });
+
+test('consecutive assistant entries (no user prompt in between) get the 20px item row gap instead of post-prompt mt-xs', () => {
+  const edit = (id, turnId, filePath) => ({
+    id, type: 'fileChange', turnId, status: 'completed',
+    changes: [{ path: filePath, kind: 'update', diff: '@@ -1,1 +1,2 @@\n a\n+b\n' }],
+  });
+  const items = [
+    { id: 'u1', type: 'userMessage', turnId: 't1', content: [{ type: 'text', text: 'Polish UI' }] },
+    { id: 'm1', type: 'agentMessage', turnId: 't1', text: 'Waiting for remaining renders.' },
+    edit('e1', 't2', '/tmp/a.swift'),
+    edit('e2', 't2', '/tmp/b.swift'),
+    edit('e3', 't3', '/tmp/c.swift'),
+    edit('e4', 't3', '/tmp/d.swift'),
+    { id: 'm3', type: 'agentMessage', turnId: 't3', text: 'All edits complete.' },
+  ];
+  const html = render({ items });
+  // First assistant entry (after user prompt u1) keeps post-prompt spacing (contents wrapper, no item override).
+  assert.match(html, /<div class="contents" data-transcript-item-id="m1" data-code-message-menu=""/);
+  // Consecutive assistant entries (t2 after t1, t3 after t2) carry data-row-gap="item" with !mt-5 so TurnStatus -my-pad-xs rows do not touch or overlap.
+  assert.match(html, /<div data-row-gap="item" class="\[&amp;&gt;\[data-transcript-row\]\]:!mt-5 \[&amp;&gt;\[data-transcript-row\]:has\(&gt;\[data-turn-key\]&gt;\*&gt;\[data-turn-mark-left-empty\]\)\]:!mt-0" data-transcript-item-id="e1" data-code-message-menu=""/);
+  assert.match(html, /<div data-row-gap="item" class="\[&amp;&gt;\[data-transcript-row\]\]:!mt-5 \[&amp;&gt;\[data-transcript-row\]:has\(&gt;\[data-turn-key\]&gt;\*&gt;\[data-turn-mark-left-empty\]\)\]:!mt-0" data-transcript-item-id="e3" data-code-message-menu=""/);
+});
