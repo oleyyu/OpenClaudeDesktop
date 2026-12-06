@@ -134,6 +134,10 @@ export default {
   'These release notes are included with this version of the app and may be one release behind. See the <changelogLink>online changelog</changelogLink> for the latest.': '这些发行说明随此版本的应用一同提供，可能比最新版本落后一个版本。最新内容请查看<changelogLink>在线更新日志</changelogLink>。',
   'No release notes yet.': '暂无发行说明。',
   // The bundled release notes (src/release-notes.mjs), read through t() by the What’s new dialog.
+  "Long-press a sidebar conversation to enter multi-select mode with an aligned checkbox rail and a floating bulk action bar for Pin, Mark read, Archive and Delete.": "长按侧边栏会话可进入多选模式，提供竖列对齐的复选框与底部悬浮批量操作栏，支持置顶、标为已读、归档与删除。",
+  "Prewarmed core pools make switching between DeepSeek Harness, Codex, OpenCode and Antigravity faster without tearing down active background sessions.": "预热内核池让 DeepSeek Harness、Codex、OpenCode 与 Antigravity 之间切换更快，且不中断正在运行的后台会话。",
+  "Tier-1 lossless token and KV-cache optimizations reduce prompt overhead across sub-agents, side chats and hidden threads.": "无损 token 与 KV-cache 优化降低了子代理、侧聊和隐藏线程的提示词开销。",
+  "Workflow reliability and interruption fixes: pressing `Esc` interrupts the foreground turn without stopping detached dynamic workflows, and live child workflow nodes stay running across long thinking pauses.": "工作流稳定性与中断修复：按 `Esc` 仅中断前台轮次而不终止后台动态工作流，子工作流节点在长时间思考停顿期间也保持运行状态。",
   "Earlier task-list updates (`update_steps` / `TodoWrite`) in an active turn stop spinning once superseded by a newer update, `update_plan` or `wrap_up`.": "同一轮对话中，旧的任务列表更新（`update_steps` / `TodoWrite`）在被新的更新、`update_plan` 或 `wrap_up` 取代后不再继续转圈。",
   "Added Antigravity core support, including sub-agents, dynamic workflows, background tasks and usage reporting.": "新增 Antigravity 内核支持，涵盖子代理、动态工作流、后台任务与用量统计。",
   "Streamlined the supported cores to DeepSeek Harness, Codex, OpenCode and Antigravity. Chat history import from external CLIs and custom API providers in Settings › Models stay available.": "精简支持的内核为 DeepSeek Harness、Codex、OpenCode 与 Antigravity；外部 CLI 聊天记录导入及「设置 › 模型」中的自定义 API 提供商继续保留。",

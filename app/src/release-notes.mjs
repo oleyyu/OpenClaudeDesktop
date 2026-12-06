@@ -58,8 +58,12 @@ export const RELEASE_NOTES = Object.freeze([
   },
   {
     version: "0.3.1",
-    date: "2026-11-15",
+    date: "2026-12-06",
     items: [
+      { kind: "feat", text: "Long-press a sidebar conversation to enter multi-select mode with an aligned checkbox rail and a floating bulk action bar for Pin, Mark read, Archive and Delete." },
+      { kind: "improvement", text: "Prewarmed core pools make switching between DeepSeek Harness, Codex, OpenCode and Antigravity faster without tearing down active background sessions." },
+      { kind: "improvement", text: "Tier-1 lossless token and KV-cache optimizations reduce prompt overhead across sub-agents, side chats and hidden threads." },
+      { kind: "fix", text: "Workflow reliability and interruption fixes: pressing `Esc` interrupts the foreground turn without stopping detached dynamic workflows, and live child workflow nodes stay running across long thinking pauses." },
       { kind: "feat", text: "The third-generation interface, recreated from Claude Desktop 4.16336.0. It is still in development: not every area is restored yet." },
       { kind: "feat", text: "Import chat history from other coding agents into any core: tool calls are kept and secrets are redacted." },
       { kind: "feat", text: "Dictate into the message box: speech is turned into text on this Mac, and nothing is sent anywhere. Right-click the microphone to pick the microphone and language." },
