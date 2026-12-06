@@ -48,11 +48,13 @@ function measureBarPlacement(aside) {
   const bodyRect = body.getBoundingClientRect();
   const scrollBox = aside.querySelector(".df-nav-scroll-box, .dframe-nav-scroll")?.getBoundingClientRect();
   const footer = aside.querySelector(".df-bottom-tray")?.getBoundingClientRect();
-  const left = Math.round((scrollBox?.left ?? bodyRect.left + 8));
-  const width = Math.max(180, Math.round((scrollBox?.width ?? bodyRect.width - 16)));
+  const inset = 8;
+  const maxWidth = Math.max(180, Math.round(bodyRect.width - inset * 2));
+  const left = Math.round(scrollBox ? Math.max(bodyRect.left + inset, scrollBox.left) : bodyRect.left + inset);
+  const width = Math.max(180, Math.min(maxWidth, Math.round(scrollBox?.width ?? maxWidth)));
   const bottom = footer
-    ? Math.max(10, Math.round(globalThis.innerHeight - footer.top + 6))
-    : Math.max(10, Math.round(globalThis.innerHeight - (scrollBox?.bottom ?? bodyRect.bottom) + 6));
+    ? Math.max(10, Math.round(globalThis.innerHeight - footer.top + 8))
+    : Math.max(10, Math.round(globalThis.innerHeight - (scrollBox?.bottom ?? bodyRect.bottom) + 8));
   return { left, width, bottom };
 }
 
