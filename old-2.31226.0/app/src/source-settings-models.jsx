@@ -1,8 +1,9 @@
 // Settings › Models (C5), keyed on the running core's capabilities, never on its id.
 // providerSettings (the DeepSeek bridge): Quick setup and the API connection (DeepSeek's
-// official API or a third-party relay, with its key) up top; under Advanced, per-model
-// request defaults (max output tokens, temperature, default reasoning effort), the editable
-// CNY price table the Usage page's estimated cost uses and custom providers. Model values
+// official API or a third-party relay, with its key) up top, then one card per model with its
+// request defaults (default reasoning effort, max output tokens, temperature, context window;
+// a custom provider's model can be removed there); under Advanced, the editable CNY price
+// table the Usage page's estimated cost uses and custom providers. Model values
 // live in preferences (modelSettings); main's model-settings.cjs sends them to the DeepSeek
 // bridge with each thread/turn request and account/usage/read, and keeps the connection and
 // its keys. codexProvider (Codex): its endpoint, OpenAI or a custom OpenAI Responses endpoint
@@ -19,23 +20,28 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { SourceSelect } from './source-select.jsx';
 import { SourceSegments } from './source-segments.jsx';
 import { SourceDisclosure } from './source-disclosure.jsx';
-import { SourceDialog, SourceDialogFooter } from './source-dialog.jsx';
+import { SourceDialog, SourceDialogFooter, SourceConfirmationDialog } from './source-dialog.jsx';
 import { SourceSettingsButton } from './source-settings-button.jsx';
 import { SourceSwitch } from './source-switch.jsx';
 import { SourceSettingsCheckbox } from './source-settings-checkbox.jsx';
-import { SettingsGroup, settingRow } from './source-settings-kit.jsx';
+import { SettingRow, SettingsGroup, settingRow } from './source-settings-kit.jsx';
 import { effortName, filterModels, isTopTierEffort, MODEL_SEARCH_THRESHOLD } from './model-menu-model.mjs';
 import { DEEPSEEK_KEYS_URL } from './account-settings-model.mjs';
 import { t, tn } from '../electron/i18n/index.mjs';
 import {
-  normalize, parseNumberInput, setModelParam, effectivePrices, setPrice, addPrice, removePrice, resetPrices, priceEdited,
+  normalize, parseNumberInput, setModelParam, modelParamsFor, effectivePrices, setPrice, addPrice, removePrice, resetPrices, priceEdited,
   PRICE_TIERS, PRICE_FIELDS, MAX_TOKENS_MIN, MAX_TOKENS_MAX, PROVIDER_PROTOCOLS, validateProvider,
-  relayBaseURLError, OFFICIAL_BASE_URL, coreTakesModelParams, parseTokenCount, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX,
+  relayBaseURLError, OFFICIAL_BASE_URL, coreTakesModelParams, parseTokenCount, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX, providerForModel, removedModelCheck,
 } from '../electron/prefs/model-settings.mjs';
 import { CODEX_LOCAL_SERVERS, codexBaseURLError, codexLocalEndpoint, parseCodexModels } from '../electron/prefs/codex-provider.mjs';
 import { fastTierForModel, speedTiersForModel } from '../electron/preferences.mjs';
 import { coreCapabilities, coreName } from '../electron/core-registry.mjs';
 import { modelDisplayName, modelFamily } from '../electron/prefs/model-families.mjs';
+import { ModelNameField, defaultModelName } from './source-settings-model-names.jsx';
+import { customModelName } from '../electron/prefs/model-names.mjs';
+import { modelAcceptsImages } from './composer-attachments-model.mjs';
+import { bootModelsCoreId, modelNamesCoreId } from './model-names-model.mjs';
+import { engineMajor } from './settings-core-copy.mjs';
 import './models-settings.css';
 
 const TIER_LABELS = { offPeak: t('Off-peak'), peak: t('Peak') };
@@ -43,6 +49,8 @@ const FIELD_LABELS = { cacheHit: t('Cache hit'), cacheMiss: t('Cache miss'), out
 const DEFAULT_PRICING_URL = 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing';
 // Above Settings (layer 500), like the other Settings page dialogs.
 const SETTINGS_LAYER = Object.freeze({ base: 520, z: 520 });
+const keysLockedNote = view => view?.keysUnreadable ? <p className="ss-row-error msx-provider-error" role="alert">
+  {t('The saved API keys can’t be read: macOS didn’t let OpenClaude Desktop use “OpenClaude Desktop Safe Storage” in the keychain. They aren’t deleted, and saving is off until access is allowed. Restart the app and choose Always Allow when macOS asks.')}</p> : null;
 const PROTOCOL_LABELS = { 'openai-completions': 'OpenAI Chat Completions', 'openai-responses': 'OpenAI Responses', 'anthropic-messages': 'Anthropic Messages' };
 
 // Which listed models accept images: one toggle chip per id. The cores attach images only for a model marked here.
@@ -277,6 +285,7 @@ function ConnectionGroup({ deepseek, desktopCall, onReconnect }) {
   ];
   return <form className="msx-connection" onSubmit={submit} noValidate>
     <SettingsGroup title={t('API connection')} rows={rows}>
+      {keysLockedNote(view)}
       <div className="msx-connection-footer">
         <span className="msx-connection-status" role="status">
           {error ? <span className="ss-row-error">{error}</span>
@@ -504,7 +513,8 @@ export function CodexConnectionGroup({ core, desktopCall, onReconnect, initialVi
   </form>;
 }
 
-export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, onSave, onReconnect, onQuickSetup }) {
+// allOpen: every model card starts open (server renders that check each model's options); the app leaves it off.
+export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, onSave, onReconnect, onQuickSetup, onOpenSetting, allOpen = false }) {
   const core = boot?.core ?? engine, caps = coreCapabilities(core), coreLabel = coreName(core);
   // providerSettings (the DeepSeek bridge): the API connection, providers and prices; codexProvider: the Codex endpoint.
   const deepseek = caps.providerSettings === true, codexProvider = caps.codexProvider === true;
@@ -518,15 +528,24 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
   const [official, setOfficial] = useState({ loading: deepseek, prices: null, pricingUrl: null, peakWindows: null, unsupported: !deepseek });
   const [adding, setAdding] = useState(null);
   const [providers, setProviders] = useState({ available: false, protocols: [...PROVIDER_PROTOCOLS], providers: [], changed: false, error: '' });
-  const [providerDialog, setProviderDialog] = useState(null), [providerBusy, setProviderBusy] = useState('');
+  const [providersRead, setProvidersRead] = useState(!customProviders);
+  const [providerDialog, setProviderDialog] = useState(null), [providerBusy, setProviderBusy] = useState(''), [removingProvider, setRemovingProvider] = useState(null);
   const writes = useRef(0);
   const saved = normalize(config.modelSettings);
   const current = optimistic === undefined ? saved : normalize(optimistic);
   const allModels = (boot?.models || []).filter(model => model && typeof model.model === 'string');
+  // Per-model options are kept under the running core's id (prefs/model-names.mjs, prefs/model-settings.mjs).
+  const coreId = core ? modelNamesCoreId(core) : bootModelsCoreId(boot, config);
+  // The models the core offers (its catalog's own hidden entries are never listed) and, of those, the ones removed here
+  // (params hidden, Remove model below): every model menu leaves them out until they're restored under Removed models.
+  const isRemoved = removedModelCheck(current, coreId);
+  const catalogModels = allModels.filter(model => model.hidden !== true);
+  const removedModels = catalogModels.filter(model => isRemoved(model.model));
+  const shownCount = catalogModels.length - removedModels.length;
   // A long catalog (OpenCode with OpenRouter: hundreds of models) gets a search field; the rows follow it.
   const [modelQuery, setModelQuery] = useState('');
-  const modelSearch = allModels.filter(model => model.hidden !== true).length > MODEL_SEARCH_THRESHOLD;
-  const models = modelSearch && modelQuery.trim() ? filterModels(allModels, modelQuery) : allModels;
+  const modelSearch = catalogModels.length > MODEL_SEARCH_THRESHOLD, searching = modelSearch && !!modelQuery.trim();
+  const models = searching ? filterModels(catalogModels, modelQuery) : catalogModels;
   const connected = boot?.connected !== false;
 
   useEffect(() => {
@@ -545,11 +564,13 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
     return () => { live = false; };
   }, [deepseek, connected, boot?.core?.engine]);
   useEffect(() => {
-    if (!customProviders || typeof desktopCall !== 'function') return undefined;
+    if (!customProviders || typeof desktopCall !== 'function') { setProvidersRead(true); return undefined; }
     let live = true;
+    setProvidersRead(false);
     Promise.resolve().then(() => desktopCall('model-settings', { op: 'providers-read' })).then(result => {
       if (live && result && Array.isArray(result.providers)) setProviders(value => ({ ...value, ...result, error: '' }));
-    }).catch(error => { if (live) console.warn('Couldn’t read the custom providers:', error); });
+    }).catch(error => { if (live) console.warn('Couldn’t read the custom providers:', error); })
+      .finally(() => { if (live) setProvidersRead(true); });
     return () => { live = false; };
   }, [customProviders]);
   const providerCall = async (key, payload) => {
@@ -578,13 +599,14 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
   const notice = !deepseek && !codexProvider && <p className="ss-connection-notice msx-notice" role="status">{customProviders ? t('{core} manages its own sign-in and prices. Endpoints you add under Custom providers join its models.', { core: coreLabel }) : t('{core} manages its own connection and prices.', { core: coreLabel })}</p>;
 
   // ---- Model defaults
+  const paramsOf = model => modelParamsFor(current, coreId, model.model);
   const paramField = (model, field, props) => {
     const rowId = `model-${model.model}-${field}`, tokens = field === 'contextWindow';
-    return <NumberField {...props} tokens={tokens} invalid={!!rowErrors[rowId]} value={current.params[model.model]?.[field]}
+    return <NumberField {...props} tokens={tokens} invalid={!!rowErrors[rowId]} value={paramsOf(model)[field]}
       onCommit={(text, revert) => {
         const parsed = tokens ? parseTokenCount(text) : parseNumberInput(text), value = parsed === null ? undefined : parsed;
         if (Number.isNaN(value)) { setRowErrors(errors => ({ ...errors, [rowId]: t('Enter a number.') })); revert(); return; }
-        void commit(rowId, settings => setModelParam(settings, model.model, field, value)).then(ok => { if (!ok) revert(); });
+        void commit(rowId, settings => setModelParam(settings, model.model, field, value, coreId)).then(ok => { if (!ok) revert(); });
       }}/>;
   };
   const contextHelp = t('How many tokens the model can read, such as 128K or 1M ({min}–{max}). The core compacts the conversation before it fills up. Empty uses the model’s default.', { min: CONTEXT_WINDOW_MIN.toLocaleString('en-US'), max: CONTEXT_WINDOW_MAX.toLocaleString('en-US') });
@@ -595,47 +617,137 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
     const builtIn = model.defaultReasoningEffort ? effortName(model.defaultReasoningEffort) : '', effortId = `model-${model.model}-effort`;
     // The settings rows' standard 220px select: 'Model default (Medium)' fits without truncating.
     return <SourceSelect label={t('{name} default reasoning effort', { name })} align="end"
-      value={current.params[model.model]?.effort ?? ''}
+      value={paramsOf(model).effort ?? ''}
       items={[{ value: '', label: builtIn ? t('Model default ({effort})', { effort: builtIn }) : t('Model default') }, ...efforts.map(value => ({ value, label: effortName(value) }))]}
-      onChange={value => void commit(effortId, settings => setModelParam(settings, model.model, 'effort', value || undefined))}/>;
+      onChange={value => void commit(effortId, settings => setModelParam(settings, model.model, 'effort', value || undefined, coreId))}/>;
   };
-  const modelGroups = models.map(model => {
-    const name = model.displayName || model.model;
-    const efforts = effortsOf(model);
-    const effortId = `model-${model.model}-effort`;
-    const rows = [
-      settingRow(`model-${model.model}-maxTokens`, t('Max output tokens'), t('{min}–{max}. Empty uses the model’s default.', { min: MAX_TOKENS_MIN.toLocaleString('en-US'), max: MAX_TOKENS_MAX.toLocaleString('en-US') }),
-        paramField(model, 'maxTokens', { label: t('{name} max output tokens', { name }), min: MAX_TOKENS_MIN, max: MAX_TOKENS_MAX, step: 1 }), below(`model-${model.model}-maxTokens`)),
-      settingRow(`model-${model.model}-temperature`, t('Temperature'), t('0–2. Lower is more focused, higher more varied. Empty uses the model’s default.'),
-        paramField(model, 'temperature', { label: t('{name} temperature', { name }), min: 0, max: 2, step: 0.1 }), below(`model-${model.model}-temperature`)),
-      settingRow(`model-${model.model}-contextWindow`, t('Context window'), contextHelp,
-        paramField(model, 'contextWindow', { label: t('{name} context window', { name }) }), below(`model-${model.model}-contextWindow`)),
-      ...(efforts.length ? [settingRow(effortId, t('Default reasoning effort'), t('Applied when you switch to this model.'),
-        effortSelect(model, name, efforts), below(effortId))] : []),
+  // Max output tokens, Temperature and Context window reach the core only where it reads them (coreTakesModelParams;
+  // the DeepSeek bridge always): elsewhere they are left out.
+  const takesParams = deepseek || modelParams;
+  const [nameErrors, setNameErrors] = useState({});
+  // Models cards (port-v01-shell, after 0.3 bcc22446 "the Models page is rebuilt as cards"): one card per listed model,
+  // its name, badges and capability chips on one line, opening to its options; a model a custom provider added can be
+  // removed (model-settings provider-remove-model), and any built-in model can be removed (hidden) and restored below.
+  const [removing, setRemoving] = useState(null), [removed, setRemoved] = useState(() => new Set());
+  const removeModel = async (model, owner) => {
+    const rowId = `model-${model.model}-remove`;
+    setRowErrors(value => ({ ...value, [rowId]: null }));
+    try {
+      await providerCall(`remove:${model.model}`, { op: 'provider-remove-model', route: owner.provider.route, id: owner.id });
+      setRemoved(value => new Set(value).add(model.model)); setRemoving(null);
+    } catch (error) { setRowErrors(value => ({ ...value, [rowId]: error?.message || String(error) })); }
+  };
+  const ownerOf = model => customProviders ? providerForModel(providers.providers, model) : null;
+  const zenModel = model => coreId === 'opencode' && model.model.startsWith('opencode/') && engineMajor(boot?.core) !== 1;
+  const builtInRemoveRow = (model, name) => {
+    const rowId = `model-${model.model}-remove`, last = shownCount <= 1;
+    const zen = zenModel(model) && <>{' '}{t('To remove every OpenCode Zen model at once, turn off “{setting}” in Settings › {page}.', { setting: t('OpenCode Zen models'), page: t('Core options') })}
+      {onOpenSetting && <>{' '}<button type="button" className="msx-link" onClick={() => onOpenSetting('advanced', 'core-models.zen')}>{t('Open {page}', { page: t('Core options') })}</button></>}</>;
+    const description = last ? t('It’s the only model left in the model menu, so it can’t be removed.')
+      : <>{t('Listed by {core}. Removing it takes it out of every model menu; you can restore it below.', { core: coreLabel })}{zen}</>;
+    return settingRow(rowId, t('Remove model'), description,
+      removing === model.model && !last ? <div className="msx-actions">
+          <SourceSettingsButton size="sm" variant="ghost" onClick={() => setRemoving(null)}>{t('Cancel')}</SourceSettingsButton>
+          <SourceSettingsButton size="sm" variant="danger" aria-label={t('Confirm removing {name}', { name })}
+            onClick={() => void commit(rowId, settings => setModelParam(settings, model.model, 'hidden', true, coreId)).then(ok => { if (ok) setRemoving(null); })}>{t('Delete')}</SourceSettingsButton>
+        </div>
+        : <SourceSettingsButton size="sm" disabled={last} title={last ? t('It’s the only model left in the model menu, so it can’t be removed.') : undefined}
+          aria-label={t('Remove {name}', { name })} onClick={() => setRemoving(model.model)}>{t('Remove…')}</SourceSettingsButton>,
+      below(rowId));
+  };
+  const removeRows = (model, name) => {
+    const rowId = `model-${model.model}-remove`;
+    if (removed.has(model.model)) return [settingRow(rowId, t('Remove model'), <span role="status">{t('Removed. Restart the core to apply.')}</span>,
+      onReconnect ? <SourceSettingsButton size="sm" variant="primary" onClick={() => { setProviders(value => ({ ...value, changed: false })); void Promise.resolve(onReconnect()).catch(() => {}); }}>{t('Restart core')}</SourceSettingsButton> : null)];
+    const owner = ownerOf(model);
+    if (!owner) return customProviders && !providersRead ? [] : [builtInRemoveRow(model, name)];
+    const providerName = owner.provider.displayName || owner.provider.route;
+    const last = owner.provider.models.length === 1, busy = providerBusy === `remove:${model.model}`;
+    return [settingRow(rowId, t('Remove model'), last
+      ? t('Added with the {provider} provider. It’s that provider’s only model, so the provider and its key are removed too.', { provider: providerName })
+      : t('Added with the {provider} provider. Removing it takes it out of the model menu after the core restarts.', { provider: providerName }),
+      removing === model.model ? <div className="msx-actions">
+          <SourceSettingsButton size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(null)}>{t('Cancel')}</SourceSettingsButton>
+          <SourceSettingsButton size="sm" variant="danger" busy={busy} aria-label={t('Confirm removing {name}', { name })} onClick={() => void removeModel(model, owner)}>{t('Delete')}</SourceSettingsButton>
+        </div>
+        : <SourceSettingsButton size="sm" disabled={!!providerBusy} aria-label={t('Remove {name}', { name })} onClick={() => setRemoving(model.model)}>{t('Remove…')}</SourceSettingsButton>,
+      below(rowId))];
+  };
+  const optionRows = (model, name, efforts) => {
+    const imagesId = `model-${model.model}-images`, nameId = `model-${model.model}-name`;
+    const listedImages = modelAcceptsImages(model), imagesOff = paramsOf(model).images === false;
+    return [
+      settingRow(nameId, t('Display name'), t('Shown in the model menu, the model button and sessions. Empty uses the default name.'),
+        <ModelNameField model={model} names={config.modelNames} coreId={coreId} onSave={onSave} onError={message => setNameErrors(value => ({ ...value, [nameId]: message }))}/>,
+        nameErrors[nameId] ? { below: <span className="ss-row-error" title={nameErrors[nameId]}>{nameErrors[nameId]}</span> } : {}),
+      settingRow(imagesId, t('Image input'), listedImages
+        ? t('Attach and paste images for this model. Off keeps images out of the message box.')
+        : t('{core} lists this model as text only, so images can’t be sent to it.', { core: coreLabel }),
+        <SourceSwitch label={t('{name} image input', { name })} checked={listedImages && !imagesOff} disabled={!listedImages}
+          onChange={value => void commit(imagesId, settings => setModelParam(settings, model.model, 'images', value ? undefined : false, coreId))}/>, below(imagesId)),
+      ...(efforts.length ? [settingRow(`model-${model.model}-effort`, t('Default reasoning effort'), t('Applied when you switch to this model.'),
+        effortSelect(model, name, efforts), below(`model-${model.model}-effort`))] : []),
+      ...(takesParams ? [
+        settingRow(`model-${model.model}-maxTokens`, t('Max output tokens'), t('{min}–{max}. Empty uses the model’s default.', { min: MAX_TOKENS_MIN.toLocaleString('en-US'), max: MAX_TOKENS_MAX.toLocaleString('en-US') }),
+          paramField(model, 'maxTokens', { label: t('{name} max output tokens', { name }), min: MAX_TOKENS_MIN, max: MAX_TOKENS_MAX, step: 1 }), below(`model-${model.model}-maxTokens`)),
+        settingRow(`model-${model.model}-temperature`, t('Temperature'), t('0–2. Lower is more focused, higher more varied. Empty uses the model’s default.'),
+          paramField(model, 'temperature', { label: t('{name} temperature', { name }), min: 0, max: 2, step: 0.1 }), below(`model-${model.model}-temperature`)),
+        settingRow(`model-${model.model}-contextWindow`, t('Context window'), contextHelp,
+          paramField(model, 'contextWindow', { label: t('{name} context window', { name }) }), below(`model-${model.model}-contextWindow`)),
+      ] : []),
+      ...removeRows(model, name),
     ];
-    return <SettingsGroup key={model.model} title={name} rows={rows}/>;
-  });
-  // Any other core: one row per listed model (Default badge, description, efforts, Fast) with its default effort, and on
-  // a core that reads modelParams its Max output tokens and Temperature (main sends them, decorate()).
-  const paramRows = (model, name) => modelParams ? [
-    settingRow(`model-${model.model}-maxTokens`, t('Max output tokens'), t('{min}–{max}. Empty uses the model’s default.', { min: MAX_TOKENS_MIN.toLocaleString('en-US'), max: MAX_TOKENS_MAX.toLocaleString('en-US') }),
-      paramField(model, 'maxTokens', { label: t('{name} max output tokens', { name }), min: MAX_TOKENS_MIN, max: MAX_TOKENS_MAX, step: 1 }), { indent: true, ...below(`model-${model.model}-maxTokens`) }),
-    settingRow(`model-${model.model}-temperature`, t('Temperature'), t('0–2. Lower is more focused, higher more varied. Empty uses the model’s default.'),
-      paramField(model, 'temperature', { label: t('{name} temperature', { name }), min: 0, max: 2, step: 0.1 }), { indent: true, ...below(`model-${model.model}-temperature`) }),
-    settingRow(`model-${model.model}-contextWindow`, t('Context window'), contextHelp,
-      paramField(model, 'contextWindow', { label: t('{name} context window', { name }) }), { indent: true, ...below(`model-${model.model}-contextWindow`) }),
-  ] : [];
-  const modelRows = models.filter(model => model.hidden !== true).flatMap(model => {
-    const name = model.displayName || model.model, efforts = effortsOf(model), speeds = speedTiersForModel(model), fast = !!fastTierForModel(model) || speeds.length > 0;
-    const meta = (efforts.length > 0 || fast) && <span className="msx-model-meta">
-      {efforts.length > 0 && <span><span className="msx-model-meta-label">{t('Reasoning efforts')}</span>{' '}
-        {efforts.map((value, index) => <React.Fragment key={value}>{index ? ' · ' : ''}<span data-top-tier={isTopTierEffort(value) || undefined}>{effortName(value)}</span></React.Fragment>)}</span>}
-      {fast && <span className="msx-badge">{speeds.length > 1 ? t('{speeds} available', { speeds: speeds.map(tier => tier.name).join(' · ') }) : t('Fast available')}</span>}
+  };
+  const listedModels = models.filter(model => !isRemoved(model.model));
+  const modelCards = listedModels.map(model => {
+    const defaultName = defaultModelName(model), name = customModelName(config.modelNames, coreId, model.model) || defaultName;
+    const efforts = effortsOf(model), speeds = speedTiersForModel(model), fast = !!fastTierForModel(model) || speeds.length > 0;
+    const owner = ownerOf(model), rows = optionRows(model, name, efforts);
+    // The efforts as one range chip (every effort in its tooltip, the top tier in the accent) and Fast its own chip.
+    const chips = (efforts.length > 0 || fast) && <span className="msx-chips">
+      {efforts.length > 0 && <span className="msx-chip" title={`${t('Reasoning efforts')}: ${efforts.map(effortName).join(' · ')}`} aria-label={`${t('Reasoning efforts')}: ${efforts.map(effortName).join(', ')}`}>
+        {efforts.length > 1 && <>{effortName(efforts[0])}{' – '}</>}<span data-top-tier={isTopTierEffort(efforts[efforts.length - 1]) || undefined}>{effortName(efforts[efforts.length - 1])}</span></span>}
+      {fast && <span className="msx-chip" data-fast="">{speeds.length > 1 ? speeds.map(tier => tier.name).join(' · ') : t('Fast')}</span>}
     </span>;
-    return [settingRow(`model-${model.model}`, <span className="msx-model-name">{name}{model.isDefault && <span className="msx-badge">{t('Default')}</span>}</span>,
-      (model.description || meta) && <span className="msx-model-desc">{model.description && <span>{model.description}</span>}{meta}</span>,
-      efforts.length ? effortSelect(model, name, efforts) : null, below(`model-${model.model}-effort`)), ...paramRows(model, name)];
+    const badges = <>{model.isDefault && <span className="msx-badge">{t('Default')}</span>}
+      {removed.has(model.model) ? <span className="msx-badge">{t('Removed')}</span>
+        : owner && <span className="msx-badge" title={t('Added with the {provider} provider', { provider: owner.provider.displayName || owner.provider.route })}>{t('Added')}</span>}</>;
+    const head = <span className="msx-card-head">
+      <span className="msx-card-main">
+        <span className="msx-model-name text-body settings-row-title">{name}{badges}</span>
+        {(name !== model.model || model.description) && <span className="msx-card-sub">
+          {name !== model.model && <code className="msx-price-id">{model.model}</code>}
+          {model.description && <span className="msx-card-desc">{model.description}</span>}
+        </span>}
+      </span>
+      {chips}
+    </span>;
+    const open = allOpen || Object.keys(paramsOf(model)).length > 0 || !!customModelName(config.modelNames, coreId, model.model) || removing === model.model || removed.has(model.model);
+    return <div key={model.model} className="msx-card" data-setting-id={`model-${model.model}`} data-model-card={model.model}>
+      {rows.length ? <SourceDisclosure className="msx-card-disclosure" triggerClassName="msx-card-trigger" caret="end" defaultOpen={open} label={head} ariaLabel={t('{name} options', { name })}>
+        <div className="settings-group-dividers msx-card-rows">{rows.map(row => <SettingRow key={row.id} row={row}/>)}</div>
+      </SourceDisclosure> : <div className="msx-card-trigger msx-card-static">{head}</div>}
+    </div>;
   });
+  const modelsGroup = <section className="ss-group msx-models">
+    <h3 tabIndex={-1} className="text-heading-semibold settings-row-title">{deepseek ? t('Models') : t('{core} models', { core: coreLabel })}</h3>
+    {listedModels.length > 0 && <p className="msx-note">{deepseek ? t('Defaults for every DeepSeek session; changes apply from the next request. top_p is not supported by the DeepSeek Harness adapter.')
+      : t('Pick the model new sessions use in Settings › Code › Model and permissions, or in the composer. A default effort set here applies whenever you switch to that model.')}</p>}
+    {modelSearch && <input type="search" data-cds="TextInput" className="cds-input cds-reset msx-model-search" aria-label={t('Search models')} placeholder={t('Search models')}
+      value={modelQuery} spellCheck={false} autoComplete="off" onChange={event => setModelQuery(event.target.value)}/>}
+    {modelCards.length ? <div className="msx-cards">{modelCards}</div>
+      : <p className="msx-empty">{modelQuery.trim() && modelSearch ? t('No matching models') : connected ? t('No models are available yet.') : t('Connect to load the model list.')}</p>}
+  </section>;
+  const matched = searching ? new Set(models) : null;
+  const removedShown = matched ? removedModels.filter(model => matched.has(model)) : removedModels;
+  const removedGroup = removedModels.length > 0 && <SettingsGroup title={t('Removed models')} rows={removedShown.map(model => {
+    const rowId = `model-${model.model}-restore`, name = customModelName(config.modelNames, coreId, model.model) || defaultModelName(model);
+    return settingRow(rowId, name, name !== model.model ? <code className="msx-name-id">{model.model}</code> : null,
+      <SourceSettingsButton size="sm" aria-label={t('Restore {name}', { name })}
+        onClick={() => void commit(rowId, settings => setModelParam(settings, model.model, 'hidden', undefined, coreId))}>{t('Restore')}</SourceSettingsButton>, below(rowId));
+  })}>
+    {searching && !removedShown.length && <p className="msx-empty">{t('No matching models')}</p>}
+  </SettingsGroup>;
 
   // ---- Pricing
   const officialPrices = official.prices || {};
@@ -709,11 +821,12 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
     <div className="msx-actions">
       <SourceSettingsButton size="sm" variant="ghost" disabled={!!providerBusy} aria-label={t('Edit {name}', { name: provider.displayName || provider.route })} onClick={() => setProviderDialog({ initial: provider })}>{t('Edit')}</SourceSettingsButton>
       <SourceSettingsButton size="sm" disabled={!!providerBusy} busy={providerBusy === provider.route} aria-label={t('Remove {name}', { name: provider.displayName || provider.route })}
-        onClick={() => void providerCall(provider.route, { op: 'provider-remove', route: provider.route }).catch(error => setProviders(value => ({ ...value, error: error?.message || String(error) })))}>{t('Remove')}</SourceSettingsButton>
+        onClick={() => setRemovingProvider(provider)}>{t('Remove')}</SourceSettingsButton>
     </div>));
   const providerGroup = customProviders && providers.available && <SettingsGroup title={t('Custom providers')} rows={providerRows}>
     {!providerRows.length && <p className="msx-empty">{deepseek ? t('Add an OpenAI-compatible endpoint to use its models next to DeepSeek’s.') : t('Add an OpenAI-compatible endpoint, such as a relay or a self-hosted server, to use its models in {core}.', { core: coreLabel })}</p>}
     {providers.error && <p className="ss-row-error msx-provider-error" role="alert">{providers.error}</p>}
+    {!deepseek && keysLockedNote(providers)}
     <div className="msx-add-row msx-provider-actions">
       <SourceSettingsButton size="sm" icon="Add" disabled={!!providerBusy} onClick={() => setProviderDialog({ initial: null })}>{t('Add provider')}</SourceSettingsButton>
       {providers.changed && <><span className="msx-pending" role="status">{t('Restart the core to apply.')}</span>
@@ -721,6 +834,12 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
     </div>
   </SettingsGroup>;
 
+  const removeProvider = provider => void providerCall(provider.route, { op: 'provider-remove', route: provider.route })
+    .catch(error => setProviders(value => ({ ...value, error: error?.message || String(error) }))).finally(() => setRemovingProvider(null));
+  const removeProviderNode = removingProvider && <SourceConfirmationDialog title={t('Remove {name}?', { name: removingProvider.displayName || removingProvider.route })}
+    body={t('Its endpoint, model list and saved API key are deleted from this Mac. Its models leave the model menu after the core restarts.')}
+    confirmLabel={t('Remove')} confirmVariant="danger" layer={SETTINGS_LAYER} pending={providerBusy === removingProvider.route}
+    onCancel={() => setRemovingProvider(null)} onConfirm={() => removeProvider(removingProvider)}/>;
   const providerDialogNode = providerDialog && <ProviderDialog initial={providerDialog.initial} protocols={providers.protocols?.length ? providers.protocols : [...PROVIDER_PROTOCOLS]} harness={deepseek} coreLabel={coreLabel}
     onCancel={() => setProviderDialog(null)}
     onSubmit={async ({ provider, previousRoute, apiKey }) => {
@@ -733,33 +852,31 @@ export function SourceModelsSettings({ config = {}, boot, engine, desktopCall, o
   if (!deepseek) return <div className="msx-page" data-models-layout={codexProvider ? 'codex' : 'core'}>
     {notice}
     {codexProvider && <CodexConnectionGroup core={coreLabel} desktopCall={desktopCall} onReconnect={onReconnect}/>}
-    {modelSearch && <input type="search" data-cds="TextInput" className="cds-input cds-reset msx-model-search" aria-label={t('Search models')} placeholder={t('Search models')}
-      value={modelQuery} spellCheck={false} autoComplete="off" onChange={event => setModelQuery(event.target.value)}/>}
-    <SettingsGroup title={t('{core} models', { core: coreLabel })} rows={modelRows}>
-      {!modelRows.length && <p className="msx-empty">{modelQuery.trim() && modelSearch ? t('No matching models') : connected ? t('No models are available yet.') : t('Connect to load the model list.')}</p>}
-    </SettingsGroup>
-    {modelRows.length > 0 && <p className="msx-note msx-models-note">{t('Pick the model new sessions use in Settings › Code › Model and permissions, or in the composer. A default effort set here applies whenever you switch to that model.')}</p>}
+    {modelsGroup}
+    {removedGroup}
     {codexProvider && <CodexResponseGroup core={coreLabel} desktopCall={desktopCall} connected={connected}/>}
-    {codexProvider && <CodexSubagentsGroup core={coreLabel} desktopCall={desktopCall} connected={connected} models={allModels}/>}
+    {codexProvider && <CodexSubagentsGroup core={coreLabel} desktopCall={desktopCall} connected={connected} models={allModels.filter(model => !isRemoved(model.model))}/>}
     {!codexProvider && providerGroup}
     {!codexProvider && providerDialogNode}
+    {!codexProvider && removeProviderNode}
   </div>;
 
-  // Advanced starts open when something in it was already changed.
-  const customized = Object.keys(saved.params).length > 0 || !!saved.prices;
+  // Advanced (pricing and custom providers) starts open when something in it was already changed.
+  const customized = !!saved.prices;
   return <div className="msx-page">
     {onQuickSetup && <SettingsGroup title={t('Quick setup')} rows={[settingRow('quick-setup', t('Connect another model'), t('Pick a vendor’s official API (DeepSeek, GLM, Kimi, Qwen, MiniMax, MiMo and more), test it and make it the default model.'),
       <SourceSettingsButton size="sm" onClick={onQuickSetup}>{t('Quick setup…')}</SourceSettingsButton>)]}/>}
     <ConnectionGroup deepseek={deepseek} desktopCall={desktopCall} onReconnect={onReconnect}/>
+    {modelsGroup}
+    {removedGroup}
     <SourceDisclosure className="msx-advanced" triggerClassName="msx-advanced-trigger" defaultOpen={customized}
-      label={<span className="msx-advanced-label"><span className="text-heading-semibold">{t('Advanced')}</span><span className="msx-advanced-hint">{t('Model defaults, pricing and custom providers')}</span></span>}>
+      label={<span className="msx-advanced-label"><span className="text-heading-semibold">{t('Advanced')}</span><span className="msx-advanced-hint">{t('Pricing and custom providers')}</span></span>}>
     <div className="msx-advanced-body">
-    <p className="msx-note">{t('Defaults for every DeepSeek session; changes apply from the next request. top_p is not supported by the DeepSeek Harness adapter.')}</p>
-    {modelGroups.length ? modelGroups : <SettingsGroup title={t('Model defaults')}><p className="msx-empty">{connected ? t('No models are available yet.') : t('Connect to load the model list.')}</p></SettingsGroup>}
     {pricingGroup}
     {providerGroup}
     </div>
     </SourceDisclosure>
     {providerDialogNode}
+    {removeProviderNode}
   </div>;
 }

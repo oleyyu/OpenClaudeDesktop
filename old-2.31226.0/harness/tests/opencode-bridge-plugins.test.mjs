@@ -140,27 +140,8 @@ function planThread(flavor) {
 }
 
 const PLAN_QUESTIONS = {
-  mimo: [{ key: 'plan_exit', header: 'Plan', question: 'Plan at plan.md is complete. Would you like to switch to the build agent and start implementing?', options: [{ label: 'Yes' }, { label: 'No' }] }],
   opencode: [{ header: 'Build Agent', custom: false, question: 'Plan at plan.md is complete. Would you like to switch to the build agent and start implementing?', options: [{ label: 'Yes' }, { label: 'No' }] }],
 }
-
-test('MiMo: "Keep planning" feedback is the plan_exit answer, so MiMo refines the plan in the same turn', async () => {
-  const { thread, replies, answer } = planThread('mimo')
-  answer(['Keep planning', 'also add tests for the parser'])
-  await thread.onQuestion({ id: 'que_1', sessionID: 'ses_plan', questions: PLAN_QUESTIONS.mimo })
-  assert.deepEqual(replies.map((reply) => reply.answers), [[['also add tests for the parser']]])
-  assert.equal(thread.queue.length, 0, 'nothing is held back for a later message')
-  // A bare "Keep planning" is MiMo's No (it asks what to refine).
-  answer(['Keep planning'])
-  await thread.onQuestion({ id: 'que_2', sessionID: 'ses_plan', questions: PLAN_QUESTIONS.mimo })
-  assert.deepEqual(replies.at(-1).answers, [['No']])
-  assert.equal(thread.queue.length, 0)
-  // Feedback that reads as MiMo's own Yes is never sent as an approval.
-  answer(['Yes'])
-  await thread.onQuestion({ id: 'que_3', sessionID: 'ses_plan', questions: PLAN_QUESTIONS.mimo })
-  assert.deepEqual(replies.at(-1).answers, [['No']])
-  assert.equal(thread.queue.length, 1)
-})
 
 test('OpenCode: "Keep planning" answers No (the turn ends) and the feedback runs as the next message', async () => {
   const { thread, replies, answer } = planThread('opencode')

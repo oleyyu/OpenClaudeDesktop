@@ -16,9 +16,21 @@
  *     also denies notebook_edit, which the alias does not hide.
  * MCP tools are named <server>_<tool> (both sanitized); a turned-off server
  * denies `<server>_*`.
+ *
+ * `disabled` names a tool as the model request names it (`webfetch`, `browser_cpu_start`, `chrome-devtools_emulate`);
+ * `disabledServers` names an MCP server as it is configured (`chrome-devtools`).
+ * OpenCode 2.x takes a tool out of a request by the action it checks the tool under, which is not always the tool's
+ * name (every browser_* tool asks `browser`, opencode_worktree_remove asks `edit`): a deny rule naming such a tool
+ * matches nothing. There the selection also goes into the session's runtime file and the bridge's plugin drops the
+ * named tools from each step's tool list (v2/plugin.js dropDisabledTools). `disabled: ['browser']` is a rule again:
+ * it turns off every browser_* tool.
  */
 
+import { globalAppMcpServers } from './app-tools.js'
+
 const MAX_NAMES = 512
+/** `/btw` throwaway side-question sessions run with every tool omitted from the model request (`*` → deny). */
+export const SIDE_QUESTION_TOOLS = Object.freeze({ disabled: Object.freeze(['*']), disabledServers: Object.freeze([]) })
 const EDIT_FAMILY = new Set(['edit', 'write', 'apply_patch', 'patch', 'multiedit'])
 // MiMo's file-changing tools: all ask the `edit` permission (external-directory.ts askEditUnlessMemory).
 const PER_TOOL_EDITS = new Set(['edit', 'write', 'apply_patch', 'multiedit', 'notebook_edit'])
@@ -84,21 +96,37 @@ export function mergeToolSelections(a, b) {
   return normalizeToolSelection({ disabled: [...a.disabled, ...b.disabled], disabledServers: [...a.disabledServers, ...b.disabledServers] })
 }
 
+/**
+ * Effective tool selection for a session:
+ *   - `sideQuestion`: denies `*` (every builtin and MCP tool omitted from the model request);
+ *   - sessionless thread (`appTools` configured, no `appToolsSession` / `runtime.appTools.session`): denies global
+ *     `code_desktop` and `chrome-devtools` MCP servers, whose calls the app refuses without a session anyway;
+ *   - main interactive session (`appToolsSession` present): returns `selection` untouched.
+ */
+export function effectiveToolSelection(selection, { appTools = null, devtools = null, appToolsSession, runtime = null, sideQuestion = false } = {}) {
+  if (sideQuestion === true) return { disabled: ['*'], disabledServers: [] }
+  if (!appTools) return selection ?? null
+  const session = appToolsSession !== undefined ? appToolsSession : runtime?.appTools?.session
+  if (typeof session === 'string' && session) return selection ?? null
+  return mergeToolSelections(selection ?? null, { disabled: [], disabledServers: globalAppMcpServers(appTools, devtools) })
+}
+
 /** The permission a deny rule names to turn a tool off. */
 export const permissionOf = (tool, flavor) => (shared(flavor) && EDIT_FAMILY.has(tool) ? 'edit' : tool)
 
-/** Trailing deny rules for a selection. */
-export function denyRules(selection, flavor) {
-  if (!selection) return []
+/** Trailing deny rules for a selection (with optional session/appTools scoping). */
+export function denyRules(selection, flavor, options) {
+  const effective = options ? effectiveToolSelection(selection, options) : selection
+  if (!effective) return []
   const rules = []
   const seen = new Set()
   const add = (permission) => { if (!seen.has(permission)) { seen.add(permission); rules.push({ permission, pattern: '*', action: 'deny' }) } }
-  for (const name of selection.disabled) {
+  for (const name of effective.disabled) {
     add(permissionOf(name, flavor))
     // MiMo: the `edit` alias hides edit, write, apply_patch and multiedit, not notebook_edit.
     if (name === 'edit' && !shared(flavor)) add('notebook_edit')
   }
-  for (const server of selection.disabledServers) add(`${sanitizeMcp(server)}_*`)
+  for (const server of effective.disabledServers) add(`${sanitizeMcp(server)}_*`)
   return rules
 }
 

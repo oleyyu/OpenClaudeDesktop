@@ -38,3 +38,75 @@ export function sourceFilter(sourceKinds) {
   const interactive = kinds === null || kinds.some((kind) => !kind.startsWith('subAgent'))
   return (header) => (header?.origin === 'subagent' ? subAgents : interactive)
 }
+
+/**
+ * Root-conversation `ccd_turn` tools denied on subagents (`index.js` `SUBAGENT_TURN_TOOLS`).
+ */
+export const SUBAGENT_TURN_TOOLS = new Set(['mcp__code_desktop__update_plan', 'mcp__code_desktop__wrap_up'])
+
+/**
+ * Raw `code_desktop` tool names that belong strictly to the root interactive conversation
+ * (turn-plan `ccd_turn`, `mainOnly` orchestration, `load_tools` lazy-group mutator,
+ * top-level `ReportFindings`, interactive consent/wakeup sheets, monitors, cron, and window/routine management)
+ * and must NOT be exposed in subagent tool schemas.
+ */
+export const SUBAGENT_DENIED_APP_TOOL_NAMES = new Set([
+  'update_plan',
+  'wrap_up',
+  'load_tools',
+  'ReportFindings',
+  'Workflow',
+  'WorkflowStop',
+  'CronCreate',
+  'CronList',
+  'CronDelete',
+  'mark_chapter',
+  'set_session_title',
+  'start_session',
+  'hand_off_to_session',
+  'list_start_targets',
+  'send_message',
+  'SendMessage',
+  'AskUserQuestion',
+  'EnterPlanMode',
+  'ExitPlanMode',
+  'RequestCredential',
+  'ScheduleWakeup',
+  'Monitor',
+  'MonitorStop',
+  'spawn_task',
+  'dismiss_task',
+  'get_window_layout',
+  'open_session_in',
+  'close_split',
+  'set_sidebar_collapsed',
+  'launch_code_session',
+  'request_cowork_directory',
+  'allow_cowork_file_delete',
+  'save_skill',
+  'propose_skills',
+  'list_scheduled_tasks',
+  'create_scheduled_task',
+  'update_scheduled_task',
+  'delete_scheduled_task',
+  'run_scheduled_task',
+  'list_task_runs',
+  'request_access',
+  'request_full_control',
+  'release_full_control',
+  'request_teach_access',
+  'teach_step',
+  'teach_batch',
+])
+
+/**
+ * Whether a `mcp__<serverName>__<tool>` public name from OpenClaude Desktop's app-tools server
+ * is eligible to be snapshotted onto a sub-agent's scope.
+ */
+export function isSubagentAllowedAppTool(publicName, serverName = 'code_desktop') {
+  const prefix = `mcp__${serverName}__`
+  if (typeof publicName !== 'string' || !publicName.startsWith(prefix)) return false
+  if (SUBAGENT_TURN_TOOLS.has(publicName)) return false
+  const rawName = publicName.slice(prefix.length)
+  return Boolean(rawName) && !SUBAGENT_DENIED_APP_TOOL_NAMES.has(rawName)
+}

@@ -1,7 +1,7 @@
 import React,{useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {Icon} from './icons.jsx';
 import {SourceSettingsButton} from './source-settings-button.jsx';
-import {createDismissedTasksStore,createTaskRowsStore,loopDaysLeft,stopsInLabel,monitorTasks,previewServerTasks,scheduledLoops,taskKindLabel,taskOutput,taskSections} from './background-tasks-model.mjs';
+import {createDismissedTasksStore,createTaskRowsStore,sharedTaskRowsStore,loopDaysLeft,stopsInLabel,monitorTasks,previewServerTasks,scheduledLoops,taskKindLabel,taskOutput,taskSections,restorableRunningTaskIds,settledStoppingTaskIds} from './background-tasks-model.mjs';
 import { formatDuration } from './command-row-model.mjs';
 import { SourceAnsiText } from './source-ansi-text.jsx';
 import { SourceCommandLine } from './source-command.jsx';
@@ -12,7 +12,7 @@ import { localizeBridgeText } from './bridge-text-model.mjs';
 // ES/wS/TS: one dismissed-task store for the pane header's Clear button and the list.
 export const dismissedTasksStore=createDismissedTasksStore((()=>{try{return globalThis.localStorage;}catch{return null;}})());
 // c03935b01 openTaskRowsBySession / stoppingIdsBySession: open rows and pending stops outlive the pane and session switches.
-export const taskRowsStore=createTaskRowsStore();
+export const taskRowsStore=sharedTaskRowsStore;
 /** rw (cccc2cf0a :12505-12522): the header's ghost Trash button; aria-disabled (opacity) while nothing has finished. */
 export function SourceClearFinishedTasks({sessionId,store=dismissedTasksStore}){
  const finished=useSyncExternalStore(store.subscribe,()=>store.finished(sessionId));
@@ -69,7 +69,7 @@ function PreviewServerCard({server,stopping,onStop}){const failed=server.status=
   {stopping?<span aria-hidden="true">{t('Stopping…')}</span>:server.status==='starting'?<span>{t('Starting…')}</span>:failed?<span className="sbt-failed">{t('Failed')}</span>:null}
   {!failed&&Number.isFinite(server.startedAt)&&<Uptime startedAt={server.startedAt}/>}
  </div>{server.port?<div className="sbt-meta"><span>{`localhost:${server.port}`}</span></div>:null}</div></div></div>;}
-export function SourceBackgroundTasks({tasks:coreTasks,sessionId,onOpen,onStop,renderWorkflow,focusTask,onFocusDone,error,finishedExpanded=false,onFinishedExpanded,desktop=globalThis.desktop}){
+export function SourceBackgroundTasks({tasks:coreTasks,sessionId,onOpen,onStop,renderWorkflow,focusTask,onFocusDone,connected=true,workflowsLoaded=true,backgroundFresh=true,backgroundSettled=true,sessionLoaded=true,backgroundSnapshot=null,backgroundStarts=null,sharedTerminals=null,error,finishedExpanded=false,onFinishedExpanded,desktop=globalThis.desktop}){
  // Monitor commands are tasks of their own (Claude's monitor_mcp rows); scheduled prompts are Loop / Once rows.
  const monitorFeed=useAppFeed(sessionId,desktop,'monitor-state','monitors','monitors'),loopFeed=useAppFeed(sessionId,desktop,'schedule-state','schedules','jobs'),loops=scheduledLoops(loopFeed);
  const tasks=React.useMemo(()=>[...coreTasks,...monitorTasks(monitorFeed)],[coreTasks,monitorFeed]);
@@ -83,14 +83,21 @@ export function SourceBackgroundTasks({tasks:coreTasks,sessionId,onOpen,onStop,r
  const stopServer=server=>{if(!desktop?.call||!rowsStore.markStopping(sessionId,'server',server.id))return;root.current?.focus();desktop.call('preview-server-stop',{sessionId,name:server.name}).catch(e=>{rowsStore.releaseStopping(sessionId,'server',server.id);if(alive.current)setNotice(localizeBridgeText(e?.message||''));});};
  const dismissedIds=useSyncExternalStore(dismissedTasksStore.subscribe,()=>dismissedTasksStore.dismissed(sessionId)),[notice,setNotice]=useState(''),root=useRef(null),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- const runningIds=tasks.filter(t=>t.status==='running').map(t=>t.id),visible=tasks.filter(t=>t.status==='running'||!dismissedIds.includes(t.id)),sections=taskSections(visible);
- // iw: a dismissed task running again comes back.
- useEffect(()=>{dismissedTasksStore.restore(sessionId,runningIds);},[runningIds.join('\0'),sessionId,dismissedIds]);
+ const restorableIds=restorableRunningTaskIds(tasks,{snapshot:backgroundSnapshot,starts:backgroundStarts,sharedKnown:sharedTerminals,backgroundFresh});
+ const restorableKey=restorableIds.join('\0');
+ const visible=tasks.filter(t=>t.status==='running'||!dismissedIds.includes(t.id)),sections=taskSections(visible);
+ // iw: a dismissed task running again comes back (never re-fired on peer storage dismiss events).
+ useEffect(()=>{if(restorableKey)dismissedTasksStore.restore(sessionId,restorableKey.split('\0'));},[restorableKey,sessionId]);
  // The header's Clear button (SourceClearFinishedTasks) clears what this list shows as finished.
  const finishedIds=sections.finished.map(t=>t.id);
  useLayoutEffect(()=>{dismissedTasksStore.setFinished(sessionId,finishedIds);},[sessionId,finishedIds.join('\0')]);
- // A stop settles once its task is no longer running; a Monitor missing before the feed answers is still unknown.
- useEffect(()=>{if(tasks.some(t=>t.status==='stopped'&&stopping.has(t.id)))setNotice(t('Task stopped'));rowsStore.releaseStopping(sessionId,'task',[...stopping].filter(id=>{const task=tasks.find(t=>t.id===id);return task?task.status!=='running':monitorFeed!==null||!id.startsWith('monitor:');}));},[tasks,stopping,monitorFeed,sessionId]);
+ // A stop settles only on an explicit terminal status or confirmed absence once its feed/snapshot is loaded.
+ useEffect(()=>{
+  if(tasks.some(t=>t.status==='stopped'&&stopping.has(t.id)))setNotice(t('Task stopped'));
+  if(!stopping.size)return;
+  const settled=settledStoppingTaskIds(stopping,tasks,{connected,backgroundSettled,workflowsLoaded,monitorsLoaded:monitorFeed!==null,sessionLoaded});
+  if(settled.length)rowsStore.releaseStopping(sessionId,'task',settled);
+ },[tasks,stopping,monitorFeed,connected,backgroundSettled,workflowsLoaded,sessionLoaded,sessionId]);
  useEffect(()=>{if(!focusTask)return;rowsStore.setRowsOpen(sessionId,[focusTask],true);if(sections.finished.some(t=>t.id===focusTask))onFinishedExpanded(true);const frame=requestAnimationFrame(()=>{root.current?.querySelector(`[data-task-id="${CSS.escape(focusTask)}"]`)?.scrollIntoView({block:'start'});onFocusDone?.();});return()=>cancelAnimationFrame(frame);},[focusTask]);
  useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(timer);},[notice]);
  async function stop(task){if(!rowsStore.markStopping(sessionId,'task',task.id))return;root.current?.focus();setNotice(t('Stop requested…'));try{if(task.monitorId&&desktop?.call)await desktop.call('monitor-stop',{sessionId,id:task.monitorId});else await onStop(task);}catch(e){rowsStore.releaseStopping(sessionId,'task',task.id);if(alive.current){setNotice(t('Couldn’t stop the task — check your connection and try again.')+' '+localizeBridgeText(e.message));}}}
@@ -106,10 +113,10 @@ function TaskCard({task,sessionId,expanded,stopping,onStop,onOpen,onToggle}) {
  return <div data-task-id={task.id} className="sbt-card" data-status={task.status} data-expandable={expandable||undefined}>
   <div className="sbt-card-body"><div className="sbt-top">
    {expandable?<button className="sbt-title" aria-label={t('Background task: {task}',{task:task.description})} aria-expanded={expanded} onClick={onToggle}>{title}</button>:<span className="sbt-title">{title}</span>}
-   {running&&task.stoppable!==false&&(task.kind==='bash'||task.turnId)&&<SourceSettingsButton size="sm" variant="secondary" icon="Stop" iconSize="auto" iconOnly className="sbt-stop epitaxy-task-row-secondary" aria-label={t('Stop this task')} busy={stopping} disabled={stopping} onClick={onStop}/>}
+   {running&&task.stoppable!==false&&(task.kind==='bash'||task.turnId||task.stoppable===true)&&<SourceSettingsButton size="sm" variant="secondary" icon="Stop" iconSize="auto" iconOnly className="sbt-stop epitaxy-task-row-secondary" aria-label={t('Stop this task')} busy={stopping} disabled={stopping} onClick={onStop}/>}
   </div><div className="sbt-metadata"><div className="sbt-meta">
    <span className="sbt-kind">{taskKindLabel(task)}</span>
-   {running?stopping?<span>{t('Stopping…')}</span>:null:<span className={task.status==='failed'?'sbt-failed':''}>{({completed:t('Completed'),failed:t('Failed'),stopped:t('Stopped'),unknown:t('Status unavailable')})[task.status]}</span>}
+   {running?stopping?<span>{t('Stopping…')}</span>:null:<span className={task.status==='failed'?'sbt-failed':''}>{({completed:t('Completed'),failed:t('Failed'),stopped:t('Stopped'),denied:t('Denied'),unknown:task.disconnected?t('Disconnected'):t('Status unavailable')})[task.status]}</span>}
    <Elapsed task={task}/>
    {running&&Number.isFinite(task.stopsAt)&&<StopsIn stopsAt={task.stopsAt}/>}
   </div>{hasDetails&&<div className="sbt-meta">

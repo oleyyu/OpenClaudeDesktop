@@ -153,8 +153,9 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
   // Mod-e inline code (Tiptap Code), Mod-Alt-c code block (CodeBlock), Backspace in an empty or leading code block
   // (CodeBlock clearNodes), and the arrows that leave a code block at the draft's ends (shared-5 Bk; exitOnArrowDown).
   const plugins=()=>[hintPlugin(setHint),keywordPlugin(()=>latest.current.keywordHighlight===true),linkBubblePlugin(view=>reportLink.current?.(view)),commandSeparatorPlugin(),history(),keymap({'Backspace':(state,dispatch)=>selectCommandBefore(state,dispatch)||clearCodeBlock(state,dispatch),'Shift-Enter':(state,dispatch)=>{dispatch(state.tr.insertText('\n'));return true;},'Alt-Enter':(state,dispatch)=>{dispatch(state.tr.insertText('\n'));return true;},'Mod-z':undo,'Shift-Mod-z':redo,'Mod-y':redo,'Mod-e':toggleInlineCode,'Mod-Alt-c':toggleCodeBlock,'ArrowUp':exitCodeBlockUp,'ArrowDown':exitCodeBlockDown}),keymap(baseKeymap)];
+  const dictationRuns=new Set();
   const editor=new EditorView({mount:input},{state:EditorState.create({schema:composerSchema,doc:documentFor(latest.current.value),plugins:plugins()}),editable:()=>!latest.current.disabled,attributes:()=>({class:latest.current.props.className}),nodeViews:{command_chip:commandNodeView,mention:(node,current,getPos)=>mentionNodeView(node,current,getPos,latest)},
-   dispatchTransaction(tr){const state=editor.state.applyTransaction(tr).state;editor.updateState(state);input.dataset.empty=composerText(state.doc)?'false':'true';if(tr.docChanged&&!pendingValue.current){echoes.current.sent(composerText(state.doc));latest.current.onChange?.({target:input,currentTarget:input});}},
+   dispatchTransaction(tr){const state=editor.state.applyTransaction(tr).state;editor.updateState(state);if(tr.docChanged)for(const run of dictationRuns)run(tr);input.dataset.empty=composerText(state.doc)?'false':'true';if(tr.docChanged&&!pendingValue.current){echoes.current.sent(composerText(state.doc));latest.current.onChange?.({target:input,currentTarget:input});}},
    handleDOMEvents:{keydown(_view,event){if(latest.current.disabled)return true;latest.current.onKeyDown?.(event);
     // Escape is no editing key: one the composer left alone (an open menu's, an idle blur) goes on unprevented to the
     // document listeners (SourceMenu dismiss, main.jsx layers) instead of PM's captureKeyDown preventDefault.
@@ -205,6 +206,22 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
   input.insertSkill=command=>{if(latest.current.disabled)return false;editor.dispatch(closeHistory(skillTransaction(editor.state,command)));editor.dispatch(closeHistory(editor.state.tr));return true;};
   // An emoji pick (Kd command: deleteRange + insertContent(char)): the text offsets [start,end) become `text`.
   input.replaceText=(start,end,text)=>{if(latest.current.disabled)return;const doc=editor.state.doc,from=composerPosition(doc,start,1),to=Math.max(from,composerPosition(doc,end,-1));editor.dispatch(editor.state.tr.insertText(text,from,to).scrollIntoView());editor.focus();};
+  // Composer dictation (use-composer-dictation.js): the dictated run is a range of the document, replaced as the
+  // transcript grows. Other edits move it (typing at either edge stays outside it).
+  input.beginDictation=({unspaced=false}={})=>{if(latest.current.disabled||editor.isDestroyed)return null;
+   editor.dispatch(closeHistory(editor.state.tr));
+   let range={from:editor.state.selection.from,to:editor.state.selection.to},lead=null,written='';
+   const run=tr=>{if(tr.getMeta('composer-dictation'))return;range={from:tr.mapping.map(range.from,1),to:Math.max(tr.mapping.map(range.from,1),tr.mapping.map(range.to,-1))};};
+   dictationRuns.add(run);
+   return {
+    update(text){if(typeof text!=='string'||editor.isDestroyed||editor.composing||latest.current.disabled||!text)return false;
+     if(lead===null){const before=range.from>0?editor.state.doc.textBetween(Math.max(0,range.from-1),range.from,'\n','\ufffc'):'';lead=!unspaced&&before&&!/\s/.test(before)?' ':'';}
+     const value=lead+text;if(value===written)return true;
+     const from=Math.min(range.from,editor.state.doc.content.size),to=Math.min(Math.max(from,range.to),editor.state.doc.content.size);
+     let tr=editor.state.tr.insertText(value,from,to).setMeta('composer-dictation',true);if(editor.hasFocus())tr=tr.scrollIntoView();
+     editor.dispatch(tr);range={from,to:from+value.length};written=value;return true;},
+    end(){dictationRuns.delete(run);if(!editor.isDestroyed)editor.dispatch(closeHistory(editor.state.tr));},
+   };};
   // cc43287c9 :43979 focusAndInsert / ca80fca8d :15852-15866 br: a printable key typed while the focus was elsewhere in
   // the session pane lands at the end of the draft (the editor scrolls to it unless the draft was empty). onFocusInsert
   // lets the composer take a key itself ('!' on an empty editor turns bash mode on). False: the editor takes no typing.
@@ -223,7 +240,7 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
   input.resetComposer=()=>{pendingValue.current=null;echoes.current.clear();editor.updateState(EditorState.create({schema:composerSchema,doc:documentFor(latest.current.value),plugins:plugins()}));};
   syncValue.current=text=>{if(text===''&&composerText(editor.state.doc)!=='')input.resetComposer();else {const tr=reconcileComposerText(editor.state,text,{mentions:latest.current.mentions||[],chips:latest.current.chips||[]});if(tr)editor.dispatch(tr);}input.dataset.empty=composerText(editor.state.doc)?'false':'true';};
   input.dataset.empty=value?'false':'true';latest.current.inputRef?.(input);
-  return()=>{latest.current.inputRef?.(null);view.current=null;syncValue.current=null;pendingValue.current=null;resize.disconnect();children.disconnect();editor.destroy();editor.dom.removeEventListener('focus',report);editor.dom.removeEventListener('blur',report);setBubble(null);for(const key of ['value','selectionStart','selectionEnd','textRunStart','caretInCode','setSelectionRange','focus','insertCommand','insertMention','insertSkill','getCaretViewportRect','caretAtEdge','recallText','resetComposer','replaceText','focusAndInsert'])delete input[key];};
+  return()=>{latest.current.inputRef?.(null);view.current=null;syncValue.current=null;pendingValue.current=null;resize.disconnect();children.disconnect();editor.destroy();editor.dom.removeEventListener('focus',report);editor.dom.removeEventListener('blur',report);setBubble(null);for(const key of ['value','selectionStart','selectionEnd','textRunStart','caretInCode','setSelectionRange','focus','insertCommand','insertMention','insertSkill','getCaretViewportRect','caretAtEdge','recallText','resetComposer','replaceText','focusAndInsert','beginDictation'])delete input[key];};
  },[]);
  const previousScope=useRef(scope);
  // The keyword highlight follows Dynamic workflows, the trigger setting and alt+w (keywordHighlight).

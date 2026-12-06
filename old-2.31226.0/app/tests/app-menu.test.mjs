@@ -145,9 +145,9 @@ test('View zoom items follow index.chunk-ChZ67Jhw.js dNr: Actual Size only while
   const zoom=items.filter(item=>/Zoom|Actual Size/.test(item.label||''));
   assert.deepEqual(zoom.map(item=>[item.label,item.accelerator,item.id,item.visible,item.acceleratorWorksWhenHidden,item.enabled]),[
    ['Actual Size','CmdOrCtrl+0','actual-size',undefined,undefined,zoomed],
-   ['Zoom In','CmdOrCtrl+Plus',undefined,undefined,undefined,undefined],
+   ['Zoom In','CmdOrCtrl+Plus','zoom-in',undefined,undefined,true],
    ['Zoom In (indie cooler version)','CmdOrCtrl+=',undefined,false,true,undefined],
-   ['Zoom Out','CmdOrCtrl+-',undefined,undefined,undefined,undefined],
+   ['Zoom Out','CmdOrCtrl+-','zoom-out',undefined,undefined,true],
    ['Zoom In (numpad)','CmdOrCtrl+numadd',undefined,false,true,undefined],
    ['Zoom Out (numpad)','CmdOrCtrl+numsub',undefined,false,true,undefined],
    ['Actual Size (numpad)','CmdOrCtrl+num0','actual-size-numpad',false,true,zoomed]]);
@@ -243,7 +243,7 @@ test('main.cjs wires the lifecycle: before-quit before the shutdown handler, a n
  // so a quit the guard holds or the user cancels keeps the window's close-hides behavior.
  const shutdown=main.indexOf('installShutdownHandler(app, {');
  assert.ok(shutdown>0);
- assert.match(main.slice(shutdown),/^installShutdownHandler\(app, \{\s*guard: \(event\) => \{\s*if \(fileAutosaveQuitGate\.handle\(event\)\) return true;[\s\S]*?return quitGuard\.handle\(event\);\s*\},\s*onStart: \(\) => \{ quitting = true; try \{ savePopoutsForRelaunch\(\); \}/);
+ assert.match(main.slice(shutdown),/^installShutdownHandler\(app, \{\s*guard: \(event\) => \{\s*if \(fileAutosaveQuitGate\.handle\(event\)\) return true;[\s\S]*?return quitGuard\.handle\(event\);\s*\},\s*onStart: \(\) => \{ quitting = true;[\s\S]*?try \{ savePopoutsForRelaunch\(\); \}/);
  assert.doesNotMatch(main,/app\.on\("before-quit"/,'no listener marks a held quit as quitting');
  assert.match(main,/app\.on\("window-all-closed", \(\) => \{\}\);/);
  assert.doesNotMatch(main,/app\.quit\(\);\s*\}\);\s*menuBar = createMenuBar/,'closing the main window no longer quits');

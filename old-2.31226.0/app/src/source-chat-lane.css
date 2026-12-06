@@ -1,0 +1,42 @@
+/* Chat lane (0.3 → 0.1 port): the incognito notice, the Chats page, the export dialog and the web search nudge, in the
+   theme variables 0.1's 2.31226.0 pages and cards already use (light and dark). */
+.chat-incognito-notice {
+  display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; width: 100%; max-width: 768px;
+  margin: 0 auto; padding: 8px 12px; border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--cds-border-strong);
+  color: var(--cds-text-secondary); font-size: 13px; line-height: 19px;
+}
+.chat-incognito-notice > svg, .chat-incognito-notice > [data-icon] { flex: none; margin-top: 2px; color: var(--cds-text-primary); }
+.chat-incognito-notice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chat-incognito-notice-text strong { color: var(--cds-text-primary); font-weight: 500; }
+.chat-incognito-notice[data-chat-incognito="home"] { max-width: 640px; margin-bottom: 16px; }
+.chat-incognito-notice[data-chat-incognito="conversation"] { margin-bottom: 16px; }
+
+/* The Chats page (source-chats-page.jsx): the Projects page's frame, one row per chat. */
+.source-chat-tile-content[data-section="chats"] .conversation { padding: 0; justify-content: flex-start; }
+.surface-chats-page { width: 100%; padding-bottom: 24px; }
+.chats-page-list { margin: 0; padding: 0; list-style: none; }
+.chats-page-row { position: relative; display: flex; align-items: center; border-radius: 8px; }
+/* A hairline between rows (inset to the row's text), hidden next to a hovered row. */
+.chats-page-row + .chats-page-row::before { content: ""; position: absolute; top: 0; inset-inline: 12px; height: 1px; background: var(--cds-border-strong); pointer-events: none; }
+.chats-page-row:hover, .chats-page-row[data-menu-open] { background: var(--cds-fill-ghost-hover); }
+.chats-page-row:hover::before, .chats-page-row[data-menu-open]::before,
+.chats-page-row:hover + .chats-page-row::before, .chats-page-row[data-menu-open] + .chats-page-row::before { opacity: 0; }
+.chats-page-link { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 8px; color: inherit; text-decoration: none; outline: none; }
+.chats-page-link:focus-visible { box-shadow: var(--cds-focus-shadow); }
+.chats-page-more { flex: none; margin-inline-end: 8px; opacity: 0; }
+.chats-page-row:hover .chats-page-more, .chats-page-row[data-menu-open] .chats-page-more, .chats-page-more:focus-visible { opacity: 1; }
+
+/* Chats › Export chats (source-chat-export.jsx). */
+.chat-export-dialog .chat-export-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.chat-export-dialog .chat-export-range { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.chat-export-dialog .chat-export-points { margin: 0; padding-inline-start: 18px; list-style: disc; }
+
+/* The web search nudge before a Chat reply's footer (use-chat-tools.jsx): the incognito notice's card, smaller. */
+.chat-web-search-nudge { display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; max-width: 100%; margin: 8px 0 4px; padding: 8px 12px;
+  border-radius: 8px; box-shadow: inset 0 0 0 1px var(--cds-border-strong); color: var(--cds-text-secondary); font-size: 13px; line-height: 19px; }
+.chat-web-search-nudge > svg, .chat-web-search-nudge > [data-icon] { flex: none; margin-top: 2px; color: var(--cds-text-primary); }
+
+/* Reply versions in the turn footer (source-turn-footer.jsx): "2 / 3" between Previous / Next version. */
+.stf-versions { display: inline-flex; align-items: center; }
+.stf-version-count { min-width: 2.5em; padding: 0 2px; text-align: center; font-size: var(--cds-font-size-footnote, 12px); font-variant-numeric: tabular-nums; color: var(--cds-text-muted); }

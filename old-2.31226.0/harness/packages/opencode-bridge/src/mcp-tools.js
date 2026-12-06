@@ -6,6 +6,7 @@
  * streamable-HTTP POSTs for a remote server. Failures leave the list empty.
  */
 import { spawn } from 'node:child_process'
+import { killTree, platformSpawn } from './win-process.js'
 import { createHash } from 'node:crypto'
 
 const TIMEOUT_MS = 15000
@@ -16,7 +17,11 @@ const key = (config) => createHash('sha256').update(JSON.stringify(config ?? nul
 
 async function listStdio(config, signal) {
   const [command, ...args] = config.command
-  const child = spawn(command, args, { cwd: config.cwd, env: { ...process.env, ...(config.environment ?? {}) }, stdio: ['pipe', 'pipe', 'ignore'] })
+  // Windows: npx / uvx-style .cmd shims run through cmd.exe, without a console window (win-process.js).
+  const launch = platformSpawn(command, args, { cwd: config.cwd, env: { ...process.env, ...(config.environment ?? {}) }, stdio: ['pipe', 'pipe', 'ignore'] })
+  const child = spawn(launch.command, launch.args, launch.options)
+  // Windows: the server under cmd.exe goes with it (the tree), not just cmd.exe.
+  const end = (signal) => { if (process.platform === 'win32' && child.pid) killTree(child.pid); else try { child.kill(signal) } catch {} }
   const pending = new Map()
   let buffer = ''
   let seq = 0
@@ -42,7 +47,7 @@ async function listStdio(config, signal) {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
     return Promise.race([new Promise((resolve, reject) => pending.set(String(id), { resolve, reject })), exited])
   }
-  const onAbort = () => { try { child.kill('SIGKILL') } catch {} }
+  const onAbort = () => end('SIGKILL')
   signal.addEventListener('abort', onAbort, { once: true })
   try {
     await request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: CLIENT })
@@ -58,7 +63,8 @@ async function listStdio(config, signal) {
     return tools
   } finally {
     signal.removeEventListener('abort', onAbort)
-    try { child.stdin.end(); child.kill('SIGTERM') } catch {}
+    try { child.stdin.end() } catch {}
+    end('SIGTERM')
   }
 }
 
@@ -105,7 +111,8 @@ export class McpToolCache {
 
   /** The tools of one server config: [{name, description, readOnly}] (empty on failure). */
   async tools(name, config) {
-    if (!config || config.enabled === false) return []
+    // Off: 1.x's enabled:false, 2.x's disabled:true.
+    if (!config || config.enabled === false || config.disabled === true) return []
     const id = key(config)
     const hit = this.cache.get(name)
     if (hit?.key === id) return hit.promise
@@ -117,6 +124,7 @@ export class McpToolCache {
         // readOnly: the server marks the tool read-only and not destructive (MCP ToolAnnotations), so it needs no card.
         return tools.filter((tool) => typeof tool?.name === 'string').map((tool) => ({
           name: tool.name, description: typeof tool.description === 'string' ? tool.description : '',
+          ...(tool.inputSchema && typeof tool.inputSchema === 'object' ? { inputSchema: tool.inputSchema } : {}),
           readOnly: tool.annotations?.readOnlyHint === true && tool.annotations?.destructiveHint !== true,
         }))
       } catch (error) {

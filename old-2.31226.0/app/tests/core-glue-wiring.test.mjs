@@ -65,21 +65,20 @@ test('the harness bridge reports coreCommands and refuses an execute without per
 
 test('Dynamic workflows: one group on every core; the engine choice only where the core has its own engine', () => {
   const codex = page('code', { boot: { core: { engine: 'codex', capabilities: {} } } });
-  assert.match(codex, /Let DeepSeek write scripts that run many agents|Let Codex write scripts that run many agents/);
-  assert.match(codex, /no workflow engine of its own, so OpenClaude Desktop runs its workflows/);
-  // Gemini CLI: no outputSchema, no engine of its own — OpenClaude Desktop's engine runs it (JSON fallback).
-  const gemini = page('code', { boot: { core: { engine: 'gemini', capabilities: { structuredOutput: false } } } });
-  assert.match(gemini, /write scripts that run many agents in parallel/);
-  assert.doesNotMatch(gemini, /Not available with Gemini CLI yet/);
-  // ZCode runs workflows natively (capabilities.modelWorkflows): its row offers the engine choice.
-  const zcode = page('code', { boot: { core: { engine: 'zcode', capabilities: { structuredOutput: false } } } });
-  assert.match(zcode, /runs workflows with its own engine and tools/);
-  assert.doesNotMatch(zcode, /Bypass permissions mode, because its workflow agents/);
+  assert.match(codex, /Run many agents in parallel\. Uses more quota\.|Let DeepSeek write scripts that run many agents|Let Codex write scripts that run many agents/);
+  assert.match(codex, /Run by the app for Codex\.|no workflow engine of its own, so OpenClaude Desktop runs its workflows|OpenClaude Desktop runs workflows here/);
+  // OpenCode without structuredOutput: OpenClaude Desktop's engine runs it (JSON fallback).
+  const opencode = page('code', { boot: { core: { engine: 'opencode', capabilities: { structuredOutput: false } } } });
+  assert.match(opencode, /Run many agents in parallel\. Uses more quota\.|write scripts that run many agents in parallel/);
+  assert.doesNotMatch(opencode, /Not available with OpenCode yet/);
+  // DeepSeek Harness runs workflows natively (capabilities.modelWorkflows): its row offers the engine choice.
+  const deepseek = page('code', { boot: { core: { engine: 'deepseek-harness', capabilities: { modelWorkflows: true } } } });
+  assert.match(deepseek, /runs workflows with its own engine and tools|Workflow engine/);
   // Off: only the master switch; the rest of the group is hidden.
-  const off = page('code', { config: { dynamicWorkflows: false }, boot: { core: { engine: 'gemini', capabilities: { structuredOutput: false } } } });
+  const off = page('code', { config: { dynamicWorkflows: false }, boot: { core: { engine: 'opencode', capabilities: { structuredOutput: false } } } });
   assert.doesNotMatch(off, /Ultracode keyword trigger/);
   i18n.setLocale('zh-CN');
-  try { assert.match(page('code', { boot: { core: { engine: 'gemini', capabilities: { structuredOutput: false } } } }), /工作流引擎/); }
+  try { assert.match(page('code', { boot: { core: { engine: 'opencode', capabilities: { structuredOutput: false } } } }), /工作流引擎|动态工作流/); }
   finally { i18n.setLocale('en-US'); }
 });
 

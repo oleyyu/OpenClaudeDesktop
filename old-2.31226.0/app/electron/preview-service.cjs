@@ -22,7 +22,9 @@
 //
 // Dev servers come from the session folder's .claude/launch.json (preview-launch.mjs) and are shared by every
 // session of that folder: spawned in the folder with the app's environment (login-shell PATH, no app secrets) plus
-// PORT, logs kept, ready once the port answers, stopped as a process group. Closing a pane or a window never stops
+// PORT, logs kept, ready once the port answers (and, as 2.42304.0 checks, answers from the server's own processes),
+// stopped as a process group. A busy port moves to the next free one unless "autoPort": false or the start script pins
+// it (the original port policy, r3b-preview-host.mjs). Closing a pane or a window never stops
 // them; Stop (the pane's menu, preview_stop) or quitting the app does. Such a command runs outside the core's sandbox,
 // so the agent (preview_start) starts one only after the user approved that exact configuration in this session; the
 // user's own Start in the pane never asks.
@@ -50,6 +52,34 @@ const { previewLinkOrigin, externalOnlyLink } = require("./generated/preview-lin
 const { createPreviewElementInspector } = require("./generated/preview-element-inspector.mjs");
 const { createPreviewSelection } = require("./preview-selection.mjs");
 const allowedOrigins = require("./preview-allowed-origins.mjs");
+// R3b-preview (preview-01/03/12/14): the 2.42304.0 port policy, identity check and preview user agent, and their host side.
+const previewHost = require("./r3b-preview-host.mjs");
+// R4e-preview (preview-15): the 2.42304.0 check that a point from the agent's screenshot still fits the page (C4i);
+// R4f-preview-coords (F2): the point in the screenshot's pixels, checked against its frame and mapped (S4i, b4i).
+const { createPreviewCoordinateGuard, imageSize } = require("./r4e-preview-coordinates.mjs");
+
+// W14-code r4 r4pa-c04: 3.6556.2 asar index.chunk-jPKPzV-P.js Pdi / Idi — a page that can't load (or whose renderer
+// crashed) is replaced in its tab by this data: page (host, message, error), not a host overlay over the pane; the
+// message is "This site can't be reached" or, after a crash, "This page crashed" with "Reload to try again". The copy
+// is the main process's English, as in the original. Each page carries a counter comment so two pages differ.
+function previewErrorPageHtml(host, detail, message) {
+  const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  return `<!DOCTYPE html>\n<html><head><style>\n  :root { --bg:#f5f5f5; --fg:#444; --muted:#666; }\n  @media (prefers-color-scheme: dark) {\n    :root { --bg:#131312; --fg:#ccc; --muted:#888; }\n  }\n  body { margin:0; height:100vh; display:flex; align-items:center; justify-content:center;\n    flex-direction:column; gap:8px; background:var(--bg); color:var(--fg); font-family:system-ui; }\n  .host { font-size:15px; font-weight:600; max-width:80vw; overflow-wrap:anywhere; }\n  .msg { font-size:14px; }\n  .err { font-size:12px; color:var(--muted); }\n</style><title>${escape(host)}</title></head><body>\n  <div class="host">${escape(host)}</div>\n  <div class="msg">${escape(message)}</div>\n  <div class="err">${escape(detail)}</div>\n</body></html>`;
+}
+let previewErrorPageCount = 0;
+// Idi's MM(e)?.host ?? e; LF: the address without its user name and password.
+function previewPageAddress(url) {
+  try { const parsed = new URL(url); if (!parsed.username && !parsed.password) return url; parsed.username = ""; parsed.password = ""; return parsed.href; }
+  catch { return url; }
+}
+function previewErrorPage(url, detail, message = "This site can't be reached") {
+  let host = url;
+  try { host = new URL(url).host || url; } catch { /* the address itself */ }
+  previewErrorPageCount += 1;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(`${previewErrorPageHtml(host, detail, message)}<!-- ${previewErrorPageCount} -->`)}`;
+}
+// r(e): only a web address gets the page (EI(e) !== null); a file:// page (isStaticHtml) does not.
+const errorPageAddress = (url) => /^https?:\/\//i.test(url ?? "");
 
 // Cookies and local storage of previewed pages (2.2553.1 legacy preview "Keep cookies"): by default an in-memory session
 // for this app run (EPHEMERAL_PARTITION); with Servers & settings › Keep cookies, the on-disk one, kept across restarts.
@@ -60,12 +90,17 @@ const CONSOLE_LIMIT = 500;
 const NETWORK_LIMIT = 300;
 const LOG_LIMIT = 1000;
 const READY_TIMEOUT_MS = 180000;
-const EARLY_EXIT_MS = 3000;
 const PRESETS = Object.freeze({ mobile: { width: 375, height: 812 }, tablet: { width: 768, height: 1024 } });
 const COLOR_SCHEMES = new Set(["system", "light", "dark"]);
 const PLACEHOLDER = { dark: "#131312", light: "#f5f5f5" };
 // 2.2553.1 q_r: a hidden page is reaped after five minutes unseen.
 const REAP_HIDDEN_MS = 300000;
+// W14-code r5pa-02: 3.6556.2 asar index.chunk-jPKPzV-P.js Bdi / Vdi / Hdi — a page that can't load is tried again up to
+// five times (backing off 1s, 2s, 4s… up to 30s) before its error page shows; while its launched server is still starting
+// and refuses the connection (-102), the load is held (1s, 2s, 4s, then 5s) up to 48 more times.
+const LOAD_RETRY_MAX = 5;
+const LOAD_HOLD_DELAY_MAX_MS = 5000;
+const LOAD_HOLD_MAX = 48;
 // What the agent's console and network reads say after a reap (2.2553.1 preview tools, verbatim).
 const RECLAIMED_NOTE = "Preview view was reclaimed while hidden, so its earlier console and network output is gone. Interact with the preview (navigate or screenshot) and re-read to collect fresh entries.";
 // eslint-disable-next-line no-control-regex
@@ -85,11 +120,13 @@ function quarantine(file) {
 
 /**
  * The Preview pane chord a key press inside the previewed page stands for (an Electron before-input-event input), else
- * null: "sketch" ⇧⌘X (Annotate), "close" ⌘W (close the preview), "address" ⌘L (the address field). Ctrl stands in for
+ * null: "sketch" ⇧⌘X (Annotate), "close" ⌘W (close the preview), "address" ⌘L (the address field), "reload" ⌘R. Ctrl stands in for
  * ⌘ off macOS, as the pane's own keydown takes either.
  */
 function previewShortcut(input) {
   if (!input || input.type !== "keyDown" || input.isAutoRepeat || input.alt) return null;
+  // W14-code r2-shared-07: c518a31cc Ve lists "f5" for "Reload page in preview" off a Mac.
+  if (process.platform !== "darwin" && input.key === "F5" && !input.control && !input.meta && !input.shift) return "reload";
   const command = process.platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
   if (!command) return null;
   const key = String(input.key ?? "").toLowerCase();
@@ -98,26 +135,22 @@ function previewShortcut(input) {
   if (key === "w" && !input.shift) return "close";
   if (key === "l" && !input.shift) return "address";
   if (key === "t" && !input.shift) return "new-tab";
+  // jPKPzV-P wli `pQ(e,t,"r")`: ⌘R inside the page reloads the preview (c518a31cc Ve "Reload page in preview"), not the app.
+  if (key === "r" && !input.shift) return "reload";
   return null;
 }
 
-function portAnswers(port, host, timeout = 600) {
+function portAnswers(port, host, timeout = 600, netApi = net) {
   return new Promise((resolve) => {
-    const socket = net.connect({ port, host });
+    const socket = netApi.connect({ port, host });
     const done = (value) => { socket.destroy(); resolve(value); };
     socket.setTimeout(timeout, () => done(false));
     socket.once("connect", () => done(true));
     socket.once("error", () => done(false));
   });
 }
-const portOpen = async (port) => (await portAnswers(port, "127.0.0.1")) || (await portAnswers(port, "::1"));
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => resolve(port)); });
-  });
-}
+// The port a dev server gets (2.42304.0 I2i: the configured one, else the next free one, else an OS-assigned one) comes
+// from the original policy (r3b-preview-host.mjs → generated/r3b-preview-ports.mjs), not from a local probe.
 
 /**
  * @param {object} options
@@ -129,7 +162,11 @@ function freePort() {
  */
 function createPreviewService({ electron, getSession, spawnEnv = async () => ({ ...process.env }), broadcast = () => {}, logger = console, home = process.env.HOME || "", hostWindow = null, reapHiddenMs = REAP_HIDDEN_MS,
   keepCookies = () => false, setKeepCookies = () => {}, getStorageMode = () => undefined, setStorageMode = () => {}, isCoworkSession = () => false, getStoredPartitions = () => [], setStoredPartitions = () => {},
-  frameDir = null, getAllowedOrigins = () => [], setAllowedOrigins = () => {} }) {
+  frameDir = null, getAllowedOrigins = () => [], setAllowedOrigins = () => {},
+  // R3b-preview seams (tests pass stand-ins; no real port, process or lsof): the sockets the port policy and readiness
+  // use, how a command starts, the native process calls (hostProcessInfo: lsof / ps), GrowthBook 2711562102, the
+  // policy's retry delay.
+  net: netApi = net, spawnProcess = spawn, processInfo = previewHost.hostProcessInfo(), autoPortGate = () => previewHost.AUTO_PORT_GATE_DEFAULT, portWait = sleep }) {
   const { WebContentsView, BrowserWindow, session: electronSession, shell, nativeTheme } = electron;
   // The window a renderer request came from (main.cjs: window-registry hostWindow(sender), which knows every main
   // window and pane popout); both split sides of a window are one webContents, so a side's pane rect is a region of it.
@@ -138,9 +175,78 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   const subscriberCleanup = new Map(); // one destruction hook per renderer, across its sessions
   const closedTabs = new Map(); // current-source WZ: at most 25 URLs per session / 50 sessions
   const allPreviews = () => [...previews.values()].flatMap(entry => [...entry.group.tabs.values()]);
+  // U-37: 4.16336.0 PreviewContext heuristicTabBaseColor (VGi(scheme, isStaticHtml, usesBrowserDefaults)): the view's
+  // base colour is white only for a page that uses browser defaults -- a file: page or an http(s) page off this machine
+  // (nYi / rYi) -- and otherwise the theme's preview ground (#131312 dark / #f5f5f5 light), so a local page that has not
+  // painted yet (loading, retrying) is not a white block in the dark theme. Re-applied as each navigation starts
+  // (applyTabBaseColor) and when the theme changes.
+  // U-37 round 2: the rest of that PreviewContext (externalPreviewEnabled) path -- applyTabBaseColor / usesBrowserDefaults
+  // / holdsBrowserDefaults / samplePageColors with the page script xJi (resampled at bJi 500 / 2000 ms after the main
+  // frame loads, on dom-ready and on a theme change). A loaded page with no background, no image and no dark color
+  // scheme sets documentUsesBrowserDefaults, so it gets white (#ffffff) again; a page with its own background lends it
+  // to the view (pageBackgroundColor).
+  const SAMPLEABLE_PAGE = /^(https?|file):/; // _Ki
+  const PAGE_COLOR_RESAMPLE_MS = [500, 2000]; // bJi
+  const PAGE_COLOR_SAMPLE = `const eff = (el) => { const c = getComputedStyle(el).backgroundColor; return c && c !== "transparent" && !/^rgba\\(\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*0\\s*\\)$/.test(c) ? c : null; }; const walk = (el) => { let n = el; while (n && n !== document.documentElement) { const c = eff(n); if (c) return c; n = n.parentElement; } return null; }; const body = (document.body && eff(document.body)) || eff(document.documentElement) || ""; const at = (y) => { const el = document.elementFromPoint(Math.floor(innerWidth / 2), y); return (el && walk(el)) || body; }; const cs = (el) => (el && getComputedStyle(el).colorScheme) || ""; const rootCs = cs(document.documentElement); const meta = document.querySelector('meta[name="color-scheme" i]'); const dark = /dark/i.test(rootCs && rootCs !== "normal" ? rootCs : cs(document.body)) || /dark/i.test((meta && meta.content) || ""); const paints = (el) => /^(canvas|video|img|iframe|svg|embed|object)$/i.test(el.tagName) || getComputedStyle(el).backgroundImage !== "none"; const edgePaints = (y) => { let n = document.elementFromPoint(Math.floor(innerWidth / 2), y); while (n && n !== document.documentElement) { if (paints(n)) return true; n = n.parentElement; } return false; }; const img = [document.documentElement, document.body].some((el) => !!el && getComputedStyle(el).backgroundImage !== "none") || edgePaints(1) || edgePaints(Math.max(0, innerHeight - 2)); return JSON.stringify({ body, top: at(1), bottom: at(Math.max(0, innerHeight - 2)), dark, img, w: innerWidth, h: innerHeight });`; // xJi
+  const pageUrlOf = (entry) => { try { return entry.view.webContents.getURL() || entry.url || ""; } catch { return entry.url || ""; } };
+  const offMachinePage = (url) => { try { const parsed = new URL(url); return /^https?:$/.test(parsed.protocol) && !launch.isLocalHost(parsed.hostname); } catch { return false; } }; // nYi
+  const usesBrowserDefaults = (entry, url) => { const page = url ?? pageUrlOf(entry); return page.startsWith("file:") || offMachinePage(page) || entry.documentUsesBrowserDefaults === true; };
+  const holdsBrowserDefaults = (entry, url) => entry.pageBackgroundColor === undefined && !entry.colorSampleFailed && offMachinePage(url ?? pageUrlOf(entry));
+  const heuristicTabBaseColor = (entry, browserDefaults = usesBrowserDefaults(entry)) => browserDefaults ? "#ffffff" : nativeTheme?.shouldUseDarkColors ? PLACEHOLDER.dark : PLACEHOLDER.light; // VGi
+  const tabBaseColor = (entry, url) => entry.pageBackgroundColor ?? heuristicTabBaseColor(entry, usesBrowserDefaults(entry, url) && !holdsBrowserDefaults(entry, url));
+  const applyTabBaseColor = (entry, url) => {
+    if (!alive(entry)) return;
+    if (url !== undefined && !SAMPLEABLE_PAGE.test(url)) { entry.pageBackgroundColor = undefined; entry.pageTopEdgeColor = undefined; entry.pageBottomEdgeColor = undefined; entry.pageBackgroundSeq = (entry.pageBackgroundSeq ?? 0) + 1; }
+    if (url !== undefined) { entry.colorSampleFailed = false; entry.documentUsesBrowserDefaults = undefined; }
+    try { entry.view.setBackgroundColor(tabBaseColor(entry, url)); } catch { /* gone */ }
+  };
+  const samplePageColors = (entry, waitForSize = false) => {
+    if (!alive(entry)) return;
+    const view = entry.view, frame = view.webContents.mainFrame;
+    if (!frame || typeof frame.executeJavaScript !== "function" || !SAMPLEABLE_PAGE.test(view.webContents.getURL?.() ?? "")) return;
+    const seq = (entry.pageBackgroundSeq ?? 0) + 1;
+    entry.pageBackgroundSeq = seq;
+    const epoch = entry.documentEpoch, loaded = () => entry.documentEpoch === epoch && entry.loadFinishedDocumentEpoch === epoch && !entry.loadFailed, loadedBefore = loaded();
+    const current = () => entry.pageBackgroundSeq === seq && entry.view === view && alive(entry);
+    const script = waitForSize ? `new Promise((resolve) => { const sample = () => { ${PAGE_COLOR_SAMPLE} }; const go = () => { if (innerWidth > 0 && innerHeight > 0) { removeEventListener("resize", go); resolve(sample()); } }; addEventListener("resize", go); go(); })` : `(() => { ${PAGE_COLOR_SAMPLE} })()`;
+    frame.executeJavaScript(script, false).then((raw) => {
+      if (!current()) return;
+      const colour = (value) => { const m = typeof value === "string" ? /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0|1|0?\.\d+)\s*)?\)$/.exec(value) : null; return m !== null && Number(m[1]) <= 255 && Number(m[2]) <= 255 && Number(m[3]) <= 255 && (m[4] === undefined || Number(m[4]) >= 0.99) ? value : undefined; };
+      let facts;
+      try { const parsed = JSON.parse(typeof raw === "string" && raw.length <= 512 ? raw : "{}"); facts = typeof parsed === "object" && parsed ? parsed : {}; } catch { facts = {}; }
+      const plain = facts.body === "" && facts.top === "" && facts.bottom === "" && facts.img === false;
+      const size = (value) => typeof value === "number" && Number.isInteger(value) && value > 0, sized = size(facts.w) && size(facts.h), settled = loadedBefore && loaded();
+      let flipped = false;
+      if (settled && sized) { const defaults = plain && facts.dark === false; flipped = defaults !== (entry.documentUsesBrowserDefaults ?? false); entry.documentUsesBrowserDefaults = defaults; }
+      if (entry.documentEpoch === epoch) entry.sampledDocumentEpoch = epoch;
+      const body = colour(facts.body) ?? heuristicTabBaseColor(entry), top = colour(facts.top) ?? body, bottom = colour(facts.bottom) ?? body;
+      if (flipped || body !== entry.pageBackgroundColor || top !== entry.pageTopEdgeColor || bottom !== entry.pageBottomEdgeColor) {
+        entry.pageBackgroundColor = body; entry.pageTopEdgeColor = top; entry.pageBottomEdgeColor = bottom;
+        applyTabBaseColor(entry);
+      }
+      if (settled && !sized && !waitForSize) samplePageColors(entry, true);
+    }).catch(() => {
+      if (!current()) return;
+      const missed = loadedBefore && loaded() && entry.sampledDocumentEpoch !== epoch;
+      if (holdsBrowserDefaults(entry) || missed) { entry.colorSampleFailed = true; entry.pageBackgroundColor = undefined; entry.pageTopEdgeColor = undefined; entry.pageBottomEdgeColor = undefined; applyTabBaseColor(entry); }
+    });
+  };
+  if (typeof nativeTheme?.on === "function") nativeTheme.on("updated", () => { for (const entry of allPreviews()) { applyTabBaseColor(entry); samplePageColors(entry); } });
   const servers = new Map(); // cwd \0 name → server
   const launchCache = new Map(); // cwd → { mtime, parsed }
+  // The original's a2.servers rows for the port policy (r3b-preview-host.mjs): command servers only (an attach entry
+  // runs nothing), a server still choosing its port holds none yet (its reservation does), and a server's "session" is
+  // its folder (one folder's servers are shared by its chats). serverId is the name preview_stop takes here.
+  const registryView = (exclude = null) => [...servers.values()].filter((server) => server !== exclude && !server.attach).map((server) => ({
+    serverId: server.name, name: server.name, port: server.allocating ? undefined : server.port, status: server.status, cwd: server.cwd, sessionId: server.cwd, local: server,
+  }));
+  const ports = previewHost.createPreviewPortHost({ registry: () => registryView(), logger, netApi, wait: portWait, processes: processInfo, autoPortGate });
+  const portOpen = async (port) => (await portAnswers(port, "127.0.0.1", 600, netApi)) || (await portAnswers(port, "::1", 600, netApi));
+  // R4e-preview (preview-15): each tab's frame and geometry at the agent's last screenshot (r4e-preview-coordinates.mjs).
+  const coordinates = createPreviewCoordinateGuard({ geometry: (entry) => viewportGeometry(entry) });
   const listening = new WeakSet(); // page contents whose debugger events are wired
+  // devtools-mcp (the chrome-devtools MCP server's CDP proxy): debugger message taps and tab-change listeners.
+  const cdpTaps = new Set(), devtoolsListeners = new Set();
   let parking = null;
   const partitionsReady = new Set();
   let selectedStorageMode = previewStorageMode(getStorageMode(), keepCookies());
@@ -168,6 +274,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     const localOrigin = (value) => { try { return launch.isLocalHost(new URL(value).hostname); } catch { return false; } };
     ses.setPermissionRequestHandler((_contents, permission, callback, details) => callback(permission === "clipboard-sanitized-write" && localOrigin(details?.requestingUrl)));
     ses.setPermissionCheckHandler((_contents, permission, origin) => permission === "clipboard-sanitized-write" && localOrigin(origin));
+    // preview-12 (2.42304.0 Pfi): sites see a plain browser user agent; Claude's own hosts get the app's, minus Electron.
+    previewHost.applyPreviewUserAgent(ses, { logger });
     // Downloads (2.2553.1 lets preview downloads run): a page shown in a pane gets the system Save dialog over that
     // window, starting in Downloads, and the saved file is quarantined like a browser download. A page nobody sees
     // (parked, or the agent's unseen page) can't put a dialog in front of anyone: the download is cancelled, and the
@@ -229,14 +337,18 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     const active = previews.get(sessionId);
     if (active && !createTab) return active;
     let entry;
-    const group = active?.group ?? { tabs: new Map(), subscribers: new Set(), approvedHosts: new Set(), declinedHosts: new Set(), asking: new Set(), approvedServers: new Set(), recentFiles: [] };
+    const group = active?.group ?? { tabs: new Map(), subscribers: new Set(), declinedHosts: new Set(), asking: new Set(), approvedServers: new Set(), recentFiles: [] };
     const known = getSession(sessionId);
     if (!known?.cwd) throw new Error("Unknown session.");
     entry = {
       id: sessionId, tabId: crypto.randomUUID(), group, placeholder: !createTab, faviconUrl: null, cwd: known.cwd, view: null, host: null, paneBounds: null, visible: false, occluded: false, subscribers: new Set(),
-      url: "", title: "", loading: false, error: null, crashed: false,
+      url: "", title: "", loading: false, error: null, crashed: false, rendererReady: false, emulationPending: false,
       viewport: { preset: "responsive", width: null, height: null, colorScheme: "system", setByAgent: false },
-      console: [], network: [], requests: new Map(), approvedHosts: new Set(), debugger: false, notifyTimer: null, lastServer: null,
+      console: [], network: [], requests: new Map(), debugger: false, notifyTimer: null, lastServer: null,
+      // r4pa-c11: the outside site this tab may use after an Allow once (its host), until the tab leaves it.
+      siteGrant: null,
+      // r5pa-02 (jPKPzV-P): the failed-load retries of this tab — their count, the held ones while the server starts.
+      retryCount: 0, heldRetries: 0, heldForUrl: undefined, retryTimer: null, loadFailed: false,
       reapTimer: null, reclaimed: false,
       // Servers & settings › Files: the HTML files of the session folder this preview showed, newest first.
       recentFiles: [],
@@ -249,13 +361,24 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       // The page's latest download: { file, state: "saving"|"completed"|"failed"|"cancelled", reason?, at }.
       download: null,
     };
-    for (const key of ['subscribers', 'approvedHosts', 'declinedHosts', 'asking', 'approvedServers', 'recentFiles'])
+    for (const key of ['subscribers', 'declinedHosts', 'asking', 'approvedServers', 'recentFiles'])
       Object.defineProperty(entry, key, { get: () => group[key], set: value => { group[key] = value; }, enumerable: true, configurable: true });
     group.tabs.set(entry.tabId, entry);
     if (!active) previews.set(sessionId, entry);
     return entry;
   }
   const alive = (entry) => entry?.view && !entry.view.webContents.isDestroyed();
+  // Electron 44.4.3 / Chromium's WebContentsImpl::SetDeviceEmulationSize dereferences
+  // PrimaryMainFrame()->GetView() without a null check (SIGSEGV at 0x0). The view is null on a
+  // fresh WebContentsView before navigation commits and after render-process-gone.
+  const hasLiveView = (entry) => {
+    if (!alive(entry) || entry.crashed || !entry.rendererReady) return false;
+    const contents = entry.view.webContents;
+    if (typeof contents.isCrashed === "function" && contents.isCrashed()) return false;
+    if (typeof contents.getOSProcessId === "function" && !(contents.getOSProcessId() > 0)) return false;
+    if (contents.mainFrame && typeof contents.mainFrame.osProcessId === "number" && !(contents.mainFrame.osProcessId > 0)) return false;
+    return true;
+  };
   // The pane showing the page right now (2.2553.1 claimantId): hidden, covered or gone, it holds nothing.
   const holder = (entry) => {
     const host = entry.host;
@@ -281,7 +404,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (!reclaimable(view.webContents.getURL() || entry.url)) return;
     stopSelection(entry, true);
     try { if (entry.parent && !entry.parent.isDestroyed()) entry.parent.contentView.removeChildView(view); } catch { /* already gone */ }
-    Object.assign(entry, { view: null, parent: null, debugger: false, loading: false, crashed: false, reclaimed: true, console: [], network: [], requests: new Map() });
+    Object.assign(entry, { view: null, parent: null, debugger: false, loading: false, crashed: false, rendererReady: false, emulationPending: false, errorPage: null, errorPageLoading: false, reclaimed: true, console: [], network: [], requests: new Map() });
     try { view.webContents.close(); } catch { /* gone */ }
     logger.info?.(`preview: closed the hidden page of ${entry.id}; it reopens at ${entry.url} when shown`);
     notify(entry);
@@ -394,9 +517,23 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
 
   // ------------------------------------------------------------------ outside sites
   // B39 Allowed sites (preview-allowed-origins.mjs): an outside site on the saved list needs no approval, in any
-  // session; the session's own approvals (approvedHosts) still count as before.
+  // session.
+  // W14-code r4 r4pa-c11 (E95): the grant is 3.6556.2's browser:open_site (asar jPKPzV-P y2n → `{allowed: o !== "denied",
+  // always: o === "always"}`; cc32965c2 Wh allowInput `{url, scope: "once"}` / deviceSiteKeepInput `{scope: "site"}`):
+  // Allow once lets this tab use the site until it leaves it (siteGrant); Always allow also saves the site to this
+  // computer's allowed sites (Settings › Code › Browser › Allowed sites, where it can be removed). No session-wide grant.
   const savedAllows = (url) => { try { return allowedOrigins.originAllowed(getAllowedOrigins(), url); } catch { return false; } };
-  const siteAllowed = (entry, host, url) => entry.approvedHosts.has(host) || savedAllows(url);
+  const siteAllowed = (entry, host, url) => entry.siteGrant === host || savedAllows(url);
+  // The approval's answer: true (the one-button card, the native sheet) is Allow once; {approved, always} from the card.
+  const siteAnswer = (answer) => answer === true ? { approved: true, always: false }
+    : answer && typeof answer === "object" && answer.approved === true ? { approved: true, always: answer.always === true } : { approved: false, always: false };
+  async function grantSite(entry, host, url, always) {
+    if (entry) entry.siteGrant = host;
+    if (!always) return;
+    const outcome = allowedOrigins.addAllowedOrigin(getAllowedOrigins(), url);
+    if (outcome.result !== allowedOrigins.ALLOWED_ORIGIN_RESULTS.Ok) return;
+    try { await setAllowedOrigins(outcome.list); } catch (error) { logger.warn?.(`preview: could not save the allowed site: ${error.message}`); }
+  }
   const outsideHost = (url) => {
     try { const parsed = new URL(url); return /^https?:$/.test(parsed.protocol) && !launch.isLocalHost(parsed.hostname) ? parsed.host : null; } catch { return null; }
   };
@@ -432,14 +569,42 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (entry.asking.has(host)) return;
     if (typeof entry.siteApproval !== "function") { entry.declinedHosts.add(host); return; }
     entry.asking.add(host);
-    let ok = false;
-    try { ok = (await entry.siteApproval({ kind: "preview-site", host, url })) === true; } catch { ok = false; }
+    let answer = { approved: false, always: false };
+    try { answer = siteAnswer(await entry.siteApproval({ kind: "preview-site", host, url })); } catch { answer = { approved: false, always: false }; }
     entry.asking.delete(host);
-    if (!ok) { entry.declinedHosts.add(host); if (entry.blocked?.host === host) entry.blocked = { ...entry.blocked, declined: true }; blockedFor(entry, host); return; }
-    entry.approvedHosts.add(host);
+    if (!answer.approved) { entry.declinedHosts.add(host); if (entry.blocked?.host === host) entry.blocked = { ...entry.blocked, declined: true }; blockedFor(entry, host); return; }
+    // A popup's site is granted to the tab it opens in (the window-open handler), not to its opener.
+    await grantSite(load ? entry : null, host, url, answer.always);
     entry.declinedHosts.delete(host);
     if (entry.blocked?.host === host) entry.blocked = null;
     if (load && alive(entry)) entry.view.webContents.loadURL(url).catch(() => {});
+    return true;
+  }
+
+  // r5pa-02: jPKPzV-P resetLoadRetryBudget — the user's own navigation or reload starts a fresh budget.
+  function resetLoadRetryBudget(entry) {
+    if (!entry) return;
+    if (entry.retryTimer) { clearTimeout(entry.retryTimer); entry.retryTimer = null; }
+    entry.retryCount = 0; entry.heldRetries = 0; entry.heldForUrl = undefined;
+  }
+  // jPKPzV-P launchedServerStatusFor: the status of the launched server a loopback address belongs to, else null.
+  function launchedServerStatusFor(entry, address) {
+    let url;
+    try { url = new URL(address); } catch { return null; }
+    if (!/^https?:$/.test(url.protocol) || !launch.isLocalHost(url.hostname)) return null;
+    const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+    const server = [...servers.values()].find((other) => other.cwd === entry.cwd && Number(other.port) === port && (other.status === "running" || other.status === "starting"));
+    return server?.status ?? null;
+  }
+  // jPKPzV-P safeRetryUrl(n) === l: the failed address is one the preview tries again (a page of a local server).
+  const retriesLoad = (address) => { try { const url = new URL(address); return /^https?:$/.test(url.protocol) && launch.isLocalHost(url.hostname); } catch { return false; } };
+
+  function showErrorPage(entry, url, detail, message) {
+    if (!alive(entry) || !errorPageAddress(url)) return false;
+    const pageUrl = previewErrorPage(url, detail, message);
+    entry.errorPage = { pageUrl, url };
+    entry.errorPageLoading = true;
+    entry.view.webContents.loadURL(pageUrl).catch(() => {});
     return true;
   }
 
@@ -455,10 +620,12 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         backgroundThrottling: false, disableDialogs: true, plugins: false, spellcheck: false, navigateOnDragDrop: false, safeDialogs: true,
       },
     });
-    view.setBackgroundColor("#ffffff");
+    view.setBackgroundColor(tabBaseColor(entry, entry.url || ""));
     entry.view = view;
     entry.crashed = false;
     entry.reclaimed = false;
+    entry.rendererReady = false;
+    entry.emulationPending = false;
     const contents = view.webContents;
     // State events of a page the reaper closed never reach the entry's next page.
     const mine = (fn) => (...args) => { if (entry.view === view) fn(...args); };
@@ -477,31 +644,93 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       if (allowed.ok) setImmediate(async () => {
         try {
           const host = outsideHost(allowed.url);
+          // r4pa-c11: the site the opener may use (its Allow once) or the one just allowed comes along to the new tab.
+          let granted = !!host && entry.siteGrant === host;
           if (entry.agentDriven && host && !siteAllowed(entry, host, allowed.url)) {
             if (entry.declinedHosts.has(host) || !(await askOutside(entry, host, allowed.url, false))) return;
+            granted = true;
           }
           if (!alive(entry) || entry.group.tabs.get(entry.tabId) !== entry) return;
           const state = newTab(entry.id), next = tabEntry(entry.id, state.activeTabId);
           next.popup = true;
           next.agentDriven = entry.agentDriven; next.siteApproval = entry.siteApproval;
+          if (granted) next.siteGrant = host;
           await navigate(entry.id, allowed.url, { tabId: next.tabId });
         } catch (error) { logger.warn?.(`preview: could not open a tab: ${error.message}`); }
       });
       return { action: "deny" };
     });
-    contents.on("did-start-loading", mine(() => { stopSelection(entry);entry.loading = true; entry.error = null; notify(entry); }));
-    contents.on("did-stop-loading", mine(() => { entry.loading = false; notify(entry); }));
-    contents.on("did-navigate", mine((_event, url) => { entry.url = url; entry.title = contents.getTitle(); notify(entry); }));
+    contents.on("did-start-navigation", mine((details) => { if (details?.isMainFrame !== false && !details?.isSameDocument && typeof details?.url === "string") applyTabBaseColor(entry, details.url); }));
+    // U-37 round 2 (PreviewContext did-frame-finish-load / dom-ready): sample the loaded document's colours.
+    contents.on("did-frame-finish-load", mine((_event, isMainFrame) => {
+      if (!isMainFrame || contents.isDestroyed()) return;
+      if (!entry.loadFailed) {
+        const epoch = entry.documentEpoch;
+        entry.loadFinishedDocumentEpoch = epoch;
+        for (const delay of PAGE_COLOR_RESAMPLE_MS) setTimeout(() => { if (entry.view === view && entry.documentEpoch === epoch && !contents.isDestroyed()) samplePageColors(entry); }, delay);
+      }
+      samplePageColors(entry);
+    }));
+    contents.on("dom-ready", mine(() => {
+      entry.rendererReady = true;
+      if (entry.emulationPending && hasLiveView(entry)) entry.emulating = applyEmulation(entry).catch(() => {});
+      samplePageColors(entry);
+    }));
+    contents.on("did-start-loading", mine(() => { stopSelection(entry);entry.loading = true; entry.loadFailed = false; if (entry.errorPageLoading) entry.errorPageLoading = false; else entry.error = null; notify(entry); }));
+    // r5pa-02 (jPKPzV-P did-stop-loading): a page that loaded ends its retries.
+    contents.on("did-stop-loading", mine(() => { entry.loading = false; if (!entry.loadFailed) resetLoadRetryBudget(entry); notify(entry); }));
+    // r4pa-c04 (n.errorPages): the tab keeps the address that failed while its error page shows.
+    contents.on("did-navigate", mine((_event, url) => {
+      entry.documentEpoch = (entry.documentEpoch ?? 0) + 1; // U-37 round 2: PreviewContext documentEpoch (a new main-frame document)
+      if (entry.errorPage && entry.errorPage.pageUrl !== url) entry.errorPage = null;
+      if (!entry.errorPage) entry.crashed = false;
+      entry.rendererReady = true;
+      // r4pa-c11: an Allow once ends when the tab commits a page on another site (an error page stands in for its address).
+      if (entry.siteGrant && !entry.errorPage) { let host = null; try { host = new URL(url).host; } catch { /* not a web page */ } if (host !== entry.siteGrant) entry.siteGrant = null; }
+      entry.url = entry.errorPage ? entry.errorPage.url : url; entry.title = contents.getTitle(); notify(entry);
+      if (entry.emulationPending && hasLiveView(entry)) entry.emulating = applyEmulation(entry).catch(() => {});
+    }));
     contents.on("did-navigate-in-page", mine((_event, url, isMainFrame) => { if (isMainFrame) { stopSelection(entry);entry.url = url; notify(entry); } }));
     contents.on("page-favicon-updated", mine((_event, urls) => { entry.faviconUrl = (urls || []).find(url => /^https?:/i.test(url)) ?? null; notify(entry); }));
     contents.on("page-title-updated", mine((_event, title) => { entry.title = title; notify(entry); }));
     contents.on("did-fail-load", mine((_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return; // -3: aborted by a newer navigation
-      entry.error = { code: String(code), description, url };
-      entry.url = url || entry.url;
+      if (entry.errorPage && url === entry.errorPage.pageUrl) return;
+      entry.loadFailed = true;
+      entry.loadFinishedDocumentEpoch = undefined; entry.documentUsesBrowserDefaults = undefined; // U-37 round 2: as PreviewContext did-fail-load
+      if (entry.retryTimer) { clearTimeout(entry.retryTimer); entry.retryTimer = null; }
+      const address = previewPageAddress(url || entry.url);
+      entry.error = { code: String(code), description, url: address };
+      entry.url = address || entry.url;
+      // r5pa-02: jPKPzV-P did-fail-load — h (held: the server is starting and refused the connection), g (the server it
+      // was held for is gone); past five retries (unless held), or once that server is gone, the error page shows.
+      const retries = retriesLoad(address), status = launchedServerStatusFor(entry, address), held = entry.heldRetries;
+      const hold = code === -102 && status === "starting" && held < LOAD_HOLD_MAX && retries;
+      const gone = held > 0 && entry.heldForUrl === address && status === null && retries;
+      if ((entry.retryCount >= LOAD_RETRY_MAX && !hold) || gone || !retries) {
+        if (retries) logger.warn?.(`preview: Max retries reached, giving up (${entry.retryCount} retries, ${held} held${gone ? ", server gone" : ""})`);
+        // jPKPzV-P did-fail-load → i(l, o): the error page with Chromium's description (e.g. ERR_CONNECTION_REFUSED).
+        showErrorPage(entry, address, description);
+        notify(entry);
+        return;
+      }
+      if (hold) { entry.heldRetries += 1; entry.heldForUrl = address; } else entry.retryCount += 1;
+      const delay = hold ? Math.min(1000 * 2 ** held, LOAD_HOLD_DELAY_MAX_MS) : Math.min(1000 * 2 ** (entry.retryCount - 1), 30000);
+      entry.retryTimer = setTimeout(() => {
+        entry.retryTimer = null;
+        if (entry.view === view && !contents.isDestroyed()) contents.loadURL(address).catch(() => {});
+      }, delay);
       notify(entry);
     }));
-    contents.on("render-process-gone", mine((_event, details) => { stopSelection(entry, true);entry.crashed = true; entry.error = { code: "crashed", description: details?.reason || "crashed", url: entry.url }; notify(entry); }));
+    contents.on("render-process-gone", mine((_event, details) => {
+      stopSelection(entry, true); entry.crashed = true; entry.rendererReady = false; entry.emulationPending = true; entry.error = { code: "crashed", description: details?.reason || "crashed", url: entry.url }; notify(entry);
+      // jPKPzV-P: a crash other than a clean exit shows "This page crashed" / "Reload to try again" once the page is idle.
+      if (details?.reason === "clean-exit") return;
+      setImmediate(() => {
+        if (entry.view !== view || contents.isDestroyed() || contents.isLoadingMainFrame() || entry.errorPage) return;
+        showErrorPage(entry, previewPageAddress(entry.url), "Reload to try again", "This page crashed");
+      });
+    }));
     contents.on("devtools-opened", () => notify(entry));
     contents.on("devtools-closed", () => notify(entry));
     // F6 / Ctrl+F6 leave the page for the app (the pane's skip link explains it). The pane's own chords also work
@@ -532,8 +761,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       sender.focus();
       sender.send("desktop:event", { kind: "preview-shortcut", action, sessionId: entry.id, instanceId: entry.host.instanceId });
     });
-    attachDebugger(entry);
     place(entry);
+    attachDebugger(entry);
     return view;
   }
 
@@ -546,8 +775,12 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (listening.has(contents)) { for (const domain of ["Runtime.enable", "Log.enable", "Network.enable", "Page.enable"]) contents.debugger.sendCommand(domain).catch(() => {}); applyEmulation(entry).catch(() => {}); return; }
     listening.add(contents);
     contents.debugger.on("detach", () => { if (entry.view?.webContents === contents) entry.debugger = false; });
-    contents.debugger.on("message", (_event, method, params) => {
+    contents.debugger.on("message", (_event, method, params, sessionId) => {
       if (entry.view?.webContents !== contents) return;
+      // devtools-mcp/cdp-proxy.cjs: every message is fanned out to it; a message of another CDP session on this debugger
+      // (the proxy's page sessions and their iframes / workers) is never the preview's own console or network.
+      for (const tap of cdpTaps) { try { tap(contents, method, params, sessionId); } catch (error) { logger.warn?.(`preview: devtools tap: ${error.message}`); } }
+      if (sessionId) return;
       if (method === 'Overlay.inspectNodeRequested') {
         if (params.backendNodeId) entry.elementInspector?.inspectModeCallback?.(params.backendNodeId);
         return;
@@ -594,6 +827,10 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   }
   function cdp(entry, method, params) {
     if (!alive(entry)) return Promise.reject(new Error("Nothing is open in the preview."));
+    if (method === "Emulation.setDeviceMetricsOverride" && !hasLiveView(entry)) {
+      entry.emulationPending = true;
+      return Promise.reject(new Error("The preview page isn’t ready for device emulation yet."));
+    }
     attachDebugger(entry);
     if (!entry.view.webContents.debugger.isAttached()) return Promise.reject(new Error("The page can’t be inspected while its developer tools hold it. Close them and try again."));
     return entry.view.webContents.debugger.sendCommand(method, params);
@@ -644,17 +881,37 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
     return { x: pane.x + Math.round((pane.width - w) / 2), y: pane.y + Math.round((pane.height - h) / 2), width: w, height: h, scale };
   }
+  // The page's emulated viewport, one rule for applyEmulation and viewportGeometry (R4f-preview-coords): responsive is the
+  // pane's own size with no override (a page without a pane is laid out at place()'s 1280 × 800); a preset or custom
+  // size is its CSS width × height at the fit-to-pane scale, a phone (under 768 px) at deviceScaleFactor 2, else the
+  // display's own (0).
+  function emulatedViewport(entry) {
+    const { preset, width, height } = entry.viewport;
+    const rect = viewRect(entry);
+    if (preset === "responsive" || !width || !height) return { override: false, width: rect?.width ?? 1280, height: rect?.height ?? 800, scale: 1, deviceScaleFactor: 0, mobile: false };
+    const mobile = width < 768;
+    return { override: true, width, height, scale: rect?.scale ?? 1, deviceScaleFactor: mobile ? 2 : 0, mobile };
+  }
+  // preview-15: the page's viewport as applyEmulation sets it (CSS width × height, the emulation scale, deviceScaleFactor
+  // with 0 the display's own). The preview never pinch-zooms, so its layout size is its size.
+  function viewportGeometry(entry) {
+    const { width, height, scale, deviceScaleFactor } = emulatedViewport(entry);
+    return { width, height, scale, deviceScaleFactor, layoutWidth: width, layoutHeight: height };
+  }
   async function applyEmulation(entry) {
     if (!alive(entry) || !entry.debugger) return;
-    const { preset, width, height, colorScheme } = entry.viewport;
-    const rect = viewRect(entry);
-    if (preset === "responsive" || !width || !height) {
+    if (!hasLiveView(entry)) { entry.emulationPending = true; return; }
+    entry.emulationPending = false;
+    const contents = entry.view.webContents;
+    const { colorScheme } = entry.viewport;
+    const metrics = emulatedViewport(entry);
+    if (!metrics.override) {
       await cdp(entry, "Emulation.clearDeviceMetricsOverride").catch(() => {});
       await cdp(entry, "Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
-      await cdp(entry, "Emulation.setUserAgentOverride", { userAgent: entry.view.webContents.session.getUserAgent() }).catch(() => {});
+      await cdp(entry, "Emulation.setUserAgentOverride", { userAgent: contents.session.getUserAgent() }).catch(() => {});
     } else {
-      const mobile = width < 768;
-      await cdp(entry, "Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 0, mobile, scale: rect?.scale ?? 1 }).catch(() => {});
+      const { width, height, deviceScaleFactor, mobile, scale } = metrics;
+      await cdp(entry, "Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile, scale }).catch(() => {});
       await cdp(entry, "Emulation.setTouchEmulationEnabled", { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 }).catch(() => {});
       if (mobile) {
         const chrome = process.versions.chrome || "140.0.0.0";
@@ -839,6 +1096,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     };
   }
   function notify(entry, now = false) {
+    for (const listener of devtoolsListeners) { try { listener(); } catch { /* the proxy's own */ } }
     entry = previews.get(entry.id) ?? entry;
     clearTimeout(entry.notifyTimer);
     const send = () => {
@@ -997,6 +1255,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     entry.group.lastTabClosed = false;
     ensureView(entry);
     entry.error = null;
+    resetLoadRetryBudget(entry);
     const contents = entry.view.webContents;
     const done = new Promise((resolve) => {
       let settled = false;
@@ -1006,8 +1265,17 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       // A redirect to an outside site the user declined (holdOutside): the load ends there.
       const blocked = (host) => finish({ ok: false, code: "blocked", description: declinedText(host) });
       entry.blockWaiters.add(blocked);
-      const failed = (_event, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) finish({ ok: false, code, description }); };
-      const timer = setTimeout(() => finish({ ok: true, slow: true }), 30000);
+      // r5pa-02 (jPKPzV-P loadResolvers): a failure the tab tries again doesn't end the load yet.
+      let lastFailure = null;
+      const failed = (_event, code, description, _url, isMainFrame) => {
+        if (!isMainFrame || code === -3) return;
+        if (!entry.retryTimer) finish({ ok: false, code, description }); else lastFailure = { code, description };
+      };
+      // W14-code r5 复核: jPKPzV-P waitForLoad timeout resolves `n.isLoaded&&!n.loadFailed` — a page still failing and being
+      // retried (or that failed and never loaded) isn't reported as shown; only a slow page with no failure is.
+      const timer = setTimeout(() => finish(lastFailure || entry.retryTimer || entry.loadFailed
+        ? { ok: false, code: lastFailure?.code ?? entry.error?.code ?? "failed", description: lastFailure?.description ?? entry.error?.description ?? "The page failed to load." }
+        : { ok: true, slow: true }), 30000);
       contents.on("did-finish-load", ok);
       contents.on("did-fail-load", failed);
       contents.on("destroyed", closed);
@@ -1018,7 +1286,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     // cf580efe9 fa He: once the session shows a page again, the frame from before the restart is discarded.
     if (result.ok) discardFrame(entry.id);
     if (previews.get(entry.id)?.group.tabs.get(entry.tabId) === entry) { armReap(entry, true); notify(entry); }
-    return { ...result, url: contents.isDestroyed() ? entry.url : contents.getURL(), title: contents.isDestroyed() ? entry.title : contents.getTitle() };
+    const shown = contents.isDestroyed() ? entry.url : contents.getURL();
+    return { ...result, url: entry.errorPage && (shown === entry.errorPage.pageUrl || !result.ok) ? entry.errorPage.url : shown, title: contents.isDestroyed() ? entry.title : contents.getTitle() };
   }
   // An HTML file of the session folder the preview opened (file://), for Servers & settings › Files.
   function rememberFile(entry, url) {
@@ -1034,6 +1303,45 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     subscribe(entry, sender);
     entry.agentDriven = false;
     return navigate(sessionId, require("node:url").pathToFileURL(file).href);
+  }
+  // V3-w10-shell-auto-open-behavior (asar index.chunk-jPKPzV-P loadHtmlPreview: evictHtmlPreviewsForScope(sessionId,
+  // "html") then a new html-preview entry; index.chunk-DNPOm2Zc Fk initiator:"agent"): a file the agent wrote opens in
+  // the session's one agent-file tab, never over the user's page. That tab is reused while it still shows a file; a
+  // lone blank start page is taken over; otherwise a new tab opens. The agent opened the page, so it is agentDriven and
+  // its outside navigations ask with the session's approval when the agent installed one (else they stay blocked).
+  // V3-w11-sweep-shell-b (evictHtmlPreviewsForScope: `a=i.slice(0,Math.max(0,i.length-3))`): of the html previews other
+  // scopes still hold, only the 3 most recent stay. Host: the agent-file tabs other sessions still show a file in.
+  let agentFileOrder = 0;
+  function evictAgentFiles(group) {
+    const others = new Set();
+    for (const entry of previews.values()) if (entry.group !== group) for (const tab of entry.group.tabs.values())
+      if (tab.agentFile === true && (!tab.url || /^file:/i.test(tab.url))) others.add(tab);
+    const order = [...others].sort((a, b) => (a.agentFileOrder ?? 0) - (b.agentFileOrder ?? 0));
+    for (const tab of order.slice(0, Math.max(0, order.length - 3))) void closeTab(tab.id, tab.tabId).catch(() => {});
+  }
+  function openAgentFile(sessionId, file) {
+    const active = preview(sessionId);
+    if (typeof file !== "string" || !path.isAbsolute(file)) throw new Error("Choose a file.");
+    const url = require("node:url").pathToFileURL(file).href, allowed = launch.navigationAllowed(url, active.cwd);
+    if (!allowed.ok) throw new Error(allowed.reason);
+    // V3-w11-sweep-shell-b (index.chunk-DNPOm2Zc rA `if(m&&!(p&&e()))`, p = Wk /\.html?$/i, e = isAutoVerifyEnabled(cwd):
+    // `t?t.autoVerify!==!1:!1`): with auto verify on in the session folder's launch.json the agent checks its own HTML,
+    // so it is not opened. Checked here so it holds for every session, not only the one a pane shows. getConfigFile is
+    // `t.status==="ok"?t.config:null`, and parseLaunchJson answers "ok" only with at least one usable configuration
+    // (`if(s.length===0){…"no-valid-configs"…:{status:"parse-error"…}}`): a launch.json that does not parse, has no
+    // configurations or none that can be used is no config, so auto verify reads off (w11 review low 2).
+    const info = launchInfo(active.cwd);
+    if (/\.html?$/i.test(file) && info.exists && info.configs.length > 0 && info.autoVerify !== false) return { opened: false };
+    const tabs = [...active.group.tabs.values()];
+    let next = tabs.find((tab) => tab.agentFile === true && (!tab.url || /^file:/i.test(tab.url)));
+    if (next) activateTab(sessionId, next.tabId);
+    else next = tabEntry(sessionId, newTab(sessionId).activeTabId);
+    next.agentFile = true;
+    next.agentDriven = true;
+    next.agentFileOrder = ++agentFileOrder;
+    evictAgentFiles(next.group);
+    if (typeof next.siteApproval !== "function") next.siteApproval = tabs.find((tab) => typeof tab.siteApproval === "function")?.siteApproval ?? null;
+    return navigate(sessionId, url, { tabId: next.tabId });
   }
   function userNavigate(sessionId, text) {
     const entry = preview(sessionId);
@@ -1081,7 +1389,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     const contents = entry.view.webContents;
     if (action === "back" && contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
     else if (action === "forward" && contents.navigationHistory.canGoForward()) contents.navigationHistory.goForward();
-    else if (action === "reload") { if (entry.crashed) { entry.crashed = false; contents.loadURL(entry.url || "about:blank").catch(() => {}); } else contents.reload(); }
+    // r4pa-c04: Reload over an error page loads the address that failed again (the page itself is only its stand-in).
+    else if (action === "reload") { resetLoadRetryBudget(entry); if (entry.crashed || entry.errorPage) { const url = entry.errorPage?.url ?? entry.url; entry.crashed = false; entry.errorPage = null; contents.loadURL(url || "about:blank").catch(() => {}); } else contents.reload(); }
     else if (action === "stop") contents.stop();
     return true;
   }
@@ -1141,11 +1450,18 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     let reused = false;
     if (server && (server.status === "running" || server.status === "starting")) reused = true;
     else {
+      // 2.42304.0 E3i / startFromConfig: whether the port may move is settled before anything is asked or stopped
+      // (GrowthBook 2711562102, "autoPort", and a start script that pins the port).
+      const plan = config.attach ? null : await portPlan(entry.cwd, config);
       // The agent starting a command (not the user's own Start): the user approves that exact configuration first.
-      if (agent && !config.attach) await agent.approveServer(config);
+      if (agent && !config.attach) await agent.approveServer(config, { portMayReassign: plan.portMayReassign });
       server = servers.get(key);
       if (server && (server.status === "running" || server.status === "starting")) reused = true;
-      else server = await spawnServer(entry.cwd, config, key);
+      else {
+        // startFromConfig (the user's own Run, q4i): a port that can't move is first freed of this folder's other server.
+        if (!agent && plan && !plan.reassignable) await stopConflicting(entry.cwd, config);
+        server = await spawnServer(entry.cwd, config, key, plan);
+      }
     }
     entry.lastServer = config.name;
     notifyFolder(entry.cwd);
@@ -1154,41 +1470,83 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (!ready.ok) throw Object.assign(new Error(ready.message), { code: ready.code, logs: server.logs.slice(-40).map(stripAnsi), ...(ready.heldPort ? { heldPort: ready.heldPort } : {}) });
     let page = null;
     if (open) page = await navigate(sessionId, server.url, { agent });
-    return { server: serverView(server), reused, page, assignedPort: server.assignedPort ?? null, configuredPort: config.port };
+    // movedFrom: D3i's `configuredPort` (the scan moved the server off its configured port, rather than autoPort's
+    // OS-assigned fallback), which the original's preview_start result words differently.
+    return { server: serverView(server), reused, page, assignedPort: server.assignedPort ?? null, configuredPort: config.port, ...(server.movedFrom !== undefined ? { movedFrom: server.movedFrom } : {}) };
   }
-  async function spawnServer(cwd, config, key) {
-    const server = { key, cwd, name: config.name, config, child: null, status: "starting", port: config.port, url: launch.configUrl(config), logs: [], error: null, attach: config.attach, startedAt: Date.now(), exitCode: null, ready: null };
+  // The port plan of one configuration (2.42304.0 E3i: o0i, a0i). `reassignable` is startFromConfig's `l`: the port may
+  // move (autoPort true, or not false with the gate on and no script pinning it).
+  async function portPlan(cwd, config) {
+    const gate = (await autoPortGate()) !== false;
+    const policyEntry = previewHost.portEntry(config);
+    const { portRetargetable, scriptPinnedPorts } = await ports.portRetargetability(policyEntry, cwd, gate);
+    return {
+      gate, portRetargetable, scriptPinnedPorts,
+      portMayReassign: await ports.portMayReassign(policyEntry, gate, portRetargetable),
+      reassignable: config.autoPort !== false && (config.autoPort === true || (gate && portRetargetable)),
+    };
+  }
+  // startFromConfig's q4i: the live servers of this folder (the local "session") on the configuration's port under
+  // another name, stopped and waited for (a2.stopAndWait).
+  async function stopConflicting(cwd, config) {
+    for (const row of ports.conflictingServers(registryView(), previewHost.portEntry(config), cwd, cwd)) await haltServer(row.local);
+  }
+  // a2.collectSiblingRoots: the other live servers' process roots, this folder's as "same-session".
+  const siblingRoots = (own) => [...servers.values()].filter((other) => other !== own && (other.status === "running" || other.status === "starting") && other.child?.pid !== undefined)
+    .map((other) => ({ rootPid: other.child.pid, session: other.cwd !== own.cwd ? "cross-session" : "same-session" }));
+  async function spawnServer(cwd, config, key, plan = null) {
+    const server = { key, cwd, name: config.name, config, child: null, status: "starting", port: config.port, url: launch.configUrl(config), logs: [], error: null, attach: config.attach, startedAt: Date.now(), exitCode: null, ready: null, allocating: !config.attach };
     servers.set(key, server);
     const log = (text) => { for (const line of String(text).split(/\r?\n/)) if (line.length) push(server.logs, line.slice(0, 4000), LOG_LIMIT); };
-    const fail = (code, message, extra = {}) => { server.status = "failed"; server.error = { code, message, ...extra }; notifyFolder(cwd); return { ok: false, code, message, ...extra }; };
+    const fail = (code, message, extra = {}) => { server.allocating = false; server.status = "failed"; server.error = { code, message, ...extra }; notifyFolder(cwd); return { ok: false, code, message, ...extra }; };
+    const halted = () => server.status === "stopping" || server.status === "stopped";
+    const stopped = { ok: false, code: "stopped", message: "The server was stopped." };
     server.ready = (async () => {
       if (config.attach) {
         server.status = "running";
         return { ok: true };
       }
-      if (config.port && await portOpen(config.port)) {
-        // ca80fca8d xq: the port is one another session's dev server holds (another folder's server of this app); the
-        // card then names it instead of sending the error to the agent.
-        const holder = [...servers.values()].find((other) => other !== server && other.cwd !== cwd && !other.attach && other.port === config.port && (other.status === "running" || other.status === "starting"));
-        if (holder && !config.autoPort) return fail("port-held", `Port ${config.port} is in use by another chat's dev server ("${holder.name}" in ${holder.cwd}). Stop that server, then try again.`, { heldPort: config.port });
-        if (!config.autoPort) return fail("port-in-use", `Port ${config.port} is already in use. Stop whatever is using it, or set "autoPort": true for "${config.name}" in .claude/launch.json.`);
-        server.port = await freePort();
-        server.assignedPort = server.port;
-        server.url = launch.configUrl(config, server.port);
-      }
-      let env;
-      try { env = await spawnEnv(); } catch { env = { ...process.env }; }
       // The folder launch.json named was inside the project when it was read (and approved); a link swapped in since
       // doesn't move the command outside it.
       if (!launch.insideFolderReal(cwd, config.cwd)) return fail("cwd", `The "cwd" of “${config.name}” in .claude/launch.json is outside the project folder (it may be a link to another folder). Nothing was run.`);
+      // preview-01 / preview-14 (2.42304.0 D3i → I2i): the configured port, else (when it may move) the next free one
+      // up to 20 above it — skipping live servers' ports, the ones other starts hold (pending / exact-bind reservations)
+      // and the ones this folder's other launch.json entries pin — else an OS-assigned one; or the original's error.
+      const policy = plan ?? await portPlan(cwd, config);
+      let pinned;
+      if (policy.gate && config.autoPort !== false && (config.autoPort === true || policy.portRetargetable)) {
+        try { pinned = await ports.pinnedPortsOf(launchInfo(cwd).configs.filter((other) => other.name !== config.name).map(previewHost.portEntry), cwd); } catch { pinned = undefined; }
+        if (policy.scriptPinnedPorts?.size) pinned = new Set([...(pinned ?? []), ...policy.scriptPinnedPorts]);
+      }
+      let allocation;
+      try { allocation = await ports.resolvePort(config.port, config.autoPort, cwd, policy.gate, pinned, policy.portRetargetable); }
+      catch (error) {
+        if (!(error instanceof ports.PortInUseError)) return fail("port", `Couldn’t pick a port for “${config.name}”: ${error?.message ?? error}`);
+        // Another folder's server (another chat's, which preview_stop can't reach) holds it: the card names the port (ca80fca8d xq).
+        const held = registryView(server).some((row) => row.port === config.port && (row.status === "running" || row.status === "starting") && row.cwd !== cwd);
+        return held ? fail("port-held", error.message, { heldPort: config.port }) : fail("port-in-use", error.message);
+      }
+      const port = allocation.port;
+      // a2.start: the server holds its port in the registry from here, so the reservation that kept it is released (M2i).
+      server.port = port;
+      server.allocating = false;
+      ports.releasePort(port);
+      if (halted()) return stopped;
+      if (port !== config.port) { server.assignedPort = port; server.url = launch.configUrl(config, port); }
+      if (allocation.movedFrom !== undefined) server.movedFrom = allocation.movedFrom;
+      // D3i: a moved server's own --port / -p / --port= argument follows it (k1i).
+      const args = port !== config.port ? ports.rewritePortArgs(config.args, port, { joinedShortForm: policy.gate, command: config.command }) : config.args;
+      let env;
+      try { env = await spawnEnv(); } catch { env = { ...process.env }; }
+      if (halted()) return stopped;
       let child;
       try {
-        child = spawn(config.command, config.args, { cwd: config.cwd, env: { ...env, FORCE_COLOR: "1", ...config.env, ...(server.port ? { PORT: String(server.port) } : {}) }, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+        child = spawnProcess(config.command, args, { cwd: config.cwd, env: { ...env, FORCE_COLOR: "1", ...config.env, PORT: String(port) }, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
       } catch (error) {
         return fail("spawn", `Couldn’t start \`${config.command}\`: ${error.message}`);
       }
       server.child = child;
-      log(`$ ${[config.command, ...config.args].join(" ")}`);
+      log(`$ ${[config.command, ...args].join(" ")}`);
       child.stdout.setEncoding("utf8");
       child.stderr.setEncoding("utf8");
       child.stdout.on("data", log);
@@ -1211,15 +1569,39 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         ? fail("not-found", `Command not found: \`${config.command}\`. Check the "runtimeExecutable" field in .claude/launch.json and make sure it's installed and on PATH.`)
         : exited?.error ? fail("spawn", `Couldn’t start \`${config.command}\` (${exited.error.code || exited.error.message}).`)
           : fail("exited", `The dev server exited during startup (code ${exited?.code ?? exited?.signal}). Fix the error in the output, then start it again.`);
+      // preview-03 (2.42304.0 a2.start readiness → O0i): who answers the port. Run only with the gate on, as there.
+      const identity = async (answering) => {
+        if (!policy.gate || !child.pid) return { outcome: "running" };
+        try { return await ports.verifyServerIdentity(answering, port, child.pid, ports.portOccupancy(registryView(server), undefined, port, cwd), siblingRoots(server)); }
+        catch { return { outcome: "running" }; }
+      };
       const deadline = Date.now() + READY_TIMEOUT_MS;
       while (Date.now() < deadline) {
         if (exited) return describeExit();
-        if (server.status === "stopping" || server.status === "stopped") return { ok: false, code: "stopped", message: "The server was stopped." };
-        if (!server.port || await portOpen(server.port)) { server.status = "running"; notifyFolder(cwd); return { ok: true }; }
+        if (halted()) return stopped;
+        if (await portOpen(port)) {
+          const verdict = await identity(true);
+          if (exited) return describeExit();
+          if (halted()) return stopped;
+          // Another process answers this server's port: its guidance goes to the log, and (unlike the original, which
+          // leaves the process up in "error") the process is stopped, as a failed start here is.
+          // R4e-preview: the original's log line first (a2.start: N.warn(…, {serverId, port})); the card names the port.
+          if (verdict.outcome === "mismatch") {
+            logger.warn?.("[Preview] Server identity check failed %o", { serverId: server.name, port });
+            log(verdict.guidance); stopProcess(server); return fail("identity", verdict.guidance, { port });
+          }
+          if (verdict.advisory !== undefined) log(verdict.advisory);
+          server.status = "running";
+          notifyFolder(cwd);
+          return { ok: true };
+        }
         await Promise.race([sleep(250), exit]);
       }
+      // The original keeps a server that never answered as running with this advisory; here it is the timeout's detail.
+      const { advisory } = await identity(false);
+      if (advisory !== undefined) log(advisory);
       stopProcess(server);
-      return fail("timeout", `The dev server didn’t answer on port ${server.port} within ${READY_TIMEOUT_MS / 1000} seconds.`);
+      return fail("timeout", `The dev server didn’t answer on port ${port} within ${READY_TIMEOUT_MS / 1000} seconds.${advisory !== undefined ? `\n\n${advisory}` : ""}`);
     })();
     // A start that fails before the process runs leaves no zombie entry behind in "starting".
     server.ready.then((result) => { if (!result.ok && server.status === "starting") server.status = "failed"; });
@@ -1245,6 +1627,11 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     const server = servers.get(serverKey(entry.cwd, String(name || entry.lastServer || "")));
     if (!server) throw new Error(`No server named “${name}” is running.`);
     if (server.attach) { servers.delete(server.key); notifyFolder(entry.cwd); return { stopped: true, attach: true }; }
+    await haltServer(server);
+    return { stopped: true };
+  }
+  // Stop a server and wait (at most four seconds) for its process to exit (a2.stopAndWait).
+  async function haltServer(server) {
     if (server.child) {
       server.status = "stopping";
       const exited = new Promise((resolve) => server.child.once("exit", resolve));
@@ -1252,8 +1639,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       await Promise.race([exited, sleep(4000)]);
     }
     server.status = "stopped";
-    notifyFolder(entry.cwd);
-    return { stopped: true };
+    notifyFolder(server.cwd);
   }
   function serverLogs(sessionId, name, { lines = 200, ansi = true } = {}) {
     const entry = preview(sessionId);
@@ -1287,20 +1673,23 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       if (siteAllowed(item, parsed.host, parsed.href)) return;
       // Asked once: a host the user declined in this session is refused without asking again.
       if (item.declinedHosts.has(parsed.host)) throw new Error(declinedText(parsed.host));
-      const ok = await ask({ kind: "preview-site", host: parsed.host, url: parsed.href });
+      const answer = siteAnswer(await ask({ kind: "preview-site", host: parsed.host, url: parsed.href }));
       if (stopped()) throw stopped();
-      if (!ok) { item.declinedHosts.add(parsed.host); throw new Error(declinedText(parsed.host)); }
-      item.approvedHosts.add(parsed.host);
+      if (!answer.approved) { item.declinedHosts.add(parsed.host); throw new Error(declinedText(parsed.host)); }
+      await grantSite(item, parsed.host, parsed.href, answer.always);
       item.declinedHosts.delete(parsed.host);
     };
     // A launch.json command runs outside the core's sandbox, as the user: the agent starts one only after the user
     // approved that exact configuration in this session (an edited launch.json asks again).
-    const approveServer = async (config) => {
+    const approveServer = async (config, { portMayReassign = false } = {}) => {
       const item = entry();
-      const fingerprint = crypto.createHash("sha256").update(JSON.stringify([config.command, config.args, config.cwd, config.env ?? {}, config.port ?? null, !!config.autoPort])).digest("hex");
+      const fingerprint = crypto.createHash("sha256").update(JSON.stringify([config.command, config.args, config.cwd, config.env ?? {}, config.port ?? null, config.autoPort ?? null])).digest("hex");
       if (item.approvedServers.has(fingerprint)) return;
       if (stopped()) throw stopped();
-      const ok = await ask({ kind: "preview-server", name: config.name, command: config.command, args: config.args, cwd: config.cwd, env: config.env ?? {} });
+      // The card's "Runs in {cwd} on port {port}" (c96d752d0 Kk / wA): the original's ask carries zIn's `port` (the
+      // configured one) and HIn adds portMayReassign when a0i says the port may move (startServer's port plan), which
+      // the card words as "(or the next free port)".
+      const ok = await ask({ kind: "preview-server", name: config.name, command: config.command, args: config.args, cwd: config.cwd, env: config.env ?? {}, port: config.port ?? null, portMayReassign: portMayReassign === true });
       if (stopped()) throw stopped();
       if (!ok) throw Object.assign(new Error(`The user didn’t allow starting “${config.name}”. Nothing was run.`), { code: "declined" });
       item.approvedServers.add(fingerprint);
@@ -1372,9 +1761,12 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         return navigate(sessionId, target, { agent });
       },
       async screenshot({ quality = 80 } = {}) {
-        await requirePage();
-        const data = (await capture(sessionId, { format: "jpeg", quality: Math.max(30, Math.min(95, Math.round(quality))) })).toString("base64");
-        return { data, mimeType: "image/jpeg" };
+        const item = await requirePage();
+        const bytes = await capture(sessionId, { format: "jpeg", quality: Math.max(30, Math.min(95, Math.round(quality))) });
+        // c4i: the frame (the image's own pixels, 2× the page's CSS pixels on a Retina display) and the tab's geometry,
+        // which the agent's points from this screenshot belong to (R4f: S4i / b4i map them back).
+        const shot = coordinates.remember(item, imageSize(bytes));
+        return { data: bytes.toString("base64"), mimeType: "image/jpeg", ...(shot.screenshotWidth > 0 && shot.screenshotHeight > 0 ? { width: shot.screenshotWidth, height: shot.screenshotHeight } : {}) };
       },
       async readPage({ filter = "all", maxChars = 50000 } = {}) {
         const item = await requirePage();
@@ -1386,10 +1778,13 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       },
       async click({ ref = null, selector = null, x = null, y = null, doubleClick = false } = {}) {
         const item = await requirePage();
+        // preview-15 (C4i): a point from a screenshot taken before the page's zoom or size changed is refused; R4f (S4i,
+        // b4i): one outside the screenshot's frame is refused, and the rest go to the page in its CSS pixels.
+        const at = !ref && !selector && Number.isFinite(x) && Number.isFinite(y) ? await coordinates.point(item, "click", x, y) : { x, y };
         const since = Date.now();
         const count = doubleClick ? 2 : 1;
         if (onScreen(item)) {
-          let point = { x, y, label: "" };
+          let point = { x: at.x, y: at.y, label: "" };
           if (ref || selector) {
             point = await isolated(item, scripts.locateScript({ ref, selector }));
             if (point?.error) throw new Error(point.error);
@@ -1402,7 +1797,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
           return { clicked: point.label || (ref || selector || `(${x}, ${y})`), ...(await settle(item, since)) };
         }
         if (!ref && !selector && (!Number.isFinite(x) || !Number.isFinite(y))) throw new Error("Name an element (ref or selector) or a point (x, y).");
-        const result = await isolated(item, scripts.domClickScript({ ref, selector, x, y, clickCount: count }), true);
+        const result = await isolated(item, scripts.domClickScript({ ref, selector, x: at.x, y: at.y, clickCount: count }), true);
         if (result?.error) throw new Error(result.error);
         return { clicked: ref || selector || `(${x}, ${y})`, ...(await settle(item, since)) };
       },
@@ -1447,15 +1842,17 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       async scroll({ ref = null, selector = null, x = null, y = null, direction = null, amount = 3 } = {}) {
         const item = await requirePage();
         if (!ref && !selector && direction === null) throw new Error("Name an element (ref or selector) to scroll into view, or a direction to scroll.");
-        const result = await isolated(item, scripts.scrollScript({ ref, selector, x, y, direction, amount }));
+        const at = !ref && !selector && Number.isFinite(x) && Number.isFinite(y) ? await coordinates.point(item, "scroll", x, y) : { x, y };
+        const result = await isolated(item, scripts.scrollScript({ ref, selector, x: at.x, y: at.y, direction, amount }));
         if (result?.error) throw new Error(result.error);
         return result;
       },
       async hover({ ref = null, selector = null, x = null, y = null } = {}) {
         const item = await requirePage();
         if (!ref && !selector && (!Number.isFinite(x) || !Number.isFinite(y))) throw new Error("Name an element (ref or selector) or a point (x, y).");
+        const at = !ref && !selector ? await coordinates.point(item, "hover", x, y) : { x, y };
         if (onScreen(item)) {
-          let point = { x, y, label: "" };
+          let point = { x: at.x, y: at.y, label: "" };
           if (ref || selector) {
             point = await isolated(item, scripts.locateScript({ ref, selector }));
             if (point?.error) throw new Error(point.error);
@@ -1464,7 +1861,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
           await sleep(100);
           return { hovered: point.label || ref || selector || `(${x}, ${y})` };
         }
-        const result = await isolated(item, scripts.domHoverScript({ ref, selector, x, y }), true);
+        const result = await isolated(item, scripts.domHoverScript({ ref, selector, x: at.x, y: at.y }), true);
         if (result?.error) throw new Error(result.error);
         return { hovered: result.hovered || ref || selector || `(${x}, ${y})` };
       },
@@ -1545,7 +1942,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       }
       old.group.tabs.clear();previews.delete(old.id);closedTabs.delete(old.id);
       const first = preview(old.id);
-      for (const key of ['subscribers', 'approvedHosts', 'declinedHosts', 'approvedServers', 'recentFiles']) first.group[key] = old.group[key];
+      for (const key of ['subscribers', 'declinedHosts', 'approvedServers', 'recentFiles']) first.group[key] = old.group[key];
       let selected = first;
       replay.forEach((item, index) => {
         const next = index === 0 ? first : preview(old.id, true);
@@ -1617,6 +2014,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       case "preview-occlude": return occlude(sender, p);
       case "preview-focus": return focusPage(sender, p);
       case "preview-navigate": subscribe(preview(id), sender); return userNavigate(id, p.url);
+      case "preview-agent-file": subscribe(preview(id), sender); return openAgentFile(id, p.path); // V3-w10-shell-auto-open-behavior
       case "preview-link-open": subscribe(preview(id), sender); return openTranscriptLink(id, p.url);
       case "preview-address-navigate": subscribe(preview(id), sender); return addressNavigate(id, p.text);
       case "preview-selection": return selectElement(sender, p);
@@ -1650,7 +2048,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       case "preview-server-clear-logs": return clearLogs(id, p.name);
       // B39 Allowed sites (c25b1be4a PreviewAllowedSitesModal over getPreviewAllowedOrigins / addPreviewAllowedOrigin /
       // removePreviewAllowedOrigin / clearPreviewAllowedOrigins): app-wide, no session. Removing a site (or clearing
-      // the list) also drops the sessions' own approvals for it, so the agent asks again (TNn/ENn clear the grants).
+      // the list) also drops the tabs' Allow once grants for it, so the agent asks again (TNn/ENn clear the grants).
       case "preview-allowed-origins": return allowedOrigins.allowedOriginEntries(getAllowedOrigins());
       case "preview-allowed-origin-add": {
         const outcome = allowedOrigins.addAllowedOrigin(getAllowedOrigins(), p.origin, { schemeless: p.schemeless === true });
@@ -1664,12 +2062,12 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         if (!outcome.removed) return false;
         await setAllowedOrigins(outcome.list);
         for (const entry of previews.values())
-          for (const host of [...entry.group.approvedHosts]) if (allowedOrigins.hostMatchesOrigin(host, outcome.origin)) entry.group.approvedHosts.delete(host);
+          for (const tab of entry.group.tabs.values()) if (tab.siteGrant && allowedOrigins.hostMatchesOrigin(tab.siteGrant, outcome.origin)) tab.siteGrant = null;
         return true;
       }
       case "preview-allowed-origins-clear": {
         await setAllowedOrigins([]);
-        for (const entry of previews.values()) entry.group.approvedHosts.clear();
+        for (const entry of previews.values()) for (const tab of entry.group.tabs.values()) tab.siteGrant = null;
         return true;
       }
       // Settings › Code › Browser › Keep cookies (c71860c77-DzP8HoeV Kr) reads and sets the same mode without a session.
@@ -1766,7 +2164,59 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       default: throw new Error("Unknown operation.");
     }
   }
-  return { call, forSession, snapshot: (id) => snapshot(preview(id)), dispose, launchInfo, windowClosed, PARTITION, EPHEMERAL_PARTITION, _previews: previews, _servers: servers };
+  // W14-code r2-shared-07: jPKPzV-P dTi `Bhi() || X3n()` — View › Reload reloads the preview whose page has focus (zhi /
+  // xli: tabFocused; the pane chrome's ⌘R is the renderer's own keydown) and reports true, else the caller reloads the app.
+  function reloadFocused() {
+    for (const [id, entry] of previews) {
+      if (!alive(entry) || !onScreen(entry)) continue;
+      let focused = false;
+      try { focused = entry.view.webContents.isFocused(); } catch {}
+      if (focused) return history(id, "reload");
+    }
+    return false;
+  }
+  // The host side of devtools-mcp/cdp-proxy.cjs (chrome-devtools MCP): the live preview tabs, keyed by tab id, and what a
+  // devtools client may do to them — the same navigation rules as the preview's own tools, tab switches without focus.
+  const devtoolsEntry = (key) => {
+    const entry = allPreviews().find((tab) => tab.tabId === key && tab.group.tabs.get(tab.tabId) === tab);
+    if (!entry) throw new Error("The preview tab was closed.");
+    return entry;
+  };
+  const devtools = {
+    targets: () => allPreviews().filter((entry) => alive(entry) && entry.group.tabs.get(entry.tabId) === entry)
+      .map((entry) => ({ key: entry.tabId, sessionId: entry.id, contents: entry.view.webContents, active: previews.get(entry.id) === entry })),
+    onChange(listener) { devtoolsListeners.add(listener); return () => devtoolsListeners.delete(listener); },
+    onMessage(tap) { cdpTaps.add(tap); return () => cdpTaps.delete(tap); },
+    // An outside site opens only where this tab may already use it (an Allow once, or Settings › Allowed sites); the
+    // preview's navigate tool is the one that asks.
+    checkNavigation(key, url) {
+      const entry = devtoolsEntry(key);
+      const allowed = launch.navigationAllowed(url, entry.cwd);
+      if (!allowed.ok) throw new Error(allowed.reason);
+      const host = outsideHost(allowed.url);
+      if (host && !siteAllowed(entry, host, allowed.url)) throw new Error(`${host} isn’t allowed in this preview tab yet. Open it with the preview’s navigate tool first (it asks the user), then debug it here.`);
+      return allowed.url;
+    },
+    activate(key) { const entry = devtoolsEntry(key); activateTab(entry.id, entry.tabId); },
+    async close(key) { const entry = devtoolsEntry(key); await closeTab(entry.id, entry.tabId, { decision: "keep" }); },
+    // A new tab in the session of the tab the client used last, else of the newest page shown.
+    async create(url, nearKey) {
+      let sessionId = null;
+      try { sessionId = nearKey ? devtoolsEntry(nearKey).id : null; } catch { sessionId = null; }
+      sessionId ??= devtools.targets().at(-1)?.sessionId ?? null;
+      if (!sessionId) throw new Error("No preview is open. Open one with preview_start or navigate first.");
+      const sample = preview(sessionId);
+      const allowed = launch.navigationAllowed(url, sample.cwd);
+      if (!allowed.ok) throw new Error(allowed.reason);
+      const host = outsideHost(allowed.url);
+      if (host && !savedAllows(allowed.url)) throw new Error(`${host} isn’t allowed in the preview yet. Open it with the preview’s navigate tool first (it asks the user).`);
+      const state = newTab(sessionId), entry = tabEntry(sessionId, state.activeTabId);
+      navigate(sessionId, allowed.url, { tabId: entry.tabId }).catch((error) => logger.warn?.(`preview: devtools new tab: ${error.message}`));
+      return entry.tabId;
+    },
+  };
+
+  return { call, forSession, snapshot: (id) => snapshot(preview(id)), dispose, launchInfo, windowClosed, reloadFocused, devtools, PARTITION, EPHEMERAL_PARTITION, _previews: previews, _servers: servers };
 }
 
-module.exports = { createPreviewService, previewShortcut, PARTITION, EPHEMERAL_PARTITION, PRESETS, REAP_HIDDEN_MS, RECLAIMED_NOTE };
+module.exports = { createPreviewService, previewShortcut, previewErrorPage, previewErrorPageHtml, previewPageAddress, PARTITION, EPHEMERAL_PARTITION, PRESETS, REAP_HIDDEN_MS, RECLAIMED_NOTE };

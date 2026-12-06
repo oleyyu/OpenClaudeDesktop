@@ -88,12 +88,12 @@ test("withLinkScript keeps a BOM/whitespace doctype first and prepends otherwise
 
 test("main wires the scheme before ready, the handler, both IPC actions (popouts too) and the CSP frame-src", async () => {
   const main = await fs.readFile(new URL("../electron/main.cjs", import.meta.url), "utf8");
-  assert.match(main, /protocol\.registerSchemesAsPrivileged\(\[\{ scheme: FILE_PREVIEW_SCHEME, privileges: \{ standard: true, secure: true/);
+  assert.match(main, /protocol\.registerSchemesAsPrivileged\(\[\s*\{ scheme: FILE_PREVIEW_SCHEME, privileges: \{ standard: true, secure: true/);
   assert.ok(main.indexOf("registerSchemesAsPrivileged") < main.indexOf("app.whenReady()"));
   assert.match(main, /protocol\.handle\(FILE_PREVIEW_SCHEME, filePreviewFrames\.handle\)/);
   assert.match(main, /case "file:preview-frame":\s+return filePreviewFrames\.register\(\{ root: p\.cwd \|\| config\.cwd, relative: p\.relative, text: p\.text \}\);/);
   assert.match(main, /"file:preview-frame", "file:preview-frame-release"/);
   const html = await fs.readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /frame-src 'self' oc-file-preview:;/);
+  assert.match(html, /frame-src 'self' oc-file-preview: oc-mcp-sandbox:;/);
   assert.match(html, /script-src 'self';/, "the app's own script policy is unchanged");
 });

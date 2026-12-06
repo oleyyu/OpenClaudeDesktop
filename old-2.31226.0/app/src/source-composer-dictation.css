@@ -1,0 +1,12 @@
+/* Composer dictation button & guidance popover (0.1 native CDS tokens). */
+.scd-group { display: inline-flex; align-items: center; gap: 0; }
+.scd-btn { position: relative; }
+.scd-btn[data-recording="true"] { color: var(--cds-fill-accent); }
+.scd-btn[data-error="true"] { color: var(--cds-text-danger); }
+.scd-caret { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 28px; padding: 0; border: 0; border-radius: var(--cds-radius--sm, 4px); background: transparent; color: var(--cds-text-secondary); cursor: default; }
+.scd-caret:hover { background: var(--cds-alpha-1); color: var(--cds-text-primary); }
+.scd-caret:focus-visible { outline: none; box-shadow: var(--cds-focus-shadow); }
+.scd-guidance { display: flex; flex-direction: column; gap: var(--cds-gap-sm, 8px); }
+.scd-guidance-title { margin: 0; font-weight: 500; color: var(--cds-text-primary); }
+.scd-guidance-body { margin: 0; font-size: var(--cds-font-size-footnote, 12px); line-height: 1.45; color: var(--cds-text-secondary); }
+.scd-guidance-actions { display: flex; justify-content: flex-end; }

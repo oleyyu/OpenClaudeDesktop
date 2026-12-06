@@ -10,7 +10,7 @@ import { t } from "../electron/i18n/index.mjs";
 // The nn item builder (ion-dist cf6ae6197) passes no icon, so no item draws one.
 export const PERMISSION_OPTIONS = Object.freeze([
   // Auto: aE local branch (shared-14 :10346-10356) 'Claude handles permission decisions', no period.
-  Object.freeze({ value: "auto", label: t("Auto"), description: t("DeepSeek handles permission decisions") }),
+  Object.freeze({ value: "auto", label: t("Auto"), get description() { return t("DeepSeek handles permission decisions"); } }),
   Object.freeze({ value: "ask", label: t("Manual"), description: t("Always ask before making changes") }),
   Object.freeze({ value: "acceptEdits", label: t("Accept edits"), description: t("Automatically accept all file edits") }),
   Object.freeze({ value: "plan", label: t("Plan"), description: t("Create a plan before making changes") }),

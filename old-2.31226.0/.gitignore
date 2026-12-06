@@ -27,3 +27,4 @@ work/**/snapshot/
 work/**/*.png
 .DS_Store
 *.log
+harness/vendor-packages/*.tgz

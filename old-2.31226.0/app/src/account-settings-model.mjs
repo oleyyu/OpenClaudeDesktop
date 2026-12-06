@@ -89,5 +89,61 @@ export function accountSettingsPlan(snapshot, { engine } = {}) {
 export function accountMenuSignOut(snapshot, { engine, connected = false } = {}) {
   if (!connected || !snapshot?.account) return false;
   const plan = accountSettingsPlan(snapshot, { engine });
-  return plan.kind !== "deepseek" && !plan.customEndpoint;
+  return plan.kind !== "deepseek" && !plan.customEndpoint && bridgeSignIns(snapshot)?.canSignOut !== false;
+}
+
+const isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * A bridge core's own sign-ins from account/read (under its flavor's key, e.g. OpenCode's `opencode`: opencode-bridge
+ * v2/account.js readAccountV2 and index.js readAccount): `providers` [{id, name, auth, removable, needsAuth?}] and
+ * `canSignOut` (whether any of them can be signed out here), or null for a core that reports none.
+ *   auth: oauth | api | external (Claude Code) | wellknown — removable: account/logout codeDesktop.provider removes it;
+ *         env | settings (Settings › Models) | config (the user's config file) | none (no key needed) — never removable.
+ * A core whose only providers are Settings › Models ones still reports an apiKey account (so it needs no sign-in to
+ * chat), but there is nothing to sign out of: canSignOut is false.
+ */
+export function bridgeSignIns(snapshot) {
+  if (!isRecord(snapshot)) return null;
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (key === "account" || key === "codeDesktop" || !isRecord(value) || !Array.isArray(value.providers)) continue;
+    const providers = value.providers.filter((entry) => isRecord(entry) && typeof entry.id === "string" && entry.id);
+    const canSignOut = typeof value.canSignOut === "boolean" ? value.canSignOut : providers.some((entry) => entry.removable === true);
+    return { providers, canSignOut };
+  }
+  return null;
+}
+
+/** One provider's entry of bridgeSignIns, when this core can sign out of it here (a removable sign-in or saved key). */
+export function removableSignIn(signIns, provider) {
+  const entry = signIns?.providers.find((candidate) => candidate.id === provider);
+  return entry?.removable === true ? entry : null;
+}
+
+/** The key type option that connects a third-party relay (an OpenAI- or Anthropic-compatible endpoint) instead of a key. */
+export const RELAY_TEMPLATE = "__relay";
+
+/**
+ * A third-party relay typed in Settings › Account (the key type select's "Third-party relay"), as the custom provider
+ * Settings › Models keeps (model-settings.cjs provider-save; prefs/model-settings.mjs validateProvider checks it): its id
+ * from the endpoint's host (api.example.com → "example"), unique among `routes` (the saved providers' ids) and never
+ * the reserved "deepseek"; its display name the host. Throws for an endpoint that isn't an http(s) URL.
+ * @param {{api: string, baseURL: string, models: string | string[]}} input
+ * @param {string[]} [routes]
+ */
+export function relayProvider({ api, baseURL, models }, routes = []) {
+  let url;
+  try { url = new URL(String(baseURL ?? "").trim()); } catch { url = null; }
+  if (!url || !["https:", "http:"].includes(url.protocol)) throw new Error(t("Enter the endpoint URL, e.g. https://api.example.com/v1."));
+  const host = url.hostname.toLowerCase();
+  const labels = host.split(".").filter(Boolean);
+  // The registrable-looking part: api.relay.com → relay; relay.com → relay; an IP or localhost stays as typed.
+  const named = labels.length > 1 && !/^\d+$/.test(labels.at(-1)) ? labels.filter((label, index) => index < labels.length - 1 && !["api", "www", "openai", "v1"].includes(label)).at(-1) ?? labels[0] : host;
+  let base = String(named).replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 26) || "relay";
+  if (base === "deepseek") base = "deepseek-relay";
+  const taken = new Set((Array.isArray(routes) ? routes : []).map(String));
+  let route = base;
+  for (let n = 2; taken.has(route); n++) route = `${base}-${n}`.slice(0, 32);
+  const ids = (Array.isArray(models) ? models : String(models ?? "").split(/[\s,，]+/)).map((id) => String(id).trim()).filter(Boolean);
+  return { route, displayName: host.slice(0, 60), api, baseURL: String(baseURL).trim(), models: [...new Set(ids)] };
 }

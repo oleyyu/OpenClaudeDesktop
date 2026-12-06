@@ -19,7 +19,7 @@ export const sessionCommands = [
   {id:'fast',label:t('Fast mode'),description:t('Turn fast mode on or off'),argumentHint:'[on|off]',connected:true,idle:true},
   {id:'plan',label:t('Plan mode'),description:t('Switch to plan mode or view this session’s plan'),argumentHint:'[open|<description>]',idle:true},
   {id:'permissions',aliases:['allowed-tools'],label:t('Permission mode'),description:t('Change the permission mode'),idle:true},
-  {id:'resume',aliases:['continue'],label:t('Resume a session'),description:t('Continue a DeepSeek session from this computer, including ones started outside OpenClaude Desktop'),argumentHint:'[search]'},
+  {id:'resume',aliases:['continue'],label:t('Resume a session'),get description(){return t('Continue a DeepSeek session from this computer, including ones started outside OpenClaude Desktop');},argumentHint:'[search]'},
   {id:'status',label:t('Session status'),description:t('Show this session’s version, model, environment, and account'),session:true,idle:true,icon:'UsageGaugeMiddle'},
   // usage-credits / extra-usage: Claude Code's credit commands open the same page, which shows the core's credits.
   {id:'usage',aliases:['stats','cost','usage-credits','extra-usage','credits'],label:t('Usage'),description:t('Show plan usage, credits and rate limits')},

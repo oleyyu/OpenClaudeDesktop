@@ -30,6 +30,7 @@
  *                          and it asks for a Bash approval ('1:call_bg1'); the answer is logged ('bg-agent-approval')
  *              "gemini-mcp-error"  a failed MCP call whose text is Gemini CLI's "reported tool error …" wrapping
  *              "quota-usage"  usage only in the PromptResponse's _meta.quota (Gemini's shape)
+ *              "slow <ms>"  a chunk, then another every 200 ms for <ms>, then end_turn (a long-running model turn)
  *              "kimi-sub-bash <command>" / "kimi-sub-write <path>"  a Kimi sub-agent's permission request (tool name
                           only; its call in the sub-agent's interaction.request record); the outcome is echoed
               "kimi-bg-ask"  a background AskUserQuestion: the turn ends with the question open; the answer is logged
@@ -52,9 +53,13 @@
  *                          $HOME/.gemini/tmp/<slug>/chats/session-…-<id8>.jsonl): 'echo hi; exit 3' exits 3
  *              "gemini-retry"  two model retries in $GEMINI_DEBUG_LOG_FILE as Gemini CLI's debugLogger writes them (a
  *                          503 with its stack, a 429 with its retry delay), then a reply 1.2 s later
+ *              "gemini-badkey"  fails the prompt as Gemini CLI does for an invalid API key: JSON-RPC code 400 and the
+ *                          API's JSON body as the message
  *   sessions   $FAKE_ACP_UUID_SESSIONS=1: new sessions get UUIDs (Gemini's; its session files are named by their first 8)
  *   cold start $FAKE_ACP_INIT_DELAY=<ms>: initialize answers after <ms> (a slow agent start)
  *   reopen     $FAKE_ACP_REOPEN_AUTH=1: session/resume and session/load fail 'Authentication required' (-32000)
+ *   replay     $FAKE_ACP_REPLAY=<file>: session/load replays the file's messages ([{role, text}]), a prompt or a
+ *              reply each (a session that was written for it to open: an imported conversation)
  *   modes      $FAKE_ACP_MODES=1: sessions also report ACP modes (currentModeId always 'default', as Kimi does)
  *              and take session/set_mode
  */
@@ -161,6 +166,20 @@ async function prompt(params) {
     }, 150)
     chunk(id, 'prompt done')
     return { stopReason: 'end_turn' }
+  }
+  // "late-bash <ms> <command>": the Bash permission request goes out <ms> after the prompt (crossing a session/cancel);
+  // the outcome is logged as 'late-bash-outcome'.
+  if (text.startsWith('late-bash ')) {
+    const [, ms, ...rest] = text.split(' ')
+    const command = rest.join(' ')
+    toolUpdate(id, { sessionUpdate: 'tool_call', toolCallId: 'late-bash-1', title: `Running: ${command}`, kind: 'execute', status: 'pending', rawInput: { command } })
+    await sleep(Number(ms) || 0)
+    const result = await transport.call('session/request_permission', {
+      sessionId: id, toolCall: { toolCallId: 'late-bash-1', title: 'Bash', kind: 'execute', rawInput: { command } },
+      options: [{ optionId: 'approve_once', name: 'Approve once', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
+    })
+    log('late-bash-outcome', result)
+    return { stopReason: result?.outcome?.outcome === 'cancelled' ? 'cancelled' : 'end_turn' }
   }
   if (text.startsWith('kimi-bash ')) {
     const command = text.slice('kimi-bash '.length)
@@ -444,7 +463,16 @@ async function prompt(params) {
     chunk(id, 'recovered')
     return { stopReason: 'end_turn' }
   }
+  if (text === 'gemini-badkey') {
+    throw new RpcError(400, JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID', domain: 'googleapis.com' }] } }))
+  }
   // Usage only in the PromptResponse (Gemini's _meta.quota), as Gemini CLI reports it.
+  if (text.startsWith('slow ')) {
+    const until = Date.now() + Number(text.slice(5))
+    chunk(id, 'working')
+    while (Date.now() < until) { await sleep(200); chunk(id, '.') }
+    return { stopReason: 'end_turn' }
+  }
   if (text === 'quota-usage') {
     chunk(id, 'counted')
     return { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 100, output_tokens: 10 }, model_usage: [{ model: session?.model ?? 'm-plain' }] } } }
@@ -490,6 +518,7 @@ const transport = new LineTransport(process.stdin, process.stdout, {
     log(method, params)
     switch (method) {
       case 'initialize':
+        // $FAKE_ACP_INIT_DELAY=<ms>: a slow cold start (an agent loading its runtime before it answers).
         if (Number(process.env.FAKE_ACP_INIT_DELAY) > 0) await sleep(Number(process.env.FAKE_ACP_INIT_DELAY))
         // $FAKE_ACP_NO_RESUME=1: no session/resume (Gemini CLI): a reopen goes through session/load.
         return { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: false, embeddedContext: false }, sessionCapabilities: { ...(process.env.FAKE_ACP_NO_RESUME === '1' ? {} : { resume: {} }), close: {} } } }
@@ -504,6 +533,13 @@ const transport = new LineTransport(process.stdin, process.stdout, {
         sessions.set(sessionId, session)
         if (method === 'session/load' && sessionId === 'child-1') transport.notify('session/update', { sessionId, update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'say hi' } } })
         if (method === 'session/load' && sessionId === 'child-1') chunk(sessionId, 'hi from child')
+        // $FAKE_ACP_REPLAY=<file>: the session's history, replayed message by message.
+        if (method === 'session/load' && process.env.FAKE_ACP_REPLAY) {
+          for (const message of JSON.parse(fs.readFileSync(process.env.FAKE_ACP_REPLAY, 'utf8'))) {
+            if (message.role === 'user') transport.notify('session/update', { sessionId, update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: message.text } } })
+            else chunk(sessionId, message.text)
+          }
+        }
         // $FAKE_ACP_LATE_REPLAY=1: the history replay goes on after session/load answered (Gemini's unawaited streamHistory).
         if (method === 'session/load' && process.env.FAKE_ACP_LATE_REPLAY === '1') {
           setTimeout(() => {
@@ -549,6 +585,11 @@ const transport = new LineTransport(process.stdin, process.stdout, {
       // Qwen's recovery pre-check (Session.ts continueLastTurn): accepted when FAKE_ACP_CONTINUE says so.
       case 'qwen/control/session/continue':
         return { accepted: process.env.FAKE_ACP_CONTINUE === 'accept', interruption: process.env.FAKE_ACP_CONTINUE === 'accept' ? 'interrupted_turn' : 'none' }
+      // MiniMax's steer during a turn: refused when FAKE_ACP_STEER says so, answered after FAKE_ACP_STEER_DELAY ms.
+      case 'mcode/session/steer':
+        if (process.env.FAKE_ACP_STEER_DELAY) await sleep(Number(process.env.FAKE_ACP_STEER_DELAY))
+        if (process.env.FAKE_ACP_STEER === 'reject') throw new RpcError(-32603, 'steer refused')
+        return {}
       case 'qwen/control/session/cd':
         return { previousCwd: '/before', newCwd: params.path, warnings: [] }
       case 'qwen/status/session/tasks':

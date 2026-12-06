@@ -15,11 +15,11 @@ function InputValue({entry,cwd,onOpenFileRef}) {
  }
  return <span className={typeof value!=='string'||codeKeys.has(key)?'sgt-code-value':undefined}>{text}</span>;
 }
-export function SourceGenericToolBody({item,state,cwd,onOpenFileRef,inCard=false}) {
+export function SourceGenericToolBody({item,state,cwd,onOpenFileRef,inCard=false,todoLive=true}) {
  const body=genericToolBody(item,state);
  if(body==='none')return null;
  // todo_write: the plan pane's checklist instead of the todos JSON.
- if(body==='todos')return <div className="sgt-body sgt-todos"><SourcePlanChecklist plan={todoChecklist(item)} className="source-plan-list-inline"/></div>;
+ if(body==='todos')return <div className="sgt-body sgt-todos"><SourcePlanChecklist plan={todoChecklist(item,{live:todoLive})} className="source-plan-list-inline"/></div>;
  // ask_user_question: Qoe (approval-current.js:7349-7395) `flex flex-col gap-md pt-xs`,
  // each pair `flex flex-col text-body`: question text-secondary, answer text-muted.
  if(body==='questions')return <div className="sgt-body sgt-qa">{questionAnswers(item,state).map((entry,index)=><div className="sgt-qa-entry" key={`${index}-${entry.question}`}>

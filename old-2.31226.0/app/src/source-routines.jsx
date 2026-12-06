@@ -17,6 +17,8 @@ import { SourceDialog } from './source-dialog.jsx';
 import { RoutineContext, sourceRoutine } from './source-routine-adapters.jsx';
 import { t, getLocale } from '../electron/i18n/index.mjs';
 import { useLocalRoutines } from './use-local-routines.jsx';
+import { SourceScheduledKeepAwakeBanner } from './source-cowork-keep-awake.jsx';
+import { SourceRoutineApprovals } from './source-routine-approvals.jsx';
 
 registerNativeFieldComponents({ Field, Label, Description, ErrorText, TextInput, TextArea });
 
@@ -68,6 +70,8 @@ export function SourceRoutines({ call, onSession, selectedId, onSelect: setSelec
           onEdit={() => setEditing(selected)} onDelete={async () => {
             try { await mutate({ action: 'delete', id: selected.id }); setSelectedId(null); } catch (error) { setError(error.message); }
           }} onBack={onBack} onSessionClick={onSession} sessionHrefPrefix="/cowork" />
+        {/* Cowork port: what "Allow for all scheduled runs" kept for this task (ccd3f68fe "Always allowed", Co rows). */}
+        <SourceRoutineApprovals task={selected} busy={busy === selected.id} onRemove={key => act({ action: 'remove-approval', id: selected.id, key })} />
         {selected.runs.filter(run => !run.threadId && run.error).map(run => <p key={run.id} role="alert" className="text-body text-danger px-md">{date(run.startedAt)} · {run.error}</p>)}
       </> : <Page title={t('Scheduled tasks')} contentGap="lg"
         subtitle={t('Run tasks on a schedule or whenever you need them.')}
@@ -76,7 +80,8 @@ export function SourceRoutines({ call, onSession, selectedId, onSelect: setSelec
         search={{ inputRef, value: query, onChange: setQuery, onClear: () => setQuery(''), placeholder: t('Search scheduled tasks...'), label: t('Search scheduled tasks'), resultsId: 'local-routine-results',
           onInputKeyDown: event => { if (event.key === 'ArrowDown') { event.preventDefault(); results.current?.querySelector('[data-primary]')?.focus(); } } }}
         iconActions={[{ key: 'sort', icon: 'Sort', label: t('Sort tasks'), items: [['nextRun', 'Next run'], ['name', 'Name']].map(([value, label]) => ({ label: t(label), checkedRole: 'radio', checked: sort === value, onSelect: () => setSort(value) })) }]}>
-        <p className="text-body text-muted">{t('Scheduled tasks run while OpenClaude Desktop is open and this computer is awake. Missed runs are skipped when the app restarts.')}</p>
+        {/* ccd3f68fe Bi: the hint banner with the Keep awake switch (Cowork port, source-cowork-keep-awake.jsx). */}
+        <SourceScheduledKeepAwakeBanner />
         {(error || loadError) && <p role="alert" className="text-body text-danger">{error || loadError}</p>}
         {tasks === null ? <p role="status" className="text-muted text-body">{t('Loading…')}</p>
           : !rows.length ? <div className="flex flex-col items-center gap-lg py-8">

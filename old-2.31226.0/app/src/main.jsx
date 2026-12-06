@@ -1,4 +1,26 @@
 import {startFileContextDrag} from "./file-context-drag.mjs";
+import "./turn-plan-bridge.mjs";
+import { useWatchRecord, WATCH_RECORD_COPY } from "./source-watch-record.jsx";
+import { useMcpAppTranscript, noteMcpAppSendContext } from "./source-mcp-app.jsx";
+import { useBtwPane } from "./use-btw-pane.jsx";
+import { SourceBtwPane } from "./source-btw-pane.jsx";
+import { btwPaneTabs, nextBtwTab } from "./btw-pane-controller.mjs";
+import { btwTabMenuState } from "./btw-tab-menu-model.mjs";
+import { bindBtwReadState, settleDeferredReads } from "./btw-read-state.mjs";
+import { popoutsAfterDocked } from "./popout-docked.mjs";
+import { btwDockTarget } from "./popout-restore-btw.mjs";
+import { FindingsCardHost } from "./source-findings-card.jsx";
+import { SourceSessionRail } from "./source-session-rail.jsx";
+import { SourceChatArtifactPanel } from "./source-chat-artifacts.jsx";
+import { useSavedEnvironments } from "./use-saved-environments.js";
+import { SourceSavedEnvironmentDialog } from "./source-saved-environment-dialog.jsx";
+import { DesktopLowDiskToastMount } from "./source-r3b-settings-low-disk.jsx";
+import { keptAwakeStore } from "./kept-awake-model.mjs";
+import { useKeptAwakeNotice } from "./source-kept-awake-notice.jsx";
+import { SidebarCoreDropPanel } from "./source-sidebar-core-drop.jsx";
+import { SourceSessionsPage } from "./source-sessions-page.jsx";
+import { SourceRunsPane } from "./source-runs-pane.jsx";
+import { INLINE_PATCH_BUDGET, lazyDiffScope } from "./diff-file-list-model.mjs";
 import {dispatchTerminalFind} from "./terminal-find-model.mjs";
 import { guardFileEdits } from "./file-edit-store.mjs";
 import { SourceFileEditGuard } from "./source-file-edit-guard.jsx";
@@ -10,6 +32,7 @@ import { SourceArtifactLibrary } from './source-artifact-library.jsx';
 import { SourceProjects } from './source-projects.jsx';
 import { SourceSurfaceGreeting, SourceSurfaceHome, homeScrollClass, SourceCoworkProgress, SourceCoworkComingSoon } from './source-surfaces.jsx';
 import { SourceCoworkHome } from './source-cowork-home.jsx';
+import { SourceCoworkSessionStates } from './source-cowork-session-states.jsx';
 import { SourceSuggestedTasks } from "./source-suggested-tasks.jsx";
 import { SourceTaskBacklog } from "./source-task-backlog.jsx";
 import { insertTakenPrompt } from "./task-backlog-model.mjs";
@@ -28,8 +51,10 @@ import { withUltracodeLevel, coreEffort, durableEffort, isTopTierEffort as isUlt
 import {mergeWorkflow} from "./workflow-progress-model.mjs";
 import {parseWorkflowLaunch} from "./workflow-launch-model.mjs";
 import {isModelWorkflow,modelWorkflowRuns,withModelWorkflowRows,workflowTask,workflowKey} from "./model-workflow-model.mjs";
-import {SourceBackgroundTasks,taskRowsStore} from "./source-background-tasks.jsx";
-import {backgroundTasks,taskSections} from "./background-tasks-model.mjs";
+import {SourceBackgroundTasks,taskRowsStore,dismissedTasksStore} from "./source-background-tasks.jsx";
+import {backgroundTasks,createBackgroundTerminalsSync,restorableRunningTaskIds,settledStoppingTaskIds,taskSections} from "./background-tasks-model.mjs";
+const backgroundTerminalsSync = createBackgroundTerminalsSync((() => { try { return globalThis.localStorage; } catch { return null; } })());
+import { markSupersededTodoItems } from "./generic-tool-model.mjs";
 import { SourceTasksPane } from "./source-agent.jsx";
 import { agentView, subAgentMessageError } from "./agent-model.mjs";
 import { ADD_TO_PROMPT_EVENT, promptAdditions, serializeLineComment } from "./inline-comments.mjs";
@@ -76,6 +101,7 @@ import {
   DotsThree,
 } from "./icons";
 import { emptyState, reduce, userText, isItemStreaming, isSubAgentThread, ownerThreadId, hasLiveWork } from "./state";
+import { createRendererEventBatcher } from "./event-batcher.mjs";
 import { loadThreadHistory, historyRoute, readParams as historyReadParams, resumeParams as historyResumeParams } from "./thread-history-model.mjs";
 import { Icon } from "./icons";
 import { ToolButton } from "./code-ui";
@@ -99,7 +125,7 @@ import { recentFolders, recentFolderRows, folderPickerBrowsesDirectly, withRecen
 import { defaultBranch, sortBranches, branchSwitchPlan, checkedOutBranch, branchCheckoutTarget, WORKING_TREE_ERROR, otherSessionCount } from "./branch-picker-model.mjs";
 import { SourceBranchSwitchDialog } from "./source-branch-switch-dialog.jsx";
 import { SourceLocalEnvironmentDialog } from "./source-local-environment-dialog.jsx";
-import { gitRepoMenuItems, COMMIT_RESPONDING_REASON, pullRequestAction, CREATE_PR_TURN_TEXT, CREATE_DRAFT_PR_TURN_TEXT, branchPullRequest, bandPrMode, githubRepoUrl, githubBranchUrl, readPrCreateMode, writePrCreateMode, prStateLabel, prStatusWarning, behindIndicator } from "./git-rail-model.mjs";
+import { gitRepoMenuItems, COMMIT_RESPONDING_REASON, commitRespondingReason, pullRequestAction, CREATE_PR_TURN_TEXT, CREATE_DRAFT_PR_TURN_TEXT, branchPullRequest, bandPrMode, githubRepoUrl, githubBranchUrl, readPrCreateMode, writePrCreateMode, prStateLabel, prStatusWarning, behindIndicator } from "./git-rail-model.mjs";
 import { sessionPullRequestUrl } from "./sidebar-palette-model.mjs";
 import { humanPrompts } from "./prompt-history-model.mjs";
 import { composerPlaceholder, composerFirstRun } from "./composer-placeholder.mjs";
@@ -107,16 +133,18 @@ import { SourceQueuedMessages } from "./source-queued-messages";
 import { stageFiles, markReady, markFailed, removeAttachment, attachmentInputs, isMaxImagesNotice, MAX_IMAGES_TIMEOUT, makeSnippet, addSnippet, removeSnippetByKey, snippetText, coreTakesFileMentions, modelAcceptsImages, skillChipInput, IMAGE_PROCESS_ERROR, basename as attachmentBasename, shownThread, shownUserItem, shownUserItems, shownTurns, shownQueueList, firstMessageName } from "./composer-attachments-model.mjs";
 import { draftKey as sessionDraftKey, saveDraft, takeDraft, clearDraft, mapDraftAttachments, HOME_DRAFT_KEY, browserStorage, persistDraft, readPersistedDraft, forgetDraft } from "./composer-draft-store.mjs";
 import { makeSelectedElementAttachment, addSelectedElementAttachment, selectedElementInputs } from './preview-element-attachments.mjs';
-import { IMAGE_MODEL_ERROR, IMAGE_FALLBACK_NOTE } from './composer-attachments-model.mjs';
+import { IMAGE_MODEL_ERROR, IMAGE_FALLBACK_NOTE, imageFallbackNote } from './composer-attachments-model.mjs';
 import { planFolderIntake, planFolderPaste, folderGrantError } from "./composer-attachments-model.mjs";
 import { createCustomizeStore } from "./customize-store.mjs";
 import { skillInvocable, skillMenuItems, pluginMenuGroups } from "./customize-model.mjs";
 import { agentMentionText, mentionInputs, sessionMentionMatches, agentMentionMatches, sessionMentionsBlock } from "./mention-model.mjs";
 import { githubIssueUnavailableMessage, issueSelection, withIssueBody, githubIssueContext, withIssueContext } from "./github-issue-model.mjs";
 import { SourceGithubIssuePicker } from "./source-github-issue-picker.jsx";
-import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, restoredOrder } from "./queued-messages-model.mjs";
+import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, canSteerCore, restoredOrder } from "./queued-messages-model.mjs";
 import { rpcResult } from "./rpc-error.mjs";
 import { SourceModelMenu } from "./source-model-menu";
+import { localMediaUrl } from "./local-media-url.mjs";
+import { bootModelsCoreId, namedModels } from "./model-names-model.mjs";
 import { SourceMenu } from "./source-menu";
 import { SourceToolsMenu } from "./source-tools-menu.jsx";
 import { SourceOnboarding } from "./source-onboarding.jsx";
@@ -161,12 +189,29 @@ import { SourceRecapCard } from "./source-recap-card.jsx";
 import { SourceTaskEvent } from "./source-task-event.jsx";
 import { backgroundTaskEventsByTurn } from "./task-event-model.mjs";
 import { ClaudeImportDialog } from "./source-claude-import.jsx";
+import { ImportHistoryDialog } from "./source-import-history.jsx";
+import { importedNotice } from "./import-history-model.mjs";
+import { foreignCoreOf, coreLabel, savePendingForeignOpen, clearPendingForeignOpen, takePendingForeignOpen } from "./foreign-sessions-model.mjs";
+import { SidebarCoreLogo } from "./source-sidebar-core-logo.jsx";
+import { newMove, runCoreMove, takePendingMove, moveTargets, moveStatusText } from "./core-move-model.mjs";
+import { readSidebarCores, addSidebarCore, removeSidebarCore, readHideOtherCores, writeHideOtherCores, filterOtherCoreSessions, sidebarCoreList, rememberCoreCatalog, coreCatalog, moveModelMenu } from "./core-groups-model.mjs";
+import { ImportCoreDialog } from "./source-import-core.jsx";
+import { CoreSwitchTransition } from "./source-core-switch-transition.jsx";
+import { CORE_SWITCH_EXIT_MS, clearCoreSwitchTransition, reloadDelayMs, saveCoreSwitchTransition, takeCoreSwitchTransition } from "./core-switch-transition-model.mjs";
+import { isImportedTurn, mayHaveImportedPrefix, withImportedPrefix } from "./import-history-display.mjs";
 import { SourceResumeDialog } from "./source-resume-dialog.jsx";
+import { SourceClaudeSignInDialog } from "./source-claude-signin-dialog.jsx";
+import { CLAUDE_PROVIDER, claudeAccountEntry, claudeExpiry, claudePromptKey, claudeSignInNeed, claudeSignInPrompt, isClaudeAgentModel, isClaudeAuthFailure } from "./claude-signin-model.mjs";
 import { autoCompactHint } from "./context-usage-model.mjs";
 import { MCP_STATUS_LABELS, customizeCore } from "./customize-model.mjs";
 import { addConnectorsEntry, addPluginsEntry } from "./add-menu-model.mjs";
 import { SourceSwitch } from "./source-switch.jsx";
 import { CodexFeedbackDialog } from "./source-codex-feedback.jsx";
+import { useChatLane, SourceIncognitoNotice } from "./use-chat-lane.jsx"; // Chat lane (0.3 port): incognito, local ratings, versions
+import { useChatTools } from "./use-chat-tools.jsx"; // Chat lane: Web search / Research / Extended thinking switches
+import { useChatAttachments } from "./use-chat-attachments.jsx"; // Chat lane: documents as text, screenshot, image budget
+import { ChatThinkingSurface } from "./chat-thinking-surface.mjs"; // Chat lane: Chat thoughts are labelled by duration
+import { SourceChatsPage } from "./source-chats-page.jsx"; // Chat lane (0.3 port): the Chat mode Chats page
 import { retryingStatus, spawnPhaseLabel } from "./transcript-status-model.mjs";
 import { gitFailureFromMessage, gitWarning, GIT_FAILURE_MESSAGES } from "./git-dialog-model.mjs";
 import { SourceGitRequiredDialog } from "./source-git-dialog.jsx";
@@ -191,7 +236,7 @@ import { runOpensPane } from "./code-block-run-model.mjs";
 import { workflowCommandRows } from "./saved-workflow-commands.mjs";
 import { SourceUserText } from "./source-user-text";
 import { sessionCommands, parseSessionCommand, commandUnavailable, unsupportedCommand, operationPending, planCommandAction, sideQuestionsSupported, workflowsSupported, workflowEngine, workflowEngineChoice, agentWorkflowPrompt, coreWorkflowCommand, matchCommands, slashListState } from "./session-command-model.mjs";
-import { bootEngine, coreEngine, partitionSessions } from "./session-engine-model.mjs";
+import { bootEngine, coreEngine, partitionSessions, partitionSessionsOptimistic, sessionEngine } from "./session-engine-model.mjs";
 import { sessionWork, shouldUnload } from "./session-unload-model.mjs";
 import { accountIdentity, accountOrgLine, connectionMenuHeader, coreSignInPrompt } from "./account-label-model.mjs";
 import { DEEPSEEK_KEYS_URL, accountMenuSignOut, usesCustomEndpoint } from "./account-settings-model.mjs";
@@ -199,12 +244,12 @@ import { signOutConfirmText } from "./settings-core-copy.mjs";
 import { SourceGitStatus } from "./source-git-status";
 import { useDiffScope } from "./source-diff-scope.jsx";
 import { carriedOverDiff } from "./diff-scope-model.mjs";
-import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SessionKeepAwakeItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
+import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SessionKeepAwakeItem, SessionKeepAwakeLidClosedItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
 import { SourceSessionDeleteDialog, SourceWorktreeDirtyDialog } from "./source-worktree-dispose-dialog.jsx";
 import { RENAME_START_DELAY_MS, renameSubmission, renameSubmittable } from "./session-title-menu-model.mjs";
 import { SourceMessage as Message, SourceApproval as Approval, SourceFilePanel as FilePanel, SourcePlanHandoffCard, sessionHasThinking, SourceMarkdown } from "./source-session";
 import { CardComposerContext } from "./use-card-hotkeys.js";
-import { pendingCommandItemIds } from "./command-row-model.mjs";
+import { pendingCommandItemIds, pendingUserInputItemIds } from "./command-row-model.mjs";
 import { approvalItem, pendingElicitationItemIds, planHandoff } from "./approval-card-model.mjs";
 import { setCodeThemes } from "./code-theme-store.mjs";
 import { applyAppearanceRoot, cdsFontFor } from "./appearance-root.mjs";
@@ -232,13 +277,29 @@ import { normalizeCustomCommands } from "../electron/prefs/custom-commands.mjs";
 import { setPersona } from "./persona-store.mjs";
 import { SourceLanguagePicker } from "./source-language-picker.jsx";
 import { sideChatStore } from "./side-chat-store.mjs";
-import { popoutsAfterDocked } from "./popout-docked.mjs";
 import { SourceSideChat, askSideQuestion } from "./source-side-chat.jsx";
 import { t, tn } from "../electron/i18n/index.mjs";
 import { coreAssistant, coreById, coreForEngine, coreName, coreSupports, hasSignInOptions, registerCores } from "../electron/core-registry.mjs";
-import { getAssistantName, getLocale } from "../electron/i18n/index.mjs";
+import { getAssistantName, getLocale, setAssistantName, subscribeAssistantName } from "../electron/i18n/index.mjs";
 import { backendBanner, bannerFallbackModel, composerUsageNotice, mergeRateLimits, planUsageSummary, usageLimitReset } from "./usage-model.mjs";
 import { SourceSessionNotices, sessionNotices, UNTRUSTED_FOLDER_NOTICE } from "./source-session-notices.jsx";
+// port-v01 (0.3 → 0.1, code lane): the "computer went to sleep" notice, the archived note with the kept worktree's
+// Discard changes, session action failures as toasts in Code, and the /status session meta rows.
+import { useSleepNotice } from "./source-sleep-notice.jsx";
+import { sleepInterruptionStore } from "./sleep-notice-model.mjs";
+import { SourceArchivedBanner } from "./source-archived-banner.jsx";
+import { operationFailureToast, operationFailureReported, startForkingToast } from "./session-operation-toast.mjs";
+import { sessionInfoRows } from "./session-info-rows-model.mjs";
+// port-v01 (0.3 → 0.1, code lane): closing a split side with an unsent new-session draft asks first.
+import { SourceDiscardDraftDialog, closeSplitSide, registerSplitDraft } from "./source-discard-draft.jsx";
+// port-v01 (0.3 → 0.1, code lane): a file the agent writes that the browser shows opens in the Preview pane.
+import { autoOpenTarget, autoOpenSessionState } from "./auto-open-files-watch.mjs";
+import { autoOpenFilesEnabled } from "./auto-open-files-model.mjs";
+// port-v01 (0.3 → 0.1, code lane): a submit while a message send is in flight is held behind it; an edit drops it.
+import { dropHeldSubmit, heldSubmitQueued, holdSubmitWhileInFlight, settleHeldSubmit, trackHeldSubmitText } from "./composer-submit-queue.mjs";
+// port-v01 (0.3 → 0.1, code lane): archiving / deleting a session with nested side sessions asks what happens to them.
+import { SourceNestedSessionsConfirm, askNestedSessions, formatNestedSessionsMessage } from "./source-nested-sessions-confirm.jsx";
+import { createNestedSessionsFlow } from "./nested-sessions-flow.mjs";
 import { SourceAutoReviews, autoReviewsFor } from "./source-auto-review.jsx";
 import { deniedActionSummary, guardianDenialEvent } from "./auto-review-model.mjs";
 import { shellModeActive, shellModeCommand, shellModeKind, shellOutputMessage } from "./shell-mode-model.mjs";
@@ -250,6 +311,10 @@ import { settledQuestionIds } from "./async-questions-model.mjs";
 import { goalCommandRequest, goalCommandResult, goalNeedsReplaceConfirmation, nativeGoalCommand, nativeInitCommand, INIT_PROMPT } from "./goal-model.mjs";
 import { paneKeyAction, paneKeyContext } from "./pane-keys-model.mjs";
 import { useFocusRegionNavigation } from "./use-focus-regions.js";
+import { useQuickEntry } from "./use-quick-entry.js";
+import { useDefaultBrowserLabel } from "./use-default-browser-label.mjs";
+import { titlebarSpawnSource } from "./titlebar-spawn-lead-model.mjs";
+import { SourceLiveAnnouncer, announcePolite, sidebarToggleAnnouncement } from "./source-live-announcer.jsx";
 const api = window.desktop;
 // index.html ships data-mode="system" (the loaded CSS resolves it through
 // prefers-color-scheme, which nativeTheme.themeSource drives). Before the first
@@ -377,8 +442,11 @@ let terminalFocusRequests = 0;
 const nextTerminalFocusRequest = () => ++terminalFocusRequests;
 // How long a finished session action's status strip stays (main.jsx operationTimers).
 const OPERATION_DONE_MS = 5000;
+const INITIAL_CORE_SWITCH = takeCoreSwitchTransition(globalThis.sessionStorage);
 function App({ side = 0, initialSession = null }) {
   const [state, dispatch] = useReducer(reduce, emptyState);
+  // "Open in {browserName}" (default-browser-name.mjs): keeps the default browser's name current for the transcript menu.
+  useDefaultBrowserLabel();
   // Split view: only the focused side takes window keys and menu commands; the window's split store routes the
   // sidebar, notifications and View › Split View to the right side (source-split-view.jsx, split-view-store.mjs).
   const splitView = useSplitSides(), splitActive = !splitView.open || splitView.active === side;
@@ -409,7 +477,8 @@ function App({ side = 0, initialSession = null }) {
     approvalRuntime.current.reconcile(state.approvals);
   }, [state.approvals]);
   useEffect(() => () => approvalRuntime.current.dispose(), []);
-  const [boot, setBoot] = useState(null),
+  const [boot, setBootState] = useState(null),
+    bootRef = useRef(null),
     [sessions, setSessionsState] = useState([]),
     // True once init has read the session list (official Kk/$i: the home
     // placeholder and the remembered shape follow the session query, not boot).
@@ -501,6 +570,10 @@ function App({ side = 0, initialSession = null }) {
     [onboarding, setOnboarding] = useState(null),
     [draftTools, setDraftTools] = useState(undefined),
     [section, setSection] = useState("new"),
+    [sessionsSurface, setSessionsSurface] = useState("code"),
+    [sessionRailOpen, setSessionRailOpen] = useState(false),
+    [selectedChatArtifact, setSelectedChatArtifact] = useState(null),
+    [savedEnvDialog, setSavedEnvDialog] = useState(null),
     [routineSelection, setRoutineSelection] = useState(null),
     [sidebarWidth, setSidebarWidth] = useState(288),
     [fullScreen, setFullScreen] = useState(false),
@@ -597,7 +670,36 @@ function App({ side = 0, initialSession = null }) {
   // Bypass carried by a user core switch (main.cjs bypassCarry, bound to this connection only): it applies once, and
   // only to the scope it was confirmed for (carryApplies: that session, or a draft in that folder); any other scope
   // drops it. Either way main forgets it, so a later reload of the window starts from the saved default again.
+  // Subscribe to hot in-place assistant name updates so switching agent cores re-renders copy without reloading.
+  const liveAssistantName = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
+  void liveAssistantName;
+  const pendingSwitchRef = useRef(null), warmedCoresRef = useRef(new Map()), deferredSessionsTimer = useRef(null);
+  const sessionsLoadSeq = useRef(0), manualReconnectRef = useRef(false), reconnectSeq = useRef(0), openSessionRef = useRef(null);
+  useEffect(() => () => { if (deferredSessionsTimer.current) clearTimeout(deferredSessionsTimer.current); }, []);
+  const warmCore = useCallback((id) => {
+    if (typeof id !== "string" || !id || id === sessionsCoreRef.current) return;
+    const last = warmedCoresRef.current.get(id) ?? 0;
+    if (Date.now() - last < 10000) return;
+    warmedCoresRef.current.set(id, Date.now());
+    void call("cores", { op: "warm", id }).catch(() => {});
+  }, []);
   const carriedBypass = useRef(null), coreSwitchReload = useRef(false); // see switchCore
+  const [coreSwitch, setCoreSwitch] = useState(() => (side === 0 && INITIAL_CORE_SWITCH ? { ...INITIAL_CORE_SWITCH, phase: "settling" } : null));
+  // Dissolve the post-reload core switch veil once init() and the session list have settled (with a safety fallback).
+  useEffect(() => {
+    if (coreSwitch?.phase !== "settling") return undefined;
+    if (initSettled && (sessionsLoaded || !boot?.connected)) {
+      const raf = requestAnimationFrame(() => setCoreSwitch((curr) => (curr?.phase === "settling" ? { ...curr, phase: "leaving" } : curr)));
+      return () => cancelAnimationFrame(raf);
+    }
+    const safety = setTimeout(() => setCoreSwitch((curr) => (curr?.phase === "settling" ? { ...curr, phase: "leaving" } : curr)), 6000);
+    return () => clearTimeout(safety);
+  }, [coreSwitch?.phase, initSettled, sessionsLoaded, boot?.connected]);
+  useEffect(() => {
+    if (coreSwitch?.phase !== "leaving") return undefined;
+    const timer = setTimeout(() => setCoreSwitch((curr) => (curr?.phase === "leaving" ? null : curr)), CORE_SWITCH_EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [coreSwitch?.phase]);
   useEffect(() => {
     const carry = boot?.bypassCarry, id = carry?.connectionId;
     if (!boot?.connected || !id || id !== state.approvalConnectionId || carriedBypass.current === id || coreSwitchReload.current || !bypassMode.available) return;
@@ -765,6 +867,11 @@ function App({ side = 0, initialSession = null }) {
     const preview = typeof thread.preview === "string" && thread.preview.includes("<system-reminder>") ? withoutSystemReminders(thread.preview) : thread.preview;
     return name === thread.name && preview === thread.preview ? thread : { ...thread, name, preview };
   };
+  const setBoot = useCallback((next) => {
+    const resolved = typeof next === "function" ? next(bootRef.current) : next;
+    bootRef.current = resolved;
+    setBootState(resolved);
+  }, []);
   function setSessions(next) {
     const list = typeof next === "function" ? next(sessionsRef.current) : next;
     const shown = Array.isArray(list) ? list.map(withoutReminders).map(shownThread).map(withPullRequest) : list;
@@ -777,10 +884,27 @@ function App({ side = 0, initialSession = null }) {
   // cc70f2bdf Ko h / git-chips M I: `Ke(u, text).then(e => e === "written" && addSuccess(message))`;
   // a rejected write raises no success toast and keeps the app error path.
   const toasts = useSourceToasts();
+  // Quick Entry (electron/quick-entry "quick-entry-submit"): a new session, or the chosen recent one once it is open here.
+  const quickEntrySubmit = useQuickEntry({ send, navigate, currentRef, current, loading, sending, connected: !!boot?.connected, settings, setSettings, toasts, setError, draft, setDraft, attachments });
   // F08: the latest reduced state for the mount-time event listener (sub-agent ownership of a completed
   // turn), and the custom group a "New session" from its header menu files the next started session into.
   const latestState = useRef(state);
   latestState.current = state;
+  const sendingRef = useRef(false);
+  sendingRef.current = sending;
+  const moveCoresCache = useRef({ listing: null, at: 0, loading: null });
+  const [moveListing, setMoveListing] = useState(null);
+  const moveRunning = useRef(false);
+  const [sidebarCores, setSidebarCores] = useState(() => readSidebarCores(globalThis.localStorage));
+  // Multi-core sidebar toggle: hides sessions (and empty sections) of other cores in the Code sidebar without dropping them.
+  const [hideOtherCores, setHideOtherCores] = useState(() => readHideOtherCores(globalThis.localStorage));
+  const updateHideOtherCores = (next) => {
+    setHideOtherCores((current) => {
+      const value = typeof next === "function" ? !!next(current) : !!next;
+      writeHideOtherCores(globalThis.localStorage, value);
+      return value;
+    });
+  };
   // An optimistic send hands over to the core's own userMessage (pending-send-model.mjs pendingStillShown).
   useEffect(() => {
     const done = Object.entries(pendingSends).flatMap(([threadId, list]) => (list || []).filter((entry) => !pendingStillShown(entry, state.items?.[threadId] || [])).map((entry) => [threadId, entry]));
@@ -803,7 +927,7 @@ function App({ side = 0, initialSession = null }) {
   const commitDirty = gitStatus?.workingTreeDirty === true;
   // Chat mode runs every turn read-only (permission-policy.mjs), so a commit turn could not write: the band's Commit says so.
   const commitDisabled = !commitDirty || running || mode === "chat";
-  const commitDisabledReason = !commitDirty ? COMMIT_CLEAN_REASON : running ? COMMIT_RESPONDING_REASON
+  const commitDisabledReason = !commitDirty ? COMMIT_CLEAN_REASON : running ? commitRespondingReason()
     : mode === "chat" ? t("Chat mode is read-only. Switch to Code to commit.") : undefined;
   // F12 band hold (git-pr-slot.js:5834-5990 cm prBarHeightBySession / prBarSnapshotBySession; git-status-card.js
   // 2816-2962 Na): per session, the last status that showed the band and the band's measured height. Until the
@@ -923,6 +1047,37 @@ function App({ side = 0, initialSession = null }) {
     }
   }, [state.operations]);
   useEffect(() => () => { for (const { timer } of operationTimers.current.values()) clearTimeout(timer); operationTimers.current.clear(); }, []);
+  // port-v01 (0.3 css3-operation-status-band): Code has no strip, so a failed or unconfirmed session action is a toast.
+  // While its session-action call is still in flight (actionLock) the event waits for that call to settle
+  // (settleOperationCall): a failure the call threw is its caller's to report; otherwise it toasts unless the call
+  // already threw the same text.
+  const seenOperationFailures = useRef(new WeakSet()), heldOperationFailures = useRef(new Map()), thrownOperations = useRef(new Map());
+  const reportOperationFailure = (id, op) => {
+    const toast = operationFailureToast(op, t("Session action failed."), t);
+    if (!toast) return;
+    if (toast.log) console.warn(`session action ${op.operation} failed`, toast.log);
+    if (toast.message && toasts) toasts.add(toast.message, { variant: toast.variant });
+    if (toast.dismiss) dispatch({ type: "dismiss-operation", id, expect: op });
+  };
+  const settleOperationCall = (id, error) => {
+    const held = heldOperationFailures.current.get(id);
+    heldOperationFailures.current.delete(id);
+    if (error !== undefined) thrownOperations.current.set(id, cleanErrorReason(error?.message ?? String(error)));
+    if (!held) return;
+    if (operationFailureReported(held, thrownOperations.current.get(id))) { if (held.phase === "failed") dispatch({ type: "dismiss-operation", id, expect: held }); }
+    else reportOperationFailure(id, held);
+  };
+  useEffect(() => {
+    if (mode !== "code" || !toasts) return;
+    for (const [id, op] of Object.entries(state.operations || {})) {
+      if (!op || (op.phase !== "failed" && op.phase !== "unknown") || seenOperationFailures.current.has(op)) continue;
+      seenOperationFailures.current.add(op);
+      if (actionLock.current.has(id)) { heldOperationFailures.current.set(id, op); continue; }
+      if (operationFailureReported(op, thrownOperations.current.get(id))) { if (op.phase === "failed") dispatch({ type: "dismiss-operation", id, expect: op }); continue; }
+      reportOperationFailure(id, op);
+    }
+  }, [state.operations, mode, toasts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const forkingToast = () => mode === "code" ? startForkingToast(toasts, t("Forking session…")) : () => {};
   // Forks made in this window: {forkId → {parent, turnId}}, for the parent's 'Forked here' marker (forkMarkersFor).
   const [forkPoints, setForkPoints] = useState({});
   const recordForkPoint = (parentId, forkId, turnId) => {
@@ -992,7 +1147,20 @@ function App({ side = 0, initialSession = null }) {
   const rewindRunning = useRef(false);
   const misalignedTurn = current ? misalignmentStop(items, state.turnErrors?.[current], { activeTurnId: state.active[current] }) : null;
   // Per-turn edits card (turn-edits-model.mjs, Vpe): what each finished turn changed; Undo on the latest turn only.
-  const editsByTurn = useMemo(() => turnEdits(items, { activeTurnId: state.active[current] }), [items, current, state.active]);
+  // Import history (source-import-history.jsx): a finished import's session metadata (importedFrom), kept before the open
+  // below reads it: navigate's load runs in this render's closure, before the merged sessionMetadata (or main's
+  // sidebar-state broadcast) arrives.
+  const importedRecords = useRef(new Map());
+  const importDone = useCallback((result) => {
+    if (!result?.threadId || !result.sessionMetadata) return;
+    importedRecords.current.set(result.threadId, result.sessionMetadata);
+    setSessionMetadata((value) => ({ ...value, [result.threadId]: { ...value[result.threadId], ...result.sessionMetadata } }));
+  }, []);
+  // Display prefixes of imported sessions already asked for (withImportPrefix): threadId → main's answer.
+  const importPrefixes = useRef(new Map());
+  // An imported conversation's display prefix (import-history-display.mjs, `imported-` turns) is no turn of this session.
+  const ownItems = useMemo(() => (items.some((item) => isImportedTurn(item.turnId)) ? items.filter((item) => !isImportedTurn(item.turnId)) : items), [items]);
+  const editsByTurn = useMemo(() => turnEdits(ownItems, { activeTurnId: state.active[current] }), [ownItems, current, state.active]);
   // The Changes pane outside a git repo: the core's turn diff when it sends one, else the session's own fileChange
   // edits (DeepSeek and the bridges send no turn/diff/updated), so View changes is never a dead button.
   const editsNeeded = !gitStatus?.isRepo && !(current && state.diffs[current]);
@@ -1066,20 +1234,27 @@ function App({ side = 0, initialSession = null }) {
     if (kind === "tasks") { const saved = agentOpeners.current.get(sessionId); const opener = saved?.element?.isConnected ? saved.element : saved?.childId ? scope().querySelector(`.source-chat-tile-content [data-agent-thread-id="${CSS.escape(saved.childId)}"] .sag-trigger`) : null; opener?.focus({preventScroll:true}); agentOpeners.current.delete(sessionId); }
   }, []);
   const [taskFocus,setTaskFocus]=useState(null);
+  const [workflowLoadedSession,setWorkflowLoadedSession]=useState(null);
   const workflows=workflowRuns.filter(run=>run.threadId===current);
-  const tasks=[...backgroundTasks(state,current,{connected:!!boot?.connected}),...[...workflows,...modelWorkflowRuns(items,current)].map(workflowTask)];
-  useEffect(()=>{if(!current)return;let alive=true;call('workflow-list',{threadId:current}).then(rows=>{if(alive)setWorkflowRuns(old=>rows.reduce(mergeWorkflow,old));}).catch(e=>{if(alive)setError(e.message);});return()=>{alive=false;};},[current]);
+  const tasks=[...backgroundTasks(state,current,{connected:!!boot?.connected}),...[...workflows,...modelWorkflowRuns(items,current,{connected:!!boot?.connected})].map(workflowTask)];
+  useEffect(()=>{if(!current){setWorkflowLoadedSession(null);return;}let alive=true;call('workflow-list',{threadId:current}).then(rows=>{if(alive){setWorkflowRuns(old=>rows.reduce(mergeWorkflow,old));setWorkflowLoadedSession(current);}}).catch(e=>{if(alive){setError(e.message);setWorkflowLoadedSession(current);}});return()=>{alive=false;};},[current]);
   const openWorkflow=id=>{changeTileView({taskViews:[]});setTaskFocus('workflow:'+id);openPaneTile('tasks');};
-  useEffect(()=>{if(!current||!boot?.connected)return;let live=true,timer;const id=current,connectionId=state.approvalConnectionId;const poll=async()=>{const requestId=Symbol('background-read');dispatch({type:'backgroundReadStarted',id,connectionId,requestId});try{const snapshot=await call('background-read',{threadId:id});if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot});}catch(e){if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot:{errors:[e.message],terminals:[]}});}finally{if(live)timer=setTimeout(poll,2000);}};poll();return()=>{live=false;clearTimeout(timer);};},[current,boot?.connected,state.approvalConnectionId]);
+  useEffect(()=>{if(!current||!boot?.connected||session?.archived||session?.otherEngine||foreignCoreOf(session,sessionsCoreRef.current))return;let live=true,timer;const id=current,connectionId=state.approvalConnectionId;
+    const shared=backgroundTerminalsSync.read(connectionId,id);
+    if(shared)dispatch({type:'backgroundSync',id,connectionId,knownTerminals:shared});
+    const offSync=backgroundTerminalsSync.subscribe(data=>{if(live&&data?.connectionId===connectionId&&data.sessions?.[id])dispatch({type:'backgroundSync',id,connectionId,knownTerminals:data.sessions[id]});});
+    const poll=async()=>{const requestId=Symbol('background-read');dispatch({type:'backgroundReadStarted',id,connectionId,requestId});try{const snapshot=await call('background-read',{threadId:id});if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot});}catch(e){if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot:{errors:[e.message],terminalsError:e.message,terminals:[]}});}finally{if(live)timer=setTimeout(poll,2000);}};poll();return()=>{live=false;clearTimeout(timer);offSync();dispatch({type:'backgroundStale',id});};},[current,boot?.connected,state.approvalConnectionId,session?.archived,session?.otherEngine,session?.foreignCore]);
+  useEffect(()=>{const bg=current?state.background?.[current]:null;if(bg?.connectionId&&bg.connectionId===state.approvalConnectionId&&bg.knownTerminals&&bg.fresh!==false){const liveIds=new Set((bg.terminals||[]).map(t=>t?.itemId).filter(Boolean));backgroundTerminalsSync.write(bg.connectionId,current,bg.knownTerminals,{liveIds});}},[current,state.approvalConnectionId,state.background?.[current]?.knownTerminals,state.background?.[current]?.terminals,state.background?.[current]?.fresh]);
   const openBackgroundTask=itemId=>{changeTileView({taskViews:[]});setTaskFocus('bash:'+itemId);openPaneTile('tasks');};
   // A task-event row (source-task-event.jsx, L2): the Background tasks pane, on the run its <task-id> names when listed.
   const openTaskEvent=event=>{const task=event?.taskKey?tasks.find(entry=>entry.id===event.taskKey):event?.taskId?tasks.find(entry=>entry.kind==='workflow'&&entry.run?.taskId===event.taskId):null;changeTileView({taskViews:[]});if(task)setTaskFocus(task.id);openPaneTile('tasks');};
   // Finished background commands and agents as Claude's task-event rows at the end of the turn they finished in.
-  const taskEventsByTurn=backgroundTaskEventsByTurn(tasks,{items,turnTimes:state.turnTimes?.[current],activeTurnId:state.active[current],backgroundItemIds:new Set(Object.keys(state.background?.[current]?.knownTerminals||{}))});
+  const backgroundItemIds=new Set(Object.keys(state.background?.[current]?.connectionId===state.approvalConnectionId?state.background[current].knownTerminals||{}:{}));
+  const taskEventsByTurn=backgroundTaskEventsByTurn(tasks,{items:ownItems,turnTimes:state.turnTimes?.[current],activeTurnId:state.active[current],backgroundItemIds});
   const stopBackgroundTask=async task=>{const expected={connectionId:state.approvalConnectionId,connectionEpoch:state.approvalConnectionEpoch};
     if(task.kind==='workflow')return isModelWorkflow(task.run)?rpc('codeDesktop/workflow/stop',{threadId:current,runId:task.run.runId??task.run.id,attemptId:task.run.attemptId}):call('workflow-stop',{id:task.run.id});
-    if(task.kind==='agent')await call('interrupt',{threadId:task.threadId,turnId:task.turnId,expected});
-    else {const result=await call('background-terminate',{threadId:current,processId:task.processId,expected});if(!result.terminated)throw Error(t('The process was not terminated.'));}
+    if(task.kind==='agent')await call('interrupt',{threadId:task.threadId,turnId:task.turnId,...(task.stoppable===true&&!task.turnId?{threadOnly:true}:{}),expected});
+    else {const result=await call('background-terminate',{threadId:current,processId:task.processId,expected});if(!result.terminated)throw Error(t('The process was not terminated.'));const at=Date.now();dispatch({type:'backgroundStopped',id:current,connectionId:expected.connectionId,itemId:task.itemId,processId:task.processId,at});backgroundTerminalsSync.markStopped(expected.connectionId,current,{itemId:task.itemId,processId:task.processId,at});}
   };
   const openAgent = (item, childId, opener) => {
     const sessionId = currentRef.current;
@@ -1092,11 +1267,15 @@ function App({ side = 0, initialSession = null }) {
     if (views.at(-1)?.threadId !== childId || views.at(-1)?.toolId !== item.id) tileStore.setSession(sessionId,{taskViews:[...views,view].slice(-32)});
   };
   const loadAgent = async (id) => {
-    const baselineItems=state.items[id],baselineActiveVersion=state.activeVersions?.[id];
-    const known=state.threads[id],route=historyRoute(known);
+    const baselineState = latestState.current;
+    const baselineItems=baselineState.items[id],baselineActiveVersion=baselineState.activeVersions?.[id];
+    const known=baselineState.threads[id],route=historyRoute(known);
     const response=await rpc("thread/read",historyReadParams(id,known));
     const history=await loadThreadHistory(rpc,{threadId:id,thread:response.thread,route});
-    dispatch({type:"hydrate",id,thread:{...response.thread,turns:history.turns},baselineItems,baselineActiveVersion});
+    const turns=history.turns || [];
+    const settled=!latestState.current.active?.[id] && response.thread?.status?.type !== "active" && !turns.some((turn) => turn?.status === "inProgress");
+    const hasSnapshotItems=turns.some((turn) => Array.isArray(turn?.items) && turn.items.length > 0);
+    dispatch({type:"hydrate",id,thread:{...response.thread,turns},baselineItems,baselineActiveVersion,...(settled && hasSnapshotItems ? {replaceHistory:true} : {})});
   };
   const setPanel = useCallback((value) => {
     if (value !== null) { openPaneTile(value); return; }
@@ -1122,8 +1301,53 @@ function App({ side = 0, initialSession = null }) {
   const previewAvailable = section === "new" && !!previewOwner && !!api;
   const previewSnapshot = usePreviewSnapshot(previewAvailable ? previewOwner : null, api);
   const previewRunning = (previewSnapshot?.servers ?? []).some(server => ['running', 'starting'].includes(server.status));
+  const stoppingTaskIds = useSyncExternalStore(taskRowsStore.subscribe, () => taskRowsStore.stopping(current, "task"), () => taskRowsStore.stopping(current, "task"));
+  const stoppingServerIds = useSyncExternalStore(taskRowsStore.subscribe, () => taskRowsStore.stopping(current, "server"), () => taskRowsStore.stopping(current, "server"));
+  const currentBg = current && state.background?.[current]?.connectionId === state.approvalConnectionId ? state.background[current] : null;
+  const currentBgStarts = current ? state.backgroundStarts?.[current] ?? null : null;
+  const sharedTerminals = current && state.approvalConnectionId ? backgroundTerminalsSync.read(state.approvalConnectionId, current) : null;
+  const backgroundFresh = currentBg?.fresh !== false;
+  const backgroundSettled = !!boot?.connected && !!currentBg && currentBg.fresh !== false && !currentBg.terminalsError && !(currentBg.error && !currentBg.childrenError);
+  const workflowsLoaded = workflowLoadedSession === current;
+  const sessionLoaded = !loading && !!boot?.connected && !!current && Object.hasOwn(state.items || {}, current);
+  const taskStatusFlags = { connected: !!boot?.connected, backgroundFresh, backgroundSettled, workflowsLoaded, sessionLoaded, backgroundSnapshot: currentBg, backgroundStarts: currentBgStarts, sharedTerminals };
+  const runningCoreTaskIdsKey = restorableRunningTaskIds(tasks, { snapshot: currentBg, starts: currentBgStarts, sharedKnown: sharedTerminals, backgroundFresh }).join("\0");
+  useEffect(() => {
+    if (!current || !runningCoreTaskIdsKey) return;
+    dismissedTasksStore.restore(current, runningCoreTaskIdsKey.split("\0"));
+  }, [current, runningCoreTaskIdsKey]);
+  useEffect(() => {
+    if (!current || !stoppingTaskIds.size) return;
+    const settled = settledStoppingTaskIds(stoppingTaskIds, tasks, {
+      connected: !!boot?.connected,
+      backgroundSettled,
+      workflowsLoaded,
+      monitorsLoaded: false,
+      sessionLoaded,
+    });
+    if (settled.length) taskRowsStore.releaseStopping(current, "task", settled);
+  }, [current, tasks, stoppingTaskIds, boot?.connected, backgroundSettled, workflowsLoaded, sessionLoaded]);
+  useEffect(() => {
+    if (!current || !stoppingServerIds.size || previewSnapshot?.sessionId !== current || !Array.isArray(previewSnapshot.servers)) return;
+    const settled = [...stoppingServerIds].filter(id => !previewSnapshot.servers.some(server => `preview:${server?.name}` === id && server.status !== "failed" && server.status !== "stopped"));
+    if (settled.length) taskRowsStore.releaseStopping(current, "server", settled);
+  }, [current, previewSnapshot, stoppingServerIds]);
   const previewReopening = useRef(false);
   const canReopenPreview = previewAvailable && previewSnapshot?.canReopenTab && (openPanes.has('preview') || previewSnapshot.lastTabClosed);
+  // port-v01 (0.3 asar rA → Fk, auto-open-files-watch.mjs): what an agent edit's auto-open reads when it arrives. Browser
+  // tools on; launchAutoOpenFiles; auto verify of the session folder (known for the session this side's preview shows,
+  // and preview-agent-file re-checks it for every session); agentEditSessionState (gone / hidden / watched = shown in this
+  // window). A sub-agent's edit belongs to its parent session.
+  const autoOpenContext = useRef(null);
+  autoOpenContext.current = (threadId) => {
+    const id = childThreads.current.has(threadId) ? ownerThreadId(latestState.current, threadId) ?? threadId : threadId;
+    const row = sessionsRef.current.find((thread) => thread.id === id), known = latestState.current.threads?.[id];
+    const launch = id === previewOwner ? previewSnapshot?.launch : null;
+    return { sessionId: id, cwd: known?.cwd || row?.cwd || null, browserTools: boot?.config?.agentPreview !== false,
+      enabled: autoOpenFilesEnabled(boot?.config), autoVerify: launch?.exists === true && launch.autoVerify !== false,
+      sessionState: autoOpenSessionState({ known: !!row || !!known, archived: row?.archived === true || known?.archived === true,
+        visible: ((id === currentRef.current && previewAvailable) || splitStore.isShown(id)) && globalThis.document?.visibilityState !== "hidden" }) };
+  };
   const toggleTerminalPane = () => {
     if (!terminalAvailable) return;
     if (!openPanes.has("terminal")) { openPaneTile("terminal"); setTerminalFocus(nextTerminalFocusRequest()); return; }
@@ -1342,8 +1566,12 @@ function App({ side = 0, initialSession = null }) {
       if (absolute) attachFilePath(absolute);
     },
     // B34 View image (cccc2cf0a Gb: local repository diffs only): one side of a changed image in the shown scope.
-    ...(gitStatus?.isRepo ? { fetchImage: ({ path, side }) => call("workspace-git-image", { cwd: workdir, sessionId: current, path, side,
-      scope: diffScope.param, ...(diffScope.base ? { base: diffScope.base } : {}) }) } : {}),
+    ...(gitStatus?.isRepo ? {
+      fetchImage: ({ path, side }) => call("workspace-git-image", { cwd: workdir, sessionId: current, path, side,
+        scope: diffScope.param, ...(diffScope.base ? { base: diffScope.base } : {}) }),
+      fetchFilePatch: ({ filePath, previousPath }) => (lazyDiffScope(diffScope.param) ? call("workspace-git-file-patch", { cwd: workdir, sessionId: current, filePath, previousPath, scope: diffScope.param, ...(diffScope.base ? { base: diffScope.base } : {}) }) : Promise.resolve(null)),
+      fetchFileLines: ({ filePath, previousPath }) => call("workspace-git-file-text", { cwd: workdir, sessionId: current, filePath, previousPath, scope: diffScope.param, ...(diffScope.base ? { base: diffScope.base } : {}) }),
+    } : {}),
   };
   function attachFilePath(absolute) { if(absolute)attachFilePaths([absolute]); }
   function attachFilePaths(paths,directories=[]) {
@@ -1481,12 +1709,16 @@ function App({ side = 0, initialSession = null }) {
   // A start that failed reports no core (main.cjs init {connected:false, config}): name the chosen core, not Codex.
   const engine = bootEngine(boot);
   const unsupportedMethods = boot?.core?.capabilities?.unsupportedMethods;
+  const steerSupported = canSteerCore(boot?.core);
   const sessionsShareable = !!boot?.connected && boot?.core?.capabilities?.threadShare === true;
   // Plan/chat/review mode hint for the DeepSeek core (permission-policy.mjs); Codex gets none.
   // networkAccess rides along to turnPermissionParams (threadPermissionParams ignores it): Settings › Code ›
   // Sandbox network access lets workspace-write commands reach the network, a local proxy included.
-  const permissionHints = () => ({ hints: coreSupports(boot?.core, "permissionHints"), afterPlan: afterPlan.current, networkAccess: boot?.config?.sandboxNetworkAccess === true,
-    autoReview: boot?.core?.capabilities?.autoReview === true });
+  const permissionHints = () => {
+    const liveBoot = bootRef.current ?? boot;
+    return { hints: coreSupports(liveBoot?.core, "permissionHints"), afterPlan: afterPlan.current, networkAccess: liveBoot?.config?.sandboxNetworkAccess === true,
+      autoReview: liveBoot?.core?.capabilities?.autoReview === true };
+  };
   // Mode, Model and Effort stay usable during a turn (c360a9e1c-GPs-MV9u.js:4544-4575, :4942, :2829): the source
   // applies a mode change to the live session. A core that lists capabilities.livePermissions (the DeepSeek bridge)
   // takes the turn/start permission params for the running thread at once (codeDesktop/thread/permissions →
@@ -1540,16 +1772,23 @@ function App({ side = 0, initialSession = null }) {
       if (customCommandsEntry?.status === "error") customCommandsStore.load(workdir || cwd, { force: true });
     };
   }
-  const models = useMemo(() => withEffortDefaults(boot?.models || [], boot?.config?.modelSettings), [boot?.models, boot?.config?.modelSettings]);
+  const modelNamesCore = bootModelsCoreId(boot);
+  const models = useMemo(() => namedModels(boot?.models || [], boot?.config, modelNamesCore), [boot?.models, boot?.config?.modelSettings, boot?.config?.modelNames, modelNamesCore]);
   const chosen = models.find((m) => m.model === model);
+  const modelMenuByProvider = coreForEngine(boot?.core?.engine).id === "opencode";
+  useEffect(() => {
+    if (boot?.connected && models.length) rememberCoreCatalog(globalThis.localStorage, coreEngine(boot.core), models);
+  }, [boot?.connected, boot?.core, models]);
   // A saved model the current core does not list (a Codex model on the DeepSeek core) or a
   // catalog that arrived after init falls back to the catalog default instead of "Default model".
   useEffect(() => {
-    if (!models.length || models.some((m) => m.model === model)) return;
-    const fallback = models.find((m) => m.isDefault) || models[0];
+    const offered = models.filter((m) => m.hidden !== true);
+    const active = models.find((m) => m.model === model);
+    if (!offered.length || (active && (current || active.hidden !== true))) return;
+    const fallback = offered.find((m) => m.isDefault) || offered[0];
     setModel(fallback.model);
     setEffort((value) => fallback.supportedReasoningEfforts?.some((e) => e.reasoningEffort === value) ? value : fallback.defaultReasoningEffort || "medium");
-  }, [models, model]);
+  }, [models, model, current]);
   // Settings › Code › Dynamic workflows in effect (the environment and managed settings main reported win).
   // Saved workflows as /<name> (Claude Code getWorkflowCommands) while OpenClaude Desktop's engine runs this core's workflows:
   // its Workflow tool runs them by name.
@@ -1665,6 +1904,8 @@ function App({ side = 0, initialSession = null }) {
   // running footer is withheld. The link is the request's itemId; an MCP elicitation's is its in-progress
   // mcpToolCall when it is unambiguous (same server and turn, matching arguments; approval-card-model elicitationItem).
   const pendingApprovalItems = useMemo(() => new Set([...pendingCommandItemIds(approvals), ...approvals.filter(a => a.method === "item/fileChange/requestApproval").map(a => a.params?.itemId).filter(Boolean),
+    ...pendingUserInputItemIds(approvals),
+    ...approvals.filter(isPlanReviewRequest).map(a => a.params?.itemId).filter(Boolean),
     ...pendingElicitationItemIds(approvals, items)]), [approvals, items]);
   // R07 one card at a time (cc43287c9 :31744 om → mc, :37426): only the oldest answerable
   // request mounts; the rest stay pending and their rows keep 'Needs approval' above.
@@ -1843,7 +2084,7 @@ function App({ side = 0, initialSession = null }) {
     if (shownDiffScope.current !== diffScopeKey) { shownDiffScope.current = diffScopeKey; setGitDiffError(""); }
     let live = true;
     const loaded = { key: diffScopeKey, param: diffScope.param };
-    call("workspace-git-diff", { cwd: workdir, sessionId: current, completeContext: true, scope: diffScope.param, ...(diffScope.base ? { base: diffScope.base } : {}) })
+    call("workspace-git-diff", { cwd: workdir, sessionId: current, completeContext: true, scope: diffScope.param, ...(diffScope.base ? { base: diffScope.base } : {}), ...(lazyDiffScope(diffScope.param) ? INLINE_PATCH_BUDGET : {}) })
       .then(result => { if (live) { setGitDiff(result); setLoadedDiffScope(loaded); setGitDiffError(""); setDiffRetrying(false); } })
       .catch(reason => { if (live) { setGitDiff(""); setLoadedDiffScope(loaded); setGitDiffError("Could not load repository diff: " + reason.message); setDiffRetrying(false); } });
     return () => { live = false; };
@@ -1859,8 +2100,23 @@ function App({ side = 0, initialSession = null }) {
     return !!matchDiffPath(path, diffFileEntries(parseUnifiedDiff(patch).sections).map((entry) => entry.filePath));
   };
   const refreshChanges = useCallback(() => { diffRefreshRequested.current = true; setDiffRetrying(true); setGitRefresh(value => value + 1); }, []);
+  const recentOpenedThreadsRef = useRef([]);
   useEffect(() => {
     currentRef.current = current;
+    if (current) {
+      const next = recentOpenedThreadsRef.current.filter((id) => id !== current);
+      next.push(current);
+      if (next.length > 64) next.splice(0, next.length - 64);
+      recentOpenedThreadsRef.current = next;
+    }
+    const splitShown = (splitStore.getState().sides || []).map((entry) => entry?.current).filter(Boolean);
+    const popoutIds = (popouts || []).map((entry) => entry?.sessionId).filter(Boolean);
+    dispatch({
+      type: "evict-idle-threads",
+      keepIds: [current, ...splitShown, ...popoutIds].filter(Boolean),
+      recentOrder: recentOpenedThreadsRef.current,
+      maxIdle: 6,
+    });
   }, [current]);
   async function refreshSession(id) {
     // A sub-agent thread reaches this connection with its own threadId
@@ -2038,10 +2294,10 @@ function App({ side = 0, initialSession = null }) {
       }
       return next;
     });
-    if (imageFallback && entry.context.screenshot) toasts?.add(IMAGE_FALLBACK_NOTE, { variant: 'neutral' });
+    if (imageFallback && entry.context.screenshot) toasts?.add(imageFallbackNote(), { variant: 'neutral' });
     requestAnimationFrame(() => { if (currentRef.current === event.sessionId) textarea.current?.focus(); });
   }
-  const filePreviewUrl = (filePath) => encodeURI(`file://${filePath}`);
+  const filePreviewUrl = (filePath) => localMediaUrl(filePath) ?? encodeURI(`file://${filePath}`);
   // Paste (image lane, official q/ue) and Finder drop: files with a real path
   // are referenced in place; clipboard images are persisted by the main
   // process so localImage can carry an actual path. Notices use the official
@@ -2212,7 +2468,7 @@ function App({ side = 0, initialSession = null }) {
   async function queueSteer(id) {
     const threadId = queue.threadId, index = queue.entries.findIndex((item) => item.id === id), entry = queue.entries[index];
     const turnId = threadId ? state.active[threadId] : null;
-    if (!entry || !canSendNow(queue, id, { turnId, connected: !!boot?.connected, archived: !!session?.archived, steeringId: queueSteering })) return;
+    if (!entry || !canSendNow(queue, id, { turnId, connected: !!boot?.connected, archived: !!session?.archived, steeringId: queueSteering, steerable: steerSupported })) return;
     setQueueSteering(id);
     setQueue((current) => lockEntry(current, id));
     let removed = false;
@@ -2315,6 +2571,8 @@ function App({ side = 0, initialSession = null }) {
       // window's layout (a relaunch, or the session a new window was opened for: main.cjs windowLayout).
       if (side > 0 && initialSession && b.connected) navigate(initialSession);
       if (side === 0 && b.connected) restoreWindowLayout(b.windowLayout);
+      if (side === 0 && b.connected) { const pending = takePendingForeignOpen(globalThis.sessionStorage, coreEngine(b.core)); if (pending) navigate(pending.id); }
+      if (side === 0 && b.connected) { const move = takePendingMove(globalThis.sessionStorage); if (move) void driveCoreMove(move, coreEngine(b.core)); }
     } catch (e) {
       setError(e.message);
     } finally {
@@ -2322,19 +2580,17 @@ function App({ side = 0, initialSession = null }) {
       setInitSettled(true);
     }
   }
-  // Session list (thread/read per owned id + archived metadata). Marks the list
-  // loaded so the home leaves its remembered-shape placeholder. Sessions of
-  // the other core and unreadable ids are counted for the sidebar notice and
-  // stay in config, so switching cores brings them back.
-  async function loadSessions(b) {
+  function resetCoreScopedCaches() {
+    if (side === 0) customizeStore.reset();
+    mentionReferences.current.clear();
+    mentionTargetCache.current.clear();
+    setToolsCatalog(null);
+    setPlanLimits(null);
+  }
+  function applyPartitionedSessions(b, { active, archived, otherEngine, missing, missingIds, foreign = [] }) {
     const own = b.config.threadIds || [], archivedIds = b.config.archivedThreadIds || [];
-    const results = await Promise.allSettled(
-      own.map((threadId) =>
-        rpc("thread/read", { threadId, includeTurns: false }),
-      ),
-    );
-    const { active, archived, otherEngine, missing, missingIds } = partitionSessions({ ids: own, results, metadata: b.config.threadMetadata || {}, archivedIds, engine: coreEngine(b.core) });
-    setSessions([...active, ...archived]);
+    const listedActive = [...active, ...foreign.filter((row) => !row.archived)].sort((a, c) => (c.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    setSessions([...listedActive, ...archived, ...foreign.filter((row) => row.archived)]);
     setHiddenSessions({ otherEngine, missing, missingIds });
     sessionsCoreRef.current = coreEngine(b.core);
     // Tile layouts of hidden sessions are kept for when their core is back.
@@ -2343,12 +2599,56 @@ function App({ side = 0, initialSession = null }) {
     setSessionsLoaded(true);
     return { active, archived };
   }
+  function applyOptimisticSessions(b) {
+    const own = b.config.threadIds || [], archivedIds = b.config.archivedThreadIds || [];
+    const sessionMeta = b.config.sessionMetadata || {};
+    const partitioned = partitionSessionsOptimistic({
+      ids: own, metadata: b.config.threadMetadata || {}, archivedIds, engine: coreEngine(b.core),
+      previousRows: sessionsRef.current, foreign: true, surfaceOf: (id) => sessionSurface(id, sessionMeta),
+    });
+    return applyPartitionedSessions(b, partitioned);
+  }
+  // Session list (thread/read per owned id + archived metadata). Marks the list
+  // loaded so the home leaves its remembered-shape placeholder. Sessions of
+  // the other core and unreadable ids are counted for the sidebar notice and
+  // stay in config, so switching cores brings them back.
+  async function loadSessions(b) {
+    const seq = ++sessionsLoadSeq.current;
+    const own = b.config.threadIds || [], archivedIds = b.config.archivedThreadIds || [];
+    const engine = coreEngine(b.core);
+    const threadMeta = b.config.threadMetadata || {};
+    // Skip thread/read RPCs for sessions whose remembered metadata already proves they belong to another core.
+    const results = await Promise.allSettled(
+      own.map((threadId) => {
+        const owner = sessionEngine(threadMeta[threadId]);
+        if (owner !== null && owner !== engine) return Promise.reject(null);
+        return rpc("thread/read", { threadId, includeTurns: false });
+      }),
+    );
+    if (seq !== sessionsLoadSeq.current) return null;
+    const sessionMeta = b.config.sessionMetadata || {};
+    const partitioned = partitionSessions({ ids: own, results, metadata: threadMeta, archivedIds, engine,
+      foreign: true, surfaceOf: (id) => sessionSurface(id, sessionMeta) });
+    return applyPartitionedSessions(b, partitioned);
+  }
+  // Side sessions: a [title](#local_<id>) link in a response, or a linked session's "From: {name}" row
+  // (source-session.jsx), opens that session in the focused side, as the official app's session links do.
+  const openSessionLinkRef = useRef(null);
+  openSessionLinkRef.current = (id) => openInFocusedSide(id);
   useEffect(() => {
-    const unsub = api?.onEvent((e) => {
+    if (side !== 0) return undefined;
+    const open = (event) => { const id = event?.detail?.sessionId; if (typeof id === "string" && id) openSessionLinkRef.current?.(id); };
+    window.addEventListener("code-desktop:open-session", open);
+    return () => window.removeEventListener("code-desktop:open-session", open);
+  }, [side]);
+  useEffect(() => {
+    const handleEvent = (e) => {
       if(e.kind === "workflow") {setWorkflowRuns(old=>mergeWorkflow(old,e.run));return;}
       dispatch({ event: e });
+      sleepInterruptionStore.observe(e);
       if (side === 0) customizeStore.observe(e);
       if(e.kind === "desktop-navigate" && side === 0) openInFocusedSide(e.threadId);
+      if (e.kind === "quick-entry-submit" && side === 0 && !PANE_WINDOW) quickEntrySubmit(e);
       // A pane window's 'Add to prompt' (popout-add-to-prompt): queued for its session; a window not showing that
       // session opens it in the focused side, whose composer then takes the text.
       if (e.kind === "add-to-prompt" && side === 0 && typeof e.sessionId === "string" && typeof e.text === "string") {
@@ -2358,12 +2658,30 @@ function App({ side = 0, initialSession = null }) {
       if (e.kind === "window") setFullScreen(e.fullScreen);
       if (e.kind === "zoom-factor" && Number.isFinite(e.zoomFactor)) setZoomFactor(e.zoomFactor);
       if (e.kind === "popouts") setPopouts(Array.isArray(e.popouts) ? e.popouts : []);
-      // User bug #15: the docked window has closed; drop it now, with the card opening below, rather than wait for
-      // the popouts broadcast (otherwise the popped-out effect reopens an empty side chat window and hides the card).
-      if (e.kind === "popout-docked" && typeof e.sessionId === "string") setPopouts(list => popoutsAfterDocked(list, e));
+      if (e.kind === "desktop-kept-awake" || e.method === "turn/started") keptAwakeStore.observe(e);
+      if (e.kind === "watch-record-complete" && watchRecordRef.current?.claimCompletion?.()) {
+        const message = typeof e.message === "string" ? e.message : "";
+        const images = Array.isArray(e.images) ? e.images : [];
+        if (message) {
+          const targetId = typeof e.sessionId === "string" && e.sessionId ? e.sessionId : currentRef.current;
+          if (targetId) {
+            const parts = [{ type: "text", text: message, text_elements: [] }, ...images.map(img => img?.path ? { type: "localImage", path: img.path } : null).filter(Boolean)];
+            void rpc("turn/start", { threadId: targetId, input: parts, ...turnOptions(workdirRef.current || cwd) }).catch(() => {
+              toasts?.add?.(t(WATCH_RECORD_COPY.deliveryFailed), { variant: "danger" });
+            });
+          } else {
+            setDraft(message);
+          }
+        }
+      }
       // B27: the side chat window closed. Its conversation comes back into this window's store; Open in main window
       // shows the panel again, while its X or the window's close button closed the side chat (cd377abb5 _i onClose).
-      if (e.kind === "popout-docked" && e.pane === "side-chat" && typeof e.sessionId === "string" && side === 0) {
+      if (e.kind === "popout-docked") setPopouts(prev => popoutsAfterDocked(prev, e));
+      const btwDock = btwDockTarget(e);
+      if (btwDock && side === 0) {
+        tileStore.setSession(btwDock.parentId, { btwSessionId: btwDock.childId });
+        openPaneTile("session", btwDock.parentId);
+      } else if (e.kind === "popout-docked" && e.pane === "side-chat" && typeof e.sessionId === "string" && side === 0) {
         if (e.data) sideChatStore.importThread(e.sessionId, e.data);
         if (e.entryPoint === "dock" && currentRef.current === e.sessionId) setSideChat({ open: true, pending: null });
       } else if (e.kind === "popout-docked" && typeof e.sessionId === "string" && side === 0) openPaneTile(e.pane, e.sessionId);
@@ -2380,6 +2698,10 @@ function App({ side = 0, initialSession = null }) {
       }
       // The agent opened a page in a session's preview (preview_start / navigate): that session shows its Preview pane.
       if (e.kind === "preview-reveal" && typeof e.sessionId === "string" && side === 0) openPaneTile("preview", e.sessionId);
+      // port-v01: a file the agent wrote that the browser shows opens in its session's agent-file Preview tab; the pane
+      // opens once the file did (HTML under auto verify answers {opened: false}); a failed open is dropped.
+      const autoOpen = side === 0 && !PANE_WINDOW ? autoOpenTarget(e, autoOpenContext.current) : null;
+      if (autoOpen) call("preview-agent-file", { sessionId: autoOpen.sessionId, path: autoOpen.path }).then((result) => { if (result?.opened !== false) openPaneTile("preview", autoOpen.sessionId); }, () => {});
       if (e.kind === "toggle-sidebar" && side === 0) toggleSidebarRef.current?.();
       // Menu commands go to the focused split side; the sidebar search lives in the primary side.
       if (e.kind === "navigate" && (e.delta === -1 || e.delta === 1) && splitActiveRef.current) travelShortcutRef.current?.(e.delta);
@@ -2392,19 +2714,53 @@ function App({ side = 0, initialSession = null }) {
       // An Extension Pack was imported or removed: register its cores and re-render what keys on them.
       if (e.kind === "extensions" && Array.isArray(e.cores)) { registerCores(e.cores); setBoot(value => value ? { ...value, extensionCores: e.cores } : value); }
       if (e.kind === "connection") {
-        if (!e.connected) { resumed.current.clear(); childThreads.current.clear(); }
+        if (!e.connected) {
+          resumed.current.clear();
+          childThreads.current.clear();
+          setSessions((rows) => rows.some((row) => row.status?.type === "active")
+            ? rows.map((row) => row.status?.type === "active" ? { ...row, status: { type: "notLoaded" } } : row)
+            : rows);
+        } else if (e.switched) {
+          resumed.current.clear();
+          childThreads.current.clear();
+          setQueue(emptyQueue(currentRef.current));
+          setPendingSteers({});
+        }
         // boot.core survives a disconnect; a (re)connect refreshes it (main.cjs connectionEvent).
         // Before init() resolves boot stays null (the catalog is still loading); init carries the fresher state.
         setBoot((b) => b && ({ ...b, connected: e.connected, ...(e.core ? { core: e.core } : {}) }));
-        // Another window switched cores (Settings › Cores): this window's copy, models and efforts are the old core's
-        // ("Message DeepSeek" while Codex runs). It reloads too, as the window that switched does (switchCore); the
-        // switch's own disconnect is no error here.
-        // The name main.cjs chose (config.core), not one derived from the engine: a test fixture or a CODEX_BINARY
-        // override reports no engine (read as Codex) while the copy rightly stays the chosen core's.
-        if (e.connected && typeof e.assistant === "string" && !coreSwitchReload.current && e.assistant !== getAssistantName()) {
-          coreSwitchReload.current = true;
-          setTimeout(() => location.reload(), 150);
-        } else if (e.error && !coreSwitchReload.current) setError(e.error);
+        // Hot in-place assistant rename when another window or this switch changed cores (no full window reload).
+        const assistantChanged = e.connected && typeof e.assistant === "string" && e.assistant !== getAssistantName();
+        if (assistantChanged) {
+          setAssistantName(e.assistant);
+          resetCoreScopedCaches();
+        }
+        if (e.error && !coreSwitchReload.current) setError(e.error);
+        // The event carries no catalog: a reconnect this side didn't start (Restart core or a core switch in another
+        // window or the other split side, main's own core-restart.cjs) leaves the model menu on the old core's list.
+        // init waits for main's connect (model/list) and answers with it; the effect on `models` re-picks a model the
+        // new list lacks.
+        else if (e.connected && !coreSwitchReload.current) {
+          const rSeq = ++reconnectSeq.current;
+          const reconnectTarget = currentRef.current;
+          if (currentRef.current) loadQueue(currentRef.current);
+          if (!(manualReconnectRef.current && e.switched)) {
+            call("init").then((fresh) => {
+              if (rSeq !== reconnectSeq.current || latestState.current.connected === false) return;
+              if (!fresh?.connected) return;
+              if (Array.isArray(fresh.models)) setBoot((b) => b && ({ ...b, models: fresh.models, ...(fresh.core ? { core: fresh.core } : {}), ...(fresh.account !== undefined ? { account: fresh.account } : {}), ...(fresh.config ? { config: fresh.config } : {}) }));
+              if (fresh.config && sessionsLoadedRef.current && sessionsCoreRef.current !== coreEngine(fresh.core)) {
+                const listed = applyOptimisticSessions(fresh);
+                resetCoreScopedCaches();
+                if (reconnectTarget && currentRef.current === reconnectTarget && !listed?.active.some((t) => t.id === reconnectTarget) && !listed?.archived.some((t) => t.id === reconnectTarget)) {
+                  const openCurrent = openSessionRef.current;
+                  if (openCurrent) void openCurrent(null);
+                }
+              }
+              if (fresh.config) void loadSessions(fresh).catch(() => {});
+            }, () => {});
+          }
+        }
       }
       if (e.method === "thread/started" && e.params?.thread?.id && isSubAgentThread(e.params.thread)) childThreads.current.add(e.params.thread.id);
       if (e.method === "turn/completed") { refreshSession(e.params.threadId); if (e.params.threadId === currentRef.current) { loadQueue(e.params.threadId); refreshRepoIdentity(workdirRef.current); } }
@@ -2447,7 +2803,18 @@ function App({ side = 0, initialSession = null }) {
       // emitConfig): this side's list and appearance follow.
       if (e.kind === "session-list") applySessionList(e);
       if (e.kind === "config-updated" && e.config && typeof e.config === "object") applySharedConfig(e.config);
+    };
+    const eventBatcher = createRendererEventBatcher({
+      onDeltaBatch: (batch) => {
+        dispatch({ type: "batch", events: batch });
+        for (const e of batch) {
+          sleepInterruptionStore.observe(e);
+          if (side === 0) customizeStore.observe(e);
+        }
+      },
+      onEvent: handleEvent,
     });
+    const unsub = api?.onEvent((e) => eventBatcher.push(e));
     init();
     // Stats load beside init, not after the whole connect: main.cjs needs only the
     // core's initialize (or last launch's kept result). The 'stats' push event
@@ -2457,7 +2824,7 @@ function App({ side = 0, initialSession = null }) {
       setDisplayName((value) => value || shape?.displayName || "");
       setRemembered({ sessions: shape?.rememberedActionCenterCounts?.sessions || 0, projects: 0, prs: shape?.rememberedActionCenterCounts?.prs || 0 });
     }).catch(() => setRemembered({ sessions: 0, projects: 0, prs: 0 }));
-    return () => unsub?.();
+    return () => { unsub?.(); eventBatcher.dispose(); };
   }, []);
   async function loadStats() {
     setStatsAttempts((count) => count + 1);
@@ -2775,6 +3142,7 @@ function App({ side = 0, initialSession = null }) {
       }
       const command = chinShortcutCommand(e);
       if (!command) return;
+      if (command === "model" && mode === "chat") return; // Chat lane: ⇧⌘I is the incognito chat shortcut in Chat (use-chat-lane.jsx)
       if (command === "fast") {
         // ca80fca8d B$ (:29068-29075): honored whenever the model menu's own Fast control is (s && !a), a running
         // turn included: the speed is saved at once and the next turn goes out with it, like Mode and Model.
@@ -2887,15 +3255,16 @@ function App({ side = 0, initialSession = null }) {
         ? historyReadParams(id, known)
         : historyResumeParams({
             threadId: id,
-            ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd), mode: targetSurface, ...permissionHints()}),
+            ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd, targetSurface), mode: targetSurface, ...permissionHints()}),
           }, known));
       if (!isArchived) resumed.current.add(id);
       // Left while it was resuming: release it now, not at the next visit.
       if (seq !== loadSeq.current) { releaseSession(id, currentRef.current); return; }
       applySessionModel(id, r);
       const history = await loadThreadHistory(rpc, { threadId: id, thread: r.thread, route, initialPage: r.initialTurnsPage ?? null });
+      const shown = await withImportPrefix(id, { ...r.thread, turns: history.turns });
       if (seq === loadSeq.current) {
-        dispatch({ type: "hydrate", id, thread: { ...r.thread, turns: history.turns }, baselineItems: state.items[id], baselineActive: state.active[id], baselineActiveVersion: state.activeVersions?.[id] });
+        dispatch({ type: "hydrate", id, thread: shown, baselineItems: state.items[id], baselineActive: state.active[id], baselineActiveVersion: state.activeVersions?.[id] });
         if (r.thread.cwd) setCwd(r.thread.cwd);
         if (!isArchived) loadQueue(id);
       }
@@ -2913,6 +3282,7 @@ function App({ side = 0, initialSession = null }) {
       if (seq === loadSeq.current) setLoading(false);
     }
   }
+  openSessionRef.current = openSession;
   // DeepSeek: unsubscribe a session the user left once nothing is in flight,
   // so its Harness write lock is free for the DeepSeek app (session-unload-model).
   // A later send, resume or session action reopens it through the core.
@@ -2926,7 +3296,7 @@ function App({ side = 0, initialSession = null }) {
     const busy = work.active || operationPending(state.operations?.[previous]) || actionLock.current.has(previous)
       || (sending && current === previous);
     const queued = queue.threadId === previous && queue.entries.length > 0;
-    if (!shouldUnload({ previous, next, engine: boot?.core, active: busy, pendingApproval: work.pendingApproval, queued, resumed: resumed.current })) return;
+    if (!shouldUnload({ previous, next, engine: (bootRef.current ?? boot)?.core, active: busy, pendingApproval: work.pendingApproval, queued, resumed: resumed.current })) return;
     resumed.current.delete(previous);
     rpc("thread/unsubscribe", { threadId: previous }).catch(() => {});
   }
@@ -2966,6 +3336,11 @@ function App({ side = 0, initialSession = null }) {
     return () => document.removeEventListener("keydown", toggle, true);
   }, [settings]);
   function navigate(id, options = {}) {
+    if (id) {
+      const targetRow = sessionsRef.current.find((row) => row.id === id);
+      const foreign = foreignCoreOf(targetRow, sessionsCoreRef.current);
+      if (foreign) { void openForeignSession(id, foreign); return; }
+    }
     if (id !== currentRef.current && guardFileEdits(() => navigate(id, options), { sessionId: currentRef.current, leavesSession: true })) return;
     // Split view: a session the other side already shows is focused there, never opened twice in one window.
     const shownOn = id && splitStore.getState().open ? splitStore.sideShowing(id) : null;
@@ -3091,6 +3466,12 @@ function App({ side = 0, initialSession = null }) {
       setSessions((rows) => rows.some((row) => row.id === id && !!row.archived !== archived) ? rows.map((row) => row.id === id ? { ...row, archived } : row) : rows);
     } else if (event.op === "deleted" && id) {
       setSessions((rows) => rows.some((row) => row.id === id) ? rows.filter((row) => row.id !== id) : rows);
+      dispatch({ type: "forget-thread", id });
+      setWorkflowRuns((rows) => rows.some((run) => run.threadId === id) ? rows.filter((run) => run.threadId !== id) : rows);
+      taskRowsStore.forget(id);
+      dismissedTasksStore.forget(id);
+      backgroundTerminalsSync.forget(id);
+      agentOpeners.current.delete(id);
       if (currentRef.current === id) (navigateRef.current ?? navigate)(null);
     }
   }
@@ -3115,7 +3496,7 @@ function App({ side = 0, initialSession = null }) {
     const kind = focusedPaneKind() ?? PANE_KINDS.find((candidate) => openPanes.has(candidate));
     if (kind) { closePaneTile(kind); return; }
     // Split view: ⌘W closes the focused side before it closes a session view.
-    if (splitView.open) { splitStore.close(side); return; }
+    if (splitView.open) { void closeSplitSide(side, splitStore.close); return; }
     // B27: a session popout's ⌘W closes the window once no pane is left (c5638815a Ze closePane, then the window).
     if (SESSION_POPOUT) { window.close(); return; }
     if (!current) return;
@@ -3228,17 +3609,31 @@ function App({ side = 0, initialSession = null }) {
     options.codeDesktop = { ...(options.codeDesktop ?? {}), workflowTurn: { permission, mode, ultracode: ultracodeOn, ...(keyword ? { keyword: true } : {}) } };
     return withAgentChoice(options);
   }
+  // Import history (import-history-display.mjs): an inject/handoff import shows the conversation it came from before
+  // its own turns, from the copy main keeps (chat-import `prefix`). Only a session whose metadata records such an
+  // import asks (every other session, native and fork imports included, skips the call). One answer per session and window.
+  async function withImportPrefix(id, thread) {
+    const metadata = sessionMetadata[id]?.importedFrom ? sessionMetadata[id] : importedRecords.current.get(id);
+    if (!id || !mayHaveImportedPrefix(metadata)) return thread;
+    let prefix = importPrefixes.current.get(id);
+    if (prefix === undefined) {
+      prefix = await call("chat-import", { op: "prefix", threadId: id }).catch(() => null);
+      importPrefixes.current.set(id, prefix);
+    }
+    return prefix?.turns?.length ? withImportedPrefix(thread, prefix) : thread;
+  }
   async function ensureResumed(id) {
     if (resumed.current.has(id)) return;
     const known = knownThread(id);
     const route = historyRoute(known);
+    const targetSurface = sessionSurface(id, sessionMetadata);
     const restored = await rpc("thread/resume", historyResumeParams({
       threadId: id,
-      ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd), mode, ...permissionHints()}),
+      ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd, targetSurface), mode: targetSurface, ...permissionHints()}),
     }, known));
     resumed.current.add(id);
     const history = await loadThreadHistory(rpc, { threadId: id, thread: restored.thread, route, initialPage: restored.initialTurnsPage ?? null });
-    dispatch({ type: "hydrate", id, thread: { ...restored.thread, turns: history.turns }, baselineItems: state.items[id], baselineActive: state.active[id], baselineActiveVersion: state.activeVersions?.[id] });
+    dispatch({ type: "hydrate", id, thread: await withImportPrefix(id, { ...restored.thread, turns: history.turns }), baselineItems: state.items[id], baselineActive: state.active[id], baselineActiveVersion: state.activeVersions?.[id] });
   }
   // Band/rail Commit action (git-status-card.js:4955-4990): a real turn with the
   // official text, under the session's current permission mode and approvals.
@@ -3559,8 +3954,32 @@ function App({ side = 0, initialSession = null }) {
   }), [asyncQuestionsSettled, boot?.connected, session?.archived, loading, current]);
   const answerAsyncQuestionRef = useRef(answerAsyncQuestion);
   answerAsyncQuestionRef.current = answerAsyncQuestion;
+  // port-v01 (0.3 shared-16 gv): this side's unsent new-session draft for closeSplitSide (trimmed text or any attachment,
+  // only on the draft page); Start sends it here, Discard clears it and its stored copy (the side unmounts at once).
+  const splitDraftRead = useRef(null);
+  splitDraftRead.current = () => (current || (!draft.trim() && !attachments.length) ? null
+    : { text: draft.trim(), start: () => void send(), discard: () => {
+      pendingDraftWrite.current = null;
+      forgetDraft(browserStorage(), homeDraftKey);
+      setDraft(""); setAttachments([]); setMentions([]);
+    } });
+  useEffect(() => registerSplitDraft(side, () => splitDraftRead.current?.() ?? null), [side]);
+  // port-v01 (0.3 wF `Yt` / `Xt`): the message send in flight ({text}, set while send() runs a turn) and the submit held
+  // behind it ({priority, text}). An edit drops the held submit; it goes out once the send is over and the composer is
+  // usable again (gs), with the draft still reading its text.
+  const sendInFlight = useRef(null), heldSubmit = useRef(null);
+  const [heldRevision, setHeldRevision] = useState(0);
+  const bumpHeldSubmit = () => setHeldRevision((value) => value + 1);
+  useEffect(() => { if (trackHeldSubmitText({ heldSubmit, text: draft }) === "drop") bumpHeldSubmit(); }, [draft]);
+  useEffect(() => {
+    settleHeldSubmit({ heldSubmit, text: draft, disabled: !boot?.connected || loading, inFlight: !!sendInFlight.current || sending || actionPending,
+      bump: bumpHeldSubmit, release: (held) => void send({ priority: held.priority }) });
+  }, [heldRevision, sending, actionPending, boot?.connected, loading]); // eslint-disable-line react-hooks/exhaustive-deps
   async function send({ priority } = {}) {
     if (boot?.account?.deepseek && !boot.account.account) return; // R02: no DeepSeek key → no thread/turn (composer warning); the draft stays.
+    // port-v01 (0.3 wF hs): while a message send is in flight, other text is held behind it (busy Send) and goes out
+    // when it is over; the text in flight again, or an empty composer, is refused.
+    if (holdSubmitWhileInFlight({ inFlight: sendInFlight.current, priority, text: draft, empty: !draft.trim() && !attachments.length, heldSubmit, bump: bumpHeldSubmit }) !== "send") return;
     // A known skill ('/pdf …', a chip from '/' or Add › Skills) parses without error and goes out as a message.
     const parsed = parseSessionCommand(draft, commandContext);
     if (parsed?.coreCommand) {
@@ -3630,7 +4049,9 @@ function App({ side = 0, initialSession = null }) {
       });
     }
     const sendSequence = loadSeq.current, origin = current;
-    if (!stay) setSending(true);
+    // port-v01 (0.3 `Yt.current=C`): this send's {text}; send() holds other text behind it.
+    const inFlight = { text: draft };
+    if (!stay) { setSending(true); sendInFlight.current = inFlight; }
     setError("");
     const text = draft;
     const entries = attachments, mentionList = mentions;
@@ -3714,7 +4135,7 @@ function App({ side = 0, initialSession = null }) {
           ...threadPermissionParams({permission: effectivePermission, mode, ...permissionHints()}),
           // Codex only: the DeepSeek core honors developerInstructions (structured.js, for workflow agents), and its
           // persona and custom instructions come from the profile and codeDesktop.customization instead.
-          codeDesktop: { surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}) },
+          codeDesktop: chatLane.startDesktop({ surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}) }),
           ...(mode !== 'code' ? { developerInstructions: surfaceInstructions(mode) } : coreSupports(boot?.core, "customization") ? {} : { developerInstructions:
             "You are the assistant in OpenClaude Desktop, a local desktop client. Follow the user language. When asked for a plan, use the plan tool. Do not claim to be Claude." }),
         };
@@ -3735,7 +4156,7 @@ function App({ side = 0, initialSession = null }) {
         // :35161-35168 vi(a, t.split('\n')[0].slice(0, 80)): a background launch is titled from its first line.
         // A message that is only attachments is named after its files (a core refuses an empty name).
         const name = firstMessageName(text, entries, stay ? { max: 80, firstLine: true } : { max: 64 });
-        setSessionMetadata(value => ({ ...value, [id]: { ...value[id], surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}) } }));
+        setSessionMetadata(value => ({ ...value, [id]: { ...value[id], surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}), ...(startParams.codeDesktop?.incognito ? { incognito: true } : {}) } }));
         setSessions((s) => [{ ...r.thread, name }, ...s.filter((t) => t.id !== r.thread.id)]);
         if (!stay && sendSequence === loadSeq.current) {
           // The New session page's terminals (its folder) go with the session they started: their pane stays open,
@@ -3763,6 +4184,7 @@ function App({ side = 0, initialSession = null }) {
       if (startedGroup && newSessionGroup.current === startedGroup) setDraftGroup(null);
       await updateSessionMetadata(id, { additionalFolders, ...(startedGroup && !origin ? { customGroupId: startedGroup } : {}) });
       await ensureResumed(id);
+      await noteMcpAppSendContext(id);
       if (!stay) setTurnRequested(id);
       // Shell mode: Codex runs the command as its own turn (a commandExecution with source userShell).
       if (shellCommand) await rpc("thread/shellCommand", { threadId: id, command: shellCommand });
@@ -3777,6 +4199,8 @@ function App({ side = 0, initialSession = null }) {
         forgetDraft(browserStorage(), homeDraftKey, { text });
       } else clearComposerDraft(sendSequence, text, entries, origin, id);
     } catch (e) {
+      // port-v01 (0.3 cc43287c9 dropQueuedSubmit): a failed send drops what was held behind it.
+      dropHeldSubmit({ heldSubmit, bump: bumpHeldSubmit });
       if (stay) { if (!launched) restoreStay(); }
       else setTurnRequested(value => value === id ? null : value);
       const refused = pendingEntry;
@@ -3795,7 +4219,7 @@ function App({ side = 0, initialSession = null }) {
         backgroundSpawnsRef.current -= 1;
         spawnFocus.current = true;
         setBackgroundSpawns((count) => count - 1);
-      } else setSending(false);
+      } else { if (sendInFlight.current === inFlight) sendInFlight.current = null; setSending(false); }
     }
   }
   // send()'s rollback for a session it created whose first turn/start failed: the row leaves the sidebar, the window
@@ -3863,6 +4287,8 @@ function App({ side = 0, initialSession = null }) {
     const entry = pendingSends[threadId]?.find((shown) => shown.id === entryId);
     if (!entry || entry.status !== "failed") return;
     updatePendingSend(threadId, entryId, () => null);
+    // port-v01 (0.3 cc43287c9 sc): text put back drops a held submit even when the draft reads the same.
+    dropHeldSubmit({ heldSubmit, bump: bumpHeldSubmit });
     const live = liveComposer.current;
     if (!live.text.trim() && !live.attachments.length) { setDraft(entry.text); setAttachments(entry.attachments); setMentions(entry.mentions || []); }
     else {
@@ -3876,9 +4302,12 @@ function App({ side = 0, initialSession = null }) {
     if (!id || actionLock.current.has(id)) throw new Error(t("A session action is already starting."));
     const expected = {connectionId:state.approvalConnectionId, connectionEpoch:state.approvalConnectionEpoch};
     actionLock.current.add(id);
+    thrownOperations.current.delete(id);
     setError("");
+    const stopForkToast = operation === "fork" ? forkingToast() : () => {};
+    let thrown;
     try {
-      const result = await call("session-action", {operation, threadId:id, permission: effectivePermission, afterPlan: afterPlan.current, mode, expected, ...extra});
+      const result = await call("session-action", {operation, threadId:id, permission: effectivePermission, afterPlan: afterPlan.current, mode, expected, ...extra}).catch((error) => { thrown = error; throw error; });
       if (operation === "fork") {
         const fork = result.thread;
         recordForkPoint(id, fork.id, null);
@@ -3891,7 +4320,7 @@ function App({ side = 0, initialSession = null }) {
         }
       }
       return result;
-    } finally { actionLock.current.delete(id); }
+    } finally { actionLock.current.delete(id); stopForkToast(); settleOperationCall(id, thrown); }
   }
   // /clear (Claude Code's in-place clear): the open session's row continues as a fresh session in the same folder with
   // the same model, speed, permission and tools; the old conversation is archived (still in Archived and /resume), so
@@ -3927,7 +4356,7 @@ function App({ side = 0, initialSession = null }) {
       navigate(id);
       // The same folder (and worktree) goes on in the new session: archive the old one without removing its worktree.
       actionLock.current.delete(origin);
-      await sessionAction("archive", old, { keepView: true, worktreeChecked: true, worktree: null })
+      await sessionAction("archive", old, { keepView: true, worktreeChecked: true, worktree: null, nestedSettled: true })
         .catch((e) => setError(t("The new session started, but the old one couldn’t be archived: {error}", { error: e.message })));
     } finally { actionLock.current.delete(origin); }
   }
@@ -4062,7 +4491,9 @@ function App({ side = 0, initialSession = null }) {
           case "review": setActionDialog({kind:"review", instructions:args}); break;
           case "status": {
             const record={id:crypto.randomUUID(),after:items.at(-1)?.id,session,model:chosen?.displayName||model,effort,efforts:chosen?.supportedReasoningEfforts||null,serviceTier:activeTier?activeTier.name:t("Standard"),permission:effectivePermission,cwd:workdir,usage:state.usage[current],connected:!!boot?.connected,running,operation,account:boot?.account,
-              core:{name:coreName(boot?.core),engine:boot?.core?.engine??null,capabilities:boot?.core?.capabilities??null,version:typeof boot?.core?.engineVersion==="string"?boot.core.engineVersion:null,perTokenBilling:coreSupports(boot?.core,"perTokenBilling")},appVersion:clientVersion};
+              core:{name:coreName(boot?.core),engine:boot?.core?.engine??null,capabilities:boot?.core?.capabilities??null,version:typeof boot?.core?.engineVersion==="string"?boot.core.engineVersion:null,perTokenBilling:coreSupports(boot?.core,"perTokenBilling")},appVersion:clientVersion,
+              // port-v01 (0.3 /status session meta): started, worktree origin, additional folders, fork, scheduled task.
+              infoRows:sessionInfoRows({session,metadata:sessionMetadata[current]??null,cwd:workdir,additionalFolders},{titleOf:(id)=>{const row=sessions.find((entry)=>entry.id===id);return row?.name||row?.preview||null;}})};
             setLocalCommandRows(value=>({...value,[current]:[...(value[current]||[]),record]}));break;
           }
           case "help": setActionDialog({kind:"help"}); break;
@@ -4188,7 +4619,7 @@ function App({ side = 0, initialSession = null }) {
       const result=await call('slash-rewind',{threadId:id,beforeTurnId,restoreFiles,expected:{connectionId:state.approvalConnectionId,connectionEpoch:state.approvalConnectionEpoch}});
       const history=await loadThreadHistory(rpc,{threadId:id,thread:result.thread,route:historyRoute(result.thread)});
       if(history.truncated||history.unavailable)throw new Error(t('Rewind succeeded, but retained history could not be fully loaded. Reopen the session.'));
-      dispatch({type:'hydrate',id,thread:{...result.thread,turns:history.turns},replaceHistory:true,baselineItems,baselineActiveVersion});
+      dispatch({type:'hydrate',id,thread:await withImportPrefix(id,{...result.thread,turns:history.turns}),replaceHistory:true,baselineItems,baselineActiveVersion});
       setLocalCommandRows(rows=>({...rows,[id]:[]}));
       // Za(e || t): the rewound message goes back into the composer, which takes focus (Ji.current?.scheduleFocus()) once
       // the confirm has closed and released the modal inert.
@@ -4320,6 +4751,24 @@ function App({ side = 0, initialSession = null }) {
     const timer = setInterval(read, 5 * 60 * 1000);
     return () => { live = false; clearInterval(timer); };
   }, [boot?.connected, chatgptAccount]);
+  // port-v01 (0.3 sleep band): Continue stops a session that still runs, waits for it to settle, then sends the
+  // after-sleep message as an ordinary turn (retryWithModel's wait).
+  const sleepNoticeEntry = useSleepNotice({ sessionId: current, running, archived: session?.archived === true, stop,
+    send: async (text) => {
+      const id = currentRef.current;
+      if (!id || !boot?.connected) throw new Error(t("Session action failed."));
+      for (let waited = 0; waited < 10000 && stopLive.current.active?.[id]; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+      if (stopLive.current.active?.[id]) throw new Error(t("Session action failed."));
+      try {
+        await ensureResumed(id);
+        setTurnRequested(id);
+        await rpc("turn/start", { threadId: id, input: [{ type: "text", text, text_elements: [] }], ...turnOptions(workdir || cwd) });
+      } catch (e) {
+        setTurnRequested((value) => value === id ? null : value);
+        setError(e.message);
+        throw e;
+      }
+    } });
   const [headlineDismissals, setHeadlineDismissals] = useState(() => { try { return JSON.parse(globalThis.localStorage?.getItem("code-desktop.workspaceHeadlineDismissed") || "[]") || []; } catch { return []; } });
   const headlineNotice = workspaceHeadline && !headlineDismissals.includes(workspaceHeadline.messageId) ? {
     kind: "workspaceHeadline", level: "info", summary: workspaceHeadline.messageBody.trim(), details: null, dismissKey: `headline:${workspaceHeadline.messageId}`,
@@ -4454,9 +4903,21 @@ function App({ side = 0, initialSession = null }) {
   // action goes on once it is accepted. A delete whose check failed asks with the
   // "Couldn’t check…" copy (hK deadline → unknown); an archive goes ahead (mK: only dirty asks) but keeps the worktree
   // it could not read. The single-session Delete checks inside its own confirm (SourceSessionDeleteDialog, IK).
+  // port-v01: the nested sessions question (nested-sessions-flow.mjs) reads this window's latest state through the host.
+  const nestedHost = useRef(null), nestedFlow = useRef(null);
+  nestedHost.current = { connected: !!boot?.connected, sessions, metadata: sessionMetadata, active: state.active, call, ask: askNestedSessions,
+    sessionAction: (...args) => sessionAction(...args), applySidebarState, formatMessage: formatNestedSessionsMessage,
+    toast: (message) => { if (toasts) toasts.add(message, { variant: "danger" }); else setError(message); } };
+  if (!nestedFlow.current) nestedFlow.current = createNestedSessionsFlow(() => nestedHost.current);
+  // A menu / chord / sidebar Delete: the nested question first, then the Delete session? confirm when nothing was asked.
+  const requestSessionDelete = (target) => void nestedFlow.current.requestSessionDelete(target, {
+    confirm: (row) => setConfirmDelete(row),
+    remove: (row, payload) => sessionAction("delete", row, payload),
+  }).catch(actionFailed("delete"));
   async function sessionWorktree(action, target, payload) {
     if (payload.worktreeChecked) return payload.worktree ?? null;
-    const status = await call("worktree-status", { threadId: target.id }).catch(() => null);
+    // port-v01: "Delete all" already read the family's worktrees while its question checked (payload.probed).
+    const status = await Promise.resolve(payload.probed ?? call("worktree-status", { threadId: target.id })).catch(() => null);
     if (!status?.worktree || status.shared) return null;
     if (status.changes > 0 || (status.unknown && action === "delete")) {
       const accepted = await new Promise((resolve) => setWorktreeQueue((queue) => [...queue, { id: `${target.id}:${action}:${Date.now()}`, action, status, resolve }]));
@@ -4481,9 +4942,13 @@ function App({ side = 0, initialSession = null }) {
       case "archive":
       case "unarchive": {
         if (state.active[target.id] || operationPending(state.operations?.[target.id]) || actionLock.current.has(target.id)) throw new Error(t("Stop the running task before archiving it."));
+        // port-v01: an archive of a session with nested sessions asks first ("only" / "all" / called off).
+        const nested = action === "archive" ? await nestedFlow.current.nestedSessionsGate(action, target, payload) : "go";
+        if (nested === false) return false;
         // A session in its own worktree: confirm uncommitted changes first, then the worktree goes with it.
         const worktree = action === "archive" ? await sessionWorktree(action, target, payload) : null;
-        if (worktree === false) return;
+        if (worktree === false) return false;
+        if (typeof nested === "function" && await nested() === false) return false;
         if (action === "unarchive") setUnarchiving((ids) => new Set(ids).add(target.id));
         const result = await rpc("thread/" + action, { threadId: target.id }).finally(() => {
           if (action === "unarchive") setUnarchiving((ids) => { const next = new Set(ids); next.delete(target.id); return next; });
@@ -4499,8 +4964,12 @@ function App({ side = 0, initialSession = null }) {
         // Protocol thread/delete; main.cjs refuses running/pending sessions and
         // drops the id from every config list. Callers confirm before calling.
         if (state.active[target.id] || operationPending(state.operations?.[target.id]) || actionLock.current.has(target.id)) throw new Error(t("Stop the running task before deleting it."));
-        const worktree = await sessionWorktree(action, target, payload);
-        if (worktree === false) return;
+        // port-v01: a delete of a session with nested sessions asks first (or carries the menu's answer: nestedAnswer).
+        const nested = await nestedFlow.current.nestedSessionsGate(action, target, payload);
+        if (nested === false) return false;
+        const worktree = await sessionWorktree(action, target, typeof nested === "function" && nested.probed && !payload.worktreeChecked ? { ...payload, probed: nested.probed } : payload);
+        if (worktree === false) return false;
+        if (typeof nested === "function" && await nested() === false) return false;
         await rpc("thread/delete", { threadId: target.id });
         if (worktree?.worktree && !worktree.shared) void call("worktree-remove", { worktree: worktree.worktree }).catch(() => {});
         resumed.current.delete(target.id);
@@ -4510,7 +4979,12 @@ function App({ side = 0, initialSession = null }) {
         if (currentRef.current === target.id) navigate(null);
         clearStashedDraft(target.id);
         // c03935b01 :4500-4555: a deleted session's open task rows and pending stops go with it.
+        dispatch({ type: "forget-thread", id: target.id });
+        setWorkflowRuns((rows) => rows.some((run) => run.threadId === target.id) ? rows.filter((run) => run.threadId !== target.id) : rows);
         taskRowsStore.forget(target.id);
+        dismissedTasksStore.forget(target.id);
+        backgroundTerminalsSync.forget(target.id);
+        agentOpeners.current.delete(target.id);
         return;
       }
       case "fork": {
@@ -4521,9 +4995,13 @@ function App({ side = 0, initialSession = null }) {
         if (actionLock.current.has(target.id)) throw new Error(t("A session action is already starting."));
         const expected = { connectionId: state.approvalConnectionId, connectionEpoch: state.approvalConnectionEpoch };
         actionLock.current.add(target.id);
+        thrownOperations.current.delete(target.id);
+        const stopForkToast = forkingToast();
+        let thrown;
         try {
-          const result = await call("session-action", { operation: "fork", threadId: target.id, permission: bypassMode.forSession(target.id, target.cwd), afterPlan: afterPlan.current, mode, expected,
-            ...(typeof payload.lastTurnId === "string" && payload.lastTurnId ? { lastTurnId: payload.lastTurnId } : {}) });
+          const targetSurface = sessionSurface(target.id, sessionMetadata);
+          const result = await call("session-action", { operation: "fork", threadId: target.id, permission: bypassMode.forSession(target.id, target.cwd, targetSurface), afterPlan: afterPlan.current, mode: targetSurface, expected,
+            ...(typeof payload.lastTurnId === "string" && payload.lastTurnId ? { lastTurnId: payload.lastTurnId } : {}) }).catch((error) => { thrown = error; throw error; });
           const fork = result.thread;
           recordForkPoint(target.id, fork.id, typeof payload.lastTurnId === "string" ? payload.lastTurnId : null);
           setSessionMetadata(value => ({ ...value, [fork.id]: result.sessionMetadata }));
@@ -4537,7 +5015,7 @@ function App({ side = 0, initialSession = null }) {
           }
           if (result.warning) setError(result.warning);
           return result;
-        } finally { actionLock.current.delete(target.id); }
+        } finally { actionLock.current.delete(target.id); stopForkToast(); settleOperationCall(target.id, thrown); }
       }
       case "open-terminal": return call("open-terminal", { cwd: target.cwd });
       // ce4f4374c Oe Open PR (g): the session's pull request on GitHub (no in-app PR pane locally).
@@ -4551,6 +5029,11 @@ function App({ side = 0, initialSession = null }) {
       case "mark-unread": return updateSessionMetadata(target.id, { unread: true });
       case "move-to-group": return updateSessionMetadata(target.id, { customGroupId: payload.groupId });
       case "keep-awake": return updateSessionMetadata(target.id, { keepAwake: payload?.value === true });
+      case "keep-awake-lid-closed":
+        return updateSessionMetadata(target.id, { keepAwakeLidClosed: payload?.value === true }).catch((error) => {
+          if (toasts) { toasts.add(cleanErrorReason(error), { variant: "danger", key: "action-error:keep-awake-lid-closed" }); return; }
+          throw error;
+        });
       // ce4f4374c Ne / c39a247c4 P (Set model for {count}): the session's own model, as the composer picks it
       // (sessionMetadata model; the open session's composer follows at once). Reports whether it changed.
       case "set-model": {
@@ -4697,11 +5180,13 @@ function App({ side = 0, initialSession = null }) {
   }
   // Entering a session: its own model and effort when the catalog lists it; leaving to Home: the saved default.
   function applySessionModel(id, reported = null) {
+    const liveBoot = bootRef.current ?? boot;
+    const liveModels = liveBoot?.models || models;
     if (!id) {
       if (sessionModel.current) {
         sessionModel.current = null;
-        const saved = boot?.config;
-        if (saved?.model && models.some((entry) => entry.model === saved.model)) setModel(saved.model);
+        const saved = liveBoot?.config;
+        if (saved?.model && liveModels.some((entry) => entry.model === saved.model)) setModel(saved.model);
         if (saved?.effort) setEffort(saved.effort);
       }
       return;
@@ -4709,7 +5194,7 @@ function App({ side = 0, initialSession = null }) {
     const own = sessionMetadata[id] ?? {};
     const pick = typeof own.model === "string" && own.model ? { model: own.model, effort: own.effort ?? null }
       : typeof reported?.model === "string" && reported.model ? { model: reported.model, effort: reported.reasoningEffort ?? null } : null;
-    const listed = pick && models.find((entry) => entry.model === pick.model);
+    const listed = pick && liveModels.find((entry) => entry.model === pick.model);
     if (!listed) { if (sessionModel.current) applySessionModel(null); return; }
     // Ultracode is a level of an xhigh model while workflows are on (model-menu-model.mjs withUltracodeLevel), and
     // lasts this app run only: a session picked it in now gets it back; a saved or core-reported top tier (an older
@@ -4768,6 +5253,8 @@ function App({ side = 0, initialSession = null }) {
   // already continues the turn that way; the next turn must not go out as Plan.
   // R07: the plan card names its target (codeDesktop.afterPlan: Accept → Manual, the
   // primary → the mode used before Plan), as Rse's accept passes targetMode.
+  // The Code sidebar rows' hover card answers approvals the way the session's own card does (source-sidebar-hover-card.jsx).
+  const sidebarHoverCard = { runtime: approvalRuntime.current, respond: (request, payload) => respondApproval(request, payload) };
   async function respondApproval(request, payload) {
     const outcome = await call("respond", payload);
     const next = approvedPlanPermission(request, payload, afterPlan.current);
@@ -4808,8 +5295,6 @@ function App({ side = 0, initialSession = null }) {
       setPlanHandoffBusy(false);
     }
   }
-  // The speed is a preference; the session's model is only what it is checked against (speedModel), so turning Fast
-  // on in a session never makes that model the default for new sessions (user bug #3).
   async function changeFastMode(value) {
     if (fastSaving) return;
     setFastSaving(true);
@@ -4849,9 +5334,55 @@ function App({ side = 0, initialSession = null }) {
   const signInPrompt = boot?.connected && onboarding !== "signin" ? coreSignInPrompt(boot.account, boot.core) : null;
   // The composer's warning and the send gate: a core whose account/read says a sign-in is required.
   const signInRequired = !!signInPrompt && boot.account?.requiresOpenaiAuth === true;
+  // OpenCode's Claude models run the user's own Claude Code, whose claude.ai sign-in can end between two messages
+  // (claude-signin-model.mjs). 'Sign in to Claude again' opens for a Claude turn that failed for that, and once per
+  // run for a Claude session whose sign-in is gone or about to end.
+  const [claudeSignIn, setClaudeSignIn] = useState(null);
+  const shownClaudeSignIn = useDialogRetention(claudeSignIn);
+  const claudePrompted = useRef(new Set()), claudeDismissed = useRef(false), claudeMountedAt = useRef(Date.now());
+  const openClaudeSignIn = (value) => setClaudeSignIn((open) => open ?? value);
+  useEffect(() => {
+    const errors = current ? state.turnErrors?.[current] : null, times = current ? state.turnErrorAt?.[current] : null;
+    if (!boot?.connected || !errors || !times) return;
+    let latest = null;
+    for (const [turnId, error] of Object.entries(errors)) {
+      const at = times[turnId];
+      if (!error || !Number.isFinite(at) || at < claudeMountedAt.current || !isClaudeAuthFailure(error, { model })) continue;
+      if (!latest || at > latest.at) latest = { turnId, at, error };
+    }
+    if (!latest) return;
+    const key = `turn:${current}:${latest.turnId}:${latest.at}`;
+    if (claudePrompted.current.has(key)) return;
+    claudePrompted.current.add(key);
+    const entry = claudeAccountEntry(boot.account), need = claudeSignInNeed(entry);
+    const reason = need && need.reason !== "authFailed" ? need.reason : /time limit|expired/i.test(latest.error.message || "") ? "expired" : "authFailed";
+    const expiry = claudeExpiry(entry);
+    openClaudeSignIn({ reason, expiresAt: expiry?.ended ? expiry.at : null, email: typeof entry?.email === "string" ? entry.email : "", threadId: current, turnId: latest.turnId });
+  }, [state.turnErrors, state.turnErrorAt, current, model, boot?.connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (side !== 0 || !boot?.connected || onboarding || claudeSignIn || claudeDismissed.current) return;
+    const prompt = claudeSignInPrompt(boot.account, { model });
+    const key = claudePromptKey(prompt);
+    if (!prompt || claudePrompted.current.has(key)) return;
+    claudePrompted.current.add(key);
+    openClaudeSignIn(prompt);
+  }, [boot?.account, boot?.connected, model, onboarding, claudeSignIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeClaudeSignIn = () => {
+    if (Number.isFinite(boot?.auth?.signedInAt) && boot.auth.signedInAt >= claudeMountedAt.current && !claudeSignInNeed(claudeAccountEntry(boot?.account))) {
+      claudeDismissed.current = false; claudePrompted.current = new Set([...claudePrompted.current].filter((key) => key.startsWith("turn:")));
+    } else claudeDismissed.current = true;
+    setClaudeSignIn(null);
+  };
   // Home card's Sign in, the composer warning's Sign in and the send gate: a native core's browser sign-in starts here,
-  // a bridge core's (one of several providers) is chosen in Settings › Preferences › Account.
+  // a bridge core's (one of several providers) is chosen in Settings › Preferences › Account — except a Claude session
+  // whose Claude Code sign-in is gone opens the Claude re-sign-in dialog directly.
   function startCoreSignIn() {
+    const claudeNeed = isClaudeAgentModel(model) ? claudeSignInNeed(claudeAccountEntry(boot?.account)) : null;
+    if (claudeNeed && signInPrompt?.action !== "login") {
+      const entry = claudeAccountEntry(boot?.account), expiry = claudeExpiry(entry);
+      openClaudeSignIn({ reason: claudeNeed.reason, expiresAt: expiry?.ended ? expiry.at : null, email: typeof entry?.email === "string" ? entry.email : "" });
+      return;
+    }
     if (signInPrompt?.action === "login") {
       call("login", { type: signInBrowser?.type || "chatgpt", ...(signInBrowser?.provider ? { codeDesktop: { provider: signInBrowser.provider } } : {}) }).catch((e) => setError(e.message));
       return;
@@ -4890,8 +5421,8 @@ function App({ side = 0, initialSession = null }) {
       || list.find(entry => entry.provider === route && (entry.model === `${route}/${chosen}` || entry.model.endsWith(`/${chosen}`) || entry.model.endsWith(`:${chosen}`)));
     await updatePreferences({ onboarded: true, ...(pick ? { model: pick.model, effort: pick.defaultReasoningEffort || effort } : {}) });
     setOnboarding(null);
-    // The copy named the core it left ("Message Codex"): reload for DeepSeek's.
-    if (reselect && coreAssistant("deepseek") !== getAssistantName()) setTimeout(() => location.reload(), 150);
+    // Update copy to DeepSeek's assistant name in place (no reload).
+    if (reselect && coreAssistant("deepseek") !== getAssistantName()) setAssistantName(coreAssistant("deepseek"));
   }
   // Setup › Choose your agent picked a core other than DeepSeek Harness (core-manager.cjs installed it if needed):
   // choose it, restart the connection on it, and finish setup.
@@ -4904,19 +5435,191 @@ function App({ side = 0, initialSession = null }) {
     await updatePreferences({ onboarded: true });
     setOnboarding(null);
   }
+  async function openForeignSession(id, core, { confirmed = false } = {}) {
+    if (!confirmed) {
+      const cached = moveCoresCache.current.listing && Date.now() - moveCoresCache.current.at < 60000 ? moveCoresCache.current.listing : null;
+      const listing = cached || await call("cores", { op: "list", quick: true }).catch(() => null);
+      const row = listing?.cores?.find?.((entry) => entry.id === core);
+      if (listing && !row?.installed) {
+        const offers = row?.name ? null : await call("extensions", { op: "list" }).catch(() => null);
+        const name = row?.name ?? offers?.bundled?.find?.((entry) => entry.id === core)?.name ?? coreLabel(core);
+        setError(t("Set up {core} in Settings › Cores to open this session.", { core: name }));
+        return;
+      }
+    }
+    if (!confirmed && (hasLiveWork(latestState.current) || sendingRef.current)) { setActionDialog({ kind: "switch-core", id, core }); return; }
+    // Release an idle session on the leaving core before switching (frees DeepSeek Harness write locks).
+    if (currentRef.current) releaseSession(currentRef.current, null);
+    const storage = globalThis.sessionStorage;
+    savePendingForeignOpen(storage, { id, core });
+    try {
+      const { b, reload } = await switchCore(core, { targetSessionId: id });
+      if (reload) return;
+      clearPendingForeignOpen(storage);
+      if (b?.connected && coreEngine(b.core) === core) navigate(id);
+    } catch (e) {
+      clearPendingForeignOpen(storage);
+      setError(e?.message || String(e));
+    }
+  }
+  async function loadMoveCores({ fresh = false } = {}) {
+    const cache = moveCoresCache.current;
+    if (!fresh && cache.listing && Date.now() - cache.at < 60000) return cache.listing;
+    cache.loading ??= call("cores", { op: "list", quick: true }).then((listing) => { cache.listing = listing; cache.at = Date.now(); setMoveListing(listing); return listing; })
+      .finally(() => { cache.loading = null; });
+    return cache.loading;
+  }
+  function sessionCoreOf(id) {
+    const row = sessionsRef.current.find((entry) => entry.id === id);
+    if (!row || row.archived || childThreads.current.has(id)) return null;
+    return foreignCoreOf(row, sessionsCoreRef.current) ?? sessionsCoreRef.current ?? null;
+  }
+  function moveModelGroups(core) {
+    return moveModelMenu(core === sessionsCoreRef.current ? models : coreCatalog(globalThis.localStorage, core));
+  }
+  async function moveSessionToCore(id, to, { confirmed = false, model = null, modelName = null } = {}) {
+    const from = sessionCoreOf(id);
+    if (!from || !to || from === to) return;
+    if (moveRunning.current) { toasts?.add(t("A conversation is already moving to another core."), { variant: "warning" }); return; }
+    const listing = await loadMoveCores().catch(() => null);
+    const target = moveTargets(listing, from, coreLabel).find((core) => core.id === to);
+    if (!target) { toasts?.add(t("Set up {core} in Settings › Cores to continue this conversation there.", { core: coreLabel(to) }), { variant: "danger" }); return; }
+    if (!confirmed && (hasLiveWork(latestState.current) || sendingRef.current)) { setActionDialog({ kind: "move-core", id, core: to, model, modelName }); return; }
+    const row = sessionsRef.current.find((entry) => entry.id === id);
+    await driveCoreMove(newMove({ id, from, to, toName: target.name, title: row?.name || row?.preview || null, model, modelName }), sessionsCoreRef.current);
+  }
+  function addCoreToSidebar(id) {
+    if (sessionsCoreRef.current && sessionsCoreRef.current !== id) addSidebarCore(globalThis.localStorage, sessionsCoreRef.current);
+    setSidebarCores(addSidebarCore(globalThis.localStorage, id));
+    void loadMoveCores({ fresh: true }).catch(() => {});
+  }
+  function removeCoreFromSidebar(id) {
+    setSidebarCores(removeSidebarCore(globalThis.localStorage, id));
+  }
+  async function driveCoreMove(move, running) {
+    moveRunning.current = true;
+    const status = (step) => { if (toasts) toasts.add(moveStatusText(step, move, coreLabel), { variant: "neutral", timeout: 0, key: "core-move" }); };
+    try {
+      const result = await runCoreMove({ move, running, call, switchCore, storage: globalThis.sessionStorage, nameOf: coreLabel, onStep: status });
+      if (result.pending) return;
+      importDone(result);
+      if (move.model) await updateSessionMetadata(result.threadId, { model: move.model }).catch(() => {});
+      await refreshSession(result.threadId);
+      navigate(result.threadId);
+      const name = move.modelName ? `${move.toName || coreLabel(move.to)} · ${move.modelName}` : move.toName || coreLabel(move.to);
+      const title = t("Continuing in {core}. The original stays in {from}.", { core: name, from: coreLabel(move.from) });
+      const description = importedNotice(result, name);
+      if (toasts) toasts.add(description ? { title, description } : title, { variant: "neutral", key: "core-move" });
+    } catch (e) {
+      const message = t("Couldn’t move the conversation: {error}", { error: t(e?.message || String(e)) });
+      const detail = typeof e?.detail === "string" && e.detail ? t(e.detail) : "";
+      if (toasts) toasts.add(detail ? { title: message, description: detail } : message, { variant: "danger", key: "core-move" }); else setError(detail ? `${message}\n${detail}` : message);
+    } finally { moveRunning.current = false; }
+  }
+  function continueInMenu(session, closeRowMenu) {
+    const from = sessionCoreOf(session.id);
+    if (!from) return null;
+    if (!moveListing) void loadMoveCores().catch(() => {});
+    const targets = moveTargets(moveListing, from, coreLabel);
+    if (!targets.length) return null;
+    const go = (core, pickedModel, pickedName) => { closeRowMenu?.(); void moveSessionToCore(session.id, core, { model: pickedModel, modelName: pickedName }); };
+    return <>
+      <SourceMenu.Separator />
+      <SourceMenu.Submenu>
+        <SourceMenu.SubmenuTrigger label={t("Continue in")}>{t("Continue in")}</SourceMenu.SubmenuTrigger>
+        <SourceMenu.Popup label={t("Continue in")}>
+          <SourceMenu.Group>
+            {targets.map((core) => {
+              const groups = moveModelGroups(core.id);
+              const logo = <SidebarCoreLogo core={core.id} size={14} />;
+              if (groups) return <SourceMenu.Submenu key={core.id}>
+                <SourceMenu.SubmenuTrigger label={core.name} leading={logo} data-move-core={core.id}>{core.name}</SourceMenu.SubmenuTrigger>
+                <SourceMenu.Popup label={core.name}>
+                  <SourceMenu.Group>
+                    <SourceMenu.Item data-move-model="" onClick={() => go(core.id, null, null)}>{t("{core}’s default model", { core: core.name })}</SourceMenu.Item>
+                  </SourceMenu.Group>
+                  <SourceMenu.Separator />
+                  <SourceMenu.Group>
+                    {groups.map((group) => <SourceMenu.Submenu key={group.id}>
+                      <SourceMenu.SubmenuTrigger label={group.name} data-move-provider={group.id}>{group.name}</SourceMenu.SubmenuTrigger>
+                      <SourceMenu.Popup label={group.name}>
+                        <SourceMenu.Group>
+                          {group.models.map((entry) => <SourceMenu.Item key={entry.model} data-move-model={entry.model}
+                            onClick={() => go(core.id, entry.model, entry.name)}>{entry.name}</SourceMenu.Item>)}
+                        </SourceMenu.Group>
+                      </SourceMenu.Popup>
+                    </SourceMenu.Submenu>)}
+                  </SourceMenu.Group>
+                </SourceMenu.Popup>
+              </SourceMenu.Submenu>;
+              return <SourceMenu.Item key={core.id} data-move-core={core.id} leading={logo} onClick={() => go(core.id, null, null)}>{core.name}</SourceMenu.Item>;
+            })}
+          </SourceMenu.Group>
+        </SourceMenu.Popup>
+      </SourceMenu.Submenu>
+    </>;
+  }
+  const runningCoreId = sessionsCoreRef.current || coreEngine(boot?.core);
+  const installedCoresSet = useMemo(() => moveListing?.cores ? new Set(moveListing.cores.filter((c) => c?.installed).map((c) => c.id)) : null, [moveListing]);
+  const allSidebarCoreItems = useMemo(() => sidebarCoreList({
+    running: runningCoreId,
+    sessions,
+    coreOf: (row) => foreignCoreOf(row, runningCoreId) ?? runningCoreId,
+    added: sidebarCores,
+    installed: installedCoresSet,
+    nameOf: coreLabel,
+  }), [runningCoreId, sessions, sidebarCores, installedCoresSet]);
+  const sidebarCoreItems = useMemo(() => (hideOtherCores
+    ? sidebarCoreList({
+        running: runningCoreId,
+        sessions: filterOtherCoreSessions(sessions, { hide: true, isForeign: (row) => !!foreignCoreOf(row, runningCoreId) }),
+        coreOf: (row) => foreignCoreOf(row, runningCoreId) ?? runningCoreId,
+        added: [],
+        installed: installedCoresSet,
+        nameOf: coreLabel,
+      })
+    : allSidebarCoreItems), [hideOtherCores, runningCoreId, sessions, installedCoresSet, allSidebarCoreItems]);
+  const otherCoresToggle = useMemo(() => ({
+    offered: mode === "code" && (allSidebarCoreItems.length > 1 || hideOtherCores),
+    hidden: hideOtherCores,
+    onToggle: () => updateHideOtherCores((value) => !value),
+  }), [mode, allSidebarCoreItems.length, hideOtherCores]);
   // Choosing a core (Settings › Cores, Setup): select it, restart the connection on it and, when the assistant name
   // changes ("Message Codex"), reload for the new copy. An active Bypass rides along to the new connection only
   // (main.cjs bypassCarry, one shot), for the scope it was confirmed in (this folder and session, as the Bypass scope
   // key holds them); the reloaded page applies it, so this page doesn't consume it first.
-  async function switchCore(id, { requireConnected = false } = {}) {
-    const carry = bypassMode.permission === "bypass" ? { carryBypass: true, carryCwd: cwd || "", carrySession: current || null } : null;
-    const next = await call("cores", { op: "select", id, ...carry });
-    const reload = coreAssistant(next?.selected ?? id) !== getAssistantName();
-    coreSwitchReload.current = reload;
-    const b = await reconnect(carry || undefined);
-    if (reload && (b?.connected || !requireConnected)) setTimeout(() => location.reload(), 150);
-    else coreSwitchReload.current = false;
-    return { next, b, reload: coreSwitchReload.current };
+  async function switchCore(id, { requireConnected = false, targetSessionId = undefined } = {}) {
+    const from = runningCoreId || coreEngine(boot?.core) || null;
+    const animate = side === 0 && typeof id === "string" && !!id && id !== from;
+    // Defer the full-screen switching veil: warm core switches finish in a few milliseconds and feel just like switching
+    // conversations (no veil flash), while slower cold starts still show the smooth handoff card.
+    let veilShown = false;
+    const veilTimer = animate ? setTimeout(() => { veilShown = true; setCoreSwitch({ from, to: id, phase: "switching" }); }, 220) : null;
+    const clearVeil = (dissolve = false) => {
+      if (veilTimer) clearTimeout(veilTimer);
+      clearCoreSwitchTransition(globalThis.sessionStorage);
+      if (!veilShown) return;
+      setCoreSwitch(dissolve ? (curr) => (curr ? { ...curr, phase: "leaving" } : null) : null);
+    };
+    try {
+      const carry = bypassMode.permission === "bypass" ? { carryBypass: true, carryCwd: cwd || "", carrySession: current || null } : null;
+      const next = await call("cores", { op: "select", id, ...carry });
+      const targetCore = next?.selected ?? id;
+      coreSwitchReload.current = false;
+      pendingSwitchRef.current = { switching: true, targetSessionId };
+      const b = await reconnect(carry || undefined);
+      if (b?.connected || !requireConnected) {
+        const nextAssistant = coreAssistant(targetCore);
+        if (nextAssistant !== getAssistantName()) setAssistantName(nextAssistant);
+      }
+      clearVeil(true);
+      return { next, b, reload: false };
+    } catch (e) {
+      pendingSwitchRef.current = null;
+      coreSwitchReload.current = false;
+      clearVeil(false);
+      throw e;
+    }
   }
   function skipOnboarding() {
     setOnboarding(null);
@@ -4926,7 +5629,10 @@ function App({ side = 0, initialSession = null }) {
   async function reconnect(options) {
     const navigation = loadSeq.current;
     const target = currentRef.current;
-    setLoading(true);
+    const switchCtx = pendingSwitchRef.current;
+    pendingSwitchRef.current = null;
+    manualReconnectRef.current = true;
+    if (!switchCtx?.switching) setLoading(true);
     resumed.current.clear();
     try {
       const b = await call("reconnect", options?.carryBypass === true ? { carryBypass: true, carryCwd: options.carryCwd, carrySession: options.carrySession } : undefined);
@@ -4934,6 +5640,13 @@ function App({ side = 0, initialSession = null }) {
         dispatch({ event: { ...b.approvalSnapshot, kind: "approval-snapshot" } });
       for (const notice of Array.isArray(b.connectionNotices) ? b.connectionNotices : []) dispatch({ event: notice });
       registerCores(b.extensionCores); // imported Extension Pack cores (extension-packs.cjs)
+      const nextEngine = b.connected ? coreEngine(b.core) : null;
+      const coreChanged = b.connected && sessionsLoadedRef.current && sessionsCoreRef.current !== coreEngine(b.core);
+      if (b.connected && (coreChanged || switchCtx?.switching || b.warmSwitch)) {
+        const nextAssistant = coreAssistant(nextEngine);
+        if (nextAssistant !== getAssistantName()) setAssistantName(nextAssistant);
+        resetCoreScopedCaches();
+      }
       setBoot(b);
       // Main reconciled and saved config.model/effort/fastMode against this core's catalog on connect
       // (per-core memory), so it comes first: after a core switch or a Settings › Models Restart the
@@ -4948,16 +5661,28 @@ function App({ side = 0, initialSession = null }) {
       setError(b.warnings?.join("\n") || "");
       // A launch without Codex never read the session list; the first
       // successful reconnect does, so the home can leave its placeholder.
-      // A reconnect that lands on another core (Settings › Cores, a fallback after a removal) reads the list again:
-      // the sidebar holds that core's sessions, and a session of the core it left goes back to Home instead of reopening.
-      const coreChanged = b.connected && sessionsLoadedRef.current && sessionsCoreRef.current !== coreEngine(b.core);
-      const listed = b.connected && (!sessionsLoadedRef.current || coreChanged) ? await loadSessions(b) : null;
+      // On a core switch, re-partition the sidebar synchronously from threadMetadata (0ms) so the clicked session opens
+      // immediately without head-of-line blocking behind N × thread/read calls, then refresh in the background.
+      let listed = null;
+      if (b.connected && (!sessionsLoadedRef.current || coreChanged)) {
+        if (coreChanged || switchCtx?.switching) {
+          listed = applyOptimisticSessions(b);
+          if (deferredSessionsTimer.current) clearTimeout(deferredSessionsTimer.current);
+          deferredSessionsTimer.current = setTimeout(() => {
+            deferredSessionsTimer.current = null;
+            void loadSessions(b).catch(() => {});
+          }, 60);
+        } else {
+          listed = await loadSessions(b);
+        }
+      }
       const stillListed = !coreChanged || !!listed?.active.some((thread) => thread.id === target) || !!listed?.archived.some((row) => row.id === target);
-      if (navigation === loadSeq.current && target === currentRef.current && target) await openSession(stillListed ? target : null);
+      if (!switchCtx?.targetSessionId && navigation === loadSeq.current && target === currentRef.current && target) await openSession(stillListed ? target : null);
       return b;
     } catch (e) {
       setError(e.message);
     } finally {
+      manualReconnectRef.current = false;
       if (navigation === loadSeq.current) setLoading(false);
     }
   }
@@ -4980,10 +5705,14 @@ function App({ side = 0, initialSession = null }) {
   // every 30 s; until both answered the chip opens the menu rather than browsing (NZ frecentsLoading).
   const dismissedRecentFolders = boot?.config?.dismissedRecentFolders;
   const recentFoldersEnabled = mode === "code" && !current && sessionsLoaded;
-  const codeSessions = useMemo(() => surfaceSessions(sessions, "code", sessionMetadata), [sessions, sessionMetadata]);
+  const allCodeSessions = useMemo(() => surfaceSessions(sessions, "code", sessionMetadata), [sessions, sessionMetadata]);
+  const codeSessions = useMemo(() => filterOtherCoreSessions(allCodeSessions, {
+    hide: hideOtherCores,
+    isForeign: (row) => !!foreignCoreOf(row, runningCoreId),
+  }), [allCodeSessions, hideOtherCores, runningCoreId]);
   // The sidebar's list keeps its identity across renders: a fresh filter per render re-ran the sidebar's [sessionById]
   // effects on every keystroke, and their queued updates chained into React #185 under fast typing.
-  const sidebarSessions = useMemo(() => surfaceSessions(sessions, mode, sessionMetadata), [sessions, mode, sessionMetadata]);
+  const sidebarSessions = useMemo(() => (mode === "code" ? codeSessions : surfaceSessions(sessions, mode, sessionMetadata)), [mode, codeSessions, sessions, sessionMetadata]);
   const codeSessionFolders = useMemo(() => codeSessions.filter((session) => typeof session?.cwd === "string" && session.cwd).map((session) => ({ id: session.id, cwd: session.cwd })), [codeSessions]);
   const codeSessionFoldersKey = JSON.stringify(codeSessionFolders);
   const [recentFolderFields, setRecentFolderFields] = useState(null), [detectedProjects, setDetectedProjects] = useState(null);
@@ -5076,11 +5805,11 @@ function App({ side = 0, initialSession = null }) {
   const customizeReveal = useCallback((target) => call("reveal-item", { path: target }).catch(actionFailed("reveal-file")), []);
   const toolSelection = boot?.core?.capabilities?.toolSelection === true;
   useEffect(() => {
-    if (menu?.kind !== "add" || !toolSelection) return;
+    if ((menu?.kind !== "add" && mode !== "chat") || !toolSelection) return; // Chat lane: a Chat conversation's Web search row reads it as it opens
     let live = true;
     call("tools-list").then(result => { if (live) setToolsCatalog(result); }, () => {});
     return () => { live = false; };
-  }, [menu?.kind, toolSelection]);
+  }, [menu?.kind, toolSelection, mode === "chat" ? current ?? "new" : null]);
   // The tools the open session (or the New draft) turns off, and switching them: a session's set is saved by
   // main (config.threadTools) and reaches the core with its next message.
   const toolProfiles = normalizeProfiles(boot?.config?.toolProfiles);
@@ -5222,6 +5951,8 @@ function App({ side = 0, initialSession = null }) {
   // dialogs, inline rename and What's New (their own key handling owns focus).
   toggleSidebarRef.current = () => {
     if (settings || actionDialog || rename || whatsNew) return;
+    // Screen readers hear the change (source-live-announcer.jsx; 3.6556.2 shared-21 JD).
+    announcePolite(sidebarToggleAnnouncement({ narrow: narrowRef.current, hovering: !!peekState.current.hovering, collapsed: collapsedRef.current, mounted: side === 0 && !NO_SIDEBAR }));
     if (narrowRef.current) { toggleNarrowPeek(); return; }
     setSidebarCollapsed(!collapsedRef.current);
   };
@@ -5324,6 +6055,7 @@ function App({ side = 0, initialSession = null }) {
         return (
           <>
             <SourceMenu.Item icon="Attachment" shortcut="cmd+u" onClick={attach}>{t("Add files or photos")}</SourceMenu.Item>
+            {chatAttachments.screenshotRow}
             {/* zN (ca80fca8d :12490-12540) with onAddFolder = cc43287c9 $m: adds a folder to the session or draft
                 (addFolderFromMenu), never switches the working folder; no row without a working folder. */}
             {!!workdir && <SourceMenu.Item icon="Folder" onClick={addFolderFromMenu}>{t("Add folder")}</SourceMenu.Item>}
@@ -5426,6 +6158,15 @@ function App({ side = 0, initialSession = null }) {
                 </SourceMenu.Popup>
               </SourceMenu.Submenu>;
             })()}
+            {chatTools.rows()}
+            {watchRecord.available && (
+              <>
+                <SourceMenu.Separator />
+                <SourceMenu.Item icon="EyeFrame" disabled={watchRecord.isStarting} onClick={() => watchRecord.tryStart("plus_menu")}>
+                  {t(WATCH_RECORD_COPY.menuLabel)}
+                </SourceMenu.Item>
+              </>
+            )}
           </>
         );
       case "titlebar":
@@ -5451,6 +6192,8 @@ function App({ side = 0, initialSession = null }) {
             <SourceMenu.Separator />
             <SessionKeepAwakeItem session={menu.data} metadata={sessionMetadata[menu.data.id]}
               onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} />
+            <SessionKeepAwakeLidClosedItem session={menu.data} metadata={sessionMetadata[menu.data.id]}
+              onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} />
           </>}
           {/* ZT ends with the pane items (wm It ← shared-21 Qse, kept by zt; only Om's title menu drops them): while
               split, this pane's moves ($7, J7 labels) and Close split view, after a separator. */}
@@ -5459,7 +6202,7 @@ function App({ side = 0, initialSession = null }) {
             return items.length > 0 && <>
               <SourceMenu.Separator />
               {items.map((item) => <SourceMenu.Item key={item.label} data-split-pane-item={item.kind}
-                onClick={() => (item.kind === "close" ? splitStore.close(side) : splitStore.move(side, item.target))}>{t(item.label)}</SourceMenu.Item>)}
+                onClick={() => (item.kind === "close" ? void closeSplitSide(side, splitStore.close) : splitStore.move(side, item.target))}>{t(item.label)}</SourceMenu.Item>)}
             </>;
           })()}
         </>;
@@ -5469,19 +6212,24 @@ function App({ side = 0, initialSession = null }) {
         // inline title edit, deferred 100ms), Export, Share/Copy link, Fork, then the Transcript view submenu (xm),
         // then Archive/Delete.
         return <SourceSidebarSessionMenu header session={menu.data} metadata={sessionMetadata[menu.data.id]} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
+          chat={sessionSurface(menu.data.id, sessionMetadata) === "chat" /* Chat lane: 0.3's chat title menu */}
           unarchiving={unarchiving.has(menu.data.id)} settingsItems={transcriptViewSubmenu(menu.data?.id)}
           onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
           onFork={(target) => sessionAction("fork", target).catch(actionFailed("fork"))} forkUnavailable={unsupportedCommand("fork", commandContext) || undefined}
-          onDelete={() => setConfirmDelete(menu.data)}
+          onDelete={() => requestSessionDelete(menu.data)}
           onRename={() => { const id = menu.data.id; setTimeout(() => setTitleRenameRequest((last) => ({ id, token: (last?.token ?? 0) + 1 })), RENAME_START_DELAY_MS); }} />;
       case "session":
+        // Chat lane: a chat's row menu (the Chats page's ⋯) is 0.3's chat row menu, with no transcript view submenu.
+        if (sessionSurface(menu.data.id, sessionMetadata) === "chat") return <SourceSidebarSessionMenu chat session={menu.data} metadata={sessionMetadata[menu.data.id]} customGroups={customGroups} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
+          onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
+          onDelete={() => requestSessionDelete(menu.data)} onRename={() => setRename(renameDialogFor(menu.data))} />;
         return <>
           {transcriptViewSubmenu(menu.data?.id)}
           <SourceMenu.Separator />
           <SourceSidebarSessionMenu session={menu.data} metadata={sessionMetadata[menu.data.id]} customGroups={customGroups} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
             unarchiving={unarchiving.has(menu.data.id)}
             onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
-            onDelete={() => setConfirmDelete(menu.data)}
+            onDelete={() => requestSessionDelete(menu.data)}
             onRename={() => setRename(renameDialogFor(menu.data))} />
         </>;
       case "account":
@@ -5581,7 +6329,7 @@ function App({ side = 0, initialSession = null }) {
         canFork: !busy && !archived && !!boot?.connected && !unsupportedCommand("fork", commandContext),
         onAction: (command) => {
           if (command === "archive" || command === "unarchive") void sessionAction(command, row).catch(actionFailed(command));
-          else if (command === "delete") setConfirmDelete(row);
+          else if (command === "delete") requestSessionDelete(row);
           else if (command === "rename") sessionChordRef.current?.("rename-session");
           else if (command === "pin") sessionChordRef.current?.("pin-session");
           else if (command === "fork") sessionChordRef.current?.("fork-session");
@@ -5651,7 +6399,7 @@ function App({ side = 0, initialSession = null }) {
   const windowActions = SESSION_POPOUT ? { splitItem: () => null } : {
     splitItem: (id) => sessionSplitItem(splitView, id),
     onOpenSplit: (row) => splitStore.open(row.id),
-    onCloseSplit: (index) => splitStore.close(index),
+    onCloseSplit: (index) => void closeSplitSide(index, splitStore.close),
     // position: a row torn off the sidebar (source-sidebar-drag.jsx, shared-19 DY initialPosition) opens its window there.
     onOpenWindow: (row, { position } = {}) => {
       call("window-open", { sessionId: row.id, ...(position ? { position } : {}) }).catch((e) => { const message = cleanErrorReason(e?.message || "") || t("Couldn’t open a new window."); if (toasts) toasts.add(message, { variant: "danger" }); else setError(message); });
@@ -5719,7 +6467,8 @@ function App({ side = 0, initialSession = null }) {
     // session whose core serves the request.
     resolveTurn: (itemId) => {
       const row = items.find((item) => item.id === itemId);
-      if (!row?.turnId || row.turnId === state.active[current]) return null;
+      // An imported prefix row is a copy shown for context: nothing to rewind to or fork from.
+      if (!row?.turnId || row.turnId === state.active[current] || row.importedPrefix || isImportedTurn(row.turnId)) return null;
       return { turnId: row.turnId, user: row.type === "userMessage" };
     },
     // onRewindToMessage (cc43287c9 :33905): the message's own rewind request, no picker.
@@ -5736,6 +6485,28 @@ function App({ side = 0, initialSession = null }) {
     },
     onTogglePin: current ? (itemId, text) => toggleChapterPin(itemId, text) : null,
   };
+  // Chat lane: the effort pick of the Chat model menu's Effort submenu and the Extended thinking row, as the effort popover's.
+  const pickEffort = (value) => { if (currentRef.current) { setEffort(value); Promise.resolve(chooseModel({ effort: value })).catch(e => setError(e.message)); } else if (workflowState.enabled && isUltracodeTier(value)) setEffort(value); else preference("effort", value); };
+  // Chat lane (0.3 → 0.1 port, use-chat-lane.jsx): incognito chats, Good / Bad response kept on this computer for cores
+  // without their own ratings, and reply versions (Retry → a forked version, Previous / Next version).
+  const chatLane = useChatLane({ mode, side, current, session, sessions, sessionMetadata, items, state, running, sending, loading,
+    connected: !!boot?.connected, historyAt, settingsOpen: !!settings, splitActiveRef, call, navigate, sessionAction,
+    // A version's first turn: the retried prompt (and its files) under the session's options, as a fixed turn.
+    resend: (text, entries) => sendFixedTurn(text, attachmentInputs(entries ?? [], { fileMentions: coreTakesFileMentions(boot?.core) })),
+    setSessionMetadata, setSessions, currentRef, splitStore, coreRatings: ratingsCore,
+    forkServed: !!transcriptActions.onForkFrom, revertServed: !unsupportedMethods?.includes("thread/revert"),
+    forkParams: () => ({ permission: bypassMode.forSession(current, session?.cwd), afterPlan: afterPlan.current,
+      expected: { connectionId: state.approvalConnectionId, connectionEpoch: state.approvalConnectionEpoch } }),
+    textOf: (item) => messageItemText(shownUserItem(item)),
+    notify: (message) => toasts?.add?.(message), notifyError: (error) => toasts?.add?.(cleanErrorReason(error), { variant: "danger" }) });
+  // Chat lane (use-chat-tools.jsx): this conversation's Web search / Research / Extended thinking rows in the + menu.
+  const chatTools = useChatTools({ mode, current, boot, setBoot, toolSelection, toolsCatalog, sessionTools, setSessionTools, levels: efforts,
+    pickEffort,
+    call, notify: (message) => toasts?.add?.(message, { variant: "neutral" }),
+    notifyError: (error) => toasts?.add?.(cleanErrorReason(error), { variant: "danger" }) });
+  // Chat lane (use-chat-attachments.jsx): Chat documents read as text, Add › Take a screenshot, the image budget band.
+  const chatAttachments = useChatAttachments({ mode, current, items, attachments, setAttachments, call, stageFiles, markReady, filePreviewUrl, imagesAllowed,
+    notify: (message) => toasts ? toasts.add(message, { variant: "neutral" }) : setError(message), notifyError: (message) => toasts ? toasts.add(message, { variant: "danger" }) : setError(message) });
   // Files pane tree-row and tab menus (file-context-menu-model.mjs, Mn): Attach as context through the same
   // path attachment as the Changes header and the transcript, Show in Finder through the session-scoped reveal IPC.
   const fileContextOwner=useMemo(()=>({}),[current]);
@@ -5779,7 +6550,7 @@ function App({ side = 0, initialSession = null }) {
     onOpenInTerminal: terminalAvailable ? (dir) => void openTerminalIn(dir).catch((e) => setError(terminalError(e, t("Failed to open terminal tab")))) : null };
   // A run the model's Workflow call launched is that call's row (2.2553.1 J6); /workflow runs follow their anchor.
   const toolRuns = withWorkflowToolRuns(items, workflows);
-  const shownRows =groupFileTools(withLocalCommandRows(withModelWorkflowRows(toolRuns.items),[...(localCommandRows[current]||[]),...toolRuns.rows]),transcriptView);
+  const shownRows = groupFileTools(markSupersededTodoItems(withLocalCommandRows(withModelWorkflowRows(toolRuns.items, { connected: !!boot?.connected }), [...(localCommandRows[current] || []), ...toolRuns.rows]), { responding: running, activeTurnId: state.active[current] ?? null, interruptedTurns: state.interruptedTurns?.[current] }), transcriptView);
   shownRowCount.current = { id: current, count: shownRows.length };
   // Iwe/Fwe: the Session chapters rail's list, kept while nothing moved.
   const chapterList = current ? reuseChapters(chapterListRef.current?.id === current ? chapterListRef.current.list : null,
@@ -5840,7 +6611,7 @@ function App({ side = 0, initialSession = null }) {
         onOpenChanges={() => togglePaneTile("changes")} onMeasured={rememberBandHeight}
         onAction={bandPrView && !commitDirty ? undefined : sendCommitTurn} actionLabel={t("Commit changes")} actionDisabled={commitDisabled} actionDisabledReason={commitDisabledReason} />
         : bandHold ? <SourceGitStatus stale status={bandHold.status} heightPx={bandHold.heightPx} prMode="commit"
-          onAction={sendCommitTurn} actionLabel={t("Commit changes")} /> : null)}
+          onAction={sendCommitTurn} actionLabel={t("Commit changes")} /> : null) || (mode === 'chat' ? chatAttachments.imageNotice /* Chat lane: the image budget band */ : null)}
       showPet={mode === "code" && !current && !error && !draft.startsWith("/")}
       showContext={mode === "code" && !current}
       // B29 j0 (cc43287c9 :33440 draft && folder): the folder's put-away suggested tasks; taking one puts its prompt in
@@ -5891,6 +6662,9 @@ function App({ side = 0, initialSession = null }) {
       forkAvailable={mode === "code" && !!current && !session?.archived && !!boot?.connected && !unsupportedCommand("fork", commandContext)}
       running={running}
       sending={sending || actionPending}
+      // port-v01 (0.3 wF): a held submit shows the busy Send; Enter reaches send() while a message send runs.
+      submitHeld={heldSubmitQueued(heldSubmit)}
+      holdWhileSending={!!sendInFlight.current && !actionPending}
       stopping={stopping}
       // cc43287c9-BMbiZYzF.js:27612 Jr / :28636-28638: the editor stays typeable while the session loads or
       // the core is away (only an archived session locks it); sending waits for both (send() checks too).
@@ -5963,6 +6737,73 @@ function App({ side = 0, initialSession = null }) {
       onClearDraftGroup={() => setDraftGroup(null)}
     />
   );
+  const savedEnvs = useSavedEnvironments(call, api);
+  const watchRecord = useWatchRecord({
+    call,
+    sessionId: () => currentRef.current ?? undefined,
+    notify: (msg) => { if (toasts) toasts.add(msg, { variant: "warning" }); else setError(msg); },
+    available: !!api && /Mac/i.test(navigator.platform || navigator.userAgent || ""),
+  });
+  const watchRecordRef = useRef(watchRecord);
+  watchRecordRef.current = watchRecord;
+  useMcpAppTranscript({
+    sessionId: current,
+    onPrefillComposer: (text) => {
+      if (typeof text !== "string" || !text) return false;
+      setDraft(prev => (prev ? `${prev}\n${text}` : text));
+      requestAnimationFrame(() => textarea.current?.focus());
+      return true;
+    },
+  });
+  const keptAwakeNoticeEntry = useKeptAwakeNotice({
+    sessionId: current,
+    running,
+    archived: !!session?.archived,
+    sleepInterruption: !!sleepNoticeEntry,
+    config: boot?.config ?? null,
+    saveSettings: (patch) => { void updatePreferences(patch); },
+  });
+  const btwPane = useBtwPane({
+    call,
+    boot,
+    stateRef: latestState,
+    sessionsRef,
+    currentRef,
+    metadata: sessionMetadata,
+    tileStore,
+    openPane: openPaneTile,
+    hidePane: closePaneTile,
+    registered: (res) => { if (res?.thread) setSessions(rows => (rows.some(r => r.id === res.thread.id) ? rows : [res.thread, ...rows])); },
+    dispatch,
+    fallback: (next) => setSideChat(next),
+    onError: (msg) => { if (toasts) toasts.add(msg, { variant: "danger" }); else setError(msg); },
+  });
+  const btwReadHost = useMemo(() => ({
+    metadata: () => sessionMetadata,
+    markRead: (id) => { void updateSessionMetadata(id, { unread: false }).catch(() => {}); },
+    markUnread: (id) => { void updateSessionMetadata(id, { unread: true }, { automatic: true }).catch(() => {}); },
+    paneShows: (id) => splitStore.isShown(id) || currentRef.current === id,
+    reportShown: (ids) => { void call("window-side-sessions", { sessions: ids }).catch(() => {}); },
+  }), [sessionMetadata]);
+  useEffect(() => {
+    if (side !== 0) return undefined;
+    const unbind = bindBtwReadState(btwReadHost);
+    settleDeferredReads(btwReadHost);
+    return unbind;
+  }, [side, btwReadHost]);
+  useEffect(() => { setSelectedChatArtifact(null); }, [current]);
+  const findingsHost = useMemo(() => ({
+    sessionKey: current,
+    cwd: workdir,
+    running,
+    applyFixes: (prompt) => { if (boot?.connected && !session?.archived) void sendFixedTurn(prompt); else setDraft(prompt); },
+    prefill: (prompt) => { setDraft(prompt); requestAnimationFrame(() => textarea.current?.focus()); },
+    walkThrough: () => { if (canViewChanges) setPanel("changes"); },
+    openFinding: (finding) => {
+      if (finding?.file && turnFileInChanges(finding.file)) { requestDiffReveal(finding.file); setPanel("changes"); }
+      else if (finding?.file) openFileRef({ path: finding.file, line: finding.line });
+    },
+  }), [current, workdir, running, boot?.connected, session?.archived, canViewChanges]);
   return (
     <div
       className={
@@ -5986,7 +6827,9 @@ function App({ side = 0, initialSession = null }) {
           (remount) instead of taking the window down. */}
       {side === 0 && !NO_SIDEBAR && <SourceSidebarBoundary>
       <SourceSidebar
+        onWarmCore={warmCore}
         windowActions={windowActions}
+        hoverCard={mode === "code" ? sidebarHoverCard : null}
         paletteCommands={paletteCommands}
         models={models}
         repoIdentities={repoIdentities}
@@ -6012,7 +6855,7 @@ function App({ side = 0, initialSession = null }) {
         loadFailed={!sessionsLoaded && initSettled}
         onRetryLoad={() => boot?.connected ? loadSessions(boot).catch((error) => setError(error.message)) : reconnect()}
         unarchiving={unarchiving}
-        onSessionAction={sessionAction} onConfirmDelete={(target) => setConfirmDelete(target)}
+        onSessionAction={sessionAction} onConfirmDelete={(target) => requestSessionDelete(target)}
         engine={boot?.core || engine}
         hiddenSessions={hiddenSessions}
         // 'N sessions could not be loaded': read them again, or drop the ones that still fail from the list.
@@ -6028,6 +6871,8 @@ function App({ side = 0, initialSession = null }) {
         onCreateGroup={createGroup}
         onGroupAction={groupAction}
         collapsed={effectiveCollapsed}
+        // port-v01 (0.3 → 0.1, code lane): shared-52 Hg's fields for the drag-pin coachmark (maybeShowDragPinHint).
+        narrowViewport={narrowViewport}
         onCollapse={() => setSidebarCollapsed(!collapsedRef.current)}
         onCollapsedChange={setSidebarCollapsed}
         historyAt={historyAt}
@@ -6068,6 +6913,16 @@ function App({ side = 0, initialSession = null }) {
         trafficLightSpacer={trafficLightSpacer}
         cdsFont={cdsFont}
         section={section}
+        // The Code nav's Import history row (source-sidebar.jsx) opens the Import history dialog (source-import-history.jsx):
+        // other agents' conversations on this Mac, picked one by one, into the running core.
+        onImportHistory={mode === "code" && boot?.connected ? () => { closePeek(); setMenu(null); setActionDialog({ kind: "import-history" }); } : undefined}
+        onImportCore={mode === "code" && boot?.connected ? () => { closePeek(); setMenu(null); setActionDialog({ kind: "import-core" }); } : undefined}
+        modelGroupEnabled={modelMenuByProvider}
+        coreList={sidebarCoreItems}
+        runningCore={runningCoreId}
+        continueInMenu={mode === "code" ? continueInMenu : null}
+        otherCoresToggle={otherCoresToggle}
+        connected={boot?.connected !== false}
         // Customize opens its real pages (Settings › Customize: Skills, Connectors, Plugins), not an empty surface.
         setSection={(key) => { if (key === "customize") { setMenu(null); setSettings("customize-skills"); } else { setRoutineSelection(null); setSection(key); } }}
       /></SourceSidebarBoundary>}
@@ -6146,7 +7001,7 @@ function App({ side = 0, initialSession = null }) {
               onArtifact={isModelWorkflow(task.run)&&boot?.core?.capabilities?.workflowArtifacts===true?artifact=>rpc('codeDesktop/workflow/artifact',{threadId:current,runId:task.run.runId??task.run.id,artifactId:artifact.id,version:artifact.version}):undefined}
               renderMarkdown={text=><SourceMarkdown text={text} cwd={workdir} onOpenFileRef={openFileRef}/>} onOpenFile={openFileRef}
               onSettings={isModelWorkflow(task.run)&&boot?.core?.capabilities?.workflowRunSettings===true?settings=>rpc('codeDesktop/workflow/settings',{threadId:current,runId:task.run.runId??task.run.id,...settings}):undefined} models={models}
-              onSave={isModelWorkflow(task.run)?undefined:options=>call('workflow-save',{id:task.run.id,...options})}/>} onOpen={openAgent} onStop={stopBackgroundTask} focusTask={taskFocus} onFocusDone={()=>setTaskFocus(null)} error={state.background?.[current]?.error} finishedExpanded={tileEntry?.finishedExpanded||false} onFinishedExpanded={value=>changeTileView({finishedExpanded:value})}/>} onOpen={openAgent} onLoad={loadAgent}
+              onSave={isModelWorkflow(task.run)?undefined:options=>call('workflow-save',{id:task.run.id,...options})}/>} onOpen={openAgent} onStop={stopBackgroundTask} focusTask={taskFocus} onFocusDone={()=>setTaskFocus(null)} error={session?.archived || state.background?.[current]?.connectionId !== state.approvalConnectionId ? null : state.background?.[current]?.error} finishedExpanded={tileEntry?.finishedExpanded||false} onFinishedExpanded={value=>changeTileView({finishedExpanded:value})} connected={taskStatusFlags.connected} workflowsLoaded={taskStatusFlags.workflowsLoaded} backgroundFresh={taskStatusFlags.backgroundFresh} backgroundSettled={taskStatusFlags.backgroundSettled} sessionLoaded={taskStatusFlags.sessionLoaded} backgroundSnapshot={taskStatusFlags.backgroundSnapshot} backgroundStarts={taskStatusFlags.backgroundStarts} sharedTerminals={taskStatusFlags.sharedTerminals}/>} onOpen={openAgent} onLoad={loadAgent}
               canMessage={id=>!!boot?.connected&&state.threads?.[id]?.canAcceptDirectInput===true&&!!state.threads?.[id]?.parentThreadId}
               onMessage={(id,text)=>rpc('turn/start',{threadId:id,input:[{type:'text',text,text_elements:[]}]}).catch(error=>{throw new Error(subAgentMessageError(error));})}
               onBack={() => changeTileView({taskViews:(tileEntry?.taskViews || []).slice(0,-1)})} onClose={() => closePaneTile("tasks")}
@@ -6157,6 +7012,34 @@ function App({ side = 0, initialSession = null }) {
               renderItem={(childItem,childId,placement) => <Message item={childItem} agentNested agentContext={{state,onOpen:openAgent}} sessionKey={childId} reasoningPlacement={placement}
                 isStreaming={isItemStreaming(state,childId,childItem)} cwd={state.threads[childId]?.cwd || workdir}
                 onOpenFileRef={openFileRef} transcriptView={transcriptView} pendingApprovalItemIds={pendingApprovalItems} />} />
+          ) : tileId === "session" && current && tileEntry?.btwSessionId ? (() => {
+            const btwId = tileEntry.btwSessionId;
+            const btwTabs = btwPaneTabs(sessions, sessionMetadata, current, btwId);
+            const btwMenu = btwTabMenuState({ sessions, metadata: sessionMetadata, tabs: btwTabs, supported: !!boot?.connected });
+            return <SourceBtwPane sessionId={btwId} meta={sessionMetadata[btwId]} thread={knownThread(btwId)} tabs={btwTabs} state={state} connected={!!boot?.connected}
+              pending={btwPane.pending} tabPending={btwPane.tabPending} stopping={btwPane.stopping} queueEnabled={btwPane.queueEnabled}
+              queueState={btwPane.queueState[btwId]} queueEpoch={btwPane.queueEpoch} queues={btwPane.queues}
+              planAnswered={btwPane.planAnswered[btwId]} planBusy={!!btwPane.planBusy[btwId]} permissionHints={boot?.core?.capabilities?.permissionHints === true}
+              onLoad={btwPane.load} onSend={btwPane.send} onStop={btwPane.stop} onSelect={id => btwPane.select(current, id)}
+              onCloseTab={id => {
+                const next = nextBtwTab(btwTabs, id);
+                if (next) btwPane.select(current, next.id); else closePaneTile("session", current);
+                void btwPane.controller.closeChild(current, id);
+              }}
+              tabMenu={btwMenu} onUnpinTab={id => void updateSessionMetadata(id, { pinned: false }).catch(() => {})}
+              onDetachTab={(id, failed) => void btwPane.detach(id, failed)}
+              onImplementPlan={btwPane.implementPlan} onStayPlan={btwPane.stayPlan}
+              approvalRuntime={approvalRuntime.current} respond={respondApproval} onOpenFile={openFileRef}
+              onOpenLink={url => call("external", { url }).catch(actionFailed("open-link"))} onOpenSettings={page => setSettings(page)}
+              onEditConfig={boot?.connected ? () => call("desktop-edit-config").catch(actionFailed("open-config")) : undefined}
+              onError={msg => { if (toasts) toasts.add(msg, { variant: "danger" }); else setError(msg); }}
+              headerCenter={tileApi.dragHandle}
+              controls={<SourcePaneControls tileId="session" paneName={t("Side chat")} layout={baseTileLayout(tileEntry)} expanded={expandedTile === "session"}
+                onMoveToEdge={edge => moveTileEdge("session", edge)} onToggleExpand={() => toggleExpandTile("session")} onClose={() => closePaneTile("session")} />} />;
+          })() : tileId === "runs" && current ? (
+            <SourceRunsPane sessionId={current} sessions={sessions} metadata={sessionMetadata} state={state} onOpenSession={navigate}
+              controls={<SourcePaneControls tileId="runs" paneName={t("Runs")} layout={baseTileLayout(tileEntry)} expanded={expandedTile === "runs"}
+                onMoveToEdge={edge => moveTileEdge("runs", edge)} onToggleExpand={() => toggleExpandTile("runs")} onClose={() => closePaneTile("runs")} />} />
           ) : tileId !== CHAT_TILE_ID ? (
             <FilePanel
               cwd={workdir}
@@ -6203,17 +7086,19 @@ function App({ side = 0, initialSession = null }) {
           ) : (
           <div className="source-chat-tile-content" data-surface={mode} data-section={section} data-home={!current && section === "new" || undefined}>
             {!artifactPreviewOpen && <SourceTitlebar surface={mode} activityOpen={surfaceActivity[current] ?? mode === "cowork"}
-              onToggleActivity={() => setSurfaceActivity(value => ({ ...value, [current]: !(value[current] ?? mode === "cowork") }))} collapsed={effectiveCollapsed && !SESSION_POPOUT} onExpand={expandSidebar} section={section}
+              onToggleActivity={() => setSurfaceActivity(value => ({ ...value, [current]: !(value[current] ?? mode === "cowork") }))}
+              sessionRailOpen={sessionRailOpen}
+              onToggleSessionRail={mode === "code" && current ? () => setSessionRailOpen(v => !v) : undefined} collapsed={effectiveCollapsed && !SESSION_POPOUT} onExpand={expandSidebar} section={section}
               sectionLabel={mode !== 'code' && section === 'routines' ? t('Scheduled') : undefined}
               peekOpen={effectiveCollapsed && peek.hovering} onPeekEnter={peekEnter} onPeekLeave={peekLeave}
               session={session} panes={openPanes} onTogglePane={(kind) => (kind === "terminal" ? toggleTerminalPane() : togglePaneTile(kind))} onMenu={openMenu} menuKind={menu?.kind} menuAtPointer={!!menu?.point} loading={loading}
-              terminalAvailable={terminalAvailable} terminalBusy={terminalBusy}
+              terminalAvailable={terminalAvailable} terminalBusy={terminalBusy} spawnLead={!current ? titlebarSpawnSource({ spawnPhase, cwd }) : null}
               previewAvailable={previewAvailable} previewRunning={previewRunning}
-              onRename={renameSession} renameRequest={titleRenameRequest} onWhatsNew={() => setWhatsNew(true)}
+              onRename={renameSession} renameRequest={titleRenameRequest} onWhatsNew={() => setWhatsNew(true)} incognito={chatLane.incognitoButton}
               showWhatsNew={mode === "code" && side === 0 && whatsNewVisible({ version: clientVersion, hasNotes: whatsNewHasNotes, seen: whatsNewSeen, open: whatsNew })}
               historyAt={historyAt} historyLength={history.length} travel={travel}
               changesDirty={!!(gitStatus?.isRepo && gitStatus.hasChanges)}
-              onCloseSplit={side !== 0 && splitView.open ? () => splitStore.close(side) : undefined}
+              onCloseSplit={side !== 0 && splitView.open ? () => void closeSplitSide(side, splitStore.close) : undefined}
               popoutWindow={SESSION_POPOUT ? { alwaysOnTop: popoutPinned, onDock: dockSessionPopout, onTogglePin: toggleSessionPopoutPin } : null} />}
             <div className="source-chat-body">
           <div className={`conversation ${!current && mode !== 'code' && section === 'new' ? homeScrollClass : ''}`}>
@@ -6223,7 +7108,8 @@ function App({ side = 0, initialSession = null }) {
                     transcript, so a session switch keeps the bar and its query and
                     recounts against the new transcript (scope and reveal are read
                     through transcriptRef at call time). */}
-                {!current && mode !== 'code' && <SourceSurfaceGreeting name={boot?.config?.displayName} />}
+                {!current && mode !== 'code' && <SourceSurfaceGreeting name={boot?.config?.displayName} incognito={chatLane.incognitoDraft} />}
+                {chatLane.incognitoDraft && <SourceIncognitoNotice />}
                 {/* B29 (cc43287c9 :45280-45288): the Code draft's greeting (nz) sits in a div.relative above the scroller, so it
                     stays under the titlebar however many Action Center rows scroll below it. */}
                 {!current && mode === "code" && <div className="home-greeting-slot">
@@ -6240,7 +7126,10 @@ function App({ side = 0, initialSession = null }) {
                   // folder's backlog, which Home lists under the composer (source-task-backlog.jsx).
                   onDismiss={(task) => { void call("task-backlog-file", { sessionId: current, source: "dismissed", tasks: [{ taskId: task.id, title: task.title,
                     tldr: task.tldr, prompt: task.prompt, cwd: task.cwd || undefined, suggestedAt: task.suggestedAt }] }).catch(() => {}); }}
-                  onStart={(task) => { const folder = task.cwd || knownThread(current)?.cwd || workdir || cwd; startSessionFromSearch(task.prompt); if (folder) setCwd(folder); }} />}
+                  onStart={(task) => { const folder = task.cwd || knownThread(current)?.cwd || workdir || cwd; startSessionFromSearch(task.prompt); if (folder) setCwd(folder); }}
+                  // Side sessions (electron/side-sessions.mjs): main's start_session proposals and offers on the same card.
+                  call={call} onEvent={api?.onEvent} onOpenSession={openInFocusedSide}
+                  onNotify={(message) => toasts?.add(message, { variant: "danger" })} />}
                 <SourceTranscript
                   key={current ?? "draft"}
                   ref={transcriptRef}
@@ -6326,14 +7215,18 @@ function App({ side = 0, initialSession = null }) {
                   <AsyncQuestionsContext.Provider value={asyncQuestions}>
                   <CodeBlockActionsContext.Provider value={codeBlockActions}>
                   <SourceForgeRepoContext.Provider value={forgeRepoSlug(repoIdentities[workdir])}>
-                  {/* A fork names the session it came from and links back (official 'Forked from {title}'). */}
-                  {current && (() => {
+                  <ChatThinkingSurface.Provider value={mode === "chat"}>{/* Chat lane: a Chat thought reads "Thought for 12s" */}
+                  {chatLane.incognitoSession && <SourceIncognitoNotice inConversation />}
+                  {/* A fork names the session it came from and links back (official 'Forked from {title}'). A reply version
+                      (chatBranchOf / chatBranchShown) is no fork the user made: no lineage line. */}
+                  {current && !sessionMetadata[current]?.chatBranchOf && !sessionMetadata[current]?.chatBranchShown && (() => {
                     const forked = typeof session?.forkedFromId === "string" && session.forkedFromId || sessionMetadata[current]?.forkedFrom;
                     const parentId = forked ? sessionParentId(session, sessionMetadata) : null;
                     if (!parentId) return null;
                     const parent = sessions.find((row) => row.id === parentId);
                     return <SourceForkLineage parentTitle={parent ? parent.name || parent.preview || null : null} onOpen={parent ? () => navigate(parentId) : null} />;
                   })()}
+                  <FindingsCardHost.Provider value={findingsHost}>
                   {shownRows.map((item, index, displayedItems) => {
                     // A /workflow run's local row; a model-started run (model-workflow-model.mjs) is a turn row below.
                     if(item.workflowRun&&!item.turnId)return <WorkflowRow key={item.id} run={item.workflowRun} warningLimits={workflowWarningLimits} onOpen={()=>openWorkflow(workflowKey({...item.workflowRun,itemId:item.id}))}/>;
@@ -6344,23 +7237,28 @@ function App({ side = 0, initialSession = null }) {
                       {pinnedChaptersForRow(chapterSession, item).map((chapter) => <SourceChapterHeading key={`chapter:${chapter.id}`}
                         id={chapter.id} title={chapter.title} sessionId={current} source="user" />)}
                       {item.workflowRun ? <WorkflowRow run={item.workflowRun} warningLimits={workflowWarningLimits} onOpen={()=>openWorkflow(workflowKey({...item.workflowRun,itemId:item.id}))}/> :
-                      <Message item={item} isInterrupting={stopping} agentContext={{state,onOpen:openAgent,onTask:openBackgroundTask,onTaskEvent:openTaskEvent}} sessionKey={current} isStreaming={isItemStreaming(state, current, item)} turnStart={!!item.turnId && item.turnId !== displayedItems[index - 1]?.turnId}
+                      <Message item={item} isInterrupting={stopping} agentContext={{state,onOpen:openAgent,onTask:openBackgroundTask,onTaskEvent:openTaskEvent,rows:shownRows,selectedArtifact:selectedChatArtifact,onOpenArtifact:setSelectedChatArtifact,onCloseArtifact:()=>setSelectedChatArtifact(null)}} sessionKey={current} isStreaming={isItemStreaming(state, current, item)} turnStart={!!item.turnId && item.turnId !== displayedItems[index - 1]?.turnId}
                         cwd={workdir} onOpenFileRef={openFileRef} onOpenChanges={() => { if (!canViewChanges) return false; setPanel("changes"); return true; }} transcriptView={transcriptView} pendingApprovalItemIds={pendingApprovalItems}
                         turnStartedAtMs={item.type === "userMessage" ? turnSecondsToMs(state.turnTimes?.[current]?.[item.turnId]?.startedAt) : null}
                         reasoningPlacement={item.type === "reasoning" ? reasoningPlacement(displayedItems, index, transcriptView) : undefined}
-                        userActions={item.type === "userMessage" ? userMessageActions({ turnId: item.turnId, activeTurnId: state.active[current], running,
+                        // An imported prefix message (import-history-display.mjs) gets no rewind or fork (Copy stays).
+                        userActions={item.type === "userMessage" && !item.importedPrefix && !isImportedTurn(item.turnId) ? userMessageActions({ turnId: item.turnId, activeTurnId: state.active[current], running,
                           rewindServed: !!(current && !session?.archived && boot?.connected && !unsupportedMethods?.includes("thread/revert")),
                           busyReason: t("Rewind is unavailable while {name} is working", { name: coreName(boot?.core) }),
                           onRewindTo: transcriptActions.onRewindTo, onForkFrom: transcriptActions.onForkFrom }) : null} />}
                       <SourceAutoReviews reviews={autoReviewsFor(state.autoReviews?.[current], item)} onApproveOnce={approveDeniedOnce ?? undefined} />
                       {footer && (() => {
                         // The reply the rating belongs to: the turn's last agent message.
-                        const replyId = ratingsCore ? items.findLast((row) => row.turnId === footer.turnId && row.type === "agentMessage")?.id : null;
+                        // An imported prefix turn has no rating and no fork (import-history-display.mjs).
+                        const importedTurn = isImportedTurn(footer.turnId);
+                        const replyId = ratingsCore && !importedTurn ? items.findLast((row) => row.turnId === footer.turnId && row.type === "agentMessage")?.id : null;
+                        const lane = chatLane.footer(footer.turnId, { imported: importedTurn, streaming: footer.turnId === state.active[current] });
                         return <SourceTurnFooter sessionKey={current} turnId={footer.turnId}
                           text={footer.text} completedAtMs={turnSecondsToMs(state.turnTimes?.[current]?.[footer.turnId]?.completedAt)} {...turnInteraction.forTurn(footer.turnId)}
-                          onFork={transcriptActions.onForkFrom ? () => transcriptActions.onForkFrom(footer.turnId) : null}
+                          onFork={transcriptActions.onForkFrom && !importedTurn ? () => transcriptActions.onForkFrom(footer.turnId) : null}
                           pin={turnChapterPin(footer.turnId, footer.text)}
-                          rating={replyId ? { value: messageRatings[current]?.[replyId]?.rating ?? null, onRate: (value) => rateReply(current, replyId, value).catch((e) => toasts?.add?.(e.message, { variant: "danger" })) } : null} />;
+                          retry={lane.retry ?? null} versions={lane.versions ?? null} notice={chatTools.nudge(footer.text, { streaming: footer.turnId === state.active[current] }) /* Chat lane: "Turn on Web search…" */}
+                          rating={replyId ? { value: messageRatings[current]?.[replyId]?.rating ?? null, onRate: (value) => rateReply(current, replyId, value).catch((e) => toasts?.add?.(e.message, { variant: "danger" })) } : lane.rating ? lane.rating : null} />;
                       })()}
                       {item.turnId && editsByTurn.has(item.turnId) && displayedItems.findLastIndex(row => row.turnId === item.turnId) === index && (() => {
                         const edits = editsByTurn.get(item.turnId);
@@ -6411,12 +7309,14 @@ function App({ side = 0, initialSession = null }) {
                         && <SourceForkMarker forks={forkMarks.get(item.turnId)} onOpen={(id) => navigate(id)} />}
                     </React.Fragment>;
                   })}
+                  </FindingsCardHost.Provider>
                   {/* The optimistic user message (pending-send-model.mjs): 'Sending…' until the core echoes it, or
                       'Not delivered' with Retry / Discard after a refused turn/start. */}
                   {current && (pendingSends[current] || []).map((entry) => {
                     const row = pendingUserRow(entry, { onRetry: () => { void retryPendingSend(current, entry.id); }, onDiscard: () => discardPendingSend(current, entry.id) });
                     return <Message key={`${current}:${row.id}`} item={row} sessionKey={current} isStreaming={false} turnStart={true} cwd={workdir} onOpenFileRef={openFileRef} transcriptView={transcriptView} />;
                   })}
+                  </ChatThinkingSurface.Provider>
                   </SourceForgeRepoContext.Provider>
                   </CodeBlockActionsContext.Provider>
                   </AsyncQuestionsContext.Provider>
@@ -6509,7 +7409,7 @@ function App({ side = 0, initialSession = null }) {
                   onClear={nativeGoals ? () => goalAction(null) : undefined}
                   onEdit={nativeGoals && state.goals[current].status !== "complete" ? () => { setDraft(`/goal edit ${state.goals[current].objective}`); requestAnimationFrame(() => textarea.current?.focus()); } : undefined} />}
                 <SourceSessionNotices
-                  notices={[...(workflowSizeNotice ? [workflowSizeNotice] : []), ...(hooksNotice ? [hooksNotice] : []), ...(bufferingNotice ? [bufferingNotice] : []), ...(upsellNotice ? [upsellNotice] : []), ...(upgradeNotice ? [upgradeNotice] : []), ...(headlineNotice ? [headlineNotice] : []),
+                  notices={[...(workflowSizeNotice ? [workflowSizeNotice] : []), ...(hooksNotice ? [hooksNotice] : []), ...(bufferingNotice ? [bufferingNotice] : []), ...(upsellNotice ? [upsellNotice] : []), ...(upgradeNotice ? [upgradeNotice] : []), ...(headlineNotice ? [headlineNotice] : []), ...(sleepNoticeEntry ? [sleepNoticeEntry] : []), ...(keptAwakeNoticeEntry ? [keptAwakeNoticeEntry] : []),
                     ...(usageNotice ? [{ ...usageNotice, actions: [{ label: t("View usage"), run: () => setSettings("usage") }] }] : []),
                     ...sessionNotices({ notices: state.notices, warnings: (current && state.warnings[current]) || [], threadNotices: (current && state.threadNotices?.[current]) || [] })
                       // A bridge core's 'ignores this folder's … until you trust the folder' (Gemini's folder trust): gone once
@@ -6524,8 +7424,11 @@ function App({ side = 0, initialSession = null }) {
                         : notice)]}
                   onReveal={(file) => call("reveal-config-file", { path: file }).catch((error) => setError(error.message))}
                   onTrust={canTrustProject ? trustProject : undefined} trusting={trustingProject} />
-                {session?.archived && <div className="archive-notice">{t("This session is archived.")}<button onClick={() => sessionAction("unarchive", session).catch(actionFailed("unarchive"))}>{t("Restore session")}</button></div>}
-                {operation && <div className="session-operation-status" role="status" data-operation={operation.operation} data-phase={operation.phase}>
+                {/* port-v01 (0.3 archived banner): the archived note, with Discard changes while the archive kept a dirty worktree. */}
+                {session?.archived && !(session && sessionSurface(current, sessionMetadata) === 'cowork') && <SourceArchivedBanner key={session.id} sessionId={session.id} call={call} onRestore={() => sessionAction("unarchive", session).catch(actionFailed("unarchive"))}
+                  onDiscardError={(message) => { if (toasts) toasts.add(message, { variant: "danger" }); else setError(message); }} />}
+                {/* port-v01: Code has no session-action strip (working line, review turn, forkingToast, a toast for a failure). */}
+                {mode !== "code" && operation && !(operation.operation === "fork" && chatLane.hidesForkStatus(current)) && <div className="session-operation-status" role="status" data-operation={operation.operation} data-phase={operation.phase}>
                   <span>{operation.phase === "failed" ? operation.error || t("Session action failed.")
                     : operation.phase === "unknown" ? operation.error
                     : operation.phase === "completed" ? ({compact:t("Conversation compacted"), review:t("Review complete"), fork:t("Session forked")}[operation.operation])
@@ -6540,14 +7443,17 @@ function App({ side = 0, initialSession = null }) {
                 </div>}
                 {current && queue.threadId === current && queue.entries.length > 0 && (
                   <SourceQueuedMessages key={`${current}:queued`} entries={queue.entries} lockedIds={queue.lockedIds}
-                    steeringId={queueSteering} coreName={coreName(boot?.core)} onSteer={running ? queueSteer : undefined}
-                    sendNow={(id) => canSendNow(queue, id, { turnId: state.active[current], connected: !!boot?.connected, archived: !!session?.archived, steeringId: queueSteering })}
+                    steeringId={queueSteering} coreName={coreName(boot?.core)} onSteer={running && steerSupported ? queueSteer : undefined}
+                    sendNow={(id) => canSendNow(queue, id, { turnId: state.active[current], connected: !!boot?.connected, archived: !!session?.archived, steeringId: queueSteering, steerable: steerSupported })}
                     onCancel={queueCancel} onEdit={queueEdit} onReorder={queueReorder} />
                 )}
                 {/* Computer use: while the agent controls the computer, the latest screenshot, the action and Stop. */}
                 {current && running && <SourceComputerUseBanner active={activeComputerUse(items, item => ["inProgress", "running"].includes(item?.status))}
                   coreName={coreName(boot?.core)} onStop={() => void stop()} stopping={stopping} />}
-                {renderMainComposer()}
+                {/* Cowork port: an archived or ended Cowork task shows the ended notice instead (source-cowork-session-states.jsx). */}
+                <SourceCoworkSessionStates session={session && sessionSurface(current, sessionMetadata) === 'cowork' ? session : undefined} status={state.threadStatus?.[current]}
+                  onUnarchive={row => sessionAction("unarchive", row)} onError={actionFailed("unarchive")}
+                  onNewTask={() => navigate(null, { surface: 'cowork' })}>{renderMainComposer()}</SourceCoworkSessionStates>
                 {!current && mode === 'cowork' && <SourceCoworkHome call={call} sessions={sessions} metadata={sessionMetadata} state={state} ready={sessionsLoaded}
                   onOpenRoutine={id => { setRoutineSelection(id); setSection('routines'); }}
                   onOpen={navigate} onClearActive={rows => Promise.all(rows.map(row => updateSessionMetadata(row.sessionId, { unread: false })))}
@@ -6555,11 +7461,23 @@ function App({ side = 0, initialSession = null }) {
                   onError={error => setError(error.message)} />}
 
               </SourceSurfaceHome>
-            ) : section === 'routines' && mode !== 'code' ? <SourceRoutines call={call} onSession={navigate} selectedId={routineSelection} onSelect={setRoutineSelection}
+            ) : section === 'sessions' && mode === 'code' ? <SourceSessionsPage surface={sessionsSurface} sessions={sessions} metadata={shownSessionMetadata}
+              activeIds={new Set(Object.keys(state.active || {}).filter(id => !!state.active[id]))}
+              onSurfaceChange={setSessionsSurface} onOpenSession={id => { setSection('new'); navigate(id); }}
+              onNewSession={() => { setSection('new'); navigate(null); }}
+              onArchiveSession={id => { const row = sessions.find(s => s.id === id); if (row) void sessionAction("archive", row).catch(actionFailed("archive")); }}
+              onUnarchiveSession={id => { const row = sessions.find(s => s.id === id); if (row) void sessionAction("unarchive", row).catch(actionFailed("unarchive")); }}
+              onDeleteSession={id => { const row = sessions.find(s => s.id === id); if (row) setConfirmDelete(row); }}
+              onTogglePin={id => void updateSessionMetadata(id, { pinned: !sessionMetadata[id]?.pinned }).catch(() => {})}
+            /> : section === 'chats' && mode === 'chat' ? <SourceChatsPage sessions={sessions} state={state} metadata={shownSessionMetadata}
+              loading={!sessionsLoaded && (!initSettled || loading)} menuSessionId={menu?.kind === "session" ? menu.data?.id : undefined}
+              onOpen={id=>navigate(id)} onNew={()=>navigate(null)} onSessionMenu={(session,anchor,entry)=>openMenu("session",anchor,session,entry)} /* Chat lane: 0.3's Chats page */
+              call={call} rpc={rpc} notify={(message) => toasts ? toasts.add(message, { variant: "neutral" }) : setError(message)} notifyError={(message) => toasts ? toasts.add(message, { variant: "danger" }) : setError(message)}
+            /> : section === 'routines' && mode !== 'code' ? <SourceRoutines call={call} onSession={navigate} selectedId={routineSelection} onSelect={setRoutineSelection}
               onBack={() => setRoutineSelection(null)}
               models={models} bypassEnabled={bypassMode.available} executionProfile={{ model, permission: effectivePermission }} sessions={sessions} sessionMetadata={sessionMetadata} state={state} /> : section === 'artifacts' && mode !== 'code' ? <SourceArtifactLibrary call={call} onSession={navigate} onPreviewChange={setArtifactPreviewOpen}
               viewerNavigation={effectiveCollapsed ? <SourceCollapsedChrome onExpand={expandSidebar} peekOpen={peek.hovering} onPeekEnter={peekEnter} onPeekLeave={peekLeave} historyAt={historyAt} historyLength={history.length} travel={travel} /> : null}
-              viewerWindowActions={splitView.open ? <ToolButton icon="X" label={t("Close split view")} onClick={() => splitStore.close(side)} /> : null} onCreate={async () => { await switchMode('cowork'); navigate(null, { surface: 'cowork' }); textarea.current?.focus(); }} /> : section === 'projects' ? <SourceProjects call={call} onOpen={openLocalProject} composer={renderMainComposer()} sessions={sessions} sessionMetadata={sessionMetadata} onSession={navigate} onBack={() => { navigate(null, { surface: mode }); setSection('projects'); }} onUpdated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: value.config.localProjects.map(entry => entry.id === project.id ? project : entry) } }))} /> : (
+              viewerWindowActions={splitView.open ? <ToolButton icon="X" label={t("Close split view")} onClick={() => void closeSplitSide(side, splitStore.close)} /> : null} onCreate={async () => { await switchMode('cowork'); navigate(null, { surface: 'cowork' }); textarea.current?.focus(); }} /> : section === 'projects' ? <SourceProjects call={call} onOpen={openLocalProject} composer={renderMainComposer()} sessions={sessions} sessionMetadata={sessionMetadata} onSession={navigate} onBack={() => { navigate(null, { surface: mode }); setSection('projects'); }} onUpdated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: value.config.localProjects.map(entry => entry.id === project.id ? project : entry) } }))} /> : (
               <div className="section-surface">
                 <header>
                   <h1>{t(section[0].toUpperCase() + section.slice(1))}</h1>
@@ -6598,7 +7516,34 @@ function App({ side = 0, initialSession = null }) {
             )}
           </div>
               {mode !== 'code' && (surfaceActivity[current] ?? mode === 'cowork') && current && section === 'new' && <SourceCoworkProgress key={current} sessionId={current} plan={state.plans[current]} items={items} cwd={workdir}
-                running={running} waiting={approvals.length > 0} onOpenFile={openFileRef} onOpenFolder={() => togglePaneTile('files')} />}
+                running={running} waiting={approvals.length > 0} onOpenFile={openFileRef} onOpenFolder={() => togglePaneTile('files')}
+                call={call} sessions={sessions} metadata={sessionMetadata} state={state} onOpenSession={navigate} onReveal={openPlanItem}
+                onOpenTask={id => { setRoutineSelection(id); setSection('routines'); }} />}
+              {mode === 'chat' && current && selectedChatArtifact && section === 'new' && (
+                <SourceChatArtifactPanel key={`${current}:${selectedChatArtifact.id}:${selectedChatArtifact.version ?? 'latest'}`}
+                  call={call} threadId={current} artifactId={selectedChatArtifact.id} initialVersion={selectedChatArtifact.version ?? null}
+                  onClose={() => setSelectedChatArtifact(null)}
+                  onNotice={(msg, variant) => { if (toasts) toasts.add(msg, { variant: variant || 'neutral' }); else if (variant === 'danger') setError(msg); }} />
+              )}
+              {mode === 'code' && current && section === 'new' && (
+                <SourceSessionRail
+                  open={sessionRailOpen}
+                  onClose={() => setSessionRailOpen(false)}
+                  call={call}
+                  sessionId={current}
+                  cwd={workdir}
+                  model={model}
+                  tokenUsage={state.usage[current] ?? null}
+                  refreshKey={items.length}
+                  gitStatus={gitStatus}
+                  gitComparison={gitComparison}
+                  onOpenChanges={canViewChanges ? () => setPanel("changes") : undefined}
+                  responding={running}
+                  activeComputerUse={running ? activeComputerUse(items, item => ["inProgress", "running"].includes(item?.status)) : null}
+                  onStopComputerUse={running ? () => void stop() : undefined}
+                  onCompact={current && !session?.archived && !unsupportedMethods?.includes("thread/compact/start") ? () => executeCommand("compact") : undefined}
+                />
+              )}
             </div>
           </div>
           )} />
@@ -6610,7 +7555,7 @@ function App({ side = 0, initialSession = null }) {
       {issuePicker && issueFolder && <SourceGithubIssuePicker open onClose={() => { setIssuePicker(false); requestAnimationFrame(() => textarea.current?.focus()); }} onSelect={pickIssue}
         load={(query) => call("github-issues", { operation: "list", cwd: issueFolder, query })} />}
       {shownBypass.value && <SourceBypassDialog key={`bypass-${shownBypass.key}`} open={shownBypass.open} onExited={shownBypass.onExited} cwd={workdir || cwd} guide={bypassGuide(coreForEngine(boot?.core?.engine))} onConfirm={bypassMode.confirm} onClose={bypassMode.cancel}/> }
-      {menu?.kind === "model" ? <SourceModelMenu key={menu.token ?? "model"} anchor={menu.anchor} models={models} selected={model} defaultModel={boot?.config?.model || null} onSelect={m => { Promise.resolve(chooseModel({model:m.model, effort:m.defaultReasoningEffort})).catch(e=>setError(e.message)); }} scopeNote={current ? t("Changed for this session only. New sessions use the model from Settings.") : null} fastTier={fastTier} fastMode={fastEnabled} speedTiers={speedTiers} speed={activeTier?.key ?? STANDARD_SPEED} onSpeedChange={value=>changeSpeed(value).catch(e=>setError(e.message))} fastDisabled={fastSaving || sending || !boot?.connected} fastSaving={fastSaving} onFastModeChange={value=>changeFastMode(value).catch(e=>setError(e.message))} onClose={closeMenu} initialHighlight={menu.entry} /> : menu?.kind === "permission" ? <SourcePermissionMenu key={menu.token ?? "permission"} anchor={menu.anchor} value={effectivePermission} defaultValue={permission} bypassEnabled={bypassMode.available}
+      {menu?.kind === "model" ? <SourceModelMenu key={menu.token ?? "model"} anchor={menu.anchor} models={models} selected={model} defaultModel={boot?.config?.model || null} groupByProvider={modelMenuByProvider} chat={mode === "chat" ? { isNewConversation: !current } : null} effort={mode === "chat" ? { levels: markDefaultEffort(efforts, chosen?.defaultReasoningEffort), value: effort, onPick: pickEffort } : null} onSelect={m => { Promise.resolve(chooseModel({model:m.model, effort:m.defaultReasoningEffort})).catch(e=>setError(e.message)); }} scopeNote={current ? t("Changed for this session only. New sessions use the model from Settings.") : null} fastTier={fastTier} fastMode={fastEnabled} speedTiers={speedTiers} speed={activeTier?.key ?? STANDARD_SPEED} onSpeedChange={value=>changeSpeed(value).catch(e=>setError(e.message))} fastDisabled={fastSaving || sending || !boot?.connected} fastSaving={fastSaving} onFastModeChange={value=>changeFastMode(value).catch(e=>setError(e.message))} onClose={closeMenu} initialHighlight={menu.entry} /> : menu?.kind === "permission" ? <SourcePermissionMenu key={menu.token ?? "permission"} anchor={menu.anchor} value={effectivePermission} defaultValue={permission} bypassEnabled={bypassMode.available}
         bypassOffer={bypassOffer({ enabled: bypassOptIn && !bypassRefusal, availability: bypassOptIn ? bypassRefusal : bypassRequirements })}
         onEnableBypass={() => { closeMenu(); setSettings("code#bypass"); }} onChange={value => bypassMode.select(value)} onClose={closeMenu} onSelectComplete={() => textarea.current?.focus()} initialHighlight={menu.entry}
         agents={primaryAgents?.rows ?? null} agentValue={agentChoice ?? primaryAgents?.defaultAgent ?? null} defaultAgent={primaryAgents?.defaultAgent ?? null}
@@ -6672,6 +7617,7 @@ function App({ side = 0, initialSession = null }) {
         commands={matchCommands("", commandContext)} coreLabel={commandContext.coreName} docsUrl={runningCore ? coreForEngine(typeof runningCore === "string" ? runningCore : runningCore.engine).homepage ?? null : null}
         onShortcuts={() => setActionDialog({ kind: "shortcuts" })} onSettings={(page) => setSettings(page)} onWhatsNew={() => setWhatsNew(true)}
         onOpenLink={(url) => call("external", { url }).catch(actionFailed("open-link"))}/>}
+      {chatLane.dialog}
       {shownActionDialog.value?.kind === "codex-feedback" && <CodexFeedbackDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("codex-feedback")} rpc={rpc} onOpenLink={(url) => call("external", { url }).catch(actionFailed("open-link"))}
         threadId={shownActionDialog.value.threadId} initialNote={shownActionDialog.value.note} onClose={() => setActionDialog(null)}
         {...(shownActionDialog.value.core ? { coreLabel: shownActionDialog.value.core, logsSupported: false } : {})} />}
@@ -6680,6 +7626,23 @@ function App({ side = 0, initialSession = null }) {
         onOpened={async (id) => { setActionDialog(null); await refreshSession(id); navigate(id); }} />}
       {shownActionDialog.value?.kind === "claude-import" && <ClaudeImportDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("claude-import")} desktopCall={call}
         cwds={[workdir || cwd].filter(Boolean)} onDone={() => { void customizeStore?.loadSkills?.({ cwd: workdir || cwd, force: true }); void customizeStore?.loadMcp?.({ cwd: workdir || cwd, threadId: current ?? null, force: true }); }} onClose={() => setActionDialog(null)} />}
+      {shownActionDialog.value?.kind === "import-history" && <ImportHistoryDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("import-history")} desktopCall={call}
+        coreLabel={coreName(boot?.core)} sessionMetadata={sessionMetadata} onImported={importDone}
+        onOpenThread={async (id) => { setActionDialog(null); await refreshSession(id); navigate(id); }}
+        onImportSettings={commandContext.claudeImport ? () => setActionDialog({ kind: "claude-import" }) : null} onClose={() => setActionDialog(null)} />}
+      {shownActionDialog.value?.kind === "import-core" && <ImportCoreDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("import-core")} desktopCall={call}
+        running={runningCoreId} inSidebar={sidebarCoreItems.map((c) => c.id)} removable={sidebarCores}
+        onAdd={addCoreToSidebar} onRemove={removeCoreFromSidebar} onClose={() => setActionDialog(null)} />}
+      {shownActionDialog.value?.kind === "switch-core" && <SourceConfirmationDialog key={`action-${shownActionDialog.key}`} open={shownActionDialog.open} onExited={shownActionDialog.onExited}
+        title={t("Switch to {core}?", { core: coreLabel(shownActionDialog.value.core) })}
+        body={t("A response or approval is still running in {core}. Switching stops it.", { core: coreLabel(runningCoreId) })}
+        confirmLabel={t("Switch")} onCancel={() => setActionDialog(null)}
+        onConfirm={() => { const next = shownActionDialog.value; setActionDialog(null); if (next.id) void openForeignSession(next.id, next.core, { confirmed: true }); }} />}
+      {shownActionDialog.value?.kind === "move-core" && <SourceConfirmationDialog key={`action-${shownActionDialog.key}`} open={shownActionDialog.open} onExited={shownActionDialog.onExited}
+        title={t("Continue in {core}?", { core: coreLabel(shownActionDialog.value.core) })}
+        body={t("A response or approval is still running in {core}. Moving switches cores and stops it.", { core: coreLabel(runningCoreId) })}
+        confirmLabel={t("Continue")} onCancel={() => setActionDialog(null)}
+        onConfirm={() => { const next = shownActionDialog.value; setActionDialog(null); void moveSessionToCore(next.id, next.core, { confirmed: true, model: next.model, modelName: next.modelName }); }} />}
       {shownActionDialog.value?.kind === "feedback-share" && <FeedbackShareDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("feedback-share")} text={shownActionDialog.value.text}
         onConfirm={async () => { const run = shownActionDialog.value.run; setActionDialog(null); await run(); }} onClose={() => setActionDialog(null)} />}
       {shownActionDialog.value?.kind === "rewind" && <RewindPicker key={`action-${shownActionDialog.key}`} {...actionDialogProps("rewind")} turns={shownActionDialog.value.turns}
@@ -6731,10 +7694,39 @@ function App({ side = 0, initialSession = null }) {
       {/* shared-19 FK/IK + BK: one "Delete session?" confirm that checks the session's worktree on Delete and turns into
           the uncommitted-changes copy and file list in place (source-worktree-dispose-dialog.jsx). */}
       {shownConfirmDelete.value && <SourceSessionDeleteDialog key={`confirm-delete-${shownConfirmDelete.key}`} open={shownConfirmDelete.open} onExited={shownConfirmDelete.onExited}
-        {...deleteConfirmCopy([shownConfirmDelete.value], { engine: boot?.core || engine })} onClose={() => setConfirmDelete(null)}
+        {...deleteConfirmCopy([shownConfirmDelete.value], { engine: boot?.core || engine, chat: sessionSurface(shownConfirmDelete.value.id, sessionMetadata) === "chat" })} onClose={() => setConfirmDelete(null)}
         showChecking={!!sessionMetadata[shownConfirmDelete.value.id]?.originCwd}
         probe={() => call("worktree-status", { threadId: shownConfirmDelete.value.id })}
-        onDelete={({ probe }) => sessionAction("delete", shownConfirmDelete.value, { worktreeChecked: true, worktree: probe?.worktree ?? null })} />}
+        onDelete={({ probe }) => sessionAction("delete", shownConfirmDelete.value, { worktreeChecked: true, worktree: probe?.worktree ?? null, nestedSettled: true })} />}
+      {/* port-v01: the split draft's Discard draft? question (closeSplitSide). One per window. */}
+      {side === 0 && <SourceDiscardDraftDialog />}
+      {side === 0 && <SourceNestedSessionsConfirm />}
+      {side === 0 && <DesktopLowDiskToastMount ready={!!boot} toasts={toasts} call={call} onManageStorage={() => setSettings("general#storage")} />}
+      {side === 0 && !NO_SIDEBAR && mode === "code" && (
+        <SidebarCoreDropPanel
+          enabled={!!boot?.connected}
+          coreOf={id => sessionMetadata[id]?.core || boot?.core?.id || null}
+          loadTargets={async from => (boot?.cores || []).filter(c => c?.id && c.id !== from && c.installed !== false).map(c => ({ id: c.id, name: c.name || c.id }))}
+          onDrop={(id, targetCore) => { void call("session-move-core", { threadId: id, targetCore }).catch(e => { if (toasts) toasts.add(e.message, { variant: "danger" }); else setError(e.message); }); }}
+        />
+      )}
+      {side === 0 && <CoreSwitchTransition state={coreSwitch} />}
+      {watchRecord.host}
+      {savedEnvDialog && (
+        <SourceSavedEnvironmentDialog
+          editing={savedEnvDialog.editing ?? null}
+          initialTarget={savedEnvDialog.initialTarget ?? (cwd ? { kind: "local", cwd } : null)}
+          environments={savedEnvs.environments}
+          recentFolders={recentFolders(sessions, boot?.config?.recentFolders || [], cwd).map(path => ({ path }))}
+          call={call}
+          onSave={async payload => {
+            await savedEnvs.run(savedEnvDialog.editing ? { op: "update", id: savedEnvDialog.editing.id, ...payload } : { op: "create", ...payload });
+          }}
+          onDelete={async id => { await savedEnvs.run({ op: "delete", id }); }}
+          onVariables={() => { setSavedEnvDialog(null); setLocalEnvOpen(true); }}
+          onClose={() => setSavedEnvDialog(null)}
+        />
+      )}
       {/* shared-16 Jd (5027-5120): the shared Dialog at size sm with a header and no close button (showClose false),
           a form whose field is labelled 'Rename session' (initial focus; its first focus selects the whole name), and a
           footer with Cancel and Save (disabled while the name is blank). Escape and the backdrop dismiss it. */}
@@ -6757,6 +7749,12 @@ function App({ side = 0, initialSession = null }) {
           </form>
         </SourceDialog>
       )}
+      {shownClaudeSignIn.value && <SourceClaudeSignInDialog key={`claude-signin-${shownClaudeSignIn.key}`} open={shownClaudeSignIn.open} onExited={shownClaudeSignIn.onExited}
+        prompt={shownClaudeSignIn.value} auth={boot?.auth} connected={!!boot?.connected}
+        onSignIn={() => call("login", { type: "chatgpt", codeDesktop: { provider: CLAUDE_PROVIDER } })}
+        onAccountAction={(payload) => call("account-auth", payload)}
+        onRetry={shownClaudeSignIn.value.turnId && shownClaudeSignIn.value.threadId === current ? () => retryFailedTurn(shownClaudeSignIn.value.turnId) : undefined}
+        onOpenSettings={() => setSettings("preferences#account")} onClose={closeClaudeSignIn} />}
     </div>
   );
 }
@@ -6902,7 +7900,7 @@ const popoutQuery = new URLSearchParams(window.location.search);
 const popoutSession = popoutQuery.get("popout");
 createRoot(document.getElementById("root")).render(
   // Files, Changes and Plan windows run PopoutApp; a pane window (B27: Tasks, Terminal, Side chat) runs App.
-  <SourceToastProvider><SourceFileEditGuard />{popoutSession && !PANE_WINDOW && PANE_KINDS.includes(popoutQuery.get("pane"))
+  <SourceToastProvider><SourceFileEditGuard /><SourceLiveAnnouncer />{popoutSession && !PANE_WINDOW && PANE_KINDS.includes(popoutQuery.get("pane"))
     ? <PopoutApp sessionId={popoutSession} pane={popoutQuery.get("pane")} cwd={popoutQuery.get("cwd") || ""} />
     : <SourceSplitRoot renderSide={(side, secondary) => <App side={side} initialSession={secondary?.sessionId ?? null} />} />}</SourceToastProvider>,
 );

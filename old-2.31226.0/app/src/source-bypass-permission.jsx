@@ -42,9 +42,10 @@ export function useBypassPermission({ permission, enabled, mode, sessionKey, cwd
     permission: active ? 'bypass' : base,
     available,
     remembered: available && remembered,
-    forSession(id, folder) {
+    forSession(id, folder, targetMode = mode) {
       const target = JSON.stringify([connectionKey, id ?? null, id ? null : folder]);
-      return available && (remembered || (previousConnection.current === connectionKey && selected.has(target))) ? 'bypass' : base;
+      const targetAvailable = enabled && targetMode === 'code';
+      return targetAvailable && (remembered || (previousConnection.current === connectionKey && selected.has(target))) ? 'bypass' : base;
     },
     confirming: available && pending?.scope === scope,
     select(value) {

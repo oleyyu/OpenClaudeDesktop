@@ -47,3 +47,4 @@
 /* In a session: the pick is the session's own; Settings keeps the default for new sessions. */
 .sm-model-scope { margin-top: 4px; padding: 6px 8px 2px; border-top: 1px solid var(--cds-border); color: var(--cds-text-muted); font-size: var(--cds-font-size-footnote, 12px); line-height: 1.35; white-space: normal; }
 .sm-model-tip { display: block; width: 100%; }
+.sm-effort-description { white-space: normal; max-width: 240px; line-height: 1.35; font-weight: 400; }

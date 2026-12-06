@@ -19,6 +19,8 @@ import {
   paneDropLabel, paneEntries, posKey, rowBounds, rowMovable, sessionDropBadge, sessionDropCell, splitShortcut,
 } from "./split-view-model.mjs";
 import "./source-split-view.css";
+// port-v01 (0.3 → 0.1, code lane): Close Split View (menu / chord) asks about an unsent draft first (split-close-command.mjs).
+import { splitCommand } from "./split-close-command.mjs";
 
 export { SESSION_DRAG_TYPE };
 // The window's session area as a pointer-drag drop target (registered by the primary pane's SourceSplitHost).
@@ -75,13 +77,13 @@ export function SourceSplitRoot({ renderSide, store = splitStore }) {
   useEffect(() => {
     const api = desktop();
     const unsubscribe = api?.onEvent?.((event) => {
-      if (event?.kind === "split-view" && SPLIT_COMMANDS.includes(event.command)) store.command(event.command);
+      if (event?.kind === "split-view" && SPLIT_COMMANDS.includes(event.command)) splitCommand(store, event.command);
     });
     // B$: a chord is taken only when it does something (no pane to focus, no room for a new one: left alone).
     const key = (event) => {
       const command = splitShortcut(event);
       if (!command || document.getElementById("root")?.inert === true) return;
-      if (store.command(command)) event.preventDefault();
+      if (splitCommand(store, command)) event.preventDefault();
     };
     const flush = () => store.flushReport();
     // u1: a window ≤ 700px parks the extra panes and brings them back when it widens.

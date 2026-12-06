@@ -99,3 +99,22 @@ test('agent rows read the tensed description (oO/Ie, approval-current.js:4271-42
  assert.deepEqual(agentRowLabel(spawn,'nova · reviewer','failed'),{label:'Failed to run agent',name:'nova · reviewer',described:false});
  assert.deepEqual(agentRowLabel({...spawn,description:'  '},'nova','completed'),{label:'Ran agent',name:'nova',described:false});
 });
+
+// BUG-05 (R-01): completed/failed/stopped child agents keep their terminal status across disconnect & reconnect.
+test('BUG-05: disconnect preserves terminal sub-agent lifecycle and never resurrects completed agent to running',()=>{
+ let state=reduce(emptyState,{event:event('item/completed',{threadId:'P',item:spawn})});
+ state=reduce(state,{event:event('turn/started',{threadId:'C',turn:{id:'t1'}})});
+ state=reduce(state,{event:event('turn/completed',{threadId:'C',turn:{id:'t1',status:'completed'}})});
+ state=reduce(state,{event:event('turn/started',{threadId:'D',turn:{id:'td'}})});
+ assert.equal(state.agentLifecycle.C.status,'completed');
+ assert.equal(state.agentLifecycle.D.status,'running');
+ state=reduce(state,{event:{kind:'connection',connected:false}});
+ assert.equal(state.agentLifecycle.C.status,'completed');
+ assert.equal(state.agentLifecycle.D.status,'unknown');
+ assert.equal(agentView(state,spawn,'C').status,'completed');
+ const settledSpawn={...spawn,agentsStates:{C:{status:'completed',message:'done'}}};
+ const withUnknown={...emptyState,agentLifecycle:{C:{status:'unknown'}},items:{P:[settledSpawn]}};
+ assert.equal(agentView(withUnknown,settledSpawn,'C').status,'completed');
+ const hydrated=reduce(emptyState,{type:'hydrate',id:'P',thread:{id:'P',turns:[{id:'tp',status:'completed',items:[settledSpawn]}]}});
+ assert.equal(hydrated.agentLifecycle.C.status,'completed');
+});

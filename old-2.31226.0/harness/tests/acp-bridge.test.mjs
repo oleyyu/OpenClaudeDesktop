@@ -290,63 +290,21 @@ test('MCP probe lists a stdio server\'s tools', async () => {
 })
 
 test('the agent is detected from the pack, the package or the binary', () => {
-  assert.equal(detectAdapter({ CODE_DESKTOP_ACP_AGENT: 'kimi' }).id, 'kimi')
+  assert.equal(detectAdapter({ CODE_DESKTOP_ACP_AGENT: 'antigravity' }).id, 'antigravity')
   const dir = tmp()
   fs.mkdirSync(path.join(dir, 'pkg', 'bundle'), { recursive: true })
-  fs.writeFileSync(path.join(dir, 'pkg', 'package.json'), JSON.stringify({ name: '@qwen-code/qwen-code' }))
+  fs.writeFileSync(path.join(dir, 'pkg', 'package.json'), JSON.stringify({ name: '@example/tool' }))
   fs.writeFileSync(path.join(dir, 'pkg', 'bundle', 'x.js'), '')
-  assert.equal(owningPackage(path.join(dir, 'pkg', 'bundle', 'x.js')), '@qwen-code/qwen-code')
-  assert.equal(detectAdapter({ CODE_DESKTOP_AGENT_BINARY: path.join(dir, 'pkg', 'bundle', 'x.js') }).id, 'qwen')
-  fs.writeFileSync(path.join(dir, 'mcode'), '')
-  assert.equal(detectAdapter({ CODE_DESKTOP_AGENT_BINARY: path.join(dir, 'mcode') }).id, 'minimax')
+  assert.equal(owningPackage(path.join(dir, 'pkg', 'bundle', 'x.js')), '@example/tool')
+  fs.writeFileSync(path.join(dir, 'agy'), '')
+  assert.equal(detectAdapter({ CODE_DESKTOP_AGENT_BINARY: path.join(dir, 'agy') }).id, 'antigravity')
   assert.deepEqual(commandLine({ runner: 'node', node: '/n', binary: '/b.js' }, ['--acp']), { command: '/n', args: ['/b.js', '--acp'] })
-})
-
-test('adapters normalize their agent\'s quirks', () => {
-  const gemini = adapterById('gemini')
-  assert.equal(gemini.filterUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '[MODE_UPDATE] plan' } }).mode, 'plan')
-  assert.equal(gemini.filterUpdate({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '****\nthink' } }).update.content.text, 'think')
-  assert.deepEqual(gemini.classify({ toolCallId: 'mcp_fake_echo__1', kind: 'other' }, { mcpServerNames: () => ['fake'] }), { type: 'mcp', server: 'fake', tool: 'echo' })
-  assert.equal(gemini.turnUsage({ _meta: { quota: { token_count: { input_tokens: 3, output_tokens: 1 }, model_usage: [{ model: 'g' }] } } }).model, 'g')
-  const qwen = adapterById('qwen')
-  assert.equal(qwen.filterUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '' }, _meta: { usage: { inputTokens: 9, outputTokens: 1 } } }).usage.inputTokens, 9)
-  assert.deepEqual(qwen.commandResult({ content: [{ type: 'content', content: { type: 'text', text: 'Command: x\nDirectory: (root)\nOutput: hi\nError: (none)\nExit Code: 0\n' } }] }), { output: 'hi', exitCode: 0 })
-  assert.equal(qwen.planExit({ toolCall: { _meta: { toolName: 'exit_plan_mode' }, rawInput: { plan: 'P' } } }).plan, 'P')
-  const questions = qwen.questions({ toolCall: { _meta: { qwenQuestions: [{ header: 'H', question: 'Q?', options: [{ label: 'A' }] }] } }, options: [{ optionId: 'proceed_once', kind: 'allow_once' }] })
-  assert.deepEqual(questions.answer(questions.questions, { answers: { H: { answers: ['A'] } } }), { outcome: { outcome: 'selected', optionId: 'proceed_once' }, answers: { H: 'A' } })
-  const kimi = adapterById('kimi')
-  const kimiQuestion = kimi.questions({ toolCall: { title: 'Pick' }, options: [{ optionId: 'q0_opt_0', name: 'Red' }, { optionId: 'q0_opt_1', name: 'Blue' }, { optionId: 'q0_skip', name: 'Skip' }] })
-  assert.equal(kimiQuestion.answer(kimiQuestion.questions, { answers: { q0: { answers: ['Blue'] } } }).outcome.optionId, 'q0_opt_1')
-  assert.equal(kimi.classify({ title: 'mcp__fake__echo', kind: 'other' }).server, 'fake')
-  assert.equal(adapterById('minimax').classify({ name: 'bash', rawInput: { command: 'ls' } }).command, 'ls')
-})
-
-test('Gemini counts a key from the .env file Gemini CLI loads (~/.gemini/.env, else ~/.env)', () => {
-  const gemini = adapterById('gemini')
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-gemini-env-'))
-  try {
-    const env = { HOME: home }
-    assert.equal(gemini.account({ env }).kind, null, 'nothing set')
-    fs.writeFileSync(path.join(home, '.env'), '# keys\nexport GEMINI_API_KEY="from-home"\n')
-    assert.deepEqual([gemini.account({ env }).kind, gemini.account({ env }).detail], ['apiKey', 'From ~/.env'])
-    fs.mkdirSync(path.join(home, '.gemini'))
-    fs.writeFileSync(path.join(home, '.gemini', '.env'), 'OTHER=1\n')
-    // Only the first file that exists is loaded, as Gemini CLI does.
-    assert.equal(gemini.account({ env }).kind, null)
-    fs.writeFileSync(path.join(home, '.gemini', '.env'), 'GEMINI_API_KEY=abc # mine\n')
-    assert.equal(gemini.account({ env }).detail, 'From ~/.gemini/.env')
-    assert.equal(gemini.account({ env: { ...env, GEMINI_API_KEY: 'x' } }).detail, 'From GEMINI_API_KEY')
-    fs.writeFileSync(path.join(home, '.gemini', '.env'), 'GEMINI_API_KEY=\n')
-    assert.equal(gemini.account({ env }).kind, null, 'an empty value is no key')
-  } finally {
-    fs.rmSync(home, { recursive: true, force: true })
-  }
 })
 
 test('side questions read the projected transcript', () => {
   const transcript = sessionTranscript([{ items: [{ type: 'userMessage', content: [{ type: 'text', text: 'Q1' }] }, { type: 'agentMessage', text: 'A1' }] }])
   assert.equal(transcript.messages, 2)
-  assert.match(sideQuestionPrompt({ transcript: transcript.text, question: 'why?' }), /Side question: why\?/)
+  assert.match(sideQuestionPrompt({ transcript: transcript.text, question: 'why?' }), /Side question \(answer it from the session transcript above\): why\?/)
 })
 
 test('overlay keeps its own session database across rebuilds', () => {
@@ -386,38 +344,6 @@ test('client fs writes follow the mode and the session folders', async () => {
   assert.match((await services.terminal('terminal/output', { terminalId })).output, /terminal-ok/)
 })
 
-test('Kimi /usages: 5-hour and weekly windows, the monthly limit as its own bucket, the Booster wallet as money credits', async () => {
-  const { kimiUsageSnapshot } = await import('../packages/acp-bridge/src/agents/kimi.js')
-  const snapshot = kimiUsageSnapshot({
-    usages: { limit_5h: { used_ratio: 0.25, reset_time: '2026-10-05T12:00:00Z' }, limit_7d: { used_ratio: '0.5' }, limit_month_total: { used_ratio: 0.4, reset_time: '2026-11-01T00:00:00Z' } },
-    boosterWallet: { balance: { type: 'BOOSTER', amount: '20000000000', amountLeft: '10000000000' }, monthlyChargeLimit: { currency: 'CNY', priceInCents: '20000' } },
-  })
-  assert.equal(snapshot.limitId, 'kimi-code')
-  assert.deepEqual([snapshot.primary.usedPercent, snapshot.primary.windowDurationMins, snapshot.secondary.usedPercent], [25, 300, 50])
-  assert.deepEqual(snapshot.credits, { hasCredits: true, unlimited: false, balance: '100.00', currency: 'CNY' })
-  assert.deepEqual(snapshot.extra.map((entry) => [entry.limitId, entry.primary.usedPercent, entry.primary.windowDurationMins]), [['kimi-code-month', 40, 43200]])
-  const bare = kimiUsageSnapshot({ usages: { limit_5h: { used_ratio: 0.1 } } })
-  assert.equal(bare.credits, null)
-  assert.equal(bare.extra, undefined)
-})
-
-test('Gemini policy: disableYoloMode / secure mode forbid Bypass, disableAlwaysAllow removes session grants; system settings win', async () => {
-  const { geminiPolicy } = await import('../packages/acp-bridge/src/agents/gemini.js')
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-policy-'))
-  const write = (name, value) => { const file = path.join(dir, name); fs.writeFileSync(file, JSON.stringify(value)); return file }
-  const home = path.join(dir, 'home')
-  fs.mkdirSync(path.join(home, '.gemini'), { recursive: true })
-  const env = { HOME: home, GEMINI_CLI_SYSTEM_SETTINGS_PATH: path.join(dir, 'system.json'), GEMINI_CLI_SYSTEM_DEFAULTS_PATH: path.join(dir, 'defaults.json') }
-  assert.deepEqual(geminiPolicy(env), { disableYolo: false, disableAlwaysAllow: false })
-  fs.writeFileSync(path.join(home, '.gemini', 'settings.json'), JSON.stringify({ security: { disableYoloMode: true } }))
-  assert.deepEqual(geminiPolicy(env), { disableYolo: true, disableAlwaysAllow: false })
-  write('system.json', { security: { disableYoloMode: false, disableAlwaysAllow: true } })
-  assert.deepEqual(geminiPolicy(env), { disableYolo: false, disableAlwaysAllow: true }, 'system settings override the user’s')
-  write('system.json', { admin: { secureModeEnabled: true } })
-  assert.deepEqual(geminiPolicy(env), { disableYolo: true, disableAlwaysAllow: true })
-  fs.rmSync(dir, { recursive: true, force: true })
-})
-
 test('usage: a workflow runner bridge hands its turns to the app bridge\'s ledger through the inbox (no shared usage.json)', () => {
   const state = tmp()
   const inbox = path.join(state, 'usage-inbox')
@@ -434,4 +360,444 @@ test('usage: a workflow runner bridge hands its turns to the app bridge\'s ledge
   assert.equal(app.accountUsage().summary.lifetimeTokens, 205)
   // Reloaded: the absorbed turns were saved.
   assert.equal(new UsageLedger(state, { inbox }).accountUsage().summary.lifetimeTokens, 205)
+})
+
+test('BUG-27: thread/revert resets contextUsed, lastUsage, plan, delegates, and adapter cursors and notifies UI', async () => {
+  const { serve } = await import('../packages/acp-bridge/src/server.js')
+  const root = tmp()
+  const stateDir = path.join(root, 'state')
+  const fakeAgent = path.join(root, 'fake-revert-agent.mjs')
+  fs.writeFileSync(fakeAgent, `#!/usr/bin/env node
+import readline from 'node:readline'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+let turnNo = 0
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') return send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] } })
+  if (msg.method === 'session/new') return send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'rev-sess-1' } })
+  if (msg.method === 'session/load') return send({ jsonrpc: '2.0', id: msg.id, result: {} })
+  if (msg.method === 'session/prompt') {
+    turnNo += 1
+    const sid = msg.params.sessionId
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'reply-' + turnNo } } } })
+    if (turnNo === 1) {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'plan', entries: [{ content: 'Step 1', status: 'completed' }] } } })
+      return send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 38000, output_tokens: 2000 }, model_usage: [{ model: 'gemini-2.5-pro' }] } } } })
+    }
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'plan', entries: [{ content: 'Step 1', status: 'completed' }, { content: 'Step 2', status: 'in_progress' }] } } })
+    return send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 115000, output_tokens: 5000 }, model_usage: [{ model: 'gemini-2.5-pro' }] } } } })
+  }
+  if (msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, result: {} })
+})
+`, { mode: 0o755 })
+
+  let keptTurns = 2
+  const onRevertCalls = []
+  const base = adapterById('antigravity')
+  const adapter = {
+    ...base,
+    spareHost: false,
+    sessionFeatures: { ...base.sessionFeatures, revert: true },
+    turnUsage(result) {
+      const q = result?._meta?.quota
+      return q ? { usage: { inputTokens: q.token_count.input_tokens, outputTokens: q.token_count.output_tokens }, model: q.model_usage?.[0]?.model } : null
+    },
+    revertSession(_ctx, _sessionId, keep) { keptTurns = keep; return true },
+    contextUsage() {
+      if (keptTurns === 0) return null
+      if (keptTurns === 1) return { used: 40000, size: 1048576 }
+      return { used: 120000, size: 1048576 }
+    },
+    historyPlan() {
+      if (keptTurns === 0) return null
+      if (keptTurns === 1) return [{ content: 'Step 1', status: 'completed' }]
+      return [{ content: 'Step 1', status: 'completed' }, { content: 'Step 2', status: 'in_progress' }]
+    },
+    onRevert(thread, info) { onRevertCalls.push({ id: thread.id, keepTurns: info.keepTurns }) },
+  }
+
+  const toServer = new PassThrough(), toClient = new PassThrough()
+  const notes = []
+  const server = serve({
+    input: toServer, output: toClient, adapter, log: () => {},
+    env: { PATH: process.env.PATH, HOME: root, CODE_DESKTOP_AGENT_BINARY: fakeAgent, CODE_DESKTOP_AGENT_VERSION: '1.0.0', CODE_DESKTOP_BRIDGE_STATE: stateDir },
+  })
+  const client = new LineTransport(toClient, toServer, { onRequest: async () => ({}), onNotification: (method, params) => notes.push({ method, params }), log: () => {} })
+  client.start()
+  const call = (method, params) => client.call(method, params, 30000)
+  const waitFor = async (check, timeoutMs = 15000) => {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      const hit = notes.find((n) => check(n.method, n.params))
+      if (hit) return hit.params
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    throw new Error('timed out waiting for notification')
+  }
+  try {
+    await call('initialize', {})
+    const { thread } = await call('thread/start', { cwd: root })
+    keptTurns = 1
+    const { turn: t1 } = await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'first', text_elements: [] }] })
+    await waitFor((m, p) => m === 'turn/completed' && p.turn.id === t1.id)
+    await waitFor((m, p) => m === 'thread/tokenUsage/updated' && p.turnId === t1.id && p.tokenUsage.last.totalTokens === 40000)
+    keptTurns = 2
+    const { turn: t2 } = await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'second', text_elements: [] }] })
+    await waitFor((m, p) => m === 'turn/completed' && p.turn.id === t2.id)
+    await waitFor((m, p) => m === 'thread/tokenUsage/updated' && p.turnId === t2.id && p.tokenUsage.last.totalTokens === 120000)
+
+    // 1) Revert before turn 2 (keep turn 1): contextUsed drops 120k -> 40k, plan restores Step 1 only.
+    const mark1 = notes.length
+    await call('thread/revert', { threadId: thread.id, beforeTurnId: t2.id })
+    const rev1Notes = notes.slice(mark1)
+    const rev1Usage = rev1Notes.find((n) => n.method === 'thread/tokenUsage/updated')
+    const rev1Plan = rev1Notes.find((n) => n.method === 'turn/plan/updated')
+    assert.ok(rev1Usage, 'thread/revert emits thread/tokenUsage/updated')
+    assert.equal(rev1Usage.params.tokenUsage.last.totalTokens, 40000)
+    assert.ok(rev1Plan, 'thread/revert emits turn/plan/updated')
+    assert.deepEqual(rev1Plan.params.plan, [{ step: 'Step 1', status: 'completed' }])
+    assert.deepEqual(onRevertCalls.at(-1), { id: thread.id, keepTurns: 1 })
+    const hist1 = JSON.parse(fs.readFileSync(path.join(stateDir, 'threads', 'rev-sess-1.json'), 'utf8'))
+    assert.deepEqual(hist1.plan, [{ step: 'Step 1', status: 'completed' }])
+
+    // 2) Revert before turn 1 (0 turns left): contextUsed & lastUsage cleared, plan emptied.
+    const mark2 = notes.length
+    await call('thread/revert', { threadId: thread.id, beforeTurnId: t1.id })
+    const rev2Notes = notes.slice(mark2)
+    const rev2Usage = rev2Notes.find((n) => n.method === 'thread/tokenUsage/updated')
+    const rev2Plan = rev2Notes.find((n) => n.method === 'turn/plan/updated')
+    assert.ok(rev2Usage, 'thread/revert to 0 emits thread/tokenUsage/updated')
+    assert.equal(rev2Usage.params.tokenUsage.last.totalTokens, 0)
+    assert.ok(rev2Plan, 'thread/revert to 0 emits turn/plan/updated')
+    assert.deepEqual(rev2Plan.params.plan, [])
+    assert.deepEqual(onRevertCalls.at(-1), { id: thread.id, keepTurns: 0 })
+    // Wait for store flush and verify persisted index + history.
+    await new Promise((r) => setTimeout(r, 80))
+    const idx = JSON.parse(fs.readFileSync(path.join(stateDir, 'index.json'), 'utf8'))
+    assert.equal(idx.threads[thread.id].contextUsed, null)
+    assert.equal(idx.threads[thread.id].lastUsage, null)
+    const hist2 = JSON.parse(fs.readFileSync(path.join(stateDir, 'threads', 'rev-sess-1.json'), 'utf8'))
+    assert.equal(hist2.plan, null)
+    assert.deepEqual(hist2.turns, [])
+  } finally {
+    await server.shutdown()
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('BUG-29: clientRequest abort sends sub-agent threadId in serverRequest/resolved so ApprovalLedger closes it', async () => {
+  const { createRequire } = await import('node:module')
+  const { ApprovalLedger } = createRequire(import.meta.url)('../../app/electron/approval-transport.cjs')
+  const { serve } = await import('../packages/acp-bridge/src/server.js')
+  const root = tmp()
+  const childId = 'child-subagent-1'
+  const fakeAgent = path.join(root, 'fake-subagent-perm.mjs')
+  fs.writeFileSync(fakeAgent, `#!/usr/bin/env node
+import readline from 'node:readline'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+let promptId = null
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') return send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] } })
+  if (msg.method === 'session/new') return send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'root-sess-1' } })
+  if (msg.method === 'session/prompt') {
+    promptId = msg.id
+    send({
+      jsonrpc: '2.0', id: 77, method: 'session/request_permission',
+      params: {
+        sessionId: msg.params.sessionId,
+        toolCall: { toolCallId: ${JSON.stringify(childId + ':call-1')}, title: 'Run shell', kind: 'execute', status: 'pending', rawInput: { command: 'rm -rf /tmp/x' } },
+        options: [{ optionId: 'allow_once', kind: 'allow_once', name: 'Allow' }, { optionId: 'reject_once', kind: 'reject_once', name: 'Reject' }],
+      },
+    })
+    return
+  }
+  if (msg.id === 77 && promptId !== null) {
+    const id = promptId
+    promptId = null
+    return send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } })
+  }
+  if (msg.method === 'session/cancel' && promptId !== null) {
+    const id = promptId
+    promptId = null
+    return send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } })
+  }
+  if (msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, result: {} })
+})
+`, { mode: 0o755 })
+
+  const base = adapterById('antigravity')
+  const adapter = {
+    ...base,
+    spareHost: false,
+    callOwner: (toolCallId, sessionId) => {
+      const sep = String(toolCallId).indexOf(':')
+      if (sep <= 0) return null
+      const owner = String(toolCallId).slice(0, sep)
+      return owner && owner !== sessionId ? owner : null
+    },
+  }
+
+  const ledger = new ApprovalLedger(() => {})
+  const conn = { closed: false, approvalConnectionId: 'conn-1', approvalConnectionEpoch: 1 }
+  ledger.activate(conn)
+
+  const toServer = new PassThrough(), toClient = new PassThrough()
+  const notes = []
+  let resolveGotReq
+  const gotReq = new Promise((r) => { resolveGotReq = r })
+  const server = serve({
+    input: toServer, output: toClient, adapter, log: () => {},
+    env: { PATH: process.env.PATH, HOME: root, CODE_DESKTOP_AGENT_BINARY: fakeAgent, CODE_DESKTOP_AGENT_VERSION: '1.5.21', CODE_DESKTOP_BRIDGE_STATE: path.join(root, 'state') },
+  })
+  const client = new LineTransport(toClient, toServer, {
+    onRequest: async (method, params, id) => {
+      ledger.register({ id, method, params }, conn)
+      resolveGotReq({ id, method, params })
+      // Keep pending until interrupted (never answers directly).
+      return await new Promise(() => {})
+    },
+    onNotification: (method, params) => notes.push({ method, params }),
+    log: () => {},
+  })
+  client.start()
+  const call = (method, params) => client.call(method, params, 30000)
+  try {
+    await call('initialize', {})
+    const { thread } = await call('thread/start', { cwd: root, codeDesktop: { permissionMode: 'ask' } })
+    await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'go', text_elements: [] }] })
+    const req = await gotReq
+    assert.equal(req.params.threadId, childId)
+    assert.equal(ledger.snapshot().pending.length, 1)
+
+    await call('turn/interrupt', { threadId: thread.id })
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline && !notes.some((n) => n.method === 'serverRequest/resolved')) {
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    const resolved = notes.find((n) => n.method === 'serverRequest/resolved')
+    assert.ok(resolved, 'serverRequest/resolved notification emitted on interrupt')
+    assert.equal(resolved.params.threadId, childId, 'serverRequest/resolved carries sub-agent threadId, not root threadId')
+    assert.equal(ledger.resolveFromServer(resolved.params, conn), true, 'ApprovalLedger accepts serverRequest/resolved')
+    assert.equal(ledger.snapshot().pending.length, 0, 'sub-agent approval removed from pending ledger')
+  } finally {
+    await server.shutdown()
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('AUDIT-07: thread/resume during a running turn publishes merged liveUsage + liveContextUsed without regressing turnStats', async () => {
+  const { serve } = await import('../packages/acp-bridge/src/server.js')
+  const { beginTurnStats, updateTurnUsage } = await import('../../app/src/transcript-runtime-stats.mjs')
+  const root = tmp()
+  const releaseFile = path.join(root, 'release-turn2')
+  const fakeAgent = path.join(root, 'fake-live-resume.mjs')
+  fs.writeFileSync(fakeAgent, `#!/usr/bin/env node
+import fs from 'node:fs'
+import readline from 'node:readline'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+let turnNo = 0
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') return send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] } })
+  if (msg.method === 'session/new') return send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'live-sess-1' } })
+  if (msg.method === 'session/prompt') {
+    turnNo += 1
+    const sid = msg.params.sessionId
+    if (turnNo === 1) {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'turn-1' } } } })
+      return send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 2000, output_tokens: 500 }, model_usage: [{ model: 'gemini-2.5-pro' }] } } } })
+    }
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'turn-2-part1' } } } })
+    const timer = setInterval(() => {
+      if (fs.existsSync(${JSON.stringify(releaseFile)})) {
+        clearInterval(timer)
+        send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'turn-2-done' } } } })
+        send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 3000, output_tokens: 400 }, model_usage: [{ model: 'gemini-2.5-pro' }] } } } })
+      } else {
+        send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '.' } } } })
+      }
+    }, 40)
+    return
+  }
+  if (msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, result: {} })
+})
+`, { mode: 0o755 })
+
+  let liveReport = { usage: { inputTokens: 1000, outputTokens: 200 }, contextUsed: 95000 }
+  const base = adapterById('antigravity')
+  const adapter = {
+    ...base,
+    spareHost: false,
+    liveUsageMs: 40,
+    turnUsage(result) {
+      const q = result?._meta?.quota
+      return q ? { usage: { inputTokens: q.token_count.input_tokens, outputTokens: q.token_count.output_tokens }, model: q.model_usage?.[0]?.model } : null
+    },
+    contextUsage: () => ({ used: 50000, size: 1048576 }),
+    liveTurnUsage: () => liveReport,
+  }
+
+  const toServer = new PassThrough(), toClient = new PassThrough()
+  const notes = []
+  const server = serve({
+    input: toServer, output: toClient, adapter, log: () => {},
+    env: { PATH: process.env.PATH, HOME: root, CODE_DESKTOP_AGENT_BINARY: fakeAgent, CODE_DESKTOP_AGENT_VERSION: '1.0.0', CODE_DESKTOP_BRIDGE_STATE: path.join(root, 'state') },
+  })
+  const client = new LineTransport(toClient, toServer, { onRequest: async () => ({}), onNotification: (method, params) => notes.push({ method, params }), log: () => {} })
+  client.start()
+  const call = (method, params) => client.call(method, params, 30000)
+  const waitFor = async (check, from = 0, timeoutMs = 15000) => {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      const hit = notes.slice(from).find((n) => check(n.method, n.params))
+      if (hit) return hit.params
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    throw new Error('timed out waiting for notification')
+  }
+  try {
+    await call('initialize', {})
+    const { thread } = await call('thread/start', { cwd: root })
+    // Turn 1 completes with total.outputTokens = 500, contextUsed = 50000.
+    const { turn: t1 } = await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 't1', text_elements: [] }] })
+    await waitFor((m, p) => m === 'turn/completed' && p.turn.id === t1.id)
+    const u1 = await waitFor((m, p) => m === 'thread/tokenUsage/updated' && p.turnId === t1.id && p.tokenUsage.total.outputTokens === 500)
+    let stats = updateTurnUsage(null, u1, null)
+
+    // Turn 2 runs and publishes first live usage (total=700, last=200, contextUsed=95000).
+    const mark2 = notes.length
+    const { turn: t2 } = await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 't2', text_elements: [] }] })
+    stats = beginTurnStats(stats, { id: t2.id, startedAt: Date.now() / 1000 }, true)
+    const live1 = await waitFor((m, p) => m === 'thread/tokenUsage/updated' && p.turnId === t2.id && p.tokenUsage.total.outputTokens === 700, mark2)
+    assert.equal(live1.tokenUsage.last.totalTokens, 95000)
+    stats = updateTurnUsage(stats, live1, t2.id)
+    assert.equal(stats.outputTokens, 200)
+    assert.equal(stats.uncertain, undefined)
+
+    // Switch sessions and come back (thread/resume) while Turn 2 is still running!
+    const markResume = notes.length
+    await call('thread/resume', { threadId: thread.id })
+    const resumedUsage = await waitFor((m, p) => m === 'thread/tokenUsage/updated' && p.threadId === thread.id, markResume)
+    assert.equal(resumedUsage.turnId, t2.id)
+    assert.equal(resumedUsage.tokenUsage.total.outputTokens, 700, 'thread/resume must include liveUsage instead of regressing to 500')
+    assert.equal(resumedUsage.tokenUsage.last.outputTokens, 200)
+    assert.equal(resumedUsage.tokenUsage.last.totalTokens, 95000, 'thread/resume must keep live contextUsed instead of regressing to 50000')
+    stats = updateTurnUsage(stats, resumedUsage, t2.id)
+    assert.equal(stats.outputTokens, 200)
+    assert.equal(stats.uncertain, undefined)
+
+    // Subsequent live usage (outputTokens=350 -> total=850) continues updating cleanly.
+    const markNext = notes.length
+    liveReport = { usage: { inputTokens: 1500, outputTokens: 350 }, contextUsed: 110000 }
+    const live2 = await waitFor((m, p) => m === 'thread/tokenUsage/updated' && p.turnId === t2.id && p.tokenUsage.total.outputTokens === 850, markNext)
+    stats = updateTurnUsage(stats, live2, t2.id)
+    assert.equal(stats.outputTokens, 350)
+    assert.equal(stats.uncertain, undefined)
+
+    fs.writeFileSync(releaseFile, 'go')
+    await waitFor((m, p) => m === 'turn/completed' && p.turn.id === t2.id, mark2)
+  } finally {
+    await server.shutdown()
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('AUDIT-09: reviewPlan emits thread/queue/changed immediately when Revise feedback is queued', async () => {
+  const { serve } = await import('../packages/acp-bridge/src/server.js')
+  const root = tmp()
+  const releaseFile = path.join(root, 'finish-plan-turn')
+  const fakeAgent = path.join(root, 'fake-plan-revise.mjs')
+  fs.writeFileSync(fakeAgent, `#!/usr/bin/env node
+import fs from 'node:fs'
+import readline from 'node:readline'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+let promptId = null
+let turnNo = 0
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') return send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] } })
+  if (msg.method === 'session/new') return send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'plan-sess-1' } })
+  if (msg.method === 'session/prompt') {
+    turnNo += 1
+    if (turnNo === 1) {
+      promptId = msg.id
+      send({
+        jsonrpc: '2.0', id: 91, method: 'session/request_permission',
+        params: {
+          sessionId: msg.params.sessionId,
+          toolCall: { toolCallId: 'exit-plan-1', title: 'exit_plan_mode', kind: 'other', rawInput: { plan: '# My Plan' } },
+          options: [{ optionId: 'proceed_once', kind: 'allow_once', name: 'Approve' }, { optionId: 'cancel', kind: 'reject_once', name: 'Revise' }],
+        },
+      })
+      return
+    }
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'revised' } } } })
+    return send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } })
+  }
+  if (msg.id === 91 && promptId !== null) {
+    // Stay in the turn after Revise until test checks thread/queue/changed.
+    const id = promptId
+    promptId = null
+    const timer = setInterval(() => {
+      if (fs.existsSync(${JSON.stringify(releaseFile)})) {
+        clearInterval(timer)
+        send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } })
+      }
+    }, 25)
+    return
+  }
+  if (msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, result: {} })
+})
+`, { mode: 0o755 })
+
+  const base = adapterById('antigravity')
+  const adapter = {
+    ...base,
+    spareHost: false,
+    planExit: () => ({ plan: '# My Plan', approveOption: 'proceed_once', rejectOption: 'cancel' }),
+  }
+
+  const toServer = new PassThrough(), toClient = new PassThrough()
+  const notes = []
+  const server = serve({
+    input: toServer, output: toClient, adapter, log: () => {},
+    env: { PATH: process.env.PATH, HOME: root, CODE_DESKTOP_AGENT_BINARY: fakeAgent, CODE_DESKTOP_AGENT_VERSION: '1.0.0', CODE_DESKTOP_BRIDGE_STATE: path.join(root, 'state') },
+  })
+  const client = new LineTransport(toClient, toServer, {
+    onRequest: async (method) => {
+      if (method === 'item/tool/requestUserInput') return { answers: { 'plan-review': { answers: ['Please add unit tests first.'] } } }
+      return {}
+    },
+    onNotification: (method, params) => notes.push({ method, params }),
+    log: () => {},
+  })
+  client.start()
+  const call = (method, params) => client.call(method, params, 30000)
+  try {
+    await call('initialize', {})
+    const { thread } = await call('thread/start', { cwd: root, codeDesktop: { permissionMode: 'plan' } })
+    const { turn: t1 } = await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'make a plan', text_elements: [] }] })
+    // Wait for thread/queue/changed BEFORE turn/completed!
+    const deadline = Date.now() + 10000
+    while (Date.now() < deadline && !notes.some((n) => n.method === 'thread/queue/changed' && n.params.threadId === thread.id)) {
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    assert.ok(notes.some((n) => n.method === 'thread/queue/changed' && n.params.threadId === thread.id), 'reviewPlan emits thread/queue/changed before turn completes')
+    assert.equal(notes.some((n) => n.method === 'turn/completed' && n.params.turn.id === t1.id), false, 'turn 1 is still active while feedback is visible in queue')
+    const listed = await call('thread/queue/list', { threadId: thread.id })
+    assert.equal(listed.data.length, 1)
+    assert.equal(listed.data[0].input[0].text, 'Please add unit tests first.')
+    fs.writeFileSync(releaseFile, 'go')
+    while (Date.now() < deadline && !notes.some((n) => n.method === 'turn/completed' && n.params.turn.id === t1.id)) {
+      await new Promise((r) => setTimeout(r, 20))
+    }
+  } finally {
+    await server.shutdown()
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })

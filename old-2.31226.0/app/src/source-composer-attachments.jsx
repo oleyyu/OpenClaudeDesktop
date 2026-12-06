@@ -8,6 +8,7 @@ import { SourceSelectedElementPill } from "./source-selected-element.jsx";
 import { createSelectedElementChipBody } from "./generated/code-editor/preview-element-chip.mjs";
 import "./source-composer-attachments.css";
 import { t } from "../electron/i18n/index.mjs";
+import { convertedTooltip } from "./chat-attachment-model.mjs"; // Chat lane: "PDF converted to text"
 
 // 2.2553.1 CDS Attachments slot (shared-11 :1625-1633) hosting the epitaxy
 // pills (c099c328d :2200-2330 Al, :2947-2975 Kl/ql, :2896-2912 strip). Image
@@ -44,7 +45,8 @@ function AttachmentPill({ entry, onRemove, onOpen, disabled }) {
   );
   return (
     <div data-cds-attachment="" className="sca-pill" data-kind={entry.kind} data-status={entry.status}>
-      <SourceTooltip content={name}>{body}</SourceTooltip>
+      {/* Chat lane: a converted PDF's tile says so as the tooltip's detail line (the official "PDF converted to text"). */}
+      <SourceTooltip content={name} detail={convertedTooltip(entry) ?? undefined}>{body}</SourceTooltip>
       <button type="button" tabIndex={-1} aria-label={t("Remove {name}", { name })} className="epitaxy-pill-remove sca-remove"
         disabled={disabled} onMouseDown={(event) => event.preventDefault()}
         onClick={(event) => { event.stopPropagation(); event.preventDefault(); onRemove(entry.id); }}>

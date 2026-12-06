@@ -8,6 +8,7 @@ import { SourceSettingsButton } from './source-settings-button.jsx';
 import { useTabDragReorder } from './use-tab-drag-reorder.mjs';
 import { tabOverflowLayout, stableIds } from './file-tab-overflow-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
+import { useDefaultBrowserLabel } from './use-default-browser-label.mjs';
 
 // Current cf580efe9 ki / c224804cc U / cfe7c4b3b shared view-tab strip.
 // Page title + origin tooltip, favicon/loading glyph, close/menu/reorder and
@@ -20,6 +21,7 @@ function PageIcon({ tab }) {
     : <Icon name="Globe" size={12} />;
 }
 function PreviewTab({ tab, selected, onSelect, onClose, onCloseOthers, onExternal, onKeyDown, onPointerDown, overflowed, compact, tight }) {
+  const browserLabel = useDefaultBrowserLabel();
   const root = useRef(null), [menu, setMenu] = useState(null);
   const closable = !tab.placeholder;
   return <div ref={root} role="presentation" className="source-file-tab spv-tab" data-vtb-id={tab.id} data-preview-tab-id={tab.id}
@@ -40,7 +42,7 @@ function PreviewTab({ tab, selected, onSelect, onClose, onCloseOthers, onExterna
       onMouseDown={event => event.preventDefault()} onClick={() => onClose(tab.id)}><Icon name="X" size={12} /></button>}
     {menu && <SourceMenu.Popup anchor={root.current} point={menu} layer="contextmenu" label={t('Tab actions')}
       onClose={() => setMenu(null)} finalFocus={() => root.current?.querySelector('[role="tab"]')}>
-      <SourceMenu.Item disabled={!/^https?:/i.test(tab.url || '')} onClick={() => onExternal(tab.id)}>{t('Open in default browser')}</SourceMenu.Item>
+      <SourceMenu.Item disabled={!/^https?:/i.test(tab.url || '')} onClick={() => onExternal(tab.id)}>{browserLabel}</SourceMenu.Item>
       <SourceMenu.Separator />
       <SourceMenu.Item disabled={!closable} onClick={() => onClose(tab.id)}>{t('Close tab')}</SourceMenu.Item>
       <SourceMenu.Item onClick={() => onCloseOthers(tab.id)}>{t('Close other tabs')}</SourceMenu.Item>

@@ -64,7 +64,7 @@ const GENERAL = [
   { command: "jump-next-prompt", label: t("Jump to next prompt"), keys: ["cmd+alt+down"] },
   // cycleTranscriptMode = "ctrl+o".
   { command: "transcript-view", label: t("Transcript view"), keys: ["ctrl+o"] },
-  { command: "stop", label: t("Stop DeepSeek’s response"), keys: ["esc"] },
+  { command: "stop", get label() { return t("Stop DeepSeek’s response"); }, keys: ["esc"] },
   // Ce !L "esc esc": the composer's createDoubleEscape opens Rewind (composer-keys-model.mjs); listed where the core
   // can rewind (thread/revert).
   { command: "rewind", label: t("Rewind the session to an earlier message"), keys: ["esc esc"], rewindOnly: true },
@@ -119,7 +119,7 @@ const COMPOSER = [
   { command: "file-upload", label: t("Add files or photos"), keys: ["cmd+u"] },
   // Ce !L "cmd+enter" (named for the local agent, like Stop): queued while a turn runs (composer-keys-model.mjs submitPriority "later"), and ne: on the Home
   // draft it sends and stays there (submitPriority "stay", main.jsx stayOnDraft).
-  { command: "queue", label: t("Queue for later (while DeepSeek is working)"), keys: ["cmd+enter"] },
+  { command: "queue", get label() { return t("Queue for later (while DeepSeek is working)"); }, keys: ["cmd+enter"] },
   { command: "send-stay", label: t("Send and stay on the new session page"), keys: ["cmd+enter"] },
   // Ce N (forkSession on the bridge): 'Send in a forked session (local sessions)' cmd+alt+enter.
   { command: "send-fork", label: t("Send in a forked session (local sessions)"), keys: ["cmd+alt+enter"] },

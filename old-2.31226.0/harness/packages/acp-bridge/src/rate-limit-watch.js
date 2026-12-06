@@ -32,6 +32,7 @@ export class RateLimitWatch {
     this.inFlight = null
     this.again = false
     this.stopped = false
+    this.epoch = 0
   }
 
   /** A quota read the client received (account/rateLimits/read): the baseline later updates are compared with. */
@@ -39,6 +40,18 @@ export class RateLimitWatch {
     this.lastFetchAt = this.now()
     for (const [id, snapshot] of bucketsOf(result)) this.seen.set(id, JSON.stringify(snapshot))
     return result
+  }
+
+  /** Compare a freshly fetched result against what the client last saw and announce any changed buckets. */
+  push(result) {
+    if (this.stopped) return
+    this.lastFetchAt = this.now()
+    for (const [id, snapshot] of bucketsOf(result)) {
+      const key = JSON.stringify(snapshot)
+      if (this.seen.get(id) === key) continue
+      this.seen.set(id, key)
+      this.notify('account/rateLimits/updated', { rateLimits: snapshot })
+    }
   }
 
   /** A turn ended: refetch now when it hit the plan limit or the last fetch is old enough, else once the window ends. */
@@ -60,11 +73,13 @@ export class RateLimitWatch {
   async refresh() {
     if (this.stopped) return
     if (this.inFlight) { this.again = true; return this.inFlight }
-    this.inFlight = (async () => {
+    const epoch = this.epoch
+    let current = null
+    current = (async () => {
       try {
         this.lastFetchAt = this.now()
         const result = await this.read()
-        if (this.stopped) return
+        if (this.stopped || this.epoch !== epoch) return
         for (const [id, snapshot] of bucketsOf(result)) {
           const key = JSON.stringify(snapshot)
           if (this.seen.get(id) === key) continue
@@ -74,15 +89,19 @@ export class RateLimitWatch {
       } catch (error) {
         this.log(`quota refresh: ${error?.message || error}`)
       } finally {
-        this.inFlight = null
+        if (this.inFlight === current) this.inFlight = null
       }
     })()
-    await this.inFlight
-    if (this.again && !this.stopped) { this.again = false; await this.refresh() }
+    this.inFlight = current
+    await current
+    if (this.again && !this.stopped && this.epoch === epoch) { this.again = false; await this.refresh() }
   }
 
   /** The account changed: the next read is a new baseline, and nothing pending refers to the old account. */
   reset() {
+    this.epoch += 1
+    this.again = false
+    this.inFlight = null
     this.cancel()
     this.seen.clear()
     this.lastFetchAt = null

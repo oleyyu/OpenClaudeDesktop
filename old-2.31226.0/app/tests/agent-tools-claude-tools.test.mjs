@@ -113,24 +113,27 @@ test('ReportFindings checks the typed findings and records them without side eff
   assert.deepEqual(findings.normalizeFindings({ findings: [{ ...list[0], line: 0 }] })[0].line, undefined);
 });
 
-test('mark_chapter, spawn_task and dismiss_task only describe the transcript; a suggestion gets a task id', async () => {
-  session.resetSuggestions();
-  const mark = tool(session, 'mark_chapter').handler, spawnTask = tool(session, 'spawn_task').handler, dismiss = tool(session, 'dismiss_task').handler;
-  assert.equal(await mark({ title: 'Test verification' }), 'Chapter “Test verification” marked.');
-  await assert.rejects(mark({ title: 'x'.repeat(41) }), /under 40/);
-  await assert.rejects(mark({}), /required/);
-  const ctx = { sessionId: 's1', cwd: '/tmp' };
-  const text = await spawnTask({ title: 'Remove dead option', tldr: 'Noticed it while fixing the menu.', prompt: 'Remove the unused option in src/x.js.' }, ctx);
-  const id = /task_id: (task_[0-9a-f]{8})$/.exec(text)?.[1];
-  assert.ok(id, text);
-  await assert.rejects(spawnTask({ title: 'T', tldr: 't', prompt: 'p', cwd: 'relative/dir' }, ctx), /absolute/);
-  await assert.rejects(spawnTask({ title: 'T', tldr: 't', prompt: 'p', cwd: '/definitely/not/here' }, ctx), /doesn’t exist/);
-  await assert.rejects(spawnTask({ title: 'x'.repeat(61), tldr: 't', prompt: 'p' }, ctx), /under 60/);
-  for (let i = 1; i < session.MAX_SUGGESTIONS; i++) await spawnTask({ title: `T${i}`, tldr: 't', prompt: 'p' }, ctx);
-  await assert.rejects(spawnTask({ title: 'One too many', tldr: 't', prompt: 'p' }, ctx), /already suggested 20/);
-  assert.equal(await dismiss({ task_id: id }, ctx), `Suggested task ${id} withdrawn.`);
-  assert.match(await spawnTask({ title: 'Room again', tldr: 't', prompt: 'p' }, ctx), /task_id: task_/);
-  await assert.rejects(dismiss({ task_id: 'nope' }, ctx), /task_id must be/);
+test('side sessions on: mark_chapter and dismiss_task answer with the original ccd_session texts; spawn_task gives way to start_session', async () => {
+  const names = session.tools.map((entry) => entry.name);
+  assert.deepEqual(names, ['dismiss_task', 'mark_chapter', 'start_session', 'hand_off_to_session', 'list_start_targets']);
+  const mark = tool(session, 'mark_chapter').handler, dismiss = tool(session, 'dismiss_task').handler;
+  const text = (result) => result.content.map((part) => part.text).join('');
+  assert.equal(text(await mark({ title: 'Test verification' }, { sessionId: 's1' })), 'Chapter marked: "Test verification". Continue your current work.');
+  assert.equal((await mark({}, { sessionId: 's1' })).isError, true);
+  const bad = await dismiss({ task_id: 'nope' }, { sessionId: 's1' });
+  assert.equal(bad.isError, true);
+  assert.match(text(bad), /^task_id must be the id a start_session proposal returned/);
+});
+
+test('side sessions: the ccd_session definitions are the extracted 2.31226.0 originals, under this server\'s names', { skip: !fs.existsSync(new URL('../../reference/installed-2.31226.0-20261012', import.meta.url)) }, async () => {
+  const { sessionServerDefinition } = await import('../electron/generated/side-sessions/ccd-session.mjs');
+  const originals = new Map(sessionServerDefinition().tools.map((entry) => [entry.name, entry]));
+  for (const entry of session.tools) {
+    const original = originals.get(entry.name);
+    assert.equal(entry.description, original.description.replace(/mcp__ccd_(?:session_mgmt|session|turn)__/g, 'mcp__code_desktop__'), entry.name);
+    assert.deepEqual(entry.inputSchema, original.inputSchema, entry.name);
+    assert.equal(entry.alwaysLoad, original.alwaysLoad, entry.name);
+  }
 });
 
 test('open_terminal_tab opens a tab at its prompt in the session folder and types nothing', async () => {
@@ -170,7 +173,7 @@ test('each core lists the Claude tools it has itself; the host serves a stand-in
   await host.start();
   t.after(() => host.stop());
   const names = () => host.listTools().map((entry) => entry.name);
-  for (const name of ['AskUserQuestion', 'PushNotification', 'SendUserFile', 'ReportFindings', 'mark_chapter', 'spawn_task', 'dismiss_task', 'open_terminal_tab']) assert.ok(names().includes(name), `${name} is served to Gemini`);
+  for (const name of ['AskUserQuestion', 'PushNotification', 'SendUserFile', 'ReportFindings', 'mark_chapter', 'start_session', 'dismiss_task', 'open_terminal_tab']) assert.ok(names().includes(name), `${name} is served to Gemini`);
   core = 'deepseek';
   assert.ok(!names().includes('SendUserFile') && !names().includes('AskUserQuestion') && names().includes('PushNotification'), 'DeepSeek keeps its own present and question tools');
   await assert.rejects(host.call('thread-a', { name: 'SendUserFile', arguments: { files: ['x'] } }), /use its own SendUserFile tool/);
@@ -191,7 +194,7 @@ test('each core lists the Claude tools it has itself; the host serves a stand-in
   const ask = listed.find((entry) => entry.name === 'AskUserQuestion');
   assert.equal(ask.inputSchema.properties.questions.maxItems, 4);
   const chapter = await request('tools/call', { name: 'mark_chapter', arguments: { title: 'Implementation' } });
-  assert.deepEqual(chapter.result, { content: [{ type: 'text', text: 'Chapter “Implementation” marked.' }] });
+  assert.deepEqual(chapter.result.content, [{ type: 'text', text: 'Chapter marked: "Implementation". Continue your current work.' }]);
   const note = await request('tools/call', { name: 'PushNotification', arguments: { message: 'Done' } });
   assert.match(note.result.content[0].text, /^Notification not sent/);
   fs.writeFileSync(path.join(sessions['thread-a'], 'out.txt'), 'x');

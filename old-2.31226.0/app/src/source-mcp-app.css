@@ -1,0 +1,99 @@
+/* Native 0.1 MCP App / Visualize widget card (source-mcp-app.jsx) using 0.1 --cds-* tokens. */
+.source-mcp-app-row.source-message > .source-message.source-message {
+  margin: 0;
+}
+
+.smca-card {
+  border: 1px solid var(--cds-border, var(--app-line));
+  border-radius: 10px;
+  background: var(--cds-surface-0, var(--app-bg));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.smca-card-expanded {
+  position: fixed;
+  inset: 24px;
+  z-index: 600;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+}
+
+.smca-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--cds-border, var(--app-line));
+  background: var(--cds-surface-1, var(--app-bg));
+  font-size: 12px;
+  color: var(--cds-text-secondary, var(--app-muted));
+}
+
+.smca-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.smca-icon {
+  flex: none;
+  color: var(--cds-text-muted, var(--app-muted));
+}
+
+.smca-title {
+  font-weight: 500;
+  color: var(--cds-text-primary, var(--app-ink));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smca-status {
+  font-size: 11px;
+  color: var(--cds-text-muted, var(--app-muted));
+}
+
+.smca-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--cds-text-secondary, var(--app-muted));
+}
+
+.smca-toggle:hover {
+  background: var(--cds-fill-ghost-hover, rgba(128, 128, 128, 0.12));
+  color: var(--cds-text-primary, var(--app-ink));
+}
+
+.smca-body {
+  position: relative;
+  width: 100%;
+  min-height: 80px;
+  background: transparent;
+}
+
+.smca-card-expanded .smca-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.smca-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.smca-loading {
+  padding: 20px 14px;
+  font-size: 12px;
+  color: var(--cds-text-muted, var(--app-muted));
+  text-align: center;
+}

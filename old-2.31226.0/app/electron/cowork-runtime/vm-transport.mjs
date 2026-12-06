@@ -14,7 +14,7 @@ function deadline(operation, ms, label) {
 // The caller owns VM startup/provisioning; this transport only controls guest
 // processes created through this instance. It never attaches to Claude's VM.
 export class CoworkVmTransport {
-  constructor({ vm, events, onStatus = () => {}, spawnTimeoutMs = 30_000, ioTimeoutMs = 10_000 }) {
+  constructor({ vm, events, onStatus = () => {}, onStopped = () => {}, spawnTimeoutMs = 30_000, ioTimeoutMs = 10_000 }) {
     if (![spawnTimeoutMs, ioTimeoutMs].every(value => Number.isFinite(value) && value > 0)) throw new Error('Invalid Cowork process deadlines.');
     this.vm = vm;
     this.events = events;
@@ -25,7 +25,8 @@ export class CoworkVmTransport {
     this.initializing = null;
     this.closed = false;
     this.disconnected = connected => { if (!connected) this.failAll(new Error('Cowork VM disconnected.')); };
-    this.stopped = () => this.failAll(new Error('Cowork VM stopped.'));
+    // The owner started the VM, so it is told (after the guest processes failed on the cause) and decides what follows.
+    this.stopped = () => { this.failAll(new Error('Cowork VM stopped.')); onStopped(); };
   }
 
   async initialize() {

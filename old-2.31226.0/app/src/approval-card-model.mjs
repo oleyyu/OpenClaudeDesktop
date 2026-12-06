@@ -2,7 +2,8 @@
 // This model does not grant permissions, hold request identities or invoke IPC.
 import { assistantName, escapeRegExp } from "./persona-store.mjs";
 import { t, tn } from "../electron/i18n/index.mjs";
-import { computerUseAction, computerUseLabel } from "./computer-use-model.mjs";
+import { computerUseAccessRequest, computerUseAccessRows, computerUseAccessTitle, computerUseAction, computerUseLabel, computerUseTakeoverRequest, computerUseTeachRequest } from "./computer-use-model.mjs";
+import { pathBasename } from "./host-path-model.mjs";
 import { displayCommand } from "./shell-command-model.mjs";
 const COMMAND = "item/commandExecution/requestApproval";
 const FILE = "item/fileChange/requestApproval";
@@ -312,6 +313,30 @@ export function elicitationModel(params, item) {
       ...(persist.has("session") ? [{ key: "acceptForSession", label: t("Allow for this session"), primary: false }] : []),
       { key: "accept", label: tool ? t("Allow once") : t("Allow"), primary: true }];
     if (!tool) return { mode: "confirm", server, message, title: t("{server} is asking for your approval", { server }), deny: decline(t("Deny")), allows };
+    const access = computerUseAccessRequest(params, item);
+    if (access) {
+      const rows = computerUseAccessRows(access);
+      const accessTitle = computerUseAccessTitle(rows, who);
+      return { mode: "computerUseAccess", server, message: null, access, rows, accessTitle, title: accessTitle.text, deny: decline(t("Deny")),
+        allows: [{ key: persist.has("session") ? "acceptForSession" : "accept", label: t("Allow for this session"), primary: true }] };
+    }
+    const takeover = computerUseTakeoverRequest(params);
+    if (takeover) {
+      const titleText = takeover.becausePreferredBackground
+        ? t("Take over the screen? You’ve set Background as your preferred mode, so {name} is checking before switching to full-screen control.", { name: who })
+        : takeover.appName
+          ? t("Take over the screen? {name} was working on {app} in the background and now needs full-screen control.", { name: who, app: takeover.appName })
+          : t("Take over the screen? {name} was working in the background and now needs full-screen control.", { name: who });
+      return { mode: "computerUseTakeover", server, message: null, takeover, reason: takeover.reason, title: titleText,
+        deny: decline(t("Deny")),
+        allows: [{ key: persist.has("session") ? "acceptForSession" : "accept", label: t("Allow for this session"), primary: true }] };
+    }
+    const teach = computerUseTeachRequest(params);
+    if (teach) {
+      return { mode: "computerUseTeach", server, message: null, teach, reason: teach.reason || null, title: t("Let {name} guide you step by step?", { name: who }),
+        deny: decline(t("Deny")),
+        allows: [{ key: persist.has("session") ? "acceptForSession" : "accept", label: t("Start guide"), primary: true }] };
+    }
     // The request describes the exact call it approves (Codex sends _meta.tool_title /
     // tool_params for it, mcp_tool_call.rs build_mcp_tool_approval_elicitation_meta), so
     // its own tool title (or the tool named by Codex's fallback wording) and arguments win.
@@ -379,6 +404,18 @@ export function approvalCardModel(request, item) {
       context.push({ key: "url-unopenable", text: t("This link can’t be opened from here. Copy it into a browser if you trust it.") });
     const detail = (elicitation.mode === "url" || elicitation.mode === "toolSuggestion") && elicitation.url ? { kind: "url", text: elicitation.url, value: elicitation.url } : elicitation.detail ?? null;
     const { deny, allows, title, heading } = elicitation;
+    if (elicitation.mode === "computerUseAccess") {
+      return { kind: "elicitation", supported: true, title, reason: elicitation.access.reason ?? null, message: null, context, detail: null, deny, allows, elicitation,
+        access: { title: elicitation.accessTitle, rows: elicitation.rows, note: elicitation.access.note ?? null } };
+    }
+    if (elicitation.mode === "computerUseTakeover") {
+      return { kind: "elicitation", supported: true, title, reason: elicitation.reason ?? null, message: null, context, detail: null, deny, allows, elicitation,
+        takeover: elicitation.takeover };
+    }
+    if (elicitation.mode === "computerUseTeach") {
+      return { kind: "elicitation", supported: true, title, reason: elicitation.reason ?? null, message: null, context, detail: null, deny, allows, elicitation,
+        teach: elicitation.teach };
+    }
     return { kind: "elicitation", supported: true, title, ...(heading && { heading }), reason: null,
       message: elicitation.message ?? null, context, detail, deny, allows, elicitation };
   }
@@ -461,7 +498,9 @@ export function approvalCardModel(request, item) {
   const allows = !supported ? [] : kind === "permissions"
     ? [{ key: "allow", label: t("Allow for this turn"), primary: true }]
     : offered ? [...offered.persistent,
-        ...(offered.strings.has("acceptForSession") ? [{ key: "acceptForSession", label: t("Allow for this session"), primary: false }] : []),
+        // A Cowork task's request (cowork-runtime session-service, codeDesktop.coworkTask) words the session rung the way
+        // the Cowork approval card does: one session is one task, and a scheduled task's run keeps it for every run.
+        ...(offered.strings.has("acceptForSession") ? [{ key: "acceptForSession", label: coworkSessionRung(params) ?? t("Allow for this session"), primary: false }] : []),
         { key: "accept", label: t("Allow once"), primary: true }]
     : [...(params.sessionGrantable === false ? [] : [{ key: "acceptForSession", label: t("Allow for this session"), primary: false }]),
        { key: "accept", label: t("Allow once"), primary: true }];
@@ -469,6 +508,13 @@ export function approvalCardModel(request, item) {
   // rejection's message (OpenCode continues with it); without it Deny stops the agent as the core decides.
   const declineFeedback = supported && (kind === "command" || kind === "file") && deny?.key === "decline" && params.codeDesktop?.declineFeedback === true;
   return { kind, supported, title, ...(heading && { heading }), ...(clampTitle && { clampTitle }), reason, context, detail, deny, allows, ...(declineFeedback && { declineFeedback }) };
+}
+
+/** The Cowork approval card's session rung (0.3 c14f706e5 wt: "Allow for this task", or c115330e7 "Allow for all
+ * scheduled runs" on a run a scheduled task started), or null outside a Cowork task. */
+export function coworkSessionRung(params) {
+  if (params?.codeDesktop?.coworkTask !== true) return null;
+  return params.codeDesktop.scheduledRun === true ? t("Allow for all scheduled runs") : t("Allow for this task");
 }
 
 const byteSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : tn(bytes, "{count} byte", "{count} bytes");
@@ -516,6 +562,21 @@ function agentToolCard(params) {
     return card({ action: t("use {host} in the preview", { host: host ?? "" }).trim(), meta: null }, { detail: nonempty(tool.url) ? { kind: "url", text: tool.url, value: tool.url } : null,
       reason: t("{assistant} will be able to read this site and click and type on it in this session. Only allow sites you trust.", { assistant: who }), allows: forSession });
   }
+  if (tool.kind === "chrome-site") {
+    const host = nonempty(tool.host) ?? nonempty(tool.url);
+    return card({ action: t("use {host} in Chrome", { host: host ?? "" }).trim(), meta: null }, { detail: nonempty(tool.url) ? { kind: "url", text: tool.url, value: tool.url } : null,
+      reason: t("{assistant} will be able to read this site and click and type on it in Chrome in this session. Only allow sites you trust.", { assistant: who }), allows: forSession });
+  }
+  if (tool.kind === "chrome-script") {
+    const host = nonempty(tool.host) ?? nonempty(tool.url) ?? "";
+    const code = nonempty(tool.code);
+    if (nonempty(tool.url)) add("url", tool.url);
+    return card({ action: t("execute JavaScript on"), meta: host || null }, {
+      detail: code ? { kind: "command", text: code, value: code } : null,
+      reason: t("The script runs in the page as you, like code typed into Chrome’s DevTools console: it can change the page, use the site’s cookies and send requests as you. Allow it for this session to let {assistant} run scripts on this site without asking.", { assistant: who }),
+      allows: [{ key: "acceptForSession", label: t("Allow for this session"), primary: false }, { key: "accept", label: t("Allow once"), primary: true }],
+    });
+  }
   if (tool.kind === "preview-server") {
     add("cwd", folder ? t("In {folder}", { folder }) : null);
     // launch.json's env (main.cjs agentToolCard): every variable, and a warning for those that change what runs.
@@ -545,7 +606,7 @@ function agentToolCard(params) {
   // reveal_path / open_in_editor (agent-tools/host.mjs): the resolved path the card shows, as Claude's does.
   if (tool.kind === "open-path") {
     const file = nonempty(tool.path) ?? "";
-    const name = file.split("/").pop() || file;
+    const name = pathBasename(file) || file;
     const action = tool.action === "editor" ? t("open {file} in {editor}", { file: name, editor: nonempty(tool.editor) ?? t("your editor") }) : t("show {file} in Finder", { file: name });
     if (Number.isInteger(tool.line)) add("line", t("At line {line}", { line: tool.line }));
     return card({ action, meta: null }, { detail: file ? { kind: "arguments", text: file, value: file } : null });
@@ -553,7 +614,7 @@ function agentToolCard(params) {
   // NotebookEdit (agent-tools/notebook.mjs): which notebook, which cell, and the new source.
   if (tool.kind === "notebook-edit") {
     const file = nonempty(tool.path);
-    const name = file ? file.split("/").pop() : "";
+    const name = file ? pathBasename(file) : "";
     add("cwd", tool.cellId ? t("Cell {cell}", { cell: tool.cellId }) : null);
     const source = tool.mode === "delete" ? null : nonempty(tool.source);
     return card({ action: tool.mode === "delete" ? t("delete a cell in {file}", { file: name }) : tool.mode === "insert" ? t("add a cell to {file}", { file: name }) : t("edit {file}", { file: name }), meta: null },
@@ -637,11 +698,11 @@ export function approvalKeyIntent(event, { target, model, busy = false,
   if (event.repeat) return ["Enter", " ", "Escape"].includes(event.key) ? { type: "suppress" } : null;
   if (event.key === "Escape" && !event.metaKey && !event.ctrlKey && !event.shiftKey)
     return { type: "action", action: model.deny.key };
+  if (model.teach && event.key === "." && (event.metaKey || event.ctrlKey) && !event.shiftKey) return { type: "action", action: model.deny.key };
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
     if (!armed) return { type: "suppress" };
-    // The local permission adapter remains turn-only even for the shifted chord.
-    // The shifted chord is the persistent allow (Claude's 'Always allow', ⇧⌘↵) where one is offered, else the session one.
     const action = model.kind === "permissions" ? "allow"
+      : (model.access || model.takeover || model.teach) && !event.shiftKey ? model.allows.find(allow => allow.primary)?.key ?? "accept"
       : event.shiftKey ? model.allows.find(allow => allow.persistent)?.key ?? "acceptForSession" : "accept";
     // approval-hotkeys-current.js:100 allowPersistent?.(): no session grant, no action.
     if (!model.allows.some(allow => allow.key === action)) return { type: "suppress" };

@@ -1,0 +1,5 @@
+/* The spawn lead (source-titlebar-spawn-lead.jsx, port-v01-shell): the status span lays its parts out as a session's
+   lead does; the folder pill is static (nothing to open until the session exists). */
+.st-spawn-lead { display: flex; align-items: center; min-width: 0; }
+.st-spawn-lead .st-origin-glyph { color: var(--cds-text-secondary, var(--cds-text-primary)); }
+.st-spawn-lead .st-spawn-folder { cursor: default; }

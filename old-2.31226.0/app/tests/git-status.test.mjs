@@ -336,7 +336,7 @@ test('comparison: without a remote the current branch is its own base (HEAD diff
   // A detached HEAD without a remote resolves no base at all.
   await git(cwd, ['checkout', '-q', '--detach']);
   const detached = await workspaceGitStatus(cwd);
-  assert.equal(detached.comparison.base, null); assert.equal(detached.scopeBase, null); assert.equal(detached.diffBase, head);
+  assert.equal(detached.comparison.base, null); assert.equal(detached.scopeBase, head.slice(0, 7)); assert.equal(detached.diffBase, head);
   const plain = await directory(t, false);
   assert.equal(await workspaceGitComparison(plain), null);
   assert.equal((await workspaceGitStatus(plain)).comparison, null);

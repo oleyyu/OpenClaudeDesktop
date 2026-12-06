@@ -22,19 +22,20 @@ function fakeElectron() {
   class Contents extends EventEmitter {
     constructor() {
       super();
-      this.id = nextId++; this.url = ''; this.title = ''; this.entries = []; this.index = -1; this.session = partition; this.devtools = false; this.destroyed = false;
+      this.id = nextId++; this.url = ''; this.title = ''; this.entries = []; this.index = -1; this.session = partition; this.devtools = false; this.destroyed = false; this.crashed = false;
       this.navigationHistory = { canGoBack: () => this.index > 0, canGoForward: () => this.index < this.entries.length - 1, goBack: () => this.go(this.index - 1), goForward: () => this.go(this.index + 1) };
       this.debugger = { attached: false, attach: () => { this.debugger.attached = true; }, isAttached: () => this.debugger.attached, on() {},
         sendCommand: async (method, params) => { cdp.push([method, params]); return method === 'Page.captureScreenshot' ? { data: Buffer.from('png').toString('base64') } : {}; } };
     }
     isDestroyed() { return this.destroyed; }
+    isCrashed() { return this.crashed; }
     setWindowOpenHandler(fn) { this.openHandler = fn; }
     go(index) { this.index = index; this.url = this.entries[index]; this.emit('did-navigate', {}, this.url); }
     async loadURL(url) {
       this.emit('did-start-loading');
       this.entries = [...this.entries.slice(0, this.index + 1), url]; this.index = this.entries.length - 1; this.url = url; this.title = `Title of ${url}`;
       this.emit('did-navigate', {}, url);
-      setImmediate(() => { this.emit('did-finish-load'); this.emit('did-stop-loading'); });
+      setImmediate(() => { this.crashed = false; this.emit('dom-ready'); this.emit('did-finish-load'); this.emit('did-stop-loading'); });
     }
     getURL() { return this.url; }
     getTitle() { return this.title; }
@@ -286,6 +287,7 @@ test('viewport presets and the color scheme go to CDP emulation; screenshots com
   t.after(() => { instance.dispose(); fs.rmSync(cwd, { recursive: true, force: true }); });
   const sender = fake.sender();
   await instance.call(sender, 'preview-navigate', { sessionId: 's1', url: 'http://localhost:3000/' });
+  await new Promise((resolve) => setImmediate(resolve));
   await instance.call(sender, 'preview-attach', { sessionId: 's1', instanceId: 'pane', bounds: { x: 0, y: 0, width: 300, height: 600 }, visible: true });
   const viewport = await instance.call(sender, 'preview-emulate', { sessionId: 's1', preset: 'mobile', colorScheme: 'dark' });
   assert.deepEqual(viewport, { preset: 'mobile', width: 375, height: 812, colorScheme: 'dark', setByAgent: false });
@@ -302,6 +304,37 @@ test('viewport presets and the color scheme go to CDP emulation; screenshots com
   assert.equal(Buffer.from(shot.bytes).toString(), 'png');
   assert.equal(shot.type, 'image/png');
   assert.equal(shot.displayWidth, view.bounds.width, 'capture carries the native displayed width for density-correct drawing');
+});
+
+// Chromium's SetDeviceEmulationSize dereferences the page's widget view, which a page without a live renderer lacks:
+// sending it then crashed the whole app (OpenClaude 0.2.187, 11-04). Emulation waits for the document instead.
+test('device emulation waits for a rendered page: never sent before dom-ready or after a renderer crash', async (t) => {
+  const cwd = project(null);
+  const { fake, instance } = service(cwd);
+  t.after(() => { instance.dispose(); fs.rmSync(cwd, { recursive: true, force: true }); });
+  const sender = fake.sender();
+  const metrics = () => fake.cdp.filter(([method]) => method === 'Emulation.setDeviceMetricsOverride').length;
+  await instance.call(sender, 'preview-navigate', { sessionId: 's1', url: 'http://localhost:3000/' });
+  await instance.call(sender, 'preview-attach', { sessionId: 's1', instanceId: 'pane', bounds: { x: 0, y: 0, width: 300, height: 600 }, visible: true });
+  const entry = instance._previews.get('s1');
+  const contents = entry.view.webContents;
+  // A page whose renderer has not produced a document yet.
+  entry.rendered = false;
+  await instance.call(sender, 'preview-emulate', { sessionId: 's1', preset: 'mobile' });
+  await entry.emulating;
+  assert.equal(metrics(), 0, 'nothing before the page has a document');
+  contents.emit('dom-ready');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(metrics(), 1, 'dom-ready applies the waiting emulation');
+  contents.crashed = true; contents.emit('render-process-gone', {}, { reason: 'crashed' });
+  await instance.call(sender, 'preview-emulate', { sessionId: 's1', preset: 'tablet' });
+  await instance._previews.get('s1').emulating;
+  assert.equal(metrics(), 1, 'nothing while the renderer is gone');
+  // The pane's Reload on a crashed page loads it afresh (history 'reload').
+  await instance.call(sender, 'preview-history', { sessionId: 's1', action: 'reload' });
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(metrics(), 2, 'the reloaded page gets it');
 });
 
 test('dev servers: start from launch.json, reuse, logs, stop; busy port, autoPort and a missing command', async (t) => {

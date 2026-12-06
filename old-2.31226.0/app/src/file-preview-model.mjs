@@ -1,6 +1,7 @@
 import { HIGHLIGHT_LIMITS, isPlainLanguage, normalizeLanguage } from './highlight-model.mjs';
 import { FILE_EXTENSION_LANGUAGES, LOCKFILE_LANGUAGES } from './highlight-languages.mjs';
 import { t, tn } from '../electron/i18n/index.mjs';
+import { localMediaUrl } from './local-media-url.mjs';
 
 // Highlight tokens describe complete fragments; split without dropping empty
 // lines, CRs, or a token that spans multiple lines. No HTML is interpreted.
@@ -95,9 +96,8 @@ export function fileMediaKind(path = '') {
   if (/\.pdf$/i.test(value)) return 'pdf';
   return null;
 }
-// The composer's file:// preview URL (main.jsx filePreviewUrl), the same
-// encoding for the Files viewer's <img>/<video>/<audio>.
-export const filePreviewUrl = (filePath) => encodeURI(`file://${filePath}`);
+// The claude-media:// preview URL minted by main (local-media-url.mjs), falling back to file:// only outside Electron.
+export const filePreviewUrl = (filePath) => localMediaUrl(filePath) ?? encodeURI(`file://${filePath}`);
 // The drawn SVG: the shown text as an image (the app CSP allows data: images),
 // so the graphic follows the text the viewer holds and its scripts never run.
 export const svgPreviewUrl = (text) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(String(text ?? ''))}`;

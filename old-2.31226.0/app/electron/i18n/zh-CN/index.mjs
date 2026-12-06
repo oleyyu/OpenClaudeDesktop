@@ -15,6 +15,20 @@ import terminal from './terminal.mjs';
 import preview from './preview.mjs';
 import workflows from './workflows.mjs';
 import agentTools from './agent-tools.mjs';
+import computerUse from './computer-use.mjs';
+import chatImport from './import.mjs';
+import persona from './persona.mjs';
+import codeTranscript from './code-transcript.mjs';
+import transcriptRest from './transcript-rest.mjs';
+import multiCore from './multi-core.mjs';
+import dictation from './dictation.mjs';
+import claudeSignIn from './claude-signin.mjs';
+import codePortNotices from './code-port-notices.mjs';
+import codePortDialogs from './code-port-dialogs.mjs';
+import chat from './chat.mjs'; // Chat lane (0.3 port)
+import shellPort from './shell-port.mjs';
+import cowork from './cowork.mjs';
 
 // common.mjs is merged last: its wording wins where areas disagree.
-export default Object.freeze({ ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...surfaces, ...common });
+// Newly synced v0.3 tables are spread first so existing 0.1 translations are never overwritten.
+export default Object.freeze({ ...computerUse, ...codeTranscript, ...transcriptRest, ...persona, ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...chatImport, ...multiCore, ...dictation, ...claudeSignIn, ...codePortNotices, ...codePortDialogs, ...chat, ...shellPort, ...cowork, ...surfaces, ...common });

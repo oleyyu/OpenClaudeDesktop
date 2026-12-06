@@ -1,0 +1,1388 @@
+{
+  "referenceVersion": "2.31226.0",
+  "referenceSnapshot": "installed-2.31226.0-20261012",
+  "generator": "scripts/extract-side-sessions.mjs",
+  "adapterModule": "electron/side-sessions-adapters.mjs",
+  "modules": [
+    {
+      "target": "CiiI592G.mjs",
+      "source": "index.chunk-CiiI592G.js",
+      "sourceSha256": "cb1d6a6aaa43efda435b3743bb6346053af8ad0289a1eef6db68cc1a5aa785da",
+      "sha256": "5bc1eb6c1404fa8e9a68b25e14fc73d11d7b080b4ea5b76c8af1502c3536f001",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "Tr",
+          "sha256": "f2152b09ace563b7f292e9cf9c8ec401d5afeb9e1afd6a2fdcc2a792425b089b"
+        },
+        {
+          "name": "Er",
+          "sha256": "cebf7f301e378531ac93a696c58164b9564906ce9b317494a49fa2bc892d3bb2"
+        },
+        {
+          "name": "tfe",
+          "sha256": "e35d47c51fdff42a233dc719cdbfb832bf6ffa0dff0c84a79af0006b1867e8aa"
+        },
+        {
+          "name": "Dr",
+          "sha256": "4f670ac59ad4ce7a0ed60bc236763e53b34eaefb3aa5816128ee06998533d388"
+        },
+        {
+          "name": "Or",
+          "sha256": "5d6c7ff21c60f8dc94f6e1a73a09288167124cf41f55f594e7dbe81320c1ad4d"
+        },
+        {
+          "name": "nfe",
+          "sha256": "ff4b87e842fd1bc7c6914933e492be65d1e16163c45985186ae0bdc41c491b7d"
+        },
+        {
+          "name": "kr",
+          "sha256": "bd67fe0f7011a23ccc06eb9d6002b054f7fcbd1e3c9fef6b14f9b7b93a1641da"
+        },
+        {
+          "name": "Ar",
+          "sha256": "0a1aad42de265c0187d7cf360af9319d8362dd605e21abcf90156923d74c4368"
+        },
+        {
+          "name": "afe",
+          "sha256": "658be0d1f36867f58a8fa54eb1fae915a27187d6345e58af7346dcece6ac76f8"
+        },
+        {
+          "name": "ofe",
+          "sha256": "e474282f53ec47f8322dcf355dada48e2d8984fe199c5b8e3656c5aa8d9747e4"
+        },
+        {
+          "name": "sfe",
+          "sha256": "acc8a6b3272acc0cbdc073f192c296cb86f76cf00a6dc5c443976477a625b853"
+        },
+        {
+          "name": "jr",
+          "sha256": "300121fac0290ea1148022a7bf70350eadc010f6024caffc7964cc007a79bd92"
+        },
+        {
+          "name": "Mr",
+          "sha256": "8e41c9352329f18826cf1503f1b7132e6e32c1778b69467e8f780dcc99314626"
+        },
+        {
+          "name": "Nr",
+          "sha256": "e0fac754271a4da987113162c86b23546829e518047128fb2e40553ca63e28f6"
+        },
+        {
+          "name": "Pr",
+          "sha256": "6702cb3d96d09d00b6596cd293679c91bdc2964267284ca67126ed3a05958350"
+        },
+        {
+          "name": "Fr",
+          "sha256": "734f45baee11fe56c86dc9f893cbe993cb6bbcfa519c4ee82b00ba2f584c0d4b"
+        },
+        {
+          "name": "Ir",
+          "sha256": "3e0b733ff855655ece14aa90e5bac29de965ce0e633d1ee3127ed9351da99a99"
+        },
+        {
+          "name": "Lr",
+          "sha256": "2f499d02573f71dff5e9cd23948ec4ac3cb4a2029ebeac75ddf99cd3e0535922"
+        },
+        {
+          "name": "Rr",
+          "sha256": "c8f4af2eb36cbe99b8ca632dbf878bba1dcb9ffe54817e21d23d50a401769266"
+        },
+        {
+          "name": "zr",
+          "sha256": "59e5462f4b7f620e65668c064414e0b9365eae39cce856318569f8bf148ec82f"
+        },
+        {
+          "name": "lfe",
+          "sha256": "2d756e30d5c72078cf9c2cc53a7ae50d430b5a5d8e95f495746388d4a8fca9b2"
+        },
+        {
+          "name": "ufe",
+          "sha256": "d51139c5bc5626d7c97a6db36169039b2e4d28a210987bb242b130f3be480123"
+        },
+        {
+          "name": "dfe",
+          "sha256": "3a8be4c3a9d5aee58545a130f9171770fd605cbee855a9cf8b9498f53edc8c5b"
+        },
+        {
+          "name": "oi",
+          "sha256": "c6c275f37ce4a27235fd94527ad8c414840a5a199ba0386e9057b19cbd7c7b5e"
+        },
+        {
+          "name": "Tpe",
+          "sha256": "a45d55e9b94d36b29c5990aad56c504f63515f2c8ad4187e877ae7d2bf54fb40"
+        },
+        {
+          "name": "Epe",
+          "sha256": "72e45d5adacc0e26d5e308465f92539d4cefe550476c4d39ec3c5ed713dc18f1"
+        },
+        {
+          "name": "si",
+          "sha256": "26aaf419470e9c38e4660157a6f469d973f1a4508d2c5af6c5bc9cd057ead62b"
+        },
+        {
+          "name": "ci",
+          "sha256": "25858ed7e73b8577bb1b17a0495683fc9e5f2885e4c0d55a0b663dce4e3706c3"
+        },
+        {
+          "name": "li",
+          "sha256": "0a59744d2a61cfc53a95372c1153d39956dd6e375a6c6142b67bfe93fcfe588b"
+        },
+        {
+          "name": "Dpe",
+          "sha256": "98baac7b26faf54dc8507d8703134ce294b711d691e034b75e81ae18adcdf016"
+        },
+        {
+          "name": "gi",
+          "sha256": "09569f21d7bb6967d66be09b9e73bd48c9a343cde277d30240770526ed45806b"
+        },
+        {
+          "name": "$l",
+          "sha256": "762508ae510d7be47f1142dc599e2ac025c736b8d35a16ddff136aca1b938118"
+        },
+        {
+          "name": "W",
+          "sha256": "6e1698c0facd1ebfc034921e36383246c38368e345c5426504af7e70d84b2caf"
+        },
+        {
+          "name": "tu",
+          "sha256": "c9a7238c51ee1e75a2eb946719ac972342d86a1498424c7db9b3a2b45fd18f5f"
+        },
+        {
+          "name": "A_",
+          "sha256": "8da263b20fd7fe2c628d7f9baab968e41c6448fd63c32e0cd5bcfd3963811c2f"
+        },
+        {
+          "name": "Xzt",
+          "sha256": "ff663ee8b16ca57f7f0be4727f7d27ec1efa57c9be26e63ab8ea32b75eeb6938"
+        },
+        {
+          "name": "Lx",
+          "sha256": "7163e3d3da33b5330a8ec0b1c7f9f2950a0fd0aa7f3085135268c3d5992f98fc"
+        },
+        {
+          "name": "Qzt",
+          "sha256": "faf286d92bdcb521f2ab2fe7280c7f5d88810cafec79ba9aff69afcd1b7e8e50"
+        },
+        {
+          "name": "eXt",
+          "sha256": "1c88bdf6fc46f63bd23a2334ebfafa8a01e2741e3ba344a5802f2341207f6be7"
+        },
+        {
+          "name": "pw",
+          "sha256": "4e5fb43fbc3f838ab96d55289a6cf28202bc21f6f4a3dafdb0f2846752bbd597"
+        },
+        {
+          "name": "IT",
+          "sha256": "85059dbef13783c0c6cd38183bf45890e876b9df01a99bc00fdb3b008da18d7d"
+        },
+        {
+          "name": "xE",
+          "sha256": "2f8246a9eefc3fbcd73c5489ddb2f97b4594eff9388b716f011b559743b78b42"
+        },
+        {
+          "name": "SE",
+          "sha256": "1b74603c6835371d7b1da5d12896430f624420da2069100456dce6c4789cfc30"
+        },
+        {
+          "name": "can",
+          "sha256": "bb55b1aaa2c73554077a3c856788cdf91fee101e450c8868468d209532d397af"
+        },
+        {
+          "name": "lan",
+          "sha256": "2f093fd48c8c0fc5b3ebec822feaa1919ad950bec65d5509c27b6015ee7409e2"
+        },
+        {
+          "name": "uan",
+          "sha256": "cdaad6df5c82616764af101463e38545dcc98d1619ddc06ee3454731837c5609"
+        },
+        {
+          "name": "wE",
+          "sha256": "7d6c0f4d5b2746aa4f6eec6f84a3d81da0d6a91a2b6c8eaf3142a448fe3fc66e"
+        },
+        {
+          "name": "dan",
+          "sha256": "c12d9c2240d35c1cabb3002782d7e345811a11a76e3cb529b6eeb44483879f31"
+        },
+        {
+          "name": "fan",
+          "sha256": "16af7011be5410c081193210d866cc69322ded32aad7476a9286b400474c03ed"
+        },
+        {
+          "name": "TE",
+          "sha256": "4610d24eb97cc34fb1b2848448a932024048b225724d8011f109fa3be21f7de2"
+        },
+        {
+          "name": "man",
+          "sha256": "e25caaa967e619b8c696638892e977bd7eaf85011a739dea18efe788cdf53223"
+        },
+        {
+          "name": "DE",
+          "sha256": "eeb1dc4eefaf9c51465c8413c748b2e881eaa22a7bf9ed5cc6b36e295efa4060"
+        },
+        {
+          "name": "gan",
+          "sha256": "98813d767df0ad36807878a84cdc806d598b9766dfba1bd694ea56ec1b9d7fe0"
+        },
+        {
+          "name": "_an",
+          "sha256": "246c3c6f3edfe7df92a10cd495982b1dae9d133b54b39b6d7140c13e1dac3653"
+        },
+        {
+          "name": "Sar",
+          "sha256": "484331abe0ee38e3846a8c8ab6e5ce7517f6a6588dee85715310bab39b75808f"
+        },
+        {
+          "name": "_wi",
+          "sha256": "1b8ebf4596d96f10b0b303363d1ed7fdc4fc0d80a5c269c6d8cc68ec5426d4c9"
+        },
+        {
+          "name": "Swi",
+          "sha256": "fdca511d92e5ba4bb15683985641f5bc74d53c6d6864be16258ea4167cacd84b"
+        }
+      ],
+      "imports": [
+        {
+          "local": "n$default",
+          "from": "node:path",
+          "name": "default",
+          "via": "node:path:default",
+          "kind": "node"
+        },
+        {
+          "local": "n$join",
+          "from": "node:path",
+          "name": "join",
+          "via": "node:path:join",
+          "kind": "node"
+        },
+        {
+          "local": "p$lstat",
+          "from": "node:fs/promises",
+          "name": "lstat",
+          "via": "node:fs/promises:lstat",
+          "kind": "node"
+        },
+        {
+          "local": "p$readlink",
+          "from": "node:fs/promises",
+          "name": "readlink",
+          "via": "node:fs/promises:readlink",
+          "kind": "node"
+        },
+        {
+          "local": "s$homedir",
+          "from": "node:os",
+          "name": "homedir",
+          "via": "node:os:homedir",
+          "kind": "node"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "A_",
+        "DE",
+        "Dr",
+        "IT",
+        "Ir",
+        "Lr",
+        "Mr",
+        "Or",
+        "Qzt",
+        "Sar",
+        "Swi",
+        "W",
+        "_wi",
+        "eXt",
+        "gan",
+        "pw",
+        "tu",
+        "zr"
+      ]
+    },
+    {
+      "target": "BwweqVUP.mjs",
+      "source": "index.chunk-BwweqVUP.js",
+      "sourceSha256": "91c72aa43defbe7ab417a12688fd1906af6faf3aad1c15149f9fe35bdee4bd9e",
+      "sha256": "53900a4ffe37a81cfc03129ccf27e7ac4dce3a67c1896ead2f34bba1362a38e3",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "n",
+          "sha256": "93bc723144f9ce59b1c92ee82f0bb5103135c5afae485e1a762dd41ef5b86ae9"
+        },
+        {
+          "name": "i",
+          "sha256": "3d9f1686a0bd2836f3fa8e79e461a1bcafa007a23c42d94622b26fa06e8fe966"
+        },
+        {
+          "name": "a",
+          "sha256": "793e6789ba06f164d7c08da8ec434db433dbe8de1b02a8f30da982347100f640"
+        },
+        {
+          "name": "o",
+          "sha256": "ac8b57f8252f58b65e4bed8c0e1769d4e4cbcc4d97edd1650b5911c28e5f32f5"
+        },
+        {
+          "name": "l",
+          "sha256": "0240167ffbf0d68693e9bd7113b59655946e92b1b28dbfa04202924a96ca689d"
+        },
+        {
+          "name": "f",
+          "sha256": "e95ac723035e302a307d98b2558651f6d4ce5335ad4673923bb665042519a6e6"
+        }
+      ],
+      "imports": [
+        {
+          "local": "e$c0",
+          "from": "./CiiI592G.mjs",
+          "name": "tu",
+          "via": "index.chunk-CiiI592G.js:c0",
+          "kind": "generated"
+        },
+        {
+          "local": "e$qY",
+          "from": "../../side-sessions-adapters.mjs",
+          "name": "growthBookValue",
+          "via": "index.chunk-CiiI592G.js:qY",
+          "kind": "adapter",
+          "original": "Ry"
+        },
+        {
+          "local": "e$s0",
+          "from": "./CiiI592G.mjs",
+          "name": "W",
+          "via": "index.chunk-CiiI592G.js:s0",
+          "kind": "generated"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "f",
+        "i",
+        "n",
+        "o"
+      ]
+    },
+    {
+      "target": "RKIe-AbR.mjs",
+      "source": "index.chunk-RKIe-AbR.js",
+      "sourceSha256": "40ca8e1907c6dff1ef7bc10f4cbcb5c33b73c49498b99d9eddf34822c5602cc4",
+      "sha256": "97f71a8411c75d5fa8c9813fc3ce7037f8585cec90c136324aa191be8c50676e",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "t",
+          "sha256": "4a374cebeaa40a31f8385e1f15052e1df7d81e5b8709a6e080c117c5b3990ce4"
+        },
+        {
+          "name": "n",
+          "sha256": "d52458a81f5b0715d24e19f5f89b910eb315a0b8799f5d7795eb8228ec4c40aa"
+        },
+        {
+          "name": "r",
+          "sha256": "b4e3f5c5c7b721451106fd95b01749a319bf7290695b440b99980ff2fecd5463"
+        }
+      ],
+      "imports": [
+        {
+          "local": "e$uq",
+          "from": "./CiiI592G.mjs",
+          "name": "Qzt",
+          "via": "index.chunk-CiiI592G.js:uq",
+          "kind": "generated"
+        }
+      ],
+      "exports": {},
+      "sharedExports": [
+        "r"
+      ]
+    },
+    {
+      "target": "side-notes.mjs",
+      "source": "index.chunk-DAC_J-Sw.js",
+      "sourceSha256": "91979201bccf4fcffbb56d89f4f11d5274003e575acc368ae0c66ac36eb0ec2a",
+      "sha256": "fa88bc30de6b0ac0b52b55eb96e69e1bebc2fe5c7e88fe0ec4b18e7857e814cd",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "n",
+          "sha256": "1f3e00f8c243bd057c58d8a5c95d9d98194c48d0286ff6482beaa6be6190ae1b"
+        },
+        {
+          "name": "r",
+          "sha256": "70a011f7dbe921910a6c6b74fc494633cb08de4c1c1d4d8cfcd7c30aa643410f"
+        },
+        {
+          "name": "i",
+          "sha256": "29828bae53e53b51601dfe2dc2a142f80d73e694557a2f5096d49c949c03eeca"
+        },
+        {
+          "name": "a",
+          "sha256": "d75fcd31b8da75609778789a02d040d627f32b13dc9dc8d87162d3f5634491e1"
+        },
+        {
+          "name": "o",
+          "sha256": "98752a76f9505208ad7e665b78034d9a4bac4fd7e0cda79da81f5a321e2a179b"
+        },
+        {
+          "name": "s",
+          "sha256": "76f70656ab33d6226f0c4df1950e4060cbd6e6b9b4f6de482b31aab7f225aff3"
+        },
+        {
+          "name": "c",
+          "sha256": "a184ccbda8a7559269e7d839c88c216d77bd084af7f356de04b77aa1fb0a3131"
+        },
+        {
+          "name": "l",
+          "sha256": "b6ed32bf1a476fe8ce760be41ab2e4bd73f7bad279b1ffd628a0b3a2130dd176"
+        },
+        {
+          "name": "u",
+          "sha256": "5a7bf9b03cf43fbf8b448cb311f3521d196c908b307d097cc6abd1f0589e2039"
+        },
+        {
+          "name": "p",
+          "sha256": "b2c57dbbb7436fcb79827668627296443ff5659bf25e02ff43c53e3e0766bc33"
+        },
+        {
+          "name": "x",
+          "sha256": "94717810249519f1a4c02515f5875d6db07c5fcedc42e2f9898f56cb3ccffde2"
+        },
+        {
+          "name": "S",
+          "sha256": "9b3db360b7ef8ad4709803537c5e4b67c0dde67fe9a407e5f43058c8b17a876d"
+        },
+        {
+          "name": "C",
+          "sha256": "90b4fda67e894f85519b9183e0e78fe59d41571c41d80bb1012f0566f5da8661"
+        },
+        {
+          "name": "R",
+          "sha256": "4cbd0e46496213f11ea8c785b7c1f8a693690c77e2e128ce923971cee06c6fdc"
+        },
+        {
+          "name": "z",
+          "sha256": "c06575c4919ae29fee39f5e069c4c0839f5efb20b5ebcbf7f6af1d119e8c8935"
+        },
+        {
+          "name": "B",
+          "sha256": "eafde59d3be16cde1aa2acad75acd0855b30afda10d06a9f21e2ab1286b34838"
+        },
+        {
+          "name": "V",
+          "sha256": "8a322b2a4a69b85caceae93df36789136936cbabacd4f7dc2fad37c916cd7824"
+        }
+      ],
+      "imports": [
+        {
+          "local": "e$gH",
+          "from": "./CiiI592G.mjs",
+          "name": "pw",
+          "via": "index.chunk-CiiI592G.js:gH",
+          "kind": "generated"
+        }
+      ],
+      "exports": {
+        "s": "reportQuote",
+        "u": "sideSessionTurnNote"
+      },
+      "sharedExports": [
+        "B",
+        "S",
+        "V",
+        "i",
+        "o"
+      ]
+    },
+    {
+      "target": "DGP5WooX.mjs",
+      "source": "index.chunk-DGP5WooX.js",
+      "sourceSha256": "1f4d0affedb7b3d35dc03de0b0299d255690cf975c26b619e1964f9889599f6f",
+      "sha256": "e25b3ae0cbcd1c0294bd6ebc0acbcad2d3d1ced66ee4213614ec99a5b6b746c9",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "fe",
+          "sha256": "d3d84916d483e48d112a75f6a44d6bdfc58e8ce6cc586d9813ec1a4f62bd926c"
+        },
+        {
+          "name": "Ot",
+          "sha256": "07b93b720cb8d67101273eb36e607931e94965d9418aaf61f9d28fdada92025e"
+        }
+      ],
+      "imports": [],
+      "exports": {},
+      "sharedExports": [
+        "Ot",
+        "fe"
+      ]
+    },
+    {
+      "target": "DMDwhENM.mjs",
+      "source": "index.chunk-DMDwhENM.js",
+      "sourceSha256": "c4898ff64d1af9b6354f08a8962e4e4db3c0cb1276d1111857f7f7e47b1e664d",
+      "sha256": "61332c7b1b82b28d7dd452945b2dda9d32989a07ceadd3c18fc6561358130676",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "pe",
+          "sha256": "2936943be460d50a2fcd2465eff009ec513d7ee11652578267c1a588258e6406"
+        }
+      ],
+      "imports": [],
+      "exports": {},
+      "sharedExports": [
+        "pe"
+      ]
+    },
+    {
+      "target": "uxGXbyeS.mjs",
+      "source": "index.chunk-uxGXbyeS.js",
+      "sourceSha256": "422ff4d874fe64b09e9d5ddfaee4f0583c32a183ef674bbd58d855850c10cd94",
+      "sha256": "f4a54319f4186bef2b0be575a5f5a01b0488fd206133391d8c050d5fcadfe7f2",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "Ct",
+          "sha256": "dcdc9b3206f5559d39a21b1fd5c183c3ba1ea866ffe116c59e605fd6c45dde73"
+        },
+        {
+          "name": "Et",
+          "sha256": "6fb76f3c7d00f12d90995cd6bdaa55465f16bb5c90c33cedbf3c1d8dad3e77ac"
+        }
+      ],
+      "imports": [],
+      "exports": {},
+      "sharedExports": [
+        "Et"
+      ]
+    },
+    {
+      "target": "z647PAGk.mjs",
+      "source": "index.chunk-z647PAGk.js",
+      "sourceSha256": "ac2c8ca93ec3b109ad7772d07f20234a8080d57496ee44ec068c3d23f3efc8e0",
+      "sha256": "8bbb91e21c23641531e60c5e72663b5a1aad5b5063214ae4712117407a0674c2",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "t",
+          "sha256": "162823320b1994850af749c19832297e9c1932d897a1ef72d8ba8f7b55e2b87f"
+        },
+        {
+          "name": "n",
+          "sha256": "64cb7ab9300ca7886e361a06cbdccf9e57653ecb65bb1c719e41186c20549f4e"
+        },
+        {
+          "name": "r",
+          "sha256": "8edb78d9c989da82156f5d4912798a02253715d060ff0ed9d433b256e171434f"
+        },
+        {
+          "name": "a",
+          "sha256": "efc19e6ceadbc126196e19f2a33613353377f19d80947f61a6663774178f3f26"
+        },
+        {
+          "name": "l",
+          "sha256": "d7b94488d7a50f9b5e1459ea4d5522d4c63f58c49d4ab5f59c355ad373af9ef2"
+        },
+        {
+          "name": "u",
+          "sha256": "42af346154246ef9ceaf2f97ee706ade3e62606605dffbf74cd2ecd9b8e35771"
+        },
+        {
+          "name": "d",
+          "sha256": "f67d3dd916a3121ce4abef0ad36a1cf3476b7ed75800bb80f90ca7fd43a28a85"
+        },
+        {
+          "name": "f",
+          "sha256": "666ececf39b43a64003ed308091756619067664743997e025337b3a3f0eb172e"
+        },
+        {
+          "name": "p",
+          "sha256": "7365f2fd654f1bd5ee55862d9088e93c7a3e6d15bc6e5d5ec0d2105052a0e3db"
+        },
+        {
+          "name": "m",
+          "sha256": "e700fd30213ccb067ff987ec89afc4bf4b9502b179aad125c1f79f3245e7f368"
+        },
+        {
+          "name": "h",
+          "sha256": "828a52cef815f2d3ae1978d5edd27fc4aab003b5ddba1db0b176267df3c54421"
+        },
+        {
+          "name": "g",
+          "sha256": "cd56d54886ccc1ab2ea702de9ccbbe3060edc4b268beac984f9f9082d01ca4f6"
+        },
+        {
+          "name": "_",
+          "sha256": "e62db6791fbc78e4e61f3aee1429f0666d8ea33bb2a698497ff7f3d302b38445"
+        },
+        {
+          "name": "v",
+          "sha256": "3e03d78a73d3bff2c389e092699e020f1c69124e73ad95f35a8aa7d371f484c7"
+        },
+        {
+          "name": "y",
+          "sha256": "437750009bd6b8e2ec2b5b0c5e2a78a6c93d5a7dd7f9f4ecc0362f699082b56e"
+        },
+        {
+          "name": "b",
+          "sha256": "a66b6979c59649ec60256263d5f4670c54255d0edd8e992457b5f65fddd20798"
+        },
+        {
+          "name": "x",
+          "sha256": "e1272587dfa35e7d4901924931297f89a129d38276a9340615dec96363bb9c64"
+        },
+        {
+          "name": "S",
+          "sha256": "e7bac7961585dc6e23654f80c81bfe3726f8983973fbb0d4d3ab5c7179386774"
+        },
+        {
+          "name": "C",
+          "sha256": "c9e764835fd73e728c96158677c4540c5a0f36681b0b47d2d2c6e10427be06f8"
+        },
+        {
+          "name": "w",
+          "sha256": "52d141f6acf1e64446b12a70adc5402166c3bed94b6cc3e2977051bfb63dfa43"
+        },
+        {
+          "name": "T",
+          "sha256": "c01145736582aac78cee0ef6dd751e9d82a4ecb52482b0446edd6645e2dbd472"
+        },
+        {
+          "name": "E",
+          "sha256": "6ef5615d20fee4f4e33411c00732e1634fb39b33893ccd5c986ad75469d2f883"
+        },
+        {
+          "name": "D",
+          "sha256": "65f87a93b0e42d5cf8633df1e7c5670cbfa0ce0dfc5d38773f06c809f5fd405d"
+        },
+        {
+          "name": "O",
+          "sha256": "c4694f2e93d5c4e7d51f9c5deb75e6cc8be5e1114178c6a45b6fc2c566a0aa8c"
+        },
+        {
+          "name": "k",
+          "sha256": "c6329d5e2abe511b233b7aae23fc5e77aa27d584d812d30a909b122438629565"
+        },
+        {
+          "name": "A",
+          "sha256": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd"
+        },
+        {
+          "name": "j",
+          "sha256": "ec3240a3f597a870825ad851d75a69053c96615dab9764c2ebeec81d2a2cf0d5"
+        },
+        {
+          "name": "M",
+          "sha256": "1fb2fb730e0600ddd0bea42e9f2bbf59dd5b1affb68d27f15340488dfcca0750"
+        },
+        {
+          "name": "N",
+          "sha256": "1fefd017ab27754d3064b1c5118395aace3ed9df63a69d67b133aba2ba95b74c"
+        },
+        {
+          "name": "P",
+          "sha256": "edf7a77210116f53e411a3b80adaaa918af2507b99defabbc3dd5b3d7c1f3ae7"
+        },
+        {
+          "name": "F",
+          "sha256": "a89771793a94c02be4b487c87223c0aed621fb21772e7194582dd5f8cb328834"
+        },
+        {
+          "name": "I",
+          "sha256": "06785ca34fff9fdddbfd30841484ce3b15b34e436d81dafc7e91b17e4badb6f5"
+        },
+        {
+          "name": "L",
+          "sha256": "7d966a70f9f7a90adc574c6d9a82646fc93b73ff90536de36ebffc0781fea4a6"
+        },
+        {
+          "name": "R",
+          "sha256": "d324126357ac30f1a92a615f00d39614410de08db09839d7fe7b43bd7a630994"
+        },
+        {
+          "name": "z",
+          "sha256": "188de29a4a1d6229d37d73466050bdcbb3f6e3a9cc3fdf7eea62abb113f9bb91"
+        },
+        {
+          "name": "B",
+          "sha256": "8e07fcc8cde8cc85fc1b225d8c744bf928c8f76caf2eb99dc88ae77a9408b237"
+        },
+        {
+          "name": "V",
+          "sha256": "b8a423b56933ae7cde936acd378b196eb35be3912521046d426fbe3c478bcbcc"
+        },
+        {
+          "name": "W",
+          "sha256": "89a5e32b5a4e247ec048e479acdc1950d36ba67564f546fe073f432b0839fcfc"
+        },
+        {
+          "name": "G",
+          "sha256": "a6175482ff59613649bcbf872111762fc2dfd159fb5d45c7a5899e8a946713b9"
+        }
+      ],
+      "imports": [],
+      "exports": {},
+      "sharedExports": [
+        "G",
+        "W"
+      ]
+    },
+    {
+      "target": "ccd-session.mjs",
+      "source": "index.chunk-BhRpjpId.js",
+      "sourceSha256": "262c2d6a0ac3e3e2e5ea12fce5e1a9c43de686cba09b66200e0c105fb7107b68",
+      "sha256": "8b991c78551c6e937d742078cc512b0bfea304064f284cac88634bcde146071a",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "Te",
+          "sha256": "f671f0abd581d6f57818293b2e3fadb4e28e1bf404dba1c12c26b395fd67662a"
+        },
+        {
+          "name": "Ee",
+          "sha256": "d72d206c70aa6085377d44037179ab8372e38434b79216d0affe97b4d4d1efda"
+        },
+        {
+          "name": "De",
+          "sha256": "1c29e83df9f51bce8dc94009a73ff442b0b2c057019724769d3cc9363819ff40"
+        },
+        {
+          "name": "Oe",
+          "sha256": "d2301dffdf8a6816640bfae13893212fa6b6df9d54dd88ce12207f4476f90e3d"
+        },
+        {
+          "name": "ke",
+          "sha256": "fa7aad57d4f2f1027fa5c106ea62df030b29497af228ba175821b11e324cc3b4"
+        },
+        {
+          "name": "Ae",
+          "sha256": "32f8265f5be7940fdcbcee676d95500393acf551d867cdba0b5271b8a2ad17b6"
+        },
+        {
+          "name": "je",
+          "sha256": "41253ed24cad10f381eaa2364ad400d322fe78bb298ec9150e6ac42ad9f8abee"
+        },
+        {
+          "name": "T",
+          "sha256": "affd302cd8bd09f38a1042ee9a997c3ab46830cec58e8b268f7587fa763635a4"
+        },
+        {
+          "name": "Me",
+          "sha256": "1db0cbddc23889f0a4732de311ce80f3d686059bc016d373a86f28e8d4f21747"
+        },
+        {
+          "name": "f_",
+          "sha256": "6c9aff71fc210195fd0f5344a065034ebac218e66a83edf425a19f2c9a887ac5"
+        },
+        {
+          "name": "p_",
+          "sha256": "098c7b12c4fd86b026d8247819236f9c6470dd9be558c3b8b88bbe1ad06e598c"
+        },
+        {
+          "name": "m_",
+          "sha256": "c4f791d3b1b576880f9f7a002f83d6e9cc802276539d9ff69f95de5804b9bbef"
+        },
+        {
+          "name": "h_",
+          "sha256": "cb104e6189a6b8d0d9b5bb45c4db6d6fcea389e0b2cbd8f50f52207ac6cee584"
+        },
+        {
+          "name": "__",
+          "sha256": "40c27eee841cd9b17e6a6e518e732b774f2bbbd8d57bf6c243a3cee89ff54931"
+        },
+        {
+          "name": "v_",
+          "sha256": "830b4732d33cc9674af2f96c20eb314b1731b3e547712f596ac393672770c390"
+        },
+        {
+          "name": "y_",
+          "sha256": "d79b26b79171cd145f037de3ee6ae9e63c1f718779b0ee4c595a23034ba863a5"
+        },
+        {
+          "name": "Av",
+          "sha256": "3495ea00c4c3c4a60f37e14329e355e2d8184882ae8b6b7ec966e92f9220f7a5"
+        },
+        {
+          "name": "Qv",
+          "sha256": "02dc70b8e5929392c60b1e34f631996372e0bb7728fe24a6e075e308a55b8b23"
+        },
+        {
+          "name": "$v",
+          "sha256": "892859de79482122aa03614d0d18cf1d6011b7be82955f8cba9f0774d0b53d58"
+        },
+        {
+          "name": "ey",
+          "sha256": "c76c40a2189989c9425beb3a21ef8ad1cda6fe6121717423787aa6e2ca9cb872"
+        },
+        {
+          "name": "ty",
+          "sha256": "04f1bb14f6e5cbb36fc513c1dde3d7a78f14df34a4d8bdc0637bb5b796b6bfbe"
+        },
+        {
+          "name": "ny",
+          "sha256": "a92abf1bbc5fed9ed9cfc12e422ea473dbf8db004ed6ce0ecab23e43ed7cd66d"
+        },
+        {
+          "name": "ry",
+          "sha256": "e3107a7524c54f21d97910ff05a14b2743fcedd7c3fdfcacbe835a711fbeb1f1"
+        },
+        {
+          "name": "iy",
+          "sha256": "49a2937ebda37915a34eef572e8fee857de25931bae09d25d0fed5f5af70ee39"
+        },
+        {
+          "name": "ay",
+          "sha256": "39d8b3c9690598924260261f5fd2738fbc96b611b0e9afad1f6f9cfd0f8dc1fa"
+        },
+        {
+          "name": "oy",
+          "sha256": "7f6095119094084471dfa979e30c02c1280c7589d3cba3fd04096aa77f067357"
+        },
+        {
+          "name": "sy",
+          "sha256": "bb009a6e4c95369efdf93b0daba460621b9394df7db2e6516daa5a848b696b52"
+        },
+        {
+          "name": "$y",
+          "sha256": "9ff58bbc5ea8cba048900ba5778629304df9df2f68721cd27320a46a2c66d1f0"
+        },
+        {
+          "name": "eb",
+          "sha256": "2e9bf060b95c9e370ee6fd45d4ac55d345b65f64f0d5fc83e14144a19afff785"
+        },
+        {
+          "name": "rb",
+          "sha256": "0bc6a4c5372f35adf4f7b36b0e54d5e7d1d62b43866ea855050a17b449e4c5e0"
+        },
+        {
+          "name": "ob",
+          "sha256": "84543166b49127ce2c6c1eaacdf88959fcf974c2ff64cbe70b8d0afae65ec1bb"
+        },
+        {
+          "name": "sb",
+          "sha256": "0426bf3ab2d0572bc2f4c8154d4e87de069ac82b0367dfccaf85bc4d4657f945"
+        },
+        {
+          "name": "cb",
+          "sha256": "1416b48fd53ea23e7c8b6df8780fd98d0d2e9c6bad53ae46e53c20a106d5b4b2"
+        },
+        {
+          "name": "ub",
+          "sha256": "92631df519510449fb4684f6e519359a2840ff8a2ff500dd8a41151f8272e23c"
+        },
+        {
+          "name": "db",
+          "sha256": "e2e866de5d65f63942408199b71b44f0e8d2934e37b32904d62928184b78ce75"
+        },
+        {
+          "name": "fb",
+          "sha256": "90d02a3cee11a6d832546ef97158dd9cecedbcfa921f2a50d0074880adb2535d"
+        },
+        {
+          "name": "pb",
+          "sha256": "eaaa43e872771c06fef6b510efff717f044f21506f3a5068836626fbbc445868"
+        },
+        {
+          "name": "mb",
+          "sha256": "f5628b3adc64796e871747f6342907fa1d37ad43d3a7ac4e5c691674b864b2ff"
+        },
+        {
+          "name": "hb",
+          "sha256": "63d40a42653b55ae9e24ac940dc01df7a7aeb086d4f17d8dcc56039bcf7cc5af"
+        },
+        {
+          "name": "wb",
+          "sha256": "e437283c4687bb3090800e85da0d4342ea7e2aeba68aa6710a9bbf0ceb8595b4"
+        },
+        {
+          "name": "Eb",
+          "sha256": "7e53fd860770a411cee56bcb304893ab3dea7a3ab44a8ec3684bc848cfb48aaf"
+        },
+        {
+          "name": "Db",
+          "sha256": "08797a6f5b2125c3a1bf68e3bc6073fe54b2f54abfa101add6ddbd4d3bf7bda7"
+        },
+        {
+          "name": "Nb",
+          "sha256": "118b35bfc9c3c65eb4db0f75ba993e2bbd792a72f3563db10cf17de989562379"
+        },
+        {
+          "name": "Pb",
+          "sha256": "a4a415e26e8c010cec773462eda31ba707ad67a90790946946bee46b3b060295"
+        },
+        {
+          "name": "Fb",
+          "sha256": "557a7bdcca06e2ee63157878cf9e9718ff810e35251f9eadd7d5cb8d8b8e6d20"
+        },
+        {
+          "name": "Ib",
+          "sha256": "84130286a04493ca28e2bb4f606f1d7343c2dc89bebde81734b970ea50f2f460"
+        },
+        {
+          "name": "Lb",
+          "sha256": "dc379f7cfe101b5021c08b040ab65fd911a63073051f9425831ddba12f7e4724"
+        },
+        {
+          "name": "Rb",
+          "sha256": "c9d056ea715597bf82e67ffa66bf64a3da20a0845e82443cf831bed93ab20033"
+        },
+        {
+          "name": "zb",
+          "sha256": "e9f41d56e143bae8eff117019e321207df4eacdca418a047d855597278430918"
+        },
+        {
+          "name": "Wb",
+          "sha256": "87dfe41ce712b6cb9ce52a2a588506201c4781ee561cc8073ec6182b17b387b7"
+        },
+        {
+          "name": "Gb",
+          "sha256": "1fd5e1045fef96aa48120abbc814042f73b916b9142459ab0721c61c55f899f6"
+        },
+        {
+          "name": "Kb",
+          "sha256": "56e6f0e92fb977af1dae9c06bd2db1cd9bfb7b37184cc142671e15cd1d672ccb"
+        },
+        {
+          "name": "qb",
+          "sha256": "fa3770e0bea3d98a4792f8e68666c59a8f49cbc7cdc0f36fc57da98dce816339"
+        },
+        {
+          "name": "Jb",
+          "sha256": "63c27d3d5e903185ce477f9ba30fa3c09441fdc106e9a11b38a1f289e771c037"
+        },
+        {
+          "name": "Yb",
+          "sha256": "96ea863cfc9b06d3b16d277da84d24d6275e76b4dcb0208a4c9a0efbbafa86fa"
+        },
+        {
+          "name": "Xb",
+          "sha256": "29be6f1a68bccd1f954ec2cc4811ec756050cb7b1329f6e43721b1f04a21fa1a"
+        },
+        {
+          "name": "Zb",
+          "sha256": "6108847dcc5d737921476395820e62727e0254cda104a3034f9b6979342bde08"
+        },
+        {
+          "name": "Qb",
+          "sha256": "90c1043369ae54929ab971f15e4c7f62d246d77cb920f8d6e47960a630a3ba3c"
+        },
+        {
+          "name": "$b",
+          "sha256": "66b959e7e4c3a7efae90b2151c8f1eade6886062a42595d0178810c76cb316da"
+        },
+        {
+          "name": "ex",
+          "sha256": "5cbf82947f51913478039606ca9d7c0481ea40e3a528faf3e13465318ef7b6e4"
+        },
+        {
+          "name": "tx",
+          "sha256": "754ebbca11c38f26e9f056b39d0eaab2ada3b71de23629429b9820e60e0c3df8"
+        },
+        {
+          "name": "nx",
+          "sha256": "d2fcd28b2b65754b97b74a471c076aadcb945d0cc4a294ec2ae89b65704b22df"
+        },
+        {
+          "name": "ix",
+          "sha256": "965c3bcef45d3f915cb915c4aa7507d88c7fa1c023af60fd65e09a9fc445251e"
+        },
+        {
+          "name": "ax",
+          "sha256": "58afd73cdcbdec24bfbeab996026a00010e4b8e1a9907b64026a9c0df82ed42d"
+        },
+        {
+          "name": "ox",
+          "sha256": "3954a41c155308befa7d8bb9a16c856459d710794a591b66337f1c2591a4dad4"
+        },
+        {
+          "name": "sx",
+          "sha256": "3982735126fe2ca7a05feab547b9250d847f8f6233a0e76bca22c82ffda8857a"
+        },
+        {
+          "name": "cx",
+          "sha256": "d5652827e9075ce632021c05c2aca8539a68ab979bb5975060d72fdad91abaf7"
+        },
+        {
+          "name": "lx",
+          "sha256": "666cd01f19bda125e02a5ca8b176411a1fa278656f1abb496c0adfaf08759062"
+        },
+        {
+          "name": "ux",
+          "sha256": "a0a31895d87d369908119f89914b5619efaf8eddd829fed3b4190032b3403363"
+        },
+        {
+          "name": "dx",
+          "sha256": "a2ace8bd82828612430973b9f94ee023011ef27c5f6ae4230e28cd17f744eb2f"
+        },
+        {
+          "name": "fx",
+          "sha256": "4a577d2448f49c8a8f3e01f52769c97c8f7f45d1ad22718cfc6435f9fb83c3dc"
+        },
+        {
+          "name": "px",
+          "sha256": "1cbda9c6261b4501904c0fd5b76efa134a24286b847a90cd0061b1057578598d"
+        },
+        {
+          "name": "mx",
+          "sha256": "d023c6063591a135b7832a31de784a6c4399097208eb53c374539fdecff1de63"
+        },
+        {
+          "name": "hx",
+          "sha256": "37cabfc6bf334e1787fe17dffc98bff9684536d924bb6f7b5400c983acab2903"
+        },
+        {
+          "name": "gx",
+          "sha256": "e995d3ec83a1adf14d01f2d3c23aa9f74fdbbf1b55001c26b2394e998d066af5"
+        },
+        {
+          "name": "_x",
+          "sha256": "2134135145c964acfe311c9fd9f6627cd4a5b8798a9dd3c8761a87f8dd80e252"
+        },
+        {
+          "name": "Q",
+          "sha256": "cd469b8c3a9c2d46f90a36fc84389d74a400eb18f0adab1ba930e5ef8b6f27db"
+        },
+        {
+          "name": "vx",
+          "sha256": "36735ea8b1d22c54fbf897caac68e8cad63fccdf9309be74b50231be62a44e94"
+        },
+        {
+          "name": "yx",
+          "sha256": "2cbde9738be66b3768c3b5d3df2bb1de76dc476bcbc9128bdb2976c6b7da9dda"
+        },
+        {
+          "name": "bx",
+          "sha256": "2195852e32bede4af975eb2eab003ccc72cd36e58a584b89a3e153d3a077300d"
+        }
+      ],
+      "imports": [
+        {
+          "local": "C$default",
+          "from": "node:path",
+          "name": "default",
+          "via": "node:path:default",
+          "kind": "node"
+        },
+        {
+          "local": "C$isAbsolute",
+          "from": "node:path",
+          "name": "isAbsolute",
+          "via": "node:path:isAbsolute",
+          "kind": "node"
+        },
+        {
+          "local": "C$posix",
+          "from": "node:path",
+          "name": "posix",
+          "via": "node:path:posix",
+          "kind": "node"
+        },
+        {
+          "local": "C$win32",
+          "from": "node:path",
+          "name": "win32",
+          "via": "node:path:win32",
+          "kind": "node"
+        },
+        {
+          "local": "ce$n",
+          "from": "./BwweqVUP.mjs",
+          "name": "o",
+          "via": "index.chunk-BwweqVUP.js:n",
+          "kind": "generated"
+        },
+        {
+          "local": "ce$r",
+          "from": "./BwweqVUP.mjs",
+          "name": "i",
+          "via": "index.chunk-BwweqVUP.js:r",
+          "kind": "generated"
+        },
+        {
+          "local": "ce$s",
+          "from": "./BwweqVUP.mjs",
+          "name": "n",
+          "via": "index.chunk-BwweqVUP.js:s",
+          "kind": "generated"
+        },
+        {
+          "local": "ce$u",
+          "from": "./BwweqVUP.mjs",
+          "name": "f",
+          "via": "index.chunk-BwweqVUP.js:u",
+          "kind": "generated"
+        },
+        {
+          "local": "d$t",
+          "from": "./DMDwhENM.mjs",
+          "name": "pe",
+          "via": "index.chunk-DMDwhENM.js:t",
+          "kind": "generated"
+        },
+        {
+          "local": "ge$promises",
+          "from": "node:fs",
+          "name": "promises",
+          "via": "node:fs:promises",
+          "kind": "node"
+        },
+        {
+          "local": "h$i",
+          "from": "./z647PAGk.mjs",
+          "name": "W",
+          "via": "index.chunk-z647PAGk.js:i",
+          "kind": "generated"
+        },
+        {
+          "local": "h$o",
+          "from": "./z647PAGk.mjs",
+          "name": "G",
+          "via": "index.chunk-z647PAGk.js:o",
+          "kind": "generated"
+        },
+        {
+          "local": "l$_",
+          "from": "./side-notes.mjs",
+          "name": "o",
+          "via": "index.chunk-DAC_J-Sw.js:_",
+          "kind": "generated"
+        },
+        {
+          "local": "l$a",
+          "from": "./side-notes.mjs",
+          "name": "S",
+          "via": "index.chunk-DAC_J-Sw.js:a",
+          "kind": "generated"
+        },
+        {
+          "local": "l$b",
+          "from": "./side-notes.mjs",
+          "name": "i",
+          "via": "index.chunk-DAC_J-Sw.js:b",
+          "kind": "generated"
+        },
+        {
+          "local": "l$o",
+          "from": "./side-notes.mjs",
+          "name": "B",
+          "via": "index.chunk-DAC_J-Sw.js:o",
+          "kind": "generated"
+        },
+        {
+          "local": "l$t",
+          "from": "./side-notes.mjs",
+          "name": "V",
+          "via": "index.chunk-DAC_J-Sw.js:t",
+          "kind": "generated"
+        },
+        {
+          "local": "moveToCloudChunk",
+          "from": "../../side-sessions-adapters.mjs",
+          "name": "moveToCloudChunk",
+          "via": "index.chunk-B_TMLPD5.js (dynamic require)",
+          "kind": "adapter"
+        },
+        {
+          "local": "o$n",
+          "from": "./DGP5WooX.mjs",
+          "name": "Ot",
+          "via": "index.chunk-DGP5WooX.js:n",
+          "kind": "generated"
+        },
+        {
+          "local": "o$v",
+          "from": "./DGP5WooX.mjs",
+          "name": "fe",
+          "via": "index.chunk-DGP5WooX.js:v",
+          "kind": "generated"
+        },
+        {
+          "local": "r$i",
+          "from": "./uxGXbyeS.mjs",
+          "name": "Et",
+          "via": "index.chunk-uxGXbyeS.js:i",
+          "kind": "generated"
+        },
+        {
+          "local": "se$t",
+          "from": "./RKIe-AbR.mjs",
+          "name": "r",
+          "via": "index.chunk-RKIe-AbR.js:t",
+          "kind": "generated"
+        },
+        {
+          "local": "sessionManagerChunk",
+          "from": "../../side-sessions-adapters.mjs",
+          "name": "sessionManagerChunk",
+          "via": "index.chunk-D5UeOeQn.js (dynamic require)",
+          "kind": "adapter"
+        },
+        {
+          "local": "t$$4",
+          "from": "./CiiI592G.mjs",
+          "name": "Dr",
+          "via": "index.chunk-CiiI592G.js:$4",
+          "kind": "generated"
+        },
+        {
+          "local": "t$$d",
+          "from": "./CiiI592G.mjs",
+          "name": "Swi",
+          "via": "index.chunk-CiiI592G.js:$d",
+          "kind": "generated"
+        },
+        {
+          "local": "t$Bz",
+          "from": "./CiiI592G.mjs",
+          "name": "DE",
+          "via": "index.chunk-CiiI592G.js:Bz",
+          "kind": "generated"
+        },
+        {
+          "local": "t$G4",
+          "from": "./CiiI592G.mjs",
+          "name": "Ir",
+          "via": "index.chunk-CiiI592G.js:G4",
+          "kind": "generated"
+        },
+        {
+          "local": "t$K4",
+          "from": "./CiiI592G.mjs",
+          "name": "zr",
+          "via": "index.chunk-CiiI592G.js:K4",
+          "kind": "generated"
+        },
+        {
+          "local": "t$KY",
+          "from": "../../side-sessions-adapters.mjs",
+          "name": "growthBookOn",
+          "via": "index.chunk-CiiI592G.js:KY",
+          "kind": "adapter",
+          "original": "Ly"
+        },
+        {
+          "local": "t$Q4",
+          "from": "./CiiI592G.mjs",
+          "name": "Or",
+          "via": "index.chunk-CiiI592G.js:Q4",
+          "kind": "generated"
+        },
+        {
+          "local": "t$Uz",
+          "from": "./CiiI592G.mjs",
+          "name": "gan",
+          "via": "index.chunk-CiiI592G.js:Uz",
+          "kind": "generated"
+        },
+        {
+          "local": "t$Y4",
+          "from": "./CiiI592G.mjs",
+          "name": "Lr",
+          "via": "index.chunk-CiiI592G.js:Y4",
+          "kind": "generated"
+        },
+        {
+          "local": "t$hG",
+          "from": "./CiiI592G.mjs",
+          "name": "eXt",
+          "via": "index.chunk-CiiI592G.js:hG",
+          "kind": "generated"
+        },
+        {
+          "local": "t$lV",
+          "from": "./CiiI592G.mjs",
+          "name": "IT",
+          "via": "index.chunk-CiiI592G.js:lV",
+          "kind": "generated"
+        },
+        {
+          "local": "t$lf",
+          "from": "./CiiI592G.mjs",
+          "name": "_wi",
+          "via": "index.chunk-CiiI592G.js:lf",
+          "kind": "generated"
+        },
+        {
+          "local": "t$q4",
+          "from": "./CiiI592G.mjs",
+          "name": "Mr",
+          "via": "index.chunk-CiiI592G.js:q4",
+          "kind": "generated"
+        },
+        {
+          "local": "t$qY",
+          "from": "../../side-sessions-adapters.mjs",
+          "name": "growthBookValue",
+          "via": "index.chunk-CiiI592G.js:qY",
+          "kind": "adapter",
+          "original": "Ry"
+        },
+        {
+          "local": "t$rE",
+          "from": "./CiiI592G.mjs",
+          "name": "Sar",
+          "via": "index.chunk-CiiI592G.js:rE",
+          "kind": "generated"
+        },
+        {
+          "local": "t$yZ",
+          "from": "./CiiI592G.mjs",
+          "name": "A_",
+          "via": "index.chunk-CiiI592G.js:yZ",
+          "kind": "generated"
+        },
+        {
+          "local": "w$randomBytes",
+          "from": "node:crypto",
+          "name": "randomBytes",
+          "via": "node:crypto:randomBytes",
+          "kind": "node"
+        }
+      ],
+      "exports": {
+        "bx": "sessionServerDefinition",
+        "$v": "STARTING_OTHER_SESSIONS",
+        "Qv": "LINK_SESSIONS",
+        "iy": "sideSessionPrompt",
+        "oy": "sideSessionChildNote",
+        "ay": "sharedNotesLine",
+        "Eb": "sideSessionBrief",
+        "eb": "sideSessionTitle",
+        "Db": "proposalTldr",
+        "cb": "enqueueProposal",
+        "Me": "stripReservedTags",
+        "h_": "childModel",
+        "y_": "childEffort",
+        "v_": "isEffort",
+        "__": "EFFORTS",
+        "$y": "TASK_ID_PATTERN",
+        "wb": "SESSION_ID_PATTERN"
+      },
+      "sharedExports": []
+    },
+    {
+      "target": "wake.mjs",
+      "source": "index.chunk-D5UeOeQn.js",
+      "sourceSha256": "2172a427f95b24f413af0b8288eae812159138d4a0dfef389b87740ce28a1f64",
+      "sha256": "8c20bf605acaf74a498a6f4ea527f5887ec9d16786395a5307c7c5df3e47e8ab",
+      "referenceVersion": "2.31226.0",
+      "bindings": [
+        {
+          "name": "UP",
+          "sha256": "1d5212b26cee2aad08ecc24fa7423022ce114a533129214ed226bab9b9e65479"
+        },
+        {
+          "name": "CF",
+          "sha256": "221ff10847b52e375d2fa420004f5917c0e7ca2d594935bb62c6fbb77d21e352"
+        }
+      ],
+      "imports": [],
+      "exports": {
+        "CF": "SIDE_SESSIONS_EVENT",
+        "UP": "LINKED_ROSTER"
+      },
+      "sharedExports": []
+    }
+  ]
+}

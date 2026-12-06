@@ -1,0 +1,7 @@
+/* port-v01: the archived note's kept-worktree sentence and second action, on 0.1's .archive-notice line
+   (source-titlebar.css: centred, muted 12px, accent underlined text buttons). It wraps instead of overflowing. */
+.archive-notice { flex-wrap: wrap; align-items: baseline; text-align: center; }
+.archive-notice-text { min-width: 0; }
+.archive-notice-actions { display: inline-flex; gap: 10px; }
+.archive-notice button:disabled { opacity: .55; cursor: default; }
+.archive-notice button.archive-notice-discard { color: var(--cds-text-danger, var(--cds-text-accent)); }

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPreviewSettingsMenu } from './generated/code-editor/preview-settings-menu.mjs';
 import { createPreviewPaneMenu } from './generated/code-editor/preview-pane-menu.mjs';
 import { SourceMenu, menuTriggerProps } from './source-menu.jsx';
@@ -7,6 +7,8 @@ import { SourceTooltip } from './source-tooltip.jsx';
 import { SourceConfirmationDialog } from './source-dialog.jsx';
 import { useRoutineIntl } from './source-routine-adapters.jsx';
 import { t } from '../electron/i18n/index.mjs';
+import { autoOpenFilesStore } from './auto-open-files-model.mjs';
+import { AUTO_OPEN_FILES_LABEL, withAutoOpenFilesItem } from './preview-auto-open-menu.mjs';
 
 const RootContext = createContext(null), NestedContext = createContext(false);
 function Root({ children, onOpenChange }) {
@@ -38,16 +40,35 @@ function useOptionalStable(callback) {
 }
 const Button = ({ tooltip, ...props }) => <SourceSettingsButton iconSize="auto" {...props} />;
 const MenuHost = { ...SourceMenu, Root, Trigger, Popup, Submenu };
-const { Menu: PaneMenu } = createPreviewPaneMenu({ Menu: MenuHost, Button, Tooltip: SourceTooltip, Provider: React.Fragment,
+const { Menu: SlicedPaneMenu } = createPreviewPaneMenu({ Menu: MenuHost, Button, Tooltip: SourceTooltip, Provider: React.Fragment,
   useIntl: useRoutineIntl, usePortal: () => undefined, collisionPadding: 8,
   isTextInput: node => !!node?.closest?.('input,textarea,[contenteditable=true]'), asElement: node => node?.nodeType === 1 ? node : null,
   useOwnerWindow: () => typeof window === 'undefined' ? null : window,
 });
+// 0.3 → 0.1 port: the "Auto-open files Claude writes" item (preview-auto-open-menu.mjs), added to the sliced sections.
+const AutoOpenItemContext = createContext(null);
+function PaneMenu(props) {
+  const extra = useContext(AutoOpenItemContext);
+  const sections = useMemo(() => withAutoOpenFilesItem(props.sections, extra?.option, extra?.after), [props.sections, extra]);
+  return <SlicedPaneMenu {...props} sections={sections} />;
+}
 const ConfirmDialog = ({ open, onOpenChange, description, ...props }) => open
   ? <SourceConfirmationDialog {...props} body={description} onCancel={() => onOpenChange(false)} /> : null;
 const source = createPreviewSettingsMenu({ useOptionalStable, PaneMenu, ConfirmDialog, useIntl: useRoutineIntl });
 export const SourcePreviewClearDataDialog = source.ClearDataDialog;
-export function SourcePreviewSettingsMenu({ labels, ...props }) {
+/** cf580efe9: `autoOpenFiles` (enabled) and `onAutoOpenFilesChange` — the write only while the key is known and the pane
+ * belongs to a session (every host session is local). */
+export function useAutoOpenFilesMenuProps(sessionId, store = autoOpenFilesStore) {
+  const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  return { autoOpenFiles: state.enabled, onAutoOpenFilesChange: state.hasKey && sessionId ? store.set : undefined };
+}
+export function SourcePreviewSettingsMenu({ labels, autoOpenFiles, onAutoOpenFilesChange, ...props }) {
   const translated = Object.fromEntries(Object.entries(source.labels).map(([key, value]) => [key, t(value)]));
-  return <source.Menu paneName={t('Preview')} {...props} labels={{ ...translated, ...labels }} />;
+  const shown = { ...translated, ...labels };
+  const extra = useMemo(() => ({ after: shown.openLinksInPreview,
+    option: onAutoOpenFilesChange ? { label: t(AUTO_OPEN_FILES_LABEL), checked: autoOpenFiles, onChange: onAutoOpenFilesChange } : null }),
+  [shown.openLinksInPreview, autoOpenFiles, onAutoOpenFilesChange]);
+  return <AutoOpenItemContext.Provider value={extra}>
+    <source.Menu paneName={t('Preview')} {...props} labels={shown} />
+  </AutoOpenItemContext.Provider>;
 }

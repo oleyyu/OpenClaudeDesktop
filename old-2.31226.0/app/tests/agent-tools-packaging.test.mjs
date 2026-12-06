@@ -39,13 +39,16 @@ test.before(async () => {
   filter = userPathFilter(opts);
 });
 
-const TOOL_FILES = ['agent-tools-server.mjs', 'agent-tools-host.cjs', 'agent-tools-instructions.cjs', 'agent-tool-approval.cjs', 'agent-tools/preview.mjs', 'agent-tools/terminal.mjs',
-  'preview-launch.mjs', 'terminal-model.mjs'];
+const TOOL_FILES = ['agent-tools-server.mjs', 'agent-tools-opencode.mjs', 'agent-tools-host.cjs', 'agent-tools-instructions.cjs', 'agent-tool-approval.cjs', 'agent-tools/preview.mjs', 'agent-tools/terminal.mjs',
+  'preview-launch.mjs', 'terminal-model.mjs',
+  'fs-paths.cjs', 'generated/r3b-preview-launch-fields.mjs',
+  // Side sessions (scripts/extract-side-sessions.mjs): the instructions append the official "Starting other sessions" prompt; session.mjs serves the original ccd_session server.
+  'generated/side-sessions/prompts.cjs', 'generated/side-sessions/ccd-session.mjs', 'side-sessions.mjs', 'side-sessions-adapters.mjs'];
 
 test('the package script keeps the agent tools server, its host and the tool modules (inside app.asar, not unpacked)', async () => {
   for (const file of TOOL_FILES) assert.equal(await filter(path.join(app, 'electron', file)), true, `electron/${file} is packaged`);
   // Only node-pty's prebuilds are unpacked: the server is plain JavaScript read through Electron's asar support.
-  assert.deepEqual(opts.asar, { unpackDir: 'node_modules/node-pty/prebuilds' });
+  assert.deepEqual(opts.asar, { unpackDir: '{node_modules/node-pty/prebuilds,native/computer-use/build}' });
 });
 
 test('from inside app.asar, Electron as Node runs the host with the real tool modules and the stdio server a core starts', { timeout: 60000 }, async () => {

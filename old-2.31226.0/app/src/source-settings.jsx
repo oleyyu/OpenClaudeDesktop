@@ -40,13 +40,21 @@ import { SourceToolProfilesSettings } from './source-settings-tool-profiles.jsx'
 import { SourceCoresSettings } from './source-settings-cores.jsx';
 import { SourceThemeSettings } from './source-settings-theme.jsx';
 import { SourceModelsSettings } from './source-settings-models.jsx';
-import { withEffortDefaults } from '../electron/prefs/model-settings.mjs';
+import { bootModelsCoreId, namedModels } from './model-names-model.mjs';
 import { personaGroup } from './source-settings-persona.jsx';
 import { SettingRow } from './source-settings-kit.jsx';
 import { SourceInstructionsSettings } from './source-settings-instructions.jsx';
-import { settingsNavSections, settingsInitialFocus, NOTIFICATION_LEVEL_ITEMS, notificationLevel, drawAttentionDisabled, keepAwakeEnabled, PREVIEW_STORAGE_ITEMS, previewStorageChoice, promptSuggestionsEnabled } from './settings-shell-model.mjs';
+// port-v01-shell (from 0.3): Settings › Privacy (export data) and Settings › Memory.
+import { SourceSettingsPrivacy } from './source-settings-privacy.jsx';
+import { SourceSettingsMemory } from './source-settings-memory.jsx';
+import { QUICK_ENTRY_SETTING, quickEntrySettingCopy } from './quick-entry-setting.mjs';
+import { isMacPlatform } from './pane-keys-model.mjs';
+import { SourceCoworkSettings } from './source-cowork-settings.jsx';
+import { settingsNavSections, settingsInitialFocus, NOTIFICATION_LEVEL_ITEMS, notificationLevel, drawAttentionDisabled, keepAwakeEnabled, keepAwakeOnBatteryEnabled, PREVIEW_STORAGE_ITEMS, previewStorageChoice, promptSuggestionsEnabled } from './settings-shell-model.mjs';
 import { previewLinksStore } from './preview-links-model.mjs';
 import { SourcePreviewAllowedSites } from './source-preview-allowed-sites.jsx';
+import { computerUseBackendValue, computerUseSettingsGroup, useAgentDesktopStatus, useComputerUseGrants, useComputerUseInstalledApps, useComputerUsePreferredMode, useComputerUseProbe } from './source-settings-computer-use.jsx';
+import { chromeExtensionSettingsGroup, useChromeBridgeStatus } from './source-settings-chrome-extension.jsx';
 const noCatalogSubscription=()=>()=>{};
 const emptyCatalog=()=>EMPTY_SETTINGS_CATALOG;
 
@@ -112,10 +120,16 @@ const ALLOWED_SITES_LAYER = Object.freeze({ base: 520, z: 520 });
 const tabs = [
   // Light / Dark is chosen on General (the Theme page only points there): 'dark mode' finds General.
   {id:'preferences',label:'General',icon:'Settings',group:'Settings',keywords:['preferences','dark mode','light mode']},
-  // ZC :2468-2482 pushes Usage straight after General (Privacy and Billing, between them, have no local page).
+  // port-v01-shell (0.3): Privacy (ZC lists it after General) exports the chats to a folder on this computer.
+  {id:'privacy',label:'Privacy',icon:'LockShield',group:'Settings',keywords:['export data','export conversations','data','download'],page:SourceSettingsPrivacy},
+  // ZC :2468-2482 pushes Usage after General and Privacy (Billing, between them, has no local page).
   {id:'usage',label:'Usage',icon:'UsageGaugeMiddle',group:'Settings'},
+  // port-v01-shell (0.3): Memory (c6bba3086), kept on this computer (electron/chat-memory.mjs).
+  {id:'memory',label:'Memory',icon:'Memory',group:'Settings',keywords:['memory','remember','past chats','search and reference chats','reset memory','pause memory'],page:SourceSettingsMemory},
   {id:'theme',label:'Theme',icon:'Palette',group:'Settings',keywords:['accent','colors','font size','corner radius','density','appearance'],page:SourceThemeSettings},
   {id:'code',label:'Code',icon:'Code',group:'Settings'},
+  // Cowork port: Settings › Cowork right after Code (official shared-46 pushes "cowork" after Claude Code, icon Tasks).
+  {id:'cowork',label:'Cowork',icon:'Tasks',group:'Settings',keywords:['keep awake','scheduled tasks','working folder','built-in browser'],page:SourceCoworkSettings},
   {id:'instructions',label:'Instructions',icon:'BookText',group:'Settings',keywords:['custom instructions','system prompt','agents.md','project instructions'],page:SourceInstructionsSettings},
   {id:'commands',label:'Commands',icon:'SlashShortcutCommand',group:'Settings',keywords:['slash commands','prompt templates','custom commands'],page:SourceCommandsSettings},
   {id:'profiles',label:'Profiles',icon:'Tool',group:'Settings',keywords:['tool profiles','tools','mcp','turn off tools','disable tools'],page:SourceToolProfilesSettings},
@@ -261,7 +275,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   useEffect(()=>{if(!highlight || !presence.visible)return;return bindSettingsAnchor(presence.popup.current,highlight.id,()=>setHighlight(current=>current===highlight?null:current));},[highlight,tab,presence.visible,presence.popup]);
   useEffect(()=>{if(tab==='usage'&&usageFocused)presence.popup.current?.focus({preventScroll:true});},[tab]);
   const root=presence.popup, search=useRef(null), titleId=useId(), close=useRef(onClose);close.current=onClose;
-  const prefs=appearancePreferences(config), account=boot?.account?.account, models=withEffortDefaults(boot?.models || [], config.modelSettings), chosen=models.find(m=>m.model===model), fast=fastTierForModel(chosen)||speedTiersForModel(chosen)[0]||null, speeds=speedTiersForModel(chosen);
+  const prefs=appearancePreferences(config), account=boot?.account?.account, models=namedModels(boot?.models || [], config, bootModelsCoreId(boot, config)).filter(m=>m.hidden!==true||m.model===model), chosen=models.find(m=>m.model===model), fast=fastTierForModel(chosen)||speedTiersForModel(chosen)[0]||null, speeds=speedTiersForModel(chosen);
   useEffect(()=>{let live=true;fetch('./build-info.json').then(r=>r.json()).then(value=>live&&setBuild(value)).catch(()=>{});return()=>{live=false;};},[]);
   // The opener is read in a layout effect, before any passive effect moves focus: the tab==='usage' effect above
   // is declared first and already focused the popup, so /usage (main.jsx:1352) captured the popup itself and, it
@@ -329,7 +343,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const mcpWritable=boot?.core?.capabilities?.mcpConfigWrite!==false;
   const booleanRow=(id,label,description,{indent=false,checked=!!shownValue(id,config[id]),disabled=false}={})=>({...row(id,label,description,<SettingSwitch label={label} checked={checked} disabled={disabled} onChange={value=>save(id,value)}/>),indent});
   // c71860c77 Jr (:1455-1500) on the Code page only; unset reads as on (index.chunk-ChZ67Jhw.js tV).
-  const awake=key=>keepAwakeEnabled(shownValue(key,config[key]));
+  const awake=key=>key==='keepAwakeOnBattery'?keepAwakeOnBatteryEnabled(shownValue(key,config[key])):keepAwakeEnabled(shownValue(key,config[key]));
   const keepAwake=[booleanRow('keepAwake',t('Keep computer awake while DeepSeek works'),t('Prevent your computer from sleeping while a Code session is running, so long tasks can finish. Your display can still turn off. Closing the laptop lid will still put it to sleep.'),{checked:awake('keepAwake')}),...(awake('keepAwake')?[booleanRow('keepAwakeOnBattery',t('Keep awake on battery power'),'',{indent:true,checked:awake('keepAwakeOnBattery')})]:[])];
   // c71860c77:2240-2275: per-type items, unset reads as Banners, no disabled item.
   const level=id=>notificationLevel(shownValue(id,config[id]));
@@ -348,7 +362,16 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   useEffect(()=>{if(tab!=='code')return undefined;let live=true;
     Promise.resolve(desktopCall('preview-storage-read')).then(value=>{if(live&&value?.previewStorage)setPreviewStorage(previewStorageChoice(value.previewStorage));},()=>{});
     return()=>{live=false;};},[tab]);
-  const accountRows=useAccountSettings({snapshot:boot?.account,auth:boot?.auth,connected:boot?.connected,busy,engine:boot?.connected?engine:accountCore(boot,config),onLogin,onAccountAction,onRefreshAccount,onOpenExternal:url=>desktopCall('external',{url})});
+  const accountRows=useAccountSettings({snapshot:boot?.account,auth:boot?.auth,connected:boot?.connected,busy,engine:boot?.connected?engine:accountCore(boot,config),onLogin,onAccountAction,onRefreshAccount,onOpenExternal:url=>desktopCall('external',{url}),onModelSettings:payload=>desktopCall('model-settings',payload),onReconnect});
+  const cuActive=tab==='general';
+  const cuGrants=useComputerUseGrants(desktopCall,cuActive);
+  const cuProbe=useComputerUseProbe(desktopCall,cuActive);
+  const cuInstalled=useComputerUseInstalledApps(desktopCall,cuActive);
+  const cuPreferredMode=useComputerUsePreferredMode(desktopCall,cuActive);
+  const cuBackend=computerUseBackendValue(shownValue('computerUseBackend',config.computerUseBackend));
+  const cuAgentDesktop=useAgentDesktopStatus(desktopCall,cuActive&&cuBackend==='agent-desktop');
+  const chromeBridge=useChromeBridgeStatus(desktopCall,cuActive);
+  const openSystemSettings=(kind)=>{void desktopCall('watch-record:request-permission',{kind}).catch(()=>{});};
   const groups=[
     {tab:'preferences',title:'Appearance',rows:[
       row('theme',t('Theme'),'',segments('theme',t('Theme'),[{value:'system',label:t('System'),icon:'Computer'},{value:'light',label:t('Light'),icon:'Sun'},{value:'dark',label:t('Dark'),icon:'Moon'}])),
@@ -415,6 +438,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
         row('previewAllowedSites',t('Allowed sites'),t('Sites where DeepSeek can use its Browser tools without a permission prompt.'),
           <SourceSettingsButton variant="secondary" size="sm" onClick={()=>setAllowedSites(true)}>{t('Manage')}</SourceSettingsButton>),
       ]:[]),
+      booleanRow('agentVisualize',t('Interactive visuals'),t('Let DeepSeek render interactive diagrams, charts and HTML widgets inline using show_widget.'),{checked:shownValue('agentVisualize',config.agentVisualize)!==false}),
     ]},
     {tab:'code',title:'Model and permissions',rows:[
       // Disabled only where the original disables: the model and effort pickers while a turn is busy.
@@ -544,8 +568,27 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
       ...(build?.version?[row('version',t('Desktop app version'),'',<span className="ss-version">{build.version}</span>)]:[]),
       row('startup',t('Run on startup'),t('Automatically start OpenClaude Desktop when you log in to your computer.'),<SettingSwitch label={t('Run on startup')} checked={shownValue('runOnStartup',desktop?.desktop?.runOnStartup)===true} disabled={!desktop?.desktop} onChange={enabled=>commit('startup',{runOnStartup:enabled},async()=>{const value=await desktopCall('desktop-startup',{enabled});setDesktop(current=>current?.desktop?{...current,desktop:{...current.desktop,runOnStartup:value===true}}:current);setDesktopRevision(n=>n+1);})}/>),
       booleanRow('menuBarEnabled',t('Menu bar'),t('Show OpenClaude Desktop in the menu bar.')),
+      // Quick Entry (port-v01-shell; quick-entry-setting.mjs): off unless turned on.
+      (({label,description})=>booleanRow(QUICK_ENTRY_SETTING,label,description))(quickEntrySettingCopy(isMacPlatform())),
       row('storage',t('Storage'),t('See how much space OpenClaude Desktop uses on this computer.'),<SourceSettingsButton size="sm" onClick={()=>setStorage(true)}>{t('Manage')}</SourceSettingsButton>),
     ]},
+    ...(desktop!==null?[computerUseSettingsGroup({
+      row,
+      shownValue,
+      config,
+      save,
+      grants:cuGrants.apps,
+      revoke:cuGrants.revoke,
+      busy,
+      preferredMode:cuPreferredMode.mode,
+      onPreferredMode:cuPreferredMode.setMode,
+      teachStatus:cuProbe.teachStatus,
+      permissions:cuProbe.permissions,
+      installedApps:cuInstalled,
+      agentDesktopStatus:cuAgentDesktop,
+      onOpenPermission:()=>openSystemSettings('accessibility'),
+      onOpenSystemSettings:openSystemSettings,
+    }), chromeExtensionSettingsGroup({ row, shownValue, config, save, bridge: chromeBridge, busy })]:[]),
     {tab:'developer',title:'Local MCP servers',rows:[
       row('mcp-config',t('Configuration'),local.mcp,<button disabled={!boot?.connected} onClick={()=>action('mcp-config',()=>desktopCall('desktop-edit-config'))}>{t('Edit config')}</button>),
       ...(desktop?.servers||[]).map(server=>row('mcp-'+server.name,server.name,(server.toolsError&&t(server.toolsError))||`${tn(Object.keys(server.tools||{}).length,'{count} tool','{count} tools')} · ${server.authStatus}`,<span>{t(mcpStatus(server))}</span>)),

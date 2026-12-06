@@ -1,10 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import { Jr as OriginalArtifactGlyph } from './generated/current-chat/c230724a2-BxatGObJ.js';
-import { t, getLocale } from '../electron/i18n/index.mjs';
+import { t, getLocale, getAssistantName, subscribeAssistantName } from '../electron/i18n/index.mjs';
 
 export function useArtifactIntl() {
   const locale = getLocale();
-  return useMemo(() => ({ locale, formatDate: (value, options) => new Intl.DateTimeFormat(locale, options).format(value), formatMessage: ({ defaultMessage }, values) => t(defaultMessage, values) }), [locale]);
+  const assistant = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
+  return useMemo(() => ({ locale, formatDate: (value, options) => new Intl.DateTimeFormat(locale, options).format(value), formatMessage: ({ defaultMessage }, values) => t(defaultMessage, values) }), [locale, assistant]);
 }
 export function ArtifactMessage({ defaultMessage, values = {} }) {
   const message = t(defaultMessage);

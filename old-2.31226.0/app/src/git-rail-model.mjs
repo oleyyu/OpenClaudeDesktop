@@ -8,7 +8,8 @@ import { t, tn } from "../electron/i18n/index.mjs";
 export const COMMIT_TURN_TEXT = "Commit the working tree changes with a sensible message.";
 export const COMMIT_CLEAN_REASON = t("No changes to commit");
 // "DeepSeek" is the assistant-as-actor word t() rewrites to the running core's assistant ("Codex", "GLM", …).
-export const COMMIT_RESPONDING_REASON = t("DeepSeek is working \u2014 wait for the turn to finish");
+export const commitRespondingReason = () => t("DeepSeek is working \u2014 wait for the turn to finish");
+export const COMMIT_RESPONDING_REASON = commitRespondingReason();
 
 /** cc/lc (5590-5600) + reasons 4930-4960 for a local commit-mode session: the
  * action is disabled while the session responds or when the working tree is
@@ -18,7 +19,7 @@ export const COMMIT_RESPONDING_REASON = t("DeepSeek is working \u2014 wait for t
 export function commitAction(status, { responding = false } = {}) {
   const dirty = status?.workingTreeDirty === true;
   const disabled = !dirty || responding;
-  const disabledReason = !dirty ? COMMIT_CLEAN_REASON : responding ? COMMIT_RESPONDING_REASON : undefined;
+  const disabledReason = !dirty ? COMMIT_CLEAN_REASON : responding ? commitRespondingReason() : undefined;
   // c219730b0 gn.commit (SLe default branch → ix[prMode]): the band's commit-mode verb is "Commit changes".
   return { label: t("Commit changes"), text: COMMIT_TURN_TEXT, disabled, disabledReason };
 }
@@ -288,7 +289,7 @@ export function pullRequestAction({ status, identity, responding = false, lookup
   const disabledReason = onBase ? t("Already on the base branch — check out a feature branch first")
     : nothing ? t("No changes to create a PR from")
     : lookup?.status === "pending" ? t("Checking for an existing pull request")
-    : responding ? COMMIT_RESPONDING_REASON : undefined;
+    : responding ? commitRespondingReason() : undefined;
   return { mode: selected, label: prModeLabel(selected), busyLabel: prBusyLabel(selected),
     ...(disabledReason ? { disabledReason } : {}), manualUrl, ...(manualDisabledReason ? { manualDisabledReason } : {}),
     hint: prStatusHint({ lookup, createOffered: !onBase && !nothing }) };

@@ -1,7 +1,9 @@
 // Classic Code sidebar branch: desktop-sidebar.js xF/SF, Ck, rA/oA.
 // Keep this model free of UI/browser state so Codex records remain the source.
-import { hasPendingApproval, latestTurnError } from "./state.js";
+import { hasPendingApproval, isSessionRunning, latestTurnError } from "./state.js";
 import { t, tn } from "../electron/i18n/index.mjs";
+import { sessionProviderGroup } from "./model-menu-model.mjs";
+import { coreLabel, foreignCoreOf } from "./foreign-sessions-model.mjs";
 export const CLASSIC_GROUP_OPTIONS = Object.freeze([
   ["date", "Date"],
   ["project", "Folder"],
@@ -36,7 +38,7 @@ export function normalizeSidebarPreferences(value = {}) {
   const option = (key, options) => options.some(([v]) => v === value[key])
     ? value[key] : DEFAULT_SIDEBAR_PREFERENCES[key];
   return {
-    groupBy: option("groupBy", CLASSIC_GROUP_OPTIONS),
+    groupBy: value.groupBy === "model" || value.groupBy === "core" ? value.groupBy : option("groupBy", CLASSIC_GROUP_OPTIONS),
     sortBy: option("sortBy", CLASSIC_SORT_OPTIONS),
     status: option("status", CLASSIC_STATUS_OPTIONS),
     stateActivityDays: [0, 1, 3, 7, 30].includes(value.stateActivityDays)
@@ -103,14 +105,14 @@ export const CLASSIC_STATE_OPTIONS = Object.freeze([
   ["done", "Completed"],
 ]);
 
-export function sessionState(session, state = {}) {
+export function sessionState(session, state = {}, { connected = true } = {}) {
   if (sessionArchived(session)) return "done";
   // A sub-agent's approval belongs to the session that owns it (state.js
   // hasPendingApproval): the sub-agent thread itself is never a sidebar row.
   const hasApproval = hasPendingApproval(state, session.id);
   // A failed latest turn (state.turnErrors) keeps the pre-turn-card meaning.
   if (hasApproval || state.errors?.[session.id] || latestTurnError(state, session.id) || session.hasError) return "blocked";
-  if (state.active?.[session.id] || session.status?.type === "active" || session.liveStatus === "running") return "working";
+  if (isSessionRunning(session, state, { connected, includeLiveStatus: true })) return "working";
   if (["open", "draft", "approved", "changesRequested", "conflicting"].includes(session.prState)) return "review";
   return "done";
 }
@@ -216,6 +218,8 @@ export function buildSidebarGroups({
   repoIdentities = {}, projectOrder = [],
   // Sessions whose conversation matches the search (a core with full-text search: Codex thread/search), by id.
   contentMatches = null,
+  // Group by › Model (OpenCode): catalog models for provider buckets; Group by › Core: listed cores and running core.
+  models = [], coreList = [], runningCore = null, connected = true,
 } = {}) {
   const prefs = normalizeSidebarPreferences(preferences);
   const query = search.trim().toLocaleLowerCase(locale);
@@ -256,8 +260,43 @@ export function buildSidebarGroups({
   }
   if (prefs.groupBy === "state") {
     for (const [key, label] of CLASSIC_STATE_OPTIONS) {
-      const bucket = rest.filter((session) => sessionState(session, state) === key);
+      const bucket = rest.filter((session) => sessionState(session, state, { connected }) === key);
       if (bucket.length) output.push({ key: `state-${key}`, label: t(label), sessions: bucket, kind: "state" });
+    }
+    return output;
+  }
+  if (prefs.groupBy === "model") {
+    const providerOf = sessionProviderGroup(models), buckets = new Map();
+    for (const session of rest) {
+      const modelId = session.model ?? metadata[session.id]?.model ?? null;
+      const group = providerOf(modelId);
+      const key = group ? group.key : null;
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, bucket = { key: key ? `model:${key}` : "model:other", provider: key, label: group ? group.label : t("Other"), order: group ? group.order : Infinity, sessions: [], recent: null });
+      bucket.sessions.push(session);
+      const at = sessionUpdatedAt(session);
+      if (group && typeof modelId === "string" && (!bucket.recent || at > bucket.recent.at)) bucket.recent = { at, model: modelId };
+    }
+    const sorted = [...buckets.values()].sort((a, b) => (a.provider === null) - (b.provider === null) || a.order - b.order || String(a.label).localeCompare(String(b.label)));
+    for (const { key, provider, label, sessions: rows, recent } of sorted) {
+      output.push({ key, provider, label, sessions: rows, kind: "model", recentModel: recent?.model ?? null });
+    }
+    return output;
+  }
+  if (prefs.groupBy === "core") {
+    const buckets = new Map();
+    for (const core of Array.isArray(coreList) ? coreList : []) {
+      buckets.set(core.id, { key: `core:${core.id}`, core: core.id, label: core.name || coreLabel(core.id), running: core.running === true, sessions: [], kind: "core" });
+    }
+    for (const session of rest) {
+      const coreId = foreignCoreOf(session, runningCore) ?? runningCore;
+      if (!coreId) continue;
+      let bucket = buckets.get(coreId);
+      if (!bucket) buckets.set(coreId, bucket = { key: `core:${coreId}`, core: coreId, label: coreLabel(coreId), running: coreId === runningCore, sessions: [], kind: "core" });
+      bucket.sessions.push(session);
+    }
+    for (const bucket of buckets.values()) {
+      if (bucket.sessions.length || (!query && (coreList.length > 1 || prefs.showEmptyGroups))) output.push(bucket);
     }
     return output;
   }
@@ -443,14 +482,19 @@ export function nestedStubText(hiddenCount, someListed = false) {
 }
 
 /** Lineage parent from real Codex Thread fields (forkedFromId, parentThreadId)
- * or the local fork operation's metadata; never guessed from titles. */
+ * or the local fork operation's metadata; never guessed from titles. A side session (electron/side-sessions.mjs:
+ * metadata spawnedFrom {sessionId, sideSession: true}) nests under the session that started it, as the official
+ * sidebar nests it, until it is detached (lineageDetached). */
+const sideParent = (meta) => meta?.spawnedFrom?.sideSession === true && !meta.lineageDetached && typeof meta.spawnedFrom.sessionId === "string" ? meta.spawnedFrom.sessionId : null;
 export function sessionParentId(session, metadata = {}) {
-  const candidates = [session?.forkedFromId, session?.parentThreadId, metadata[session?.id]?.forkedFrom];
+  const meta = metadata[session?.id];
+  const candidates = [sideParent(meta), session?.forkedFromId, session?.parentThreadId, meta?.forkedFrom];
   const parent = candidates.find((value) => typeof value === "string" && value);
   return parent && parent !== session.id ? parent : null;
 }
 
 export function lineageKind(session, metadata = {}) {
+  if (sideParent(metadata[session?.id])) return "side_session";
   if (typeof session?.forkedFromId === "string" && session.forkedFromId) return "fork";
   if (typeof session?.parentThreadId === "string" && session.parentThreadId) return "side_session";
   return metadata[session?.id]?.forkedFrom ? "fork" : null;
@@ -502,10 +546,10 @@ export function buildNestedRuns(sessions = [], metadata = {}) {
  * the session open in the window, running sessions (local guard) and, for
  * archive, already archived ones.
  */
-export function bulkTargets(sessions = [], { metadata = {}, currentId = null, state = {}, action = "archive" } = {}) {
+export function bulkTargets(sessions = [], { metadata = {}, currentId = null, state = {}, action = "archive", connected = true } = {}) {
   return sessions.filter((session) => {
     if (!session?.id || metadata[session.id]?.pinned || session.id === currentId) return false;
-    if (state.active?.[session.id] || sessionState(session, state) === "working") return false;
+    if (isSessionRunning(session, state, { includeLiveStatus: true, connected }) || sessionState(session, state, { connected }) === "working") return false;
     if (action === "archive" && sessionArchived(session)) return false;
     return true;
   });

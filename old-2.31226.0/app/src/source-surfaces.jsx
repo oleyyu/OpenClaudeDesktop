@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
-import { Icon } from './icons';
+import React, { useMemo } from 'react';
 import { Px as ProgressSection, Fx as EmptyOutputs } from './generated/current-chat/c21f11e6d-CxD82rYo.js';
-import { j as Panel, N as Section, m as MergedContext, v as LayoutContext, _ as flatLayout, y as row } from './generated/current-chat/cc5a62f6f-BgHG1Ree.js';
+import { j as Panel, m as MergedContext, v as LayoutContext, _ as flatLayout } from './generated/current-chat/cc5a62f6f-BgHG1Ree.js';
+import { SourceCoworkComputerUseSection, SourceCoworkContextSection, SourceCoworkOutputsSection, SourceCoworkRunsSection, SourceCoworkUpcomingSection,
+  useCoworkToolRunning, useProgressExpansion, useSectionToggles } from './source-cowork-panel.jsx';
+import { coworkRunsData } from './cowork-runs-model.mjs';
+import { coworkContextData, coworkContextGroups } from './cowork-context-model.mjs';
+import { coworkOutputsData } from './cowork-outputs-model.mjs';
+import { coworkLiveActivity, progressMaxHeight } from './cowork-live-model.mjs';
+import { coworkHomeState } from './cowork-home-model.mjs';
+import { useLocalRoutines } from './use-local-routines.jsx';
 import { itemDeliverables } from './source-deliverables.jsx';
 import { planStepStatus } from './source-plan-checklist.jsx';
 import { t } from '../electron/i18n/index.mjs';
@@ -24,9 +31,10 @@ export function SourceSurfaceHome({ active, children }) {
 
 // Render the original greeting component, including its cap-sized Spark, optical
 // centering, responsive spacing, and text-change animation.
-export function SourceSurfaceGreeting({ name }) {
+export function SourceSurfaceGreeting({ name, incognito = false }) {
+  // Chat lane: an incognito New chat greets with "You’re incognito" (0.3 chat-incognito).
   return <header className={`surface-greeting ${Nb('home').greetingSlotClass} ${greetingSeat(Nb('home').greetingPhoneSeat)}`}>
-    <HomeGreeting layout={Nb('home').greetingLockup} text={name ? t('{name} returns!', { name }) : t('You’re here!')} />
+    <HomeGreeting layout={Nb('home').greetingLockup} text={incognito ? t('You’re incognito') : name ? t('{name} returns!', { name }) : t('You’re here!')} />
   </header>;
 }
 
@@ -45,29 +53,41 @@ export function coworkOutputs(items = []) {
   return [...files.values()];
 }
 
+const NO_ROUTINES = () => Promise.resolve([]);
 // Installed c21f11e6d SessionActivityPanel -> cc5a62f6f: original flat panel sections,
 // progress timeline, fold behavior, typography and illustrations. Host supplies task data.
-export function SourceCoworkProgress({ plan, items, cwd, running, sessionId, onOpenFile, onOpenFolder }) {
+// Cowork port (0.3 AT section order): Runs and Upcoming (a scheduled task's runs, send_later triggers), Progress, Outputs
+// grouped under the working folder, the computer use live card, then Context (connectors, skills, searches, sites,
+// memory); the sections are source-cowork-panel.jsx.
+export function SourceCoworkProgress({ plan, items, cwd, running, sessionId, onOpenFile, onOpenFolder,
+  call, sessions = [], metadata = {}, state = {}, onOpenSession, onOpenTask, onReveal }) {
   const steps = Array.isArray(plan) ? plan : plan?.plan ?? [];
   const todos = steps.map(step => ({ ...step, content: step.content ?? step.step, status: planStepStatus(step.status) }));
-  const files = coworkOutputs(items);
-  const [progressOpen, setProgressOpen] = useState(true);
-  const [outputsOpen, setOutputsOpen] = useState(true);
+  const allDone = todos.length > 0 && todos.every(step => step.status === 'completed');
+  const progress = useProgressExpansion(todos.length, allDone);
+  const { tasks } = useLocalRoutines(call ?? NO_ROUTINES);
+  const rows = useMemo(() => coworkHomeState(sessions, metadata, state).rows, [sessions, metadata, state]);
+  const runs = useMemo(() => coworkRunsData({ tasks: tasks ?? [], sessionId, rows, metadata, items }), [tasks, sessionId, rows, metadata, items]);
+  const context = useMemo(() => coworkContextGroups(coworkContextData({ items, cwd, sessionId }).contextResourceActivity), [items, cwd, sessionId]);
+  const outputs = useMemo(() => coworkOutputsData({ items, cwd, deliverables: itemDeliverables }), [items, cwd]);
+  const live = useMemo(() => coworkLiveActivity(items), [items]);
+  const computerUseRunning = useCoworkToolRunning(live.isComputerUseToolPending, !!running, sessionId);
+  const sections = useSectionToggles();
   return <aside className="cowork-progress cds-root" data-density="comfortable" aria-label={t('Task details')}>
     <MergedContext.Provider value={true}><LayoutContext.Provider value={flatLayout}>
       <Panel shrinkSections>
-        <ProgressSection todos={todos} allTodosCompleted={todos.length > 0 && todos.every(step => step.status === 'completed')}
-          isExpanded={progressOpen} setIsExpanded={setProgressOpen} headerHostedToggle
+        <SourceCoworkRunsSection data={runs} currentId={sessionId} isExpanded={sections.isOpen('runs')} onToggle={sections.toggle('runs')}
+          onOpenSession={onOpenSession} onOpenTask={onOpenTask} />
+        <SourceCoworkUpcomingSection triggers={runs.triggers} isExpanded={sections.isOpen('upcoming')} onToggle={sections.toggle('upcoming')} />
+        <ProgressSection todos={todos} allTodosCompleted={allDone}
+          isExpanded={progress.open} setIsExpanded={progress.setOpen} headerHostedToggle
           conversationUuid={sessionId} sessionId={sessionId} isSessionActive={running}
-          disableTodoCommentAttachment maxContentHeight="24rem" />
-        <Section title={t('Outputs')} isExpanded={outputsOpen} onToggle={() => setOutputsOpen(value => !value)} maxContentHeight="24rem">
-          {files.length ? files.map(file => <button key={file.path} className={row.button} onClick={() => onOpenFile(file.path)} title={file.path}>
-            <span className={row.glyph}><Icon name="File" size={20} /></span><span className={row.name}>{file.path.split('/').pop()}</span>
-          </button>) : <EmptyOutputs />}
-          {cwd && <button className={row.button} onClick={onOpenFolder} title={cwd} aria-label={t('Working folder')}>
-            <span className={row.glyph}><Icon name="Folder" size={20} /></span><span className={row.name}>{cwd.split('/').pop()}</span>
-          </button>}
-        </Section>
+          disableTodoCommentAttachment maxContentHeight={progressMaxHeight(todos.length)} />
+        <SourceCoworkOutputsSection data={outputs} cwd={cwd} isExpanded={sections.isOpen('outputs')} onToggle={sections.toggle('outputs')}
+          onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} EmptyOutputs={EmptyOutputs} />
+        <SourceCoworkComputerUseSection activity={live} isSessionActive={!!running} isToolRunning={computerUseRunning}
+          isExpanded={sections.isOpen('computerUse')} onToggle={sections.toggle('computerUse')} onReveal={onReveal} />
+        <SourceCoworkContextSection groups={context} isExpanded={sections.isOpen('context')} onToggle={sections.toggle('context')} onReveal={onReveal} />
       </Panel>
     </LayoutContext.Provider></MergedContext.Provider>
   </aside>;

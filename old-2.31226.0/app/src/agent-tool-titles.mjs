@@ -3,6 +3,7 @@
 // preview" / "Started preview" / "Couldn’t start preview", …). A core reports a call as an mcpToolCall with
 // server "code_desktop" (Codex, the DeepSeek core, ACP agents), or with the tool prefixed "code_desktop_" (OpenCode).
 import { t, tn } from "../electron/i18n/index.mjs";
+import { pathBasename } from "./host-path-model.mjs";
 
 export const APP_TOOL_SERVER = "code_desktop";
 const str = (value) => (typeof value === "string" ? value : "");
@@ -13,7 +14,7 @@ const firstLine = (value) => { const line = str(value).split("\n").find((part) =
 const workflowName = (args) => str(args.name) || (/\bmeta\s*=\s*\{[\s\S]*?\bname\s*:\s*(["'`])([^"'`\n]{1,120})\1/.exec(str(args.script))?.[2] ?? null) || (str(args.scriptPath) ? str(args.scriptPath).split("/").pop() : null);
 
 const resultText = (item) => (Array.isArray(item?.result?.content) ? item.result.content : []).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text).join("\n");
-const baseName = (file) => str(file).split("/").filter(Boolean).pop() || str(file);
+const baseName = (file) => pathBasename(str(file)) || str(file);
 const sentFiles = (args) => (Array.isArray(args.files) ? args.files : typeof args.files === "string" ? [args.files] : []).filter((file) => typeof file === "string" && file.trim());
 const clip = (value, max = 80) => { const line = firstLine(value); return line ? (line.length > max ? `${line.slice(0, max - 1)}…` : line) : null; };
 
@@ -63,10 +64,29 @@ const TITLES = {
   mark_chapter: (args) => ({ verbs: [t("Marking chapter"), t("Marked chapter"), t("Failed to mark chapter")], meta: clip(args.title, 40) }),
   spawn_task: (args) => ({ verbs: [t("Suggesting task"), t("Suggested task"), t("Failed to suggest task")], meta: clip(args.title, 60) }),
   dismiss_task: () => ({ verbs: [t("Dismissing suggestion"), t("Dismissed suggestion"), t("Couldn’t dismiss suggestion")], meta: null }),
+  // Side sessions (agent-tools/session.mjs, sessions.mjs): 2.31226.0's verbs (shared-125 mcp__ccd_session__* running /
+  // done, c52b02f3f the failed forms, send_message and SendMessage's Sn).
+  start_session: (args) => ({ verbs: [t("Starting session"), t("Started session"), t("Failed to start session")], meta: clip(args.title, 60) }),
+  hand_off_to_session: (args) => ({ verbs: [t("Handing off to a new session"), t("Handed off to a new session"), t("Failed to hand off to a new session")], meta: clip(args.title, 60) }),
+  list_start_targets: () => ({ verbs: [t("Checking where a session can start"), t("Checked where a session can start"), t("Failed to check where a session can start")], meta: null }),
+  send_message: () => ({ verbs: [t("Messaging session"), t("Message sent to another session"), t("Failed to message session")], meta: null }),
+  SendMessage: () => ({ verbs: [t("Messaging another session"), t("Messaged another session"), t("Failed to message another session")], meta: null }),
   SendUserFile: (args) => {
     const files = sentFiles(args);
     return { verbs: [t("Sending"), t("Sent"), t("Failed to send")], meta: files.length === 1 ? baseName(files[0]) : files.length ? tn(files.length, "{count} file", "{count} files") : null };
   },
+  request_cowork_directory: () => ({ verbs: [t("Asking to access a folder"), t("Asked to access a folder"), t("Failed to request folder access")], meta: null }),
+  allow_cowork_file_delete: () => ({ verbs: [t("Asking to delete a file"), t("Asked to delete a file"), t("Failed to request file deletion")], meta: null }),
+  present_files: () => ({ verbs: [t("Sharing files"), t("Shared files"), t("Failed to share files")], meta: null }),
+  launch_code_session: () => ({ verbs: [t("Opening Claude Code"), t("Opened Claude Code"), t("Failed to open Claude Code")], meta: null }),
+  save_skill: () => ({ verbs: [t("Saving skill"), t("Saved skill"), t("Failed to save skill")], meta: null }),
+  propose_skills: () => ({ verbs: [t("Suggesting skills"), t("Suggested skills"), t("Failed to suggest skills")], meta: null }),
+  list_scheduled_tasks: () => ({ verbs: [t("Listing scheduled tasks"), t("Listed scheduled tasks"), t("Failed to list scheduled tasks")], meta: null }),
+  create_scheduled_task: () => ({ verbs: [t("Creating scheduled task"), t("Created scheduled task"), t("Failed to create scheduled task")], meta: null }),
+  update_scheduled_task: () => ({ verbs: [t("Updating scheduled task"), t("Updated scheduled task"), t("Failed to update scheduled task")], meta: null }),
+  delete_scheduled_task: () => ({ verbs: [t("Deleting scheduled task"), t("Deleted scheduled task"), t("Failed to delete scheduled task")], meta: null }),
+  run_scheduled_task: () => ({ verbs: [t("Starting scheduled task"), t("Started scheduled task"), t("Failed to start scheduled task")], meta: null }),
+  list_task_runs: () => ({ verbs: [t("Listing scheduled task runs"), t("Listed scheduled task runs"), t("Failed to list scheduled task runs")], meta: null }),
   // The terminal tools (agent-tools/terminal.mjs); official 2.2553.1 terminal wording ("Failed to start command in
   // terminal", "Failed to read terminal", "Failed to list terminal tabs").
   run_in_terminal: (args) => ({ verbs: [t("Running in terminal"), t("Ran in terminal"), t("Failed to start command in terminal")], meta: firstLine(args.command) || str(args.title) || null }),
@@ -106,7 +126,71 @@ const TITLES = {
   preview_batch: (args) => ({ verbs: [t("Performing browser actions"), t("Performed browser actions"), t("Couldn’t perform browser actions")],
     meta: Array.isArray(args.actions) && args.actions.length ? tn(args.actions.length, "{count} step", "{count} steps") : null }),
   resize_window: (args) => ({ verbs: [t("Resizing preview"), t("Resized preview"), t("Couldn’t resize preview")], meta: str(args.preset) || (Number.isFinite(args.width) && Number.isFinite(args.height) ? `${args.width} × ${args.height}` : str(args.colorScheme) || null) }),
+  // The Chrome tools (agent-tools/browser.mjs).
+  chrome_navigate: (args) => ({ ...(CHROME_HISTORY[str(args.url)] ?? { verbs: [t("Opening a page"), t("Opened a page"), t("Couldn’t open the page")] }), meta: CHROME_HISTORY[str(args.url)] ? null : host(args.url) }),
+  chrome_read_page: (args) => ({ verbs: args.filter === "interactive" ? [t("Reading page (interactive)"), t("Read page (interactive)"), t("Couldn’t read page")] : [t("Reading page"), t("Read page"), t("Couldn’t read page")], meta: str(args.ref_id) || null }),
+  chrome_get_page_text: () => ({ verbs: [t("Reading page text"), t("Read page text"), t("Couldn’t read page text")], meta: null }),
+  chrome_screenshot: () => ({ verbs: [t("Taking screenshot"), t("Took screenshot"), t("Couldn’t take screenshot")], meta: null }),
+  chrome_resize_window: (args) => ({ verbs: [t("Resizing Chrome"), t("Resized Chrome"), t("Couldn’t resize Chrome")], meta: str(args.preset) || (Number.isFinite(args.width) && Number.isFinite(args.height) ? `${args.width} × ${args.height}` : null) }),
+  chrome_find: (args) => ({ verbs: [t("Finding on page"), t("Found on page"), t("Couldn’t search the page")], meta: clip(args.query, 60) }),
+  chrome_form_input: (args) => ({ verbs: [t("Filling in a field"), t("Filled in a field"), t("Couldn’t fill in a field")], meta: str(args.ref) || null }),
+  chrome_computer: (args) => ({ verbs: chromeActionVerbs(args), meta: chromeActionMeta(args) }),
+  chrome_javascript_tool: (args) => ({ verbs: [t("Running page script"), t("Ran page script"), t("Page script failed")], meta: firstLine(args.code)?.slice(0, 80) ?? null }),
+  chrome_read_console_messages: (args) => ({ verbs: [t("Reading console"), t("Read console"), t("Couldn’t read console")], meta: args.onlyErrors === true ? t("errors only") : clip(args.pattern, 60) }),
+  chrome_read_network_requests: (args) => ({ verbs: [t("Reading network activity"), t("Read network activity"), t("Couldn’t read network activity")], meta: clip(args.urlPattern, 60) }),
+  chrome_tabs_context_mcp: () => ({ verbs: [t("Checking tabs"), t("Checked tabs"), t("Couldn’t check tabs")], meta: null }),
+  chrome_tabs_create_mcp: (args) => ({ verbs: [t("Opening tab"), t("Opened tab"), t("Couldn’t open tab")], meta: str(args.url) ? host(args.url) : null }),
+  chrome_browser_batch: (args) => ({ verbs: chromeBatchVerbs(args), meta: Array.isArray(args.actions) && args.actions.length ? tn(args.actions.length, "{count} step", "{count} steps") : null }),
+  // Visualize (show_widget / read_me).
+  show_widget: (args) => ({ verbs: [t("Showing visual"), t("Showed visual"), t("Couldn’t show visual")], meta: clip(args.title, 60) }),
+  read_me: () => ({ verbs: [t("Reading design guide"), t("Read design guide"), t("Couldn’t read design guide")], meta: null }),
 };
+
+const CHROME_HISTORY = {
+  get back() { return { verbs: [t("Going back"), t("Went back"), t("Couldn’t go back")] }; },
+  get forward() { return { verbs: [t("Going forward"), t("Went forward"), t("Couldn’t go forward")] }; },
+};
+function chromeActionVerbs(args) {
+  const action = str(args?.action);
+  if (action === "left_click" || action === "right_click" || action === "double_click") return [t("Clicking"), t("Clicked"), t("Failed to click")];
+  if (action === "hover") return [t("Hovering"), t("Hovered"), t("Couldn’t hover")];
+  if (action === "type") return [t("Typing"), t("Typed"), t("Couldn’t type")];
+  if (action === "key") return [t("Pressing key"), t("Pressed key"), t("Couldn’t press key")];
+  if (action === "scroll") {
+    const way = { up: [t("Scrolling up"), t("Scrolled up")], down: [t("Scrolling down"), t("Scrolled down")], left: [t("Scrolling left"), t("Scrolled left")], right: [t("Scrolling right"), t("Scrolled right")] }[str(args.scroll_direction)];
+    return way ? [...way, t("Couldn’t scroll")] : [t("Scrolling to element"), t("Scrolled to element"), t("Couldn’t scroll to element")];
+  }
+  return [t("Interacting with page"), t("Interacted with page"), t("Failed to interact with page")];
+}
+function chromeActionMeta(args) {
+  const action = str(args?.action);
+  if (action === "key") return clip(args.text, 60);
+  if (action === "type") return clip(args.text, 60) ? `“${clip(args.text, 60)}”` : null;
+  if (str(args.ref)) return str(args.ref);
+  const point = Array.isArray(args.coordinate) && args.coordinate.length === 2 && args.coordinate.every(Number.isFinite) ? `(${Math.round(args.coordinate[0])}, ${Math.round(args.coordinate[1])})` : null;
+  return point;
+}
+const CHROME_STEP_TITLES = { navigate: "chrome_navigate", read_page: "chrome_read_page", get_page_text: "chrome_get_page_text", resize_window: "chrome_resize_window", find: "chrome_find", form_input: "chrome_form_input", computer: "chrome_computer",
+  javascript_tool: "chrome_javascript_tool", read_console_messages: "chrome_read_console_messages", read_network_requests: "chrome_read_network_requests", tabs_context: "chrome_tabs_context_mcp", tabs_context_mcp: "chrome_tabs_context_mcp", tabs_create: "chrome_tabs_create_mcp", tabs_create_mcp: "chrome_tabs_create_mcp" };
+function chromeBatchVerbs(args) {
+  const steps = Array.isArray(args?.actions) ? args.actions : [];
+  const verbs = (done) => {
+    const labels = [];
+    let more = 0;
+    for (const step of steps) {
+      const name = CHROME_STEP_TITLES[str(step?.name).replace(/^chrome_/, "")];
+      const input = step?.input && typeof step.input === "object" ? step.input : {};
+      const label = name === "chrome_navigate" ? (done ? t("Opened") : t("Opening")) : name === "chrome_find" ? (done ? t("Found") : t("Finding"))
+        : name ? TITLES[name](input).verbs[done ? 1 : 0] : t("Browser action");
+      if (labels.includes(label)) continue;
+      if (labels.length < 3) labels.push(label); else more += 1;
+    }
+    if (!labels.length) return done ? t("Performed browser actions") : t("Performing browser actions");
+    const text = labels.map((label, index) => (index === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1))).join(", ");
+    return more ? `${text} +${more}` : text;
+  };
+  return [verbs(false), verbs(true), t("Couldn’t perform browser actions")];
+}
 
 /** The app tool a transcript item calls ({tool, args}), or null for anything else. */
 export function appToolCall(item) {

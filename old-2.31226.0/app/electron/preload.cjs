@@ -4,6 +4,10 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 // nativeTheme. A failure leaves the renderer on its media-query fallback.
 let appearance = null;
 try { appearance = ipcRenderer.sendSync("desktop:appearance") ?? null; } catch {}
+// window.desktopHomePath: main answers the same homePath with the first-paint payload.
+try { if (typeof appearance?.homePath === "string" && appearance.homePath !== "") contextBridge.exposeInMainWorld("desktopHomePath", appearance.homePath); } catch {}
+// U-ALL-FIX-1126 Q3 (chatIn3p): window.desktopBootFeatures carries chatIn3p supported for local Chat sessions.
+try { contextBridge.exposeInMainWorld("desktopBootFeatures", { chatIn3p: { status: "supported" } }); } catch {}
 // Electron prefixes every rejection with its transport ("Error invoking remote method 'desktop:call': Error: …"):
 // unwrapped here, once, so no component ever shows it (src/action-error-model.mjs cleanErrorReason, the same pattern).
 const IPC_PREFIX = /^Error invoking remote method '[^']+': (?:Error: )?/gm;
@@ -13,6 +17,7 @@ const unwrapped = (promise) => promise.catch((error) => {
 });
 contextBridge.exposeInMainWorld("desktop", {
   call: (action, params) => unwrapped(ipcRenderer.invoke("desktop:call", action, params)),
+  getDefaultBrowserName: () => unwrapped(ipcRenderer.invoke("desktop:call", "default-browser-name")),
   appearance,
   setFileEditDirty: paths => ipcRenderer.sendSync("desktop:file-edit-dirty", paths),
   onFileAutosaveFlush: handler => {
@@ -20,8 +25,19 @@ contextBridge.exposeInMainWorld("desktop", {
     ipcRenderer.on('desktop:file-autosave-flush', listener);
     return () => ipcRenderer.removeListener('desktop:file-autosave-flush', listener);
   },
-  // Finder drops arrive as File objects; only the main process may stat them.
-  pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ""; } catch { return ""; } },
+  // Finder drops arrive as File objects; only the main process may stat them. A path read here belongs to a File the
+  // user gave the page, so main records it as user-chosen (Chat lane: convert-document reads only those).
+  pathForFile: (file) => {
+    let filePath = "";
+    try { filePath = webUtils.getPathForFile(file) || ""; } catch { return ""; }
+    if (filePath) ipcRenderer.send("desktop:attachment-path", filePath);
+    return filePath;
+  },
+  // Local media URL (claude-media://) minted by main for images/video/audio/PDF (session-media.cjs).
+  mediaUrl: (filePath) => {
+    if (typeof filePath !== "string" || filePath === "") return null;
+    try { const url = ipcRenderer.sendSync("desktop:media-url", filePath); return typeof url === "string" ? url : null; } catch { return null; }
+  },
   onEvent: (handler) => {
     const listener = (_e, event) => handler(event);
     ipcRenderer.on("desktop:event", listener);

@@ -78,6 +78,53 @@ export function branchCheckoutTarget(info) {
   return info.branch !== checkedOutBranch(info) ? info.branch : null;
 }
 
+const FULL_SHA = /^[0-9a-f]{40}$/i;
+
+/** Check whether a branch is missing locally and on origin (via `branch-on-origin` IPC). */
+export async function startBranchMissing(cwd, branch, getBranches, checkOrigin) {
+  if (!cwd || typeof branch !== "string" || !branch) return false;
+  if (branch.startsWith("origin/") || FULL_SHA.test(branch)) return false;
+  let local = [];
+  try { local = typeof getBranches === "function" ? await getBranches() : Array.isArray(getBranches) ? getBranches : []; } catch { return false; }
+  if (!Array.isArray(local) || local.length === 0) return false;
+  if (local.includes(branch)) return false;
+  const originCheck = typeof checkOrigin === "function"
+    ? checkOrigin
+    : (dir, name) => globalThis.window?.desktop?.call?.("branch-on-origin", { cwd: dir, branch: name });
+  try {
+    const onOrigin = await originCheck(cwd, branch);
+    return onOrigin === false;
+  } catch {
+    return false;
+  }
+}
+
+export async function startBranchCheck({ cwd, target, conflict, branches, missing = startBranchMissing }) {
+  let check = null;
+  try { check = await conflict(cwd, target); } catch {}
+  const conflicting = check ? check.dirty === true : true;
+  const absent = conflicting ? await missing(cwd, target, branches) : false;
+  return { check, conflict: conflicting, missing: absent === true };
+}
+
+export function heldStartKey({ session = null, folder = "", worktree = false, branch } = {}) {
+  return JSON.stringify([session ?? null, folder || "", worktree === true, typeof branch === "string" && branch ? branch : null]);
+}
+
+export function heldStartStep({ held, pending = false, key, dialog = false } = {}) {
+  if (!held) return "none";
+  if (held.key !== key) return "drop";
+  if (pending) return "wait";
+  return dialog ? "drop" : "release";
+}
+
+export function branchMissingValues({ branch, fallback, savedBranch }) {
+  return {
+    values: { branch, known: fallback ? "yes" : "no", fallback, saved: typeof savedBranch === "string" && savedBranch === branch ? "yes" : "no" },
+    uniqueKey: `branch-missing:${branch}`,
+  };
+}
+
 // UR (:15860-15912) and GR (:15920-16060) copy.
 export const WORKING_TREE_ERROR = t("Couldn’t update the working tree.");
 export const BRANCH_SWITCH_MODES = Object.freeze(["stash", "commit", "discard"]);

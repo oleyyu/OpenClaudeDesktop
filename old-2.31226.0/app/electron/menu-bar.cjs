@@ -1,7 +1,8 @@
 // General > Menu bar (c71860c77) drives main dji: the Tray exists only while
-// menuBarEnabled is on (source default true). Left click is pji, whose Quick
-// Entry target has no local equivalent, so it falls back to showing the main
-// window. Right click pops NOr's menu built from the current account.
+// menuBarEnabled is on (source default true). Left click is pji: it toggles
+// Quick Entry (quick-entry/window.cjs) when given, and shows the main window
+// when Quick Entry cannot open. Right click pops NOr's menu built from the
+// current account.
 const REFRESH_WAIT_MS = 800;
 // pK / KK: restore a minimized window, focus a visible one, otherwise show it.
 // The tray's Show App and Window > Show Main Window share it.
@@ -12,7 +13,9 @@ function showWindow(window) {
   else window.show();
 }
 
-function createMenuBar({ Tray, Menu, nativeImage, app, iconPath, menuModel, getWindow, getEnabled, getAccount, getClient }) {
+// Windows (platform "win32"): a left click is how a tray app is restored there, so it shows the app as Show App does,
+// through showMain when given (main.cjs showMainWindow, which also recreates a window that is gone).
+function createMenuBar({ Tray, Menu, nativeImage, app, iconPath, menuModel, getWindow, getEnabled, getAccount, getClient, platform = process.platform, showMain = null, quickEntry = null }) {
   let tray = null, disposed = false;
   // Last successful account/rateLimits/read for one client + identity. The
   // sparse account/rateLimits/updated notification is not merged; each menu
@@ -24,13 +27,19 @@ function createMenuBar({ Tray, Menu, nativeImage, app, iconPath, menuModel, getW
   };
   const owns = (client, key) => cache.client === client && cache.key === key;
 
-  function showApp() { showWindow(getWindow()); }
+  function showApp() { if (platform === "win32" && typeof showMain === "function") showMain(); else showWindow(getWindow()); }
   // pji fallback when no Quick Entry window is shown: show and focus.
-  function click() {
+  function showFallback() {
     const window = getWindow();
     if (!window || window.isDestroyed()) return;
     if (window.isMinimized()) window.restore(); else window.show();
     window.focus();
+  }
+  // pji: `!await activateQuickEntryWindow() && mainWindow && (restore, show, focus)`.
+  function click() {
+    if (platform === "win32" && typeof showMain === "function") { showMain(); return; }
+    if (typeof quickEntry !== "function") { showFallback(); return; }
+    Promise.resolve().then(quickEntry).then((shown) => { if (!shown) showFallback(); }, () => showFallback());
   }
 
   function refresh() {
@@ -76,13 +85,21 @@ function createMenuBar({ Tray, Menu, nativeImage, app, iconPath, menuModel, getW
     tray.on('right-click', () => { popUp().catch(() => {}); });
   }
 
+  function observeLimits(sourceClient, limits) {
+    if (!sourceClient || !limits || typeof limits !== 'object') return;
+    if (sourceClient !== getClient()) return;
+    const key = identity();
+    if (!key) return;
+    cache = { client: sourceClient, key, limits, failed: false };
+  }
+
   function dispose() {
     disposed = true;
     if (tray && !tray.isDestroyed()) tray.destroy();
     tray = null;
   }
 
-  return { update, dispose, popUp, showApp, active: () => !!tray && !tray.isDestroyed() };
+  return { update, dispose, popUp, showApp, observeLimits, active: () => !!tray && !tray.isDestroyed() };
 }
 
 module.exports = { createMenuBar, showWindow };

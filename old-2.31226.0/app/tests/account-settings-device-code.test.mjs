@@ -11,7 +11,6 @@ const deviceCodeCores = () => allCores().filter((core) => core.login?.deviceCode
 
 test("every device-code core gets a bridge plan with its device-code options", () => {
   const cores = deviceCodeCores();
-  assert.ok(cores.some((core) => core.id === "kimi") && cores.some((core) => core.id === "minimax"), "Kimi and MiniMax sign in with a device code");
   for (const core of cores) {
     for (const snapshot of [null, { account: null, requiresOpenaiAuth: true }]) {
       const plan = accountSettingsPlan(snapshot, { engine: core.engine });

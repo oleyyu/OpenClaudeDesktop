@@ -4,6 +4,7 @@ import "./source-session-notices.css";
 import { t } from "../electron/i18n/index.mjs";
 import { SourceMarkdown } from "./source-session.jsx";
 import { localizeBridgeText } from "./bridge-text-model.mjs";
+import { UsageResetCountdown } from "./source-usage-reset-countdown.jsx";
 
 // Non-modal notices above the composer: what the core reported that changes how it behaves but is not a turn
 // error (state.js notices / warnings / threadNotices: deprecationNotice, warning, configWarning, guardianWarning,
@@ -72,7 +73,10 @@ export function SourceSessionNotices({ notices, onReveal, onTrust, trusting = fa
           <p className="ssn-summary"><bdi>{noticeInline(noticeText(notice))}</bdi></p>
           {/* Model-written details (a /recap answer) arrive as Markdown: render them like a reply, in a bounded scroller
               so a long catch-up never pushes the transcript away. */}
-          {notice.details && notice.kind !== "rerouted" && (notice.markdown
+          {/* port-v01 (0.3 usage band): a usage notice's reset ticks live (UsageResetCountdown); its lead text comes first. */}
+          {notice.countdown && <p className="ssn-details"><bdi>{notice.countdown.lead ? <>{noticeInline(notice.countdown.lead)}{" "}</> : null}<UsageResetCountdown
+            resetsAtSeconds={notice.countdown.resetsAtSeconds} windowDurationMins={notice.countdown.windowDurationMins} /></bdi></p>}
+          {!notice.countdown && notice.details && notice.kind !== "rerouted" && (notice.markdown
             ? <div className="ssn-details ssn-markdown" tabIndex={0} role="group" aria-label={noticePlainText(noticeText(notice))}><SourceMarkdown text={notice.details} sessionKey={`notice-${key}`} itemId={`notice-${key}`} /></div>
             : <p className="ssn-details"><bdi>{noticeInline(notice.details)}</bdi></p>)}
           {notice.path && <p className="ssn-details ssn-path" title={notice.path}><bdi>{notice.path}{notice.line ? `:${notice.line}` : ""}</bdi></p>}

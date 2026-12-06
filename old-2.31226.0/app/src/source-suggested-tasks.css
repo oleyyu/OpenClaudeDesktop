@@ -23,6 +23,13 @@
 .sst-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
 .sst-nav { margin-inline-end: auto; display: flex; align-items: center; gap: 3px; flex-shrink: 0; color: var(--cds-text-secondary); font-size: var(--cds-font-size-caption, 11px); line-height: var(--cds-leading-caption, 14px); }
 .sst-prev { margin-inline-start: -10px; }
+/* Side sessions (side-session-cards-model.mjs): a started card's title opens its session; an offer's settings row
+   ("When you ask for an unrelated task") sits above its actions. */
+.sst-link { cursor: pointer; text-decoration: underline; text-decoration-color: var(--cds-border-300, currentColor); text-underline-offset: 2px; }
+.sst-link:hover, .sst-link:focus-visible { text-decoration-color: currentColor; }
+.sst-settings { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid var(--cds-border-300, rgba(0,0,0,.08)); }
+.sst-settings-label { color: var(--cds-text-secondary); font-size: var(--cds-font-size-footnote, 12px); line-height: var(--cds-leading-footnote, 16px); }
+.sst-settings-options { display: flex; flex-wrap: wrap; gap: 2px; margin-inline: -6px; }
 
 /* mark_chapter (d2, cd5a31703 :43529-43578): an h2 text-body-semibold text-primary, scroll-mt-[56px]. */
 .source-chapter { margin: 0; color: var(--cds-text-primary); font-size: var(--cds-font-size-body, 13px); line-height: var(--cds-leading-body, 19px);

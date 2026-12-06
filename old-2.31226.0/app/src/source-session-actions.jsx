@@ -111,7 +111,7 @@ export function sessionInfoText({ session, model, effort, permission, cwd, core,
   ].filter(Boolean).join('\n');
 }
 
-export function SessionStatusDialog({ session, model, effort, efforts=null, serviceTier, permission, cwd, usage, connected, running, operation, account, readStatus, onClose, inline=false, core=null, appVersion=null }) {
+export function SessionStatusDialog({ session, model, effort, efforts=null, serviceTier, permission, cwd, usage, connected, running, operation, account, readStatus, onClose, inline=false, core=null, appVersion=null, infoRows=[] }) {
   const [remote,setRemote]=useState(null),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0),[copied,setCopied]=useState('');
   const copy=async(kind,text)=>{try{await navigator.clipboard.writeText(text);setCopied(kind);setTimeout(()=>setCopied(value=>value===kind?'':value),1500);}catch{}};
   useEffect(()=>{let live=true;setLoading(true);setRemote(null);readStatus().then(value=>{if(live)setRemote(value);}).catch(error=>{if(live)setRemote({error:error.message});}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[revision,connected]);
@@ -140,6 +140,8 @@ export function SessionStatusDialog({ session, model, effort, efforts=null, serv
       <dt>{t("Next message speed")}</dt><dd>{serviceTier || t("Standard")}</dd>
       <dt>{t('Next message permissions')}</dt><dd>{permission==='bypass'?t('Bypass · full access without approval'):permission==='plan'?t('Plan · read-only'):permission==='ask'?t('Manual · every change requires approval'):permission==='acceptEdits'?t('Accept edits · file edits apply without approval'):t('Auto · DeepSeek requests approval when needed')}</dd>
       <dt>{t('Workspace')}</dt><dd>{cwd || t('Unavailable')}</dd>
+      {/* port-v01 (0.3 /status rows: Started on, nested / forked from, additional folders; session-info-rows-model.mjs). */}
+      {(Array.isArray(infoRows)?infoRows:[]).map(row=><React.Fragment key={row.key}><dt>{row.label}</dt><dd data-session-info={row.key} style={{whiteSpace:'pre-line'}}>{row.value}{row.detail?<small>{row.detail}</small>:null}</dd></React.Fragment>)}
       <dt>{t('Context tokens')}</dt><dd>{count(usage?.last?.totalTokens)}{Number.isFinite(usage?.modelContextWindow)&&usage.modelContextWindow>0?` / ${count(usage.modelContextWindow)}`:''}</dd>
       <dt>{t('Session tokens')}</dt><dd>{count(usage?.total?.totalTokens)}</dd>
     </dl>

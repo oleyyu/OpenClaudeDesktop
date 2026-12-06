@@ -3,6 +3,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, us
 import { bindCustomizeScroll } from './customize-scroll.mjs';
 import { BUILTIN_PLUGINS, builtinPluginRow, filterBuiltinPlugins } from './builtin-plugins.mjs';
 import { pluginDetailTabs, pluginDetailView } from './plugin-detail-model.mjs';
+import { PluginSettingsPanel, PluginSettingsTabLabel, pluginSettingsTab, usePluginOptions } from './source-plugin-settings-tab.jsx';
 import { Icon } from "./icons";
 import { SourceSkillFile } from './source-skill-file.jsx';
 import { SourceSwitch as Switch } from './source-switch.jsx';
@@ -1637,11 +1638,18 @@ export function OfficialPlugins({ rows, store, manage = false, onOpen, copy = DE
 // `mcp` = {rows, loading} of the Customize connectors catalog (connector rows'
 // titles and status); `onConnector(name)` opens a connector's drill.
 // `manage` = the header actions (PluginManageControls), `notices` = the row below the header (workspace sharing).
-export function PluginDetail({ plugin, detail, error, skills, view, onView, onBack, onSkill, onConnector, scrollMemory, copy = DEFAULT_COPY, mcp = null, manage = null, notices = null, onServerToggle = null, serverBusy = false }) {
+// pluginOptionsApi / cwd (port-v01-shell, 0.3 source-plugin-settings-tab.jsx ol): a plugin that declares userConfig gets a
+// Settings tab after its content tabs, read and saved through main's plugin-options.cjs for the page's folder.
+export function PluginDetail({ plugin, detail, error, skills, view, onView, onBack, onSkill, onConnector, scrollMemory, copy = DEFAULT_COPY, mcp = null, manage = null, notices = null, onServerToggle = null, serverBusy = false, pluginOptionsApi = globalThis.desktop, cwd = null }) {
   const id = useId();
   const scroll = useRef(null);
   const mcpRows = mcp?.rows;
-  const tabs = useMemo(() => pluginDetailTabs(detail, plugin.id, skills, { descriptions: copy.pluginTabDescriptions, mcpRows: mcpRows || [] }), [detail, plugin.id, skills, copy, mcpRows]);
+  const pluginOptions = usePluginOptions(plugin.id, !!detail, pluginOptionsApi, cwd);
+  const tabs = useMemo(() => {
+    const list = pluginDetailTabs(detail, plugin.id, skills, { descriptions: copy.pluginTabDescriptions, mcpRows: mcpRows || [] });
+    const settings = detail ? pluginSettingsTab(pluginOptions.data) : null;
+    return settings ? [...list, settings] : list;
+  }, [detail, plugin.id, skills, copy, mcpRows, pluginOptions.data]);
   const { tab, searchable, items } = pluginDetailView(tabs, view?.tab, view?.query);
   useLayoutEffect(() => scrollMemory ? bindCustomizeScroll(scroll.current, scrollMemory, `detail:${plugin.id}`) : undefined, [scrollMemory, plugin.id]);
   useEffect(() => {
@@ -1688,13 +1696,14 @@ export function PluginDetail({ plugin, detail, error, skills, view, onView, onBa
                 if (next !== null && tabs.length) { event.preventDefault(); event.currentTarget.querySelectorAll('[role="tab"]')[next]?.focus(); }
               }}>
                 {tabs.length ? tabs.map(entry => <button type="button" role="tab" key={entry.id} id={`${id}-${entry.id}`} aria-controls={`${id}-panel`} aria-selected={entry.id === tab.id} tabIndex={entry.id === tab.id ? 0 : -1}
-                  onFocus={() => { if (entry.id !== tab.id) changeTab(entry.id); }} onClick={() => { if (entry.id !== tab.id) changeTab(entry.id); }}>{t(entry.label)}</button>) : <button type="button" role="tab" disabled aria-selected="true">{t("Skills")}</button>}
+                  onFocus={() => { if (entry.id !== tab.id) changeTab(entry.id); }} onClick={() => { if (entry.id !== tab.id) changeTab(entry.id); }}>{entry.id === 'settings' ? <PluginSettingsTabLabel options={entry.options} /> : t(entry.label)}</button>) : <button type="button" role="tab" disabled aria-selected="true">{t("Skills")}</button>}
               </div></div>
               {searchable && <PageSearch key={tab.id} label={t(`Search ${tab.id}`)} value={view?.query || ''} onChange={query => onView({ tab: tab.id, query })} />}
             </div>
             {tab ? <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab.id}`}>
-              <p className="cz-plugin-tab-description">{tab.description}</p>
-              {tab.id === 'connectors' ? <PluginConnectors tab={tab} items={items} loading={!!mcp?.loading} onSelect={onConnector} onToggle={onServerToggle} busy={serverBusy} /> : items.length ? <ul className="cz-plugin-items" {...{ [`data-plugin-${tab.id}`]: '' }}>
+              {tab.id !== 'settings' && <p className="cz-plugin-tab-description">{tab.description}</p>}
+              {tab.id === 'settings' ? <PluginSettingsPanel key={plugin.id} pluginId={plugin.id} options={tab.options} save={pluginOptions.save} /> :
+              tab.id === 'connectors' ? <PluginConnectors tab={tab} items={items} loading={!!mcp?.loading} onSelect={onConnector} onToggle={onServerToggle} busy={serverBusy} /> : items.length ? <ul className="cz-plugin-items" {...{ [`data-plugin-${tab.id}`]: '' }}>
                 {items.map(item => <li key={item.key}>{item.path ? <button type="button" className="cz-plugin-item" onClick={() => onSkill(item.path)}><span>{item.label}</span>{item.description.trim().length > 1 && <small title={item.description}>{item.description}</small>}{item.disabled && <Badge>{t("Disabled")}</Badge>}</button> :
                   <div className="cz-plugin-item"><span>{item.label}</span>{item.description.trim().length > 1 && <small title={item.description}>{item.description}</small>}{item.disabled && <Badge>{t("Disabled")}</Badge>}
                     {/* cd0c65b43 f: a monitor's command under when it runs. */}
@@ -2205,7 +2214,7 @@ function PluginsPage({ store, threadId, cwd, call, focus, onUseSkill, onRevealPa
       view={ownedView?.id===current.id?ownedView:null} onView={value=>setOwnedView({id:current.id,...value})}
       onBack={()=>{setSelected(null);setSkillPath(null);}} onSkill={setSkillPath} scrollMemory={scrollMemory.current} copy={copy} mcp={mcp}
       onConnector={onNavigate?connectorName=>onNavigate('customize-connectors',{connectorName}):undefined}
-      onServerToggle={copy.pluginServerToggle?toggleServer:null} serverBusy={serverBusy}/>
+      onServerToggle={copy.pluginServerToggle?toggleServer:null} serverBusy={serverBusy} cwd={cwd||null}/>
     {serverError&&<p className="cz-error" role="alert">{serverError}</p>}
   </div>;
   // Built-in plugins: the entries for the running core, where the core lets the app install bundles.

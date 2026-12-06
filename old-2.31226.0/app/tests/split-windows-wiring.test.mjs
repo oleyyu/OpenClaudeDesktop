@@ -89,18 +89,18 @@ test('main.jsx mounts the window as split sides; only the focused side takes win
   // The primary pane's App hosts the grid; a narrow window parks the extra panes (no tab strip, no chrome of its own).
   assert.match(jsx, /<SourceSplitHost side=\{side\}>\n\s+<main\n\s+ref=\{mainRef\}/);
   // A secondary pane's titlebar has the Close pane X; the primary's has none (View › Split View, ⌃⌘W).
-  assert.match(jsx, /onCloseSplit=\{side !== 0 && splitView\.open \? \(\) => splitStore\.close\(side\) : undefined\}\n\s+popoutWindow=\{SESSION_POPOUT \? /);
+  assert.match(jsx, /onCloseSplit=\{side !== 0 && splitView\.open \? \(\) => void closeSplitSide\(side, splitStore\.close\) : undefined\}\n\s+popoutWindow=\{SESSION_POPOUT \? /);
   assert.match(jsx, /if \(split\) splitStore\.restore\(split, \{ known \}\);/);
   // Every extra pane (not only the second) opens the session it was created for.
   assert.match(jsx, /if \(side > 0 && initialSession && b\.connected\) navigate\(initialSession\);/);
   // The session header's ⋮ menu ends with this pane's move items and Close split view (shared-21 Qse).
   assert.match(jsx, /const items = paneMenuItems\(splitStore\.getState\(\), side\);/);
-  assert.match(jsx, /item\.kind === "close" \? splitStore\.close\(side\) : splitStore\.move\(side, item\.target\)/);
+  assert.match(jsx, /item\.kind === "close" \? void closeSplitSide\(side, splitStore\.close\) : splitStore\.move\(side, item\.target\)/);
   assert.match(jsx, /function key\(e\) \{\n\s+if \(!splitActiveRef\.current\) return;/);
   assert.match(jsx, /if \(MENU_COMMANDS\.has\(e\.kind\) && \(e\.kind === "open-search" \? side === 0 : splitActiveRef\.current\)\) menuCommandRef\.current\?\.\(e\);/);
   assert.match(jsx, /const chinNode = scope\(\)\.querySelector\("\.sc-chin"\);/);
   assert.match(jsx, /onOpen=\{openInFocusedSide\}/);
-  assert.match(jsx, /if \(splitView\.open\) \{ splitStore\.close\(side\); return; \}/, '⌘W closes the focused side first');
+  assert.match(jsx, /if \(splitView\.open\) \{ void closeSplitSide\(side, splitStore\.close\); return; \}/, '⌘W closes the focused side first (port-v01: through the Discard draft? question)');
   assert.match(jsx, /const setSettings = side === 0 \? setSettingsState : \(value\) => \{ if \(!splitStore\.toPrimary\("settings", value\)\) setSettingsState\(value\); \};/);
   // Keys in pane components stand down in the side that is not focused.
   assert.match(read('src/source-composer.jsx'), /panelActive(?::| =) !!node\?\.isConnected && !node\.closest\("\[inert\], \[data-split-inactive\]"\)/);

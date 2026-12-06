@@ -1,11 +1,13 @@
 import {acceptsFileContextDrag,dropFileContextDrag} from "./file-context-drag.mjs";
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./icons";
 import { SourceChatComposer } from "./source-chat-composer.jsx";
 import { SourcePet } from "./source-pet";
 import { SourceTooltip } from "./source-tooltip";
 import { SourceMenu, menuTriggerProps, useMenuPopup } from "./source-menu";
 import { SourceComposerEditor } from "./source-composer-editor";
+import { useComposerDictation } from "./use-composer-dictation.js";
+import { ComposerDictationButton } from "./source-composer-dictation.jsx";
 import { SourceSlashMenu, SlashHint } from "./source-slash-menu";
 import { matchCommands, parseSessionCommand, slashToken, sessionCommands, sessionCommandHint, sessionCommandDescription, slashSkills, slashCustomCommands } from "./session-command-model.mjs";
 import { SourceComposerAttachments } from "./source-composer-attachments";
@@ -30,7 +32,8 @@ import { SourcePopover, SourcePopoverClose, SourcePopoverTitle } from "./source-
 import "./source-composer.css";
 import { permissionLabel } from "./source-permission-menu.jsx";
 import { SourceSelect } from "./source-select.jsx";
-import { t, getAssistantName, getLocale } from "../electron/i18n/index.mjs";
+import { t, getAssistantName, getLocale, subscribeAssistantName } from "../electron/i18n/index.mjs";
+import { pendingConversions } from "./chat-attachment-model.mjs"; // Chat lane: a document converting to text holds the send
 
 // lH (cc43287c9-BMbiZYzF.js:21699): the folder chip reads the basename, or 'Select folder…' with none chosen.
 const basename = (path) => path?.split("/").filter(Boolean).pop() || t("Select folder\u2026");
@@ -151,7 +154,10 @@ export function SourceComposer({
   // The draft's agent and GitHub issue pills (ca80fca8d pk value 'agent' / 'issue'); an issue alone can be sent
   // (cc43287c9 hasAttachments: !!selectedIssue): {kind, label, icon, loading?, onOpen?, onRemove, content?}.
   contextPills = [], onOpenAttachmentFile, onStageFiles, onAddFolders, fileContextOwner, onSubmit,
-  running, sending, stopping = false, editable = true, canSubmit = true, escapeClaimed = false, onEmptyArrowUp,
+  running, sending, stopping = false, editable = true,
+  // port-v01 (0.3 wF): submitHeld is `Zt` (a held submit: the Send shows busy); holdWhileSending lets Enter reach
+  // onSubmit while a message send is in flight, where the host holds other text behind it.
+  submitHeld = false, holdWhileSending = false, canSubmit = true, escapeClaimed = false, onEmptyArrowUp,
   // Esc Esc (code-workspace.js Gl): opens Rewind from an empty, idle composer; null where the session can't rewind.
   onRewind = null,
   mentions = [], mentionActions, onStop, onReconnect, reconnectLabel, warning, connectingHint, gitRequired, workdir, workspaceInfo, onMenu,
@@ -268,9 +274,10 @@ export function SourceComposer({
   // c099c328d-CbkcmYSW.js:10637-10673 li/di: the names a draft restored from text turns back into chips.
   const commandSkills=commandContext?.skills,commandCustom=commandContext?.customCommands;
   const compactInstructions=commandContext?.compactInstructions===true,workflowEngine=commandContext?.workflowEngine,perTokenBilling=commandContext?.perTokenBilling===true;
+  const assistantLabel = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
   const chipCatalog=useMemo(()=>[...sessionCommands.map(entry=>({id:entry.id,description:sessionCommandDescription(entry,{perTokenBilling}),argumentHint:sessionCommandHint(entry,{compactInstructions,workflowEngine,skills:commandSkills}),kind:'command'})),
     ...slashCustomCommands(commandCustom).map(command=>({id:command.name,description:command.description,argumentHint:command.argumentHint,kind:'custom'})),
-    ...slashSkills(commandSkills,commandCustom).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill'}))],[commandSkills,commandCustom,compactInstructions,workflowEngine,perTokenBilling]);
+    ...slashSkills(commandSkills,commandCustom).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill'}))],[commandSkills,commandCustom,compactInstructions,workflowEngine,perTokenBilling,assistantLabel]);
   const assignEditor = useCallback((element) => {
     editor.current = element;
     if (typeof textarea === "function") textarea(element);
@@ -390,8 +397,8 @@ export function SourceComposer({
   const hostCommand = !!command && !command.skill && !command.custom;
   const disabled = !editable;
   const hasContent = !!editorText.trim() || attachments.length > 0 || contextPills.some((pill) => pill.content === true);
-  const attachmentsReady = attachments.every((entry) => entry.status === "ready");
-  const canSend = hasContent && (hostCommand ? !!draft.trim() : !sending && editable && canSubmit && attachmentsReady && (!running || queueEnabled));
+  const attachmentsReady = attachments.every((entry) => entry.status === "ready") && pendingConversions(attachments, { surface: mode }).length === 0;
+  const canSend = hasContent && (hostCommand ? !!draft.trim() : (!sending || holdWhileSending) && editable && canSubmit && attachmentsReady && (!running || queueEnabled));
   // Official showStop = busy && !interrupting (main composer), then Ki: while
   // busy the Stop control yields to Send once the editor has content and the
   // queue-vs-steer lanes are available. Once a stop is requested the crossfade
@@ -608,6 +615,7 @@ export function SourceComposer({
     if (takeFolders) onAddFolders(folders, { source: "drop" });
   };
 
+  const dictation = useComposerDictation({ editorRef: editor, enabled: !disabled });
   const editorElement = (
 <SourceComposerEditor className="sc-input epitaxy-prompt-input" data-cds="ChatComposerEditor" data-focus-region={disabled ? undefined : "composer"} data-focus-region-order="pane" data-focus-region-clear-on-input="" data-focus-region-holds=".epitaxy-prompt" data-focus-region-ring-on={'[data-cds="ChatComposer"] > *, .epitaxy-prompt'}
               inputRef={assignEditor} scope={commandScope} aria-label={t("Message DeepSeek")} rows={1} disabled={disabled}
@@ -804,7 +812,7 @@ export function SourceComposer({
             search or the History strip. */}
         {bashAvailable && <span className="sc-sr-only" role="status" data-bash-status="">{bashMode ? t("Bash mode. Press Escape to return to chat.") : t("Chat mode")}</span>}
         <span className="sc-sr-only" role="status" data-history-status="">{search ? historySearchStatus(search, t) : promptHistoryStatus(historyNav)}</span>
-        {mode !== "code" ? <SourceChatComposer editorNode={editorElement}
+        {mode !== "code" ? <SourceChatComposer editorNode={editorElement} dictation={dictation}
           attachments={attachments.length > 0 || contextPills.length > 0 ? <SourceComposerAttachments entries={attachments} contextPills={contextPills} onRemove={onRemoveAttachment} onOpenFile={onOpenAttachmentFile} disabled={sending} /> : null}
           draft={draft} scope={commandScope} current={!!commandContext?.current} mode={mode} onMode={onMode}
           previewPrompt={surfacePreviewPrompt} onClearPreview={onClearSurfacePreview}
@@ -844,6 +852,7 @@ export function SourceComposer({
             {editorElement}
             {/* Nn.Overlay (:9031-9039): the suggested prompt alone, 'truncate text-muted', aria-hidden. */}
             {showSuggestion && <div className="sc-suggestion-ghost" aria-hidden="true" data-prompt-suggestion-ghost="">{suggestion}</div>}
+            <ComposerDictationButton dictation={dictation} />
             {/* c099c328d A(sm,{showStop:Ki,stop,send}): both controls share one grid cell and crossfade. */}
             <SubmitCrossfade showStop={showStop}
               stop={
@@ -873,9 +882,9 @@ export function SourceComposer({
                   tertiaryHint={forkAvailable && !running && !sending && !stopping ? { label: t("Send in a forked session"), shortcut: "cmd+alt+enter" } : undefined}>
                   <div className="sc-submit-slot">
                     <button className="sc-button sc-icon-button sc-submit" data-cds="Button" type="submit"
-                      aria-label={t("Send")} data-testid="code-prompt-send" aria-keyshortcuts="Enter" disabled={!canSend} aria-busy={sending || undefined}
+                      aria-label={t("Send")} data-testid="code-prompt-send" aria-keyshortcuts="Enter" disabled={!canSend} aria-busy={sending || submitHeld || undefined}
                       onMouseDown={(event) => event.preventDefault()}>
-                      {sending ? <><span className="sc-spinner" aria-hidden="true" /><span className="sc-sr-only">{t("Sending")}</span></> : <Icon name={mode === "code" ? "ArrowReturn" : "ArrowUp"} size={16} />}
+                      {sending || submitHeld ? <><span className="sc-spinner" aria-hidden="true" /><span className="sc-sr-only">{t("Sending")}</span></> : <Icon name={mode === "code" ? "ArrowReturn" : "ArrowUp"} size={16} />}
                     </button>
                   </div>
                 </SourceTooltip>

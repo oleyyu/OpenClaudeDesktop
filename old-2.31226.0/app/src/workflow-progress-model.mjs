@@ -6,6 +6,13 @@ export function workflowEvent(run,event,at){
  const progress=next.workflowProgress,agents=progress.filter(p=>p.type==='workflow_agent');
  const phase=(title,details={})=>{let found=progress.findLast(p=>p.type==='workflow_phase'&&p.title===title);if(!found){found={type:'workflow_phase',index:details.index??Math.max(0,...progress.filter(p=>p.type==='workflow_phase').map(p=>p.index))+1,title,...details.kind?{kind:details.kind}:{}};progress.push(found);}return found;};
  if(event.type==='metadata'){if(event.name)next.name=event.name;if(typeof event.title==='string')next.title=event.title;if(event.description)next.description=event.description;}
+ // Keep compatibility notices visible in Tasks and in event replay. Ordinary
+ // script logs are not notices. Bound and de-duplicate messages across agents.
+ if(event.type==='log'&&typeof event.message==='string'&&(/^(Workflow compatibility|model:)/.test(event.message)||/^workflow agent .*compatibility:/.test(event.message))){
+  const message=event.message.replace(/^Workflow compatibility \[[^\]]*\]/,'Workflow compatibility').slice(0,2000);
+  const notices=run.compatibilityNotes||[];
+  if(!notices.includes(message))next.compatibilityNotes=[...notices,message].slice(0,32);
+ }
  if(event.type==='phase')phase(String(event.title),event);
  if(['admission','start','end','cached','progress'].includes(event.type)&&event.kind!=='human'&&event.id){
   let agent=agents.find(a=>a.id===event.id);
@@ -13,11 +20,11 @@ export function workflowEvent(run,event,at){
   if(agent&&event.type==='admission'){agent.state=event.state==='failed'?'error':'start';agent.queuedAt=event.queuedAt;agent.lastProgressAt=event.lastProgressAt;if(event.error!==undefined)agent.error=event.error;if(event.promptPreview!==undefined)agent.promptPreview=event.promptPreview;}
   if(agent&&event.type==='start'&&agent.state==='start'){agent.state='progress';agent.startedAt=at;agent.lastProgressAt=at;if(event.model)agent.model=event.model;}
   if(agent&&['start','cached'].includes(event.type)){if(event.childId)agent.childId=event.childId;if(typeof event.progressSupported==='boolean')agent.progressSupported=event.progressSupported;}
-  if(agent&&event.type==='progress'&&agent.state==='progress'){agent.lastProgressAt=at;for(const key of ['activeTools','toolCalls','attempt','retryAt','tokens'])if(Number.isFinite(event[key]))agent[key]=event[key];if(event.lastToolName)agent.lastToolName=event.lastToolName;}
+  if(agent&&event.type==='progress'&&agent.state==='progress'){const nextAttempt=Number.isFinite(event.attempt)&&event.attempt>(Number.isFinite(agent.attempt)?agent.attempt:1);agent.lastProgressAt=at;if(nextAttempt&&!Number.isFinite(event.activeTools))agent.activeTools=0;for(const key of ['activeTools','toolCalls','attempt','retryAt','tokens'])if(Number.isFinite(event[key]))agent[key]=event[key];if(!Number.isFinite(event.retryAt))delete agent.retryAt;if(event.lastToolName)agent.lastToolName=event.lastToolName;}
   // A skipped agent (the runner's and the engines' 'skipped by user') is not a failure.
   if(agent&&event.type==='end'){agent.state=event.status==='skipped'||event.error==='skipped by user'?'skipped':event.status&&event.status!=='completed'?'error':'done';agent.error=agent.state==='skipped'?undefined:event.error||(agent.state==='error'?`Agent ${event.status}`:undefined);if(event.model)agent.model=event.model;if(Number.isFinite(event.tokens))agent.tokens=event.tokens;if(Number.isFinite(event.ms))agent.durationMs=event.ms;}
  }
- if(event.type==='settled'){next.status=event.status;next.completedAt=event.recovered?undefined:at;next.durationMs=event.recovered?undefined:Math.max(0,at-run.startedAt);next.summary=event.error;next.result=event.result;for(const p of progress)if(p.type==='workflow_agent'&&p.state==='progress'){p.state='error';p.error=event.status==='stopped'?'Stopped before completion':'Workflow ended before completion';}}
+ if(event.type==='settled'){next.status=event.status;next.completedAt=event.recovered?undefined:at;next.durationMs=event.recovered?undefined:Math.max(0,at-run.startedAt);next.summary=event.error;next.result=event.result;for(const p of progress)if(p.type==='workflow_agent'&&(p.state==='progress'||(p.state==='start'&&(event.status==='failed'||event.status==='stopped')))){p.state='error';p.error=event.status==='stopped'?'Stopped before completion':'Workflow ended before completion';}}
  if(event.type==='plan-agent')next.plannedAgents=(next.plannedAgents||0)+1;
  // A failed parallel/pipeline slot or nested workflow (the runner's slot-failure): the <task-notification>'s <failures>.
  if(event.type==='slot-failure'&&typeof event.message==='string'&&event.message)next.slotFailures=[...(run.slotFailures||[]),event.message].slice(-100);
@@ -37,15 +44,18 @@ export const workflowAgentState=(agent,now)=>agent.state==='progress'?(agent.pro
 export const WORKFLOW_AGENTS_GROUP=Number.MAX_SAFE_INTEGER;
 export function workflowPhases(run,now){
  const groups=new Map();
+ const settled=run.status&&run.status!=='running',aborted=run.status==='failed'||run.status==='stopped';
  const group=(index,title)=>{let p=groups.get(index);if(!p){p={index,title:title??`Phase ${index+1}`,agents:[]};groups.set(index,p);}else if(title&&p.title.startsWith('Phase '))p.title=title;return p;};
  for(const p of run.workflowProgress||[]){
   if(p.type==='workflow_phase'){group(p.index,p.title);continue;}
   if(p.type!=='workflow_agent')continue;
-  (p.phaseIndex===undefined?group(WORKFLOW_AGENTS_GROUP):group(p.phaseIndex,p.phaseTitle)).agents.push({...p,displayState:workflowAgentState(p,now)});
+  const activeStart=p.state==='start'&&(Number.isFinite(p.startedAt)||(p.tokens??0)>0);
+  const displayState=settled&&(p.state==='progress'||activeStart)?(aborted?'error':'done'):workflowAgentState(p,now);
+  (p.phaseIndex===undefined?group(WORKFLOW_AGENTS_GROUP):group(p.phaseIndex,p.phaseTitle)).agents.push({...p,displayState});
  }
- const settled=run.status&&run.status!=='running',others=groups.get(WORKFLOW_AGENTS_GROUP);
+ const others=groups.get(WORKFLOW_AGENTS_GROUP);
  if(others)others.title=groups.size>1?t('Other agents'):t('Agents');
- return [...groups.values()].sort((a,b)=>a.index-b.index).map(p=>({...p,done:p.agents.filter(a=>a.state==='done').length,status:p.agents.some(a=>a.state==='error')?'error':p.agents.some(a=>a.state==='progress')?(settled?'done':'running'):!p.agents.length||p.agents.every(a=>a.displayState==='pending')?(settled?'notRun':'pending'):p.agents.every(a=>a.state==='done'||a.state==='skipped')||settled?'done':'running',tokens:p.agents.reduce((sum,a)=>sum+(a.tokens||0),0)}));
+ return [...groups.values()].sort((a,b)=>a.index-b.index).map(p=>({...p,done:p.agents.filter(a=>a.state==='done'||a.displayState==='done').length,status:p.agents.some(a=>a.state==='error'||a.displayState==='error')?'error':p.agents.some(a=>a.state==='progress')?(settled?(aborted?'error':'done'):'running'):!p.agents.length||p.agents.every(a=>a.displayState==='pending')?(settled?'notRun':'pending'):p.agents.every(a=>a.state==='done'||a.state==='skipped'||a.displayState==='done')||settled?'done':'running',tokens:p.agents.reduce((sum,a)=>sum+(a.tokens||0),0)}));
 }
 export function workflowSummary(summary,description){
  if(!summary||summary===description)return '';
@@ -78,3 +88,4 @@ export function workflowTokens(value){
  }
  return String(value);
 }
+

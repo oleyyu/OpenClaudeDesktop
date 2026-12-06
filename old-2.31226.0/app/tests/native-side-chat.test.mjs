@@ -17,14 +17,14 @@ function fakeClient({ injectFails = false } = {}) {
   } };
 }
 
-test('Codex /side: an ephemeral read-only fork with the side instructions, the boundary injected, deltas to the panel', async () => {
+test('Codex /side: an ephemeral read-only fork inherits parent developerInstructions, injects the boundary, and streams deltas', async () => {
   const client = fakeClient(), emitted = [];
   const side = createNativeSideChat({ getClient: () => client, emit: (event) => emitted.push(event), settings: () => ({ model: 'gpt-5.5', effort: 'high' }) });
   const answer = side.ask({ threadId: 'main', question: 'what does this regex do?', history: [], requestId: 'r1' });
   await new Promise((resolve) => setImmediate(resolve));
   const fork = client.calls.find((call) => call.method === 'thread/fork').params;
-  assert.deepEqual({ ...fork, developerInstructions: undefined }, { threadId: 'main', ephemeral: true, excludeTurns: true, approvalPolicy: 'never', sandbox: 'read-only', model: 'gpt-5.5', config: { model_reasoning_effort: 'high' }, developerInstructions: undefined });
-  assert.equal(fork.developerInstructions, SIDE_DEVELOPER_INSTRUCTIONS);
+  assert.deepEqual(fork, { threadId: 'main', ephemeral: true, excludeTurns: true, approvalPolicy: 'never', sandbox: 'read-only', model: 'gpt-5.5', config: { model_reasoning_effort: 'high' } });
+  assert.equal('developerInstructions' in fork, false, 'thread/fork must not override developerInstructions so parent KV-cache prefixes and project instructions stay intact');
   assert.equal(client.calls.find((call) => call.method === 'thread/inject_items').params.items[0].content[0].text, SIDE_BOUNDARY_PROMPT);
   const turn = client.calls.find((call) => call.method === 'turn/start').params;
   assert.equal(turn.threadId, 'fork-1');
@@ -181,4 +181,35 @@ test('custom instructions suppress boundary injection and recovery directions bu
  assert.ok(text.includes('earlier answer'));assert.ok(text.endsWith('\n\nfollow up'));
  assert.ok(!text.includes(SIDE_BOUNDARY_PROMPT));assert.ok(!text.includes('restarted after an error'));
  await side.cancel({requestId:'custom'});await answer;
+});
+
+test('thread/fork preserves parent prefix and project instructions while SIDE_BOUNDARY_PROMPT covers every side constraint', async () => {
+  assert.equal(typeof SIDE_DEVELOPER_INSTRUCTIONS, 'string', 'SIDE_DEVELOPER_INSTRUCTIONS stays exported for callers');
+  for (const constraint of [
+    "Do not present yourself as continuing the main thread's active task.",
+    'Any MCP or external tool calls or outputs visible before this boundary happened in the parent thread and are reference-only',
+    'Sub-agents are off-limits in this side conversation. Do not interact with any existing or new sub-agents, even if sub-agents were used before this boundary.',
+    'You may perform non-mutating inspection, including reading or searching files and running checks that do not alter repo-tracked files.',
+    'Do not modify files, source, git state, permissions, configuration, or any other workspace state',
+  ]) {
+    assert.ok(SIDE_BOUNDARY_PROMPT.includes(constraint), `missing boundary nuance: ${constraint}`);
+  }
+  const client = fakeClient();
+  const side = createNativeSideChat({
+    getClient: () => client,
+    emit: () => {},
+    decorateFork: (params, parentId) => ({
+      ...params,
+      config: { ...(params.config ?? {}), 'mcp_servers.code_desktop.env.CODE_DESKTOP_AGENT_SESSION': parentId },
+    }),
+  });
+  const pending = side.ask({ threadId: 'parent-session', question: 'explain foo()', history: [], requestId: 'prefix-check' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const forkParams = client.calls.find((call) => call.method === 'thread/fork').params;
+  assert.equal(Object.hasOwn(forkParams, 'developerInstructions'), false);
+  assert.equal(Object.hasOwn(forkParams, 'baseInstructions'), false);
+  assert.equal(Object.hasOwn(forkParams, 'dynamicTools'), false);
+  assert.equal(side.isFork('fork-1'), true);
+  side.observe({ method: 'turn/completed', params: { threadId: 'fork-1', turn: { id: 'turn-1', status: 'completed' } } });
+  await pending;
 });

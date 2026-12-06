@@ -1,0 +1,7 @@
+/* port-v01: the nested sessions question's footer (shared-20 BA: Cancel at the start, the two answers at the end). 0.1's
+   SourceDialogFooter has no align prop, so this restates the between layout on the wide breakpoint. */
+.nested-sessions-actions { display: flex; flex-direction: column-reverse; gap: 8px; }
+@media (min-width: 640px) {
+  .sdlg-footer.nested-sessions-footer { justify-content: space-between; }
+  .nested-sessions-actions { flex-direction: row; }
+}

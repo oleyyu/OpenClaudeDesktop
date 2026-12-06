@@ -2,7 +2,7 @@ import { previewDOMTabKey } from "../electron/preview-tab-shortcuts.mjs";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { previewLinksStore } from "./preview-links-model.mjs";
 import { Icon } from "./icons";
-import { SourcePreviewSettingsMenu, SourcePreviewClearDataDialog } from "./source-preview-settings-menu.jsx";
+import { SourcePreviewSettingsMenu, SourcePreviewClearDataDialog, useAutoOpenFilesMenuProps } from "./source-preview-settings-menu.jsx";
 import { SourcePreviewAllowedSites } from "./source-preview-allowed-sites.jsx";
 import { usePreviewCopyUrl } from "./source-preview-copy-url.jsx";
 import { SourceTooltip } from "./source-tooltip";
@@ -480,6 +480,7 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
   // cf580efe9 Pi: the page from before the app closed ({ key, value }; value null when there is no frame to show).
   const [frame, setFrame] = useState(null);
   const linksInPreview = useSyncExternalStore(previewLinksStore.subscribe, previewLinksStore.getSnapshot, previewLinksStore.getSnapshot);
+  const autoOpenMenu = useAutoOpenFilesMenuProps(sessionId); // 0.3 → 0.1 port: ⋯ "Auto-open files Claude writes"
   const [showTools, setShowTools] = useState(false);
   const [tabClose, setTabClose] = useState(null);
   const [closingTab, setClosingTab] = useState(false);
@@ -828,7 +829,7 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
         <span ref={serverGroup} className="contents">
         {showServerMenu && <SourcePreviewServerMenu rows={menuRows} loading={!state} onStart={start} onStop={stop}
           onAddServer={onAskAgent ? () => onAskAgent(ADD_SERVER_PROMPT) : undefined} />}
-        <SourcePreviewSettingsMenu
+        <SourcePreviewSettingsMenu {...autoOpenMenu}
           onOpenExternal={() => call("preview-external").catch(report)} openExternalDisabled={!/^https?:/i.test(state?.url ?? '')}
           onCopyUrl={copyUrl} copyUrlDisabled={state !== null && !/^https?:/i.test(state?.url ?? '')}
           onScreenshot={desktop?.call ? saveScreenshot : undefined} screenshotDisabled={!state?.hasPage || !!sketch}

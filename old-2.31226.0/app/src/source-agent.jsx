@@ -3,6 +3,7 @@ import {Icon} from './icons.jsx';
 import {SourceSpark} from './source-spark.jsx';
 import {agentTargets,agentView,agentOperationLabel,agentPromptNeeded,agentRowLabel,agentConclusionStats,agentConclusionText} from './agent-model.mjs';
 import {commandRowState} from './command-row-model.mjs';
+import {markSupersededTodoItems} from './generic-tool-model.mjs';
 import {groupFileTools} from './file-tool-model.mjs';
 import {reasoningPlacement} from './reasoning-model.mjs';
 import './source-agent.css';
@@ -66,6 +67,8 @@ export function SourceAgentTool({item,context,inGroup,Step,defaultOpen,forcedOpe
           {agent.model && <span className="sag-model">{agent.model}</span>}
           {running && agent.toolCallCount>0 && <span className="sag-activity">{agent.model?'· ':''}{agent.latestToolName} · {agent.toolCallCount}</span>}
           {agent.status==='stopped' && <span className="sag-outcome">{t("Stopped")}</span>}
+          {agent.status==='denied' && <span className="sag-outcome">{t("Denied")}</span>}
+          {agent.status==='unknown' && <span className="sag-outcome">{t("Status unavailable")}</span>}
         </>}
         {running && <span className="source-sr-only">{t("running")}</span>}
         <Icon name="CaretRight" size={16} className="sag-caret"/>
@@ -74,12 +77,16 @@ export function SourceAgentTool({item,context,inGroup,Step,defaultOpen,forcedOpe
   });
 }
 
-function AgentTranscript({agent,item,renderItem,loading,error,transcriptView,stats}) {
+function AgentTranscript({agent,item,state,renderItem,loading,error,transcriptView,stats}) {
   const [now,setNow]=useState(Date.now());
   const until=agent.status==='completed' && !agent.items.length && !agent.result && agent.completedObservedAt ? agent.completedObservedAt+2500 : 0;
   useEffect(()=>{setNow(Date.now());if(until>Date.now()){const timer=setTimeout(()=>setNow(Date.now()),until-Date.now());return()=>clearTimeout(timer);}},[until]);
   const running=agent.status==='running' || until>now;
-  const visible=agent.items.filter(entry=>entry.type!=='subAgentActivity');
+  const visible=markSupersededTodoItems(agent.items.filter(entry=>entry.type!=='subAgentActivity'),{
+    responding:agent.status==='running',
+    activeTurnId:state?.active?.[agent.id]??null,
+    interruptedTurns:state?.interruptedTurns?.[agent.id],
+  });
   const resultNeeded=agent.result && !visible.some(entry=>entry.type==='agentMessage' && entry.text===agent.result);
   const {scroller,content,handlers}=useSubagentFollow(agent.status==='running' && visible.length>0);
   return <div ref={scroller} className="sag-transcript" data-child-thread={agent.id} aria-busy={loading || undefined} {...handlers}><div ref={content} className="sag-entries">
@@ -109,17 +116,31 @@ function AgentComposer({name,onSend}) {
   </form>;
 }
 export function SourceTasksPane({transcriptView="normal",state,sessionId,views=[],onBack,onClose,onOpen,onLoad,onMessage,canMessage,renderItem,headerCenter,controls,background}) {
-  const current=views.at(-1),pane=useRef(null),load=useRef(onLoad);load.current=onLoad;
+  const rawCurrent=views.at(-1),pane=useRef(null),load=useRef(onLoad);load.current=onLoad;
   const [loadState,setLoadState]=useState({id:null,pending:false,error:null});
+  const item=rawCurrent && (state.items[rawCurrent.ownerId || sessionId] || []).find(item=>item.id===rawCurrent.toolId);
+  const agent=rawCurrent && agentView(state,item||{},rawCurrent.threadId);
   useEffect(()=>{
-    if(!current?.threadId)return;
-    let live=true;setLoadState({id:current.threadId,pending:true,error:null});
-    load.current(current.threadId).then(()=>{if(live)setLoadState({id:current.threadId,pending:false,error:null});},error=>{if(live)setLoadState({id:current.threadId,pending:false,error:error.message});});
+    if(!rawCurrent?.threadId)return;
+    let live=true;setLoadState({id:rawCurrent.threadId,pending:true,error:null});
+    load.current(rawCurrent.threadId).then(()=>{if(live)setLoadState({id:rawCurrent.threadId,pending:false,error:null});},error=>{if(live)setLoadState({id:rawCurrent.threadId,pending:false,error:error.message});});
     return()=>{live=false;};
-  },[current?.threadId,state.approvalConnectionEpoch]);
-  useLayoutEffect(()=>{pane.current?.querySelector('.source-pane-header button')?.focus({preventScroll:true});},[current?.threadId]);
-  const item=current && (state.items[current.ownerId || sessionId] || []).find(item=>item.id===current.toolId);
-  const agent=current && agentView(state,item||{},current.threadId);
+  },[rawCurrent?.threadId,state.approvalConnectionEpoch]);
+  const prevStatusRef=useRef({id:null,status:null});
+  useEffect(()=>{
+    const tid=rawCurrent?.threadId ?? null, nextStatus=agent?.status ?? null;
+    const prev=prevStatusRef.current;
+    prevStatusRef.current={id:tid,status:nextStatus};
+    if(!tid || prev.id !== tid)return;
+    const wasLive=prev.status==='running' || prev.status==='unknown';
+    const isTerminal=nextStatus==='completed' || nextStatus==='failed' || nextStatus==='stopped' || nextStatus==='denied';
+    if(!wasLive || !isTerminal)return;
+    let live=true;
+    Promise.resolve(load.current(tid)).catch(error=>{if(live)setLoadState(cur=>cur.id===tid?{...cur,error:error?.message||String(error)}:cur);});
+    return()=>{live=false;};
+  },[rawCurrent?.threadId,agent?.status]);
+  useLayoutEffect(()=>{pane.current?.querySelector('.source-pane-header button')?.focus({preventScroll:true});},[rawCurrent?.threadId]);
+  const current=rawCurrent && agent?.name && agent.name !== t('Agent') && agent.name !== rawCurrent.description ? { ...rawCurrent, description: agent.name } : rawCurrent;
   const spawns=(state.items[sessionId] || []).filter(item=>item.type==='collabAgentToolCall' && item.tool==='spawnAgent');
   // rw (cccc2cf0a :12505-12522, mounted :13790): "Clear finished tasks" leads the header's trailing controls while
   // the task list shows (not under a sub-agent view), disabled rather than hidden when nothing has finished.
@@ -132,7 +153,7 @@ export function SourceTasksPane({transcriptView="normal",state,sessionId,views=[
       {views.length>0 && <button className="source-icon-button" aria-label={t("Back")} onClick={onBack}><Icon name="CaretLeft" size={16}/></button>}
       <span className="sag-pane-title">{current?.description || t('Background tasks')}</span>{/* ka [H, t, o] then pe (panes-toggle-current.js:1627-1632): handle after the title */}{headerCenter}{trailing(controls)}
     </header>
-    {agent ? <AgentTranscript transcriptView={transcriptView} key={current.threadId} agent={agent} stats={agentConclusionStats(state,agent)} item={item||{}} renderItem={renderItem} loading={loadState.id===current.threadId && loadState.pending} error={loadState.id===current.threadId && loadState.error}/> : !current&&background ? background : <div className="sag-transcript">
+    {agent ? <AgentTranscript transcriptView={transcriptView} key={current.threadId} agent={agent} state={state} stats={agentConclusionStats(state,agent)} item={item||{}} renderItem={renderItem} loading={loadState.id===current.threadId && loadState.pending} error={loadState.id===current.threadId && loadState.error}/> : !current&&background ? background : <div className="sag-transcript">
       {current ? <p className="sag-empty">{t("No activity yet")}</p> : spawns.map(item=><React.Fragment key={item.id}>{renderItem(item,sessionId)}</React.Fragment>)}
       {!current && !spawns.length && <p className="sag-empty">{t("No activity yet")}</p>}
     </div>}

@@ -1,0 +1,116 @@
+/* Native 0.1 /btw side-chat pane styling using 0.1 --cds-* tokens. */
+.btw-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  container-type: inline-size;
+  container-name: btw-tile-slot;
+}
+
+.btw-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.btw-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.btw-footer {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 6px;
+  padding: 6px 10px 10px;
+}
+
+.btw-composer-hidden { display: none; }
+.btw-composer-wrap { display: contents; }
+
+.btw-pane .composer-zone[data-embedded] { max-width: none; margin: 0; padding: 0; }
+.btw-pane .source-transcript-frame { height: 100%; }
+.btw-pane .sqm-band { width: 100%; max-width: none; }
+
+@container btw-tile-slot (max-width: 560px) {
+  .btw-pane.btw-pane .source-transcript-content { padding-inline: 16px; }
+}
+
+.btw-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.btw-tabs::-webkit-scrollbar { display: none; }
+
+.btw-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 180px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  color: var(--cds-text-secondary, var(--app-muted));
+  font-size: 12px;
+}
+
+.btw-tab:hover {
+  background: var(--cds-fill-ghost-hover, rgba(128, 128, 128, 0.1));
+}
+
+.btw-tab-active {
+  background: var(--cds-surface-0, var(--app-bg));
+  color: var(--cds-text-primary, var(--app-ink));
+  box-shadow: inset 0 0 0 1px var(--cds-border, var(--app-line));
+}
+
+.btw-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+
+.btw-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btw-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--cds-fill-accent, #c96442);
+}
+
+.btw-tab-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  flex: none;
+  color: var(--cds-text-muted, var(--app-muted));
+}
+
+.btw-tab-action:hover {
+  background: var(--cds-fill-ghost-hover, rgba(128, 128, 128, 0.14));
+  color: var(--cds-text-primary, var(--app-ink));
+}

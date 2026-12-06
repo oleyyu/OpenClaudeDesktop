@@ -44,13 +44,13 @@ test('transport rejection is returned to the exact caller without retry', async 
 });
 test('the stale-connection refusal names the core the client runs, through the main-process t()', async () => {
   const i18n = await import('../electron/i18n/index.mjs');
-  for (const [serverInfo, name] of [[{ engine: 'codex' }, 'Codex'], [{ engine: 'zcode' }, 'GLM'], [{ engine: 'deepseek-harness' }, 'DeepSeek']]) {
+  for (const [serverInfo, name] of [[{ engine: 'codex' }, 'Codex'], [{ engine: 'opencode' }, 'OpenCode'], [{ engine: 'deepseek-harness' }, 'DeepSeek']]) {
     const { owner, calls } = harness({ connectionId: 'connection-two' }); owner.serverInfo = serverInfo;
     assert.throws(() => interruptTurn(owner, payload), new RegExp(`^Error: The ${name} connection changed\\. The stop request was not sent\\.$`));
     assert.equal(calls.length, 0);
   }
-  const { owner } = harness({ closed: true }); owner.serverInfo = { engine: 'kimi' };
-  try { i18n.setLocale('zh-CN'); assert.throws(() => interruptTurn(owner, payload), /Kimi 的连接已变更。停止请求未发送。/); }
+  const { owner } = harness({ closed: true }); owner.serverInfo = { engine: 'antigravity' };
+  try { i18n.setLocale('zh-CN'); assert.throws(() => interruptTurn(owner, payload), /Antigravity 的连接已变更。停止请求未发送。/); }
   finally { i18n.setLocale('en-US'); }
 });
 test('Stop of a session whose goal is working pauses the goal first, on the same connection, as Codex’s TUI does', async () => {
@@ -66,4 +66,20 @@ test('Stop of a session whose goal is working pauses the goal first, on the same
   // Without the flag, nothing but the interrupt.
   const plain = harness(); await interruptTurn(plain.owner, { ...payload, pauseGoal: 'yes' });
   assert.deepEqual(plain.calls.map((call) => call[0]), ['turn/interrupt']);
+});
+test('BUG-12: threadOnly allows delegate Stop without turnId while preserving default missing-turnId rejection', async () => {
+  const { owner, calls } = harness();
+  for (const bad of [{ threadId: 'thread-a', expected }, { threadId: 'thread-a', turnId: undefined, expected },
+    { threadId: 'thread-a', turnId: '', threadOnly: false, expected }, { threadId: 'thread-a', threadOnly: 'yes', expected }])
+    assert.throws(() => interruptTurn(owner, bad), /identity/);
+  assert.equal(calls.length, 0);
+
+  const delegate = harness();
+  await interruptTurn(delegate.owner, { threadId: 'thread-a', turnId: undefined, threadOnly: true, expected });
+  assert.deepEqual(delegate.calls, [['turn/interrupt', { threadId: 'thread-a' }, 120000, delegate.connection]]);
+  assert.equal(Object.hasOwn(delegate.calls[0][1], 'turnId'), false);
+
+  const withTurn = harness();
+  await interruptTurn(withTurn.owner, { threadId: 'thread-a', turnId: 'turn-1', threadOnly: true, expected });
+  assert.deepEqual(withTurn.calls, [['turn/interrupt', { threadId: 'thread-a', turnId: 'turn-1' }, 120000, withTurn.connection]]);
 });

@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useMemo, useState, useSyncExternalStore } from 'react';
 import { kt as createIntl } from './generated/chat/vendor-intl-Cf4IuK3L.js';
 import { VV as ScheduledTaskMenu } from './generated/chat/shared-21-D098Wd--.js';
-import { t, getLocale } from '../electron/i18n/index.mjs';
+import { t, getLocale, getAssistantName, subscribeAssistantName } from '../electron/i18n/index.mjs';
 import { SourceMenu, menuTriggerProps } from './source-menu.jsx';
 
 export const RoutineContext = createContext(null);
@@ -24,10 +24,11 @@ function MenuPopup(props) {
 export const RoutineSourceMenu = { ...SourceMenu, Root: MenuRoot, Trigger: MenuTrigger, Popup: MenuPopup };
 export function useRoutineIntl() {
   const locale = getLocale();
+  const assistant = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
   return useMemo(() => {
     const intl = createIntl({ locale, defaultLocale: locale, messages: {} });
     return { ...intl, formatMessage: (message, values) => intl.formatMessage({ ...message, defaultMessage: t(message.defaultMessage) }, values) };
-  }, [locale]);
+  }, [locale, assistant]);
 }
 export const noRemoteModel = () => false;
 export const routineAccent = () => true;

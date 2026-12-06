@@ -10,7 +10,7 @@ test('every built-in core descriptor has zh-CN models and tagline lines', (conte
   context.after(() => setLocale(DEFAULT_LOCALE));
   setLocale('zh-CN');
   const cores = allCores();
-  assert.ok(cores.length >= 9);
+  assert.ok(cores.length >= 4);
   for (const core of cores) {
     for (const field of ['models', 'tagline']) {
       if (typeof core[field] !== 'string' || !core[field]) continue;
@@ -35,6 +35,6 @@ test('every built-in core descriptor login label has a zh-CN entry', () => {
       }
     }
   }
-  assert.ok(seen >= 20, `expected the built-in cores to declare sign-in labels, saw ${seen}`);
+  assert.ok(seen >= 8, `expected the built-in cores to declare sign-in labels, saw ${seen}`);
   assert.deepEqual(missing, []);
 });

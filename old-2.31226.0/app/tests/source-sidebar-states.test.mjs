@@ -172,12 +172,11 @@ test('delete confirm copy: Codex keeps the source strings; a core that deletes i
   // The DeepSeek core keeps telling users where its history lives (the Harness sessions folder).
   const harness = 'DeepSeek Harness (~/.dsh/sessions)';
   for (const [engine, core] of [['deepseek', harness], ['deepseek-harness', harness], [{ engine: 'deepseek-harness', capabilities: {} }, harness],
-    ['zcode', 'ZCode (~/.zcode/cli/db)'], [{ engine: 'zcode', capabilities: { deleteHistory: true } }, 'ZCode (~/.zcode/cli/db)'],
-    ['opencode', 'OpenCode (~/.local/share/opencode)'], ['mimo', 'MiMo Code (~/.local/share/mimocode)'],
-    // Reported capabilities count (boot.core): MiniMax doesn't imply deleteHistory, but its bridge reports it.
-    [{ engine: 'minimax', capabilities: { deleteHistory: true } }, 'MiniMax Code'],
+    ['opencode', 'OpenCode (~/.local/share/opencode)'], [{ engine: 'opencode', capabilities: { deleteHistory: true } }, 'OpenCode (~/.local/share/opencode)'],
+    // Reported capabilities count (boot.core): a core reporting deleteHistory without a historyLocation names itself.
+    [{ engine: 'codex', capabilities: { deleteHistory: true } }, 'Codex'],
     // A folder the core reports itself is named too.
-    [{ engine: 'kimi', capabilities: { deleteHistory: true, historyLocation: '~/.kimi/sessions' } }, 'Kimi Code (~/.kimi/sessions)']]) {
+    [{ engine: 'codex', capabilities: { deleteHistory: true, historyLocation: '~/.codex/sessions' } }, 'Codex (~/.codex/sessions)']]) {
     const single = deleteConfirmCopy(one, { engine }), plural = deleteConfirmCopy(two, { engine });
     assert.deepEqual(single, { title: 'Delete session?', body: `“Middle task” and its history in ${core} will be permanently deleted. This can’t be undone.`, confirmLabel: 'Delete', danger: true });
     assert.deepEqual(plural, { title: 'Delete 2 sessions?', body: `These 2 sessions and their history in ${core} will be permanently deleted. This can’t be undone.`, confirmLabel: 'Delete', danger: true });
@@ -380,8 +379,8 @@ test('persisted group collapse (shared-50 collapsedGroups): a folded key hides i
   assert.match(open, /data-source-session-id="s1"/);
   const source = readFileSync(path.resolve(import.meta.dirname, '../src/source-sidebar.jsx'), 'utf8');
   assert.match(source, /const toggleGroup = \(key\) => updatePreferences\(toggleCollapsedGroup\(preferences, key\)\);/);
-  const main = readFileSync(path.resolve(import.meta.dirname, '../electron/main.cjs'), 'utf8');
-  assert.match(main, /collapsedGroups: config\.sidebarPreferences\.collapsedGroups\.filter\(key => key !== "custom:" \+ p\.id\)/);
+  const sectionsStore = readFileSync(path.resolve(import.meta.dirname, '../electron/sidebar-sections-store.mjs'), 'utf8');
+  assert.match(sectionsStore, /collapsedGroups: config\.sidebarPreferences\.collapsedGroups\.filter\(/);
 });
 
 test('Show more / Show less (H0): labels, held state and the status live region', async () => {

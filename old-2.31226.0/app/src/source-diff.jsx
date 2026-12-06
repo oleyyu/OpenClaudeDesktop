@@ -17,8 +17,8 @@ import { CONTEXT_MENU_ALIGN_OFFSET, CONTEXT_MENU_SIDE_OFFSET } from './menu-mode
 import { hideWhitespaceChanges } from './diff-whitespace-model.mjs';
 import { subscribeDiffReveal, takeDiffReveal } from './diff-reveal.mjs';
 import { useSourcePointerResize } from './use-pointer-resize.js';
-import { DIFF_FILE_LIST_LABELS, DIFF_FILE_LIST_WIDTH, clampDiffFileListWidth, diffFileEntries, diffFileList, diffFileListCanFit, diffFileListLimit,
-  isLargeDiff, kindSectionOpen, openKindSections, orderDiffSections, revealCollapsed, toggleCollapsed, treeRowTarget } from './diff-file-list-model.mjs';
+import { DIFF_FILE_LIST_LABELS, DIFF_FILE_LIST_WIDTH, clampDiffFileListWidth, createPatchFetchQueue, diffFileEntries, diffFileList, diffFileListCanFit, diffFileListLimit,
+  isLargeDiff, kindSectionOpen, openKindSections, orderDiffSections, revealCollapsed, toggleCollapsed, treeRowTarget, withComparisonFiles, withRawFiles } from './diff-file-list-model.mjs';
 import { t, tn } from '../electron/i18n/index.mjs';
 import { rowCommentTarget } from './diff-comments-model.mjs';
 import { useDiffComments } from './source-diff-comments.jsx';
@@ -317,10 +317,33 @@ function ChangesFileHeader({ file, path, expanded, hasBody, bodyId, onToggle, ac
   </div>;
 }
 
-function FileDiff({ file, scopeKey, layout, completeContext, foldAll = null, placement = "inline", fileActions = null, wordDiff = true, defaultExpanded = true, reveal = null, review = null, commentScope = null, imageViewer = null }) {
+function FileDiff({ file: initialFile, scopeKey, layout, completeContext, foldAll = null, placement = "inline", fileActions = null, wordDiff = true, defaultExpanded = true, reveal = null, review = null, commentScope = null, imageViewer = null, patchQueue = null }) {
   // vo defaultCollapsed (panes-diff-view-current.js:5258-5276, :5647): a large
   // diff (Qe) mounts every file collapsed.
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const [loadedPatch, setLoadedPatch] = useState(null); // { hashInput, file, loading, error }
+  const lazy = initialFile.lazyPatch;
+  const fetchFilePatch = fileActions?.fetchFilePatch;
+  useEffect(() => {
+    if (!expanded || !lazy || typeof fetchFilePatch !== "function") return undefined;
+    if (loadedPatch && loadedPatch.hashInput === lazy.hashInput) return undefined;
+    let live = true;
+    setLoadedPatch({ hashInput: lazy.hashInput, file: null, loading: true, error: null });
+    const run = () => fetchFilePatch({ filePath: initialFile.path, previousPath: lazy.previousPath });
+    const job = patchQueue ? patchQueue(run) : run();
+    Promise.resolve(job).then((reply) => {
+      if (!live) return;
+      const patchText = typeof reply === "string" ? reply : typeof reply?.patch === "string" ? reply.patch : "";
+      const parsedFile = patchText ? parseUnifiedDiff(patchText).files[0] : null;
+      setLoadedPatch({ hashInput: lazy.hashInput, file: parsedFile ? { ...initialFile, ...parsedFile, lazyPatch: undefined } : null, loading: false, error: parsedFile ? null : t("Patch unavailable.") });
+    }, (err) => {
+      if (live) setLoadedPatch({ hashInput: lazy.hashInput, file: null, loading: false, error: err?.message || t("Couldn’t load file diff.") });
+    });
+    return () => { live = false; };
+  }, [expanded, lazy, fetchFilePatch, initialFile, loadedPatch, patchQueue]);
+  const file = lazy && loadedPatch?.hashInput === lazy.hashInput && loadedPatch.file ? loadedPatch.file : initialFile;
+  const lazyLoading = !!lazy && loadedPatch?.hashInput === lazy.hashInput && loadedPatch.loading;
+  const lazyError = !!lazy && loadedPatch?.hashInput === lazy.hashInput ? loadedPatch.error : null;
   // Selecting the file in the Changed files column (scrollToAnnotation -> Xt/Zt,
   // :5346-5381) expands it; a request seen at mount is not replayed.
   const appliedReveal = useRef(reveal?.seq);
@@ -363,7 +386,7 @@ function FileDiff({ file, scopeKey, layout, completeContext, foldAll = null, pla
   const shownHunks = useMemo(() => (context ? context.filter((region) => region.kind !== 'gap') : file.hunks), [context, file.hunks]);
   const comments = useDiffComments({ file, scope: changes ? commentScope : null, menu: changes, shownHunks, complete: !!regions, path, fileActions, bodyRef });
   // panes-diff-view-current.js:3279 hasBody; a fallback file's body is its raw patch.
-  const hasBody = !changes || !!file.fallbackReason || file.hunks.length > 0;
+  const hasBody = !changes || !!file.fallbackReason || file.hunks.length > 0 || !!lazy;
   // The metadata-only body line below is reachable only in the inline placement
   // (a Changes file without hunks has no body, see hasBody).
   const labels = changes ? [] : metadata(file);
@@ -413,7 +436,9 @@ function FileDiff({ file, scopeKey, layout, completeContext, foldAll = null, pla
     {expanded && hasBody && <div ref={bodyRef} id={bodyId} className="sdiff-file-body" tabIndex={-1} style={{ "--sdiff-number-width": `${Math.max(3, String(maximum).length)}ch` }} {...comments.bodyProps}>
       {unplaced.length > 0 && unplaced.map(findingCard)}
       {comments.unplacedCards}
-      {file.fallbackReason ? <RawPatch value={file.raw} reason={file.fallbackReason} />
+      {lazyLoading ? <div className="sdiff-metadata-only">{t("Loading diff…")}</div>
+        : lazyError ? <div className="sdiff-metadata-only">{lazyError}</div>
+        : file.fallbackReason ? <RawPatch value={file.raw} reason={file.fallbackReason} />
         : context ? context.map(region => region.kind === 'gap'
           ? <ContextGap key={region.id} region={region} onExpand={expand}/>
           : <DiffHunk key={region.id} hunk={region} file={file} layout={layout} wordDiff={wordDiff} onComment={comments.onGutterAdd} rowTargets={comments.rowTargets} renderAfter={renderAfter} scopeKey={JSON.stringify([scopeKey, file.id, file.path, region.id])}/>)
@@ -896,20 +921,22 @@ function diffChangeVisible(view, scroller, offset, target) {
  * - emptyPlaceholder (B15, c44d00c7f cl Ne at :7273): with fileList and no patch, the body shows this
  *   (the empty Changes state) beside the column, so the Commits section stays reachable. */
 export function SourceDiff({ value = "", scopeKey = "standalone", layout = "unified", wordWrap = true, completeContext = false, onCanFitSplitChange, foldAll = null, placement = "inline", fileActions = null,
-  wordDiff = true, hideWhitespace = false, fileList = null, onIsLargeChange, review = null, commentScope = null, stale = false, commits = null, emptyPlaceholder = null }) {
+  wordDiff = true, hideWhitespace = false, fileList = null, onIsLargeChange, review = null, commentScope = null, stale = false, commits = null, emptyPlaceholder = null, patchesWithheld = undefined, comparisonFiles = null }) {
   const root = useRef(null), [canFitSplit, setCanFitSplit] = useState(true);
   const placeholderShown = !!fileList && !!emptyPlaceholder && !String(value ?? "").trim();
   useLayoutEffect(() => (root.current ? observeDiffSplitFit(root.current, fit => { setCanFitSplit(fit); onCanFitSplitChange?.(fit); }) : undefined), [scopeKey, onCanFitSplitChange, placeholderShown]);
   const actualLayout = layout === "split" && canFitSplit ? "split" : "unified";
   const changes = placement === "changes";
   const parsed = useMemo(() => parseUnifiedDiff(value), [value]);
-  const entries = useMemo(() => (changes ? diffFileEntries(parsed.sections) : []), [changes, parsed]);
-  const large = changes && isLargeDiff(entries);
+  const enrichedSections = useMemo(() => withComparisonFiles(parsed.sections, comparisonFiles), [parsed.sections, comparisonFiles]);
+  const entries = useMemo(() => (changes ? withRawFiles(diffFileEntries(enrichedSections), enrichedSections) : []), [changes, enrichedSections]);
+  const large = changes && isLargeDiff(entries, { withheld: patchesWithheld, lazyPatches: typeof fileActions?.fetchFilePatch === "function" });
   const listed = !!fileList, tree = fileList?.tree !== false, groupByKind = !!fileList?.groupByKind;
+  const patchQueue = useMemo(() => createPatchFetchQueue(), [scopeKey]);
   const sections = useMemo(() => {
-    const ordered = listed ? orderDiffSections(parsed.sections, { tree, groupByKind }) : parsed.sections;
+    const ordered = listed ? orderDiffSections(enrichedSections, { tree, groupByKind }) : enrichedSections;
     return hideWhitespace ? ordered.map(withoutWhitespaceChanges) : ordered;
-  }, [parsed, hideWhitespace, listed, tree, groupByKind]);
+  }, [enrichedSections, hideWhitespace, listed, tree, groupByKind]);
   const reportLarge = useRef(onIsLargeChange);
   reportLarge.current = onIsLargeChange;
   useEffect(() => { if (changes) reportLarge.current?.(large); }, [changes, large]);
@@ -1006,7 +1033,7 @@ export function SourceDiff({ value = "", scopeKey = "standalone", layout = "unif
     {!listed && banner}
     {sections.map((section) => section.type === "file"
       ? <FileDiff key={`${section.id}:${section.path}`} file={section} scopeKey={scopeKey} layout={actualLayout} completeContext={completeContext} foldAll={foldAll} placement={placement} fileActions={fileActions} wordDiff={wordDiff}
-        defaultExpanded={!large} reveal={changes ? reveal : null} review={changes ? review : null} commentScope={changes ? commentScope : null} imageViewer={changes ? imageViewer : null} />
+        defaultExpanded={!large} reveal={changes ? reveal : null} review={changes ? review : null} commentScope={changes ? commentScope : null} imageViewer={changes ? imageViewer : null} patchQueue={patchQueue} />
       : <RawPatch key={section.id} value={section.raw} reason={section.reason} />)}
   </div>;
   if (!listed) return <>{view}{imageDialog}</>;

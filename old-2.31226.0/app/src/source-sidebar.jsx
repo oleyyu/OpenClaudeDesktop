@@ -3,6 +3,8 @@ import { Icon } from "./icons";
 import { ToolButton, SIDEBAR_TOGGLE_TOOLTIP } from "./code-ui";
 import { SourceNavButtons } from "./source-nav-buttons";
 import { SourceTooltip, textOverflows } from "./source-tooltip";
+import { SidebarCoreLogo } from "./source-sidebar-core-logo.jsx";
+import { foreignCoreOf, listedCores } from "./foreign-sessions-model.mjs";
 import { SourceSpark } from "./source-spark.jsx";
 import { SourceMenu, menuTriggerProps } from "./source-menu";
 import { CONTEXT_MENU_ALIGN_OFFSET, CONTEXT_MENU_SIDE_OFFSET } from "./menu-model.mjs";
@@ -16,11 +18,14 @@ import {
 // A sub-agent's approval is attributed to the session that owns it: the
 // sub-agent thread is never a sidebar row, so a bare threadId match would
 // leave a blocked session with no "awaiting input" state at all.
-import { hasPendingApproval, latestTurnError } from "./state.js";
+import { hasPendingApproval, isSessionRunning, latestTurnError } from "./state.js";
 import { describeTurnError } from "./turn-error-model.mjs";
 import { archiveBlockedByField, archiveChord, archiveNeighbour, collectJumpRows, createJumpHints, isTypingTarget } from "./sidebar-jump-model.mjs";
 import { useSourceToasts } from "./source-toast.jsx";
 import { useSidebarRowDrag, SidebarDragGhost, PinnedDropRow } from "./source-sidebar-drag.jsx";
+// port-v01 (0.3 → 0.1, code lane): shared-22 aM, the one-time drag-pin coachmark beside the Pinned heading.
+import { DragPinHintCoachmark, dragPinHintStore } from "./source-drag-pin-hint.jsx";
+import { dragPinHintContext } from "./drag-pin-hint-model.mjs";
 import { dragRowStyle, pinnedOrderAfterDrop } from "./sidebar-drag-model.mjs";
 import { sessionPaneDropHost, splitStore } from "./source-split-view.jsx";
 import { digitFor, moveToGroupRows, multiHotkeys, multiMenuState, openSessionLast, pinTargets } from "./sidebar-bulk-model.mjs";
@@ -39,9 +44,14 @@ import { SourceSidebarPalette } from "./source-sidebar-palette.jsx";
 import { paletteActions } from "./sidebar-palette-model.mjs";
 import { JUMP_COMMANDS } from "./focus-region-model.mjs";
 import { jumpToRegions, regionJumpAvailable } from "./use-focus-regions.js";
+import { chatSessionMenu } from "./source-chat-row-menu.jsx"; // Chat lane: the Chat row / title menu
+import { SourceCoworkGroupSortMenu, coworkGroupLabel, useCoworkSidebarView } from './source-hub-sidebar.jsx';
+import { coworkListPreferences, coworkUnreadGroups } from './hub-sidebar-model.mjs';
 import "./source-sidebar.css";
 import { getAssistantName, t, tn } from "../electron/i18n/index.mjs";
 import { coreForEngine, coreName, coreSupports } from "../electron/core-registry.mjs";
+import { SidebarSessionHoverCard, useSidebarHoverCard } from "./source-sidebar-hover-card.jsx";
+import { sessionPendingRequests, sidebarHoverCardState } from "./sidebar-hover-card-model.mjs";
 
 /** Current classic sidebar DOM menus on the shared CDS SourceMenu primitive:
  * sidebar-main Z.Root/Z.Popup (Filter: side bottom, align end, sideOffset 4,
@@ -80,8 +90,14 @@ function Submenu({ label, detail, active, children, onOpenChange }) {
   </SourceMenu.Submenu>;
 }
 
-export function SourceSidebarFilterMenu({ preferences, onChange, onClose, knownFolders = [], customGroups = [] }) {
+export function SourceSidebarFilterMenu({ preferences, onChange, onClose, knownFolders = [], customGroups = [], modelGroupEnabled = false, coreGroupEnabled = false, otherCoresToggle = null }) {
   const prefs = normalizeSidebarPreferences(preferences);
+  const groupOptions = [
+    ...CLASSIC_GROUP_OPTIONS.slice(0, 4),
+    ...(modelGroupEnabled || prefs.groupBy === "model" ? [["model", "Model"]] : []),
+    ...(coreGroupEnabled || prefs.groupBy === "core" ? [["core", "Core"]] : []),
+    ...CLASSIC_GROUP_OPTIONS.slice(4),
+  ];
   const update = (patch, keepOpen = false) => {
     onChange({ ...prefs, ...patch });
     if (!keepOpen) onClose();
@@ -100,7 +116,7 @@ export function SourceSidebarFilterMenu({ preferences, onChange, onClose, knownF
     {prefs.groupBy === "state" && optionMenu("stateActivityDays", t("Last activity"),
       [[1, "1d"], [3, "3d"], [7, "7d"], [30, "30d"], [0, "All"]], prefs.stateActivityDays !== 7)}
     <Divider />
-    {optionMenu("groupBy", t("Group by"), CLASSIC_GROUP_OPTIONS)}
+    {optionMenu("groupBy", t("Group by"), groupOptions)}
     {optionMenu("sortBy", t("Sort by"), CLASSIC_SORT_OPTIONS)}
     {/* shared-23 xF code branch: separator, 'Show empty groups' (W: a folder or custom grouping with groups to show),
         then 'Show PR status' (always; show_pr_status), both keepOpen checkboxes. */}
@@ -110,9 +126,11 @@ export function SourceSidebarFilterMenu({ preferences, onChange, onClose, knownF
         onClick={() => update({ showEmptyGroups: !prefs.showEmptyGroups }, true)}>{t("Show empty groups")}</Choice>}
     <Choice checked={prefs.showPrStatus} keepOpen
       onClick={() => update({ showPrStatus: !prefs.showPrStatus }, true)}>{t("Show PR status")}</Choice>
-    {hasSidebarFilters(prefs) && <>
+    {otherCoresToggle?.offered && <Choice checked={!!otherCoresToggle.hidden} keepOpen
+      onClick={() => otherCoresToggle.onToggle?.()}>{t("Hide other cores")}</Choice>}
+    {(hasSidebarFilters(prefs) || otherCoresToggle?.hidden) && <>
       <Divider />
-      <Choice onClick={() => { onChange(clearSidebarFilters(prefs)); onClose(); }}>{t("Clear filters")}</Choice>
+      <Choice onClick={() => { onChange(clearSidebarFilters(prefs)); if (otherCoresToggle?.hidden) otherCoresToggle.onToggle?.(); onClose(); }}>{t("Clear filters")}</Choice>
     </>}
   </>;
 }
@@ -151,6 +169,10 @@ export function SourceSidebarSessionMenu({
   // dropped): no Move up/down, Pin, Mark as read/unread, nested toggle, Move to group or Keep computer awake;
   // settingsItems (the Transcript view submenu) fill ce4f4374c's settings section (ke) above Archive/Delete.
   header = false, settingsItems = null,
+  // Chat lane (0.3 port): a Chat session's own row / title menu (source-chat-row-menu.jsx).
+  chat = false,
+  // Multi-core sidebar: Continue in submenu renderer and whether this row belongs to another core.
+  continueInMenu = null, foreign = false, connected = true,
 }) {
   // The open submenu (its name) and each numbered submenu's digits (official onKeyDownCapture on those popups: 1-9
   // without modifiers pick an entry while it is open); letter hotkeys stand down while any submenu is open.
@@ -230,6 +252,14 @@ export function SourceSidebarSessionMenu({
       <Choice shortcut="d" variant="danger" onClick={() => run("delete")}>{t("Delete {count}", { count })}</Choice>
     </div>;
   }
+  if (chat) {
+    const menu = chatSessionMenu({ session, metadata, header, pinnedSiblings, onRename, onDelete, onClose, act,
+      busy: sessionState(session, state, { connected }) === "working" || hasPendingApproval(state, session.id),
+      reorderIds: (direction) => movePinned(pinnedSiblings, session.id, direction) });
+    hotkeys.current = menu.hotkeys;
+    digitActions.current = new Map();
+    return menu.body;
+  }
   // shared-21 lz: the Move to group rows and their 1-9 digits (onKeyDownCapture while that submenu is open).
   const moveRows = moveToGroupRows({ customGroups, currentGroupId: metadata.customGroupId, canCreate: !!onCreateGroup });
   const moveActions = moveRows.filter((row) => row.kind !== "separator").map((row) => row.kind === "create"
@@ -237,8 +267,8 @@ export function SourceSidebarSessionMenu({
   digitActions.current = new Map([["move", numbered(moveActions)]]);
   // ce4f4374c Oe (:837-870) / shared-21 vV openPr: the session's PR (core binding or the band's gh lookup) opens first, g.
   const prUrl = [session.prInfo?.url, session.prLink, session.codeDesktop?.pr?.url].find((value) => typeof value === "string" && /^https:\/\//i.test(value)) ?? null;
-  const busy = sessionState(session, state) === "working" || hasPendingApproval(state, session.id);
-  const running = !!state.active?.[session.id];
+  const busy = sessionState(session, state, { connected }) === "working" || hasPendingApproval(state, session.id);
+  const running = isSessionRunning(session, state, { connected });
   const canArchive = !running;
   const archived = sessionArchived(session);
   // forkUnavailable: the core cannot fork at all (unsupportedCommand, session-command-model).
@@ -292,17 +322,18 @@ export function SourceSidebarSessionMenu({
     {!header && pinnedAt !== -1 && pinnedAt < pinnedSiblings.length - 1 && <Choice onClick={() => reorder("down")}>{t("Move down")}</Choice>}
     {!header && <Choice shortcut="p" onClick={() => act(metadata.pinned ? "unpin" : "pin")}>{metadata.pinned ? t("Unpin") : t("Pin")}</Choice>}
     {!busy && !header && <Choice shortcut="u" onClick={() => act(metadata.unread ? "mark-read" : "mark-unread")}>{metadata.unread ? t("Mark as read") : t("Mark as unread")}</Choice>}
-    <Choice shortcut="r" onClick={() => { onClose(); onRename(); }}>{t("Rename")}</Choice>
-    <Choice shortcut="e" disabled={running} disabledReason={running ? t("Available when {assistant} finishes this turn", { assistant: getAssistantName() }) : undefined}
-      onClick={() => act("export")}>{t("Export")}</Choice>
+    {!foreign && <Choice shortcut="r" onClick={() => { onClose(); onRename(); }}>{t("Rename")}</Choice>}
+    {!foreign && <Choice shortcut="e" disabled={running} disabledReason={running ? t("Available when {assistant} finishes this turn", { assistant: getAssistantName() }) : undefined}
+      onClick={() => act("export")}>{t("Export")}</Choice>}
     {/* sidebar-session-items.js Share / Copy link: a core that publishes a session to its own share page (OpenCode /share,
         capabilities.threadShare); the link rides on the session (codeDesktop.shareUrl). */}
-    {shareable && !session.codeDesktop?.shareUrl && <Choice onClick={() => act("share")}>{t("Share")}</Choice>}
-    {shareable && session.codeDesktop?.shareUrl && <>
+    {!foreign && shareable && !session.codeDesktop?.shareUrl && <Choice onClick={() => act("share")}>{t("Share")}</Choice>}
+    {!foreign && shareable && session.codeDesktop?.shareUrl && <>
       <Choice shortcut="c" onClick={() => act("copy-share-link")}>{t("Copy link")}</Choice>
       <Choice onClick={() => act("unshare")}>{t("Stop sharing")}</Choice>
     </>}
-    {onFork && <Choice shortcut="f" disabled={!!forkReason} disabledReason={forkReason} onClick={() => { onClose(); onFork(session); }}>{t("Fork")}</Choice>}
+    {!foreign && onFork && <Choice shortcut="f" disabled={!!forkReason} disabledReason={forkReason} onClick={() => { onClose(); onFork(session); }}>{t("Fork")}</Choice>}
+    {!header && continueInMenu?.(session, onClose)}
     {!header && nested && nested.childCount > 0 && <Choice onClick={() => { onClose(); nested.onToggle(); }}>{nested.collapsed ? t("Show nested sessions") : t("Hide nested sessions")}</Choice>}
     {!header && (customGroups.length > 0 || onCreateGroup) && <>
       <Divider />
@@ -325,13 +356,16 @@ export function SourceSidebarSessionMenu({
     </> : <>
       <Divider />
       <SessionKeepAwakeItem session={session} metadata={metadata} onAction={onAction} />
+      <SessionKeepAwakeLidClosedItem session={session} metadata={metadata} onAction={onAction} />
     </>}
-    <Divider />
-    <Choice shortcut="a" disabled={!canArchive || (archived && unarchiving)} onClick={() => act(archived ? "unarchive" : "archive")}>
-      {archived ? (unarchiving ? t("Unarchiving…") : t("Unarchive")) : t("Archive")}
-    </Choice>
-    {onDelete && <Choice shortcut="d" variant="danger" disabled={!canArchive} disabledReason={canArchive ? undefined : t("Stop the running task before deleting it.")}
-      onClick={() => { onClose(); onDelete(session); }}>{t("Delete")}</Choice>}
+    {!foreign && <>
+      <Divider />
+      <Choice shortcut="a" disabled={!canArchive || (archived && unarchiving)} onClick={() => act(archived ? "unarchive" : "archive")}>
+        {archived ? (unarchiving ? t("Unarchiving…") : t("Unarchive")) : t("Archive")}
+      </Choice>
+      {onDelete && <Choice shortcut="d" variant="danger" disabled={!canArchive} disabledReason={canArchive ? undefined : t("Stop the running task before deleting it.")}
+        onClick={() => { onClose(); onDelete(session); }}>{t("Delete")}</Choice>}
+    </>}
   </div>;
 }
 
@@ -341,6 +375,17 @@ export function SessionKeepAwakeItem({ session, metadata = {}, onAction }) {
   return <SourceMenu.Item keepOpen role="menuitemcheckbox" aria-checked={metadata.keepAwake === true} description={t("Only for this session")} data-keep-awake=""
     trailing={<SourceSwitch decorative size="xs" checked={metadata.keepAwake === true} />}
     onClick={() => onAction("keep-awake", session, { value: metadata.keepAwake !== true })}>{t("Keep computer awake")}</SourceMenu.Item>;
+}
+
+const isMacPlatform = () => (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || "")) || (typeof process !== "undefined" && process.platform === "darwin");
+
+/** Per-session closed-lid wake switch (macOS only; sessionMetadata.keepAwakeLidClosed, default off per session). */
+export function SessionKeepAwakeLidClosedItem({ session, metadata = {}, onAction }) {
+  if (!isMacPlatform()) return null;
+  const checked = metadata.keepAwakeLidClosed === true;
+  return <SourceMenu.Item keepOpen role="menuitemcheckbox" aria-checked={checked} description={t("Only for this session")} data-keep-awake-lid-closed=""
+    trailing={<SourceSwitch decorative size="xs" checked={checked} />}
+    onClick={() => onAction("keep-awake-lid-closed", session, { value: !checked })}>{t("Keep awake when lid is closed")}</SourceMenu.Item>;
 }
 
 /** sidebar-rows.js:8060-8088 aO: every leading status glyph sits in a 14px-minimum centred span with
@@ -360,8 +405,8 @@ const ERROR_GLYPHS = { warning: ["Warning", "danger"], usage: ["UsageGaugeHigh",
 /** NO (sidebar-rows.js:8512-8545) with DO/mO/bO/CO (:8152-8270): archived, error, awaiting, running,
  * unread ('ready') and the idle hollow dot. The error label is bO's category title (rO): the short
  * turn-error headline, or shared-18 W.generic 'Something went wrong' when no turn error is known. */
-function SessionStatus({ session, state, unread, showPrStatus = true }) {
-  const status = sessionState(session, state);
+function SessionStatus({ session, state, unread, showPrStatus = true, connected = true }) {
+  const status = sessionState(session, state, { connected });
   const approval = hasPendingApproval(state, session.id);
   if (sessionArchived(session)) return <StatusGlyph label={t("Archived")}><Icon name="Archive" size={16} className="source-status-archived" /></StatusGlyph>;
   if (status === "blocked" && !approval) {
@@ -499,8 +544,10 @@ function coreHistory(engine) {
 }
 
 /** sidebar-session.js:13885-13924 delete confirm copy; a core that deletes its own history names it too. */
-export function deleteConfirmCopy(sessions, { engine } = {}) {
+export function deleteConfirmCopy(sessions, { engine, chat = false } = {}) {
   const count = sessions.length, history = deletesCoreHistory(engine) ? coreHistory(engine) : null;
+  // Chat lane (0.3 port): one Chat session's confirm is shared-16 hm for kind "chat" (chat-starred-model.mjs).
+  if (chat && count === 1) return { title: t("Delete chat"), body: t("Are you sure you want to delete this chat?"), confirmLabel: t("Delete"), danger: true };
   return {
     title: tn(count, "Delete session?", "Delete {count} sessions?"),
     body: count === 1
@@ -815,7 +862,7 @@ const EMPTY_REVEALED = new Map();
 const SELECTION_SAFE_SELECTOR = '[data-row], [data-cds-portal], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
 
 export function SourceSidebar({
-  collapsed, onCollapse, onCollapsedChange, historyAt = 0, historyLength = 1, travel, mode = "code", onMode, modeBusy = false,
+  collapsed, narrowViewport = false, cuDocked = false, onCollapse, onCollapsedChange, historyAt = 0, historyLength = 1, travel, mode = "code", onMode, modeBusy = false,
   onNew, groups = [], sessions, current, state = {}, onOpen, onProject, onMenu, onAccount, accountMenuOpen = false, connectionMenuOpen = false,
   displayName = t("Local user"), accountLabel, search = "", setSearch, showSearch, setShowSearch, searchMatches = null,
   onFolder, sidebarWidth = 288, setSidebarWidth, section, setSection, sidebarFloor = SIDEBAR_WIDTH.MIN, onSidebarFloor, fullScreen = false,
@@ -834,6 +881,12 @@ export function SourceSidebar({
   repoIdentities, projectOrder = [], peekOpen = false, onPeekEnter, onPeekLeave, editors = [], shareable = false, onStartSession,
   // Split view and windows (main.jsx): the row menu's split / new window items, and rows drag onto the session area.
   windowActions = null,
+  // Code's Import history row (main.jsx: opens the Import history dialog, source-import-history.jsx); no row without it.
+  onImportHistory = null,
+  // Multi-core sidebar: Import Core dialog, Group by › Model/Core, core logos, Continue in row submenu, Hide other cores toggle.
+  onImportCore = null, modelGroupEnabled = false, coreList = [], runningCore = null, continueInMenu = null, otherCoresToggle = null, connected = true,
+  // Multi-core sidebar: hovering/pressing a foreign session row or core section pre-warms its core in main's corePool.
+  onWarmCore,
   // ⌘K palette (source-sidebar-palette.jsx): Settings › section rows, and whether the core has full-text search.
   onOpenSettings, deepSearch = false,
   // () => the open session's and its panes' palette commands (main.jsx: sidebar-palette-model.mjs paletteActions'
@@ -843,6 +896,9 @@ export function SourceSidebar({
   connectionIssue = false,
   // ce4f4374c Ne: the model catalog (main.jsx models) the multi-selection's 'Set model for {count}' lists.
   models = null,
+  // port-v01-shell: the Code rows' hover card (source-sidebar-hover-card.jsx) answers approvals through main.jsx's
+  // approval runtime: { runtime, respond(request, payload) }.
+  hoverCard = null,
 }) {
   const toasts = useSourceToasts();
   const bulkModels = useMemo(() => (Array.isArray(models) ? models : []).map((model) => ({ id: model?.model || model?.id, name: model?.displayName || model?.name || model?.model || model?.id }))
@@ -926,12 +982,19 @@ export function SourceSidebar({
   const sourceSessions = useMemo(() => sessions ?? groups.flatMap(([, items]) => items), [sessions, groups]);
   const folders = useMemo(() => knownFolders ?? groups.map(([cwd]) => cwd), [knownFolders, groups]);
   // The list itself is never filtered by text: what is typed searches in the ⌘K palette (source-sidebar-palette.jsx).
-  const displayed = useMemo(() => buildSidebarGroups({ sessions: sourceSessions,
-    preferences: mode === "code" ? preferences : { ...preferences, groupBy: "date" }, metadata: sessionMetadata, customGroups, knownFolders: folders,
+  // Cowork port: the Cowork list follows its own Group and sort (hub-sidebar-model.mjs; Unread splits the flat list).
+  const coworkView = useCoworkSidebarView();
+  const showCoreLogos = mode === "code" && listedCores(sourceSessions, runningCore).length > 1;
+  const listGroups = useMemo(() => buildSidebarGroups({ sessions: sourceSessions,
+    preferences: mode === "code" ? preferences : mode === "cowork" ? coworkListPreferences(preferences, coworkView) : { ...preferences, groupBy: "date" }, metadata: sessionMetadata, customGroups, knownFolders: folders,
     state, search: "", fallbackCwd, pinnedOrder, repoIdentities, projectOrder, contentMatches: null,
-  }), [mode, sourceSessions, preferences.groupBy, preferences.sortBy, preferences.status,
+    models: Array.isArray(models) ? models : [], coreList, runningCore, connected,
+  }), [mode, coworkView, sourceSessions, preferences.groupBy, preferences.sortBy, preferences.status,
     preferences.stateActivityDays, preferences.showEmptyGroups, sessionMetadata, customGroups, folders, state, fallbackCwd, pinnedOrder,
-    repoIdentities, projectOrder]);
+    repoIdentities, projectOrder, models, coreList, runningCore]);
+  const displayed = useMemo(() => mode === "cowork" && coworkView.groupBy === "unread"
+    ? coworkUnreadGroups(listGroups, (session) => ({ unread: !!sessionMetadata[session.id]?.unread, explicitUnread: !!sessionMetadata[session.id]?.unread }), coworkGroupLabel)
+    : listGroups, [listGroups, mode, coworkView.groupBy, sessionMetadata]);
   // sidebar-groups.js:21476-21486 CO(visible, total, hasNonDefaultFilter) + wO
   // hasArchived; the archived probe is the loaded session list here. The
   // hasNonDefaultFilter is fO (:7600-7609), not the filter badge's test.
@@ -1123,7 +1186,12 @@ export function SourceSidebar({
     setLocalPreferences(normalized);
     onSidebarPreferencesChange?.(normalized);
   };
+  const [pinnedHeading, setPinnedHeading] = useState(null); // port-v01: the drag-pin coachmark's anchor (aM ze)
   const runAction = async (...args) => {
+    // port-v01: a menu pin asks for the one-time drag-pin coachmark under the Pinned heading. shared-52
+    // maybeShowDragPinHint: not while collapsed, docked beside Computer Use (isCuDocked: 0.1 has no dock), on a narrow
+    // viewport (isNarrowViewport) or on a drawer route (isRouteDrilldown: 0.1 has no drawer routes, so never).
+    if (args[0] === "pin") dragPinHintStore.maybeShowDragPinHint(dragPinHintContext({ collapsed, narrowViewport, cuDocked }));
     try { await onSessionAction?.(...args); }
     catch (reason) { notifyError(reason); }
   };
@@ -1138,7 +1206,9 @@ export function SourceSidebar({
   const runBulk = async (action, targets, payload, { older = false } = {}) => {
     const list = action === "archive" || action === "delete" ? targets.filter((session) => session.id !== current)
       : action === "pin" || action === "unpin" || action === "set-model" ? openSessionLast(targets, current) : targets;
-    const results = await mapConcurrent(list, 8, (session) => onSessionAction(action, session, payload));
+    // port-v01: a bulk archive / delete does not ask the nested sessions question per row (0.3 asks one bulk question).
+    const rowPayload = action === "archive" || action === "delete" ? { ...payload, nestedSettled: true } : payload;
+    const results = await mapConcurrent(list, 8, (session) => onSessionAction(action, session, rowPayload));
     const done = results.filter((result) => result.status === "fulfilled").length;
     const failed = results.length - done;
     if (done > 0 && (action === "archive" || action === "delete")) notify(bulkDoneMessage(action === "archive" ? "Archived" : "Deleted", done, older ? "older session" : "session"),
@@ -1154,7 +1224,7 @@ export function SourceSidebar({
   };
   // A single Delete goes straight to the session action (the open session is
   // allowed and navigates home); bulk Delete skips the open session like archive.
-  const requestDelete = (targets) => targets.length === 1 && onConfirmDelete ? onConfirmDelete(targets[0]) : setConfirm({ ...deleteConfirmCopy(targets, { engine }),
+  const requestDelete = (targets) => targets.length === 1 && onConfirmDelete ? onConfirmDelete(targets[0]) : setConfirm({ ...deleteConfirmCopy(targets, { engine, chat: mode === "chat" }),
     onConfirm: targets.length === 1 ? () => onSessionAction("delete", targets[0]) : () => runBulk("delete", targets) });
   // shared-22 4276-4285 U: toggleGroupCollapsed(key) on the persisted store.
   const toggleGroup = (key) => updatePreferences(toggleCollapsedGroup(preferences, key));
@@ -1195,8 +1265,8 @@ export function SourceSidebar({
     {/* sidebar-main.js:12290-12350 lI: hp (shared-frame Nu, default side "top",
         shared-frame-C_2npUJq.js:4588) {content, hoverable:false, open:false
         while the filter menu is open} around a trigger with tooltip:false. */}
-    <ToolButton label={hasSidebarFilters(preferences) ? t("Filter (active)") : t("Filter")} icon="Filter"
-      tooltip={{ content: hasSidebarFilters(preferences) ? t("Filter (active)") : t("Filter"), hoverable: false, open: menu?.kind === "filter" ? false : undefined }}
+    <ToolButton label={(hasSidebarFilters(preferences) || otherCoresToggle?.hidden) ? t("Filter (active)") : t("Filter")} icon="Filter"
+      tooltip={{ content: (hasSidebarFilters(preferences) || otherCoresToggle?.hidden) ? t("Filter (active)") : t("Filter"), hoverable: false, open: menu?.kind === "filter" ? false : undefined }}
       active={menu?.kind === "filter"}
       {...menuTriggerProps({ open: menu?.kind === "filter", onOpen: (entry, event) => setMenu({ kind: "filter", anchor: event.currentTarget, entry }) })}
       onClick={(event) => setMenu(menu?.kind === "filter" ? null : { kind: "filter", anchor: event.currentTarget, entry: keyboardEntry(event) })} />
@@ -1279,7 +1349,7 @@ export function SourceSidebar({
       const order = pinnedOrderAfterDrop(pinnedIds, session.id, before);
       void (async () => {
         try {
-          if (outcome.type === "pin") await onSessionAction("pin", session);
+          if (outcome.type === "pin") { dragPinHintStore.markDragPinHintSeen(); await onSessionAction("pin", session); }
           await onSessionAction("pinned-order", session, { ids: order });
         } catch (reason) { notifyError(reason); }
       })();
@@ -1290,24 +1360,33 @@ export function SourceSidebar({
   const shiftStyle = (key) => dragRowStyle(drag, key);
   // kJ: a single row that can pin is being dragged (opens the empty Pinned stub and its drop row).
   const pinDropOpen = !!drag?.canPin && drag.keys.length === 1;
+  // The session hover card (pC he): closed while a row is dragged or any menu is open.
+  const hover = useSidebarHoverCard({ paused: !!drag || !!menu || !hoverCard });
   const renderRow = (session, { nested = null, parent = null, childCount = 0 } = {}) => {
     // The open session's row is selected only while the main view shows it (section "new"), not while Artifacts or
     // Routines replaces it: then their nav row is the one selected, and clicking the session row goes back to it.
     const shown = current === session.id && (section === undefined || section === "new");
     const selected = shown || isSelected(selection, session.id);
-    const glyph = <SessionStatus session={session} state={state} unread={sessionMetadata[session.id]?.unread} showPrStatus={preferences.showPrStatus} />;
+    const glyph = <SessionStatus session={session} state={state} unread={sessionMetadata[session.id]?.unread} showPrStatus={preferences.showPrStatus} connected={connected} />;
     if (renaming === session.id) return <RenameRow key={session.id} label={shownName(session)} glyph={glyph} selected={selected} nested={nested}
       onCommit={(name) => commitSessionRename(session, name)} onClose={(refocus) => closeRename(session.id, refocus)} />;
     const kind = nested ? lineageKind(session, sessionMetadata) : null;
     const lineage = kind === "fork" ? t("Forked from {name}", { name: sessionName(parent) }) : kind ? t("Started by {assistant} from {name}", { assistant: getAssistantName(), name: sessionName(parent) }) : null;
     const hint = jumpHints?.[session.id];
+    const rowForeignCore = foreignCoreOf(session, runningCore);
+    const hoverState = sidebarHoverCardState({ requests: hoverCard ? sessionPendingRequests(state, session.id) : [], archived: !!sessionArchived(session) });
     // sidebar-groups.js:17202-17213: rows carry data-row-key and data-jump-hint-row for the pj hints.
     return <div key={session.id} className="source-session-row df-drag-shiftable" data-row="" data-source-session-id={session.id}
+      {...hover.rowProps(session.id, !hoverState.disabled)}
       data-selected={selected ? "focused" : undefined} data-menu-open={menu?.session?.id === session.id || undefined}
       data-unread={sessionMetadata[session.id]?.unread || undefined} data-archived={sessionArchived(session) || undefined}
       data-nested={nested || undefined} data-child-count={childCount || undefined} data-row-key={session.id} data-jump-hint-row=""
-      data-drag-key={session.id} style={shiftStyle(session.id)}
-      onPointerDown={canDragRows ? (event) => beginDrag(event, { key: session.id, session, label: shownName(session) }) : undefined}
+      data-drag-key={session.id} style={shiftStyle(session.id)} data-foreign-core={rowForeignCore || undefined}
+      onMouseEnter={rowForeignCore && onWarmCore ? () => onWarmCore(rowForeignCore) : undefined}
+      onPointerDown={(event) => {
+        if (rowForeignCore && onWarmCore) onWarmCore(rowForeignCore);
+        if (canDragRows) beginDrag(event, { key: session.id, session, label: shownName(session) });
+      }}
       onContextMenu={(event) => {
         if (!onSessionAction) return;
         event.preventDefault();
@@ -1326,14 +1405,14 @@ export function SourceSidebar({
             event.preventDefault(); openRowMenu(session, { anchor: event.currentTarget, entry: "first" });
           }
         }}>
-        <span className="source-leading-slot">{glyph}</span>
+        <span className="source-leading-slot">{showCoreLogos ? <SidebarCoreLogo core={foreignCoreOf(session, runningCore) ?? runningCore} size={14} /> : glyph}</span>
         {/* sidebar-rows.js:7675-7729 qD: the label span (ref a) is the trigger of
             Xs {side "right", hoverable:false, lazy}; content is the title only
             while zD says it is truncated (inner scrollWidth > label
             offsetWidth), resolved when the tooltip opens, and none while
             dragging (ic) — here: while a row is dragged or this row's menu is
             open (renaming swaps in RenameRow). No native title. */}
-        <SourceTooltip side="right" hoverable={false} open={drag || menu?.session?.id === session.id ? false : undefined}
+        <SourceTooltip side="right" hoverable={false} open={drag || menu?.session?.id === session.id || hover.openId === session.id ? false : undefined}
           content={() => textOverflows(document.querySelector(`[data-source-session-id="${CSS.escape(session.id)}"] .source-session-name`)) ? shownName(session) : undefined}>
           <span className="source-session-name"><span className="source-session-title">{shownName(session)}</span>{lineage && <span className="source-sr-only"> {lineage}</span>}</span>
         </SourceTooltip>
@@ -1361,7 +1440,7 @@ export function SourceSidebar({
     const { collapsed: folded, kept, hidden } = splitRun(run);
     // sidebar-groups.js:13721-13729 ZF: an unread row is not also counted as
     // working; jK: "# more nested sessions" while some children stay listed.
-    const { unread, working } = nestedStubCounts(hidden, { isUnread: (row) => !!sessionMetadata[row.id]?.unread, isWorking: (row) => sessionState(row, state) === "working" });
+    const { unread, working } = nestedStubCounts(hidden, { isUnread: (row) => !!sessionMetadata[row.id]?.unread, isWorking: (row) => sessionState(row, state, { connected }) === "working" });
     const stubText = nestedStubText(hidden.length, kept.length > 0);
     const stubLabel = unread > 0 ? t("Show {sessions}, {count} new", { sessions: stubText, count: unread }) : t("Show {sessions}", { sessions: stubText });
     // uJ data-pinned-family: a family under a pinned head moves with it while that head is dragged (shared-22 uS:
@@ -1460,7 +1539,7 @@ export function SourceSidebar({
       })()}
     </>;
   };
-  const olderTargets = (group, action) => bulkTargets(group.sessions, { metadata: sessionMetadata, currentId: current, state, action });
+  const olderTargets = (group, action) => bulkTargets(group.sessions, { metadata: sessionMetadata, currentId: current, state, action, connected });
   // sidebar-groups.js:18919-18921 Vz: the Older bucket overflow button exists
   // only while at least one session is archivable or deletable; an open menu
   // closes with it. (The 2.2553.1 row hover card is disabled for every row
@@ -1545,8 +1624,9 @@ export function SourceSidebar({
             open; aria-current follows it and aria-keyshortcuts is always
             Rl("cmd+n") = "Meta+n" (shared-frame vo keeps a one-letter key as
             typed after po lowercases it). */}
-        {(mode === 'code' ? [["New", "Add", "new"], ["Artifacts", "Artifacts", "artifacts"], ["Routines", "Clock", "routines"], ["Customize", "Tool", "customize"]]
-          : [["New", "Add", "new"], ["Projects", "Projects", "projects"], ["Artifacts", "Artifacts", "artifacts"], ["Scheduled", "Clock", "routines"], ["Design", "Palette", "design"], ["Customize", "Tool", "customize"]]).map(([label, icon, key]) => {
+        {/* Import history (host row, under Customize as in the 0.3 line): other agents' conversations, picked one by one. */}
+        {(mode === 'code' ? [["New", "Add", "new"], ["Artifacts", "Artifacts", "artifacts"], ["Routines", "Clock", "routines"], ["Customize", "Tool", "customize"], ...(onImportHistory ? [["Import Chats", "ArrowInSquare", "import-history"]] : []), ...(onImportCore ? [["Import Core", "Box", "import-core"]] : [])]
+          : [["New", "Add", "new"], ...(mode === 'chat' ? [["Chats", "Chats", "chats"]] /* Chat lane: 0.3's Chats page */ : []), ["Projects", "Projects", "projects"], ["Artifacts", "Artifacts", "artifacts"], ["Scheduled", "Clock", "routines"], ["Design", "Palette", "design"], ["Customize", "Tool", "customize"]]).map(([label, icon, key]) => {
           const selected = key === "new" ? section === "new" && !current : section === key;
           // shared-21 ND (:7590-7597) puts "group" on every plain row button, so the
           // New glyph's group-hover / group-data-[selected=focused] utilities resolve.
@@ -1554,7 +1634,8 @@ export function SourceSidebar({
             aria-current={key === "new" && selected ? "page" : undefined} aria-keyshortcuts={key === "new" ? "Meta+n" : undefined}
             // shared-19 MY: New session drags into the session area as a new split side (a draft pane).
             onPointerDown={key === "new" && mode === "code" && windowActions?.onOpenSplit ? (event) => beginDrag(event, { key: "__new-session-drag-source__", label: t("New session"), draft: true }) : undefined}
-            onClick={() => key === "new" ? onNew?.() : setSection?.(key)}>
+            data-host-nav-item={key === "import-history" ? "import" : key === "import-core" ? "import-core" : undefined}
+            onClick={() => key === "new" ? onNew?.() : key === "import-history" ? onImportHistory?.() : key === "import-core" ? onImportCore?.() : setSection?.(key)}>
             {/* sidebar-groups.js:12828-12842: only New's df-leading-slot holds mD
                 (:7062-7073) - span.df-new-circle around Icon Add "sm" (16, shared-frame
                 ra) in text-secondary, primary on row hover / selected. Size, fill and the
@@ -1644,12 +1725,16 @@ export function SourceSidebar({
         </section>}
         {displayed.map((group, index) => <section key={group.key} className="source-session-group" data-group-key={group.key}
           data-pinned-list={group.kind === "pinned" ? "" : undefined}
+          data-core-section={group.kind === "core" ? group.core : undefined}
+          data-core-running={group.kind === "core" && group.running ? "" : undefined}
+          onMouseEnter={group.kind === "core" && !group.running && onWarmCore ? () => onWarmCore(group.core) : undefined}
+          onPointerDown={group.kind === "core" && !group.running && onWarmCore ? () => onWarmCore(group.core) : undefined}
           // shared-22 SS De: a custom group section (and Ungrouped) is a drop target (data-group-list = its id, "" = none).
           data-group-list={group.kind === "custom" && onSessionAction ? group.customGroupId ?? "" : undefined}
           data-group-label={group.kind === "custom" && onSessionAction ? shownGroupLabel(group) : undefined}>
           {/* sidebar-session.js:15909-16030 OB/kB/MB (project) and :16275-16432 XB (custom): the group
               label row is a ContextMenu trigger; the Other and Ungrouped buckets have none. */}
-          <div className="source-group-heading df-drag-shiftable" data-sidebar-group-label="" data-menu-open={menu?.kind === "group" && menu.group.key === group.key || undefined}
+          <div ref={group.kind === "pinned" ? setPinnedHeading : undefined} className="source-group-heading df-drag-shiftable" data-sidebar-group-label="" data-menu-open={menu?.kind === "group" && menu.group.key === group.key || undefined}
             data-drag-key={`label:${group.key}`} style={shiftStyle(`label:${group.key}`)}
             onContextMenu={groupMenuKind(group) ? (event) => {
               if (event.target instanceof Element && event.target.closest("input")) return;
@@ -1693,6 +1778,7 @@ export function SourceSidebar({
               {index === 0 && headerControls}
             </div>
           </div>
+          {group.kind === "pinned" && <DragPinHintCoachmark kind={mode} anchor={pinnedHeading} hidden={!!collapsed} />}
           {!closed.has(group.key) && <div className="source-group-rows" data-group-rows="" data-pinned-rows={group.kind === "pinned" ? "" : undefined}>
             {renderGroupRows(group)}
             {/* sidebar-groups.js:17505-17516: an empty custom group invites a drop; xB elsewhere. */}
@@ -1760,10 +1846,14 @@ export function SourceSidebar({
     {menu && <SourceSidebarMenu key={menu.token} anchor={menu.anchor} point={menu.point} kind={menu.kind} initialHighlight={menu.entry ?? "popup"}
       label={t(menu.kind === "filter" ? "Filter sessions" : menu.kind === "group" ? "Group options" :menu.kind === "older" ? "Older sessions" : menu.kind === "whitespace" ? "Sessions list options" : "Session options")}
       onClose={() => setMenu(null)}>
-      {menu.kind === "filter" && <SourceSidebarFilterMenu preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} knownFolders={folders} customGroups={customGroups} />}
+      {menu.kind === "filter" && (mode === "cowork" ? <SourceCoworkGroupSortMenu preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} />
+        : <SourceSidebarFilterMenu preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} knownFolders={folders} customGroups={customGroups}
+            modelGroupEnabled={modelGroupEnabled} coreGroupEnabled={coreList.length > 1} otherCoresToggle={otherCoresToggle} />)}
       {menu.kind === "session" && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={customGroups}
-        state={state} onAction={runAction} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.session.id)}
+        chat={mode === "chat" && !menu.multi} state={state} connected={connected} onAction={runAction} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.session.id)}
         unarchiving={!!unarchiving?.has?.(menu.session.id)}
+        continueInMenu={!menu.multi ? continueInMenu : null}
+        foreign={!!foreignCoreOf(menu.session, runningCore)}
         onCreateGroup={onCreateGroup ? (targets) => setGroupDialog({ kind: "create", sessions: targets }) : undefined}
         onDelete={(target) => requestDelete([target])} onFork={(target) => runAction("fork", target)} forkUnavailable={forkUnavailable}
         pinnedSiblings={pinnedIds} editors={editors} shareable={shareable} windowActions={menu.multi ? null : windowActions}
@@ -1807,8 +1897,8 @@ export function SourceSidebar({
         </>;
       })()}
       {menu.kind === "whitespace" && (() => {
-        const archivable = bulkTargets(selectedSessions, { metadata: sessionMetadata, currentId: current, state, action: "archive" });
-        const deletable = bulkTargets(selectedSessions, { metadata: sessionMetadata, currentId: current, state, action: "delete" });
+        const archivable = bulkTargets(selectedSessions, { metadata: sessionMetadata, currentId: current, state, action: "archive", connected });
+        const deletable = bulkTargets(selectedSessions, { metadata: sessionMetadata, currentId: current, state, action: "delete", connected });
         return <>
           <Choice onClick={() => setSelectionState((previous) => replaceSelection(previous, visibleOrderRef.current, SELECTION_DOMAIN))}>{t("Select all")}</Choice>
           {preferences.groupBy === "custom" && onCreateGroup && <Choice onClick={() => setGroupDialog({ kind: "create" })}>{t("New group…")}</Choice>}
@@ -1840,10 +1930,16 @@ export function SourceSidebar({
         showSearch is false or the entry mode ("default" for ⌘K, "search" for ⇧⌘K / Search). */}
     {setShowSearch && <SourceSidebarPalette open={!!showSearch} entry={showSearch === "search" ? "search" : "default"} onClose={() => setShowSearch(false)}
       query={search} setQuery={setSearch} sessions={sourceSessions} folders={folders} contentMatches={searchMatches} deepSearch={deepSearch}
-      state={state} metadata={sessionMetadata} actions={paletteActions({ onNew, setSection, onToggleSidebar: onCollapse, onOpenSettings,
+      state={state} metadata={sessionMetadata} actions={paletteActions({ onNew, setSection, onImportHistory: mode === "code" ? onImportHistory : null, onToggleSidebar: onCollapse, onOpenSettings,
         jumps: showSearch ? JUMP_COMMANDS.filter((command) => regionJumpAvailable(command.regions)) : [], onJump: jumpToRegions,
         ...(showSearch && typeof paletteCommands === "function" ? paletteCommands() : null) })}
       onOpenSession={onOpen} onStartSession={onStartSession} onNew={onNew} onProject={onProject} />}
+    {hover.openId && (() => {
+      const session = sourceSessions.find((entry) => entry.id === hover.openId);
+      const requests = session ? sessionPendingRequests(state, session.id) : [];
+      return session && requests.length ? <SidebarSessionHoverCard hover={hover} title={shownName(session)} requests={requests}
+        runtime={hoverCard?.runtime} respond={hoverCard?.respond} onOpenSession={() => onOpen?.(session.id)} /> : null;
+    })()}
   </aside>;
 }
 

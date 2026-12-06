@@ -139,7 +139,8 @@ export const CodeDesktop = async () => ({
   },
   "tool.execute.before": async (input, output) => {
     // OpenClaude Desktop's own tools (one server for every session): the call names its app thread, an argument the
-    // server strips. A session without it (a side question) names none, and the app refuses the call.
+    // server strips. A session without appTools.session (a side question or sessionless helper thread, whose ruleset
+    // also denies global code_desktop_* / chrome-devtools_* schemas up front) names none, and the app refuses the call.
     if (input && output && typeof input.tool === "string" && output.args && typeof output.args === "object") {
       const tools = (read(input.sessionID) || {}).appTools
       if (tools && typeof tools.prefix === "string" && input.tool.startsWith(tools.prefix) && typeof tools.session === "string") {

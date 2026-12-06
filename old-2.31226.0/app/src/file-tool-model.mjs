@@ -1,5 +1,6 @@
 import { parseUnifiedDiff } from './diff-model.js';
 import { commandRowState } from './command-row-model.mjs';
+import { connectionInterrupted } from './item-observation.mjs';
 import { isHiddenTranscriptItem } from './transcript-item-visibility.mjs';
 import { questionReceipt } from './generic-tool-model.mjs';
 import { appToolStandsAlone } from './agent-tool-titles.mjs';
@@ -90,14 +91,27 @@ export function changePreview(change) {
   if (!valid && raw && !/^(@@|diff --git|--- )/m.test(raw) && ['add', 'delete'].includes(kind)) {
     const lines = raw.split('\n'); if (lines.at(-1) === '') lines.pop();
     rows = lines.map((text, index) => ({ type: kind === 'add' ? 'added' : 'removed', text, oldLine: kind === 'delete' ? index + 1 : null, newLine: kind === 'add' ? index + 1 : null }));
-  } else if (!valid) return { raw, rows: [], added: 0, removed: 0, fallback: true };
+  } else if (!valid) {
+    // claude-6.28899.6-1to1-20261130 code-10 (6.28899.6 cac57de41#kHe/#uQ, c97bace38#C): when a unified diff hunk header
+    // disagrees with its body line count (so strict parseUnifiedDiff falls back), count +/- lines inside hunk bodies so
+    // the per-turn edits card and the tool summary row report the same additions/deletions from the same fileChange.
+    let added = 0, removed = 0, inHunk = false;
+    for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
+      if (line.startsWith('@@ ')) { inHunk = true; continue; }
+      if (line.startsWith('diff --git ') || line.startsWith('--- ') || line.startsWith('+++ ')) { inHunk = false; continue; }
+      if (!inHunk) continue;
+      if (line.startsWith('+')) added++;
+      else if (line.startsWith('-')) removed++;
+    }
+    return { raw, rows: [], added, removed, fallback: true };
+  }
   const added = rows.filter(row => row.type === 'added').length, removed = rows.filter(row => row.type === 'removed').length;
   return { raw, rows, added, removed, pureSide: added && !removed && rows.every(row => ['added', 'note'].includes(row.type)) ? 'added' : removed && !added && rows.every(row => ['removed', 'note'].includes(row.type)) ? 'removed' : null };
 }
 export function fileRunCounts(items) {
   const paths = new Map();
   for (const item of items) {
-    if (['failed', 'declined', 'interrupted'].includes(item.status)) continue;
+    if (!item || item[connectionInterrupted] || ['failed', 'declined', 'denied', 'interrupted', 'stopped', 'cancelled', 'canceled'].includes(item.status)) continue;
     for (const change of item.changes || []) {
       const preview = changePreview(change), path = changePath(change);
       const previous = changeKind(change) === 'add' ? { added: 0, removed: 0 } : paths.get(path) || { added: 0, removed: 0 };
@@ -129,7 +143,9 @@ export function coalesceFileRuns(items) {
 // run too (their images go in the member's body inside the group, FN :17324); a hook's injected context does not.
 // Claude's stands-alone tools (ask_user_question, push_notification, send_to_user, report_findings) and the
 // DeepSeek core's `present` cards are never folded into a group either (agent-tool-titles.mjs appToolStandsAlone).
-const groupable = item => ['commandExecution', 'fileChange', 'webSearch', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'computerUse', 'imageView', 'imageGeneration', 'sleep'].includes(item.type) && !questionReceipt(item) && !appToolStandsAlone(item);
+// w12b-transcript: the user's own '!' command (source userShell) is a user entry (c96d752d0 `ii === "bash"`), never a tool.
+const groupable = item => ['commandExecution', 'fileChange', 'webSearch', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'computerUse', 'imageView', 'imageGeneration', 'sleep'].includes(item.type) && !questionReceipt(item) && !appToolStandsAlone(item)
+  && !(item.type === 'commandExecution' && item.source === 'userShell');
 // Npe/Die: a prose/turn boundary closes a tool segment. This surface adds
 // groups containing file or command tools (including pure command batches).
 // Members retain their real ids and original order.
@@ -165,7 +181,7 @@ export function groupFileTools(items, transcriptView = 'normal') {
 // cf6ae6197 xk/qO: a DeepSeek Harness tool with a source counterpart takes that
 // category (TodoWrite 'todo', ExitPlanMode 'exit_plan_mode', the code tool 'code');
 // ask_user_question, skill and job_* have none and stay 'used a tool'.
-const HARNESS_CATEGORIES = { todo_write: 'todo', exit_plan_mode: 'exit_plan_mode', run_code: 'code' };
+const HARNESS_CATEGORIES = { todo_write: 'todo', update_steps: 'todo', 'Run update_steps': 'todo', write_todos: 'todo', exit_plan_mode: 'exit_plan_mode', run_code: 'code' };
 // fk metas without a count: 'searched code', 'found files', 'updated todos', 'proposed a plan', 'ran code'.
 const FIXED_META = { search: t('code'), glob: t('files'), list: t('files'), web: t('the web'), todo: t('todos'), exit_plan_mode: t('a plan'), code: t('code') };
 // Count metas per noun: [one, other].
@@ -190,7 +206,11 @@ export function fileGroupPresentation(items) {
   for (const item of items) {
     const action = fileAction(item);
     if (item.type === 'fileChange') {
-      for (const change of item.changes || []) add(changeKind(change), changePath(change), item, changePath(change));
+      if (item.changes?.length) {
+        for (const change of item.changes) add(changeKind(change), changePath(change), item, changePath(change));
+      } else {
+        add('update', item.id, item);
+      }
     } else if (action?.type === 'read') add('read', action.path, item, action.path);
     // The bridge names the Harness tool on its search action: glob is fk's 'found files'.
     else if (action?.type === 'search') add(action.tool === 'glob' ? 'glob' : 'search', item.id, item);

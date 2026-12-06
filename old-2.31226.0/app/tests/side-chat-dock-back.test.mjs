@@ -27,8 +27,8 @@ test("main.jsx drops the docked side chat from popouts in the same event that op
   const source = read("src/main.jsx");
   const at = source.indexOf('e.kind === "popout-docked" && e.pane === "side-chat"');
   assert.ok(at > 0);
-  const handler = source.slice(source.lastIndexOf("if (e.kind === \"popouts\")", at), at);
-  assert.match(handler, /setPopouts\(\s*\(?list\)?\s*=>\s*popoutsAfterDocked\(list,\s*e\)\s*\)/);
+  const handler = source.slice(source.lastIndexOf('if (e.kind === "popouts")', at), at);
+  assert.match(handler, /setPopouts\(\s*\(?(?:list|prev)\)?\s*=>\s*popoutsAfterDocked\((?:list|prev),\s*e\)\s*\)/);
 });
 
 test("main.cjs broadcasts the popouts list before it emits popout-docked", () => {

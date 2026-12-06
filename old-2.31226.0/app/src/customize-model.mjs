@@ -23,16 +23,8 @@ export function skillDisplayName(skill) {
   return text(skill?.interface?.displayName).trim() || text(skill?.name);
 }
 
-// A core's built-in commands it translates on its own client (the bridge tags them with localizationKey): the app's
-// translation of the core's English text, so zh-CN reads like the core's own UI (MiMo tui/i18n en.ts / zh.ts).
-const KNOWN_SKILL_DESCRIPTIONS = {
-  'mimo.slash.init':() => t('guided AGENTS.md setup'),
-  'mimo.slash.review':() => t('review changes [commit|branch|pr], defaults to uncommitted'),
-  'mimo.slash.dream':() => t('manually consolidate project memory from memory files and raw trajectory'),
-  'mimo.slash.distill':() => t('find repeated workflows in recent work and package them into skills, subagents, or commands'),
-  'mimo.slash.goal':() => t('set a stop-condition goal; runs until a judge says it’s met. /goal clear to abort'),
-  'mimo.slash.deep-research':() => t('deep multi-source, fact-checked research report (runs the deep-research workflow)'),
-};
+// A core's built-in commands it translates on its own client (the bridge tags them with localizationKey).
+const KNOWN_SKILL_DESCRIPTIONS = {};
 
 export function skillDescription(skill) {
   const key = text(skill?.localizationKey);
@@ -396,6 +388,7 @@ export function mcpRows(response) {
     runtimeStatus: server.runtimeStatus ?? null,
     authStatus: text(server.authStatus) || "unknown",
     pluginId: typeof server.pluginId === "string" && server.pluginId ? server.pluginId : null,
+    ...(typeof server.scope === "string" && server.scope ? { scope: server.scope } : {}),
     tools: server.tools && typeof server.tools === "object" ? Object.keys(server.tools) : [],
     resourceCount: Array.isArray(server.resources) ? server.resources.length : 0,
     // The startup error a core lists with the server (toolsError), else the one a startupStatus notification brings.
@@ -750,8 +743,35 @@ export function pluginAppsNeedingAuth(result) {
   return { apps, onUse: result?.authPolicy === "ON_USE" };
 }
 
-export function nativePluginOutcome(result, error) {
-  if (error) return { ok: false, message: text(error?.message).trim() || t("The plugin change failed.") };
+const PLUGIN_FAILURE_FALLBACK = {
+  toggle: "Failed to update plugin state.",
+  update: "Plugin couldn’t be updated. Try again.",
+  install: "Plugin couldn’t be installed. Try again.",
+  remove: "Plugin couldn’t be removed. Try again.",
+};
+const PLUGIN_REASON_INVISIBLE = /(?![\t\n\r\u200c\u200d])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u2060-\u2069\u115f\u1160\u3164\uffa0\u{2800}\u{fffc}\u{1d159}\u{13441}\u{13442}\u{16910}\u{16fe4}\u{e0000}-\u{e007f}]/gu;
+function pluginReasonText(value) {
+  const wellFormed = typeof value.isWellFormed === "function" && !value.isWellFormed() ? value.replace(/\p{Cs}/gu, "") : value;
+  return wellFormed.replace(PLUGIN_REASON_INVISIBLE, "");
+}
+export function pluginFailureMessage(reason, operation = "toggle") {
+  const kind = Object.hasOwn(PLUGIN_FAILURE_FALLBACK, operation) ? operation : "toggle";
+  const fallback = t(PLUGIN_FAILURE_FALLBACK[kind]);
+  const raw = text(reason instanceof Error ? reason.message : typeof reason === "string" ? reason : reason?.message);
+  if (kind === "install" || kind === "update") return pluginReasonText(raw.trim()).trim() || fallback;
+  if (raw.includes("ENOSPC")) return t("Your disk is full. Free up space and try again.");
+  if (kind === "remove") return fallback;
+  const trimmed = raw.trim();
+  return (/^E[A-Z][A-Z0-9]+: /.test(trimmed) || /\(HTTP \d{3}\)/.test(trimmed) || trimmed.startsWith("Error invoking remote method") || trimmed.includes("\n") ? "" : trimmed) || fallback;
+}
+export function pluginOperationKind(operation) {
+  const name = text(operation);
+  return /^plugin-install/.test(name) ? "install" : /^plugin-(?:uninstall|remove)/.test(name) ? "remove"
+    : /^plugin-update/.test(name) ? "update" : /^plugin-(?:set-)?enable/.test(name) ? "toggle" : null;
+}
+export function nativePluginOutcome(result, error, operation) {
+  const kind = pluginOperationKind(operation);
+  if (error) return { ok: false, message: kind ? pluginFailureMessage(error, kind) : text(error?.message).trim() || t("The plugin change failed.") };
   return { ok: true, restartRequired: false, ...(result && typeof result === "object" ? { result } : {}) };
 }
 

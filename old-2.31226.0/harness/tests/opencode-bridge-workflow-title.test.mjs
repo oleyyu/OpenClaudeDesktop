@@ -30,7 +30,7 @@ function stub(flavor, clientName) {
   return { bridge, calls, cwd }
 }
 
-for (const flavor of ['opencode', 'mimo']) {
+for (const flavor of ['opencode']) {
   test(`${flavor}: a workflow agent's session is created named; the name stays the app's to give`, async () => {
     const { bridge, calls, cwd } = stub(flavor, 'code-desktop-workflows')
     const thread = await bridge.createThread({ cwd })
@@ -59,17 +59,4 @@ test('thread/start reads the folder\'s MCP servers once, so a new session\'s con
   const item = toolItem({ id: 'p', callID: 'c', tool: 'github_create_issue', state: { status: 'completed', input: { title: 'x' }, output: 'ok' } }, { mcpServers: bridge.knownMcpNames(cwd), threadId: 'ses_1', cwd })
   assert.deepEqual([item.type, item.server, item.tool], ['mcpToolCall', 'github', 'create_issue'])
   assert.equal(refreshed, 0, 'once per folder')
-})
-
-test('mimo: no next-prompt prediction after a workflow agent\'s turn (the app\'s own sessions keep it)', async () => {
-  for (const [clientName, expected] of [['code-desktop-workflows', 0], ['code-desktop', 1]]) {
-    const { bridge, calls, cwd } = stub('mimo', clientName)
-    const thread = await bridge.createThread({ cwd })
-    thread.emit = () => {}
-    thread.startNext = () => {}
-    thread.activeTurn = { id: 'msg_turn', startedMs: Date.now() }
-    thread.finishTurn()
-    await new Promise((resolve) => setImmediate(resolve))
-    assert.equal(calls.filter((call) => call.method === 'POST' && /\/predict$/.test(call.route)).length, expected, clientName)
-  }
 })

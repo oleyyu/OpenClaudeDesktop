@@ -19,6 +19,7 @@ import { sessionMenuTriggerLabel, titleTooltipContent, viewOptionsLabel } from "
 import { LOCAL_RELEASE_NOTE_VERSIONS, RELEASE_NOTE_KINDS, RELEASE_NOTE_KIND_LABELS, releaseNoteDate, releaseNoteSegments, releaseNotesFor } from "./release-notes.mjs";
 import "./source-titlebar.css";
 import { t } from "../electron/i18n/index.mjs";
+import { SourceTitlebarSpawnLead } from "./source-titlebar-spawn-lead.jsx";
 
 // panes-toggle-current.js:3160-3172 diff spec + cl (:3571-3593): label
 // "Changes" (constant: no activeLabel), shortcut F("toggleDiff") = aR cmd+shift+d
@@ -70,6 +71,8 @@ export function SourceTitlebar({
   surface = "code",
   activityOpen = false,
   onToggleActivity,
+  sessionRailOpen = false,
+  onToggleSessionRail,
   collapsed,
   onExpand,
   section,
@@ -88,7 +91,13 @@ export function SourceTitlebar({
   renameRequest,
   onWhatsNew,
   showWhatsNew = false,
+  // Chat lane (0.3 → 0.1 port): { active, onToggle } on the Chat home and in an incognito chat — a ghost toggle in the
+  // trailing tools (Ghost / GhostFilled, "Incognito chat" / "Exit incognito", ⇧⌘I).
+  incognito = null,
   loading,
+  // port-v01-shell: while the draft's first send starts its session, the spawn the lead shows
+  // (titlebar-spawn-lead-model.mjs titlebarSpawnSource; main.jsx passes it on the Code New session page only).
+  spawnLead = null,
   historyAt = 0,
   historyLength = 1,
   travel,
@@ -459,6 +468,9 @@ export function SourceTitlebar({
               </span>
             )}
           </div>
+        ) : surface === "code" && spawnLead ? (
+          // The first send is starting its session (source-titlebar-spawn-lead.jsx; 3.6556.2 cc43287c9 oG → c73f45bc3 ay).
+          <SourceTitlebarSpawnLead spawn={spawnLead} compact={compact} />
         ) : null}
         <SourceTooltipGroup>
           <div ref={trailing} className="st-trailing panel-toggles" data-cramped={cramped || undefined}>
@@ -473,6 +485,12 @@ export function SourceTitlebar({
                 {t("What’s new")}
               </button>
             )}
+            {/* Chat lane: the incognito toggle, on the Chat home as well as in an incognito chat. */}
+            {surface === "chat" && section === "new" && incognito && <ToolButton label={incognito.active ? t("Exit incognito") : t("Incognito chat")}
+              icon={incognito.active ? "GhostFilled" : "Ghost"} active={incognito.active}
+              aria-pressed={incognito.active} aria-keyshortcuts="Meta+Shift+I" data-chat-incognito-toggle=""
+              tooltip={{ content: incognito.active ? t("Exit incognito") : t("Incognito chat"), shortcut: "cmd+shift+i", side: "bottom", hoverable: true, automatic: false, open: menuKind ? false : undefined }}
+              onClick={incognito.onToggle} />}
             {session && section === "new" && (
               <>
                 {previewAvailable && (
@@ -537,6 +555,17 @@ export function SourceTitlebar({
                     <ChangesIndicatorIcon />
                   ) : undefined}
                 </ToolButton>
+                {surface === "code" && onToggleSessionRail && (
+                  <ToolButton
+                    label={t("Session details")}
+                    icon="UsageGaugeMiddle"
+                    active={sessionRailOpen}
+                    aria-pressed={sessionRailOpen}
+                    data-session-rail-toggle=""
+                    disabled={loading}
+                    onClick={onToggleSessionRail}
+                  />
+                )}
                 <ToolButton
                   label={viewOptionsLabel(foldedActivity)}
                   icon="DotsVertical"

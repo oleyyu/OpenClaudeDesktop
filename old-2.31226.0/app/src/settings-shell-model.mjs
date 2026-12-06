@@ -32,6 +32,8 @@ export function drawAttentionDisabled(levels) {
 }
 // index.chunk-ChZ67Jhw.js tV: `Db("ccKeepAwakeWhileWorking") !== !1`: keep-awake is on unless turned off.
 export const keepAwakeEnabled = value => value !== false;
+// On battery power, automatic keep-awake is off until manually enabled in Settings.
+export const keepAwakeOnBatteryEnabled = value => value === true;
 
 // c71860c77-DzP8HoeV Wr / Kr (:2208-2300): Settings › Code › Browser › Keep cookies. The modes are the Preview
 // pane's (preview-storage.mjs PREVIEW_STORAGE_MODES); an unknown or missing saved mode reads as the legacy

@@ -44,6 +44,42 @@ export function steerTextCount(items, text) {
   return count;
 }
 
+/** 3.6556.2 c6b8adeaf bi (PM, `e in t.landed`): a queued entry has landed once the transcript holds its userMessage —
+ * the item whose clientId is the entry's clientUserMessageId (the same delivery test the steer pending list uses). An
+ * entry without the id, or a core that doesn't echo it, never counts as landed (the bar then unmounts without exit). */
+export function queuedEntryLanded(entry, items) {
+  const id = entry?.clientUserMessageId;
+  if (!id || !Array.isArray(items)) return false;
+  return items.some((item) => item?.type === "userMessage" && item.clientId === id);
+}
+
+/** 3.6556.2 cc43287c9 Jfe as a pure step over its two states: `last` (i: the lone entry and its session scope) and
+ * `leaving` (o: the entry the bar keeps while it exits). Entries present: `last` follows the lone entry (null for 0 or
+ * 2+), `leaving` clears. Entries gone: `last` clears and, when it had landed (`landed(entry)`, PM) in the same scope and
+ * motion is not reduced (Mh), becomes `leaving`. Returns the same state object when nothing changes. */
+export function queuedBandStep(state, { entries, scope, landed, reduced = false }) {
+  const { last = null, leaving = null } = state ?? {};
+  const list = Array.isArray(entries) && entries.length > 0 ? entries : null;
+  const single = list?.length === 1 ? list[0] : null;
+  let nextLast = last, nextLeaving = leaving;
+  if (list === null) {
+    if (last !== null) {
+      nextLast = null;
+      if (!reduced && last.scope === scope && !!landed?.(last.entry)) nextLeaving = last;
+    }
+  } else {
+    if ((last?.entry.id ?? null) !== (single?.id ?? null) || (last !== null && last.scope !== scope)) nextLast = single === null ? null : { scope, entry: single };
+    if (leaving !== null) nextLeaving = null;
+  }
+  return nextLast === last && nextLeaving === leaving ? (state ?? { last, leaving }) : { last: nextLast, leaving: nextLeaving };
+}
+/** What the bar renders after a step: the leaving entry while it exits, else the live entries. */
+export function queuedBandView(state, { entries, scope }) {
+  const live = Array.isArray(entries) ? entries : [];
+  const exiting = live.length === 0 && state?.leaving != null && state.leaving.scope === scope;
+  return { entries: exiting ? [state.leaving.entry] : live, exiting };
+}
+
 // Official ep: text parts joined by a space, images become "[Image]", empty → "…".
 export function previewText(input = []) {
   const parts = [];
@@ -129,11 +165,31 @@ export function editableDraft(entry) {
   return { text, attachments };
 }
 
+const NON_STEERABLE_CORES = new Set(["antigravity"]);
+
+/**
+ * Whether the active core supports mid-turn `turn/steer`. Honors explicit bridge
+ * capabilities (`capabilities.steer` / `capabilities.unsupportedMethods`) and falls
+ * back to known non-steerable ACP cores (Antigravity).
+ */
+export function canSteerCore(core) {
+  if (!core || typeof core !== "object") return true;
+  const caps = core.capabilities;
+  if (caps && typeof caps === "object") {
+    if (caps.steer === false) return false;
+    if (Array.isArray(caps.unsupportedMethods) && caps.unsupportedMethods.includes("turn/steer")) return false;
+    if (caps.steer === true) return true;
+  }
+  const id = typeof core.id === "string" ? core.id.toLowerCase() : "";
+  if (NON_STEERABLE_CORES.has(id)) return false;
+  return true;
+}
+
 // 'Send now' (cf74bc599 nS/oS onSteer, cc43287c9 :38930-38946 queueBarSendNow): while a turn runs, a queued entry
 // can be promoted into a steer of that turn. Offered for an unlocked entry of the open session's running turn, one
 // promotion at a time (the steerBusy lock). Idle sessions have no turn to steer: the queue starts the next turn itself.
-export function canSendNow(queue, id, { turnId = null, connected = true, archived = false, steeringId = null } = {}) {
-  if (!turnId || !connected || archived || steeringId) return false;
+export function canSendNow(queue, id, { turnId = null, connected = true, archived = false, steeringId = null, steerable = true } = {}) {
+  if (!turnId || !connected || archived || steeringId || !steerable) return false;
   if (!queue?.entries?.some((entry) => entry.id === id)) return false;
   return !(queue.lockedIds || []).includes(id);
 }

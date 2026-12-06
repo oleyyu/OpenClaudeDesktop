@@ -1,6 +1,6 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {SourceSettingsButton} from './source-settings-button.jsx';
-import {localUsagePresentation,usageEmptyText,usagePresentation,usageResetLabel} from './usage-model.mjs';
+import {localUsagePresentation,usageEmptyText,usageHeadsUp,usagePresentation,usageResetLabel} from './usage-model.mjs';
 import {SourceTimestamp} from './source-timestamp.jsx';
 import {formatDayKey,localDayKey} from './home-model.mjs';
 import {COST_FOOTNOTE,CUSTOM_COST_FOOTNOTE,USAGE_RANGE_DAYS,compactTokens,formatMoney,formatTokenCount,usageCostPresentation,usageSpendPresentation} from './usage-cost-model.mjs';
@@ -222,12 +222,12 @@ export function usageModelNames(models) {
  }
  return names;
 }
-export function SourceUsage({readUsage,engine:runningCore,onOpenLink,consumeResetCredit,sendCreditsNudge,models}) {
- const [data,setData]=useState(null),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failure,setFailure]=useState(''),[updatedAt,setUpdatedAt]=useState(null);
+export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,engine:runningCore,onOpenLink,consumeResetCredit,sendCreditsNudge,models}) {
+ const [data,setData]=useState(initialData),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failure,setFailure]=useState(''),[updatedAt,setUpdatedAt]=useState(initialUpdatedAt);
  const reader=useRef(readUsage);reader.current=readUsage;
  useEffect(()=>{
   let alive=true;setBusy(true);setFailure('');
-  Promise.resolve().then(()=>{if(typeof reader.current!=='function')throw Error(t('Reconnect to load account usage limits.'));return reader.current();})
+  Promise.resolve().then(()=>{if(typeof reader.current!=='function')throw Error(t('Reconnect to load account usage limits.'));return reader.current({force:revision>0});})
    .then(value=>{if(alive){setData(value);setUpdatedAt(Date.now());}})
    .catch(error=>{if(alive)setFailure(error instanceof Error?error.message:String(error));})
    .finally(()=>{if(alive)setBusy(false);});
@@ -247,9 +247,11 @@ export function SourceUsage({readUsage,engine:runningCore,onOpenLink,consumeRese
  for(const entry of spending)if(!credits.some(credit=>credit.key===entry.key))creditGroups.push({key:entry.key,credit:null,spend:entry});
  // Codex offers a reset only to a ChatGPT sign-in (usage_menu_params reset_eligible = has_chatgpt_account).
  const resetEligible=data?.account?.account?.type==='chatgpt'&&typeof consumeResetCredit==='function';
+ const headsUp=!notice&&data?usageHeadsUp(data.limits,{locale:getLocale()}):null;
  return <section className="source-usage" aria-label={t('Your usage')} aria-busy={busy} data-cost={cost?true:undefined}>
   <div className="su-heading"><h3 className="text-heading-semibold">{t('Your usage')}</h3>{plan&&<span>{plan}</span>}</div>
   {notice&&data&&<UsageNotice notice={notice} canReset={resetEligible&&(resetCredits?.available??0)>0} onReset={()=>setResetOpen(true)} onNudge={typeof sendCreditsNudge==='function'?sendCreditsNudge:undefined}/>}
+  {!notice&&headsUp&&<p className="su-note" role="status">{headsUp.text}</p>}
   {busy&&!data?<div className="su-loading" role="status"><span>{t('Loading usage limits')}</span>{[0,1,2].map(i=><div className="su-skeleton" aria-hidden="true" key={i}><i/><i/></div>)}</div>:<>
    {cost?rows.length>0&&<div className="su-limits">{rows.map(row=><UsageRow key={row.key} row={row}/>)}</div>
     :<div className="su-limits">{rows.map(row=><UsageRow key={row.key} row={row}/>)}{!rows.length&&<p className="su-empty">{usageEmptyText(engine)}</p>}</div>}

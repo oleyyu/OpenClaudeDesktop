@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "OpenClaude in Chrome",
+  "short_name": "OpenClaude",
+  "description": "Lets OpenClaude Desktop read, debug, and operate the pages you open in Chrome.",
+  "version": "0.2.0",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "128": "icon-128.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1T75W/BaF4Usd7KTQln7WRTr7B6xiFzbicy1CnAPyIsIK0a1Gi+37x9Ux0x/1lMVQcfhc14f0up55qWVnWLd3vjWII24+0x4pkZBsF/nIDU7njc/zkcVVw9Xx+9mn/CWsh+JJMTnPI5JM2vH8Bbyp2Kq8EjFSbWrC7+irRq8167/wHjjlyWjd9l4W5kUcJxQEMqucec3U5Xvh6gWqJwwkWhjRYkQz8N3jV8DOc0dE89CNGnN2jNhJnw4cNF/gxAONW6n5uRe0oDOCKAyjfEs78ab9IJMJLdNlxGH50q7jp87+13RhnWDZdAsSe58CibAtlMnXXT+lR5MZZHFQlimdwIDAQAB",
+  "action": {
+    "default_title": "OpenClaude in Chrome"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "toggle-side-panel": {
+      "description": "Toggle OpenClaude side panel"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "tabs",
+    "tabGroups",
+    "scripting",
+    "storage",
+    "debugger",
+    "sidePanel",
+    "notifications"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; frame-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none';"
+  },
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "resources": [
+        "assets/agent-visual-indicator.js-BKHK7gXk.js"
+      ],
+      "use_dynamic_url": false
+    }
+  ]
+}

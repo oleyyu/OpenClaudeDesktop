@@ -138,3 +138,17 @@ export function pendingCommandItemIds(approvals = []) {
   }
   return ids;
 }
+
+/**
+ * Item ids with an unresolved item/tool/requestUserInput request (AskUserQuestion /
+ * ask_question / plan review), from the transport's pending serverRequest list.
+ */
+export function pendingUserInputItemIds(approvals = []) {
+  const ids = new Set();
+  for (const approval of approvals) {
+    if (approval?.method !== "item/tool/requestUserInput") continue;
+    const itemId = approval.params?.itemId;
+    if (typeof itemId === "string" && itemId) ids.add(itemId);
+  }
+  return ids;
+}

@@ -10,14 +10,19 @@
 export const group = "sessions";
 export const MAX_TITLE = 120;
 
+// Ids as the official app writes them (`local_<id>`, the renderer's session links); a tool takes either form.
+const LOCAL = "local_";
+const external = (id) => (typeof id === "string" && id && !id.startsWith(LOCAL) ? `${LOCAL}${id}` : id);
+const internal = (id) => (typeof id === "string" && id.startsWith(LOCAL) ? id.slice(LOCAL.length) : id);
 const when = (seconds) => (Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000).toISOString() : null);
-const shape = (session, self) => ({
-  session_id: session.id,
+const shape = (session, self, extra = {}) => ({
+  session_id: external(session.id),
   title: session.title || "(untitled)",
   ...(session.folder ? { folder: session.folder } : {}),
   status: session.archived ? "archived" : session.running ? "running" : "idle",
   ...(when(session.updatedAt) ? { updated_at: when(session.updatedAt) } : {}),
   ...(session.id === self ? { current: true } : {}),
+  ...extra,
 });
 function service(ctx) {
   if (!ctx?.sessions || typeof ctx.sessions.list !== "function") throw new Error("The session list isn’t available here.");
@@ -70,13 +75,15 @@ export const tools = [
   {
     name: "list_sessions",
     title: "List sessions",
-    description: "List the user's OpenClaude Desktop sessions, most recently active first: session_id, title, working folder, and whether each is running, idle or archived (yours is marked current). Read-only. Use it to find a related session the user mentions; never act on another session without the user asking.",
+    description: "List the user's OpenClaude Desktop sessions, most recently active first: session_id, title, working folder, and whether each is running, idle or archived (yours is marked current). Read-only. Use it to find a related session the user mentions; never act on another session without the user asking. A linked session (one started from another with start_session, or a linked fork) also carries `name` — the short handle its family calls it by — and `startedBy`, the id of the session that started it (`permissionMode` too, for one this session started); pass {\"linked\": true} to list only your own family.",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string", description: "Only sessions whose title or folder contains this text (case-insensitive)." },
         include_archived: { type: "boolean", description: "Include archived sessions. Default false." },
         limit: { type: "integer", minimum: 1, maximum: 100, description: "At most this many (default 25)." },
+        // 2.31226.0 BhRpjpId Dd linked.
+        linked: { type: "boolean", description: "Only this session's linked family: the session that started it, the sessions it or they started, and their own linked sessions. Default false." },
       },
       additionalProperties: false,
     },
@@ -84,12 +91,15 @@ export const tools = [
     handler: async (args = {}, ctx) => {
       const query = typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
       const limit = Number.isInteger(args.limit) ? Math.min(100, Math.max(1, args.limit)) : 25;
-      const list = service(ctx).list()
+      const sessions = service(ctx);
+      const family = args.linked === true ? sessions.linked?.(ctx.sessionId) ?? new Set([ctx.sessionId]) : null;
+      const list = sessions.list()
+        .filter((session) => !family || (family.has(session.id) && session.id !== ctx.sessionId))
         .filter((session) => args.include_archived === true || !session.archived)
         .filter((session) => !query || `${session.title ?? ""} ${session.folder ?? ""}`.toLowerCase().includes(query))
         .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-      if (!list.length) return query ? `No sessions match “${args.query}”.` : "No sessions.";
-      const shown = list.slice(0, limit).map((session) => shape(session, ctx.sessionId));
+      if (!list.length) return query ? `No sessions match “${args.query}”.` : family ? "No other sessions found." : "No sessions.";
+      const shown = list.slice(0, limit).map((session) => shape(session, ctx.sessionId, sessions.linkedFields?.(ctx.sessionId, session.id) ?? {}));
       return JSON.stringify({ sessions: shown, ...(list.length > limit ? { more: list.length - limit } : {}) }, null, 2);
     },
   },
@@ -104,10 +114,12 @@ export const tools = [
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
     handler: async (args = {}, ctx) => {
-      const id = typeof args.session_id === "string" && args.session_id.trim() ? args.session_id.trim() : ctx.sessionId;
-      const session = service(ctx).get(id);
-      if (!session) throw new Error(`No session ${id}.`);
-      return JSON.stringify(shape(session, ctx.sessionId), null, 2);
+      const asked = typeof args.session_id === "string" && args.session_id.trim() ? args.session_id.trim() : ctx.sessionId;
+      const id = asked === "self" ? ctx.sessionId : internal(asked);
+      const sessions = service(ctx);
+      const session = sessions.get(id);
+      if (!session) throw new Error(`No session ${asked}.`);
+      return JSON.stringify(shape(session, ctx.sessionId, sessions.linkedFields?.(ctx.sessionId, id) ?? {}), null, 2);
     },
   },
   {
@@ -126,7 +138,7 @@ export const tools = [
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
     handler: async (args = {}, ctx) => {
-      const id = typeof args.session_id === "string" ? args.session_id.trim() : "";
+      const id = internal(typeof args.session_id === "string" ? args.session_id.trim() : "");
       if (!id) throw new Error("session_id is required.");
       if (id === ctx.sessionId) throw new Error("That is this session: its transcript is already yours.");
       const sessions = service(ctx);
@@ -136,6 +148,39 @@ export const tools = [
       return renderSessionEvents(turns, { limit: args.limit ?? EVENTS_LIMIT, before: typeof args.before_uuid === "string" && args.before_uuid.trim() ? args.before_uuid.trim() : null });
     },
   },
+  // 2.31226.0 ccd_session_mgmt send_message (BhRpjpId Bd, the If handler's result texts) and the SendMessage the side
+  // session prompts name (`to`: a `local_…` id). Here a message reaches only this session's linked family.
+  ...[["send_message", "Send message", "session_id"], ["SendMessage", "Send message", "to"]].map(([name, title, key]) => ({
+    name,
+    mainOnly: true,
+    title,
+    description: (name === "send_message" ? "Prefer `SendMessage` with `to` set to the target's `local_…` session id (the id, not its display name); this older tool stays callable for now.\n\n" : "")
+      + "Send a message to another session of this session's linked family (the session that started this one, the sessions it or they started). The message arrives in the target session as a turn labelled with this session's title and id, so the user can see where it came from.\n\nThe result says what actually happened: \"delivered\" means that session's turn has started on your message; \"queued\" means it is waiting behind that session's current work and runs when that finishes; anything else is an error saying why it was not delivered. Every result ends with \"(delivery: …; message_id: …)\".\n\nUse it to hand off context, ask the other session to pick something up, or relay a finding — not to orchestrate background work.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        [key]: { type: "string", description: "The sessionId of the target session (from list_sessions or a note), or — within your linked family — its short name or \"parent\". Must not be the current session." },
+        message: { type: "string", description: "The message body to deliver to the target session." },
+        ...(name === "SendMessage" ? { summary: { type: "string", description: "Optional few-word summary of the message." } } : {}),
+      },
+      required: [key, "message"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    handler: async (args = {}, ctx) => {
+      const sessions = service(ctx);
+      const messageId = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}`);
+      const tail = (delivery) => `(delivery: ${delivery}; message_id: ${messageId})`;
+      if (typeof sessions.send !== "function") return { content: [{ type: "text", text: `Message not delivered: messages between sessions aren’t available here. ${tail("undelivered")}` }], isError: true };
+      const to = typeof args[key] === "string" ? args[key].trim() : "";
+      const result = await sessions.send(ctx.sessionId, to, typeof args.message === "string" ? args.message : "");
+      const id = result.sessionId ?? to;
+      if (result.delivery === "undelivered") return { content: [{ type: "text", text: `Message not delivered: ${result.reason} ${tail("undelivered")}` }], isError: true };
+      return result.delivery === "queued"
+        ? `Message queued for session ${id}: ${result.reason}. Don't wait on it; check back with list_events if the outcome matters. ${tail("queued")}`
+        : `Message delivered to session ${id}; its turn has started on it. ${tail("delivered")}`;
+    },
+  })),
   {
     name: "set_session_title",
     mainOnly: true, // a sub-agent's call is refused (agent-tools-host.cjs)

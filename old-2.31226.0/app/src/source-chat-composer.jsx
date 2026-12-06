@@ -7,6 +7,7 @@ import { SourceTooltip } from './source-tooltip.jsx';
 import { SourceMenu } from './source-menu.jsx';
 import { Icon } from './icons';
 import { permissionLabel } from './source-permission-menu.jsx';
+import { ComposerDictationButton } from './source-composer-dictation.jsx';
 import { t } from '../electron/i18n/index.mjs';
 
 function Editor({ node, measure, disabled, minLines, current, preview }) {
@@ -19,7 +20,7 @@ function Editor({ node, measure, disabled, minLines, current, preview }) {
 
 // Installed 2.31226.0: shared-9 vx -> shared-5 Rf. Reply controls move to the chin.
 // Only model, permission, folder and editor data are supplied by the local host.
-export function SourceChatComposer({ editorNode, attachments, draft, scope, current, mode, onMode,
+export function SourceChatComposer({ editorNode, dictation, attachments, draft, scope, current, mode, onMode,
   previewPrompt, onClearPreview,
   disabled, busy, sending, canSend, showStop, onStop, submit, onMenu, model, effort, effortLabel,
   modelsLoading, permission, workdir, folderLabel, onFolder, onDrop, canAttach }) {
@@ -32,10 +33,11 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
   const stop = <Button variant="ghost" iconOnly icon="StopCircle" iconSize={20}
     aria-label={t('Stop response')} onClick={() => onStop?.({ trigger: 'button' })} />;
   const voiceReason = t('Voice is not available with this provider');
+  const mic = dictation?.shown ? <ComposerDictationButton dictation={dictation} iconSize={20} /> : <SourceTooltip content={voiceReason}><span><Button variant="ghost" iconOnly icon="Microphone" iconSize={20} disabled aria-label={t('Dictate')} /></span></SourceTooltip>;
   const voice = <div className="flex items-center gap-xs source-chat-voice">
-    <SourceTooltip content={voiceReason}><span><Button variant="ghost" iconOnly icon="Microphone" iconSize={20} disabled aria-label={t('Dictate')} /></span></SourceTooltip>
+    {mic}
     <SourceTooltip content={voiceReason}><span><Button variant="ghost" iconOnly icon="Voice" iconSize={20} disabled aria-label={t('Use voice mode')} /></span></SourceTooltip>
-    <Icon name="CaretDown" size={12} />
+    {!dictation?.shown && <Icon name="CaretDown" size={12} />}
   </div>;
   const modelControl = <Button variant="ghost" className="sc-model-trigger surface-model" size="xs" disabled={sending || modelsLoading || !model}
     aria-label={t('Model')} aria-haspopup="menu" onClick={open('model')}>
@@ -47,7 +49,7 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
   const addControl = <Button variant="ghost" iconOnly icon="Add" iconSize={20}
     aria-label={t('Add')} disabled={sending} onClick={open('add')} />;
   const replyLeading = <div className="flex items-center">{addControl}
-    <SourceTooltip content={voiceReason}><span><Button variant="ghost" iconOnly icon="Microphone" iconSize={20} disabled aria-label={t('Dictate')} /></span></SourceTooltip><Icon name="CaretDown" size={12} />
+    {mic}{!dictation?.shown && <Icon name="CaretDown" size={12} />}
   </div>;
   const leading = <Button variant="ghost" size="xs" className="surface-folder-trigger" aria-label={t('Project or folder')}
     aria-haspopup="menu" aria-expanded={!!folderAnchor} disabled={sending}

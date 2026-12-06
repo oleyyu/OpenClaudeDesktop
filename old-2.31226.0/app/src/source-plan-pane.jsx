@@ -30,8 +30,8 @@ function SourcePlanTasks({ plan }) {
 
 // zh (:1229-1244): ChatSimple xs and the hint; with comments off, where they can be left (Xh o).
 export const PLAN_COMMENT_HINTS = Object.freeze({
-  enabled: t("Select any text to leave a comment for DeepSeek"),
-  disabled: t("You can comment on the plan in plan mode, or when DeepSeek asks you to approve it."),
+  get enabled() { return t("Select any text to leave a comment for DeepSeek"); },
+  get disabled() { return t("You can comment on the plan in plan mode, or when DeepSeek asks you to approve it."); },
 });
 function SourcePlanCommentHint({ enabled }) {
   return <div className="mb-[var(--chat-item-gap)] flex items-center gap-1 text-caption text-muted spp-comment-hint" data-comments-enabled={enabled ? "" : undefined}>

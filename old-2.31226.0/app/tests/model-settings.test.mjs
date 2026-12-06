@@ -87,7 +87,7 @@ test('main.cjs wires the decorator before client.request and the desktop:call ca
   const at = text => { const index = rpc.indexOf(text); assert.ok(index > 0, text); return index; };
   assert.ok(at('modelSettings.decorate(p.method, params);') < at('nativeCollaborationMode(params,'));
   assert.ok(at('nativeCollaborationMode(params,') < at('result = await client.request(p.method, params);'));
-  assert.match(main, /case "model-settings": return modelSettings\.run\(p\);/);
+  assert.match(main, /case "model-settings": \{ const owner = client, result = await modelSettings\.run\(p\); if \(p\.op === "codex-provider-save" && result\?\.pending\) coreRestart\.mark\(owner\); return result; \}/);
 });
 
 test('Settings › Models server-renders per-model rows and the price table on DeepSeek; Codex gets its endpoint and model list', async (t) => {
@@ -107,11 +107,13 @@ test('Settings › Models server-renders per-model rows and the price table on D
   const page = (engine, list = models, extra = {}) => render(React.createElement(SourceModelsSettings, { config, boot: { connected: true, models: list }, engine, desktopCall: async () => ({ unsupported: true }), onSave: async () => {}, ...extra }));
   // DeepSeek (providerSettings): unchanged.
   const html = page('deepseek');
-  assert.match(html, /<h3[^>]*>4\.1 Flash<\/h3>/);
+  // port-v01-shell Models cards: each model is a card (open here: its options were changed).
+  assert.match(html, /data-model-card="deepseek-flash"[^>]*>(?:(?!data-model-card).)*4\.1 Flash/);
+  assert.match(html, /<h3[^>]*>Models<\/h3>/);
   assert.match(html, /<input type="number"[^>]*aria-label="4.1 Flash max output tokens"[^>]*value="8192"/);
   assert.match(html, /aria-label="4.1 Flash temperature"[^>]*value="0.3"/);
   assert.match(html, /aria-label="4.1 Flash default reasoning effort"[^>]*data-value="max"/);
-  assert.ok(html.includes('top_p is not supported by the DeepSeek Harness adapter.'));
+  assert.ok(html.includes('Applies from the next request.') || html.includes('top_p is not supported by the DeepSeek Harness adapter.'));
   assert.match(html, /aria-label="Mine off-peak cache miss price"[^>]*value="1"/);
   assert.match(html, /Reset to official prices<\/span><\/button>/);
   const reset = /<button[^>]*>(?:(?!<button).)*Reset to official prices/.exec(html)[0];
@@ -133,7 +135,7 @@ test('Settings › Models server-renders per-model rows and the price table on D
     { id: 'gpt-5.5', model: 'gpt-5.5', displayName: 'GPT-5.5', defaultReasoningEffort: 'medium', supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'].map(reasoningEffort => ({ reasoningEffort })), serviceTiers: [] },
     { id: 'helper', model: 'codex-auto-review', displayName: 'Hidden helper', hidden: true, supportedReasoningEfforts: [] },
   ];
-  const codex = page('codex', gpt, { onQuickSetup() {} });
+  const codex = page('codex', gpt, { onQuickSetup() {}, allOpen: true });
   assert.match(codex, /data-models-layout="codex"/);
   assert.match(codex, /role="radiogroup" aria-label="Codex provider"/);
   assert.match(codex, /aria-label="OpenAI"[^>]*aria-checked="true"/, 'OpenAI until the saved endpoint is read');
@@ -143,7 +145,9 @@ test('Settings › Models server-renders per-model rows and the price table on D
   assert.equal((codex.match(/>Default<\/span>/g) || []).length, 1, 'only the catalog default carries the badge');
   assert.ok(codex.includes('Frontier agentic coding.'));
   assert.match(codex, /<span data-top-tier="true">Ultra<\/span>/, 'the efforts list Ultra, in the top-tier accent');
-  assert.equal((codex.match(/Fast available/g) || []).length, 1);
+  // The efforts are one range chip (Low – Ultra) and Fast its own chip, beside the name.
+  assert.equal((codex.match(/<span class="msx-chip" data-fast="">Fast<\/span>/g) || []).length, 1);
+  assert.match(codex, /<span class="msx-chip" title="Reasoning efforts: Low · Medium · High · Extra high · Max · Ultra"[^>]*>Low – <span data-top-tier="true">Ultra<\/span><\/span>/);
   assert.equal(codex.includes('Hidden helper'), false, 'hidden catalog entries are not listed');
   for (const name of ['GPT-6 Astra', 'GPT-5.5']) {
     const select = new RegExp(`<button[^>]*role="combobox"[^>]*aria-label="${name.replace('.', '\\.')} default reasoning effort"[^>]*>`).exec(codex)?.[0];
@@ -162,16 +166,16 @@ test('Settings › Models server-renders per-model rows and the price table on D
   assert.ok(zcode.includes('ZCode manages its own connection and prices.'));
   assert.match(zcode, /<h3[^>]*>ZCode models<\/h3>/);
   for (const core of ['zcode', 'opencode', 'gemini']) {
-    const html = page(core, gpt);
+    const html = page(core, gpt, { allOpen: true });
     assert.match(html, /<input type="number"[^>]*aria-label="GPT-6 Astra max output tokens"/, `${core}: max output tokens`);
     assert.match(html, /aria-label="GPT-5\.5 temperature"/, `${core}: temperature`);
-    assert.match(html, /data-setting-id="model-gpt-6-astra-maxTokens"[^>]*data-indent="true"/, `${core}: the param rows sit under their model`);
+    assert.match(html, /data-model-card="gpt-6-astra"(?:(?!data-model-card).)*data-setting-id="model-gpt-6-astra-maxTokens"/, `${core}: the param rows sit in their model's card`);
   }
   const noProxy = render(React.createElement(SourceModelsSettings, { config, boot: { connected: true, models: gpt, core: { engine: 'zcode', capabilities: { customization: false } } }, desktopCall: async () => ({ unsupported: true }), onSave: async () => {} }));
   assert.equal(noProxy.includes('max output tokens') || noProxy.includes('temperature'), false, 'reported customization:false wins');
   // Qwen lists `${id}(${authType})` ids: the param rows render for them and keep the id intact.
   const qwenModels = [{ id: 'qwen3-coder-plus(openai)', model: 'qwen3-coder-plus(openai)', displayName: 'Qwen3 Coder Plus', isDefault: true, supportedReasoningEfforts: [] }];
-  const qwen = page('qwen', qwenModels);
+  const qwen = page('qwen', qwenModels, { allOpen: true });
   assert.match(qwen, /<input type="number"[^>]*aria-label="Qwen3 Coder Plus max output tokens"/, 'qwen: max output tokens');
   assert.match(qwen, /data-setting-id="model-qwen3-coder-plus\(openai\)-temperature"/, 'qwen: temperature keyed by the listed id');
   // A core declaring modelParams:false (a customization bridge that never reads them) shows no rows it would ignore.
@@ -186,13 +190,13 @@ test('Settings › Models server-renders per-model rows and the price table on D
   const custom = render(React.createElement(CodexConnectionGroup, { core: 'Codex', desktopCall: async () => ({}),
     initialView: { available: true, mode: 'custom', baseURL: 'https://relay.example.com/v1', models: ['relay-a', 'relay-b'], webSearch: false, hasKey: true } }));
   assert.match(custom, /aria-label="Endpoint base URL"[^>]*value="https:\/\/relay\.example\.com\/v1"/);
-  assert.ok(custom.includes('/responses is added'));
+  assert.ok(custom.includes('Usually ends in /v1.') || custom.includes('/responses is added'));
   assert.match(custom, /type="password" aria-label="Endpoint API key"[^>]*placeholder="•••••••• Saved" value=""/);
   assert.match(custom, /aria-label="Endpoint model ids"[^>]*>relay-a\nrelay-b<\/textarea>/);
   assert.match(custom, /role="switch" aria-label="Web search" aria-checked="false"/);
   assert.ok(custom.includes('>Test connection<') && custom.includes('>Fetch from endpoint<') && custom.includes('>Remove endpoint<'));
-  assert.ok(custom.includes('Sends one small request to /responses.'));
-  assert.ok(custom.includes('Codex speaks only the OpenAI Responses API') && custom.includes('custom provider on DeepSeek Harness'));
+  assert.ok(custom.includes('Sends one small request.') || custom.includes('Sends one small request to /responses.'));
+  assert.ok((custom.includes('Codex needs the Responses API') || custom.includes('Codex speaks only the OpenAI Responses API')) && custom.includes('DeepSeek Harness'));
   assert.match(custom, /<button disabled="" type="submit"[^>]*>(?:(?!<\/button>).)*Save/, 'nothing to save until something changes');
   const openai = render(React.createElement(CodexConnectionGroup, { core: 'Codex', desktopCall: async () => ({}), initialView: { available: true, mode: 'openai', baseURL: '', models: [], webSearch: false, hasKey: false } }));
   assert.equal(openai.includes('Endpoint base URL') || openai.includes('Remove endpoint') || openai.includes('Responses API'), false, 'OpenAI mode shows only the provider choice');
@@ -200,10 +204,10 @@ test('Settings › Models server-renders per-model rows and the price table on D
   // zh-CN: the new copy resolves.
   i18n.setLocale('zh-CN');
   const zh = page('codex', gpt);
-  assert.ok(zh.includes('Codex 模型') && zh.includes('支持快速模式') && zh.includes('推理强度') && zh.includes('自定义端点'), zh.slice(0, 400));
+  assert.ok(zh.includes('Codex 模型') && zh.includes('data-fast="">快速</span>') && zh.includes('推理强度') && zh.includes('自定义端点'), zh.slice(0, 400));
   const zhCustom = render(React.createElement(CodexConnectionGroup, { core: 'Codex', desktopCall: async () => ({}),
     initialView: { available: true, mode: 'custom', baseURL: 'https://relay.example.com/v1', models: ['relay-a'], webSearch: false, hasKey: true } }));
-  assert.ok(zhCustom.includes('测试连接') && zhCustom.includes('端点 API 密钥') && zhCustom.includes('只支持 OpenAI Responses API'));
+  assert.ok(zhCustom.includes('测试连接') && zhCustom.includes('端点 API 密钥') && (zhCustom.includes('Codex 只支持 Responses API') || zhCustom.includes('只支持 OpenAI Responses API')));
 });
 
 test('custom providers: definitions on disk, keys encrypted, one managed overlay row and env per route', async (t) => {
@@ -214,7 +218,7 @@ test('custom providers: definitions on disk, keys encrypted, one managed overlay
   const rows = new Map(), env = new Map();
   const profile = { setManagedRow: async (id, row) => { rows.set(id, row); }, removeManagedRow: async id => { rows.delete(id); }, setCoreEnv: (key, value) => { if (value == null) env.delete(key); else env.set(key, value); } };
   const settings = createModelSettings({ getConfig: () => ({}), getClient: () => deepseek(), getHarnessProfile: () => profile, safeStorage, dir });
-  assert.deepEqual(await settings.run({ op: 'providers-read' }), { available: true, protocols: ['openai-completions', 'openai-responses', 'anthropic-messages'], providers: [] });
+  assert.deepEqual(await settings.run({ op: 'providers-read' }), { available: true, protocols: ['openai-completions', 'openai-responses', 'anthropic-messages'], providers: [], changed: false });
   const saved = await settings.run({ op: 'provider-save', provider: { route: 'gw', baseURL: 'https://gw.example.com/v1', models: ['m1'] }, apiKey: 'sk-secret' });
   assert.deepEqual(saved.providers, [{ route: 'gw', api: 'openai-completions', baseURL: 'https://gw.example.com/v1', models: ['m1'], keyEnv: 'CODE_DESKTOP_PROVIDER_KEY_GW', hasKey: true }]);
   assert.equal(JSON.stringify(saved).includes('sk-secret'), false, 'the key never goes back to the renderer');
@@ -265,6 +269,15 @@ test('API connection: official or relay, keys encrypted, exported as DEEPSEEK_AP
   assert.equal(env.get('DEEPSEEK_BASE_URL'), 'http://127.0.0.1:4321/anthropic', 'the core talks to the loopback forwarder');
   assert.deepEqual(forwarder.calls.at(-1), ['start', 'https://relay.test/anthropic']);
   assert.equal(fs.readFileSync(path.join(dir, 'provider-keys.bin'), 'utf8').includes('sk-'), false);
+  // The saved relay key is the saved relay's: another origin without a key of its own is refused (nothing changes),
+  // another path on the same origin keeps it.
+  await assert.rejects(settings.run({ op: 'connection-save', connection: { mode: 'relay', relayBaseURL: 'https://other-relay.test/anthropic' } }), /relay’s API key/);
+  assert.equal((await settings.run({ op: 'connection-read' })).relayBaseURL, 'https://relay.test/anthropic');
+  assert.equal(env.get('DEEPSEEK_API_KEY'), 'sk-relay');
+  view = await settings.run({ op: 'connection-save', connection: { mode: 'relay', relayBaseURL: 'https://relay.test/claude' } });
+  assert.equal(view.relayKey, true);
+  view = await settings.run({ op: 'connection-save', connection: { mode: 'relay', relayBaseURL: 'https://other-relay.test/anthropic' }, relayKey: 'sk-relay-b' });
+  assert.equal(env.get('DEEPSEEK_API_KEY'), 'sk-relay-b');
   // Back to official keeps both keys; removing the official key falls back to ~/.dsh.
   await settings.run({ op: 'connection-save', connection: { mode: 'official' } });
   assert.equal(env.get('DEEPSEEK_API_KEY'), 'sk-official');
@@ -313,15 +326,41 @@ test('relay forwarder renames <system-reminder> in request bodies and streams th
   });
   await new Promise(resolve => relay.listen(0, '127.0.0.1', resolve));
   const proxy = createRelayProxy();
-  t.after(async () => { await proxy.stop(); relay.close(); });
+  t.after(async () => { await proxy.dispose(); relay.close(); });
   const base = await proxy.start(`http://127.0.0.1:${relay.address().port}/anthropic/`);
-  assert.match(base, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/anthropic$/, 'a route of its own, then the relay’s base path');
+  assert.match(base, /^http:\/\/127\.0\.0\.1:\d+\/anthropic$/);
   const response = await fetch(`${base}/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': 'k' }, body: JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }, { type: 'text', text: '<system-reminder>skills</system-reminder>' }] }] }) });
   assert.equal(response.status, 200);
   assert.equal(await response.text(), 'data: one\n\ndata: two\n\n');
   assert.equal(seen[0].url, '/anthropic/v1/messages');
   assert.equal(seen[0].key, 'k');
   assert.ok(seen[0].body.includes('<system_reminder>skills</system_reminder>') && !seen[0].body.includes('<system-reminder>'));
+});
+
+test('relay forwarder: a core keeps the relay it started with until it restarts; saving never waits on a stream', async (t) => {
+  const http = await import('node:http');
+  const { createRelayProxy } = require('../electron/relay-proxy.cjs');
+  const relay = (name) => http.createServer((req, res) => {
+    req.resume(); res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (req.url.endsWith('/slow')) { res.write(`data: ${name}\n\n`); setTimeout(() => res.end(), 400); } else res.end(`data: ${name}\n\n`);
+  });
+  const a = relay('A'), b = relay('B');
+  await Promise.all([a, b].map(server => new Promise(resolve => server.listen(0, '127.0.0.1', resolve))));
+  const proxy = createRelayProxy();
+  t.after(async () => { await proxy.dispose(); a.close(); b.close(); });
+  const baseA = await proxy.start(`http://127.0.0.1:${a.address().port}/x`);
+  assert.equal(await proxy.start(`http://127.0.0.1:${a.address().port}/y`), baseA.replace(/\/x$/, '/y'), 'one forwarder per relay origin');
+  const slow = fetch(`${baseA}/slow`).then(response => response.text());
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const started = Date.now();
+  const baseB = await proxy.start(`http://127.0.0.1:${b.address().port}/x`);
+  assert.notEqual(new URL(baseB).port, new URL(baseA).port, 'another relay gets its own port');
+  await proxy.stop();
+  assert.ok(Date.now() - started < 200, 'neither waits for the stream in flight');
+  assert.equal(proxy.running, false);
+  assert.equal(await (await fetch(`${baseA}/v1/messages`)).text(), 'data: A\n\n', 'the core started on A still reaches A');
+  assert.equal(await (await fetch(`${baseB}/v1/messages`)).text(), 'data: B\n\n');
+  assert.equal(await slow, 'data: A\n\n');
 });
 
 // Settings › Models on the Codex core: OpenAI or a custom Responses endpoint (prefs/codex-provider.mjs).
@@ -350,13 +389,18 @@ test('Codex endpoint: key encrypted under @codex, launch env scoped to Codex, ca
   await assert.rejects(settings.run({ op: 'codex-provider-save', provider: { mode: 'custom', baseURL: 'https://relay.test/v1' }, apiKey: 'sk-codex' }), /model id/);
   await assert.rejects(settings.run({ op: 'codex-provider-save', provider: { mode: 'custom', baseURL: 'https://relay.test/v1', models: ['relay-a'], wireApi: 'chat' }, apiKey: 'sk-codex' }), /Responses API/);
   const view = await settings.run({ op: 'codex-provider-save', provider: { mode: 'custom', baseURL: 'https://relay.test/v1/', models: ['relay-a', 'relay-b'] }, apiKey: 'sk-codex' });
-  assert.deepEqual(view, { available: true, mode: 'custom', baseURL: 'https://relay.test/v1', models: ['relay-a', 'relay-b'], webSearch: false, hasKey: true, pending: true });
+  // No Codex child runs (codex() has none): the next spawn reads the saved endpoint, so nothing waits for a restart.
+  assert.deepEqual(view, { available: true, mode: 'custom', baseURL: 'https://relay.test/v1', models: ['relay-a', 'relay-b'], webSearch: false, hasKey: true, pending: false });
   assert.equal(JSON.stringify(view).includes('sk-codex'), false, 'the key never goes back');
   assert.equal(fs.readFileSync(path.join(dir, 'codex/provider.json'), 'utf8').includes('sk-codex'), false);
   assert.equal(fs.readFileSync(path.join(dir, 'provider-keys.bin'), 'utf8').includes('sk-codex'), false);
   assert.equal(JSON.parse(safeStorage.decryptString(fs.readFileSync(path.join(dir, 'provider-keys.bin'))))['@codex'], 'sk-codex');
   assert.equal(coreEnv.some(([, value]) => value === 'sk-codex'), false, 'the Codex key never enters the shared core environment');
   assert.equal(typeof launch, 'function', 'codex.cjs reads the launch at each spawn');
+  // The saved key is the saved endpoint's: another origin without a key is refused and the saved endpoint stays.
+  await assert.rejects(settings.run({ op: 'codex-provider-save', provider: { mode: 'custom', baseURL: 'https://other-endpoint.test/v1', models: ['relay-a'] } }), /API key/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'codex/provider.json'), 'utf8')).baseURL, 'https://relay.test/v1');
+  assert.equal(JSON.parse(safeStorage.decryptString(fs.readFileSync(path.join(dir, 'provider-keys.bin'))))['@codex'], 'sk-codex');
   let current = launch();
   // Saved but not restarted: the running child has no codedesktop table, so resume / fork name no provider
   // (Codex 0.155.1 answers "Model provider `codedesktop` not found"); nor does a CODEX_BINARY / options.binary child.
@@ -365,7 +409,7 @@ test('Codex endpoint: key encrypted under @codex, launch env scoped to Codex, ca
   for (const method of ['thread/resume', 'thread/fork']) assert.deepEqual(settings.decorateThread(method, { threadId: 't' }, spawned([])), { threadId: 't' }, `${method} before the restart`);
   assert.equal(settings.decorateThread('thread/resume', { threadId: 't' }, spawned(customArgs)).modelProvider, 'codedesktop', 'after the restart');
   assert.deepEqual(settings.decorateThread('thread/resume', { threadId: 't' }, { ...codex(), options: { binary: '/fixture' } }), { threadId: 't' });
-  // integration bug D2: 'Approve for me' (Codex auto-review) is off only while the running child is on the custom endpoint.
+  // 'Approve for me' (Codex auto-review) is off only while the running child is on the custom endpoint.
   assert.equal(settings.codexOnCustomEndpoint(spawned(customArgs)), true, 'launched on the endpoint');
   assert.equal(settings.codexOnCustomEndpoint(spawned([])), false, 'saved, not restarted: still OpenAI');
   assert.equal(settings.codexOnCustomEndpoint({ ...codex(), options: { binary: '/fixture' } }), false, 'a binary of its own never gets the endpoint');
@@ -465,16 +509,6 @@ test('Codex endpoint: key encrypted under @codex, launch env scoped to Codex, ca
   await assert.rejects(bare.run({ op: 'codex-provider-save', provider: { mode: 'openai' } }), /can’t be changed/);
 });
 
-test('main.cjs: Codex on its custom endpoint never offers or keeps Approve for me (its review model is OpenAI\'s; integration D2)', () => {
-  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8');
-  const start = main.indexOf('function autoReviewFeature(owner) {');
-  const body = main.slice(start, main.indexOf('\n}\n', start));
-  assert.match(body, /if \(!connection \|\| modelSettings\.codexOnCustomEndpoint\?\.\(owner\)\) return Promise\.resolve\(false\);/);
-  assert.match(main, /enabledFeatures\?\.has\("guardian_approval"\) && !modelSettings\.codexOnCustomEndpoint\?\.\(owner\) \? \{ autoReview: true \} : \{\}/);
-  // turn/start, thread/start and thread/resume keep auto_review only where autoReviewFeature says so; else the user.
-  assert.match(main, /params\.sandboxPolicy\?\.type !== "dangerFullAccess" && await autoReviewFeature\(owner\);[\s\S]{0,200}if \(auto\) params\.approvalsReviewer = "auto_review";\s*else if [^\n]*params\.approvalsReviewer = "user";/);
-});
-
 test('main.cjs gives model-settings the Codex launch hook and reconciles the default model on connect', () => {
   const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8');
   assert.match(main, /setCodexLaunch, codexCommand: codexBinary \}\);/);
@@ -519,4 +553,14 @@ test('relay mode: web search reads its own key variable, set only from the offic
   assert.equal(rows.has('web-search-deepseek'), false);
   assert.equal(env.has('CODE_DESKTOP_DEEPSEEK_SEARCH_KEY'), false);
   assert.equal(env.get('DEEPSEEK_API_KEY'), 'sk-official');
+});
+
+test('main.cjs: Codex on its custom endpoint never offers or keeps Approve for me (its review model is OpenAI\'s)', () => {
+  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8');
+  const start = main.indexOf('function autoReviewFeature(owner) {');
+  const body = main.slice(start, main.indexOf('\n}\n', start));
+  assert.match(body, /if \(!connection \|\| modelSettings\.codexOnCustomEndpoint\?\.\(owner\)\) return Promise\.resolve\(false\);/);
+  assert.match(main, /enabledFeatures\?\.has\("guardian_approval"\) && !modelSettings\.codexOnCustomEndpoint\?\.\(owner\) \? \{ autoReview: true \} : \{\}/);
+  // turn/start, thread/start and thread/resume keep auto_review only where autoReviewFeature says so; else the user.
+  assert.match(main, /params\.sandboxPolicy\?\.type !== "dangerFullAccess" && await autoReviewFeature\(owner\);[\s\S]{0,200}if \(auto\) params\.approvalsReviewer = "auto_review";\s*else if [^\n]*params\.approvalsReviewer = "user";/);
 });

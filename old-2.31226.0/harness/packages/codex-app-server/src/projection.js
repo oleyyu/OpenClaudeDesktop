@@ -31,11 +31,12 @@ import { readFileSync, statSync } from 'node:fs'
 import { basename, isAbsolute, resolve } from 'node:path'
 import { unifiedDiff } from './diff.js'
 import { promptText, toCodexInputs } from './input.js'
-import { isWorkflowTool, isWorkflowRecord, workflowInterrupted, workflowPhase, workflowRecord, workflowRunOf, workflowToolResult } from './workflows.js'
+import { isWorkflowTool, isWorkflowRecord, workflowInterrupted, workflowJobLost, workflowPhase, workflowRecord, workflowRunOf, workflowToolResult } from './workflows.js'
 import { STRUCTURED_OUTPUT_TOOL } from './structured.js'
 import { AssistantUsageFold, assistantSegmentBlocks } from './assistant-response.js'
 import { SHELL_TOOLS, backgroundJobOf, jobReadOutput, jobStatusOf, killJobOf, noticeJobOf, settledAgentJobItem, settledJobItem, subagentJobOf } from './jobs.js'
 import { REWIND_SOURCE } from './rewind.js'
+import { importedToolItem } from './thread-import.js'
 import { reportedFindings, reviewLabelOf } from './review.js'
 
 const nowSeconds = (ms) => Math.floor((ms ?? Date.now()) / 1000)
@@ -199,7 +200,7 @@ function turnStatusOf(reason) {
   }
 }
 
-/** Parse bash's `[exit code: N]` / signal footer when no structured view exists. */
+/** Parse a shell tool's (bash / pwsh) `[exit code: N]` / signal footer when no structured view exists. */
 function parseExitFooter(text) {
   const match = /\n?\[exit code: (-?\d+)\]\s*$/.exec(text)
   if (!match) return { output: text, exitCode: null }
@@ -324,7 +325,7 @@ export function toolItem({ callId, name, args, cwd, definition, threadId, time =
   }
   const absolute = (path) => (typeof path === 'string' && path && !isAbsolute(path) && cwd ? resolve(cwd, path) : path)
 
-  if (view?.card === 'terminal' || (name === 'bash' && typeof args?.command === 'string')) {
+  if (view?.card === 'terminal' || (SHELL_TOOLS.has(name) && typeof args?.command === 'string')) {
     const command = view?.title ?? args?.command ?? ''
     return {
       type: 'commandExecution',
@@ -493,7 +494,8 @@ export function completeToolItem(item, { name, args, result, definition, cwd, du
           : view.files.flatMap((file) => file.matches.map((match) => `${file.path}:${match.lineNumber}:${match.line}`)).join('\n')
         return { ...item, status: 'completed', aggregatedOutput: body || text, exitCode: 0, durationMs }
       }
-      const parsed = name === 'bash' ? parseExitFooter(text) : { output: text, exitCode: null }
+      // dsh-tool-pwsh ends a failed command with the same `[exit code: N]` marker as bash.
+      const parsed = SHELL_TOOLS.has(name) ? parseExitFooter(text) : { output: text, exitCode: null }
       const exitCode = parsed.exitCode ?? (failed ? 1 : 0)
       return { ...item, status: failed || (!semanticShellExit && exitCode !== 0) ? 'failed' : 'completed', aggregatedOutput: parsed.output, exitCode, durationMs }
     }
@@ -585,6 +587,8 @@ export class ThreadProjector {
     this.heldActivities = []
     this.tools = new Map()
     this.preview = ''
+    // The turn whose prompt set the preview: a rewind that drops it clears the preview.
+    this.previewTurn = null
     this.title = null
     this.plan = null
     this.lastUsage = null
@@ -793,7 +797,9 @@ export class ThreadProjector {
         content.forEach(({ block, index }) => {
           const id = assistantItemId(data.turn, data.step, index)
           if (block.type === 'text') {
-            const item = { type: 'agentMessage', id, text: block.text ?? '', phase: null, memoryCitation: null, delivery: null, questions: null }
+            // A settled (never streamed) block in the imported tool-call form is a tool row, not prose, shown as the
+            // import's call for it says (thread-import.js; importedCalls by content index).
+            const item = (!stream && data.stream?.length === 0 && importedToolItem(id, block.text, data.importedCalls?.[index])) || { type: 'agentMessage', id, text: block.text ?? '', phase: null, memoryCitation: null, delivery: null, questions: null }
             this.replaceItem(turn, item)
             stream?.items.add(id)
             notes.push({ method: 'item/completed', params: { item, threadId: this.threadId, turnId: turn.id, completedAtMs: time } })
@@ -1035,6 +1041,23 @@ export class ThreadProjector {
     return notes
   }
 
+  /** Background model workflow runs still shown running, with the job that runs each. */
+  runningWorkflowJobs() {
+    const running = new Map()
+    for (const entry of this.workflowItems.values()) {
+      const run = entry.turn.items.find((candidate) => candidate.id === entry.itemId)?.workflowRun
+      if (run?.status === 'running' && run.background && typeof run.jobId === 'string') running.set(run.id, run.jobId)
+    }
+    return [...running].map(([runId, jobId]) => ({ runId, jobId }))
+  }
+
+  /** A background run whose job no longer exists settles as stopped. @returns {any[]} the item notifications */
+  settleWorkflowJob(runId, time = Date.now()) {
+    const notes = []
+    this.applyWorkflow(notes, { runId }, (run) => workflowJobLost(run, time))
+    return notes
+  }
+
   /** Whether a model workflow run (by engine run id) belongs to this log. */
   hasWorkflowRun(runId) {
     return this.workflowItems.has(runId)
@@ -1208,15 +1231,17 @@ export class ThreadProjector {
   applyWorkflow(notes, data, reduce, starting = false) {
     const key = data?.attemptId ?? data?.runId
     let entry = typeof key === 'string' ? this.workflowItems.get(key) : undefined
-    if (starting && entry) {
-      const index = entry.turn.items.findIndex(item => item.id === entry.itemId)
-      const prior = entry.turn.items[index]?.workflowRun
+    // A new attempt has its own key: the card it continues is the latest one of the same engine run id.
+    const previous = starting ? entry ?? (typeof data?.runId === 'string' ? this.workflowItems.get(data.runId) : undefined) : undefined
+    if (previous) {
+      const index = previous.turn.items.findIndex(item => item.id === previous.itemId)
+      const prior = previous.turn.items[index]?.workflowRun
       if (prior?.attemptId !== data.attemptId) {
         // A new attempt of the same run (Workflow resumeFromRunId): the earlier card has been resumed.
         if (prior?.resumable === true) {
-          const item = { ...entry.turn.items[index], workflowRun: { ...prior, resumable: false, sequence: (prior.sequence ?? 0) + 1 } }
-          entry.turn.items[index] = item
-          if (entry.turn.id) notes.push({ method: item.status === 'inProgress' ? 'item/started' : 'item/completed', params: { item, threadId: this.threadId, turnId: entry.turn.id } })
+          const item = { ...previous.turn.items[index], workflowRun: { ...prior, resumable: false, sequence: (prior.sequence ?? 0) + 1 } }
+          previous.turn.items[index] = item
+          if (previous.turn.id) notes.push({ method: item.status === 'inProgress' ? 'item/started' : 'item/completed', params: { item, threadId: this.threadId, turnId: previous.turn.id } })
         }
         entry = undefined
       }
@@ -1259,7 +1284,10 @@ export class ThreadProjector {
     // Bracket forms and images come back as their Codex parts; the preview is typed text only.
     const content = toCodexInputs(message.content, { imagePath: this.imagePath })
     const text = promptText(message.content)
-    if (!this.preview && text) this.preview = text.slice(0, 200)
+    if (!this.preview && text) {
+      this.preview = text.slice(0, 200)
+      this.previewTurn = turn
+    }
     const clientId = this.clientIds.get(message.id) ?? null
     this.clientIds.delete(message.id)
     this.pushItem(notes, turn, { type: 'userMessage', id: message.id, clientId, content }, time)
@@ -1286,9 +1314,17 @@ export class ThreadProjector {
     if (at < 0) return
     const dropped = this.turns.splice(at)
     const ids = new Set(dropped.map((turn) => turn.id))
-    for (const [dsh, turn] of this.byDshTurn) if (dropped.includes(turn) || ids.has(turn.id)) this.byDshTurn.delete(dsh)
+    const gone = (turn) => dropped.includes(turn) || ids.has(turn.id)
+    for (const [dsh, turn] of this.byDshTurn) if (gone(turn)) this.byDshTurn.delete(dsh)
     if (this.current && ids.has(this.current.id)) this.current = null
     if (this.lastUsageTurnId && ids.has(this.lastUsageTurnId)) this.lastUsageTurnId = this.turns.at(-1)?.id ?? null
+    // The task list and preview of the dropped turns go with them. Their background jobs stay tracked: the
+    // processes run on, and thread/backgroundTerminals/* still lists and stops them.
+    if (dropped.some((turn) => turn.plan)) this.plan = this.turns.findLast((turn) => turn.plan)?.plan ?? null
+    if (this.previewTurn && gone(this.previewTurn)) {
+      this.preview = ''
+      this.previewTurn = null
+    }
   }
 
   /**
@@ -1352,6 +1388,7 @@ export class ThreadProjector {
       status: todo.status === 'in_progress' ? 'inProgress' : todo.status === 'completed' ? 'completed' : 'pending',
     }))
     this.plan = plan
+    turn.plan = plan
     notes.push({ method: 'turn/plan/updated', params: { threadId: this.threadId, turnId: turn.id, explanation: null, plan } })
   }
 }

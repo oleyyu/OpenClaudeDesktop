@@ -8,6 +8,7 @@ import { Icon } from "./icons";
 import { usePersona } from "./use-persona.js";
 import { useCardHotkeys } from "./use-card-hotkeys.js";
 import { assistantName } from "./persona-store.mjs";
+import { ComputerUseAccessList, ComputerUseAccessNote, ComputerUseAccessTitle, ComputerUseTakeoverTitle, ComputerUseTeachCardBody } from "./computer-use-approval-card.jsx";
 import "./source-approval-card.css";
 import { t } from "../electron/i18n/index.mjs";
 
@@ -352,11 +353,32 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   // local detail is the changes block); without meta it is "Allow Claude to <b>{action}</b>?".
   // The ev header around B is already text-primary (cf6ae6197 ev), so only the spans are added.
   // The plain title stays the aria-label.
-  const title = model.heading
+  const title = model.access ? <ComputerUseAccessTitle title={model.access.title} name={assistantName()} />
+    : model.takeover ? <ComputerUseTakeoverTitle takeover={model.takeover} name={assistantName()} />
+    : model.heading
     ? <>{t("Allow {name} to", { name: assistantName() })} <span className="sac-em">{model.heading.action}</span>{model.heading.meta
       ? <> <span className="sac-em">{model.heading.meta}</span></> : null}{t("?")}</>
     : model.title;
   const clamp = model.clampTitle && model.detail ? "" : undefined;
+  if (model.teach) {
+    const teachActions = <>
+      <ActionButton action={model.deny} busy={busy} busyAction={busyAction} enabled={actionable} onAction={submit}
+        keycap={actionable && !menuOpen ? "cmd+." : undefined} shortcut={shortcutEnabled ? "Meta+Period Control+Period Escape" : undefined} />
+      <span className="contents" onClickCapture={event => { if (!clickArmed()) { event.preventDefault(); event.stopPropagation(); } }}>
+        {model.allows.map(action => <ActionButton key={action.key} action={action} busy={busy} busyAction={busyAction} enabled={actionable} onAction={submit}
+          keycap={action.primary ? primaryKeycap : undefined} shortcut={shortcutEnabled && action.primary ? primaryShortcut : undefined} />)}
+      </span>
+    </>;
+    return <section ref={root} className={`source-message sac-card ${className}`} data-approval-presentation="card" data-computer-use-teach=""
+      data-approval-instance={request?.bridgeApproval?.instanceId} data-approval-method={request?.method} data-approval-kind={model.kind}
+      role="group" aria-label={t("Permission request: {title}", { title: model.title })} aria-busy={busy || undefined}
+      tabIndex={0} onKeyDown={keyDown} onClick={event => event.stopPropagation()}>
+      <ComputerUseTeachCardBody teach={model.teach} name={assistantName()} actions={teachActions} />
+      {error && <p role="alert" className="sac-error">{error}</p>}
+      {busy && <BusyAnnouncement />}
+      {model.supported && <ApprovalAnnouncement identity={identity} text={approvalAnnouncement(model)} />}
+    </section>;
+  }
   return <section ref={root} className={`source-message sac-card ${className}`} data-approval-presentation="card"
     data-approval-instance={request?.bridgeApproval?.instanceId} data-approval-method={request?.method}
     data-approval-kind={model.kind}
@@ -369,12 +391,14 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
           ? <button type="button" className="sac-heading" aria-expanded={expanded}
               aria-controls={detailsId} onClick={() => setExpanded(value => !value)}><span data-clamp={clamp}>{title}</span></button>
           : <div className="sac-heading"><span data-clamp={clamp}>{title}</span></div>}
-        {(model.reason || model.message || model.context.length > 0 || model.detail || fields || model.elicitation?.mode === "url" || model.elicitation?.mode === "toolSuggestion") && <div className="sac-content">
+        {(model.reason || model.message || model.context.length > 0 || model.detail || fields || model.access || model.elicitation?.mode === "url" || model.elicitation?.mode === "toolSuggestion") && <div className="sac-content">
           {/* approval-current.js:15275-15284 D, before the other content blocks: the decision
               reason in a 3-line scroll clamp (wM) whose "Reason" label is its accessible name
               while it scrolls (cf6ae6197 bv); no visible label. */}
           {model.reason && <div ref={reason} className="sac-reason scroll-fade-y scroll-fade-size-[8px]"
             {...scrollRegionProps(t("Reason"), reasonOverflow)}>{model.reason}</div>}
+          {model.access && <ComputerUseAccessNote note={model.access.note ?? null} name={assistantName()} />}
+          {model.access && <ComputerUseAccessList rows={model.access.rows} />}
           {/* An MCP elicitation's own message (server text, shown as written). */}
           {model.message && <p className="sac-message">{model.message}</p>}
           {model.context.map(part => <p key={part.key} className="sac-context" data-context={part.key}>{part.text}</p>)}

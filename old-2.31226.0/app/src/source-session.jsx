@@ -23,11 +23,18 @@ import {clipboardEnvironment,writeClipboardPayload} from './clipboard-payload.mj
 import {useSourceToasts} from './source-toast.jsx';
 import {SourceSettingsButton} from './source-settings-button.jsx';
 import {isGenericTool,observedGenericTool,genericToolLabel,genericToolBody} from './generic-tool-model.mjs';
+import {connectionInterrupted,planSuperseded} from './item-observation.mjs';
 import {questionOutcome,questionReceipt,toolOutputImages} from './generic-tool-model.mjs';
 import {SourceQuestionReceipt,notePendingQuestion} from './source-question-receipt.jsx';
 import {SourceToolImages} from './source-tool-images.jsx';
 import { isMediaItem, mediaItemRow } from './media-item-model.mjs';
 import {computerUseAction} from './computer-use-model.mjs';
+import {demonstrationOf} from './watch-record-model.mjs';
+import {SourceWatchRecordMessage} from './source-watch-record.jsx';
+import {SourceMcpAppRow,isMcpCallItem} from './source-mcp-app.jsx';
+import {SourceFindingsCard} from './source-findings-card.jsx';
+import {artifactToolCall} from './chat-artifact-model.mjs';
+import {SourceChatArtifactCard} from './source-chat-artifacts.jsx';
 import {SourceComputerUseStep} from './source-computer-use.jsx';
 import { SourceMarkdownSelection } from './source-markdown-selection.jsx';
 import { remarkStreamingInline } from './streaming-inline.mjs';
@@ -120,6 +127,8 @@ import { fileAction } from "./file-tool-model.mjs";
 import { rowExpansionKey, toolRowExpansion } from "./tool-group-expansion.mjs";
 import "./source-session.css";
 import { getLocale, t, tn } from "../electron/i18n/index.mjs";
+import { useChatThinkingSurface } from "./chat-thinking-surface.mjs"; // Chat lane: a Chat thought reads "Thought for 12s"
+import { chatThinkingLabel, chatThoughtState } from "./chat-thinking-model.mjs";
 import { formatTokenCount } from "./usage-cost-model.mjs";
 
 // Source chain and deliberate Codex adaptations: analysis/source-session-batch1.md.
@@ -250,6 +259,13 @@ function SourceMarkdownLink({ node, href, children }) {
     return <span role="button" tabIndex={0} className={codeLabel === null ? 'smd-file-link' : 'smd-file-ref'}
       data-file-ref={target.file.path} data-file-line={target.file.line} data-file-end-line={target.file.endLine}
       onClick={open} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } }}>{content}</span>;
+  }
+  // Side sessions: [title](#local_<id>) opens that session (main.jsx listens for code-desktop:open-session).
+  if (target.kind === 'session') {
+    if (context.nonInteractive) return inertChildren;
+    const open = () => window.dispatchEvent(new CustomEvent("code-desktop:open-session", { detail: { sessionId: target.sessionId } }));
+    return <span role="link" tabIndex={0} className="smd-file-link" data-session-link={target.sessionId}
+      onClick={open} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } }}>{inertChildren}</span>;
   }
   if (target.kind !== 'external') return inertChildren;
   const parts = React.Children.toArray(children);
@@ -641,6 +657,18 @@ function SourceUserMessage({ item, turnStart, sessionKey, cwd = null, onOpenFile
           <Icon name="Clock" size={14} aria-hidden="true" />
           <span>{scheduledLabel(item.codeDesktop.origin.firedAt)}</span>
         </div>}
+        {/* A linked session's message (side sessions, composer-attachments-model sideSessionItem): 2.31226.0's peer
+            origin row OM "From: {name}"; the name opens the session it came from. */}
+        {item.codeDesktop?.origin?.kind === "peer" && (() => {
+          const origin = item.codeDesktop.origin, label = t("From: {name}", { name: origin.name || origin.from });
+          const from = /^local_([A-Za-z0-9_-]{1,128})$/.exec(origin.from || "")?.[1];
+          const open = () => window.dispatchEvent(new CustomEvent("code-desktop:open-session", { detail: { sessionId: from } }));
+          return <div className="source-user-scheduled" data-peer-message="">
+            <Icon name="Chats" size={14} aria-hidden="true" />
+            {from ? <span role="link" tabIndex={0} className="smd-file-link" data-session-link={from} onClick={open}
+              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } }}>{label}</span> : <span>{label}</span>}
+          </div>;
+        })()}
         {ordinaryAttachments.length > 0 && (
           <div className="source-user-attachments" data-cds="MessageAttachments">
             {ordinaryAttachments.map((part, index) =>
@@ -704,7 +732,9 @@ function SourceCopyQuote({ text, variant = "hover" }) {
 // inCard layouts of Uoe/GO (:6874-6941) and UO (:6784-6837).
 const NO_PENDING_APPROVALS = new Set();
 export function SourceMessage({ isInterrupting = false, item, agentContext = null, agentNested = false, inToolGroup = false, turnStart = false, isStreaming = false, sessionKey = null, cwd = null, onOpenFileRef = null, onOpenChanges = null, transcriptView = "normal", pendingApprovalItemIds = NO_PENDING_APPROVALS, turnStartedAtMs = null, reasoningPlacement = "standalone", userActions = null }) {
-  if (isHiddenTranscriptItem(item, transcriptView)) return null;
+  // Chat lane: a Chat conversation shows its (folded) thoughts in the Normal view too, as the Chat timeline does.
+  const chatSurface = useChatThinkingSurface();
+  if (isHiddenTranscriptItem(item, chatSurface && item.type === "reasoning" && transcriptView === "normal" ? "thinking" : transcriptView)) return null;
   const stepDefaults = { forcedOpen: transcriptView === "verbose", sessionKey };
   if (item.type === "collabAgentToolCall") return <SourceAgentTool item={item} context={agentContext} inGroup={inToolGroup} Step={SourceStep} pendingApprovalItemIds={pendingApprovalItemIds} {...stepDefaults} />;
   if (item.type === "fileToolGroup") return <SourceToolGroup agentContext={agentContext} item={item} pendingApprovalItemIds={pendingApprovalItemIds} transcriptView={transcriptView}
@@ -713,10 +743,14 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
       onOpenFileRef={onOpenFileRef} onOpenChanges={onOpenChanges} transcriptView={transcriptView} pendingApprovalItemIds={pendingApprovalItemIds} />} />;
 
   if (item.type === "userMessage") {
+    const demo = demonstrationOf(item);
+    if (demo) return <SourceWatchRecordMessage parsed={demo} itemId={item.id} />;
     // Hidden workflow reminders never show as the user's words; a finished workflow's notification turn (the model's
     // Workflow tool, workflow-tool-service.cjs) is a system notice (composer-attachments-model shownUserItem).
     const shown = shownUserItem(item);
     if (shown.workflowNotification) return <SourceWorkflowNotice item={shown} onOpen={agentContext?.onTaskEvent ?? null} />;
+    // The wake after side sessions reported (composer-attachments-model sideSessionItem): no user words to show.
+    if (shown.sideSessionsEvent) return null;
     return <SourceUserMessage agentNested={agentNested} item={shown} turnStart={turnStart} sessionKey={sessionKey} cwd={cwd} onOpenFileRef={onOpenFileRef} turnStartedAtMs={turnStartedAtMs} userActions={userActions} />;
   }
   if (item.type === "agentMessage" || item.type === "plan")
@@ -742,7 +776,17 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
   if (item.type === "reasoning") {
     // Plain text without the Markdown markers (a Codex summary's '**Title**' line), shown and copied alike.
     const text = plainReasoningText(reasoningText(item));
-    if (!text.trim() || !showsThinking(transcriptView)) return null;
+    if (!text.trim() || (!showsThinking(transcriptView) && !chatSurface)) return null;
+    // Chat lane (0.3 port, chat-thinking-model.mjs): in a Chat conversation the thought is the timeline step labelled by
+    // its duration ("Thought for 12s", else "Thought process"), folded until opened (Verbose opens it), running while it
+    // streams; the same step and copy action as the Code thought otherwise.
+    if (chatSurface)
+      return (
+        <SourceStep item={item} label={chatThinkingLabel([item])} state={chatThoughtState(item, isStreaming)} className="source-reasoning source-reasoning-step source-chat-thought" {...stepDefaults}
+          actions={<SourceCopyQuote text={text} variant="action" />} actionsLabel={t("Thinking actions")}>
+          <div className="source-reasoning-step-text"><bdi>{text}</bdi></div>
+        </SourceStep>
+      );
     // Thinking before tools is H2, an open "Thought process" step; any other
     // thought is the classic U2 block (scroll-messages-current.js:44475-44545).
     // Both are plain text: no Markdown and no reveal pacing.
@@ -807,33 +851,49 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
   // A finished ReportFindings call (OpenClaude Desktop's agent tools) reads as the review it reported, like a review mode's
   // Review result (exitedReviewMode below); its findings also drive the Changes pane's findings bar.
   const reported = reportedFindings(item, cwd);
-  if (reported)
-    return <SourceStep item={item} {...stepDefaults} label={t("Review result")} meta={reported.length ? tn(reported.length, "{count} finding", "{count} findings") : undefined} state="done">
+  if (reported) {
+    if (reported.length > 0) return <SourceFindingsCard item={item} cwd={cwd} sessionKey={sessionKey} />;
+    return <SourceStep item={item} {...stepDefaults} label={t("Review result")} state="done">
       <SourceMarkdown text={reportedFindingsReview(reported)} sessionKey={sessionKey} itemId={item.id} cwd={cwd} onOpenFileRef={onOpenFileRef} />
     </SourceStep>;
+  }
+  const artifactCall = artifactToolCall(item);
+  if (artifactCall && !artifactCall.failed) {
+    return <SourceChatArtifactCard item={item} rows={agentContext?.rows} selected={agentContext?.selectedArtifact ?? null}
+      onOpen={agentContext?.onOpenArtifact} onClose={agentContext?.onCloseArtifact} />;
+  }
   if (isGenericTool(item)) {
     const observed=observedGenericTool(item,agentContext?.state,sessionKey);
     const state=commandRowState(observed,pendingApprovalItemIds.has(item.id));
     // wue (approval-current.js:45232-45240): an answered question is the vZ receipt card, not a row.
     const receipt=questionReceipt(observed,state);
     if(receipt)return <SourceQuestionReceipt item={item} pairs={receipt} sessionKey={sessionKey}/>;
-    if((state==='busy'||state==='blocked')&&observed.type==='dynamicToolCall'&&observed.tool==='ask_user_question')notePendingQuestion(sessionKey,item.id);
+    if((state==='busy'||state==='blocked')&&observed.type==='dynamicToolCall'&&(observed.tool==='ask_user_question'||observed.tool==='ask_question'))notePendingQuestion(sessionKey,item.id);
     // Nothing answered: the Asked row with wue's outcome note ('Skipped') in RN's outcome slot.
     const outcome=questionOutcome(observed,state);
     const images=toolOutputImages(observed);
+    const activeTurnId=sessionKey!=null?agentContext?.state?.active?.[sessionKey]:undefined;
+    const todoLive=observed?.[planSuperseded]||observed?.[connectionInterrupted]?false
+      :agentNested?true
+      :agentContext?.state&&sessionKey!=null?activeTurnId!=null&&(!activeTurnId||observed.turnId===activeTurnId)&&!agentContext.state.interruptedTurns?.[sessionKey]?.[observed.turnId]
+      :true;
     // An exit_plan_mode or empty todo_write row has no body, so no caret.
-    const body=genericToolBody(observed,state)==='none'?null:<SourceGenericToolBody item={item} state={state} cwd={cwd} onOpenFileRef={onOpenFileRef} inCard={inToolGroup}/>;
+    const body=genericToolBody(observed,state)==='none'?null:<SourceGenericToolBody item={observed} state={state} cwd={cwd} onOpenFileRef={onOpenFileRef} inCard={inToolGroup} todoLive={todoLive}/>;
     // QO: output images in the body inside a group (FN :17324); under a standalone row they are
     // hoisted out of the collapsible body but stay in the row root, after it (RN :17302).
     // Files and links the core attached to the call (codeDesktop.artifacts: Qwen's recorded artifacts).
     const artifacts=Array.isArray(observed.codeDesktop?.artifacts)&&observed.codeDesktop.artifacts.length?<SourceArtifacts artifacts={observed.codeDesktop.artifacts} sessionKey={sessionKey}/>:null;
     const column=images.length||artifacts?<>{images.length?<SourceToolImages images={images} itemId={item.id}/>:null}{artifacts}</>:null;
-    return <SourceStep item={item} {...stepDefaults} {...genericToolLabel(observed,state)}
+    const step = <SourceStep item={item} {...stepDefaults} {...genericToolLabel(observed,state)}
       state={state} classic caretSize={14} className="source-generic-step" trailing={outcome?<span className="source-step-outcome">{outcome}</span>:undefined}
       after={inToolGroup?null:column}>
       {/* KO :6943-6944: an MCP body is the standalone WO card only outside a group row. */}
       {inToolGroup&&column?<>{body}{column}</>:body}
     </SourceStep>;
+    if (!inToolGroup && isMcpCallItem(item)) {
+      return <SourceMcpAppRow item={item} sessionKey={sessionKey} awaitingApproval={pendingApprovalItemIds.has(item.id)} turnStart={turnStart} fallback={step} />;
+    }
+    return step;
   }
   // Codex image generation, view_image, the sleep tool and hook-injected context (media-item-model.mjs).
   if (isMediaItem(item)) {
@@ -875,6 +935,8 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
     return <SourceStep item={item} {...stepDefaults} label={item.type === "enteredReviewMode" ? t("Review started") : t("Review result")} state="done">
       {item.review ? <SourceMarkdown text={item.review} sessionKey={sessionKey} itemId={item.id} cwd={cwd} onOpenFileRef={onOpenFileRef} /> : null}
     </SourceStep>;
+  // An imported conversation's end (import-history-display.mjs IMPORTED_DIVIDER): a quiet done row naming its source.
+  if (item.type === "importedHistory") return <SourceStep item={item} {...stepDefaults} label={item.text || ""} state="done" />;
   return null;
 }
 
@@ -2849,7 +2911,7 @@ function FilePane({
         // R10: SourceDiff lays the body out beside the Changed files column and
         // owns the .source-changes scroller (ChangesFileLayout). B15 (c44d00c7f cl emptyPlaceholder): with
         // commits, an empty comparison keeps the column (Commits section) beside the empty state.
-        <Diff value={diffView.patch || ""} emptyPlaceholder={<SourceChangesState state="empty" uncommittedOnly={diffScope === "uncommitted"} />} completeContext={diffView.completeContext} scopeKey={JSON.stringify([sessionId, cwd, diffStale ? diffStale.scope : diffScope])} layout={diffPreferences.layout} wordWrap={diffPreferences.wordWrap} wordDiff={diffPreferences.wordDiff} hideWhitespace={diffPreferences.hideWhitespace} onCanFitSplitChange={setDiffCanFitSplit} foldAll={diffFoldAll} placement="changes" fileActions={diffFileActions} commentScope={sessionId ? JSON.stringify([sessionId, cwd]) : null}
+        <Diff value={diffView.patch || ""} emptyPlaceholder={<SourceChangesState state="empty" uncommittedOnly={diffScope === "uncommitted"} />} completeContext={diffView.completeContext} patchesWithheld={diffView.patchesWithheld} comparisonFiles={diff?.files ?? null} scopeKey={JSON.stringify([sessionId, cwd, diffStale ? diffStale.scope : diffScope])} layout={diffPreferences.layout} wordWrap={diffPreferences.wordWrap} wordDiff={diffPreferences.wordDiff} hideWhitespace={diffPreferences.hideWhitespace} onCanFitSplitChange={setDiffCanFitSplit} foldAll={diffFoldAll} placement="changes" fileActions={diffFileActions} commentScope={sessionId ? JSON.stringify([sessionId, cwd]) : null}
           onIsLargeChange={setDiffIsLarge} review={diffReview} fileList={{ shown: diffShowTree, width: diffTreeWidth, tree: diffFileTree, groupByKind: diffGroupByKind,
             onShownChange: setDiffShowTree, onWidthChange: setDiffTreeWidth, onCanFitChange: setDiffCanFitTree }}
           stale={!!diffStale} commits={diffCommits ? { ...diffCommits, collapsed: diffCommitsCollapsed, onCollapsedChange: setDiffCommitsCollapsed } : null} />

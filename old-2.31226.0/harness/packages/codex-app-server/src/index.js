@@ -83,23 +83,25 @@ import { configReadResponse, fiberPhase, latestThreadIn, mcpClientEntries, mcpSe
 import { goalMutate, goalViewOf, setGoal, threadGoal } from './goals.js'
 import { coreSettingsRead, coreSettingsWrite } from './core-settings.js'
 import { exportSessionLog, sessionLogExportReady } from './session-log-export.js'
-import { SessionGrants, acceptsEdit, applyPermissions as applyThreadPermissions, applyPreset as applyThreadPreset, approvalAnswer, approvalDecision, childApproval, childDecision, livePermissions, preExecuteDecision, rootThreadFor, syncPlanMode } from './approval.js'
+import { REMOTE_PATH_REFUSAL, SessionGrants, UNSANDBOXED_READ_ONLY_REASON, UNSANDBOXED_READ_ONLY_REFUSAL, acceptsEdit, applyPermissions as applyThreadPermissions, applyPreset as applyThreadPreset, approvalAnswer, approvalDecision, childApproval, childDecision, livePermissions, preExecuteDecision, remotePathArgument, rootThreadFor, syncPlanMode, unsandboxedReadOnly, updatePermission } from './approval.js'
 import { sourceFilter, threadLineage } from './subagents.js'
 import { afterPlanPermission, approvedAfterPlan, codexQuestions, harnessAnswer, isPlanApproval, questionFailure, questionItemId } from './questions.js'
 import { DEEPSEEK_KEY_REF, accountReadResponse, providerAccountResponse } from './account.js'
 import { UsageCache, accountTokenUsage, codeStats, localDayKey, sessionUsageSummaries } from './usage.js'
-import { CacheRevisions, cachedValues, coldRow, descendantIds, matchesSearch, mustStayLoaded, ownsRunningJob, readColdThread, registerListProjection, seedable, titleOf } from './list.js'
+import { CacheRevisions, cachedValues, coldRow, cwdKey, descendantIds, matchesSearch, mustStayLoaded, ownsRunningJob, readColdThread, registerListProjection, seedable, titleOf } from './list.js'
 import { installLogParams, pluginRequest } from './plugins.js'
 import { attachDeveloperInstructions, attachStructuredOutput, developerInstructionsOf, hideWorkflowTool, outputSchemaOf, workflowsAllowedBy } from './structured.js'
 import { createCustomRef, applyCustomization, installCustomization } from './customization.js'
 import { installToolGate, isToolDenied, toolSelectionOf, toolsListResponse } from './tool-gate.js'
 import { normalizeInstructions as normalizeCustomInstructions } from './instructions.js'
 import { installSubagentSystemPrompt, previewCustom, systemPromptPreview } from './system-prompt.js'
+import { contextUsageCounts } from './context-usage.js'
 import { profileReadResponse } from './profile.js'
 import { runSideQuestion, sessionTranscript, sideQuestionPrompt } from './side-question.js'
 import { ALIASES as PRICE_ALIASES, DEEPSEEK_PRICES, PEAK_WINDOWS, PRICING_URL } from './pricing.js'
-import { backgroundTerminal, chunkText, isLiveJobStatus, pageOf } from './jobs.js'
+import { SHELL_TOOLS, backgroundTerminal, chunkText, isLiveJobStatus, pageOf } from './jobs.js'
 import { forkBoundary, forkSeed } from './fork.js'
+import { importMessages, importSeed, importedFromOf } from './thread-import.js'
 import { rewindAppends, rewindBoundary, rewindRuns } from './rewind.js'
 import { REVIEW_FIELD, reviewRequest } from './review.js'
 import { executeCommand, listedCommands } from './commands.js'
@@ -143,10 +145,18 @@ const DSH_VERSION = '0.2.0-rc.2'
 // reviewReadOnly 'noEdits': a review turn runs under the read-only preset with every escalation refused.
 // subAgentMessages: turn/start / turn/steer on a continuable sub-agent's id reach its inbox (OpenClaude Desktop's agent panel composer).
 // messageFeedback: codeDesktop/messageFeedback/list|put|delete (dsh-message-feedback, Good / Bad response on replies).
-const CAPABILITIES = { messageFeedback: true, subAgentMessages: true, unsupportedMethods: [], reviewReadOnly: 'noEdits', skillToggle: false, mcpConfigWrite: false, livePermissions: true, toolSelection: true, codeStats: true, modelWorkflows: true, structuredOutput: true, systemPromptPreview: true, coreCommands: true, sideQuestion: true, modelParams: true, sandboxNetwork: 'always', generatesTitles: true }
+// btwChildSessions: /btw opens a side session (thread/fork of a running or idle thread, thread/name/set, thread/archive),
+// so the app shows 2.42304.0's side-chat pane instead of the sideQuestion panel.
+// threadImport: codeDesktop/thread/import {cwd, title, messages, importedFrom} seeds a new session with a conversation
+// from another agent (thread-import.js; the app's Import Chat History continues it natively).
+const CAPABILITIES = { btwChildSessions: true, threadImport: true, messageFeedback: true, subAgentMessages: true, unsupportedMethods: [], reviewReadOnly: 'noEdits', skillToggle: false, mcpConfigWrite: false, livePermissions: true, toolSelection: true, codeStats: true, modelWorkflows: true, structuredOutput: true, systemPromptPreview: true, contextUsage: true, coreCommands: true, sideQuestion: true, modelParams: true, sandboxNetwork: 'always', generatesTitles: true }
 
 // How long after start account/read waits for the credentials and account services.
 const ACCOUNT_SERVICE_WAIT_MS = 5000
+// OpenClaude Desktop's ccd_turn tools (app/electron/agent-tools/turn-plan.mjs) and 2.42304.0's refusal of a sub-agent's call
+// (index.chunk-B5tintml.js `ot`, verbatim).
+export const SUBAGENT_TURN_TOOLS = new Set(['mcp__code_desktop__update_plan', 'mcp__code_desktop__wrap_up'])
+export const SUBAGENT_TURN_TOOL_REFUSAL = "Not shown: you are a subagent, and the app shows only the main conversation's task list and wrap-up. Do not call update_plan or wrap_up again; carry on with your task and report your result as usual."
 // How long after start cold list rows wait for the projection registry and cache.
 const LIST_SERVICE_WAIT_MS = 5000
 
@@ -278,7 +288,8 @@ export function apply(ctx, config) {
       this.queue = new ThreadQueue({ agent: this.agent, threadId: this.id, notify, inputMessage: (input) => inputMessage(input, this), imagePath })
       // {controller, startedTurn} while a thread/compact/start runs.
       this.compaction = null
-      // {turnId, previous} while a review/start turn runs: its read-only permission, and the one it replaced.
+      // {turnId, messageId, dshTurn, previous} while a review/start turn runs: its prompt, the Harness turn that claimed
+      // it, and the permission the read-only review replaced.
       this.review = null
     }
 
@@ -326,7 +337,9 @@ export function apply(ctx, config) {
         // An ask the approval service settled without a card (policy, abort) leaves its id.
         this.askedCalls.clear()
         const ended = this.projector.byDshTurn.get(event.data.turn)
-        if (this.review && (ended?.id === this.review.turnId || ended?.review)) void endReview(this)
+        // The turn that claimed the review prompt ends the review even when the prompt never reached the log (stopped or
+        // blocked at its start): nothing else would leave the read-only review mode.
+        if (this.review && (ended?.id === this.review.turnId || ended?.review || event.data.turn === this.review.dshTurn)) void endReview(this)
       }
       // A child this thread just made: its label names it in thread/list.
       if (event.type === 'subagent/catalog') rememberLabel(event.data?.childId, this.projector.childLabel(event.data?.childId))
@@ -719,8 +732,15 @@ export function apply(ctx, config) {
    * outcome of settled ones; a job the registry no longer has died with its process.
    */
   function syncJobs(holder, { quiet = false } = {}) {
-    if ((!holder?.projector?.jobs?.size && !holder?.projector?.agentJobs?.size) || !ctx.get('jobs')) return
+    const workflowJobs = holder?.projector?.runningWorkflowJobs?.() ?? []
+    if ((!holder?.projector?.jobs?.size && !holder?.projector?.agentJobs?.size && !workflowJobs.length) || !ctx.get('jobs')) return
     const views = ownedJobs(holder.id)
+    // A background model workflow is a job too: one the registry no longer has ended with the process that ran it.
+    for (const { runId, jobId } of workflowJobs) {
+      if (views.some((job) => job.id === jobId)) continue
+      const notes = holder.projector.settleWorkflowJob(runId)
+      if (!quiet) emitNotes(notes)
+    }
     // Background commands and background delegations (whose rows run on as their job) alike.
     for (const jobId of holder.projector.trackedJobIds()) {
       const view = views.find((job) => job.id === jobId)
@@ -788,7 +808,13 @@ export function apply(ctx, config) {
   // Queue edits, follow-ups and claims all surface as inbox events.
   ctx.on('agent/inbox/inserted', ({ agent }) => byAgent(agent)?.queue.changed())
   ctx.on('agent/inbox/discarded', ({ agent }) => byAgent(agent)?.queue.changed())
-  ctx.on('agent/inbox/claimed', ({ agent, message }) => byAgent(agent)?.queue.claimed(message))
+  ctx.on('agent/inbox/claimed', ({ agent, message, turn }) => {
+    const thread = byAgent(agent)
+    if (!thread) return
+    thread.queue.claimed(message)
+    // The Harness turn that owns the review prompt (startReview): its end is the review's end.
+    if (thread.review && message?.id === thread.review.messageId) thread.review.dshTurn = turn
+  })
   ctx.on('agent/error', ({ agent, turn, error }) => {
     const thread = byAgent(agent)
     if (!thread) return
@@ -867,11 +893,12 @@ export function apply(ctx, config) {
     }
   })
 
-  // Harness's bash tool requires a UI `description`; some models (deepseek-flash) leave it out, and every command then
-  // fails schema validation ("missing required property \"description\"") until the model gives up. Before validation,
-  // a bash call with a command but no description gets the command's first line, shortened, as its description.
+  // Harness's shell tools require a UI `description` (bash, and pwsh on Windows); some models (deepseek-flash) leave it
+  // out, and every command then fails schema validation ("missing required property \"description\"") until the model
+  // gives up. Before validation, a shell call with a command but no description gets the command's first line,
+  // shortened, as its description.
   ctx.on('tools/prepare-input', (candidate) => {
-    if (candidate.name !== 'bash') return
+    if (!SHELL_TOOLS.has(candidate.name)) return
     const value = candidate.arguments
     const args = typeof value === 'string' ? (() => { try { return JSON.parse(value) } catch { return null } })() : value
     if (!args || typeof args !== 'object' || Array.isArray(args) || typeof args.command !== 'string' || !args.command.trim()) return
@@ -879,6 +906,19 @@ export function apply(ctx, config) {
     const line = args.command.trim().split('\n')[0]
     candidate.replaceArguments({ ...args, description: line.length > 60 ? `${line.slice(0, 59)}…` : line })
   })
+
+  // The platform the shell sandbox serves (sandbox-shell.js platform: internals.platform in tests) and, on Windows, a
+  // call's effective sandbox mode: the agent session's own (dsh-sandbox-policy resolve, what its pwsh call runs under)
+  // or its thread's, read-only when either is (a child keeps the mode it was created with; its root may have moved
+  // to Plan since). Elsewhere the thread's own mode; unsandboxedReadOnly is false there whatever it is.
+  const shellPlatform = () => ctx.get('sandbox')?.platform ?? process.platform
+  function shellGate(agent, thread) {
+    const platform = shellPlatform()
+    if (platform !== 'win32') return { platform, sandbox: thread?.permission.sandbox }
+    let mode
+    try { mode = ctx.get('sandboxPolicy')?.resolve({ session: agent?.session })?.mode } catch {}
+    return { platform, sandbox: mode === 'read-only' || thread?.permission.sandbox === 'read-only' ? 'read-only' : mode ?? thread?.permission.sandbox }
+  }
 
   // Ask mode: every mutating tool call asks first; Accept edits lets a
   // workspace write/edit through (approval.js preExecuteDecision). A sub-agent's
@@ -889,11 +929,21 @@ export function apply(ctx, config) {
     // sub-agent's call is refused here on its root thread's selection.
     const owner = thread ?? rootThreadFor(exec.agent, threads, headerOf)
     if (owner && isToolDenied(exec.name, owner.tools?.current)) return Promise.resolve({ kind: 'deny', reason: 'This tool is turned off for this session in OpenClaude Desktop.' })
+    // Windows: a file tool's UNC path is refused before the tool resolves it (no card: even a read would authenticate
+    // to that host, approval.js remotePathArgument).
+    if (shellPlatform() === 'win32' && remotePathArgument({ toolName: exec.name, args: parseArguments(exec.arguments), cwd: exec.agent?.session?.header?.cwd ?? owner?.cwd, platform: 'win32' }))
+      return Promise.resolve({ kind: 'deny', reason: REMOTE_PATH_REFUSAL })
     // Native spellings too (Workflow, its RunWorkflow alias): a delegated sub-agent keeps the tool in its schema.
     if (!thread && (exec.name === 'mcp__code_desktop__Workflow' || isWorkflowTool(exec.name))) return Promise.resolve({ kind: 'deny', reason: 'A sub-agent can’t start a dynamic workflow. Report back to the main agent instead.' })
+    // The task list and the next-step box are the main conversation's (2.42304.0 index.chunk-CFJssAFf: a PreToolUse with
+    // agent_id on mcp__ccd_turn__update_plan / wrap_up is denied with index.chunk-B5tintml `ot`).
+    if (!thread && SUBAGENT_TURN_TOOLS.has(exec.name)) return Promise.resolve({ kind: 'deny', reason: SUBAGENT_TURN_TOOL_REFUSAL })
     if (!thread) {
       const root = rootThreadFor(exec.agent, threads, headerOf)
-      if (!root || childDecision({ rootPolicy: root.permission.approvalPolicy, toolName: exec.name }) !== 'ask-client') return next()
+      const shell = shellGate(exec.agent, root)
+      const gate = childDecision({ rootPolicy: root?.permission.approvalPolicy, toolName: exec.name, ...shell })
+      if (gate === 'deny') return Promise.resolve({ kind: 'deny', reason: UNSANDBOXED_READ_ONLY_REFUSAL })
+      if (!root || gate !== 'ask-client') return next()
       const ask = () => next().then((decision) => {
         if (decision !== undefined && decision.kind !== 'allow' && decision.kind !== 'ask') return decision
         return askChild(root, exec)
@@ -909,11 +959,16 @@ export function apply(ctx, config) {
       if (decision !== undefined && decision.kind !== 'allow' && decision.kind !== 'ask') return decision
       return askWorkflow(thread, exec)
     })
-    if (thread.permission.approvalPolicy !== 'untrusted') return next()
-    return preExecuteDecision({ permission: thread.permission, toolName: exec.name, args: parseArguments(exec.arguments), cwd: thread.cwd })
-      .catch(() => 'ask').then((gate) => gate === 'next' ? next() : next().then((decision) => {
+    // Windows: a shell command in a read-only sandbox runs unconfined (sandbox-shell.js), so it asks under any policy
+    // (Plan, chat, a review turn) and is refused under 'never' (approval.js unsandboxedReadOnly).
+    const shell = shellGate(exec.agent, thread)
+    const unconfined = unsandboxedReadOnly({ ...shell, toolName: exec.name })
+    if (thread.permission.approvalPolicy !== 'untrusted' && !unconfined) return next()
+    return preExecuteDecision({ permission: thread.permission, toolName: exec.name, args: parseArguments(exec.arguments), cwd: thread.cwd, ...shell })
+      .catch(() => 'ask').then((gate) => gate === 'next' ? next() : gate === 'deny' ? { kind: 'deny', reason: UNSANDBOXED_READ_ONLY_REFUSAL } : next().then((decision) => {
         if (decision?.kind !== 'allow' && decision !== undefined) return decision
         if (exec.callId !== undefined) thread.askedCalls.add(exec.callId)
+        if (unconfined) return { kind: 'ask', reason: `Read-only on Windows: confirm ${exec.name}`, displayReason: { en: UNSANDBOXED_READ_ONLY_REASON } }
         return { kind: 'ask', reason: `Ask mode: confirm ${exec.name}`, displayReason: { en: 'Ask permissions mode is on.' } }
       }))
   })
@@ -976,6 +1031,7 @@ export function apply(ctx, config) {
     const item = turn?.items.find((candidate) => candidate.id === request.callId)
     const decision = await approvalDecision({
       request, askedCalls: thread.askedCalls, permission: thread.permission, item, args: call?.args, cwd: thread.cwd, grants: thread.sessionGrants,
+      platform: shellPlatform(),
     })
     if (decision.kind === 'reject') return 'rejected'
     if (decision.kind === 'allow') return 'allowed-once'
@@ -1143,7 +1199,8 @@ export function apply(ctx, config) {
     let appReady
     const handle = await ctx.agents.create({
       sessionId,
-      meta: fork ? { cwd, parentSession: fork.parentSession, isSeeded: true } : { cwd },
+      // An import (codeDesktop/thread/import) is seeded like a fork but names no parent: no fork lineage.
+      meta: fork ? { cwd, ...(fork.parentSession ? { parentSession: fork.parentSession } : {}), isSeeded: true } : { cwd },
       ...(fork ? { seed: fork.seed, inheritedEventCount: fork.inheritedEventCount } : {}),
       agentOptions: selection ? { provider: selection.provider, model: selection.model, ...(selection.reasoningEffort ? { reasoningEffort: selection.reasoningEffort } : {}) } : {},
       // A defined setup return value must be a commit handle; return nothing.
@@ -1175,7 +1232,14 @@ export function apply(ctx, config) {
       }
     }
     thread.hydrate(events)
-    await applyPermissions(thread, params)
+    try {
+      await applyPermissions(thread, params)
+    } catch (error) {
+      // The client never learns this thread's id: nothing else would ever unload it.
+      if (threads.get(thread.id) === thread) threads.delete(thread.id)
+      await thread.close('Session failed to start.')
+      throw error
+    }
     try { await ctx.sessions.flush(thread.agent.session) } catch {}
     // The thread's first step (a turn/start right after this answer) sees OpenClaude Desktop's tools and instructions.
     await thread.appToolsReady
@@ -1270,11 +1334,39 @@ export function apply(ctx, config) {
     }
     if (!Array.isArray(events)) throw new RpcError(-32000, 'The session history could not be read.')
     const boundary = forkBoundary({ turns: history.projector.turns, events, lastTurnId: params.lastTurnId, beforeTurnId: params.beforeTurnId })
+    // A prompt queued while the forked turn ran stays with the source (fork.js forkSeed -> withEmptyInbox).
     const seed = forkSeed(events, boundary)
     const instructions = developerInstructionsOf(params) ?? developerInstructionsOf(store.get(sourceId))
     return createThread({ ...params, cwd: params.cwd || history.header?.cwd, ...(instructions ? { developerInstructions: instructions } : {}) }, {
       seed, inheritedEventCount: boundary + 1, parentSession: sourceId, route: history.child?.route() ?? routeOf(history.live, events),
     })
+  }
+
+  /**
+   * codeDesktop/thread/import: another agent's conversation (thread-import.js) as a new session seeded like a fork but
+   * with no parent: its imported turns are inherited history, the user's next prompt is its first own turn. The
+   * assistant messages name the new thread's route as their source (dsh-session requires a provider/model on every
+   * assistant message). The title goes through the session title service as a user rename (renameSession), so
+   * Harness does not title it again; the provenance stays with the bridge metadata (store.js importedFrom).
+   */
+  async function importThread(params) {
+    const messages = importMessages(params?.messages)
+    const importedFrom = importedFromOf(params?.importedFrom)
+    const route = (await catalog.selection(params.model, params.effort ?? params.config?.model_reasoning_effort)) ?? catalog.defaultRoute() ?? fallback
+    const { seed, inheritedEventCount } = importSeed(messages, { provider: route.provider || fallback.provider, model: route.model || fallback.model })
+    const { messages: _messages, importedFrom: _from, title: _title, ...rest } = params
+    const thread = await createThread(rest, { seed, inheritedEventCount, parentSession: undefined, route })
+    if (importedFrom) store.update(thread.id, { importedFrom })
+    const title = typeof params.title === 'string' ? params.title.trim().slice(0, 200) : ''
+    if (title) {
+      try {
+        const named = await renameSession(thread.id, title)
+        if (named) store.update(thread.id, { name: named })
+      } catch (error) {
+        logger.warn(`imported thread ${thread.id} kept its first prompt as its title: ${errorChain(error)}`)
+      }
+    }
+    return thread
   }
 
   /**
@@ -1293,9 +1385,10 @@ export function apply(ctx, config) {
       throw new RpcError(-32600, 'Wait for the current turn to finish before starting a review.', { codexErrorInfo: 'activeTurnNotSteerable' })
     const message = createUserMessage({ content: [{ type: 'text', text: request.prompt }], source: { kind: 'user', [REVIEW_FIELD]: request.label } })
     const previous = thread.permission.mode === 'review' ? thread.beforeReview ?? null : { ...thread.permission, extraRoots: [...thread.permission.extraRoots] }
-    // on-request: the read-only sandbox is the guard, so no Ask-mode card stops the review's git commands.
+    // on-request: the read-only sandbox is the guard, so no Ask-mode card stops the review's git commands (on Windows,
+    // where nothing confines them, each command asks: approval.js unsandboxedReadOnly).
     Object.assign(thread.permission, { approvalPolicy: 'on-request', sandbox: 'read-only', mode: 'review', extraRoots: [] })
-    const review = { turnId: `turn-${message.id}`, previous }
+    const review = { turnId: `turn-${message.id}`, messageId: message.id, dshTurn: undefined, previous }
     thread.review = review
     try {
       syncPlanMode(thread, permissionServices().planMode, permissionServices().warn)
@@ -1376,6 +1469,18 @@ export function apply(ctx, config) {
     const before = thread.permission.mode !== 'review' && thread.appMode === true ? { ...thread.permission, extraRoots: [...(thread.permission.extraRoots ?? [])] } : null
     thread.gateWorkflows(params)
     thread.gateTools(params)
+    if (thread.review) {
+      // A review turn stays read-only (review.js), as for codeDesktop/thread/permissions: a mode that a thread/resume or
+      // turn/start names meanwhile is the one the review's end restores, never applied to the running review.
+      const base = thread.review.previous ?? thread.permission
+      const next = { ...base, extraRoots: [...(base.extraRoots ?? [])] }
+      await updatePermission(next, params, thread.cwd)
+      if (next.mode !== 'review') {
+        thread.review.previous = next
+        if (typeof params?.codeDesktop?.permissionMode === 'string') thread.appMode = true
+      }
+      return
+    }
     await applyThreadPermissions(thread, params, permissionServices())
     if (thread.permission.mode !== 'review') {
       thread.beforeReview = null
@@ -1506,15 +1611,18 @@ export function apply(ctx, config) {
     }
   }
 
-  function routeOf(thread, events) {
-    if (thread?.selection.current) return thread.selection.current
-    if (events) {
-      for (let index = events.length - 1; index >= 0; index--) {
-        const event = events[index]
-        if (event.type === 'request/header' && event.data?.header?.config) return event.data.header.config
-      }
+  /** The route of a log's last request, if it made one. */
+  function loggedRoute(events) {
+    if (!events) return undefined
+    for (let index = events.length - 1; index >= 0; index--) {
+      const event = events[index]
+      if (event.type === 'request/header' && event.data?.header?.config) return event.data.header.config
     }
-    return catalog.defaultRoute()
+    return undefined
+  }
+
+  function routeOf(thread, events) {
+    return thread?.selection.current ?? loggedRoute(events) ?? catalog.defaultRoute()
   }
 
   /**
@@ -1523,8 +1631,16 @@ export function apply(ctx, config) {
    * or turn bound, never earlier than creation (a fork's copied history).
    */
   function threadObject({ id, header, projector, live, child, events, cold }, { includeTurns = false } = {}) {
-    const route = child?.route() ?? routeOf(live, events)
-    const meta = store.get(id)
+    let meta = store.get(id)
+    // The route the thread really runs on, when this call can tell: a sub-agent's own, the live selection, or its
+    // log's last request. It is remembered in the store, because a row built without the log (thread/list, a cold
+    // thread/read, a finished sub-agent) used to name the catalog's default model instead of the one the thread used.
+    const actual = child?.route() ?? live?.selection.current ?? loggedRoute(events)
+    if (actual?.provider && actual?.model && (meta.route?.provider !== actual.provider || meta.route?.model !== actual.model || meta.route?.reasoningEffort !== actual.reasoningEffort)) {
+      meta = store.update(id, { route: { provider: actual.provider, model: actual.model, ...(actual.reasoningEffort ? { reasoningEffort: actual.reasoningEffort } : {}) } })
+    }
+    // Unloaded and unread: the remembered route, else none (model null) rather than a model it may never have used.
+    const route = actual ?? (live || events ? catalog.defaultRoute() : meta.route ?? null)
     const createdMs = header?.createdAt ?? Date.now()
     const activityMs = live?.lastActivityMs ?? projector?.lastActivityMs ?? cold?.updatedAtMs ?? null
     const updatedMs = Math.max(createdMs, activityMs ?? createdMs)
@@ -1862,6 +1978,20 @@ export function apply(ctx, config) {
       case 'codeDesktop/pricing/read':
         // Settings → Models → Pricing: the official table the app's overrides start from.
         return { official: DEEPSEEK_PRICES, aliases: PRICE_ALIASES, pricingUrl: PRICING_URL, peakWindows: PEAK_WINDOWS }
+      case 'codeDesktop/contextUsage/read': {
+        // The session rail Context card's categories (context-usage.js): measured with the Harness's token meter on
+        // what a loaded thread sends; an unloaded thread (nothing in memory to measure) reports none.
+        const id = requireId(params?.threadId)
+        const thread = threads.get(id)
+        if (!thread || thread.closing) return { categories: {}, memoryFiles: [], mcpTools: [], agents: [], measure: null }
+        // The agent's current assembly names the system prompt's sections (mcp:<server>: MCP server instructions).
+        let sections = []
+        try {
+          const systemPrompt = ctx.get('systemPrompt')
+          if (systemPrompt) sections = (await systemPrompt.assemble(assembleContextFor(thread.agent)))?.sections ?? []
+        } catch (error) { logger.warn(`contextUsage sections ${id}: ${errorChain(error)}`) }
+        return contextUsageCounts({ session: thread.agent.session, meter: ctx.get('tokenMeter'), sections })
+      }
       case 'codeDesktop/systemPrompt/preview': {
         // Settings → Instructions: the exact system prompt for the app's values. A loaded thread
         // (threadId, else one open in the same cwd) assembles in its agent's scope; otherwise the
@@ -1945,6 +2075,13 @@ export function apply(ctx, config) {
         if (runnerRole) store.update(thread.id, { workflowAgent: true })
         const response = sessionResponse(thread)
         notify('thread/started', { thread: response.thread })
+        return response
+      }
+      case 'codeDesktop/thread/import': {
+        // thread/start's answer (the imported turns included), announced as thread/fork announces its new thread.
+        const thread = await importThread(params ?? {})
+        const response = sessionResponse(thread, { includeTurns: params?.excludeTurns !== true })
+        notify('thread/started', { thread: { ...response.thread, turns: [] } })
         return response
       }
       case 'review/start':
@@ -2054,6 +2191,8 @@ export function apply(ctx, config) {
           threads.delete(id)
           await live.close('Session deleted.')
         }
+        // One still unloading in the background (thread/unsubscribe) is flushing into the files deleted below.
+        await unloading.get(id)
         store.update(id, { deleted: true })
         // Also delete the Harness history (<sessions root>/<project>/<id>/), once closed.
         await deleteSessionFiles(id)
@@ -2115,9 +2254,17 @@ export function apply(ctx, config) {
       }
       case 'turn/interrupt': {
         const id = requireId(params.threadId)
+        const expectedTurnId = typeof params.turnId === 'string' && params.turnId.trim() ? params.turnId.trim() : null
         const thread = threads.get(id)
         if (thread) {
-          for (const pending of thread.pendingApprovals.values()) pending.abort('Turn interrupted.')
+          const activeTurnId = thread.projector.activeTurn?.id ?? (thread.compaction ? thread.projector.lastSyntheticCompactionTurnId : null)
+          if (expectedTurnId && activeTurnId && expectedTurnId !== activeTurnId) return {}
+          if (expectedTurnId && !activeTurnId && !thread.compaction && thread.agent.status !== 'running' && !thread.review) return {}
+          // Sub-agent / background workflow approvals carry `childId`: foreground sub-agents abort via `exec.signal`
+          // when `queue.interrupt()` cancels the step, whereas background workflow agents run on their own job signal.
+          for (const pending of thread.pendingApprovals.values()) {
+            if (!pending.childId) pending.abort('Turn interrupted.')
+          }
           // Before agent.cancel, so the compaction's abort reason is this one.
           thread.compaction?.controller.abort(compactionInterrupted())
           thread.queue.interrupt()
@@ -2332,7 +2479,9 @@ export function apply(ctx, config) {
       return { status: jobs.kill(run.jobId, thread.id, 'Stopped from OpenClaude Desktop') === 'requested' ? 'stopping' : 'alreadyFinished' }
     }
     if (item.status !== 'inProgress') return { status: 'alreadyFinished' }
-    for (const pending of thread.pendingApprovals.values()) pending.abort('Turn interrupted.')
+    for (const pending of thread.pendingApprovals.values()) {
+      if (!pending.childId) pending.abort('Turn interrupted.')
+    }
     thread.queue.interrupt()
     return { status: 'stopping' }
   }
@@ -2367,6 +2516,8 @@ export function apply(ctx, config) {
     let descendants = []
     try { descendants = descendantIds(ctx.agents.list?.() ?? [], thread.id) } catch {}
     for (const id of descendants) if (ctx.agents.get?.(id)?.status === 'running') runningChildren = true
+    // A manual workflow run (codeDesktop/workflow/startScript) is the parent of its agents until released.
+    if (workflowExecutions.holds(thread)) runningChildren = true
     let queued = 0
     try { queued = thread.agent.inbox?.nextTurn?.length ?? 0 } catch {}
     return mustStayLoaded({
@@ -2442,7 +2593,8 @@ export function apply(ctx, config) {
     let headers
     if (query) headers = (await query.listSessions()).map((record) => record.header)
     else headers = (await ctx.sessionPersistence.list()).map((snapshot) => snapshot.header)
-    const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat())
+    // cwdKey: on Windows a folder matches whatever its case and slashes (list.js); elsewhere the exact string.
+    const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat().map((cwd) => cwdKey(cwd)))
     const wantArchived = params.archived === true
     // subAgent* kinds list sub-agent children (origin 'subagent'); a fork is interactive.
     const wantSource = sourceFilter(params.sourceKinds)
@@ -2452,7 +2604,7 @@ export function apply(ctx, config) {
       if (meta.deleted || meta.workflowAgent) return false
       if (!wantSource(header)) return false
       if (Boolean(meta.archived) !== wantArchived) return false
-      if (cwdFilter && !cwdFilter.has(header.cwd)) return false
+      if (cwdFilter && !cwdFilter.has(cwdKey(header.cwd))) return false
       return true
     })
     // Rows without a projector here come from the projection cache (list.js):
@@ -2502,11 +2654,14 @@ export function apply(ctx, config) {
   function quiesce() {
     if (quiescing) return quiescing
     closed = true
+    // transport.close() re-enters through onClose: it must find this promise, the one that waits for the threads.
+    let settle
+    quiescing = new Promise((resolve) => { settle = resolve })
     transport.close()
     const live = [...threads.values()]
     threads.clear()
     children.clear()
-    quiescing = Promise.allSettled([workflowExecutions.dispose(), ...live.map((thread) => thread.close('OpenClaude Desktop core stopped.')), ...unloading.values()]).then(() => undefined)
+    settle(Promise.allSettled([workflowExecutions.dispose(), ...live.map((thread) => thread.close('OpenClaude Desktop core stopped.')), ...unloading.values()]).then(() => undefined))
     return quiescing
   }
 

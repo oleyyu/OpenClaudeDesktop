@@ -23,18 +23,18 @@ test("preview classifies missing, outside, large, binary and empty files and kee
       path.join(p, "large"),
       Buffer.alloc(1024 * 1024 + 1, 65),
     );
-    assert.deepEqual(await readFile(p, "ok.txt"), { path: "ok.txt", text: "Hello" });
+    assert.deepEqual(await readFile(p, "ok.txt"), { path: "ok.txt", text: "Hello", size: 5 });
     assert((await listFiles(p)).some((f) => f.name === "ok.txt"));
     assert.deepEqual(await readFile(p, "missing.js"), { path: "missing.js", unavailable: "missing", creatable: true });
     assert.deepEqual(await readFile(p, "nested/missing.js"), { path: "nested/missing.js", unavailable: "missing", creatable: false }, "B32: no parent folder to create it in");
     assert.deepEqual(await readFile(p, "../outside.txt"), { path: "../outside.txt", unavailable: "outside_root" });
-    assert.deepEqual(await readFile(p, "../nope.txt"), { path: "../nope.txt", unavailable: "outside_root" }, "a missing path outside is still outside");
+    assert.deepEqual(await readFile(p, "../nope.txt"), { path: "../nope.txt", unavailable: "missing_outside" }, "a missing path outside is still refused (cd2efac6e Hd missing_outside)");
     assert.deepEqual(await readFile(p, path.join(root, "outside.txt")), { path: path.join(root, "outside.txt"), unavailable: "outside_root" });
     assert.deepEqual(await readFile(p, "link"), { path: "link", unavailable: "outside_root" }, "an escaping symlink is outside");
     assert.deepEqual(await readFile(p, "large"), { path: "large", unavailable: "too_large", size: 1024 * 1024 + 1 });
     assert.deepEqual(await readFile(p, "binary"), { path: "binary", unavailable: "binary" });
-    assert.deepEqual(await readFile(p, "binary", { force: true }), { path: "binary", text: "\u0000\u0001A" }, "View as text anyway");
-    assert.deepEqual(await readFile(p, "empty.txt"), { path: "empty.txt", text: "" });
+    assert.deepEqual(await readFile(p, "binary", { force: true }), { path: "binary", text: "\u0000\u0001A", size: 3 }, "View as text anyway");
+    assert.deepEqual(await readFile(p, "empty.txt"), { path: "empty.txt", text: "", size: 0 });
     assert.deepEqual(await readFile(p, "folder"), { path: "folder", unavailable: "read_error" });
     assert.deepEqual(await readFile(path.join(root, "gone"), "ok.txt"), { path: "ok.txt", unavailable: "read_error" }, "a missing root");
     // The traversal guard: nothing outside the workspace is returned, forced or not.
@@ -94,7 +94,7 @@ test("readFile classifies png/mp4/mp3 as media without a read; NUL text stays bi
     assert.deepEqual(await readFile(root, "clip.mp4"), { path: "clip.mp4", kind: "video", size: 4, unavailable: "video" });
     assert.deepEqual(await readFile(root, "song.MP3"), { path: "song.MP3", kind: "audio", size: 3, unavailable: "audio" });
     assert.deepEqual(await readFile(root, "nul.txt"), { path: "nul.txt", unavailable: "binary" });
-    assert.deepEqual(await readFile(root, "icon.svg"), { path: "icon.svg", text: "<svg/>" }, "svg is text (no allowSvg)");
+    assert.deepEqual(await readFile(root, "icon.svg"), { path: "icon.svg", text: "<svg/>", size: 6 }, "svg is text (no allowSvg)");
     assert.deepEqual(await readFile(root, "photo.png", { force: true }), { path: "photo.png", unavailable: "too_large", size: 2 * 1024 * 1024 }, "forced: the bytes are read");
     assert.deepEqual(await readFile(root, "missing.png"), { path: "missing.png", unavailable: "missing", creatable: true });
     // B13: a PDF is classified like media (Chromium's viewer shows it from its file:// URL), never read.

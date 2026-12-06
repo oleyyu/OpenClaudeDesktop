@@ -276,9 +276,28 @@ test('main: preferences.json is read before config loads; Codex and old cores ar
   assert.throws(() => f.harness.setCoreEnv('bad key', 'x'), /Invalid/);
   await f.harness.setManagedRow('llm-pi-ai', { config: { providers: { x: {} } } });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.dir, 'managed.json'), 'utf8')).rows, { 'llm-pi-ai': { config: { providers: { x: {} } } } });
-  assert.equal(fs.existsSync(path.join(f.dir, 'overlay.json')), false, 'managed rows are not the page’s overlay');
   await f.harness.removeManagedRow('llm-pi-ai');
   assert.equal(fs.existsSync(path.join(f.dir, 'managed.patch.yml')), false);
+  assert.equal(fs.existsSync(path.join(f.dir, 'overlay.patch.yml')), false);
+});
+
+test('main: managed rows (the relay search key row, catalogs) apply with overlays off and outlive Reset overlay', async () => {
+  const f = fixture();
+  const managed = path.join(f.dir, 'managed.patch.yml'), overlay = path.join(f.dir, 'overlay.patch.yml');
+  // An install from before managed.json kept the row in overlay.json: setting it moves it out.
+  fs.mkdirSync(f.dir, { recursive: true });
+  fs.writeFileSync(path.join(f.dir, 'overlay.json'), JSON.stringify({ rows: { 'web-search-deepseek': { config: { apiKeyEnv: 'OLD' } }, 'tool-web': { disabled: true } }, inserts: [] }));
+  await f.harness.setManagedRow('web-search-deepseek', { config: { apiKeyEnv: 'CODE_DESKTOP_DEEPSEEK_SEARCH_KEY' } });
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(f.dir, 'overlay.json'), 'utf8')).rows), ['tool-web']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(managed, 'utf8').replace(/^#.*\n/, '')), [{ id: 'web-search-deepseek', config: { apiKeyEnv: 'CODE_DESKTOP_DEEPSEEK_SEARCH_KEY' } }]);
+  assert.deepEqual(f.env.CODE_DESKTOP_CORE_PATCHES.split(path.delimiter), ['/launch/extra.yml', managed, overlay]);
+  f.state.config = { harnessProfile: { overlayEnabled: false } };
+  await f.harness.run({ op: 'sync' });
+  assert.deepEqual(f.env.CODE_DESKTOP_CORE_PATCHES.split(path.delimiter), ['/launch/extra.yml', managed], 'overlays off: the managed rows stay');
+  f.state.config = undefined;
+  await f.harness.run({ op: 'reset-overlay' });
+  assert.deepEqual(f.env.CODE_DESKTOP_CORE_PATCHES.split(path.delimiter), ['/launch/extra.yml', managed], 'Reset overlay leaves the managed rows');
+  assert.equal(fs.existsSync(managed), true);
 });
 
 // ------------------------------------------------------------- page render

@@ -23,7 +23,12 @@ export function responseFileReference(href) {
   const lines = /^L(\d+)(?:-L?(\d+))?$/.exec(fragment);
   return { path, ...(lines ? range(lines[1], lines[2]) : {}) };
 }
+// Side sessions: the official session link `[title](#local_<id>)` (2.31226.0 BhRpjpId Qv "Link a session whenever you
+// mention one"): opens that session.
+const SESSION_LINK = /^#local_([A-Za-z0-9_-]{1,128})$/;
 export function responseLinkTarget(href, cwd) {
+  const session = typeof href === 'string' ? SESSION_LINK.exec(href) : null;
+  if (session) return { kind: 'session', sessionId: session[1] };
   const file = responseFileReference(href);
   if (file) return { kind: 'file', file, openable: chipPathOpenable(file.path, cwd) };
   const url = normalizeHttpUrl(href);

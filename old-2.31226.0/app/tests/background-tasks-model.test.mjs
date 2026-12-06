@@ -1,12 +1,20 @@
 import {fileRunState} from "../src/file-tool-model.mjs";
 import test from 'node:test';import assert from 'node:assert/strict';
-import {backgroundTasks,taskSections,taskOutput,dismissedTasks,earlierOutputCut,createDismissedTasksStore,DISMISSED_TASKS_KEY,stopsInDuration,stopsInLabel,monitorTasks} from '../src/background-tasks-model.mjs';
+import {backgroundTasks,taskSections,taskOutput,dismissedTasks,earlierOutputCut,createDismissedTasksStore,DISMISSED_TASKS_KEY,stopsInDuration,stopsInLabel,monitorTasks,commandTaskTitle} from '../src/background-tasks-model.mjs';
 import {reduce,emptyState} from '../src/state.js';import background from '../electron/background-tasks.cjs';
 const terminal={itemId:'cmd',processId:'42',command:'sleep 30',cwd:'/tmp'};
 const state=(item)=>({...emptyState,approvalConnectionId:'c',items:{parent:item?[item]:[]},background:{parent:{connectionId:'c',terminals:[terminal],knownTerminals:{cmd:terminal}}}});
 test('tasks use actual process membership, timestamps and status; missing terminal remains unknown, not completed',()=>{let s=state();let tasks=backgroundTasks(s,'parent');assert.equal(tasks[0].status,'running');assert.equal(tasks[0].startedAt,null);s.background.parent.terminals=[];tasks=backgroundTasks(s,'parent');assert.equal(tasks[0].status,'unknown');assert.equal(taskSections(tasks).finished.length,0);assert.equal(taskSections(tasks).unknown.length,1);s=state({id:'cmd',type:'commandExecution',processId:'42',command:'false',status:'completed',exitCode:1,durationMs:3});assert.equal(backgroundTasks(s,'parent')[0].status,'completed');assert.equal(backgroundTasks(s,'parent')[0].durationMs,3);assert.equal(backgroundTasks(state(),'parent',{connected:false})[0].status,'unknown');});
 test('child tasks are isolated, usage stays absent until reported and live turn identity enables stop',()=>{const s={...emptyState,items:{parent:[{id:'spawn',type:'collabAgentToolCall',tool:'spawnAgent',receiverThreadIds:['child'],agentsStates:{child:{status:'running'}}}],other:[{id:'x',type:'commandExecution',processId:'foreign',status:'inProgress'}]},active:{child:'turn-c'},usage:{child:{total:{totalTokens:19}}},taskTurnFacts:{child:{startedAt:20}}};const tasks=backgroundTasks(s,'parent');assert.equal(tasks.length,1);assert.equal(tasks[0].turnId,'turn-c');assert.equal(tasks[0].tokens,19);assert.equal(tasks[0].toolUses,null);assert.equal(tasks[0].startedAt,20000);assert.equal(backgroundTasks(s,'other').length,1);});
-test('background snapshots are tied to connection and retain missing terminal metadata for unknown state',()=>{let s={...emptyState,approvalConnectionId:'c'};assert.equal(reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'stale',snapshot:{terminals:[terminal]}}),s);s=reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'c',snapshot:{terminals:[terminal],children:[]}});s=reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'c',snapshot:{terminals:[],children:[]}});assert.equal(backgroundTasks(s,'p')[0].description,'sleep 30');assert.equal(backgroundTasks(s,'p')[0].status,'unknown');});
+test('background snapshots are tied to connection; a listed process with no command row that leaves the list has ended',()=>{let s={...emptyState,approvalConnectionId:'c'};assert.equal(reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'stale',snapshot:{terminals:[terminal]}}),s);s=reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'c',at:1000,snapshot:{terminals:[terminal],children:[]}});
+ assert.equal(backgroundTasks(s,'p')[0].startedAt,1000,'counted from when it was first listed');
+ s=reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'c',at:5000,snapshot:{terminals:[terminal],children:[]}});assert.equal(backgroundTasks(s,'p')[0].startedAt,1000,'a later listing keeps its start');
+ const failed=reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'c',at:6000,snapshot:{terminals:[],children:[],errors:['busy']}});assert.equal(backgroundTasks(failed,'p')[0].status,'unknown','a failed answer says nothing about it');
+ s=reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'c',at:9000,snapshot:{terminals:[],children:[]}});const [task]=backgroundTasks(s,'p');assert.equal(task.description,'sleep 30');
+ assert.equal(task.status,'completed');assert.equal(task.completedAt,9000);assert.equal(task.durationMs,8000);assert.equal(taskSections([task]).finished.length,1);
+ assert.equal(backgroundTasks(s,'p',{connected:false})[0].status,'unknown','disconnected: not known');
+ let r={...emptyState,approvalConnectionId:'c',items:{p:[{id:'cmd',type:'commandExecution',processId:'42',command:'sleep 30',status:'inProgress'}]}};
+ r=reduce(r,{type:'backgroundSnapshot',id:'p',connectionId:'c',at:1000,snapshot:{terminals:[terminal],children:[]}});r=reduce(r,{type:'backgroundSnapshot',id:'p',connectionId:'c',at:2000,snapshot:{terminals:[],children:[]}});assert.equal(backgroundTasks(r,'p')[0].status,'unknown');});
 test('dismissal is bounded, new running work reappears, output tail is exact',()=>{const map=Object.fromEntries(Array.from({length:120},(_,i)=>['s'+i,['old']]));const next=dismissedTasks(map,'active',Array.from({length:1200},(_,i)=>String(i)),['1199']);assert.equal(Object.keys(next).length,100);assert.equal(next.active.length,1000);assert.equal(next.active.includes('1199'),false);assert.equal(taskOutput('a'.repeat(8001)),'(Earlier output not shown)\n'+'a'.repeat(8000));});
 test('terminal stop requires an observed member on the exact connection; ack does not synthesize state',async()=>{const calls=[],owner={connection:{approvalConnectionId:'c',approvalConnectionEpoch:3},approvalSnapshot:()=>({closed:false}),start:async()=>{},request:async(method,params)=>{calls.push({method,params});return method==='thread/list'?{data:[{id:'child',parentThreadId:'p'},{id:'foreign',parentThreadId:'x'}],nextCursor:null}:method==='thread/backgroundTerminals/list'?{data:[terminal],nextCursor:null}:{terminated:true};}};const operations=background.createBackgroundTasks({getClient:()=>owner,getConfig:()=>({threadIds:['p']})});await assert.rejects(operations.read({threadId:'foreign'}),/Unknown/);const snapshot=await operations.read({threadId:'p'});assert.equal(snapshot.children.length,1);assert.throws(()=>operations.terminate({threadId:'p',processId:'42',expected:{connectionId:'old',connectionEpoch:3}}),/connection changed/);await assert.rejects(async()=>operations.terminate({threadId:'p',processId:'alien',expected:{connectionId:'c',connectionEpoch:3}}),/no longer/);const result=await operations.terminate({threadId:'p',processId:'42',expected:{connectionId:'c',connectionEpoch:3}});assert.deepEqual(result,{terminated:true});assert.equal(calls.filter(c=>c.method.endsWith('/terminate')).length,1);assert.equal(snapshot.terminals.length,1);});
 
@@ -186,4 +194,20 @@ test('a completed sub-agent transcript ends with tool calls, tokens and duration
  assert.equal(agentConclusionStats(s,{id:'child',status:'running',toolCallCount:3}),null);
  assert.equal(agentConclusionStats({...s,taskTurnFacts:{}},{id:'child',status:'completed',toolCallCount:3}),null,'unknown duration');
  assert.equal(agentConclusionStats({...s,items:{}},{id:'child',status:'completed',toolCallCount:0}),null,'transcript not loaded');
+});
+
+test('a command task is titled like its transcript row, never with the whole script; the full command stays on the task',()=>{
+ const script="python3 -u - <<'PY'\nimport json,urllib.request\nprint('result',flush=True)\nPY";
+ const wrapped=`/bin/zsh -lc "${script}"`;
+ assert.equal(commandTaskTitle(wrapped),'python3\u2026');
+ const s={...emptyState,approvalConnectionId:'c',items:{parent:[{id:'cmd',type:'commandExecution',command:wrapped,processId:'42',status:'inProgress'}]},background:{parent:{connectionId:'c',terminals:[{...terminal,command:wrapped}],knownTerminals:{}}}};
+ const [task]=backgroundTasks(s,'parent');
+ assert.equal(task.description,'python3\u2026');assert.equal(task.command,wrapped);
+ // No summary (a && chain): the one-line command itself; several lines: the first, marked as cut.
+ assert.equal(commandTaskTitle('sleep 30 && echo hi'),'sleep 30 && echo hi');
+ assert.equal(commandTaskTitle('sleep 30 && echo hi\necho done'),'sleep 30 && echo hi\u2026');
+ // Soe's refusals hold here too: a command that names a credential falls back to the plain label.
+ assert.equal(commandTaskTitle("curl -H 'Authorization: Bearer abc' https://x && echo"),'');
+ assert.equal(monitorTasks([{id:'m',command:script,status:'running'}])[0].description,'python3\u2026');
+ assert.equal(monitorTasks([{id:'m',description:'Watch logs',command:script,status:'running'}])[0].description,'Watch logs');
 });

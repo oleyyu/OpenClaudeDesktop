@@ -94,7 +94,7 @@ export function paletteProjects({ folders = [], sessions = [], query = "", filte
 // c2771e1f6 :9634-10079 'Settings → {section}' / 'Customize → {section}' rows for the local Settings sections
 // (source-settings.jsx tabs: General first, This computer › System; B23 shared-19 ZC).
 export const PALETTE_SETTINGS_SECTIONS = Object.freeze([
-  ["preferences", "General", "Settings"], ["usage", "Usage", "UsageGaugeMiddle"], ["theme", "Theme", "Palette"], ["code", "Code", "Code"],
+  ["preferences", "General", "Settings"], ["privacy", "Privacy", "LockShield"], ["usage", "Usage", "UsageGaugeMiddle"], ["memory", "Memory", "Memory"], ["theme", "Theme", "Palette"], ["code", "Code", "Code"],
   ["instructions", "Instructions", "BookText"], ["commands", "Commands", "SlashShortcutCommand"], ["profiles", "Profiles", "Tool"],
   ["models", "Models", "Lightning"], ["general", "System", "Computer"], ["developer", "Developer", "Wrench"], ["cores", "Cores", "Box"],
   ["harness", "Harness", "CommandLine"],
@@ -161,7 +161,7 @@ export function sessionCommandLabels(title) {
  * hiddenFromCommandPalette commands (search_palette, settings, btw_side_chat, toggle_read_code_session,
  * open_code_session_pr, archive_code_session_chord …) are left out; copy_code_session_link needs a claude.ai URL.
  */
-export function paletteActions({ onNew, setSection, onToggleSidebar, onOpenSettings, jumps = [], onJump,
+export function paletteActions({ onNew, setSection, onImportHistory = null, onToggleSidebar, onOpenSettings, jumps = [], onJump,
   session = null, panes = null, onTogglePane, onClosePane, prompts = null, onShortcuts, onFileUpload } = {}) {
   const rows = [];
   const push = (row) => rows.push({ hints: [], ...row });
@@ -170,6 +170,8 @@ export function paletteActions({ onNew, setSection, onToggleSidebar, onOpenSetti
     push({ id: "artifacts", group: "navigation", label: t("Artifacts"), icon: "Artifacts", run: () => setSection("artifacts") });
     push({ id: "routines", group: "navigation", label: t("Routines"), icon: "Clock", run: () => setSection("routines") });
   }
+  // Code's Import history row (source-sidebar.jsx): the Import history dialog (source-import-history.jsx).
+  if (onImportHistory) push({ id: "import-history", group: "navigation", label: t("Import Chats"), icon: "ArrowInSquare", hints: [t("Import")], run: onImportHistory });
   // file_upload (group chat, icon hR Attachment, searchHints upload).
   if (onFileUpload) push({ id: "file_upload", group: "chat", label: t("Add files or photos"), icon: "Attachment", shortcut: capsOf("cmd+u"), hints: [t("upload")], run: onFileUpload });
   if (session?.onAction) {

@@ -71,6 +71,8 @@
 //                       lists this folder's other sessions.
 //   harnessSettings     codeDesktop/settings/read|write: DeepSeek's shell, agent loop, sub-agent and web search fields
 //                       (Settings › Code › DeepSeek settings).
+//   btwChildSessions    /btw forks a side session (thread/fork, thread/name/set, thread/archive): 2.42304.0's side-chat
+//                       pane (btw-sessions.cjs); without it /btw opens the sideQuestion panel. Codex has it implied.
 //   sessionLogExport    codeDesktop/sessionLog/export writes the session log ZIP (sub-agents and attachments included):
 //                       /export's save dialog offers it beside the Markdown transcript.
 //   threadSearch        thread/search searches what was said in every session (Codex): sidebar search and Resume a
@@ -88,7 +90,17 @@
 //                       and reads the list again on tools/list_changed (DeepSeek, OpenCode, MiMo): OpenClaude Desktop's long,
 //                       rarely used tool groups (Workflow, Monitor, CronCreate, ReportFindings, NotebookEdit) wait behind
 //                       its load_tools tool (main.cjs agentToolsDeferred).
-//   backgroundAgents    the agent's sub-agents and workflow agents can go on after the turn that started them ends, and
+//   deferAppToolGroups  with deferAppTools: more groups (agent-tools/*.mjs `group`) that core gets only through load_tools.
+//   skillCatalog        thread/start, thread/resume and turn/start take codeDesktop.skillCatalog "compact" (each skill is
+//                       listed by name with one short line; the skill itself still loads): a Cowork session on the
+//                       connected core asks for it (cowork-runtime/prompt-budget.mjs coreTakesSkillCatalog). Undeclared:
+//                       OpenCode 2.x and later has it; a core that reports false is never sent the field.
+//   stablePrefix        the same requests take codeDesktop.stablePrefix: "tools" (a request's tools keep the order they first
+//                       had in the session, later ones are added after them) or true (also: what only this session has
+//                       leaves the system prompt for the first user message), so the request prefix a provider caches
+//                       stays put. A Cowork session asks for it (prompt-budget.mjs COWORK_STABLE_PREFIX, coreTakesStablePrefix).
+//                       Only a core that reports it; never guessed.
+//   backgroundAgents   the agent's sub-agents and workflow agents can go on after the turn that started them ends, and
 //                       make their OpenClaude Desktop tool calls as the session without naming their own thread: a normal turn
 //                       end then cancels none of the session's tool calls, only a stopped turn does. Undeclared: every
 //                       core but a native one (Codex names the calling thread on each call; main.cjs coreKeepsBackgroundAgents).
@@ -96,10 +108,8 @@
 //                       allowlist turns those off through thread/start codeDesktop.tools.disabled (runner toolNarrowing.js).
 //   workflowMcpSwitches the bridge honours thread/start config mcp_servers.<name>.enabled / .disabled_tools as Codex does,
 //                       so a workflow agent's mcp__… exclusions apply there too (OpenCode, MiMo).
-//   workflowArtifacts   codeDesktop/workflow/artifact reads a run's published deliverables (item.workflowRun.artifacts:
-//                       ZCode's artifact.*); the run card lists them, primary first, and opens their content.
-//   workflowRunSettings codeDesktop/workflow/settings changes a running run's sub-agent model and agent limit (the run card's
-//                       Configure: ZCode's amendWorkflowRunSettings).
+//   (workflowArtifacts / workflowRunSettings: gone with the host run card's artifact list and Configure, W14-code r5
+//                       cleanup R5DC-03 / E95; the app no longer forwards codeDesktop/workflow/artifact or /settings.)
 //   savedWorkflows      codeDesktop/workflows/list|get|delete|runs serve the agent's own saved-workflow library (ZCode's
 //                       .zcode/workflows): the '/' menu and Settings › Dynamic workflows list it while its own engine runs.
 //   agentsWrite         codeDesktop/agents/write|remove create and delete the agent's own agent files (OpenCode, MiMo):
@@ -132,17 +142,12 @@
 // Shared by the main process (require) and the renderer (import).
 import deepseek from "./cores/deepseek.mjs";
 import codex, { CODEX_PROTOCOL } from "./cores/codex.mjs";
-import zcode from "./cores/zcode.mjs";
 import opencode from "./cores/opencode.mjs";
-import mimo from "./cores/mimo.mjs";
-import kimi from "./cores/kimi.mjs";
-import qwen from "./cores/qwen.mjs";
-import gemini from "./cores/gemini.mjs";
-import minimax from "./cores/minimax.mjs";
+import antigravity from "./cores/antigravity.mjs";
 
 export { CODEX_PROTOCOL };
 // Codex is not among them: it comes from its Extension Pack (extensions/codex, cores/codex.mjs), offered once added.
-const BUILT_IN = Object.freeze([deepseek, zcode, opencode, mimo, kimi, qwen, gemini, minimax]);
+const BUILT_IN = Object.freeze([deepseek, opencode, antigravity]);
 // Cores from imported Extension Packs (extension-packs.cjs; the renderer gets them in boot.extensionCores). A pack
 // replaces a built-in descriptor with its id, except the built-in DeepSeek core itself.
 let fromPacks = [];

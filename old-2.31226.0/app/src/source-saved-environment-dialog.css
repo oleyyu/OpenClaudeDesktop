@@ -1,0 +1,130 @@
+/* Native 0.1 Saved Environment dialog styling using 0.1 --cds-* tokens. */
+.sed-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.sed-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sed-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sed-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cds-text-secondary, var(--app-muted));
+}
+
+.sed-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--cds-border, var(--app-line));
+  background: var(--cds-surface-0, var(--app-bg));
+  color: var(--cds-text-primary, var(--app-ink));
+  font-size: 13px;
+}
+
+.sed-input:focus {
+  border-color: var(--cds-border-strong, var(--app-line));
+  box-shadow: var(--cds-focus-shadow);
+}
+
+.sed-folder-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sed-folder-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cds-border, var(--app-line));
+  border-radius: 8px;
+  background: var(--cds-surface-0, var(--app-bg));
+  overflow: hidden;
+}
+
+.sed-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.sed-folder-row + .sed-folder-row {
+  border-top: 0.5px solid var(--cds-border, var(--app-line));
+}
+
+.sed-folder-icon {
+  flex: none;
+  color: var(--cds-text-muted, var(--app-muted));
+}
+
+.sed-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sed-empty {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--cds-border, var(--app-line));
+  font-size: 12px;
+  color: var(--cds-text-muted, var(--app-muted));
+  text-align: center;
+}
+
+.sed-git-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sed-opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sed-note {
+  font-size: 12px;
+  color: var(--cds-text-muted, var(--app-muted));
+}
+
+.saved-environment-link {
+  text-decoration: underline;
+  color: var(--cds-text-secondary, var(--app-muted));
+}
+
+.saved-environment-link:hover {
+  color: var(--cds-text-primary, var(--app-ink));
+}
+
+.sed-error,
+.sed-error-inline {
+  font-size: 12px;
+  color: var(--cds-text-danger, #c43e3e);
+}
+
+.sed-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

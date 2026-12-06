@@ -6,7 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { parseClaudeWorkflowScript } from "../third-party/codex-workflows-runner/src/claude-metadata.js";
-import { compileWorkflowBody } from "../third-party/codex-workflows-runner/src/workflow-compiler.js";
+import * as workflowCompiler from "../third-party/codex-workflows-runner/src/workflow-compiler.js";
+const { compileWorkflowBody } = workflowCompiler;
 import { SIZE_LIMITS } from "./prefs/workflow-settings.mjs";
 
 export const WORKFLOW_TOOL = "Workflow";
@@ -45,7 +46,7 @@ Inputs: \`script\` (inline source), or \`name\` (a saved workflow from .claude/w
 
 Script contract:
 - The FIRST statement must be \`export const meta = { name, description, phases }\` as a pure literal (no variables, calls, spreads or interpolation). \`name\` and \`description\` (one line, shown when the user approves the run) are required; \`title\`, \`whenToUse\` and \`phases\` ([{ title, detail? }], titles matching your phase() calls exactly) are optional.
-- The body is plain JavaScript (not TypeScript) running in an async context. Globals: agent(prompt, opts?) → the subagent's final text, or with opts.schema (a JSON Schema with an object root) the validated object; opts also take label, phase, model, effort, isolation: 'worktree' (only when agents edit files in parallel) and agentType. agent() resolves to null when the user skips that agent or it ends on an API error it can't recover from, and throws for an unknown agentType, a worktree that can't be set up, or an agent that stalls on every retry. pipeline(items, ...stages) runs each item through all stages with no barrier (the default for multi-stage work; stages get (previous, item, index)); parallel(thunks) is a barrier whose failed slots resolve to null (filter with .filter(Boolean)); phase(title); log(message); args; budget {total, spent(), remaining()} (total is the token target of the user's "+500k"-style directive in the message that started the run, else null and remaining() is Infinity; spent() counts this run's agents); workflow(nameOrRef, args?) runs another workflow as one sub-step (one level of nesting).
+- The body is plain JavaScript (not TypeScript) running in an async context. Globals: agent(prompt, opts?) → the subagent's final text, or with opts.schema (a JSON Schema with an object root) the validated object; opts also take label, phase, model, effort, isolation: 'worktree' (only when agents edit files in parallel) and agentType. agent() resolves to null when the user skips that agent or it ends on an API error it can't recover from, and throws for an unknown agentType, a worktree that can't be set up, or an agent that stalls on every retry. pipeline(items, ...stages) runs each item through all stages with no barrier (the default for multi-stage work; stages get (previous, item, index)); parallel(thunks) is a barrier whose failed slots resolve to null (filter with .filter(Boolean)); phase(title); log(message); args; budget {total, spent(), remaining()} (total is the token target of the user's "+500k"-style directive in the message that started the run, else null and remaining() is Infinity; spent() counts the main model and all workflows sharing that turn's budget; running agents may finish above the target, but further agent() calls are refused); workflow(nameOrRef, args?) runs another workflow as one sub-step (one level of nesting).
 - Date.now(), Math.random() and argless new Date() are unavailable (they would break resume): pass timestamps in args and vary prompts by index instead. No filesystem or Node.js APIs.
 - Subagents' final text is the return value, not a message to a human; they have the session's tools except this one.
 - At most min(16, CPU cores − 2) agents run at once (more wait for a slot), at most 1000 agents per run and 4096 items per parallel()/pipeline() call.
@@ -174,6 +175,20 @@ export function codeOnly(source) {
 }
 /** Claude's static determinism check for inline scripts: Date.now / Math.random member reads, argless new Date. */
 export function readsClock(body) {
+  if (typeof workflowCompiler.parseWorkflowJavaScript === "function" && typeof workflowCompiler.walkWorkflowJavaScript === "function") {
+    const tree = workflowCompiler.parseWorkflowJavaScript(`(async () => {\n${body}\n})`, { ecmaVersion: "latest" });
+    let reads = false;
+    workflowCompiler.walkWorkflowJavaScript(tree, node => {
+      if (node.type === "MemberExpression" && !node.computed && node.object.type === "Identifier") {
+        reads ||= (node.object.name === "Date" && node.property.name === "now")
+          || (node.object.name === "Math" && node.property.name === "random");
+      }
+      if (node.type === "NewExpression" && node.callee.type === "Identifier" && node.callee.name === "Date") {
+        reads ||= node.arguments.length === 0;
+      }
+    });
+    return reads;
+  }
   const code = codeOnly(String(body));
   return /(?<![\w$.])Date\s*(?:\?\.|\.)\s*now(?![\w$])/.test(code) || /(?<![\w$.])Math\s*(?:\?\.|\.)\s*random(?![\w$])/.test(code)
     || /(?<![\w$.])new\s+Date(?![\w$])(?!\s*\(\s*[^\s)])/.test(code);

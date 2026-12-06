@@ -1,11 +1,11 @@
 // DeepSeek Harness: the bridge in harness/packages/codex-app-server around the dsh runtime (run with Node).
 export default Object.freeze({
   id: "deepseek",
-  // How the UI names the assistant while this core runs ("Message DeepSeek", "DeepSeek needs your approval").
+  // How the UI names the assistant while this core runs ("Stop DeepSeek’s response", "DeepSeek needs your approval").
   assistant: "DeepSeek",
   // Logo key (src/brand-logos.mjs) and the one plain sentence setup shows under the name.
   brand: "deepseek",
-  tagline: "Fast and affordable. Also runs GLM, Kimi, Qwen and other models you add.",
+  tagline: "Fast and affordable. Also runs GLM, Kimi, Qwen and more.",
   name: "DeepSeek Harness",
   vendor: "DeepSeek",
   engine: "deepseek-harness",
@@ -32,8 +32,10 @@ export default Object.freeze({
     // workflow-harness.mjs) instead of OpenClaude Desktop's runner (session-command-model workflowEngine).
     workflowScripts: true,
     // dsh-mcp-client sends every MCP tool with each model request (no tool search) and re-lists on tools/list_changed:
-    // OpenClaude Desktop's long, rarely used tool groups wait behind code_desktop load_tools (main.cjs agentToolsDeferred).
+    // OpenClaude Desktop's long, rarely used tool groups wait behind code_desktop load_tools (main.cjs agentToolsDeferred),
+    // while preview and visualize stay listed eagerly.
     deferAppTools: true,
+    deferAppToolGroups: Object.freeze(["terminal", "sessions", "host", "notify"]),
   }),
   // Where deleteHistory removes a session's own files (codex-app-server deleteSessionFiles), named in the delete confirms.
   historyLocation: "~/.dsh/sessions",

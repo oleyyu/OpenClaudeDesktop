@@ -602,12 +602,13 @@ test('list_sessions and get_session read the app’s sessions; set_session_title
   ];
   const ctx = { sessionId: 'a', sessions: { list: () => all, get: (id) => all.find((entry) => entry.id === id) ?? null, rename: async (title) => { renamed.push(title); } } };
   const listed = JSON.parse(await byName.list_sessions.handler({}, ctx));
-  assert.deepEqual(listed.sessions.map((entry) => entry.session_id), ['b', 'a'], 'most recent first, archived left out');
-  assert.deepEqual(listed.sessions[1], { session_id: 'a', title: 'Fix login bug', folder: '/w/app', status: 'running', updated_at: new Date(200000).toISOString(), current: true });
-  assert.deepEqual(JSON.parse(await byName.list_sessions.handler({ query: 'APP', include_archived: true }, ctx)).sessions.map((entry) => entry.session_id), ['a', 'c']);
+  assert.deepEqual(listed.sessions.map((entry) => entry.session_id), ['local_b', 'local_a'], 'most recent first, archived left out; ids as local_<id> (official ccd_session_mgmt)');
+  assert.deepEqual(listed.sessions[1], { session_id: 'local_a', title: 'Fix login bug', folder: '/w/app', status: 'running', updated_at: new Date(200000).toISOString(), current: true });
+  assert.deepEqual(JSON.parse(await byName.list_sessions.handler({ query: 'APP', include_archived: true }, ctx)).sessions.map((entry) => entry.session_id), ['local_a', 'local_c']);
   assert.equal(await byName.list_sessions.handler({ query: 'zzz' }, ctx), 'No sessions match “zzz”.');
   assert.match(await byName.list_sessions.handler({ limit: 1 }, ctx), /"more": 1/);
-  assert.equal(JSON.parse(await byName.get_session.handler({}, ctx)).session_id, 'a');
+  assert.equal(JSON.parse(await byName.get_session.handler({}, ctx)).session_id, 'local_a');
+  assert.equal(JSON.parse(await byName.get_session.handler({ session_id: 'local_c' }, ctx)).status, 'archived', 'a local_ id is read back');
   assert.equal(JSON.parse(await byName.get_session.handler({ session_id: 'c' }, ctx)).status, 'archived');
   await assert.rejects(byName.get_session.handler({ session_id: 'zz' }, ctx), /No session zz/);
   assert.equal(await byName.set_session_title.handler({ title: '  Login   fix ' }, ctx), 'Session renamed to “Login fix”.');

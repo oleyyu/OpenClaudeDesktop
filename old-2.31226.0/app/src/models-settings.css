@@ -118,3 +118,26 @@ html[data-reduce-motion="true"] .msx-image-chip { transition:none; }
 .msx-local { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .msx-local-dot { display:inline-block; width:6px; height:6px; margin-inline-end:6px; border-radius:9999px; background:var(--cds-alpha-2); vertical-align:middle; }
 .msx-local-dot[data-running] { background:var(--cds-fill-success, #3a9d5d); }
+
+/* Models cards (port-v01-shell, after 0.3 "the Models page is rebuilt as cards"), in 0.1's own settings look: each model
+   is a bordered card (the price tables' and callouts' ring and radius), one line with the name and badges on the left
+   and the capability chips on the right, the caret at the end; it opens to the model's option rows. Tokens only, so
+   light and dark both follow the theme. */
+.msx-models > .msx-note { margin-bottom:var(--cds-gap-md,12px); }
+.msx-cards { display:flex;flex-direction:column;gap:var(--cds-gap-sm,8px); }
+.msx-card { border-radius:var(--cds-radius--lg,10px);box-shadow:inset 0 0 0 1px var(--cds-alpha-2); }
+.msx-card-disclosure { display:flex;flex-direction:column; }
+.msx-card .msx-card-trigger { display:flex;align-items:center;gap:var(--cds-gap-md,12px);width:100%;min-height:52px;padding:var(--cds-pad-md,8px) var(--cds-pad-lg,14px);border-radius:var(--cds-radius--lg,10px);color:var(--cds-text-primary);text-align:start; }
+.msx-card .msx-card-trigger > [data-cds=Icon] { color:var(--cds-text-muted); }
+.msx-card-trigger:focus-visible { outline:none;box-shadow:var(--cds-focus-shadow); }
+.msx-card-head { display:flex;flex:1;align-items:center;gap:var(--cds-gap-md,12px);min-width:0; }
+.msx-card-main { display:flex;flex:1;flex-direction:column;gap:2px;min-width:0; }
+.msx-card-sub { display:flex;align-items:baseline;gap:var(--cds-gap-sm,8px);min-width:0;color:var(--cds-text-muted);font-size:var(--cds-font-size-footnote); }
+.msx-card-desc { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.msx-chips { display:inline-flex;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;gap:6px; }
+.msx-chip { padding:0 8px;border-radius:999px;background:var(--cds-fill-secondary);box-shadow:inset 0 0 0 1px var(--cds-fill-secondary-ring);color:var(--cds-text-secondary,var(--cds-text-muted));font-size:12px;line-height:20px;white-space:nowrap; }
+.msx-chip [data-top-tier] { color:var(--cds-text-pro);font-weight:500; }
+.msx-card-rows { margin:0 var(--cds-pad-lg,14px);padding-bottom:var(--cds-pad-sm,6px);border-top:1px solid var(--cds-alpha-1); }
+.msx-name-control { display:inline-flex;align-items:center;gap:6px; }
+.msx-name-id { font-family:var(--cds-font-mono, ui-monospace, monospace);font-size:12px;color:var(--cds-text-secondary); }
+@media (max-width: 560px) { .msx-card-head { flex-wrap:wrap; } .msx-chips { justify-content:flex-start; } }
