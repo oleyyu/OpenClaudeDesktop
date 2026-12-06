@@ -280,6 +280,7 @@ import { sessionsPageRoute, isSessionsPageRoute, replaceSessionsPageSurface } fr
 import { clearSessionsPageSearches, sessionsPageAccountScope } from "./sessions-page-search-state.mjs";
 import { SourceSessionsPage } from "./source-sessions-page.jsx";
 import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SourceSidebarForeignSessionMenu, SessionKeepAwakeItem, SessionKeepAwakeLidClosedItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
+import { SidebarLongPressMultiSelect } from "./source-sidebar-multiselect.jsx";
 import { SourceSessionDeleteDialog, SourceWorktreeDirtyDialog } from "./source-worktree-dispose-dialog.jsx";
 import { SidebarBulkWorktreeConfirm } from "./source-sidebar-bulk-worktree.jsx";
 import { connectWorktreeConfirmQueue, worktreeConfirmVariant, sessionWorktreeGate, worktreeGatedAction, settleWorktreeQueue, connectNestedFamilies, confirmCouldntCheck } from "./sidebar-bulk-model.mjs";
@@ -8237,6 +8238,10 @@ function App({ side = 0, initialSession = null }) {
       {shownActionDialog.value?.kind === "import-core" && <ImportCoreDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("import-core")} desktopCall={call}
         running={boot?.connected ? coreEngine(boot.core) : null} inSidebar={allNavCores.map((core) => core.id)} removable={sidebarCores}
         onAdd={addCoreToSidebar} onRemove={removeCoreFromSidebar} onClose={() => setActionDialog(null)} />}
+      {side === 0 && !NO_SIDEBAR && <SidebarLongPressMultiSelect enabled={!NO_SIDEBAR} collapsed={effectiveCollapsed} mode={mode}
+        engine={boot?.core || engine} sessions={sidebarSessions} sessionMetadata={shownSessionMetadata}
+        onSessionAction={sessionAction} onConfirmDelete={(target) => requestSessionDelete(target)}
+        isPinned={(id) => !!shownSessionMetadata[id]?.pinned} />}
       {side === 0 && <CoreSwitchTransition state={coreSwitch} />}
       {/* A core's public share page (OpenCode /share) and OpenCode's /cd with uncommitted changes: the app's
           Claude-styled sheets, not native confirm() boxes (English OK/Cancel). */}
