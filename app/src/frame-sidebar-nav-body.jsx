@@ -21,6 +21,7 @@ import { NavImportRow } from "./frame-sidebar-nav-import-row.jsx";
 // U-NAV-MENU: the official Code pins (shared-39 Vf, the persisted "dframe-starred-code" store: Kf reads a session id, Jf
 // writes it), the Pinned section's source. The host's own Pin / Unpin (session metadata `pinned`) is mirrored into them.
 import { Jf as setCodeSessionStarred, Kf as codeSessionStarred } from "./generated/frame-sidebar-nav/shared-39.mjs";
+export const isNavCodeSessionStarred = codeSessionStarred;
 // U-ALL-FIX-1126 fix2: cds-core shared-123 Xy, the desktop's Cowork support status (Qy), provided around the nav body
 // (frame-sidebar-hub-look.mjs HOST_COWORK_STATUS: why, and which nav rows read it).
 import { ctx_shared123_Xy as CoworkSupportStatusContext } from "./cds-core.mjs";

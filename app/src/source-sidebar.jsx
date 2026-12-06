@@ -427,7 +427,7 @@ export function SourceSidebarSessionMenu({
     </>}
     {!header && <>
       <Divider />
-      <SourceMenu.Group><SessionKeepAwakeItem session={session} metadata={metadata} onAction={onAction} /></SourceMenu.Group>
+      <SessionKeepAwakeGroup session={session} metadata={metadata} onAction={onAction} />
     </>}
     <Divider />
     <SourceMenu.Group>
@@ -457,10 +457,41 @@ export function SourceSidebarForeignSessionMenu({ session, core, metadata = {}, 
 
 /** sidebar-session-items.js:665-683 / ce4f4374c ke: 'Keep computer awake', a menuitemcheckbox with an xs Switch that
  * stays open (sessionMetadata keepAwake). The row menu and the title bar's View options menu (cf74bc599 ZT O) share it. */
-export function SessionKeepAwakeItem({ session, metadata = {}, onAction }) {
-  return <SourceMenu.Item keepOpen role="menuitemcheckbox" aria-checked={metadata.keepAwake === true} description={t("Only for this session")} data-keep-awake=""
+export function SessionKeepAwakeItem({ session, metadata = {}, onAction, showIcon = false, showDescription = false }) {
+  return <SourceMenu.Item keepOpen role="menuitemcheckbox" aria-checked={metadata.keepAwake === true}
+    className="smenu-keep-awake-item" icon={showIcon ? "CoffeeCup" : undefined}
+    description={showDescription ? t("Only for this session") : undefined} data-keep-awake=""
     trailing={<SourceSwitch decorative size="xs" checked={metadata.keepAwake === true} />}
     onClick={() => onAction("keep-awake", session, { value: metadata.keepAwake !== true })}>{t("Keep computer awake")}</SourceMenu.Item>;
+}
+
+const isMacPlatform = () => (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || "")) || (typeof process !== "undefined" && process.platform === "darwin");
+
+/** Per-session closed-lid wake switch (macOS only; sessionMetadata.keepAwakeLidClosed, default off per session). */
+export function SessionKeepAwakeLidClosedItem({ session, metadata = {}, onAction, showIcon = false, showDescription = false }) {
+  if (!isMacPlatform()) return null;
+  const checked = metadata.keepAwakeLidClosed === true;
+  return <SourceMenu.Item keepOpen role="menuitemcheckbox" aria-checked={checked}
+    className="smenu-keep-awake-item" icon={showIcon ? "Laptop" : undefined}
+    description={showDescription ? t("Only for this session") : undefined} data-keep-awake-lid-closed=""
+    trailing={<SourceSwitch decorative size="xs" checked={checked} />}
+    onClick={() => onAction("keep-awake-lid-closed", session, { value: !checked })}>{t("Stay awake with lid closed")}</SourceMenu.Item>;
+}
+
+/** Shared per-session power group: reveals closed-lid wake on macOS only once Keep computer awake is enabled
+ * (or already active), drops the redundant "Only for this session" subtitle, and optionally renders the
+ * split group header / aligned icons (used by the titlebar View options menu). */
+export function SessionKeepAwakeGroup({ session, metadata = {}, onAction, showIcons = false, showGroupLabel = false }) {
+  const isMac = isMacPlatform();
+  const showLid = isMac && (metadata.keepAwake === true || metadata.keepAwakeLidClosed === true);
+  return <SourceMenu.Group data-keep-awake-group="">
+    {showGroupLabel && <SourceMenu.GroupLabel className="smenu-keep-awake-label">
+      <span>{t("Keep awake")}</span>
+      <span className="smenu-keep-awake-scope">{t("This session")}</span>
+    </SourceMenu.GroupLabel>}
+    <SessionKeepAwakeItem session={session} metadata={metadata} onAction={onAction} showIcon={showIcons} showDescription={false} />
+    {showLid && <SessionKeepAwakeLidClosedItem session={session} metadata={metadata} onAction={onAction} showIcon={showIcons} showDescription={false} />}
+  </SourceMenu.Group>;
 }
 
 /** sidebar-rows.js:8060-8088 aO: every leading status glyph sits in a 14px-minimum centred span with
@@ -945,6 +976,8 @@ export function SourceSidebar({
   models = null,
   // w13-surfaces-modes: the Home segment's mode, 3.6556.2 shared-21 rT (main.jsx: app-switch-model.mjs homeModeFor).
   homeMode,
+  // Multi-core sidebar: hovering/pressing a foreign session row pre-warms its core in main's corePool.
+  onWarmCore,
   // frame-sidebar 4.16336.0 (src/frame-sidebar-host.jsx): "nav-body" renders only what the official KR's SidebarNavBody slot
   // (shared-22 PI) holds -- the body column, its menus, dialogs, drag ghost and palette. The aside, its titlebar (collapse
   // button, history nav, app switch), the peek bridge, the bottom tray and the resize handle are the official KR's then.
@@ -1619,7 +1652,11 @@ export function SourceSidebar({
         data-unread={sessionMetadata[session.id]?.unread || undefined} data-archived={view.archived || undefined}
         data-nested={nested || undefined} data-child-count={childCount || undefined} data-row-key={session.id} data-jump-hint-row=""
         data-drag-key={session.id} style={shiftStyle(session.id)} data-foreign-core={rowForeignCore || undefined}
-        onPointerDown={canDragRows ? event => beginDrag(event, { key: session.id, session, label: shownName(session) }) : undefined}
+        onMouseEnter={rowForeignCore && onWarmCore ? () => onWarmCore(rowForeignCore) : undefined}
+        onPointerDown={event => {
+          if (rowForeignCore && onWarmCore) onWarmCore(rowForeignCore);
+          if (canDragRows) beginDrag(event, { key: session.id, session, label: shownName(session) });
+        }}
         onContextMenu={event => {
           if (!onSessionAction) return;
           event.preventDefault();

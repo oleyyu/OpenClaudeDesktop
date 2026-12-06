@@ -174,7 +174,7 @@ export function archiveHoldFields({ running = false, backgroundRunning = false, 
     turnRunning: !!running,
     hasBackgroundActivity: !!backgroundRunning || (monitors ?? []).some((monitor) => monitor?.status === "running"),
     isStarred: !!meta?.pinned,
-    manualKeepAwake: meta?.keepAwake === true,
+    manualKeepAwake: meta?.keepAwake === true || meta?.keepAwakeLidClosed === true,
     loops: scheduledLoops(loops),
     pendingToolPermissions: [...(requests ?? [])],
   };

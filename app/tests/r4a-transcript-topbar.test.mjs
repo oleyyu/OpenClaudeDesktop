@@ -263,12 +263,12 @@ test('topbar-08 official: KU offers it for a local, unarchived, non-cloud sessio
 test('topbar-08 local: View options shows the row for any unarchived session (all local: none shared, cloud or cli)', () => {
   const main = local('src/main.jsx');
   const titlebarMenu = main.slice(main.indexOf('case "titlebar":'), main.indexOf('case "session-title":'));
-  assert.match(titlebarMenu, /\{!sessionArchived\(menu\.data\) && <>\n\s+<SourceMenu\.Separator \/>\n\s+<SessionKeepAwakeItem session=\{menu\.data\} metadata=\{sessionMetadata\[menu\.data\.id\]\}/);
-  assert.match(main, /case "keep-awake": return updateSessionMetadata\(target\.id, \{ keepAwake: payload\?\.value === true \}\);/);
+  assert.match(titlebarMenu, /\{!sessionArchived\(menu\.data\) && <>\n\s+\{\/\*[^*]*\*\/\}\n\s+\{\(railRows\.length > 0 \|\| viewRows\.length > 0\) && <SourceMenu\.Separator \/>\}\n\s+<SessionKeepAwakeGroup session=\{menu\.data\} metadata=\{sessionMetadata\[menu\.data\.id\]\} showIcons showGroupLabel/);
+  assert.match(main, /case "keep-awake": \{\n\s+const enabled = payload\?\.value === true;\n\s+return updateSessionMetadata\(target\.id, enabled \? \{ keepAwake: true \} : \{ keepAwake: false, keepAwakeLidClosed: false \}\);/);
   // The ⋮ trigger exists only with a session, so menu.data is always one.
   assert.match(local('src/source-titlebar.jsx'), /\{surface === "code" && session && <ToolButton\n\s+label=\{viewOptionsLabel\(false\)\}/);
   const sidebar = local('src/source-sidebar.jsx');
-  assert.match(sidebar, /<SourceMenu\.Item keepOpen role="menuitemcheckbox" aria-checked=\{metadata\.keepAwake === true\} description=\{t\("Only for this session"\)\}/);
+  assert.match(sidebar, /description=\{showDescription \? t\("Only for this session"\) : undefined\} data-keep-awake=""/);
   assert.match(sidebar, /trailing=\{<SourceSwitch decorative size="xs" checked=\{metadata\.keepAwake === true\} \/>\}/);
   // KU's !s.isArchived, over both spellings a local record uses.
   assert.equal(sessionArchived({ id: 's', archived: true }), true);

@@ -23,8 +23,9 @@ import { createRequire } from 'node:module';
 import { sessionSurfaceResolver } from '../electron/chat-context.mjs';
 import * as coreCowork from '../electron/cowork-runtime/core-cowork.mjs';
 import {
-  COWORK_DEFERRED_GROUPS, COWORK_DISABLED_CORE_TOOLS, COWORK_DISABLED_SERVERS, COWORK_SKILL_CATALOG, COWORK_STABLE_PREFIX,
-  applyCoworkPromptBudget, coreTakesSkillCatalog, coreTakesStablePrefix, coworkBudgetFor, coworkCoreSession, deferredGroupsFor, stableLoadTool,
+  CHAT_DISABLED_SERVERS, COWORK_DEFERRED_GROUPS, COWORK_DISABLED_CORE_TOOLS, COWORK_DISABLED_SERVERS, COWORK_SKILL_CATALOG, COWORK_STABLE_PREFIX,
+  DISABLED_CORE_TOOLS, STABLE_PREFIX, applyCoworkPromptBudget, applyPromptBudget, applySurfacePromptBudget,
+  coreTakesSkillCatalog, coreTakesStablePrefix, coworkBudgetFor, coworkCoreSession, deferredGroupsFor, promptBudgetFor, stableLoadTool,
 } from '../electron/cowork-runtime/prompt-budget.mjs';
 
 const require = createRequire(import.meta.url);
@@ -53,12 +54,15 @@ const OPENCODE_STABLE = { ...OPENCODE_2, capabilities: { ...OPENCODE_2.capabilit
 
 test('the three lists', () => {
   assert.deepEqual([...COWORK_DISABLED_SERVERS], ['chrome-devtools']);
+  assert.equal(CHAT_DISABLED_SERVERS, COWORK_DISABLED_SERVERS);
   // OpenCode's own tools, by the one name its bridge turns all 45 browser_* tools off with; only that core is sent it.
   assert.deepEqual(COWORK_DISABLED_CORE_TOOLS, { opencode: ['browser'] });
+  assert.equal(DISABLED_CORE_TOOLS, COWORK_DISABLED_CORE_TOOLS);
   assert.deepEqual([...COWORK_DEFERRED_GROUPS], ['preview', 'browser', 'terminal', 'window', 'notebook', 'monitor', 'sessions']);
   assert.equal(COWORK_SKILL_CATALOG, 'compact');
   // The tool-order level only: the level that also moves prompt text into the first message (true) is not the default.
   assert.equal(COWORK_STABLE_PREFIX, 'tools');
+  assert.equal(STABLE_PREFIX, 'tools');
   for (const list of [COWORK_DISABLED_SERVERS, COWORK_DEFERRED_GROUPS, COWORK_DISABLED_CORE_TOOLS, COWORK_DISABLED_CORE_TOOLS.opencode]) assert.ok(Object.isFrozen(list));
 });
 
@@ -101,6 +105,14 @@ test('what a core takes: codeDesktop.tools by capabilities.toolSelection; skillC
   for (const core of [OPENCODE_2, OPENCODE_1, DEEPSEEK, CODEX, null, undefined, {}, { engine: 'opencode', engineVersion: '3.0.0', capabilities: {} },
     { ...OPENCODE_2, capabilities: { ...OPENCODE_2.capabilities, stablePrefix: false } }, { ...OPENCODE_2, capabilities: { ...OPENCODE_2.capabilities, stablePrefix: 'yes' } }])
     assert.equal(coreTakesStablePrefix(core), false, JSON.stringify(core));
+
+  // Surface-level prompt budget:
+  assert.deepEqual(promptBudgetFor(OPENCODE_STABLE, 'cowork'), { tools: BUDGET_TOOLS, skillCatalog: 'compact', stablePrefix: 'tools' });
+  assert.deepEqual(promptBudgetFor(OPENCODE_STABLE, 'chat'), { tools: BUDGET_TOOLS, skillCatalog: null, stablePrefix: 'tools' });
+  assert.deepEqual(promptBudgetFor(OPENCODE_STABLE, 'code'), { tools: { disabled: ['browser'], disabledServers: [] }, skillCatalog: null, stablePrefix: 'tools' });
+  assert.deepEqual(promptBudgetFor(DEEPSEEK, 'chat'), { tools: { disabled: [], disabledServers: ['chrome-devtools'] }, skillCatalog: null, stablePrefix: null });
+  assert.deepEqual(promptBudgetFor(DEEPSEEK, 'code'), { tools: null, skillCatalog: null, stablePrefix: null });
+  assert.deepEqual(promptBudgetFor(CODEX, 'code'), { tools: null, skillCatalog: null, stablePrefix: null });
 });
 
 test('a Cowork thread/start, thread/resume and turn/start carry the three hints, joined with the tools already off', () => {
@@ -141,16 +153,15 @@ test('a Cowork thread/start, thread/resume and turn/start carry the three hints,
   assert.equal(new Set(turns).size, 1);
 });
 
-test('a goal round and a core command keep the tools off (main sends them the selection too); the skill catalog is for start, resume and turn', () => {
+test('a goal round and a core command keep tools, skillCatalog and stablePrefix aligned with start, resume and turn', () => {
   for (const method of ['thread/goal/set', 'codeDesktop/commands/execute']) {
     const params = { threadId: 'thread-cowork', codeDesktop: { tools: { disabled: ['websearch'], disabledServers: [] } } };
     const applied = applyCoworkPromptBudget(method, params, { metadata: METADATA, core: OPENCODE_2 });
-    assert.deepEqual(params.codeDesktop, { tools: { disabled: ['websearch', 'browser'], disabledServers: ['chrome-devtools'] } }, method);
-    assert.equal(applied.skillCatalog, null);
-    // … nor the stable prefix, even from a core that takes it.
+    assert.deepEqual(params.codeDesktop, { tools: { disabled: ['websearch', 'browser'], disabledServers: ['chrome-devtools'] }, skillCatalog: 'compact' }, method);
+    assert.equal(applied.skillCatalog, 'compact');
     const stable = { threadId: 'thread-cowork', codeDesktop: { tools: null } };
-    assert.equal(applyCoworkPromptBudget(method, stable, { metadata: METADATA, core: OPENCODE_STABLE }).stablePrefix, null);
-    assert.deepEqual(stable.codeDesktop, { tools: BUDGET_TOOLS }, method);
+    assert.equal(applyCoworkPromptBudget(method, stable, { metadata: METADATA, core: OPENCODE_STABLE }).stablePrefix, 'tools');
+    assert.deepEqual(stable.codeDesktop, { tools: BUDGET_TOOLS, skillCatalog: 'compact', stablePrefix: 'tools' }, method);
   }
   // Any other request of a Cowork session is left alone.
   for (const method of ['thread/read', 'turn/interrupt', 'thread/name/set', 'codeDesktop/thread/permissions', 'thread/fork', 'thread/archive']) {
@@ -186,13 +197,87 @@ test('codeDesktop.stablePrefix: sent with the skill catalog to a core that repor
   const alone = { threadId: 'thread-cowork', codeDesktop: { permissionMode: 'auto' } };
   assert.deepEqual(applyCoworkPromptBudget('turn/start', alone, { metadata: METADATA, core: { engine: 'kimi', capabilities: { stablePrefix: true } } }), { userTools: null, tools: null, skillCatalog: null, stablePrefix: 'tools' });
   assert.deepEqual(alone.codeDesktop, { permissionMode: 'auto', stablePrefix: 'tools' });
-  // Code and Chat sessions never carry it.
+  // applyCoworkPromptBudget itself stays scoped to Cowork sessions.
   for (const threadId of ['thread-code', 'thread-chat', 'thread-cowork-vm']) {
     const params = { threadId, codeDesktop: { tools: null } };
     assert.equal(applyCoworkPromptBudget('turn/start', params, { metadata: METADATA, core: OPENCODE_STABLE }), null, threadId);
     assert.deepEqual(params, { threadId, codeDesktop: { tools: null } });
   }
   assert.equal(applyCoworkPromptBudget('thread/start', { cwd: '/work', codeDesktop: { tools: null } }, { started: false, metadata: METADATA, core: OPENCODE_STABLE }), null);
+});
+
+test('applySurfacePromptBudget and applyPromptBudget: dead browser_* tools off everywhere, chrome-devtools off on Chat, stablePrefix across Code and Chat, userTools preserved, native cores untouched', () => {
+  const methods = ['thread/resume', 'turn/start', 'thread/goal/set', 'codeDesktop/commands/execute'];
+  const own = { disabled: ['websearch'], disabledServers: ['github'] };
+
+  // Code sessions: OpenCode's dead browser tools off, chrome-devtools kept on, full skill catalog, stablePrefix where supported.
+  const codeStart = { cwd: '/work', codeDesktop: { permissionMode: 'auto', tools: clone(own) } };
+  const codeStartRes = applyPromptBudget('thread/start', codeStart, { surface: 'code', metadata: METADATA, core: OPENCODE_STABLE });
+  assert.deepEqual(codeStart.codeDesktop, { permissionMode: 'auto', tools: { disabled: ['websearch', 'browser'], disabledServers: ['github'] }, stablePrefix: 'tools' });
+  assert.deepEqual(codeStartRes, { userTools: own, tools: { disabled: ['websearch', 'browser'], disabledServers: ['github'] }, skillCatalog: null, stablePrefix: 'tools' });
+  assert.ok(!Object.hasOwn(codeStart.codeDesktop, 'skillCatalog'));
+
+  for (const method of methods) {
+    for (const threadId of ['thread-code', 'thread-legacy-unclassified']) {
+      const params = { threadId, codeDesktop: { tools: null } };
+      const res = applyPromptBudget(method, params, { metadata: METADATA, core: OPENCODE_STABLE });
+      assert.deepEqual(params.codeDesktop, { tools: { disabled: ['browser'], disabledServers: [] }, stablePrefix: 'tools' }, `${method} ${threadId}`);
+      assert.equal(res.userTools, null);
+      assert.equal(res.skillCatalog, null);
+    }
+  }
+
+  // Chat sessions: both dead browser tools AND chrome-devtools server off, full skill catalog, stablePrefix where supported.
+  const chatStart = { cwd: '/work', codeDesktop: { permissionMode: 'ask', tools: clone(own) } };
+  const chatStartRes = applyPromptBudget('thread/start', chatStart, { surface: 'chat', metadata: METADATA, core: OPENCODE_STABLE });
+  assert.deepEqual(chatStart.codeDesktop, {
+    permissionMode: 'ask',
+    tools: { disabled: ['websearch', 'browser'], disabledServers: ['github', 'chrome-devtools'] },
+    stablePrefix: 'tools',
+  });
+  assert.deepEqual(chatStartRes.userTools, own, 'user selection stays clean without automatic budget entries');
+
+  for (const method of methods) {
+    const params = { threadId: 'thread-chat', codeDesktop: { tools: null } };
+    const res = applySurfacePromptBudget(method, params, { metadata: METADATA, core: OPENCODE_2 });
+    assert.deepEqual(params.codeDesktop, { tools: BUDGET_TOOLS }, method);
+    assert.equal(res.userTools, null);
+    assert.equal(res.skillCatalog, null);
+    assert.equal(res.stablePrefix, null);
+
+    // DeepSeek on Chat: chrome-devtools disabled, no OpenCode browser tool name.
+    const dsChat = { threadId: 'thread-chat', codeDesktop: { tools: { disabled: ['web_search'], disabledServers: [] } } };
+    const dsRes = applySurfacePromptBudget(method, dsChat, { metadata: METADATA, core: DEEPSEEK });
+    assert.deepEqual(dsChat.codeDesktop, { tools: { disabled: ['web_search'], disabledServers: ['chrome-devtools'] } }, method);
+    assert.deepEqual(dsRes.userTools, { disabled: ['web_search'], disabledServers: [] });
+
+    // DeepSeek on Code without stablePrefix: nothing to add, request left untouched.
+    const dsCode = { threadId: 'thread-code', codeDesktop: { tools: null } }, dsBefore = clone(dsCode);
+    assert.equal(applySurfacePromptBudget(method, dsCode, { metadata: METADATA, core: DEEPSEEK }), null, method);
+    assert.deepEqual(dsCode, dsBefore);
+  }
+
+  // Cowork VM sessions and unstarted Cowork thread/start are untouched by both helpers.
+  for (const method of methods) {
+    const vm = { threadId: 'thread-cowork-vm', codeDesktop: { tools: null } }, vmBefore = clone(vm);
+    assert.equal(applyPromptBudget(method, vm, { metadata: METADATA, core: OPENCODE_STABLE }), null, method);
+    assert.deepEqual(vm, vmBefore);
+  }
+  const unstartedCowork = { cwd: '/work', codeDesktop: { tools: null } };
+  assert.equal(applyPromptBudget('thread/start', unstartedCowork, { surface: 'cowork', started: false, metadata: METADATA, core: OPENCODE_STABLE }), null);
+
+  // Native cores (Codex): zero codeDesktop metadata leaked across any surface or method.
+  for (const [method, params, opts] of [
+    ['thread/start', { cwd: '/work', sandbox: 'workspace-write' }, { surface: 'code' }],
+    ['thread/start', { cwd: '/work', sandbox: 'read-only' }, { surface: 'chat' }],
+    ['thread/start', { cwd: '/host-cwd', sandbox: 'workspace-write' }, { surface: 'cowork', started: true }],
+    ...methods.flatMap((method) => ['thread-code', 'thread-chat', 'thread-cowork'].map((threadId) => [method, { threadId }, {}])),
+  ]) {
+    const before = clone(params);
+    assert.equal(applyPromptBudget(method, params, { metadata: METADATA, core: CODEX, ...opts }), null, `${method} ${params.threadId ?? opts.surface}`);
+    assert.deepEqual(params, before);
+    assert.ok(!Object.hasOwn(params, 'codeDesktop'));
+  }
 });
 
 test('Code and Chat sessions, and a Cowork VM session: every field of the request exactly as it was', () => {
@@ -354,7 +439,8 @@ test('the real tools: a Cowork session’s server lists none of the Code-only gr
   const answer = (await loading).result;
   assert.ok(!answer.isError);
   assert.match(answer.content[0].text, /^Loaded preview, terminal: .*preview_start.*run_in_terminal/);
-  assert.ok(!after.at(-1).inputSchema.properties.groups.items.enum.includes('preview'));
+  assert.equal(JSON.stringify(after.slice(0, first.length)), JSON.stringify(first), 'prefix [...eagerTools, load_tools] stays byte-identical');
+  assert.deepEqual(after[first.length - 1], load);
   assert.deepEqual(await cowork.list(), after, 'and stays that way');
   await cowork.close();
 
@@ -400,44 +486,49 @@ test('a core that can’t defer app tools (no load_tools) keeps every group list
 
 // ---- load_tools' own definition ------------------------------------------------------------------------------------
 
-test('stableLoadTool: a Cowork connection’s, no other surface’s', () => {
-  assert.equal(stableLoadTool('cowork'), true);
-  for (const surface of ['code', 'chat', null, undefined, 'Cowork', '']) assert.equal(stableLoadTool(surface), false, String(surface));
+test('stableLoadTool: enabled across all surfaces', () => {
+  for (const surface of ['cowork', 'code', 'chat', null, undefined, 'Cowork', '']) assert.equal(stableLoadTool(surface), true, String(surface));
 });
 
-test('a Cowork session’s load_tools never changes with what was loaded: every definition already listed stays byte for byte', async (t) => {
+test('load_tools never changes with what was loaded across Cowork and Code: [...eagerTools, load_tools] stays a strict byte-for-byte prefix and newly loaded groups append at the tail', async (t) => {
   const dirs = await fixture(t);
   const config = { sessionMetadata: { 'thread-code': { surface: 'code' } } };
-  // The host as main.cjs wires it: the Cowork groups deferred, the stable definition for a Cowork connection.
   const wired = { config, deferredGroups: (server) => deferredGroupsFor(CORE_DEFERRED, server?.surface) };
   const host = await realHost(t, dirs, { ...wired, stableLoadTool: (server) => stableLoadTool(server?.surface) });
   const cowork = await served(host, t, { cwd: dirs.storage.hostCwd });
   const before = await cowork.list();
-  const load = before.find((tool) => tool.name === 'load_tools');
+  const load = before.at(-1);
+  assert.equal(load.name, 'load_tools');
   const groups = load.inputSchema.properties.groups.items.enum;
   for (const group of COWORK_DEFERRED_GROUPS) assert.ok(groups.includes(group), group);
   for (const group of groups) assert.match(load.description, new RegExp(`^- ${group}: (?!more OpenClaude Desktop tools)`, 'm'), `${group} is described`);
   // The wording holds before and after a load: it never says what "isn't loaded yet".
   assert.ok(!/aren't loaded yet|not loaded yet/.test(load.description), load.description.split('\n')[0]);
 
-  const sameAsBefore = (list, label) => {
-    // What a core sends first stays what it sent: each tool listed before the load, in the same order, the same bytes.
-    const kept = list.filter((tool) => before.some((earlier) => earlier.name === tool.name));
-    assert.equal(JSON.stringify(kept), JSON.stringify(before), label);
+  const strictPrefix = (earlier, later, label) => {
+    assert.equal(JSON.stringify(later.slice(0, earlier.length)), JSON.stringify(earlier), label);
   };
-  const loading = cowork.request('tools/call', { name: 'load_tools', arguments: { groups: ['preview'] } });
-  const afterOne = await cowork.list();
-  assert.match((await loading).result.content[0].text, /^Loaded preview: /);
-  assert.ok(names(afterOne).includes('preview_start'));
-  sameAsBefore(afterOne, 'after loading preview');
-  assert.deepEqual(afterOne.find((tool) => tool.name === 'load_tools'), load);
+  // Load "terminal" first, then "preview" (which precedes "terminal" alphabetically by module filename):
+  // both must append strictly at the tail without mutating any earlier index.
+  const loadingTerminal = cowork.request('tools/call', { name: 'load_tools', arguments: { groups: ['terminal'] } });
+  const afterTerminal = await cowork.list();
+  assert.match((await loadingTerminal).result.content[0].text, /^Loaded terminal: /);
+  assert.ok(names(afterTerminal).includes('run_in_terminal'));
+  strictPrefix(before, afterTerminal, 'after loading terminal');
 
-  // Everything loaded: load_tools stays, the same definition (a tool that leaves the list rewrites the prefix too).
-  const rest = groups.filter((group) => group !== 'preview');
+  const loadingPreview = cowork.request('tools/call', { name: 'load_tools', arguments: { groups: ['preview'] } });
+  const afterPreview = await cowork.list();
+  assert.match((await loadingPreview).result.content[0].text, /^Loaded preview: /);
+  assert.ok(names(afterPreview).includes('preview_start'));
+  strictPrefix(afterTerminal, afterPreview, 'after loading preview second');
+  assert.deepEqual(afterPreview.find((tool) => tool.name === 'load_tools'), load);
+
+  // Everything loaded: load_tools stays in its exact slot, with the exact same definition, and remaining groups append after preview.
+  const rest = groups.filter((group) => group !== 'terminal' && group !== 'preview');
   const loadingRest = cowork.request('tools/call', { name: 'load_tools', arguments: { groups: rest } });
   const afterAll = await cowork.list();
   assert.ok(!(await loadingRest).result.isError);
-  sameAsBefore(afterAll, 'after loading every group');
+  strictPrefix(afterPreview, afterAll, 'after loading every remaining group');
   assert.deepEqual(afterAll.find((tool) => tool.name === 'load_tools'), load);
   for (const name of ['run_in_terminal', 'list_sessions', 'get_window_layout', 'NotebookEdit', 'Monitor', 'chrome_navigate']) assert.ok(names(afterAll).includes(name), name);
   // A group asked for again is simply already there.
@@ -451,17 +542,23 @@ test('a Cowork session’s load_tools never changes with what was loaded: every 
   assert.equal(JSON.stringify(await restarted.list()), JSON.stringify(afterAll));
   await restarted.close();
 
-  // A Code connection of the same host is served exactly as by a host without the option: load_tools names what is left.
+  // A Code connection of the same host (and a default realHost without explicit stableLoadTool) gets the exact same prefix stability.
   const plain = await realHost(t, dirs, wired);
   for (const target of [host, plain]) {
     const code = await served(target, t, { cwd: dirs.project });
     const first = await code.list();
-    assert.match(first.at(-1).description, /these aren't loaded yet:/);
-    const loadingCode = code.request('tools/call', { name: 'load_tools', arguments: { groups: ['notebook'] } });
-    const next = await code.list();
-    await loadingCode;
-    assert.ok(names(next).includes('NotebookEdit') && !next.at(-1).inputSchema.properties.groups.items.enum.includes('notebook'));
-    target.codeLists = [first, next];
+    assert.equal(first.at(-1).name, 'load_tools');
+    assert.ok(!/aren't loaded yet|not loaded yet/.test(first.at(-1).description));
+    const loadingWindow = code.request('tools/call', { name: 'load_tools', arguments: { groups: ['window'] } });
+    const afterWindow = await code.list();
+    await loadingWindow;
+    strictPrefix(first, afterWindow, 'Code after loading window');
+    const loadingNotebook = code.request('tools/call', { name: 'load_tools', arguments: { groups: ['notebook'] } });
+    const afterNotebook = await code.list();
+    await loadingNotebook;
+    strictPrefix(afterWindow, afterNotebook, 'Code after loading notebook second');
+    assert.ok(names(afterNotebook).includes('NotebookEdit') && afterNotebook[first.length - 1].inputSchema.properties.groups.items.enum.includes('notebook'));
+    target.codeLists = [first, afterWindow, afterNotebook];
     await code.close();
   }
   assert.deepEqual(host.codeLists, plain.codeLists);
@@ -506,23 +603,26 @@ test('the code_desktop server’s instructions: a Cowork session’s leave out t
 
 test('main.cjs: the budget is applied once the request is otherwise ready, and never saved as the user’s tool selection', () => {
   const at = (text) => { const index = MAIN.indexOf(text); assert.ok(index > 0, text); return index; };
-  const call = 'const coworkBudget = require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget(p.method, params, { started: !!coworkStart, metadata: config.sessionMetadata, core: client?.serverInfo ?? null });';
+  const call = 'const coworkBudget = require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget(p.method, params, { started: !!coworkStart, metadata: config.sessionMetadata, core: client?.serverInfo ?? null })';
+  const surfaceCall = '?? require("./cowork-runtime/prompt-budget.mjs").applySurfacePromptBudget(p.method, params, { surface: requestedSurface, metadata: config.sessionMetadata, core: client?.serverInfo ?? null });';
   assert.equal(MAIN.split(call).length, 2, 'once');
+  assert.equal(MAIN.split(surfaceCall).length, 2, 'once');
   // After main stamped the session's own selection and decorated the Cowork request; before the request goes out.
   assert.ok(at('params.codeDesktop = { ...hint, tools };') < at(call));
   assert.ok(at('} else if (coworkCore) cowork.decorateCoworkTurn(params,') < at(call));
-  assert.ok(at(call) < at('        instructionsService.decorate(p.method, params);'));
-  assert.ok(at(call) < at('result = await requester.request(p.method, params, 120000, expectedConnection ?? undefined);'));
+  assert.ok(at(call) < at(surfaceCall));
+  assert.ok(at(surfaceCall) < at('        instructionsService.decorate(p.method, params);'));
+  assert.ok(at(surfaceCall) < at('result = await requestDedupUsage(requester, p.method, params, 120000, expectedConnection ?? undefined);'));
   // A new session's saved selection is the user's own (the budget is recomputed for every request).
-  assert.ok(at(call) < at('const tools = normalizeSelection(coworkBudget ? coworkBudget.userTools : params.codeDesktop?.tools);'));
+  assert.ok(at(surfaceCall) < at('const tools = normalizeSelection(coworkBudget ? coworkBudget.userTools : params.codeDesktop?.tools);'));
   assert.ok(!MAIN.includes('const tools = normalizeSelection(params.codeDesktop?.tools);\n          if (tools) config.threadTools[result.thread.id] = tools;'));
   // A background turn (a workflow notification, a Monitor event) replays the session's selection: the budget again.
   const stamp = at('next.codeDesktop={...hint,tools:normalizeSelection(config.threadTools[threadId])};}');
-  const background = at('require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo});');
-  assert.ok(stamp < background && background < at('try{await owner.request("turn/start",next);}'));
-  // The tool host: the deferred groups are the connection's surface's.
+  const background = at('require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo})??require("./cowork-runtime/prompt-budget.mjs").applySurfacePromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo});');
+  assert.ok(stamp < background && background < at('try{await owner.request("turn/start",next,120000,connection);}'));
+  // The tool host: the deferred groups are the connection's surface's (including per-core deferAppToolGroups).
   assert.ok(MAIN.includes('deferredGroups: (server) => agentToolsDeferred(client, server?.surface),'));
-  assert.ok(MAIN.includes('return defer ? require("./cowork-runtime/prompt-budget.mjs").deferredGroupsFor(["workflow", "monitor", "schedule", "findings", "notebook", "window", "browser"], surface) : [];'));
+  assert.ok(MAIN.includes('return require("./cowork-runtime/prompt-budget.mjs").deferredGroupsFor([...new Set(["workflow", "monitor", "schedule", "findings", "notebook", "window", "browser", ...extra])], surface);'));
   assert.ok(MAIN.includes('stableLoadTool: (server) => require("./cowork-runtime/prompt-budget.mjs").stableLoadTool(server?.surface),'));
   // The ultracode reminder still asks about the core's own list.
   assert.ok(MAIN.includes('agentToolsDeferred().includes("workflow")'));

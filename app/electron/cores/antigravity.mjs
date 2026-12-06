@@ -34,8 +34,7 @@ export default Object.freeze({
     // Keep rarely used OpenClaude tool groups behind `load_tools` to trim per-session prompt tokens. agy sends every tool
     // definition with each model request; besides the usual groups, these wait too (about 10k characters): the Terminal
     // pane's tools, the user's other sessions, Reveal/Open in editor and PushNotification. agy (1.5.21) re-lists on
-    // tools/list_changed but a loaded tool is callable only from the next turn, so the preview tools (the in-turn
-    // verification workflow) stay listed.
+    // tools/list_changed but a loaded tool is callable only from the next turn, so the preview and visualize tools stay listed.
     deferAppTools: true,
     deferAppToolGroups: Object.freeze(["terminal", "sessions", "host", "notify"]),
   }),

@@ -152,6 +152,18 @@
   line-height: var(--cds-leading-footnote, 15px);
   font-weight: 500;
 }
+.smenu-keep-awake-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cds-gap-md, 12px);
+}
+.smenu-keep-awake-scope {
+  font-weight: 400;
+  opacity: .75;
+}
+.smenu-keep-awake-item .smenu-icon { color: var(--cds-text-muted); }
+.smenu-keep-awake-item[aria-checked="true"] .smenu-icon { color: var(--cds-text-primary); }
 /* U-MODEL-MENU-2: a popup in comfortable density (the model picker, SourceMenu.Popup density) takes the official rows'
    "comfortable:px-2.5" inset, the separator's "comfortable:mx-2.5" and font-control's weight (435 under the type
    part; header "font-medium" resolves to it too). The token sizes (28px rows, 14/20 body, 13/17 footnote, 20px icon)

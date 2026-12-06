@@ -156,7 +156,7 @@ function createWebCursor({ BrowserWindow, app, platform = process.platform, log 
     created.setIgnoreMouseEvents(true);
     if (platform === "darwin") {
       created.setHiddenInMissionControl?.(true);
-      created.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+      created.setVisibleOnAllWorkspaces?.(true, { skipTransformProcessType: true, visibleOnFullScreen: true });
       if (app?.dock && !app.dock.isVisible()) app.dock.show();
     }
     created.on("closed", () => { if (window === created) window = null; });

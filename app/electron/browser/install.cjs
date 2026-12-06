@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { HOST_NAME, EXTENSION_ID } = require("./protocol.cjs");
+const { electronNodeBinary } = require("../electron-node.cjs");
 
 const HOST_SCRIPT = path.join(__dirname, "native-host.cjs");
 
@@ -29,10 +30,10 @@ const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
  * @param {string} [options.socketDir]    bake OPENCLAUDE_CHROME_BRIDGE_DIR into the launcher (the P0 check's own folder)
  * @param {string[]} [options.extensionIds]
  */
-function installNativeHost({ manifestDir = chromeManifestDir(), launcherPath = defaultLauncherPath(), runtime = process.execPath, socketDir = null, extensionIds = [EXTENSION_ID] } = {}) {
+function installNativeHost({ manifestDir = chromeManifestDir(), launcherPath = defaultLauncherPath(), runtime = electronNodeBinary(), socketDir = null, extensionIds = [EXTENSION_ID] } = {}) {
   if (!path.isAbsolute(launcherPath) || !path.isAbsolute(runtime) || !path.isAbsolute(manifestDir)) throw new Error("Chrome needs absolute paths for its native host.");
   const lines = ["#!/bin/sh"];
-  if (process.versions.electron && runtime === process.execPath) lines.push("export ELECTRON_RUN_AS_NODE=1");
+  if (process.versions.electron && (runtime === process.execPath || runtime === electronNodeBinary())) lines.push("export ELECTRON_RUN_AS_NODE=1");
   if (socketDir) lines.push(`export OPENCLAUDE_CHROME_BRIDGE_DIR=${quote(socketDir)}`);
   lines.push(`exec ${quote(runtime)} ${quote(HOST_SCRIPT)} "$@"`, "");
   fs.mkdirSync(path.dirname(launcherPath), { recursive: true });

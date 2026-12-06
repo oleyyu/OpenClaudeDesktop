@@ -4,7 +4,7 @@ import { SourceSettingsButton } from './source-settings-button.jsx';
 import { SourceDialog, SourceDialogFooter } from './source-dialog.jsx';
 import { cleanErrorReason } from './action-error-model.mjs';
 import { coreById, coreForEngine, registerCores } from '../electron/core-registry.mjs';
-import { getAssistantName } from '../electron/i18n/index.mjs';
+import { getAssistantName, setAssistantName } from '../electron/i18n/index.mjs';
 import { useExtensionImport, SourceExtensionDropZone } from './source-extension-import.jsx';
 import { SourceBrandLogo } from './source-brand-logo.jsx';
 import { t } from '../electron/i18n/index.mjs';
@@ -138,8 +138,8 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
     // An update of the running core swapped its files: it restarts on the new version.
     done.then(next => { if (next?.cores) setState(next); if (restart) return onReconnect?.(); }, failure => setRowErrors(current => ({ ...current, [id]: cleanErrorReason(failure?.message || String(failure)) }))).finally(() => { void refresh(); });
   };
-  // The copy names the running core's assistant ("Message Codex"); like a language change, a new name reloads the window.
-  const reloadForAssistant = (next) => { const id = next?.selected; const name = coreById(id)?.assistant || 'DeepSeek'; if (name !== getAssistantName()) setTimeout(() => location.reload(), 150); };
+  // The copy names the running core's assistant ("Message Codex"): update in place without reloading the window.
+  const reloadForAssistant = (next) => { const id = next?.selected; const name = coreById(id)?.assistant || 'DeepSeek'; if (name !== getAssistantName()) setAssistantName(name); };
   // The app's switchCore (main.jsx) selects, reconnects (carrying an active Bypass) and reloads for a new assistant name.
   const switchTo = async id => {
     if (onSwitchCore) return (await onSwitchCore(id))?.next;
@@ -208,7 +208,10 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
           {core.appInstall && core.updateAvailable === true && core.release && <SourceSettingsButton size="sm" variant="secondary" icon="Download" disabled={!!pending} data-core-update={core.id}
             onClick={() => setAsking(core)}>{t('Update')}</SourceSettingsButton>}
           {core.appInstall && <SourceSettingsButton size="sm" variant="ghost" disabled={!!pending} data-core-remove={core.id} onClick={() => removeDownload(core)}>{t('Remove download')}</SourceSettingsButton>}
-          {core.installed && !core.selected && <SourceSettingsButton size="sm" variant="primary" busy={pending === id} disabled={!!pending} data-core-use={core.id} onClick={() => use(core)}>{t('Use')}</SourceSettingsButton>}
+          {core.installed && !core.selected && <SourceSettingsButton size="sm" variant="primary" busy={pending === id} disabled={!!pending} data-core-use={core.id}
+            onMouseEnter={() => { void call('warm', { id: core.id }).catch(() => {}); }}
+            onFocus={() => { void call('warm', { id: core.id }).catch(() => {}); }}
+            onClick={() => use(core)}>{t('Use')}</SourceSettingsButton>}
           {core.selected && !isRunning && core.installed && onReconnect && <SourceSettingsButton size="sm" busy={pending === id} disabled={!!pending} onClick={() => act(id, () => onReconnect())}>{t('Start')}</SourceSettingsButton>}
         </>}
       </div>);

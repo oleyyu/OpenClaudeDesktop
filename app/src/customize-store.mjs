@@ -317,9 +317,27 @@ export function createCustomizeStore({ call, setTimeout: schedule = globalThis.s
   }
 
   function subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }
+  function reset() {
+    cancel(skillsTimer); skillsTimer = null;
+    cancel(mcpTimer); mcpTimer = null;
+    generation = { skills: generation.skills + 1, plugins: generation.plugins + 1, mcp: generation.mcp + 1, catalog: generation.catalog + 1 };
+    inflight.skills = inflight.plugins = inflight.mcp = inflight.catalog = null;
+    params.skills = {}; params.plugins = {}; params.mcp = {}; params.catalog = {};
+    state = {
+      skills: { ...IDLE, skills: [], errors: [], cwd: undefined },
+      plugins: { ...IDLE, rows: [], raw: null, cwd: undefined },
+      mcp: { ...IDLE, rows: [], threadId: null, cwd: "" },
+      mcpConfig: { ...IDLE, servers: null, cwd: "" },
+      catalog: { ...IDLE, rows: [], loadErrors: [], cwd: undefined },
+      marketplaces: { ...IDLE, rows: [] },
+      agents: { ...IDLE, rows: [], cwd: undefined },
+      pluginOps: { install: null },
+    };
+    emit();
+  }
   function dispose() { cancel(skillsTimer); cancel(mcpTimer); listeners.clear(); }
 
-  return { getSnapshot: () => state, subscribe, loadSkills, loadPlugins, loadMcp, setSkillEnabled, observe, dispose,
+  return { getSnapshot: () => state, subscribe, loadSkills, loadPlugins, loadMcp, setSkillEnabled, observe, reset, dispose,
     inspectPlugin, pluginRegistries, installPlugin, cancelPluginInstall, clearPluginInstall, markPluginInstallAnnounced, setPluginEnabled, removePlugin, updatePlugin,
     loadPluginCatalog, addMarketplace, installMarketplacePlugin, sharePlugin, unsharePlugin, uninstallPlugin, setNativePluginEnabled,
     loadMcpConfig, setMcpEnabled, setMcpTool, loadMarketplaces, removeMarketplace, upgradeMarketplace, loadAgents, writeAgent, removeAgent,

@@ -45,16 +45,18 @@ export const BRIDGE_V2 = {
    * The ruleset of a thread's session (v2/rules.js) for its permission state and tool selection: the user's own config
    * rules and the folders v2 doesn't allow by itself are read for `cwd`.
    */
-  async rulesV2({ permission, tools = null, cwd, workflowAgent = false }) {
+  async rulesV2({ permission, tools = null, cwd, workflowAgent = false, appToolsSession }) {
     const [userRules, externalDirs] = await Promise.all([this.userRulesV2(cwd), this.externalDirsV2(cwd)])
     const skills = skillResourcesV2(this.disabledSkills(), this.config.skillIdMap())
     // Every browser tool off for the thread: OpenCode's own browser skill is not listed either (nothing it describes
     // can be called, and it tells the model to load it before the first browser call). Only the skill the folder's
     // list shows to be OpenCode's (rules.js BROWSER_SKILL_V2), read with the folders above.
     if (browserGroupOffV2(tools) && this.externalDirCacheV2?.get(cwd)?.browserSkill === true) skills.push(BROWSER_SKILL_V2.id)
+    const session = workflowAgent ? null : (appToolsSession === undefined ? (this.appTools ? 'session' : null) : appToolsSession)
     return sessionRulesV2({
-      home: this.homeDir(), dataDir: this.dataDir(), externalDirs, appToolsPrefix: this.appTools ? appToolsPrefix(this.appTools) : '',
+      home: this.homeDir(), dataDir: this.dataDir(), externalDirs, appToolsPrefix: this.appTools && session ? appToolsPrefix(this.appTools) : '',
       tools, flavor: this.flavor, skills, userRules, noUser: neverAsks(permission) || workflowAgent, workflowAgent,
+      appTools: this.appTools, devtools: this.devtools, appToolsSession: session,
     })
   },
 
@@ -85,7 +87,7 @@ export const BRIDGE_V2 = {
   },
 
   /** thread/start's session, created with everything at once; {info (1.x-shaped), rules}. */
-  async createSessionV2(params, cwd, { workflowAgent = false, title } = {}) {
+  async createSessionV2(params, cwd, { workflowAgent = false, sessionless = false, title } = {}) {
     const api = await this.v2Api()
     const permission = applyPermissionParams(defaultPermission(), params)
     let tools = toolSelectionOf(params) ?? null
@@ -98,8 +100,9 @@ export const BRIDGE_V2 = {
     const model = splitModel(modelId ?? '')
     const effort = params.effort ?? params.config?.model_reasoning_effort
     const variant = model ? variantOf(effort, this.catalog.cached?.entries?.find((entry) => entry.id === modelId)) : undefined
-    const rules = await this.rulesV2({ permission, tools, cwd, workflowAgent })
     const id = newSessionId()
+    const appToolsSession = !workflowAgent && !sessionless && this.appTools && !this.config.runnerDir ? id : null
+    const rules = await this.rulesV2({ permission, tools, cwd, workflowAgent, appToolsSession })
     const info = await api.createSession({
       id, directory: cwd, agent, permissions: rules, metadata: { codeDesktop: { root: id } },
       ...(model ? { model: { id: model.modelID, providerID: model.providerID, ...(variant ? { variant } : {}) } } : {}),

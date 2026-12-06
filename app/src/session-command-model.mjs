@@ -26,7 +26,7 @@ export const sessionCommands = [
   {id:'fast',label:t('Fast mode'),description:t('Turn fast mode on or off'),argumentHint:'[on|off]',connected:true,idle:true},
   {id:'plan',label:t('Plan mode'),description:t('Switch to plan mode or view this session’s plan'),argumentHint:'[open|<description>]',idle:true},
   {id:'permissions',aliases:['allowed-tools'],label:t('Permission mode'),description:t('Change the permission mode'),idle:true},
-  {id:'resume',aliases:['continue'],label:t('Resume a session'),description:t('Continue a DeepSeek session from this computer, including ones started outside OpenClaude Desktop'),argumentHint:'[search]'},
+  {id:'resume',aliases:['continue'],label:t('Resume a session'),get description(){return t('Continue a DeepSeek session from this computer, including ones started outside OpenClaude Desktop');},argumentHint:'[search]'},
   {id:'status',label:t('Session status'),description:t('Show this session’s version, model, environment, and account'),session:true,idle:true,icon:'UsageGaugeMiddle'},
   // usage-credits / extra-usage: Claude Code's credit commands open the same page, which shows the core's credits.
   {id:'usage',aliases:['stats','cost','usage-credits','extra-usage','credits'],label:t('Usage'),description:t('Show plan usage, credits and rate limits')},
@@ -48,7 +48,7 @@ export const sessionCommands = [
   // R3-composer /copy [N] (2.42304.0 cc183b3ab: description X7oz/QBPDV, argumentHint "[N]", terminalAction "copy-reply",
   // gate hostInterceptSurface && hasSession): an open session's reply to the clipboard, offline and mid-turn included
   // (the command itself refuses while a reply streams). composer-copy-reply.mjs runs it.
-  {id:'copy',label:t('Copy reply'),description:t('Copy Claude’s latest reply, or /copy 2 or higher for an earlier one'),argumentHint:'[N]',hasSession:true},
+  {id:'copy',label:t('Copy reply'),get description(){return t('Copy Claude’s latest reply, or /copy 2 or higher for an earlier one');},argumentHint:'[N]',hasSession:true},
   // Sign-in and core updates belong to the frame (Settings › Preferences account, Settings › Cores): an agent's own
   // /auth, /login, /connect or /update would send a beginner to a terminal or npm (Qwen Code's ACP mode does).
   {id:'login',aliases:['auth','connect'],label:t('Sign in'),description:t('Sign in or add an API key in account settings')},

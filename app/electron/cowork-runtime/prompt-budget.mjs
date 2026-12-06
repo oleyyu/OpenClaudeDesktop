@@ -1,54 +1,49 @@
-// The prompt budget of a Cowork session on the connected core (engine-policy.mjs LOCAL_CORE_ENGINE, core-cowork.mjs).
+// The prompt budget for sessions on the connected core (engine-policy.mjs LOCAL_CORE_ENGINE, core-cowork.mjs).
 //
-// A core sends every tool definition and its whole skill catalog with each model request. A Cowork session got a Code
-// session's: one "hi" on OpenCode 2.x went out with 141 tools and a 43K-character system prompt (32–40K input tokens)
-// — 33 chrome-devtools tools and the app's preview / terminal tools for a Preview pane Cowork doesn't have, OpenCode's
-// 45 browser tools, and 36K characters of skill descriptions. A Cowork session gets less:
+// A core sends every tool definition and its whole skill catalog with each model request. One "hi" on OpenCode 2.x went
+// out with 141 tools and a 43K-character system prompt (32–40K input tokens) — 33 chrome-devtools tools for a Preview
+// pane Chat and Cowork don't have, OpenCode's 45 disconnected desktop-browser tools, and 36K characters of skill
+// descriptions. Across surfaces:
 //
-//   1. the chrome-devtools MCP server off                     codeDesktop.tools.disabledServers  (COWORK_DISABLED_SERVERS)
-//   2. the core's own browser tools off                       codeDesktop.tools.disabled         (COWORK_DISABLED_CORE_TOOLS)
-//   3. a compact skill catalog (name + one short line each;   codeDesktop.skillCatalog           (COWORK_SKILL_CATALOG)
+//   1. the chrome-devtools MCP server off outside Code        codeDesktop.tools.disabledServers  (COWORK_DISABLED_SERVERS / CHAT_DISABLED_SERVERS)
+//   2. the core's own dead browser tools off everywhere       codeDesktop.tools.disabled         (DISABLED_CORE_TOOLS)
+//   3. a compact skill catalog on Cowork (name + one line;    codeDesktop.skillCatalog           (COWORK_SKILL_CATALOG)
 //      the skill itself still loads)
 //   4. the app's Code-only tool groups behind load_tools      agent-tools-host.cjs deferredGroups (COWORK_DEFERRED_GROUPS)
-//   5. a request prefix that stays put: newly loaded tools    codeDesktop.stablePrefix           (COWORK_STABLE_PREFIX)
+//   5. a request prefix that stays put: newly loaded tools    codeDesktop.stablePrefix           (STABLE_PREFIX)
 //      after the ones already sent (not sorted in among them)
 //   6. a load_tools definition that never changes             agent-tools-host.cjs stableLoadTool (stableLoadTool)
-//      (4 moves tools into the request when the model loads a group; nothing already sent should change with it)
+//      (newly loaded groups append after load_tools; nothing already sent changes with a load)
 //
-// 1–3 and 5 are hints on the core request (main.cjs requestRpc, applyCoworkPromptBudget), sent only to a core that knows
-// them: codeDesktop.tools to one that reports capabilities.toolSelection (the gate main.cjs already uses for a session's
-// own tool selection), codeDesktop.skillCatalog to one that reports capabilities.skillCatalog, else to OpenCode 2.x (the
-// bridge that implements it), codeDesktop.stablePrefix only to one that reports capabilities.stablePrefix (never by a
-// version; which of its two levels: COWORK_STABLE_PREFIX). Nothing here ever reaches a native core (surface-policy.mjs:
+// 1–3 and 5 are hints on the core request (main.cjs requestRpc, applyCoworkPromptBudget / applySurfacePromptBudget),
+// sent only to a core that knows them: codeDesktop.tools to one that reports capabilities.toolSelection,
+// codeDesktop.skillCatalog to one that reports capabilities.skillCatalog (else OpenCode 2.x), codeDesktop.stablePrefix
+// only to one that reports capabilities.stablePrefix. Nothing here ever reaches a native core (surface-policy.mjs:
 // UI-only request metadata must not leak into native core protocols).
 //
 // codeDesktop.tools replaces a session's selection on the core each time it is sent (opencode-bridge tools.js: a
 // present `tools` replaces, an absent one keeps), and main sends the session's own selection (config.threadTools, the
 // Tools menu) with every thread/start, thread/resume, turn/start, thread/goal/set and codeDesktop/commands/execute. So
-// the budget is joined with that selection on each of them — the user's choices first, nothing twice — and is the same
-// every time: the core's tool list doesn't move between turns. It is never written back to config.threadTools
-// (applyCoworkPromptBudget answers the user's own selection for main to save), so changing a list below reaches the
-// sessions that already exist.
-//
-// Code and Chat sessions, Cowork VM sessions and every other request are left exactly as they were (the same object,
-// no field added).
+// the budget is joined with that selection on each of them — the user's choices first, nothing twice — and is never
+// written back to config.threadTools (userTools is returned for main to save).
 import { coreCapabilities, coreForEngine } from '../core-registry.mjs';
 import { normalizeSelection } from '../prefs/tool-profiles.mjs';
+import { sessionSurface, validSurface } from '../surface-policy.mjs';
 import { coreCoworkMetadata } from './core-cowork.mjs';
 
-/** MCP servers a Cowork session runs without: chrome-devtools (devtools-mcp/index.cjs SERVER_NAME) debugs the Code
- * Preview pane's tabs (33 tools). */
+/** MCP servers a Cowork or Chat session runs without: chrome-devtools (devtools-mcp/index.cjs SERVER_NAME) debugs the
+ * Code Preview pane's tabs (33 tools), which neither Cowork nor Chat has. */
 export const COWORK_DISABLED_SERVERS = Object.freeze(['chrome-devtools']);
+export const CHAT_DISABLED_SERVERS = COWORK_DISABLED_SERVERS;
 
 /**
- * A core's own tools a Cowork session runs without, by core id (core-registry.mjs): the names are that core's.
+ * A core's own tools every app session runs without, by core id (core-registry.mjs): the names are that core's.
  * opencode: "browser" is the action OpenCode 2.x checks every browser_* tool under, so the one name takes all 45 out of
  * the request (opencode-bridge tools.js denyRules). They drive OpenCode's desktop browser, which is never attached to
- * an app session: every call answers "[browser.disconnected] No desktop browser is connected to this session". (The
- * first cut turned off only the 16 developer-diagnostics ones — browser_cpu_*, browser_heap_*, browser_trace_*,
- * browser_lighthouse, browser_network_*, browser_console, browser_frames — and kept 29 tools that could not work.)
+ * an app session: every call answers "[browser.disconnected] No desktop browser is connected to this session".
  */
 export const COWORK_DISABLED_CORE_TOOLS = Object.freeze({ opencode: Object.freeze(['browser']) });
+export const DISABLED_CORE_TOOLS = COWORK_DISABLED_CORE_TOOLS;
 
 /** The app's tool groups (agent-tools/*.mjs `group`) a Cowork connection gets only through load_tools, besides the ones
  * the core defers anyway (main.cjs agentToolsDeferred): the Preview pane, the user's Chrome, the Terminal pane, the
@@ -75,11 +70,12 @@ export const COWORK_SKILL_CATALOG = 'compact';
  * user message, and whether a model follows them as well from there has not been checked on a real model.
  */
 export const COWORK_STABLE_PREFIX = 'tools';
+export const STABLE_PREFIX = COWORK_STABLE_PREFIX;
 
-// The requests main sends a session's tool selection with (main.cjs requestRpc), and the ones a thread's session-level
-// hints (skillCatalog, stablePrefix) are set on.
+// The requests main sends a session's tool selection and session-level hints (skillCatalog, stablePrefix) with:
+// aligned across start, resume, turn, /goal rounds and command rounds so mid-session rounds never drop catalog or prefix settings.
 const TOOL_METHODS = Object.freeze(['thread/start', 'thread/resume', 'turn/start', 'thread/goal/set', 'codeDesktop/commands/execute']);
-const SESSION_METHODS = Object.freeze(['thread/start', 'thread/resume', 'turn/start']);
+const SESSION_METHODS = TOOL_METHODS;
 
 const majorVersion = (version) => { const match = /^(\d+)\./.exec(typeof version === 'string' ? version : ''); return match ? Number(match[1]) : null; };
 
@@ -118,6 +114,25 @@ export function coworkBudgetFor(core) {
 }
 
 /**
+ * What a core takes of the prompt budget on `surface` ('cowork' | 'chat' | 'code'):
+ * - 'cowork': coworkBudgetFor(core)
+ * - 'chat':   dead core browser tools + chrome-devtools off (where toolSelection is supported), stablePrefix where supported
+ * - 'code':   dead core browser tools off (where toolSelection is supported and non-empty), stablePrefix where supported
+ */
+export function promptBudgetFor(core, surface = 'code') {
+  if (surface === 'cowork') return coworkBudgetFor(core);
+  if (surface !== 'chat' && surface !== 'code') return { tools: null, skillCatalog: null, stablePrefix: null };
+  const selects = !!core && typeof core === 'object' && core.capabilities?.toolSelection === true;
+  const disabled = selects ? [...(DISABLED_CORE_TOOLS[coreForEngine(core.engine).id] ?? [])] : [];
+  const disabledServers = selects && surface === 'chat' ? [...CHAT_DISABLED_SERVERS] : [];
+  return {
+    tools: selects && (disabled.length || disabledServers.length) ? { disabled, disabledServers } : null,
+    skillCatalog: null,
+    stablePrefix: coreTakesStablePrefix(core) ? STABLE_PREFIX : null,
+  };
+}
+
+/**
  * Whether a request is for a Cowork session on the connected core. thread/start: `started`, main made Cowork storage
  * for it (requestRpc coworkStart); any other request: its thread's recorded metadata (config.sessionMetadata).
  */
@@ -129,6 +144,17 @@ export function coworkCoreSession(method, params, { started = false, metadata = 
 
 // Two selections together: a's names first, then b's that a doesn't have (prefs/tool-profiles.mjs normalizeSelection).
 const joined = (a, b) => normalizeSelection({ disabled: [...(a?.disabled ?? []), ...(b?.disabled ?? [])], disabledServers: [...(a?.disabledServers ?? []), ...(b?.disabledServers ?? [])] });
+
+function stampBudget(method, params, budget) {
+  const session = SESSION_METHODS.includes(method);
+  const withTools = !!budget.tools && TOOL_METHODS.includes(method), withCatalog = !!budget.skillCatalog && session, withPrefix = !!budget.stablePrefix && session;
+  if (!withTools && !withCatalog && !withPrefix) return null;
+  const hint = params.codeDesktop && typeof params.codeDesktop === 'object' && !Array.isArray(params.codeDesktop) ? params.codeDesktop : {};
+  const userTools = normalizeSelection(hint.tools);
+  const tools = withTools ? joined(userTools, budget.tools) : null;
+  params.codeDesktop = { ...hint, ...(withTools ? { tools } : {}), ...(withCatalog ? { skillCatalog: budget.skillCatalog } : {}), ...(withPrefix ? { stablePrefix: budget.stablePrefix } : {}) };
+  return { userTools, tools, skillCatalog: withCatalog ? budget.skillCatalog : null, stablePrefix: withPrefix ? budget.stablePrefix : null };
+}
 
 /**
  * Adds the budget's hints to a Cowork session's request, in place (params.codeDesktop is replaced by a copy).
@@ -142,24 +168,46 @@ const joined = (a, b) => normalizeSelection({ disabled: [...(a?.disabled ?? []),
  */
 export function applyCoworkPromptBudget(method, params, { started = false, metadata = null, core = null } = {}) {
   if (!params || typeof params !== 'object' || !coworkCoreSession(method, params, { started, metadata })) return null;
-  const budget = coworkBudgetFor(core);
-  const session = SESSION_METHODS.includes(method);
-  const withTools = !!budget.tools && TOOL_METHODS.includes(method), withCatalog = !!budget.skillCatalog && session, withPrefix = !!budget.stablePrefix && session;
-  if (!withTools && !withCatalog && !withPrefix) return null;
-  const hint = params.codeDesktop && typeof params.codeDesktop === 'object' && !Array.isArray(params.codeDesktop) ? params.codeDesktop : {};
-  const userTools = normalizeSelection(hint.tools);
-  const tools = withTools ? joined(userTools, budget.tools) : null;
-  params.codeDesktop = { ...hint, ...(withTools ? { tools } : {}), ...(withCatalog ? { skillCatalog: budget.skillCatalog } : {}), ...(withPrefix ? { stablePrefix: budget.stablePrefix } : {}) };
-  return { userTools, tools, skillCatalog: withCatalog ? budget.skillCatalog : null, stablePrefix: withPrefix ? budget.stablePrefix : null };
+  return stampBudget(method, params, coworkBudgetFor(core));
+}
+
+/**
+ * Adds surface-level prompt budget hints to a non-Cowork ('chat' or 'code') session's request, in place:
+ * disables OpenCode's dead browser_* tools on both surfaces, disables chrome-devtools on Preview-less 'chat' sessions,
+ * and sends codeDesktop.stablePrefix: 'tools' where supported. Cowork sessions (local-core and VM) and native cores
+ * without the capabilities are left untouched.
+ */
+export function applySurfacePromptBudget(method, params, { surface = null, metadata = null, core = null } = {}) {
+  if (!params || typeof params !== 'object' || !TOOL_METHODS.includes(method)) return null;
+  let targetSurface = null;
+  if (method === 'thread/start') {
+    const asked = validSurface(surface) ? surface : validSurface(params.codeDesktop?.surface) ? params.codeDesktop.surface : 'code';
+    if (asked === 'cowork') return null;
+    targetSurface = asked;
+  } else {
+    const threadId = params.threadId;
+    if (typeof threadId !== 'string' || !threadId) return null;
+    const recorded = sessionSurface(threadId, metadata);
+    if (recorded === 'cowork') return null;
+    targetSurface = recorded === 'chat' || surface === 'chat' ? 'chat' : 'code';
+  }
+  return stampBudget(method, params, promptBudgetFor(core, targetSurface));
+}
+
+/**
+ * Applies the session's prompt budget across any surface ('cowork' local-core, 'chat', or 'code').
+ */
+export function applyPromptBudget(method, params, { surface = null, started = false, metadata = null, core = null } = {}) {
+  return applyCoworkPromptBudget(method, params, { started, metadata, core })
+    ?? applySurfacePromptBudget(method, params, { surface, metadata, core });
 }
 
 /**
  * Whether a tool-server connection's load_tools keeps one definition whatever was loaded (agent-tools-host.cjs
- * stableLoadTool): a Cowork session's. The model request carries every tool definition and a provider caches it by its
- * prefix, so a load_tools whose description shrank with each load rewrote everything after it. (Where the newly loaded
- * tools land in the request is the core's: OpenCode sorts its tools by name, core/src/tool.ts.)
+ * stableLoadTool): enabled across all surfaces ('cowork', 'chat', 'code') so loading a deferred group never mutates
+ * load_tools or shifts the cached tool prefix.
  */
-export const stableLoadTool = (surface) => surface === 'cowork';
+export const stableLoadTool = () => true;
 
 /**
  * The app tool groups a tool-server connection waits for behind load_tools (agent-tools-host.cjs deferredGroups):

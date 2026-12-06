@@ -21,6 +21,7 @@ import { t } from "../electron/i18n/index.mjs";
 export { coworkTitleOpenInRows };
 
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]';
+const isMacPlatform = () => (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || "")) || (typeof process !== "undefined" && process.platform === "darwin");
 
 /**
  * The Cowork title menu body (CdsDropdown parts, for $ie's Y.Popup and B_'s ContextMenu popup).
@@ -62,7 +63,10 @@ export function SourceCoworkTitleMenu({ session, metadata = {}, archived = false
   const view = hostItems?.transcriptView ?? null;
   const openIn = hostItems?.openIn ?? [];
   const keepAwake = hostItems?.keepAwake ?? null;
-  const hasHost = !!(view || openIn.length || hostItems?.onExport || keepAwake);
+  const keepAwakeLidClosed = isMacPlatform() ? (hostItems?.keepAwakeLidClosed ?? null) : null;
+  const hasPrimaryHost = !!(view || openIn.length || hostItems?.onExport);
+  const hasPowerHost = !!(keepAwake || keepAwakeLidClosed);
+  const hasHost = hasPrimaryHost || hasPowerHost;
   return <>
     {entries.map((entry) => entry.kind === "separator" ? <CdsDropdown.Separator key={entry.key} />
       : <React.Fragment key={entry.key}><CdsDropdown.Item data-testid={entry.testId} icon={entry.icon} shortcut={entry.shortcut}
@@ -94,9 +98,15 @@ export function SourceCoworkTitleMenu({ session, metadata = {}, archived = false
         </CdsDropdown.Submenu>}
         {hostItems?.onExport && <CdsDropdown.Item shortcut="e" data-testid="cowork-title-export"
           onClick={() => { onClose?.(); hostItems.onExport(); }}>{t("Export")}</CdsDropdown.Item>}
-        {keepAwake && <CdsDropdown.Item keepOpen role="menuitemcheckbox" aria-checked={keepAwake.checked} data-keep-awake=""
-          description={t("Only for this session")} trailing={<span inert=""><CdsSwitch size="xs" checked={keepAwake.checked} /></span>}
-          onClick={() => keepAwake.onToggle(!keepAwake.checked)}>{t("Keep computer awake")}</CdsDropdown.Item>}
+        {hasPrimaryHost && hasPowerHost && <CdsDropdown.Separator />}
+        {hasPowerHost && <CdsDropdown.Group data-keep-awake-group="">
+          {keepAwake && <CdsDropdown.Item keepOpen role="menuitemcheckbox" aria-checked={keepAwake.checked} data-keep-awake=""
+            trailing={<span inert=""><CdsSwitch size="xs" checked={keepAwake.checked} /></span>}
+            onClick={() => keepAwake.onToggle(!keepAwake.checked)}>{t("Keep computer awake")}</CdsDropdown.Item>}
+          {keepAwakeLidClosed && (keepAwake?.checked === true || keepAwakeLidClosed.checked === true) && <CdsDropdown.Item keepOpen role="menuitemcheckbox" aria-checked={keepAwakeLidClosed.checked} data-keep-awake-lid-closed=""
+            trailing={<span inert=""><CdsSwitch size="xs" checked={keepAwakeLidClosed.checked} /></span>}
+            onClick={() => keepAwakeLidClosed.onToggle(!keepAwakeLidClosed.checked)}>{t("Stay awake with lid closed")}</CdsDropdown.Item>}
+        </CdsDropdown.Group>}
       </CdsDropdown.Group>
     </>}
   </>;

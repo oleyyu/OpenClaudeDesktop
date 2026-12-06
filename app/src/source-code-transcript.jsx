@@ -29,6 +29,7 @@ import { applyStreamSnapshot, CodeTranscriptRenderer, CODE_TRANSCRIPT_SPEC, crea
 import { transcriptStreamStore } from "./generated/code-transcript/c06cf64bb-CdJdJuVd.mjs";
 import { useStreamSnapshot } from "./generated/code-transcript/cd4f82e77-CAMIsQ30.mjs";
 import { chaptersWithStreamAlias, engineItemIdOf, streamFeedStep, withoutSnapshotSuffix, withStreamTail } from "./code-stream-feed.mjs";
+import { reportRenderError } from "./render-error-reporter.mjs";
 // W14-code r4 R4T-08b: cea7057eb X, the session's background tasks F$ (`Wx(t.id)`) and N$ read; the host's workflow runs.
 import { BackgroundTasksContext } from "./generated/code-transcript/cea7057eb-De2BQu3K.mjs";
 import { TranscriptFeedHostContext, workflowTasks } from "./source-code-feed-adapters.jsx";
@@ -1053,8 +1054,14 @@ export class CodeTranscriptBoundary extends React.Component {
     }
     return codeTranscriptRetryDue(props.sessionId) ? { sessionId: props.sessionId, failed: null, held: false } : null;
   }
-  componentDidCatch(error) {
+  componentDidCatch(error, info) {
     console.error("[CodeTranscriptRenderer]", error);
+    reportRenderError(error, {
+      source: "code_transcript_boundary",
+      component: "CodeTranscriptBoundary",
+      sessionId: this.props.sessionId ?? undefined,
+      componentStack: info?.componentStack,
+    });
     markCodeTranscriptFailed(this.props.sessionId);
     this.props.onFallback?.(this.props.sessionId, error);
   }

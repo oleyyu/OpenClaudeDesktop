@@ -1,5 +1,6 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
+const { electronNodeBinary } = require('./electron-node.cjs');
 
 const DEFAULT_LIMITS = Object.freeze({
   maxResults: 50, maxCandidates: 10000, maxEntries: 25000,
@@ -77,10 +78,11 @@ function createFileNameSearch(options = {}) {
     active.add(job);
     let child;
     try {
-      child = spawn(process.execPath, [path.join(__dirname, 'file-name-search-worker.cjs')], {
+      const runtime = electronNodeBinary();
+      child = spawn(runtime, [path.join(__dirname, 'file-name-search-worker.cjs')], {
         // __dirname may be virtual (inside app.asar). The executable's physical
         // parent always exists; the worker accesses all project paths explicitly.
-        cwd: path.dirname(process.execPath), detached: true, windowsHide: true,
+        cwd: path.dirname(runtime), detached: true, windowsHide: true,
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' },
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       });

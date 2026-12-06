@@ -389,10 +389,10 @@ export function useKeepAwakeWhileWorking() {
   const host = useBandsHost();
   return host?.config?.keepAwake !== false;
 }
-/** c1e585df0 a (r.useEnabled): keep it awake on battery power too. */
+/** c1e585df0 a (r.useEnabled): keep it awake on battery power too (off until enabled in Settings). */
 export function useKeepAwakeOnBattery() {
   const host = useBandsHost();
-  return host?.config?.keepAwakeOnBattery !== false;
+  return host?.config?.keepAwakeOnBattery === true;
 }
 /** c1e585df0 c: `(kind, value, opts) => store.write(value)` for "while_working" / "on_battery" (no telemetry, D17). */
 export function useWriteKeepAwakeSetting() {

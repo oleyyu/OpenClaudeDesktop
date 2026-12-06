@@ -755,14 +755,17 @@ export function antigravityCallOwner(toolCallId, sessionId) {
   return owner && owner !== String(sessionId ?? '').toLowerCase() ? owner : null
 }
 
-function subagentStateFromDb(db, touchedMs, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false } = {}) {
+function subagentStateFromDb(db, touchedMs, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false, workflow = false } = {}) {
   const last = db.prepare('SELECT idx, step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
   if (!last) return settled ? 'completed' : 'running'
   const [type, status] = [Number(last.step_type), Number(last.status)]
+  const liveWorkflow = workflow && !settled && !Number.isFinite(staleMs)
   const quietWindow = Number.isFinite(staleMs) ? Math.min(quietMs, staleMs) : quietMs
+  const execStop = executorStopState(db, last)
+  if (execStop === 'interrupted' || execStop === 'errored') return execStop
   // Terminal error step wins over any earlier uncollected RUNNING/PENDING step; when settled, even a retriable error will not retry.
   if (type === STEP_ERROR) {
-    return !settled && retriableErrorStep(db, last) && now - touchedMs < quietWindow ? 'running' : 'errored'
+    return !settled && retriableErrorStep(db, last) && (liveWorkflow || now - touchedMs < quietWindow) ? 'running' : 'errored'
   }
   // A step still pending, running or being generated: at work. staleMs: no process of ours can be running it (the
   // agy that ran it is gone), so a conversation left that way and quiet for that long was cut off.
@@ -770,23 +773,24 @@ function subagentStateFromDb(db, touchedMs, { now = Date.now(), quietMs = SUBAGE
     return Number.isFinite(staleMs) && now - touchedMs >= staleMs ? 'interrupted' : 'running'
   }
   if (status === STEP_STATUS_CANCELLED) return 'interrupted'
+  if (execStop === 'completed') return 'completed'
   if (type === STEP_PLANNER_RESPONSE && status === STEP_STATUS_DONE) return 'completed'
   if (status === STEP_STATUS_ERROR || status === STEP_STATUS_INVALID) {
-    if (!settled && now - touchedMs < quietWindow) return 'running'
+    if (!settled && (liveWorkflow || now - touchedMs < quietWindow)) return 'running'
     if (type === STEP_PLANNER_RESPONSE) return 'errored'
   }
   // A workflow agent ends on its `finish` call (the result its schema asks for), not on a model reply.
   if (finishStep(db, last)) return 'completed'
-  // Between steps (a message just received, a tool just done, the model's reply not begun): at work while the
-  // conversation is still being written, else it was left there.
-  return !settled && now - touchedMs < quietWindow ? 'running' : 'completed'
+  // Between steps (a message just received, a tool or checkpoint just done, the model's reply not begun): a live workflow
+  // agent stays at work until `finish` or a terminal stop; standalone sub-agents time out after quietWindow.
+  return !settled && (liveWorkflow || now - touchedMs < quietWindow) ? 'running' : 'completed'
 }
 
 /**
  * A sub-agent's conversation state from its steps: 'running', 'completed' (its last step a finished model response, or
  * quiet between steps), 'errored' (agy's error step 17) or 'interrupted' (cancelled); null when unreadable.
  */
-export function antigravitySubagentState(env, conversationId, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false } = {}) {
+export function antigravitySubagentState(env, conversationId, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false, workflow = false } = {}) {
   if (!sqlite?.DatabaseSync || typeof conversationId !== 'string' || !conversationId) return null
   const file = path.join(homeOf(env), 'conversations', `${conversationId}.db`)
   if (!fs.existsSync(file)) return null
@@ -795,7 +799,7 @@ export function antigravitySubagentState(env, conversationId, { now = Date.now()
   let db
   try {
     db = openReadOnlyDb(file)
-    return subagentStateFromDb(db, touchedMs, { now, quietMs, staleMs, settled })
+    return subagentStateFromDb(db, touchedMs, { now, quietMs, staleMs, settled, workflow })
   } catch {
     return null
   } finally {
@@ -905,6 +909,36 @@ function retriableErrorStep(db, step) {
     return RETRIABLE_API_ERROR.test(text) || RETRIABLE_MODEL_OUTPUT.test(text)
   } catch { return false }
 }
+const EXECUTOR_STOP_ERROR = 1
+const EXECUTOR_STOP_CANCELLED = 2
+const EXECUTOR_STOP_FINISH = 8
+/**
+ * agy's executor_metadata row written when a turn terminates: f1 = stop enum (1: error, 2: cancelled, 4: normal reply,
+ * 8: workflow `finish`, 9: `/compact`), f3 = last step idx of that turn. Distinguishes a workflow child cancelled mid-run
+ * (e.g. by Python asyncio.gather while its last step was DONE) from a live child waiting > SUBAGENT_QUIET_MS on CHECKPOINT
+ * or slow model thinking (0 rows, or steps written past the prior turn's endIdx).
+ */
+function executorStopState(db, last) {
+  if (!last) return null
+  const lastIdx = Number(last.idx)
+  const lastType = Number(last.step_type)
+  try {
+    const row = db.prepare('SELECT data FROM executor_metadata ORDER BY idx DESC LIMIT 1').get()
+    if (!row?.data) return null
+    const buf = Buffer.from(row.data)
+    const code = protoVarint(buf, 1)
+    const endIdx = protoVarint(buf, 3)
+    if (Number.isInteger(endIdx) && Number.isInteger(lastIdx) && lastIdx > endIdx) {
+      if (!(code === EXECUTOR_STOP_ERROR && lastIdx === endIdx + 1 && lastType === STEP_ERROR)) return null
+    }
+    if (code === EXECUTOR_STOP_FINISH) return 'completed'
+    if (code === EXECUTOR_STOP_CANCELLED) return 'interrupted'
+    if (code === EXECUTOR_STOP_ERROR) return 'errored'
+    return null
+  } catch {
+    return null
+  }
+}
 /** A finished `finish` call step (a workflow agent's last). */
 function finishStep(db, step) {
   if (Number(step?.step_type) !== STEP_RUN_COMMAND || Number(step.status) !== STEP_STATUS_DONE) return false
@@ -935,7 +969,7 @@ export function antigravityAgentFacts(env, conversationId, { now = Date.now(), s
   let db
   try {
     db = openReadOnlyDb(file)
-    const state = subagentStateFromDb(db, touchedMs, { now, ...(staleMs !== null ? { staleMs } : {}), settled })
+    const state = subagentStateFromDb(db, touchedMs, { now, ...(staleMs !== null ? { staleMs } : {}), settled, workflow })
     if (!state) return null
     let entries = []
     try { entries = readSessionUsageFromDb(db)?.entries ?? [] } catch {}
@@ -947,15 +981,16 @@ export function antigravityAgentFacts(env, conversationId, { now = Date.now(), s
       activeTools = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ? AND status IN (?, ?)').get(STEP_RUN_COMMAND, STEP_STATUS_PENDING, STEP_STATUS_RUNNING)?.n ?? 0)
       const last = db.prepare('SELECT idx, step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
       // Its end: workflow agents only finish on their `finish` call (an intermediate planner response before a tool call
-      // is not terminal); regular sub-agents end on either a finished planner response or `finish`. Quiet after a
-      // non-terminal step is kept 'running' only while live and within SUBAGENT_QUIET_MS (never when settled or staleMs is finite).
+      // is not terminal); regular sub-agents end on either a finished planner response or `finish`. While a workflow is live
+      // (!settled && !Number.isFinite(staleMs)), never expire a non-terminal workflow child via SUBAGENT_QUIET_MS (e.g. a
+      // 4.5-minute auto-compaction CHECKPOINT or slow model response), which would flap Running -> Failed -> Running.
       ended = Boolean(last) && Number(last.status) === STEP_STATUS_DONE && (
-        workflow ? finishStep(db, last) : (Number(last.step_type) === STEP_PLANNER_RESPONSE || finishStep(db, last))
+        workflow ? (finishStep(db, last) || executorStopState(db, last) === 'completed') : (Number(last.step_type) === STEP_PLANNER_RESPONSE || finishStep(db, last))
       )
     } catch {}
     const times = entries.flatMap((entry) => [entry.startedAtMs, entry.completedAtMs]).filter(Number.isFinite)
     const stepsEnd = times.length ? Math.max(...times) : null
-    const keepRunning = !settled && !Number.isFinite(staleMs) && (now - touchedMs < SUBAGENT_QUIET_MS)
+    const keepRunning = !settled && !Number.isFinite(staleMs) && (workflow || now - touchedMs < SUBAGENT_QUIET_MS)
     const effectiveState = state === 'completed' && !ended
       ? (keepRunning ? 'running' : workflow ? 'interrupted' : state)
       : state
@@ -1362,6 +1397,12 @@ export const ANTIGRAVITY_PROGRESS_NOTE = [
   '- Skip mid-turn commentary on quick lookups or short tasks (1–3 tool calls) and go straight to the final answer.',
   '- On multi-step tasks, write one brief sentence in the user’s language right before your next tool call at real milestones — such as kicking off a non-trivial investigation, after finding the root cause before editing, before running tests/verification, or when hitting a blocker or pivoting (and avoid going more than ~6–8 tool rounds without a quick status line).',
   '- Keep each update to one concise sentence (~15–25 words, roughly 2–4 updates across a long task). Skip empty filler ("Sure!", "Let me check"), do not narrate individual file reads or routine tool calls, and do not repeat what `update_steps` already shows.',
+  '- Subagent & workflow-agent exception: when `<subagent_reminder>` is present or a `finish` workflow-result tool is in your tool list, you are a background worker — skip mid-turn commentary and never call main-conversation UI tools (`mcp_code_desktop_update_plan`, `mcp_code_desktop_wrap_up`, `mcp_code_desktop_mark_chapter`, `mcp_code_desktop_spawn_task`); return your output via `send_message` (subagents) or `finish` (workflow agents).',
+  '',
+  'Subagent, workflow & context efficiency:',
+  '- Prefer scoped workers over `"self"`: for `invoke_subagent` or `run_workflow` `agent(...)` fan-outs that do not need OpenClaude Desktop preview/UI MCP tools, use `type_name="research"` for pure read-only file inspection (no shell/network), or call `define_subagent` once (`EnableWriteTools: true`, `EnableMCPTools: false`, `EnableSubagentTools: false`) for command/edit/test workers and pass that worker type (`TypeName` / `type_name`) instead of `"self"` (keep `Model` / `model` on default `"inherit"` unless the user explicitly asks for another model).',
+  '- Extract shared context once: before launching parallel subagents or workflow agents that rely on the same reference diff or spec, write a scoped patch or summary file once in the parent (`git diff -- <paths>`) and pass its path + target line anchors instead of having every worker run full-repo `git diff`.',
+  '- Scope large outputs without losing detail: pass explicit paths to `git diff -- <paths>` to exclude unrelated worktree noise; when an output is truncated to `.system_generated/steps/*/output.txt`, locate relevant sections with `rg`/`grep -n` and read every needed hunk via `read_file` (`StartLine`/`EndLine`) rather than paging blindly through unrelated output. Batch multi-file line discovery into one script and issue `read_file`/`edit_file` calls in parallel.',
 ].join('\n')
 
 export function antigravitySessionMeta(config) {
@@ -1903,7 +1944,7 @@ export default {
     if (name === 'search_web') return { type: 'webSearch' }
     if (name === 'read_file') return { type: 'read' }
     if (name === 'edit_file' || name === 'write_file') return { type: 'edit' }
-    if (name === 'run_command') return { type: 'execute', command: cleanStr(args.CommandLine ?? args.command) }
+    if (name === 'run_command') return { type: 'execute', command: cleanStr(args.CommandLine ?? args.command), description: cleanStr(args.toolSummary ?? args.description) }
     if (name && BUILTIN_TOOL_SET.has(name)) return { type: 'other', tool: name }
     return null
   },
@@ -2172,19 +2213,31 @@ export default {
         if (ended) thread.agyCommands.delete(id)
         else {
           const specific = cleanStr(update.rawInput?.CommandLine) ?? cleanStr(update.args?.CommandLine)
+          const description = cleanStr(update.rawInput?.toolSummary ?? update.rawInput?.description ?? update.args?.toolSummary ?? update.args?.description)
           const taskId = extractTaskId(update)
           const existing = thread.agyCommands.get(id)
           if (!existing) {
             const command = specific ?? cleanStr(update.title) ?? 'Background command'
-            thread.agyCommands.set(id, { command, startedAt: Date.now(), ...(taskId ? { taskId } : {}) })
+            thread.agyCommands.set(id, { command, startedAt: Date.now(), ...(description ? { description } : {}), ...(taskId ? { taskId } : {}) })
           } else {
             if (specific && (!existing.command || GENERIC_CMD_TITLE.test(existing.command))) existing.command = specific
+            if (description && !existing.description) existing.description = description
             if (taskId) existing.taskId = taskId
           }
         }
       }
     }
     return { update }
+  },
+
+  // In `agy acp`, `session/cancel` unconditionally calls `ForceStopTree` (`killBackgroundTasks = true`), which stops
+  // every background `run_workflow` task in the conversation tree.
+  cancelKillsDetachedWorkflows: true,
+
+  backgroundIdleDelay(_ctx, thread) {
+    const hasWorkflow = (thread?.agyWorkflows?.size ?? 0) > 0 || (thread?.detachedWorkflows?.size ?? 0) > 0
+    if (hasWorkflow && (thread?.agyTurnReplied || thread?.agentTurn?.sawReply)) return 300
+    return null
   },
 
   /**
@@ -2194,9 +2247,9 @@ export default {
   backgroundIdle(ctx, thread) {
     syncHostState(thread)
     if (ctx?.env && thread) thread.agyEnv = ctx.env
-    // agy also holds the root's prompt open while its sub-agents or scheduled tasks work.
+    // agy also holds the root's prompt open while its sub-agents, detached workflows, or scheduled tasks work.
     const agents = [...(thread?.delegates?.values() ?? [])].some((entry) => entry.polled && entry.status === 'running')
-    const workflows = thread?.agyWorkflows?.size > 0
+    const workflows = (thread?.agyWorkflows?.size ?? 0) > 0 || (thread?.detachedWorkflows?.size ?? 0) > 0
     const schedules = thread?.agySchedules?.size > 0
     const commands = thread?.agyCommands?.size > 0 || [...(thread?.agyBackground?.values() ?? [])].some((entry) => !entry.ended)
     if (!agents && !workflows && !schedules && !commands) return null
@@ -2286,12 +2339,12 @@ export default {
     }
   },
 
-  /** Native `schedule` timers/crons live inside the `agy acp` process: keep the session loaded across unsubscribe/release checks. */
+  /** Native `schedule` timers/crons and detached `run_workflow` tasks live inside the `agy acp` process: keep loaded. */
   keepLoaded(thread) {
     syncHostState(thread)
     if (thread && 'host' in thread && (!thread.host || thread.host.exited)) return false
     pruneSettledSchedules(thread, null)
-    return (thread?.agySchedules?.size ?? 0) > 0
+    return (thread?.agySchedules?.size ?? 0) > 0 || (thread?.detachedWorkflows?.size ?? 0) > 0
   },
 
   /** Clean up non-daemon schedules and in-flight commands after `session/cancel` / `turn/interrupt`. */
@@ -2397,7 +2450,7 @@ export default {
           continue
         }
       }
-      out.push({ itemId: id, processId: id, command: entry.command, cwd: thread.cwd ?? null, osPid, startedAtMs: entry.startedAt ?? null })
+      out.push({ itemId: id, processId: id, command: entry.command, ...(entry.description ? { description: entry.description } : {}), cwd: thread.cwd ?? null, osPid, startedAtMs: entry.startedAt ?? null })
     }
     return out
   },
@@ -2466,12 +2519,34 @@ export default {
   // { orphaned }: the agy process that ran it is gone (the bridge restarted, or the root was closed), so it runs only
   // if the conversation is still being written.
   delegateState: (ctx, id, { orphaned = false } = {}) => antigravitySubagentState(ctx.env, id, orphaned ? { staleMs: 60_000 } : {}),
-  /** A sub-agent's token usage so far: its own conversation's model steps (steps.metadata m.9). */
+  /** A sub-agent's token usage so far: cumulative `total` plus latest-step `last` and compaction-aware context fill. */
   delegateUsage(ctx, id) {
-    const entries = readAntigravitySessionUsage(ctx.env, id)?.entries ?? []
+    const session = readAntigravitySessionUsage(ctx.env, id)
+    const entries = session?.entries ?? []
     if (!entries.length) return null
     const sum = (key) => entries.reduce((total, entry) => total + (Number(entry[key]) || 0), 0)
-    return { inputTokens: sum('inputTokens'), cachedInputTokens: sum('cachedInputTokens'), outputTokens: sum('outputTokens'), reasoningOutputTokens: sum('reasoningOutputTokens') }
+    const total = {
+      inputTokens: sum('inputTokens'),
+      cachedInputTokens: sum('cachedInputTokens'),
+      outputTokens: sum('outputTokens'),
+      reasoningOutputTokens: sum('reasoningOutputTokens'),
+    }
+    const lastEntry = entries.at(-1)
+    const last = {
+      inputTokens: Number(lastEntry.inputTokens) || 0,
+      cachedInputTokens: Number(lastEntry.cachedInputTokens) || 0,
+      outputTokens: Number(lastEntry.outputTokens) || 0,
+      reasoningOutputTokens: Number(lastEntry.reasoningOutputTokens) || 0,
+    }
+    const ctxUsage = this.contextUsage(ctx, id)
+    return {
+      ...total,
+      total,
+      last,
+      contextUsed: ctxUsage?.used ?? (last.inputTokens + last.outputTokens),
+      contextWindow: ctxUsage?.size ?? this.contextWindow(session?.model ?? null),
+      model: session?.model ?? null,
+    }
   },
   /** A sub-agent's persisted timing, tool uses, model and token usage from its own conversation DB. */
   delegateFacts(ctx, id, { orphaned = false, status = null, live = false } = {}) {
@@ -2521,12 +2596,26 @@ export default {
   async workflowTasks(ctx, _host, threadId, { staleMs = null, settled = false } = {}) {
     const found = readAntigravityWorkflows(ctx.env, threadId)
     const now = Date.now()
+    const liveIds = new Set()
+    const settledIds = new Set()
+    if (found instanceof Map) {
+      for (const entry of found.values()) {
+        const target = entry?.status === STEP_STATUS_RUNNING ? liveIds : settledIds
+        for (const group of entry?.groups ?? []) {
+          for (const agent of group.agents ?? []) target.add(agent.id)
+        }
+      }
+    }
     const facts = new Map()
     return {
       found,
       facts: (id) => {
-        if (!facts.has(id)) facts.set(id, antigravityAgentFacts(ctx.env, id, { now, staleMs, settled, workflow: true }))
-        return facts.get(id)
+        const key = String(id ?? '').toLowerCase()
+        if (!facts.has(key)) {
+          const agentSettled = settled || (settledIds.has(key) && !liveIds.has(key))
+          facts.set(key, antigravityAgentFacts(ctx.env, key, { now, staleMs, settled: agentSettled, workflow: true }))
+        }
+        return facts.get(key)
       },
     }
   },

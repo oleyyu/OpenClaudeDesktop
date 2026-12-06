@@ -2,6 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {pathToFileURL}=require('node:url');
 const i18n=require('./i18n/index.mjs');
 const {coreSupports}=require('./core-registry.mjs');
+const {electronNodeBinary}=require('./electron-node.cjs');
 // Thrown copy reaches the renderer as is: translate it here (the coreError pattern, codex.cjs).
 const fail=source=>new Error(i18n.t(source));
 // A stop first lets the runner cancel (core stop + release, interrupted turns, worktree cleanup):
@@ -138,7 +139,8 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   // usage and generated config apart (the bridges' runner role), so neither process overwrites the other's files and
   // workflow agents never become the user's sessions.
   const env={...process.env,...(launch.env||{}),...(runnerEnv()||{}),ELECTRON_RUN_AS_NODE:'1',CODE_DESKTOP_WORKFLOW_RUNNER:'1',...(launch.env?.ELECTRON_RUN_AS_NODE?{CODE_DESKTOP_CORE_RUN_AS_NODE:'1'}:{})};for(const key of AGENT_TOOLS_ENV)delete env[key];
-  let child;try{child=spawn(path.join(__dirname,'workflow-child.mjs'),[],{cwd,detached:true,stdio:['ignore','ignore','pipe','ipc'],env});}catch(error){record({type:'settled',status:'failed',error:error.message});settle();return run;}
+  const execPath=electronNodeBinary();
+  let child;try{child=spawn(path.join(__dirname,'workflow-child.mjs'),[],{cwd,detached:true,stdio:['ignore','ignore','pipe','ipc'],env,...(execPath!==process.execPath?{execPath}:{})});}catch(error){record({type:'settled',status:'failed',error:error.message});settle();return run;}
   let stderr='',outcome=null,stopRequested=false,quitStop=false,killTimer=null;
   const completion=new Promise(resolve=>{
    child.stderr?.on('data',data=>{stderr=(stderr+data).slice(-8000);});

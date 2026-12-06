@@ -180,7 +180,8 @@ export function useMcpAppTranscript({ sessionId, onPrefillComposer }) {
   const prefill = useRef(onPrefillComposer);
   prefill.current = onPrefillComposer;
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId) return undefined;
+    ensureMcpAppServers(sessionId);
     prefillers.set(sessionId, prefill);
     return () => { if (prefillers.get(sessionId) === prefill) prefillers.delete(sessionId); };
   }, [sessionId]);
@@ -199,7 +200,11 @@ export function useMcpAppTranscript({ sessionId, onPrefillComposer }) {
  */
 export function useMcpAppRowGrouping(sessionId, ownerId = null) {
   noteNestedOwner(sessionId, ownerId); // before the rows render (they resolve their sessionKey through it)
-  const isMcpAppTool = useMcpAppToolMatcher(mcpAppSessionOf(sessionId));
+  const targetSession = mcpAppSessionOf(sessionId);
+  const isMcpAppTool = useMcpAppToolMatcher(targetSession);
+  useEffect(() => {
+    if (targetSession) ensureMcpAppServers(targetSession);
+  }, [targetSession]);
   return useMemo(() => {
     const isMcpAppItem = item => mcpAppRowKind(item, isMcpAppTool) === MCP_APP_ROW;
     return (groupFn, items, ...args) => groupAroundMcpAppRows(groupFn, items, isMcpAppItem, ...args);

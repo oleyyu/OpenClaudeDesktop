@@ -60,10 +60,20 @@ const assistantOf = (value) => {
 let assistant = (() => {
   try { return assistantOf(globalThis.desktop?.appearance?.assistant); } catch { return 'DeepSeek'; }
 })();
+const assistantListeners = new Set();
 export function getAssistantName() { return assistant; }
-/** Main process / tests only; the renderer reloads instead. A name or the running core's descriptor. */
+/** Subscribe to hot in-place assistant name changes (e.g., switching agent cores without reloading the window). */
+export function subscribeAssistantName(listener) {
+  if (typeof listener !== 'function') return () => {};
+  assistantListeners.add(listener);
+  return () => { assistantListeners.delete(listener); };
+}
+/** Sets the active assistant name and notifies subscribers (main process, renderer hot core switch, and tests). */
 export function setAssistantName(name) {
-  assistant = assistantOf(name);
+  const next = assistantOf(name);
+  if (next === assistant) return assistant;
+  assistant = next;
+  for (const listener of [...assistantListeners]) { try { listener(assistant); } catch {} }
   return assistant;
 }
 const ASSISTANT_WORD = /(?<!by )DeepSeek(?!\s*(?:Harness|API|Platform|platform|official|balance|account|usage|provider|models|blue|平台|官方|余额|账户|账号|用量|模型|蓝|管理)|’s (?:official|models|balance|prices)|’s\.|')/g;

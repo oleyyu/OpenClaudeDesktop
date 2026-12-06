@@ -232,10 +232,72 @@ test('a core that cannot defer tools gets the deferred groups through load_tools
   assert.match(loaded.result.content[0].text, /^Loaded demo: whoami, picture, broken, uses-service\./);
   assert.ok(answeredAt >= listedAt, 'the result follows the list');
   assert.ok(answeredAt - startedAt < 1500, 'and does not wait for the timeout once the list was read');
-  assert.deepEqual(second.result.tools.map((tool) => tool.name), ['whoami', 'picture', 'broken', 'uses-service'], 'loaded, and no loader left');
+  assert.deepEqual(second.result.tools.map((tool) => tool.name), ['load_tools', 'whoami', 'picture', 'broken', 'uses-service'], 'loader stays in place and newly loaded group appends at the tail');
+  assert.deepEqual(second.result.tools[0], first.result.tools[0], 'load_tools schema and description stay byte-identical');
   assert.deepEqual(host.listTools().map((tool) => tool.name), ['whoami', 'picture', 'broken', 'uses-service'], 'without a connection: every tool');
   const again = await server.request('tools/call', { name: 'load_tools', arguments: { groups: ['demo'] } });
   assert.match(again.result.content[0].text, /^Already loaded: demo\./);
+});
+
+test('listTools appends dynamically loaded groups strictly at the tail in load order; stableLoadTool=false preserves legacy shrinking mode', async (t) => {
+  const modules = [
+    { group: 'eager', tools: [{ name: 'always_on', description: 'Eager', inputSchema: { type: 'object', properties: {} }, handler: async () => 'ok' }] },
+    { group: 'alpha', tools: [{ name: 'alpha_tool', description: 'Alpha', inputSchema: { type: 'object', properties: {} }, handler: async () => 'a' }] },
+    { group: 'zeta', tools: [{ name: 'zeta_tool', description: 'Zeta', inputSchema: { type: 'object', properties: {} }, handler: async () => 'z' }] },
+  ];
+  const host = createAgentToolsHost({
+    modules, tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'agent-tools-order-')),
+    resolveSession: (id) => (id ? { id, cwd: '/work' } : null),
+    deferredGroups: () => ['alpha', 'zeta'],
+    logger: { warn() {}, log() {} },
+  });
+  await host.start();
+  t.after(() => host.stop());
+  const server = mcp({ ...host.launchEnv(), CODE_DESKTOP_AGENT_SESSION: 'thread-a' });
+  t.after(() => server.child.kill());
+  await server.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  const initial = (await server.request('tools/list', {})).result.tools;
+  assert.deepEqual(initial.map((tool) => tool.name), ['always_on', 'load_tools']);
+
+  // Load "zeta" first, then "alpha" (which precedes "zeta" in module definition order): prefix must remain append-only.
+  const loadZeta = server.request('tools/call', { name: 'load_tools', arguments: { groups: ['zeta'] } });
+  const afterZeta = (await server.request('tools/list', {})).result.tools;
+  await loadZeta;
+  assert.deepEqual(afterZeta.map((tool) => tool.name), ['always_on', 'load_tools', 'zeta_tool']);
+  assert.equal(JSON.stringify(afterZeta.slice(0, initial.length)), JSON.stringify(initial));
+
+  const loadAlpha = server.request('tools/call', { name: 'load_tools', arguments: { groups: ['alpha'] } });
+  const afterAlpha = (await server.request('tools/list', {})).result.tools;
+  await loadAlpha;
+  assert.deepEqual(afterAlpha.map((tool) => tool.name), ['always_on', 'load_tools', 'zeta_tool', 'alpha_tool']);
+  assert.equal(JSON.stringify(afterAlpha.slice(0, afterZeta.length)), JSON.stringify(afterZeta));
+  await server.close();
+
+  // Explicit legacy unstable mode: load_tools shrinks and disappears once nothing remains pending.
+  const legacy = createAgentToolsHost({
+    modules, tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'agent-tools-legacy-')),
+    resolveSession: (id) => (id ? { id, cwd: '/work' } : null),
+    deferredGroups: () => ['alpha', 'zeta'],
+    stableLoadTool: () => false,
+    logger: { warn() {}, log() {} },
+  });
+  await legacy.start();
+  t.after(() => legacy.stop());
+  const legacyServer = mcp({ ...legacy.launchEnv(), CODE_DESKTOP_AGENT_SESSION: 'thread-a' });
+  t.after(() => legacyServer.child.kill());
+  await legacyServer.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  const l0 = (await legacyServer.request('tools/list', {})).result.tools;
+  assert.deepEqual(l0.map((tool) => tool.name), ['always_on', 'load_tools']);
+  const lLoad1 = legacyServer.request('tools/call', { name: 'load_tools', arguments: { groups: ['alpha'] } });
+  const l1 = (await legacyServer.request('tools/list', {})).result.tools;
+  await lLoad1;
+  assert.deepEqual(l1.map((tool) => tool.name), ['always_on', 'alpha_tool', 'load_tools']);
+  assert.deepEqual(l1.at(-1).inputSchema.properties.groups.items.enum, ['zeta']);
+  const lLoad2 = legacyServer.request('tools/call', { name: 'load_tools', arguments: { groups: ['zeta'] } });
+  const l2 = (await legacyServer.request('tools/list', {})).result.tools;
+  await lLoad2;
+  assert.deepEqual(l2.map((tool) => tool.name), ['always_on', 'alpha_tool', 'zeta_tool']);
+  await legacyServer.close();
 });
 
 test('load_tools answers after a timeout when the core never lists again, and a restarted server keeps the loaded groups', async (t) => {
@@ -267,7 +329,7 @@ test('load_tools answers after a timeout when the core never lists again, and a 
   t.after(() => second.child.kill());
   await second.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   const listed = await second.request('tools/list', {});
-  assert.deepEqual(listed.result.tools.map((tool) => tool.name), ['whoami', 'picture', 'broken', 'uses-service']);
+  assert.deepEqual(listed.result.tools.map((tool) => tool.name), ['load_tools', 'whoami', 'picture', 'broken', 'uses-service']);
   await second.close();
   // Another folder's server starts with nothing loaded.
   const elsewhere = inFolder(other);

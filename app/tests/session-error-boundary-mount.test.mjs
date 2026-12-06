@@ -22,7 +22,7 @@ const occurrences = (text, needle) => text.split(needle).length - 1;
 const h = React.createElement;
 const MESSAGE = 'Something went wrong loading this session.';
 
-let server, Mount, Expansion, I18n;
+let server, Mount, Expansion, I18n, Reporter;
 before(async () => {
   // ws: false — no WebSocket server, so the test listens on no port.
   server = await createServer({ configFile: false, root: app, plugins: [react()],
@@ -30,6 +30,7 @@ before(async () => {
   Mount = await server.ssrLoadModule('/src/source-session-error-boundary.jsx');
   Expansion = await server.ssrLoadModule('/src/tool-group-expansion.mjs');
   I18n = await server.ssrLoadModule('/electron/i18n/index.mjs');
+  Reporter = await server.ssrLoadModule('/src/render-error-reporter.mjs');
 });
 after(async () => { await server?.close(); });
 
@@ -179,7 +180,7 @@ test('a child that throws while rendering shows fV (original DOM); Try again re-
     // shared-19 T9's own DOM: the full-screen column, the danger message, one Try again button.
     const page = container.find(node => node.getAttribute?.('class') === 'min-h-screen flex flex-col items-center justify-center px-4');
     assert.ok(page, 'T9 root');
-    assert.ok(container.find(node => node.getAttribute?.('class') === 'text-danger mb-6 text-lg font-medium' && node.textContent === MESSAGE));
+    assert.ok(container.find(node => node.getAttribute?.('class') === 'text-danger mb-6 text-heading font-semibold' && node.textContent === MESSAGE));
     const button = buttonOf(container);
     assert.ok(button && button.textContent.includes('Try again'));
     assert.equal(container.textContent.includes('Back to landing page'), false);
@@ -253,8 +254,117 @@ test('zh-CN: the fallback message and Try again come from the local catalog', as
       assert.equal(buttonOf(container).textContent, '重试');
     });
   } finally { I18n.setLocale(previous); }
-  const zh = (await import('../electron/i18n/zh-CN/session.mjs')).default;
-  assert.equal(zh[MESSAGE], '加载此会话时出错。');
+    const zh = (await import('../electron/i18n/zh-CN/session.mjs')).default;
+    assert.equal(zh[MESSAGE], '加载此会话时出错。');
+});
+
+test('transient render error logs via reportRenderError and auto-recovers once; persistent errors stay on fallback without looping', async () => {
+  const { toolGroupExpansion, groupExpansionKey } = Expansion;
+  toolGroupExpansion.set(groupExpansionKey('s-transient', 'g1'), true);
+  toolGroupExpansion.set(groupExpansionKey('s-other', 'g1'), true);
+
+  const reports = [];
+  const unsub = Reporter.onRenderErrorReported((entry) => reports.push(entry));
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  try {
+    // 1. Transient error: throws once, then succeeds on the single auto-recovery pass.
+    await withDom(async ({ dom, container, root }) => {
+      const desktopCalls = [];
+      dom.window.desktop = {
+        call: (action, payload) => {
+          desktopCalls.push([action, payload]);
+          return Promise.resolve({ ok: true });
+        },
+      };
+      const probe = paneProbe();
+      probe.failing.add('s-transient');
+
+      act(() => {
+        root.render(h(Mount.SourceSessionErrorBoundary, {
+          sessionId: 's-transient',
+          mountKey: 's-transient',
+          autoRecoverDelayMs: 15,
+          autoRecoverCooldownMs: 60_000,
+        }, h(probe.Pane, { sessionId: 's-transient' })));
+      });
+      assert.ok(container.textContent.includes(MESSAGE), 'fallback initially shown on catch');
+      assert.equal(reports.length, 1);
+      assert.equal(reports[0].metadata.component, 'EpitaxyChatPanel');
+      assert.equal(reports[0].metadata.sessionId, 's-transient');
+      assert.equal(desktopCalls.length, 1);
+      assert.equal(desktopCalls[0][0], 'log-render-error');
+
+      // Transient condition clears before the auto-recovery timer fires.
+      probe.failing.delete('s-transient');
+      await act(async () => { await wait(35); });
+      assert.ok(mounted(container, 's-transient'), 'pane automatically recovered after transient glitch');
+      assert.ok(!container.textContent.includes(MESSAGE));
+      assert.equal(toolGroupExpansion.get(groupExpansionKey('s-transient', 'g1')), undefined, 'recovering session expansion cleared');
+      assert.equal(toolGroupExpansion.get(groupExpansionKey('s-other', 'g1')), true, 'other session untouched');
+    });
+
+    // 2. Persistent error: auto-recovery tries once, logs the 2nd catch, and stops retrying within cooldown.
+    reports.length = 0;
+    await withDom(async ({ container, root }) => {
+      let attempts = 0;
+      let clock = 10_000;
+      function BrokenPane() {
+        attempts += 1;
+        throw new Error(`persistent failure #${attempts}`);
+      }
+
+      act(() => {
+        root.render(h(Mount.SourceSessionErrorBoundary, {
+          sessionId: 's-broken',
+          mountKey: 's-broken',
+          autoRecoverDelayMs: 15,
+          autoRecoverCooldownMs: 60_000,
+          now: () => clock,
+        }, h(BrokenPane)));
+      });
+      const afterInitial = attempts;
+      assert.ok(container.textContent.includes(MESSAGE));
+      assert.equal(reports.length, 1);
+
+      clock += 20;
+      await act(async () => { await wait(35); });
+      const afterSingleRetry = attempts;
+      assert.ok(afterSingleRetry > afterInitial, 'auto-recovery attempted once');
+      assert.ok(container.textContent.includes(MESSAGE), 'fallback stays latched after retry fails');
+      assert.equal(reports.length, 2, 'repeat catch is also logged');
+      assert.equal(reports[1].metadata.repeat_catch, 2);
+      assert.equal(reports[1].metadata.auto_recovery_exhausted, true);
+
+      // Waiting further inside the cooldown triggers zero additional retries.
+      clock += 100;
+      await act(async () => { await wait(40); });
+      assert.equal(attempts, afterSingleRetry, 'no infinite retry loop');
+    });
+
+    // 3. Script parse / chunk load error: never auto-recovers.
+    await withDom(async ({ container, root }) => {
+      let attempts = 0;
+      function ParseErrorPane() {
+        attempts += 1;
+        throw new SyntaxError('Unexpected end of input');
+      }
+      act(() => {
+        root.render(h(Mount.SourceSessionErrorBoundary, {
+          sessionId: 's-syntax',
+          mountKey: 's-syntax',
+          autoRecoverDelayMs: 15,
+        }, h(ParseErrorPane)));
+      });
+      const afterInitial = attempts;
+      await act(async () => { await wait(35); });
+      assert.equal(attempts, afterInitial, 'script_parse errors skip auto-recovery');
+      assert.ok(container.textContent.includes(MESSAGE));
+    });
+  } finally {
+    unsub();
+    toolGroupExpansion.forgetSession('s-other');
+  }
 });
 
 // ---------------------------------------------------------------- main.jsx, read as an AST

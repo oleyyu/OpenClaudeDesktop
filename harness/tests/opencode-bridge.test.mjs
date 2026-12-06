@@ -659,7 +659,7 @@ rl.on('line', (line) => { const m = JSON.parse(line)
   else if (m.method === 'tools/list') send({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object' } }, { name: 'peek', description: 'Peek', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }, { name: 'wipe', description: 'Wipe', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true, destructiveHint: true } }] } })
 })`)
   const cache = new McpToolCache()
-  assert.deepEqual(await cache.tools('local', { type: 'local', command: [process.execPath, script] }), [{ name: 'echo', description: 'Echo', readOnly: false }, { name: 'peek', description: 'Peek', readOnly: true }, { name: 'wipe', description: 'Wipe', readOnly: false }])
+  assert.deepEqual(await cache.tools('local', { type: 'local', command: [process.execPath, script] }), [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object' }, readOnly: false }, { name: 'peek', description: 'Peek', inputSchema: { type: 'object' }, readOnly: true }, { name: 'wipe', description: 'Wipe', inputSchema: { type: 'object' }, readOnly: false }])
   const server = http.createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk

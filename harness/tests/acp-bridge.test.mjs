@@ -304,7 +304,7 @@ test('the agent is detected from the pack, the package or the binary', () => {
 test('side questions read the projected transcript', () => {
   const transcript = sessionTranscript([{ items: [{ type: 'userMessage', content: [{ type: 'text', text: 'Q1' }] }, { type: 'agentMessage', text: 'A1' }] }])
   assert.equal(transcript.messages, 2)
-  assert.match(sideQuestionPrompt({ transcript: transcript.text, question: 'why?' }), /Side question: why\?/)
+  assert.match(sideQuestionPrompt({ transcript: transcript.text, question: 'why?' }), /Side question \(answer it from the session transcript above\): why\?/)
 })
 
 test('overlay keeps its own session database across rebuilds', () => {

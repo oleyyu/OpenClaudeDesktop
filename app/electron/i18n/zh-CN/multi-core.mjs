@@ -36,4 +36,7 @@ export default {
   'Continue in {core} with': '在 {core} 里继续，使用',
   'Hide other cores’ chats': '隐藏其他内核的聊天',
   'Show other cores’ chats': '显示其他内核的聊天',
+  'Delete {core}’s chats?': '删除 {core} 的聊天记录？',
+  'This removes {core} from the sidebar and deletes its {count} chat from OpenClaude Desktop.': '这会将 {core} 从侧边栏移除，并从 OpenClaude Desktop 删除它的 {count} 个聊天。',
+  'This removes {core} from the sidebar and deletes its {count} chats from OpenClaude Desktop.': '这会将 {core} 从侧边栏移除，并从 OpenClaude Desktop 删除它的 {count} 个聊天。',
 };

@@ -5,9 +5,9 @@ const {createKeepAwakeNotice}=require('./keep-awake-notice.cjs');
 const {createSleepInterruptions}=require('./sleep-interruption.cjs');
 // Fidelity F14: the original's first-run defaults. index.chunk-ChZ67Jhw.js preferences start with
 // notificationLevels {} and rH reads an unset level as banner (c71860c77-yvGrrWO9.js:2270 `A?.[e] ?? "banner"`);
-// ccKeepAwakeWhileWorking / ccKeepAwakeOnBattery default to true (tV: `Db(...) !== !1`). This reverses the
-// earlier "off until enabled" local policy (analysis/settings-complete-20260921/source-contract.md:10).
-const defaults={permissionNotifications:'banner',questionNotifications:'banner',completeNotifications:'banner',notificationSound:'system',drawAttention:false,keepAwake:true,keepAwakeOnBattery:true,keepAwakeEnabled:false,keepAwakeLidClosed:false,menuBarEnabled:true,archiveInactiveDays:0,worktreeLocation:'project'};
+// ccKeepAwakeWhileWorking defaults to true; ccKeepAwakeOnBattery defaults to false (plugged-in sessions always stay
+// awake while working; battery auto keep-awake is opt-in in Settings).
+const defaults={permissionNotifications:'banner',questionNotifications:'banner',completeNotifications:'banner',notificationSound:'system',drawAttention:false,keepAwake:true,keepAwakeOnBattery:false,keepAwakeEnabled:false,keepAwakeLidClosed:false,menuBarEnabled:true,archiveInactiveDays:0,worktreeLocation:'project'};
 // w13-close-cowork-ui (coworkui-scheduled-02): keepAwakeEnabled is the desktop's other keep-awake, the Scheduled page
 // banner's "Keep awake" switch (c6ad19bb9 / c1e3f823e: shared-78 MC _b("keepAwakeEnabled", !1)); asar
 // index.chunk-jPKPzV-P.js holds the computer awake while it is on (Yjr `Hy("keepAwakeEnabled")===!0?mU(Jjr):hU(Jjr)`, Kjr
@@ -77,17 +77,20 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  const prefs=()=>desktopPreferences(getConfig());
  const thermalState=()=>typeof powerMonitor.getCurrentThermalState==='function'?powerMonitor.getCurrentThermalState():'nominal';
  const isOverheated=()=>{const s=thermalState();return s==='serious'||s==='critical';};
- const hasKeepAwakeFor=(id,metadata)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(metadata[cur]?.keepAwake===true)return true;return false;};
+ const hasKeepAwakeFor=(id,metadata)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(metadata[cur]?.keepAwake===true||metadata[cur]?.keepAwakeLidClosed===true)return true;return false;};
+ const hasLidClosedAwakeFor=(id,metadata)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(metadata[cur]?.keepAwakeLidClosed===true)return true;return false;};
  const belongsTo=(id,sessionId)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(cur===sessionId)return true;return false;};
  const anyLiveWork=()=>active.size>0||workflowThreads.size>0||modelWorkflows.size>0||activeSubagents.size>0;
  const sessionLiveWork=(id)=>active.has(id)||[...workflowThreads.values()].includes(id)||[...modelWorkflows.values()].some(entry=>belongsTo(entry.threadId,id))||[...activeSubagents.entries()].some(([cid,pid])=>belongsTo(cid,id)||belongsTo(pid,id));
- const anySessionAwake=(metadata)=>{
-  for(const id of active.keys())if(hasKeepAwakeFor(id,metadata))return true;
-  for(const id of workflowThreads.values())if(hasKeepAwakeFor(id,metadata))return true;
-  for(const entry of modelWorkflows.values())if(hasKeepAwakeFor(entry.threadId,metadata))return true;
-  for(const [cid,pid] of activeSubagents.entries())if(hasKeepAwakeFor(cid,metadata)||hasKeepAwakeFor(pid,metadata))return true;
+ const anySessionMatching=(metadata,matches)=>{
+  for(const id of active.keys())if(matches(id,metadata))return true;
+  for(const id of workflowThreads.values())if(matches(id,metadata))return true;
+  for(const entry of modelWorkflows.values())if(matches(entry.threadId,metadata))return true;
+  for(const [cid,pid] of activeSubagents.entries())if(matches(cid,metadata)||matches(pid,metadata))return true;
   return false;
  };
+ const anySessionAwake=(metadata)=>anySessionMatching(metadata,hasKeepAwakeFor);
+ const anySessionLidAwake=(metadata)=>anySessionMatching(metadata,hasLidClosedAwakeFor);
  // cov0-05: index.chunk-CFJssAFf.js noteKeptAwake(e,t): only a session that still exists, is not archived, has no error
  // and is not running gets keptAwake={heldMs,endedAt:Date.now()} (here: a desktop-kept-awake event for the windows).
  // A new turn drops it (LG/Un clear e.keptAwake); turnFailed: the session's last turn failed (n.error).
@@ -102,23 +105,26 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
   systemIdleMs:typeof systemIdleMs==='function'?systemIdleMs:()=>typeof powerMonitor.getSystemIdleTime==='function'?powerMonitor.getSystemIdleTime()*1000:undefined,
   ...(keepAwakeClock?{now:keepAwakeClock}:{}),...(keepAwakeTimers?{setInterval:keepAwakeTimers.setInterval,clearInterval:keepAwakeTimers.clearInterval}:{}),...(keepAwakeLog?{log:keepAwakeLog}:{})});
  const keepAwakeSuspended=()=>keepAwake.suspended();
- // A session the user keeps awake (its row menu's 'Keep computer awake', sessionMetadata keepAwake) holds the Mac awake while it, its dynamic workflows, or its subagents run, whatever the app-wide switch.
- function power(){if(disposed)return;const p=prefs(),metadata=getConfig()?.sessionMetadata||{},live=anyLiveWork(),sessionAwake=anySessionAwake(metadata),needed=(p.keepAwake&&live||sessionAwake)&&(p.keepAwakeOnBattery||!powerMonitor.isOnBatteryPower())||p.keepAwakeEnabled===true;if(needed&&blocker===null)blocker=powerSaveBlocker.start('prevent-app-suspension');else if(!needed&&blocker!==null){powerSaveBlocker.stop(blocker);blocker=null;}
+ // 1. On AC power (!onBattery): always keep awake while any session/workflow/subagent runs, even when Settings keepAwake is off.
+ // 2. On battery: auto keep-awake for all running sessions when enabled in Settings (keepAwake && keepAwakeOnBattery),
+ //    or when a running session explicitly enables per-session keepAwake / keepAwakeLidClosed.
+ // 3. Closed-lid wake (lidBlocker) is strictly per-session (sessionMetadata[id].keepAwakeLidClosed === true).
+ function power(){if(disposed)return;const p=prefs(),metadata=getConfig()?.sessionMetadata||{},live=anyLiveWork(),onBattery=powerMonitor.isOnBatteryPower(),sessionAwake=anySessionAwake(metadata),sessionLidAwake=anySessionLidAwake(metadata),liveAwake=live&&(!onBattery||(p.keepAwake&&p.keepAwakeOnBattery)),needed=liveAwake||sessionAwake||p.keepAwakeEnabled===true;if(needed&&blocker===null)blocker=powerSaveBlocker.start('prevent-app-suspension');else if(!needed&&blocker!==null){powerSaveBlocker.stop(blocker);blocker=null;}
   const overheated=isOverheated();
   if(!overheated)thermalNotified=false;
-  const lidNeeded=needed&&p.keepAwakeLidClosed===true&&!overheated;
+  const lidNeeded=sessionLidAwake&&!overheated;
   if(lidNeeded&&!lid.isActive())lid.start();
   else if(!lidNeeded&&lid.isActive()){
    lid.stop();
-   if(overheated&&p.keepAwakeLidClosed===true&&!thermalNotified&&Notification.isSupported()){
+   if(overheated&&sessionLidAwake&&!thermalNotified&&Notification.isSupported()){
     thermalNotified=true;
     const n=new Notification({title:'OpenClaude Desktop',body:t('System temperature is high; closed-lid wake has been turned off automatically.'),silent:p.notificationSound==='none'});
     const key=Symbol();notices.set(key,n);n.on('close',()=>notices.delete(key));n.show();
    }
   }
   // cov0-05: the working hold (official Fvr "code_turn": ccKeepAwakeWhileWorking and the battery rule) is what the
-  // stayed-awake notice measures; a session's own 'Keep computer awake' hold is the other hold (wvr()) that suppresses it.
-  const working=p.keepAwake&&live,batteryOk=()=>p.keepAwakeOnBattery||!powerMonitor.isOnBatteryPower();
+  // stayed-awake notice measures; another hold (plugged-in default or per-session awake) suppresses it when the setting is off.
+  const working=p.keepAwake&&live,batteryOk=()=>p.keepAwakeOnBattery||!onBattery;
   if(working&&batteryOk())keepAwake.held();else if(keepAwake.isHeld())keepAwake.released(!p.keepAwake?'setting_off':!batteryOk()?'battery':'idle',{otherHold:needed});}
  function clearNotices(){for(const n of notices.values())n.close();notices.clear();app.dock?.setBadge('');}
  // {who}: the persona name, else the running core's assistant (i18n getAssistantName, set by main from the chosen

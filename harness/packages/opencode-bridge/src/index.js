@@ -34,14 +34,14 @@ import { LineTransport, RpcError, METHOD_NOT_FOUND, INVALID_PARAMS, invalidParam
 import { coreSettingDefs, coreSettingValue, coreSettingsEnv, coreSettingsView, storedCoreSettings } from './core-settings.js'
 import { AgentServer } from './server.js'
 import { BridgeConfig, readJson, toCodexMcp, toOpencodeMcp, writeAtomic } from './config.js'
-import { appToolsServer, appToolsPrefix, SESSION_ARG } from './app-tools.js'
+import { appToolsServer, appToolsPrefix, devtoolsServer, opencodeSubagentOverlay, subagentAppToolDenies, SESSION_ARG } from './app-tools.js'
 import { ThreadStore } from './store.js'
 import { ModelCatalog, declaredModels, splitModel, variantOf, workingWindow } from './models.js'
 import { authFile, credentialOf, providerRank, storedCredentials } from './credentials.js'
 import { freeTierActive } from './flavor.js'
 import { MIMO_TOP_RUN, Projector, actorErrorLine, actorThreadId, errorInfoOf, execSubParts, isDefaultTitle, isExecScript, mcpServerOf, messageSliceQuery, parseActorThreadId, planOf, taskPlanOf, tokenBreakdown, addBreakdown, emptyBreakdown, toolItem, turnDiff } from './projection.js'
 import { afterPlanState, agentFor, allowedExternalDirs, applyPermissionParams, configRules, decide, defaultPermission, grantScopeChanged, isReadOnlyMode, isSessionDecision, neverAsks, replyFor, sandboxPolicy, sessionGrant, sessionRules, wildcardMatch } from './policy.js'
-import { denyRules, mcpConfigSelection, mcpToolName, mergeToolSelections, toolSelectionOf, toolsListResponse } from './tools.js'
+import { SIDE_QUESTION_TOOLS, denyRules, effectiveToolSelection, mcpConfigSelection, mcpToolName, mergeToolSelections, toolSelectionOf, toolsListResponse } from './tools.js'
 import { McpToolCache } from './mcp-tools.js'
 import { PLUGIN_FILE } from './plugin.js'
 import { OAuthCallbacks, callbackOf } from './oauth-callback.js'
@@ -81,6 +81,13 @@ export const OPENCODE_PROGRESS_NOTE = [
 ].join('\n')
 export function opencodeNeedsProgressNote(model) {
   return typeof model === 'string' && /(?:deepseek|refuseless|gemini)/i.test(model)
+}
+/** The sub-agent's agent id (`explore`, `general`, …) from 2.x `info.agent` or 1.x/MiMo's `(@agent[ subagent])` title suffix. */
+export function subagentNameOf(info) {
+  if (typeof info?.agent === 'string' && info.agent.trim()) return info.agent.trim()
+  const title = typeof info?.title === 'string' ? info.title.trim() : ''
+  const tagged = /\(@([A-Za-z0-9_-]+)(?:\s+subagent)?\)\s*$/.exec(title)
+  return tagged ? tagged[1] : null
 }
 // MiMo's built-in slash commands whose descriptions it translates itself (cli/cmd/tui/i18n/slash-command.ts).
 const MIMO_BUILTIN_COMMANDS = new Set(['init', 'review', 'dream', 'distill', 'goal', 'deep-research'])
@@ -367,6 +374,7 @@ export class Bridge {
     if (!this.config.runnerDir) sweepRunnerFolders(stateDir)
     // OpenClaude Desktop's own tools server (app-tools.js; registered by the config overlay), or null.
     this.appTools = appToolsServer(env)
+    this.devtools = this.appTools ? devtoolsServer(env) : null
     this.store = new ThreadStore(stateDir)
     this.settingsFile = path.join(stateDir, 'settings.json')
     // Custom providers list only the models the user added (models.js declaredModels).
@@ -879,13 +887,14 @@ export class Bridge {
     // front: nobody sees its title, and OpenCode and MiMo would spend a model request generating one per agent
     // (SessionPrompt.ensureTitle skips a session created with a title).
     const workflowAgent = this.clientName === WORKFLOW_CLIENT
+    const sessionless = workflowAgent || params?.ephemeral === true || params?.codeDesktop?.appTools === false
     // OpenCode 2.x: one POST /api/session with the ruleset, agent, model and metadata (v2/session.js).
     if (this.v2) {
       const [{ info, rules }] = await Promise.all([
-        this.createSessionV2(params, cwd, { workflowAgent, ...(workflowAgent ? { title: WORKFLOW_TITLE } : {}) }),
+        this.createSessionV2(params, cwd, { workflowAgent, sessionless, ...(workflowAgent ? { title: WORKFLOW_TITLE } : {}) }),
         this.mcpNamesByDir?.has(cwd) ? null : this.refreshMcpNames(cwd),
       ])
-      this.store.update(info.id, { cwd: info.directory ?? cwd, createdBy: 'code-desktop', ...(workflowAgent ? { workflowAgent: true, runnerPid: process.pid } : {}) })
+      this.store.update(info.id, { cwd: info.directory ?? cwd, createdBy: 'code-desktop', ...(workflowAgent ? { workflowAgent: true, runnerPid: process.pid } : {}), ...(sessionless ? { sessionless: true } : {}), ...(params?.ephemeral === true ? { ephemeral: true } : {}) })
       const thread = new LiveThread(this, { info })
       thread.projector.load([])
       thread.appliedRules = JSON.stringify(rules)
@@ -903,7 +912,7 @@ export class Bridge {
     created?.(info)
     // runnerPid: the runner bridge that owns the session; it deletes it when it stops, and the app's bridge deletes one a
     // runner left behind (removeWorkflowSessions): a workflow agent's session never lands in the user's own history.
-    this.store.update(info.id, { cwd: info.directory ?? cwd, createdBy: 'code-desktop', ...(workflowAgent ? { workflowAgent: true, runnerPid: process.pid } : {}) })
+    this.store.update(info.id, { cwd: info.directory ?? cwd, createdBy: 'code-desktop', ...(workflowAgent ? { workflowAgent: true, runnerPid: process.pid } : {}), ...(sessionless ? { sessionless: true } : {}), ...(params?.ephemeral === true ? { ephemeral: true } : {}) })
     const thread = new LiveThread(this, { info })
     thread.projector.load([])
     this.threads.set(info.id, thread)
@@ -1126,7 +1135,7 @@ export class Bridge {
       seen.add(info.id)
       const meta = this.store.get(info.id)
       // A workflow agent's session (the runner's bridge started it) is never one of the user's.
-      if (meta.deleted || meta.hidden || meta.workflowAgent === true) return null
+      if (meta.deleted || meta.hidden || meta.ephemeral === true || meta.workflowAgent === true) return null
       // A thread of the other engine (v2/threads.js): kept for it, not listed here.
       if (this.otherEngineThread(meta)) return null
       if (info.parentID ? !wantChildren : !wantRoots) return null
@@ -1381,6 +1390,8 @@ export class Bridge {
     const agents = await this.agentList(directory)
     const config = await this.mergedConfig(directory).catch(() => ({}))
     const own = isRecord(config?.agent) ? config.agent : {}
+    const bridgeOverlay = !this.v2 && this.appTools && !this.config.runnerDir ? opencodeSubagentOverlay(this.appTools, this.devtools) : {}
+    const userConfigured = (name) => Object.hasOwn(own, name) && JSON.stringify(own[name]) !== JSON.stringify(bridgeOverlay[name])
     const fallback = await this.primaryAgent(directory)
     const dirs = this.agentDirs(directory)
     // An agent defined by a markdown file of its own (the project's or the global agents folder): where it lives, so
@@ -1407,7 +1418,7 @@ export class Bridge {
           mode: agent.mode,
           primary: agent.mode !== 'subagent',
           model: agent.model?.providerID && modelID ? `${agent.model.providerID}/${modelID}` : null,
-          scope: file?.scope ?? (native && !Object.hasOwn(own, name) ? 'builtin' : 'user'),
+          scope: file?.scope ?? (native && !userConfigured(name) ? 'builtin' : 'user'),
           ...(file ? { path: file.path, removable: true } : {}),
           default: name === fallback,
         }
@@ -3017,7 +3028,7 @@ export class Bridge {
       if (type === 'session.error') done('error')
     })
     try { for (const entry of await this.api('GET', `/session/${encodeURIComponent(fork.id)}/message`, { directory: source.cwd })) copied.add(entry.info.id) } catch {}
-    const runtime = { root: fork.id, cwd: source.cwd, systemPrompt: source.custom?.systemPrompt || SIDE_PROMPT, instructions: null, modelParams: source.custom?.modelParams ?? null, sandbox: { mode: 'read-only', roots: [], network: false } }
+    const runtime = { root: fork.id, cwd: source.cwd, systemPrompt: source.custom?.systemPrompt || SIDE_PROMPT, instructions: null, modelParams: source.custom?.modelParams ?? null, sandbox: { mode: 'read-only', roots: [], network: false }, sideQuestion: true, tools: SIDE_QUESTION_TOOLS }
     writeAtomic(path.join(this.config.runtimeDir, 'sessions', `${safeId(fork.id)}.json`), JSON.stringify(runtime))
     let cancelled = false
     const cleanup = async () => {
@@ -3029,7 +3040,7 @@ export class Bridge {
     this.sideQuestions.get(requestId)?.cancel()
     this.sideQuestions.set(requestId, { cancel: () => { cancelled = true; done('cancelled'); void this.api('POST', `/session/${encodeURIComponent(fork.id)}/abort`, { directory: source.cwd }).catch(() => {}) } })
     try {
-      await this.api('PATCH', `/session/${encodeURIComponent(fork.id)}`, { directory: source.cwd, body: { permission: [{ permission: '*', pattern: '*', action: 'deny' }] } })
+      await this.api('PATCH', `/session/${encodeURIComponent(fork.id)}`, { directory: source.cwd, body: { permission: denyRules(SIDE_QUESTION_TOOLS, this.flavor, { sideQuestion: true, appTools: this.appTools, devtools: this.devtools }) } })
       prompted = true
       const route = `/session/${encodeURIComponent(fork.id)}/${this.flavor.promptRoute === 'message' ? 'message' : 'prompt_async'}`
       void this.api('POST', route, { directory: source.cwd, timeout: 12 * 3600000, body: { parts: [{ type: 'text', text: promptText }], model: { providerID: model.providerID, modelID: model.modelID }, agent: sideAgent } }).catch((error) => { this.log(`side question prompt: ${error?.message}`); done('error') })
@@ -3319,6 +3330,25 @@ export class LiveThread {
   get store() { return this.bridge.store }
   get flavor() { return this.bridge.flavor }
   get rootThread() { return this.root ?? this }
+  subagentName() { return this.root ? subagentNameOf(this.info) : null }
+
+  /**
+   * The OpenClaude Desktop session id this thread (or its root) names on `code_desktop` calls, or null for sessionless
+   * helper threads, `/btw` side sessions, workflow runner agents, or sessions whose written runtime file has none.
+   */
+  appToolsSession() {
+    if (!this.bridge.appTools || this.bridge.config.runnerDir) return null
+    const root = this.rootThread
+    if (root.sessionless === true) return null
+    const meta = this.bridge.store.get(root.id)
+    if (meta.workflowAgent === true || meta.sessionless === true || meta.hidden === true) return null
+    const existing = readJson(path.join(this.bridge.config.runtimeDir, 'sessions', `${safeId(root.id)}.json`), undefined)
+    if (existing !== undefined) {
+      const named = existing?.appTools?.session
+      return typeof named === 'string' && named ? named : null
+    }
+    return root.id
+  }
 
   emit(method, params) {
     if (this.closed) return
@@ -3654,7 +3684,15 @@ export class LiveThread {
    */
   rules(extra = [], userRules = []) {
     const root = this.rootThread
-    const deny = [...denyRules(root.tools, this.bridge.flavor), ...this.bridge.disabledSkills().map((name) => ({ permission: 'skill', pattern: name, action: 'deny' }))]
+    const appSession = this.appToolsSession()
+    const subagentDenies = this.root && appSession
+      ? subagentAppToolDenies(this.subagentName(), this.bridge.appTools, this.bridge.devtools).map((permission) => ({ permission, pattern: '*', action: 'deny' }))
+      : []
+    const deny = [
+      ...denyRules(root.tools, this.bridge.flavor, { appTools: this.bridge.appTools, devtools: this.bridge.devtools, appToolsSession: appSession }),
+      ...subagentDenies,
+      ...this.bridge.disabledSkills().map((name) => ({ permission: 'skill', pattern: name, action: 'deny' })),
+    ]
     const flavor = this.bridge.flavor
     // MiMo's own `workflow` tool only when Dynamic workflows run on its engine (Permission.disabled drops a `*` deny).
     if (flavor.id === 'mimo' && root.dynamicWorkflows !== true) deny.push({ permission: 'workflow', pattern: '*', action: 'deny' })
@@ -3671,7 +3709,7 @@ export class LiveThread {
     const options = {
       readTools: this.bridge.readTools(), planPaths: this.bridge.planPaths(this.cwd), planDirs: this.bridge.planDirs(root.cwd), deny: [],
       modeRules: flavor.modeRules === true, roots: root.permission.extraRoots ?? [], grants: root.sessionGrants ?? [], hiddenSkills: flavor.hiddenSkills ?? [], userRules,
-      ...(this.bridge.appTools ? { appToolsPrefix: appToolsPrefix(this.bridge.appTools) } : {}),
+      ...(this.bridge.appTools && appSession ? { appToolsPrefix: appToolsPrefix(this.bridge.appTools) } : {}),
     }
     return [...sessionRules(root.permission, options), ...extra, ...deny]
   }
@@ -3705,11 +3743,13 @@ export class LiveThread {
   writeRuntime() {
     if (this.actor) return
     const root = this.rootThread
+    const appSession = this.appToolsSession()
+    const hasAppTools = Boolean(this.bridge.appTools && appSession)
     // MiMo's MCP client never hands a server's instructions to the model: OpenClaude Desktop's (the preview auto-verify
     // workflow) go with the session's own.
     // With the user's own system prompt nothing the system wrote goes with it (root.custom.systemPrompt).
-    const appToolsText = this.bridge.flavor.id === 'mimo' && !root.custom?.systemPrompt ? this.bridge.appTools?.instructions ?? null : null
-    const progressNote = this.bridge.flavor.id === 'opencode' && !root.custom?.systemPrompt && Boolean(this.bridge.appTools)
+    const appToolsText = this.bridge.flavor.id === 'mimo' && !root.custom?.systemPrompt && hasAppTools ? this.bridge.appTools?.instructions ?? null : null
+    const progressNote = this.bridge.flavor.id === 'opencode' && !root.custom?.systemPrompt && hasAppTools
       && this.bridge.store.get(root.id)?.workflowAgent !== true && opencodeNeedsProgressNote(root.model)
       ? OPENCODE_PROGRESS_NOTE : null
     const instructions = [root.custom?.instructions, root.custom?.developer, appToolsText, progressNote].filter(Boolean).join('\n\n') || null
@@ -3718,18 +3758,21 @@ export class LiveThread {
     const editGuard = this.bridge.flavor.modeRules && isReadOnlyMode(root.permission.mode)
       ? { cwd: root.cwd, planDirs: this.bridge.planDirs(root.cwd), planSegment: `${path.sep}.${this.bridge.flavor.dataDir}${path.sep}plans${path.sep}` }
       : null
+    const runtimeTools = this.bridge.v2
+      ? effectiveToolSelection(root.tools, { appTools: this.bridge.appTools, devtools: this.bridge.devtools, appToolsSession: appSession })
+      : null
     const runtime = {
       // A sub-agent gets the root's custom prompt too, so no built-in prose reaches it either.
       root: root.id, cwd: this.cwd, systemPrompt: root.custom?.systemPrompt ?? null, instructions: this.root ? null : instructions,
       modelParams: root.custom?.modelParams ?? null, sandbox: sandboxPolicy(root.permission, { cwd: root.cwd, tmp: this.bridge.tmpRoots }), editGuard,
       // OpenClaude Desktop's tools: the plugin names the app thread (the root, for a sub-agent) on each call of one of them.
-      ...(this.bridge.appTools ? { appTools: { prefix: appToolsPrefix(this.bridge.appTools), session: root.id } } : {}),
+      ...(hasAppTools ? { appTools: { prefix: appToolsPrefix(this.bridge.appTools), session: appSession } } : {}),
       // OpenCode 2.x: the plugin's permission.evaluate answers from the mode in-process (v2/plugin.js).
       ...(this.bridge.v2 ? { policy: this.policyV2() } : {}),
       // OpenCode 2.x's prompt budget switches, each only when set (v2/plugin.js session context): the tool selection,
       // for the tools the ruleset can't take out of a request (v2 checks them under another action than their name),
       // the short skill catalog, and the session's own text behind everything shared. A sub-agent has its root's.
-      ...(this.bridge.v2 && root.tools ? { tools: root.tools } : {}),
+      ...(runtimeTools ? { tools: runtimeTools } : {}),
       ...(this.bridge.v2 && root.skillCatalog === 'compact' ? { skillCatalog: 'compact' } : {}),
       ...(this.bridge.v2 && stablePrefixOf(root.stablePrefix) ? { stablePrefix: stablePrefixOf(root.stablePrefix) } : {}),
     }
@@ -4008,6 +4051,7 @@ export class LiveThread {
 
   async interrupt(expectedTurnId) {
     if (expectedTurnId && expectedTurnId !== this.activeTurn?.id) return
+    if (!expectedTurnId && !this.activeTurn && !this.busy && !this.startingTurn && !this.pending.size && !(this.ownInboxV2?.size)) return
     if (this.bridge.v2) return this.interruptV2()
     const turnId = this.activeTurn?.id
     for (const entry of [...this.pending.values()]) entry.abort('Turn interrupted.')

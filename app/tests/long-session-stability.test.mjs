@@ -9,10 +9,11 @@ import { emptyState, reduce, MAX_LIVE_COMMAND_OUTPUT_CHARS, appendBoundedOutput 
 import { createRendererEventBatcher } from "../src/event-batcher.mjs";
 import { codeTranscriptEntries } from "../src/code-transcript-entries.mjs";
 import { stabilizeTranscriptEntries } from "../src/code-transcript-entry-cache.mjs";
+import { reportRenderError, serializeRenderError, onRenderErrorReported } from "../src/render-error-reporter.mjs";
 
 const require = createRequire(import.meta.url);
 const { createStreamCoalescer } = require("../electron/stream-coalescer.cjs");
-const { createRendererRecovery } = require("../electron/renderer-recovery.cjs");
+const { createRendererRecovery, createRenderErrorLogger } = require("../electron/renderer-recovery.cjs");
 
 test("stream-coalescer merges rapid deltas and flushes strictly before non-delta events", () => {
   const emitted = [];
@@ -76,6 +77,80 @@ test("renderer-recovery logs crashes, bounds auto-reload loops, and skips clean-
     assert.equal(lines[1].reason, "oom");
     assert.equal(lines[1].sessionId, "s1");
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("render-error-logger and reportRenderError persist structured boundary errors and bound log size", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oc-render-err-"));
+  const logFile = path.join(dir, "logs", "renderer-errors.log");
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  try {
+    const logger = createRenderErrorLogger({
+      logFile,
+      now: () => 1_700_000_000_000,
+      maxLogBytes: 4096,
+    });
+    const ipcCalls = [];
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      writable: true,
+      value: {
+        desktop: {
+          call: (action, payload) => {
+            ipcCalls.push([action, payload]);
+            if (action === "log-render-error") {
+              return Promise.resolve(logger.record({
+                windowKey: "main",
+                sessionId: "fallback-session",
+                error: payload.error,
+                metadata: payload.metadata,
+              }));
+            }
+            return Promise.resolve({});
+          },
+        },
+      },
+    });
+
+    const seen = [];
+    const unsub = onRenderErrorReported((payload) => seen.push(payload));
+    const boom = new TypeError("Cannot read properties of undefined (reading 'turnId')");
+    boom.cause = new Error("upstream state mismatch");
+    reportRenderError(boom, {
+      source: "render_error_boundary",
+      component: "EpitaxyChatPanel",
+      sessionId: "bdb6c47d-349c-4a8e-a4c0-979282bbed01",
+      render_error_class: "render",
+      feature: "epitaxy",
+    });
+    unsub();
+
+    assert.equal(seen.length, 1);
+    assert.equal(ipcCalls.length, 1);
+    assert.equal(ipcCalls[0][0], "log-render-error");
+
+    // Fallback sessionId is used when metadata omits sessionId, and log file rotates cleanly.
+    for (let i = 0; i < 6; i++) {
+      reportRenderError(new Error(`repeat error ${i} ${"x".repeat(120)}`), {
+        source: "code_transcript_boundary",
+        component: "CodeTranscriptBoundary",
+        componentStack: `\n    in Row${i}\n    in CodeTranscriptBoundary`,
+      });
+    }
+
+    const raw = fs.readFileSync(logFile, "utf8");
+    assert.ok(Buffer.byteLength(raw, "utf8") <= 4096, "rotated log stays strictly within maxLogBytes");
+    const entries = raw.trim().split("\n").map((line) => JSON.parse(line));
+    assert.ok(entries.length >= 2);
+    const last = entries.at(-1);
+    assert.equal(last.sessionId, "fallback-session");
+    assert.equal(last.component, "CodeTranscriptBoundary");
+    assert.match(last.componentStack, /CodeTranscriptBoundary/);
+    assert.equal(serializeRenderError("plain string error").message, "plain string error");
+  } finally {
+    if (prevWindow) Object.defineProperty(globalThis, "window", prevWindow);
+    else delete globalThis.window;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

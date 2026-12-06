@@ -17,6 +17,7 @@ const require = createRequire(import.meta.url);
 const pkg = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8'));
 const packager = (file) => import(pathToFileURL(path.join(app, 'node_modules/@electron/packager/dist', file)).href);
 const asar = () => import(pathToFileURL(path.join(app, 'node_modules/@electron/asar/lib/asar.js')).href);
+const { electronNodeBinary } = require('../electron/electron-node.cjs');
 const TMP = '/private/tmp/claude-501';
 
 function packagerArgs(script) {
@@ -39,7 +40,7 @@ test.before(async () => {
   filter = userPathFilter(opts);
 });
 
-const TOOL_FILES = ['agent-tools-server.mjs', 'agent-tools-opencode.mjs', 'agent-tools-host.cjs', 'agent-tools-instructions.cjs', 'agent-tool-approval.cjs', 'agent-tools/preview.mjs', 'agent-tools/terminal.mjs',
+const TOOL_FILES = ['agent-tools-server.mjs', 'agent-tools-opencode.mjs', 'agent-tools-host.cjs', 'agent-tools-instructions.cjs', 'agent-tool-approval.cjs', 'electron-node.cjs', 'agent-tools/preview.mjs', 'agent-tools/terminal.mjs',
   'preview-launch.mjs', 'terminal-model.mjs',
   // preview-launch.mjs imports the official autoPort/port checks (R3b-preview, scripts/extract-r3b-preview.mjs).
   'generated/r3b-preview-launch-fields.mjs'];
@@ -150,7 +151,7 @@ test('from inside app.asar, Electron as Node runs the host with the real tool mo
     assert.equal(run.status, 0, run.stderr || run.stdout);
     const result = JSON.parse(run.stdout.trim().split('\n').pop());
     assert.equal(result.asar, true, 'the host ran from inside app.asar');
-    assert.equal(result.command, electron, 'the server runs on the app binary');
+    assert.equal(result.command, electronNodeBinary({ execPath: electron, platform: process.platform, isElectron: true }), 'the server runs on the LSUIElement Helper binary on macOS (app binary elsewhere)');
     assert.deepEqual(result.args, [path.join(out, 'app.asar/electron/agent-tools-server.mjs')], 'the server script is the one inside app.asar');
     assert.deepEqual(result.env, { ELECTRON_RUN_AS_NODE: '1' });
     assert.equal(result.protocol, '2025-06-18');

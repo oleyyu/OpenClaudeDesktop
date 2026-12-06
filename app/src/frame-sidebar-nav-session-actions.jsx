@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect } from "react";
 import { openNavSessionMenu } from "./frame-sidebar-nav-host.jsx";
 import { XS as codeRowSelection } from "./generated/code-current-v4/chunk-shared-6.mjs";
 import { openNavMultiMenu } from "./sidebar-multi-menu-bridge.mjs";
+import { longPressMultiSelectStore } from "./sidebar-longpress-multiselect-model.mjs";
 
 // The last right-click's target: the anchor the host menu returns focus to when it opens at a point.
 let lastContextTarget = null;
@@ -42,9 +43,11 @@ export function CodeSidebarActionsGate({ children }) {
     onOpenChange?.(false);
     // U-29: official Fn `multi: ln(Zt(c), c)` (shared-6 PC): a selection of two or more Code rows holding this row opens
     // the multi menu (ce4f4374c st) over every selected row; a bulk action then settles the nav's selection.
+    // While long-press multi-select mode is active, clicking the right-side "..." button (!point) keeps single-row actions.
     const selected = [...codeRowSelection.getState().selectedKeys];
     const ids = selected.filter((key) => key.startsWith("code:")).map((key) => key.slice(5));
     if (ids.length > 1 && ids.includes(id)
+      && (!longPressMultiSelectStore.isActive() || point)
       && openNavMultiMenu(ids, { anchor, point, onSettled: () => codeRowSelection.getState().clear() })) return;
     openNavSessionMenu(id, { anchor, point });
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- once per opened session menu

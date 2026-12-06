@@ -34,6 +34,7 @@ export * from "./source-transcript-rows-adapters.jsx";
 // W14-code r4 ct-feed: the feed slices' host side (the Workflow tool row F$, the workflow card N$).
 export * from "./source-code-feed-adapters.jsx";
 import { useStartIntl } from "./source-code-start-adapters.jsx";
+import { ensureMcpAppServers } from "./source-mcp-app.jsx";
 import { getAssistantName } from "../electron/i18n/index.mjs";
 
 // fix-r2 U-14 (E83): c96d752d0 Sk, the user message's read receipt, formats "Read by {name}" (FFgIGfn7o1) with the
@@ -123,7 +124,18 @@ export function useOpenTaskInPane() { return React.useContext(TaskPaneOpenerCont
 // server state), provided by the Code transcript (SourceCodeTranscript host.isMcpAppTool); without one no tool is an App.
 export const McpAppToolMatcherContext = React.createContext(null);
 const NO_MCP_APP_TOOL = () => false;
-export function useMcpAppToolMatcher() { return React.useContext(McpAppToolMatcherContext) ?? NO_MCP_APP_TOOL; }
+export function useMcpAppToolMatcher(toolCalls, sessionId) {
+  const contextMatcher = React.useContext(McpAppToolMatcherContext);
+  React.useEffect(() => {
+    if (!contextMatcher || !sessionId || !Array.isArray(toolCalls) || !toolCalls.length) return;
+    for (const call of toolCalls) {
+      if (typeof call?.name === "string" && call.name.startsWith("mcp__")) {
+        ensureMcpAppServers(sessionId, call.name);
+      }
+    }
+  }, [contextMatcher, sessionId, toolCalls]);
+  return contextMatcher ?? NO_MCP_APP_TOOL;
+}
 
 // ---- shared-25 Ki (W14-code r5 R5T-01): globalThis["claude.settings"].DesktopInfo, the preload the Session info card's
 // Desktop app row reads (shared-26 LD: `fe?.getSystemInfo && fe.getSystemInfo().then(…)`, once per window). The host's

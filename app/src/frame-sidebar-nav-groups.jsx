@@ -176,7 +176,11 @@ function CoreSessionGroups({ sessions, truncateAt, onOpen, headerTrailing, group
       trailing={index === 0 && headerTrailing !== undefined ? headerTrailing : groupHeaderTrailing}
       onNewSession={groups?.start ? () => groups.start(bucket.core) : undefined}
       truncateAt={truncateAt} groupMenuKind={truncateAt !== undefined ? "day-or-status" : undefined}
-      sectionExtras={{ "data-core-section": bucket.core, "data-core-running": bucket.running ? "" : undefined }}
+      sectionExtras={{
+        "data-core-section": bucket.core,
+        "data-core-running": bucket.running ? "" : undefined,
+        ...(!bucket.running && groups?.warm ? { onMouseEnter: () => groups.warm(bucket.core), onPointerDown: () => groups.warm(bucket.core) } : {}),
+      }}
       emptyBody={<p data-core-section-empty="" className="df-label-inset flex min-h-[var(--df-row-h)] select-none items-center py-1 pe-[var(--df-row-px)] text-caption text-[color:var(--muted-as-secondary,var(--cds-text-muted))]">
         {t("Drag a chat here to continue it in {core}", { core: bucket.label })}</p>} />
   ));

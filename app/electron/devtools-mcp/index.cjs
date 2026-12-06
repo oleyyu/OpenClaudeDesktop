@@ -14,6 +14,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createCdpProxy } = require("./cdp-proxy.cjs");
+const { electronNodeBinary } = require("../electron-node.cjs");
 
 const SERVER_NAME = "chrome-devtools";
 const CODEX_SERVER_NAME = "chrome_devtools";
@@ -47,7 +48,7 @@ function resolveServerScript({ resourcesPath = process.resourcesPath, repoRoot =
  * @param {boolean} [options.runAsNode]
  * @param {string|null} [options.script]    tests: the server entry
  */
-function createDevtoolsMcp({ previewService, enabled = () => true, logger = console, command = process.execPath, runAsNode = !!process.versions.electron, script = undefined } = {}) {
+function createDevtoolsMcp({ previewService, enabled = () => true, logger = console, command = electronNodeBinary(), runAsNode = !!process.versions.electron, script = undefined } = {}) {
   const serverScript = script === undefined ? resolveServerScript() : script;
   let proxy = null, endpoint = null, starting = null;
   if (!serverScript) logger.warn?.(`chrome-devtools-mcp ${VERSION} isn’t installed (harness/node_modules): sessions won’t get the chrome-devtools server.`);

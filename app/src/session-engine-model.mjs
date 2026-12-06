@@ -65,6 +65,29 @@ export function partitionSessions({ ids = [], results = [], metadata = {}, archi
   return { active, archived, otherEngine, missing, missingIds, ...(listForeign ? { foreign: others } : {}) };
 }
 
+/**
+ * Synchronous optimistic session partitioning for instant core switches: builds the sidebar list immediately from
+ * remembered `config.threadMetadata` (and any previously loaded rows) without waiting for N × `thread/read` RPCs,
+ * so the clicked session can open on the very next microtask while `loadSessions` refreshes in the background.
+ */
+export function partitionSessionsOptimistic({ ids = [], metadata = {}, archivedIds = [], engine = "codex", previousRows = [], foreign: listForeign = false, surfaceOf = null } = {}) {
+  const prevById = new Map();
+  for (const row of previousRows ?? []) if (row?.id) prevById.set(row.id, row);
+  const results = ids.map((id) => {
+    const meta = metadata[id];
+    const owner = sessionEngine(meta);
+    if (owner !== null && owner !== engine) return { status: "rejected", reason: null };
+    const prev = prevById.get(id);
+    if (prev || meta) {
+      const { foreignCore: _drop, turns: _turns, ...base } = prev ?? meta;
+      void _drop; void _turns;
+      return { status: "fulfilled", value: { thread: { ...meta, ...base, id, status: prev?.status ?? { type: "notLoaded" } } } };
+    }
+    return { status: "rejected", reason: null };
+  });
+  return partitionSessions({ ids, results, metadata, archivedIds, engine, foreign: listForeign, surfaceOf });
+}
+
 // The one-line sidebar notice for sessions loadSessions kept out of the list.
 export function hiddenSessionsNotice(hidden, engine = "codex") {
   const missing = hidden?.missing || 0;

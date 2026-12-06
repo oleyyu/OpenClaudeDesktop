@@ -112,7 +112,7 @@ const GENERAL = [
   { command: "find", label: t("Find"), keys: ["cmd+f"] },
   { command: "find-next", label: t("Find next"), keys: ["cmd+g"], offMac: ["cmd+g", "f3"] },
   { command: "find-previous", label: t("Find previous"), keys: ["cmd+shift+g"], offMac: ["cmd+shift+g", "shift+f3"] },
-  { command: "stop", label: t("Stop DeepSeek’s response"), keys: ["esc"] },
+  { command: "stop", get label() { return t("Stop DeepSeek’s response"); }, keys: ["esc"] },
   // Ce !L "esc esc": the composer's createDoubleEscape opens Rewind (composer-keys-model.mjs); listed where the core
   // can rewind (thread/revert).
   { command: "rewind", label: t("Rewind the session to an earlier message"), keys: ["esc esc"], rewindOnly: true },
@@ -179,7 +179,7 @@ const COMPOSER = [
   { command: "search-prompts", label: t("Search earlier prompts"), keys: ["ctrl+r"], routeOnly: ["code"] },
   // Ce !L "cmd+enter" (named for the local agent, like Stop): queued while a turn runs (composer-keys-model.mjs submitPriority "later"), and ne: on the Home
   // draft it sends and stays there (submitPriority "stay", main.jsx stayOnDraft).
-  { command: "queue", label: t("Queue for later (while DeepSeek is working)"), keys: ["cmd+enter"] },
+  { command: "queue", get label() { return t("Queue for later (while DeepSeek is working)"); }, keys: ["cmd+enter"] },
   { command: "send-stay", label: t("Send and stay on the new session page"), keys: ["cmd+enter"] },
   // Ce N (forkSession on the bridge): 'Send in a forked session (local sessions)' cmd+alt+enter.
   { command: "send-fork", label: t("Send in a forked session (local sessions)"), keys: ["cmd+alt+enter"] },
@@ -226,7 +226,7 @@ const IN_CHATS = [
   { command: "newline", label: t("New line in message"), keys: ["shift+enter"] },
   { command: "file-upload", label: t("Add files or photos"), keys: ["cmd+u"] },
   { command: "reuse-message", label: t("Reuse an earlier message"), keys: ["up", "down"], routeOnly: ["chat", "cowork"] },
-  { command: "stop", label: t("Stop DeepSeek’s response"), keys: ["esc"] },
+  { command: "stop", get label() { return t("Stop DeepSeek’s response"); }, keys: ["esc"] },
   { command: "pin-session", label: t("Pin / unpin chat"), keys: ["cmd+alt+p"], routeOnly: ["chat"] },
   { command: "rename-session", label: t("Rename chat"), keys: ["cmd+alt+r"], routeOnly: ["chat"] },
   { command: "unread-session", label: t("Mark chat as read/unread"), keys: ["cmd+alt+u"], routeOnly: ["chat"] },
