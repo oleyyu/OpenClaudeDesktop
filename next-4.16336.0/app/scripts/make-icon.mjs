@@ -4,9 +4,9 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 const root = path.resolve(import.meta.dirname, "../build");
 await fs.mkdir(path.join(root, "icon.iconset"), { recursive: true });
-const logo = await fs.readFile(path.resolve(import.meta.dirname, "../assets/openclaude-logo.png"));
-const image = `data:image/png;base64,${logo.toString("base64")}`;
-
+const svg =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect x="62" y="62" width="900" height="900" rx="208" fill="#f4f1eb" stroke="#dedad2" stroke-width="3"/><path d="m410 346-167 166 167 166m204-332 167 166-167 166" fill="none" stroke="#b16c4d" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/><path d="m557 307-90 410" fill="none" stroke="#343330" stroke-width="45" stroke-linecap="round"/></svg>';
+await fs.writeFile(path.join(root, "icon.svg"), svg);
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({
@@ -14,7 +14,7 @@ try {
     deviceScaleFactor: 1,
   });
   await page.setContent(
-    `<style>html,body{margin:0;background:transparent} img{position:absolute;left:62px;top:62px;width:900px;height:900px;border-radius:208px}</style><img src="${image}" />`,
+    `<style>html,body{margin:0;background:transparent}</style>${svg}`,
   );
   await page.screenshot({
     path: path.join(root, "icon.png"),
@@ -47,5 +47,4 @@ execFileSync("iconutil", [
   "-o",
   path.join(root, "icon.icns"),
 ]);
-await fs.copyFile(path.join(root, "icon.png"), path.resolve(import.meta.dirname, "../../docs/images/logo.png"));
-console.log("Created OpenClaude Desktop app icon and README logo.");
+console.log("Created OpenClaude Desktop app icon.");
