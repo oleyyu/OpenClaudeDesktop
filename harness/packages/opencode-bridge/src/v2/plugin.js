@@ -63,6 +63,8 @@
  * A hook never throws: v2 turns a failed Promise hook into a defect of the step.
  */
 
+import { DEFAULT_DEVTOOLS_NAME, MAIN_ONLY_APP_TOOLS } from '../app-tools.js'
+
 export const PLUGIN_ID = 'code-desktop'
 export const PLUGIN_ENTRY = 'index.js'
 /** The instruction sources (session/context.ts) a custom system prompt keeps. */
@@ -135,6 +137,7 @@ export function compactSkillCatalog(text, shorten = shortSkillDescription) {
  */
 export function dropDisabledTools(tools, selection) {
   if (!tools || typeof tools !== 'object' || !selection || typeof selection !== 'object' || !Array.isArray(selection.disabled)) return
+  if (selection.disabled.includes('*')) { for (const name of Object.keys(tools)) delete tools[name]; return }
   for (const name of selection.disabled) if (typeof name === 'string' && Object.prototype.hasOwnProperty.call(tools, name)) delete tools[name]
 }
 
@@ -182,6 +185,8 @@ import fs from "node:fs"
 import path from "node:path"
 
 const KEPT = new Set(${JSON.stringify(KEPT_INSTRUCTIONS)})
+const MAIN_ONLY_TOOLS = ${JSON.stringify(MAIN_ONLY_APP_TOOLS)}
+const DEFAULT_DEVTOOLS = ${JSON.stringify(DEFAULT_DEVTOOLS_NAME)}
 const CLAUDE_AGENT = "claude-agent"
 const READ_ONLY = "This mode cannot change files."
 const NO_USER = "Not allowed here: this needs the user\\u2019s approval. This agent runs without approvals and can\\u2019t ask the user, so continue without it."
@@ -359,6 +364,10 @@ export default {
       } catch {}
     })
 
+    const app = isRecord(options.appTools) && typeof options.appTools.name === "string" && Array.isArray(options.appTools.command) ? options.appTools : null
+    const devtoolsName = app ? (typeof app.devtools === "string" && app.devtools ? app.devtools : DEFAULT_DEVTOOLS) : null
+    const mcpPrefix = (server) => String(server).replace(/[^a-zA-Z0-9_-]/g, "_") + "_"
+
     await ctx.session.hook("context", async (event) => {
       try {
         const id = event.sessionID
@@ -370,6 +379,19 @@ export default {
         if (!isRecord(event.options)) event.options = {}
         // The session's prompt budget switches; a session without them is left exactly as OpenCode built it.
         if (runtime && isRecord(runtime.tools)) dropDisabledTools(event.tools, runtime.tools)
+        if (runtime && runtime.sideQuestion === true && isRecord(event.tools)) {
+          for (const name of Object.keys(event.tools)) delete event.tools[name]
+        } else if (app && isRecord(event.tools)) {
+          const hasAppSession = isRecord(runtime) && isRecord(runtime.appTools) && typeof runtime.appTools.session === "string" && Boolean(runtime.appTools.session)
+          const agent = typeof event.agent === "string" ? event.agent : null
+          if (!hasAppSession || agent === "explore") {
+            const prefixes = [mcpPrefix(app.name), mcpPrefix(devtoolsName)]
+            for (const name of Object.keys(event.tools)) if (prefixes.some((prefix) => name.startsWith(prefix))) delete event.tools[name]
+          } else if (agent === "general") {
+            const prefix = mcpPrefix(app.name)
+            for (const tool of MAIN_ONLY_TOOLS) delete event.tools[prefix + tool]
+          }
+        }
         // stablePrefix, not under claude-agent (which runs Claude Code's own prompt). "tools" and true: the tools in the
         // order this session first saw them. true alone (stable, below): the session's own text behind what every
         // session sends. Any other value is no hint.
@@ -461,7 +483,6 @@ export default {
       try { if (wrapper && event) event.shell = wrapper } catch {}
     })
 
-    const app = isRecord(options.appTools) && typeof options.appTools.name === "string" && Array.isArray(options.appTools.command) ? options.appTools : null
     const MCP_FILE = path.join(STATE, "mcp.json")
     const disabledList = () => { const mcp = readJson(MCP_FILE); return strings(mcp && mcp.disabled) }
     await ctx.mcp.transform((editor) => {

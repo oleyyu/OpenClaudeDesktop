@@ -2254,9 +2254,17 @@ export function apply(ctx, config) {
       }
       case 'turn/interrupt': {
         const id = requireId(params.threadId)
+        const expectedTurnId = typeof params.turnId === 'string' && params.turnId.trim() ? params.turnId.trim() : null
         const thread = threads.get(id)
         if (thread) {
-          for (const pending of thread.pendingApprovals.values()) pending.abort('Turn interrupted.')
+          const activeTurnId = thread.projector.activeTurn?.id ?? (thread.compaction ? thread.projector.lastSyntheticCompactionTurnId : null)
+          if (expectedTurnId && activeTurnId && expectedTurnId !== activeTurnId) return {}
+          if (expectedTurnId && !activeTurnId && !thread.compaction && thread.agent.status !== 'running' && !thread.review) return {}
+          // Sub-agent / background workflow approvals carry `childId`: foreground sub-agents abort via `exec.signal`
+          // when `queue.interrupt()` cancels the step, whereas background workflow agents run on their own job signal.
+          for (const pending of thread.pendingApprovals.values()) {
+            if (!pending.childId) pending.abort('Turn interrupted.')
+          }
           // Before agent.cancel, so the compaction's abort reason is this one.
           thread.compaction?.controller.abort(compactionInterrupted())
           thread.queue.interrupt()
@@ -2471,7 +2479,9 @@ export function apply(ctx, config) {
       return { status: jobs.kill(run.jobId, thread.id, 'Stopped from OpenClaude Desktop') === 'requested' ? 'stopping' : 'alreadyFinished' }
     }
     if (item.status !== 'inProgress') return { status: 'alreadyFinished' }
-    for (const pending of thread.pendingApprovals.values()) pending.abort('Turn interrupted.')
+    for (const pending of thread.pendingApprovals.values()) {
+      if (!pending.childId) pending.abort('Turn interrupted.')
+    }
     thread.queue.interrupt()
     return { status: 'stopping' }
   }

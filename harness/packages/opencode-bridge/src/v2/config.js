@@ -43,7 +43,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { BridgeConfig, ROUTE, agentShell, parseJsonc, providerKeyEnv, providerModelInfo, readJson, sdkBaseURL, writeAtomic } from '../config.js'
 import { storedCoreSettings } from '../core-settings.js'
-import { appToolsServer, devtoolsServer, devtoolsEnv } from '../app-tools.js'
+import { DEFAULT_DEVTOOLS_NAME, appToolsServer, devtoolsServer, devtoolsEnv } from '../app-tools.js'
 import { PLUGIN_ENTRY, PLUGIN_ID, pluginSourceV2 } from './plugin.js'
 import { shellWrapperV2 } from './sandbox.js'
 
@@ -386,10 +386,15 @@ export class BridgeConfigV2 extends BridgeConfig {
   /** The bridge plugin's options (plugin.js): the state folder, the wrapper, OpenClaude Desktop's own server. */
   pluginOptions() {
     const appTools = this.runnerDir ? null : appToolsServer(this.env)
+    const devtools = appTools ? devtoolsServer(this.env) : null
     return {
       state: this.stateDir,
       wrapper: this.shellPath,
-      appTools: appTools ? { name: appTools.name, command: [appTools.command, ...appTools.args], environment: { ...appTools.env, [RUNTIME_ENV]: this.runtimeDir }, env: [...APP_TOOLS_ENV], timeout: { ...APP_TOOLS_TIMEOUT } } : null,
+      appTools: appTools ? {
+        name: appTools.name, command: [appTools.command, ...appTools.args], environment: { ...appTools.env, [RUNTIME_ENV]: this.runtimeDir },
+        env: [...APP_TOOLS_ENV], timeout: { ...APP_TOOLS_TIMEOUT },
+        ...(devtools && devtools.name !== DEFAULT_DEVTOOLS_NAME ? { devtools: devtools.name } : {}),
+      } : null,
     }
   }
 

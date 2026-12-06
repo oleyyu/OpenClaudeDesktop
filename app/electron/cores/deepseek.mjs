@@ -32,8 +32,10 @@ export default Object.freeze({
     // workflow-harness.mjs) instead of OpenClaude Desktop's runner (session-command-model workflowEngine).
     workflowScripts: true,
     // dsh-mcp-client sends every MCP tool with each model request (no tool search) and re-lists on tools/list_changed:
-    // OpenClaude Desktop's long, rarely used tool groups wait behind code_desktop load_tools (main.cjs agentToolsDeferred).
+    // OpenClaude Desktop's long, rarely used tool groups wait behind code_desktop load_tools (main.cjs agentToolsDeferred),
+    // while preview and visualize stay listed eagerly.
     deferAppTools: true,
+    deferAppToolGroups: Object.freeze(["terminal", "sessions", "host", "notify"]),
   }),
   // Where deleteHistory removes a session's own files (codex-app-server deleteSessionFiles), named in the delete confirms.
   historyLocation: "~/.dsh/sessions",

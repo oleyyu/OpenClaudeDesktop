@@ -143,9 +143,8 @@ function validTool(tool) {
  * @param {(server: {session: string|null, surface: string, folder: string|null}) => boolean} [options.stableLoadTool]
  *        whether a connection's load_tools keeps one definition whatever was loaded: it names every group the
  *        connection can load (a loaded one too: asking again answers "Already loaded") and stays listed once nothing
- *        is left. Such a core sends every tool definition with each model request and its provider caches a request by
- *        its prefix, so a definition that changes with each load rewrites everything after it. Default: no — the tool
- *        names what is left to load and leaves the list once nothing is (prompt-budget.mjs stableLoadTool: Cowork).
+ *        is left, right after the eager tools so newly loaded groups append at the tail without rewriting the cached
+ *        request prefix. Default: true across all surfaces.
  * @param {(session: {id, cwd}, tool: string) => (string|null)} [options.refuseCall]  a reason the session can't use
  *        this tool right now (a Codex review, which runs read-only and never asks), else null: the call fails with it
  *        and no approval card opens.
@@ -167,7 +166,7 @@ function createAgentToolsHost({
   refuseCall = () => null,
   isSubAgent = () => false,
   deferredGroups = () => [],
-  stableLoadTool = () => false,
+  stableLoadTool = () => true,
   prefersSharedTool = () => false,
   serverScript = path.join(__dirname, "agent-tools-server.mjs"),
   command = process.execPath,
@@ -292,6 +291,8 @@ function createAgentToolsHost({
     host: "tools that open a file in the user's editor or show it in Finder",
     window: "get_window_layout, open_session_in, close_split, set_sidebar_collapsed: read the app's window layout and arrange where this session shows",
     browser: "chrome_navigate, chrome_read_page, chrome_screenshot, chrome_computer, chrome_javascript_tool…: read, debug, screenshot and operate pages in the user's Chrome (Claude in Chrome)",
+    notify: "PushNotification: send a desktop notification when a long task finishes or needs input while the user is away",
+    visualize: "show_widget, read_me: render inline SVG diagrams, charts and interactive HTML widgets alongside your reply",
   };
   // load_tools groups by server: identity (a session, or none for a server shared by a folder) and the server's folder.
   const loads = new Map(); // key → Set<group>
@@ -363,20 +364,33 @@ function createAgentToolsHost({
     const listed = typeof isGroupListed === "function" ? isGroupListed : isGroupEnabled;
     const defer = connection ? deferred(connection) : new Set();
     // A list for the app itself (no connection) shows every surface's tools; a connection's, its session's surface only.
-    const served = [...tools.values()].map((entry) => servedEntry(entry, connection?.identity)).filter((entry) => listed(entry.group) && (connection ? offered(entry, connection.identity, connection.folder) : servedToCore(entry, null)) && (!defer.has(entry.group) || connection.loaded?.has(entry.group)));
-    if (record && connection) connection.listedShared = new Map(served.filter(({ tool }) => shared.has(tool.name)).map(({ tool, group }) => [tool.name, group]));
-    const out = served.map(({ tool }) => ({
+    const eligible = [...tools.values()]
+      .map((entry) => servedEntry(entry, connection?.identity))
+      .filter((entry) => listed(entry.group) && (connection ? offered(entry, connection.identity, connection.folder) : servedToCore(entry, null)));
+    const eager = eligible.filter((entry) => !defer.has(entry.group));
+    const loaded = [];
+    if (connection?.loaded?.size) {
+      for (const group of connection.loaded) {
+        if (!defer.has(group)) continue;
+        for (const entry of eligible) if (entry.group === group) loaded.push(entry);
+      }
+    }
+    if (record && connection) connection.listedShared = new Map([...eager, ...loaded].filter(({ tool }) => shared.has(tool.name)).map(({ tool, group }) => [tool.name, group]));
+    const formatTool = ({ tool }) => ({
       name: tool.name,
       ...(typeof tool.title === "string" ? { title: tool.title } : {}),
       description: tool.description,
       inputSchema: tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} },
       ...(tool.annotations && typeof tool.annotations === "object" ? { annotations: tool.annotations } : {}),
-    }));
-    // load_tools: what is left to load; for a connection that keeps one definition (keepsLoadTool), every group it can load.
+    });
+    // load_tools: for a connection that keeps one definition (keepsLoadTool), every group it can load stays right after
+    // the eager tools so newly loaded groups append strictly at the tail without shifting the cached prefix.
     const stable = keepsLoadTool(connection);
     const groups = stable ? loadableGroups(connection) : pendingGroups(connection);
-    if (groups.length) out.push(loadToolDefinition(groups, { stable }));
-    return out;
+    const loader = groups.length ? [loadToolDefinition(groups, { stable })] : [];
+    return stable
+      ? [...eager.map(formatTool), ...loader, ...loaded.map(formatTool)]
+      : [...eager.map(formatTool), ...loaded.map(formatTool), ...loader];
   }
   /** context-breakdown (session rail Context card): the tool definitions a session's code_desktop server lists to its
    * core right now (`tools`, load_tools included while groups wait) and the deferred groups' tools it does not list yet
@@ -393,7 +407,7 @@ function createAgentToolsHost({
   /** load_tools on one connection: the groups join its list, and the core is told to read it again. */
   function loadGroups(connection, args) {
     const pending = pendingGroups(connection);
-    const asked = Array.isArray(args?.groups) ? args.groups.filter((group) => typeof group === "string") : [];
+    const asked = [...new Set((Array.isArray(args?.groups) ? args.groups : []).filter((group) => typeof group === "string"))];
     const chosen = asked.filter((group) => pending.includes(group));
     const unknown = asked.filter((group) => !pending.includes(group) && !connection.loaded?.has(group));
     if (!chosen.length) {
@@ -474,7 +488,8 @@ function createAgentToolsHost({
     // A surface's tools (a module's `surfaces`) answer that surface's sessions only, whatever list the core holds.
     if (!servedToSurface(entry, typeof identity === "string" && identity ? identity : session.id)) throw new Error(`${name} isn’t available in this session.`);
     const caller = callerOf(meta);
-    if (entry.tool.mainOnly === true && subAgentCall(meta, session.id, connection))
+    const subAgent = subAgentCall(meta, session.id, connection);
+    if (entry.tool.mainOnly === true && subAgent)
       throw new Error(`${name} is for the main conversation only: a sub-agent can’t use it. Finish your task and report back; the main agent can use ${name} if it is needed.`);
     const refusal = refuseCall(session, name);
     if (typeof refusal === "string" && refusal) throw new Error(refusal);
@@ -482,7 +497,7 @@ function createAgentToolsHost({
     const controller = new AbortController();
     const forward = () => controller.abort(signal?.reason);
     if (signal?.aborted) controller.abort(signal.reason); else signal?.addEventListener?.("abort", forward, { once: true });
-    const record = { controller, session: session.id, caller };
+    const record = { controller, session: session.id, caller, subAgent };
     pendingCalls.add(record);
     try {
       const result = toolResult(await entry.tool.handler(args && typeof args === "object" ? args : {}, context(session, controller.signal, meta, connection)));
@@ -533,7 +548,7 @@ function createAgentToolsHost({
    */
   function cancelThread(threadId, reason = "The turn was stopped.") {
     if (typeof threadId !== "string" || !threadId) return 0;
-    return cancelWhere((record) => record.caller === threadId || (!record.caller && record.session === threadId), reason);
+    return cancelWhere((record) => record.caller === threadId || (!record.caller && !record.subAgent && record.session === threadId), reason);
   }
 
   function serve(socket) {

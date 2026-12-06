@@ -174,7 +174,7 @@ test('deferred groups: load_tools offers a shared server in a Cowork session’s
   assert.deepEqual(names(before), ['everywhere_tool', 'cowork_tool', 'knowledge_tool', 'load_tools']);
   assert.deepEqual(before.at(-1).inputSchema.properties.groups.items.enum, ['later']);
   const loading = shared.request('tools/call', { name: 'load_tools', arguments: { groups: ['later'] } });
-  assert.deepEqual(await listed(shared), COWORK_LIST);
+  assert.deepEqual(await listed(shared), ['everywhere_tool', 'cowork_tool', 'knowledge_tool', 'load_tools', 'later_cowork_tool']);
   assert.match((await loading).result.content[0].text, /^Loaded later: later_cowork_tool\./);
   await shared.close();
   const code = await served(host, t, { cwd: project, env });

@@ -23,6 +23,7 @@
  * the root's, its denies as they are, its allows only for the read tools (the rest ask), and `question * deny`.
  */
 import path from 'node:path'
+import { subagentAppToolDenies } from '../app-tools.js'
 import { userOverrides } from '../policy.js'
 import { denyRules } from '../tools.js'
 
@@ -74,7 +75,7 @@ export const planDirV2 = (home) => path.join(home, '.opencode', 'plan')
  *   thread's tool selection (tools.js); skills: turned-off skills' names and ids; userRules: the permissions of the
  *   user's own config documents, in order (v2 shape)
  */
-export function sessionRulesV2({ home, dataDir, externalDirs = [], appToolsPrefix = '', tools = null, flavor, skills = [], userRules = [], noUser = false, workflowAgent = false }) {
+export function sessionRulesV2({ home, dataDir, externalDirs = [], appToolsPrefix = '', tools = null, flavor, skills = [], userRules = [], noUser = false, workflowAgent = false, appTools = null, devtools = null, appToolsSession }) {
   const rules = [rule('*', 'ask')]
   for (const tool of READ_TOOLS_V2) rules.push(rule(tool, 'allow'))
   rules.push(rule('read', 'ask', '*.env'), rule('read', 'ask', '*.env.*'), rule('read', 'allow', '*.env.example'))
@@ -87,7 +88,7 @@ export function sessionRulesV2({ home, dataDir, externalDirs = [], appToolsPrefi
   for (const skill of [...new Set(skills)]) if (typeof skill === 'string' && skill) rules.push(rule('skill', 'deny', skill))
   const user = (Array.isArray(userRules) ? userRules : []).filter(isRule)
   rules.push(...userOverrides(user.map(toV1), rules.map(toV1)).map(fromV1))
-  const deny = denyRules(tools, flavor).map((entry) => rule(RENAMED[entry.permission] ?? entry.permission, 'deny', entry.pattern))
+  const deny = denyRules(tools, flavor, appTools ? { appTools, devtools, appToolsSession } : undefined).map((entry) => rule(RENAMED[entry.permission] ?? entry.permission, 'deny', entry.pattern))
   if (noUser) deny.push(rule('question', 'deny'))
   if (workflowAgent) deny.push(rule('subagent', 'deny'))
   const seen = new Set()
@@ -102,12 +103,13 @@ export function sessionRulesV2({ home, dataDir, externalDirs = [], appToolsPrefi
  * A sub-agent session's ruleset: the root's, then its agent's own rules (Agent.Info.permissions, the base rules every
  * agent starts with left out): a deny as it is, an allow only for a read tool (anything else asks), then `question * deny`.
  */
-export function childRulesV2(rootRules, agentRules = []) {
+export function childRulesV2(rootRules, agentRules = [], { agent = null, appTools = null, devtools = null } = {}) {
   const own = (Array.isArray(agentRules) ? agentRules : []).filter(isRule)
   // Only the leading copy: an agent may repeat them later on purpose (explore: `* * deny`, then .env behind a card again).
   let base = 0
   while (base < AGENT_BASE.length && base < own.length && `${own[base].action}\u0000${own[base].resource}\u0000${own[base].effect}` === AGENT_BASE[base]) base++
   own.splice(0, base)
   const extra = own.map((entry) => (entry.effect === 'allow' && !READ_TOOLS_V2.includes(entry.action) ? { ...entry, effect: 'ask' } : { ...entry }))
-  return [...rootRules, ...extra, rule('question', 'deny')]
+  const appDenies = subagentAppToolDenies(agent, appTools, devtools).map((action) => rule(action, 'deny'))
+  return [...rootRules, ...extra, ...appDenies, rule('question', 'deny')]
 }

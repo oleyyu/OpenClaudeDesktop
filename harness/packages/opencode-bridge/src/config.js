@@ -22,7 +22,7 @@ import path from 'node:path'
 import { pluginSource, PLUGIN_FILE } from './plugin.js'
 import { shellWrapper } from './sandbox.js'
 import { coreSettingsConfig } from './core-settings.js'
-import { appToolsServer, opencodeAppToolsEntry, devtoolsServer, devtoolsEnv, opencodeDevtoolsEntry } from './app-tools.js'
+import { appToolsServer, opencodeAppToolsEntry, opencodeSubagentOverlay, devtoolsServer, devtoolsEnv, opencodeDevtoolsEntry } from './app-tools.js'
 
 export const ROUTE = /^[a-z0-9][a-z0-9-]{0,31}$/
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -287,6 +287,30 @@ export class BridgeConfig {
     return out
   }
 
+  /**
+   * Any `agent.explore.permission` / `agent.general.permission` in the user's own global OpenCode configs, in OpenCode's
+   * merge order, so the bridge's static sub-agent MCP scoping preserves the user's existing rules (string shorthands too).
+   */
+  userSubagentPermissions() {
+    const home = this.homeDir()
+    const globalDir = path.join(this.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode')
+    const files = [...['config.json', 'opencode.json', 'opencode.jsonc'].map((name) => path.join(globalDir, name)),
+      ...(this.env.OPENCODE_CONFIG ? [this.env.OPENCODE_CONFIG] : []), ...['opencode.json', 'opencode.jsonc'].map((name) => path.join(home, '.opencode', name))]
+    const out = {}
+    for (const file of files) {
+      let text
+      try { text = fs.readFileSync(file, 'utf8') } catch { continue }
+      const value = parseJsonc(text)
+      if (!isRecord(value) || !isRecord(value.agent)) continue
+      for (const name of ['explore', 'general']) {
+        const perm = value.agent[name]?.permission
+        if (typeof perm === 'string' && ['allow', 'ask', 'deny'].includes(perm)) out[name] = { permission: { '*': perm } }
+        else if (isRecord(perm)) out[name] = { permission: merge(out[name]?.permission ?? {}, perm) }
+      }
+    }
+    return out
+  }
+
   /** The real shell the wrapper execs: what the agent would use without OpenClaude Desktop (agentShell). */
   userShell() {
     return agentShell({ configShell: this.configuredShell(), envShell: this.env.SHELL, pathList: this.env.PATH ?? process.env.PATH, exclude: path.join(this.runtimeDir, 'shell') })
@@ -329,7 +353,7 @@ export class BridgeConfig {
     const servers = { ...mcp.servers }
     for (const name of mcp.disabled) if (!servers[name]) servers[name] = { enabled: false }
     // OpenClaude Desktop's own tools (app-tools.js): one server for every session, each call naming its app thread.
-    const appTools = appToolsServer(this.env)
+    const appTools = this.runnerDir ? null : appToolsServer(this.env)
     if (appTools && !mcp.disabled.includes(appTools.name)) servers[appTools.name] = opencodeAppToolsEntry(appTools)
     // The chrome-devtools server beside it (app-tools.js devtoolsServer), on the app's preview tabs.
     const devtools = appTools ? devtoolsServer(this.env) : null
@@ -356,8 +380,22 @@ export class BridgeConfig {
     // Settings › Code › '{core} settings' (core-settings.js): MiMo's compaction, memory and dream/distill switches.
     const own = coreSettingsConfig(settings, this.flavor)
     if (Object.keys(own).length) config = merge(config, own)
+    if (appTools) config = merge(config, { agent: opencodeSubagentOverlay(appTools, devtools, this.userSubagentPermissions()) })
     if (this.env.CODE_DESKTOP_OPENCODE_CONFIG_EXTRA) {
-      try { const extra = JSON.parse(this.env.CODE_DESKTOP_OPENCODE_CONFIG_EXTRA); if (isRecord(extra)) config = merge(config, extra) } catch {}
+      try {
+        const extra = JSON.parse(this.env.CODE_DESKTOP_OPENCODE_CONFIG_EXTRA)
+        if (isRecord(extra)) {
+          if (appTools && isRecord(extra.agent)) {
+            const normalized = { ...extra, agent: { ...extra.agent } }
+            for (const name of ['explore', 'general']) {
+              const perm = normalized.agent[name]?.permission
+              if (typeof perm === 'string' && ['allow', 'ask', 'deny'].includes(perm)) normalized.agent[name] = { ...normalized.agent[name], permission: { '*': perm } }
+            }
+            config = merge(config, normalized)
+            config = merge(config, { agent: opencodeSubagentOverlay(appTools, devtools) })
+          } else config = merge(config, extra)
+        }
+      } catch {}
     }
     return config
   }

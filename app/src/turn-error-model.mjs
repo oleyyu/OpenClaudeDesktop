@@ -111,7 +111,7 @@ const TABLE = Object.freeze({
   // Z.output_token_limit (shared-18 _r.outputTokenLimit, c1298 X.outputTokenLimit
   // "Ask Claude to continue, …"): the hint names DeepSeek.
   output_token_limit: { headline: t("Response exceeded the output limit"),
-    hint: t("Ask DeepSeek to continue, or break the task into smaller steps."), retryHelps: true },
+    get hint() { return t("Ask DeepSeek to continue, or break the task into smaller steps."); }, retryHelps: true },
   permission: { headline: t("Access denied"), hint: t("You don’t have access to this resource — check your permissions."), retryHelps: false },
   request_too_large: { headline: t("Request is too large"), hint: t("An attachment is too large. Start a new session to continue."),
     rewindHint: t("An attachment is too large. Rewind to remove it, then send your message again."), retryHelps: false },

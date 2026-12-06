@@ -11,6 +11,25 @@
  * of the config file: {env:…} references, filled in from the agent server's environment. Without the variables: nothing.
  */
 export const SESSION_ARG = '__code_desktop_session'
+export const DEFAULT_APP_TOOLS_NAME = 'code_desktop'
+export const DEFAULT_DEVTOOLS_NAME = 'chrome-devtools'
+
+/**
+ * Root-session-only tools on OpenClaude Desktop's `code_desktop` MCP server:
+ *   - mainOnly: true (Workflow, WorkflowStop, CronCreate, mark_chapter, set_session_title)
+ *   - group "turn" / ccd_turn (update_plan, wrap_up — refused on sub-agents)
+ *   - load_tools (shared-server group loader that would mutate the root session's tool list)
+ */
+export const MAIN_ONLY_APP_TOOLS = Object.freeze([
+  'Workflow',
+  'WorkflowStop',
+  'CronCreate',
+  'mark_chapter',
+  'set_session_title',
+  'update_plan',
+  'wrap_up',
+  'load_tools',
+])
 
 /** {name, command, args, env} (env: the server's own variables) or null. */
 export function appToolsServer(env = process.env) {
@@ -43,7 +62,56 @@ export function opencodeAppToolsEntry(server) {
 }
 
 /** OpenCode's tool key prefix for the server's tools (mcp/index.ts: sanitize(client) + '_' + sanitize(tool)). */
-export const appToolsPrefix = (server) => `${server.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_`
+export const appToolsPrefix = (server) => `${String(typeof server === 'string' ? server : server?.name ?? DEFAULT_APP_TOOLS_NAME).replace(/[^a-zA-Z0-9_-]/g, '_')}_`
+
+/** Global app MCP server names (`code_desktop` and `chrome-devtools`) when `appTools` is configured, else []. */
+export function globalAppMcpServers(appTools, devtools = null) {
+  if (!appTools) return []
+  const appName = typeof appTools === 'string' ? appTools : appTools?.name || DEFAULT_APP_TOOLS_NAME
+  const devName = typeof devtools === 'string' ? devtools : devtools?.name || null
+  return [...new Set([appName, ...(devName ? [devName] : []), DEFAULT_DEVTOOLS_NAME])]
+}
+
+/** Prefixed OpenCode tool names for root-session-only `code_desktop_*` tools (`code_desktop_Workflow`, …). */
+export function mainOnlyAppToolNames(appTools) {
+  if (!appTools) return []
+  const prefix = appToolsPrefix(appTools)
+  return MAIN_ONLY_APP_TOOLS.map((tool) => `${prefix}${tool}`)
+}
+
+/**
+ * Tool/pattern names a built-in OpenCode/MiMo sub-agent must never receive when `appTools` is configured:
+ *   - `explore`: read-only local codebase search never drives Electron UI or Preview (`code_desktop_*`, `chrome-devtools_*`);
+ *   - `general`: strictly root-session `mainOnly` / `ccd_turn` / `load_tools` tools, keeping preview/verification tools allowed.
+ */
+export function subagentAppToolDenies(agent, appTools, devtools = null) {
+  if (!appTools || typeof agent !== 'string') return []
+  if (agent === 'explore') return globalAppMcpServers(appTools, devtools).map((server) => `${server.replace(/[^a-zA-Z0-9_-]/g, '_')}_*`)
+  if (agent === 'general') return mainOnlyAppToolNames(appTools)
+  return []
+}
+
+function expandPermissionRecord(value) {
+  if (typeof value === 'string' && ['allow', 'ask', 'deny'].includes(value)) return { '*': value }
+  if (value && typeof value === 'object' && !Array.isArray(value)) return { ...value }
+  return {}
+}
+
+/**
+ * OpenCode 1.x / MiMo static `agent` config overlay for `explore` and `general` sub-agents when `appTools` is configured,
+ * preserving any existing user `explore` / `general` permission rules.
+ */
+export function opencodeSubagentOverlay(appTools, devtools = null, existing = null) {
+  if (!appTools) return {}
+  const exploreBase = expandPermissionRecord(existing?.explore?.permission ?? existing?.explore)
+  const generalBase = expandPermissionRecord(existing?.general?.permission ?? existing?.general)
+  const exploreDenies = Object.fromEntries(subagentAppToolDenies('explore', appTools, devtools).map((pattern) => [pattern, 'deny']))
+  const generalDenies = Object.fromEntries(subagentAppToolDenies('general', appTools, devtools).map((tool) => [tool, 'deny']))
+  return {
+    explore: { permission: { ...exploreBase, ...exploreDenies } },
+    general: { permission: { ...generalBase, ...generalDenies } },
+  }
+}
 
 /**
  * The chrome-devtools server (app/electron/devtools-mcp/index.cjs: Google's chrome-devtools-mcp on the app's preview tabs)

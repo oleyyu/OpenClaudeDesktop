@@ -961,8 +961,13 @@ export function reduce(state, action) {
   const approvalUpdate = reduceApprovalTransport(state, e);
   if (approvalUpdate !== undefined) return approvalUpdate;
   // A new connection re-sends its notices (configWarning at initialize), so the old ones go with the old connection.
+  // A warm core switch arrives with `switched: true` and a fresh monotonic approvalSnapshot without a disconnect storm:
+  // preserve cached thread items in memory so switching back renders immediately, while refreshing approvals & notices.
   if (e.kind === "connection" && e.connected) {
-    return state.connected === false ? { ...state, connected: true } : state;
+    let next = state;
+    if (e.approvalSnapshot) next = reduceApprovalTransport(next, { ...e.approvalSnapshot, kind: "approval-snapshot" }) ?? next;
+    if (e.switched) return { ...next, connected: true, notices: [], turnStats: {}, retrying: {}, safetyBuffering: {} };
+    return next.connected === false || next !== state ? { ...next, connected: true } : state;
   }
   if (e.kind === "connection" && !e.connected) {
     const disconnectedAt = Date.now();

@@ -1,6 +1,6 @@
 import {acceptsFileContextDrag,dropFileContextDrag} from "./file-context-drag.mjs";
 import { pathBasename } from "./host-path-model.mjs";
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./icons";
 import { SourceChatComposer } from "./source-chat-composer.jsx";
 import { SourcePet } from "./source-pet";
@@ -57,7 +57,7 @@ import { SourcePopover, SourcePopoverClose, SourcePopoverTitle } from "./source-
 import "./source-composer.css";
 import { permissionLabel } from "./source-permission-menu.jsx";
 import { SourceSelect } from "./source-select.jsx";
-import { t, getAssistantName, getLocale } from "../electron/i18n/index.mjs";
+import { t, getAssistantName, getLocale, subscribeAssistantName } from "../electron/i18n/index.mjs";
 import { pendingConversions } from "./chat-attachment-model.mjs"; // Chat lane: a document converting to text holds the send
 
 // lH (cc43287c9-BMbiZYzF.js:21699): the folder chip reads the basename, or 'Select folder…' with none chosen.
@@ -288,9 +288,10 @@ export function SourceComposer({
   // c099c328d-CbkcmYSW.js:10637-10673 li/di: the names a draft restored from text turns back into chips.
   const commandSkills=commandContext?.skills,commandCustom=commandContext?.customCommands;
   const compactInstructions=commandContext?.compactInstructions===true,workflowEngine=commandContext?.workflowEngine,perTokenBilling=commandContext?.perTokenBilling===true;
+  const assistantLabel = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
   const chipCatalog=useMemo(()=>[...sessionCommands.map(entry=>({id:entry.id,description:sessionCommandDescription(entry,{perTokenBilling}),argumentHint:sessionCommandHint(entry,{compactInstructions,workflowEngine,skills:commandSkills}),kind:'command'})),
     ...slashCustomCommands(commandCustom).map(command=>({id:command.name,description:command.description,argumentHint:command.argumentHint,kind:'custom'})),
-    ...slashSkills(commandSkills,commandCustom).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill'}))],[commandSkills,commandCustom,compactInstructions,workflowEngine,perTokenBilling]);
+    ...slashSkills(commandSkills,commandCustom).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill'}))],[commandSkills,commandCustom,compactInstructions,workflowEngine,perTokenBilling,assistantLabel]);
   const assignEditor = useCallback((element) => {
     editor.current = element;
     detachSubmitRequest.current?.();

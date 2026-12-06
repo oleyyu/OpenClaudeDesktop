@@ -42,8 +42,9 @@ export default Object.freeze({
     agentsList: true, primaryAgents: true, coreSettings: true,
     // The bridge's Seatbelt profile (opencode-bridge sandbox.js) denies network unless sandboxPolicy.networkAccess allows it.
     sandboxNetwork: "policy",
-    // No tool search; it re-lists on tools/list_changed: the long app tool groups wait behind load_tools.
+    // No tool search; it re-lists on tools/list_changed: the long app tool groups wait behind load_tools, while preview and visualize stay listed eagerly.
     deferAppTools: true,
+    deferAppToolGroups: Object.freeze(["terminal", "sessions", "host", "notify"]),
   }),
   // OpenCode 1.x's data folder (sessions and auth.json under XDG_DATA_HOME), where deleteHistory removes a session.
   // OpenCode 2.x keeps OpenClaude Desktop's sessions in a database of their own in the bridge's state folder

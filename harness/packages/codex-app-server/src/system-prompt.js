@@ -31,6 +31,7 @@
  * thread (its agent scope) or, without one, the global layer with the
  * route's variables (systemPromptPreview below).
  */
+import { scopeOf } from '@deepseek-ai/dsh-scope'
 import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { INSTRUCTIONS_SECTION, PREVIEW_CUSTOM } from './instructions.js'
 
@@ -64,6 +65,89 @@ export function interpolateLoose(text, variables = {}) {
   return text.replace(/\{\{([a-z][a-z0-9_]*)\}\}/g, (match, name) => (Object.hasOwn(variables, name) && typeof variables[name] === 'string' ? variables[name] : match))
 }
 
+const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+
+/**
+ * Deterministic server-block ordering for `assembly.tools`:
+ *   1. Built-in / non-MCP tools in exact registration order
+ *   2. Non-`code_desktop` MCP tools sorted deterministically by `(serverName, toolName)`
+ *   3. `code_desktop` MCP tools LAST, in exact `listTools()` registration order
+ *      (`[...eagerTools, load_tools, ...loadedGroups]`), so `load_tools` tail-appends
+ *      at the very end of `assembly.tools` without invalidating any preceding KV-cache prefix.
+ * Returns the original `tools` array reference when already in canonical order.
+ */
+export function orderAssemblyTools(tools, registrationOrder = null, { codeDesktopServer = 'code_desktop' } = {}) {
+  if (!Array.isArray(tools) || tools.length <= 1) return tools
+  const indexByName = new Map()
+  if (Array.isArray(registrationOrder) && registrationOrder.length > 0) {
+    for (let i = 0; i < registrationOrder.length; i++) {
+      const entry = registrationOrder[i]
+      const name = typeof entry === 'string' ? entry : entry?.name
+      if (typeof name === 'string' && !indexByName.has(name)) indexByName.set(name, i)
+    }
+  }
+  const baseOffset = indexByName.size
+  for (let i = 0; i < tools.length; i++) {
+    const name = tools[i]?.name
+    if (typeof name === 'string' && !indexByName.has(name)) indexByName.set(name, baseOffset + i)
+  }
+
+  const codeDesktopPrefix = `mcp__${codeDesktopServer}__`
+  const builtins = []
+  const otherMcp = []
+  const codeDesktop = []
+
+  for (let i = 0; i < tools.length; i++) {
+    const tool = tools[i]
+    const name = typeof tool?.name === 'string' ? tool.name : ''
+    const regIndex = indexByName.get(name) ?? (baseOffset + i)
+    if (!name.startsWith('mcp__')) {
+      builtins.push({ tool, regIndex })
+    } else if (name.startsWith(codeDesktopPrefix)) {
+      codeDesktop.push({ tool, regIndex })
+    } else {
+      const rest = name.slice(5)
+      const sep = rest.indexOf('__')
+      const serverName = sep >= 0 ? rest.slice(0, sep) : rest
+      const toolName = sep >= 0 ? rest.slice(sep + 2) : ''
+      otherMcp.push({ tool, serverName, toolName })
+    }
+  }
+
+  builtins.sort((a, b) => a.regIndex - b.regIndex)
+  otherMcp.sort((a, b) => compareCodeUnits(a.serverName, b.serverName) || compareCodeUnits(a.toolName, b.toolName) || compareCodeUnits(a.tool.name, b.tool.name))
+  codeDesktop.sort((a, b) => a.regIndex - b.regIndex)
+
+  const ordered = [
+    ...builtins.map((entry) => entry.tool),
+    ...otherMcp.map((entry) => entry.tool),
+    ...codeDesktop.map((entry) => entry.tool),
+  ]
+  return ordered.every((tool, index) => tool === tools[index]) ? tools : ordered
+}
+
+function registrationNamesFor(agentCtx, context) {
+  let toolsService
+  try {
+    toolsService = typeof agentCtx?.get === 'function' ? agentCtx.get('tools') : agentCtx?.tools
+  } catch {
+    return null
+  }
+  if (typeof toolsService?.schemas !== 'function') return null
+  try {
+    const scope = context?.scope ?? context?.agent ?? (() => { try { return scopeOf(agentCtx) } catch { return undefined } })()
+    return toolsService.schemas(scope).map((tool) => tool.name)
+  } catch {
+    return null
+  }
+}
+
+function withOrderedTools(assembly, agentCtx, context) {
+  if (!assembly || !Array.isArray(assembly.tools) || assembly.tools.length <= 1) return assembly
+  const ordered = orderAssemblyTools(assembly.tools, registrationNamesFor(agentCtx, context))
+  return ordered === assembly.tools ? assembly : { ...assembly, tools: ordered }
+}
+
 /**
  * The assembly with a custom system prompt applied (unchanged without one).
  * @param {import('@deepseek-ai/dsh-system-prompt').PromptAssembly} assembly
@@ -91,7 +175,7 @@ export function applySystemPrompt(assembly, custom, keep = KEPT) {
 export function installSystemPrompt(agentCtx, ref) {
   if (typeof agentCtx?.on !== 'function') return () => {}
   const dispose = agentCtx.on('system-prompt/assemble', async (_assembly, context, next) => {
-    const assembly = await next()
+    const assembly = withOrderedTools(await next(), agentCtx, context)
     return applySystemPrompt(assembly, context?.[PREVIEW_CUSTOM] ?? ref)
   }, { prepend: true })
   return typeof dispose === 'function' ? dispose : () => {}
@@ -106,7 +190,10 @@ export function installSystemPrompt(agentCtx, ref) {
  */
 export function installSubagentSystemPrompt(childCtx, rootRef) {
   if (typeof childCtx?.on !== 'function') return () => {}
-  const dispose = childCtx.on('system-prompt/assemble', async (_assembly, _context, next) => applySystemPrompt(await next(), rootRef, SUBAGENT_KEPT), { prepend: true })
+  const dispose = childCtx.on('system-prompt/assemble', async (_assembly, context, next) => {
+    const assembly = withOrderedTools(await next(), childCtx, context)
+    return applySystemPrompt(assembly, rootRef, SUBAGENT_KEPT)
+  }, { prepend: true })
   return typeof dispose === 'function' ? dispose : () => {}
 }
 
@@ -145,7 +232,8 @@ export async function systemPromptPreview({ systemPrompt, assembleContextFor }, 
       const variables = { ...assembly.variables }
       for (const [name, value] of Object.entries({ provider: route?.provider, model: route?.model, cwd })) if (variables[name] === undefined && typeof value === 'string') variables[name] = value
       const sections = values.instructions ? [...assembly.sections, { name: INSTRUCTIONS_SECTION, text: values.instructions, interpolate: false }] : assembly.sections
-      return applySystemPrompt({ ...assembly, variables, sections }, values)
+      const orderedTools = orderAssemblyTools(assembly.tools, registrationNamesFor(systemPrompt?.ctx, {}))
+      return applySystemPrompt({ ...assembly, variables, sections, tools: orderedTools }, values)
     }
     const global = await systemPrompt.assemble({})
     finalAssembly = fill(global, custom)

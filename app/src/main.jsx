@@ -148,7 +148,7 @@ import { stageFiles, markReady, markFailed, removeAttachment, attachmentInputs, 
 import { filePreviewUrl } from "./file-preview-model.mjs";
 import { draftKey as sessionDraftKey, saveDraft, takeDraft, clearDraft, mapDraftAttachments, HOME_DRAFT_KEY, browserStorage, persistDraft, readPersistedDraft, forgetDraft } from "./composer-draft-store.mjs";
 import { makeSelectedElementAttachment, addSelectedElementAttachment, selectedElementInputs } from './preview-element-attachments.mjs';
-import { IMAGE_FALLBACK_NOTE, imageRefusedNotice } from './composer-attachments-model.mjs';
+import { IMAGE_FALLBACK_NOTE, imageFallbackNote, imageRefusedNotice } from './composer-attachments-model.mjs';
 import { planFolderIntake, planFolderPaste, folderGrantError } from "./composer-attachments-model.mjs";
 import { createCustomizeStore } from "./customize-store.mjs";
 import { skillInvocable, skillMenuItems, pluginMenuGroups } from "./customize-model.mjs";
@@ -256,7 +256,8 @@ import { workflowCommandRows } from "./saved-workflow-commands.mjs";
 import { SourceUserText } from "./source-user-text";
 import { sessionCommands, parseSessionCommand, commandUnavailable, unsupportedCommand, operationPending, planCommandAction, sideQuestionsSupported, workflowsSupported, workflowEngine, workflowEngineChoice, agentWorkflowPrompt, coreWorkflowCommand, matchCommands, slashListState } from "./session-command-model.mjs";
 import { sessionChordArchives, isSessionChordCommand, handleSessionChordKeydown, dispatchSessionChord, runSessionChordArchive, titlebarViewOptionsItems } from "./session-chord-model.mjs"; // R3-topbar TT-11 / R4h-topbar K1
-import { bootEngine, coreEngine, partitionSessions } from "./session-engine-model.mjs";
+import { bootEngine, coreEngine, partitionSessions, partitionSessionsOptimistic, sessionEngine } from "./session-engine-model.mjs";
+import { connectionInterrupted } from "./item-observation.mjs";
 import { foreignCoreOf, foreignActionAllowed, coreLabel, savePendingForeignOpen, clearPendingForeignOpen, takePendingForeignOpen } from "./foreign-sessions-model.mjs";
 import { newMove, runCoreMove, takePendingMove, moveTargets, moveStatusText } from "./core-move-model.mjs";
 import { readSidebarCores, addSidebarCore, removeSidebarCore, readHideOtherCores, writeHideOtherCores, filterOtherCoreSessions, sidebarCoreList, rememberCoreCatalog, coreCatalog, moveModelMenu } from "./core-groups-model.mjs";
@@ -356,7 +357,7 @@ import { SourceSideChat, askSideQuestion } from "./source-side-chat.jsx";
 import { t, tn } from "../electron/i18n/index.mjs";
 import { sessionOutputFiles, mergeSessionOutputMatches } from './mention-output-model.mjs';
 import { coreAssistant, coreById, coreForEngine, coreName, coreSupports, hasSignInOptions, registerCores } from "../electron/core-registry.mjs";
-import { getAssistantName, getLocale } from "../electron/i18n/index.mjs";
+import { getAssistantName, getLocale, setAssistantName, subscribeAssistantName } from "../electron/i18n/index.mjs";
 import { backendBanner, bannerFallbackModel, composerUsageNotice, mergeRateLimits, planUsageSummary, usageLimitReset } from "./usage-model.mjs";
 import { SourceSessionNotices, sessionNotices, UNTRUSTED_FOLDER_NOTICE } from "./source-session-notices.jsx";
 // R4i-small SM1 (cov0-05): the "Claude kept your computer awake" band (cf74bc599 tw), one entry of the notices above.
@@ -564,7 +565,8 @@ function App({ side = 0, initialSession = null }) {
   const draftKey = (sessionId, surface = modeRef.current, projectId = projectDraftRef.current) => (typeof sessionId === "string" && sessionId ? sessionDraftKey(sessionId) : homeKey(surface, projectId));
   // This side's workspace <main>: window-level key handlers find this side's composer chrome inside it, and
   // navigateRef / windowKeyRef reach this App's latest navigate and window keys from the split store.
-  const mainRef = useRef(null), navigateRef = useRef(null), windowKeyRef = useRef(null);
+  const mainRef = useRef(null), navigateRef = useRef(null), openSessionRef = useRef(null), windowKeyRef = useRef(null);
+  const reconnectSeq = useRef(0), manualReconnectRef = useRef(false);
   const scope = () => mainRef.current ?? document;
   const [, refreshStopRequests] = useReducer(value => value + 1, 0);
   const stopRequests = useRef(null), stopLive = useRef(null);
@@ -577,7 +579,8 @@ function App({ side = 0, initialSession = null }) {
   useEffect(() => () => approvalRuntime.current.dispose(), []);
   // The sessions using the computer (main.cjs computer-use-in-use, electron/computer-use/in-use.cjs): the docked strip.
   const [computerUseSessions, setComputerUseSessions] = useState([]);
-  const [boot, setBoot] = useState(null),
+  const [boot, setBootState] = useState(null),
+    bootRef = useRef(null),
     [sessions, setSessionsState] = useState([]),
     // True once init has read the session list (official Kk/$i: the home
     // placeholder and the remembered shape follow the session query, not boot).
@@ -777,6 +780,18 @@ function App({ side = 0, initialSession = null }) {
   // Bypass carried by a user core switch (main.cjs bypassCarry, bound to this connection only): it applies once, and
   // only to the scope it was confirmed for (carryApplies: that session, or a draft in that folder); any other scope
   // drops it. Either way main forgets it, so a later reload of the window starts from the saved default again.
+  // Subscribe to hot in-place assistant name updates so switching agent cores re-renders copy without reloading.
+  const liveAssistantName = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
+  void liveAssistantName;
+  const pendingSwitchRef = useRef(null), warmedCoresRef = useRef(new Map()), deferredSessionsTimer = useRef(null);
+  useEffect(() => () => { if (deferredSessionsTimer.current) clearTimeout(deferredSessionsTimer.current); }, []);
+  const warmCore = useCallback((id) => {
+    if (typeof id !== "string" || !id || id === sessionsCoreRef.current) return;
+    const last = warmedCoresRef.current.get(id) ?? 0;
+    if (Date.now() - last < 10000) return;
+    warmedCoresRef.current.set(id, Date.now());
+    void call("cores", { op: "warm", id }).catch(() => {});
+  }, []);
   const carriedBypass = useRef(null), coreSwitchReload = useRef(false); // see switchCore
   const [coreSwitch, setCoreSwitch] = useState(() => (side === 0 && INITIAL_CORE_SWITCH ? { ...INITIAL_CORE_SWITCH, phase: "settling" } : null));
   // Dissolve the post-reload core switch veil once init() and the session list have settled (with a safety fallback).
@@ -943,6 +958,7 @@ function App({ side = 0, initialSession = null }) {
     // openSession's catch to pick the load-failure surface.
     shownRowCount = useRef({ id: null, count: 0 }),
     loadSeq = useRef(0),
+    sessionsLoadSeq = useRef(0),
     sidebarRevision = useRef(0),
     // The session list as of the last update, readable in the SAME tick it was
     // written. openSession/ensureResumed pick the history route from the Thread
@@ -972,6 +988,11 @@ function App({ side = 0, initialSession = null }) {
     const preview = typeof thread.preview === "string" && thread.preview.includes("<system-reminder>") ? withoutSystemReminders(thread.preview) : thread.preview;
     return name === thread.name && preview === thread.preview ? thread : { ...thread, name, preview };
   };
+  const setBoot = useCallback((next) => {
+    const resolved = typeof next === "function" ? next(bootRef.current) : next;
+    bootRef.current = resolved;
+    setBootState(resolved);
+  }, []);
   function setSessions(next) {
     const list = typeof next === "function" ? next(sessionsRef.current) : next;
     const shown = Array.isArray(list) ? list.map(withoutReminders).map(shownThread).map(withPullRequest) : list;
@@ -1915,8 +1936,11 @@ function App({ side = 0, initialSession = null }) {
   // Plan/chat/review mode hint for the DeepSeek core (permission-policy.mjs); Codex gets none.
   // networkAccess rides along to turnPermissionParams (threadPermissionParams ignores it): Settings › Code ›
   // Sandbox network access lets workspace-write commands reach the network, a local proxy included.
-  const permissionHints = () => ({ hints: coreSupports(boot?.core, "permissionHints"), afterPlan: afterPlan.current, networkAccess: boot?.config?.sandboxNetworkAccess === true,
-    autoReview: boot?.core?.capabilities?.autoReview === true });
+  const permissionHints = () => {
+    const liveBoot = bootRef.current ?? boot;
+    return { hints: coreSupports(liveBoot?.core, "permissionHints"), afterPlan: afterPlan.current, networkAccess: liveBoot?.config?.sandboxNetworkAccess === true,
+      autoReview: liveBoot?.core?.capabilities?.autoReview === true };
+  };
   // Mode, Model and Effort stay usable during a turn (c360a9e1c-GPs-MV9u.js:4544-4575, :4942, :2829): the source
   // applies a mode change to the live session. A core that lists capabilities.livePermissions (the DeepSeek bridge)
   // takes the turn/start permission params for the running thread at once (codeDesktop/thread/permissions →
@@ -2552,7 +2576,7 @@ function App({ side = 0, initialSession = null }) {
       }
       return next;
     });
-    if (imageFallback && entry.context.screenshot) toasts?.add(IMAGE_FALLBACK_NOTE, { variant: 'neutral' });
+    if (imageFallback && entry.context.screenshot) toasts?.add(imageFallbackNote(), { variant: 'neutral' });
     requestAnimationFrame(() => { if (currentRef.current === event.sessionId) textarea.current?.focus(); });
   }
   // Paste (image lane, official q/ue) and Finder drop: files with a real path
@@ -2844,20 +2868,15 @@ function App({ side = 0, initialSession = null }) {
       setInitSettled(true);
     }
   }
-  // Session list (thread/read per owned id + archived metadata). Marks the list
-  // loaded so the home leaves its remembered-shape placeholder. Sessions of
-  // the other core and unreadable ids are counted for the sidebar notice and
-  // stay in config, so switching cores brings them back.
-  async function loadSessions(b) {
+  function resetCoreScopedCaches() {
+    if (side === 0) customizeStore.reset();
+    mentionReferences.current.clear();
+    mentionTargetCache.current.clear();
+    setToolsCatalog(null);
+    setPlanLimits(null);
+  }
+  function applyPartitionedSessions(b, { active, archived, otherEngine, missing, missingIds, foreign = [] }) {
     const own = b.config.threadIds || [], archivedIds = b.config.archivedThreadIds || [];
-    const results = await Promise.allSettled(
-      own.map((threadId) =>
-        rpc("thread/read", { threadId, includeTurns: false }),
-      ),
-    );
-    const sessionMeta = b.config.sessionMetadata || {};
-    const { active, archived, otherEngine, missing, missingIds, foreign = [] } = partitionSessions({ ids: own, results, metadata: b.config.threadMetadata || {}, archivedIds, engine: coreEngine(b.core),
-      foreign: true, surfaceOf: (id) => sessionSurface(id, sessionMeta) });
     const listedActive = [...active, ...foreign.filter((row) => !row.archived)].sort((a, c) => (c.updatedAt ?? 0) - (a.updatedAt ?? 0));
     setSessions([...listedActive, ...archived, ...foreign.filter((row) => row.archived)]);
     setHiddenSessions({ otherEngine, missing, missingIds });
@@ -2867,6 +2886,38 @@ function App({ side = 0, initialSession = null }) {
     sessionsLoadedRef.current = true;
     setSessionsLoaded(true);
     return { active, archived };
+  }
+  function applyOptimisticSessions(b) {
+    const own = b.config.threadIds || [], archivedIds = b.config.archivedThreadIds || [];
+    const sessionMeta = b.config.sessionMetadata || {};
+    const partitioned = partitionSessionsOptimistic({
+      ids: own, metadata: b.config.threadMetadata || {}, archivedIds, engine: coreEngine(b.core),
+      previousRows: sessionsRef.current, foreign: true, surfaceOf: (id) => sessionSurface(id, sessionMeta),
+    });
+    return applyPartitionedSessions(b, partitioned);
+  }
+  // Session list (thread/read per owned id + archived metadata). Marks the list
+  // loaded so the home leaves its remembered-shape placeholder. Sessions of
+  // the other core and unreadable ids are counted for the sidebar notice and
+  // stay in config, so switching cores brings them back.
+  async function loadSessions(b) {
+    const seq = ++sessionsLoadSeq.current;
+    const own = b.config.threadIds || [], archivedIds = b.config.archivedThreadIds || [];
+    const engine = coreEngine(b.core);
+    const threadMeta = b.config.threadMetadata || {};
+    // Skip thread/read RPCs for sessions whose remembered metadata already proves they belong to another core.
+    const results = await Promise.allSettled(
+      own.map((threadId) => {
+        const owner = sessionEngine(threadMeta[threadId]);
+        if (owner !== null && owner !== engine) return Promise.reject(null);
+        return rpc("thread/read", { threadId, includeTurns: false });
+      }),
+    );
+    if (seq !== sessionsLoadSeq.current) return null;
+    const sessionMeta = b.config.sessionMetadata || {};
+    const partitioned = partitionSessions({ ids: own, results, metadata: threadMeta, archivedIds, engine,
+      foreign: true, surfaceOf: (id) => sessionSurface(id, sessionMeta) });
+    return applyPartitionedSessions(b, partitioned);
   }
   useEffect(() => {
     const handleEvent = (e) => {
@@ -2937,25 +2988,63 @@ function App({ side = 0, initialSession = null }) {
       // An Extension Pack was imported or removed: register its cores and re-render what keys on them.
       if (e.kind === "extensions" && Array.isArray(e.cores)) { registerCores(e.cores); setBoot(value => value ? { ...value, extensionCores: e.cores } : value); }
       if (e.kind === "connection") {
-        if (!e.connected) { resumed.current.clear(); childThreads.current.clear(); }
+        if (!e.connected) {
+          reconnectSeq.current += 1;
+          resumed.current.clear();
+          childThreads.current.clear();
+          setQueue(emptyQueue(currentRef.current));
+          setPendingSteers({});
+          setSessions((rows) => rows.some((row) => row.status?.type === "active")
+            ? rows.map((row) => row.status?.type === "active" ? { ...row, status: { type: "notLoaded" } } : row)
+            : rows);
+        } else if (e.switched) {
+          resumed.current.clear();
+          childThreads.current.clear();
+          setQueue(emptyQueue(currentRef.current));
+          setPendingSteers({});
+        }
         // boot.core survives a disconnect; a (re)connect refreshes it (main.cjs connectionEvent).
         // Before init() resolves boot stays null (the catalog is still loading); init carries the fresher state.
         setBoot((b) => b && ({ ...b, connected: e.connected, ...(e.core ? { core: e.core } : {}) }));
-        // Another window switched cores (Settings › Cores): this window's copy, models and efforts are the old core's
-        // ("Message DeepSeek" while Codex runs). It reloads too, as the window that switched does (switchCore); the
-        // switch's own disconnect is no error here.
-        // The name main.cjs chose (config.core), not one derived from the engine: a test fixture or a CODEX_BINARY
-        // override reports no engine (read as Codex) while the copy rightly stays the chosen core's.
-        if (e.connected && typeof e.assistant === "string" && !coreSwitchReload.current && e.assistant !== getAssistantName()) {
-          coreSwitchReload.current = true;
-          const to = coreEngine(e.core) || null;
-          if (side === 0 && to) {
-            const from = sessionsCoreRef.current || coreEngine(boot?.core) || null;
-            setCoreSwitch({ from, to, phase: "switching" });
-            saveCoreSwitchTransition(globalThis.sessionStorage, { from, to });
-          }
-          setTimeout(() => location.reload(), side === 0 && to ? CORE_SWITCH_MIN_ENTER_MS : 150);
-        } else if (e.error && !coreSwitchReload.current) setError(e.error);
+        // Hot in-place assistant rename when another window or this switch changed cores (no full window reload).
+        const assistantChanged = e.connected && typeof e.assistant === "string" && e.assistant !== getAssistantName();
+        if (assistantChanged) {
+          setAssistantName(e.assistant);
+          resetCoreScopedCaches();
+        }
+        if (e.error && !coreSwitchReload.current) setError(e.error);
+        // The event carries no catalog: a reconnect this side didn't start (Restart core or a core switch in another
+        // window or the other split side, main's own core-restart.cjs) leaves the model menu on the old core's list.
+        // init waits for main's connect (model/list) and answers with it; the effect on `models` re-picks a model the
+        // new list lacks.
+        else if (e.connected && !coreSwitchReload.current) {
+          const rSeq = ++reconnectSeq.current;
+          const reconnectTarget = currentRef.current;
+          if (currentRef.current) loadQueue(currentRef.current);
+          if (manualReconnectRef.current && e.switched) return;
+          call("init").then((fresh) => {
+            if (rSeq !== reconnectSeq.current || latestState.current.connected === false) return;
+            if (!fresh?.connected) return;
+            if (Array.isArray(fresh.models)) setBoot((b) => b && ({ ...b, models: fresh.models, ...(fresh.core ? { core: fresh.core } : {}), ...(fresh.account !== undefined ? { account: fresh.account } : {}), ...(fresh.config ? { config: fresh.config } : {}) }));
+            if (fresh.config && sessionsLoadedRef.current && sessionsCoreRef.current !== coreEngine(fresh.core)) {
+              const listed = applyOptimisticSessions(fresh);
+              resetCoreScopedCaches();
+              if (reconnectTarget && currentRef.current === reconnectTarget && !listed?.active.some((t) => t.id === reconnectTarget) && !listed?.archived.some((t) => t.id === reconnectTarget)) {
+                const openSession = openSessionRef.current;
+                if (openSession) void openSession(null);
+              }
+            }
+            if (fresh.config) void loadSessions(fresh).catch(() => {});
+            const target = reconnectTarget && currentRef.current === reconnectTarget ? reconnectTarget : null;
+            if (target && !manualReconnectRef.current) {
+              const cur = latestState.current;
+              const hasDisconnectUnknown = (cur.items?.[target] || []).some((item) => item?.[connectionInterrupted] === true)
+                || (cur.childThreads?.[target] || []).some((cid) => cur.agentLifecycle?.[cid]?.status === "unknown");
+              const openSession = openSessionRef.current;
+              if (hasDisconnectUnknown && openSession) void openSession(target, { retry: true });
+            }
+          }, () => {});
+        }
       }
       if (e.method === "thread/started" && e.params?.thread?.id && isSubAgentThread(e.params.thread)) childThreads.current.add(e.params.thread.id);
       if (e.method === "turn/completed") { refreshSession(e.params.threadId); if (e.params.threadId === currentRef.current) { loadQueue(e.params.threadId); refreshRepoIdentity(workdirRef.current); } }
@@ -3520,7 +3609,7 @@ function App({ side = 0, initialSession = null }) {
     const busy = work.active || operationPending(state.operations?.[previous]) || actionLock.current.has(previous)
       || (sending && current === previous);
     const queued = queue.threadId === previous && queue.entries.length > 0;
-    if (!shouldUnload({ previous, next, engine: boot?.core, active: busy, pendingApproval: work.pendingApproval, queued, resumed: resumed.current })) return;
+    if (!shouldUnload({ previous, next, engine: (bootRef.current ?? boot)?.core, active: busy, pendingApproval: work.pendingApproval, queued, resumed: resumed.current })) return;
     resumed.current.delete(previous);
     rpc("thread/unsubscribe", { threadId: previous }).catch(() => {});
   }
@@ -3694,6 +3783,7 @@ function App({ side = 0, initialSession = null }) {
   // Split view (source-split-view.jsx). navigateRef: the split store's way into this side's latest navigate.
   // windowKeyRef: ⌘B / ⌘K / ⇧⌘K pressed in the secondary side, handled by this (primary) side's sidebar.
   navigateRef.current = navigate;
+  openSessionRef.current = openSession;
   windowKeyRef.current = (command) => {
     if (command === "toggle-sidebar") toggleSidebarRef.current?.();
     else if (command === "search-palette") openSearchRef.current?.();
@@ -5516,11 +5606,13 @@ function App({ side = 0, initialSession = null }) {
   }
   // Entering a session: its own model and effort when the catalog lists it; leaving to Home: the saved default.
   function applySessionModel(id, reported = null) {
+    const liveBoot = bootRef.current ?? boot;
+    const liveModels = liveBoot?.models || models;
     if (!id) {
       if (sessionModel.current) {
         sessionModel.current = null;
-        const saved = boot?.config;
-        if (saved?.model && models.some((entry) => entry.model === saved.model)) setModel(saved.model);
+        const saved = liveBoot?.config;
+        if (saved?.model && liveModels.some((entry) => entry.model === saved.model)) setModel(saved.model);
         if (saved?.effort) setEffort(saved.effort);
       }
       return;
@@ -5528,7 +5620,7 @@ function App({ side = 0, initialSession = null }) {
     const own = sessionMetadata[id] ?? {};
     const pick = typeof own.model === "string" && own.model ? { model: own.model, effort: own.effort ?? null }
       : typeof reported?.model === "string" && reported.model ? { model: reported.model, effort: reported.reasoningEffort ?? null } : null;
-    const listed = pick && models.find((entry) => entry.model === pick.model);
+    const listed = pick && liveModels.find((entry) => entry.model === pick.model);
     if (!listed) { if (sessionModel.current) applySessionModel(null); return; }
     // Ultracode is a level of an xhigh model while workflows are on (model-menu-model.mjs withUltracodeLevel), and
     // lasts this app run only: a session picked it in now gets it back; a saved or core-reported top tier (an older
@@ -5770,8 +5862,8 @@ function App({ side = 0, initialSession = null }) {
       || list.find(entry => entry.provider === route && (entry.model === `${route}/${chosen}` || entry.model.endsWith(`/${chosen}`) || entry.model.endsWith(`:${chosen}`)));
     await updatePreferences({ onboarded: true, ...(pick ? { model: pick.model, effort: pick.defaultReasoningEffort || effort } : {}) });
     setOnboarding(null);
-    // The copy named the core it left ("Message Codex"): reload for DeepSeek's.
-    if (reselect && coreAssistant("deepseek") !== getAssistantName()) setTimeout(() => location.reload(), 150);
+    // Update copy to DeepSeek's assistant name in place (no reload).
+    if (reselect && coreAssistant("deepseek") !== getAssistantName()) setAssistantName(coreAssistant("deepseek"));
   }
   // Setup › Choose your agent picked a core other than DeepSeek Harness (core-manager.cjs installed it if needed):
   // choose it, restart the connection on it, and finish setup.
@@ -5791,7 +5883,8 @@ function App({ side = 0, initialSession = null }) {
   // Multi-core sidebar: open another core's session, move/continue a session in another core, or start in a core/provider.
   async function openForeignSession(id, core, { confirmed = false } = {}) {
     if (!confirmed) {
-      const listing = await call("cores", { op: "list" }).catch(() => null);
+      const cached = moveCoresCache.current.listing && Date.now() - moveCoresCache.current.at < 60000 ? moveCoresCache.current.listing : null;
+      const listing = cached || await call("cores", { op: "list", quick: true }).catch(() => null);
       const row = listing?.cores?.find?.((entry) => entry.id === core);
       if (listing && !row?.installed) {
         const offers = row?.name ? null : await call("extensions", { op: "list" }).catch(() => null);
@@ -5801,10 +5894,12 @@ function App({ side = 0, initialSession = null }) {
       }
     }
     if (!confirmed && (hasLiveWork(latestState.current) || sendingRef.current)) { setActionDialog({ kind: "switch-core", id, core }); return; }
+    // Release an idle session on the leaving core before switching (frees DeepSeek Harness write locks).
+    if (currentRef.current) releaseSession(currentRef.current, null);
     const storage = globalThis.sessionStorage;
     savePendingForeignOpen(storage, { id, core });
     try {
-      const { b, reload } = await switchCore(core);
+      const { b, reload } = await switchCore(core, { targetSessionId: id });
       if (reload) return;
       clearPendingForeignOpen(storage);
       if (b?.connected && coreEngine(b.core) === core) navigate(id);
@@ -5816,7 +5911,7 @@ function App({ side = 0, initialSession = null }) {
   async function loadMoveCores({ fresh = false } = {}) {
     const cache = moveCoresCache.current;
     if (!fresh && cache.listing && Date.now() - cache.at < 60000) return cache.listing;
-    cache.loading ??= call("cores", { op: "list" }).then((listing) => { cache.listing = listing; cache.at = Date.now(); setMoveListing(listing); return listing; })
+    cache.loading ??= call("cores", { op: "list", quick: true }).then((listing) => { cache.listing = listing; cache.at = Date.now(); setMoveListing(listing); return listing; })
       .finally(() => { cache.loading = null; });
     return cache.loading;
   }
@@ -5856,7 +5951,7 @@ function App({ side = 0, initialSession = null }) {
     if (core === sessionsCoreRef.current) { navigate(null); setTimeout(() => textarea.current?.focus(), 0); return; }
     if (!confirmed && (hasLiveWork(latestState.current) || sendingRef.current)) { setActionDialog({ kind: "switch-core", id: null, core }); return; }
     navigate(null);
-    try { await switchCore(core); } catch (e) { setError(e?.message || String(e)); }
+    try { await switchCore(core); setTimeout(() => textarea.current?.focus(), 0); } catch (e) { setError(e?.message || String(e)); }
   }
   function startInModelProvider(provider, recent) {
     const pick = providerStartModel(models, provider, recent);
@@ -5940,35 +6035,36 @@ function App({ side = 0, initialSession = null }) {
       </SourceMenu.Submenu>
     </>;
   }
-  async function switchCore(id, { requireConnected = false } = {}) {
+  async function switchCore(id, { requireConnected = false, targetSessionId = undefined } = {}) {
     const from = sessionsCoreRef.current || coreEngine(boot?.core) || null;
     const animate = side === 0 && typeof id === "string" && !!id && id !== from;
-    const startedAt = Date.now();
-    if (animate) setCoreSwitch({ from, to: id, phase: "switching" });
+    // Defer the full-screen switching veil: warm core switches finish in a few milliseconds and feel just like switching
+    // conversations (no veil flash), while slower cold starts still show the smooth handoff card.
+    let veilShown = false;
+    const veilTimer = animate ? setTimeout(() => { veilShown = true; setCoreSwitch({ from, to: id, phase: "switching" }); }, 220) : null;
+    const clearVeil = (dissolve = false) => {
+      if (veilTimer) clearTimeout(veilTimer);
+      clearCoreSwitchTransition(globalThis.sessionStorage);
+      if (!veilShown) return;
+      setCoreSwitch(dissolve ? (curr) => (curr ? { ...curr, phase: "leaving" } : null) : null);
+    };
     try {
       const carry = bypassMode.permission === "bypass" ? { carryBypass: true, carryCwd: cwd || "", carrySession: current || null } : null;
       const next = await call("cores", { op: "select", id, ...carry });
       const targetCore = next?.selected ?? id;
-      const reload = coreAssistant(targetCore) !== getAssistantName();
-      coreSwitchReload.current = reload;
-      const b = await reconnect(carry || undefined);
-      if (reload && (b?.connected || !requireConnected)) {
-        if (animate) saveCoreSwitchTransition(globalThis.sessionStorage, { from, to: targetCore });
-        setTimeout(() => location.reload(), animate ? reloadDelayMs(startedAt) : 150);
-      } else {
-        coreSwitchReload.current = false;
-        if (animate) {
-          clearCoreSwitchTransition(globalThis.sessionStorage);
-          setCoreSwitch((curr) => (curr ? { ...curr, phase: "leaving" } : null));
-        }
-      }
-      return { next, b, reload: coreSwitchReload.current };
-    } catch (e) {
       coreSwitchReload.current = false;
-      if (animate) {
-        clearCoreSwitchTransition(globalThis.sessionStorage);
-        setCoreSwitch(null);
+      pendingSwitchRef.current = { switching: true, targetSessionId };
+      const b = await reconnect(carry || undefined);
+      if (b?.connected || !requireConnected) {
+        const nextAssistant = coreAssistant(targetCore);
+        if (nextAssistant !== getAssistantName()) setAssistantName(nextAssistant);
       }
+      clearVeil(true);
+      return { next, b, reload: false };
+    } catch (e) {
+      pendingSwitchRef.current = null;
+      coreSwitchReload.current = false;
+      clearVeil(false);
       throw e;
     }
   }
@@ -5987,7 +6083,10 @@ function App({ side = 0, initialSession = null }) {
   async function reconnect(options) {
     const navigation = loadSeq.current;
     const target = currentRef.current;
-    setLoading(true);
+    const switchCtx = pendingSwitchRef.current;
+    pendingSwitchRef.current = null;
+    manualReconnectRef.current = true;
+    if (!switchCtx?.switching) setLoading(true);
     resumed.current.clear();
     try {
       const b = await call("reconnect", options?.carryBypass === true ? { carryBypass: true, carryCwd: options.carryCwd, carrySession: options.carrySession } : undefined);
@@ -5995,6 +6094,13 @@ function App({ side = 0, initialSession = null }) {
         dispatch({ event: { ...b.approvalSnapshot, kind: "approval-snapshot" } });
       for (const notice of Array.isArray(b.connectionNotices) ? b.connectionNotices : []) dispatch({ event: notice });
       registerCores(b.extensionCores); // imported Extension Pack cores (extension-packs.cjs)
+      const coreChanged = b.connected && sessionsLoadedRef.current && sessionsCoreRef.current !== coreEngine(b.core);
+      const nextEngine = b.connected ? coreEngine(b.core) : null;
+      if (b.connected && (coreChanged || switchCtx?.switching || b.warmSwitch)) {
+        const nextAssistant = coreAssistant(nextEngine);
+        if (nextAssistant !== getAssistantName()) setAssistantName(nextAssistant);
+        resetCoreScopedCaches();
+      }
       setBoot(b);
       // Main reconciled and saved config.model/effort/fastMode against this core's catalog on connect
       // (per-core memory), so it comes first: after a core switch or a Settings › Models Restart the
@@ -6009,16 +6115,28 @@ function App({ side = 0, initialSession = null }) {
       setError(b.warnings?.join("\n") || "");
       // A launch without Codex never read the session list; the first
       // successful reconnect does, so the home can leave its placeholder.
-      // A reconnect that lands on another core (Settings › Cores, a fallback after a removal) reads the list again:
-      // the sidebar holds that core's sessions, and a session of the core it left goes back to Home instead of reopening.
-      const coreChanged = b.connected && sessionsLoadedRef.current && sessionsCoreRef.current !== coreEngine(b.core);
-      const listed = b.connected && (!sessionsLoadedRef.current || coreChanged) ? await loadSessions(b) : null;
+      // On a core switch, re-partition the sidebar synchronously from threadMetadata (0ms) so the clicked session opens
+      // immediately without head-of-line blocking behind N × thread/read calls, then refresh in the background.
+      let listed = null;
+      if (b.connected && (!sessionsLoadedRef.current || coreChanged)) {
+        if (coreChanged || switchCtx?.switching) {
+          listed = applyOptimisticSessions(b);
+          if (deferredSessionsTimer.current) clearTimeout(deferredSessionsTimer.current);
+          deferredSessionsTimer.current = setTimeout(() => {
+            deferredSessionsTimer.current = null;
+            void loadSessions(b).catch(() => {});
+          }, 60);
+        } else {
+          listed = await loadSessions(b);
+        }
+      }
       const stillListed = !coreChanged || !!listed?.active.some((thread) => thread.id === target) || !!listed?.archived.some((row) => row.id === target);
-      if (navigation === loadSeq.current && target === currentRef.current && target) await openSession(stillListed ? target : null);
+      if (!switchCtx?.targetSessionId && navigation === loadSeq.current && target === currentRef.current && target) await openSession(stillListed ? target : null);
       return b;
     } catch (e) {
       setError(e.message);
     } finally {
+      manualReconnectRef.current = false;
       if (navigation === loadSeq.current) setLoading(false);
     }
   }
@@ -7337,6 +7455,7 @@ function App({ side = 0, initialSession = null }) {
       <SourceProjectMenuHost call={call} projects={boot?.config?.localProjects} onSidebarState={applySidebarState} onError={setError} />
       {side === 0 && !NO_SIDEBAR && <SourceSidebarBoundary>
       <SourceSidebar
+        onWarmCore={warmCore}
         windowActions={windowActions}
         hoverCard={mode === "code" ? sidebarHoverCard : null}
         paletteCommands={paletteCommands}

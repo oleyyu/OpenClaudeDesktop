@@ -123,12 +123,12 @@ function foreignCoreEnv({ keepProviderKeys = false } = {}) {
   for (const key of Object.keys(currentCodexLaunch().env)) if (!kept(key)) blank[key] = undefined;
   return blank;
 }
-function chosenCore() {
-  const core = coreById(process.env.CODE_DESKTOP_CORE || coreChoice.core);
+function chosenCore(coreId = null) {
+  const core = coreById(coreId || process.env.CODE_DESKTOP_CORE || coreChoice.core);
   return core && core.kind !== "builtin" ? core : coreById("deepseek");
 }
-function coreKind() {
-  return chosenCore().id;
+function coreKind(coreId = null) {
+  return chosenCore(coreId).id;
 }
 /** A bridge core's adapter script: in the packaged resources or the OpenClaude Desktop repository. */
 function bridgeScript(core) {
@@ -147,11 +147,11 @@ function coreShellEnv(kind) {
   const names = typeof kind === "string" ? coreById(kind)?.shellEnv : null;
   return Array.isArray(names) ? names.filter((name) => typeof name === "string") : [];
 }
-function resolveCore() {
+function resolveCore(coreId = null) {
   // An explicit CODEX_BINARY (tests' fixture servers, or a user override)
-  // always wins over the default core.
-  if (process.env.CODEX_BINARY) return { command: process.env.CODEX_BINARY, prefix: [], kind: "override" };
-  const core = chosenCore();
+  // always wins over the default core (unless a background pool slot explicitly requested a coreId).
+  if (!coreId && process.env.CODEX_BINARY) return { command: process.env.CODEX_BINARY, prefix: [], kind: "override" };
+  const core = chosenCore(coreId);
   if (core.kind === "builtin") {
     const script = deepseekCoreScript();
     if (script) return { command: nodeBinary(), prefix: [script], kind: "deepseek" };
@@ -296,7 +296,7 @@ class CodexClient extends EventEmitter {
         try { await beforeSpawnHook(); } catch (error) { console.warn("Core launch preparation failed:", error?.message ?? error); }
         if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       }
-      const core = this.options.binary ? { command: this.options.binary, prefix: [] } : resolveCore();
+      const core = this.options.binary ? { command: this.options.binary, prefix: [] } : resolveCore(this.options.coreId || null);
       // The core this connection runs, for error copy before initialize names it (an override names none).
       this.spawnedCore = this.options.binary || core.kind === "override" ? null : core.kind;
       const binary = core.command;
@@ -463,6 +463,19 @@ class CodexClient extends EventEmitter {
 
   invalidateApprovals(reason = "reconnect") {
     return this.approvalLedger.invalidate(this.connection, reason);
+  }
+
+  /**
+   * Brings a warm parked client back to the foreground with a fresh monotonic approvalConnectionEpoch and
+   * approvalConnectionId, so renderer approval-state.js always accepts its snapshots and requests.
+   */
+  reactivateConnection() {
+    const connection = this.connection;
+    if (!connection || connection.closed || !connection.initialized || this.disposed) return false;
+    connection.approvalConnectionId = randomUUID();
+    connection.approvalConnectionEpoch = ++nextApprovalConnectionEpoch;
+    this.approvalLedger.reactivate(connection);
+    return true;
   }
 
   /**

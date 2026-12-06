@@ -312,14 +312,38 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
   /** Bytes in a file or folder of this core, or 0 when it isn't there. */
   const folderSize = (file) => { try { const stat = fs.lstatSync(file); return stat.isDirectory() ? dirSize(file) : stat.size; } catch { return 0; } };
 
+  // Cached `--version` probe per system binary (keyed by path + mtimeMs + size) with in-flight deduplication so
+  // concurrent or repeated list() calls never re-spawn subprocesses for unchanged binaries.
+  const versionCache = new Map();
+  const versionInflight = new Map();
+  function versionCacheKey(file, runner = "") {
+    try { const stat = fs.statSync(file); return `${runner}\0${file}\0${stat.mtimeMs}\0${stat.size}`; } catch { return null; }
+  }
   async function versionOf(file, runner = "", args = ["--version"], signal) {
-    try { return (await (runner === "node" ? exec(nodeBinary(), [file, ...args], { signal, ...(nodeBinary() === process.execPath ? { env: { ...env, ELECTRON_RUN_AS_NODE: "1" } } : {}) }) : exec(file, args, { signal }))).trim().split(/\r?\n/)[0].slice(0, 120); } catch { return null; }
+    const cacheable = !signal && args.length === 1 && args[0] === "--version";
+    const key = cacheable ? versionCacheKey(file, runner) : null;
+    if (key && versionCache.has(key)) return versionCache.get(key);
+    if (key && versionInflight.has(key)) return versionInflight.get(key);
+    const pending = (async () => {
+      try {
+        const value = (await (runner === "node" ? exec(nodeBinary(), [file, ...args], { signal, ...(nodeBinary() === process.execPath ? { env: { ...env, ELECTRON_RUN_AS_NODE: "1" } } : {}) }) : exec(file, args, { signal }))).trim().split(/\r?\n/)[0].slice(0, 120);
+        if (key) versionCache.set(key, value);
+        return value;
+      } catch { return null; } finally {
+        if (key) versionInflight.delete(key);
+      }
+    })();
+    if (key) versionInflight.set(key, pending);
+    return pending;
+  }
+  function cachedVersionOf(file, runner = "") {
+    const key = versionCacheKey(file, runner);
+    return key && versionCache.has(key) ? versionCache.get(key) : null;
   }
 
-  async function list() {
+  async function list({ quick = false } = {}) {
     const active = chosen();
-    const rows = [];
-    for (const core of offeredCores()) {
+    const rows = await Promise.all(offeredCores().map(async (core) => {
       const row = { id: core.id, name: core.name, vendor: core.vendor, brand: core.brand ?? null, tagline: core.tagline ?? null, kind: core.kind, models: core.models, homepage: core.homepage ?? null, license: core.license ?? null, selected: core.id === active };
       if (core.kind === "builtin") {
         const script = deepseekScript();
@@ -330,7 +354,8 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
         const asset = assetFor(core);
         const missingBridge = core.kind === "bridge" && !bridgeScript(core);
         const state = stateDir(core.id);
-        const systemReported = !app && system ? await versionOf(system, nodeScript(system) ? "node" : "") : null;
+        const runner = system && nodeScript(system) ? "node" : "";
+        const systemReported = !app && system ? (quick ? cachedVersionOf(system, runner) : await versionOf(system, runner)) : null;
         // The user's own install against the release this build pins and is tested with (e.g. Codex 0.155.1):
         // 1 the release is newer, 0 the same, -1 the install is newer; null when its version can't be read.
         const systemVersion = plainVersion(systemReported);
@@ -340,19 +365,19 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
           systemVersion,
           systemVsRelease: systemVersion && asset?.version ? compareVersions(asset.version, systemVersion) : null,
           // size: the downloaded copy alone (not the bridge state or an unfinished download).
-          appInstall: app ? { version: app.version, size: folderSize(path.join(coreDir(core.id), app.version)) + folderSize(path.join(coreDir(core.id), "manifest.json")), path: app.path } : null,
+          appInstall: app ? { version: app.version, size: quick ? 0 : folderSize(path.join(coreDir(core.id), app.version)) + folderSize(path.join(coreDir(core.id), "manifest.json")), path: app.path } : null,
           // The app's copy is older than the release this build pins: install() replaces it in place and keeps the state.
           updateAvailable: !!(app && asset?.version && compareVersions(asset.version, app.version) > 0),
           systemInstall: system,
           missingBridge,
           // The bridge's own data (threads, connectors, settings), kept across install, update and Remove download.
-          bridgeState: fs.existsSync(state) ? { path: state, size: folderSize(state) } : null,
+          bridgeState: fs.existsSync(state) ? { path: state, size: quick ? 0 : folderSize(state) } : null,
           release: asset ? { version: asset.version, size: asset.size ?? null, url: asset.url } : null,
           download: downloads.has(core.id) ? (({ phase, received, total }) => ({ phase, received, total }))(downloads.get(core.id)) : null,
         });
       }
-      rows.push(row);
-    }
+      return row;
+    }));
     return { cores: rows, selected: active, dataDir: coresDir() };
   }
 
@@ -527,12 +552,17 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
     getConfig().core = id;
     save();
     apply();
-    return list();
+    return list({ quick: true });
+  }
+
+  function isUsable(id) {
+    const core = coreById(id);
+    return !!core && core.available !== false && usable(core);
   }
 
   async function runOp(p = {}) {
     switch (p.op) {
-      case "list": return list();
+      case "list": return list({ quick: p.quick === true });
       case "install": return install(p.id);
       case "cancel": return cancel(p.id);
       case "uninstall": return uninstall(p.id, { removeState: p.removeState === true });
@@ -587,7 +617,7 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
     return dir;
   }
 
-  return { run: runOp, apply, list, install, cancel, uninstall, select, terminalShims };
+  return { run: runOp, apply, list, install, cancel, uninstall, select, isUsable, terminalShims };
 }
 
 module.exports = { createCoreManager, findBinary, releaseProblem, compareVersions, plainVersion };

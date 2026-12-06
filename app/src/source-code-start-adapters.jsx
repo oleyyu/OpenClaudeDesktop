@@ -9,7 +9,7 @@ import { SourcePopover, useSourcePopover } from './source-popover.jsx';
 import { backlogTitle, backlogDetail } from './task-backlog-model.mjs';
 import { dismissalsPrefKey } from './generated/code-start/model.mjs';
 import { previewCardClassName, previewCardPadding } from './generated/code-start/preview-card.mjs';
-import { getLocale, t } from '../electron/i18n/index.mjs';
+import { getAssistantName, getLocale, subscribeAssistantName, t } from '../electron/i18n/index.mjs';
 import { registerLocalizedMessage } from './source-chat-adapters.jsx';
 
 // sessions: P3's awaiting sessions ({id, type, isSsh, title, ask, stamp}); splitPane: shared-2 qh isSplitPane.
@@ -47,7 +47,12 @@ export function createStartIntl(locale = getLocale()) {
 }
 export function useStartIntl() {
   const locale = getLocale();
-  return useMemo(() => createStartIntl(locale), [locale]);
+  const [assistant, setAssistant] = useState(getAssistantName);
+  useEffect(() => {
+    setAssistant(getAssistantName());
+    return subscribeAssistantName(setAssistant);
+  }, []);
+  return useMemo(() => createStartIntl(locale), [locale, assistant]);
 }
 export function StartMessage({ values, ...message }) { return useStartIntl().formatMessage(message, values); }
 // LocalizedMessage of the chat adapters formats through StartMessage; registered from here so that module stays out of

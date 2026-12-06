@@ -25,7 +25,8 @@ export const IMAGE_OFF_ERROR = t("Image input is off for this model. Turn it on 
 export const imageRefusedNotice = (model) => (model?.imagesOff === true ? IMAGE_OFF_ERROR : IMAGE_MODEL_ERROR);
 // A core that hands images to a vision model itself when the chosen model has none (capabilities.imageFallback 'path':
 // MiMo's read tool and its vision sub-agent): the image goes as a file reference instead of being refused.
-export const IMAGE_FALLBACK_NOTE = t("This model can’t see images. DeepSeek will ask a vision model to look at them.");
+export const imageFallbackNote = () => t("This model can’t see images. DeepSeek will ask a vision model to look at them.");
+export const IMAGE_FALLBACK_NOTE = imageFallbackNote();
 const EXTENSION_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 
 // c099c328d-CbkcmYSW.js:1565-1577 notifyMaxImages: an add or paste past the image budget says so (addError with the
@@ -135,7 +136,7 @@ export function stageFiles(entries, files, { imagesOnly = false, imagesAllowed =
   };
   for (const file of kept) push(file, "image");
   if (!imagesOnly) for (const file of others) push(file, "file");
-  if (asFile && kept.length) infos.push(IMAGE_FALLBACK_NOTE);
+  if (asFile && kept.length) infos.push(imageFallbackNote());
   return { entries: next, added, notices, infos };
 }
 

@@ -4,12 +4,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 // port-v02-shell: the 2.42304.0 chunks 0.2 is built from (the same c6bba3086 / cffc9ea71 copy as 3.6556.2).
 const ionSource = path.resolve(import.meta.dirname, '../../reference/installed-2.42304.0-20261017/ion-dist/assets/v1');
 import { createChatMemory, createHiddenTurns, memorySettings, memoryActive, threadMemoryOn, readMemory, normalizeControls, synthesisPrompt,
-  parseMemory, memoryPaths, MAX_CONTROLS, CONTROL_MAX_CHARS, MEMORY_DEFAULTS } from '../electron/chat-memory.mjs';
+  parseMemory, memoryPaths, MAX_CONTROLS, CONTROL_MAX_CHARS, MEMORY_DEFAULTS, SYNTHESIS_INSTRUCTIONS } from '../electron/chat-memory.mjs';
 import * as contributor from '../electron/chat-context/memory.mjs';
 import { applyChatContext } from '../electron/chat-context.mjs';
+
+const require = createRequire(import.meta.url);
+const { FEATURES_OFF, HIDDEN_THREAD_CODEX_CONFIG } = require('../electron/native-thread-title.cjs');
+const { CUSTOM_PROMPT_CODEX_CONFIG } = require('../electron/instructions-service.cjs');
 
 // w13-chatfn-memory: Chat memory on this computer (research/w13-chatfn.md M1–M3, C4). Fake cores and a temp user-data
 // folder; official chunks are read as text only.
@@ -238,9 +243,134 @@ test('hidden turns: an ephemeral read-only thread whose events never reach a win
   // A native core whose MCP config can't be read: no hidden thread at all (fail closed, native-thread-title.cjs).
   const native = createHiddenTurns({ getClient: () => ({ request: async method => { if (method === 'config/read') throw new Error('no'); throw new Error(`unexpected ${method}`); } }), native: () => true });
   await assert.rejects(native.run('P'), /Couldn’t regenerate memory right now/);
-  // A failed turn.
-  const failing = createHiddenTurns({ getClient: () => ({ request: async method => method === 'thread/start' ? { thread: { id: 'h2' } } : method === 'turn/start' ? { turn: { id: 'u', status: 'failed' } } : {} }) });
+  // A failed turn (bare mock without serverInfo never gets codeDesktop).
+  let bareStart;
+  const failing = createHiddenTurns({ getClient: () => ({ request: async (method, params) => { if (method === 'thread/start') { bareStart = params; return { thread: { id: 'h2' } }; } return method === 'turn/start' ? { turn: { id: 'u', status: 'failed' } } : {}; } }) });
   await assert.rejects(failing.run('P'), /Couldn’t regenerate memory right now/);
+  assert.equal(bareStart.codeDesktop, undefined, 'bare mocks without serverInfo never receive codeDesktop');
+});
+
+test('hidden turns strip tools, MCP servers, skill catalogs, coding prompts and Codex instruction blocks across cores', async () => {
+  // 1. Native Codex: full 27-key FEATURES_OFF + CUSTOM_PROMPT_CODEX_CONFIG + personality "none", zero codeDesktop.
+  const codexCalls = [];
+  let codexHidden;
+  const codexClient = {
+    serverInfo: { engine: 'codex' },
+    request: async (method, params) => {
+      codexCalls.push([method, params]);
+      if (method === 'config/read') return { config: { mcp_servers: { github: { command: 'gh' } } } };
+      if (method === 'thread/start') return { thread: { id: 'hx-1', ephemeral: true } };
+      if (method === 'turn/start') {
+        setImmediate(() => {
+          codexHidden.observe({ method: 'item/completed', params: { threadId: 'hx-1', turnId: 'u1', item: { type: 'agentMessage', text: '## User\n- Uses Codex' } } });
+          codexHidden.observe({ method: 'turn/completed', params: { threadId: 'hx-1', turn: { id: 'u1', status: 'completed' } } });
+        });
+        return { turn: { id: 'u1', status: 'inProgress' } };
+      }
+      return {};
+    },
+  };
+  codexHidden = createHiddenTurns({ getClient: () => codexClient, native: () => true, ownServers: () => ['code_desktop'] });
+  const fullPrompt = synthesisPrompt({ chats: [{ title: 'Hello', messages: [{ role: 'user', text: 'Hi' }] }] });
+  assert.equal(await codexHidden.run(fullPrompt, { model: 'gpt-5.6' }), '## User\n- Uses Codex');
+  const codexStart = codexCalls.find(([method]) => method === 'thread/start')[1];
+  assert.equal(codexStart.personality, 'none');
+  assert.equal(codexStart.codeDesktop, undefined);
+  assert.equal(Object.keys(FEATURES_OFF).length, 27);
+  for (const [key, value] of Object.entries({ ...FEATURES_OFF, ...CUSTOM_PROMPT_CODEX_CONFIG })) {
+    assert.equal(codexStart.config[key], value, `missing Codex config key ${key}`);
+  }
+  assert.equal(codexStart.config['mcp_servers.code_desktop.enabled'], false);
+  assert.equal(codexStart.config['mcp_servers.github.enabled'], false);
+  assert.equal(codexCalls.find(([method]) => method === 'turn/start')[1].input[0].text, fullPrompt);
+
+  // 2. OpenCode 2.x bridged core: disables MCP servers + core tools, compacts skill catalog, replaces coding systemPrompt without duplicating SYNTHESIS_INSTRUCTIONS.
+  const ocCalls = [];
+  let ocHidden;
+  const ocClient = {
+    serverInfo: { engine: 'opencode', engineVersion: '2.2.5' },
+    request: async (method, params) => {
+      ocCalls.push([method, params]);
+      if (method === 'config/read') return { config: { mcp_servers: { sentry: {} } } };
+      if (method === 'thread/start') return { thread: { id: 'oc-1', ephemeral: true } };
+      if (method === 'turn/start') {
+        setImmediate(() => {
+          ocHidden.observe({ method: 'item/completed', params: { threadId: 'oc-1', turnId: 'u2', item: { type: 'agentMessage', text: '## User\n- Uses OpenCode' } } });
+          ocHidden.observe({ method: 'turn/completed', params: { threadId: 'oc-1', turn: { id: 'u2', status: 'completed' } } });
+        });
+        return { turn: { id: 'u2', status: 'inProgress' } };
+      }
+      return {};
+    },
+  };
+  ocHidden = createHiddenTurns({ getClient: () => ocClient });
+  assert.equal(await ocHidden.run(fullPrompt, { model: 'claude-sonnet' }), '## User\n- Uses OpenCode');
+  const ocStart = ocCalls.find(([method]) => method === 'thread/start')[1];
+  assert.equal(ocStart.config, undefined);
+  assert.equal(ocStart.codeDesktop.skillCatalog, 'compact');
+  assert.deepEqual(ocStart.codeDesktop.customization, { systemPrompt: SYNTHESIS_INSTRUCTIONS, instructions: null });
+  assert.deepEqual(ocStart.codeDesktop.tools.disabledServers, ['chrome-devtools', 'code_desktop', 'sentry']);
+  for (const tool of ['*', 'browser', 'edit', 'shell', 'skill']) assert.ok(ocStart.codeDesktop.tools.disabled.includes(tool), tool);
+  const ocTurnText = ocCalls.find(([method]) => method === 'turn/start')[1].input[0].text;
+  assert.equal(ocTurnText.includes(SYNTHESIS_INSTRUCTIONS), false, 'SYNTHESIS_INSTRUCTIONS moved to systemPrompt, not duplicated in user turn');
+  assert.match(ocTurnText, /<conversation title="Hello">\nUser: Hi\n<\/conversation>/);
+
+  // 3. DeepSeek Harness bridged core: exact tool names (not '*') from tools/list + builtins, MCP servers off, customization set, no skillCatalog.
+  const dsCalls = [];
+  let dsHidden;
+  const dsClient = {
+    serverInfo: { engine: 'deepseek-harness', capabilities: { toolSelection: true } },
+    request: async (method, params) => {
+      dsCalls.push([method, params]);
+      if (method === 'codeDesktop/tools/list') return { tools: [{ name: 'bash' }, { name: 'custom_tool' }, { name: 'run_code' }], servers: [{ name: 'slack' }] };
+      if (method === 'thread/start') return { thread: { id: 'ds-1', ephemeral: true } };
+      if (method === 'turn/start') {
+        setImmediate(() => {
+          dsHidden.observe({ method: 'item/completed', params: { threadId: 'ds-1', turnId: 'u3', item: { type: 'agentMessage', text: '## User\n- Uses DeepSeek' } } });
+          dsHidden.observe({ method: 'turn/completed', params: { threadId: 'ds-1', turn: { id: 'u3', status: 'completed' } } });
+        });
+        return { turn: { id: 'u3', status: 'inProgress' } };
+      }
+      return {};
+    },
+  };
+  dsHidden = createHiddenTurns({ getClient: () => dsClient });
+  assert.equal(await dsHidden.run(fullPrompt, { model: 'deepseek-chat' }), '## User\n- Uses DeepSeek');
+  const dsStart = dsCalls.find(([method]) => method === 'thread/start')[1];
+  assert.equal(dsStart.codeDesktop.skillCatalog, undefined);
+  assert.deepEqual(dsStart.codeDesktop.customization, { systemPrompt: SYNTHESIS_INSTRUCTIONS, instructions: null });
+  assert.deepEqual(dsStart.codeDesktop.tools.disabledServers, ['chrome-devtools', 'code_desktop', 'slack']);
+  assert.equal(dsStart.codeDesktop.tools.disabled.includes('*'), false, 'DeepSeek tool-gate matches exact tool names');
+  assert.equal(dsStart.codeDesktop.tools.disabled.includes('run_code'), false);
+  for (const tool of ['bash', 'custom_tool', 'skill', 'Workflow']) assert.ok(dsStart.codeDesktop.tools.disabled.includes(tool), tool);
+
+  // 4. Antigravity ACP bridged core: exact Antigravity builtin tools + MCP servers off + customization set.
+  const agyCalls = [];
+  let agyHidden;
+  const agyClient = {
+    serverInfo: { engine: 'antigravity', capabilities: { toolSelection: true } },
+    request: async (method, params) => {
+      agyCalls.push([method, params]);
+      if (method === 'config/read') return { config: { mcp_servers: { postgres: {} } } };
+      if (method === 'thread/start') return { thread: { id: 'agy-1', ephemeral: true } };
+      if (method === 'turn/start') {
+        setImmediate(() => {
+          agyHidden.observe({ method: 'item/completed', params: { threadId: 'agy-1', turnId: 'u4', item: { type: 'agentMessage', text: '## User\n- Uses Antigravity' } } });
+          agyHidden.observe({ method: 'turn/completed', params: { threadId: 'agy-1', turn: { id: 'u4', status: 'completed' } } });
+        });
+        return { turn: { id: 'u4', status: 'inProgress' } };
+      }
+      return {};
+    },
+  };
+  agyHidden = createHiddenTurns({ getClient: () => agyClient });
+  assert.equal(await agyHidden.run(fullPrompt, { model: 'gemini-4-carbon' }), '## User\n- Uses Antigravity');
+  const agyStart = agyCalls.find(([method]) => method === 'thread/start')[1];
+  assert.deepEqual(agyStart.codeDesktop.tools.disabledServers, ['chrome-devtools', 'code_desktop', 'postgres']);
+  assert.equal(agyStart.codeDesktop.tools.disabled.includes('*'), false);
+  for (const tool of ['read_file', 'write_file', 'edit_file', 'run_command', 'run_workflow']) assert.ok(agyStart.codeDesktop.tools.disabled.includes(tool), tool);
+  assert.deepEqual(agyStart.codeDesktop.customization, { systemPrompt: SYNTHESIS_INSTRUCTIONS, instructions: null });
+  assert.equal(HIDDEN_THREAD_CODEX_CONFIG['include_environment_context'], false);
 });
 
 test('the daily regeneration runs once a day while memory is on', async () => {

@@ -286,9 +286,11 @@ function HostBucket({ bucket, host, folded, trailing, label, pinned = false, fol
   const shownLabel = bucket.core
     ? <span className="inline-flex items-center gap-1.5 min-w-0"><SidebarCoreLogo core={bucket.core} size={14} /><span className="truncate">{label ?? bucket.label}</span></span>
     : (label ?? bucket.label);
+  const warmBucket = bucket.core && !bucket.running && host.warmCore ? () => host.warmCore(bucket.core) : undefined;
   return <div className={SECTION_CLASS} data-group-key={bucket.key} data-pinned-list={pinned ? '' : undefined}
     data-core-section={bucket.core || undefined} data-core-running={bucket.running ? '' : undefined}
-    data-flush-heading={bucket.flushHeading ? '' : undefined} {...sectionHoverHandlers}>
+    data-flush-heading={bucket.flushHeading ? '' : undefined} {...sectionHoverHandlers}
+    onMouseEnter={warmBucket} onPointerDown={warmBucket}>
     <Shift dragKey={`label:${bucket.key}`} host={host} ref={pinned ? host.pinnedAnchor : undefined}>
       <SidebarGroupLabel collapsed={foldable ? folded : undefined} onToggle={foldable ? () => host.toggle(bucket.key) : undefined}
         trailing={trailing} kind={bucket.heading} badge={badge} fadeLabel rowless={folded || (bucket.sessions.length === 0 && hint === null)}>{shownLabel}</SidebarGroupLabel>

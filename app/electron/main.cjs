@@ -18,6 +18,7 @@ const execFileAsync = promisify(execFile);
 const run = (file, args, options = {}) => execFileAsync(file, args, { windowsHide: true, ...options });
 const worktrees = require("./worktrees.cjs");
 const { CodexClient, stopAllCodexClients, resolveCore, setCoreChoice, setCodexLaunch, codexBinary, deepseekCoreScript, bridgeScript, nodeBinary, nodeResolver, coreError } = require("./codex.cjs");
+const { createCorePool } = require("./core-pool.cjs");
 const { createSetupRequirements } = require("./setup-requirements.cjs");
 const { createCoreManager } = require("./core-manager.cjs");
 const { createExtensionPacks } = require("./extension-packs.cjs");
@@ -1394,10 +1395,46 @@ require("./codex.cjs").setLocalEnvironment(() => localEnvironment.launchEnv());
 // First-run setup › Requirements: Node.js for the cores and Git, with their installers (setup-requirements.cjs).
 const setupRequirements = createSetupRequirements({ resolveNode: () => nodeResolver.resolve(), downloadsDir: () => path.join(app.getPath("userData"), "downloads"), openPath: (file) => shell.openPath(file), openExternal: (url) => shell.openExternal(url).catch(() => {}) });
 const coreManager = createCoreManager({ dataDir: () => app.getPath("userData"), getConfig: () => config, save: () => save(), emit, setCoreChoice, deepseekScript: deepseekCoreScript, bridgeScript, nodeBinary });
+const corePoolEnabled = () => !process.env.CODEX_BINARY && !process.env.CODE_DESKTOP_CORE && process.env.CODE_DESKTOP_DISABLE_CORE_POOL !== "1";
+const corePool = createCorePool({
+  createClient: (coreId) => new CodexClient({ coreId }),
+  connectClient: (owner) => bootstrapBackgroundClient(owner),
+  canWarm: (coreId) => corePoolEnabled() && !!coreId && coreId !== activeCoreId(client) && coreManager.isUsable(coreId),
+});
+let prewarmScheduled = false;
+let prewarmTimer = null;
+function scheduleCorePrewarm() {
+  if (prewarmScheduled || !corePoolEnabled()) return;
+  prewarmScheduled = true;
+  prewarmTimer = setTimeout(async () => {
+    prewarmTimer = null;
+    if (!corePoolEnabled() || !config) return;
+    // Pre-warm other installed cores the user actually has recent sessions on, newest first, sequentially so CPU stays calm.
+    const latestByCore = new Map();
+    for (const tid of [...(config.threadIds || []), ...(config.archivedThreadIds || [])]) {
+      const meta = config.threadMetadata?.[tid];
+      const coreId = sessionCore(meta);
+      if (!coreId || coreId === activeCoreId(client)) continue;
+      const at = Number.isFinite(meta?.updatedAt) ? meta.updatedAt : Number.isFinite(meta?.createdAt) ? meta.createdAt : 0;
+      if (!latestByCore.has(coreId) || at > latestByCore.get(coreId)) latestByCore.set(coreId, at);
+    }
+    const candidates = [...latestByCore.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([coreId]) => coreId)
+      .filter((coreId) => coreManager.isUsable(coreId))
+      .slice(0, corePool.maxIdle);
+    for (const coreId of candidates) {
+      if (!corePoolEnabled() || coreId === activeCoreId(client)) continue;
+      try { await corePool.warm(coreId); } catch {}
+      await new Promise((resolve) => { const t = setTimeout(resolve, 200); t.unref?.(); });
+    }
+  }, 1200);
+  prewarmTimer.unref?.();
+}
 // Extension Packs (extension-packs.cjs): imported agent cores, registered with core-registry.mjs. A change re-points
 // codex.cjs (coreManager.apply) and tells the renderer, which registers the same descriptors.
 const extensionPacks = createExtensionPacks({ dataDir: () => app.getPath("userData"), getConfig: () => config, save: () => save(),
-  onChange: () => { coreManager.apply(); emit({ kind: "extensions", cores: extensionPacks.descriptors() }); } });
+  onChange: () => { coreManager.apply(); corePool.invalidateAll(); emit({ kind: "extensions", cores: extensionPacks.descriptors() }); } });
 const customCommands = createCustomCommands({ app, shell, dialog, getConfig: () => config, emit: (e) => emit(e), getWindow: () => win, knownCwd: (cwd) => workspaceQueryRoot(cwd) });
 // Sidebar metadata snapshot returned by every sidebar-state mutation.
 let taskBacklogStore = null;
@@ -2030,11 +2067,11 @@ function flushScheduledSave() {
 // fixtures) reports none, so everything keyed on the core defaults to Codex; a
 // native Extension Pack that reports none is named by the core it spawned
 // (codex.cjs reportedServerInfo), never Codex.
-function coreInfo(owner) {
+function coreInfo(owner, accountOverride = undefined) {
   const info = owner.serverInfo, descriptor = coreForEngine(info?.engine);
   // id/name: the core-registry.mjs descriptor (capabilities stay as reported; coreSupports adds the implied ones).
   // A per-token account bills per token whatever the core (a Codex API key): the Usage copy says so (usage-model.mjs).
-  const account = owner === client ? accountOperations.accountSnapshot() : null;
+  const account = accountOverride !== undefined ? accountOverride : (owner === client ? accountOperations.accountSnapshot() : null);
   const capabilities = { ...(info?.capabilities ?? {}), ...(perTokenAccount(account) ? { perTokenBilling: true } : {}), ...perTokenBillingPatch(info, account),
     btwChildSessions: supportsBtwChildren(owner),
     ...(supportsBtwChildren(owner) ? { reorderQueued: true } : {}),
@@ -2105,6 +2142,109 @@ function autoReviewFeature(owner) {
 function connectionEvent(owner, status) {
   return { kind: "connection", ...status, ...(status.connected ? { core: coreInfo(owner), assistant: chosenAssistant() } : {}) };
 }
+async function bootstrapBackgroundClient(owner) {
+  const coreModel = await import("./prefs/core-model.mjs");
+  const notices = [];
+  const warningPaths = new Set();
+  const onBackgroundEvent = (e) => {
+    if ((e.method === "configWarning" || e.method === "deprecationNotice" || (e.method === "warning" && !e.params?.threadId)) && notices.length < 50)
+      notices.push({ method: e.method, params: e.params });
+    if (e.method === "configWarning" && typeof e.params?.path === "string" && path.isAbsolute(e.params.path) && !e.params.path.includes("\0") && warningPaths.size < 200)
+      warningPaths.add(e.params.path);
+  };
+  owner.on("event", onBackgroundEvent);
+  try {
+    await modelSettings.ready?.();
+    await owner.start();
+    const connection = owner.connection;
+    const isAlive = () => !!connection && owner.connection === connection && !connection.closed && !owner.approvalSnapshot().closed;
+    if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    const coreId = coreForEngine(owner.serverInfo?.engine).id;
+    const custom = coreId === "codex" ? modelSettings.codexCustomModels?.() : null;
+    const [account, models, _autoReview, codexConfigRead] = await Promise.allSettled([
+      owner.request("account/read", { refreshToken: false }, 120000, connection),
+      owner.request("model/list", { limit: 100 }, 120000, connection),
+      autoReviewFeature(owner),
+      coreId === "codex" && !custom?.ids.length
+        ? owner.request("config/read", { includeLayers: false, cwd: config.cwd || null }, 10000, connection).then((result) => result?.config, () => null)
+        : Promise.resolve(null),
+    ]);
+    void _autoReview;
+    if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    const accountSnap = account.status === "fulfilled" ? account.value : null;
+    const bootInitial = {
+      connected: true,
+      core: coreInfo(owner, accountSnap),
+      account: accountSnap,
+      models: models.status === "fulfilled" ? models.value.data : [],
+      warnings: [account, models].filter((x) => x.status === "rejected").map((x) => x.reason.message),
+    };
+    if (custom?.ids.length) bootInitial.models = coreModel.customCatalogModels(custom.ids, bootInitial.models, { template: custom.template });
+    let configured = null;
+    if (bootInitial.core.id === "codex" && !custom?.ids.length) {
+      const codexConfig = codexConfigRead.status === "fulfilled" ? codexConfigRead.value : null;
+      const { CODEX_PROVIDER_ID } = await import("./prefs/codex-provider.mjs");
+      if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+      configured = coreModel.configuredCatalogModels(bootInitial.models, codexConfig, { appProvider: CODEX_PROVIDER_ID, label: i18n ? i18n.t("Set in your Codex config.toml") : "Set in your Codex config.toml" });
+      if (configured) bootInitial.models = configured;
+    }
+    if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    return {
+      initial: bootInitial,
+      accountSnapshot: accountSnap,
+      connectionNotices: notices,
+      configWarningPaths: warningPaths,
+      catalogReady: (models.status === "fulfilled" || !!custom?.ids.length || !!configured) && bootInitial.models.length > 0,
+    };
+  } finally {
+    owner.removeListener("event", onBackgroundEvent);
+  }
+}
+async function finalizeActiveConnection(owner, bootInitial, { catalogReady = true } = {}) {
+  const coreModel = await import("./prefs/core-model.mjs");
+  if (lastConnectedCoreId && lastConnectedCoreId !== bootInitial.core.id) cleanupCoreSwitch(lastConnectedCoreId, bootInitial.core.id);
+  lastConnectedCoreId = bootInitial.core.id;
+  // The saved default model follows the running core (prefs/core-model.mjs): its remembered choice, else a
+  // model its catalog lists. A failed or empty catalog changes nothing; coreModels only seeds a missing entry.
+  if (catalogReady && bootInitial.models.length) {
+    const patch = coreModel.reconcileCoreModel(config, bootInitial.core.id, bootInitial.models);
+    const seeded = patch ? null : coreModel.seedCoreModel(config, bootInitial.core.id, bootInitial.models);
+    if (patch || seeded) {
+      Object.assign(config, patch ?? {}, seeded ? { coreModels: seeded } : {});
+      try { save(); } catch (error) { bootInitial.warnings.push(`Couldn’t save the default model: ${error.message}`); }
+    }
+  }
+  // Codex's own sidebar sections join the local pins and groups (codex-sections.cjs), then the renderer refreshes.
+  if (codexSections.sectionsCore(owner, { coreForEngine })) {
+    codexSections.importSections(owner, config).then((changed) => {
+      if (!changed || owner !== client) return;
+      config.sidebarRevision = (config.sidebarRevision || 0) + 1;
+      try { save(); } catch {}
+      emit({ kind: "sidebar-state", state: sidebarSnapshot() });
+    }, (error) => console.warn(`codex sections: ${error?.message ?? error}`));
+  }
+  scheduleCorePrewarm();
+  return bootInitial;
+}
+async function activatePooledSlot(slot) {
+  client = slot.client;
+  const owner = client;
+  client.on("event", receive);
+  client.on("status", (s) => {
+    if (!s.connected) initial = null;
+    receive(connectionEvent(owner, s));
+  });
+  connectionNotices = Array.isArray(slot.connectionNotices) ? [...slot.connectionNotices] : [];
+  configWarningPaths.clear();
+  for (const file of slot.configWarningPaths || []) configWarningPaths.add(file);
+  initial = slot.initial;
+  accountOperations.restore(slot.accountSnapshot ?? null);
+  initial = { ...initial, core: coreInfo(owner), account: accountOperations.accountSnapshot() };
+  await finalizeActiveConnection(owner, initial, { catalogReady: Array.isArray(initial.models) && initial.models.length > 0 });
+  if (slot.accountStale) void accountOperations.refresh(owner).catch(() => {});
+  receive({ ...connectionEvent(owner, { connected: true }), switched: true, approvalSnapshot: owner.approvalSnapshot() });
+  return initial;
+}
 async function connect() {
   const owner = client;
   if (connecting?.owner === owner) return connecting.promise;
@@ -2119,11 +2259,18 @@ async function connect() {
     const connection = owner.connection;
     const isAlive = () => owner === client && !!connection && owner.connection === connection && !connection.closed && !owner.approvalSnapshot().closed;
     if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
-    const [account, models] = await Promise.allSettled([
+    const coreId = coreForEngine(owner.serverInfo?.engine).id;
+    const custom = coreId === "codex" ? modelSettings.codexCustomModels?.() : null;
+    // Run account/read, model/list, autoReviewFeature, and (for Codex without custom models) config/read in parallel.
+    const [account, models, _autoReview, codexConfigRead] = await Promise.allSettled([
       accountOperations.refresh(owner),
       owner.request("model/list", { limit: 100 }, 120000, connection),
       autoReviewFeature(owner),
+      coreId === "codex" && !custom?.ids.length
+        ? owner.request("config/read", { includeLayers: false, cwd: config.cwd || null }, 10000, connection).then((result) => result?.config, () => null)
+        : Promise.resolve(null),
     ]);
+    void _autoReview;
     if (owner !== client) throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
     if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
     initial = {
@@ -2135,15 +2282,10 @@ async function connect() {
         .filter((x) => x.status === "rejected")
         .map((x) => x.reason.message),
     };
-    // A Codex custom endpoint launched without its catalog (`debug models` failed): model/list lists the bundled
-    // OpenAI models, which the endpoint doesn't serve, so the list (and the reconcile below) is its own ids.
-    const custom = initial.core.id === "codex" ? modelSettings.codexCustomModels?.() : null;
     if (custom?.ids.length) initial.models = coreModel.customCatalogModels(custom.ids, initial.models, { template: custom.template });
-    // Codex otherwise runs the model and provider of the user's own config.toml (a relay, Azure, Ollama…), which
-    // model/list never lists: it is merged in as the default, so the reconcile below keeps it (config/read).
     let configured = null;
     if (initial.core.id === "codex" && !custom?.ids.length) {
-      const codexConfig = await owner.request("config/read", { includeLayers: false, cwd: config.cwd || null }, 10000, connection).then((result) => result?.config, () => null);
+      const codexConfig = codexConfigRead.status === "fulfilled" ? codexConfigRead.value : null;
       if (owner !== client) throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
       if (!isAlive()) { initial = null; throw coreError(owner, "{core} disconnected. Reconnect to continue."); }
       const { CODEX_PROVIDER_ID } = await import("./prefs/codex-provider.mjs");
@@ -2152,28 +2294,7 @@ async function connect() {
       if (configured) initial.models = configured;
     }
     if (!isAlive()) { initial = null; throw coreError(owner, "{core} disconnected. Reconnect to continue."); }
-    if (lastConnectedCoreId && lastConnectedCoreId !== initial.core.id) cleanupCoreSwitch(lastConnectedCoreId, initial.core.id);
-    lastConnectedCoreId = initial.core.id;
-    // The saved default model follows the running core (prefs/core-model.mjs): its remembered choice, else a
-    // model its catalog lists. A failed or empty catalog changes nothing; coreModels only seeds a missing entry.
-    if ((models.status === "fulfilled" || custom?.ids.length || configured) && initial.models.length) {
-      const patch = coreModel.reconcileCoreModel(config, initial.core.id, initial.models);
-      const seeded = patch ? null : coreModel.seedCoreModel(config, initial.core.id, initial.models);
-      if (patch || seeded) {
-        Object.assign(config, patch ?? {}, seeded ? { coreModels: seeded } : {});
-        try { save(); } catch (error) { initial.warnings.push(`Couldn’t save the default model: ${error.message}`); }
-      }
-    }
-    // Codex's own sidebar sections join the local pins and groups (codex-sections.cjs), then the renderer refreshes.
-    if (codexSections.sectionsCore(owner, { coreForEngine })) {
-      codexSections.importSections(owner, config).then((changed) => {
-        if (!changed || owner !== client) return;
-        config.sidebarRevision = (config.sidebarRevision || 0) + 1;
-        try { save(); } catch {}
-        emit({ kind: "sidebar-state", state: sidebarSnapshot() });
-      }, (error) => console.warn(`codex sections: ${error?.message ?? error}`));
-    }
-    return initial;
+    return finalizeActiveConnection(owner, initial, { catalogReady: (models.status === "fulfilled" || !!custom?.ids.length || !!configured) && initial.models.length > 0 });
   })();
   connecting = attempt;
   try {
@@ -3023,7 +3144,7 @@ app.whenReady().then(async () => {
       // ones (Tools menu, Settings › Instructions), so a change since then isn't undone by a background turn.
       next={...next};
       if(owner.serverInfo?.capabilities?.toolSelection===true){const hint=next.codeDesktop&&typeof next.codeDesktop==="object"?next.codeDesktop:{};next.codeDesktop={...hint,tools:normalizeSelection(config.threadTools[threadId])};}
-      require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo}); // a Cowork session's background turn keeps its prompt budget
+      require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo})??require("./cowork-runtime/prompt-budget.mjs").applySurfacePromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo}); // keep the session's prompt budget on background turns
       instructionsService.decorate("turn/start",next);
       const release=sessionOperations.reserveMessage(threadId);try{await owner.request("turn/start",next,120000,connection);}finally{release?.();}}});
   terminalService.install(ipcMain, { trustedSender: (event) => { try { return !!validSender(event, "terminal"); } catch { return false; } } });
@@ -3496,7 +3617,10 @@ app.whenReady().then(async () => {
           } else if (coworkCore) cowork.decorateCoworkTurn(params, { storage: cowork.coworkStoragePaths(app.getPath("userData"), coworkCore.storage), folders: await folderPolicy.sessionWritableFolders(config.sessionMetadata[params.threadId], { userData: app.getPath("userData") }), networkAccess: config.sandboxNetworkAccess === true });
         }
         const coworkResume = p.method === "thread/resume" ? require("./cowork-runtime/core-cowork.mjs").decorateCoworkResume(params, { metadata: config.sessionMetadata, userData: app.getPath("userData"), grants: require("./cowork-runtime/folder-policy.mjs").sessionGrants }) : null;
-        const coworkBudget = require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget(p.method, params, { started: !!coworkStart, metadata: config.sessionMetadata, core: client?.serverInfo ?? null });
+        // A session on the connected core carries its surface prompt budget (prompt-budget.mjs: dead browser tools off,
+        // chrome-devtools off outside Code, compact skill catalog on Cowork, stablePrefix where supported), joined with userTools.
+        const coworkBudget = require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget(p.method, params, { started: !!coworkStart, metadata: config.sessionMetadata, core: client?.serverInfo ?? null })
+          ?? require("./cowork-runtime/prompt-budget.mjs").applySurfacePromptBudget(p.method, params, { surface: requestedSurface, metadata: config.sessionMetadata, core: client?.serverInfo ?? null });
         instructionsService.decorate(p.method, params);
         if (coworkStart) require("./cowork-runtime/core-cowork.mjs").keepCoworkPrompt(params, { storage: coworkStart, folders: coworkStart.folders });
         if (coworkResume) require("./cowork-runtime/core-cowork.mjs").keepCoworkResume(params, coworkResume);
@@ -4141,20 +4265,64 @@ app.whenReady().then(async () => {
         const prevCore = lastConnectedCoreId ?? activeCoreId(client);
         const targetCore = resolveCore();
         const nextCore = targetCore.kind === "override" ? prevCore : targetCore.kind;
+        const switchingCore = corePoolEnabled() && !!prevCore && !!nextCore && prevCore !== nextCore && targetCore.kind !== "override" && p.forceRestart !== true;
         if (prevCore && nextCore && prevCore !== nextCore) cleanupCoreSwitch(prevCore, nextCore);
-        receive({ kind: "connection", connected: false });
-        client.invalidateApprovals("manual_reconnect");
-        client.removeAllListeners();
-        client.stop(); client.dispose();
-        client = new CodexClient();
-        client.on("event", receive);
-        const owner = client;
-        client.on("status", (s) => {
-          if (!s.connected) initial = null;
-          receive(connectionEvent(owner, s));
-        });
-        initial = null;
-        const status = await connect();
+        const prevBusy = liveWork.sessions().size > 0 || computerUseActiveTurns.size > 0 || activeGoals.size > 0
+          || sessionOperations.snapshot().length > 0 || !!sessionOperations.hasWork?.()
+          || (client?.approvalSnapshot?.()?.pending?.length ?? 0) > 0;
+        const canParkPrev = switchingCore && !prevBusy && !coreRestart.pending(client)
+          && !!client?.connection && !client.connection.closed && client.connection.initialized === true && !!initial?.connected;
+        let parkedPrev = false;
+        if (canParkPrev) {
+          parkedPrev = corePool.park({
+            coreId: prevCore,
+            client,
+            initial,
+            accountSnapshot: accountOperations.accountSnapshot(),
+            connectionNotices,
+            configWarningPaths,
+          });
+        }
+        if (!parkedPrev) {
+          if (!switchingCore && nextCore) corePool.invalidate(nextCore);
+          receive({ kind: "connection", connected: false });
+          client.invalidateApprovals("manual_reconnect");
+          client.removeAllListeners();
+          client.stop(); client.dispose();
+        }
+        let owner = null, status = null, warmSwitch = false;
+        if (switchingCore) {
+          const claimed = corePool.claim(nextCore);
+          let slot = null;
+          if (claimed?.hit === "warm") slot = claimed.slot;
+          else if (claimed?.hit === "inflight") {
+            const waitingOwner = new CodexClient({ coreId: nextCore });
+            client = waitingOwner; initial = null;
+            try { slot = await claimed.promise; } catch { slot = null; }
+            if (client !== waitingOwner) {
+              if (slot?.client) corePool.park(slot);
+              throw coreError(waitingOwner, "The {core} connection changed. Reconnect to continue.");
+            }
+            waitingOwner.dispose();
+          }
+          if (slot) {
+            status = await activatePooledSlot(slot);
+            owner = client;
+            warmSwitch = true;
+          }
+        }
+        if (!warmSwitch) {
+          if (parkedPrev) receive({ kind: "connection", connected: false });
+          client = new CodexClient();
+          client.on("event", receive);
+          owner = client;
+          client.on("status", (s) => {
+            if (!s.connected) initial = null;
+            receive(connectionEvent(owner, s));
+          });
+          initial = null;
+          status = await connect();
+        }
         const connection = owner.connection;
         if (owner !== client || !connection || owner.connection !== connection || connection.closed || owner.approvalSnapshot().closed)
           throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
@@ -4167,7 +4335,7 @@ app.whenReady().then(async () => {
           bypassCarry = bound;
         }
         return { ...status, config, approvalSnapshot: owner.approvalSnapshot(), extensionCores: extensionPacks.descriptors(),
-          bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config), connectionNotices };
+          bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config), connectionNotices, ...(warmSwitch ? { warmSwitch: true } : {}) };
       }
       // The renderer applied the carry (consume-once): a later reload of the window starts from the saved default.
       case "bypass-carry-clear": {
@@ -4386,7 +4554,7 @@ app.whenReady().then(async () => {
         }
         // Settings › Code › Sandbox network access (permission-policy.mjs turnPermissionParams networkAccess).
         if (typeof p.sandboxNetworkAccess === "boolean") config.sandboxNetworkAccess = p.sandboxNetworkAccess;
-        if ("deepseekSessionLog" in p || "deepseekFeedbackSharing" in p) syncPrivacyEnv();
+        if ("deepseekSessionLog" in p || "deepseekFeedbackSharing" in p) { syncPrivacyEnv(); corePool.invalidate("deepseek"); }
         // First-run setup (src/source-onboarding.jsx) was finished or put off.
         if (typeof p.onboarded === "boolean") config.onboarded = p.onboarded;
         Object.assign(config, toolProfilesPatch(p, previous));
@@ -4854,7 +5022,7 @@ app.whenReady().then(async () => {
       case "desktop-edit-config": {
         const error=await shell.openPath(editConfigTarget(client.serverInfo));if(error)throw Error(error);return true;
       }
-      case "harness-profile": { const owner = client, result = await harnessProfile.run(p); if (p.op === "mcp-add" && coreSupports(owner?.serverInfo, "harnessProfile")) coreRestart.mark(owner); return result; }
+      case "harness-profile": { const owner = client, result = await harnessProfile.run(p); if (p.op !== "read") corePool.invalidate("deepseek"); if (p.op === "mcp-add" && coreSupports(owner?.serverInfo, "harnessProfile")) coreRestart.mark(owner); return result; }
       // Import from Claude Code on Codex (codex slash_command.rs Import; tui external_agent_config_migration): detect
       // what can come over (AGENTS.md from CLAUDE.md, config, skills, MCP servers, hooks, commands, sessions…), then
       // import the items the user kept. Only items this window detected are sent back.
@@ -4890,11 +5058,17 @@ app.whenReady().then(async () => {
       case "setup":
         return setupRequirements.run(p);
       case "cores": {
+        if (p.op === "warm") {
+          const id = typeof p.id === "string" ? p.id.trim() : "";
+          if (id && corePoolEnabled() && id !== activeCoreId(client)) void corePool.warm(id).catch(() => {});
+          return { warming: true };
+        }
         if (["select", "uninstall"].includes(p.op)) switchToken = bypassCarry = null;
         const result = await coreManager.run(p);
+        if (["install", "uninstall"].includes(p.op) && typeof p.id === "string") corePool.invalidate(p.id);
         // A successful select while Bypass is active mints the token its own reconnect({carryBypass}) consumes.
         if (p.op === "select" && p.carryBypass === true) switchToken = requestCarry(config, carryScope(p));
-        // A new choice renames the assistant in the menus now; the renderer reloads for its own copy.
+        // A new choice renames the assistant in the menus now; the renderer updates its copy in place.
         if (["select", "uninstall"].includes(p.op) && i18n.getAssistantName() !== chosenAssistant()) { i18n.setAssistantName(chosenAssistant()); installAppMenu(); }
         return result;
       }
@@ -4935,11 +5109,11 @@ app.whenReady().then(async () => {
         if (error) throw new Error(error);
         return true;
       }
-      case "model-settings": { const owner = client, result = await modelSettings.run(p); if (p.op === "codex-provider-save" && result?.pending) coreRestart.mark(owner); return result; }
+      case "model-settings": { const owner = client, result = await modelSettings.run(p); if (p.op === "codex-provider-save") corePool.invalidate("codex"); if (["connection-save", "provider-save", "provider-remove"].includes(p.op)) { corePool.invalidate("deepseek"); corePool.invalidate("opencode"); } if (p.op === "codex-provider-save" && result?.pending) coreRestart.mark(owner); return result; }
       // port-v02-shell: Settings › Memory (chat-memory.mjs run).
       case "chat-memory": { if (!chatMemory) throw new Error("Memory isn’t ready yet."); return chatMemory.run(p); }
       // Code › Local › "Edit local environment": get / save the variables (applied when the core next starts).
-      case "local-environment": { const owner = client, result = await localEnvironment.run(p); if (p.op === "save" && result?.changed) coreRestart.mark(owner); return result; }
+      case "local-environment": { const owner = client, result = await localEnvironment.run(p); if (p.op === "save" && result?.changed) { corePool.invalidateAll(); coreRestart.mark(owner); } return result; }
       case "saved-environments": return savedEnvironments.run(p);
       // A plugin's Settings tab (plugin-options.cjs; port-v02-shell).
       case "plugin-options": pluginOptions.gestures.track(e.sender); return p?.op === "set" ? pluginOptions.set(p.pluginId, p.values, p.pluginContext, { pressed: pluginOptions.gestures.pressed(e.sender), cwd: p.cwd }) : pluginOptions.get(p?.pluginId, p?.pluginContext, { cwd: p?.cwd });
@@ -5547,6 +5721,8 @@ installShutdownHandler(app, {
     localRoutines?.dispose();
     await chatHistory?.quit().catch(() => {}); // Chat lane: this run's incognito chats go before the cores stop
     await pauseActiveGoals().catch(() => {});
+    if (prewarmTimer) { clearTimeout(prewarmTimer); prewarmTimer = null; }
+    corePool.disposeAll();
     await Promise.all([stopAllCodexClients(), coworkSessions?.stop(), fileSearch.dispose(), workflowService?.dispose()]);
     agentTools.stop();
     devtoolsMcp?.stop();

@@ -1,7 +1,7 @@
 {
   "version": "0.2.189",
-  "builtAt": "2026-12-05T04:07:05.118Z",
-  "sourceSha256": "203b4202500c8a1fda212a9971bf67042fa17dd0d4426f5794d40f25409e2f2d",
+  "builtAt": "2026-12-06T07:55:42.800Z",
+  "sourceSha256": "5f6861b617ece66e92af1bc778f52a8dcdfbeec0184635551a3b530f609619c9",
   "sources": [
     {
       "path": "build/editor-notices/manifest.json",
@@ -381,7 +381,7 @@
     },
     {
       "path": "electron/account-operations.cjs",
-      "sha256": "3163d1effb7c3d5c75ffbd7e9bbc28e90b73900a741961540a15d32bfcc9aaf5"
+      "sha256": "b87a0a0717f0c4a9decb6ce0e9fe9c4d0ae751d916c89d5622c2178899b6e094"
     },
     {
       "path": "electron/activity.cjs",
@@ -393,7 +393,7 @@
     },
     {
       "path": "electron/agent-tools-host.cjs",
-      "sha256": "02d8421dcdf4afed3df2d1fa4aa75b0ef956f120316899f19057982cbc4a4cd3"
+      "sha256": "6520455e7d61902eece929c21668ba9be6ff64772acfc14ed8c4a77ac466c6f3"
     },
     {
       "path": "electron/agent-tools-instructions.cjs",
@@ -513,7 +513,7 @@
     },
     {
       "path": "electron/approval-transport.cjs",
-      "sha256": "701ccabf919ac13323f463a2ebd18234a0b9faa303246e782b88341c57fe884c"
+      "sha256": "86e270309af8e86940586390e2fafdcbbfa585b565ea5ab84e1b2b8ac945a3f5"
     },
     {
       "path": "electron/archive-extract.cjs",
@@ -745,7 +745,7 @@
     },
     {
       "path": "electron/chat-memory.mjs",
-      "sha256": "07bd713f94fcaea9fd5b468d439d6e17f8795cee61f35004c301d8ff2bc7512a"
+      "sha256": "bdc3f31025ca48a52a3436c9bfeb4b602ed44570cb774cd34546354c9b6071bc"
     },
     {
       "path": "electron/chat-tools-store.mjs",
@@ -781,7 +781,7 @@
     },
     {
       "path": "electron/codex.cjs",
-      "sha256": "5b62d44fcb085354ab74e09cd6d27ce5969ef4c72232ecba4d6bbfcf13f7cd09"
+      "sha256": "143229469976056e63523f6507d6df6ac73d31b081170ec5a732a1d0e750ee3b"
     },
     {
       "path": "electron/computer-use/actions.mjs",
@@ -917,7 +917,11 @@
     },
     {
       "path": "electron/core-manager.cjs",
-      "sha256": "7d9b930f60e4161f36310f2f1636f2133f775e560f7d91af12f7cab869ae28f9"
+      "sha256": "bb85c5a8d4c820783882e26e31ecae9191c82e600222d233b5bd1a8225ce8c79"
+    },
+    {
+      "path": "electron/core-pool.cjs",
+      "sha256": "bd3ce4d801d131054dfe8b6508b4abb6bb15f62e22d06c2ee7823cf381b62200"
     },
     {
       "path": "electron/core-registry.mjs",
@@ -929,7 +933,7 @@
     },
     {
       "path": "electron/cores/antigravity.mjs",
-      "sha256": "5d0c469b9a5262f065f4ab61c9f0e9b6c3f2f49011d6d43a4ae39f48267e720a"
+      "sha256": "75bf94be9fc2f9c16a23171d299077625e2575bdbb880d9ada99f16c0e4bf259"
     },
     {
       "path": "electron/cores/codex.mjs",
@@ -937,11 +941,11 @@
     },
     {
       "path": "electron/cores/deepseek.mjs",
-      "sha256": "c023f6dee8ece95eda5e7988436b59776ccc85432fdba6d30083c2fbc8a444aa"
+      "sha256": "2670f242eecff157eddf66e8c3e6c79b5b549f7103b70509cc2b9b6f696d7040"
     },
     {
       "path": "electron/cores/opencode.mjs",
-      "sha256": "21ad6b2e5dcf0a74d15a90ca80435ce08c712d9be31ffb61d8b7580550bf8814"
+      "sha256": "fa0f0025f359a3cea4d57d63da1bb39c7667b7213f1430833efd1c6964a8aa3a"
     },
     {
       "path": "electron/cowork-runtime/approval-policy.mjs",
@@ -977,7 +981,7 @@
     },
     {
       "path": "electron/cowork-runtime/prompt-budget.mjs",
-      "sha256": "9bbd589812d98d00338b08adecdbbb265baa650bf14f4b11387efb9ee88d2383"
+      "sha256": "293c1e66a33265efe59b6faff6eeecfa0fabb270739d971409fe18a304f9c047"
     },
     {
       "path": "electron/cowork-runtime/provider.mjs",
@@ -1301,7 +1305,7 @@
     },
     {
       "path": "electron/i18n/index.mjs",
-      "sha256": "909cb12e4168189e571f046dc7d831ed8fee8e32c37288fd9063c9b1e1a7ad04"
+      "sha256": "70aaee767766e05da6585b0459cb627ab4c5f6b11256dc3446f43741987d0fcc"
     },
     {
       "path": "electron/i18n/persona-copy.mjs",
@@ -1469,7 +1473,7 @@
     },
     {
       "path": "electron/main.cjs",
-      "sha256": "d9d89024705422e0a3a600d7047412a96f7b49b86bac0d4b620188836b03b4c3"
+      "sha256": "b90d22cdfe05d5c374dd9392d6e24bec12b766360cb268c7915d9f2c63cd9cb9"
     },
     {
       "path": "electron/mcp-app-sandbox-page.html",
@@ -1501,11 +1505,11 @@
     },
     {
       "path": "electron/native-side-chat.cjs",
-      "sha256": "a414bc09a00dc3faf113eb591e0b9016b85269829befe347645d8f8eaf7e40a6"
+      "sha256": "4c8af692b9bb0354a524a38fee457788758f472cc51102a1f991729213230b83"
     },
     {
       "path": "electron/native-thread-title.cjs",
-      "sha256": "80520de432b104cd19dcacec5ec85e4a3bc42bf613b43252ca74d65b2305a09c"
+      "sha256": "359a168b5cd71224ec0203bff783ac4eb16d962e1fa1995a0584678bb2df0760"
     },
     {
       "path": "electron/open-terminal.cjs",
@@ -2173,7 +2177,7 @@
     },
     {
       "path": "src/composer-attachments-model.mjs",
-      "sha256": "642dd99aa84bf344c1095a2b3417da1160bc6b248c02f775d8b06cd02001756d"
+      "sha256": "41a6441dc2a63c2be4e1c6288693c70f3c2738c027f18dc7b267da26dd4dc7a1"
     },
     {
       "path": "src/composer-copy-reply.mjs",
@@ -2305,7 +2309,7 @@
     },
     {
       "path": "src/customize-store.mjs",
-      "sha256": "65351f9d1906612fc80fc8992c890354f7aff6f42263ebfee846376556f65d73"
+      "sha256": "8beab738f3181c4df00a730989aef45f13253904f4d64deea72f773dd3ea9bbd"
     },
     {
       "path": "src/default-browser-name.mjs",
@@ -8785,7 +8789,7 @@
     },
     {
       "path": "src/git-rail-model.mjs",
-      "sha256": "6f3e0427a7a665c5f7b1eec9d1366da39eba8c1eb1a4204788136c41b6535b6b"
+      "sha256": "1a360666fb078ba703c13302c6a017c35a5fd24381cde6deea4d95f61941d116"
     },
     {
       "path": "src/github-issue-model.mjs",
@@ -8949,7 +8953,7 @@
     },
     {
       "path": "src/main.jsx",
-      "sha256": "7ce1ec739b073033ade9fc2bb4b5a94e8f85683a2784c874b799f82c61dde197"
+      "sha256": "4efb9035a7cda5ff59ec80b06460e3ae53a6e6732f80bac1e6134b07ea232b0d"
     },
     {
       "path": "src/manual-text-save.mjs",
@@ -9045,7 +9049,7 @@
     },
     {
       "path": "src/persona-store.mjs",
-      "sha256": "953e2699e6e33b36a8e59b2c367132575faacbb3530787073d713271918183e2"
+      "sha256": "c77d01a832db0f8e00366ebf694dfa7f7fe3a5bb1dab2f77705df40592adabbe"
     },
     {
       "path": "src/pictogram-defs.mjs",
@@ -9277,7 +9281,7 @@
     },
     {
       "path": "src/session-command-model.mjs",
-      "sha256": "a13118875abb8d94103c23a63bf853e56f840f34c8d3b5a146bbb68baa3fb5ae"
+      "sha256": "3789278452ce68f33752e4ea89fc282f828ab986bea373f1fa6aac6a15c1f83e"
     },
     {
       "path": "src/session-cycle-adapters.mjs",
@@ -9289,7 +9293,7 @@
     },
     {
       "path": "src/session-engine-model.mjs",
-      "sha256": "363c06a508802bbf569ecd19dc21a093fee62af50ddbd3ed40732a964f14f8f0"
+      "sha256": "5f6aaba701a1fd2219db55be3fb5f34edfa0dbda70ff0f38f86d2613f00bc6ca"
     },
     {
       "path": "src/session-info-rows-model.mjs",
@@ -9369,7 +9373,7 @@
     },
     {
       "path": "src/shortcuts-dialog-model.mjs",
-      "sha256": "4989c372f3885510d6977972c497bdb27e6959bd19757fafca6a28102b07b680"
+      "sha256": "991d405a5c79171609e979c53a85154147c4b4582f304f6944eb79d7b5552778"
     },
     {
       "path": "src/shrink-wrap-model.mjs",
@@ -9701,7 +9705,7 @@
     },
     {
       "path": "src/source-code-start-adapters.jsx",
-      "sha256": "f4bb689f24757554dec93a5e34a07d0671f722c3e8b790773fc215a7a13edd88"
+      "sha256": "a752fdf74d25069b6c5fd3a617f1602231c1be63f24bfeccbcdbfd64fc4fd032"
     },
     {
       "path": "src/source-code-start.css",
@@ -9785,7 +9789,7 @@
     },
     {
       "path": "src/source-composer.jsx",
-      "sha256": "a60ecc0d3cdc38dcc2a8ab8ce9df1d35b2a634f21a1a2e1f7b273ab979a45575"
+      "sha256": "c922828301f420246ea9938e10b50f8650401afce6a26842a2ec2877627fde85"
     },
     {
       "path": "src/source-computer-use.jsx",
@@ -10269,7 +10273,7 @@
     },
     {
       "path": "src/source-pane-states.jsx",
-      "sha256": "f5dac5766bf1fb1c1fcd78cfbacccfa17b6ef5b1484ba29466e94393f6f972c0"
+      "sha256": "177db8eaa3d96153cc2b6489cd14a53c5f6e9fc6c01a0543ab9c0a6bd7aceff1"
     },
     {
       "path": "src/source-permission-menu.css",
@@ -10277,7 +10281,7 @@
     },
     {
       "path": "src/source-permission-menu.jsx",
-      "sha256": "866cff09eb90e33d31b112cfcb2cae7db8a037476ab044ead7015a544b48c2ba"
+      "sha256": "78c367663b0a6e5a66126bae59228370afaa5052d80f77735cdd336fe7a91407"
     },
     {
       "path": "src/source-pet.jsx",
@@ -10305,7 +10309,7 @@
     },
     {
       "path": "src/source-plan-pane.jsx",
-      "sha256": "1a3d7ab1ff144728c52bef72ee7750fa1beac7ec109df99c362e8dccf4607cb5"
+      "sha256": "40a87c364e9a17d97386ced19f0aa378fc422e434acc0b587ee6ffdcb5534f7e"
     },
     {
       "path": "src/source-plugin-settings-tab.css",
@@ -10717,7 +10721,7 @@
     },
     {
       "path": "src/source-settings-cores.jsx",
-      "sha256": "f5d1c3381aad312900661efc2d8bbc418eae1a1bd8a826905f16f305f7035d31"
+      "sha256": "4d3f1ace41a8d42d84ea0ad0c0f840bc75e6bd14f447e7f01465930677fd9c58"
     },
     {
       "path": "src/source-settings-harness.jsx",
@@ -10897,7 +10901,7 @@
     },
     {
       "path": "src/source-sidebar-sections.jsx",
-      "sha256": "d0ba0d0569090ff884098a59bfc30debcd225f9bebe4c232001beda6bb5e2b69"
+      "sha256": "b739b6a0036d1ddfb18c2f660be262d1124d39d90feb0c8a1597a7de9809f08d"
     },
     {
       "path": "src/source-sidebar-status-adapters.jsx",
@@ -10909,7 +10913,7 @@
     },
     {
       "path": "src/source-sidebar.jsx",
-      "sha256": "933d8f4ca187af9d3709f3f9772901c375ac92e6e3ba12fd62fd933f78fc3b4f"
+      "sha256": "455402f01faeec4afd4dec00bed0fb0f8c2eb277e14bd8e858d2ae3a40b10f51"
     },
     {
       "path": "src/source-skill-file.css",
@@ -11249,7 +11253,7 @@
     },
     {
       "path": "src/state.js",
-      "sha256": "979981463fab8060d22731b1ebed5ac34f676217fcd48070730c8b73197be7a7"
+      "sha256": "56640d4a31d11390584e733219bc5d01975b913a05ef49e4e5db838181344dd2"
     },
     {
       "path": "src/stop-request-model.mjs",
@@ -11441,7 +11445,7 @@
     },
     {
       "path": "src/turn-error-model.mjs",
-      "sha256": "2847ab595cec46b62f4b44f06ef4c16a96e57cb8a54d5f47f030fe659c4393ab"
+      "sha256": "710954a1ab2dd19135fc214382230c4e6f68f55429e3373588da7ab69553f15d"
     },
     {
       "path": "src/turn-footer-behavior.mjs",

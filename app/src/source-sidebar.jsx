@@ -888,6 +888,8 @@ export function SourceSidebar({
   hoverCard = null,
   // Multi-core sidebar & Group by › Model/Core (v0.3 feature port on 0.2 native UI).
   multiCore = null,
+  // Multi-core sidebar: hovering/pressing a foreign session row or core section pre-warms its core in main's corePool.
+  onWarmCore,
 }) {
   const toasts = useSourceToasts();
   const intl = useStartIntl();
@@ -1475,14 +1477,19 @@ export function SourceSidebar({
       const details = currentSidebarDetails(session, view, { preferences: group?.showMetadata === undefined ? preferences : { ...preferences, showMetadata: group.showMetadata }, group, pinned, nested: !!nested, repoIdentity: repoIdentities?.[session.cwd] });
       const rowMenuOpen = menu?.session?.id === session.id;
       const hoverState = sidebarHoverCardState({ requests: hoverCard ? sessionPendingRequests(state, session.id) : [], archived: !!view.archived });
+      const rowForeignCore = multiCore?.foreignCoreOf?.(session) ?? (typeof session.foreignCore === "string" && session.foreignCore ? session.foreignCore : null);
       return <div key={session.id} className="source-session-row source-current-session-host df-drag-shiftable" data-source-session-id={session.id}
         {...hover.rowProps(session.id, !hoverState.disabled)}
         data-selected={selected ? 'focused' : undefined} data-menu-open={rowMenuOpen || undefined}
         data-iconless={iconless || undefined} data-status-mark={view.mark || undefined}
         data-unread={sessionMetadata[session.id]?.unread || undefined} data-archived={view.archived || undefined}
         data-nested={nested || undefined} data-child-count={childCount || undefined} data-row-key={session.id} data-jump-hint-row=""
-        data-drag-key={session.id} style={shiftStyle(session.id)}
-        onPointerDown={canDragRows ? event => beginDrag(event, { key: session.id, session, label: shownName(session) }) : undefined}
+        data-drag-key={session.id} style={shiftStyle(session.id)} data-foreign-core={rowForeignCore || undefined}
+        onMouseEnter={rowForeignCore && onWarmCore ? () => onWarmCore(rowForeignCore) : undefined}
+        onPointerDown={event => {
+          if (rowForeignCore && onWarmCore) onWarmCore(rowForeignCore);
+          if (canDragRows) beginDrag(event, { key: session.id, session, label: shownName(session) });
+        }}
         onContextMenu={event => {
           if (!onSessionAction) return;
           event.preventDefault();
@@ -1705,7 +1712,10 @@ export function SourceSidebar({
         :19866-19880: the Other bucket has no cwd, so no '+'. */}
     {group.cwd && onProject && <ToolButton label={t("New session in {name}", { name: group.label })} icon="Add" tooltip={false} onClick={() => onProject(group.cwd)} />}
     {group.provider && multiCore?.onNewSessionForModel && <ToolButton label={t("New session in {name}", { name: group.label })} icon="Add" tooltip={false} onClick={() => multiCore.onNewSessionForModel(group.provider, group.recentModel)} />}
-    {group.core && multiCore?.onNewSessionForCore && <ToolButton label={t("New session in {name}", { name: group.label })} icon="Add" tooltip={false} onClick={() => multiCore.onNewSessionForCore(group.core)} />}
+    {group.core && multiCore?.onNewSessionForCore && <ToolButton label={t("New session in {name}", { name: group.label })} icon="Add" tooltip={false}
+      onMouseEnter={!group.running && onWarmCore ? () => onWarmCore(group.core) : undefined}
+      onPointerDown={!group.running && onWarmCore ? () => onWarmCore(group.core) : undefined}
+      onClick={() => multiCore.onNewSessionForCore(group.core)} />}
     {/* sidebar-groups.js:17392-17410 / :18560-18590 / :19895-19905: a custom group's '+' (cI with the
         Dz target: the folder its sessions share, else none) is labelled with the target and the group,
         with the target tooltip and an 'Added to {group}' detail; in the code list it is the xs glyph in
@@ -1731,7 +1741,7 @@ export function SourceSidebar({
   </>;
   // R3-sections: what the sections layout (source-sidebar-sections.jsx) takes from this list.
   const sectionsHost = sectionsModel && {
-    renderRows: renderGroupRows, shiftStyle, toggle: toggleGroup, folded: closed, drag, dropTargets: !!onSessionAction, headerControls, canCreate: !!onCreateGroup,
+    renderRows: renderGroupRows, shiftStyle, toggle: toggleGroup, folded: closed, drag, dropTargets: !!onSessionAction, headerControls, canCreate: !!onCreateGroup, warmCore: onWarmCore,
     trailing: (group, { first }) => first || (group.cwd && onProject) || (group.provider && multiCore?.onNewSessionForModel) || (group.core && multiCore?.onNewSessionForCore) || (group.customGroupId && onGroupAction) || (group === olderGroup && olderMenuAvailable) ? groupActions(group, first) : null,
     // R3-sections (WI-4): a Sessions folder bucket's header menu is the original shared-20 yx as a worked-out group (sT → bC,
     // sidebar-sections-layout.mjs folderBucketMenu); Pinned and the date / state buckets have none (bC V).
