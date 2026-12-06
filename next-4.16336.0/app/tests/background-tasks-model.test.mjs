@@ -298,3 +298,14 @@ test('BUG-21: backgroundStopped resolves gone terminal to stopped; ACP commandEx
  assert.equal(acpTask.status,'stopped');assert.equal(acpTask.output,'listening on :3000\n');
  assert.equal(acpTask.completedAt,7000);assert.equal(acpTask.durationMs,6000);
 });
+
+test('a command task prefers explicit description from item or terminal codeDesktop over commandTaskTitle',()=>{
+ const fromItem={...emptyState,approvalConnectionId:'c',items:{parent:[{id:'cmd',type:'commandExecution',command:'node /very/long/script.mjs',description:'  Dev server\n  startup  ',processId:'42',status:'inProgress'}]},background:{parent:{connectionId:'c',terminals:[{...terminal,command:'node /very/long/script.mjs'}],knownTerminals:{}}}};
+ const [itemTask]=backgroundTasks(fromItem,'parent');
+ assert.equal(itemTask.description,'Dev server startup');
+ assert.equal(itemTask.command,'node /very/long/script.mjs');
+
+ const fromRecord={...emptyState,approvalConnectionId:'c',items:{parent:[]},background:{parent:{connectionId:'c',terminals:[{...terminal,command:'node /very/long/script.mjs',codeDesktop:{description:'Unit test execution'}}],knownTerminals:{}}}};
+ const [recordTask]=backgroundTasks(fromRecord,'parent');
+ assert.equal(recordTask.description,'Unit test execution');
+});

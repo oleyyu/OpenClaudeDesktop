@@ -399,3 +399,23 @@ test('main.jsx wiring: the layers feed the bypass hook, a pick goes to the layer
   // Settings' Default permission mode still saves the global preference (the layer every opening falls back to).
   assert.match(local('src/source-settings.jsx'), /onChange=\{value=>save\('permission',value,'permissions'\)\}/);
 });
+
+test('cross-surface forSession: navigating from Chat or Cowork into a Code session preserves its Bypass mode', () => {
+  const storage = memoryStorage({ [SESSION_PERMISSION_KEY]: JSON.stringify({ codeSession: 'bypass', chatSession: 'bypass' }) });
+  let hook;
+  function Probe({ surface }) {
+    const layers = usePermissionModeLayers({ globalPref: 'bypass', sessionId: 'chatSession', surface, folder: '/r/a', storage });
+    hook = Bypass.useBypassPermission({ permission: 'bypass', enabled: true, mode: surface, sessionKey: 'chatSession', cwd: '/r/a', connectionKey: 'c', layers, onChange: () => {} });
+    return null;
+  }
+  renderToString(React.createElement(Probe, { surface: 'chat' }));
+  // While the current render is still in Chat/Cowork, openSession(..., targetSurface='code') queries forSession(id, cwd, 'code').
+  assert.equal(hook.permission, 'auto', 'Bypass is not active on the Chat surface itself');
+  assert.equal(hook.forSession('codeSession', '/r/a'), 'auto', 'defaults to current render surface when omitted');
+  assert.equal(hook.forSession('codeSession', '/r/a', 'code'), 'bypass', 'preserves Bypass when targeting a Code session from Chat');
+  assert.equal(hook.forSession('codeSession', '/r/a', 'cowork'), 'auto', 'Cowork target still clamps remembered Bypass to Auto');
+
+  const main = local('src/main.jsx');
+  assert.equal(count(main, 'bypassMode.forSession(id, known?.cwd || cwd, targetSurface)'), 2, 'openSession and ensureResumed pass targetSurface');
+  assert.equal(count(main, 'bypassMode.forSession(target.id, target.cwd, targetSurface)'), 1, 'fork passes targetSurface');
+});

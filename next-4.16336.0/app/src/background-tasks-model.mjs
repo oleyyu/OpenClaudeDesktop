@@ -65,7 +65,8 @@ export function backgroundTasks(state,sessionId,{connected=true}={}) {
   const stoppable=record?.codeDesktop?.stoppable!==false;
   // codeDesktop.kind: what the core says the process is (a Monitor, a sub-agent…; Claude's taskType names work too).
   const taskType=typeof record?.codeDesktop?.kind==='string'?record.codeDesktop.kind:typeof item?.codeDesktop?.taskKind==='string'?item.codeDesktop.taskKind:null;
-  tasks.push({id:'bash:'+id,kind:'bash',...(taskType?{taskType}:{}),threadId:sessionId,itemId:id,processId:item?.processId||record?.processId,description:commandTaskTitle(item?.command||record?.command)||t('Command'),command:item?.command||record?.command,output:item?.aggregatedOutput||'',status,...(stoppable?{}:{stoppable:false}),
+  const explicitDescription=[item?.description,record?.description,record?.codeDesktop?.description].find(value=>typeof value==='string'&&value.trim())?.replace(/\s+/g,' ').trim();
+  tasks.push({id:'bash:'+id,kind:'bash',...(taskType?{taskType}:{}),threadId:sessionId,itemId:id,processId:item?.processId||record?.processId,description:explicitDescription||commandTaskTitle(item?.command||record?.command)||t('Command'),command:item?.command||record?.command,output:item?.aggregatedOutput||'',status,...(stoppable?{}:{stoppable:false}),
    startedAt,completedAt,durationMs});
  }
  return tasks;

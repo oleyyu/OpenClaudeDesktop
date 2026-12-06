@@ -4,8 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { addSidebarCore, coreCatalog, coreSessionBuckets, filterOtherCoreSessions, importCoreRows, moveModelMenu, readHideOtherCores, readSidebarCores,
-  rememberCoreCatalog, removeSidebarCore, sidebarCoreList, writeHideOtherCores, CORE_CATALOGS_KEY, HIDE_OTHER_CORES_KEY } from "../src/core-groups-model.mjs";
+import { addSidebarCore, coreCatalog, coreSessionBuckets, filterOtherCoreSessions, hideSidebarCore, importCoreRows, moveModelMenu, readHiddenCores, readHideOtherCores, readSidebarCores,
+  rememberCoreCatalog, removeSidebarCore, sidebarCoreList, unhideSidebarCore, writeHideOtherCores, CORE_CATALOGS_KEY, HIDDEN_CORES_KEY, HIDE_OTHER_CORES_KEY } from "../src/core-groups-model.mjs";
 
 const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 const memoryStorage = () => { const map = new Map(); return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k), map }; };
@@ -127,4 +127,48 @@ test("host wiring: Import Core row, Group by › Core answers, section drops and
   assert.match(main, /case "move-model":/);
   assert.match(main, /\["session", "session-title", "titlebar", "move-model"\]\.includes\(menu\?\.kind\) \? <SourceSidebarMenu/, "the drop's model chooser renders");
   assert.match(main, /function addCoreToSidebar\(id\) \{\n[^\n]*\n    if \(sessionsCoreRef\.current && sessionsCoreRef\.current !== id\) addSidebarCore\(/);
+});
+
+test("per-core hide: persisted in localStorage, filters that core's sessions and sidebar section while keeping running core", () => {
+  const storage = memoryStorage();
+  assert.deepEqual(readHiddenCores(storage), []);
+  hideSidebarCore(storage, "gemini");
+  hideSidebarCore(storage, "opencode");
+  hideSidebarCore(storage, "../bad");
+  assert.deepEqual(readHiddenCores(storage), ["gemini", "opencode"]);
+  assert.equal(storage.getItem(HIDDEN_CORES_KEY), JSON.stringify(["gemini", "opencode"]));
+
+  const sessions = [{ id: "a" }, { id: "b", foreignCore: "gemini" }, { id: "c", foreignCore: "kimi" }, { id: "d", foreignCore: "opencode" }];
+  const visible = filterOtherCoreSessions(sessions, {
+    hide: false,
+    hiddenCores: readHiddenCores(storage),
+    foreignCoreOf: (session) => session.foreignCore ?? null,
+  });
+  assert.deepEqual(visible.map((session) => session.id), ["a", "c"]);
+
+  const listed = sidebarCoreList({
+    running: "gemini",
+    sessions,
+    coreOf: (session) => session.foreignCore ?? null,
+    added: ["opencode", "kimi"],
+    hidden: readHiddenCores(storage),
+  });
+  assert.deepEqual(listed.map((core) => core.id), ["gemini", "kimi"]);
+
+  assert.deepEqual(unhideSidebarCore(storage, "gemini"), ["opencode"]);
+});
+
+test("Import Core sidebar actions: non-running rows offer Switch and More menu (Hide / Delete) and wire to main", () => {
+  const dialog = read("src/source-import-core.jsx");
+  const main = read("src/main.jsx");
+  const electronMain = read("electron/main.cjs");
+  assert.match(dialog, /data-import-core-switch=\{row\.id\}/);
+  assert.match(dialog, /data-import-core-more=\{row\.id\}/);
+  assert.match(dialog, /data-import-core-hide=\{row\.id\}/);
+  assert.match(dialog, /data-import-core-delete=\{row\.id\}/);
+  assert.match(dialog, /<SourceConfirmationDialog/);
+  assert.match(main, /onSwitch=\{\(id\) => \{ setActionDialog\(null\); void startInCore\(id\); \}\}/);
+  assert.match(main, /onHide=\{hideCoreFromSidebar\}/);
+  assert.match(main, /onDelete=\{deleteCoreFromSidebar\}/);
+  assert.match(electronMain, /if \(p\.op === "forget-sessions"\)/);
 });

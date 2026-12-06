@@ -8,6 +8,8 @@ const modelKey = (model) => model?.model || model?.id;
 
 /** localStorage: the cores Import Core put in the sidebar, in the order they were added. */
 export const SIDEBAR_CORES_KEY = "openclaude.sidebarCores";
+/** localStorage: the cores explicitly hidden from the sidebar via Import Core. */
+export const HIDDEN_CORES_KEY = "openclaude.hiddenCores";
 /** localStorage: "1" while the Code sidebar hides sessions (and empty sections) of other cores. */
 export const HIDE_OTHER_CORES_KEY = "openclaude.hideOtherCores";
 /** localStorage: each core's model catalog as it last reported it ({[core]: {at, models}}). */
@@ -19,24 +21,46 @@ const text = (value) => (typeof value === "string" ? value : "");
 const readJson = (storage, key) => { try { const raw = storage?.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; } };
 const writeJson = (storage, key, value) => { try { storage?.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
 
+function readCoreIdList(storage, key) {
+  const list = readJson(storage, key);
+  return Array.isArray(list) ? [...new Set(list.filter((id) => typeof id === "string" && CORE_ID.test(id)))].slice(0, MAX_CORES) : [];
+}
+function addCoreId(storage, key, id) {
+  const list = readCoreIdList(storage, key);
+  if (typeof id !== "string" || !CORE_ID.test(id)) return list;
+  const next = list.includes(id) ? list : [...list, id].slice(-MAX_CORES);
+  writeJson(storage, key, next);
+  return next;
+}
+function removeCoreId(storage, key, id) {
+  const next = readCoreIdList(storage, key).filter((entry) => entry !== id);
+  writeJson(storage, key, next);
+  return next;
+}
+
 /** The cores the user added to the sidebar (Import Core), valid ids only. */
 export function readSidebarCores(storage) {
-  const list = readJson(storage, SIDEBAR_CORES_KEY);
-  return Array.isArray(list) ? [...new Set(list.filter((id) => typeof id === "string" && CORE_ID.test(id)))].slice(0, MAX_CORES) : [];
+  return readCoreIdList(storage, SIDEBAR_CORES_KEY);
 }
 /** Adds a core to the sidebar's list (kept once, at the end); returns the new list. */
 export function addSidebarCore(storage, id) {
-  const list = readSidebarCores(storage);
-  if (typeof id !== "string" || !CORE_ID.test(id)) return list;
-  const next = list.includes(id) ? list : [...list, id].slice(-MAX_CORES);
-  writeJson(storage, SIDEBAR_CORES_KEY, next);
-  return next;
+  return addCoreId(storage, SIDEBAR_CORES_KEY, id);
 }
 /** Takes a core off the sidebar's list (its sessions still show while it has any). */
 export function removeSidebarCore(storage, id) {
-  const next = readSidebarCores(storage).filter((entry) => entry !== id);
-  writeJson(storage, SIDEBAR_CORES_KEY, next);
-  return next;
+  return removeCoreId(storage, SIDEBAR_CORES_KEY, id);
+}
+/** The cores the user hid from the sidebar (Import Core), valid ids only. */
+export function readHiddenCores(storage) {
+  return readCoreIdList(storage, HIDDEN_CORES_KEY);
+}
+/** Hides a core (and its sessions) from the sidebar; returns the new hidden list. */
+export function hideSidebarCore(storage, id) {
+  return addCoreId(storage, HIDDEN_CORES_KEY, id);
+}
+/** Restores a hidden core to the sidebar; returns the new hidden list. */
+export function unhideSidebarCore(storage, id) {
+  return removeCoreId(storage, HIDDEN_CORES_KEY, id);
 }
 /** Whether the Code sidebar currently hides sessions of other agent cores. */
 export function readHideOtherCores(storage) {
@@ -48,10 +72,19 @@ export function writeHideOtherCores(storage, hidden) {
   try { if (next) storage?.setItem(HIDE_OTHER_CORES_KEY, "1"); else storage?.removeItem(HIDE_OTHER_CORES_KEY); } catch { /* private mode */ }
   return next;
 }
-/** Keeps only the running core's sessions when `hide` is on; returns `sessions` unchanged otherwise. */
-export function filterOtherCoreSessions(sessions, { hide = false, isForeign = () => false } = {}) {
-  if (!hide || !Array.isArray(sessions)) return Array.isArray(sessions) ? sessions : [];
-  return sessions.filter((session) => !isForeign(session));
+/** Keeps only visible cores' sessions (`hide` hides all foreign cores; `hiddenCores` hides specific ones). */
+export function filterOtherCoreSessions(sessions, { hide = false, hiddenCores = [], isForeign = () => false, foreignCoreOf = null } = {}) {
+  if (!Array.isArray(sessions)) return [];
+  const hiddenSet = new Set(Array.isArray(hiddenCores) ? hiddenCores : []);
+  if (!hide && hiddenSet.size === 0) return sessions;
+  return sessions.filter((session) => {
+    if (hide && isForeign(session)) return false;
+    if (hiddenSet.size > 0 && typeof foreignCoreOf === "function") {
+      const core = foreignCoreOf(session);
+      if (core && hiddenSet.has(core)) return false;
+    }
+    return true;
+  });
 }
 
 // The fields of a catalog entry the menus read (model-menu-model.mjs: modelKey, modelProviderId, providerModelName,
@@ -110,13 +143,17 @@ export function catalogOffers(models, model) {
  * @param {Array<object>} input.sessions the Code sessions
  * @param {(session: object) => string | null} input.coreOf a session's core (a foreign row's, else the running one)
  * @param {string[]} [input.added] readSidebarCores
+ * @param {string[]} [input.hidden] readHiddenCores (non-running cores hidden from the sidebar)
  * @param {Set<string> | null} [input.installed] the cores set up here (cores list), null while unknown
  * @param {(id: string) => string} [input.nameOf]
  * @returns {Array<{id: string, name: string, running: boolean}>}
  */
-export function sidebarCoreList({ running = null, sessions = [], coreOf = () => null, added = [], installed = null, nameOf = (id) => id }) {
+export function sidebarCoreList({ running = null, sessions = [], coreOf = () => null, added = [], hidden = [], installed = null, nameOf = (id) => id }) {
+  const hiddenSet = new Set(Array.isArray(hidden) ? hidden : []);
   const order = [];
-  const push = (id) => { if (typeof id === "string" && id && !order.includes(id)) order.push(id); };
+  const push = (id) => {
+    if (typeof id === "string" && id && !order.includes(id) && (id === running || !hiddenSet.has(id))) order.push(id);
+  };
   push(running);
   for (const session of Array.isArray(sessions) ? sessions : []) push(coreOf(session) ?? running);
   for (const id of Array.isArray(added) ? added : []) if (!installed || installed.has(id)) push(id);

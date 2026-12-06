@@ -199,11 +199,12 @@ export function toolItem(part, context) {
     const command = String(field(input, 'command', 'cmd', 'script') ?? state.title ?? '')
     const aggregated = output ?? str(metadata.output)
     const exit = Number.isInteger(metadata.exit) ? metadata.exit : null
+    const description = field(input, 'description', 'toolSummary', 'summary')
     return {
       type: 'commandExecution', id, ...base, command, cwd: absolute(field(input, 'workdir', 'cwd')) ?? cwd ?? '',
       status: state.status === 'completed' ? (exit !== null && exit !== 0 ? 'failed' : 'completed') : statusOf(state, { failed: 'declined' }),
       commandActions: [{ type: 'unknown', command }], aggregatedOutput: aggregated ?? (state.status === 'error' ? errorText(state) : null), exitCode: exit,
-      ...(typeof input.description === 'string' ? { description: input.description } : {}),
+      ...(typeof description === 'string' && description.trim() ? { description: description.trim() } : {}),
       shell: 'bash',
     }
   }

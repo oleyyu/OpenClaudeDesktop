@@ -108,10 +108,14 @@ export const THREAD_V2 = {
   async applyRulesV2() {
     if (this.actor) return
     const root = this.rootThread
-    let rules = await this.bridge.rulesV2({ permission: root.permission, tools: root.tools, cwd: root.cwd, workflowAgent: this.store.get(root.id).workflowAgent === true })
+    const appToolsSession = this.appToolsSession()
+    let rules = await this.bridge.rulesV2({ permission: root.permission, tools: root.tools, cwd: root.cwd, workflowAgent: this.store.get(root.id).workflowAgent === true, appToolsSession })
     if (this.root) {
-      const agents = this.info.agent ? await this.bridge.agentList(this.cwd).catch(() => []) : []
-      rules = childRulesV2(rules, agents.find((agent) => agent?.id === this.info.agent)?.permissions ?? [])
+      const agentName = this.subagentName()
+      const agents = agentName ? await this.bridge.agentList(this.cwd).catch(() => []) : []
+      rules = childRulesV2(rules, agents.find((agent) => agent?.id === agentName)?.permissions ?? [], {
+        agent: agentName, appTools: appToolsSession ? this.bridge.appTools : null, devtools: this.bridge.devtools,
+      })
     }
     const key = JSON.stringify(rules)
     if (key === this.appliedRules) return

@@ -59,7 +59,7 @@ import { DESKTOP_PAGE_GROUP } from './settings-routes-desktop.mjs';
 import { SourceInstructionsSettings } from './source-settings-instructions.jsx';
 import { hasAdvancedRows, advancedEmptyNotice } from './settings-advanced-model.mjs';
 import { bootModelsCoreId, namedModels } from './model-names-model.mjs';
-import { settingsNavSections, settingsInitialFocus, scrollPopupToTop, NOTIFICATION_LEVEL_ITEMS, notificationLevel, drawAttentionDisabled, keepAwakeEnabled, PREVIEW_STORAGE_ITEMS, previewStorageChoice, promptSuggestionsEnabled, localNavGroups, settingsNavHostValue } from './settings-shell-model.mjs';
+import { settingsNavSections, settingsInitialFocus, scrollPopupToTop, NOTIFICATION_LEVEL_ITEMS, notificationLevel, drawAttentionDisabled, keepAwakeEnabled, keepAwakeOnBatteryEnabled, PREVIEW_STORAGE_ITEMS, previewStorageChoice, promptSuggestionsEnabled, localNavGroups, settingsNavHostValue } from './settings-shell-model.mjs';
 import { previewLinksStore } from './preview-links-model.mjs';
 import { autoOpenFilesSettingRow, autoOpenFilesStore } from './auto-open-files-model.mjs';
 import { SourcePreviewAllowedSites } from './source-preview-allowed-sites.jsx';
@@ -426,7 +426,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   // A core without MCP config writes (DeepSeek: capabilities.mcpConfigWrite false) offers no Delete.
   const booleanRow=(id,label,description,{indent=false,checked=!!shownValue(id,config[id]),disabled=false}={})=>({...row(id,label,description,<SettingSwitch label={label} checked={checked} disabled={disabled} onChange={value=>save(id,value)}/>),indent});
   // c71860c77 Jr (:1455-1500) on the Code page only; unset reads as on (index.chunk-ChZ67Jhw.js tV).
-  const awake=key=>keepAwakeEnabled(shownValue(key,config[key]));
+  const awake=key=>key==='keepAwakeOnBattery'?keepAwakeOnBatteryEnabled(shownValue(key,config[key])):keepAwakeEnabled(shownValue(key,config[key]));
   const keepAwake=[booleanRow('keepAwake',t('Keep computer awake while DeepSeek works'),t('Prevent your computer from sleeping while a Code session is running, so long tasks can finish. Your display can still turn off. Closing the laptop lid will still put it to sleep.'),{checked:awake('keepAwake')}),...(awake('keepAwake')?[booleanRow('keepAwakeOnBattery',t('Keep awake on battery power'),'',{indent:true,checked:awake('keepAwakeOnBattery')})]:[])];
   // c71860c77:2240-2275: per-type items, unset reads as Banners, no disabled item.
   const level=id=>notificationLevel(shownValue(id,config[id]));
@@ -527,8 +527,6 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     // OpenClaude Desktop's own session rows, after the official groups (as the official page's account-scoped behavior
     // group `zn {part:"behavior"}` follows them, also titled Sessions): DeepSeek workflow rows, prompt suggestions, sandbox.
     {tab:'code',title:'Sessions',rows:[
-      ...(((typeof navigator!=='undefined'&&/Mac/i.test(navigator.platform||''))||(typeof process!=='undefined'&&process.platform==='darwin'))
-        ?[booleanRow('keepAwakeLidClosed',t('Keep computer awake when lid is closed'),t('When keeping a session or computer awake, also prevent your Mac from sleeping after closing the lid. Automatically restores sleep if the system overheats.'),{checked:shownValue('keepAwakeLidClosed',config.keepAwakeLidClosed)===true})]:[]),
       // c71860c77:2188-2212 YlYBASRBOt with DeepSeek substituted; the <link> to Anthropic's security page has no
       // DeepSeek counterpart, so the link element is dropped.
       // c71860c77:2180-2245: the Dynamic workflows switch comes straight after Bypass; OpenClaude Desktop's extra workflow rows

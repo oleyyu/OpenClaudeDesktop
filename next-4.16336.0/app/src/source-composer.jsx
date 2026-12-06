@@ -1,5 +1,5 @@
 import {acceptsFileContextDrag,dropFileContextDrag} from "./file-context-drag.mjs";
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SourceChatComposer } from "./source-chat-composer.jsx";
 import { SourcePet } from "./source-pet";
 import { useSourceToasts } from "./source-toast.jsx";
@@ -76,7 +76,7 @@ import { pendingConversions } from "./chat-attachment-model.mjs"; // w13-close-c
 import { SourcePopover, SourcePopoverTitle, useSourcePopover } from "./source-popover";
 import "./source-composer.css";
 import { permissionLabel } from "./source-permission-menu.jsx";
-import { t, getLocale } from "../electron/i18n/index.mjs";
+import { t, getLocale, getAssistantName, subscribeAssistantName } from "../electron/i18n/index.mjs";
 // chat-home-r3-05: shared-9 BD (the classic editor) root attributes and default aria-label (scripts/extract-chat-composer.mjs).
 import { chatComposerEditor, chatComposerMarlinEditor, chatComposerEditorImpl } from "./generated/chat-composer/card.mjs";
 // composer-05: 6.28899.6 shared-9 eN names an incognito chat's editor "Incognito chat. Write your prompt to Claude" (G2Ro5oWTPO).
@@ -349,9 +349,10 @@ export function SourceComposer({
   // c099c328d-CbkcmYSW.js:10637-10673 li/di: the names a draft restored from text turns back into chips.
   const commandSkills=commandContext?.skills,commandCustom=commandContext?.customCommands;
   const compactInstructions=commandContext?.compactInstructions===true,workflowEngine=commandContext?.workflowEngine,perTokenBilling=commandContext?.perTokenBilling===true;
+  const assistantLabel = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
   const chipCatalog=useMemo(()=>[...sessionCommands.map(entry=>({id:entry.id,description:sessionCommandDescription(entry,{perTokenBilling}),argumentHint:sessionCommandHint(entry,{compactInstructions,workflowEngine,skills:commandSkills}),kind:'command'})),
     ...slashCustomCommands(commandCustom).map(command=>({id:command.name,description:command.description,argumentHint:command.argumentHint,kind:'custom'})),
-    ...slashSkills(commandSkills,commandCustom).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill'}))],[commandSkills,commandCustom,compactInstructions,workflowEngine,perTokenBilling]);
+    ...slashSkills(commandSkills,commandCustom).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill'}))],[commandSkills,commandCustom,compactInstructions,workflowEngine,perTokenBilling,assistantLabel]);
   // composer-send-held (3.6556.2 c227f4d5e controller, E22): `pn = {until: 0, storeKey: o}`, `[mn, hn] = W(pn)`,
   // `gn = au(mn.storeKey === o ? mn.until : 0)` (shared-130 uL: `Date.now() < e`, re-read at the deadline) and the
   // handle's `holdSendButton: () => hn({until: Date.now() + XP, storeKey: o})` (XP = 1500); KM gets `sendButtonHeld: gn`.

@@ -25,8 +25,8 @@ export { useStartIntl as useIntl, StartMessage as FormattedMessage };
 export { FormattedList } from './generated/session-rail-changes/formatted-list.mjs';
 
 // shared-0 LA (exported Ju; 3.6556.2 bN, exported Id): the official render-error report goes to the desktop's error telemetry. This host sends no
-// telemetry (D17), so a caught render error is recorded nowhere; React's own console report is unchanged.
-export function reportRenderError() {}
+// remote telemetry (D17), and instead writes caught render errors locally to `<userData>/logs/renderer-errors.log` via `render-error-reporter.mjs`.
+export { reportRenderError } from './render-error-reporter.mjs';
 
 // c3320899b i (exported n; 3.6556.2 o): `(flag, viewKey, enabled)`, a GrowthBook value pinned for one view. There is no GrowthBook
 // here; the host's answers live in one table for every generated area (host-growthbook.mjs), and an unknown flag is off.

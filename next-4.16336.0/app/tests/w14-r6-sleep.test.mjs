@@ -244,7 +244,7 @@ test('r6 kept-awake band: dO registers k_ "keptAwake" (pO: CoffeeCup, the two ac
   try {
     Model.keptAwakeStore.observe({ kind: 'desktop-kept-awake', threadId: 'r6-k', keptAwake: { heldMs: 72 * 6e4, endedAt: 5 } });
     const patches = [];
-    const { captured, run, tree } = mountColumn({ sessionId: 'r6-k', bands: { saveSettings: (p) => patches.push(p) } });
+    const { captured, run, tree } = mountColumn({ sessionId: 'r6-k', bands: { config: { keepAwakeOnBattery: true }, saveSettings: (p) => patches.push(p) } });
     const item = captured.items.find((entry) => entry.key === 'code-keptAwake:r6-k:kept-awake');
     assert.ok(item, 'kept-awake band registered');
     const html = card('r6-k', item);
@@ -331,7 +331,7 @@ test('r6 review fix: Chat / Cowork keep the host order and CdsBanner bands; no C
     // Kept awake (session r6-x): CoffeeCup, its message and two actions, in the same place.
     const sink2 = Sleep.createInlineBandSink();
     const captured2 = { items: null };
-    const run2 = harness(h(ChatStack, { sink: sink2, sessionId: 'r6-x', before, after }), new Map([[ChatComposerNotices, (props) => { captured2.items = props.items; }]]), () => { captured2.items = null; });
+    const run2 = harness(h(ChatStack, { sink: sink2, sessionId: 'r6-x', before, after, bands: { config: { keepAwakeOnBattery: true } } }), new Map([[ChatComposerNotices, (props) => { captured2.items = props.items; }]]), () => { captured2.items = null; });
     const keys2 = captured2.items.map((item) => item.key);
     assert.match(keys2[3], /^keptAwake:\d+$/); assert.equal(keys2[4], 'usage');
     const kept = renderToStaticMarkup(captured2.items[3].content.render({ leaving: false }));

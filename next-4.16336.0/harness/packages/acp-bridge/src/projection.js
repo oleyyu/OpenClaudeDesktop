@@ -116,10 +116,11 @@ export function toolItem(call, { cwd, threadId, classify } = {}) {
   }
   if (type === 'execute') {
     const command = firstString(hint?.command, args.command, args.CommandLine, args.cmd, title) ?? ''
+    const description = firstString(hint?.description, args.description, args.toolSummary, args.summary)
     return {
       type: 'commandExecution', id, pluginId: null, scriptPath: null, command, cwd: absolute(firstString(args.dir_path, args.directory, args.cwd, args.Cwd, args.workdir)) ?? cwd ?? '',
       processId: null, source: 'agent', status: 'inProgress', commandActions: [{ type: 'unknown', command }], aggregatedOutput: null, exitCode: null, durationMs: null,
-      ...(firstString(args.description) ? { description: args.description } : {}), shell: 'bash',
+      ...(description ? { description } : {}), shell: 'bash',
     }
   }
   if (type === 'edit' || type === 'delete' || type === 'move') {

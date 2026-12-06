@@ -875,8 +875,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!adapter.backgroundIdle) return
     clearTimeout(thread.backgroundIdleTimer)
     thread.backgroundIdleTimer = null
-    if (!thread.prompt && !thread.agentTurn) return
-    thread.backgroundIdleTimer = setTimeout(() => settleBackgroundIdle(thread), BACKGROUND_IDLE_MS)
+    if (!thread.prompt && !thread.agentTurn && !thread.detachedPrompt?.suppressedAfterCancel) return
+    let delay = BACKGROUND_IDLE_MS
+    try {
+      const custom = adapter.backgroundIdleDelay?.(ctx, thread)
+      if (Number.isFinite(custom) && custom > 0) delay = custom
+    } catch {}
+    thread.backgroundIdleTimer = setTimeout(() => settleBackgroundIdle(thread), delay)
     thread.backgroundIdleTimer.unref?.()
   }
 
@@ -895,7 +900,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (thread.closing || threads.get(thread.id) !== thread) return
     const state = thread.prompt
     const own = !state && thread.agentTurn && !thread.agentTurn.fromLog ? thread.agentTurn : null
-    if (!(state?.promptSent && !state.cancelled && !thread.compaction) && !own) return
+    const suppressedDetached = !state && !own && thread.detachedPrompt?.suppressedAfterCancel ? thread.detachedPrompt : null
+    if (!(state?.promptSent && !state.cancelled && !thread.compaction) && !own && !suppressedDetached) return
+    if (suppressedDetached) {
+      let suppressedIdle = null
+      try { suppressedIdle = adapter.backgroundIdle(ctx, thread) ?? null } catch (error) { log(`background idle: ${error?.message ?? error}`) }
+      if (!suppressedIdle) { armBackgroundIdle(thread); return }
+      suppressedDetached.suppressedAfterCancel = false
+      try { adapter.backgroundShown?.(thread, (suppressedIdle.calls ?? []).map((call) => call.toolCallId), ctx) } catch (error) { log(`background shown: ${error?.message ?? error}`) }
+      return
+    }
     const turn = thread.projector.activeTurn
     // { calls }: the agent is idle with commands in the background, calls naming the turn's own (none for a report).
     let idle = null
@@ -927,7 +941,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (run?.status === 'running' && !run.background) setWorkflowRun(thread, workflow.itemId, { ...run, background: true, sequence: (run.sequence ?? 0) + 1 })
       watchWorkflows(thread)
     }
-    try { adapter.backgroundShown?.(thread, calls.map((call) => call.toolCallId)) } catch (error) { log(`background shown: ${error?.message ?? error}`) }
+    try { adapter.backgroundShown?.(thread, calls.map((call) => call.toolCallId), ctx) } catch (error) { log(`background shown: ${error?.message ?? error}`) }
     if (state) {
       state.detached = true
       thread.detachedPrompt = state
@@ -953,19 +967,21 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   function releaseDetached(thread, state, result, failure = null) {
     if (thread.detachedPrompt === state) thread.detachedPrompt = null
     if (thread.detachedCancelled === state) thread.detachedCancelled = null
-    const cancelled = result?.stopReason === 'cancelled' || state.cancelled
+    const hostCancelled = result?.stopReason === 'cancelled' || Boolean(state.hostCancelSent ?? state.cancelled)
+    const cancelled = hostCancelled || Boolean(state.cancelled)
     const failed = Boolean(failure) && !cancelled
     const error = failed ? formatTurnFailure(failure) : null
-    // Workflows it left running in the background: a cancelled/failed prompt stopped or failed them; one that returned
+    // Workflows it left running in the background: a host-cancelled/failed prompt stopped or failed them; one that returned
     // with no new prompt after it ended them (their call's end came first, else it is taken from here). A new prompt
-    // that released it leaves them running (their end comes in a later prompt's updates).
-    if (thread.detachedWorkflows?.size && (cancelled || failed || !thread.prompt)) {
+    // that released it (even if an earlier turn was locally interrupted without session/cancel) leaves them running.
+    if (thread.detachedWorkflows?.size && (hostCancelled || failed || !thread.prompt)) {
       for (const [toolCallId, workflow] of [...thread.detachedWorkflows.entries()]) {
-        abortWorkflowPending(thread, { itemId: workflow.itemId }, cancelled ? 'Workflow stopped.' : failed ? 'Workflow failed.' : 'Workflow ended.')
-        void finishDetachedWorkflow(thread, toolCallId, { status: failed ? 'failed' : 'completed', cancelled, ...(failed ? { error: error?.message ?? null } : {}) })
+        const wfCancelled = Boolean(workflow.stopRequested || hostCancelled)
+        abortWorkflowPending(thread, { itemId: workflow.itemId }, wfCancelled ? 'Workflow stopped.' : failed ? 'Workflow failed.' : 'Workflow ended.')
+        void finishDetachedWorkflow(thread, toolCallId, { status: failed ? 'failed' : 'completed', cancelled: wfCancelled, ...(failed ? { error: error?.message ?? null } : {}) })
       }
-    } else if ((cancelled || failed) && !thread.prompt && !workflowItems(thread).some((entry) => entry.item.workflowRun.status === 'running')) {
-      abortWorkflowPending(thread, { all: true }, cancelled ? 'Workflow stopped.' : 'Workflow failed.')
+    } else if ((hostCancelled || failed) && !thread.prompt && !workflowItems(thread).some((entry) => entry.item.workflowRun.status === 'running')) {
+      abortWorkflowPending(thread, { all: true }, hostCancelled ? 'Workflow stopped.' : 'Workflow failed.')
     }
     if (!thread.prompt && thread.agentTurn && !thread.agentTurn.fromLog) {
       clearTimeout(thread.backgroundIdleTimer)
@@ -1093,7 +1109,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     settleStale(thread)
     const config = launchConfig(thread)
     const key = keyOf(config)
-    if (hostAlive(thread.host) && thread.sessionReady && (thread.hostKey === key || keepRunning)) return thread.host
+    // Never stop a live host while a foreground or agent-started turn is actively running on it: mark it stale so the
+    // process restarts cleanly once the turn finishes (settleStale -> next turn's ensureHost).
+    const turnInFlight = Boolean((thread.prompt?.promptSent && !thread.prompt.detached) || thread.agentTurn)
+    if (hostAlive(thread.host) && thread.sessionReady && (thread.hostKey === key || keepRunning || turnInFlight)) {
+      if (turnInFlight && thread.hostKey !== key) thread.staleAfterTurn = true
+      return thread.host
+    }
     // An agent that keeps nothing of a session until its first prompt (adapter.hasSavedSession: Gemini) can't reopen it in a
     // new process (session/load: "Invalid session identifier"): such a session keeps its process, and the new settings
     // apply from the next turn, once there is something to reopen.
@@ -2021,16 +2043,24 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   /** A delegate's token usage (its own conversation's, adapter.delegateUsage) to the app, when it changed. */
   function publishDelegateUsage(thread, id) {
     if (!adapter.delegateUsage) return
-    let usage = null
-    try { usage = normalizeUsage(adapter.delegateUsage(ctx, id)) } catch (error) { log(`delegate usage: ${error?.message ?? error}`) }
-    if (!usage) return
+    let raw = null
+    try { raw = adapter.delegateUsage(ctx, id) } catch (error) { log(`delegate usage: ${error?.message ?? error}`) }
+    if (!raw || typeof raw !== 'object') return
+    const hasSplit = Object.hasOwn(raw, 'total') || Object.hasOwn(raw, 'last')
+    const total = normalizeUsage(hasSplit ? raw.total : raw)
+    if (!total) return
+    const last = normalizeUsage(hasSplit ? (raw.last ?? raw.total) : raw) ?? total
+    const contextUsed = hasSplit && Number.isFinite(raw.contextUsed) && raw.contextUsed > 0 ? Math.round(raw.contextUsed) : null
+    const model = (hasSplit && typeof raw.model === 'string' && raw.model) || (store.has(id) ? store.get(id)?.model : null) || thread?.model || null
+    const contextWindow = (hasSplit && Number.isFinite(raw.contextWindow) && raw.contextWindow > 0 ? Math.round(raw.contextWindow) : null) ?? adapter.contextWindow?.(model) ?? null
+    const sig = `${total.totalTokens}:${last.totalTokens}:${contextUsed ?? ''}:${contextWindow ?? ''}`
     const delegate = thread.delegates?.get(id)
     if (delegate) {
-      if (delegate.usageTotal === usage.totalTokens) return
-      delegate.usageTotal = usage.totalTokens
+      if (delegate.usageTotal === sig) return
+      delegate.usageTotal = sig
     }
     const projector = thread.children.get(id)?.projector
-    notify('thread/tokenUsage/updated', { threadId: id, turnId: projector?.activeTurn?.id ?? projector?.turns.at(-1)?.id ?? '', tokenUsage: threadTokenUsage({ total: usage, last: usage }) })
+    notify('thread/tokenUsage/updated', { threadId: id, turnId: projector?.activeTurn?.id ?? projector?.turns.at(-1)?.id ?? '', tokenUsage: threadTokenUsage({ total, last, contextUsed, contextWindow }) })
   }
 
   /** A delegate stopped from the app (adapter.stopDelegate has ended it): stopped now, whatever its conversation says. */
@@ -2291,15 +2321,15 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (rawUpdate.status === 'completed' || rawUpdate.status === 'failed') void finishDetachedWorkflow(thread, detachedId, rawUpdate)
       return
     }
-    // A sub-agent's or dropped background-command's update is not the root at work: never keep an idle root's turn open.
-    if (!filtered.child && !filtered.drop) armBackgroundIdle(thread)
+    // A sub-agent's, dropped background-command's, or non-work metadata update is not the root at work: never keep an idle root's turn open.
+    if (!filtered.child && !filtered.drop && (AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate) || AGENT_WORK_UPDATES.has(filtered.update?.sessionUpdate))) armBackgroundIdle(thread)
     // A run the agent starts by itself (Qwen's cron and /loop runs echo their prompt first): its own turn.
-    if (filtered.agentTurn && !thread.suppress) {
+    if (filtered.agentTurn && !thread.suppress && !thread.detachedPrompt?.suppressedAfterCancel) {
       if (!thread.prompt && !thread.projector.activeTurn && startAgentTurn(thread, filtered.agentTurn)) armAgentTurnClose(thread, false)
       return
     }
     // A run with no end signal that went on after it was closed (a slow tool start): it reopens.
-    if (!filtered.drop && !thread.suppress && !thread.prompt && !thread.projector.activeTurn && thread.agentTurnUntil > Date.now() && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) startAgentTurn(thread, { idleClose: true, quietClose: !adapter.agentTurnLog })
+    if (!filtered.drop && !thread.suppress && !thread.prompt && !thread.projector.activeTurn && !thread.detachedPrompt?.suppressedAfterCancel && thread.agentTurnUntil > Date.now() && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) startAgentTurn(thread, { idleClose: true, quietClose: !adapter.agentTurnLog })
     if (thread.agentTurn) {
       if (rawUpdate?.sessionUpdate === 'agent_message_chunk') thread.agentTurn.sawReply = true
       else if (rawUpdate?.sessionUpdate === 'tool_call') thread.agentTurn.sawReply = false
@@ -2450,7 +2480,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   /** Whether spontaneous agent updates should open an agentTurn (detached prompt, active schedule, or background work). */
   function canStartSpontaneousAgentTurn(thread) {
-    if (thread.detachedCancelled || (thread.spontaneousBlockedUntil && Date.now() < thread.spontaneousBlockedUntil)) return null
+    if (thread.detachedCancelled || thread.detachedPrompt?.suppressedAfterCancel || (thread.spontaneousBlockedUntil && Date.now() < thread.spontaneousBlockedUntil)) return null
     if (thread.detachedPrompt && !thread.detachedPrompt.cancelled) return { fromDetached: true }
     let keep = false
     try { keep = Boolean(adapter.keepLoaded?.(thread)) } catch {}
@@ -2861,6 +2891,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!workflow) return
     thread.detachedWorkflows.delete(toolCallId)
     thread.agyWorkflows?.delete(toolCallId)
+    if (thread.detachedPrompt?.suppressedAfterCancel && !thread.detachedWorkflows.size) {
+      thread.detachedPrompt.suppressedAfterCancel = false
+    }
     const current = () => workflowItems(thread).find((entry) => entry.item.id === workflow.itemId)?.item.workflowRun ?? null
     const existingRun = current()
     const isStopped = Boolean(update?.cancelled || workflow.stopRequested)
@@ -3098,7 +3131,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (detached && host) {
       detached.stopRequested = true
       if (thread.prompt || thread.agentTurn) await interrupt(thread)
-      else try { host.notify('session/cancel', { sessionId: thread.id }) } catch {}
+      else {
+        if (thread.detachedPrompt) {
+          thread.detachedPrompt.cancelled = true
+          thread.detachedPrompt.hostCancelSent = true
+        }
+        try { host.notify('session/cancel', { sessionId: thread.id }) } catch {}
+      }
       setTimeout(() => { if (thread.detachedWorkflows?.has(detached.toolCallId)) void finishDetachedWorkflow(thread, detached.toolCallId, { status: 'completed', cancelled: true }) }, CANCEL_GRACE_MS).unref?.()
       return { status: 'stopping', scope: 'turn' }
     }
@@ -3743,6 +3782,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       call.locations = ephemeral.paths.map((file) => ({ path: file }))
     }
     const fromWorkflow = workflowRelay || toolCall?._meta?.workflowApproval === true || /^workflow:/.test(String(toolCall?.toolCallId ?? ''))
+    if (thread.detachedPrompt?.suppressedAfterCancel && !child && !relayedTo && !fromWorkflow) {
+      return { outcome: { outcome: 'cancelled' } }
+    }
     const detached = (fromWorkflow || Boolean(ephemeral)) && !projector.calls.has(call.toolCallId)
     // A request outside any turn (the agent working on its own: MiniMax's background-task follow-up) opens an agent turn
     // that closes once the agent goes quiet, or that the agent's log adopts (agentTurnLog): never a turn left open.
@@ -4271,8 +4313,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       turn.items.push(item)
       notify('item/started', { item, threadId: thread.id, turnId: turn.id, startedAtMs: Date.now() })
     }
-    const state = { turnId: turn.id, cancelled: false, startedAtMs: turn.startedAtMs }
+    const state = { turnId: turn.id, cancelled: false, hostCancelSent: false, startedAtMs: turn.startedAtMs }
     thread.detachedCancelled = null
+    if (thread.detachedPrompt?.suppressedAfterCancel) thread.detachedPrompt.suppressedAfterCancel = false
     thread.spontaneousBlockedUntil = 0
     thread.prompt = state
     thread.publishStatus()
@@ -4689,6 +4732,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   async function interrupt(thread, { force = false } = {}) {
+    const stopRequested = [...(thread.detachedWorkflows?.values() ?? [])].some((wf) => wf.stopRequested)
+    // If the agent already finished its root reply and is only holding the prompt open for background work (e.g. a
+    // `run_workflow` started in this turn or an earlier turn), detach cleanly instead of sending `session/cancel`.
+    if (!force && !stopRequested && adapter.backgroundIdle && (thread.prompt?.promptSent || (thread.agentTurn && !thread.agentTurn.fromLog))) {
+      clearTimeout(thread.backgroundIdleTimer)
+      thread.backgroundIdleTimer = null
+      settleBackgroundIdle(thread)
+      if (!thread.prompt && !thread.agentTurn && !thread.compactPending) return
+    }
+    const hasProtectedDetachedWorkflow = !force && !stopRequested && Boolean(thread.detachedWorkflows?.size)
     const state = thread.prompt
     const hadCompactPending = Boolean(thread.compactPending)
     thread.compactPending = null
@@ -4711,8 +4764,18 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (!backgroundQuestion(thread, entry) || (current && entry.turnId === current)) entry.abort('Turn interrupted.')
     }
     if (!state) {
-      // A turn the agent started itself (a goal round, a cron run): cancelled in the agent and closed here.
+      // A turn the agent started itself (a goal round, a cron run): cancelled in the agent and closed here, unless
+      // `session/cancel` would also kill a detached background workflow (`adapter.cancelKillsDetachedWorkflows`).
       if (thread.agentTurn) {
+        if (hasProtectedDetachedWorkflow && adapter.cancelKillsDetachedWorkflows) {
+          if (thread.detachedPrompt) {
+            thread.detachedPrompt.suppressedAfterCancel = true
+            armBackgroundIdle(thread)
+          }
+          thread.spontaneousBlockedUntil = Date.now() + 1500
+          endAgentTurn(thread, { status: 'interrupted' })
+          return
+        }
         try { thread.host?.notify('session/cancel', { sessionId: thread.id }) } catch {}
         // An agent whose own turns ignore session/cancel (no prompt is running: MiniMax) stops them its own way.
         if (adapter.cancelAgentTurn && hostAlive(thread.host)) void Promise.resolve().then(() => adapter.cancelAgentTurn(ctx, thread.host, thread.id)).catch((error) => log(`cancel agent turn: ${error?.message ?? error}`))
@@ -4723,8 +4786,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           agentState.cancelRequested = true
           setTimeout(() => { if (thread.agentTurn === agentState) endAgentTurn(thread, { status: 'interrupted' }) }, CANCEL_GRACE_MS).unref?.()
         } else {
-          if (thread.detachedPrompt) {
+          if (thread.detachedPrompt && !hasProtectedDetachedWorkflow) {
             thread.detachedPrompt.cancelled = true
+            thread.detachedPrompt.hostCancelSent = true
             thread.detachedCancelled = thread.detachedPrompt
             thread.detachedPrompt = null
           }
@@ -4747,6 +4811,27 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       finishTurn(thread, { status: 'interrupted', error: null })
       return
     }
+    // Protect detached background workflows on agents where `session/cancel` force-stops the entire conversation tree
+    // (Antigravity `ForceStopTree`): settle the foreground turn as interrupted locally and suppress its trailing root
+    // updates/permissions while keeping the host process and detached workflow alive.
+    if (hasProtectedDetachedWorkflow && adapter.cancelKillsDetachedWorkflows) {
+      clearTimeout(thread.backgroundIdleTimer)
+      thread.backgroundIdleTimer = null
+      state.hostCancelSent = false
+      state.detached = true
+      state.suppressedAfterCancel = true
+      thread.detachedPrompt = state
+      thread.spontaneousBlockedUntil = Date.now() + 1500
+      if (thread.agyWorkflows?.size) {
+        for (const callId of [...thread.agyWorkflows]) {
+          if (!thread.detachedWorkflows?.has(callId)) thread.agyWorkflows.delete(callId)
+        }
+      }
+      finishTurn(thread, { status: 'interrupted', error: null })
+      armBackgroundIdle(thread)
+      return
+    }
+    state.hostCancelSent = true
     try { thread.host?.notify('session/cancel', { sessionId: thread.id }) } catch {}
     // An agent that does not answer the cancel in time is restarted; the turn ends interrupted.
     setTimeout(() => {
@@ -4783,7 +4868,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.grantEpoch = (thread.grantEpoch ?? 0) + 1
   }
 
-  function applySettings(thread, params) {
+  function applySettings(thread, params, { preservePermission = false } = {}) {
     const tools = toolSelectionOf(params)
     if (tools !== undefined) thread.tools = tools
     const custom = customizationOf(params)
@@ -4795,8 +4880,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (typeof params?.model === 'string' && params.model) thread.model = params.model
     const effort = params?.effort ?? params?.config?.model_reasoning_effort
     if (typeof effort === 'string' && effort) thread.effort = effort
-    permissionFrom(thread, params)
-    warnPermission(thread)
+    if (!preservePermission) {
+      permissionFrom(thread, params)
+      warnPermission(thread)
+    }
     thread.remember()
   }
 
@@ -6502,7 +6589,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         mergeAgentUsage()
         return ledger.accountUsage(localDayKey())
       case 'codeDesktop/appTools/changed': {
-        if (appTools) appToolsRevision += 1
+        if (appTools) {
+          appToolsRevision += 1
+          for (const thread of threads.values()) if (thread.running) thread.staleAfterTurn = true
+        }
         return {}
       }
       case 'codeDesktop/stats/read':
@@ -6786,7 +6876,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const thread = assertOpenThread(await openThread(requireId(params.threadId)))
         if (typeof thread.cwd === 'string') lastCwd = thread.cwd
         const folderMessages = hostAlive(thread.host) ? [] : folderNotices(thread.cwd)
-        applySettings(thread, params)
+        applySettings(thread, params, { preservePermission: thread.running })
         const response = sessionResponse(thread, { includeTurns: params.excludeTurns !== true })
         setImmediate(() => { if (isThreadActive(thread)) warnFolder(thread, folderMessages) })
         if (params.initialTurnsPage) response.initialTurnsPage = pageTurns(thread.projector.turns, params.initialTurnsPage, thread.projector)
@@ -6797,20 +6887,26 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           if (!isThreadActive(thread)) return
           if (thread.usage.last || thread.usage.contextUsed || (thread.running && thread.liveUsage?.usage)) publishCurrentUsage(thread)
           if (thread.projector.plan?.length) notify('turn/plan/updated', { threadId: thread.id, turnId: thread.projector.turns.at(-1)?.id ?? '', explanation: null, plan: thread.projector.plan })
-          // Re-announce live delegates' active turn (with original startedAt) and usage for a reconnected renderer.
+          // Re-announce delegates' usage (and active turn with original startedAt while still running) for a reconnected renderer.
           for (const delegate of thread.delegates?.values() ?? []) {
-            if (delegate.status !== 'running' && delegate.status !== 'pendingInit') continue
-            const child = thread.children.get(delegate.id)
-            if (child?.projector?.activeTurn) {
-              notify('turn/started', { threadId: delegate.id, turn: child.projector.snapshot(child.projector.activeTurn) })
+            if (delegate.status === 'running' || delegate.status === 'pendingInit') {
+              const child = thread.children.get(delegate.id)
+              if (child?.projector?.activeTurn) {
+                notify('turn/started', { threadId: delegate.id, turn: child.projector.snapshot(child.projector.activeTurn) })
+              }
             }
             delegate.usageTotal = undefined
             publishDelegateUsage(thread, delegate.id)
           }
         })
         // The agent process starts in the background, so the first turn is quick; a spare warms beside it for /clear.
+        // While a turn is already running, never restart or reconfigure its host mid-turn; mark stale if launch settings changed.
         warmSpare(thread)
-        void ensureHost(thread).then(async () => { if (!isThreadActive(thread)) return; await applyAgentMode(thread); await applyModel(thread) }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
+        if (!thread.running) {
+          void ensureHost(thread).then(async () => { if (!isThreadActive(thread) || thread.running) return; await applyAgentMode(thread); await applyModel(thread) }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
+        } else if (hostAlive(thread.host) && thread.sessionReady && keyOf(launchConfig(thread)) !== thread.hostKey) {
+          thread.staleAfterTurn = true
+        }
         return response
       }
       case 'thread/read': {
@@ -7233,7 +7329,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           // stoppable: false (Kimi's background sub-agents: ACP has no way to stop one): the app offers no Stop for it.
           try {
             for (const entry of adapter.backgroundProcesses(live, ctx)) {
-              const codeDesktop = { ...(entry.stoppable === false ? { stoppable: false } : {}), ...(Number.isFinite(entry.startedAtMs) ? { startedAtMs: entry.startedAtMs } : {}) }
+              const codeDesktop = { ...(entry.stoppable === false ? { stoppable: false } : {}), ...(Number.isFinite(entry.startedAtMs) ? { startedAtMs: entry.startedAtMs } : {}), ...(entry.description ? { description: entry.description } : {}) }
               data.push({ itemId: entry.itemId, processId: entry.processId, command: entry.command, cwd: entry.cwd ?? live.cwd, osPid: entry.osPid ?? null, cpuPercent: null, rssKb: null, ...(Object.keys(codeDesktop).length ? { codeDesktop } : {}) })
             }
           } catch (error) { log(`background processes: ${error?.message ?? error}`) }

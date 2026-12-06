@@ -1,6 +1,6 @@
 // Local services for the original start-card view. Layout and row logic live in generated/code-start (3.6556.2
 // cc43287c9 ele/Bce/_5); this module answers the imports extract-code-start.mjs maps to it.
-import React, { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createIntl } from './generated/chat/vendor-intl-BJgYK7RA.js';
 import { Icon } from './icons.jsx';
 // W14-code r6 R6DC-02: cc43287c9 `B` is shared-frame Uu = CdsButton (E41 direct import); it draws its own tooltip.
@@ -10,7 +10,7 @@ import { SourcePopover, useSourcePopover } from './source-popover.jsx';
 import { backlogTitle, backlogDetail } from './task-backlog-model.mjs';
 import { dismissalsPrefKey } from './generated/code-start/model.mjs';
 import { previewCardClassName, previewCardPadding } from './generated/code-start/preview-card.mjs';
-import { getLocale, t } from '../electron/i18n/index.mjs';
+import { getAssistantName, getLocale, subscribeAssistantName, t } from '../electron/i18n/index.mjs';
 import { registerLocalizedMessage } from './source-chat-adapters.jsx';
 
 // sessions: wce's awaiting sessions ({id, type, isSsh, title, ask, stamp}). 3.6556.2 dropped the split-pane filter of
@@ -54,7 +54,8 @@ export function createStartIntl(locale = getLocale()) {
 }
 export function useStartIntl() {
   const locale = getLocale();
-  return useMemo(() => createStartIntl(locale), [locale]);
+  const assistant = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
+  return useMemo(() => createStartIntl(locale), [locale, assistant]);
 }
 export function StartMessage({ values, ...message }) { return useStartIntl().formatMessage(message, values); }
 // LocalizedMessage of the chat adapters formats through StartMessage; registered from here so that module stays out of

@@ -31,7 +31,7 @@ import { desktopInfo } from './source-code-transcript-adapters.jsx';
 // TanStack Query of the 4.16336.0 graphs (files-changes-v4 file-browser-query.mjs; settings-pages-v4 links its contexts).
 import { QueryClient, QueryClientProvider } from './generated/files-changes-v4/file-browser-query.mjs';
 import { SettingsPagesHostProvider } from './settings-pages-adapter.mjs';
-import { LOCAL_PROFILE_ACCOUNT, notificationLevel, keepAwakeEnabled } from './settings-shell-model.mjs';
+import { LOCAL_PROFILE_ACCOUNT, notificationLevel, keepAwakeEnabled, keepAwakeOnBatteryEnabled } from './settings-shell-model.mjs';
 import { resolveThemeMode } from './theme-command-model.mjs';
 import { mcpStatus } from './settings-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
@@ -162,7 +162,7 @@ export function officialDesktopPrefs(config) {
   prefs.notificationSound = config.notificationSound === 'none' ? 'none' : 'system';
   prefs.dockBounceEnabled = config.drawAttention === true;
   prefs.ccKeepAwakeWhileWorking = keepAwakeEnabled(config.keepAwake);
-  prefs.ccKeepAwakeOnBattery = keepAwakeEnabled(config.keepAwakeOnBattery);
+  prefs.ccKeepAwakeOnBattery = keepAwakeOnBatteryEnabled(config.keepAwakeOnBattery);
   prefs.ccAutoArchiveInactiveDays = Number.isInteger(config.archiveInactiveDays) ? config.archiveInactiveDays : 0;
   // chillingSlothLocation: "default" (Inside project) or { customPath } (main.cjs desktop-worktree-folder saves the folder).
   prefs.chillingSlothLocation = config.worktreeLocation === 'custom' && typeof config.worktreeDirectory === 'string' && config.worktreeDirectory

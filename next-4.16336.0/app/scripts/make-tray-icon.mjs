@@ -1,13 +1,16 @@
 import { chromium } from "../../tools/node_modules/playwright/index.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
-// Menu bar template image (main dji/uji "TrayIconTemplate.png"): black glyph on
-// alpha, 24pt canvas with @2x/@3x reps. The original glyph spans 34 of 48px, so
-// the app icon's </> mark is cropped to that box. Headless render; no window.
+// macOS uses the alpha channel of these monochrome template images.
 const root = path.resolve(import.meta.dirname, "../electron/assets");
 await fs.mkdir(root, { recursive: true });
-const glyph = size =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24"><svg x="3.5" y="3.5" width="17" height="17" viewBox="214 214 596 596"><path d="m410 346-167 166 167 166m204-332 167 166-167 166M557 307l-90 410" fill="none" stroke="#000" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/></svg></svg>`;
+const logo = await fs.readFile(path.resolve(import.meta.dirname, "../assets/openclaude-logo.png"));
+const image = `data:image/png;base64,${logo.toString("base64")}`;
+// Extract the dark mark from the pale generated artwork for a macOS template image.
+const glyph = size => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
+  <filter id="mark" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -0.4 -0.4 -0.4 0 1.08"/></filter>
+  <image href="${image}" x="-180" y="-180" width="1384" height="1384" filter="url(#mark)"/>
+</svg>`;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   for (const [scale, suffix] of [[1, ""], [2, "@2x"], [3, "@3x"]]) {

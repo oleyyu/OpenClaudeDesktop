@@ -395,6 +395,7 @@ test('TR1 style: the inherit-color rule had no consumer and is gone; the first-l
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.equal(count(rules, '.epitaxy-markdown-inherit-color'), 0);
   assert.equal(count(rules, '.epitaxy-markdown-first-line{height:1lh;'), 1);
+  assert.equal(count(rules, '.epitaxy-markdown-first-line+div>div:first-child{font-size:var(--chat-body,var(--cds-font-size-body));line-height:var(--chat-leading,var(--cds-leading-body))}'), 1);
   const official = v1('c19e90103-CuNz46ca.css');
   assert.equal(count(official, '.epitaxy-markdown-inherit-color .epitaxy-markdown{color:inherit}'), 1);
   // claude-6.28899.6-1to1-20261130 code-19 (cb6930dae#Dg): TodoList step words wrapper adds epitaxy-step-words (was: "epitaxy-markdown-inherit-color min-w-0 flex-1").

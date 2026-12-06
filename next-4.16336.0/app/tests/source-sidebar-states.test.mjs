@@ -541,9 +541,9 @@ test('Hide sidebar is shared-21 Pz (CdsButton df-chrome-btn in GI ms-0.5); the r
   assert.ok(official.includes('className:"df-sidebar-hover-reveal flex",children:u(Pz,{holdPeekOnCollapse:"mouse",size:r})'));
   const menu = (props) => renderToStaticMarkup(React.createElement(SourceSidebarSessionMenu, { session: thread('s1'), onAction() {}, onClose() {}, onRename() {}, onDelete() {}, ...props }));
   const plain = menu({});
-  assert.match(plain, /data-label="Export"[^]*?<\/div><div role="separator" class="smenu-separator"><\/div><div role="group"><div aria-checked="false" data-keep-awake="" role="menuitemcheckbox"/);
+  assert.match(plain, /data-label="Export"[^]*?<\/div><div role="separator" class="smenu-separator"><\/div><div role="group"[^>]*data-keep-awake-group=""[^>]*>[^]*?<div aria-checked="false" data-keep-awake="" role="menuitemcheckbox"/);
   const grouped = menu({ customGroups: [{ id: 'g', name: 'Research' }] });
-  assert.match(grouped, /Move to group[^]*<div role="separator" class="smenu-separator"><\/div><div role="group"><div aria-checked="false" data-keep-awake="" role="menuitemcheckbox"/);
+  assert.match(grouped, /Move to group[^]*<div role="separator" class="smenu-separator"><\/div><div role="group"[^>]*data-keep-awake-group=""[^>]*>[^]*?<div aria-checked="false" data-keep-awake="" role="menuitemcheckbox"/);
   const archived = menu({ session: thread('s1', { archived: true }) });
   assert.match(archived, /data-label="Unarchive"/);
   const pending = menu({ session: thread('s1', { archived: true }), unarchiving: true });

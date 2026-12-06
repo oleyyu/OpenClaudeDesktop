@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { createNativeThreadTitles, threadTitlePrompt, parseThreadTitle, titleModel } = require('../electron/native-thread-title.cjs');
+const { createNativeThreadTitles, threadTitlePrompt, parseThreadTitle, titleModel, INSTRUCTIONS, FEATURES_OFF, HIDDEN_THREAD_CODEX_CONFIG } = require('../electron/native-thread-title.cjs');
+const { CUSTOM_PROMPT_CODEX_CONFIG } = require('../electron/instructions-service.cjs');
 
 function fakeClient({ startFails = false, configFails = false, servers = { github: { command: 'gh-mcp' }, code_desktop: { command: 'node' } }, onStart = null } = {}) {
   const calls = [];
@@ -29,8 +30,13 @@ test('Codex titles: a hidden read-only ephemeral thread, one structured turn, th
   assert.equal(start.ephemeral, true);
   assert.equal(start.sandbox, 'read-only');
   assert.equal(start.approvalPolicy, 'never');
-  assert.equal(start.cwd, '/repo');
+  assert.equal(start.personality, 'none');
+  assert.equal('cwd' in start, false, 'omit cwd on thread/start so Codex never loads repo AGENTS.md');
+  assert.equal(start.codeDesktop, undefined, 'native Codex never receives codeDesktop metadata');
   assert.equal(start.config['features.shell_tool'], false);
+  for (const [key, value] of Object.entries({ ...FEATURES_OFF, ...CUSTOM_PROMPT_CODEX_CONFIG })) {
+    assert.equal(start.config[key], value, `expected ${key}=${value}`);
+  }
   assert.equal(start.config['token_budget.use_history_notes_extension'], undefined);
   // temporary_structured_request.rs: every configured MCP server (and OpenClaude Desktop's own) off, no environments or roots.
   assert.deepEqual(client.calls[0], { method: 'config/read', params: { includeLayers: false, cwd: '/repo' } });
@@ -87,4 +93,40 @@ test('the TUI prompt bound and title normalization', () => {
   assert.equal(Array.from(parseThreadTitle(`{"title":"${'a'.repeat(50)}"}`)).length, 36);
   assert.equal(titleModel({ chatgpt: true, models: [{ id: 'gpt-5.6-luna' }], model: 'm' }), 'gpt-5.6-luna');
   assert.equal(titleModel({ chatgpt: true, models: [], model: 'm' }), 'm');
+  assert.equal(Object.keys(FEATURES_OFF).length, 27);
+  for (const [key, value] of Object.entries(CUSTOM_PROMPT_CODEX_CONFIG)) assert.equal(HIDDEN_THREAD_CODEX_CONFIG[key], value);
+});
+
+test('bridged cores receive capability-gated codeDesktop hints and omit duplicate instructions', async () => {
+  const calls = [];
+  let titles = null;
+  const client = {
+    serverInfo: { engine: 'opencode', engineVersion: '2.2.5', capabilities: { toolSelection: true, skillCatalog: true, customization: true } },
+    async request(method, params) {
+      calls.push({ method, params });
+      if (method === 'config/read') return { config: { mcp_servers: { linear: {} } } };
+      if (method === 'thread/start') return { thread: { id: 'title-b1', ephemeral: true } };
+      if (method === 'turn/start') {
+        setImmediate(() => {
+          titles.observe({ method: 'item/completed', params: { threadId: 'title-b1', turnId: 't1', item: { type: 'agentMessage', text: '{"title":"Investigate login bug"}' } } });
+          titles.observe({ method: 'turn/completed', params: { threadId: 'title-b1', turn: { id: 't1', status: 'completed' } } });
+        });
+        return { turn: { id: 't1', status: 'inProgress' } };
+      }
+      return {};
+    },
+  };
+  titles = createNativeThreadTitles({ getClient: () => client, context: () => ({ model: 'claude-sonnet' }) });
+  const res = await titles.generate({ text: 'investigate login bug', cwd: '/repo' });
+  assert.deepEqual(res, { title: 'Investigate login bug' });
+  const start = calls.find((call) => call.method === 'thread/start').params;
+  assert.equal('cwd' in start, false);
+  assert.equal(start.config, undefined);
+  assert.equal(start.personality, undefined);
+  assert.equal(start.codeDesktop.skillCatalog, 'compact');
+  assert.deepEqual(start.codeDesktop.customization, { systemPrompt: INSTRUCTIONS, instructions: null });
+  assert.deepEqual(start.codeDesktop.tools.disabledServers, ['chrome-devtools', 'code_desktop', 'linear']);
+  assert.ok(start.codeDesktop.tools.disabled.includes('*') && start.codeDesktop.tools.disabled.includes('browser'));
+  const turn = calls.find((call) => call.method === 'turn/start').params;
+  assert.equal(turn.input[0].text, 'User prompt:\ninvestigate login bug');
 });

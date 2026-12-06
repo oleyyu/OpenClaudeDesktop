@@ -92,10 +92,9 @@ test('Code: official Sessions group on Code, On this computer on Notifications; 
   assert.deepEqual(defaults.notificationLevels, { permission: 'banner', question: 'banner', idle: 'banner' });
   assert.equal(defaults.ccKeepAwakeWhileWorking, true);
   assert.equal(defaults.ccKeepAwakeOnBattery, true);
-  // an unset host value reads as the host rows read it (notificationLevel → Banners, keepAwakeEnabled → on, archive Never),
-  // the same as the official defaults (cbc28252c notify* default "banner", x_ ccKeepAwake* default on, archive default 0)
+  // an unset host value reads as the host rows read it (notificationLevel → Banners, keepAwake → on, keepAwakeOnBattery → off, archive Never)
   assert.deepEqual(pagesHost.officialDesktopPrefs({}), { notificationLevels: { permission: 'banner', question: 'banner', idle: 'banner' }, notificationSound: 'system',
-    dockBounceEnabled: false, ccKeepAwakeWhileWorking: true, ccKeepAwakeOnBattery: true, ccAutoArchiveInactiveDays: 0, chillingSlothLocation: 'default', bypassPermissionsModeEnabled: false });
+    dockBounceEnabled: false, ccKeepAwakeWhileWorking: true, ccKeepAwakeOnBattery: false, ccAutoArchiveInactiveDays: 0, chillingSlothLocation: 'default', bypassPermissionsModeEnabled: false });
   const registry = fs.readFileSync(path.join(app, 'src/generated/settings-pages-v4/settings-registry.mjs'), 'utf8');
   assert.equal((registry.match(/default: "banner",\s*storage: \{ kind: "desktopPref", key: "notificationLevels" \}/g) || []).length, 3);
   // Copy: the official row text (4.16336.0 YlYBASRBOt / HOH5mdam48 family) with the assistant named per E83, as the host

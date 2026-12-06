@@ -88,16 +88,17 @@ export function useBypassPermission({ permission, enabled, mode, sessionKey, cwd
   const remembered = resolved === 'bypass', base = remembered ? 'auto' : resolved;
   const active = available && (remembered || (previousConnection.current === connectionKey && selected.has(scope)));
   const clear = () => setSelected(current => { const next = new Set(current); next.delete(scope); return next; });
-  const forSession = (id, folder) => {
+  const forSession = (id, folder, targetMode = mode) => {
     const target = JSON.stringify([connectionKey, id ?? null, id ? null : folder]);
     const own = layers ? layers.modeFor(id) : resolved, ownRemembered = own === 'bypass';
-    return available && (ownRemembered || (previousConnection.current === connectionKey && selected.has(target))) ? 'bypass' : ownRemembered ? 'auto' : own;
+    const targetAvailable = enabled && targetMode === 'code';
+    return targetAvailable && (ownRemembered || (previousConnection.current === connectionKey && selected.has(target))) ? 'bypass' : ownRemembered ? 'auto' : own;
   };
   const shown = active ? 'bypass' : base;
   // cef1e6037 bn/yn: a kept pick settles once its session's turn is over or its mode left Bypass.
   const activeKey = JSON.stringify(Object.keys(activeSessions || {}).filter((id) => activeSessions[id]).sort());
   useEffect(() => {
-    setKeptPicks((picks) => settleBypassPicks(picks, { active: activeSessions || {}, modeFor: (id) => id === sessionKey ? shown : forSession(id, null) }));
+    setKeptPicks((picks) => settleBypassPicks(picks, { active: activeSessions || {}, modeFor: (id) => id === sessionKey ? shown : forSession(id, null, 'code') }));
   }, [activeKey, sessionKey, shown, available]);
   return {
     permission: shown,

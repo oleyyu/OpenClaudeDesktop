@@ -194,7 +194,16 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
     try{const result=await refresh(owner);if(owner===getClient()&&generation===epoch)publish({phase:'idle',error:''});return result;}
     catch(error){if(owner===getClient()&&generation===epoch)publish({phase:'idle',error:error.message});throw error;}
   }
-  return {snapshot:()=>state,accountSnapshot:()=>accountSnapshot,observe,start,cancel,reopen,logout,refresh,
+  // Restores a warm pooled core's remembered account snapshot without an RPC round-trip, cancelling any pending auth
+  // operation belonging to the previous core.
+  function restore(snapshot) {
+    epoch++; readRevision++; attempt = null; clearTimeout(modelsTimer); modelsTimer = null;
+    accountSnapshot = snapshot ?? null;
+    publish({ phase: 'idle', login: null, error: '', notice: '' });
+    onAccount(accountSnapshot);
+    return accountSnapshot;
+  }
+  return {snapshot:()=>state,accountSnapshot:()=>accountSnapshot,observe,start,cancel,reopen,logout,refresh,restore,
     run(p={}){if(p.operation==='cancel')return cancel();if(p.operation==='code')return submitCode(p.code);if(p.operation==='open')return reopen();if(p.operation==='logout')return logout(p.confirmed,p.provider);if(p.operation==='refresh')return refreshAction();throw Error('Unsupported account operation.');}};
 }
 // A per-token account: signed in with an API key (Codex account.type "apiKey"), Codex's managed Amazon Bedrock login

@@ -119,6 +119,16 @@ test('antigravity tool classification, update_steps plan projection, and run_wor
   assert.match(ANTIGRAVITY_PROGRESS_NOTE, /collapsed from the user/i)
   assert.match(ANTIGRAVITY_PROGRESS_NOTE, /real milestones/i)
   assert.match(ANTIGRAVITY_PROGRESS_NOTE, /2–4 updates/i)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /<subagent_reminder>/)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /`finish` workflow-result tool/)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /run_workflow/)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /type_name="research"/)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /define_subagent/)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /EnableMCPTools:\s*false/)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /"inherit"/)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /\.system_generated\/steps\//)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /StartLine/)
+  assert.doesNotMatch(ANTIGRAVITY_PROGRESS_NOTE, /Model:\s*"flash"|model:\s*"flash"/)
   assert.doesNotMatch(ANTIGRAVITY_PROGRESS_NOTE, /keep it sparse|Stay silent/i)
 
   const planFromRunTitle = antigravityToolPlan({
@@ -942,8 +952,8 @@ test('side question transcript: a byte budget keeps the newest part whole, and t
   assert.ok(!fitted.text.includes('�'), 'no broken character where it was cut')
   assert.ok(fitted.text.endsWith(plain.text.slice(-200)), 'the newest part is kept')
   const prompt = sideQuestionPrompt({ transcript: 'User: hi', question: '慢吗？' })
-  assert.ok(prompt.startsWith('Side question (answer it from the session transcript below): 慢吗？'))
-  assert.ok(prompt.endsWith('Side question: 慢吗？'))
+  assert.ok(prompt.startsWith('<session_transcript>\nUser: hi\n</session_transcript>'))
+  assert.ok(prompt.endsWith('Side question (answer it from the session transcript above): 慢吗？'))
 })
 
 test('antigravity /btw: the side session gets one message under agy\'s cut, with the question in it', async () => {
@@ -1002,8 +1012,8 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     assert.equal(answer.truncated, true)
     const sent = fs.readFileSync(seen, 'utf8')
     assert.ok(Buffer.byteLength(sent) <= 180_000, `sent ${Buffer.byteLength(sent)} bytes`)
-    assert.ok(sent.startsWith(`Side question (answer it from the session transcript below): ${question}`))
-    assert.ok(sent.endsWith(`Side question: ${question}`))
+    assert.ok(sent.startsWith('<session_transcript>\n'))
+    assert.ok(sent.endsWith(`Side question (answer it from the session transcript above): ${question}`))
   } finally {
     await server.shutdown()
     fs.rmSync(tmp, { recursive: true, force: true })
@@ -2580,7 +2590,7 @@ test('BUG-23: retriable STEP_ERROR stays running, workflow agent ignores interme
     assert.equal(antigravityAgentFacts(env, 'wf-mid', { now, workflow: false })?.state, 'completed', 'non-workflow agent on STEP_PLANNER_RESPONSE still completes')
     assert.equal(antigravityAgentFacts(env, 'wf-mid', { now, workflow: true, settled: true })?.state, 'interrupted', 'settled workflow agent without finish settles interrupted, never green completed')
     assert.equal(antigravityAgentFacts(env, 'wf-mid', { now, workflow: true, staleMs: 60_000 })?.state, 'interrupted', 'finite staleMs workflow agent without finish settles interrupted')
-    assert.equal(antigravityAgentFacts(env, 'wf-mid', { now: now + 600_000, workflow: true })?.state, 'interrupted', 'quiet workflow agent past SUBAGENT_QUIET_MS without finish settles interrupted')
+    assert.equal(antigravityAgentFacts(env, 'wf-mid', { now: now + 600_000, workflow: true })?.state, 'running', 'live workflow agent past SUBAGENT_QUIET_MS without finish stays running (never flaps to interrupted)')
 
     const nonFinishTool = pb([[5, [[4, [[1, 'call_read'], [2, 'read_file'], [3, '{}']]]]]])
     makeDb('wf-cancelled-mid-tool', [
@@ -2589,8 +2599,9 @@ test('BUG-23: retriable STEP_ERROR stays running, workflow agent ignores interme
       [132, 3, nonFinishTool],
     ])
     assert.equal(antigravityAgentFacts(env, 'wf-cancelled-mid-tool', { now, workflow: true })?.state, 'running', 'active workflow agent after non-finish tool stays running')
-    assert.equal(antigravityAgentFacts(env, 'wf-cancelled-mid-tool', { now: now + 600_000, workflow: true })?.state, 'interrupted', 'cancelled workflow agent ending on non-finish tool settles interrupted after quiet window')
+    assert.equal(antigravityAgentFacts(env, 'wf-cancelled-mid-tool', { now: now + 600_000, workflow: true })?.state, 'running', 'live workflow agent after non-finish tool stays running past SUBAGENT_QUIET_MS')
     assert.equal(antigravityAgentFacts(env, 'wf-cancelled-mid-tool', { now, workflow: true, settled: true })?.state, 'interrupted', 'settled workflow agent ending on non-finish tool settles interrupted')
+    assert.equal(antigravityAgentFacts(env, 'wf-cancelled-mid-tool', { now: now + 90_000, workflow: true, staleMs: 60_000 })?.state, 'interrupted', 'orphaned workflow agent ending on non-finish tool settles interrupted past staleMs')
 
     const finishPayload = pb([[5, [[4, [[1, 'call_fin'], [2, 'finish'], [3, '{}']]]]]])
     makeDb('wf-fin', [
@@ -3706,6 +3717,283 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     assert.deepEqual(replyMulti, { action: 'accept', content: { q1: '2', q2: ['1'], q2_other: 'extra' } })
   } finally {
     await server.shutdown()
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('multi-step delegateUsage separates cumulative total from last-step context fill and re-announces settled delegates on resume', async () => {
+  const { LineTransport } = await import('../packages/acp-bridge/src/transport.js')
+  const { DatabaseSync } = await import('node:sqlite')
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-del-usage-')))
+  const stateDir = path.join(tmp, 'state')
+  const convDir = path.join(tmp, '.gemini', 'antigravity-cli', 'conversations')
+  fs.mkdirSync(convDir, { recursive: true })
+  const childId = 'd1e2f3a4-2222-4333-8444-aaaa99998888'
+  const varint = (n) => { const out = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; out.push(b) } while (n); return Buffer.from(out) }
+  const pb = (pairs) => Buffer.concat(pairs.map(([f, v]) => typeof v === 'number' ? Buffer.concat([varint(f * 8), varint(v)])
+    : (() => { const body = Array.isArray(v) ? pb(v) : Buffer.from(v); return Buffer.concat([varint(f * 8 + 2), varint(body.length), body]) })()))
+  const t0 = Math.floor(Date.now() / 1000) - 30
+  // Step 1: 400 uncached + 100 cached = 500 input, 50 output -> 550 step tokens
+  const step1 = pb([[1, [[1, t0]]], [8, [[1, t0 + 3]]], [9, [[2, 400], [3, 50], [5, 100]]]])
+  // Step 2: 200 uncached + 500 cached = 700 input, 80 output -> 780 step tokens (cumulative total = 1330, last = 780)
+  const step2 = pb([[1, [[1, t0 + 5]]], [8, [[1, t0 + 9]]], [9, [[2, 200], [3, 80], [5, 500]]]])
+  const genBlob = pb([[3, [[28, 'gemini-4-neon-xhigh']]]])
+
+  const dChild = new DatabaseSync(path.join(convDir, `${childId}.db`))
+  dChild.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB); CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)')
+  dChild.prepare('INSERT INTO gen_metadata (idx, data) VALUES (0, ?)').run(genBlob)
+  dChild.prepare('INSERT INTO steps (idx, step_type, status, metadata) VALUES (0, 15, 3, ?), (1, 132, 3, NULL), (2, 15, 3, ?)').run(step1, step2)
+  dChild.close()
+
+  const unit = antigravity.delegateUsage({ env: { HOME: tmp } }, childId)
+  assert.deepEqual(unit.total, { inputTokens: 1200, cachedInputTokens: 600, outputTokens: 130, reasoningOutputTokens: 0 })
+  assert.deepEqual(unit.last, { inputTokens: 700, cachedInputTokens: 500, outputTokens: 80, reasoningOutputTokens: 0 })
+  assert.equal(unit.contextUsed, 780)
+  assert.equal(unit.contextWindow, 1048576)
+
+  const fakeBin = path.join(tmp, 'agy')
+  fs.writeFileSync(fakeBin, `#!/usr/bin/env node
+import readline from 'node:readline'
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\\n')
+const update = (sid, u) => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: u } })
+const CHILD = ${JSON.stringify(childId)}
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return
+  const m = JSON.parse(line)
+  if (m.method === 'initialize') return send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } }, authMethods: [] } })
+  if (m.method === 'session/new') return send({ jsonrpc: '2.0', id: m.id, result: { sessionId: 'sess-del-usage' } })
+  if (m.method !== 'session/prompt') return m.id != null && send({ jsonrpc: '2.0', id: m.id, result: {} })
+  update('sess-del-usage', { sessionUpdate: 'tool_call', toolCallId: 'call_sub', name: 'invoke_subagent', status: 'in_progress', kind: 'other', title: 'Run invoke_subagent', rawInput: { Role: 'Worker', Prompt: 'Port' } })
+  update('sess-del-usage', { sessionUpdate: 'tool_call_update', toolCallId: 'call_sub', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: '"conversationId": "' + CHILD + '"' } }] })
+  send({ jsonrpc: '2.0', id: m.id, result: { stopReason: 'end_turn' } })
+})
+`, { mode: 0o755 })
+
+  const toServer = new PassThrough(), toClient = new PassThrough(), notes = []
+  const server = serve({
+    input: toServer, output: toClient, adapter: antigravity, log: () => {},
+    env: { PATH: process.env.PATH, HOME: tmp, CODE_DESKTOP_AGENT_BINARY: fakeBin, CODE_DESKTOP_AGENT_VERSION: '1.5.21', CODE_DESKTOP_BRIDGE_STATE: stateDir },
+  })
+  const client = new LineTransport(toClient, toServer, { onRequest: async () => ({}), onNotification: (m, p) => notes.push({ m, p }), log: () => {} })
+  client.start()
+  const waitFor = async (check, ms = 8000) => {
+    const end = Date.now() + ms
+    while (!check()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 25)) }
+  }
+  try {
+    await client.call('initialize', {}, 30000)
+    const { thread } = await client.call('thread/start', { cwd: tmp }, 30000)
+    await client.call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'go', text_elements: [] }] }, 30000)
+    await waitFor(() => notes.some((n) => n.m === 'thread/tokenUsage/updated' && n.p.threadId === childId))
+    const firstUsage = notes.findLast((n) => n.m === 'thread/tokenUsage/updated' && n.p.threadId === childId)
+    assert.equal(firstUsage.p.tokenUsage.total.totalTokens, 1330, 'cumulative total spans all steps')
+    assert.equal(firstUsage.p.tokenUsage.last.totalTokens, 780, 'last reflects latest step context fill, never cumulative sum')
+    assert.equal(firstUsage.p.tokenUsage.modelContextWindow, 1048576)
+
+    // Settled delegate still re-announces usage on parent thread/resume so opening its transcript shows the context ring.
+    const mark = notes.length
+    await client.call('thread/resume', { threadId: thread.id, cwd: tmp }, 30000)
+    await waitFor(() => notes.slice(mark).some((n) => n.m === 'thread/tokenUsage/updated' && n.p.threadId === childId))
+    const resumedUsage = notes.slice(mark).findLast((n) => n.m === 'thread/tokenUsage/updated' && n.p.threadId === childId)
+    assert.equal(resumedUsage.p.tokenUsage.total.totalTokens, 1330)
+    assert.equal(resumedUsage.p.tokenUsage.last.totalTokens, 780)
+    assert.equal(resumedUsage.p.tokenUsage.modelContextWindow, 1048576)
+  } finally {
+    await server.shutdown()
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+
+test('live workflow child waiting > SUBAGENT_QUIET_MS on CHECKPOINT, slow thinking, tool error, or retriable error never flaps Failed -> Running, while executor_metadata / settled / staleMs still resolve failures', async () => {
+  const {
+    antigravitySubagentState,
+    antigravityAgentFacts,
+    antigravityWorkflowRun,
+  } = await import('../packages/acp-bridge/src/agents/antigravity.js')
+  const { DatabaseSync } = await import('node:sqlite')
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-wf-no-flap-')))
+  const dir = path.join(tmp, '.gemini', 'antigravity-cli', 'conversations')
+  fs.mkdirSync(dir, { recursive: true })
+  const env = { HOME: tmp }
+  const ctx = { env }
+
+  const varint = (n) => {
+    const out = []
+    let v = n
+    do {
+      let b = v % 128
+      v = Math.floor(v / 128)
+      if (v) b |= 128
+      out.push(b)
+    } while (v)
+    return Buffer.from(out)
+  }
+  const pb = (pairs) => Buffer.concat(pairs.map(([f, v]) => typeof v === 'number'
+    ? Buffer.concat([varint(f * 8), varint(v)])
+    : (() => {
+        const body = Array.isArray(v) ? pb(v) : Buffer.from(v)
+        return Buffer.concat([varint(f * 8 + 2), varint(body.length), body])
+      })()))
+  const callPayload = (id, name) => pb([[5, [[4, [[1, id], [2, name], [3, '{}']]]]]])
+  const wfPayload = (callId, statusText, agents) => pb([
+    [5, [[4, [[1, callId], [2, 'run_workflow']]]]],
+    [140, [[2, [[3, [
+      [5, statusText],
+      [10, [[1, '### Stage 1: Parallel Subsystem Audits']]],
+      [10, agents.map((a) => [4, [[1, a.id], [2, a.label], [3, a.type ?? 'Running · research']]])],
+    ]]]]]],
+  ])
+
+  const setMtime = (file, ms) => {
+    const sec = ms / 1000
+    fs.utimesSync(file, sec, sec)
+  }
+
+  try {
+    const now = Date.now()
+    const quiet5mAgo = now - 300_000 // 5m > SUBAGENT_QUIET_MS (180s), matching 4m32s live CHECKPOINT repro
+
+    // 1. Live repro of 5038c465: child ends step 95 (read_file DONE), waits 4m32s+ for auto-compaction CHECKPOINT (23)
+    // and slow gemini-4-carbon-high PLANNER_RESPONSE (15) while parent run_workflow step is STEP_STATUS_RUNNING (2).
+    const parentId = 'a01a1fe9-879e-4892-8179-ad2493d6f5b8'
+    const auditorId = '5038c465-416a-44d1-9fbb-74f784bde964'
+    const siblingCancelledId = 'be681510-7035-41a5-9e38-b5641f40bbea'
+
+    const parentDbFile = path.join(dir, `${parentId}.db`)
+    let pdb = new DatabaseSync(parentDbFile)
+    pdb.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, error_details BLOB, step_payload BLOB)')
+    pdb.prepare('INSERT INTO steps VALUES (340, 132, 2, NULL, ?)').run(wfPayload('call_wf_live', 'Running', [
+      { id: auditorId, label: 'Tool Output & Preview Payload Auditor', type: 'Running · research' },
+      { id: siblingCancelledId, label: 'Cancelled Sibling', type: 'self' },
+    ]))
+    pdb.close()
+
+    const auditorFile = path.join(dir, `${auditorId}.db`)
+    let cdb = new DatabaseSync(auditorFile)
+    cdb.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB); CREATE TABLE executor_metadata (idx INTEGER PRIMARY KEY, data BLOB)')
+    cdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (0, 14, 3, NULL), (95, 132, 3, ?)').run(callPayload('c95', 'read_file'))
+    cdb.close()
+    setMtime(auditorFile, quiet5mAgo)
+
+    // Sibling cancelled mid-workflow by Python asyncio.gather: last step is DONE tool call, but executor_metadata has f1=2 (cancelled), f3=25.
+    const siblingFile = path.join(dir, `${siblingCancelledId}.db`)
+    let sdb = new DatabaseSync(siblingFile)
+    sdb.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB); CREATE TABLE executor_metadata (idx INTEGER PRIMARY KEY, data BLOB)')
+    sdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (0, 14, 3, NULL), (25, 132, 3, ?)').run(callPayload('c25', 'run_command'))
+    sdb.prepare('INSERT INTO executor_metadata VALUES (0, ?)').run(pb([[1, 2], [2, 6], [3, 25]]))
+    sdb.close()
+
+    // Direct facts check at +5m quiet: auditor stays 'running' (NEVER 'interrupted'); cancelled sibling is immediately 'interrupted'.
+    assert.equal(antigravityAgentFacts(env, auditorId, { now, workflow: true })?.state, 'running', 'live workflow child waiting 5m before CHECKPOINT stays running')
+    assert.equal(antigravitySubagentState(env, auditorId, { now, workflow: true }), 'running')
+    assert.equal(antigravityAgentFacts(env, siblingCancelledId, { now, workflow: true })?.state, 'interrupted', 'executor_metadata f1=2 immediately marks cancelled workflow child interrupted')
+
+    // Poll via workflowTasks + workflowFromTask (exact server.js live polling path).
+    const baseCall = { toolCallId: 'call_wf_live', _meta: { toolName: 'run_workflow' }, rawInput: { Description: 'Audit lossless token-saving opportunities' } }
+    let run = antigravityWorkflowRun(baseCall, null, { time: quiet5mAgo - 10_000 })
+    let tasks = await antigravity.workflowTasks(ctx, null, parentId)
+    run = antigravity.workflowFromTask(run, tasks, { time: now })
+    const agAfter95 = run.workflowProgress.find((e) => e.id === auditorId)
+    const sibState = run.workflowProgress.find((e) => e.id === siblingCancelledId)
+    assert.equal(agAfter95.state, 'progress', 'workflow card keeps quiet live auditor in progress, never error/Failed')
+    assert.equal(sibState.state, 'error', 'cancelled sibling immediately shows error')
+    assert.equal(sibState.error, 'Stopped before completion')
+
+    // Step 96 (STEP_CHECKPOINT = 23, status = 3) arrives and then model thinks ANOTHER 5 minutes before step 97!
+    cdb = new DatabaseSync(auditorFile)
+    cdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (96, 23, 3, NULL)').run()
+    cdb.close()
+    setMtime(auditorFile, quiet5mAgo)
+    assert.equal(antigravityAgentFacts(env, auditorId, { now, workflow: true })?.state, 'running', 'live workflow child waiting 5m after STEP_CHECKPOINT stays running')
+    tasks = await antigravity.workflowTasks(ctx, null, parentId)
+    run = antigravity.workflowFromTask(run, tasks, { time: now + 1000 })
+    assert.equal(run.workflowProgress.find((e) => e.id === auditorId).state, 'progress', 'still progress after quiet STEP_CHECKPOINT')
+
+    // Step 97 (intermediate STEP_PLANNER_RESPONSE = 15, status = 3) arrives and waits > 5m (e.g. awaiting async wakeup).
+    cdb = new DatabaseSync(auditorFile)
+    cdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (97, 15, 3, NULL)').run()
+    cdb.prepare('INSERT INTO executor_metadata VALUES (0, ?)').run(pb([[1, 4], [2, 10], [3, 97]])) // f1=4 normal reply yield, non-terminal for workflow
+    cdb.close()
+    setMtime(auditorFile, quiet5mAgo)
+    assert.equal(antigravityAgentFacts(env, auditorId, { now, workflow: true })?.state, 'running', 'live workflow child after intermediate PLANNER_RESPONSE stays running past SUBAGENT_QUIET_MS')
+
+    // Step 98 (`finish` tool call) completes the auditor.
+    cdb = new DatabaseSync(auditorFile)
+    cdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (98, 132, 3, ?)').run(callPayload('c98', 'finish'))
+    cdb.prepare('INSERT INTO executor_metadata VALUES (1, ?)').run(pb([[1, 8], [2, 1], [3, 98]]))
+    cdb.close()
+    tasks = await antigravity.workflowTasks(ctx, null, parentId)
+    run = antigravity.workflowFromTask(run, tasks, { time: now + 2000 })
+    assert.equal(run.workflowProgress.find((e) => e.id === auditorId).state, 'done', 'transitions cleanly from progress -> done on finish')
+
+    // 2. Transient tool error (132, 7), transient planner error (15, 7), and retriable STEP_ERROR (17, 3) past SUBAGENT_QUIET_MS:
+    // stay 'running' while workflow is live, and resolve to 'interrupted' / 'errored' when settled, staleMs-expired, or terminal.
+    const makeQuietChild = (id, stepRows, emPayload = null) => {
+      const f = path.join(dir, `${id}.db`)
+      const d = new DatabaseSync(f)
+      d.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB); CREATE TABLE executor_metadata (idx INTEGER PRIMARY KEY, data BLOB)')
+      stepRows.forEach(([idx, stype, status, pay]) => d.prepare('INSERT INTO steps VALUES (?, ?, ?, ?)').run(idx, stype, status, pay ?? null))
+      if (emPayload) d.prepare('INSERT INTO executor_metadata VALUES (0, ?)').run(emPayload)
+      d.close()
+      setMtime(f, quiet5mAgo)
+    }
+
+    const toolErrId = '11111111-2222-4333-8444-555555555551'
+    makeQuietChild(toolErrId, [
+      [0, 14, 3, null],
+      [127, 132, 7, callPayload('c127', 'manage_task')],
+    ])
+    assert.equal(antigravityAgentFacts(env, toolErrId, { now, workflow: true })?.state, 'running', 'failed tool call (132,7) stays running while live even past SUBAGENT_QUIET_MS')
+    assert.equal(antigravityAgentFacts(env, toolErrId, { now, workflow: true, settled: true })?.state, 'interrupted', 'settled workflow child ending on failed tool call without finish settles interrupted')
+    assert.equal(antigravityAgentFacts(env, toolErrId, { now, workflow: true, staleMs: 60_000 })?.state, 'interrupted', 'orphaned workflow child ending on failed tool call settles interrupted past staleMs')
+
+    const retryErrId = '11111111-2222-4333-8444-555555555552'
+    makeQuietChild(retryErrId, [
+      [0, 14, 3, null],
+      [52, 17, 3, pb([[24, [[3, [[1, 'Model produced invalid output.']]], [4, 1]]]])],
+    ])
+    assert.equal(antigravityAgentFacts(env, retryErrId, { now, workflow: true })?.state, 'running', 'retriable STEP_ERROR stays running while live past SUBAGENT_QUIET_MS')
+    assert.equal(antigravityAgentFacts(env, retryErrId, { now, workflow: true, settled: true })?.state, 'errored', 'settled retriable STEP_ERROR resolves to errored')
+    assert.equal(antigravityAgentFacts(env, retryErrId, { now, workflow: true, staleMs: 60_000 })?.state, 'errored', 'orphaned retriable STEP_ERROR past staleMs resolves to errored')
+
+    const streamErrId = '11111111-2222-4333-8444-555555555553'
+    makeQuietChild(streamErrId, [
+      [0, 14, 3, null],
+      [60, 15, 7, null],
+    ])
+    assert.equal(antigravityAgentFacts(env, streamErrId, { now, workflow: true })?.state, 'running', 'transient (15,7) planner error stays running while live')
+    assert.equal(antigravityAgentFacts(env, streamErrId, { now, workflow: true, settled: true })?.state, 'errored', 'settled (15,7) planner error resolves to errored')
+
+    const fatalErrId = '11111111-2222-4333-8444-555555555554'
+    makeQuietChild(
+      fatalErrId,
+      [
+        [0, 14, 3, null],
+        [18, 17, 3, pb([[24, [[3, [[1, 'Agent execution terminated due to error.'], [2, 'API error (attempt 5): 503']]], [5, 1]]]])],
+      ],
+      pb([[1, 1], [2, 7], [3, 17]]),
+    )
+    assert.equal(antigravityAgentFacts(env, fatalErrId, { now, workflow: true })?.state, 'errored', 'terminal STEP_ERROR immediately resolves to errored even while parent workflow is running')
+
+    // 3. Parent run_workflow step transitions to terminal status (6 = CANCELLED) in root DB before server.js passes settled: true:
+    // workflowTasks automatically treats that workflow's agents as settled.
+    const unsettledCancelChild = '11111111-2222-4333-8444-555555555555'
+    const cancelChildFile = path.join(dir, `${unsettledCancelChild}.db`)
+    const dCancel = new DatabaseSync(cancelChildFile)
+    dCancel.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)')
+    dCancel.prepare('INSERT INTO steps VALUES (0, 14, 3, NULL), (5, 132, 3, ?)').run(callPayload('c5', 'read_file'))
+    dCancel.close()
+
+    pdb = new DatabaseSync(parentDbFile)
+    pdb.prepare('INSERT INTO steps VALUES (341, 132, 6, NULL, ?)').run(wfPayload('call_wf_cancelled', 'Canceled', [
+      { id: unsettledCancelChild, label: 'Interrupted Worker', type: 'research' },
+    ]))
+    pdb.close()
+
+    const cancelTasks = await antigravity.workflowTasks(ctx, null, parentId)
+    assert.equal(cancelTasks.facts(unsettledCancelChild)?.state, 'interrupted', 'workflowTasks marks child of non-running root workflow step settled')
+  } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
 })

@@ -55,7 +55,7 @@ function bridge({ adapter = { ...adapterById('antigravity'), spareHost: false },
   }
   const agentLog = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
   const sessions = (method) => agentLog().filter((entry) => entry.method === method)
-  return { home, call, turn, notes, requests, agentLog, sessions, close: () => server.shutdown() }
+  return { home, call, turn, waitFor, notes, requests, agentLog, sessions, close: () => server.shutdown() }
 }
 
 /** The session a code_desktop entry names, or null when the list has none. */
@@ -162,5 +162,46 @@ test('ACP: a code_desktop call needs no card, even in Ask mode; another serverâ€
     await b.turn(thread.id, 'mcp-call mcp_github_create_issue')
     assert.ok(b.requests.some((request) => /requestApproval/.test(request.method)), 'another serverâ€™s call raised a card')
     assert.deepEqual(replies(), ['mcp:approve_once', 'mcp:approve_once'])
+  } finally { await b.close() }
+})
+
+test('ACP: appTools/changed and thread/resume during a running turn never kill the in-flight turn; host restarts on the next turn', async () => {
+  const b = bridge({ env: TOOLS })
+  try {
+    await b.call('initialize', {})
+    const { thread } = await b.call('thread/start', { cwd: b.home, approvalPolicy: 'never', sandbox: 'danger-full-access', codeDesktop: { permissionMode: 'bypass' } })
+    const { turn: runningTurn } = await b.call('turn/start', {
+      threadId: thread.id,
+      approvalPolicy: 'never',
+      sandboxPolicy: { type: 'dangerFullAccess' },
+      codeDesktop: { permissionMode: 'bypass' },
+      input: [{ type: 'text', text: 'slow 700', text_elements: [] }],
+    })
+    // Wait until the prompt is actively streaming on the host.
+    await b.waitFor((method, params) => method === 'item/agentMessage/delta' && params.threadId === thread.id)
+    const resumesBefore = b.sessions('session/resume').filter((entry) => entry.params.sessionId === thread.id).length
+
+    // Bump appToolsRevision and call thread/resume (even with stale auto/workspace-write params) mid-turn.
+    await b.call('codeDesktop/appTools/changed', { revision: 2 })
+    await b.call('thread/resume', {
+      threadId: thread.id,
+      approvalPolicy: 'on-request',
+      sandbox: 'workspace-write',
+      developerInstructions: 'updated instructions',
+      codeDesktop: { permissionMode: 'auto' },
+    })
+
+    // Running turn must finish cleanly as 'completed', never interrupted or killed mid-stream, and keep its bypass mode.
+    const completed = (await b.waitFor((method, params) => method === 'turn/completed' && params.turn.id === runningTurn.id)).turn
+    assert.equal(completed.status, 'completed')
+    assert.equal(completed.error, null)
+    assert.equal(b.sessions('session/resume').filter((entry) => entry.params.sessionId === thread.id).length, resumesBefore, 'did not restart host mid-turn')
+    const diag = await b.call('codeDesktop/diagnostics', {})
+    assert.equal(diag.threads.find((entry) => entry.id === thread.id)?.mode, 'bypass', 'thread/resume did not clobber active turn permission')
+
+    // Next turn restarts the stale host cleanly and reopens the session once.
+    const nextTurn = await b.turn(thread.id, 'hello after')
+    assert.equal(nextTurn.status, 'completed')
+    assert.equal(b.sessions('session/resume').filter((entry) => entry.params.sessionId === thread.id).length, resumesBefore + 1, 'restarted host on next turn')
   } finally { await b.close() }
 })

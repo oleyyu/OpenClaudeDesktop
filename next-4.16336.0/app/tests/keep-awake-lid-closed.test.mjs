@@ -1,4 +1,5 @@
 import './support/dom-parser-at-load.mjs';
+import './support/official-dom-at-load.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -9,8 +10,11 @@ import desktop from '../electron/desktop-settings.cjs';
 const { desktopPatch, desktopPreferences, createDesktopSettings, defaults } = desktop;
 const appDir = path.resolve(import.meta.dirname, '..');
 
-test('keepAwakeLidClosed defaults to false and validates boolean patches', () => {
+test('keepAwakeOnBattery defaults to false; keepAwakeLidClosed validates boolean patches', () => {
+  assert.equal(defaults.keepAwake, true);
+  assert.equal(defaults.keepAwakeOnBattery, false);
   assert.equal(defaults.keepAwakeLidClosed, false);
+  assert.equal(desktopPreferences({}).keepAwakeOnBattery, false);
   assert.equal(desktopPreferences({}).keepAwakeLidClosed, false);
   assert.deepEqual(desktopPatch({ keepAwakeLidClosed: true }), { keepAwakeLidClosed: true });
   assert.deepEqual(desktopPatch({ keepAwakeLidClosed: false }), { keepAwakeLidClosed: false });
@@ -22,7 +26,7 @@ function createFixture(overrides = {}) {
     threadIds: ['t'],
     archivedThreadIds: [],
     keepAwake: true,
-    keepAwakeOnBattery: true,
+    keepAwakeOnBattery: false,
     keepAwakeLidClosed: false,
     completeNotifications: 'off',
     notificationSound: 'none',
@@ -80,28 +84,82 @@ function createFixture(overrides = {}) {
   };
 }
 
-test('lidBlocker stays off when keepAwakeLidClosed is false, and activates for active/per-session awake when true', () => {
-  const off = createFixture({ keepAwakeLidClosed: false, keepAwake: false, sessionMetadata: { t: { keepAwake: true } } });
-  off.service.start();
-  off.service.observe(off.started());
-  assert.equal(off.service.snapshot().powerActive, true);
-  assert.equal(off.service.snapshot().lidActive, false);
-  assert.deepEqual(off.lidEvents, []);
-  off.service.dispose();
+test('plugged in always keeps running sessions awake even when Settings keepAwake is off', () => {
+  const f = createFixture({ keepAwake: false, keepAwakeOnBattery: false });
+  f.service.start();
+  assert.equal(f.service.snapshot().powerActive, false);
+  f.service.observe(f.started());
+  assert.equal(f.service.snapshot().powerActive, true);
+  // Switching to battery releases it because neither battery setting nor per-session awake is enabled.
+  f.setBattery(true);
+  assert.equal(f.service.snapshot().powerActive, false);
+  // Plugging back in re-engages awake immediately.
+  f.setBattery(false);
+  assert.equal(f.service.snapshot().powerActive, true);
+  f.service.observe(f.completed());
+  assert.equal(f.service.snapshot().powerActive, false);
+  f.service.dispose();
+});
 
-  const perSession = createFixture({ keepAwakeLidClosed: true, keepAwake: false, sessionMetadata: { t: { keepAwake: true } } });
+test('on battery: off by default, auto-awake for all sessions when enabled in Settings, or per-session override', () => {
+  const f = createFixture({ threadIds: ['t', 'u'], keepAwake: true, keepAwakeOnBattery: false });
+  f.service.start();
+  f.setBattery(true);
+  f.service.observe(f.started('a', 't'));
+  assert.equal(f.service.snapshot().powerActive, false);
+
+  // User enables Keep awake on battery power in Settings -> automatically keeps any running session awake.
+  f.config.keepAwakeOnBattery = true;
+  f.service.power();
+  assert.equal(f.service.snapshot().powerActive, true);
+  f.service.observe(f.completed('a', 't'));
+  assert.equal(f.service.snapshot().powerActive, false);
+  f.service.observe(f.started('b', 'u'));
+  assert.equal(f.service.snapshot().powerActive, true);
+
+  // Turning battery setting back off releases unflagged sessions, while per-session keepAwake still holds its session.
+  f.config.keepAwakeOnBattery = false;
+  f.service.power();
+  assert.equal(f.service.snapshot().powerActive, false);
+  f.config.sessionMetadata = { u: { keepAwake: true } };
+  f.service.power();
+  assert.equal(f.service.snapshot().powerActive, true);
+  f.service.observe(f.completed('b', 'u'));
+  assert.equal(f.service.snapshot().powerActive, false);
+  f.service.dispose();
+});
+
+test('lidBlocker is strictly per-session: global keepAwakeLidClosed does not enable it; only opted-in sessions activate it', () => {
+  const globalOnly = createFixture({ threadIds: ['t', 'u'], keepAwakeLidClosed: true, keepAwake: true, sessionMetadata: { t: { keepAwake: true } } });
+  globalOnly.service.start();
+  globalOnly.service.observe(globalOnly.started('a', 't'));
+  assert.equal(globalOnly.service.snapshot().powerActive, true);
+  assert.equal(globalOnly.service.snapshot().lidActive, false);
+  assert.deepEqual(globalOnly.lidEvents, []);
+  globalOnly.service.dispose();
+
+  const perSession = createFixture({ threadIds: ['t', 'u'], keepAwake: false, keepAwakeOnBattery: false, sessionMetadata: { t: { keepAwakeLidClosed: true } } });
   perSession.service.start();
+  perSession.setBattery(true);
+  // Session u did NOT opt in: lid stays off and battery awake stays off.
+  perSession.service.observe(perSession.started('u1', 'u'));
+  assert.equal(perSession.service.snapshot().powerActive, false);
   assert.equal(perSession.service.snapshot().lidActive, false);
-  perSession.service.observe(perSession.started());
+  perSession.service.observe(perSession.completed('u1', 'u'));
+
+  // Session t opted in: both powerActive (even on battery) and lidActive turn on while running, then stop on completion.
+  perSession.service.observe(perSession.started('t1', 't'));
+  assert.equal(perSession.service.snapshot().powerActive, true);
   assert.equal(perSession.service.snapshot().lidActive, true);
-  perSession.service.observe(perSession.completed());
+  perSession.service.observe(perSession.completed('t1', 't'));
+  assert.equal(perSession.service.snapshot().powerActive, false);
   assert.equal(perSession.service.snapshot().lidActive, false);
   assert.deepEqual(perSession.lidEvents, ['start', 'stop']);
   perSession.service.dispose();
 });
 
 test('thermal protection disables closed-lid wake on serious/critical and dispose restores sleep synchronously', () => {
-  const f = createFixture({ keepAwakeLidClosed: true });
+  const f = createFixture({ sessionMetadata: { t: { keepAwakeLidClosed: true } } });
   f.service.start();
   f.service.observe(f.started());
   assert.equal(f.service.snapshot().lidActive, true);
@@ -120,7 +178,7 @@ test('thermal protection disables closed-lid wake on serious/critical and dispos
 });
 
 test('detached Dynamic Workflow (item.workflowRun) keeps powerActive and lidActive on after parent turn completes', () => {
-  const f = createFixture({ keepAwake: true, keepAwakeLidClosed: true });
+  const f = createFixture({ keepAwake: true, sessionMetadata: { t: { keepAwakeLidClosed: true } } });
   f.service.start();
   f.service.observe(f.started('turn-1', 't'));
   // Foreground workflow starts during turn-1
@@ -170,8 +228,8 @@ test('detached Dynamic Workflow (item.workflowRun) keeps powerActive and lidActi
   f.service.dispose();
 });
 
-test('per-session Keep computer awake stays active for Dynamic Workflows and child Subagents (even when app-wide keepAwake is off)', () => {
-  const f = createFixture({ keepAwake: false, keepAwakeLidClosed: true, sessionMetadata: { t: { keepAwake: true } } });
+test('per-session Keep awake when lid is closed stays active for Dynamic Workflows and child Subagents (even when app-wide keepAwake is off)', () => {
+  const f = createFixture({ keepAwake: false, sessionMetadata: { t: { keepAwakeLidClosed: true } } });
   f.service.start();
 
   // 1. Background dynamic workflow under session t
@@ -235,15 +293,9 @@ test('per-session Keep computer awake stays active for Dynamic Workflows and chi
   f.service.dispose();
 });
 
-test('SourceSettings renders Keep computer awake when lid is closed (default off, no Vibe Mode label)', async () => {
+test('per-session menus render Keep awake when lid is closed (default off); SourceSettings omits global toggle', async () => {
   createRequire(path.join(appDir, 'package.json'))('react-dom').createPortal = children => children;
   globalThis.innerWidth = 1200;
-  globalThis.document ??= {
-    cookie: '',
-    body: { nodeType: 1 },
-    documentElement: { dataset: {}, dir: 'ltr', getAttribute: () => null, hasAttribute: () => false },
-    createElement: () => ({ relList: { supports: () => false } }),
-  };
 
   const React = (await import('react')).default;
   const { renderToStaticMarkup: render } = await import('react-dom/server');
@@ -259,7 +311,7 @@ test('SourceSettings renders Keep computer awake when lid is closed (default off
   });
   try {
     const { SourceSettings } = await server.ssrLoadModule('/src/source-settings.jsx');
-    const html = render(React.createElement(SourceSettings, {
+    const settingsHtml = render(React.createElement(SourceSettings, {
       open: true,
       config: { threadIds: [] },
       model: 'm',
@@ -272,10 +324,48 @@ test('SourceSettings renders Keep computer awake when lid is closed (default off
       onSave: async () => ({}),
       onClose() {},
     }));
-    assert.ok(html.includes('data-setting-id="keepAwakeLidClosed"'));
-    assert.ok(html.includes('Keep computer awake when lid is closed'));
-    assert.match(html, /<button[^>]*aria-label="Keep computer awake when lid is closed"[^>]*aria-checked="false"/);
-    assert.equal(/vibe\s*mode/i.test(html), false);
+    assert.equal(settingsHtml.includes('data-setting-id="keepAwakeLidClosed"'), false);
+
+    const { SourceSidebarSessionMenu, SessionKeepAwakeGroup, SessionKeepAwakeLidClosedItem } = await server.ssrLoadModule('/src/source-sidebar.jsx');
+    const thread = { id: 's1', preview: 'Work', cwd: '/tmp' };
+    const rowAwakeOff = render(React.createElement(SourceSidebarSessionMenu, {
+      session: thread, metadata: {}, onAction() {}, onClose() {}, onRename() {},
+    }));
+    const rowAwakeOn = render(React.createElement(SourceSidebarSessionMenu, {
+      session: thread, metadata: { keepAwake: true }, onAction() {}, onClose() {}, onRename() {},
+    }));
+    const viewGroupHtml = render(React.createElement(SessionKeepAwakeGroup, {
+      session: thread, metadata: { keepAwake: true }, showIcons: true, showGroupLabel: true, onAction() {},
+    }));
+    const rowOn = render(React.createElement(SessionKeepAwakeLidClosedItem, {
+      session: thread, metadata: { keepAwake: true, keepAwakeLidClosed: true }, onAction() {},
+    }));
+    if (process.platform === 'darwin') {
+      assert.equal(rowAwakeOff.includes('data-keep-awake-lid-closed'), false);
+      assert.equal(rowAwakeOff.includes('Only for this session'), false);
+      assert.equal(rowAwakeOff.includes('data-cds-icon-row'), false);
+      assert.match(rowAwakeOn, /<div aria-checked="false" data-keep-awake-lid-closed="" role="menuitemcheckbox"/);
+      assert.ok(rowAwakeOn.includes('Stay awake with lid closed'));
+      assert.equal(rowAwakeOn.includes('Only for this session'), false);
+      assert.equal(rowAwakeOn.includes('data-cds-icon-row'), false);
+      assert.match(viewGroupHtml, /class="smenu-group-label smenu-keep-awake-label"/);
+      assert.match(viewGroupHtml, /data-cds-icon-row=""/);
+      assert.match(rowOn, /<div aria-checked="true" data-keep-awake-lid-closed="" role="menuitemcheckbox"/);
+    }
+
+    const fs = await import('node:fs');
+    const coworkMenu = fs.readFileSync(path.join(appDir, 'src/source-titlebar-cowork-menu.jsx'), 'utf8');
+    assert.match(coworkMenu, /data-keep-awake-lid-closed=""/);
+    assert.match(coworkMenu, /Stay awake with lid closed/);
+    const mainJsx = fs.readFileSync(path.join(appDir, 'src/main.jsx'), 'utf8');
+    assert.match(mainJsx, /case "keep-awake": \{\n\s+const enabled = payload\?\.value === true;\n\s+return updateSessionMetadata\(target\.id, enabled \? \{ keepAwake: true \} : \{ keepAwake: false, keepAwakeLidClosed: false \}\);/);
+    assert.match(mainJsx, /case "keep-awake-lid-closed":/);
+    assert.match(mainJsx, /<SessionKeepAwakeGroup session=\{menu\.data\} metadata=\{sessionMetadata\[menu\.data\.id\]\} showIcons showGroupLabel/);
+    assert.match(mainJsx, /keepAwakeLidClosed: sessionArchived\(target\) \? null :/);
+    const mainCjs = fs.readFileSync(path.join(appDir, 'electron/main.cjs'), 'utf8');
+    assert.match(mainCjs, /if \(p\.patch\?\.keepAwakeLidClosed === true && process\.platform === "darwin"\)/);
+    assert.match(mainCjs, /for \(const key of \["pinned", "keepAwake", "keepAwakeLidClosed"\]\)/);
+    assert.match(mainCjs, /if \("keepAwake" in patch \|\| "keepAwakeLidClosed" in patch\) desktopSettings\?\.power\(\);/);
   } finally {
     await server.close();
   }

@@ -19,5 +19,6 @@
 .import-core-dialog .sic-progress { height: 3px; margin-top: 4px; border-radius: 2px; background: var(--cds-alpha-2); overflow: hidden; }
 .import-core-dialog .sic-progress > span { display: block; height: 100%; background: var(--cds-fill-accent); transition: width .2s; }
 .import-core-dialog .sic-action { flex: none; }
+.import-core-dialog .sic-actions { display: flex; align-items: center; gap: 6px; }
 .import-core-dialog .sic-error { margin: 2px 0 0; color: var(--cds-text-danger); font-size: var(--cds-font-size-footnote, 12px); }
 .import-core-dialog .sic-muted { margin: 0; color: var(--cds-text-muted); }

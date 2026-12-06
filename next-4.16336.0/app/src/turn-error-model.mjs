@@ -120,7 +120,7 @@ const TABLE = Object.freeze({
   // c70db48e3 q.outputTokenLimit "Ask Claude to continue, …": the assistant is named as the copy names it (E83: the
   // source string's "DeepSeek" is the running core's assistant, electron/i18n named()).
   output_token_limit: { headline: t("Response exceeded the output limit"),
-    hint: t("Ask DeepSeek to continue, or break the task into smaller steps."), retryHelps: true },
+    get hint() { return t("Ask DeepSeek to continue, or break the task into smaller steps."); }, retryHelps: true },
   // shared-14 B.accessDenied / V.accessDenied (Y.permission; an HTTP 403).
   permission: { headline: t("Access denied"), hint: t("You don’t have access to this resource — check your permissions."), retryHelps: false },
   // shared-14 He.requestTooLarge, q.requestTooLarge / requestTooLargeNoRewind (an HTTP 413; Ve's ze: rewind helps).

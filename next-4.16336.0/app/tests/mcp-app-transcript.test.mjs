@@ -23,13 +23,14 @@ const h = React.createElement;
 const VISUALIZE_UUID = '6f616b42-0ed8-571e-823f-ee4aca6b7ce9';
 const { createMcpAppsHost } = require('../electron/mcp-apps-host.cjs');
 
-let server, Session, Mount, Adapters, Card, I18n;
+let server, Session, Mount, Adapters, Card, I18n, CtAdapters;
 before(async () => {
   server = await createServer({ configFile: false, root: app, plugins: [react()],
     server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error' });
   Session = await server.ssrLoadModule('/src/source-session.jsx');
   Mount = await server.ssrLoadModule('/src/source-mcp-app.jsx');
   Adapters = await server.ssrLoadModule('/src/source-mcp-app-card-adapters.jsx');
+  CtAdapters = await server.ssrLoadModule('/src/source-code-transcript-adapters.jsx');
   I18n = await server.ssrLoadModule('/electron/i18n/index.mjs');
   Card = await Mount.loadMcpAppCard();
   releaseLoadDocument(); // U-ALL-FIX-1126 integration: the renders below run without a DOM, as before cds-core wave cc3
@@ -369,4 +370,26 @@ test('zh-CN: the card, link and download dialogs, the widget’s host strings an
       conversationHash: 'a'.repeat(32), expanded: false, onToggleExpanded() {}, onInitError() {}, onInitialized() {}, hostResident: false, reservedHeight: 0 }));
     assert.match(html, new RegExp(dictionary['Making a visual']));
   } finally { I18n.setLocale('en-US'); }
+});
+
+test('CodeTranscript: useMcpAppTranscript and useMcpAppToolMatcher warm mcp-app:servers so show_widget is never stuck folded', async () => {
+  const { call, calls } = bridge({ core: 'harness' });
+  await withDom(call, async ({ root }) => {
+    let latest;
+    function Probe({ toolCalls }) {
+      const transcript = Mount.useMcpAppTranscript({ sessionId: 's1', onPrefillComposer: () => false });
+      const inner = () => {
+        const matcher = CtAdapters.useMcpAppToolMatcher(toolCalls, 's1');
+        latest = { transcript: transcript.isMcpAppTool, matcher };
+        return null;
+      };
+      return h(CtAdapters.McpAppToolMatcherContext.Provider, { value: transcript.isMcpAppTool }, h(inner));
+    }
+    act(() => root.render(h(Probe, { toolCalls: [{ name: 'mcp__visualize__show_widget' }] })));
+    await settle();
+    assert.equal(calls.filter(([action]) => action === 'mcp-app:servers').length, 1);
+    assert.equal(latest.transcript('mcp__visualize__show_widget'), true);
+    assert.equal(latest.matcher('mcp__visualize__show_widget'), true);
+    assert.equal(latest.matcher('mcp__visualize__read_me'), false);
+  });
 });
