@@ -22,9 +22,9 @@ import path from 'node:path'
 import { pluginSource, PLUGIN_FILE } from './plugin.js'
 import { shellWrapper } from './sandbox.js'
 import { coreSettingsConfig } from './core-settings.js'
-import { appToolsServer, opencodeAppToolsEntry } from './app-tools.js'
+import { appToolsServer, opencodeAppToolsEntry, opencodeSubagentOverlay, devtoolsServer, devtoolsEnv, opencodeDevtoolsEntry } from './app-tools.js'
 
-const ROUTE = /^[a-z0-9][a-z0-9-]{0,31}$/
+export const ROUTE = /^[a-z0-9][a-z0-9-]{0,31}$/
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 
 export function writeAtomic(file, data, mode) {
@@ -42,10 +42,31 @@ export function readJson(file, fallback) {
 export const providerKeyEnv = (route) => `CODE_DESKTOP_PROVIDER_KEY_${String(route).toUpperCase().replace(/-/g, '_')}`
 
 /** A base URL with the version segment the AI SDK clients expect (they append /messages or /chat/completions). */
-function sdkBaseURL(api, baseURL) {
+export function sdkBaseURL(api, baseURL) {
   const url = String(baseURL).replace(/\/+$/, '')
   if (api === 'anthropic-messages') return /\/v\d+$/.test(url) ? url : `${url}/v1`
   return url
+}
+
+/**
+ * What a custom provider says about one of its models: { name?, reasoning?, attachment?, limit? }.
+ * Settings › Models saves the user's marks (prefs/model-settings.mjs validateProvider): `imageModels` (the ids that
+ * take images; absent until the user chooses) and `contextWindows` (id → tokens). `modelInfo` (id → {name, reasoning,
+ * attachment, limit}) adds what the app derives from the model family; the user's marks win over it.
+ * attachment: true / false when known, undefined when nothing says. limit: { context, output } (output 0 = the agent's default).
+ */
+export function providerModelInfo(provider, id) {
+  const meta = isRecord(provider?.modelInfo?.[id]) ? provider.modelInfo[id] : {}
+  const attachment = Array.isArray(provider?.imageModels) ? provider.imageModels.includes(id) : typeof meta.attachment === 'boolean' ? meta.attachment : undefined
+  const window = Number(provider?.contextWindows?.[id])
+  const limit = isRecord(meta.limit) ? { ...meta.limit } : null
+  const context = Number.isFinite(window) && window > 0 ? Math.floor(window) : limit?.context
+  return {
+    ...(typeof meta.name === 'string' && meta.name ? { name: meta.name } : {}),
+    ...(typeof meta.reasoning === 'boolean' ? { reasoning: meta.reasoning } : {}),
+    ...(attachment !== undefined ? { attachment } : {}),
+    ...(Number.isFinite(context) && context > 0 ? { limit: { ...limit, context, output: Number.isFinite(limit?.output) ? limit.output : 0 } } : {}),
+  }
 }
 
 /** Settings › Models custom providers → OpenCode `provider` entries. */
@@ -59,8 +80,11 @@ export function providerOverlay(providers, env = process.env) {
     const models = {}
     for (const id of Array.isArray(provider.models) ? provider.models : []) {
       if (typeof id !== 'string' || !id) continue
-      const meta = isRecord(provider.modelInfo?.[id]) ? provider.modelInfo[id] : {}
-      models[id] = { name: meta.name ?? id, tool_call: true, temperature: true, ...(meta.reasoning ? { reasoning: true } : {}), ...(meta.attachment ? { attachment: true, modalities: { input: ['text', 'image'], output: ['text'] } } : {}), ...(meta.limit ? { limit: meta.limit } : {}) }
+      const meta = providerModelInfo(provider, id)
+      // A model the user left unmarked says text only, so a catalog entry under the same id can't turn images back on.
+      const modalities = meta.attachment === true ? { attachment: true, modalities: { input: ['text', 'image'], output: ['text'] } }
+        : meta.attachment === false ? { attachment: false, modalities: { input: ['text'], output: ['text'] } } : {}
+      models[id] = { name: meta.name ?? id, tool_call: true, temperature: true, ...(meta.reasoning ? { reasoning: true } : {}), ...modalities, ...(meta.limit ? { limit: meta.limit } : {}) }
     }
     out[provider.route] = {
       npm,
@@ -223,7 +247,6 @@ export class BridgeConfig {
    * opencode.json is per folder while the agent server (and its overlay) is shared, so it is not read here.
    */
   configuredShell() {
-    if (this.flavor.id !== 'opencode') return undefined // MiMo's schema has no `shell` key: $SHELL only.
     const home = this.homeDir()
     const globalDir = path.join(this.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode')
     const files = [...['config.json', 'opencode.json', 'opencode.jsonc'].map((name) => path.join(globalDir, name)),
@@ -245,7 +268,6 @@ export class BridgeConfig {
    * relative to the file that named it.
    */
   userReferences() {
-    if (this.flavor.id !== 'opencode') return {}
     const home = this.homeDir()
     const globalDir = path.join(this.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode')
     const files = [...['config.json', 'opencode.json', 'opencode.jsonc'].map((name) => path.join(globalDir, name)),
@@ -260,6 +282,30 @@ export class BridgeConfig {
       for (const [name, entry] of Object.entries(value.references)) {
         if (typeof entry === 'string') out[name] = anchored(entry, path.dirname(file))
         else if (isRecord(entry)) out[name] = typeof entry.path === 'string' ? { ...entry, path: anchored(entry.path, path.dirname(file)) } : { ...entry }
+      }
+    }
+    return out
+  }
+
+  /**
+   * Any `agent.explore.permission` / `agent.general.permission` in the user's own global OpenCode configs, in OpenCode's
+   * merge order, so the bridge's static sub-agent MCP scoping preserves the user's existing rules (string shorthands too).
+   */
+  userSubagentPermissions() {
+    const home = this.homeDir()
+    const globalDir = path.join(this.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode')
+    const files = [...['config.json', 'opencode.json', 'opencode.jsonc'].map((name) => path.join(globalDir, name)),
+      ...(this.env.OPENCODE_CONFIG ? [this.env.OPENCODE_CONFIG] : []), ...['opencode.json', 'opencode.jsonc'].map((name) => path.join(home, '.opencode', name))]
+    const out = {}
+    for (const file of files) {
+      let text
+      try { text = fs.readFileSync(file, 'utf8') } catch { continue }
+      const value = parseJsonc(text)
+      if (!isRecord(value) || !isRecord(value.agent)) continue
+      for (const name of ['explore', 'general']) {
+        const perm = value.agent[name]?.permission
+        if (typeof perm === 'string' && ['allow', 'ask', 'deny'].includes(perm)) out[name] = { permission: { '*': perm } }
+        else if (isRecord(perm)) out[name] = { permission: merge(out[name]?.permission ?? {}, perm) }
       }
     }
     return out
@@ -307,19 +353,19 @@ export class BridgeConfig {
     const servers = { ...mcp.servers }
     for (const name of mcp.disabled) if (!servers[name]) servers[name] = { enabled: false }
     // OpenClaude Desktop's own tools (app-tools.js): one server for every session, each call naming its app thread.
-    const appTools = appToolsServer(this.env)
+    const appTools = this.runnerDir ? null : appToolsServer(this.env)
     if (appTools && !mcp.disabled.includes(appTools.name)) servers[appTools.name] = opencodeAppToolsEntry(appTools)
-    // MiMo's mcp.<name>.sampling, merged over the connector's own entry (the overlay is the highest config layer).
-    if (this.flavor.id === 'mimo') for (const [name, policy] of Object.entries(mcp.sampling ?? {})) servers[name] = { ...(servers[name] ?? {}), sampling: policy }
+    // The chrome-devtools server beside it (app-tools.js devtoolsServer), on the app's preview tabs.
+    const devtools = appTools ? devtoolsServer(this.env) : null
+    if (devtools && !mcp.disabled.includes(devtools.name)) servers[devtools.name] = opencodeDevtoolsEntry(devtools)
     // OpenCode reads `shell` from config before $SHELL (a user's own `shell` would bypass the
-    // sandbox wrapper), so the overlay points it at the wrapper, which execs that same shell (userShell);
-    // MiMo's schema has no `shell` key and uses $SHELL.
+    // sandbox wrapper), so the overlay points it at the wrapper, which execs that same shell (userShell).
     // share 'manual': a user's `share: "auto"` (or legacy autoshare) would publish every session the bridge creates to a
     // public share page and keep it in sync (share/session.ts create); 'manual' stops that and still lets the session
     // menu's Share link (codeDesktop/thread/share → POST /session/:id/share) publish one session on request. The overlay
     // is the highest-precedence config layer, so it wins over the user's files.
     // Windows: no wrapper, so no `shell` override either (the user's own config, else OpenCode's Windows default).
-    let config = { autoupdate: false, share: 'manual', ...(this.flavor.id === 'opencode' && this.platform !== 'win32' ? { shell: this.shellPath } : {}) }
+    let config = { autoupdate: false, share: 'manual', ...(this.platform !== 'win32' ? { shell: this.shellPath } : {}) }
     const provider = providerOverlay(this.providers(), this.env)
     if (Object.keys(provider).length) config.provider = provider
     if (Object.keys(servers).length) config.mcp = servers
@@ -334,8 +380,22 @@ export class BridgeConfig {
     // Settings › Code › '{core} settings' (core-settings.js): MiMo's compaction, memory and dream/distill switches.
     const own = coreSettingsConfig(settings, this.flavor)
     if (Object.keys(own).length) config = merge(config, own)
+    if (appTools) config = merge(config, { agent: opencodeSubagentOverlay(appTools, devtools, this.userSubagentPermissions()) })
     if (this.env.CODE_DESKTOP_OPENCODE_CONFIG_EXTRA) {
-      try { const extra = JSON.parse(this.env.CODE_DESKTOP_OPENCODE_CONFIG_EXTRA); if (isRecord(extra)) config = merge(config, extra) } catch {}
+      try {
+        const extra = JSON.parse(this.env.CODE_DESKTOP_OPENCODE_CONFIG_EXTRA)
+        if (isRecord(extra)) {
+          if (appTools && isRecord(extra.agent)) {
+            const normalized = { ...extra, agent: { ...extra.agent } }
+            for (const name of ['explore', 'general']) {
+              const perm = normalized.agent[name]?.permission
+              if (typeof perm === 'string' && ['allow', 'ask', 'deny'].includes(perm)) normalized.agent[name] = { ...normalized.agent[name], permission: { '*': perm } }
+            }
+            config = merge(config, normalized)
+            config = merge(config, { agent: opencodeSubagentOverlay(appTools, devtools) })
+          } else config = merge(config, extra)
+        }
+      } catch {}
     }
     return config
   }
@@ -345,9 +405,7 @@ export class BridgeConfig {
     fs.mkdirSync(path.join(this.configDir, 'plugin'), { recursive: true })
     for (const kind of ['sessions', 'prompts', 'shell']) fs.mkdirSync(path.join(this.runtimeDir, kind), { recursive: true })
     writeAtomic(this.configPath, JSON.stringify(this.overlay(), null, 2) + '\n', 0o600)
-    // MiMo runs a tool with the args tool.execute.before leaves in its output (session/prompt.ts); OpenCode with the
-    // object it passed (session/tools.ts).
-    writeAtomic(path.join(this.configDir, 'plugin', PLUGIN_FILE), pluginSource({ replaceArgs: this.flavor.id === 'mimo' }))
+    writeAtomic(path.join(this.configDir, 'plugin', PLUGIN_FILE), pluginSource({ replaceArgs: false }))
     const shell = this.writeShell()
     // The {env:…} references of OpenClaude Desktop's tools server (app-tools.js) resolve in the agent server's environment.
     const appTools = appToolsServer(this.env) ? { CODE_DESKTOP_AGENT_TOOLS_SOCKET: this.env.CODE_DESKTOP_AGENT_TOOLS_SOCKET, CODE_DESKTOP_AGENT_TOOLS_TOKEN: this.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN } : {}
@@ -356,6 +414,7 @@ export class BridgeConfig {
       CODE_DESKTOP_OPENCODE_STATE: this.stateDir,
       ...(shell ? { SHELL: shell } : {}),
       ...appTools,
+      ...(appToolsServer(this.env) ? devtoolsEnv(devtoolsServer(this.env)) : {}),
     }
   }
 

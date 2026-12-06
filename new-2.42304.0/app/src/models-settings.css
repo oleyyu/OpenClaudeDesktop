@@ -132,3 +132,32 @@ html[data-reduce-motion="true"] .msx-image-chip { transition:none; }
 .msx-model-rows { padding:0 0 var(--cds-pad-sm,6px) 24px; }
 .msx-name-control { display:inline-flex; align-items:center; gap:6px; }
 .msx-name-id { font-family:var(--cds-font-mono, ui-monospace, monospace); font-size:12px; color:var(--cds-text-secondary); }
+
+/* Models page cards (port-v02-shell, after 0.3 bcc22446 U-SET-LITE "the Models page is rebuilt as cards"), in 0.2's own
+   tokens: each group is a quiet rounded card under its heading; a model is one line (name and ids on the left, the
+   effort range and Fast chips on the right, the caret at the end) that opens to its options. Light and dark both
+   follow the theme. */
+.msx-page { --msx-card-fill:color-mix(in srgb, var(--cds-text-primary) 2.5%, transparent); --msx-chip-fill:color-mix(in srgb, var(--cds-text-primary) 6%, transparent); }
+.msx-page .ss-group > .settings-group-dividers { padding:0 16px; border:1px solid var(--cds-alpha-2); border-radius:12px; background:var(--msx-card-fill); }
+.msx-page .ss-group > .settings-group-dividers:empty { display:none; }
+.msx-page .ss-group > .settings-group-dividers > .msx-empty { padding:12px 0; }
+.msx-page .ss-group > .settings-group-dividers > .msx-model-search { margin:12px 0 4px; }
+.msx-page .msx-connection-footer { padding:10px 0 12px; }
+.msx-page .msx-connection-status:empty { display:none; }
+/* Model entries: one line, the caret on the right. */
+.msx-page .msx-model-entry { border-bottom:1px solid var(--cds-alpha-1); }
+.msx-page .msx-model-entry:last-child { border-bottom:0; }
+.msx-page .msx-model-trigger { align-items:center; gap:12px; padding:12px 0; border-radius:0; }
+.msx-page .msx-model-trigger > [data-cds=Icon] { flex-shrink:0; color:var(--cds-text-muted); }
+.msx-model-head { flex-direction:row; align-items:center; gap:12px; }
+.msx-model-main { display:flex; flex:1; flex-direction:column; gap:2px; min-width:0; }
+.msx-model-name { font-weight:500; }
+.msx-model-aside { display:flex; flex-shrink:0; align-items:center; }
+.msx-model-chips { display:inline-flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+.msx-chip { padding:1px 9px; border-radius:999px; background:var(--msx-chip-fill, var(--cds-fill-secondary)); color:var(--cds-text-secondary,var(--cds-text-muted)); font-size:12px; line-height:18px; white-space:nowrap; }
+.msx-chip [data-top-tier] { color:var(--cds-text-pro); font-weight:500; }
+.msx-model-desc { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--cds-text-muted); }
+.msx-page .msx-model-sub { flex-wrap:nowrap; min-width:0; }
+.msx-page .msx-model-rows { margin:0 0 10px; padding:2px 14px; border-radius:10px; background:var(--msx-card-fill); }
+.msx-page .msx-badge { padding:0 7px; border-radius:999px; box-shadow:none; background:var(--msx-chip-fill); font-size:11.5px; }
+@media (max-width: 560px) { .msx-model-head { flex-wrap:wrap; } .msx-model-chips { justify-content:flex-start; } }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   emptyQueue, submitLane, queueFromList, previewText, queuedCountLabel, lockEntry, unlockEntry,
   optimisticRemove, reorderEntries, optimisticReorder, editableDraft, isNotSteerable, lastDequeueable,
-  canSendNow, restoredOrder,
+  canSendNow, canSteerCore, restoredOrder,
 } from "../src/queued-messages-model.mjs";
 
 const text = (value) => ({ type: "text", text: value, text_elements: [] });
@@ -122,6 +122,16 @@ test("Send now is offered for an unlocked entry while a turn runs, one at a time
   assert.equal(canSendNow(queue, "q2", { turnId: "turn-1", steeringId: "q1" }), false, "steerBusy lock");
   assert.equal(canSendNow(lockEntry(queue, "q1"), "q1", { turnId: "turn-1" }), false, "in-flight removal");
   assert.equal(canSendNow(queue, "missing", { turnId: "turn-1" }), false);
+  assert.equal(canSendNow(queue, "q1", { turnId: "turn-1", steerable: false }), false, "non-steerable core disables Send now");
+});
+
+test("canSteerCore disables steer for Antigravity and cores declaring steer:false or unsupported turn/steer", () => {
+  assert.equal(canSteerCore({ id: "antigravity" }), false);
+  assert.equal(canSteerCore({ id: "deepseek", capabilities: { steer: false } }), false);
+  assert.equal(canSteerCore({ id: "opencode", capabilities: { unsupportedMethods: ["turn/steer"] } }), false);
+  assert.equal(canSteerCore({ id: "antigravity", capabilities: { steer: true } }), true);
+  assert.equal(canSteerCore({ id: "deepseek" }), true);
+  assert.equal(canSteerCore(null), true);
 });
 
 test("a re-added entry is reordered back to its old slot", () => {

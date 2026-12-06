@@ -323,6 +323,26 @@ test('no grant: app_click and the others answer app_not_granted with the next st
   assert.equal(invalid.reasonCode, 'invalid_params');
 });
 
+test('a granted app called by its name (app_* takes the bundle id): the refusal names the bundle id to pass, not request_access', async () => {
+  const { call, body, native, service } = setup();
+  service.grantsFor('thread-a').grant([{ bundleId: 'com.tencent.xinWeChat', displayName: 'WeChat' }]);
+  for (const app of ['WeChat', 'wechat', 'com.tencent.xinwechat']) {
+    for (const name of ['app_list_windows', 'app_focus', 'app_screenshot']) {
+      const answer = body(await call(name, { app }));
+      assert.equal(answer.reasonCode, 'invalid_params', `${name} ${app}`);
+      assert.match(answer.message, /bundle id/);
+      assert.equal(answer.next_step, 'Call again with app: "com.tencent.xinWeChat".', `${name} ${app}`);
+      assert.doesNotMatch(answer.next_step, /request_access/);
+    }
+  }
+  assert.deepEqual(native.calls, [], 'refused before the native side');
+  // Not granted under any name: still app_not_granted, and a name gets told request_access answers with the bundle id.
+  const missing = body(await call('app_list_windows', { app: 'Figma' }));
+  assert.equal(missing.reasonCode, 'app_not_granted');
+  assert.match(missing.next_step, /request_access with apps: \["Figma"\].*pass the bundleId it returns as app/);
+  assert.match(body(await call('app_list_windows', { app: 'com.figma.Desktop' })).next_step, /request_access with apps: \["com\.figma\.Desktop"\]/);
+});
+
 test('request_access: one card, granted / denied, and the same apps are not asked about again in the session', async () => {
   const { call, body, asked, service } = setup();
   const first = body(await call('request_access', { apps: ['Finder', 'Figma'], reason: 'List the Finder windows' }));

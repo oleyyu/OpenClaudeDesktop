@@ -19,7 +19,7 @@
 .sob-text-button:hover { color:var(--cds-text-primary); }
 .sob-text-button:focus-visible, .sob-link:focus-visible, .sob-preset:focus-visible, .sob-chip:focus-visible, .sob-disclosure:focus-visible { outline:none; box-shadow:var(--cds-focus-shadow); }
 
-.sob-card { box-sizing:border-box; width:100%; max-width:560px; margin:0 16px; padding:28px; display:flex; flex-direction:column; gap:16px; text-align:left;
+.sob-card { box-sizing:border-box; width:100%; max-width:560px; margin:0; padding:28px; display:flex; flex-direction:column; gap:16px; text-align:left;
   border:.5px solid var(--cds-border); border-radius:2rem; background:var(--cds-surface-1);
   box-shadow:0 4px 24px 0 color-mix(in srgb, var(--cds-black, #000) 1.57%, transparent), 0 4px 32px 0 color-mix(in srgb, var(--cds-black, #000) 1.57%, transparent),
     0 2px 64px 0 color-mix(in srgb, var(--cds-black, #000) 1.18%, transparent), 0 16px 32px 0 color-mix(in srgb, var(--cds-black, #000) 1.18%, transparent); }
@@ -67,7 +67,7 @@
 /* Choose your agent (AgentCard): the usable agents as one rounded card holding a radio list (logo, name, one plain
    line, status, radio), hairline dividers between rows, like a Claude settings list; agents still being adapted are a
    single muted row of chips under it. Generous whitespace, one screen tall. */
-.sob-agents { width:100%; max-width:560px; display:flex; flex-direction:column; align-items:stretch; gap:20px; margin:0 16px; border-radius:2rem; }
+.sob-agents { width:100%; max-width:560px; display:flex; flex-direction:column; align-items:stretch; gap:20px; margin:0; border-radius:2rem; }
 .sob-agents[data-dragging] { outline:2px dashed var(--cds-fill-accent); outline-offset:12px; }
 .sob-subtitle { margin:-22px 0 6px; text-align:center; color:var(--cds-text-muted); font-size:.9375rem; line-height:1.4rem; }
 .sob-agent-list { display:flex; flex-direction:column; padding:6px; border:.5px solid var(--cds-border); border-radius:1.25rem; background:var(--cds-surface-1);
@@ -84,7 +84,7 @@
 .sob-agent-copy { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
 .sob-agent-head { display:flex; align-items:center; gap:8px; min-width:0; }
 .sob-agent-name { font-size:.9375rem; line-height:1.3rem; font-weight:var(--cds-font-weight-medium, 500); white-space:nowrap; }
-.sob-agent-tagline { color:var(--cds-text-muted); font-size:var(--cds-font-size-footnote, 12px); line-height:1.4; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.sob-agent-tagline { color:var(--cds-text-muted); font-size:var(--cds-font-size-footnote, 12px); line-height:1.4; text-wrap:pretty; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 .sob-agent-side { display:flex; align-items:center; gap:12px; flex-shrink:0; }
 .sob-agent-status { color:var(--cds-text-muted); font-size:11.5px; white-space:nowrap; }
 .sob-radio { width:18px; height:18px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--cds-border-strong, var(--cds-border)); transition:box-shadow var(--cds-dur-fast, 100ms); }

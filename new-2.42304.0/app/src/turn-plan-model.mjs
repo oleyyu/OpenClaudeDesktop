@@ -18,8 +18,9 @@
 //                     running turn has none
 // Running agents (Rt's r): the spawnAgent calls whose agents still run.
 import { EMPTY_TURN_TAIL, deriveTurnTail, wrapUpReceipt, wrapUpsByPrompt } from "./generated/turn-plan/turn-tail.mjs";
-import { UPDATE_PLAN_TOOL, WRAP_UP_TOOL, legacyWrapUpText } from "./generated/turn-plan/plan-update.mjs";
+import { UPDATE_PLAN_TOOL, WRAP_UP_TOOL, legacyWrapUpText, parseWrapUp } from "./generated/turn-plan/plan-update.mjs";
 import { sdkToolName } from "./transcript-sdk-tools.mjs";
+import { connectionInterrupted, planSuperseded } from "./item-observation.mjs";
 
 const SERVER = "code_desktop";
 const OFFICIAL = { update_plan: UPDATE_PLAN_TOOL, wrap_up: WRAP_UP_TOOL };
@@ -61,46 +62,65 @@ const toolName = (item) => {
   if (turn) return OFFICIAL[turn];
   return sdkToolName(item) ?? item.type;
 };
+// shared-52 mG: the CLI's interrupt texts (c06cf64bb Ff reads a user message carrying one as the user's stop).
+const INTERRUPTED_FOR_TOOL_USE = "[Request interrupted by user for tool use]";
 const TOOL_ITEMS = new Set(["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "webSearch", "collabAgentToolCall", "imageView", "imageGeneration", "computerUse", "sleep"]);
+const NON_COMPLETE_COMPACTION = new Set(["inProgress", "running", "failed", "interrupted", "cancelled", "canceled", "stopped"]);
 
 /**
  * The host transcript as the SDK messages c1ebb1aa4 Rt / Ft read: {messages, runningAgents}.
- *   activeTurnId   the running turn (state.active[id]): it has no result message yet
- *   turnErrors     state.turnErrors[id] (turnId → TurnError): a failed turn's result is error_during_execution
- *   agentLifecycle state.agentLifecycle (agent thread → {status})
+ *   activeTurnId     the running turn (state.active[id]): it has no result message yet
+ *   turnErrors       state.turnErrors[id] (turnId → TurnError): a failed turn's result is error_during_execution
+ *   interruptedTurns state.interruptedTurns[id] (turnId → true): turns interrupted/disconnected without a streaming item
+ *   agentLifecycle   state.agentLifecycle (agent thread → {status})
  */
-export function turnMessages(items, { activeTurnId = null, turnErrors = null, agentLifecycle = null } = {}) {
+export function turnMessages(items, { activeTurnId = null, turnErrors = null, interruptedTurns = null, agentLifecycle = null } = {}) {
   const list = Array.isArray(items) ? items : [];
   const messages = [], runningAgents = new Set();
-  let turn, open = false;
+  let turn, open = false, interrupted = false, turnFailed = false;
   const close = () => {
     if (!open) return;
     open = false;
     if (!turn || turn === activeTurnId) return;
-    const error = !!turnErrors?.[turn];
+    if (interruptedTurns?.[turn] && !interrupted) markInterrupted(`turn:${turn}`);
+    const error = !!turnErrors?.[turn] || interrupted || turnFailed;
     messages.push({ type: "result", uuid: `result:${turn}`, subtype: error ? "error_during_execution" : "success", is_error: error, num_turns: 1 });
+  };
+  const markInterrupted = (itemId) => {
+    if (!interrupted) messages.push({ type: "user", uuid: `${itemId}:interrupt`, message: { role: "user", content: [{ type: "text", text: INTERRUPTED_FOR_TOOL_USE }] } });
+    interrupted = true;
   };
   for (const item of list) {
     if (!item || typeof item !== "object" || item.localCommand || item.workflowRun) continue;
     const turnId = item.turnId ?? null;
-    if (!open || turnId !== turn) { close(); turn = turnId; open = true; }
+    if (!open || turnId !== turn) { close(); turn = turnId; open = true; interrupted = false; turnFailed = false; }
     const id = str(item.id);
+    const itemInterrupted = item.status === "interrupted" || item[connectionInterrupted] === true;
     if (item.type === "userMessage") {
       messages.push({ type: "user", uuid: id, message: { role: "user", content: userText(item) } });
       continue;
     }
     if (item.type === "agentMessage") {
       if (str(item.text)) messages.push({ type: "assistant", uuid: id, message: { id, model: "host", role: "assistant", content: [{ type: "text", text: item.text }], stop_reason: null } });
+      if (itemInterrupted) markInterrupted(id);
       continue;
     }
     if (item.type === "contextCompaction") {
-      if (item.status !== "inProgress") messages.push({ type: "system", subtype: "compact_boundary", uuid: id, compact_metadata: Number.isFinite(item.preTokens) ? { pre_tokens: item.preTokens } : {} });
+      if (!NON_COMPLETE_COMPACTION.has(item.status) && !itemInterrupted) messages.push({ type: "system", subtype: "compact_boundary", uuid: id, compact_metadata: Number.isFinite(item.preTokens) ? { pre_tokens: item.preTokens } : {} });
+      if (itemInterrupted || ["cancelled", "canceled", "stopped"].includes(item.status)) markInterrupted(id);
+      else if (item.status === "failed") turnFailed = true;
       continue;
     }
-    if (!TOOL_ITEMS.has(item.type)) continue;
+    if (!TOOL_ITEMS.has(item.type)) {
+      if (itemInterrupted) markInterrupted(id);
+      continue;
+    }
     messages.push({ type: "assistant", uuid: `${id}:use`, message: { id: `${id}:use`, model: "host", role: "assistant", stop_reason: "tool_use",
       content: [{ type: "tool_use", id, name: toolName(item), input: toolArgs(item) }] } });
-    if (finished(item)) messages.push({ type: "user", uuid: `${id}:result`, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: failedCall(item), content: resultText(item) }] } });
+    if (itemInterrupted && !failedCall(item)) {
+      messages.push({ type: "user", uuid: `${id}:result`, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: INTERRUPTED_FOR_TOOL_USE }] } });
+      markInterrupted(id);
+    } else if (finished(item)) messages.push({ type: "user", uuid: `${id}:result`, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: failedCall(item), content: resultText(item) }] } });
     if (item.type === "collabAgentToolCall" && item.tool === "spawnAgent") {
       const agents = [...(item.receiverThreadIds || []), ...Object.keys(item.agentsStates || {})];
       if (agents.some((agent) => agentLifecycle?.[agent]?.status === "running")) runningAgents.add(id);
@@ -110,13 +130,105 @@ export function turnMessages(items, { activeTurnId = null, turnErrors = null, ag
   return { messages, runningAgents };
 }
 
-/** N_ (c1ebb1aa4 Wt → Ut → Rt, the update_plan branch: no TaskCreate todos) over the host transcript. */
-export function codeTurnTail({ items, latestPromptId, activeTurnId = null, turnErrors = null, agentLifecycle = null } = {}) {
+/**
+ * The session's todo list when its newest plan write is a core's own todo tool, else null: Rt's `taskTodos`.
+ */
+export function taskTodosOf(items, { ignoreWrapUp = false } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  for (let index = list.length - 1; index >= 0; index--) {
+    const item = list[index];
+    if (!item || typeof item !== "object") continue;
+    const turnTool = turnToolOf(item);
+    if (turnTool && (!ignoreWrapUp || turnTool === "update_plan")) return null;
+    if (!TOOL_ITEMS.has(item.type) || sdkToolName(item) !== "TodoWrite" || failedCall(item)) continue;
+    const args = toolArgs(item);
+    const todos = Array.isArray(args.todos) ? args.todos : Array.isArray(args.steps) ? args.steps : [];
+    const out = [];
+    todos.forEach((todo, position) => {
+      if (!record(todo)) return;
+      const base = str(todo.content) || str(todo.title) || str(todo.description) || str(todo.text) || str(todo.step);
+      if (!base) return;
+      const content = todo.status === "failed" && !base.startsWith("[failed]") ? `[failed] ${base}` : base;
+      const status = ["completed", "done", "skipped", "failed", "cancelled", "canceled"].includes(todo.status) ? "completed"
+        : todo.status === "in_progress" || todo.status === "inProgress" ? "in_progress" : "pending";
+      const activeForm = str(todo.activeForm);
+      out.push({ id: str(todo.id) || `todo-${position}`, content, status,
+        ...(activeForm ? { activeForm } : {}) });
+    });
+    return out;
+  }
+  return null;
+}
+
+/** N_ (c1ebb1aa4 Wt → Ut → Rt) over the host transcript: update_plan or taskTodosOf branch. */
+export function codeTurnTail({ items, latestPromptId, activeTurnId = null, turnErrors = null, interruptedTurns = null, agentLifecycle = null } = {}) {
   const list = Array.isArray(items) ? items : [];
   if (list.length === 0) return EMPTY_TURN_TAIL;
-  const { messages, runningAgents } = turnMessages(list, { activeTurnId, turnErrors, agentLifecycle });
+  const { messages, runningAgents } = turnMessages(list, { activeTurnId, turnErrors, interruptedTurns, agentLifecycle });
   if (messages.length === 0) return EMPTY_TURN_TAIL;
-  return deriveTurnTail(messages, latestPromptId, undefined, runningAgents);
+  const todos = taskTodosOf(list, { ignoreWrapUp: true });
+  const tail = deriveTurnTail(messages, latestPromptId, todos ?? undefined, runningAgents);
+  const latestIndex = latestPromptId ? messages.findIndex((msg) => msg.type === "user" && msg.uuid === latestPromptId) : -1;
+  const turnMsgs = latestIndex >= 0 ? messages.slice(latestIndex) : messages;
+  const interrupted = turnMsgs.some((msg) => msg.type === "user" && (msg.message?.content || []).some((b) => b?.text === INTERRUPTED_FOR_TOOL_USE));
+  const lastResult = [...turnMsgs].reverse().find((msg) => msg.type === "result");
+  const cleanEnd = Boolean(lastResult && !lastResult.is_error);
+  const cut = interrupted || Boolean(lastResult?.is_error);
+  if (todos === null) {
+    if (cut && !cleanEnd && !tail.planCutShort && !tail.wrapUp && Array.isArray(tail.plan) && tail.plan.some((s) => s.status !== "completed")) {
+      return { ...tail, planCutShort: true };
+    }
+    return tail;
+  }
+  let next = tail;
+  const erroredToolIds = new Set();
+  for (const msg of messages) {
+    if (msg.type !== "user") continue;
+    for (const block of msg.message?.content || []) {
+      if (block?.type === "tool_result" && block.is_error === true && block.tool_use_id) erroredToolIds.add(block.tool_use_id);
+    }
+  }
+  const hasWrapUp = turnMsgs.some((msg) => msg.type === "assistant" && (msg.message?.content || []).some((b) => b?.type === "tool_use" && b.name === WRAP_UP_TOOL));
+  if (hasWrapUp && !next.wrapUp) {
+    const official = deriveTurnTail(messages, latestPromptId, undefined, runningAgents);
+    if (official.wrapUp) {
+      next = {
+        ...next,
+        wrapUp: official.wrapUp,
+        wrapUpCallId: official.wrapUpCallId,
+        wrapUpReceipt: official.wrapUpReceipt,
+        closingMessageFollows: official.closingMessageFollows,
+        workedWithoutWrapUp: official.workedWithoutWrapUp,
+      };
+    }
+  }
+  const lastTodoIdx = messages.findLastIndex((msg) => msg.type === "assistant"
+    && (msg.message?.content || []).some((b) => b?.type === "tool_use" && b.name === "TodoWrite" && !erroredToolIds.has(b.id)));
+  const wrapUpIdx = lastTodoIdx >= 0
+    ? messages.findLastIndex((msg, idx) => idx > lastTodoIdx && msg.type === "assistant"
+        && (msg.message?.content || []).some((b) => b?.type === "tool_use" && b.name === WRAP_UP_TOOL && !erroredToolIds.has(b.id)
+          && parseWrapUp(b.input && typeof b.input === "object" ? b.input : {}) !== null))
+    : -1;
+  const agentRunningBeforeWrapUp = wrapUpIdx >= 0 && runningAgents.size > 0
+    && messages.slice(0, wrapUpIdx).some((msg) => msg.type === "assistant"
+      && (msg.message?.content || []).some((b) => b?.type === "tool_use" && runningAgents.has(b.id)));
+  const wrapAfterPlan = lastTodoIdx >= 0 && wrapUpIdx > lastTodoIdx && !agentRunningBeforeWrapUp;
+  if (wrapAfterPlan && Array.isArray(next.plan)) {
+    next = {
+      ...next,
+      planBeforeWrapUp: next.plan,
+      plan: next.plan.map((s) => ({ ...s, status: "completed" })),
+    };
+  }
+  const resultsAfterPlan = lastTodoIdx >= 0 ? messages.slice(lastTodoIdx + 1).filter((msg) => msg.type === "result") : [];
+  const hadCleanEndAfterPlan = resultsAfterPlan.some((msg) => !msg.is_error);
+  const allCleanAfterPlan = resultsAfterPlan.length > 0 && resultsAfterPlan.every((msg) => !msg.is_error);
+  if (!wrapAfterPlan && cut && !cleanEnd && !hadCleanEndAfterPlan && Array.isArray(next.plan) && next.plan.some((s) => s.status !== "completed")) {
+    next = { ...next, planCutShort: true };
+  } else if (!wrapAfterPlan && (cleanEnd || allCleanAfterPlan) && runningAgents.size === 0 && Array.isArray(next.plan) && next.plan.some((s) => s.status === "in_progress") && !next.plan.some((s) => s.status === "pending")) {
+    next = { ...next, plan: next.plan.map((s) => s.status === "in_progress" ? { ...s, status: "completed" } : s) };
+  }
+  return next;
 }
 
 /**
@@ -147,11 +259,85 @@ export function promptRowOf(item) {
  * of the prompt row that answered it (c96d752d0 `settledTurnBox`, rendered by generated SettledTurnBox).
  *   settled   settledWrapUps(...)  (prompt id → receipt); the row carries the prompt row the receipt quotes (AL).
  */
+// WeakMap cache so marking a superseded TodoWrite preserves object identity across renders.
+const supersededTodoClones = new WeakMap();
+export function markPlanSuperseded(item) {
+  if (!item || typeof item !== "object" || item[planSuperseded] === true) return item;
+  let marked = supersededTodoClones.get(item);
+  if (!marked) {
+    marked = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(item), [planSuperseded]: { value: true } });
+    supersededTodoClones.set(item, marked);
+  }
+  return marked;
+}
+
+/**
+ * Mark every TodoWrite-family item (todo_write, update_steps, Run update_steps, write_todos) except the single latest
+ * live one in an active, non-interrupted turn with no later non-failed update_plan/wrap_up, so transcript tool rows
+ * stop showing stale in_progress spinners as soon as a checklist is superseded or the turn settles.
+ */
+export function markSupersededTodos(items, { responding = false, activeTurnId = null, interruptedTurns = null } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  if (list.length === 0) return list;
+  let hasTodo = false;
+  for (const item of list) {
+    if (item && typeof item === "object" && TOOL_ITEMS.has(item.type) && sdkToolName(item) === "TodoWrite") {
+      hasTodo = true;
+      break;
+    }
+  }
+  if (!hasTodo) return list;
+  let latestActiveTodoIndex = -1;
+  if (responding && !(activeTurnId && interruptedTurns?.[activeTurnId])) {
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      if (!item || typeof item !== "object") continue;
+      if (!activeTurnId && item.type === "userMessage") {
+        latestActiveTodoIndex = -1;
+        continue;
+      }
+      if (activeTurnId && item.turnId !== activeTurnId) continue;
+      if (item.turnId && interruptedTurns?.[item.turnId]) continue;
+      if (item.status === "interrupted" || item[connectionInterrupted] === true) {
+        latestActiveTodoIndex = -1;
+        continue;
+      }
+      if (failedCall(item)) continue;
+      const turnTool = turnToolOf(item);
+      if (turnTool === "update_plan" || turnTool === "wrap_up") {
+        latestActiveTodoIndex = -1;
+      } else if (TOOL_ITEMS.has(item.type) && sdkToolName(item) === "TodoWrite") {
+        latestActiveTodoIndex = item[planSuperseded] === true ? -1 : i;
+      }
+    }
+  }
+  let changed = false;
+  const out = list.map((item, i) => {
+    if (i === latestActiveTodoIndex) return item;
+    if (!item || typeof item !== "object" || item[planSuperseded] === true) return item;
+    if (!TOOL_ITEMS.has(item.type) || sdkToolName(item) !== "TodoWrite") return item;
+    changed = true;
+    return markPlanSuperseded(item);
+  });
+  return changed ? out : list;
+}
+
 export function withTurnBoxRows(items, settled = null) {
   const list = Array.isArray(items) ? items : [];
   if (!list.some((item) => turnToolOf(item)) && !(settled?.size > 0)) return list;
+  // Any TodoWrite (e.g. Antigravity update_steps) followed by a non-failed update_plan or wrap_up is superseded:
+  // mark it before stripping the ccd_turn call so tool rows stop its stale in_progress spinner.
+  let lastTurnToolIdx = -1;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const tool = turnToolOf(list[i]);
+    if ((tool === "update_plan" || tool === "wrap_up") && !failedCall(list[i])) {
+      lastTurnToolIdx = i;
+      break;
+    }
+  }
   const out = [];
-  for (const item of list) {
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
     const tool = turnToolOf(item);
     if (tool === "update_plan") continue;
     if (tool === "wrap_up") {
@@ -161,6 +347,10 @@ export function withTurnBoxRows(items, settled = null) {
     }
     const receipt = item?.type === "userMessage" ? settled?.get(item.id) : undefined;
     if (receipt !== undefined) out.push({ id: `turn-box-${item.id}`, turnId: item.turnId, settledTurnBox: { wrapUp: receipt, promptRow: promptRowOf(item) } });
+    if (i < lastTurnToolIdx && TOOL_ITEMS.has(item?.type) && sdkToolName(item) === "TodoWrite") {
+      out.push(markPlanSuperseded(item));
+      continue;
+    }
     out.push(item);
   }
   return out;

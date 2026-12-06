@@ -111,7 +111,8 @@ export class McpToolCache {
 
   /** The tools of one server config: [{name, description, readOnly}] (empty on failure). */
   async tools(name, config) {
-    if (!config || config.enabled === false) return []
+    // Off: 1.x's enabled:false, 2.x's disabled:true.
+    if (!config || config.enabled === false || config.disabled === true) return []
     const id = key(config)
     const hit = this.cache.get(name)
     if (hit?.key === id) return hit.promise
@@ -123,6 +124,7 @@ export class McpToolCache {
         // readOnly: the server marks the tool read-only and not destructive (MCP ToolAnnotations), so it needs no card.
         return tools.filter((tool) => typeof tool?.name === 'string').map((tool) => ({
           name: tool.name, description: typeof tool.description === 'string' ? tool.description : '',
+          ...(tool.inputSchema && typeof tool.inputSchema === 'object' ? { inputSchema: tool.inputSchema } : {}),
           readOnly: tool.annotations?.readOnlyHint === true && tool.annotations?.destructiveHint !== true,
         }))
       } catch (error) {

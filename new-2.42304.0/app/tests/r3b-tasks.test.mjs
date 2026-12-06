@@ -67,7 +67,8 @@ test('tasks-09: SSR keeps the default fade (invisible opacity-0, opacity+visibil
   // Gate closed: W = 0 before measuring, so the offsets are the non-panels fallbacks (10rem / 7rem).
   assert.match(html, /style="--cds-page-header-scroll-offset:10rem;--cds-page-header-pinned-height:7rem"/);
   // The shell's content div (cd75b47e6) holds the page body.
-  assert.match(html, /<div class="flex flex-1 flex-col" style="--list-header-scroll-offset:var\(--cds-page-header-scroll-offset\)"><p class="text-body text-muted">Scheduled tasks run while/);
+  // Cowork port: the page body opens with the Keep awake banner, which carries the same hint (source-cowork-keep-awake.jsx).
+  assert.match(html, /<div class="flex flex-1 flex-col" style="--list-header-scroll-offset:var\(--cds-page-header-scroll-offset\)"><div class="w-full mb-6" data-scheduled-keep-awake=""><div data-cds="Banner"[\s\S]*?Scheduled tasks run while/);
   // The official chunk: one fade with both classes, panels behind u("panels") (shared-frame vr).
   const page = official('c193cfc9b-DSvIG0kE.js');
   for (const text of ['"invisible opacity-0"', 'page-fade-t absolute inset-x-0 -bottom-8 h-8 transition-[opacity,visibility] duration-fast',

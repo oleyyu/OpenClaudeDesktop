@@ -15,7 +15,7 @@
 //     20 for Pinned; sO passes no truncateAt (cap Infinity), so a sub-grouped section is never cut.
 // Rows that are pinned show in Pinned only (Cj `if (Bt.has(Z(n.ref))) continue;`).
 import { buildSidebarGroups, normalizeSidebarPreferences, sessionParentId, OTHER_PROJECT_KEY, isCustomOrderKey, withSectionOrder, sessionArchived } from './sidebar-model.js';
-import { hasPendingApproval, latestTurnError } from './state.js';
+import { hasPendingApproval, isSessionRunning, latestTurnError } from './state.js';
 import { sidebarSectionsFor } from '../electron/sidebar-sections-store.mjs';
 import {
   customGroupKey, defaultSection, sessionsSectionId, pinnedSectionId, legacyGroupByFromSessions, effectiveGroupBy,
@@ -98,7 +98,7 @@ const subGroupBy = (section) => section.groupBy === 'date' ? 'date' : section.gr
 /**
  * Lays the Code list out by sections. Returns
  *   preferences: the sections layout's list preferences (sectionsPreferences);
- *   layout: [{kind: 'pinned' | 'manual' | 'sessions', section, key, label, buckets, ...}] in section order (manual
+ *   layout: [{kind: 'pinned' | 'routines' | 'manual' | 'sessions', section, key, label, buckets, ...}] in section order (manual
  *     sections KO does not show are left out);
  *   buckets: every row-holding bucket in list order (each row in exactly one), for truncation, selection order, the
  *     row registry and the drag targets. A bucket: the host bucket ({key, label, sessions, kind, ...}) plus
@@ -109,11 +109,13 @@ const subGroupBy = (section) => section.groupBy === 'date' ? 'date' : section.gr
 export function buildSidebarSections({
   sections = [], sessions = [], preferences, metadata = {}, customGroups = [], knownFolders = [], state = {}, fallbackCwd = '',
   now = Date.now(), locale, pinnedOrder = [], repoIdentities = {}, projectOrder = [], keptWhileEmpty = [], held = false, statusGrouping = true,
+  extraGroupBy = null, models = [], cores = [], coreOf = null,
 } = {}) {
-  const prefs = sectionsPreferences(preferences, sections);
+  const basePrefs = sectionsPreferences(preferences, sections);
+  const prefs = extraGroupBy === 'model' || extraGroupBy === 'core' ? { ...basePrefs, groupBy: extraGroupBy } : basePrefs;
   const groups = customGroups.filter(group => typeof group?.id === 'string' && group.id && typeof group.name === 'string' && group.name);
   const groupIds = new Set(groups.map(group => group.id));
-  const common = { metadata, customGroups, knownFolders, state, fallbackCwd, now, locale, pinnedOrder, repoIdentities, projectOrder, search: '', currentLayout: true };
+  const common = { metadata, customGroups, knownFolders, state, fallbackCwd, now, locale, pinnedOrder, repoIdentities, projectOrder, search: '', currentLayout: true, models, cores, coreOf };
   // The rows of the list (status filter, sort and Pinned order as the host list has them), as one flat pass.
   const listed = buildSidebarGroups({ ...common, sessions, preferences: { ...prefs, groupBy: 'none' } });
   const pinnedBucket = listed.find(group => group.kind === 'pinned') ?? null;
@@ -140,6 +142,10 @@ export function buildSidebarSections({
       const bucket = pinnedBucket && { ...pinnedBucket, truncateAt: SECTIONS_TRUNCATE_AT.pinned, sectionId: section.id };
       if (bucket) buckets.push(bucket);
       layout.push({ kind: 'pinned', section, key: 'pinned', bucket });
+    } else if (section.kind === 'routines') {
+      // 0.3 port (shared-22 $N mounts p4 here): the routines section's place, between Pinned and Sessions, while Show ›
+      // Routines shows it. It holds no host rows; source-sidebar-routines.jsx draws its own.
+      if (section.shown === true) layout.push({ kind: 'routines', section, key: 'routines' });
     } else if (section.kind === 'manual') {
       const index = manualSections.indexOf(section);
       if (index < 0) continue;
@@ -187,18 +193,20 @@ export function buildSidebarSections({
  * liveStatus for it); unread is the sidebar's mark or the session's own (a row open in a pane is not told apart: the
  * host draws no open rows in a folded bucket, see source-sidebar-sections.jsx).
  */
-export function sectionStatusRows(sessions = [], { state = {}, metadata = {} } = {}) {
+export function sectionStatusRows(sessions = [], { state = {}, metadata = {}, connected = true } = {}) {
   const statusRows = new Map(), respondingIds = new Set();
   for (const session of sessions) {
     if (!session?.id || statusRows.has(session.id)) continue;
     const meta = metadata[session.id] ?? {};
-    if (state.active?.[session.id] || session.status?.type === 'active') respondingIds.add(session.id);
+    const responding = isSessionRunning(session, state, { connected });
+    const liveRunning = isSessionRunning(session, state, { connected, includeLiveStatus: true });
+    if (responding) respondingIds.add(session.id);
     const awaiting = hasPendingApproval(state, session.id) || session.liveStatus === 'awaiting';
     statusRows.set(session.id, {
       ref: { kind: 'code', id: session.id },
       source: { kind: 'code', data: { isArchived: sessionArchived(session) } },
       hasError: !!(latestTurnError(state, session.id) || state.errors?.[session.id] || session.hasError),
-      liveStatus: awaiting ? 'awaiting' : session.liveStatus === 'running' ? 'running' : 'idle',
+      liveStatus: awaiting ? 'awaiting' : liveRunning && session.liveStatus === 'running' ? 'running' : 'idle',
       pendingPermissions: Number.isFinite(session.pendingPermissions) ? session.pendingPermissions : 0,
       isUnread: !!meta.unread || !!session.isUnread,
     });
@@ -262,6 +270,7 @@ export function foldingSection(layout, key) {
 export function sectionFoldTarget(layout, key) {
   for (const entry of layout) {
     if (entry.kind === 'pinned' && key === 'pinned') return entry.section;
+    if (entry.kind === 'routines' && key === 'routines') return entry.section;
     if (entry.kind === 'manual' && key === entry.key) return entry.section;
     if (entry.kind === 'sessions' && entry.flat && key === SESSIONS_FLAT_KEY) return entry.section;
   }
@@ -275,12 +284,13 @@ export function sectionFoldTarget(layout, key) {
  * from the section only (the legacy "pinned" / "sessions" / custom fold keys were seeded into the sections by Bp).
  */
 export function sectionsFoldedKeys(layout, collapsedGroups = []) {
-  const owned = new Set(['pinned', SESSIONS_FLAT_KEY, 'recents']);
+  const owned = new Set(['pinned', 'routines', SESSIONS_FLAT_KEY, 'recents']);
   const folded = new Set();
   for (const entry of layout) {
     if (entry.kind === 'manual') owned.add(entry.key);
     if (!entry.section?.collapsed) continue;
     if (entry.kind === 'pinned') folded.add('pinned');
+    else if (entry.kind === 'routines') folded.add('routines');
     else if (entry.kind === 'manual') { folded.add(entry.key); for (const bucket of entry.buckets) folded.add(bucket.key); }
     else if (entry.kind === 'sessions' && entry.flat) folded.add(SESSIONS_FLAT_KEY);
   }

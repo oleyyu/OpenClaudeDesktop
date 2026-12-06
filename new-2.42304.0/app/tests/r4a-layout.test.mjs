@@ -111,7 +111,8 @@ test('layout-05 official: closing a tile resets sidePane only when it is the cur
 test('layout-05 local: one tile per pane kind, no sidePane/lastDiffTile state, and closePaneTile removes only the closed tile', () => {
   // A single Changes tile: the persisted layout cannot hold official per-file "diff:<path>" tiles, so wa's
   // lastDiffTile → sidePane → last-of-kind choice never has more than one candidate here.
-  assert.deepEqual([...PANE_KINDS], ['files', 'changes', 'plan', 'tasks', 'terminal', 'preview', 'session']);
+  // 0.3 port (code lane): "runs", the Runs pane of a session a routine started.
+  assert.deepEqual([...PANE_KINDS], ['files', 'changes', 'plan', 'tasks', 'terminal', 'preview', 'session', 'runs']);
   const persisted = sanitizeSessionEntry({ tileLayout: { root: { kind: 'stack', direction: 'row', id: 's1', flex: 1, children: [
     { kind: 'tile', tileId: 'chat', flex: 2 }, { kind: 'tile', tileId: 'changes', flex: 3 }, { kind: 'tile', tileId: 'diff:src/a.js', flex: 1 }] } } });
   assert.deepEqual([...tileIds(persisted.tileLayout)], ['chat', 'changes']);

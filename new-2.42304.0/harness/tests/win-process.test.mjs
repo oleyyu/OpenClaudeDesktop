@@ -9,7 +9,7 @@ import {
   resolveWindowsCommand, windowsPowerShell, windowsShell, windowsSpawn,
 } from '../packages/acp-bridge/src/win-process.js'
 
-const COPIES = ['acp-bridge', 'opencode-bridge', 'zcode-bridge'].map((name) => new URL(`../packages/${name}/src/win-process.js`, import.meta.url))
+const COPIES = ['acp-bridge', 'opencode-bridge'].map((name) => new URL(`../packages/${name}/src/win-process.js`, import.meta.url))
 const FILES = new Set(['C:\\npm\\npx.cmd', 'C:\\Tools\\rg.exe', 'D:\\w\\node_modules\\.bin\\tsc.cmd', 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'])
 const exists = (file) => FILES.has(file)
 const ENV = { Path: 'C:\\Windows;"C:\\npm";C:\\Tools', PATHEXT: '.COM;.EXE;.BAT;.CMD' }

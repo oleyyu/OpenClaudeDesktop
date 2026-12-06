@@ -88,6 +88,8 @@ function fixture(component,props={},contexts=new Map()){
   const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>Object.is(v,b[i]));
   const hooks={useContext:c=>contexts.has(c)?contexts.get(c):c._currentValue,
     useRef(initial){const i=cursor++;cells[i]??={value:{current:initial}};return cells[i].value;},
+    // 0.3 → 0.2 port (code lane): the Show › Routines latch (oU ae) is component state.
+    useState(initial){const i=cursor++;if(!cells[i]){const cell={};cell.value=[typeof initial==='function'?initial():initial,next=>{cell.value=[typeof next==='function'?next(cell.value[0]):next,cell.value[1]];}];cells[i]=cell;}return cells[i].value;},
     useMemo(fn,deps){const i=cursor++;if(!cells[i]||!same(cells[i].deps,deps))cells[i]={value:fn(),deps};return cells[i].value;},
     useSyncExternalStore(_subscribe,snapshot,serverSnapshot){return(serverSnapshot??snapshot)();},
     useEffect(fn,deps){const i=cursor++;if(!cells[i]||!same(cells[i].deps,deps)){const old=cells[i];cells[i]={deps};effects.push(()=>{old?.cleanup?.();cells[i].cleanup=fn();});}},

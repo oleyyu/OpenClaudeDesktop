@@ -156,6 +156,56 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   const subscriberCleanup = new Map(); // one destruction hook per renderer, across its sessions
   const closedTabs = new Map(); // current-source WZ: at most 25 URLs per session / 50 sessions
   const allPreviews = () => [...previews.values()].flatMap(entry => [...entry.group.tabs.values()]);
+  // U-37: 4.16336.0 PreviewContext heuristicTabBaseColor: the view's base colour is white only for a page that uses
+  // browser defaults (a file: page or an http(s) page off this machine) and otherwise the theme's preview ground
+  // (#131312 dark / #f5f5f5 light), so a local page that has not painted yet is not a white block in the dark theme.
+  const SAMPLEABLE_PAGE = /^(https?|file):/;
+  const PAGE_COLOR_RESAMPLE_MS = [500, 2000];
+  const PAGE_COLOR_SAMPLE = `const eff = (el) => { const c = getComputedStyle(el).backgroundColor; return c && c !== "transparent" && !/^rgba\\(\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*0\\s*\\)$/.test(c) ? c : null; }; const walk = (el) => { let n = el; while (n && n !== document.documentElement) { const c = eff(n); if (c) return c; n = n.parentElement; } return null; }; const body = (document.body && eff(document.body)) || eff(document.documentElement) || ""; const at = (y) => { const el = document.elementFromPoint(Math.floor(innerWidth / 2), y); return (el && walk(el)) || body; }; const cs = (el) => (el && getComputedStyle(el).colorScheme) || ""; const rootCs = cs(document.documentElement); const meta = document.querySelector('meta[name="color-scheme" i]'); const dark = /dark/i.test(rootCs && rootCs !== "normal" ? rootCs : cs(document.body)) || /dark/i.test((meta && meta.content) || ""); const paints = (el) => /^(canvas|video|img|iframe|svg|embed|object)$/i.test(el.tagName) || getComputedStyle(el).backgroundImage !== "none"; const edgePaints = (y) => { let n = document.elementFromPoint(Math.floor(innerWidth / 2), y); while (n && n !== document.documentElement) { if (paints(n)) return true; n = n.parentElement; } return false; }; const img = [document.documentElement, document.body].some((el) => !!el && getComputedStyle(el).backgroundImage !== "none") || edgePaints(1) || edgePaints(Math.max(0, innerHeight - 2)); return JSON.stringify({ body, top: at(1), bottom: at(Math.max(0, innerHeight - 2)), dark, img, w: innerWidth, h: innerHeight });`;
+  const pageUrlOf = (entry) => { try { return entry.view.webContents.getURL() || entry.url || ""; } catch { return entry.url || ""; } };
+  const offMachinePage = (url) => { try { const parsed = new URL(url); return /^https?:$/.test(parsed.protocol) && !launch.isLocalHost(parsed.hostname); } catch { return false; } };
+  const usesBrowserDefaults = (entry, url) => { const page = url ?? pageUrlOf(entry); return page.startsWith("file:") || offMachinePage(page) || entry.documentUsesBrowserDefaults === true; };
+  const holdsBrowserDefaults = (entry, url) => entry.pageBackgroundColor === undefined && !entry.colorSampleFailed && offMachinePage(url ?? pageUrlOf(entry));
+  const heuristicTabBaseColor = (entry, browserDefaults = usesBrowserDefaults(entry)) => browserDefaults ? "#ffffff" : nativeTheme?.shouldUseDarkColors ? PLACEHOLDER.dark : PLACEHOLDER.light;
+  const tabBaseColor = (entry, url) => entry.pageBackgroundColor ?? heuristicTabBaseColor(entry, usesBrowserDefaults(entry, url) && !holdsBrowserDefaults(entry, url));
+  const applyTabBaseColor = (entry, url) => {
+    if (!alive(entry)) return;
+    if (url !== undefined && !SAMPLEABLE_PAGE.test(url)) { entry.pageBackgroundColor = undefined; entry.pageTopEdgeColor = undefined; entry.pageBottomEdgeColor = undefined; entry.pageBackgroundSeq = (entry.pageBackgroundSeq ?? 0) + 1; }
+    if (url !== undefined) { entry.colorSampleFailed = false; entry.documentUsesBrowserDefaults = undefined; }
+    try { entry.view.setBackgroundColor(tabBaseColor(entry, url)); } catch { /* gone */ }
+  };
+  const samplePageColors = (entry, waitForSize = false) => {
+    if (!alive(entry)) return;
+    const view = entry.view, frame = view.webContents.mainFrame;
+    if (!frame || typeof frame.executeJavaScript !== "function" || !SAMPLEABLE_PAGE.test(view.webContents.getURL?.() ?? "")) return;
+    const seq = (entry.pageBackgroundSeq ?? 0) + 1;
+    entry.pageBackgroundSeq = seq;
+    const epoch = entry.documentEpoch, loaded = () => entry.documentEpoch === epoch && entry.loadFinishedDocumentEpoch === epoch && !entry.loadFailed, loadedBefore = loaded();
+    const current = () => entry.pageBackgroundSeq === seq && entry.view === view && alive(entry);
+    const script = waitForSize ? `new Promise((resolve) => { const sample = () => { ${PAGE_COLOR_SAMPLE} }; const go = () => { if (innerWidth > 0 && innerHeight > 0) { removeEventListener("resize", go); resolve(sample()); } }; addEventListener("resize", go); go(); })` : `(() => { ${PAGE_COLOR_SAMPLE} })()`;
+    frame.executeJavaScript(script, false).then((raw) => {
+      if (!current()) return;
+      const colour = (value) => { const m = typeof value === "string" ? /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0|1|0?\.\d+)\s*)?\)$/.exec(value) : null; return m !== null && Number(m[1]) <= 255 && Number(m[2]) <= 255 && Number(m[3]) <= 255 && (m[4] === undefined || Number(m[4]) >= 0.99) ? value : undefined; };
+      let facts;
+      try { const parsed = JSON.parse(typeof raw === "string" && raw.length <= 512 ? raw : "{}"); facts = typeof parsed === "object" && parsed ? parsed : {}; } catch { facts = {}; }
+      const plain = facts.body === "" && facts.top === "" && facts.bottom === "" && facts.img === false;
+      const size = (value) => typeof value === "number" && Number.isInteger(value) && value > 0, sized = size(facts.w) && size(facts.h), settled = loadedBefore && loaded();
+      let flipped = false;
+      if (settled && sized) { const defaults = plain && facts.dark === false; flipped = defaults !== (entry.documentUsesBrowserDefaults ?? false); entry.documentUsesBrowserDefaults = defaults; }
+      if (entry.documentEpoch === epoch) entry.sampledDocumentEpoch = epoch;
+      const body = colour(facts.body) ?? heuristicTabBaseColor(entry), top = colour(facts.top) ?? body, bottom = colour(facts.bottom) ?? body;
+      if (flipped || body !== entry.pageBackgroundColor || top !== entry.pageTopEdgeColor || bottom !== entry.pageBottomEdgeColor) {
+        entry.pageBackgroundColor = body; entry.pageTopEdgeColor = top; entry.pageBottomEdgeColor = bottom;
+        applyTabBaseColor(entry);
+      }
+      if (settled && !sized && !waitForSize) samplePageColors(entry, true);
+    }).catch(() => {
+      if (!current()) return;
+      const missed = loadedBefore && loaded() && entry.sampledDocumentEpoch !== epoch;
+      if (holdsBrowserDefaults(entry) || missed) { entry.colorSampleFailed = true; entry.pageBackgroundColor = undefined; entry.pageTopEdgeColor = undefined; entry.pageBottomEdgeColor = undefined; applyTabBaseColor(entry); }
+    });
+  };
+  if (typeof nativeTheme?.on === "function") nativeTheme.on("updated", () => { for (const entry of allPreviews()) { applyTabBaseColor(entry); samplePageColors(entry); } });
   const servers = new Map(); // cwd \0 name → server
   const launchCache = new Map(); // cwd → { mtime, parsed }
   // The original's a2.servers rows for the port policy (r3b-preview-host.mjs): command servers only (an attach entry
@@ -169,6 +219,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   // R4e-preview (preview-15): each tab's frame and geometry at the agent's last screenshot (r4e-preview-coordinates.mjs).
   const coordinates = createPreviewCoordinateGuard({ geometry: (entry) => viewportGeometry(entry) });
   const listening = new WeakSet(); // page contents whose debugger events are wired
+  // devtools-mcp (the chrome-devtools MCP server's CDP proxy): debugger message taps and tab-change listeners.
+  const cdpTaps = new Set(), devtoolsListeners = new Set();
   let parking = null;
   const partitionsReady = new Set();
   let selectedStorageMode = previewStorageMode(getStorageMode(), keepCookies());
@@ -264,7 +316,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (!known?.cwd) throw new Error("Unknown session.");
     entry = {
       id: sessionId, tabId: crypto.randomUUID(), group, placeholder: !createTab, faviconUrl: null, cwd: known.cwd, view: null, host: null, paneBounds: null, visible: false, occluded: false, subscribers: new Set(),
-      url: "", title: "", loading: false, error: null, crashed: false,
+      url: "", title: "", loading: false, error: null, crashed: false, rendererReady: false, emulationPending: false,
       viewport: { preset: "responsive", width: null, height: null, colorScheme: "system", setByAgent: false },
       console: [], network: [], requests: new Map(), approvedHosts: new Set(), debugger: false, notifyTimer: null, lastServer: null,
       reapTimer: null, reclaimed: false,
@@ -286,6 +338,17 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     return entry;
   }
   const alive = (entry) => entry?.view && !entry.view.webContents.isDestroyed();
+  // Electron 44.4.3 / Chromium's WebContentsImpl::SetDeviceEmulationSize dereferences
+  // PrimaryMainFrame()->GetView() without a null check (SIGSEGV at 0x0). The view is null on a
+  // fresh WebContentsView before navigation commits and after render-process-gone.
+  const hasLiveView = (entry) => {
+    if (!alive(entry) || entry.crashed || !entry.rendererReady) return false;
+    const contents = entry.view.webContents;
+    if (typeof contents.isCrashed === "function" && contents.isCrashed()) return false;
+    if (typeof contents.getOSProcessId === "function" && !(contents.getOSProcessId() > 0)) return false;
+    if (contents.mainFrame && typeof contents.mainFrame.osProcessId === "number" && !(contents.mainFrame.osProcessId > 0)) return false;
+    return true;
+  };
   // The pane showing the page right now (2.2553.1 claimantId): hidden, covered or gone, it holds nothing.
   const holder = (entry) => {
     const host = entry.host;
@@ -311,7 +374,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (!reclaimable(view.webContents.getURL() || entry.url)) return;
     stopSelection(entry, true);
     try { if (entry.parent && !entry.parent.isDestroyed()) entry.parent.contentView.removeChildView(view); } catch { /* already gone */ }
-    Object.assign(entry, { view: null, parent: null, debugger: false, loading: false, crashed: false, reclaimed: true, console: [], network: [], requests: new Map() });
+    Object.assign(entry, { view: null, parent: null, debugger: false, loading: false, crashed: false, rendererReady: false, emulationPending: false, reclaimed: true, console: [], network: [], requests: new Map() });
     try { view.webContents.close(); } catch { /* gone */ }
     logger.info?.(`preview: closed the hidden page of ${entry.id}; it reopens at ${entry.url} when shown`);
     notify(entry);
@@ -489,10 +552,12 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         backgroundThrottling: false, disableDialogs: true, plugins: false, spellcheck: false, navigateOnDragDrop: false, safeDialogs: true,
       },
     });
-    view.setBackgroundColor("#ffffff");
+    view.setBackgroundColor(tabBaseColor(entry, entry.url || ""));
     entry.view = view;
     entry.crashed = false;
     entry.reclaimed = false;
+    entry.rendererReady = false;
+    entry.emulationPending = false;
     const contents = view.webContents;
     // State events of a page the reaper closed never reach the entry's next page.
     const mine = (fn) => (...args) => { if (entry.view === view) fn(...args); };
@@ -526,19 +591,44 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       });
       return { action: "deny" };
     });
-    contents.on("did-start-loading", mine(() => { stopSelection(entry);entry.loading = true; entry.error = null; notify(entry); }));
+    contents.on("did-start-navigation", mine((details) => { if (details?.isMainFrame !== false && !details?.isSameDocument && typeof details?.url === "string") applyTabBaseColor(entry, details.url); }));
+    contents.on("did-frame-finish-load", mine((_event, isMainFrame) => {
+      if (!isMainFrame || contents.isDestroyed()) return;
+      if (!entry.loadFailed) {
+        const epoch = entry.documentEpoch;
+        entry.loadFinishedDocumentEpoch = epoch;
+        for (const delay of PAGE_COLOR_RESAMPLE_MS) setTimeout(() => { if (entry.view === view && entry.documentEpoch === epoch && !contents.isDestroyed()) samplePageColors(entry); }, delay);
+      }
+      samplePageColors(entry);
+    }));
+    contents.on("dom-ready", mine(() => {
+      entry.rendererReady = true;
+      if (entry.emulationPending && hasLiveView(entry)) entry.emulating = applyEmulation(entry).catch(() => {});
+      samplePageColors(entry);
+    }));
+    contents.on("did-start-loading", mine(() => { stopSelection(entry);entry.loading = true; entry.loadFailed = false; entry.error = null; notify(entry); }));
     contents.on("did-stop-loading", mine(() => { entry.loading = false; notify(entry); }));
-    contents.on("did-navigate", mine((_event, url) => { entry.url = url; entry.title = contents.getTitle(); notify(entry); }));
+    contents.on("did-navigate", mine((_event, url) => {
+      entry.documentEpoch = (entry.documentEpoch ?? 0) + 1;
+      entry.crashed = false;
+      entry.rendererReady = true;
+      entry.url = url;
+      entry.title = contents.getTitle();
+      notify(entry);
+      if (entry.emulationPending && hasLiveView(entry)) entry.emulating = applyEmulation(entry).catch(() => {});
+    }));
     contents.on("did-navigate-in-page", mine((_event, url, isMainFrame) => { if (isMainFrame) { stopSelection(entry);entry.url = url; notify(entry); } }));
     contents.on("page-favicon-updated", mine((_event, urls) => { entry.faviconUrl = (urls || []).find(url => /^https?:/i.test(url)) ?? null; notify(entry); }));
     contents.on("page-title-updated", mine((_event, title) => { entry.title = title; notify(entry); }));
     contents.on("did-fail-load", mine((_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return; // -3: aborted by a newer navigation
+      entry.loadFailed = true;
+      entry.loadFinishedDocumentEpoch = undefined; entry.documentUsesBrowserDefaults = undefined;
       entry.error = { code: String(code), description, url };
       entry.url = url || entry.url;
       notify(entry);
     }));
-    contents.on("render-process-gone", mine((_event, details) => { stopSelection(entry, true);entry.crashed = true; entry.error = { code: "crashed", description: details?.reason || "crashed", url: entry.url }; notify(entry); }));
+    contents.on("render-process-gone", mine((_event, details) => { stopSelection(entry, true); entry.crashed = true; entry.rendererReady = false; entry.emulationPending = true; entry.error = { code: "crashed", description: details?.reason || "crashed", url: entry.url }; notify(entry); }));
     contents.on("devtools-opened", () => notify(entry));
     contents.on("devtools-closed", () => notify(entry));
     // F6 / Ctrl+F6 leave the page for the app (the pane's skip link explains it). The pane's own chords also work
@@ -569,8 +659,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       sender.focus();
       sender.send("desktop:event", { kind: "preview-shortcut", action, sessionId: entry.id, instanceId: entry.host.instanceId });
     });
-    attachDebugger(entry);
     place(entry);
+    attachDebugger(entry);
     return view;
   }
 
@@ -583,8 +673,12 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     if (listening.has(contents)) { for (const domain of ["Runtime.enable", "Log.enable", "Network.enable", "Page.enable"]) contents.debugger.sendCommand(domain).catch(() => {}); applyEmulation(entry).catch(() => {}); return; }
     listening.add(contents);
     contents.debugger.on("detach", () => { if (entry.view?.webContents === contents) entry.debugger = false; });
-    contents.debugger.on("message", (_event, method, params) => {
+    contents.debugger.on("message", (_event, method, params, sessionId) => {
       if (entry.view?.webContents !== contents) return;
+      // devtools-mcp/cdp-proxy.cjs: every message is fanned out to it; a message of another CDP session on this debugger
+      // (the proxy's page sessions and their iframes / workers) is never the preview's own console or network.
+      for (const tap of cdpTaps) { try { tap(contents, method, params, sessionId); } catch (error) { logger.warn?.(`preview: devtools tap: ${error.message}`); } }
+      if (sessionId) return;
       if (method === 'Overlay.inspectNodeRequested') {
         if (params.backendNodeId) entry.elementInspector?.inspectModeCallback?.(params.backendNodeId);
         return;
@@ -631,6 +725,10 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   }
   function cdp(entry, method, params) {
     if (!alive(entry)) return Promise.reject(new Error("Nothing is open in the preview."));
+    if (method === "Emulation.setDeviceMetricsOverride" && !hasLiveView(entry)) {
+      entry.emulationPending = true;
+      return Promise.reject(new Error("The preview page isn’t ready for device emulation yet."));
+    }
     attachDebugger(entry);
     if (!entry.view.webContents.debugger.isAttached()) return Promise.reject(new Error("The page can’t be inspected while its developer tools hold it. Close them and try again."));
     return entry.view.webContents.debugger.sendCommand(method, params);
@@ -700,12 +798,15 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   }
   async function applyEmulation(entry) {
     if (!alive(entry) || !entry.debugger) return;
+    if (!hasLiveView(entry)) { entry.emulationPending = true; return; }
+    entry.emulationPending = false;
+    const contents = entry.view.webContents;
     const { colorScheme } = entry.viewport;
     const metrics = emulatedViewport(entry);
     if (!metrics.override) {
       await cdp(entry, "Emulation.clearDeviceMetricsOverride").catch(() => {});
       await cdp(entry, "Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
-      await cdp(entry, "Emulation.setUserAgentOverride", { userAgent: entry.view.webContents.session.getUserAgent() }).catch(() => {});
+      await cdp(entry, "Emulation.setUserAgentOverride", { userAgent: contents.session.getUserAgent() }).catch(() => {});
     } else {
       const { width, height, deviceScaleFactor, mobile, scale } = metrics;
       await cdp(entry, "Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile, scale }).catch(() => {});
@@ -893,6 +994,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     };
   }
   function notify(entry, now = false) {
+    for (const listener of devtoolsListeners) { try { listener(); } catch { /* the proxy's own */ } }
     entry = previews.get(entry.id) ?? entry;
     clearTimeout(entry.notifyTimer);
     const send = () => {
@@ -1112,6 +1214,37 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     subscribe(entry, sender);
     entry.agentDriven = false;
     return navigate(sessionId, require("node:url").pathToFileURL(file).href);
+  }
+  // 0.3 → 0.2 port ("Auto-open files Claude writes", 0.3 preview-service openAgentFile; asar loadHtmlPreview with
+  // evictHtmlPreviewsForScope): a file the agent wrote opens in the session's one agent-file tab, never over the user's
+  // page. That tab is reused while it still shows a file; a lone blank start page is taken over; otherwise a new tab
+  // opens. Of the agent-file tabs other sessions still show, only the 3 most recent stay. HTML under the session
+  // folder's auto verify is left to the agent's own verification ({opened: false}).
+  let agentFileOrder = 0;
+  function evictAgentFiles(group) {
+    const others = new Set();
+    for (const entry of previews.values()) if (entry.group !== group) for (const tab of entry.group.tabs.values())
+      if (tab.agentFile === true && (!tab.url || /^file:/i.test(tab.url))) others.add(tab);
+    const order = [...others].sort((a, b) => (a.agentFileOrder ?? 0) - (b.agentFileOrder ?? 0));
+    for (const tab of order.slice(0, Math.max(0, order.length - 3))) void closeTab(tab.id, tab.tabId).catch(() => {});
+  }
+  function openAgentFile(sessionId, file) {
+    const active = preview(sessionId);
+    if (typeof file !== "string" || !path.isAbsolute(file)) throw new Error("Choose a file.");
+    const url = require("node:url").pathToFileURL(file).href, allowed = launch.navigationAllowed(url, active.cwd);
+    if (!allowed.ok) throw new Error(allowed.reason);
+    const info = launchInfo(active.cwd);
+    if (/\.html?$/i.test(file) && info.exists && info.configs.length > 0 && info.autoVerify !== false) return { opened: false };
+    const tabs = [...active.group.tabs.values()];
+    let next = tabs.find((tab) => tab.agentFile === true && (!tab.url || /^file:/i.test(tab.url)));
+    if (next) activateTab(sessionId, next.tabId);
+    else next = tabEntry(sessionId, newTab(sessionId).activeTabId);
+    next.agentFile = true;
+    next.agentDriven = true;
+    next.agentFileOrder = ++agentFileOrder;
+    evictAgentFiles(next.group);
+    if (typeof next.siteApproval !== "function") next.siteApproval = tabs.find((tab) => typeof tab.siteApproval === "function")?.siteApproval ?? null;
+    return navigate(sessionId, url, { tabId: next.tabId });
   }
   function userNavigate(sessionId, text) {
     const entry = preview(sessionId);
@@ -1933,6 +2066,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         return openFile(sender, id, picked.filePaths[0]);
       }
       // A recently previewed file of this session (the Files group's list).
+      case "preview-agent-file": subscribe(preview(id), sender); return openAgentFile(id, p.path); // 0.3 → 0.2 port (auto-open)
       case "preview-open-recent": {
         const entry = preview(id);
         if (!entry.recentFiles.includes(p.path)) throw new Error("Unknown operation.");
@@ -1949,7 +2083,48 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       default: throw new Error("Unknown operation.");
     }
   }
-  return { call, forSession, snapshot: (id) => snapshot(preview(id)), dispose, launchInfo, windowClosed, closeWatchersUnder, releaseFolder, _launchWatchers: launchWatchers, PARTITION, EPHEMERAL_PARTITION, _previews: previews, _servers: servers };
+  // The host side of devtools-mcp/cdp-proxy.cjs (chrome-devtools MCP): the live preview tabs, keyed by tab id, and what a
+  // devtools client may do to them — the same navigation rules as the preview's own tools, tab switches without focus.
+  const devtoolsEntry = (key) => {
+    const entry = allPreviews().find((tab) => tab.tabId === key && tab.group.tabs.get(tab.tabId) === tab);
+    if (!entry) throw new Error("The preview tab was closed.");
+    return entry;
+  };
+  const devtools = {
+    targets: () => allPreviews().filter((entry) => alive(entry) && entry.group.tabs.get(entry.tabId) === entry)
+      .map((entry) => ({ key: entry.tabId, sessionId: entry.id, contents: entry.view.webContents, active: previews.get(entry.id) === entry })),
+    onChange(listener) { devtoolsListeners.add(listener); return () => devtoolsListeners.delete(listener); },
+    onMessage(tap) { cdpTaps.add(tap); return () => cdpTaps.delete(tap); },
+    // An outside site opens only where this tab may already use it (an Allow once, or Settings › Allowed sites); the
+    // preview's navigate tool is the one that asks.
+    checkNavigation(key, url) {
+      const entry = devtoolsEntry(key);
+      const allowed = launch.navigationAllowed(url, entry.cwd);
+      if (!allowed.ok) throw new Error(allowed.reason);
+      const host = outsideHost(allowed.url);
+      if (host && !siteAllowed(entry, host, allowed.url)) throw new Error(`${host} isn’t allowed in this preview tab yet. Open it with the preview’s navigate tool first (it asks the user), then debug it here.`);
+      return allowed.url;
+    },
+    activate(key) { const entry = devtoolsEntry(key); activateTab(entry.id, entry.tabId); },
+    async close(key) { const entry = devtoolsEntry(key); await closeTab(entry.id, entry.tabId, { decision: "keep" }); },
+    // A new tab in the session of the tab the client used last, else of the newest page shown.
+    async create(url, nearKey) {
+      let sessionId = null;
+      try { sessionId = nearKey ? devtoolsEntry(nearKey).id : null; } catch { sessionId = null; }
+      sessionId ??= devtools.targets().at(-1)?.sessionId ?? null;
+      if (!sessionId) throw new Error("No preview is open. Open one with preview_start or navigate first.");
+      const sample = preview(sessionId);
+      const allowed = launch.navigationAllowed(url, sample.cwd);
+      if (!allowed.ok) throw new Error(allowed.reason);
+      const host = outsideHost(allowed.url);
+      if (host && !savedAllows(allowed.url)) throw new Error(`${host} isn’t allowed in the preview yet. Open it with the preview’s navigate tool first (it asks the user).`);
+      const state = newTab(sessionId), entry = tabEntry(sessionId, state.activeTabId);
+      navigate(sessionId, allowed.url, { tabId: entry.tabId }).catch((error) => logger.warn?.(`preview: devtools new tab: ${error.message}`));
+      return entry.tabId;
+    },
+  };
+
+  return { call, forSession, snapshot: (id) => snapshot(preview(id)), dispose, launchInfo, windowClosed, closeWatchersUnder, releaseFolder, devtools, _launchWatchers: launchWatchers, PARTITION, EPHEMERAL_PARTITION, _previews: previews, _servers: servers };
 }
 
 module.exports = { createPreviewService, previewShortcut, PARTITION, EPHEMERAL_PARTITION, PRESETS, REAP_HIDDEN_MS, RECLAIMED_NOTE };

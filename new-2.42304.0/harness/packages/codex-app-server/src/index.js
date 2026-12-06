@@ -101,6 +101,7 @@ import { runSideQuestion, sessionTranscript, sideQuestionPrompt } from './side-q
 import { ALIASES as PRICE_ALIASES, DEEPSEEK_PRICES, PEAK_WINDOWS, PRICING_URL } from './pricing.js'
 import { SHELL_TOOLS, backgroundTerminal, chunkText, isLiveJobStatus, pageOf } from './jobs.js'
 import { forkBoundary, forkSeed } from './fork.js'
+import { importMessages, importSeed, importedFromOf } from './thread-import.js'
 import { rewindAppends, rewindBoundary, rewindRuns } from './rewind.js'
 import { REVIEW_FIELD, reviewRequest } from './review.js'
 import { executeCommand, listedCommands } from './commands.js'
@@ -146,7 +147,9 @@ const DSH_VERSION = '0.2.0-rc.2'
 // messageFeedback: codeDesktop/messageFeedback/list|put|delete (dsh-message-feedback, Good / Bad response on replies).
 // btwChildSessions: /btw opens a side session (thread/fork of a running or idle thread, thread/name/set, thread/archive),
 // so the app shows 2.42304.0's side-chat pane instead of the sideQuestion panel.
-const CAPABILITIES = { btwChildSessions: true, messageFeedback: true, subAgentMessages: true, unsupportedMethods: [], reviewReadOnly: 'noEdits', skillToggle: false, mcpConfigWrite: false, livePermissions: true, toolSelection: true, codeStats: true, modelWorkflows: true, structuredOutput: true, systemPromptPreview: true, contextUsage: true, coreCommands: true, sideQuestion: true, modelParams: true, sandboxNetwork: 'always', generatesTitles: true }
+// threadImport: codeDesktop/thread/import {cwd, title, messages, importedFrom} seeds a new session with a conversation
+// from another agent (thread-import.js; the app's Import Chat History continues it natively).
+const CAPABILITIES = { btwChildSessions: true, threadImport: true, messageFeedback: true, subAgentMessages: true, unsupportedMethods: [], reviewReadOnly: 'noEdits', skillToggle: false, mcpConfigWrite: false, livePermissions: true, toolSelection: true, codeStats: true, modelWorkflows: true, structuredOutput: true, systemPromptPreview: true, contextUsage: true, coreCommands: true, sideQuestion: true, modelParams: true, sandboxNetwork: 'always', generatesTitles: true }
 
 // How long after start account/read waits for the credentials and account services.
 const ACCOUNT_SERVICE_WAIT_MS = 5000
@@ -1196,7 +1199,8 @@ export function apply(ctx, config) {
     let appReady
     const handle = await ctx.agents.create({
       sessionId,
-      meta: fork ? { cwd, parentSession: fork.parentSession, isSeeded: true } : { cwd },
+      // An import (codeDesktop/thread/import) is seeded like a fork but names no parent: no fork lineage.
+      meta: fork ? { cwd, ...(fork.parentSession ? { parentSession: fork.parentSession } : {}), isSeeded: true } : { cwd },
       ...(fork ? { seed: fork.seed, inheritedEventCount: fork.inheritedEventCount } : {}),
       agentOptions: selection ? { provider: selection.provider, model: selection.model, ...(selection.reasoningEffort ? { reasoningEffort: selection.reasoningEffort } : {}) } : {},
       // A defined setup return value must be a commit handle; return nothing.
@@ -1330,11 +1334,39 @@ export function apply(ctx, config) {
     }
     if (!Array.isArray(events)) throw new RpcError(-32000, 'The session history could not be read.')
     const boundary = forkBoundary({ turns: history.projector.turns, events, lastTurnId: params.lastTurnId, beforeTurnId: params.beforeTurnId })
+    // A prompt queued while the forked turn ran stays with the source (fork.js forkSeed -> withEmptyInbox).
     const seed = forkSeed(events, boundary)
     const instructions = developerInstructionsOf(params) ?? developerInstructionsOf(store.get(sourceId))
     return createThread({ ...params, cwd: params.cwd || history.header?.cwd, ...(instructions ? { developerInstructions: instructions } : {}) }, {
       seed, inheritedEventCount: boundary + 1, parentSession: sourceId, route: history.child?.route() ?? routeOf(history.live, events),
     })
+  }
+
+  /**
+   * codeDesktop/thread/import: another agent's conversation (thread-import.js) as a new session seeded like a fork but
+   * with no parent: its imported turns are inherited history, the user's next prompt is its first own turn. The
+   * assistant messages name the new thread's route as their source (dsh-session requires a provider/model on every
+   * assistant message). The title goes through the session title service as a user rename (renameSession), so
+   * Harness does not title it again; the provenance stays with the bridge metadata (store.js importedFrom).
+   */
+  async function importThread(params) {
+    const messages = importMessages(params?.messages)
+    const importedFrom = importedFromOf(params?.importedFrom)
+    const route = (await catalog.selection(params.model, params.effort ?? params.config?.model_reasoning_effort)) ?? catalog.defaultRoute() ?? fallback
+    const { seed, inheritedEventCount } = importSeed(messages, { provider: route.provider || fallback.provider, model: route.model || fallback.model })
+    const { messages: _messages, importedFrom: _from, title: _title, ...rest } = params
+    const thread = await createThread(rest, { seed, inheritedEventCount, parentSession: undefined, route })
+    if (importedFrom) store.update(thread.id, { importedFrom })
+    const title = typeof params.title === 'string' ? params.title.trim().slice(0, 200) : ''
+    if (title) {
+      try {
+        const named = await renameSession(thread.id, title)
+        if (named) store.update(thread.id, { name: named })
+      } catch (error) {
+        logger.warn(`imported thread ${thread.id} kept its first prompt as its title: ${errorChain(error)}`)
+      }
+    }
+    return thread
   }
 
   /**
@@ -1579,15 +1611,18 @@ export function apply(ctx, config) {
     }
   }
 
-  function routeOf(thread, events) {
-    if (thread?.selection.current) return thread.selection.current
-    if (events) {
-      for (let index = events.length - 1; index >= 0; index--) {
-        const event = events[index]
-        if (event.type === 'request/header' && event.data?.header?.config) return event.data.header.config
-      }
+  /** The route of a log's last request, if it made one. */
+  function loggedRoute(events) {
+    if (!events) return undefined
+    for (let index = events.length - 1; index >= 0; index--) {
+      const event = events[index]
+      if (event.type === 'request/header' && event.data?.header?.config) return event.data.header.config
     }
-    return catalog.defaultRoute()
+    return undefined
+  }
+
+  function routeOf(thread, events) {
+    return thread?.selection.current ?? loggedRoute(events) ?? catalog.defaultRoute()
   }
 
   /**
@@ -1596,8 +1631,16 @@ export function apply(ctx, config) {
    * or turn bound, never earlier than creation (a fork's copied history).
    */
   function threadObject({ id, header, projector, live, child, events, cold }, { includeTurns = false } = {}) {
-    const route = child?.route() ?? routeOf(live, events)
-    const meta = store.get(id)
+    let meta = store.get(id)
+    // The route the thread really runs on, when this call can tell: a sub-agent's own, the live selection, or its
+    // log's last request. It is remembered in the store, because a row built without the log (thread/list, a cold
+    // thread/read, a finished sub-agent) used to name the catalog's default model instead of the one the thread used.
+    const actual = child?.route() ?? live?.selection.current ?? loggedRoute(events)
+    if (actual?.provider && actual?.model && (meta.route?.provider !== actual.provider || meta.route?.model !== actual.model || meta.route?.reasoningEffort !== actual.reasoningEffort)) {
+      meta = store.update(id, { route: { provider: actual.provider, model: actual.model, ...(actual.reasoningEffort ? { reasoningEffort: actual.reasoningEffort } : {}) } })
+    }
+    // Unloaded and unread: the remembered route, else none (model null) rather than a model it may never have used.
+    const route = actual ?? (live || events ? catalog.defaultRoute() : meta.route ?? null)
     const createdMs = header?.createdAt ?? Date.now()
     const activityMs = live?.lastActivityMs ?? projector?.lastActivityMs ?? cold?.updatedAtMs ?? null
     const updatedMs = Math.max(createdMs, activityMs ?? createdMs)
@@ -2034,6 +2077,13 @@ export function apply(ctx, config) {
         notify('thread/started', { thread: response.thread })
         return response
       }
+      case 'codeDesktop/thread/import': {
+        // thread/start's answer (the imported turns included), announced as thread/fork announces its new thread.
+        const thread = await importThread(params ?? {})
+        const response = sessionResponse(thread, { includeTurns: params?.excludeTurns !== true })
+        notify('thread/started', { thread: { ...response.thread, turns: [] } })
+        return response
+      }
       case 'review/start':
         return startReview(params)
       case 'thread/revert':
@@ -2204,9 +2254,17 @@ export function apply(ctx, config) {
       }
       case 'turn/interrupt': {
         const id = requireId(params.threadId)
+        const expectedTurnId = typeof params.turnId === 'string' && params.turnId.trim() ? params.turnId.trim() : null
         const thread = threads.get(id)
         if (thread) {
-          for (const pending of thread.pendingApprovals.values()) pending.abort('Turn interrupted.')
+          const activeTurnId = thread.projector.activeTurn?.id ?? (thread.compaction ? thread.projector.lastSyntheticCompactionTurnId : null)
+          if (expectedTurnId && activeTurnId && expectedTurnId !== activeTurnId) return {}
+          if (expectedTurnId && !activeTurnId && !thread.compaction && thread.agent.status !== 'running' && !thread.review) return {}
+          // Sub-agent / background workflow approvals carry `childId`: foreground sub-agents abort via `exec.signal`
+          // when `queue.interrupt()` cancels the step, whereas background workflow agents run on their own job signal.
+          for (const pending of thread.pendingApprovals.values()) {
+            if (!pending.childId) pending.abort('Turn interrupted.')
+          }
           // Before agent.cancel, so the compaction's abort reason is this one.
           thread.compaction?.controller.abort(compactionInterrupted())
           thread.queue.interrupt()
@@ -2421,7 +2479,9 @@ export function apply(ctx, config) {
       return { status: jobs.kill(run.jobId, thread.id, 'Stopped from OpenClaude Desktop') === 'requested' ? 'stopping' : 'alreadyFinished' }
     }
     if (item.status !== 'inProgress') return { status: 'alreadyFinished' }
-    for (const pending of thread.pendingApprovals.values()) pending.abort('Turn interrupted.')
+    for (const pending of thread.pendingApprovals.values()) {
+      if (!pending.childId) pending.abort('Turn interrupted.')
+    }
     thread.queue.interrupt()
     return { status: 'stopping' }
   }

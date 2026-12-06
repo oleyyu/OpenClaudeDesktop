@@ -40,9 +40,9 @@ test('a tokens-only breakdown (ACP agents): no cost columns, tiles or footnote',
   const empty = html({ breakdown: { ...breakdown('costCny', null, { priced: false }), daily: [] } });
   assert.match(empty, /No usage in the last 30 days\./); assert.doesNotMatch(empty, /DeepSeek/);
 });
-test('a bare all-time spend (OpenCode / MiMo) names the core and keeps USD', () => {
+test('a bare all-time spend (OpenCode) names the core and keeps USD', () => {
   const spend = usageSpendPresentation({ tokenUsage: { opencode: { costUsd: 1.2345 } } });
-  for (const [engine, name] of [['opencode', 'OpenCode'], ['mimo', 'MiMo Code'], [{ engine: 'opencode' }, 'OpenCode']]) {
+  for (const [engine, name] of [['opencode', 'OpenCode'], [{ engine: 'opencode' }, 'OpenCode']]) {
     const out = render(React.createElement(SpendSection, { spend, engine }));
     assert.match(out, /Estimated spend/); assert.match(out, /≈ \$1\.23/); assert.match(out, new RegExp(`prices ${name} records`)); assert.doesNotMatch(out, /DeepSeek/);
   }
@@ -53,11 +53,11 @@ test('a bare all-time spend (OpenCode / MiMo) names the core and keeps USD', () 
 test('the Usage page honors codeDesktop.perTokenBilling from the answer it got', async () => {
   const { usageEmptyText } = await import('../src/usage-model.mjs');
   const marked = { limits: { rateLimits: null, codeDesktop: { perTokenBilling: true } } };
-  for (const [engine, name] of [['codex', 'Codex'], [{ id: 'codex', engine: 'codex', capabilities: {} }, 'Codex'], [undefined, 'Codex'], [{ engine: 'kimi', capabilities: { deleteHistory: true } }, 'Kimi Code']])
+  for (const [engine, name] of [['codex', 'Codex'], [{ id: 'codex', engine: 'codex', capabilities: {} }, 'Codex'], [undefined, 'Codex'], [{ engine: 'antigravity', capabilities: { deleteHistory: true } }, 'Antigravity']])
     assert.equal(usageEmptyText(usageCore(engine, marked)), `Usage on ${name} is billed per token by your provider; there are no plan usage limits.`, JSON.stringify(engine));
   assert.equal(usageEmptyText(usageCore('codex', { tokenUsage: { codeDesktop: { perTokenBilling: true } } })), 'Usage on Codex is billed per token by your provider; there are no plan usage limits.');
   // Reported capabilities are kept; an unmarked answer leaves the core as it is.
-  assert.deepEqual(usageCore({ engine: 'kimi', capabilities: { deleteHistory: true } }, marked).capabilities, { deleteHistory: true, perTokenBilling: true });
+  assert.deepEqual(usageCore({ engine: 'antigravity', capabilities: { deleteHistory: true } }, marked).capabilities, { deleteHistory: true, perTokenBilling: true });
   const core = { engine: 'codex', capabilities: {} };
   for (const data of [null, {}, { limits: { codeDesktop: { perTokenBilling: false } } }]) assert.equal(usageCore(core, data), core);
   assert.equal(usageEmptyText(usageCore('codex', {})), 'Usage limits are unavailable for this account or connection.');

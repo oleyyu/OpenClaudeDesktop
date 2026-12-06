@@ -17,9 +17,16 @@ const PROTOCOL = '2025-06-18'
 const TIMEOUT_MS = 15000
 const CACHE_MS = 60000
 const cache = new Map()
+const activeProbes = new Set()
 
 export function clearMcpCache() {
   cache.clear()
+}
+
+/** Cancel every in-flight MCP probe (optionally scoped to one AbortSignal) and wait for stdio children to exit. */
+export async function abortAllMcpProbes(signal = null) {
+  const targets = [...activeProbes].filter((entry) => !signal || entry.signal === signal)
+  await Promise.allSettled(targets.map((entry) => entry.cancel()))
 }
 
 const clientInfo = { name: 'code-desktop', version: '0.1.0' }
@@ -30,30 +37,85 @@ const wanted = (request, capabilities) => (typeof request.when === 'function' ? 
 /** {runtimeStatus: 'connected', serverInfo, tools, results} from the answers to `requests` (tools/list first). */
 const connected = (serverInfo, capabilities, results) => ({ runtimeStatus: 'connected', serverInfo, capabilities: capabilities ?? null, tools: results[0]?.tools ?? [], results })
 
-function probeStdio(server, timeoutMs, requests = [TOOLS_LIST]) {
+function probeStdio(server, timeoutMs, requests = [TOOLS_LIST], signal = null) {
+  if (signal?.aborted) return Promise.resolve({ runtimeStatus: 'failed', error: 'Aborted.' })
   return new Promise((resolve) => {
     let child
+    let rl = null
     let settled = false
-    const done = (result) => {
+    let exited = false
+    let killTimer = null
+    let resolveExit
+    const exitPromise = new Promise((doneExit) => { resolveExit = doneExit })
+    const killChild = (sig) => {
+      if (!child?.pid) return
+      // Windows: the probe's cmd.exe (an npx shim) would leave the server itself running; the tree goes.
+      if (process.platform === 'win32') { killTree(child.pid); return }
+      try { process.kill(-child.pid, sig) } catch { try { child.kill(sig) } catch {} }
+    }
+    const closeIo = () => {
+      if (rl) { try { rl.close() } catch {} rl = null }
+      try { child?.stdin?.destroy() } catch {}
+      try { child?.stdout?.destroy() } catch {}
+      try { child?.stderr?.destroy() } catch {}
+    }
+    const finishExit = () => {
+      if (exited) return
+      exited = true
+      clearTimeout(killTimer)
+      killTimer = null
+      activeProbes.delete(probeEntry)
+      resolveExit()
+    }
+    const done = (result, { forceKillMs = 500 } = {}) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      // Windows: the probe's cmd.exe (an npx shim) would leave the server itself running; the tree goes.
-      if (process.platform === 'win32' && child?.pid) killTree(child.pid)
-      else try { child?.kill('SIGTERM') } catch {}
+      if (signal) signal.removeEventListener('abort', onAbort)
+      closeIo()
+      if (child && !exited) {
+        killChild('SIGTERM')
+        killTimer = setTimeout(() => {
+          killTimer = null
+          if (!exited) killChild('SIGKILL')
+        }, forceKillMs)
+        killTimer.unref?.()
+      } else {
+        activeProbes.delete(probeEntry)
+        resolveExit()
+      }
       resolve(result)
     }
+    const probeEntry = {
+      signal,
+      cancel: () => {
+        done({ runtimeStatus: 'failed', error: 'Aborted.' }, { forceKillMs: 250 })
+        if (exited || !child) return Promise.resolve()
+        return Promise.race([
+          exitPromise,
+          new Promise((r) => {
+            const t = setTimeout(() => { if (!exited) killChild('SIGKILL'); r() }, 1000)
+            t.unref?.()
+          }),
+        ])
+      },
+    }
+    const onAbort = () => { void probeEntry.cancel() }
+    activeProbes.add(probeEntry)
+    if (signal) signal.addEventListener('abort', onAbort, { once: true })
     const timer = setTimeout(() => done({ runtimeStatus: 'failed', error: 'The server did not answer in time.' }), timeoutMs)
+    timer.unref?.()
     try {
       // Windows: `npx` / `uvx`-style commands are .cmd shims (cmd.exe), and no console window opens (win-process.js).
-      const launch = platformSpawn(server.command, server.args ?? [], { cwd: server.cwd || process.cwd(), env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE')), ...(server.env ?? {}) }, stdio: ['pipe', 'pipe', 'pipe'] })
+      const launch = platformSpawn(server.command, server.args ?? [], { cwd: server.cwd || process.cwd(), env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE')), ...(server.env ?? {}) }, stdio: ['pipe', 'pipe', 'pipe'], ...(process.platform === 'win32' ? {} : { detached: true }) })
       child = spawn(launch.command, launch.args, launch.options)
     } catch (error) {
+      finishExit()
       done({ runtimeStatus: 'failed', error: error?.message ?? String(error) })
       return
     }
-    child.on('error', (error) => done({ runtimeStatus: 'failed', error: error?.message ?? String(error) }))
-    child.on('exit', (code) => done({ runtimeStatus: 'failed', error: `The server exited (${code}).` }))
+    child.on('error', (error) => { finishExit(); done({ runtimeStatus: 'failed', error: error?.message ?? String(error) }) })
+    child.on('exit', (code) => { finishExit(); done({ runtimeStatus: 'failed', error: `The server exited (${code}).` }) })
     child.stdin.on('error', () => {})
     let serverInfo = null
     let capabilities = null
@@ -66,7 +128,8 @@ function probeStdio(server, timeoutMs, requests = [TOOLS_LIST]) {
       const request = requests[results.length]
       send({ id: results.length + 2, method: request.method, params: request.params ?? {} })
     }
-    readline.createInterface({ input: child.stdout }).on('line', (line) => {
+    rl = readline.createInterface({ input: child.stdout })
+    rl.on('line', (line) => {
       let message
       try { message = JSON.parse(line) } catch { return }
       if (message.id === 1) {
@@ -111,9 +174,15 @@ async function httpCall(url, headers, body, session, signal) {
   try { return { status: response.status, sessionId, message: JSON.parse(text) } } catch { return { status: response.status, sessionId } }
 }
 
-async function probeHttp(server, timeoutMs, requests = [TOOLS_LIST]) {
+async function probeHttp(server, timeoutMs, requests = [TOOLS_LIST], signal = null) {
+  if (signal?.aborted) return { runtimeStatus: 'failed', error: 'Aborted.' }
   const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  const probeEntry = { signal, cancel: () => { controller.abort(); return Promise.resolve() } }
+  activeProbes.add(probeEntry)
+  if (signal) signal.addEventListener('abort', onAbort, { once: true })
   const timer = setTimeout(() => controller.abort(), timeoutMs)
+  timer.unref?.()
   try {
     const headers = { ...(server.headers ?? {}) }
     const init = await httpCall(server.url, headers, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo } }, null, controller.signal)
@@ -132,6 +201,8 @@ async function probeHttp(server, timeoutMs, requests = [TOOLS_LIST]) {
     return { runtimeStatus: 'failed', error: controller.signal.aborted ? 'The server did not answer in time.' : error?.message ?? String(error) }
   } finally {
     clearTimeout(timer)
+    if (signal) signal.removeEventListener('abort', onAbort)
+    activeProbes.delete(probeEntry)
   }
 }
 
@@ -160,9 +231,15 @@ async function* sseEvents(response) {
 }
 
 /** The HTTP+SSE transport (MCP 2024-11-05): the stream announces the endpoint; answers come back on the stream. */
-async function probeSse(server, timeoutMs, requests = [TOOLS_LIST]) {
+async function probeSse(server, timeoutMs, requests = [TOOLS_LIST], signal = null) {
+  if (signal?.aborted) return { runtimeStatus: 'failed', error: 'Aborted.' }
   const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  const probeEntry = { signal, cancel: () => { controller.abort(); return Promise.resolve() } }
+  activeProbes.add(probeEntry)
+  if (signal) signal.addEventListener('abort', onAbort, { once: true })
   const timer = setTimeout(() => controller.abort(), timeoutMs)
+  timer.unref?.()
   try {
     const headers = { ...(server.headers ?? {}) }
     const response = await fetch(server.url, { headers: { accept: 'text/event-stream', ...headers }, signal: controller.signal })
@@ -201,48 +278,51 @@ async function probeSse(server, timeoutMs, requests = [TOOLS_LIST]) {
     return { runtimeStatus: 'failed', error: controller.signal.aborted ? 'The server did not answer in time.' : error?.message ?? String(error) }
   } finally {
     clearTimeout(timer)
+    if (signal) signal.removeEventListener('abort', onAbort)
+    activeProbes.delete(probeEntry)
     controller.abort()
   }
 }
 
 /** Streamable HTTP, then (a server that does not take it: 400, 404, 405) the HTTP+SSE transport. */
-async function probeAuto(server, timeoutMs, requests) {
-  const http = await probeHttp(server, timeoutMs, requests)
-  if (http.runtimeStatus === 'connected' || http.authStatus || ![400, 404, 405, 406].includes(http.httpStatus)) return http
-  const sse = await probeSse(server, timeoutMs, requests)
+async function probeAuto(server, timeoutMs, requests, signal = null) {
+  const http = await probeHttp(server, timeoutMs, requests, signal)
+  if (signal?.aborted || http.runtimeStatus === 'connected' || http.authStatus || ![400, 404, 405, 406].includes(http.httpStatus)) return http
+  const sse = await probeSse(server, timeoutMs, requests, signal)
   return sse.runtimeStatus === 'connected' || sse.authStatus ? sse : http
 }
 
 /**
  * @param {{ name: string, command?: string, args?: string[], env?: object, cwd?: string, url?: string, transport?: 'stdio' | 'http' | 'sse' | 'auto', headers?: object, disabled?: boolean }} server
  */
-export async function probeMcpServer(server, { timeoutMs = TIMEOUT_MS, fresh = false, prompts = false } = {}) {
+export async function probeMcpServer(server, { timeoutMs = TIMEOUT_MS, fresh = false, prompts = false, signal = null } = {}) {
   if (server.disabled) return { runtimeStatus: 'disabled', tools: [] }
+  if (signal?.aborted) return { runtimeStatus: 'failed', error: 'Aborted.' }
   const transport = server.url ? server.transport ?? 'http' : 'stdio'
   const key = JSON.stringify([server.command, server.args, server.url, transport, server.cwd, Object.keys(server.env ?? {}), Object.entries(server.headers ?? {}).map(([name, value]) => (name.toLowerCase() === 'authorization' ? `${name}:${String(value).slice(-12)}` : name)), prompts])
   const hit = cache.get(key)
   if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.value
   // prompts: the server's prompts too (prompts/list, when it offers them), for an agent that runs them as slash commands.
   const requests = prompts ? [TOOLS_LIST, { method: 'prompts/list', params: {}, when: (capabilities) => Boolean(capabilities.prompts) }] : [TOOLS_LIST]
-  const value = await runSession(server, transport, timeoutMs, requests)
+  const value = await runSession(server, transport, timeoutMs, requests, signal)
   if (prompts && value.runtimeStatus === 'connected') value.prompts = Array.isArray(value.results?.[1]?.prompts) ? value.results[1].prompts.filter((prompt) => typeof prompt?.name === 'string' && prompt.name) : []
-  cache.set(key, { at: Date.now(), value })
+  if (!signal?.aborted) cache.set(key, { at: Date.now(), value })
   return value
 }
 
-function runSession(server, transport, timeoutMs, requests) {
+function runSession(server, transport, timeoutMs, requests, signal = null) {
   const probe = { http: probeHttp, sse: probeSse, auto: probeAuto }[transport]
-  return server.url ? (probe ?? probeHttp)(server, timeoutMs, requests) : server.command ? probeStdio(server, timeoutMs, requests) : Promise.resolve({ runtimeStatus: 'failed', error: 'No command or URL.' })
+  return server.url ? (probe ?? probeHttp)(server, timeoutMs, requests, signal) : server.command ? probeStdio(server, timeoutMs, requests, signal) : Promise.resolve({ runtimeStatus: 'failed', error: 'No command or URL.' })
 }
 
 /**
  * One MCP prompt, expanded by its server (prompts/get {name, arguments}): {messages} as the server answered, or an
  * Error with the server's reason.
  */
-export async function getMcpPrompt(server, name, args = {}, { timeoutMs = 30000 } = {}) {
+export async function getMcpPrompt(server, name, args = {}, { timeoutMs = 30000, signal = null } = {}) {
   if (server.disabled) throw new Error(`${server.name} is turned off.`)
   const transport = server.url ? server.transport ?? 'http' : 'stdio'
-  const value = await runSession(server, transport, timeoutMs, [{ method: 'prompts/get', params: { name, arguments: args } }])
+  const value = await runSession(server, transport, timeoutMs, [{ method: 'prompts/get', params: { name, arguments: args } }], signal)
   if (value.runtimeStatus !== 'connected') throw new Error(value.error ?? `${server.name} did not answer.`)
   const answer = value.results?.[0]
   if (!answer || answer.error) throw new Error(answer?.error?.message ?? `${server.name} did not return the prompt.`)

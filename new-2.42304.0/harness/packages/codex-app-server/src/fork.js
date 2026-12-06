@@ -70,7 +70,6 @@ export function forkBoundary({ turns, events, lastTurnId, beforeTurnId }) {
   if (events[boundary]?.seq !== boundary) throw invalidParams('The session log cannot be forked at that turn.')
   return boundary
 }
-
 /**
  * How many messages each agent inbox list holds at the end of `events`
  * (dsh-agent-loop's inbox projection, counted).
@@ -88,20 +87,32 @@ export function pendingInbox(events) {
 }
 
 /**
- * The fork's seed: the source prefix through `boundary` (buildForkSeed), then, outside the
- * inherited prefix like its closers, a cancelling splice for each inbox list the prefix
- * leaves pending: prompts the source had queued belong to the source's next turn, not the fork.
+ * A fork seed (dsh-session buildForkSeed) whose agent inbox starts empty. A prompt sent or queued while the forked turn
+ * was still running (turn/start during a turn, thread/queue/add, a sub-agent notice) is spliced into the inbox inside
+ * that turn, before its turn/end, so the cut carries it; the turn that claimed it came after the cut. Left pending, the
+ * fork's first prompt would run that cut-off prompt first (its tools included). So the fork's own events (after its
+ * session/end-seed) discard whatever the copied splices leave pending, the way the inbox discards a queued message
+ * (dsh-agent-loop inbox mutate: removedCount, nothing inserted, outcome 'canceled').
+ * @param {Array<{seq: number, time: number, type: string, data?: any}>} seed
+ * @returns {Array<object>} the seed, with the discarding splices appended when something was pending
+ */
+export function withEmptyInbox(seed) {
+  const pending = pendingInbox(seed)
+  const out = [...seed]
+  for (const target of ['next-turn', 'next-step']) {
+    if (pending[target] <= 0) continue
+    const last = out.at(-1)
+    out.push({ type: 'agent/inbox/spliced', seq: last.seq + 1, time: last.time, data: { target, start: 0, removedCount: pending[target], inserted: [], outcome: 'canceled' } })
+  }
+  return out
+}
+
+/**
+ * The fork's seed: the source prefix through `boundary` (buildForkSeed), with any pending
+ * agent inbox messages canceled (withEmptyInbox).
  * @param {ReadonlyArray<{seq: number, type: string, time: number, data?: any}>} events
  * @param {number} boundary inclusive source seq (forkBoundary)
  */
 export function forkSeed(events, boundary) {
-  const seed = buildForkSeed(events, boundary)
-  const pending = pendingInbox(seed)
-  const time = seed.at(-1).time
-  for (const target of ['next-step', 'next-turn']) {
-    if (pending[target] > 0) {
-      seed.push({ type: 'agent/inbox/spliced', seq: seed.length, time, data: { target, start: 0, removedCount: pending[target], inserted: [], outcome: 'canceled' } })
-    }
-  }
-  return seed
+  return withEmptyInbox(buildForkSeed(events, boundary))
 }

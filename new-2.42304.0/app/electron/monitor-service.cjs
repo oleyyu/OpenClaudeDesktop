@@ -79,6 +79,22 @@ function lineBatcher(onBatch, { schedule = (fn) => { const timer = setTimeout(fn
   return { onData, flush, drain: () => take(true) };
 }
 
+function groupAlive(pid) {
+  if (process.platform === "win32" || !Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(-pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
+}
+function signalGroup(child, signal) {
+  if (!child) return;
+  if (process.platform !== "win32" && Number.isInteger(child.pid) && child.pid > 0) {
+    try { process.kill(-child.pid, signal); return; } catch { /* fall through */ }
+  }
+  if (child.exitCode === null || child.exitCode === undefined) {
+    if (child.signalCode === null || child.signalCode === undefined) {
+      try { child.kill(signal); } catch { /* gone */ }
+    }
+  }
+}
+
 /**
  * @param {object} o
  * @param {(threadId: string, notification: string) => (void|Promise<void>)} o.deliver  a <task-notification> for the session
@@ -88,9 +104,10 @@ function lineBatcher(onBatch, { schedule = (fn) => { const timer = setTimeout(fn
  *                                             Windows PowerShell → cmd.exe, terminal-service.cjs resolveWindowsShell)
  * @param {() => number} [o.now]
  * @param {string} [o.platform]                process.platform (tests)
+ * @param {() => (string|null)} [o.currentCore]
  */
 function createMonitorService({ deliver, emit = () => {}, env = () => process.env, shell = undefined, now = Date.now, spawnProcess = spawn, schedule = undefined,
-  platform = process.platform, killProcessTree = killTree } = {}) {
+  platform = process.platform, killProcessTree = killTree, currentCore = () => null } = {}) {
   if (typeof deliver !== "function") throw new Error("deliver is required.");
   const windows = platform === "win32";
   // Resolved at each start on Windows (the user may install PowerShell 7 while the app runs); terminal-service.cjs is
@@ -101,13 +118,18 @@ function createMonitorService({ deliver, emit = () => {}, env = () => process.en
   };
   const shellArgs = (program, command) => (windows ? require("./terminal-service.cjs").windowsShellArgs(program, command) : ["-lc", command]);
   const monitors = new Map(); // id → record
+  const activeCore = () => { try { const value = currentCore(); return typeof value === "string" && value ? value : null; } catch { return null; } };
   const view = (record) => ({ id: record.id, description: record.description, command: record.command, cwd: record.cwd, status: record.status, startedAt: record.startedAt,
     // OC "Stops in {duration}": when a running monitor's deadline ends it.
     ...(record.status === "running" && Number.isFinite(record.stopsAt) ? { stopsAt: record.stopsAt } : {}),
     ...(record.endedAt ? { durationMs: record.endedAt - record.startedAt } : {}), events: record.events, output: record.tail, ...(record.exitCode !== undefined ? { exitCode: record.exitCode } : {}) });
   const sessionList = (sessionId) => [...monitors.values()].filter((record) => record.sessionId === sessionId);
   const changed = (sessionId) => { try { emit({ kind: "monitors", sessionId, monitors: list(sessionId) }); } catch { /* best effort */ } };
-  const send = (record, notification) => { try { void Promise.resolve(deliver(record.sessionId, notification)).catch(() => {}); } catch { /* best effort */ } };
+  const send = (record, notification) => {
+    const core = activeCore();
+    if (record.core && core && record.core !== core) { finish(record, "core-switch"); return; }
+    try { void Promise.resolve(deliver(record.sessionId, notification)).catch(() => {}); } catch { /* best effort */ }
+  };
   const event = (record, text) => send(record, taskNotification({ taskId: record.id, summary: `Monitor event: "${xml(record.description)}"`, body: `\n<event>${xml(text)}</event>` }));
 
   // The last lines when the command ends count as an event unless the monitor is being rate-limited.
@@ -125,8 +147,10 @@ function createMonitorService({ deliver, emit = () => {}, env = () => process.en
       throw new Error(`This session already has ${MAX_PER_SESSION} monitors running. Stop one with MonitorStop first.`);
     const deadline = monitorTimeout(timeoutMs);
     const id = `m${crypto.randomBytes(4).toString("hex")}`;
-    const record = { id, sessionId, cwd, command, description, toolUseId: typeof toolUseId === "string" ? toolUseId : undefined, status: "running", startedAt: now(), events: 0, tail: "",
-      tokens: BUCKET, refilledAt: now(), suppressed: 0, floodSince: undefined, closed: false, stopCause: null, child: null, timer: null };
+    let resolveClosed = () => {};
+    const closedPromise = new Promise((resolve) => { resolveClosed = resolve; });
+    const record = { id, sessionId, cwd, command, description, core: activeCore(), toolUseId: typeof toolUseId === "string" ? toolUseId : undefined, status: "running", startedAt: now(), events: 0, tail: "",
+      tokens: BUCKET, refilledAt: now(), suppressed: 0, floodSince: undefined, closed: false, ioClosed: false, closedPromise, resolveClosed, stopCause: null, child: null, timer: null, killTimer: null };
     const append = (chunk) => { record.tail = (record.tail + chunk).slice(-TAIL_MAX); };
     const allow = () => {
       const at = now();
@@ -184,9 +208,20 @@ function createMonitorService({ deliver, emit = () => {}, env = () => process.en
     return { taskId: id, timeoutMs: deadline };
   }
 
+  const isAlive = (record) => {
+    const child = record?.child;
+    if (!child) return false;
+    if (!windows && Number.isInteger(child.pid) && child.pid > 0) return groupAlive(child.pid) || !record.ioClosed;
+    return !record.ioClosed && (child.exitCode === null || child.exitCode === undefined) && (child.signalCode === null || child.signalCode === undefined);
+  };
+  function clearKillTimer(record) {
+    if (!record.killTimer) return;
+    clearTimeout(record.killTimer);
+    record.killTimer = null;
+  }
   function kill(record) {
     const child = record.child;
-    if (!child) return;
+    if (!child || !isAlive(record)) return;
     // The shell can exit while what it put in the background still runs (and holds stdout, so no 'close' yet): the
     // group is signalled either way; only the shell itself is skipped once it is gone.
     // Windows: no groups or signals; taskkill /T /F ends the shell and everything it started.
@@ -195,17 +230,21 @@ function createMonitorService({ deliver, emit = () => {}, env = () => process.en
       if (!killProcessTree(child.pid, "SIGKILL", { platform })) { try { child.kill(); } catch { /* gone */ } }
       return;
     }
-    const group = child.pid;
-    if (!group && child.exitCode !== null && child.exitCode !== undefined) return;
-    try { if (group) process.kill(-child.pid, "SIGTERM"); else child.kill("SIGTERM"); } catch { try { child.kill("SIGTERM"); } catch { /* gone */ } }
-    const hard = setTimeout(() => { try { if (group) process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { /* gone */ } }, 3000);
-    hard.unref?.();
+    signalGroup(child, "SIGTERM");
+    if (record.killTimer) return;
+    record.killTimer = setTimeout(() => {
+      record.killTimer = null;
+      if (!isAlive(record)) return;
+      signalGroup(child, "SIGKILL");
+    }, 3000);
+    record.killTimer.unref?.();
   }
-  /** Ends a running monitor for a cause (agent, user, timeout, flood, session, quit); its exit tells the model nothing more. */
+  /** Ends a running monitor for a cause (agent, user, timeout, flood, session, quit, core-switch); its exit tells the model nothing more. */
   function finish(record, cause) {
     if (record.status !== "running") return false;
-    // What the batcher still holds is delivered first, unless the monitor was flooding.
-    if (cause !== "flood" && cause !== "quit") { const rest = record.batcher?.drain(); if (rest !== undefined && !record.closed) { record.events += 1; event(record, rest); } }
+    // Always drain the batcher so its timer is cancelled; deliver buffered lines unless flooding, quitting, or switching cores.
+    const rest = record.batcher?.drain();
+    if (cause !== "flood" && cause !== "quit" && cause !== "core-switch" && rest !== undefined && !record.closed) { record.events += 1; event(record, rest); }
     record.closed = true;
     record.stopCause = cause;
     record.status = "stopped";
@@ -216,6 +255,9 @@ function createMonitorService({ deliver, emit = () => {}, env = () => process.en
     return true;
   }
   function exited(record, code, signal) {
+    record.ioClosed = true;
+    record.resolveClosed?.();
+    if (!record.child?.pid || windows || !groupAlive(record.child.pid)) clearKillTimer(record);
     if (record.status !== "running") { if (record.exitCode === undefined && Number.isInteger(code)) record.exitCode = code; return; }
     const rest = record.batcher?.drain();
     const delivered = rest !== undefined && !record.closed && allowFinal(record);
@@ -240,10 +282,51 @@ function createMonitorService({ deliver, emit = () => {}, env = () => process.en
     finish(record, by === "user" ? "user" : "agent");
     return { stopped: true, status: "stopped" };
   }
+  function waitRecords(targets, graceMs) {
+    if (!targets.length) return Promise.resolve();
+    const waitOne = (record) => {
+      if (!isAlive(record)) return Promise.resolve();
+      const pid = !windows && Number.isInteger(record.child?.pid) && record.child.pid > 0 ? record.child.pid : null;
+      if (!pid) return record.closedPromise;
+      return new Promise((resolve) => {
+        let done = false;
+        const finishWait = () => { if (done) return; done = true; clearInterval(poll); resolve(); };
+        const check = () => { if (!groupAlive(pid) && record.ioClosed) finishWait(); };
+        const poll = setInterval(check, 50);
+        poll.unref?.();
+        record.closedPromise.then(() => { if (!groupAlive(pid)) finishWait(); });
+        check();
+      });
+    };
+    let timer;
+    const deadline = new Promise((resolve) => { timer = setTimeout(resolve, Math.max(0, graceMs)); timer.unref?.(); });
+    return Promise.race([Promise.all(targets.map(waitOne)), deadline]).then(() => {
+      clearTimeout(timer);
+      for (const record of targets) {
+        clearKillTimer(record);
+        if (isAlive(record)) {
+          if (windows) { if (!killProcessTree(record.child.pid, "SIGKILL", { platform })) { try { record.child.kill(); } catch { /* gone */ } } }
+          else signalGroup(record.child, "SIGKILL");
+        }
+      }
+    });
+  }
+  function stopMatching(predicate, cause = "core-switch", { graceMs = 1500 } = {}) {
+    const targets = [];
+    for (const record of monitors.values()) {
+      if (!predicate(record)) continue;
+      if (record.status === "running") { finish(record, cause); targets.push(record); }
+      else if (isAlive(record)) { kill(record); targets.push(record); }
+    }
+    return waitRecords(targets, graceMs);
+  }
   function list(sessionId) { return sessionList(sessionId).map(view); }
+  function runningSessions() { return [...new Set([...monitors.values()].filter((record) => record.status === "running").map((record) => record.sessionId))]; }
   function stopSession(sessionId, cause = "session") { let count = 0; for (const record of sessionList(sessionId)) if (finish(record, cause)) count += 1; return count; }
-  function dispose() { for (const record of monitors.values()) finish(record, "quit"); }
-  return { start, stop, list, stopSession, dispose, get size() { return monitors.size; } };
+  function stopForeign(coreId, cause = "core-switch", options) { return stopMatching((record) => !coreId || !record.core || record.core !== coreId, cause, options); }
+  function stopAll(cause = "core-switch", options) { return stopMatching(() => true, cause, options); }
+  function dispose({ graceMs = 1500 } = {}) { return stopMatching(() => true, "quit", { graceMs }); }
+  return { start, stop, list, runningSessions, stopSession, stopForeign, stopAll, dispose, get size() { return monitors.size; } };
 }
 
 module.exports = { createMonitorService, lineBatcher, monitorTimeout, taskNotification, monitorDuration: duration, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, CAP_TIMEOUT_MS, MAX_PER_SESSION };

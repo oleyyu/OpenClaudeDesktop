@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { RELEASE_NOTES } from '../src/release-notes.mjs';
+import { RELEASE_NOTES, RELEASE_NOTE_KINDS, RELEASE_NOTE_KIND_LABELS } from '../src/release-notes.mjs';
 
 // c360a9e1c-GPs-MV9u.js yp (6347-6360), mm (7387-7420) and Fp (6760-6810): the
 // origin glyph, title button and folder pill use CDS tooltips (Zt), so the SSR
@@ -92,7 +92,7 @@ test('LocalReleaseNotes is the bleed md SourceDialog with versioned entries', ()
   assert.deepEqual([...html.matchAll(/aria-label="([^"]+)"/g)].map((match) => match[1]), ['Close']);
   assert.match(html, /<p class="st-release-note">These release notes are included with this version of the app and may be one release behind\.<\/p>/);
   assert.match(html, /<div class="st-release-date"><h4>October 1, 2026<\/h4><span class="st-release-version" data-cds="Badge" data-variant="neutral">0\.2\.130<\/span><\/div>/);
-  assert.deepEqual([...html.matchAll(/<h5>([^<]+)<\/h5>/g)].map((match) => match[1]), RELEASE_NOTES.flatMap(() => ['New', 'Improved']));
+  assert.deepEqual([...html.matchAll(/<h5>([^<]+)<\/h5>/g)].map((match) => match[1]), RELEASE_NOTES.flatMap((entry) => RELEASE_NOTE_KINDS.filter((kind) => entry.items.some((item) => item.kind === kind)).map((kind) => RELEASE_NOTE_KIND_LABELS[kind]))); // a group per kind the entry has (0.2.189 has Improved + Fixed)
   assert.match(html, /<code class="st-release-code">~\/\.dsh<\/code>/);
   // /fork, /review and /rewind ship (session-command-model.mjs): the limits only say they depend on the running core.
   assert.match(html, /<p class="st-release-limits">Known limits: Some commands, such as \/fork, \/review and \/rewind, depend on the running core; the slash menu says when one isn’t available\./);

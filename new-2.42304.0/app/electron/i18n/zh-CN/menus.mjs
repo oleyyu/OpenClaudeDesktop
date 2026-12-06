@@ -94,4 +94,15 @@ export default {
   '{who} is asking you to choose between options.': '{who} 请你在几个选项中做出选择。',
   '{who} needs your approval to use a tool.': '{who} 需要你批准使用工具。',
   'Use folder': '使用此文件夹',
+  // v0.3 sync additions
+  "{who} has finished your instructions.": "{who} 已完成你的指令。",
+  "{who} is waiting for your response.": "{who} 正在等你回复。",
+  "New Task": "新建任务",
+  "Close Chat": "关闭聊天",
+  "Close Task": "关闭任务",
+  "Close Page": "关闭页面",
+  "Previous Chat": "上一个聊天",
+  "Next Chat": "下一个聊天",
+  "Previous Task": "上一个任务",
+  "Next Task": "下一个任务",
 };

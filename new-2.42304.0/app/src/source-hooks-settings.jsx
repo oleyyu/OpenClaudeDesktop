@@ -78,10 +78,10 @@ export function SourceHooksSettings({ boot, engine, customize, cwd, initialState
     <PageHeader title={t('Hooks')} searchLabel={t('Search hooks')} searchValue={query} onSearch={setQuery} actions={refresh} />
     <div className="cz-page-body scroll-fade-y scroll-fade-size-6 hk-body">
     <p className="hk-intro text-footnote text-muted">{native
-      ? t('Commands {core} runs automatically at points in a session, from your config, this project and enabled plugins. A new or changed hook doesn’t run until you trust it.', { core: name })
+      ? t('Commands {core} runs at points in a session. New or changed hooks run only once you trust them.', { core: name })
       : switchable
-        ? t('Commands {core} runs automatically at points in a session. They’re set in {core}’s own settings; switching one off here saves it there.', { core: name })
-        : t('Commands {core} runs automatically at points in a session. They’re set in {core}’s own settings; this list shows what it loaded.', { core: name })}</p>
+        ? t('Commands {core} runs at points in a session. Switching one off saves it to {core}’s settings.', { core: name })
+        : t('Commands {core} runs at points in a session, as loaded from {core}’s own settings.', { core: name })}</p>
     {native && view?.needsReview > 0 && <div className="hk-review" role="status" data-hooks-review="">
       <span>{hooksReviewSummary(view.needsReview)}</span>
       <SourceSettingsButton size="sm" variant="primary" busy={busy === 'all'} disabled={!!busy || !boot?.connected} onClick={() => void change('all', { trust: reviewKeys })}>{t('Trust all')}</SourceSettingsButton>
@@ -90,7 +90,7 @@ export function SourceHooksSettings({ boot, engine, customize, cwd, initialState
     {state.error && <p className="hk-error" role="alert">{state.error}</p>}
     {view && (view.total === 0 || rows.length === 0) && <EmptyState searchValue={view.total ? query.trim() : ''} noMatchMessage={t('No hooks match your search')}
       pictogram="NodeShapes" emptyMessage={native
-        ? t('No hooks yet. Add them to hooks.json in your Codex folder or this project’s .codex folder, or install a plugin that brings some.')
+        ? t('No hooks yet. Add them to hooks.json in your Codex or project .codex folder, or via a plugin.')
         : t('{core} has no hooks for this folder.', { core: name })} actions={view.total === 0 ? fileActions : null} />}
     {rows.length > 0 && <ListTable columns={columns} label={t('Hooks')}>
       {rows.map((hook) => <tr key={hook.key} data-hook={hook.key} data-hook-active={hook.active ? 'true' : 'false'}>

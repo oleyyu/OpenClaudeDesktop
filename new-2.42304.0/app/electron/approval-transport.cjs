@@ -60,6 +60,20 @@ class ApprovalLedger {
     this.publish({ kind: "approval-connection", connectionId: this.connectionId, connectionEpoch: this.connectionEpoch, revision: 0 });
   }
 
+  // Re-bind an already-connected pooled client with a fresh monotonic connectionId/epoch when bringing it back to foreground.
+  reactivate(connection) {
+    if (!connection || !connection.approvalConnectionId)
+      fail("invalid_connection", "The approval connection has no identity.");
+    for (const entry of this.pending.values()) { try { entry.onSettle?.(null); } catch { /* the waiter is gone */ } }
+    this.connection = connection;
+    this.connectionId = connection.approvalConnectionId;
+    this.connectionEpoch = connection.approvalConnectionEpoch;
+    this.pending.clear();
+    this.history.clear();
+    this.revision = 0;
+    this.publish({ kind: "approval-connection", connectionId: this.connectionId, connectionEpoch: this.connectionEpoch, revision: 0 });
+  }
+
   register(message, connection) {
     if (this.connection !== connection || connection.closed)
       fail("stale_request", "The approval connection changed.");

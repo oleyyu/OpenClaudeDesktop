@@ -1,0 +1,4 @@
+/* The Code sidebar's session hover card (source-sidebar-hover-card.jsx): the Action Center card (hac-*) plus its
+   decision row; tokens only, so light and dark follow the theme. */
+.shc-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--cds-gap-sm, 8px); padding: 0 var(--cds-pad-lg, 16px) 12px; }
+.shc-note { margin-inline-end: auto; }

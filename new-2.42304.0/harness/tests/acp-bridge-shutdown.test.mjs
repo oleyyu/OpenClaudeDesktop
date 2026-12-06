@@ -39,28 +39,24 @@ test('AgentHost: a host stopped before it started never spawns its process', asy
 
 test('a thread/start still preparing its agent when the bridge shuts down never starts that agent', async () => {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'acp-late-')))
-  const bin = path.join(home, 'bin')
-  fs.mkdirSync(bin)
-  // MiniMax installs its SQLite module with the npm next to the Node that runs it: a slow stand-in that says when it ran.
-  fs.symlinkSync(process.execPath, path.join(bin, 'node'))
-  const started = path.join(home, 'npm-started'), finished = path.join(home, 'npm-finished')
-  fs.writeFileSync(path.join(bin, 'npm'), [
-    '#!/bin/sh',
-    `: > '${started}'`,
-    'sleep 1',
-    'mkdir -p node_modules/better-sqlite3',
-    `echo '{"name":"better-sqlite3","main":"index.js"}' > node_modules/better-sqlite3/package.json`,
-    `echo 'module.exports = {}' > node_modules/better-sqlite3/index.js`,
-    `: > '${finished}'`,
-  ].join('\n') + '\n', { mode: 0o755 })
+  const started = path.join(home, 'prepare-started'), finished = path.join(home, 'prepare-finished')
   const logFile = path.join(home, 'agent.log')
   const toServer = new PassThrough(), toClient = new PassThrough()
+  const adapter = {
+    ...adapterById('antigravity'),
+    spareHost: false,
+    async ensureNativeDeps() {
+      fs.writeFileSync(started, '')
+      await sleep(1000)
+      fs.writeFileSync(finished, '')
+    },
+  }
   const server = serve({
-    input: toServer, output: toClient, adapter: adapterById('minimax'), log: () => {},
+    input: toServer, output: toClient, adapter, log: () => {},
     env: {
-      PATH: process.env.PATH, HOME: home, CODE_DESKTOP_AGENT_BINARY: FAKE_AGENT, CODE_DESKTOP_AGENT_RUNNER: 'node', CODE_DESKTOP_NODE_BINARY: path.join(bin, 'node'),
+      PATH: process.env.PATH, HOME: home, CODE_DESKTOP_AGENT_BINARY: FAKE_AGENT, CODE_DESKTOP_AGENT_RUNNER: 'node', CODE_DESKTOP_NODE_BINARY: process.execPath,
       CODE_DESKTOP_AGENT_VERSION: '1.0.0', CODE_DESKTOP_BRIDGE_STATE: path.join(home, 'state'), CODE_DESKTOP_ACP_NO_SANDBOX: '1',
-      FAKE_ACP_LOG: logFile, MAVIS_SQLITE3_MODULE_PATH: path.join(home, 'native'),
+      FAKE_ACP_LOG: logFile,
     },
   })
   const client = new LineTransport(toClient, toServer, { onRequest: async () => ({}), onNotification: () => {}, log: () => {} })
@@ -68,9 +64,9 @@ test('a thread/start still preparing its agent when the bridge shuts down never 
   try {
     await client.call('initialize', {}, 30000)
     void client.call('thread/start', { cwd: home }, 30000).catch(() => {})
-    await until(() => fs.existsSync(started), 'the SQLite module install to begin')
+    await until(() => fs.existsSync(started), 'adapter prepare() to begin')
     await server.shutdown()
-    await until(() => fs.existsSync(finished), 'the SQLite module install to finish')
+    await until(() => fs.existsSync(finished), 'adapter prepare() to finish')
     // The agent, were it started, would answer initialize right away.
     await sleep(1500)
     assert.equal(fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '', '', 'no agent process started after the bridge shut down')

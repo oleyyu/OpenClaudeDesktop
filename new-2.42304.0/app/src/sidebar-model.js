@@ -1,7 +1,8 @@
 // Classic Code sidebar branch: desktop-sidebar.js xF/SF, Ck, rA/oA.
 // Keep this model free of UI/browser state so Codex records remain the source.
-import { hasPendingApproval, latestTurnError } from "./state.js";
+import { hasPendingApproval, isSessionRunning, latestTurnError } from "./state.js";
 import { t, tn } from "../electron/i18n/index.mjs";
+import { sessionProviderGroup } from "./model-menu-model.mjs";
 import {orderSidebarFamilies,splitSidebarFamilies} from './generated/code-current/sidebar-family-sort.mjs';
 import {currentSidebarDateGroups} from './generated/code-current/sidebar-date-groups.mjs';
 import { currentSidebarComparator,sidebarSortRecord } from './sidebar-filter-current-model.mjs';
@@ -38,11 +39,12 @@ export const DEFAULT_SIDEBAR_PREFERENCES = Object.freeze({
   collapsedGroups: [],
 });
 
+const EXTRA_GROUP_VALUES = new Set(["model", "core"]);
 export function normalizeSidebarPreferences(value = {}) {
   const option = (key, options) => options.some(([v]) => v === value[key])
     ? value[key] : DEFAULT_SIDEBAR_PREFERENCES[key];
   return {
-    groupBy: option("groupBy", CLASSIC_GROUP_OPTIONS),
+    groupBy: EXTRA_GROUP_VALUES.has(value.groupBy) ? value.groupBy : option("groupBy", CLASSIC_GROUP_OPTIONS),
     sortBy: option("sortBy", CLASSIC_SORT_OPTIONS),
     status: option("status", CLASSIC_STATUS_OPTIONS),
     stateActivityDays: [0, 1, 3, 7, 30].includes(value.stateActivityDays)
@@ -111,14 +113,14 @@ export const CLASSIC_STATE_OPTIONS = Object.freeze([
   ["done", "Completed"],
 ]);
 
-export function sessionState(session, state = {}) {
+export function sessionState(session, state = {}, { connected = true } = {}) {
   if (sessionArchived(session)) return "done";
   // A sub-agent's approval belongs to the session that owns it (state.js
   // hasPendingApproval): the sub-agent thread itself is never a sidebar row.
   const hasApproval = hasPendingApproval(state, session.id);
   // A failed latest turn (state.turnErrors) keeps the pre-turn-card meaning.
   if (hasApproval || state.errors?.[session.id] || latestTurnError(state, session.id) || session.hasError) return "blocked";
-  if (state.active?.[session.id] || session.status?.type === "active" || session.liveStatus === "running") return "working";
+  if (isSessionRunning(session, state, { connected, includeLiveStatus: true })) return "working";
   if (["open", "draft", "approved", "changesRequested", "conflicting"].includes(session.prState)) return "review";
   return "done";
 }
@@ -224,6 +226,8 @@ export function buildSidebarGroups({
   repoIdentities = {}, projectOrder = [],
   // Sessions whose conversation matches the search (a core with full-text search: Codex thread/search), by id.
   contentMatches = null, currentLayout = false,
+  // OpenCode Group by › Model (models catalog) and Multi-Core Group by › Core (cores list + coreOf).
+  models = [], cores = [], coreOf = null,
 } = {}) {
   const prefs = {...normalizeSidebarPreferences(preferences),...(currentLayout?{status:"active"}:{})};
   const query = search.trim().toLocaleLowerCase(locale);
@@ -278,6 +282,40 @@ export function buildSidebarGroups({
       const bucket = rest.filter((session) => sessionState(session, state) === key);
       if (bucket.length) output.push({ key: `state-${key}`, label: t(label), sessions: bucket, kind: "state" });
     }
+    return output;
+  }
+  if (prefs.groupBy === "model") {
+    const providerOf = sessionProviderGroup(models), buckets = new Map();
+    for (const session of rest) {
+      const modelId = session.model ?? metadata[session.id]?.model ?? null;
+      const group = providerOf(modelId);
+      const key = group ? group.key : null;
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, bucket = { key: `model-${key ?? "other"}`, provider: key, label: group ? group.label : t("Other"), order: group ? group.order : Infinity, sessions: [], recent: null });
+      bucket.sessions.push(session);
+      const at = sessionUpdatedAt(session);
+      if (group && typeof modelId === "string" && (!bucket.recent || at > bucket.recent.at)) bucket.recent = { at, model: modelId };
+    }
+    const sorted = [...buckets.values()].sort((a, b) => (a.provider === null) - (b.provider === null) || a.order - b.order || String(a.label).localeCompare(String(b.label)));
+    for (const { key, provider, label, sessions: rows, recent } of sorted) {
+      output.push({ key, provider, label, sessions: rows, recentModel: recent?.model ?? null, kind: "model" });
+    }
+    return output;
+  }
+  if (prefs.groupBy === "core") {
+    const buckets = new Map();
+    for (const core of Array.isArray(cores) ? cores : []) {
+      if (core?.id) buckets.set(core.id, { key: `core-${core.id}`, core: core.id, label: core.name || core.id, running: core.running === true, sessions: [], kind: "core" });
+    }
+    const fallback = (Array.isArray(cores) ? cores : []).find((core) => core?.running)?.id ?? null;
+    for (const session of rest) {
+      const id = (typeof coreOf === "function" ? coreOf(session) : session.foreignCore) ?? fallback;
+      if (!id) continue;
+      let bucket = buckets.get(id);
+      if (!bucket) buckets.set(id, bucket = { key: `core-${id}`, core: id, label: id, running: false, sessions: [], kind: "core" });
+      bucket.sessions.push(session);
+    }
+    for (const bucket of buckets.values()) output.push(bucket);
     return output;
   }
   if (prefs.groupBy === "custom") {

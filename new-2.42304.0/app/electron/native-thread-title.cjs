@@ -1,4 +1,7 @@
 "use strict";
+const { CUSTOM_PROMPT_CODEX_CONFIG } = require("./instructions-service.cjs");
+const { coreCapabilities, coreForEngine } = require("./core-registry.mjs");
+const { coreTakesSkillCatalog } = require("./cowork-runtime/prompt-budget.mjs");
 // Automatic session titles on a core that speaks only the upstream Codex protocol (Codex). The Codex TUI names an
 // unnamed thread once its first user message completes (tui/src/app/thread_routing.rs → generate_thread_title): a
 // hidden, ephemeral, read-only thread with most features off (temporary_structured_request.rs start_temporary_thread)
@@ -31,14 +34,37 @@ const FEATURES_OFF = Object.freeze({
   "features.multi_agent_v2": false, "features.plugins": false, "features.request_permissions_tool": false, "features.shell_snapshot": false,
   "features.shell_tool": false, "features.standalone_web_search": false, "features.token_budget": false, "features.tool_suggest": false,
   "features.unified_exec": false, "features.view_image": false, "orchestrator.skills.enabled": false, "skills.include_instructions": false,
-  "token_budget.use_history_notes_extension": false, "tools.experimental_request_user_input.enabled": false, "tools.update_plan.enabled": false,
+  "tools.experimental_request_user_input.enabled": false, "tools.update_plan.enabled": false,
   web_search: "disabled",
 });
 
+// Shared Codex config for hidden 1-turn helper threads (titles and chat-memory synthesis): every tool, side feature and
+// built-in Codex instruction block off.
+const HIDDEN_THREAD_CODEX_CONFIG = Object.freeze({
+  ...FEATURES_OFF,
+  ...CUSTOM_PROMPT_CODEX_CONFIG,
+});
+
+const DEEPSEEK_BUILTIN_TOOLS = Object.freeze([
+  "Workflow", "ask_user_question", "bash", "create_goal", "edit", "enter_plan_mode", "exit_plan_mode", "get_goal",
+  "glob", "grep", "interrupt_agent", "job_kill", "job_list", "job_output", "list_agents", "present", "read",
+  "read_image", "send_message", "skill", "subagent", "todo_write", "update_goal", "web_fetch", "web_search", "write",
+]);
+const OPENCODE_BUILTIN_TOOLS = Object.freeze([
+  "*", "apply_patch", "bash", "browser", "codesearch", "edit", "experimental_image_generate", "glob", "grep", "list",
+  "lsp", "multiedit", "notebook_edit", "patch", "question", "read", "shell", "skill", "subagent", "task", "todoread",
+  "todowrite", "webfetch", "websearch", "workflow", "write",
+]);
+const ANTIGRAVITY_BUILTIN_TOOLS = Object.freeze([
+  "ask_question", "define_subagent", "edit_file", "invoke_subagent", "manage_subagents", "manage_task", "read_file",
+  "run_command", "run_workflow", "schedule", "search_web", "send_message", "swarm", "update_steps", "write_file",
+]);
+
 /** thread_title.rs thread_title_prompt: the instructions and the user's prompt, bounded to 960 bytes (whole characters). */
-function threadTitlePrompt(userMessage) {
-  const prefix = `${INSTRUCTIONS}\n\nUser prompt:\n`;
-  let budget = THREAD_TITLE_PROMPT_MAX_BYTES - Buffer.byteLength(prefix);
+function threadTitlePrompt(userMessage, { includeInstructions = true } = {}) {
+  const fullPrefix = `${INSTRUCTIONS}\n\nUser prompt:\n`;
+  const prefix = includeInstructions ? fullPrefix : "User prompt:\n";
+  let budget = THREAD_TITLE_PROMPT_MAX_BYTES - Buffer.byteLength(fullPrefix);
   let message = "";
   for (const character of String(userMessage ?? "").trim()) {
     const size = Buffer.byteLength(character);
@@ -86,6 +112,72 @@ async function mcpServersOff(owner, cwd, extra = []) {
   return Object.fromEntries([...names].sort().map((name) => [`mcp_servers.${name}.enabled`, false]));
 }
 
+async function configuredMcpServerNames(owner, cwd = null) {
+  try {
+    const configured = await owner.request("config/read", { includeLayers: false, ...(cwd ? { cwd } : {}) }, 10000);
+    const listed = configured?.config?.mcp_servers;
+    if (listed && typeof listed === "object" && !Array.isArray(listed)) {
+      return Object.keys(listed).filter((name) => typeof name === "string" && name.trim()).map((name) => name.trim());
+    }
+  } catch {}
+  return [];
+}
+
+/**
+ * Capability-gated `codeDesktop` hints for hidden 1-turn helper threads on bridged cores (never attached to native
+ * cores or bare mocks without serverInfo): strips MCP servers + core tools, compacts the skill catalog, and replaces
+ * the coding system prompt / clears project instructions.
+ */
+async function hiddenThreadCodeDesktop(owner, { cwd = null, extraServers = [], systemPrompt = undefined } = {}) {
+  const info = owner?.serverInfo;
+  if (!info || typeof info !== "object") return null;
+  const descriptor = coreForEngine(info.engine);
+  if (descriptor.kind === "native") return null;
+  const caps = coreCapabilities(info);
+  const codeDesktop = {};
+  if (caps.toolSelection === true) {
+    const serverSet = new Set(["code_desktop", "chrome-devtools", ...extraServers.filter((name) => typeof name === "string" && name)]);
+    const toolSet = new Set();
+    if (descriptor.id === "deepseek") {
+      for (const name of DEEPSEEK_BUILTIN_TOOLS) toolSet.add(name);
+      let sawServers = false;
+      try {
+        const listed = await owner.request("codeDesktop/tools/list", {}, 5000);
+        if (Array.isArray(listed?.tools)) {
+          for (const tool of listed.tools) if (typeof tool?.name === "string" && tool.name && tool.name !== "run_code") toolSet.add(tool.name);
+        }
+        if (Array.isArray(listed?.servers)) {
+          sawServers = true;
+          for (const server of listed.servers) if (typeof server?.name === "string" && server.name) serverSet.add(server.name);
+        }
+      } catch {}
+      if (!sawServers) for (const server of await configuredMcpServerNames(owner, cwd)) serverSet.add(server);
+    } else {
+      const builtins = descriptor.id === "opencode" || descriptor.id === "mimo"
+        ? OPENCODE_BUILTIN_TOOLS
+        : descriptor.id === "antigravity"
+          ? ANTIGRAVITY_BUILTIN_TOOLS
+          : [];
+      for (const name of builtins) toolSet.add(name);
+      if (caps.workflowToolSwitches && typeof caps.workflowToolSwitches === "object" && !Array.isArray(caps.workflowToolSwitches)) {
+        for (const list of Object.values(caps.workflowToolSwitches)) {
+          if (Array.isArray(list)) for (const name of list) if (typeof name === "string" && name && name !== "run_code") toolSet.add(name);
+        }
+      }
+      for (const server of await configuredMcpServerNames(owner, cwd)) serverSet.add(server);
+    }
+    codeDesktop.tools = { disabled: [...toolSet].sort(), disabledServers: [...serverSet].sort() };
+  }
+  if (coreTakesSkillCatalog(info)) codeDesktop.skillCatalog = "compact";
+  if (caps.customization === true) {
+    codeDesktop.customization = {
+      systemPrompt: typeof systemPrompt === "string" && systemPrompt.trim() ? systemPrompt : null,
+      instructions: null,
+    };
+  }
+  return Object.keys(codeDesktop).length ? codeDesktop : null;
+}
+
 /**
  * @param {{getClient: () => any, context?: () => {chatgpt?: boolean, models?: object[], model?: string|null},
  *   ownServers?: (owner: any) => string[]}} options
@@ -119,18 +211,34 @@ function createNativeThreadTitles({ getClient, context = () => ({}), ownServers 
     // environment, capability root or workspace root is given to it; a config that can't be read means no title.
     let extra = [];
     try { extra = (ownServers(owner) ?? []).filter((name) => typeof name === "string" && name); } catch { extra = []; }
-    const servers = await mcpServersOff(owner, cwd, extra);
-    if (!servers) return { title: null };
+    const bridged = !!owner?.serverInfo && typeof owner.serverInfo === "object" && coreForEngine(owner.serverInfo.engine).kind !== "native";
+    let startParams;
+    let customSystemPrompt = false;
+    if (bridged) {
+      const codeDesktop = await hiddenThreadCodeDesktop(owner, { cwd, extraServers: extra, systemPrompt: INSTRUCTIONS });
+      customSystemPrompt = codeDesktop?.customization?.systemPrompt === INSTRUCTIONS;
+      startParams = {
+        ...(model ? { model } : {}),
+        approvalPolicy: "never", sandbox: "read-only", ephemeral: true,
+        dynamicTools: [], environments: [], selectedCapabilityRoots: [], runtimeWorkspaceRoots: [],
+        ...(codeDesktop ? { codeDesktop } : {}),
+      };
+    } else {
+      const servers = await mcpServersOff(owner, cwd, extra);
+      if (!servers) return { title: null };
+      // Omit cwd from thread/start after mcpServersOff reads project MCP config so Codex does not load repo AGENTS.md.
+      startParams = {
+        ...(model ? { model } : {}),
+        personality: "none",
+        approvalPolicy: "never", sandbox: "read-only", ephemeral: true,
+        dynamicTools: [], environments: [], selectedCapabilityRoots: [], runtimeWorkspaceRoots: [],
+        config: { ...HIDDEN_THREAD_CODEX_CONFIG, ...servers },
+      };
+    }
     let threadId;
     starting.add(owner);
     try {
-      const response = await owner.request("thread/start", {
-        ...(model ? { model } : {}),
-        ...(cwd ? { cwd } : {}),
-        approvalPolicy: "never", sandbox: "read-only", ephemeral: true,
-        dynamicTools: [], environments: [], selectedCapabilityRoots: [], runtimeWorkspaceRoots: [],
-        config: { ...FEATURES_OFF, ...servers },
-      });
+      const response = await owner.request("thread/start", startParams);
       threadId = response?.thread?.id;
     } catch { return { title: null }; }
     finally { starting.delete(owner); }
@@ -140,7 +248,7 @@ function createNativeThreadTitles({ getClient, context = () => ({}), ownServers 
       entry.timer.unref?.();
       pending.set(threadId, entry);
       owner.request("turn/start", {
-        threadId, input: [{ type: "text", text: threadTitlePrompt(text), text_elements: [] }], outputSchema: OUTPUT_SCHEMA,
+        threadId, input: [{ type: "text", text: threadTitlePrompt(text, { includeInstructions: !customSystemPrompt }), text_elements: [] }], outputSchema: OUTPUT_SCHEMA,
         ...(model === THREAD_TITLE_MODEL ? { effort: "low" } : {}),
       }).then((result) => {
         if (typeof result?.turn?.id === "string") entry.turnId = result.turn.id;
@@ -174,4 +282,7 @@ function createNativeThreadTitles({ getClient, context = () => ({}), ownServers 
   return { generate, observe, isTitleThread: (id) => pending.has(id) };
 }
 
-module.exports = { createNativeThreadTitles, mcpServersOff, threadTitlePrompt, parseThreadTitle, titleModel, THREAD_TITLE_MODEL, THREAD_TITLE_MAX_CHARS };
+module.exports = {
+  createNativeThreadTitles, mcpServersOff, hiddenThreadCodeDesktop, threadTitlePrompt, parseThreadTitle, titleModel,
+  THREAD_TITLE_MODEL, THREAD_TITLE_MAX_CHARS, INSTRUCTIONS, FEATURES_OFF, HIDDEN_THREAD_CODEX_CONFIG,
+};

@@ -99,7 +99,7 @@ export function paletteProjects({ folders = [], sessions = [], query = "", filte
 // (source-settings.jsx tabs: General first, This computer › System; B23 shared-19 ZC; the Advanced group last,
 // settings-advanced-model.mjs).
 export const PALETTE_SETTINGS_SECTIONS = Object.freeze([
-  ["preferences", "General", "Settings"], ["usage", "Usage", "UsageGaugeMiddle"], ["theme", "Theme", "Palette"], ["code", "Code", "Code"],
+  ["preferences", "General", "Settings"], ["privacy", "Privacy", "LockShield"], ["usage", "Usage", "UsageGaugeMiddle"], ["memory", "Memory", "Memory"], ["theme", "Theme", "Palette"], ["code", "Code", "Code"],
   ["instructions", "Instructions", "BookText"], ["commands", "Commands", "SlashShortcutCommand"],
   ["models", "Models", "Lightning"], ["general", "System", "Computer"], ["developer", "Developer", "Wrench"], ["cores", "Cores", "Box"],
   ["advanced", "Core options", "Wrench"], ["harness", "Harness", "CommandLine"], ["customize-hooks", "Hooks", "CommandLine"], ["profiles", "Profiles", "Tool"],
@@ -171,13 +171,16 @@ export function sessionCommandLabels(title) {
  * hiddenFromCommandPalette commands (search_palette, settings, btw_side_chat, toggle_read_code_session,
  * open_code_session_pr, archive_code_session_chord …) are left out; copy_code_session_link needs a claude.ai URL.
  */
-export function paletteActions({ onNew, setSection, onToggleSidebar, onOpenSettings, jumps = [], onJump,
+export function paletteActions({ surface, onNew, setSection, onToggleSidebar, onOpenSettings, jumps = [], onJump,
   session = null, panes = null, onTogglePane, onClosePane, prompts = null, onShortcuts, onFileUpload, nested = null } = {}) {
   const rows = [];
   const push = (row) => rows.push({ hints: [], ...row });
   if (onNew) push({ id: "new-session", group: "navigation", label: t("New session"), icon: "Add", shortcut: capsOf("cmd+n"), run: onNew });
   if (setSection) {
-    push({ id: "artifacts", group: "navigation", label: t("Artifacts"), icon: "Artifacts", run: () => setSection("artifacts") });
+    // surface "code": the Code sidebar's Import Chat History row replaced Artifacts (src/source-import-history.jsx);
+    // Cowork keeps its Artifacts library.
+    if (surface === "code") push({ id: "import-history", group: "navigation", label: t("Import Chat History"), icon: "History", run: () => setSection("import-history") });
+    else push({ id: "artifacts", group: "navigation", label: t("Artifacts"), icon: "Artifacts", run: () => setSection("artifacts") });
     push({ id: "routines", group: "navigation", label: t("Routines"), icon: "Clock", run: () => setSection("routines") });
   }
   // file_upload (group chat, icon hR Attachment, searchHints upload).

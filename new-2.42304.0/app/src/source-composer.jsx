@@ -1,6 +1,6 @@
 import {acceptsFileContextDrag,dropFileContextDrag} from "./file-context-drag.mjs";
 import { pathBasename } from "./host-path-model.mjs";
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./icons";
 import { SourceChatComposer } from "./source-chat-composer.jsx";
 import { SourcePet } from "./source-pet";
@@ -50,12 +50,15 @@ import { modelAcceptsImages } from "./composer-attachments-model.mjs";
 import { splitTransferItems } from "./generated/code-composer/composer-intake-split.mjs";
 import { routeComposerIntake } from "./generated/code-composer/composer-intake-route.mjs";
 import { ComposerAttachmentTiles } from "./source-composer-tiles.jsx";
+import { useComposerDictation } from "./use-composer-dictation.js";
+import { ComposerDictationButton } from "./source-composer-dictation.jsx";
 import { BRANCH_EMPTY_MESSAGE, BRANCH_SEARCH_PLACEHOLDER, BRANCH_TOOLTIP, branchTriggerLabel, enterSelection, filterBranches } from "./branch-picker-model.mjs";
 import { SourcePopover, SourcePopoverClose, SourcePopoverTitle } from "./source-popover";
 import "./source-composer.css";
 import { permissionLabel } from "./source-permission-menu.jsx";
 import { SourceSelect } from "./source-select.jsx";
-import { t, getAssistantName, getLocale } from "../electron/i18n/index.mjs";
+import { t, getAssistantName, getLocale, subscribeAssistantName } from "../electron/i18n/index.mjs";
+import { pendingConversions } from "./chat-attachment-model.mjs"; // Chat lane: a document converting to text holds the send
 
 // lH (cc43287c9-BMbiZYzF.js:21699): the folder chip reads the basename, or 'Select folder…' with none chosen.
 const basename = (path) => (path ? pathBasename(path) : "") || t("Select folder\u2026");
@@ -163,10 +166,13 @@ export function SourceComposer({
   // Esc Esc (code-workspace.js Gl): opens Rewind from an empty, idle composer; null where the session can't rewind.
   onRewind = null,
   mentions = [], mentionActions, onStop, onReconnect, reconnectLabel, warning, connectingHint, gitRequired, workdir, environmentName, environmentMenu = false, workspaceInfo, onMenu,
-  model, effort = "", permission, permissionOpen = false, modelOpen = false, modelsLoading = false, menuKind, worktree, setWorktree, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onMode, onFolder, surfaceFolder, surfaceFolderLabel,
+  model, effort = "", permission, permissionOpen = false, modelOpen = false, modelsLoading = false, menuKind, worktree, setWorktree, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onMode, onFolder, surfaceFolder, surfaceFolderLabel, projectPicker = null,
   folderMenu = true,
   showPet = false, showContext = showPet, onAddFolder, additionalFolders = [], onRemoveFolder, beforeComposer, afterComposer, draftGroup = null, onClearDraftGroup,
   commandContext, onCommand, commandScope, searchFiles, onMention, queueEnabled = false, placeholder,
+  // 0.3 → 0.2 port (code lane, wF): submitHeld is `Zt` (a held submit: the Send shows busy); holdWhileSending lets Enter
+  // reach onSubmit while a message send is in flight, where the host holds other text behind it.
+  submitHeld = false, holdWhileSending = false,
   // The core's suggested next prompt (codeDesktop/promptSuggestion: MiMo's predicted prompt, Qwen's follow-up
   // suggestion): shown as the empty editor's placeholder, Tab puts it in the draft.
   suggestion = null, onAcceptSuggestion,
@@ -282,9 +288,10 @@ export function SourceComposer({
   // c099c328d-CbkcmYSW.js:10637-10673 li/di: the names a draft restored from text turns back into chips.
   const commandSkills=commandContext?.skills,commandCustom=commandContext?.customCommands;
   const compactInstructions=commandContext?.compactInstructions===true,workflowEngine=commandContext?.workflowEngine,perTokenBilling=commandContext?.perTokenBilling===true;
+  const assistantLabel = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
   const chipCatalog=useMemo(()=>[...sessionCommands.map(entry=>({id:entry.id,description:sessionCommandDescription(entry,{perTokenBilling}),argumentHint:sessionCommandHint(entry,{compactInstructions,workflowEngine,skills:commandSkills}),kind:'command'})),
     ...slashCustomCommands(commandCustom).map(command=>({id:command.name,description:command.description,argumentHint:command.argumentHint,kind:'custom'})),
-    ...slashSkills(commandSkills,commandCustom).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill'}))],[commandSkills,commandCustom,compactInstructions,workflowEngine,perTokenBilling]);
+    ...slashSkills(commandSkills,commandCustom).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill'}))],[commandSkills,commandCustom,compactInstructions,workflowEngine,perTokenBilling,assistantLabel]);
   const assignEditor = useCallback((element) => {
     editor.current = element;
     detachSubmitRequest.current?.();
@@ -410,8 +417,8 @@ export function SourceComposer({
   const hostCommand = !!command && !command.skill && !command.custom;
   const disabled = !editable;
   const hasContent = !!editorText.trim() || attachments.length > 0 || contextPills.some((pill) => pill.content === true);
-  const attachmentsReady = attachments.every((entry) => entry.status === "ready");
-  const canSend = hasContent && (hostCommand ? !!draft.trim() : !sending && editable && canSubmit && attachmentsReady && (!running || queueEnabled));
+  const attachmentsReady = attachments.every((entry) => entry.status === "ready") && pendingConversions(attachments, { surface: mode }).length === 0;
+  const canSend = hasContent && (hostCommand ? !!draft.trim() : (!sending || holdWhileSending) && editable && canSubmit && attachmentsReady && (!running || queueEnabled));
   // Official showStop = busy && !interrupting (OP Tt, handed to lM below), then lM's L: while busy the Stop control
   // yields to Send once the editor has content that can go out and the queue-vs-steer lanes are available. Once a stop
   // is requested there is no Stop and Escape is no longer offered. showStop (the yielded value) still drives the Chat
@@ -789,6 +796,8 @@ export function SourceComposer({
   const clusterWidths = useCallback(({ leading }) => {
     card.current?.style.setProperty(shelfStartProperty, `${Math.max(0, leading - shelfStartInset)}px`);
   }, []);
+  const dictation = useComposerDictation({ editorRef: editor, enabled: !disabled && !sending });
+  const dictationButton = dictation.shown ? <ComposerDictationButton dictation={dictation} iconSize={18} /> : null;
   const hasAttachmentContent = attachments.length > 0 || contextPills.length > 0;
   return (
     <div className="composer-zone sc-zone" data-embedded={embedded || undefined} data-code-layout={singleRowCard ? "presets" : undefined} data-epitaxy-chat-column data-toast-safe-region="">
@@ -916,7 +925,7 @@ export function SourceComposer({
           previewPrompt={surfacePreviewPrompt} onClearPreview={onClearSurfacePreview}
           disabled={disabled} busy={running || sending} sending={sending} canSend={canSend} showStop={showStop}
           onStop={onStop} submit={submit} onMenu={onMenu} model={model} effort={effort} effortLabel={effortLabel}
-          modelsLoading={modelsLoading} permission={permission} workdir={surfaceFolder} folderLabel={surfaceFolderLabel} onFolder={onFolder}
+          modelsLoading={modelsLoading} permission={permission} workdir={surfaceFolder} folderLabel={surfaceFolderLabel} onFolder={onFolder} projectPicker={projectPicker}
           onDrop={drop} canAttach={acceptsFiles} /> : (
         // c227f4d5e uM `v(lc, {…})`: busy, disabled, hasDraftContent (attachments), multiline `!ve && void 0` (the presets
         // card stays one row: the + leads, Send floats in the editor's notch), onClusterWidthsChange for the shelf, and
@@ -961,7 +970,7 @@ export function SourceComposer({
           <ComposerShellParts.Actions
             leading={singleRowCard ? <ComposerAddTrigger {...CARD_ADD_TRIGGER} open={menuKind === "add"} tooltipOpen={menuKind ? false : undefined}
               onOpen={(entry, event) => onMenu("add", event.currentTarget, undefined, entry)} /> : undefined}
-            trailing={bashMode ? <CdsBadge aria-hidden variant="pro" size="sm" title={t("Run as a shell command")}>{t("bash")}</CdsBadge> : undefined}
+            trailing={(bashMode || dictationButton) ? <>{bashMode && <CdsBadge aria-hidden variant="pro" size="sm" title={t("Run as a shell command")}>{t("bash")}</CdsBadge>}{dictationButton}</> : undefined}
             send={
               /* 2.42304.0 c227f4d5e lM (generated composer-send-cell.mjs): Send/Stop crossfade (Ij) in the presets card's
                  code-prompt-trailing-controls > code-prompt-send-cell with the invisible size-control placeholder, Send only
@@ -969,7 +978,7 @@ export function SourceComposer({
                  mv under hideDictation). Elsewhere (the side session) the plain row keeps a disabled Send (idleSendAction
                  undefined). Stop stamps stopClickAt, and a Send within Qj (500ms) of it is ignored. */
               <ComposerSendCell hasTextStore={hasTextStore} hasAttachments={attachments.length > 0 || contextPills.some((pill) => pill.content === true)}
-              submitBlocked={submitBlocked} blockedSendPress={blockedSendPress} submitQueued={sending} sendBusyLabel={t("Sending")}
+              submitBlocked={submitBlocked} blockedSendPress={blockedSendPress} submitQueued={sending || submitHeld} sendBusyLabel={t("Sending")}
               busy={running} showStop={stopAvailable} isBashMode={bashMode} isCoarsePointer={false} plainEnterSends
               draftStoreKey={commandScope ?? "draft"} handleSubmit={(options) => submit(options?.priority)} clickSteerOptions={clickSteerOptions}
               handleStopClick={handleStopClick} stopClickAtRef={stopClickAt} enableQueueVsSteer={queueEnabled} swapToSendOnDraft={false}

@@ -20,6 +20,16 @@ import { bridgeWatch, killTree, platformSpawn } from './win-process.js'
 
 export const ACP_PROTOCOL_VERSION = 1
 const STDERR_KEEP = 16 * 1024
+const activeHosts = new Set()
+
+/** Stop all currently tracked live AgentHost instances matching `predicate` (used during server shutdown). */
+export async function stopHosts(predicate = () => true) {
+  const targets = [...activeHosts].filter((host) => {
+    try { return Boolean(predicate(host)) } catch { return false }
+  })
+  await Promise.allSettled(targets.map((host) => host.stop()))
+  return targets
+}
 
 export class AgentHost extends EventEmitter {
   /**
@@ -59,6 +69,7 @@ export class AgentHost extends EventEmitter {
       const launch = platformSpawn(command, args, { env, cwd, stdio: ['pipe', 'pipe', 'pipe'], ...(platform === 'win32' ? {} : { detached: true }) }, { platform })
       const child = spawn(launch.command, launch.args, launch.options)
       this.child = child
+      activeHosts.add(this)
       // Windows: the app stops the bridge with TerminateProcess (no exit handler runs here): the bridge's sentinel ends
       // the agent's tree then (win-process.js parentWatch). Nothing elsewhere.
       const watch = platform === 'win32' ? (this.options.watch ?? bridgeWatch()) : null
@@ -85,6 +96,7 @@ export class AgentHost extends EventEmitter {
         log: (line) => this.log(line),
         onNotification: (method, params) => this.onNotification(method, params),
         onRequest: (method, params) => this.onRequest(method, params),
+        onClose: () => this.emit('transport-close'),
       })
       this.transport.start()
       const init = await Promise.race([
@@ -109,6 +121,7 @@ export class AgentHost extends EventEmitter {
   onExit(code, signal, error) {
     if (this.exited) return
     this.exited = true
+    activeHosts.delete(this)
     this.exitInfo = { code, signal, error }
     this.transport?.close()
     this.resolveExit(this.exitInfo)
@@ -125,8 +138,12 @@ export class AgentHost extends EventEmitter {
     return Boolean(this.capabilities.sessionCapabilities?.[capability])
   }
 
+  get alive() {
+    return Boolean(this.transport && !this.exited && !this.transport.closed)
+  }
+
   call(method, params, timeoutMs = 0) {
-    if (!this.transport || this.exited) return Promise.reject(new Error(`${this.label} is not running.${this.stderrTail()}`))
+    if (!this.transport || this.exited || this.transport.closed) return Promise.reject(new Error(`${this.label} is not running.${this.stderrTail()}`))
     return this.transport.call(method, params, timeoutMs)
   }
 
@@ -185,6 +202,7 @@ export class AgentHost extends EventEmitter {
       // No signals on Windows (SIGTERM is TerminateProcess of the one process, cmd.exe for a shim): the whole tree goes.
       killTree(this.child.pid, 'SIGKILL', { platform: 'win32', run: this.options.taskkill })
       const hard = setTimeout(() => { try { this.child.kill('SIGKILL') } catch {} }, graceMs)
+      hard.unref?.()
       await this.exit
       clearTimeout(hard)
       return
@@ -192,6 +210,7 @@ export class AgentHost extends EventEmitter {
     const signal = (name) => { try { process.kill(-this.child.pid, name) } catch { try { this.child.kill(name) } catch {} } }
     signal(this.options.stopSignal ?? 'SIGTERM')
     const hard = setTimeout(() => signal('SIGKILL'), graceMs)
+    hard.unref?.()
     await this.exit
     clearTimeout(hard)
     // Anything left in the group (children that outlived the agent) goes too.

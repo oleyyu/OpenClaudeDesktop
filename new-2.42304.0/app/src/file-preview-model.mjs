@@ -3,6 +3,7 @@ import { HIGHLIGHT_LIMITS, isPlainLanguage, normalizeLanguage } from './highligh
 import { FILE_EXTENSION_LANGUAGES, LOCKFILE_LANGUAGES } from './highlight-languages.mjs';
 import { t, tn } from '../electron/i18n/index.mjs';
 import { toFileUrl } from './host-path-model.mjs';
+import { localMediaUrl } from './local-media-url.mjs';
 
 // Highlight tokens describe complete fragments; split without dropping empty
 // lines, CRs, or a token that spans multiple lines. No HTML is interpreted.
@@ -100,7 +101,7 @@ export function fileMediaKind(path = '') {
 // The file:// URL of a local path: the composer's previews, the transcript's image tiles and the Files viewer's
 // <img>/<video>/<audio>. encodeURI leaves '#' and '?' alone, which would cut the path into a fragment or query.
 // host-path-model toFileUrl: unchanged for POSIX paths; a Windows path becomes file:///C:/… (forward slashes).
-export const filePreviewUrl = (filePath, options) => toFileUrl(filePath, options);
+export const filePreviewUrl = (filePath, options) => localMediaUrl(filePath) ?? toFileUrl(filePath, options);
 // The drawn SVG: the shown text as an image (the app CSP allows data: images),
 // so the graphic follows the text the viewer holds and its scripts never run.
 export const svgPreviewUrl = (text) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(String(text ?? ''))}`;

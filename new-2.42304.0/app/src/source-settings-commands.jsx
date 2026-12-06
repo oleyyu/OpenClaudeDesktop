@@ -57,7 +57,7 @@ function CommandEditor({ initial, projectAvailable, onCancel, onSubmit }) {
   };
   const shownError = error || (touched ? problem : '');
   return <SourceDialog open size="md" layer={SETTINGS_LAYER} title={editing ? t('Edit /{name}', { name: initial.name }) : t('New command')} className="ccmd-dialog"
-    description={t('Type / in the composer to run it. The text after the command replaces $ARGUMENTS or {{args}}; without a placeholder it is added at the end.')}
+    description={t('Type / in the composer to run it. Text after it fills $ARGUMENTS or {{args}}, or is appended.')}
     initialFocusRef={nameRef} onClose={() => { if (!saving) onCancel(); }}>
     <form className="ccmd-form" onSubmit={submit} noValidate>
       <label className="ccmd-field"><span className="ccmd-label">{t('Name')}</span>

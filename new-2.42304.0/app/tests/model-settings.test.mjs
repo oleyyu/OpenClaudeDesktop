@@ -115,7 +115,7 @@ test('Settings › Models server-renders per-model rows and the price table on D
   assert.match(html, /<input type="number"[^>]*aria-label="4.1 Flash max output tokens"[^>]*value="8192"/);
   assert.match(html, /aria-label="4.1 Flash temperature"[^>]*value="0.3"/);
   assert.match(html, /aria-label="4.1 Flash default reasoning effort"[^>]*data-value="max"/);
-  assert.ok(html.includes('top_p is not supported by the DeepSeek Harness adapter.'));
+  assert.ok(html.includes('top_p isn’t supported.'));
   assert.match(html, /aria-label="Mine off-peak cache miss price"[^>]*value="1"/);
   assert.match(html, /Reset to official prices<\/span><\/button>/);
   const reset = /<button[^>]*>(?:(?!<button).)*Reset to official prices/.exec(html)[0];
@@ -151,7 +151,9 @@ test('Settings › Models server-renders per-model rows and the price table on D
   assert.equal((codex.match(/>Default<\/span>/g) || []).length, 1, 'only the catalog default carries the badge');
   assert.ok(codex.includes('Frontier agentic coding.'));
   assert.match(codex, /<span data-top-tier="true">Ultra<\/span>/, 'the efforts list Ultra, in the top-tier accent');
-  assert.equal((codex.match(/Fast available/g) || []).length, 1);
+  // port-v02-shell Models cards: the efforts are one range chip (Low – Ultra) and Fast its own chip, beside the name.
+  assert.equal((codex.match(/<span class="msx-chip" data-fast="">Fast<\/span>/g) || []).length, 1);
+  assert.match(codex, /<span class="msx-chip" title="Reasoning efforts: Low · Medium · High · Extra high · Max · Ultra"[^>]*>Low – <span data-top-tier="true">Ultra<\/span><\/span>/);
   assert.equal(codex.includes('Hidden helper'), false, 'hidden catalog entries are not listed');
   for (const name of ['GPT-6 Astra', 'GPT-5.5']) {
     const select = new RegExp(`<button[^>]*role="combobox"[^>]*aria-label="${name.replace('.', '\\.')} default reasoning effort"[^>]*>`).exec(codex)?.[0];
@@ -208,7 +210,7 @@ test('Settings › Models server-renders per-model rows and the price table on D
   // zh-CN: the new copy resolves.
   i18n.setLocale('zh-CN');
   const zh = page('codex', gpt);
-  assert.ok(zh.includes('Codex 模型') && zh.includes('支持快速模式') && zh.includes('推理强度') && zh.includes('自定义端点'), zh.slice(0, 400));
+  assert.ok(zh.includes('Codex 模型') && zh.includes('data-fast="">快速</span>') && zh.includes('推理强度') && zh.includes('自定义端点'), zh.slice(0, 400));
   const zhCustom = render(React.createElement(CodexConnectionGroup, { core: 'Codex', desktopCall: async () => ({}),
     initialView: { available: true, mode: 'custom', baseURL: 'https://relay.example.com/v1', models: ['relay-a'], webSearch: false, hasKey: true } }));
   assert.ok(zhCustom.includes('测试连接') && zhCustom.includes('端点 API 密钥') && zhCustom.includes('只支持 OpenAI Responses API'));

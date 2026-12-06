@@ -75,7 +75,28 @@ function FeedbackButton({ kind, pressed, onRate }) {
   </SourceTooltip>;
 }
 
-function TurnFooter({ identity, turnId, text, completedAtMs, interacted, hovered, focused, rating = null, onFork = null, pin = null }) {
+// Chat lane (0.3 → 0.2 port, 0.3 source-chat-message-actions.jsx r1 order Copy, Good / Bad, Retry, versions): a ghost
+// button in this footer's own look (stf-copy), so the Chat reply toolbar reads as the 0.2 one with two more actions.
+function FooterButton({ label, icon, action, disabled = false, disabledReason, onClick, tabIndex = -1 }) {
+  return <SourceTooltip content={disabled && disabledReason ? disabledReason : label} automatic={true} hoverable={false}>
+    <button type="button" className={`stf-copy stf-${action} ${DISABLED_BUTTON}`} data-cds="Button" data-variant="ghost" data-cds-icon-only="" data-cds-ghost=""
+      {...buttonPressHandlers} data-message-action={action} aria-label={label} disabled={disabled} tabIndex={tabIndex} onClick={onClick}>
+      <span className="stf-button-backdrop" aria-hidden="true"><span data-cds-part="paint" /></span>
+      <Icon name={icon} size={16} />
+    </button>
+  </SourceTooltip>;
+}
+// versions {selectedOption, nOptions, previous, next}: 0.3 cc1aae219 lI's "{n} / {total}" between Previous / Next version.
+function VersionNav({ versions, onStep }) {
+  const option = (versions.selectedOption ?? 0) + 1, total = versions.nOptions ?? 0;
+  return <span className="stf-versions" data-message-action="versions">
+    <FooterButton label={t("Previous version")} icon="CaretLeft" action="previous-version" disabled={option <= 1} onClick={() => onStep(-1)} />
+    <span className="stf-version-count text-muted">{t("{selectedOption} / {totalOptions}", { selectedOption: option, totalOptions: total })}</span>
+    <FooterButton label={t("Next version")} icon="CaretRight" action="next-version" disabled={option >= total} onClick={() => onStep(1)} />
+  </span>;
+}
+
+function TurnFooter({ identity, turnId, text, completedAtMs, interacted, hovered, focused, rating = null, onFork = null, pin = null, retry = null, versions = null }) {
   const root = useRef(null), copyButton = useRef(null), focusRequested = useRef(false);
   const [latched, setLatched] = useState(false);
   const coarse = useCoarseInput(root);
@@ -149,6 +170,10 @@ function TurnFooter({ identity, turnId, text, completedAtMs, interacted, hovered
           <FeedbackButton kind="positive" pressed={rating.value === 'positive'} onRate={rating.onRate} />
           <FeedbackButton kind="negative" pressed={rating.value === 'negative'} onRate={rating.onRate} />
         </>}
+        {/* Chat lane: Retry (a new version of this reply where the core forks at a turn), then the version switcher. */}
+        {retry && typeof retry.onRetry === 'function' && <FooterButton label={t("Retry")} icon="ArrowClockwise" action="retry"
+          disabled={!!retry.disabledReason} disabledReason={retry.disabledReason} onClick={() => retry.onRetry()} />}
+        {versions && typeof versions.onStep === 'function' && versions.nOptions > 1 && <VersionNav versions={versions} onStep={versions.onStep} />}
         <span id={statusId} className="stf-status stf-sr-only" role="status">{announcement}</span>
         {/* Z0 (scroll-messages-current.js:43193): the timestamp is the LAST
             toolbar element, after Copy, so it takes last:pe-0. */}
@@ -165,8 +190,11 @@ function TurnFooter({ identity, turnId, text, completedAtMs, interacted, hovered
 // while the turn runs or when Codex reported no completion time: no <time>.
 // onFork: Fork from here for this finished turn, where the session can fork at a turn (null otherwise).
 // pin: {pinned, onToggle} — Pin as chapter / Unpin chapter for this turn (null where there is nothing to pin).
-export function SourceTurnFooter({ sessionKey, turnId, text = '', completedAtMs = null, interacted = false, hovered = false, focused = false, rating = null, onFork = null, pin = null }) {
+// retry {onRetry, disabledReason?} and versions {selectedOption, nOptions, onStep(±1)}: the Chat lane's reply actions.
+// Chat lane: `notice` (the web search nudge, use-chat-tools.jsx) sits before the footer, in the same row boundary.
+export function SourceTurnFooter({ sessionKey, turnId, text = '', completedAtMs = null, interacted = false, hovered = false, focused = false, rating = null, onFork = null, pin = null, retry = null, versions = null, notice = null }) {
   const identity = JSON.stringify([sessionKey, turnId]);
-  return <TurnFooter key={identity} identity={identity} turnId={turnId} text={text} completedAtMs={completedAtMs}
-    interacted={interacted} hovered={hovered} focused={focused} rating={rating} onFork={onFork} pin={pin} />;
+  const footer = <TurnFooter key={identity} identity={identity} turnId={turnId} text={text} completedAtMs={completedAtMs}
+    interacted={interacted} hovered={hovered} focused={focused} rating={rating} onFork={onFork} pin={pin} retry={retry} versions={versions} />;
+  return notice ? <>{notice}{footer}</> : footer;
 }

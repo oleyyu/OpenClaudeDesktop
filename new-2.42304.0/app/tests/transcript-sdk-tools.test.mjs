@@ -38,10 +38,14 @@ test('engine item types map to the official SDK tool names', () => {
     [{ type: 'dynamicToolCall', namespace: null, tool: 'mcp__linear__get_issue' }, 'mcp__linear__get_issue'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'todo_write' }, 'TodoWrite'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'todowrite' }, 'TodoWrite'],
+    [{ type: 'dynamicToolCall', namespace: null, tool: 'update_steps' }, 'TodoWrite'],
+    [{ type: 'dynamicToolCall', namespace: null, tool: 'Run update_steps' }, 'TodoWrite'],
+    [{ type: 'dynamicToolCall', namespace: null, tool: 'write_todos' }, 'TodoWrite'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'skill' }, 'Skill'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'exit_plan_mode' }, 'ExitPlanMode'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'plan_exit' }, 'ExitPlanMode'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'ask_user_question' }, 'AskUserQuestion'],
+    [{ type: 'dynamicToolCall', namespace: null, tool: 'ask_question' }, 'AskUserQuestion'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'job_output' }, 'TaskOutput'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'job_list' }, 'TaskList'],
     [{ type: 'dynamicToolCall', namespace: null, tool: 'job_kill' }, 'TaskStop'],
@@ -71,6 +75,14 @@ test('inputs carry what the rows read (file_path, command, pattern, url, query, 
   assert.deepEqual(sdkToolInput({ type: 'webSearch', query: 'q', action: { type: 'search' } }), { query: 'q' });
   assert.deepEqual(sdkToolInput({ type: 'dynamicToolCall', namespace: null, tool: 'skill', arguments: { name: 'pdf' } }), { name: 'pdf', skill: 'pdf' });
   assert.deepEqual(sdkToolInput({ type: 'dynamicToolCall', namespace: null, tool: 'run_code', arguments: { code: 'x()' } }), { code: 'x()', command: 'x()' });
+  assert.deepEqual(sdkToolInput({ type: 'dynamicToolCall', namespace: null, tool: 'update_steps', arguments: { steps: [{ title: 'Inspect', status: 'done' }, { title: 'Edit', status: 'in_progress' }] } }).todos, [
+    { content: 'Inspect', status: 'completed' },
+    { content: 'Edit', status: 'in_progress' },
+  ]);
+  assert.deepEqual(sdkToolInput({ type: 'dynamicToolCall', namespace: null, tool: 'write_todos', arguments: { todos: [{ description: 'Scan', status: 'completed' }, { description: 'Fix', status: 'pending' }] } }).todos, [
+    { content: 'Scan', status: 'completed' },
+    { content: 'Fix', status: 'pending' },
+  ]);
   assert.deepEqual(sdkToolInput({ type: 'mcpToolCall', server: 's', tool: 't', arguments: '{"a":1}' }), { a: 1 });
   assert.deepEqual(sdkToolOf(cmd()), { name: 'Bash', input: { command: 'ls -la' } });
 });
@@ -136,4 +148,38 @@ test('D-05: a failed web search or fetch shows its reason; a string error shows 
   assert.deepEqual([edit.status, edit.output], ['error', 'permission denied']);
   const [mcp] = sdkTools({ id: 'm', type: 'mcpToolCall', server: 's', tool: 't', status: 'failed', result: null, error: { message: 'tool crashed' } });
   assert.equal(mcp.output, 'tool crashed');
+});
+
+test('superseded or disconnected update_steps / TodoWrite normalizes stale in_progress to pending in sdkToolInput and todoChecklist', async () => {
+  const { connectionInterrupted, planSuperseded } = await import('../src/item-observation.mjs');
+  const { todoChecklist } = await import('../src/generic-tool-model.mjs');
+  const live = { id: 'u1', type: 'dynamicToolCall', namespace: null, tool: 'update_steps', status: 'completed',
+    arguments: { steps: [{ title: 'Step 1', status: 'completed' }, { title: 'Step 2', status: 'in_progress' }] } };
+  assert.deepEqual(sdkToolInput(live).todos, [{ content: 'Step 1', status: 'completed' }, { content: 'Step 2', status: 'in_progress' }]);
+  assert.deepEqual(todoChecklist(live), [{ step: 'Step 1', status: 'completed' }, { step: 'Step 2', status: 'inProgress' }]);
+
+  const superseded = { ...live, [planSuperseded]: true };
+  assert.deepEqual(sdkToolInput(superseded).todos, [{ content: 'Step 1', status: 'completed' }, { content: 'Step 2', status: 'pending' }]);
+  assert.deepEqual(todoChecklist(superseded), [{ step: 'Step 1', status: 'completed' }, { step: 'Step 2', status: 'pending' }]);
+
+  const disconnected = { ...live, [connectionInterrupted]: true };
+  assert.equal(sdkToolStatus(disconnected).status, 'unknown');
+  assert.deepEqual(sdkToolInput(disconnected).todos, [{ content: 'Step 1', status: 'completed' }, { content: 'Step 2', status: 'pending' }]);
+  assert.deepEqual(todoChecklist(disconnected), [{ step: 'Step 1', status: 'completed' }, { step: 'Step 2', status: 'pending' }]);
+});
+
+test('imported rows of other agents\' tools read as the official rows, also from the old {input} text form', () => {
+  const dyn = (tool, args) => ({ type: 'dynamicToolCall', namespace: null, tool, arguments: args });
+  for (const [tool, name] of [['shell', 'Bash'], ['run_shell_command', 'Bash'], ['exec_command', 'Bash'], ['read_file', 'Read'], ['ReadFile', 'Read'],
+    ['write_file', 'Write'], ['replace', 'Edit'], ['apply_patch', 'Edit'], ['StrReplaceFile', 'Edit'], ['grep_search', 'Grep'], ['search_file_content', 'Grep'],
+    ['glob', 'Glob'], ['list_directory', 'LS'], ['google_web_search', 'WebSearch'], ['SearchWeb', 'WebSearch'], ['web_fetch', 'WebFetch'], ['FetchURL', 'WebFetch']])
+    assert.equal(sdkToolName(dyn(tool, {})), name, tool);
+  assert.deepEqual(sdkToolInput(dyn('shell', { input: 'npm test' })), { command: 'npm test' });
+  assert.deepEqual(sdkToolInput(dyn('read_file', { input: '{"absolute_path":"/w/a.js"}' })), { absolute_path: '/w/a.js', file_path: '/w/a.js' });
+  assert.deepEqual(sdkToolInput(dyn('replace', { input: 'update /w/a.js' })), { file_path: '/w/a.js' });
+  assert.deepEqual(sdkToolInput(dyn('write_file', { input: 'add /w/n.txt' })), { file_path: '/w/n.txt' });
+  assert.deepEqual(sdkToolInput(dyn('google_web_search', { input: 'node zstd' })), { query: 'node zstd' });
+  assert.deepEqual(sdkToolInput(dyn('web_fetch', { input: 'https://e.com/x' })), { url: 'https://e.com/x' });
+  assert.deepEqual(sdkToolInput(dyn('grep_search', { input: '{"pattern":"TODO","dir_path":"/w","include":"*.js"}' })), { pattern: 'TODO', dir_path: '/w', include: '*.js', path: '/w', glob: '*.js' });
+  assert.deepEqual(sdkToolInput(dyn('list_directory', { input: '/w' })), { path: '/w' });
 });

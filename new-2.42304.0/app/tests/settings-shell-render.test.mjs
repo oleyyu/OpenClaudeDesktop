@@ -42,7 +42,8 @@ test('Code: Banners and keep-awake by default, per-type level options, Draw atte
   for (const label of ['Permission requests', 'Questions', 'Task complete'])
     assert.match(control(html, `${label} notification level`), /data-value="banner"/, label);
   assert.match(control(html, 'Keep computer awake while DeepSeek works'), /aria-checked="true"/);
-  assert.match(control(html, 'Keep awake on battery power'), /aria-checked="true"/);
+  assert.match(control(html, 'Keep awake on battery power'), /aria-checked="false"/);
+  assert.match(control(page('code', { keepAwakeOnBattery: true }), 'Keep awake on battery power'), /aria-checked="true"/);
   assert.doesNotMatch(control(html, 'Draw attention on notifications'), /disabled/);
   const off = page('code', { permissionNotifications: 'off', questionNotifications: 'off', keepAwake: false });
   assert.match(control(off, 'Draw attention on notifications'), /disabled=""/);
@@ -50,9 +51,9 @@ test('Code: Banners and keep-awake by default, per-type level options, Draw atte
   assert.doesNotMatch(control(page('code', { permissionNotifications: 'off', questionNotifications: 'badge' }), 'Draw attention on notifications'), /disabled/);
   // No row is disabled for a save in flight; only the original's gates remain.
   for (const label of ['Notification sound', 'Archive inactive sessions', 'Worktree location', 'Interface font']) assert.doesNotMatch(control(html, label), /disabled/, label);
-  // Copy: c71860c77:2188-2212 with DeepSeek substituted and no link; :2316 typographic apostrophe.
-  assert.ok(html.includes('Bypass all permission checks and let DeepSeek work uninterrupted. This works well for workflows like fixing lint errors or generating boilerplate code. Letting DeepSeek run arbitrary commands is risky and can result in data loss, system corruption, or data exfiltration (e.g., via prompt injection attacks).'));
-  assert.ok(html.includes('the app isn’t focused.'));
+  // Copy: concise.mjs shortens the bypass warning and Draw attention description.
+  assert.ok(html.includes('Skip all permission checks. Use with care.'));
+  assert.ok(html.includes('Bounce the Dock icon when input is needed.'));
 });
 
 test('chrome: General / Usage / This computer › System nav, search field without a clear button, every close button named Close; Usage opened directly is stacked', () => {
@@ -61,8 +62,9 @@ test('chrome: General / Usage / This computer › System nav, search field witho
   // B23 shared-19 ZC/BC: Settings (General first, Usage listed), This computer (System, Developer…), Customize.
   // The host's developer-facing pages (Profiles, Harness, Hooks, Core options) sit in an Advanced group, last.
   assert.deepEqual([...nav.matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]), ['Settings', 'This computer', 'Customize', 'Advanced']);
-  assert.deepEqual([...nav.matchAll(/<span>([^<]+)<\/span><\/button>/g)].map(match => match[1]).slice(0, 10),
-    ['General', 'Usage', 'Theme', 'Code', 'Instructions', 'Commands', 'Models', 'System', 'Developer', 'Cores']);
+  // port-v02-shell: Privacy (Export data) sits between General and Usage, as ZC pushes it; Memory follows Usage (shared-19); Cowork port: Settings › Cowork follows Code.
+  assert.deepEqual([...nav.matchAll(/<span>([^<]+)<\/span><\/button>/g)].map(match => match[1]).slice(0, 13),
+    ['General', 'Privacy', 'Usage', 'Memory', 'Theme', 'Code', 'Cowork', 'Instructions', 'Commands', 'Models', 'System', 'Developer', 'Cores']);
   assert.match(nav, /<button aria-current="page"><span[^>]*>[^<]*<\/span><span>General<\/span>/);
   assert.match(nav, /<div class="ss-search"><span[^>]*data-cds="Icon"[^>]*>[^<]*<\/span><input aria-label="Search settings"[^>]*\/><\/div>/, 'icon + input only');
   assert.equal(html.includes('Clear settings search'), false);
@@ -78,7 +80,7 @@ test('chrome: General / Usage / This computer › System nav, search field witho
     // Customization pages (C1–C6) join the Settings and This computer groups; Customize stays last.
     // Harness (DeepSeek Harness profile overlays) is listed only on a core with harnessProfile; the fixture is Codex.
     // Hooks (hooks/list) is listed on a core with hooksList: the Codex fixture lists it, the DeepSeek core doesn't.
-    assert.deepEqual(tabs, ['General', 'Usage', 'Theme', 'Code', 'Instructions', 'Commands', 'Models', 'System', 'Developer', 'Cores', 'Skills', 'Connectors', 'Plugins', 'Hooks', 'Profiles']);
+    assert.deepEqual(tabs, ['General', 'Privacy', 'Usage', 'Memory', 'Theme', 'Code', 'Cowork', 'Instructions', 'Commands', 'Models', 'System', 'Developer', 'Cores', 'Skills', 'Connectors', 'Plugins', 'Hooks', 'Profiles']);
     const deepseek = page('preferences', {}, { boot: { connected: true, models: [], core: { engine: 'deepseek', capabilities: {} } } });
     assert.ok([...deepseek.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(match => match[1]).includes('Harness'));
     assert.equal([...deepseek.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(match => match[1]).includes('Hooks'), false);
@@ -159,8 +161,8 @@ test('Code › Browser: Browser tools gates Open links and Keep cookies; Session
   const ids = settingIds(html), at = ids.indexOf('agentPreview');
   // B39: then Allowed sites (cdc95db1a m) with its secondary sm Manage button.
   assert.deepEqual(ids.slice(at, at + 4), ['agentPreview', 'previewLinks', 'previewStorage', 'previewAllowedSites']);
-  assert.match(html, /Sites where DeepSeek can use its Browser tools without a permission prompt\./);
-  assert.match(html, /without a permission prompt\.[\s\S]*?<button[^>]*data-variant="secondary"[^>]*data-size="sm"[^>]*>(?:(?!<\/button>)[\s\S])*Manage/);
+  assert.match(html, /<div id="[^"]+" data-settings-desc="">Sites allowed without asking\.<\/div>/);
+  assert.match(html, /data-setting-id="previewAllowedSites"[^>]*>(?:(?!data-setting-id=)[\s\S])*?data-settings-desc="">Sites allowed without asking\.<\/div><\/div><div class="ss-control"><button[^>]*data-variant="secondary"[^>]*data-size="sm"[^>]*>(?:(?!<\/button>)[\s\S])*Manage/);
   assert.match(control(html, 'Browser tools'), /aria-checked="true"/);
   assert.match(control(html, 'Open links in built-in browser'), /aria-checked="true"/);
   const cookies = /<div class="sselect[^"]*"[^>]*>(?:(?!<\/div>)[\s\S])*?aria-label="Keep cookies"[\s\S]*?<\/button>/.exec(html)?.[0] ?? '';

@@ -38,7 +38,7 @@ export function workflowSettingsGroup({ config, boot, engine, shownValue, save, 
     : resolved.disabledBy === 'env' ? t('Set by {variable}.', { variable: envBool(boot?.workflowEnv?.CLAUDE_CODE_DISABLE_WORKFLOWS) === true ? 'CLAUDE_CODE_DISABLE_WORKFLOWS' : 'CLAUDE_CODE_WORKFLOWS' }) : '';
   const rows = [
     row('dynamicWorkflows', t('Dynamic workflows'),
-      <>{t('Let DeepSeek write scripts that run many agents in parallel for complex tasks. Workflows can use a lot of your usage limit quickly.')}{masterNote && <span className="ss-workflow-note"> {masterNote}</span>}</>,
+      <>{t('Let DeepSeek run many agents in parallel for complex tasks. Uses your limit quickly.')}{masterNote && <span className="ss-workflow-note"> {masterNote}</span>}</>,
       <SettingSwitch label={t('Dynamic workflows')} checked={resolved.enabled} disabled={!!masterNote} onChange={(value) => save('dynamicWorkflows', value)} />,
       { searchText: t('Let DeepSeek write scripts that run many agents in parallel for complex tasks.') }),
   ];
@@ -51,7 +51,7 @@ export function workflowSettingsGroup({ config, boot, engine, shownValue, save, 
   const runnerNote = nativeEngine ? t('{core}’s own engine doesn’t use this setting. Choose OpenClaude Desktop as the Workflow engine to apply it.', { core: name }) : '';
   // A core without a command sandbox (ZCode, an ACP agent without sandbox-exec): OpenClaude Desktop's engine runs its agents
   // with approvals off, so outside Bypass the agent refuses every command that could change something.
-  const unconfinedNote = coreSandboxed(engine) === false ? t('Outside Bypass permissions, these workflow agents can run only read-only commands: {core} has no sandbox to run the others in.', { core: name }) : '';
+  const unconfinedNote = coreSandboxed(engine) === false ? t('Outside Bypass permissions, workflow agents run only read-only commands ({core} has no sandbox).', { core: name }) : '';
   const withNote = (text) => unconfinedNote ? <>{text}<span className="ss-workflow-note"> {unconfinedNote}</span></> : text;
   if (hasNativeWorkflowEngine(engine)) {
     const choice = workflowEngineChoice(engine, shown('workflowEngines'));
@@ -122,7 +122,7 @@ export function workflowSettingsGroup({ config, boot, engine, shownValue, save, 
       <SourceSelect label={t('Workflow agents’ model')} align="end" className="sselect-width-220" disabled={resolved.subagentModel.source === 'env' || !!runnerNote}
         value={resolved.subagentModel.source === 'env' ? resolved.subagentModel.value : resolved.subagentModel.value || ''}
         onChange={(value) => save('workflowSubagentModels', { ...(shown('workflowSubagentModels') || {}), [coreId]: value || null }, 'workflowSubagentModel')}
-        items={[{ value: '', label: t('Session model') }, ...models.map((model) => ({ value: model.model, label: model.displayName || model.model })),
+        items={[{ value: '', label: t('Session model') }, ...models.filter((model) => model.hidden !== true || model.model === resolved.subagentModel.value).map((model) => ({ value: model.model, label: model.displayName || model.model })),
           ...(resolved.subagentModel.source === 'env' && !models.some((model) => model.model === resolved.subagentModel.value) ? [{ value: resolved.subagentModel.value, label: resolved.subagentModel.value }] : [])]} />,
       { indent: true, searchText: t('Used unless a script picks a model for an agent.') }),
   );

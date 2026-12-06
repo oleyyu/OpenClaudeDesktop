@@ -51,8 +51,8 @@ test('approvalPolicy "never": every would-be card is a reject with a reason; all
   assert.equal(decide({ ...defaultPermission(), mode: 'ask' }, { permission: 'bash', patterns: ['ls'] }, { ...ctx, noUser: true }).action, 'reject')
 })
 
-test('code_desktop_* is allowed by the session ruleset in every mode (MiMo background actors); a user or tool-selection deny still wins', () => {
-  const rules = (mode, options = {}) => sessionRules({ ...defaultPermission(), mode }, { readTools: FLAVORS.mimo.readTools, modeRules: true, appToolsPrefix: 'code_desktop_', ...options })
+test('code_desktop_* is allowed by the session ruleset in every mode; a user or tool-selection deny still wins', () => {
+  const rules = (mode, options = {}) => sessionRules({ ...defaultPermission(), mode }, { readTools: FLAVORS.opencode.readTools, modeRules: true, appToolsPrefix: 'code_desktop_', ...options })
   for (const mode of ['auto', 'ask', 'acceptEdits', 'plan', 'chat', 'review', 'bypass']) {
     assert.equal(evaluateRules(rules(mode), 'code_desktop_preview_open', '*'), 'allow', mode)
     assert.equal(evaluateRules(rules(mode), 'code_desktop_run_in_terminal', '*'), 'allow', mode)
@@ -86,7 +86,7 @@ function bridgeFor(flavor, clientName, { appTools = false } = {}) {
   return { home, cwd, bridge, calls, patches }
 }
 
-for (const flavor of ['opencode', 'mimo']) {
+for (const flavor of ['opencode']) {
   test(`${flavor}: a workflow agent's asks are refused with a reason, never a card; its question tool is off and a question is answered`, async () => {
     const { cwd, bridge, calls, patches } = bridgeFor(flavor, 'code-desktop-workflows')
     const thread = await bridge.createThread({ cwd, approvalPolicy: 'never', sandbox: 'read-only' })
@@ -149,8 +149,8 @@ for (const flavor of ['opencode', 'mimo']) {
   })
 }
 
-test('mimo: a thread\'s ruleset allows code_desktop_* when the tools server is attached', async () => {
-  const { cwd, bridge, patches } = bridgeFor('mimo', 'code-desktop', { appTools: true })
+test('opencode: a thread\'s ruleset allows code_desktop_* when the tools server is attached', async () => {
+  const { cwd, bridge, patches } = bridgeFor('opencode', 'code-desktop', { appTools: true })
   const thread = await bridge.createThread({ cwd, approvalPolicy: 'untrusted', sandbox: 'workspace-write', codeDesktop: { permissionMode: 'ask' } })
   const rules = patches.at(-1) ?? thread.rules()
   assert.equal(evaluateRules(rules, 'code_desktop_read_terminal', '*'), 'allow')

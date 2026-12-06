@@ -4,6 +4,7 @@ export { SourceFileBreadcrumb } from './source-file-breadcrumb.jsx';
 import { readFileView, rememberFileView } from './generated/code-current/file-view-memory.mjs';
 import { suppressKeyRepeat } from './generated/code-editor-current/keyboard-repeat.mjs';
 import { imagePng } from './response-image-model.mjs';
+import { copyableImage } from './local-media-url.mjs';
 import { fileDownloadPlan } from './file-download-model.mjs';
 import { SourceFileGoToLine } from "./source-file-go-to-line.jsx";
 import { SourceFileEditor } from "./source-file-editor.jsx";
@@ -740,7 +741,7 @@ export function SourceFileViewer({ file, presentation = "pane", displayPath, ful
     else if (item.action === "download-file") onDownload?.(file.text);
     // R4i-files FI1 (files-12): 2.42304.0 c26fb8b6b Le — addSuccess "Image copied to clipboard." (wxBR7bytpr), addError
     // "Couldn’t copy image." (mpiKUCMipZ). addSuccess is the neutral CDS toast here (source-routines-shared-adapters).
-    else if (item.action === 'copy-image') void Promise.resolve().then(() => onCopyImage(imagePng(loadedImage.element)))
+    else if (item.action === 'copy-image') void Promise.resolve().then(() => copyableImage(loadedImage.element)).then((image) => onCopyImage(imagePng(image)))
       .then(() => toasts?.add(t('Image copied to clipboard.'), { variant: 'neutral' }), () => toasts?.add(t('Couldn’t copy image.'), { variant: 'danger' }));
     else fileMenu?.select(item, file.path);
   };

@@ -36,7 +36,7 @@ test("a pack folder is inspected without installing, then installed, registered 
   assert.deepEqual([summary.id, summary.name, summary.version, summary.runsCode, summary.downloadsAgent, summary.replaces], ["kimi", "Kimi Code", "1.0.0", true, true, null]);
   assert.deepEqual(summary.capabilities, ["customization", "toolSelection"], "only true flags with sane names are kept");
   assert.equal(fs.existsSync(path.join(data, "extensions")), false, "inspect installs nothing");
-  assert.equal(coreById("kimi").pack, undefined, "still the built-in descriptor");
+  assert.equal(coreById("kimi"), null, "not registered until installed");
 
   await packs.install(summary.token);
   assert.equal(changes(), 1);
@@ -175,7 +175,7 @@ test("removing a pack unregisters it and moves a session on it back to the DeepS
   packs.remove("kimi");
   assert.equal(fs.existsSync(path.join(data, "extensions/kimi")), false);
   assert.equal(config.core, "deepseek");
-  assert.equal(coreById("kimi").pack, undefined, "back to the built-in descriptor");
+  assert.equal(coreById("kimi"), null, "pack-only core is unregistered");
   assert.throws(() => packs.remove("kimi"), /Unknown extension pack/);
 });
 
@@ -213,11 +213,10 @@ test("a pack keeps its assistant name (sanitized like the name) and its sign-in 
 
 test("an installed pack without an assistant name keeps the built-in core's, never DeepSeek's", async () => {
   const { root, packs } = setup();
-  await packs.install((await packs.inspect(makePack(path.join(root, "p")))).token);
-  assert.equal(coreById("kimi").pack.version, "1.0.0");
-  assert.equal(coreById("kimi").assistant, "Kimi");
-  // Kimi's two device-code regions (kimi.com, kimi.ai).
-  assert.deepEqual(coreById("kimi").login.deviceCode.map((entry) => entry.type), ["chatgptDeviceCode", "chatgptDeviceCode"], "and its sign-in options");
+  await packs.install((await packs.inspect(makePack(path.join(root, "p"), { core: { id: "opencode", name: "OpenCode", engine: "opencode", vendor: "OpenCode", models: "Any model" } }))).token);
+  assert.equal(coreById("opencode").pack.version, "1.0.0");
+  assert.equal(coreById("opencode").assistant, "OpenCode");
+  assert.ok(coreById("opencode").login.browser.length > 0, "and its sign-in options");
 });
 
 test("the built Extension Packs (work/agents/*/packs) carry their core's assistant name and sign-in options", () => {
@@ -247,10 +246,10 @@ test("a pack's sessionStore (Settings › Storage) is checked, and a pack withou
   const { root } = setup();
   const own = validatePack(makePack(path.join(root, "store"), { core: { sessionStore: { files: ["sessions/*/<id>/**", "../x/<id>"] } } })).core;
   assert.deepEqual(own.sessionStore, { files: ["sessions/*/<id>/**"] });
-  const bad = validatePack(makePack(path.join(root, "store-bad"), { core: { sessionStore: { database: "/etc" } } })).core;
+  const bad = validatePack(makePack(path.join(root, "store-bad"), { core: { id: "opencode", name: "OpenCode", engine: "opencode", sessionStore: { database: "/etc" } } })).core;
   assert.equal(bad.sessionStore, undefined);
   registerCores([{ ...bad, bridge: { ...bad.bridge, path: "/x" } }]);
-  assert.deepEqual(coreById("kimi").sessionStore, { files: ["sessions/*/<id>/**"] }, "the built-in Kimi layout");
+  assert.deepEqual(coreById("opencode").sessionStore, { database: "~/.local/share/opencode" }, "the built-in OpenCode layout");
 });
 
 test("Codex is a bundled pack: offered until added, added like any pack, and a choice of it made before is kept", async () => {
@@ -288,4 +287,22 @@ test("a bundled pack added from an older OpenClaude Desktop is replaced by the a
   assert.equal(coreById("codex").pack.version, "0.155.1");
   assert.deepEqual(await packs.upgradeBundled(), ["codex"]);
   assert.equal(coreById("codex").pack.version, "0.162.1");
+});
+
+test("U-18: the Add-pack dialog's Supports row names features, never the raw implies keys", async () => {
+  const { packCapabilityLabels } = await import("../src/extension-pack-capabilities.mjs");
+  const { t, setLocale } = await import("../electron/i18n/index.mjs");
+  const manifest = JSON.parse(fs.readFileSync(new URL("../extensions/codex/manifest.json", import.meta.url), "utf8"));
+  const flags = Object.keys(manifest.core.implies).filter((key) => manifest.core.implies[key] === true);
+  const labels = packCapabilityLabels(flags);
+  assert.ok(labels.length > 0);
+  for (const label of labels) assert.ok(!flags.includes(label), `${label} is a raw key`);
+  assert.deepEqual(packCapabilityLabels(["customization", "toolSelection", "madeUpFlag"]), [], "protocol-only and unknown flags are left out");
+  assert.deepEqual(packCapabilityLabels(["sideQuestion", "btwChildSessions"]), ["Side chat"], "two flags for one feature show it once");
+  try {
+    setLocale("zh-CN");
+    for (const label of labels) assert.notEqual(t(label), label, `${label} has a zh-CN entry`);
+  } finally { setLocale("en-US"); }
+  const source = fs.readFileSync(new URL("../src/source-extension-import.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /pack\.capabilities\.map/, "the dialog no longer renders the keys themselves");
 });

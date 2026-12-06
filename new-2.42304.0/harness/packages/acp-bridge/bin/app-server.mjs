@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { detectAdapter } from '../src/agents/index.js'
 import { serve } from '../src/server.js'
 
-// An Extension Pack names its agent in bridge/pack.json ({"agent": "gemini"}): the explicit id wins
+// An Extension Pack names its agent in bridge/pack.json ({"agent": "antigravity"}): the explicit id wins
 // over detection from the agent program.
 try {
   const pack = JSON.parse(fs.readFileSync(new URL('../pack.json', import.meta.url), 'utf8'))

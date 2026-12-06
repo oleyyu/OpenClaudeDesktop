@@ -4,20 +4,32 @@
 // Visible copy only: accessible names ("Message DeepSeek", ...) never read it.
 import { normalizePersona, PERSONA_DEFAULT } from '../electron/prefs/persona.mjs';
 import { greetingName, greetingText } from './home-model.mjs';
-import { getAssistantName } from '../electron/i18n/index.mjs';
+import { getAssistantName, subscribeAssistantName } from '../electron/i18n/index.mjs';
 
 export const DEFAULT_ASSISTANT_NAME = 'DeepSeek';
 let persona = PERSONA_DEFAULT;
+let snapshot = persona;
 const listeners = new Set();
+const notify = () => { for (const listener of [...listeners]) listener(); };
+
+// When the user has no custom persona name, switching cores changes the default assistant name in place:
+// mint a new frozen snapshot reference so useSyncExternalStore(usePersona) re-renders subscribers.
+subscribeAssistantName(() => {
+  if (!persona.assistantName) {
+    snapshot = Object.freeze({ ...persona });
+    notify();
+  }
+});
 
 export function setPersona(value) {
   const next = normalizePersona(value);
   if (Object.keys(next).every(key => next[key] === persona[key])) return persona;
   persona = Object.freeze(next);
-  for (const listener of [...listeners]) listener();
+  snapshot = persona;
+  notify();
   return persona;
 }
-export function getPersona() { return persona; }
+export function getPersona() { return snapshot; }
 export const getSnapshot = getPersona;
 export function subscribe(listener) {
   listeners.add(listener);

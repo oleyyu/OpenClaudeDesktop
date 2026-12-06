@@ -105,24 +105,31 @@ async function missingCreatable(realRoot, lexical) {
     return (await fs.stat(parent)).isDirectory();
   } catch { return false; }
 }
-async function readFile(root, relative, { force = false, documentBytes = false } = {}) {
+async function readFile(root, relative, { force = false, documentBytes = false, allowOutside = false } = {}) {
   const requested = relative;
   let target;
   try {
     target = await scopedPath(root, relative);
   } catch (error) {
     if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
-      // A missing path that lexically leaves the workspace is still refused as outside.
+      // A missing path that lexically leaves the workspace is still refused unless allowOutside is set.
       let creatable;
       try {
         const realRoot = await fs.realpath(root), lexical = path.resolve(realRoot, relative);
-        if (!within(lexical, realRoot)) return { path: requested, unavailable: "outside_root" };
+        if (!within(lexical, realRoot))
+          return allowOutside ? { path: requested, unavailable: "missing", creatable: false } : { path: requested, unavailable: "outside_root" };
         creatable = await missingCreatable(realRoot, lexical);
       } catch { return { path: requested, unavailable: "read_error" }; }
       return { path: requested, unavailable: "missing", creatable };
     }
-    if (/outside the selected workspace/.test(error?.message ?? "")) return { path: requested, unavailable: "outside_root" };
-    return { path: requested, unavailable: "read_error" };
+    // With allowOutside (only the Files viewer's read, main.cjs "file" / "file:document-bytes") a file outside the
+    // working directory is read from its real path instead of the outside_root card. Other callers (artifacts, writes,
+    // the tree, search) keep the traversal guard.
+    if (/outside the selected workspace/.test(error?.message ?? "")) {
+      if (!allowOutside) return { path: requested, unavailable: "outside_root" };
+      try { target = await fs.realpath(path.resolve(await fs.realpath(root), relative)); }
+      catch { return { path: requested, unavailable: "read_error" }; }
+    } else return { path: requested, unavailable: "read_error" };
   }
   try {
     const stat = await fs.stat(target);

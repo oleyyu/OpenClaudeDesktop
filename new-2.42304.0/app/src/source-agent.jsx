@@ -86,6 +86,8 @@ export function SourceAgentTool({item,context,inGroup,Step,defaultOpen,forcedOpe
           {agent.model && <span className="sag-model">{agent.model}</span>}
           {running && agent.toolCallCount>0 && <span className="sag-activity">{agent.model?'· ':''}{agent.latestToolName} · {agent.toolCallCount}</span>}
           {agent.status==='stopped' && <span className="sag-outcome">{t("Stopped")}</span>}
+          {agent.status==='denied' && <span className="sag-outcome">{t("Denied")}</span>}
+          {agent.status==='unknown' && <span className="sag-outcome">{t("Status unavailable")}</span>}
         </>}
         {running && <span className="source-sr-only">{t("running")}</span>}
         <Icon name="CaretRight" size={16} className="sag-caret"/>
@@ -132,17 +134,31 @@ function AgentComposer({name,onSend}) {
   </form>;
 }
 export function SourceTasksPane({transcriptView="normal",state,sessionId,views=[],onBack,onClose,onOpen,onLoad,onMessage,canMessage,renderItem,headerCenter,controls,background}) {
-  const current=views.at(-1),pane=useRef(null),load=useRef(onLoad);load.current=onLoad;
+  const rawCurrent=views.at(-1),pane=useRef(null),load=useRef(onLoad);load.current=onLoad;
   const [loadState,setLoadState]=useState({id:null,pending:false,error:null});
+  const item=rawCurrent && (state.items[rawCurrent.ownerId || sessionId] || []).find(item=>item.id===rawCurrent.toolId);
+  const agent=rawCurrent && agentView(state,item||{},rawCurrent.threadId);
   useEffect(()=>{
-    if(!current?.threadId)return;
-    let live=true;setLoadState({id:current.threadId,pending:true,error:null});
-    load.current(current.threadId).then(()=>{if(live)setLoadState({id:current.threadId,pending:false,error:null});},error=>{if(live)setLoadState({id:current.threadId,pending:false,error:error.message});});
+    if(!rawCurrent?.threadId)return;
+    let live=true;setLoadState({id:rawCurrent.threadId,pending:true,error:null});
+    load.current(rawCurrent.threadId).then(()=>{if(live)setLoadState({id:rawCurrent.threadId,pending:false,error:null});},error=>{if(live)setLoadState({id:rawCurrent.threadId,pending:false,error:error.message});});
     return()=>{live=false;};
-  },[current?.threadId,state.approvalConnectionEpoch]);
-  useLayoutEffect(()=>{pane.current?.querySelector('.source-pane-header button')?.focus({preventScroll:true});},[current?.threadId]);
-  const item=current && (state.items[current.ownerId || sessionId] || []).find(item=>item.id===current.toolId);
-  const agent=current && agentView(state,item||{},current.threadId);
+  },[rawCurrent?.threadId,state.approvalConnectionEpoch]);
+  const prevStatusRef=useRef({id:null,status:null});
+  useEffect(()=>{
+    const tid=rawCurrent?.threadId ?? null, nextStatus=agent?.status ?? null;
+    const prev=prevStatusRef.current;
+    prevStatusRef.current={id:tid,status:nextStatus};
+    if(!tid || prev.id !== tid)return;
+    const wasLive=prev.status==='running' || prev.status==='unknown';
+    const isTerminal=nextStatus==='completed' || nextStatus==='failed' || nextStatus==='stopped' || nextStatus==='denied';
+    if(!wasLive || !isTerminal)return;
+    let live=true;
+    Promise.resolve(load.current(tid)).catch(error=>{if(live)setLoadState(cur=>cur.id===tid?{...cur,error:error?.message||String(error)}:cur);});
+    return()=>{live=false;};
+  },[rawCurrent?.threadId,agent?.status]);
+  useLayoutEffect(()=>{pane.current?.querySelector('.source-pane-header button')?.focus({preventScroll:true});},[rawCurrent?.threadId]);
+  const current=rawCurrent && agent?.name && agent.name !== t('Agent') && agent.name !== rawCurrent.description ? { ...rawCurrent, description: agent.name } : rawCurrent;
   const spawns=(state.items[sessionId] || []).filter(item=>item.type==='collabAgentToolCall' && item.tool==='spawnAgent');
   // rw (cccc2cf0a :12505-12522, mounted :13790): "Clear finished tasks" leads the header's trailing controls while
   // the task list shows (not under a sub-agent view), disabled rather than hidden when nothing has finished.

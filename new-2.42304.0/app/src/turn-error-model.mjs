@@ -1,4 +1,5 @@
 import { t } from "../electron/i18n/index.mjs";
+import { isClaudeSignInText } from "./claude-signin-model.mjs";
 // Failed-turn presentation for Codex TurnError (work/codex-schema-0.155.1/ts/v2/
 // TurnError.ts {message, codexErrorInfo, additionalDetails, misalignment};
 // CodexErrorInfo.ts). Copy is the 2.2553.1 source category table
@@ -12,7 +13,8 @@ import { t } from "../electron/i18n/index.mjs";
 // source classifier (shared-9 NF) reads.
 export const TURN_ERROR_CATEGORIES = Object.freeze([
   "rate_limit", "server_rate_limit", "overloaded", "server_error", "network",
-  "auth", "context_length", "invalid_request", "billing", "output_token_limit", "misalignment", "safety_block", "session_budget", "unknown",
+  "auth", "context_length", "invalid_request", "billing", "output_token_limit", "misalignment", "safety_block", "session_budget",
+  "permission", "request_too_large", "unknown",
 ]);
 
 // DeepSeek Harness failure codes (LlmFailure.code) the bridge keeps in
@@ -56,9 +58,19 @@ export function classifyTurnError(info) {
     // sandboxError / threadRollbackFailed / other: no source category states the same cause.
     default: return "unknown";
   }
-  // Object variants carry {httpStatusCode}; every one is a transport failure.
-  if (info && typeof info === "object" && NETWORK_VARIANTS.some((key) => own(info, key))) return "network";
+  // Object variants carry {httpStatusCode}: a transport failure, unless the upstream answered with an HTTP error, which
+  // classifies by its status (429 server_rate_limit, 529 overloaded, 5xx server_error, 401 auth, 402 billing,
+  // 403 permission, 413 request_too_large, other 4xx invalid_request).
+  if (info && typeof info === "object" && NETWORK_VARIANTS.some((key) => own(info, key))) {
+    const status = turnErrorStatus(info);
+    return status !== undefined && status >= 400 ? statusCategory(status) : "network";
+  }
   return "unknown";
+}
+export function statusCategory(status) {
+  return status === 429 ? "server_rate_limit" : status === 529 ? "overloaded" : status >= 500 ? "server_error"
+    : status === 401 ? "auth" : status === 402 ? "billing" : status === 403 ? "permission" : status === 413 ? "request_too_large"
+      : status >= 400 ? "invalid_request" : "unknown";
 }
 
 // shared-9 OF: rate_limit (and extra_usage_required) use the usage icon.
@@ -99,7 +111,10 @@ const TABLE = Object.freeze({
   // Z.output_token_limit (shared-18 _r.outputTokenLimit, c1298 X.outputTokenLimit
   // "Ask Claude to continue, …"): the hint names DeepSeek.
   output_token_limit: { headline: t("Response exceeded the output limit"),
-    hint: t("Ask DeepSeek to continue, or break the task into smaller steps."), retryHelps: true },
+    get hint() { return t("Ask DeepSeek to continue, or break the task into smaller steps."); }, retryHelps: true },
+  permission: { headline: t("Access denied"), hint: t("You don’t have access to this resource — check your permissions."), retryHelps: false },
+  request_too_large: { headline: t("Request is too large"), hint: t("An attachment is too large. Start a new session to continue."),
+    rewindHint: t("An attachment is too large. Rewind to remove it, then send your message again."), retryHelps: false },
   // Codex's precaution stop (tui chatwidget/misalignment_policy.rs MISALIGNMENT_POLICY_TITLE / _DESCRIPTION): only a
   // new chat, or an explicit acknowledgment of the findings when Codex offers one, continues.
   misalignment: { headline: t("Chat stopped as a precaution"), markerLabel: t("Chat stopped as a precaution"),
@@ -158,6 +173,7 @@ export function presentTurnError(category, { message = "", canRewind = false } =
   const row = TABLE[key];
   let { hint, retryHelps } = row;
   if (key === "context_length" && canRewind) hint = CONTEXT_LENGTH_REWIND_HINT;
+  if (key === "request_too_large" && canRewind) hint = row.rewindHint;
   if (key === "unknown") {
     const status = textStatus(message);
     retryHelps = status === undefined || status === 429 || status >= 500;
@@ -169,7 +185,7 @@ export function presentTurnError(category, { message = "", canRewind = false } =
   // rewindHelps: the context is full and the session can go back to an earlier point (c3e34355f on() 'Rewind').
   return Object.freeze({ category: key, headline: row.headline, markerLabel: row.markerLabel ?? row.headline, hint, retryHelps,
     compactHelps: key === "context_length", modelSwitchHelps: key === "overloaded", icon: turnErrorIcon(key),
-    ...(key === "context_length" && canRewind ? { rewindHelps: true } : {}) });
+    ...((key === "context_length" || key === "request_too_large") && canRewind ? { rewindHelps: true } : {}) });
 }
 
 // The category for a whole TurnError: a DeepSeek quota code is billing
@@ -187,7 +203,9 @@ export function turnErrorCategory(error) {
   // nothing) whose upstream status is 401 ("unexpected status 401 Unauthorized: Missing bearer or basic
   // authentication"). That is a sign-in problem, not a network one, so it gets the auth card and its Sign in.
   if ((category === "network" || category === "unknown") && (turnErrorStatus(error?.codexErrorInfo) === 401
-    || textStatus(error?.message) === 401 || UNAUTHENTICATED.test(error?.message || "")))
+    || textStatus(error?.message) === 401 || UNAUTHENTICATED.test(error?.message || "")
+    // Claude Code (OpenCode's claude-agent) asking for a new sign-in, from a bridge that reported it as 'other'.
+    || isClaudeSignInText(error?.message)))
     return "auth";
   return category;
 }
@@ -267,6 +285,9 @@ export function normalizeTurnError(error) {
     codexErrorInfo: error.codexErrorInfo ?? null,
     additionalDetails: typeof error.additionalDetails === "string" ? error.additionalDetails : null,
     ...misalignmentOf(error),
+    // The core's sign-in to offer for it (opencode-bridge: claude-agent when Claude Code lost its sign-in).
+    ...(typeof error.codeDesktop?.signInProvider === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(error.codeDesktop.signInProvider)
+      ? { codeDesktop: { signInProvider: error.codeDesktop.signInProvider } } : {}),
   };
 }
 // TurnError.misalignment (MisalignmentErrorDetails {errorType, detailedExplanation, steer: {message}}), bounded as

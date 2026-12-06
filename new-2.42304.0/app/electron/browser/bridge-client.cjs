@@ -122,10 +122,11 @@ class ChromeBridgeClient extends EventEmitter {
   }
 
   getStatus(options) { return this.request("get_status", {}, options); }
-  /** options.allowedHosts: the sites the call may act on (the extension's sites.js); omitted, it isn't limited. */
+  /** options.allowedHosts: the sites the call may act on (the extension's sites.js); omitted, it isn't limited.
+   * options.writeHosts: the sites a javascript_tool write: true may run on in this call; omitted, none. */
   executeTool(name, args = {}, options = {}) {
-    const { allowedHosts, ...rest } = options;
-    return this.request("execute_tool", { name, args, ...(Array.isArray(allowedHosts) ? { allowedHosts } : {}) }, rest);
+    const { allowedHosts, writeHosts, ...rest } = options;
+    return this.request("execute_tool", { name, args, ...(Array.isArray(allowedHosts) ? { allowedHosts } : {}), ...(Array.isArray(writeHosts) ? { writeHosts } : {}) }, rest);
   }
   close() { this.socket.end(); }
 }

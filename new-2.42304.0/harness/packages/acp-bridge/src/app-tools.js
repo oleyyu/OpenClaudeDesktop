@@ -43,8 +43,18 @@ export const APP_TOOL_NAMES = Object.freeze([
   'key', 'hold_key', 'open_application', 'switch_display', 'wait', 'computer_batch',
   // agent-tools/browser.mjs: the Claude in Chrome tools, on pages in the user's own Chrome (chrome_ prefixed: preview
   // already has navigate / read_page / find on this server).
-  'chrome_tabs_context_mcp', 'chrome_tabs_create_mcp', 'chrome_navigate', 'chrome_read_page', 'chrome_find', 'chrome_form_input',
-  'chrome_computer', 'chrome_javascript_tool', 'chrome_browser_batch',
+  'chrome_tabs_context_mcp', 'chrome_tabs_create_mcp', 'chrome_navigate', 'chrome_read_page', 'chrome_get_page_text', 'chrome_screenshot', 'chrome_resize_window', 'chrome_find', 'chrome_form_input',
+  'chrome_computer', 'chrome_javascript_tool', 'chrome_read_console_messages', 'chrome_read_network_requests', 'chrome_browser_batch',
+  // agent-tools/project-knowledge.mjs (w13-chatfn-projects): a Chat or Cowork project's knowledge search.
+  'project_knowledge_search',
+  // agent-tools/chat-artifacts.mjs (w13-chatfn-artifacts): a Chat's artifacts (create / update / rewrite, versioned).
+  'artifacts',
+  // W13 (the w13-chatfn-tools review fixed the list): agent-tools/cowork.mjs (w13-coworkfn-tools), scheduled-tasks.mjs
+  // (w13-coworkfn-schedtools), skills-cowork.mjs, past-chats.mjs (w13-chatfn-memory).
+  'request_cowork_directory', 'allow_cowork_file_delete', 'present_files', 'launch_code_session',
+  'create_scheduled_task', 'list_scheduled_tasks', 'update_scheduled_task', 'delete_scheduled_task', 'run_scheduled_task', 'list_task_runs',
+  'propose_skills', 'save_skill',
+  'conversation_search', 'recent_chats',
 ])
 
 /** {name, command, args, env, instructions} (env holds the socket and token; instructions text or null) or null. */
@@ -67,6 +77,28 @@ export function appToolsServer(env = process.env) {
     // adapter with appToolsInstructions the bridge adds them to the prompt it already appends (server.js launchConfig).
     instructions: typeof value.instructions === 'string' && value.instructions.trim() ? value.instructions.trim().slice(0, 20000) : null,
   }
+}
+
+/**
+ * The chrome-devtools server (app/electron/devtools-mcp/index.cjs: Google's chrome-devtools-mcp on the app's preview tabs)
+ * from CODE_DESKTOP_DEVTOOLS_MCP_SERVER, {name, command, args, env}, or null. A session that gets code_desktop gets it too.
+ */
+export function devtoolsServer(env = process.env) {
+  const raw = env?.CODE_DESKTOP_DEVTOOLS_MCP_SERVER
+  if (typeof raw !== 'string' || !raw) return null
+  let value
+  try { value = JSON.parse(raw) } catch { return null }
+  if (!value || typeof value.command !== 'string' || !value.command || !Array.isArray(value.args) || value.args.some((arg) => typeof arg !== 'string')) return null
+  const own = value.env && typeof value.env === 'object' && !Array.isArray(value.env) ? Object.entries(value.env).filter(([, item]) => typeof item === 'string') : []
+  return { name: typeof value.name === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value.name) ? value.name : 'chrome-devtools', command: value.command, args: [...value.args], env: Object.fromEntries(own) }
+}
+
+/** The chrome-devtools ACP stdio mcpServers entry (null without one); ELECTRON_RUN_AS_NODE in the command where the agent drops it. */
+export function acpDevtoolsServer(server, { runAsNodeInCommand = false, launcherDir = null, platform = process.platform } = {}) {
+  if (!server) return null
+  let entry = { name: server.name, command: server.command, args: [...server.args], env: { ...server.env } }
+  if (runAsNodeInCommand) entry = withRunAsNodeInCommand(entry, platform, { launcherDir })
+  return { ...entry, env: Object.entries(entry.env).map(([name, value]) => ({ name, value })) }
 }
 
 /** The start token a thread/start or thread/fork carries (params.config[SESSION_CONFIG_KEY]), else null. */

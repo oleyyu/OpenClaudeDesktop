@@ -180,7 +180,7 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
         if (!id) return EMPTY_TURN_TAIL;
         const items = state?.items?.[id] ?? [];
         const next = codeTurnTail({ items, latestPromptId: latestPromptId ?? undefined, activeTurnId: state?.active?.[id] ?? null,
-          turnErrors: state?.turnErrors?.[id] ?? null, agentLifecycle: state?.agentLifecycle ?? {} });
+          turnErrors: state?.turnErrors?.[id] ?? null, interruptedTurns: state?.interruptedTurns?.[id] ?? null, agentLifecycle: state?.agentLifecycle ?? {} });
         const previous = tails.current.get(id);
         // c1ebb1aa4 Wt keeps the previous tail while Bt holds.
         if (previous && turnTailEqual(previous, next)) return previous;

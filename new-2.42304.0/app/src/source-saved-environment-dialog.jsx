@@ -23,7 +23,7 @@ import './source-saved-environment-dialog.css';
 // the recent folders not yet listed (fn Er: basename labels, the parent folder as description when basenames collide),
 // "No recent folders" when there are none, and the "Choose…" footer action opening the native picker; with no folder the
 // field shows fn's empty box (cd8823d73 H without text, aria-hidden).
-export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, initialSettings = {}, environments = [], recentFolders = [], call, onSave, onDelete, onClose, onVariables }) {
+export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, initialSettings = {}, environments = [], recentFolders = [], call, onSave, onDelete, onDeleteAsk, onClose, onVariables }) {
   const [opening] = useState(() => environmentDraft(editing?.target ?? initialTarget, ['local'], editing?.settings ?? initialSettings, editing?.name));
   const [draft, setDraft] = useState(opening), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [confirm, setConfirm] = useState(null), [repository, setRepository] = useState(null);
@@ -69,6 +69,18 @@ export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, in
     try { await onSave({ name: name.trim(), target, settings: draft.settings }); onClose(); }
     catch (reason) { setError(reason.message); setConfirm(null); }
     finally { setBusy(false); }
+  };
+  // 0.3 → 0.2 port (ca690a791 I `Ii`): with onDeleteAsk (main.jsx's environment delete runner) Delete environment is busy
+  // ("Checking sessions…") while it looks for sessions started from the environment; it answers true when it handled the
+  // delete (its own question, or a cancel), else the plain confirm follows. The answer is dropped once the dialog goes.
+  const [checking, setChecking] = useState(false), askEpoch = useRef(0);
+  useEffect(() => () => { askEpoch.current += 1; }, []);
+  const askDelete = () => {
+    if (!editing || !onDeleteAsk) { setConfirm('delete'); return; }
+    const epoch = askEpoch.current, current = () => askEpoch.current === epoch;
+    setChecking(true);
+    const settle = handled => { if (!current()) return; setChecking(false); if (!handled) setConfirm('delete'); };
+    onDeleteAsk(editing, onClose, current).then(settle, () => settle(false));
   };
   const remove = async () => {
     if (busy) return;
@@ -136,7 +148,7 @@ export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, in
                 {error && <div className="text-footnote text-danger" role="alert">{error}</div>}
               </div>
               <EnvironmentFooter align={editing ? 'between' : 'end'}>
-                {editing && <Button variant="ghost" className="text-danger" disabled={busy} onClick={() => setConfirm('delete')}>{t('Delete environment')}</Button>}
+                {editing && <Button variant="ghost" className="text-danger" disabled={busy} busy={checking} aria-label={checking ? t('Checking sessions…') : undefined} onClick={() => { if (!checking) askDelete(); }}>{t('Delete environment')}</Button>}
                 <div className="flex gap-sm"><Button variant="secondary" disabled={busy} onClick={requestClose}>{t('Cancel')}</Button><Button variant="primary" busy={busy} disabled={!valid || busy} type="submit">{t(editing ? 'Save' : 'Create environment')}</Button></div>
               </EnvironmentFooter>
             </div>

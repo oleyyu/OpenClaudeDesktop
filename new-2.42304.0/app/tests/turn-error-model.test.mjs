@@ -13,8 +13,16 @@ test("every CodexErrorInfo variant maps to a source category (c1298b0ba Z)", () 
     cyberPolicy: "safety_block", misalignmentPolicyViolation: "misalignment", threadRollbackFailed: "unknown", sandboxError: "unknown", other: "unknown",
   };
   for (const [info, category] of Object.entries(expected)) assert.equal(classifyTurnError(info), category, info);
-  for (const key of ["httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected", "responseTooManyFailedAttempts"])
-    assert.equal(classifyTurnError({ [key]: { httpStatusCode: 502 } }), "network", key);
+  for (const key of ["httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected", "responseTooManyFailedAttempts"]) {
+    assert.equal(classifyTurnError({ [key]: { httpStatusCode: null } }), "network", key);
+    assert.equal(classifyTurnError({ [key]: {} }), "network", key);
+    assert.equal(classifyTurnError({ [key]: { httpStatusCode: 502 } }), "server_error", key);
+    assert.equal(classifyTurnError({ [key]: { httpStatusCode: 429 } }), "server_rate_limit", key);
+    assert.equal(classifyTurnError({ [key]: { httpStatusCode: 529 } }), "overloaded", key);
+    assert.equal(classifyTurnError({ [key]: { httpStatusCode: 403 } }), "permission", key);
+    assert.equal(classifyTurnError({ [key]: { httpStatusCode: 413 } }), "request_too_large", key);
+    assert.equal(classifyTurnError({ [key]: { httpStatusCode: 404 } }), "invalid_request", key);
+  }
   assert.equal(classifyTurnError({ activeTurnNotSteerable: { turnKind: "review" } }), "unknown");
   for (const value of [null, undefined, "", "__proto__", 42, {}, []]) assert.equal(classifyTurnError(value), "unknown");
 });
@@ -26,6 +34,8 @@ test("presentation copies the source strings and retry/icon rules", () => {
     hint: "Try again in a moment, or switch to a different model.", retryHelps: true, compactHelps: false, modelSwitchHelps: true, icon: "warning" });
   assert.equal(presentTurnError("server_rate_limit").markerLabel, "Server was temporarily limiting requests");
   assert.equal(presentTurnError("server_rate_limit").hint, "Too many requests right now — try again in a moment.");
+  assert.deepEqual([presentTurnError("permission").headline, presentTurnError("permission").retryHelps], ["Access denied", false]);
+  assert.equal(presentTurnError("request_too_large", { canRewind: true }).hint, "An attachment is too large. Rewind to remove it, then send your message again.");
   assert.equal(presentTurnError("context_length").hint, "This chat is too long to continue. Start a new chat.");
   assert.equal(presentTurnError("context_length").markerLabel, "Context window was full");
   assert.equal(presentTurnError("context_length").retryHelps, false);
@@ -288,6 +298,7 @@ test("a signed-out request's 401 is an auth failure with Sign in, not a network 
   assert.equal(turnErrorCategory({ message: "x", codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 401 } } }), "auth");
   assert.equal(describeTurnError(stream, { signIn: true }).signIn, true);
   // Other transport failures keep their category.
-  assert.equal(turnErrorCategory({ message: "stream closed", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 502 } } }), "network");
+  assert.equal(turnErrorCategory({ message: "stream closed", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } } }), "network");
+  assert.equal(turnErrorCategory({ message: "HTTP 403", codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 403 } } }), "permission");
   assert.equal(turnErrorCategory({ message: "boom", codexErrorInfo: "other" }), "unknown");
 });

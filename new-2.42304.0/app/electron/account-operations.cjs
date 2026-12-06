@@ -2,8 +2,8 @@
 const {coreError}=require('./codex.cjs');
 const {coreForEngine,coreSupports}=require('./core-registry.mjs');
 const i18n=require('./i18n/index.mjs');
-function createAccountOperations({getClient,openExternal,onState=()=>{},onAccount=()=>{}}) {
-  let state={phase:'idle',login:null,error:''},attempt=null,epoch=0,readRevision=0,accountSnapshot=null;
+function createAccountOperations({getClient,openExternal,onState=()=>{},onAccount=()=>{},onModels=null,modelsDelay=250}) {
+  let state={phase:'idle',login:null,error:'',notice:''},attempt=null,epoch=0,readRevision=0,accountSnapshot=null,modelsTimer=null;
   const accountChanged=value=>{accountSnapshot=value;onAccount(value);};
   const publish=patch=>{state={...state,...patch};onState(state);return state;};
   const current=t=>attempt===t&&t.epoch===epoch&&t.owner===getClient();
@@ -19,12 +19,26 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
     }catch(error){if(owner!==getClient()||generation!==epoch||revision!==readRevision)return null;throw error;}
   }
 
+  // A sign-in or sign-out changes what a core lists (OpenCode's providers, an ACP agent's account models), and model/list
+  // is otherwise read only on connect: once the change settles (a burst of account/updated is one read) the list is read
+  // again and handed to onModels (main.cjs: initial.models and the renderers' {kind:'models'}). Codex's catalog is built
+  // in main.cjs connect (custom endpoint, config.toml models), so it is left to a reconnect.
+  function modelsChanged(owner=getClient()) {
+    if(typeof onModels!=='function'||coreForEngine(owner?.serverInfo?.engine).id==='codex')return;
+    clearTimeout(modelsTimer);const generation=epoch;
+    modelsTimer=setTimeout(async()=>{
+      modelsTimer=null;
+      try{const result=await owner.request('model/list',{limit:100});if(owner===getClient()&&generation===epoch&&Array.isArray(result?.data))onModels(result.data,owner);}catch{}
+    },modelsDelay);
+    modelsTimer.unref?.();
+  }
   async function finish(t,event) {
     if(!current(t))return;
     attempt=null;readRevision++;
     if(!event.success){publish({phase:'idle',login:null,error:event.error||'Sign-in failed. Try again.'});return;}
     // signedInAt: when a sign-in last succeeded here, so an older 'Authentication failed' card reads 'Signed in again'.
     const generation=epoch;publish({phase:'refreshing',login:null,error:'',signedInAt:Date.now()});
+    modelsChanged(t.owner);
     try {await refresh(t.owner);if(generation===epoch&&t.owner===getClient()&&!attempt)publish({phase:'idle',error:''});}
     catch(error){if(generation===epoch&&t.owner===getClient()&&!attempt)publish({phase:'idle',error:error.message});}
   }
@@ -36,11 +50,11 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
     const owner=getClient();
     const mismatch=keyTypeMismatch(owner,options.codeDesktop?.template,apiKey);if(mismatch)throw mismatch;
     readRevision++;
-    publish({phase:'starting',login:null,error:''});
+    publish({phase:'starting',login:null,error:'',notice:''});
     try {
       await owner.start();
       await owner.request('account/login/start',{type:'apiKey',apiKey,...(options.codeDesktop&&typeof options.codeDesktop==='object'?{codeDesktop:options.codeDesktop}:{})});
-      publish({phase:'refreshing',login:null,error:'',signedInAt:Date.now()});
+      publish({phase:'refreshing',login:null,error:'',signedInAt:Date.now()});modelsChanged(owner);
       await refresh(owner);publish({phase:'idle',error:''});
       return state;
     } catch(error){
@@ -75,7 +89,7 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
     if(!['chatgpt','chatgptDeviceCode'].includes(type))throw Error('Unsupported sign-in method.');
     if(state.phase!=='idle'||attempt)throw Error('Finish or cancel the current account operation first.');
     const t={owner:getClient(),epoch,login:null,early:new Map()};attempt=t;readRevision++;
-    publish({phase:'starting',login:null,error:''});
+    publish({phase:'starting',login:null,error:'',notice:''});
     try {
       await t.owner.start();requireCurrent(t);
       // codeDesktop: a bridge core's sign-in option (e.g. which provider's browser sign-in, core descriptor `login`).
@@ -92,8 +106,9 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
       if(type==='chatgptDeviceCode'&&(typeof result.userCode!=='string'||!result.userCode))throw coreError(t.owner,'{core} returned an invalid device code.');
       // codeDesktop.openedByAgent: the agent opened its own sign-in tab (MiMo), so a second one would only confuse;
       // acceptsCode: the provider's page may end on a one-time code to paste back (codeDesktop/login/code).
-      const opened=result.codeDesktop?.openedByAgent===true,acceptsCode=result.codeDesktop?.acceptsCode===true;
-      t.login={...t.login,url:target,...(type==='chatgptDeviceCode'?{userCode:result.userCode}:{}),...(opened?{openedByAgent:true}:{}),...(acceptsCode?{acceptsCode:true}:{})};publish({login:t.login});
+      // connecting: nothing to sign in to in a browser (OpenCode reusing Claude Code's existing sign-in); the row waits.
+      const connecting=result.codeDesktop?.connecting===true,opened=connecting||result.codeDesktop?.openedByAgent===true,acceptsCode=result.codeDesktop?.acceptsCode===true;
+      t.login={...t.login,url:target,...(type==='chatgptDeviceCode'?{userCode:result.userCode}:{}),...(opened?{openedByAgent:true}:{}),...(connecting?{connecting:true}:{}),...(acceptsCode?{acceptsCode:true}:{})};publish({login:t.login});
       if(!opened)await openExternal(target);if(current(t))publish({error:''});
       return state;
     } catch(error) {
@@ -140,25 +155,30 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
     try{await t.owner.request('codeDesktop/login/code',{loginId:t.login.loginId,code:code.trim()});return state;}
     catch(error){if(current(t))publish({error:error.message});throw error;}
   }
-  async function logout(confirmed) {
+  // provider: one sign-in of a bridge core (account/read's <flavor>.providers[].id, e.g. OpenCode's 'openai',
+  // 'claude-agent' or a saved key's 'deepseek'): account/logout codeDesktop.provider removes only that one.
+  async function logout(confirmed,provider) {
     if(confirmed!==true)throw Error('Confirm sign out first.');
+    if(provider!==undefined&&provider!==null&&(typeof provider!=='string'||!provider.trim()||provider.length>200))throw Error('Choose a sign-in to sign out of.');
     if(state.phase!=='idle'||attempt)throw Error('Finish or cancel the current account operation first.');
-    const owner=getClient(),generation=epoch;readRevision++;publish({phase:'signingOut',error:''});
+    const owner=getClient(),generation=epoch;readRevision++;publish({phase:'signingOut',error:'',notice:''});
     try {
       await owner.start();if(owner!==getClient()||generation!==epoch)throw coreError(owner,'The {core} connection changed. Try again.');
-      await owner.request('account/logout',{});
+      const result=await owner.request('account/logout',provider?{codeDesktop:{provider:provider.trim()}}:{});
       if(owner!==getClient()||generation!==epoch)return state;
+      // codeDesktop.notice: what signing out here left signed in (OpenCode 2.x: Claude Code's own `claude auth logout`).
+      const notice=typeof result?.codeDesktop?.notice==='string'?result.codeDesktop.notice.slice(0,500):'';
       // The logout succeeded, but an environment-provided credential may remain.
       // Invalidate the old snapshot; only account/read determines the new identity.
-      accountChanged(null);await refresh(owner);
-      if(owner===getClient()&&generation===epoch)publish({phase:'idle',login:null,error:''});
+      accountChanged(null);modelsChanged(owner);await refresh(owner);
+      if(owner===getClient()&&generation===epoch)publish({phase:'idle',login:null,error:'',notice});
       return state;
     }catch(error){if(owner===getClient()&&generation===epoch)publish({phase:'idle',error:error.message});throw error;}
   }
   function observe(event) {
-    if(event.kind==='connection'&&!event.connected){epoch++;readRevision++;attempt=null;accountSnapshot=null;publish({phase:'idle',login:null,error:''});return;}
+    if(event.kind==='connection'&&!event.connected){epoch++;readRevision++;attempt=null;accountSnapshot=null;clearTimeout(modelsTimer);modelsTimer=null;publish({phase:'idle',login:null,error:''});return;}
     if(event.method==='account/updated'){
-      const owner=getClient(),generation=epoch;
+      const owner=getClient(),generation=epoch;modelsChanged(owner);
       void refresh(owner).catch(error=>{if(owner===getClient()&&generation===epoch)publish({error:error.message});});return;
     }
     if(event.method!=='account/login/completed')return;
@@ -174,8 +194,17 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
     try{const result=await refresh(owner);if(owner===getClient()&&generation===epoch)publish({phase:'idle',error:''});return result;}
     catch(error){if(owner===getClient()&&generation===epoch)publish({phase:'idle',error:error.message});throw error;}
   }
-  return {snapshot:()=>state,accountSnapshot:()=>accountSnapshot,observe,start,cancel,reopen,logout,refresh,
-    run(p={}){if(p.operation==='cancel')return cancel();if(p.operation==='code')return submitCode(p.code);if(p.operation==='open')return reopen();if(p.operation==='logout')return logout(p.confirmed);if(p.operation==='refresh')return refreshAction();throw Error('Unsupported account operation.');}};
+  // Restores a warm pooled core's remembered account snapshot without an RPC round-trip, cancelling any pending auth
+  // operation belonging to the previous core.
+  function restore(snapshot) {
+    epoch++; readRevision++; attempt = null; clearTimeout(modelsTimer); modelsTimer = null;
+    accountSnapshot = snapshot ?? null;
+    publish({ phase: 'idle', login: null, error: '', notice: '' });
+    onAccount(accountSnapshot);
+    return accountSnapshot;
+  }
+  return {snapshot:()=>state,accountSnapshot:()=>accountSnapshot,observe,start,cancel,reopen,logout,refresh,restore,
+    run(p={}){if(p.operation==='cancel')return cancel();if(p.operation==='code')return submitCode(p.code);if(p.operation==='open')return reopen();if(p.operation==='logout')return logout(p.confirmed,p.provider);if(p.operation==='refresh')return refreshAction();throw Error('Unsupported account operation.');}};
 }
 // A per-token account: signed in with an API key (Codex account.type "apiKey"), Codex's managed Amazon Bedrock login
 // ("amazonBedrock": AWS bills and limits it, tui status/card.rs), or a custom endpoint that needs no sign-in
@@ -183,6 +212,36 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
 function perTokenAccount(account){
   if(!account||typeof account!=='object')return false;
   return account.account?.type==='apiKey'||account.account?.type==='amazonBedrock'||(!account.account&&account.requiresOpenaiAuth===false);
+}
+// Live capability override for capabilities.perTokenBilling once an account snapshot is known.
+// initialize computes perTokenBilling only once at startup; switching between API key and OAuth in the same process
+// must both set true (OAuth -> API key) and clear back to false (API key -> OAuth or signed out on an OAuth core).
+// Cores that always bill per token (descriptor.implies.perTokenBilling === true: DeepSeek, OpenCode, MiMo) stay true.
+function perTokenBillingPatch(serverInfo,account){
+  if(!account||typeof account!=='object')return {};
+  const descriptor=coreForEngine(serverInfo?.engine);
+  if(descriptor.implies?.perTokenBilling===true)return {};
+  if(perTokenAccount(account))return {perTokenBilling:true};
+  if(account.account?.type==='chatgpt')return {perTokenBilling:false};
+  if(!account.account&&account.requiresOpenaiAuth===true&&(descriptor.login?.browser?.length>0||descriptor.login?.deviceCode?.length>0))
+    return {perTokenBilling:false};
+  return {};
+}
+const hasRateLimitBucket=value=>!!value&&typeof value==='object'&&((typeof value.limitId==='string'&&!!value.limitId.trim())||value.primary!=null||value.secondary!=null||value.credits!=null||value.individualLimit!=null||value.spendControlReached!=null||(typeof value.rateLimitReachedType==='string'&&!!value.rateLimitReachedType.trim()));
+function hasRateLimitData(result){
+  if(!result||typeof result!=='object')return false;
+  if(result.ordinaryUsageAllowed===false||result.rateLimitResetCredits!=null||result.rateLimitUpsell!=null)return true;
+  if(hasRateLimitBucket(result.rateLimits))return true;
+  const byId=result.rateLimitsByLimitId;
+  return !!byId&&typeof byId==='object'&&!Array.isArray(byId)&&Object.values(byId).some(hasRateLimitBucket);
+}
+// Bridges (acp-bridge formatRateLimits(null)) answer a per-token account's account/rateLimits/read with an empty shell
+// instead of Codex's -32600 refusal: tag codeDesktop.perTokenBilling when no actual quota bucket came back so Usage
+// renders the per-token message on the very first frame (without affecting Coding Plan keys that return real buckets).
+function markPerTokenRateLimits(result,account){
+  if(!result||typeof result!=='object'||!perTokenAccount(account)||hasRateLimitData(result))return result;
+  if(result.codeDesktop?.perTokenBilling===true)return result;
+  return {...result,codeDesktop:{...(result.codeDesktop&&typeof result.codeDesktop==='object'?result.codeDesktop:{}),perTokenBilling:true}};
 }
 // The empty, valid answers to a per-token account's refused account/rateLimits/read and account/usage/read (Codex
 // 0.155.1 GetAccountRateLimitsResponse / GetAccountTokenUsageResponse; Codex answers "chatgpt authentication
@@ -204,4 +263,4 @@ function perTokenRefusal(method,error,{serverInfo,account}={}){
   if(coreForEngine(serverInfo?.engine).kind!=='native'||coreSupports(serverInfo,'perTokenBilling'))return null;
   return perTokenUsage(method,account);
 }
-module.exports={createAccountOperations,perTokenAccount,perTokenUsage,perTokenRefusal};
+module.exports={createAccountOperations,perTokenAccount,perTokenBillingPatch,markPerTokenRateLimits,perTokenUsage,perTokenRefusal};

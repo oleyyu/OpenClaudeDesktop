@@ -29,7 +29,9 @@ test("Local has no plain 'Environment settings' row; Code › Sessions keeps Wor
 test("forking the open session (⌥⌘O, its row's Fork, Fork from here) opens the fork, as /fork does", async () => {
   const main = await read("main.jsx");
   const fork = main.slice(main.indexOf('      case "fork": {'), main.indexOf('      case "open-terminal":'));
-  assert.match(fork, /if \(currentRef\.current === target\.id && expected\.connectionId === stopLive\.current\.connectionId && stopLive\.current\.connected\) \{\n\s+navigate\(fork\.id\);/);
+  assert.match(fork, /if \(currentRef\.current === target\.id && expected\.connectionId === stopLive\.current\.connectionId && stopLive\.current\.connected\) \{\n\s+setForkToOpen\(\{ id: fork\.id, from: target\.id, seq: loadSeq\.current, /);
+  // It opens once the fork's sessionMetadata has rendered, so a Chat fork keeps its surface (chat-lane.test.mjs).
+  assert.match(main, /navigate\(forkToOpen\.id\);/);
 });
 
 test("the Assistant icon picker sits below its label instead of scrolling Settings sideways", async () => {

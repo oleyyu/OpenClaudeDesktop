@@ -29,7 +29,13 @@ import {
   sortAscendingShown, sortAscendingStored,
 } from './generated/code-current/sidebar-filter-controls.mjs';
 import { normalizeSidebarPreferences } from './sidebar-model.js';
-import { sessionListNotAtDefaults, sessionListResetSteps, CODE_ROUTINES_SECTION_HOST } from './sidebar-filter-current-model.mjs';
+import { sessionListNotAtDefaults, sessionListResetSteps, CODE_ROUTINES_SECTION_HOST, routinesItemOffered, nextRoutinesLatch, routinesItemShown } from './sidebar-filter-current-model.mjs';
+import { useCodeRoutineRows, useRoutinesSectionShown } from './source-sidebar-routines.jsx';
+import { hasCodeRoutines } from './sidebar-routines-model.mjs';
+import { hd as routinesCopy } from './generated/routines-shared/shared-16-B0xHzPjj.mjs';
+import { t } from '../electron/i18n/index.mjs';
+import { Icon } from './icons';
+import { SourceTooltip } from './source-tooltip';
 
 export { sidebarNestedCommands, sidebarViewAllValue } from './sidebar-filter-current-model.mjs';
 
@@ -49,7 +55,7 @@ export function writeSessionsEmptyGroups(emptyGroups) {
  * ascending / metadata / empty groups); `listRef`: the list element (gU moves focus to its first heading after a
  * keyboard regroup).
  */
-export function SourceCodeSidebarFilter({ preferences, listRef }) {
+export function SourceCodeSidebarFilter({ preferences, listRef, extraGroupBy = null, groupByCore = false, groupByModel = false, onExtraGroupBy = null, otherCoresToggle = null }) {
   const { handle, hasBody, triggerProps } = useLazyMenu();
   const [state, setState] = useState(CLOSED_FILTER_STATE);
   useSidebarRegroupFocus(listRef, state);
@@ -72,11 +78,32 @@ export function SourceCodeSidebarFilter({ preferences, listRef }) {
   const intl = useStartIntl();
   const comfortable = useCdsDensity() === 'comfortable';
   const marked = useMemo(() => ({ ...triggerProps, className: FILTER_TRIGGER_MARKER }), [triggerProps]);
+  const otherHidden = otherCoresToggle?.hidden === true;
+  const otherLabel = otherHidden ? t('Show other cores’ chats') : t('Hide other cores’ chats');
   return <>
+    {otherCoresToggle?.offered && (
+      <span className={otherHidden ? 'flex' : trailingControlClass(false, false)}>
+        <SourceTooltip content={otherLabel} hoverable={false}>
+          <button
+            type="button"
+            className="code-icon-button df-chrome-btn relative -my-1"
+            aria-label={otherLabel}
+            aria-pressed={otherHidden}
+            data-row-action=""
+            data-other-cores-toggle=""
+            data-hidden={otherHidden ? '' : undefined}
+            onClick={(event) => { event.stopPropagation(); event.preventDefault(); otherCoresToggle.onToggle?.(); }}
+          >
+            <Icon name={otherHidden ? 'EyeSlash' : 'Eye'} size={14} />
+          </button>
+        </SourceTooltip>
+      </span>
+    )}
     <span className={trailingControlClass(state.open, false)}>
       {SidebarFilterTrigger({ handle, triggerProps: marked, open: state.open, label: intl.formatMessage(sidebarFilterMessages.groupAndSort), comfortable, sm: false, id })}
     </span>
-    {hasBody && <SessionListFilterMenu handle={handle} open={state.open} onOpenChange={onOpenChange} onRegroup={onRegroup} preferences={preferences} />}
+    {hasBody && <SessionListFilterMenu handle={handle} open={state.open} onOpenChange={onOpenChange} onRegroup={onRegroup} preferences={preferences}
+      extraGroupBy={extraGroupBy} groupByCore={groupByCore} groupByModel={groupByModel} onExtraGroupBy={onExtraGroupBy} />}
   </>;
 }
 
@@ -94,29 +121,53 @@ export function SourceCodeSidebarFilter({ preferences, listRef }) {
  *   dt  "not at defaults" (sU shows Reset disabled while !dt), ft the reset.
  * mt's telemetry (claudeai.desktop.sidebar_settings.opened) and We's are not sent (D17).
  */
-export function SessionListFilterMenu({ handle, open, onOpenChange, onRegroup, preferences }) {
+export function SessionListFilterMenu({ handle, open, onOpenChange, onRegroup, preferences, extraGroupBy = null, groupByCore = false, groupByModel = false, onExtraGroupBy = null }) {
   const prefs = normalizeSidebarPreferences(preferences);
   const intl = useStartIntl(), direction = useDirection();
   const statusGrouping = useStatusGrouping();
   const { overlayEnabled } = useSidebarOverlayGate();
   const desktop = useIsDesktopApp();
-  const groupOptions = useMemo(() => sidebarCurrentGroupOptions({ intl, statusGrouping, customDisabled: overlayEnabled }), [intl, statusGrouping, overlayEnabled]);
+  const groupOptions = useMemo(() => {
+    const base = sidebarCurrentGroupOptions({ intl, statusGrouping, customDisabled: overlayEnabled });
+    if (!groupByCore && !groupByModel) return base;
+    const noneIdx = base.findIndex(([value]) => value === 'none');
+    const extras = [...(groupByCore ? [['core', t('Core')]] : []), ...(groupByModel ? [['model', t('Model')]] : [])];
+    return noneIdx >= 0 ? [...base.slice(0, noneIdx), ...extras, ...base.slice(noneIdx)] : [...base, ...extras];
+  }, [intl, statusGrouping, overlayEnabled, groupByCore, groupByModel]);
   const sortOptions = useSidebarSortOptions();
   const { groupBy, sortBy, ascending, showMetadata: metadata, showEmptyGroups: emptyGroups } = prefs;
-  const shown = groupByShown(groupBy, overlayEnabled);
+  const shown = extraGroupBy || groupByShown(groupBy, overlayEnabled);
   const fallback = groupByShown(defaultGroupBy('code', desktop), overlayEnabled);
   // nt: `fe(e)` (ip; its `V("active")` for Status is moot: the sections layout lists active sessions only), then the
   // regroup when the group-by changed.
-  const onGroupBy = (next, keyboard = false) => { writeSessionsGroupBy('code', next); if (groupBy !== next) onRegroup?.(keyboard); };
+  const onGroupBy = (next, keyboard = false) => {
+    if (next === 'core' || next === 'model') {
+      onExtraGroupBy?.(next);
+      if (shown !== next) onRegroup?.(keyboard);
+      return;
+    }
+    onExtraGroupBy?.(null);
+    writeSessionsGroupBy('code', next);
+    if (shown !== next) onRegroup?.(keyboard);
+  };
   const onSortBy = (next) => writeSessionsSortBy('code', next);
   const onAscending = (next) => writeSessionsAscending(sortAscendingStored(sortBy, next));
   // ft, in its order: Sort by recency, Descending, Empty groups off, the regroup, then the cleared group-by (ap).
+  // 0.3 port: Show › Routines (oU se = ie || r && ae over sidebar-filter-current-model.mjs), toggling the routines
+  // section's `shown` (source-sidebar-routines.jsx useRoutinesSectionShown).
+  const routineRows = useCodeRoutineRows();
+  const [routinesShown, setRoutinesShown] = useRoutinesSectionShown();
+  const routinesOffered = CODE_ROUTINES_SECTION_HOST && routinesItemOffered({ hasCodeRoutines: hasCodeRoutines(routineRows), shown: routinesShown });
+  const [routinesLatched, setRoutinesLatched] = useState(false);
+  const latch = nextRoutinesLatch(open, routinesOffered, routinesLatched);
+  if (latch !== routinesLatched) setRoutinesLatched(latch);
   const onReset = (event) => {
     const steps = sessionListResetSteps({ shown, fallback, sortBy, ascending, emptyGroups });
     if (steps.sortBy) onSortBy(steps.sortBy);
     if (steps.descending) onAscending(false);
     if (steps.emptyGroupsOff) writeSessionsEmptyGroups(false);
     if (steps.regroup) onRegroup?.(event?.detail === 0);
+    onExtraGroupBy?.('reset');
     clearSessionsGroupBy('code');
   };
   return <CdsDropdown.Root handle={handle} open={open} onOpenChange={(next, details) => onOpenChange(next, details?.trigger?.id)}>
@@ -126,7 +177,8 @@ export function SessionListFilterMenu({ handle, open, onOpenChange, onRegroup, p
         sortOptions={sortOptions} sortBy={sortBy} onSortBy={onSortBy}
         ascending={sortAscendingShown(sortBy, ascending)} onAscending={onAscending}
         metadata={metadata} onMetadata={() => writeSessionsMetadata(!metadata)}
-        routinesAvailable={CODE_ROUTINES_SECTION_HOST} emptyGroupsAvailable emptyGroups={emptyGroups} onEmptyGroups={() => writeSessionsEmptyGroups(!emptyGroups)}
+        routinesAvailable={routinesItemShown({ open, offered: routinesOffered, latched: latch })} routines={routinesShown} onRoutines={() => setRoutinesShown(!routinesShown)} routinesCopy={routinesCopy}
+        emptyGroupsAvailable emptyGroups={emptyGroups} onEmptyGroups={() => writeSessionsEmptyGroups(!emptyGroups)}
         resetAvailable={sessionListNotAtDefaults({ shown, fallback, sortBy, ascending, emptyGroups })} onReset={onReset} />
     </CdsDropdown.Popup>
   </CdsDropdown.Root>;

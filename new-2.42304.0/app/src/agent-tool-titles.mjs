@@ -68,6 +68,18 @@ const TITLES = {
     const files = sentFiles(args);
     return { verbs: [t("Sending"), t("Sent"), t("Failed to send")], meta: files.length === 1 ? baseName(files[0]) : files.length ? tn(files.length, "{count} file", "{count} files") : null };
   },
+  request_cowork_directory: () => ({ verbs: [t("Asking to access a folder"), t("Asked to access a folder"), t("Failed to request folder access")], meta: null }),
+  allow_cowork_file_delete: () => ({ verbs: [t("Asking to delete a file"), t("Asked to delete a file"), t("Failed to request file deletion")], meta: null }),
+  present_files: () => ({ verbs: [t("Sharing files"), t("Shared files"), t("Failed to share files")], meta: null }),
+  launch_code_session: () => ({ verbs: [t("Opening Claude Code"), t("Opened Claude Code"), t("Failed to open Claude Code")], meta: null }),
+  save_skill: () => ({ verbs: [t("Saving skill"), t("Saved skill"), t("Failed to save skill")], meta: null }),
+  propose_skills: () => ({ verbs: [t("Suggesting skills"), t("Suggested skills"), t("Failed to suggest skills")], meta: null }),
+  list_scheduled_tasks: () => ({ verbs: [t("Listing scheduled tasks"), t("Listed scheduled tasks"), t("Failed to list scheduled tasks")], meta: null }),
+  create_scheduled_task: () => ({ verbs: [t("Creating scheduled task"), t("Created scheduled task"), t("Failed to create scheduled task")], meta: null }),
+  update_scheduled_task: () => ({ verbs: [t("Updating scheduled task"), t("Updated scheduled task"), t("Failed to update scheduled task")], meta: null }),
+  delete_scheduled_task: () => ({ verbs: [t("Deleting scheduled task"), t("Deleted scheduled task"), t("Failed to delete scheduled task")], meta: null }),
+  run_scheduled_task: () => ({ verbs: [t("Starting scheduled task"), t("Started scheduled task"), t("Failed to start scheduled task")], meta: null }),
+  list_task_runs: () => ({ verbs: [t("Listing scheduled task runs"), t("Listed scheduled task runs"), t("Failed to list scheduled task runs")], meta: null }),
   // The terminal tools (agent-tools/terminal.mjs); official 2.2553.1 terminal wording ("Failed to start command in
   // terminal", "Failed to read terminal", "Failed to list terminal tabs").
   run_in_terminal: (args) => ({ verbs: [t("Running in terminal"), t("Ran in terminal"), t("Failed to start command in terminal")], meta: firstLine(args.command) || str(args.title) || null }),
@@ -112,10 +124,15 @@ const TITLES = {
   // tabs", javascript_tool "Running page script", …); computer by its action (EI), a batch by its steps (XI / AI).
   chrome_navigate: (args) => ({ ...(CHROME_HISTORY[str(args.url)] ?? { verbs: [t("Opening a page"), t("Opened a page"), t("Couldn’t open the page")] }), meta: CHROME_HISTORY[str(args.url)] ? null : host(args.url) }),
   chrome_read_page: (args) => ({ verbs: args.filter === "interactive" ? [t("Reading page (interactive)"), t("Read page (interactive)"), t("Couldn’t read page")] : [t("Reading page"), t("Read page"), t("Couldn’t read page")], meta: str(args.ref_id) || null }),
+  chrome_get_page_text: () => ({ verbs: [t("Reading page text"), t("Read page text"), t("Couldn’t read page text")], meta: null }),
+  chrome_screenshot: () => ({ verbs: [t("Taking screenshot"), t("Took screenshot"), t("Couldn’t take screenshot")], meta: null }),
+  chrome_resize_window: (args) => ({ verbs: [t("Resizing Chrome"), t("Resized Chrome"), t("Couldn’t resize Chrome")], meta: str(args.preset) || (Number.isFinite(args.width) && Number.isFinite(args.height) ? `${args.width} × ${args.height}` : null) }),
   chrome_find: (args) => ({ verbs: [t("Finding on page"), t("Found on page"), t("Couldn’t search the page")], meta: clip(args.query, 60) }),
   chrome_form_input: (args) => ({ verbs: [t("Filling in a field"), t("Filled in a field"), t("Couldn’t fill in a field")], meta: str(args.ref) || null }),
   chrome_computer: (args) => ({ verbs: chromeActionVerbs(args), meta: chromeActionMeta(args) }),
   chrome_javascript_tool: (args) => ({ verbs: [t("Running page script"), t("Ran page script"), t("Page script failed")], meta: firstLine(args.code)?.slice(0, 80) ?? null }),
+  chrome_read_console_messages: (args) => ({ verbs: [t("Reading console"), t("Read console"), t("Couldn’t read console")], meta: args.onlyErrors === true ? t("errors only") : clip(args.pattern, 60) }),
+  chrome_read_network_requests: (args) => ({ verbs: [t("Reading network activity"), t("Read network activity"), t("Couldn’t read network activity")], meta: clip(args.urlPattern, 60) }),
   chrome_tabs_context_mcp: () => ({ verbs: [t("Checking tabs"), t("Checked tabs"), t("Couldn’t check tabs")], meta: null }),
   chrome_tabs_create_mcp: (args) => ({ verbs: [t("Opening tab"), t("Opened tab"), t("Couldn’t open tab")], meta: str(args.url) ? host(args.url) : null }),
   chrome_browser_batch: (args) => ({ verbs: chromeBatchVerbs(args), meta: Array.isArray(args.actions) && args.actions.length ? tn(args.actions.length, "{count} step", "{count} steps") : null }),
@@ -149,8 +166,8 @@ function chromeActionMeta(args) {
   return point;
 }
 // A batch row: its steps' verbs, each kind once, at most three and "+N" for the rest (2.42304.0 XI / AI, TI = 3).
-const CHROME_STEP_TITLES = { navigate: "chrome_navigate", read_page: "chrome_read_page", find: "chrome_find", form_input: "chrome_form_input", computer: "chrome_computer",
-  javascript_tool: "chrome_javascript_tool", tabs_context: "chrome_tabs_context_mcp", tabs_context_mcp: "chrome_tabs_context_mcp", tabs_create: "chrome_tabs_create_mcp", tabs_create_mcp: "chrome_tabs_create_mcp" };
+const CHROME_STEP_TITLES = { navigate: "chrome_navigate", read_page: "chrome_read_page", get_page_text: "chrome_get_page_text", resize_window: "chrome_resize_window", find: "chrome_find", form_input: "chrome_form_input", computer: "chrome_computer",
+  javascript_tool: "chrome_javascript_tool", read_console_messages: "chrome_read_console_messages", read_network_requests: "chrome_read_network_requests", tabs_context: "chrome_tabs_context_mcp", tabs_context_mcp: "chrome_tabs_context_mcp", tabs_create: "chrome_tabs_create_mcp", tabs_create_mcp: "chrome_tabs_create_mcp" };
 function chromeBatchVerbs(args) {
   const steps = Array.isArray(args?.actions) ? args.actions : [];
   const verbs = (done) => {

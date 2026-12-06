@@ -1,0 +1,16 @@
+/* Chat artifacts (source-chat-artifacts.jsx): the transcript card is the deliverable card (source-deliverables.css) made
+   clickable; the panel sits in the session body row after the conversation, like the Cowork task details rail. */
+.chat-artifact-card { transition: background-color 120ms, border-color 120ms; }
+.chat-artifact-card:hover { background: var(--cds-alpha-1); }
+.chat-artifact-card.is-open { border-color: var(--cds-border-strong, var(--cds-border)); background: var(--cds-alpha-1); }
+.chat-artifact-card[data-pending] .sdl-icon { animation: chat-artifact-pulse 1.4s ease-in-out infinite; }
+@keyframes chat-artifact-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .chat-artifact-card[data-pending] .sdl-icon { animation: none; } }
+html[data-reduce-motion="true"] .chat-artifact-card[data-pending] .sdl-icon { animation: none; }
+
+.chat-artifact-panel { display: flex; flex-direction: column; flex: 0 0 min(50%, 720px); min-width: 320px; max-width: 100%; min-height: 0;
+  border-inline-start: 0.5px solid var(--cds-border); background: var(--cds-surface-2); outline: none; }
+.chat-artifact-note { margin: 0; padding: 8px 16px; color: var(--cds-text-muted); font-size: var(--cds-font-size-footnote, 12px); }
+@container (max-width: 760px) { .chat-artifact-panel { flex-basis: min(60%, 720px); min-width: 280px; } }
+/* In the Artifacts library the panel fills the page. */
+.surface-artifact-library .chat-artifact-panel { flex: 1 1 auto; border-inline-start: 0; }

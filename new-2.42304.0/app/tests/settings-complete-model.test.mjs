@@ -11,25 +11,25 @@ test('DeepSeek sandbox row reads the bridge config/read with the Mode-menu reaso
 // Audit 11/19/39/61/83: the reason and mode name the running core (descriptor), never a fixed DeepSeek, in both languages.
 test('sandbox row copy names the running core on every core',async()=>{
  const {setAssistantName,setLocale}=await import('../electron/i18n/index.mjs');
- const {registerCores,coreById,coreForEngine,coreCapabilities}=await import('../electron/core-registry.mjs');
+ const {coreById,coreForEngine,coreCapabilities}=await import('../electron/core-registry.mjs');
  const config=mode=>({config:{sandbox_mode:mode,approval_policy:'on-request'}});
  try{
-  for(const name of ['Codex','GLM']){setAssistantName(name);
+  for(const name of ['Codex','OpenCode']){setAssistantName(name);
    // Codex: config/read reports no sandbox_mode; the app sets it per turn from the Mode menu.
    assert.deepEqual([sandboxFacts(config(null),null,{engine:'codex'}).reason,sandboxFacts(config(null),null,{engine:'codex'}).mode],['Set per session with the Mode menu.','Per session']);
    assert.equal(sandboxFacts(config('read-only'),null,{engine:'codex'}).reason,'The Mode menu sets this for each message, overriding your Codex configuration. Choose Bypass permissions for full access.');
    assert.equal(sandboxFacts(config('read-only'),null,{engine:'codex'}).mode,'read-only');
    // Bridges that sandbox commands (Seatbelt) get the Mode-menu reason; one whose descriptor or reported
-   // capabilities say sandbox: false gets "None" (keyed on the registry, so this holds before and after a core declares it).
-   for(const engine of ['zcode','opencode','mimo','kimi',{engine:'zcode'}]){const id=typeof engine==='string'?engine:engine.engine,unsandboxed=coreForEngine(id).sandbox===false||coreCapabilities(engine).sandbox===false,facts=sandboxFacts(config('workspace-write'),null,{engine});
-    assert.deepEqual([facts.reason,facts.mode],unsandboxed?[`${coreForEngine(id).name} doesn’t sandbox commands. The Mode menu sets which ones need your approval.`,'None']:['Set per session with the Mode menu.','workspace-write'],JSON.stringify(engine));}
-   for(const [engine,core] of [['codex','Codex'],['zcode','ZCode'],['opencode','OpenCode'],['deepseek','DeepSeek Harness']])assert.equal(sandboxFacts(null,null,{engine}).reason,`${core} configuration is unavailable.`);
-   for(const engine of ['codex','zcode','opencode','mimo'])for(const result of [config(null),config('workspace-write'),null])assert.doesNotMatch(sandboxFacts(result,null,{engine}).reason,/DeepSeek/,engine);
+   // capabilities say sandbox: false gets "None".
+   for(const engine of ['opencode','antigravity']){const unsandboxed=coreForEngine(engine).sandbox===false||coreCapabilities(engine).sandbox===false,facts=sandboxFacts(config('workspace-write'),null,{engine});
+    assert.deepEqual([facts.reason,facts.mode],unsandboxed?[`${coreForEngine(engine).name} doesn’t sandbox commands. The Mode menu sets which ones need your approval.`,'None']:['Set per session with the Mode menu.','workspace-write'],JSON.stringify(engine));}
+   for(const [engine,core] of [['codex','Codex'],['opencode','OpenCode'],['antigravity','Antigravity'],['deepseek','DeepSeek Harness']])assert.equal(sandboxFacts(null,null,{engine}).reason,`${core} configuration is unavailable.`);
+   for(const engine of ['codex','opencode','antigravity'])for(const result of [config(null),config('workspace-write'),null])assert.doesNotMatch(sandboxFacts(result,null,{engine}).reason,/DeepSeek/,engine);
   }
   // A core without a sandbox (descriptor or reported sandbox: false) says so instead of echoing a synthetic mode.
-  registerCodexPack([{...coreById('zcode'),sandbox:false}]);
-  const none=sandboxFacts(config('workspace-write'),null,{engine:'zcode'});
-  assert.deepEqual([none.reason,none.mode],['ZCode doesn’t sandbox commands. The Mode menu sets which ones need your approval.','None']);
+  registerCodexPack([{...coreById('opencode'),sandbox:false}]);
+  const none=sandboxFacts(config('workspace-write'),null,{engine:'opencode'});
+  assert.deepEqual([none.reason,none.mode],['OpenCode doesn’t sandbox commands. The Mode menu sets which ones need your approval.','None']);
   registerCodexPack([]);
   assert.equal(sandboxFacts(config('workspace-write'),null,{engine:{engine:'opencode',capabilities:{sandbox:false}}}).mode,'None');
   setLocale('zh-CN');setAssistantName('Codex');
@@ -37,15 +37,6 @@ test('sandbox row copy names the running core on every core',async()=>{
   assert.match(sandboxFacts(config('read-only'),null,{engine:'codex'}).reason,/Codex/);
   assert.match(sandboxFacts(config('workspace-write'),null,{engine:'deepseek'}).reason,/DeepSeek Harness/);
  }finally{registerCodexPack([]);setLocale('en-US');setAssistantName('DeepSeek');}
-});
-// ZCode runs approved commands unconfined (zcode-bridge README: "ZCode has no sandbox"), while its config/read
-// reports a synthetic sandbox_mode; the row must say "None", not "workspace-write". Pending the descriptor
-// (app/electron/cores/zcode.mjs `sandbox: false`) or the bridge's initialize capabilities.sandbox: false.
-test('ZCode sandbox row says it does not sandbox commands',async()=>{
- const {coreCapabilities,coreForEngine}=await import('../electron/core-registry.mjs');
- assert.ok(coreForEngine('zcode').sandbox===false||coreCapabilities('zcode').sandbox===false);
- const facts=sandboxFacts({config:{sandbox_mode:'workspace-write',approval_policy:'on-request'}},null,{engine:'zcode'});
- assert.deepEqual([facts.mode,facts.reason],['None','ZCode doesn’t sandbox commands. The Mode menu sets which ones need your approval.']);
 });
 test('settings pages never print raw RPC failures; only a lost core gets one short notice',()=>{assert.deepEqual(desktopErrors({policy:{code:-32601}}),[]);assert.deepEqual(desktopErrors({policy:'config/read is not supported by the DeepSeek core yet.',servers:'boom'}),[]);assert.deepEqual(desktopErrors(undefined),[]);const notices=desktopErrors({connection:'Error invoking remote method: DeepSeek connection changed.',policy:'x'});assert.equal(notices.length,1);assert.equal(notices[0].key,'connection');assert.doesNotMatch(notices[0].message,/invoking|connection changed/);});
 test('desktop preference validation rejects unsupported levels and archive periods',()=>{assert.throws(()=>desktopPatch({archiveInactiveDays:3}));assert.throws(()=>desktopPatch({keepAwake:1}));assert.throws(()=>desktopPatch({completeNotifications:'automatic'}));assert.deepEqual(desktopPatch({keepAwake:true,archiveInactiveDays:14,arbitrary:'x'}),{keepAwake:true,archiveInactiveDays:14});});
@@ -66,10 +57,10 @@ test('a just-restored long-idle session is not re-archived until a full inactivi
 // Fidelity F14: the original first-run defaults (index.chunk-ChZ67Jhw.js preferences: notificationLevels {} read as
 // banner by rH, c71860c77-yvGrrWO9.js:2270 `?? "banner"`; ccKeepAwakeWhileWorking/OnBattery true, tV `!== !1`) and the
 // per-type level options (c71860c77:2004-2029: Task complete offers only Off and Banners).
-test('defaults: notification levels read as Banners and keep-awake (and on battery) as on; saved values win',()=>{
- assert.deepEqual(['permissionNotifications','questionNotifications','completeNotifications','keepAwake','keepAwakeOnBattery'].map(key=>desktopDefaults[key]),['banner','banner','banner',true,true]);
- const empty=desktopPreferences({threadIds:[]});assert.equal(empty.completeNotifications,'banner');assert.equal(empty.permissionNotifications,'banner');assert.equal(empty.questionNotifications,'banner');assert.equal(empty.keepAwake,true);assert.equal(empty.keepAwakeOnBattery,true);
- const saved=desktopPreferences({permissionNotifications:'off',questionNotifications:'badge',keepAwake:false,keepAwakeOnBattery:false});assert.deepEqual([saved.permissionNotifications,saved.questionNotifications,saved.keepAwake,saved.keepAwakeOnBattery],['off','badge',false,false]);
+test('defaults: notification levels read as Banners, keep-awake defaults on, keep-awake on battery defaults off; saved values win',()=>{
+ assert.deepEqual(['permissionNotifications','questionNotifications','completeNotifications','keepAwake','keepAwakeOnBattery'].map(key=>desktopDefaults[key]),['banner','banner','banner',true,false]);
+ const empty=desktopPreferences({threadIds:[]});assert.equal(empty.completeNotifications,'banner');assert.equal(empty.permissionNotifications,'banner');assert.equal(empty.questionNotifications,'banner');assert.equal(empty.keepAwake,true);assert.equal(empty.keepAwakeOnBattery,false);
+ const saved=desktopPreferences({permissionNotifications:'off',questionNotifications:'badge',keepAwake:false,keepAwakeOnBattery:true});assert.deepEqual([saved.permissionNotifications,saved.questionNotifications,saved.keepAwake,saved.keepAwakeOnBattery],['off','badge',false,true]);
  // A Task complete level an older build saved as 'badge' reads as Banners.
  assert.equal(desktopPreferences({completeNotifications:'badge'}).completeNotifications,'banner');
 });
@@ -78,10 +69,12 @@ test('Task complete rejects Badge only; permission and question accept off, badg
  assert.deepEqual(desktopPatch({completeNotifications:'banner',permissionNotifications:'badge',questionNotifications:'off'}),{permissionNotifications:'badge',questionNotifications:'off',completeNotifications:'banner'});
  assert.deepEqual(desktopPatch({completeNotifications:'off'}),{completeNotifications:'off'});
 });
-test('a profile without the keys gets a banner when a turn completes and keeps the Mac awake on battery while a thread works',()=>{
+test('a profile without the keys gets a banner when a turn completes, stays awake plugged in, and defaults off on battery until enabled',()=>{
  const f=fixture({keepAwake:undefined,completeNotifications:undefined,notificationSound:'system'});delete f.config.keepAwake;delete f.config.completeNotifications;
  f.service.start();f.battery(true);f.service.observe(started('a'));
- assert.equal(f.service.snapshot().powerActive,true,'keep-awake and keep-awake on battery default on');assert.ok(f.calls.some(v=>v[0]==='power-start'));
+ assert.equal(f.service.snapshot().powerActive,false,'keep-awake on battery defaults off');
+ f.battery(false);
+ assert.equal(f.service.snapshot().powerActive,true,'plugged-in sessions always stay awake');assert.ok(f.calls.some(v=>v[0]==='power-start'));
  f.service.observe(completed('a'));
  const notice=f.calls.find(v=>v[0]==='notice');assert.ok(notice,'banner shown');assert.equal(notice[1].body,'DeepSeek finished and is waiting for your input.');assert.equal(notice[1].silent,false);assert.ok(f.calls.includes('notice-show'));
  assert.equal(f.service.snapshot().powerActive,false,'the blocker stops once no thread works');f.service.dispose();
@@ -90,7 +83,7 @@ test('a stored Task complete badge level notifies as a banner',()=>{
  const f=fixture({keepAwake:false,completeNotifications:'badge'});f.service.observe(started('a'));f.service.observe(completed('a'));assert.ok(f.calls.includes('notice-show'));f.service.dispose();
 });
 test('renderer level options and Draw attention gating follow the original',async()=>{
- const {NOTIFICATION_LEVEL_ITEMS,notificationLevel,drawAttentionDisabled,keepAwakeEnabled}=await import('../src/settings-shell-model.mjs');
+ const {NOTIFICATION_LEVEL_ITEMS,notificationLevel,drawAttentionDisabled,keepAwakeEnabled,keepAwakeOnBatteryEnabled}=await import('../src/settings-shell-model.mjs');
  assert.deepEqual(NOTIFICATION_LEVEL_ITEMS.completeNotifications.map(item=>[item.value,item.label]),[['off','Off'],['banner','Banners']]);
  for(const key of ['permissionNotifications','questionNotifications'])assert.deepEqual(NOTIFICATION_LEVEL_ITEMS[key].map(item=>[item.value,item.label]),[['off','Off'],['badge','Badge only'],['banner','Banners']]);
  assert.equal(Object.values(NOTIFICATION_LEVEL_ITEMS).flat().some(item=>'disabled' in item),false,'Banners is never a disabled option');
@@ -102,12 +95,13 @@ test('renderer level options and Draw attention gating follow the original',asyn
  assert.equal(drawAttentionDisabled({permissionNotifications:'banner',questionNotifications:'off'}),false);
  assert.equal(drawAttentionDisabled({}),false,'unset levels are Banners, not Off');
  assert.equal(keepAwakeEnabled(undefined),true);assert.equal(keepAwakeEnabled(false),false);assert.equal(keepAwakeEnabled(true),true);
+ assert.equal(keepAwakeOnBatteryEnabled(undefined),false);assert.equal(keepAwakeOnBatteryEnabled(false),false);assert.equal(keepAwakeOnBatteryEnabled(true),true);
 });
 test('main seeds the renderer config with the defaults and maps a saved Task complete badge',async()=>{
  const fs=await import('node:fs'),path=await import('node:path');
  const main=fs.readFileSync(path.resolve(import.meta.dirname,'../electron/main.cjs'),'utf8');
  const block=main.slice(main.indexOf('menuBarEnabled: true,'),main.indexOf('...config,',main.indexOf('menuBarEnabled: true,')));
- for(const line of ['permissionNotifications: "banner"','questionNotifications: "banner"','completeNotifications: "banner"','keepAwake: true','keepAwakeOnBattery: true'])assert.ok(block.includes(line),line);
+ for(const line of ['permissionNotifications: "banner"','questionNotifications: "banner"','completeNotifications: "banner"','keepAwake: true','keepAwakeOnBattery: false'])assert.ok(block.includes(line),line);
  assert.match(main,/if \(config\.completeNotifications === "badge"\) config\.completeNotifications = "banner";/);
 });
 // Losing the core names that core (Audit: "Couldn’t load settings from the DeepSeek core" read "GLM core" on ZCode):
@@ -116,15 +110,15 @@ test('the lost-core notice names the running core, never a fixed DeepSeek',async
  const {setAssistantName,setLocale}=await import('../electron/i18n/index.mjs');const {windowCore}=await import('../src/settings-model.mjs');
  const message=(errors,options)=>desktopErrors(errors,options)[0]?.message;
  try{
-  for(const [engine,name] of [['zcode','ZCode'],[{engine:'zcode',capabilities:{}},'ZCode'],['codex','Codex'],[{engine:'deepseek-harness'},'DeepSeek Harness'],['kimi','Kimi Code']])
+  for(const [engine,name] of [['opencode','OpenCode'],[{engine:'opencode',capabilities:{}},'OpenCode'],['codex','Codex'],[{engine:'deepseek-harness'},'DeepSeek Harness'],['antigravity','Antigravity']])
    assert.equal(message({connection:'x'},{engine}),`Couldn’t load settings from ${name}. Reconnect and try again.`,JSON.stringify(engine));
-  for(const [assistant,name] of [['DeepSeek','DeepSeek Harness'],['GLM','ZCode'],['Codex','Codex']]){setAssistantName(assistant);assert.equal(windowCore()?.name,name);assert.equal(message({connection:'x'}),`Couldn’t load settings from ${name}. Reconnect and try again.`);}
+  for(const [assistant,name] of [['DeepSeek','DeepSeek Harness'],['OpenCode','OpenCode'],['Codex','Codex']]){setAssistantName(assistant);assert.equal(windowCore()?.name,name);assert.equal(message({connection:'x'}),`Couldn’t load settings from ${name}. Reconnect and try again.`);}
   setAssistantName('Acme');assert.equal(windowCore(),null);assert.equal(message({connection:'x'}),'Couldn’t load settings from the agent core. Reconnect and try again.');
-  assert.deepEqual(desktopErrors({policy:'x'},{engine:'zcode'}),[]);
-  setLocale('zh-CN');assert.equal(message({connection:'x'},{engine:'zcode'}),'无法从 ZCode 加载设置。请重新连接后重试。');
+  assert.deepEqual(desktopErrors({policy:'x'},{engine:'opencode'}),[]);
+  setLocale('zh-CN');assert.equal(message({connection:'x'},{engine:'opencode'}),'无法从 OpenCode 加载设置。请重新连接后重试。');
  }finally{setLocale('en-US');setAssistantName('DeepSeek');}
 });
-test('a session kept awake from its row menu holds the Mac awake while it runs, with the app-wide switch off',()=>{const f=fixture({keepAwake:false,sessionMetadata:{t:{keepAwake:true}}});f.service.observe(started('a'));assert.equal(f.service.snapshot().powerActive,true);f.service.observe(completed('a'));assert.equal(f.service.snapshot().powerActive,false);f.config.sessionMetadata.t.keepAwake=false;f.service.observe(started('b'));assert.equal(f.service.snapshot().powerActive,false);f.service.dispose();});
+test('a session kept awake from its row menu holds the Mac awake while it runs on battery, with the app-wide switch off',()=>{const f=fixture({keepAwake:false,keepAwakeOnBattery:false,sessionMetadata:{t:{keepAwake:true}}});f.battery(true);f.service.observe(started('a'));assert.equal(f.service.snapshot().powerActive,true);f.service.observe(completed('a'));assert.equal(f.service.snapshot().powerActive,false);f.config.sessionMetadata.t.keepAwake=false;f.service.observe(started('b'));assert.equal(f.service.snapshot().powerActive,false);f.service.dispose();});
 
 // B35 (NotificationService showIdleNotification / isUserViewingSession / TV): the banner is titled with the session,
 // and only a focused window showing that session suppresses it.

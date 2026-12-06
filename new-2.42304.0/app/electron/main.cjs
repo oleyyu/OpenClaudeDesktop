@@ -18,10 +18,11 @@ const execFileAsync = promisify(execFile);
 const run = (file, args, options = {}) => execFileAsync(file, args, { windowsHide: true, ...options });
 const worktrees = require("./worktrees.cjs");
 const { CodexClient, stopAllCodexClients, resolveCore, setCoreChoice, setCodexLaunch, codexBinary, deepseekCoreScript, bridgeScript, nodeBinary, nodeResolver, coreError } = require("./codex.cjs");
+const { createCorePool } = require("./core-pool.cjs");
 const { createSetupRequirements } = require("./setup-requirements.cjs");
 const { createCoreManager } = require("./core-manager.cjs");
 const { createExtensionPacks } = require("./extension-packs.cjs");
-const { coreName: coreNameOf, coreForEngine, coreById, coreSupports, coreCapabilities, worktreeBranchPrefix } = require("./core-registry.mjs");
+const { coreName: coreNameOf, coreForEngine, coreById, coreSupports, coreCapabilities, sessionCore, worktreeBranchPrefix } = require("./core-registry.mjs");
 // The assistant's name in the copy (i18n setAssistantName): the chosen core's, DeepSeek by default.
 const chosenAssistant = () => { const core = coreById(config?.core); return (core && core.available !== false && core.assistant) || "DeepSeek"; };
 const { defaultProfile, normalizeSelection, toolProfilesPatch } = require("./prefs/tool-profiles.mjs");
@@ -35,7 +36,9 @@ const { createSessionOperations, connectionMatches } = require("./session-operat
 const { createBtwSessions, supportsBtwChildren } = require("./btw-sessions.cjs");
 const { createCustomizeOperations } = require("./customize-operations.cjs");
 const { installShutdownHandler } = require("./shutdown.cjs");
-const { createLiveWork, backgroundSessions, createQuitGuard } = require("./quit-guard.cjs");
+const { createStreamCoalescer } = require("./stream-coalescer.cjs");
+const { createRendererRecovery } = require("./renderer-recovery.cjs");
+const { createLiveWork, backgroundSessions, workCounts, createQuitGuard } = require("./quit-guard.cjs");
 const { createTerminalService } = require("./terminal-service.cjs");
 // Sessions with a running turn or workflow (quit-guard.cjs), fed from receive() and emit().
 const liveWork = createLiveWork({ getConfig: () => config });
@@ -82,7 +85,9 @@ const filePreviewFrames = createFilePreviewFrames();
 // R4g-mcp MA-3: the MCP App sandbox proxy page (mcp-app-sandbox.cjs); privileged in the same single call.
 const { SCHEME: MCP_APP_SANDBOX_SCHEME, createMcpAppSandbox, guardSandboxPermissions } = require("./mcp-app-sandbox.cjs");
 const mcpAppSandbox = createMcpAppSandbox();
-require("electron").protocol.registerSchemesAsPrivileged([{ scheme: FILE_PREVIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }, { scheme: MCP_APP_SANDBOX_SCHEME, privileges: { standard: true, secure: true } }]);
+const { MEDIA_SCHEME, MEDIA_SCHEME_PRIVILEGES, createSessionMedia } = require("./session-media.cjs");
+const sessionMedia = createSessionMedia({ warn: (...args) => console.warn(...args) });
+require("electron").protocol.registerSchemesAsPrivileged([{ scheme: FILE_PREVIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }, { scheme: MCP_APP_SANDBOX_SCHEME, privileges: { standard: true, secure: true } }, { scheme: MEDIA_SCHEME, privileges: MEDIA_SCHEME_PRIVILEGES }]);
 const { createFilesWatch } = require("./files-watch.cjs");
 const { readEditableFile, writeFile: writeEditedFile } = require("./file-editor.cjs");
 const {createImageOperations}=require('./image-files.cjs');
@@ -161,7 +166,7 @@ function githubIssues() {
   return githubIssuesInstance;
 }
 const { recordActivity, readableLedger, ledgerStats, statsShape, statsCoreKey, keptCodeStats } = require("./activity.cjs");
-const { workspaceGitStatus, workspaceGitDiff, workspaceGitComparison, workspaceGitCommits, workspaceGitBranches, workspaceGitImage, workspaceGitFilePatch } = require("./git-status.cjs");
+const { workspaceGitStatus, workspaceGitDiff, workspaceGitComparison, workspaceGitCommits, workspaceGitBranches, workspaceGitImage, workspaceGitFilePatch, workspaceGitFileText } = require("./git-status.cjs");
 const { porcelainEntries, wouldBranchSwitchConflict } = require("./branch-switch.cjs");
 app.setName("OpenClaude Desktop");
 if (process.env.CODE_DESKTOP_DATA)
@@ -252,7 +257,7 @@ function installFileEditWindowGuard(window) {
   window.once("closed", () => { dirtyFileWindows.delete(id); autoSaveWindows.delete(id); for (const pending of pendingFileFlushes.values()) if (pending.sender === id) pending.finish(); });
 }
 
-const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin"]);
+const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "media:data-url", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin", "default-browser-name"]);
 // R4i-mcp MC1: the five mcp-app:* actions above are mcp-apps-host.cjs WIDGET_ACTIONS: a pane window (the side chat, a
 // subagent view) draws MCP App widgets, which read and call through them (official widget IPC is open to every window).
 // R4i-transcript TR3 (layout-08): "session" is the /btw side pane (2.42304.0 c03935b01 pa lists it among the tiles that
@@ -274,18 +279,34 @@ let localRoutines;
 let routineApprovals; // R4g-routines RT6: a Code task's Always allowed rules (routine-approvals.mjs)
 let codeCleanup;
 let coworkSessions;
-// Cowork is still in development: builds keep it off (the renderer shows a placeholder and no Cowork session starts);
-// CODE_DESKTOP_COWORK=1 turns it on for local work.
-const COWORK_ENABLED = process.env.CODE_DESKTOP_COWORK === "1";
+// Chat lane port from 0.3: incognito chats, local Good / Bad ratings and chat versions (electron/chat-history.mjs,
+// chat-feedback.mjs, chat-branches.mjs), created once the window's services are ready.
+let chatHistory = null, chatFeedbackStore = null, chatBranchesService = null, chatBranchesReadyRef = null, chatExportService = null;
+// Cowork engine policy (cowork-runtime/engine-policy.mjs): a new Cowork session runs on the connected core
+// ('local-core') by default; CODE_DESKTOP_COWORK=0 turns Cowork off; CODE_DESKTOP_COWORK_ENGINE=vm picks the Cowork VM.
+const { coworkAvailability, selectCoworkEngine } = require("./cowork-runtime/engine-policy.mjs");
+let COWORK = coworkAvailability({ platform: process.platform, arch: process.arch, systemVersion: process.getSystemVersion?.(), env: process.env });
+const COWORK_ENABLED = COWORK.status === "supported";
+if (COWORK.engine === "cowork-vm") selectCoworkEngine({ env: process.env, inspect: () => import("./cowork-runtime/reference.mjs").then((reference) => reference.inspectCoworkReference()) })
+  .then((engine) => { COWORK = { ...COWORK, engine }; }, () => { COWORK = { ...COWORK, engine: "local-core" }; });
 let configPath;
 let client;
 let initial;
 let connecting;
 let desktopSettings;
 let workflowService;
-const {createAccountOperations,perTokenAccount,perTokenRefusal}=require('./account-operations.cjs');
+const {createAccountOperations,perTokenAccount,perTokenBillingPatch,markPerTokenRateLimits,perTokenRefusal}=require('./account-operations.cjs');
 const accountOperations=createAccountOperations({getClient:()=>client,openExternal:url=>shell.openExternal(url),
-  onState:auth=>emit({kind:'account-auth',auth}),onAccount:account=>{if(initial)initial={...initial,account};emit({kind:'account-snapshot',account});}});
+  onState:auth=>emit({kind:'account-auth',auth}),onAccount:account=>{
+    if(client)usageRpcPending.delete(client);
+    const prevPerToken=initial?.core?coreSupports(initial.core,'perTokenBilling'):null;
+    const nextCore=account&&initial&&client?.connection&&!client.connection.closed?coreInfo(client):null;
+    if(initial)initial={...initial,account,...(nextCore?{core:nextCore}:{})};
+    emit({kind:'account-snapshot',account});
+    if(nextCore&&prevPerToken!==null&&coreSupports(nextCore,'perTokenBilling')!==prevPerToken)
+      emit({kind:'connection',connected:true,core:nextCore});
+  },
+  onModels:models=>{if(initial)initial={...initial,models};emit({kind:'models',models});}});
 const {createWorkflowService,workflowCoreCommand}=require("./workflow-service.cjs");
 const {createWorkflowToolService}=require("./workflow-tool-service.cjs");
 const {resolveWorkflowSettings,workflowRunnerEnv,workflowEngineFor}=require("./prefs/workflow-settings.mjs");
@@ -334,8 +355,53 @@ function currentWorkflowEngine(owner = client) {
 const {createBackgroundTasks}=require("./background-tasks.cjs");
 const backgroundOperations=createBackgroundTasks({getClient:()=>client,getConfig:()=>config});
 const {desktopPatch,createDesktopSettings,directoryUsage} = require("./desktop-settings.cjs");
+async function ensureLidSleepSudoPermission() {
+  try {
+    await run("/usr/bin/sudo", ["-n", "-l", "/usr/bin/pmset", "-a", "disablesleep", "1"]);
+    await run("/usr/bin/sudo", ["-n", "-l", "/usr/bin/pmset", "-a", "disablesleep", "0"]);
+    return;
+  } catch {}
+  const user = os.userInfo().username;
+  if (!/^[a-zA-Z0-9._-]+$/.test(user)) throw new Error(i18n.t("Unable to configure closed-lid wake permissions."));
+  const sudoersPath = "/etc/sudoers.d/vibestay";
+  const rule = `${user} ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1`;
+  const shellCmd = `printf '%s\\n' '${rule}' > ${sudoersPath} && chmod 0440 ${sudoersPath} && /usr/sbin/visudo -cf ${sudoersPath}`;
+  const escaped = shellCmd.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  try {
+    await run("/usr/bin/osascript", ["-e", `do shell script "${escaped}" with administrator privileges`]);
+  } catch {
+    throw new Error(i18n.t("Administrator permission is required to keep your Mac awake when the lid is closed."));
+  }
+}
 const { createCodeCleanup } = require("./code-cleanup.cjs");
 const {createMenuBar,showWindow} = require("./menu-bar.cjs");
+// "Open in {browserName}" (default-browser-name.cjs, from 0.3): the default https handler's name, read at most once per 30 s.
+const defaultBrowserName = require("./default-browser-name.cjs").createDefaultBrowserName({ app, warn: (...args) => console.warn(...args) });
+// Quick Entry (quick-entry/window.cjs): the floating prompt bar behind the menu bar icon and the global shortcut.
+const { createQuickEntry, fontBaseFor: quickEntryFontBase } = require("./quick-entry/window.cjs");
+let quickEntry = null, quickEntryAccelerator = null;
+// The global shortcut (official eF(QUICK_ENTRY, accelerator) over globalShortcut.register). config.quickEntryShortcut is
+// "off" or { accelerator }; the default is the original's web Quick Entry accelerator, "Alt+Space" — on macOS only: on
+// Windows Alt+Space is the system window menu, so there the shortcut is off unless one is saved.
+const QUICK_ENTRY_DEFAULT_ACCELERATOR = "Alt+Space";
+function quickEntryAcceleratorPreference() {
+  const saved = config?.quickEntryShortcut;
+  if (saved === "off") return null;
+  if (saved && typeof saved === "object" && typeof saved.accelerator === "string" && saved.accelerator) return saved.accelerator;
+  return process.platform === "darwin" ? QUICK_ENTRY_DEFAULT_ACCELERATOR : null;
+}
+function registerQuickEntryShortcut() {
+  const next = quickEntry ? quickEntryAcceleratorPreference() : null;
+  if (next === quickEntryAccelerator) return;
+  if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
+  if (!next) return;
+  // Quick Entry, else the main window.
+  const activate = () => { Promise.resolve(quickEntry?.toggle()).then((shown) => { if (!shown) showWindow(win); }, (error) => console.warn("Quick Entry:", error?.message ?? error)); };
+  try {
+    if (globalShortcut.register(next, activate)) quickEntryAccelerator = next;
+    else console.warn(`Quick Entry: the shortcut ${next} is taken by another app.`);
+  } catch (error) { console.warn("Quick Entry:", error?.message ?? error); }
+}
 // R4f-popout F3 (layout-04): WindowState.getOnScreen / WindowControl show + focus for the asking main window.
 const { windowOnScreen, raiseWindow } = require("./popout-r4f-window.cjs");
 const {appMenuTemplate,refreshZoomMenu,sidebarCollapsedPatch,navigationState,menuState,sameMenuState,closeAction,activateAction,splitMenuState} = require("./app-menu.cjs");
@@ -375,6 +441,27 @@ const { createPreviewService } = require("./preview-service.cjs");
 const { createTaskBacklog, publicItem: publicBacklogItem, folderKey: taskBacklogFolderKey } = require("./task-backlog.cjs");
 const { sessionErrorPatch } = require("./session-attention.cjs");
 let previewService = null;
+// devtools-mcp/: the chrome-devtools MCP server every core gets, on the preview tabs (created with previewService).
+let devtoolsMcp = null;
+// In-flight deduplication for read-only usage RPCs per client connection so overlapping
+// connect prefetches, Usage page opens, and /status checks share a single backend read.
+const usageRpcPending = new WeakMap();
+const DEDUP_USAGE_METHODS = new Set(["account/rateLimits/read", "account/usage/read"]);
+function requestDedupUsage(requester, method, params, timeout, expected) {
+  if (!DEDUP_USAGE_METHODS.has(method) || params?.codeDesktop?.force === true) {
+    return requester.request(method, params, timeout, expected);
+  }
+  let map = usageRpcPending.get(requester);
+  if (!map) usageRpcPending.set(requester, map = new Map());
+  const key = `${method}:${JSON.stringify(params ?? {})}`;
+  const existing = map.get(key);
+  if (existing) return existing;
+  const promise = requester.request(method, params, timeout, expected).finally(() => {
+    if (map.get(key) === promise) map.delete(key);
+  });
+  map.set(key, promise);
+  return promise;
+}
 const agentToolSession = (id) => {
   if (typeof id !== "string" || !config || ![...config.threadIds, ...config.archivedThreadIds].includes(id)) return null;
   const cwd = config.threadMetadata[id]?.cwd;
@@ -400,7 +487,7 @@ const agentToolApproval = createAgentToolApproval({ dialog, t: (source, values) 
 // Code › Dynamic workflows: the Workflow tool only while workflows are on and the running core uses OpenClaude Desktop's engine.
 // R4g-mcp MA-2: the built-in visualize tools (agent-tools/visualize.mjs, official GrowthBook 3444158716) are on by D35 (unset reads as on).
 // computer-use: Settings › System › Computer use (config.agentComputerUse; unset reads as on).
-const agentToolGroupEnabled = (group) => group === "computer-use" ? config?.agentComputerUse !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
+const agentToolGroupEnabled = (group) => group === "past-chats" ? config?.chatMemory?.referenceChats !== false : group === "computer-use" ? config?.agentComputerUse !== false : group === "browser" ? config?.agentBrowser !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
 // R4g-mcp MA-4: the MCP App bridge (desktop:call mcp-app:*): the built-in visualize server directly, the core's servers
 // through Codex's mcpServerStatus/list and mcpServer/resource/read (or a core reporting "mcpApps"); other cores: core_unsupported.
 const mcpAppsHost = require("./mcp-apps-host.cjs").createMcpAppsHost({ client: () => client, session: agentToolSession,
@@ -419,7 +506,38 @@ const computerUseSelfBundleIds = (() => {
 // module; ax-helper.cjs routes those three to its focusWindow / menu / listApps). app_zoom crops the last screenshot with
 // nativeImage, as JPEG at the screenshots' quality (budget.cjs).
 const computerUseNative = require("./computer-use/native.cjs").createNative();
-const computerUseAxHelper = require("./computer-use/ax-helper.cjs").createAxHelper({ native: computerUseNative });
+// Composer dictation (dictation.cjs) over the same native module, created on first use. Development only:
+// CODE_DESKTOP_DICTATION_FIXTURE=1 swaps in a scripted recognizer (tests/fixtures/dictation-native-fixture.cjs) for the
+// UI test, and CODE_DESKTOP_DICTATION_TEST_AUDIO=<file> feeds an audio file to the real recognizer instead of the microphone.
+let composerDictationService = null;
+function composerDictation() {
+  if (composerDictationService) return composerDictationService;
+  const { app, systemPreferences, shell } = require("electron");
+  let native = computerUseNative;
+  if (!app.isPackaged && process.env.CODE_DESKTOP_DICTATION_FIXTURE === "1") native = require(path.join(__dirname, "../tests/fixtures/dictation-native-fixture.cjs")).createFixture();
+  const testAudioFile = !app.isPackaged && process.env.CODE_DESKTOP_DICTATION_TEST_AUDIO ? process.env.CODE_DESKTOP_DICTATION_TEST_AUDIO : null;
+  composerDictationService = require("./dictation.cjs").createDictation({ native, systemPreferences, testAudioFile,
+    openExternal: (url) => shell.openExternal(url) });
+  return composerDictationService;
+}
+// Settings › Computer use › Backend (config.computerUseBackend; computer-use/agent-desktop.cjs): the service and
+// app_focus / app_menu reach the OS through this wrapper. "openclaude" (unset reads as it) passes every call to the
+// module above unchanged; "agent-desktop" sends the screen-wide input to the agent-desktop CLI and refuses what it can't
+// do. The phantom cursor and watch-record keep the module itself (overlays and recorders, not input).
+const computerUseAgentDesktop = require("./computer-use/agent-desktop.cjs");
+const computerUseAgentDesktopRunner = computerUseAgentDesktop.createAgentDesktopRunner({ env: async () => {
+  const { loginShellVariables } = require("./proxy-env.cjs");
+  const shell = process.env.CODEX_BINARY ? {} : await loginShellVariables(["PATH"]).catch(() => ({}));
+  const env = { ...process.env };
+  env.PATH = hostPath([shell.PATH, path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]);
+  // The app's own secrets and internals never reach a third-party program.
+  for (const key of coreSecretEnvKeys()) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith("CODE_DESKTOP_") || key.startsWith("ELECTRON_")) delete env[key];
+  return env;
+} });
+const computerUseInputNative = computerUseAgentDesktop.createBackendNative({ base: computerUseNative,
+  backend: () => computerUseAgentDesktop.computerUseBackend(config), runner: computerUseAgentDesktopRunner });
+const computerUseAxHelper = require("./computer-use/ax-helper.cjs").createAxHelper({ native: computerUseInputNative });
 const computerUseImage = {
   crop: async ({ dataUrl, rect, width, height }) => ({
     dataUrl: `data:image/jpeg;base64,${nativeImage.createFromDataURL(dataUrl).crop(rect).resize({ width, height, quality: "best" }).toJPEG(75).toString("base64")}`,
@@ -450,7 +568,7 @@ async function requestWatchRecordPermission(kind) {
 /** The app's own click-through overlays (the glow, the pointer, the teach tooltips): out of the hit test and the window-wide handling. */
 const computerUseClickThroughOverlay = (window) => !!(computerUseGlow?.owns(window) || computerUseCursor?.owns(window) || computerUseTeachOverlay?.owns(window));
 // Watch-record's chooser and pill join them for the window-wide handling (their own backgrounds, no quit guard).
-const computerUseOwnOverlay = (window) => computerUseClickThroughOverlay(window) || !!computerUseWatchRecord?.owns(window);
+const computerUseOwnOverlay = (window) => computerUseClickThroughOverlay(window) || !!computerUseWatchRecord?.owns(window) || (!!quickEntry && quickEntry.window() === window);
 // Full control (full-control.cjs): the display lock, per-session approval and the preferred mode. The lock's holder
 // drives the screen glow, the docked strip, a system notification and the global Esc stop (official §2.5.2). The
 // preferred mode persists in config.computerUsePreferredMode.
@@ -480,7 +598,8 @@ const computerUseClickThrough = require("./computer-use/click-through.cjs").crea
   alwaysThrough: (window) => !!(computerUseGlow?.owns(window) || computerUseCursor?.owns(window)),
   restorer: (window) => (computerUseTeachOverlay?.owns(window) ? () => computerUseTeachOverlay?.afterAction() : undefined),
 });
-const computerUse = require("./computer-use/service.cjs").createComputerUse({ native: computerUseNative, selfBundleIds: computerUseSelfBundleIds,
+const computerUse = require("./computer-use/service.cjs").createComputerUse({ native: computerUseInputNative, selfBundleIds: computerUseSelfBundleIds,
+  deniedBundleIds: () => (Array.isArray(config?.computerUseDeniedBundleIds) ? config.computerUseDeniedBundleIds : []),
   axHelper: computerUseAxHelper, image: computerUseImage, fullControl: computerUseFullControl, clickThrough: computerUseClickThrough,
   // read_clipboard / write_clipboard and type's paste use Electron's clipboard, text only (official rPr).
   clipboard: { readText: () => clipboard.readText(), writeText: (text) => clipboard.writeText(text) },
@@ -680,9 +799,10 @@ function computerUseSyncGlow(sessions = computerUseInUse.sessions()) {
 // Claude Code does). The session's Mode is the one its last turn ran with (workflow-tool-service.cjs sessionAccess).
 // A Monitor command, a scheduled prompt and a web page WebFetch reads ask the same way (agent-tools/monitor.mjs,
 // schedule.mjs, web.mjs).
-const BYPASS_KINDS = new Set(["terminal-command", "preview-site", "chrome-site", "preview-server", "monitor", "schedule", "web-fetch", "notebook-edit", "open-path"]);
+const BYPASS_KINDS = new Set(["terminal-command", "preview-site", "chrome-site", "chrome-script", "preview-server", "monitor", "schedule", "web-fetch", "notebook-edit", "open-path"]);
 async function agentToolAsk(session, request, options = {}) {
-  if (BYPASS_KINDS.has(request?.kind) && typeof session?.id === "string") {
+  // w13-coworkfn-approvals (cwf-32, O-39 V7t): a tool that always asks (approval-policy.mjs managedAsk) asks in Bypass too.
+  if (BYPASS_KINDS.has(request?.kind) && typeof session?.id === "string" && !require("./cowork-runtime/approval-policy.mjs").managedAsk(request)) {
     let access = null;
     try { access = await workflowToolService?.sessionAccess(session.id); } catch { access = null; }
     if (access === "danger-full-access") return true;
@@ -699,12 +819,14 @@ const cardText = (value, max = 4000) => typeof value === "string" ? (value.lengt
 async function agentToolCard(session, request = {}, { signal, call } = {}) {
   const owner = client;
   if (!owner || typeof owner.localApproval !== "function" || typeof session?.id !== "string" || !config?.threadIds?.includes(session.id)) return undefined;
-  const kind = ["terminal-command", "preview-site", "chrome-site", "preview-server", "workflow", "monitor", "schedule", "web-fetch", "notebook-edit", "open-path"].includes(request.kind) ? request.kind : "other";
+  const kind = ["terminal-command", "preview-site", "chrome-site", "chrome-script", "preview-server", "workflow", "monitor", "schedule", "web-fetch", "notebook-edit", "open-path"].includes(request.kind) ? request.kind : "other";
   const { shellLine, launchEnvSummary } = require("./agent-tool-approval.cjs");
   const command = kind === "terminal-command" || kind === "monitor" ? cardText(String(request.command ?? "")) : kind === "preview-server" ? cardText(shellLine(request.command, request.args)) : undefined;
   const tool = { kind };
   if (kind === "terminal-command") Object.assign(tool, { title: cardText(request.title, 200), tabTitle: cardText(request.tabTitle ?? request.tab, 200), detail: cardText(request.detail) });
   if (kind === "preview-site" || kind === "chrome-site") Object.assign(tool, { host: cardText(request.host, 300), url: cardText(request.url, 2000) });
+  // A write script for a Chrome page (agent-tools/browser.mjs chrome_javascript_tool write: true): the site and the code.
+  if (kind === "chrome-script") Object.assign(tool, { host: cardText(request.host, 300), url: cardText(request.url, 2000), code: cardText(request.code, 20000) });
   // The configuration's env is part of what is approved (preview-service fingerprints it): the card shows it, and names
   // the variables that change which program runs (PATH, NODE_OPTIONS, DYLD_*, …).
   // R3-toolcards TT-09: the launch.json port and whether it may be reassigned (c96d752d0 Kk preview_start: "Runs in {cwd} on port {port}").
@@ -724,23 +846,31 @@ async function agentToolCard(session, request = {}, { signal, call } = {}) {
       phases: (Array.isArray(request.phases) ? request.phases : []).filter((phase) => phase && typeof phase.title === "string").slice(0, 50).map((phase) => ({ title: cardText(phase.title, 300), ...(typeof phase.detail === "string" ? { detail: cardText(phase.detail, 600) } : {}) })),
       ...(args !== undefined ? { args: cardText(args, 2000) } : {}) });
   }
-  if (kind === "other") Object.assign(tool, { title: cardText(request.title, 300), detail: cardText(request.detail) });
+  if (kind === "other") Object.assign(tool, { title: cardText(request.title, 300), detail: cardText(request.detail), ...(typeof request.tool === "string" && /^[A-Za-z][A-Za-z0-9_:-]{0,99}$/.test(request.tool) ? { tool: request.tool } : {}) });
+  // w13-coworkfn-approvals (cwf-31, O-38): a Cowork session's card may be denied with what to do instead, and a scheduled
+  // run's folder request may be allowed for its task (cowork-runtime/approval-policy.mjs coworkCardOptions).
+  const coworkCard = require("./cowork-runtime/approval-policy.mjs").coworkCardOptions(request, { cowork: config?.sessionMetadata?.[session.id]?.surface === "cowork",
+    task: () => localRoutines?.taskOfSession(session.id) ?? null, folderTitle: i18n ? i18n.t(require("./agent-tools/cowork.mjs").CARDS.folderTitle) : null, session: session.id });
   const params = {
     // turnId: the session's running turn, so the turn's end expires the card (approval-transport.cjs expireTurn).
     threadId: session.id, turnId: liveWork.turnOf(session.id) ?? "", itemId: typeof call?.itemId === "string" ? call.itemId : `code-desktop-tool-${require("node:crypto").randomUUID()}`, startedAtMs: Date.now(),
     ...(command ? { command } : {}), ...(typeof (request.cwd ?? session.cwd) === "string" ? { cwd: request.cwd ?? session.cwd } : {}),
-    sessionGrantable: (kind === "workflow" && tool.always) || kind === "web-fetch", codeDesktop: { agentTool: tool },
+    sessionGrantable: (kind === "workflow" && tool.always) || kind === "chrome-script" || kind === "web-fetch" || !!coworkCard.task, codeDesktop: { agentTool: tool, ...(coworkCard.declineFeedback ? { declineFeedback: true } : {}) },
   };
-  const result = await owner.localApproval("item/commandExecution/requestApproval", params, { signal, outlivesTurn: agentToolCallOutlivesTurn(call, owner) });
+  const result = await owner.localApproval("item/commandExecution/requestApproval", params, { signal: coworkCard.signal(signal), outlivesTurn: agentToolCallOutlivesTurn(call, owner) });
   if (result === undefined) return undefined;
-  // A Chrome site card that ended without an answer (the core disconnected, the turn ended) isn't a refusal: null, so
-  // chrome-bridge-service.cjs doesn't keep the site declined for the session.
-  if (result === null && kind === "chrome-site") return null;
+  // A Chrome site or script card that ended without an answer isn't a refusal: null.
+  if (result === null && (kind === "chrome-site" || kind === "chrome-script")) return null;
   const decision = result?.decision;
   const approved = !signal?.aborted && (decision === "accept" || decision === "acceptForSession");
+  if (coworkCard.cowork) await coworkCard.settle({ result, approved, grantFolders: (id, dirs, options) => localRoutines.grantFolders(id, dirs, options) });
   if (kind === "workflow") return { approved, always: approved && decision === "acceptForSession" && tool.always };
   // WebFetch: "Allow for this session" lets the site's pages be read again without asking (agent-tools/web.mjs).
   if (kind === "web-fetch") return { approved, always: approved && decision === "acceptForSession" };
+  // A Chrome page script: "Allow for this session" lets later write scripts run on that site without asking.
+  if (kind === "chrome-script") return { approved, always: approved && decision === "acceptForSession" };
+  // An outside site in the preview: Allow once vs Always allow.
+  if (kind === "preview-site") return { approved, always: approved && decision === "acceptForSession" };
   return approved;
 }
 /**
@@ -760,11 +890,16 @@ function agentToolCallOutlivesTurn(call, owner = client) {
   return call?.subAgent === true || coreKeepsBackgroundAgents(owner);
 }
 /** The app tool groups the running core gets only through load_tools (it has no tool search of its own, and reads the
- * list again on tools/list_changed: capabilities.deferAppTools, core-registry.mjs). */
-function agentToolsDeferred(owner = client) {
-  let defer = false;
-  try { defer = coreCapabilities(owner?.serverInfo ?? null).deferAppTools === true; } catch { defer = false; }
-  return defer ? ["workflow", "monitor", "schedule", "findings", "notebook", "window", "browser"] : [];
+ * list again on tools/list_changed: capabilities.deferAppTools, core-registry.mjs). surface: the asking connection's
+ * (agent-tools-host.cjs deferredGroups): a Cowork session also waits for the Code-only groups (prompt-budget.mjs). */
+function agentToolsDeferred(owner = client, surface = null) {
+  let capabilities = {};
+  try { capabilities = coreCapabilities(owner?.serverInfo ?? null); } catch { capabilities = {}; }
+  const defer = capabilities.deferAppTools === true;
+  if (!defer) return [];
+  // capabilities.deferAppToolGroups: groups this core also waits for (Antigravity: the Preview pane's, the Terminal pane's…).
+  const extra = Array.isArray(capabilities.deferAppToolGroups) ? capabilities.deferAppToolGroups.filter((group) => typeof group === "string" && group) : [];
+  return require("./cowork-runtime/prompt-budget.mjs").deferredGroupsFor([...new Set(["workflow", "monitor", "schedule", "findings", "notebook", "window", "browser", ...extra])], surface);
 }
 /** Whether the running core gets an app tool: always, unless the tool stands in for one the core lists in nativeTools. */
 function agentToolServedToCore(tool, owner = client, session = null) {
@@ -816,7 +951,9 @@ const agentTools = createAgentToolsHost({
   // DeepSeek, OpenCode and MiMo send every tool definition with each model request and have no tool search
   // (capabilities.deferAppTools): the long, rarely used groups wait behind code_desktop load_tools there (about 18k
   // characters less per request, and per sub-agent and workflow agent step).
-  deferredGroups: () => agentToolsDeferred(),
+  deferredGroups: (server) => agentToolsDeferred(client, server?.surface),
+  // A Cowork session's load_tools keeps one definition whatever was loaded: a definition that changed rewrote the cached request prefix.
+  stableLoadTool: (server) => require("./cowork-runtime/prompt-budget.mjs").stableLoadTool(server?.surface),
   prefersSharedTool: (tool, server) => tool.group === "computer-use" && computerUseServesDisplayTools(server?.session ?? null),
   requestApproval: (session, request, options) => agentToolAsk(session, request, options),
   // Codex's /review delegate keeps the session's MCP servers (codex-rs core/src/tasks/review.rs clones the config with
@@ -828,6 +965,12 @@ const agentTools = createAgentToolsHost({
 // The terminal tools (agent-tools/terminal.mjs) use the terminal pane's service (terminal-service.cjs, created below;
 // the factory runs per call, after it exists).
 agentTools.provide("terminals", () => terminalService);
+// Chat artifacts and project knowledge (chat-artifacts-host.mjs): a tool module's `surfaces` follows the session's
+// surface; the Chat `artifacts` tool's versioned store; project_knowledge_search over the session's project.
+agentTools.provide("sessionSurface", (session) => { const surface = config?.sessionMetadata?.[session?.id]?.surface; return ["chat", "cowork", "code"].includes(surface) ? surface : "code"; });
+let artifactToolServices = null; import("./chat-artifacts-host.mjs").then((m) => { artifactToolServices = m.artifactToolServices(() => config, () => app.getPath("userData")); }, (error) => console.warn("Chat artifacts:", error.message));
+agentTools.provide("chatArtifacts", (session) => artifactToolServices?.chatArtifacts(session));
+agentTools.provide("projectKnowledge", (session) => artifactToolServices?.projectKnowledge(session));
 // The Workflow tool (agent-tools/workflow.mjs) launches through workflow-tool-service.cjs for the calling session.
 agentTools.provide("workflows", (session, ctx) => ({ launch: (args) => {
   if (!workflowToolService) throw new Error("Dynamic workflows aren’t ready yet.");
@@ -863,13 +1006,34 @@ agentTools.provide("questions", (session, ctx) => ({ ask: (questions) => {
 } }));
 // PushNotification (agent-tools/notify.mjs): a notification for the calling session (desktop-settings.cjs notifyAgent).
 agentTools.provide("notifications", (session) => ({ send: ({ title, message } = {}) => desktopSettings ? desktopSettings.notifyAgent(session.id, { title, message }) : "unsupported" }));
+let lastConnectedCoreId = null;
+function activeCoreId(owner = client) {
+  if (owner?.serverInfo) return coreForEngine(owner.serverInfo.engine).id;
+  if (typeof owner?.spawnedCore === "string" && owner.spawnedCore) return owner.spawnedCore;
+  const resolved = resolveCore();
+  return resolved.kind === "override" ? "codex" : resolved.kind;
+}
+function sessionBelongsToCore(threadId, coreId = activeCoreId()) {
+  if (typeof threadId !== "string" || !config?.threadIds?.includes(threadId)) return false;
+  if (coworkSessions?.owns?.(threadId)) return false;
+  const ownerCore = sessionCore(config.threadMetadata?.[threadId]);
+  return ownerCore === null || !coreId || ownerCore === coreId;
+}
+function cleanupCoreSwitch(prevCore, nextCore) {
+  if (!prevCore || !nextCore || prevCore === nextCore) return;
+  void monitorService.stopForeign(nextCore, "core-switch").catch(() => {});
+  scheduleService.removeForeign(nextCore);
+  workflowToolService?.clearForCoreSwitch?.(nextCore);
+  turnPlanTools?.resetTurnPlans?.();
+}
 // Monitor (agent-tools/monitor.mjs): commands watched outside the core (monitor-service.cjs); each event reaches the
 // session as a <task-notification> turn once it is idle, as a workflow's does. The Background tasks pane lists and
 // stops them (desktop:call monitor-state / monitor-stop).
 const monitorService = require("./monitor-service.cjs").createMonitorService({
-  deliver: (threadId, notification) => workflowToolService?.notice(threadId, { notification }),
+  deliver: (threadId, notification) => sessionBelongsToCore(threadId) ? workflowToolService?.notice(threadId, { notification }) : false,
   emit: (event) => emit(event),
   env: () => { const env = { ...process.env }; for (const key of [...coreSecretEnvKeys(), "CODE_DESKTOP_AGENT_TOOLS_TOKEN", "CODE_DESKTOP_AGENT_TOOLS_SOCKET", "CODE_DESKTOP_AGENT_TOOLS_SERVER"]) delete env[key]; return env; },
+  currentCore: () => activeCoreId(),
   ...(process.env.CODE_DESKTOP_TERMINAL_SHELL ? { shell: process.env.CODE_DESKTOP_TERMINAL_SHELL } : {}),
 });
 agentTools.provide("monitors", (session) => ({
@@ -881,9 +1045,10 @@ agentTools.provide("monitors", (session) => ({
 // only while their session is idle, as a new turn with its last turn options. Listed and stopped in the Background
 // tasks pane (desktop:call schedule-state / schedule-stop).
 const scheduleService = require("./schedule-service.cjs").createScheduleService({
-  deliver: (threadId, prompt) => !config?.threadIds?.includes(threadId) ? "gone" : workflowToolService ? workflowToolService.notice(threadId, { prompt }) : false,
-  isIdle: (threadId) => !!workflowToolService?.idle(threadId),
+  deliver: (threadId, prompt) => !sessionBelongsToCore(threadId) ? "gone" : workflowToolService ? workflowToolService.notice(threadId, { prompt }) : false,
+  isIdle: (threadId) => !sessionBelongsToCore(threadId) ? "gone" : !!workflowToolService?.idle(threadId),
   emit: (event) => emit(event),
+  currentCore: () => activeCoreId(),
 });
 agentTools.provide("schedules", (session) => ({
   check: (options) => scheduleService.check(options),
@@ -993,8 +1158,9 @@ agentTools.provide("layout", (session) => ({ run: (command) => runAgentLayoutCom
 // sites one at a time on its approval card (the "chrome-site" kind; Bypass permissions allows them without asking).
 const chromeBridge = require("./browser/chrome-bridge-service.cjs").createChromeBridgeService();
 agentTools.provide("chromeBridge", (session, ctx) => ({
-  call: (name, args) => chromeBridge.call(session.id, name, args, {
-    signal: ctx?.signal ?? null,
+  // options.writeHosts: the sites a write script was approved on (the "chrome-script" card, asked by browser.mjs).
+  call: (name, args, options = {}) => chromeBridge.call(session.id, name, args, {
+    signal: ctx?.signal ?? null, writeHosts: Array.isArray(options?.writeHosts) ? options.writeHosts : null,
     approve: ({ host, url }) => agentToolAsk(session, { kind: "chrome-site", host, url }, { signal: ctx?.signal, call: ctx?.call }),
   }),
 }));
@@ -1113,14 +1279,30 @@ function decorateAgentTools(method, params, owner = client) {
   params = defaultModeQuestions(method, params, { native: coreForEngine(owner?.serverInfo?.engine).kind === "native", stages: owner?.connection?.featureStages ?? null });
   if (!params || typeof params !== "object" || !["thread/start", "thread/resume", "thread/fork"].includes(method) || !agentTools.socketPath || !coreTakesAgentTools(owner)) return params;
   const identity = agentTools.sessionIdentity(method === "thread/resume" ? params.threadId : null);
+  if (method === "thread/fork") agentTools.noteSurface(identity, config?.sessionMetadata?.[params.threadId]?.surface); // a fork keeps its surface's tools
   params.config = { ...(params.config && typeof params.config === "object" ? params.config : {}), [AGENT_SESSION_KEY]: identity };
   // A fork runs with its parent's web search (thread config is inherited): so does its WebFetch.
   if (method === "thread/fork" && codexWebSearchModes.has(params.threadId)) rememberCodexWebSearch(identity, codexWebSearchModes.get(params.threadId));
+  // w13-close-main-process: a Chat version (fork) lists its parent surface's tools from the start (chat-context.mjs rememberFork).
+  if (method === "thread/fork") { try { require("./chat-context.mjs").rememberFork(config, params); } catch (error) { console.warn("Fork surface:", error?.message ?? error); } }
   // Codex: the thread's server carries that session's own credential (agent-tools-host.cjs sessionToken; a thread-level
   // env value wins over the launch's env_vars, checked against codex 0.155.1), so its process holds nothing that acts
   // for another session. The bridges derive it themselves from the identity.
   if (coreForEngine(owner?.serverInfo?.engine).kind === "native") params.config[AGENT_TOKEN_KEY] = agentTools.sessionToken(identity);
   return params;
+}
+// port-v02-shell: the surface each session's tool server was started for (its start identity; a resume's identity is the
+// thread itself, read from sessionMetadata), for the Chat-only past-chat tools.
+const agentToolSurfaces = new Map();
+function rememberAgentToolSurface(params, surface) {
+  const identity = params?.config?.[AGENT_SESSION_KEY];
+  if (typeof identity !== "string" || !identity || typeof surface !== "string") return;
+  agentToolSurfaces.delete(identity); agentToolSurfaces.set(identity, surface);
+  while (agentToolSurfaces.size > 1000) agentToolSurfaces.delete(agentToolSurfaces.keys().next().value);
+}
+function agentToolSurfaceOf(identity) {
+  if (typeof identity !== "string" || !identity) return "code";
+  return agentToolSurfaces.get(identity) ?? require("./surface-policy.mjs").sessionSurface(identity, config?.sessionMetadata);
 }
 function bindAgentTools(params, thread) {
   const identity = params?.config?.[AGENT_SESSION_KEY];
@@ -1161,6 +1343,9 @@ const btwSessions = createBtwSessions({ getClient: () => client, getConfig: () =
       monitorService.stopSession(thread.id); scheduleService.removeSession(thread.id);
       // R4g-btw BT3 (X7-14): an archived /btw child is evicted as any session is (closeSidePanePopoutsForSession).
       if (!windowRegistry.windowsShowing(thread.id, { panes: true, side: true }).length) closeSidePanePopoutsForSession(thread.id);
+      void workflowService?.stopSession?.(thread.id).catch(() => {});
+      workflowToolService?.clearSession?.(thread.id);
+      turnPlanTools?.clearSession?.(thread.id);
     }
     if (op !== "metadata") emitSessionList(op, op === "archived" ? thread.id : thread);
     config.sidebarRevision = (config.sidebarRevision || 0) + 1;
@@ -1171,6 +1356,20 @@ const btwSessions = createBtwSessions({ getClient: () => client, getConfig: () =
 const customizeOperations = createCustomizeOperations({ getClient: () => client, getConfig: () => config, knownCwd: (cwd) => workspaceQueryRoot(cwd),
   // Skill folders: open in Finder, and a new SKILL.md in the default editor (customize skill-root).
   openPath: (target) => shell.openPath(target) });
+// A plugin's Settings tab (port-v02-shell, from 0.3: 3.6556.2 LocalPlugins getPluginOptions / setPluginOptions,
+// plugin-options.cjs). The plugin's folder is the core's own plugin/installed answer; values stay on this computer.
+const pluginOptions = (() => {
+  const { createPluginOptions, consentDialog, pluginFolderFrom, createGestureTracker } = require("./plugin-options.cjs");
+  const tr = (source, values) => i18n ? i18n.t(source, values) : String(source).replace(/\{(\w+)\}/g, (match, key) => values?.[key] ?? match);
+  const secure = () => { try { const { safeStorage } = require("electron"); return safeStorage.isEncryptionAvailable() ? safeStorage : null; } catch { return null; } };
+  return Object.assign(createPluginOptions({ storePath: () => path.join(app.getPath("userData"), "plugin-options.json"), t: tr,
+    locate: async (pluginId, cwd) => pluginFolderFrom(await customizeOperations.run({ operation: "plugins", cwd }), pluginId),
+    seal: (value) => { const storage = secure(); return storage ? { sealed: storage.encryptString(value).toString("base64") } : value; },
+    unseal: (value) => { if (typeof value === "string") return value; const storage = secure(); try { return storage && typeof value?.sealed === "string" ? storage.decryptString(Buffer.from(value.sealed, "base64")) : undefined; } catch { return undefined; } },
+    confirm: consentDialog({ showMessageBox: (window, options) => dialog.showMessageBox(window, options), focusedWindow: () => BrowserWindow.getFocusedWindow(), appName: () => tr("Claude"), t: tr }) }),
+    // mP(e): whether the person just pressed Save in that window (createGestureTracker).
+    { gestures: createGestureTracker() });
+})();
 // Settings › Code › Memories and Beta features on the Codex core (codex-features.cjs: /memories, /experimental).
 const codexFeatures = require("./codex-features.cjs").createCodexFeatures({ getClient: () => client });
 const themeFiles = createThemeFiles({ dialog, getWindow: () => win });
@@ -1180,7 +1379,7 @@ const instructionsService = createInstructionsService({getConfig:()=>config,getC
 const contextUsageService = require("./context-usage-service.cjs").createContextUsageService({ getClient: () => client, getConfig: () => config, coreSupports,
   sessionToolLists: (threadId) => agentTools.sessionToolLists(threadId),
   appServerInstructions: (owner) => { try { return coreForEngine(owner?.serverInfo?.engine).kind === "native" ? null : require("./agent-tools-instructions.cjs").INSTRUCTIONS; } catch { return null; } },
-  systemPromptText: async ({ threadId, cwd }) => (await instructionsService.run({ op: "system-prompt", threadId, cwd })).text,
+  systemPromptText: async ({ threadId, cwd }) => { const res = await instructionsService.run({ op: "system-prompt", threadId, cwd }); return { text: res.text, exact: res.exact, custom: res.custom }; },
   instructionFiles: async (cwd) => (await instructionsService.run({ op: "core-files", cwd })).files,
   projectInstructions: async (cwd) => { const preview = await instructionsService.run({ op: "preview", cwd }); return { text: preview.instructions, path: preview.file?.path }; } });
 const personaImage = createPersonaImage({ dialog, getWindow: () => win });
@@ -1196,10 +1395,46 @@ require("./codex.cjs").setLocalEnvironment(() => localEnvironment.launchEnv());
 // First-run setup › Requirements: Node.js for the cores and Git, with their installers (setup-requirements.cjs).
 const setupRequirements = createSetupRequirements({ resolveNode: () => nodeResolver.resolve(), downloadsDir: () => path.join(app.getPath("userData"), "downloads"), openPath: (file) => shell.openPath(file), openExternal: (url) => shell.openExternal(url).catch(() => {}) });
 const coreManager = createCoreManager({ dataDir: () => app.getPath("userData"), getConfig: () => config, save: () => save(), emit, setCoreChoice, deepseekScript: deepseekCoreScript, bridgeScript, nodeBinary });
+const corePoolEnabled = () => !process.env.CODEX_BINARY && !process.env.CODE_DESKTOP_CORE && process.env.CODE_DESKTOP_DISABLE_CORE_POOL !== "1";
+const corePool = createCorePool({
+  createClient: (coreId) => new CodexClient({ coreId }),
+  connectClient: (owner) => bootstrapBackgroundClient(owner),
+  canWarm: (coreId) => corePoolEnabled() && !!coreId && coreId !== activeCoreId(client) && coreManager.isUsable(coreId),
+});
+let prewarmScheduled = false;
+let prewarmTimer = null;
+function scheduleCorePrewarm() {
+  if (prewarmScheduled || !corePoolEnabled()) return;
+  prewarmScheduled = true;
+  prewarmTimer = setTimeout(async () => {
+    prewarmTimer = null;
+    if (!corePoolEnabled() || !config) return;
+    // Pre-warm other installed cores the user actually has recent sessions on, newest first, sequentially so CPU stays calm.
+    const latestByCore = new Map();
+    for (const tid of [...(config.threadIds || []), ...(config.archivedThreadIds || [])]) {
+      const meta = config.threadMetadata?.[tid];
+      const coreId = sessionCore(meta);
+      if (!coreId || coreId === activeCoreId(client)) continue;
+      const at = Number.isFinite(meta?.updatedAt) ? meta.updatedAt : Number.isFinite(meta?.createdAt) ? meta.createdAt : 0;
+      if (!latestByCore.has(coreId) || at > latestByCore.get(coreId)) latestByCore.set(coreId, at);
+    }
+    const candidates = [...latestByCore.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([coreId]) => coreId)
+      .filter((coreId) => coreManager.isUsable(coreId))
+      .slice(0, corePool.maxIdle);
+    for (const coreId of candidates) {
+      if (!corePoolEnabled() || coreId === activeCoreId(client)) continue;
+      try { await corePool.warm(coreId); } catch {}
+      await new Promise((resolve) => { const t = setTimeout(resolve, 200); t.unref?.(); });
+    }
+  }, 1200);
+  prewarmTimer.unref?.();
+}
 // Extension Packs (extension-packs.cjs): imported agent cores, registered with core-registry.mjs. A change re-points
 // codex.cjs (coreManager.apply) and tells the renderer, which registers the same descriptors.
 const extensionPacks = createExtensionPacks({ dataDir: () => app.getPath("userData"), getConfig: () => config, save: () => save(),
-  onChange: () => { coreManager.apply(); emit({ kind: "extensions", cores: extensionPacks.descriptors() }); } });
+  onChange: () => { coreManager.apply(); corePool.invalidateAll(); emit({ kind: "extensions", cores: extensionPacks.descriptors() }); } });
 const customCommands = createCustomCommands({ app, shell, dialog, getConfig: () => config, emit: (e) => emit(e), getWindow: () => win, knownCwd: (cwd) => workspaceQueryRoot(cwd) });
 // Sidebar metadata snapshot returned by every sidebar-state mutation.
 let taskBacklogStore = null;
@@ -1301,11 +1536,7 @@ const allowed = new Set([
   // Automatic session title on a native core (capabilities.titleRequest: Codex's hidden structured title turn,
   // native-thread-title.cjs) for a known session; answered here, never forwarded.
   "codeDesktop/threadTitle",
-  // Bridge extension (capabilities.legacyMigration: Kimi Code's `kimi migrate`): what an older install left behind, and
-  // bringing it over after the user chose to in Settings › Cores (params rebuilt below).
-  "codeDesktop/migration/read",
-  "codeDesktop/migration/run",
-  // Bridge extension (capabilities.continueTurn: Qwen's session continue): Try again resumes the failed turn of a known
+  // Bridge extension (capabilities.continueTurn): Try again resumes the failed turn of a known
   // session the agent's own way.
   "codeDesktop/turn/continue",
   // Bridge extension (capabilities.threadShare: OpenCode /share, /unshare): a known session's public share link, after the
@@ -1362,6 +1593,11 @@ const MIME_BY_EXTENSION = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jp
 function stagingDirectory() {
   return path.join(app.getPath("userData"), "attachments");
 }
+// Chat lane (document-convert.cjs): the documents convert-document may read are the ones the user chose in this app
+// session — the Open dialog's paths ("attachments") and the paths preload's pathForFile read off a dropped / pasted File
+// ("desktop:attachment-path", sent by preload itself). attachments:inspect never grants: its paths come from the page.
+const userStagedDocuments = require("./document-convert.cjs").createStagedPaths();
+ipcMain.on("desktop:attachment-path", (_event, filePath) => { userStagedDocuments.grant(filePath); });
 // Read-only facts for user-chosen files (dialog or Finder drop): the path must
 // be absolute and a regular file; nothing is read beyond stat.
 async function inspectAttachments(paths) {
@@ -1557,7 +1793,17 @@ ipcMain.on("desktop:appearance", (e) => {
   // preferredLanguages: the source's desktopPreferredLanguages (ZK preferredSystemLanguages: JDr over
   // app.getPreferredSystemLanguages()), read by the renderer's html[data-cjk-order] (src/cjk-order.mjs).
   e.returnValue = { theme, mode: nativeTheme.shouldUseDarkColors ? "dark" : "light", locale: i18n ? i18n.localePreference(config?.locale) : "en-US", assistant: chosenAssistant(),
-    preferredLanguages: preferredSystemLanguages(app.getPreferredSystemLanguages()) };
+    preferredLanguages: preferredSystemLanguages(app.getPreferredSystemLanguages()), homePath: app.getPath("home") };
+});
+// U-2: a local image / video / audio / PDF the page shows is a claude-media://v/<token>?v=<mtime> URL main mints
+// for that one file (session-media.cjs mintLocalMedia); null for anything else. Only the app's own top frames may ask.
+ipcMain.on("desktop:media-url", (e, filePath) => {
+  let url = null;
+  try {
+    const trusted = windowRegistry.isMainSender(e) || (popoutForSender(e.sender) && e.senderFrame === e.sender.mainFrame);
+    if (trusted) url = sessionMedia.mintLocalMedia(filePath);
+  } catch { url = null; }
+  e.returnValue = url;
 });
 function setNavigationState(payload, window) {
   const next = navigationState(payload);
@@ -1570,12 +1816,16 @@ function setNavigationState(payload, window) {
   if (forward) forward.enabled = navState.canGoForward;
   return navState;
 }
-function emit(e) {
+function emitImmediate(e) {
   if(e.kind==='workflow'){desktopSettings?.observe(e);liveWork.observe(e);}
   // Every main window (windowRegistry.dispatch: session and app events everywhere, desktop-navigate to the window
   // showing that session, window-scoped events to their window); a notification's window comes to the front.
   const sent = windowRegistry.dispatch(e);
   if (e.kind === "desktop-navigate") for (const window of sent) showWindow(window);
+}
+const streamCoalescer = createStreamCoalescer({ emit: emitImmediate });
+function emit(e) {
+  streamCoalescer.push(e);
 }
 // Session list changes made through one window reach the others (and the other split side), which add, rename,
 // archive or drop the row in their own lists (main.jsx "session-list").
@@ -1629,6 +1879,7 @@ const nativeSideChat = createNativeSideChat({ getClient: () => client, emit: (ev
   } });
 // Codex's automatic session titles (native-thread-title.cjs): a hidden ephemeral thread per title, every MCP server
 // off (OpenClaude Desktop's own too: the launch flag adds it).
+let chatMemory = null; // port-v02-shell: chat-memory.mjs (ported from 0.3), created in app.whenReady
 const nativeThreadTitles = createNativeThreadTitles({ getClient: () => client,
   ownServers: (owner) => agentTools.socketPath && coreForEngine(owner?.serverInfo?.engine).kind === "native" && coreTakesAgentTools(owner) ? [agentTools.SERVER_NAME] : [],
   context: () => ({ chatgpt: accountOperations?.accountSnapshot?.()?.account?.type === "chatgpt", models: initial?.models || [], model: config?.model ?? null }) });
@@ -1653,13 +1904,22 @@ function withAppToolImages(e) {
 }
 let artifactIndex, artifactRead;
 const artifactIndexed = new WeakMap();
+// w13-coworkfn-tools: a Cowork turn on the connected core delivers what present_files showed and the outputs it changed.
+const coworkTurnOutputs = require("./cowork-runtime/outputs.mjs").createTurnDeliverables({ outputsOf: (id) => config?.threadIds?.includes(id)
+  ? require("./cowork-runtime/outputs.mjs").outputsDir(config.sessionMetadata?.[id], app.getPath("userData")) : null });
+let coworkDeleteGuard = null;
 function receive(e) {
   e = withAppToolImages(e);
+  for (const delivered of coworkTurnOutputs.observe(e)) receive(delivered);
+  // w13-coworkfn-approvals: a delete in a connected folder of a Cowork session not opened by allow_cowork_file_delete is declined before any card.
+  if ((coworkDeleteGuard ??= require("./cowork-runtime/approval-policy.mjs").createCoworkDeleteGuard({ meta: (id) => config?.threadIds?.includes(id) && config.sessionMetadata?.[id]?.surface === "cowork" ? config.sessionMetadata[id] : null,
+    grants: (meta) => require("./cowork-runtime/folder-policy.mjs").sessionGrants(meta, { userData: app.getPath("userData") }), allowed: (meta, file) => require("./agent-tools/cowork.mjs").deleteAllowed(meta, file, { userData: app.getPath("userData") }) })).receive(e, client, respondToApproval)) return;
   // R4g-routines RT6: a Code task run's command approval its task's rule covers is answered (accept, this call) before any card.
   if (routineApprovals?.receive(e, client, respondToApproval)) return;
   // A side-chat fork's events stay in main: the panel gets its deltas, the sidebar never sees the fork.
   if (nativeSideChat.observe(e)) return;
   if (nativeThreadTitles.observe(e)) return;
+  if (chatMemory?.observe(e)) return; // port-v02-shell: a memory synthesis thread's events stay in main (chat-memory.mjs)
   if (e.method === "externalAgentConfig/import/completed" && typeof e.params?.importId === "string") {
     // Kept briefly too: the notification can arrive before the import call's own response.
     if (pendingImports.has(e.params.importId)) pendingImports.get(e.params.importId)(e.params);
@@ -1719,11 +1979,12 @@ function receive(e) {
     if (interrupted) agentTools.cancelThread(e.params.threadId, "The turn was stopped.");
     else if (!coreKeepsBackgroundAgents()) agentTools.cancelThread(e.params.threadId, "The turn ended.");
   }
+  backgroundOperations.observe(e);
   accountOperations.observe(e);
   desktopSettings?.observe(e);
   const p = e.params || {};
   const id = p.threadId;
-  if (recordActivity(config, e)) save();
+  if (recordActivity(config, e)) scheduleSave();
   // B29: a session whose turn failed is 'Needs input' on Home until acknowledged (session-attention.cjs).
   if (typeof id === "string" && config.threadIds.includes(id)) {
     const marked = sessionErrorPatch(config.sessionMetadata[id], e);
@@ -1752,12 +2013,16 @@ function readCodeStats() {
     const coreKey = statsCoreKey(resolveCore());
     let core = initial?.core;
     if (!core) {
+      if (owner !== client) throw coreError(owner, "The {core} connection changed. Try again.");
       // Only initialize is needed to know the core, not the whole connect (model/list).
-      try { await owner.start(); core = coreInfo(owner); }
-      catch (error) { if (resolveCore().prefix?.length) throw error; }
+      try { await owner.start(); if (owner !== client) throw coreError(owner, "The {core} connection changed. Try again."); core = coreInfo(owner); }
+      catch (error) { if (owner !== client || resolveCore().prefix?.length) throw error; }
     }
     if (core?.capabilities?.codeStats === true) {
-      const stats = await owner.request("codeDesktop/stats/read", {});
+      const connection = owner.connection;
+      if (owner !== client || !connection || connection.closed) throw coreError(owner, "The {core} connection changed. Try again.");
+      const stats = await owner.request("codeDesktop/stats/read", {}, 120000, connection);
+      if (owner !== client || owner.connection !== connection || connection.closed) throw coreError(owner, "The {core} connection changed. Try again.");
       if (!statsShape(stats)) throw new Error("The usage stats could not be read.");
       if (JSON.stringify(stats) !== JSON.stringify(config.codeStats) || config.codeStatsCore !== coreKey) { config.codeStats = stats; config.codeStatsCore = coreKey; save(); }
       return stats;
@@ -1773,21 +2038,41 @@ function pushCodeStats() {
   const pending = statsRead ? statsRead.catch(() => {}) : Promise.resolve();
   pending.then(readCodeStats).then((stats) => emit({ kind: "stats", stats }), () => {});
 }
+let saveTimer = null;
+function cancelScheduledSave() {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+}
 function save() {
+  cancelScheduledSave();
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
   fs.writeFileSync(configPath + ".tmp", JSON.stringify(config, null, 2));
   fs.renameSync(configPath + ".tmp", configPath);
+}
+function scheduleSave(delayMs = 2000) {
+  if (saveTimer !== null) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try { save(); } catch (error) { console.warn("Deferred preferences save failed:", error?.message ?? error); }
+  }, delayMs);
+  saveTimer?.unref?.();
+}
+function flushScheduledSave() {
+  if (saveTimer === null) return;
+  try { save(); } catch (error) { console.warn("Flush preferences save failed:", error?.message ?? error); }
 }
 // boot.core: initialize's engine report. A Codex app-server (and the UI
 // fixtures) reports none, so everything keyed on the core defaults to Codex; a
 // native Extension Pack that reports none is named by the core it spawned
 // (codex.cjs reportedServerInfo), never Codex.
-function coreInfo(owner) {
+function coreInfo(owner, accountOverride = undefined) {
   const info = owner.serverInfo, descriptor = coreForEngine(info?.engine);
   // id/name: the core-registry.mjs descriptor (capabilities stay as reported; coreSupports adds the implied ones).
   // A per-token account bills per token whatever the core (a Codex API key): the Usage copy says so (usage-model.mjs).
-  const account = owner === client ? accountOperations.accountSnapshot() : null;
-  const capabilities = { ...(info?.capabilities ?? {}), ...(perTokenAccount(account) ? { perTokenBilling: true } : {}),
+  const account = accountOverride !== undefined ? accountOverride : (owner === client ? accountOperations.accountSnapshot() : null);
+  const capabilities = { ...(info?.capabilities ?? {}), ...(perTokenAccount(account) ? { perTokenBilling: true } : {}), ...perTokenBillingPatch(info, account),
     btwChildSessions: supportsBtwChildren(owner),
     ...(supportsBtwChildren(owner) ? { reorderQueued: true } : {}),
     ...(owner.connection?.enabledFeatures?.has("guardian_approval") && !modelSettings.codexOnCustomEndpoint?.(owner) ? { autoReview: true } : {}),
@@ -1857,6 +2142,109 @@ function autoReviewFeature(owner) {
 function connectionEvent(owner, status) {
   return { kind: "connection", ...status, ...(status.connected ? { core: coreInfo(owner), assistant: chosenAssistant() } : {}) };
 }
+async function bootstrapBackgroundClient(owner) {
+  const coreModel = await import("./prefs/core-model.mjs");
+  const notices = [];
+  const warningPaths = new Set();
+  const onBackgroundEvent = (e) => {
+    if ((e.method === "configWarning" || e.method === "deprecationNotice" || (e.method === "warning" && !e.params?.threadId)) && notices.length < 50)
+      notices.push({ method: e.method, params: e.params });
+    if (e.method === "configWarning" && typeof e.params?.path === "string" && path.isAbsolute(e.params.path) && !e.params.path.includes("\0") && warningPaths.size < 200)
+      warningPaths.add(e.params.path);
+  };
+  owner.on("event", onBackgroundEvent);
+  try {
+    await modelSettings.ready?.();
+    await owner.start();
+    const connection = owner.connection;
+    const isAlive = () => !!connection && owner.connection === connection && !connection.closed && !owner.approvalSnapshot().closed;
+    if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    const coreId = coreForEngine(owner.serverInfo?.engine).id;
+    const custom = coreId === "codex" ? modelSettings.codexCustomModels?.() : null;
+    const [account, models, _autoReview, codexConfigRead] = await Promise.allSettled([
+      owner.request("account/read", { refreshToken: false }, 120000, connection),
+      owner.request("model/list", { limit: 100 }, 120000, connection),
+      autoReviewFeature(owner),
+      coreId === "codex" && !custom?.ids.length
+        ? owner.request("config/read", { includeLayers: false, cwd: config.cwd || null }, 10000, connection).then((result) => result?.config, () => null)
+        : Promise.resolve(null),
+    ]);
+    void _autoReview;
+    if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    const accountSnap = account.status === "fulfilled" ? account.value : null;
+    const bootInitial = {
+      connected: true,
+      core: coreInfo(owner, accountSnap),
+      account: accountSnap,
+      models: models.status === "fulfilled" ? models.value.data : [],
+      warnings: [account, models].filter((x) => x.status === "rejected").map((x) => x.reason.message),
+    };
+    if (custom?.ids.length) bootInitial.models = coreModel.customCatalogModels(custom.ids, bootInitial.models, { template: custom.template });
+    let configured = null;
+    if (bootInitial.core.id === "codex" && !custom?.ids.length) {
+      const codexConfig = codexConfigRead.status === "fulfilled" ? codexConfigRead.value : null;
+      const { CODEX_PROVIDER_ID } = await import("./prefs/codex-provider.mjs");
+      if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+      configured = coreModel.configuredCatalogModels(bootInitial.models, codexConfig, { appProvider: CODEX_PROVIDER_ID, label: i18n ? i18n.t("Set in your Codex config.toml") : "Set in your Codex config.toml" });
+      if (configured) bootInitial.models = configured;
+    }
+    if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    return {
+      initial: bootInitial,
+      accountSnapshot: accountSnap,
+      connectionNotices: notices,
+      configWarningPaths: warningPaths,
+      catalogReady: (models.status === "fulfilled" || !!custom?.ids.length || !!configured) && bootInitial.models.length > 0,
+    };
+  } finally {
+    owner.removeListener("event", onBackgroundEvent);
+  }
+}
+async function finalizeActiveConnection(owner, bootInitial, { catalogReady = true } = {}) {
+  const coreModel = await import("./prefs/core-model.mjs");
+  if (lastConnectedCoreId && lastConnectedCoreId !== bootInitial.core.id) cleanupCoreSwitch(lastConnectedCoreId, bootInitial.core.id);
+  lastConnectedCoreId = bootInitial.core.id;
+  // The saved default model follows the running core (prefs/core-model.mjs): its remembered choice, else a
+  // model its catalog lists. A failed or empty catalog changes nothing; coreModels only seeds a missing entry.
+  if (catalogReady && bootInitial.models.length) {
+    const patch = coreModel.reconcileCoreModel(config, bootInitial.core.id, bootInitial.models);
+    const seeded = patch ? null : coreModel.seedCoreModel(config, bootInitial.core.id, bootInitial.models);
+    if (patch || seeded) {
+      Object.assign(config, patch ?? {}, seeded ? { coreModels: seeded } : {});
+      try { save(); } catch (error) { bootInitial.warnings.push(`Couldn’t save the default model: ${error.message}`); }
+    }
+  }
+  // Codex's own sidebar sections join the local pins and groups (codex-sections.cjs), then the renderer refreshes.
+  if (codexSections.sectionsCore(owner, { coreForEngine })) {
+    codexSections.importSections(owner, config).then((changed) => {
+      if (!changed || owner !== client) return;
+      config.sidebarRevision = (config.sidebarRevision || 0) + 1;
+      try { save(); } catch {}
+      emit({ kind: "sidebar-state", state: sidebarSnapshot() });
+    }, (error) => console.warn(`codex sections: ${error?.message ?? error}`));
+  }
+  scheduleCorePrewarm();
+  return bootInitial;
+}
+async function activatePooledSlot(slot) {
+  client = slot.client;
+  const owner = client;
+  client.on("event", receive);
+  client.on("status", (s) => {
+    if (!s.connected) initial = null;
+    receive(connectionEvent(owner, s));
+  });
+  connectionNotices = Array.isArray(slot.connectionNotices) ? [...slot.connectionNotices] : [];
+  configWarningPaths.clear();
+  for (const file of slot.configWarningPaths || []) configWarningPaths.add(file);
+  initial = slot.initial;
+  accountOperations.restore(slot.accountSnapshot ?? null);
+  initial = { ...initial, core: coreInfo(owner), account: accountOperations.accountSnapshot() };
+  await finalizeActiveConnection(owner, initial, { catalogReady: Array.isArray(initial.models) && initial.models.length > 0 });
+  if (slot.accountStale) void accountOperations.refresh(owner).catch(() => {});
+  receive({ ...connectionEvent(owner, { connected: true }), switched: true, approvalSnapshot: owner.approvalSnapshot() });
+  return initial;
+}
 async function connect() {
   const owner = client;
   if (connecting?.owner === owner) return connecting.promise;
@@ -1865,13 +2253,26 @@ async function connect() {
     const coreModel = await import("./prefs/core-model.mjs");
     // The API connection's env (and relay forwarder port) is in place before the core spawns.
     await modelSettings.ready?.();
+    if (owner !== client) { owner.dispose?.(); throw coreError(owner, "The {core} connection changed. Reconnect to continue."); }
     await owner.start();
-    const [account, models] = await Promise.allSettled([
+    if (owner !== client) { owner.dispose?.(); throw coreError(owner, "The {core} connection changed. Reconnect to continue."); }
+    const connection = owner.connection;
+    const isAlive = () => owner === client && !!connection && owner.connection === connection && !connection.closed && !owner.approvalSnapshot().closed;
+    if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    const coreId = coreForEngine(owner.serverInfo?.engine).id;
+    const custom = coreId === "codex" ? modelSettings.codexCustomModels?.() : null;
+    // Run account/read, model/list, autoReviewFeature, and (for Codex without custom models) config/read in parallel.
+    const [account, models, _autoReview, codexConfigRead] = await Promise.allSettled([
       accountOperations.refresh(owner),
-      owner.request("model/list", { limit: 100 }),
+      owner.request("model/list", { limit: 100 }, 120000, connection),
       autoReviewFeature(owner),
+      coreId === "codex" && !custom?.ids.length
+        ? owner.request("config/read", { includeLayers: false, cwd: config.cwd || null }, 10000, connection).then((result) => result?.config, () => null)
+        : Promise.resolve(null),
     ]);
+    void _autoReview;
     if (owner !== client) throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
+    if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
     initial = {
       connected: true,
       core: coreInfo(owner),
@@ -1881,40 +2282,19 @@ async function connect() {
         .filter((x) => x.status === "rejected")
         .map((x) => x.reason.message),
     };
-    // A Codex custom endpoint launched without its catalog (`debug models` failed): model/list lists the bundled
-    // OpenAI models, which the endpoint doesn't serve, so the list (and the reconcile below) is its own ids.
-    const custom = initial.core.id === "codex" ? modelSettings.codexCustomModels?.() : null;
     if (custom?.ids.length) initial.models = coreModel.customCatalogModels(custom.ids, initial.models, { template: custom.template });
-    // Codex otherwise runs the model and provider of the user's own config.toml (a relay, Azure, Ollama…), which
-    // model/list never lists: it is merged in as the default, so the reconcile below keeps it (config/read).
     let configured = null;
     if (initial.core.id === "codex" && !custom?.ids.length) {
-      const codexConfig = await owner.request("config/read", { includeLayers: false, cwd: config.cwd || null }, 10000).then((result) => result?.config, () => null);
+      const codexConfig = codexConfigRead.status === "fulfilled" ? codexConfigRead.value : null;
       if (owner !== client) throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
+      if (!isAlive()) { initial = null; throw coreError(owner, "{core} disconnected. Reconnect to continue."); }
       const { CODEX_PROVIDER_ID } = await import("./prefs/codex-provider.mjs");
+      if (!isAlive()) { initial = null; throw coreError(owner, "{core} disconnected. Reconnect to continue."); }
       configured = coreModel.configuredCatalogModels(initial.models, codexConfig, { appProvider: CODEX_PROVIDER_ID, label: i18n ? i18n.t("Set in your Codex config.toml") : "Set in your Codex config.toml" });
       if (configured) initial.models = configured;
     }
-    // The saved default model follows the running core (prefs/core-model.mjs): its remembered choice, else a
-    // model its catalog lists. A failed or empty catalog changes nothing; coreModels only seeds a missing entry.
-    if ((models.status === "fulfilled" || custom?.ids.length || configured) && initial.models.length) {
-      const patch = coreModel.reconcileCoreModel(config, initial.core.id, initial.models);
-      const seeded = patch ? null : coreModel.seedCoreModel(config, initial.core.id, initial.models);
-      if (patch || seeded) {
-        Object.assign(config, patch ?? {}, seeded ? { coreModels: seeded } : {});
-        try { save(); } catch (error) { initial.warnings.push(`Couldn’t save the default model: ${error.message}`); }
-      }
-    }
-    // Codex's own sidebar sections join the local pins and groups (codex-sections.cjs), then the renderer refreshes.
-    if (codexSections.sectionsCore(owner, { coreForEngine })) {
-      codexSections.importSections(owner, config).then((changed) => {
-        if (!changed || owner !== client) return;
-        config.sidebarRevision = (config.sidebarRevision || 0) + 1;
-        try { save(); } catch {}
-        emit({ kind: "sidebar-state", state: sidebarSnapshot() });
-      }, (error) => console.warn(`codex sections: ${error?.message ?? error}`));
-    }
-    return initial;
+    if (!isAlive()) { initial = null; throw coreError(owner, "{core} disconnected. Reconnect to continue."); }
+    return finalizeActiveConnection(owner, initial, { catalogReady: (models.status === "fulfilled" || !!custom?.ids.length || !!configured) && initial.models.length > 0 });
   })();
   connecting = attempt;
   try {
@@ -2326,12 +2706,37 @@ function createMainWindow({ key = MAIN_WINDOW_KEY, layout = null, from = null, p
   attachContextMenu(window);
   // Only this window's own searches (fileSearchScope keys them by sender id); the other windows' keep running.
   const senderId = window.webContents.id;
-  window.webContents.on("render-process-gone", () => void fileSearch.cancelScopes(`${senderId}:`));
+  window.webContents.on("render-process-gone", (_event, details) => handleRendererGone(window, details, () => loadMainWindow(window), senderId));
   window.webContents.once("destroyed", () => void fileSearch.cancelScopes(`${senderId}:`));
   window.webContents.on("will-navigate", (e, url) => {
     if (url !== window.webContents.getURL()) e.preventDefault();
   });
   return window;
+}
+const rendererRecovery = createRendererRecovery({
+  logFile: () => path.join(app.getPath("userData"), "logs", "renderer-crashes.log"),
+});
+function handleRendererGone(window, details, reloadWindow, senderId) {
+  if (senderId != null) void fileSearch.cancelScopes(`${senderId}:`);
+  else void fileSearch.cancelAll();
+  if (quitting || window.isDestroyed()) return;
+  const windowKey = windowRegistry.keyOf(window) || `win-${window.id}`;
+  const sessionId = windowRegistry.layoutOf(window)?.current ?? null;
+  const decision = rendererRecovery.observe({
+    windowKey,
+    reason: details?.reason,
+    exitCode: details?.exitCode,
+    sessionId,
+    memory: process.memoryUsage(),
+  });
+  console.warn(`Renderer process gone (${windowKey}, reason=${decision.record.reason}, exitCode=${decision.record.exitCode}, session=${sessionId || "none"})`);
+  if (!decision.shouldReload) return;
+  windowRegistry.captureLaunch(window);
+  const timer = setTimeout(() => {
+    if (quitting || window.isDestroyed() || window.webContents.isDestroyed()) return;
+    Promise.resolve(reloadWindow()).catch((error) => console.warn("Renderer recovery reload failed:", error?.message ?? error));
+  }, 250);
+  timer?.unref?.();
 }
 function loadMainWindow(window) {
   if (process.env.CODE_DESKTOP_DEV_URL) return window.loadURL(process.env.CODE_DESKTOP_DEV_URL);
@@ -2420,20 +2825,24 @@ async function openSessionPopout({ sessionId = null, from = win, position = null
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   watchZoom(window);
   attachContextMenu(window);
+  const query = { window: "session" };
+  const loadSessionPopout = () => {
+    if (process.env.CODE_DESKTOP_DEV_URL) {
+      const url = new URL(process.env.CODE_DESKTOP_DEV_URL);
+      for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
+      return window.loadURL(url.href);
+    }
+    return window.loadFile(path.join(__dirname, "../dist/index.html"), { query });
+  };
   // Only this window's own searches (fileSearchScope keys them by sender id); the other windows' keep running.
   const searchSenderId = window.webContents.id;
-  window.webContents.on("render-process-gone", () => void fileSearch.cancelScopes(`${searchSenderId}:`));
+  window.webContents.on("render-process-gone", (_event, details) => handleRendererGone(window, details, loadSessionPopout, searchSenderId));
   window.webContents.once("destroyed", () => void fileSearch.cancelScopes(`${searchSenderId}:`));
   window.webContents.on("will-navigate", (e, url) => {
     if (url !== window.webContents.getURL()) e.preventDefault();
   });
   installAppMenu();
-  const query = { window: "session" };
-  if (process.env.CODE_DESKTOP_DEV_URL) {
-    const url = new URL(process.env.CODE_DESKTOP_DEV_URL);
-    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
-    await window.loadURL(url.href);
-  } else await window.loadFile(path.join(__dirname, "../dist/index.html"), { query });
+  await loadSessionPopout();
   return { windowId: window.id, existing: false };
 }
 // The full window a session popout docks into (Open in main window): the full window focused last, shown again when it
@@ -2448,6 +2857,7 @@ app.whenReady().then(async () => {
   if (!singleInstance) return;
   require("electron").protocol.handle(FILE_PREVIEW_SCHEME, filePreviewFrames.handle);
   require("electron").protocol.handle(MCP_APP_SANDBOX_SCHEME, mcpAppSandbox.handle);
+  require("electron").protocol.handle(MEDIA_SCHEME, sessionMedia.handle);
   // R4g review fix: the MCP App frames get no device permissions (2.42304.0 defaultSession handlers refuse them).
   guardSandboxPermissions(require("electron").session.defaultSession);
   const preferences = await import("./preferences.mjs");
@@ -2554,7 +2964,8 @@ app.whenReady().then(async () => {
     questionNotifications: "banner",
     completeNotifications: "banner",
     keepAwake: true,
-    keepAwakeOnBattery: true,
+    keepAwakeOnBattery: false,
+    keepAwakeLidClosed: false,
     ...config,
   };
   // Task complete offers only Off/Banners (c71860c77:2004-2029); an older saved 'badge' reads as Banners.
@@ -2601,6 +3012,13 @@ app.whenReady().then(async () => {
   });
   if (!fs.existsSync(config.cwd)) config.cwd = workspace;
   approvedWorkspaceRoots.add(config.cwd);
+  // A local project's folder stays approved across restarts so its sessions resume before the project is opened again.
+  for (const project of Array.isArray(config.localProjects) ? config.localProjects : []) {
+    if (typeof project?.cwd === "string" && path.isAbsolute(project.cwd) && fs.existsSync(project.cwd)) {
+      approvedWorkspaceRoots.add(project.cwd);
+      observedThreadCwds.add(project.cwd);
+    }
+  }
   // The agent tools channel is up before the first core spawns (connect() runs on the renderer's init); every core
   // then gets its variables, and a Codex child the -c overrides (codex.cjs setAgentToolsLaunch).
   previewService = createPreviewService({
@@ -2639,15 +3057,17 @@ app.whenReady().then(async () => {
   });
   windowRegistry.onWindowClosed((window) => previewService?.windowClosed(window));
   try { await agentTools.start(); } catch (error) { console.warn(`Agent tools unavailable: ${error?.message ?? error}`); }
+  devtoolsMcp = require("./devtools-mcp/index.cjs").createDevtoolsMcp({ previewService, enabled: () => agentToolGroupEnabled("preview") });
   // A failed start leaves no channel (agent-tools-host.cjs): each later core spawn tries again, so the next one has it.
-  require("./codex.cjs").setAgentToolsLaunch(() => {
+  require("./codex.cjs").setAgentToolsLaunch(devtoolsMcp.wrapLaunch(() => {
     if (!agentTools.socketPath && !quitting) agentTools.start().catch((error) => console.warn(`Agent tools unavailable: ${error?.message ?? error}`));
     return { env: agentTools.launchEnv(), codexArgs: agentTools.codexArgs() };
-  });
+  }));
   // The first spawn of any client (often the Home stats card's, before connect() runs) waits for Settings › Models'
   // launch: a saved Codex custom endpoint's -c args and the exported keys. Once: connect() refreshes it after that.
   let launchPrepared = null;
-  require("./codex.cjs").setBeforeSpawn(() => (launchPrepared ??= Promise.resolve().then(() => modelSettings.ready?.()).catch((error) => { console.warn("Couldn’t prepare the core launch:", error?.message ?? error); })));
+  // The chrome-devtools proxy starts here too (lazily: the first core spawn), so its server is in that spawn's launch.
+  require("./codex.cjs").setBeforeSpawn(() => (launchPrepared ??= Promise.resolve().then(() => modelSettings.ready?.()).catch((error) => { console.warn("Couldn’t prepare the core launch:", error?.message ?? error); }).then(() => devtoolsMcp?.start().catch(() => null))));
   client = new CodexClient();
   client.on("event", receive);
   const firstClient = client;
@@ -2665,7 +3085,9 @@ app.whenReady().then(async () => {
     // R2-btw (NBS-7): an inactivity-rule archive cascades settled /btw children too (archiveCascadeOf "rule").
     emit:(event)=>{emit(event);if(event?.kind==="desktop-archived")void btwSessions.cascadeParentArchive({parentId:event.threadId}).catch((error)=>console.warn("Side session cascade:",error.message));},
     isViewingSession:(id)=>windowRegistry.windowsShowing(id).some((window)=>!window.isDestroyed()&&window.isVisible()&&window.isFocused()),
-    isAppFocused:()=>BrowserWindow.getAllWindows().some((window)=>!window.isDestroyed()&&window.isFocused())});
+    isAppFocused:()=>BrowserWindow.getAllWindows().some((window)=>!window.isDestroyed()&&window.isFocused()),
+    isSessionBusy:(id)=>scheduleService.list(id).length>0||monitorService.list(id).some((entry)=>entry.status==="running"),
+    onArchive:(id)=>{agentTools.cancelSession(id,"The session was archived.");monitorService.stopSession(id);scheduleService.removeSession(id);void workflowService?.stopSession?.(id).catch(()=>{});workflowToolService?.clearSession?.(id);turnPlanTools?.clearSession?.(id);}});
   desktopSettings.start();
   // Workflow agents run on the same core as sessions (the DeepSeek bridge by default).
   // Read at each start, so a core switch or a Codex endpoint change reaches workflow agents too.
@@ -2688,6 +3110,8 @@ app.whenReady().then(async () => {
   // The model's Workflow tool: per-session scripts under the app's data (never ~/.claude/projects); its finished runs
   // reach the model as a new turn with the session's last turn options (workflow-tool-service.cjs).
   workflowToolService=createWorkflowToolService({workflowService,getConfig:()=>config,settings:workflowSettings,customPrompt:()=>instructionsService.customPromptActive(),dataRoot:path.join(app.getPath("userData"),"sessions"),home:os.homedir(),
+    currentCore:()=>activeCoreId(),
+    ownsSession:(threadId,coreId)=>sessionBelongsToCore(threadId,coreId??activeCoreId()),
     updateConfig:patch=>{config={...config,...patch};save();emitConfig();},
     requestApproval:(session,request,options)=>agentToolAsk(session,request,options),
     // A session's ultracode/size reminder state, kept with OpenClaude Desktop's own session metadata so a relaunch still sends
@@ -2706,19 +3130,23 @@ app.whenReady().then(async () => {
     // A background turn: the session's last turn options with its permission as the Mode now allows (a recorded Bypass
     // becomes Auto's workspace-write, with the chosen Codex profile), then checked like any turn/start (the opt-in and
     // the core's requirements) before it is sent.
-    startTurn:async(threadId,params)=>{const owner=client;await owner.start();
+    startTurn:async(threadId,params)=>{const owner=client,connection=owner?.connection;
+      if(!owner||!connection||connection.closed||owner.approvalSnapshot().closed)throw coreError(owner,"{core} is not connected.");
+      if(!sessionBelongsToCore(threadId,activeCoreId(owner)))throw new Error("Unknown session.");
       const networkAccess=config.sandboxNetworkAccess===true;
       let next=backgroundTurnPermission(params,{bypassAllowed:config?.allowBypassPermissions===true&&config?.permission==="bypass",networkAccess});
       // A Bypass the core no longer allows (its requirements changed) runs as Auto too, rather than failing for ever.
-      try{await validateBypassRequest(next,()=>config,()=>owner.request("configRequirements/read",{}));}catch{next=backgroundTurnPermission(next,{bypassAllowed:false,networkAccess});}
+      try{await validateBypassRequest(next,()=>config,()=>owner.request("configRequirements/read",{},120000,connection));}catch{next=backgroundTurnPermission(next,{bypassAllowed:false,networkAccess});}
       if(next!==params&&coreForEngine(owner.serverInfo?.engine).kind==="native"&&owner.serverInfo?.capabilities?.permissionHints!==true)applyCodexPermissions("turn/start",next,{profile:effectiveProfile(config.codexPermissionProfile,undefined)});
-      if(owner!==client)throw coreError(owner,"The {core} connection changed. Try again.");
+      if(owner!==client||owner.connection!==connection||connection.closed||owner.approvalSnapshot().closed)throw coreError(owner,"The {core} connection changed. Try again.");
+      if(!sessionBelongsToCore(threadId,activeCoreId(owner)))throw new Error("Unknown session.");
       // The recorded options carry the tools and instructions of the session's last message; the turn gets the current
       // ones (Tools menu, Settings › Instructions), so a change since then isn't undone by a background turn.
       next={...next};
       if(owner.serverInfo?.capabilities?.toolSelection===true){const hint=next.codeDesktop&&typeof next.codeDesktop==="object"?next.codeDesktop:{};next.codeDesktop={...hint,tools:normalizeSelection(config.threadTools[threadId])};}
+      require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo})??require("./cowork-runtime/prompt-budget.mjs").applySurfacePromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo}); // keep the session's prompt budget on background turns
       instructionsService.decorate("turn/start",next);
-      const release=sessionOperations.reserveMessage(threadId);try{await owner.request("turn/start",next);}finally{release?.();}}});
+      const release=sessionOperations.reserveMessage(threadId);try{await owner.request("turn/start",next,120000,connection);}finally{release?.();}}});
   terminalService.install(ipcMain, { trustedSender: (event) => { try { return !!validSender(event, "terminal"); } catch { return false; } } });
   const { createLocalRoutines } = await import('./local-routines.mjs');
   const { createRoutineRunner, captureRoutineOptions } = await import('./routine-runner.mjs');
@@ -2729,16 +3157,58 @@ app.whenReady().then(async () => {
     provider: model => modelSettings.coworkConnection(model), approveFolder: cwd => workspaceQueryRoot(cwd), emit: receive,
     approval: async (method, params, options) => { const owner = client; await owner.start(); if (owner !== client) return null; return owner.localApproval(method, params, options); },
     onThread: thread => { const { turns, ...metadata } = thread; config.threadMetadata[thread.id] = metadata; save(); },
+    routines: { taskOfSession: (id) => localRoutines?.taskOfSession(id) ?? null, rememberApproval: (taskId, rule) => localRoutines?.rememberApproval(taskId, rule) },
   });
+  // w13-chatfn-context: a tool module's `surfaces` (agent-tools-host.cjs) follows the session's surface; a start token's from its request.
+  // A server that names no session (OpenCode: one per folder) is listed Cowork's tools in a Cowork session's host-cwd.
+  agentTools.provide('sessionSurface', (await import('./chat-context.mjs')).sessionSurfaceResolver(() => config, { userData: app.getPath('userData') }));
+  // w13-coworkfn-tools: the cowork tools' main-process side (agent-tools/cowork.mjs).
+  agentTools.provide("cowork", (session) => ({
+    userData: app.getPath("userData"), t: (text, values) => i18n.t(text, values),
+    meta: () => config.threadIds.includes(session.id) ? config.sessionMetadata?.[session.id] : undefined,
+    update: (change) => {
+      if (!config.threadIds.includes(session.id)) return;
+      config.sessionMetadata[session.id] = change(config.sessionMetadata[session.id]);
+      config.sidebarRevision = (config.sidebarRevision || 0) + 1;
+      save(); emit({ kind: "sidebar-state", state: sidebarSnapshot() });
+    },
+    approveRoot: (dir) => approvedWorkspaceRoots.add(dir),
+    trusted: async (dir) => (await import("./cowork-runtime/folder-policy.mjs")).coworkFolderService({ userData: app.getPath("userData"), dialog, window: () => win, t: (text, values) => i18n.t(text, values) }).trusted.covers(dir),
+    pickFolder: async ({ title, message, defaultPath } = {}) => {
+      const options = { title, ...(message ? { message } : {}), properties: ["openDirectory", "createDirectory"], defaultPath: defaultPath ?? require("node:os").homedir() };
+      const result = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      return result.canceled || !result.filePaths?.length ? null : result.filePaths[0];
+    },
+    presented: (paths) => coworkTurnOutputs.present(session.id, paths),
+    rpc: (method, params) => requestRpc({ method, params }, undefined, client),
+    codeDefaults: () => ({ model: config.model ?? null, effort: config.effort ?? null, permission: config.permission ?? "auto", hints: client?.serverInfo?.capabilities?.permissionHints === true,
+      customization: coreSupports(client?.serverInfo, "customization"), networkAccess: config.sandboxNetworkAccess === true }),
+  }));
+  // w13-coworkfn-schedtools: scheduled-tasks tools and save_skill's connected core.
+  agentTools.provide("routines", () => ({
+    request: (p) => localRoutines.request(p), grantFolders: (id, dirs, options) => localRoutines.grantFolders(id, dirs, options),
+    taskOfSession: (id) => localRoutines.taskOfSession(id), permission: () => config.permission ?? "auto", t: (text, values) => i18n.t(text, values),
+    session: (id) => [...config.threadIds, ...config.archivedThreadIds].includes(id) ? { title: config.threadMetadata?.[id]?.name ?? null, archived: config.archivedThreadIds.includes(id) } : null,
+  }));
+  agentTools.provide("skills", () => ({ serverInfo: () => client?.serverInfo ?? null, t: (text, values) => i18n.t(text, values) }));
+  // port-v02-shell: Chat memory, the history index and the past-chat tools (chat-memory.mjs, from 0.3); regenerated once a day.
+  chatMemory = (await import('./chat-memory.mjs')).createChatMemory({ dataDir: app.getPath('userData'), getConfig: () => config, save, getClient: () => client,
+    native: (owner) => coreForEngine(owner?.serverInfo?.engine).kind === "native", ownServers: (owner) => agentTools.socketPath && coreForEngine(owner?.serverInfo?.engine).kind === "native" && coreTakesAgentTools(owner) ? [agentTools.SERVER_NAME] : [],
+    context: () => ({ model: config?.model ?? null }), supportsThreadSearch: () => coreSupports(client?.serverInfo, "threadSearch"), coworkEnabled: () => COWORK_ENABLED, projects: () => config.localProjects ?? [],
+    request: async (method, params) => { if (coworkSessions.owns(params?.threadId)) return coworkSessions.request(method, params); await client.start(); return client.request(method, params); },
+    release: (event) => receive(event) });
+  agentTools.provide('pastChats', (session) => chatMemory.pastChats(session)); chatMemory.startDaily();
   async function requestCowork(p) {
-    if (!COWORK_ENABLED) throw new Error(i18n.t('Cowork is still in development.'));
+    // cwf-04: a Cowork VM session stays readable everywhere; it only starts or continues on the VM engine.
+    const vmRefusal = (await import('./cowork-runtime/core-cowork.mjs')).vmRequestRefusal(p.method, COWORK); if (vmRefusal) throw new Error(i18n.t(vmRefusal.text, vmRefusal.values));
     const params = { ...(p.params || {}), codeDesktop: { ...p.params?.codeDesktop } };
     const { takeSurface } = await import('./surface-policy.mjs');
     const surface = takeSurface(params);
     const { applyProjectContext } = await import('./local-projects.mjs');
     const project = applyProjectContext(config, p.method, params, surface);
+    await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, surface, { dataDir: app.getPath('userData'), project });
     if (p.method !== 'thread/start' && ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId)) throw new Error('Unknown Cowork session.');
-    if (['thread/archive', 'thread/delete'].includes(p.method)) sessionOperations.assertAvailable(params.threadId);
+    if (['thread/archive', 'thread/delete'].includes(p.method)) await sessionOperations.stopForRemoval(params.threadId, { interrupt: (threadId, turnId) => coworkSessions.request('turn/interrupt', { threadId, turnId }) });
     const release = p.method === 'turn/start' ? sessionOperations.reserveMessage(params.threadId) : null;
     let result;
     try { result = await coworkSessions.request(p.method, params); } finally { release?.(); }
@@ -2751,28 +3221,32 @@ app.whenReady().then(async () => {
     } else if (p.method === 'thread/name/set') emit({ kind: 'session-list', op: 'renamed', threadId: id, name: params.name });
     else if (p.method === 'thread/archive' || p.method === 'thread/unarchive') {
       const archive = p.method === 'thread/archive';
+      if (archive) { agentTools.cancelSession(id, 'The session was archived.'); monitorService.stopSession(id); scheduleService.removeSession(id); void workflowService?.stopSession?.(id).catch(() => {}); workflowToolService?.clearSession?.(id); turnPlanTools?.clearSession?.(id); }
       config.threadIds = config.threadIds.filter(value => value !== id);
       config.archivedThreadIds = config.archivedThreadIds.filter(value => value !== id);
       (archive ? config.archivedThreadIds : config.threadIds).unshift(id);
-      if (archive) { monitorService.stopSession(id); scheduleService.removeSession(id); }
       save(); emitSessionList(archive ? 'archived' : 'unarchived', id);
     } else if (p.method === 'thread/delete') {
+      agentTools.cancelSession(id, 'The session was deleted.'); monitorService.stopSession(id); scheduleService.removeSession(id); void workflowService?.stopSession?.(id).catch(() => {}); workflowToolService?.clearSession?.(id); turnPlanTools?.clearSession?.(id);
       config.threadIds = config.threadIds.filter(value => value !== id); config.archivedThreadIds = config.archivedThreadIds.filter(value => value !== id);
-      delete config.threadMetadata[id]; delete config.sessionMetadata[id]; delete config.stats[id];
+      delete config.threadMetadata[id]; delete config.sessionMetadata[id]; delete config.stats[id]; chatMemory?.removeThread(id);
       config.pinnedOrder = (config.pinnedOrder || []).filter(value => value !== id);
       save(); emitSessionList('deleted', id);
+      void chatHistory?.cascade(id);
     }
     return result;
   }
   const routineContext = async (engine = COWORK_ENGINE) => {
-    // With Cowork off, a routine runs on the connected core instead.
-    if (engine === COWORK_ENGINE && COWORK_ENABLED) {
+    // Only the Cowork VM engine runs a task on coworkSessions; otherwise a task runs on the connected core.
+    if (engine === COWORK_ENGINE && COWORK_ENABLED && COWORK.engine === COWORK_ENGINE) {
       if (!initial) await connect();
       return { owner: coworkSessions, coreId: COWORK_ENGINE, models: initial?.models ?? [], hints: true, autoReview: false };
     }
     const owner = client;
     await owner.start();
     if (owner !== client) throw new Error("The core connection changed. Try again.");
+    // A core that respawned by itself left `initial` cleared and its models unlisted.
+    if (!initial) await connect();
     return { owner, coreId: coreForEngine(owner.serverInfo?.engine).id, models: initial?.models ?? [],
       hints: owner.serverInfo?.capabilities?.permissionHints === true, autoReview: await autoReviewFeature(owner),
       // R4g-routines RT3: a Code task starts like a Code session (main.jsx: no developerInstructions on a core with customization).
@@ -2785,10 +3259,13 @@ app.whenReady().then(async () => {
     getState: () => config.localRoutines,
     commit: rows => { config.localRoutines = rows; save(); emit({ kind: 'local-routines' }); },
     dataDir: app.getPath('userData'), approveFolder: workspaceQueryRoot,
+    confirmFolders: (await import("./cowork-runtime/folder-policy.mjs")).createRoutineFolderConsent({ dialog, window: () => (win && !win.isDestroyed() ? win : null), t: (text, values) => i18n.t(text, values) }),
     // R4i-routines RI2: a new Code task captures on the connected core (null engine), never on Cowork's.
     captureOptions: async (execution, previous, kind) => captureRoutineOptions({ config,
       ...await routineContext(previous?.coreId ?? (kind === 'code' ? null : COWORK_ENGINE)), execution, previous }),
     launch: createRoutineRunner({ context: routineContext, rpc: (request, owner) => requestRpc(request, undefined, owner),
+      dataDir: app.getPath('userData'), coworkUnavailable: () => (COWORK_ENABLED ? null : i18n.t(COWORK.reasonMessage.text, COWORK.reasonMessage.values)),
+      migrateTask: (task, options) => localRoutines.migrateOptions(task.id, options),
       // R4g-routines RT3 (WI-3): a Code task’s worktree is prepare-worktree’s; its session records the task (scheduledTaskId).
       prepareWorktree: prepareWorktreeInMain, turnErrorCategory: routineTurnErrors?.turnErrorCategory,
       setSessionMetadata: (id, patch) => {
@@ -2831,6 +3308,21 @@ app.whenReady().then(async () => {
     try { customCommands.closeWatchersUnder?.(dir); } catch {}
   };
   const removeWorktreeReleased = async (dir) => { await releaseWorktree(dir); return worktrees.removeWorktree(run, dir); };
+  // Chat lane (ported from 0.3 w13-chatfn-history / -branches): a deleted chat's ratings and other versions go with it,
+  // incognito chats a quit or crash left are swept once the core is connected, a closed window's incognito chats go.
+  const chatFeedbackReady = async () => (chatFeedbackStore ??= (await import("./chat-feedback.mjs")).createChatFeedbackStore({ dataDir: () => app.getPath("userData") }));
+  const chatBranchesReady = async () => (chatBranchesService ??= (await import("./chat-branches.mjs")).createChatBranches({ getConfig: () => config, save,
+    fork: (payload) => sessionOperations.run(payload).then(async (result) => { if (result?.thread?.id && (await import("./chat-tools.mjs")).chatToolsCopied(config, payload.threadId, result.thread.id)) { save(); emitConfig(); } return result; }),
+    request: (method, params) => client.request(method, params),
+    revertServed: () => !client?.serverInfo?.capabilities?.unsupportedMethods?.includes("thread/revert"),
+    deleteThread: (threadId) => requestRpc({ method: "thread/delete", params: { threadId } }, undefined, client),
+    pinMoved: (...ids) => { for (const id of ids) mirrorSections((owner) => codexSections.placeSession(owner, config, id)); sidebarSectionsStore?.syncSidebarSections(config); config.sidebarRevision = (config.sidebarRevision || 0) + 1; save(); emit({ kind: "sidebar-state", state: sidebarSnapshot() }); } }));
+  chatBranchesReadyRef = chatBranchesReady;
+  chatHistory = (await import("./chat-history.mjs")).createChatHistory({ getConfig: () => config, feedback: chatFeedbackReady, branches: chatBranchesReady,
+    deleteThread: (threadId) => requestRpc({ method: "thread/delete", params: { threadId } }, undefined, client),
+    connected: () => !!client?.serverInfo, log: (message, error) => console.warn(message, error?.message ?? error) });
+  chatHistory.startSweep();
+  windowRegistry.onWindowClosed((window) => { void chatHistory.windowClosed(window, (id) => windowRegistry.windowsShowing(id, { panes: true }).length > 0); });
   codeCleanup = createCodeCleanup({
     getConfig: () => config, save, connected: () => !!client?.serverInfo,
     readThread: (id) => client.request("thread/read", { threadId: id, includeTurns: false }),
@@ -2843,30 +3335,74 @@ app.whenReady().then(async () => {
     deleteSession: (id) => requestRpc({ method: "thread/delete", params: { threadId: id } }, undefined, client),
     onProgress: (done, total) => emit({ kind: "code-cleanup-progress", done, total }),
   });
+  // core-restart.cjs: a plugin change, MCP profile change, Codex endpoint change, or local env change restarts the core before the next new session when idle.
+  const coreRestart = require("./core-restart.cjs").createCoreRestart({ getClient: () => client,
+    syncIdle: (owner) => owner === client && !liveWork.sessions().size && !computerUseActiveTurns.size && !activeGoals.size && !sessionOperations.snapshot().length && !sessionOperations.hasWork?.(),
+    idle: async (owner) => owner === client && !liveWork.sessions().size && !computerUseActiveTurns.size && !activeGoals.size && !sessionOperations.snapshot().length && !sessionOperations.hasWork?.()
+      && !(await backgroundSessions({ client: owner, ids: liveWork.touchedSessions() })).length
+      && owner === client && !liveWork.sessions().size && !computerUseActiveTurns.size && !activeGoals.size && !sessionOperations.snapshot().length && !sessionOperations.hasWork?.(),
+    restart: async (owner) => {
+      if (owner !== client || liveWork.sessions().size || computerUseActiveTurns.size || activeGoals.size || sessionOperations.snapshot().length || sessionOperations.hasWork?.()) return false;
+      const prevCore = lastConnectedCoreId ?? activeCoreId(owner);
+      const targetCore = resolveCore();
+      const nextCore = targetCore.kind === "override" ? prevCore : targetCore.kind;
+      if (prevCore && nextCore && prevCore !== nextCore) cleanupCoreSwitch(prevCore, nextCore);
+      switchToken = null; bypassCarry = null;
+      receive({ kind: "connection", connected: false });
+      client.invalidateApprovals("manual_reconnect");
+      client.removeAllListeners();
+      client.stop(); client.dispose();
+      client = new CodexClient();
+      client.on("event", receive);
+      const next = client;
+      client.on("status", (s) => {
+        if (!s.connected) initial = null;
+        receive(connectionEvent(next, s));
+      });
+      initial = null;
+      await connect();
+    } });
   // Shared by interactive messages and durable local scheduled tasks.
-  async function requestRpc(p, sender, expectedOwner) {
-        const expectedConnection = p.expected ? client.connection : null;
+  // `internal` comes from main only (never the renderer's "rpc" case): {appendInstructions} is text added after the
+  // session's own developer instructions on a thread/start (Import Chat History's handoff, chat-import targets.mjs);
+  // {appendFit(params) → {text, trimmed}}, when given, sizes it to what the decorated params leave (MiniMax's AGENTS.md
+  // cap) and may refuse (throws: nothing is started).
+  async function requestRpc(p, sender, expectedOwner, internal = null) {
+        const isWorkflowStop = p.method === "codeDesktop/workflow/stop";
+        const stopOwner = isWorkflowStop ? client : null;
+        const expectedConnection = p.expected !== undefined || isWorkflowStop ? client.connection : null;
         const assertExpectedConnection = () => {
-          if (p.expected && (client.connection !== expectedConnection || !connectionMatches(client, p.expected)))
+          if (isWorkflowStop && (client !== stopOwner || !expectedConnection || client.connection !== expectedConnection || expectedConnection.closed || client.approvalSnapshot().closed))
+            throw coreError(stopOwner ?? client, 'The {core} connection changed. The stop request was not sent.');
+          if (isWorkflowStop && (typeof p.expected?.connectionId !== "string" || !p.expected.connectionId || !Number.isSafeInteger(p.expected.connectionEpoch) || p.expected.connectionEpoch <= 0 || !connectionMatches(client, p.expected)))
+            throw coreError(stopOwner ?? client, 'The {core} connection changed. The stop request was not sent.');
+          if (p.expected !== undefined && (client.connection !== expectedConnection || !connectionMatches(client, p.expected)))
             throw new Error('The core connection changed. Reopen the session before retrying.');
         };
         assertExpectedConnection();
         if (deprecated.has(p.method)) throw new Error(deprecated.get(p.method));
         if (!allowed.has(p.method) || deprecated.has(p.method)) throw new Error("Unsupported operation.");
-        const coworkRoute = (p.method === 'thread/start' && p.params?.codeDesktop?.surface === 'cowork' && (!expectedOwner || expectedOwner === coworkSessions)) || coworkSessions.owns(p.params?.threadId);
+        const coworkStartRequest = p.method === 'thread/start' && p.params?.codeDesktop?.surface === 'cowork';
+        const coworkRoute = (coworkStartRequest && (expectedOwner ? expectedOwner === coworkSessions : COWORK.engine === COWORK_ENGINE)) || coworkSessions.owns(p.params?.threadId);
         if (coworkRoute) {
           if (expectedOwner && expectedOwner !== coworkSessions) throw new Error('The Cowork session belongs to a different runtime.');
           return requestCowork(p);
         }
+        if (coworkStartRequest && !COWORK_ENABLED) throw new Error(i18n.t(COWORK.reasonMessage.text, COWORK.reasonMessage.values));
+        if (p.method === "thread/start" && !expectedOwner && !p.expected) await coreRestart.beforeNewSession();
         if (expectedOwner && expectedOwner !== client) throw new Error("The core connection changed. Try again.");
-        await client.start();
+        if (!isWorkflowStop) await client.start();
         assertExpectedConnection();
         if (expectedOwner && expectedOwner !== client) throw new Error("The core connection changed. Try again.");
-        const params = { ...(p.params || {}), ...(p.params?.codeDesktop ? { codeDesktop: { ...p.params.codeDesktop } } : {}) };
+        let params = { ...(p.params || {}), ...(p.params?.codeDesktop ? { codeDesktop: { ...p.params.codeDesktop } } : {}) };
         const { takeSurface } = await import('./surface-policy.mjs');
         const requestedSurface = takeSurface(params);
         const { applyProjectContext } = await import('./local-projects.mjs');
         const requestedProject = applyProjectContext(config, p.method, params, requestedSurface);
+        await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, requestedSurface, { dataDir: app.getPath('userData'), project: requestedProject });
+        // Chat lane (0.3 w13-chatfn-history): an incognito chat (codeDesktop.incognito) is the app's own mark; the core never sees it.
+        const startIncognito = p.method === "thread/start" && (await import("./chat-incognito-model.mjs")).incognitoStart(params.codeDesktop, requestedSurface);
+        if (params.codeDesktop && Object.hasOwn(params.codeDesktop, "incognito")) { delete params.codeDesktop.incognito; if (!Object.keys(params.codeDesktop).length) delete params.codeDesktop; }
         const requestedEnvironment = await takeSavedEnvironment(params, { method: p.method, surface: requestedSurface,
           getEnvironment: id => savedEnvironments.run({ op: 'get', id }), worktreeOrigins: config.worktreeOrigins });
         // The renderer's per-turn workflow facts (Mode, the "ultracode" keyword, ultracode mode) never reach a core:
@@ -2919,7 +3455,11 @@ app.whenReady().then(async () => {
           // dynamicWorkflows false: the bridge withholds its own workflow tool (off, or OpenClaude Desktop's engine chosen).
           params.codeDesktop = { ...params.codeDesktop, dynamicWorkflows: workflowsOn && currentWorkflowEngine() === "native" };
         }
-        if (["codeDesktop/workflow/stop", "codeDesktop/workflow/member", "codeDesktop/workflow/pause", "codeDesktop/workflow/resume", "codeDesktop/workflow/artifact", "codeDesktop/workflow/settings"].includes(p.method) && (typeof params.threadId !== "string" || !config.threadIds.includes(params.threadId))) throw new Error("Unknown session.");
+        // Settings › Prompt suggestions off: a core that predicts the next prompt itself (MiMo's /predict) stops asking for it.
+        if (["thread/start", "thread/resume", "turn/start"].includes(p.method) && coreSupports(client?.serverInfo, "promptSuggestion"))
+          params.codeDesktop = { ...(params.codeDesktop && typeof params.codeDesktop === "object" ? params.codeDesktop : {}), promptSuggestions: config.promptSuggestions !== false };
+        if (p.method === "codeDesktop/workflow/stop" && (typeof params.threadId !== "string" || !sessionBelongsToCore(params.threadId, activeCoreId(client)))) throw new Error("Unknown session.");
+        if (["codeDesktop/workflow/member", "codeDesktop/workflow/pause", "codeDesktop/workflow/resume", "codeDesktop/workflow/artifact", "codeDesktop/workflow/settings"].includes(p.method) && (typeof params.threadId !== "string" || !config.threadIds.includes(params.threadId))) throw new Error("Unknown session.");
         if (p.method === "codeDesktop/sideQuestion" && (typeof params.threadId !== "string" || ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId))) throw new Error("Unknown session.");
         if (p.method === "codeDesktop/sideQuestion" && nativeSideQuestions()) return nativeSideChat.ask(params);
         if (p.method === "codeDesktop/sideQuestion/cancel" && nativeSideQuestions()) return nativeSideChat.cancel(params);
@@ -2963,10 +3503,6 @@ app.whenReady().then(async () => {
           if (client.serverInfo?.capabilities?.continueTurn !== true) throw new Error("Unsupported operation.");
           if (typeof params.threadId !== "string" || !config.threadIds.includes(params.threadId)) throw new Error("Unknown session.");
           return client.request(p.method, { threadId: params.threadId });
-        }
-        if (p.method === "codeDesktop/migration/read" || p.method === "codeDesktop/migration/run") {
-          if (client.serverInfo?.capabilities?.legacyMigration !== true) throw new Error("Unsupported operation.");
-          return client.request(p.method, p.method === "codeDesktop/migration/run" ? { configOnly: params.configOnly === true } : {}, 11 * 60 * 1000);
         }
         if (p.method === "codeDesktop/threadTitle") {
           if (typeof params.threadId !== "string" || !config.threadIds.includes(params.threadId)) throw new Error("Unknown session.");
@@ -3022,11 +3558,14 @@ app.whenReady().then(async () => {
         }
         modelSettings.decorate(p.method, params);
         decorateAgentTools(p.method, params);
+        if (p.method === "thread/start") rememberAgentToolSurface(params, requestedSurface); // port-v02-shell: past-chat tools
+        if (p.method === "thread/start") agentTools.noteSurface(params.config?.[AGENT_SESSION_KEY], requestedSurface); // Chat-only tools (artifacts)
         // The Codex core (native, no permission hints): Settings › Code › Web search and Response style. web_search is
         // a thread config override (thread/start|resume config); personality goes on thread and turn requests, only
         // for a model that reports supportsPersonality.
         if (["thread/start", "thread/resume", "turn/start"].includes(p.method) && coreForEngine(client.serverInfo?.engine).id === "codex" && client.serverInfo?.capabilities?.permissionHints !== true) {
-          const search = ["disabled", "cached", "live"].includes(config.codexWebSearch) ? config.codexWebSearch : null;
+          // Chat lane: a Chat conversation's own Web search / Research switch comes first (chat-tools.mjs).
+          const search = (await import("./chat-tools.mjs")).codexWebSearchFor(config, p.method, params, requestedSurface) ?? (["disabled", "cached", "live"].includes(config.codexWebSearch) ? config.codexWebSearch : null);
           if (search && p.method !== "turn/start") params.config = { ...(params.config && typeof params.config === "object" ? params.config : {}), web_search: search };
           const style = ["none", "friendly", "pragmatic"].includes(config.codexPersonality) ? config.codexPersonality : null;
           const modelId = typeof params.model === "string" && params.model ? params.model : config.model;
@@ -3062,7 +3601,34 @@ app.whenReady().then(async () => {
           config.stats[params.threadId] ??= { messages: 0, ids: [] };
           config.stats[params.threadId].model = params.model;
         }
+        // w13-coworkfn-engine: a Cowork session on the connected core runs in its own storage (<userData>/cowork-sessions/<id>).
+        let coworkStart = null;
+        if (["thread/start", "turn/start"].includes(p.method)) {
+          const cowork = await import("./cowork-runtime/core-cowork.mjs");
+          const coworkCore = p.method === "turn/start" && typeof params.threadId === "string" && config.threadIds.includes(params.threadId) ? cowork.coreCoworkMetadata(config.sessionMetadata?.[params.threadId]) : null;
+          const folderPolicy = await import("./cowork-runtime/folder-policy.mjs");
+          const coworkFolderGrants = folderPolicy.coworkFolderService({ userData: app.getPath("userData"), dialog, window: () => win, t: (text, values) => i18n.t(text, values) });
+          const startFolders = p.method === "thread/start" ? await coworkFolderGrants.takeStartFolders(params, { cowork: requestedSurface === "cowork" }) : null;
+          if ((p.method === "thread/start" && requestedSurface === "cowork") || coworkCore) { const clamped = require("./cowork-runtime/approval-policy.mjs").clampCoworkRequest(p.method, params, { sandboxed: require("./core-registry.mjs").coreSandboxed(client?.serverInfo ?? null), networkAccess: config.sandboxNetworkAccess === true }); if (clamped) emit({ kind: "permission-mode-clamped", threadId: params.threadId, permissionMode: clamped }); }
+          if (p.method === "thread/start" && requestedSurface === "cowork") {
+            coworkStart = await cowork.createCoworkStorage(app.getPath("userData"));
+            coworkStart.folders = cowork.decorateCoworkStart(params, { storage: coworkStart, folders: startFolders }).folders;
+            for (const dir of coworkStart.folders) approvedWorkspaceRoots.add(dir);
+          } else if (coworkCore) cowork.decorateCoworkTurn(params, { storage: cowork.coworkStoragePaths(app.getPath("userData"), coworkCore.storage), folders: await folderPolicy.sessionWritableFolders(config.sessionMetadata[params.threadId], { userData: app.getPath("userData") }), networkAccess: config.sandboxNetworkAccess === true });
+        }
+        const coworkResume = p.method === "thread/resume" ? require("./cowork-runtime/core-cowork.mjs").decorateCoworkResume(params, { metadata: config.sessionMetadata, userData: app.getPath("userData"), grants: require("./cowork-runtime/folder-policy.mjs").sessionGrants }) : null;
+        // A session on the connected core carries its surface prompt budget (prompt-budget.mjs: dead browser tools off,
+        // chrome-devtools off outside Code, compact skill catalog on Cowork, stablePrefix where supported), joined with userTools.
+        const coworkBudget = require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget(p.method, params, { started: !!coworkStart, metadata: config.sessionMetadata, core: client?.serverInfo ?? null })
+          ?? require("./cowork-runtime/prompt-budget.mjs").applySurfacePromptBudget(p.method, params, { surface: requestedSurface, metadata: config.sessionMetadata, core: client?.serverInfo ?? null });
         instructionsService.decorate(p.method, params);
+        if (coworkStart) require("./cowork-runtime/core-cowork.mjs").keepCoworkPrompt(params, { storage: coworkStart, folders: coworkStart.folders });
+        if (coworkResume) require("./cowork-runtime/core-cowork.mjs").keepCoworkResume(params, coworkResume);
+        (await import("./surface-policy.mjs")).enforceChatReadOnly(p.method, params, { surface: requestedSurface, metadata: config.sessionMetadata });
+        if (p.method === "thread/start" && typeof internal?.appendInstructions === "string" && internal.appendInstructions) {
+          const appended = typeof internal.appendFit === "function" ? internal.appendFit(params)?.text : internal.appendInstructions;
+          params.developerInstructions = [typeof params.developerInstructions === "string" ? params.developerInstructions : "", appended].filter(Boolean).join("\n\n");
+        }
         // Approvals go to the user, except Codex's auto-review ('Approve for me', the renderer's Auto on a core that
         // has it): kept only where this connection reported the feature and approvals can happen at all.
         if (["thread/start", "thread/resume", "turn/start"].includes(p.method)) {
@@ -3076,11 +3642,23 @@ app.whenReady().then(async () => {
         if (p.method === "thread/start" || p.method === "thread/resume") {
           params.approvalPolicy = params.approvalPolicy || "on-request";
         }
-        if (p.method === "thread/archive") sessionOperations.assertAvailable(params.threadId);
-        if (p.method === "thread/delete") {
-          if (typeof params.threadId !== "string" || ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId)) throw new Error("Unknown session.");
-          sessionOperations.assertAvailable(params.threadId);
-        }
+        if (p.method === "thread/delete" && (typeof params.threadId !== "string" || ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId))) throw new Error("Unknown session.");
+        if (p.method === "thread/archive" || p.method === "thread/delete") await sessionOperations.stopForRemoval(params.threadId, { interrupt: (threadId, turnId) => {
+          const connection = client.connection;
+          const sent = interruptTurn(client, { threadId, turnId, expected: { connectionId: connection?.approvalConnectionId, connectionEpoch: connection?.approvalConnectionEpoch },
+            ...(activeGoals.has(threadId) ? { pauseGoal: true } : {}) });
+          if (config.threadIds.includes(threadId)) agentTools.cancelThread(threadId);
+          return sent;
+        }, clearQueue: async (threadId) => {
+          const owner = client, connection = owner?.connection;
+          if (!connection || connection.closed) return;
+          const list = await owner.request("thread/queue/list", { threadId }, 2000, connection).catch(() => null);
+          const entries = Array.isArray(list?.data) ? list.data : [];
+          for (const entry of entries) {
+            if (typeof entry?.id === "string" && entry.id && owner === client && owner.connection === connection && !connection.closed)
+              await owner.request("thread/queue/delete", { threadId, queuedSubmissionId: entry.id }, 2000, connection).catch(() => {});
+          }
+        } });
         // The Workflow tool's launch text tells the model to edit a run's saved script and re-run it with scriptPath:
         // that folder (<userData>/sessions/<id>/workflows/scripts) is writable for the session's workspace-write
         // sandbox, as the session folder is (else a sandboxed edit fails with EPERM outside Bypass).
@@ -3097,9 +3675,19 @@ app.whenReady().then(async () => {
         try {
           confirmBtwTurn = p.method === "turn/start" ? btwSessions.prepareTurn(params, { customPrompt: instructionsService.customPromptActive(), permission: workflowTurn?.permission }) : null;
           assertExpectedConnection();
-          result = await requester.request(p.method, params, 120000, expectedConnection ?? undefined);
+          // Strip bridge-only codeDesktop hints (e.g. force) before calling a native core like Codex.
+          if (p.method === "account/rateLimits/read" && params && typeof params === "object" && Object.hasOwn(params, "codeDesktop") && coreForEngine(requester.serverInfo?.engine).kind === "native") {
+            const { codeDesktop: _dropped, ...rest } = params;
+            params = rest;
+          }
+          result = await requestDedupUsage(requester, p.method, params, 120000, expectedConnection ?? undefined);
+          if (p.method === "account/rateLimits/read" && result && typeof result === "object") {
+            if (requester === client) result = markPerTokenRateLimits(result, accountOperations.accountSnapshot());
+            menuBar?.observeLimits(requester, result);
+          }
         }
         catch (error) {
+          if (coworkStart) void require("./cowork-runtime/core-cowork.mjs").removeCoworkStorage(app.getPath("userData"), coworkStart.id).catch((cleanup) => console.warn("Cowork storage:", cleanup?.message ?? cleanup));
           if (p.method === "turn/start") workflowToolService?.turnFailed(params.threadId);
           // A per-token account (an API key, or a custom endpoint with no sign-in) has no plan limits or account
           // usage: a native core's auth-required refusal becomes the empty state the Usage page explains, not a raw
@@ -3128,15 +3716,19 @@ app.whenReady().then(async () => {
           }
           if (requestedSurface) {
             const project = requestedProject;
-            config.sessionMetadata[result.thread.id] = { ...config.sessionMetadata[result.thread.id], surface: requestedSurface, ...(project ? { projectId: project.id } : {}) };
+            config.sessionMetadata[result.thread.id] = { ...config.sessionMetadata[result.thread.id], surface: requestedSurface, ...(project ? { projectId: project.id } : {}), ...(startIncognito ? { incognito: true } : {}),
+              ...(coworkStart ? { engine: "local-core", cowork: { storage: coworkStart.id, folders: coworkStart.folders } } : {}) };
           }
           config.threadIds = [
             ...new Set([result.thread.id, ...config.threadIds]),
           ];
           config.stats[result.thread.id] = { messages: 0, tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0, cacheWrite: 0 }, ids: [] };
-          const tools = normalizeSelection(params.codeDesktop?.tools);
+          const tools = normalizeSelection(coworkBudget ? coworkBudget.userTools : params.codeDesktop?.tools); // a Cowork session saves the user's own selection, never its prompt budget
           if (tools) config.threadTools[result.thread.id] = tools;
+          // Chat lane: the New chat's Web search / Research / thinking switches become this conversation's own.
+          const seededTools = requestedSurface === "chat" && (await import("./chat-tools.mjs")).chatToolsStarted(config, result.thread.id);
           save();
+          if (seededTools) emitConfig();
         }
         if (result.thread && (config.threadIds.includes(result.thread.id) || config.archivedThreadIds.includes(result.thread.id))) {
           const { turns, ...metadata } = result.thread;
@@ -3161,9 +3753,12 @@ app.whenReady().then(async () => {
         }
         if (p.method === "thread/archive") {
           agentTools.cancelSession(params.threadId, "The session was archived.");
-          // Its monitors and scheduled prompts end with it (agent-tools/monitor.mjs, schedule.mjs).
+          // Its monitors, scheduled prompts, dynamic workflows and turn plan end with it.
           monitorService.stopSession(params.threadId);
           scheduleService.removeSession(params.threadId);
+          await workflowService?.stopSession?.(params.threadId).catch(() => {});
+          workflowToolService?.clearSession?.(params.threadId);
+          turnPlanTools?.clearSession?.(params.threadId);
           config.threadIds = config.threadIds.filter((id) => id !== params.threadId);
           config.archivedThreadIds = [...new Set([params.threadId, ...config.archivedThreadIds])];
           save();
@@ -3187,28 +3782,191 @@ app.whenReady().then(async () => {
         }
         if (p.method === "thread/delete") {
           const id = params.threadId;
+          agentTools.cancelSession(id, "The session was deleted.");
+          { const storageId = require("./cowork-runtime/core-cowork.mjs").coreCoworkMetadata(config.sessionMetadata?.[id])?.storage; if (storageId) void require("./cowork-runtime/core-cowork.mjs").removeCoworkStorage(app.getPath("userData"), storageId).catch((cleanup) => console.warn("Cowork storage:", cleanup?.message ?? cleanup)); }
           monitorService.stopSession(id);
           scheduleService.removeSession(id);
+          await workflowService?.stopSession?.(id).catch(() => {});
+          workflowToolService?.clearSession?.(id);
+          turnPlanTools?.clearSession?.(id);
           config.threadIds = config.threadIds.filter((known) => known !== id);
           config.archivedThreadIds = config.archivedThreadIds.filter((known) => known !== id);
           delete config.threadMetadata[id];
           delete config.sessionMetadata[id];
+          chatMemory?.removeThread(id); // port-v02-shell: its memory history index entry
           if (config.stats) delete config.stats[id];
           if (config.restoredAt) delete config.restoredAt[id];
           delete config.threadTools[id];
           config.pinnedOrder = (config.pinnedOrder || []).filter((known) => known !== id);
           config.sidebarRevision = (config.sidebarRevision || 0) + 1;
           save();
+          // An imported session's display prefix copy (chat-import index.cjs) goes with it.
+          require("./chat-import/index.cjs").forgetPrefix(app.getPath("userData"), id);
           // R4g-btw BT3 (X7-14): a deleted session is always evicted (c6b8adeaf delete → evictEpitaxySession).
           closeSidePanePopoutsForSession(id);
+          // A deleted Chat's artifacts go with it (chat-artifact-store.mjs).
+          import("./chat-artifacts-host.mjs").then((m) => m.chatArtifactStore(app.getPath("userData")).deleteThread(id)).catch(() => {});
+          void chatHistory?.cascade(id); // Chat lane: the chat's local ratings and its other versions
+          if ((await import("./chat-tools.mjs")).chatToolsForgotten(config, id)) { save(); emitConfig(); } // and its Web search / Research / thinking switches
         }
         // The other windows (and the other split side) follow the session list (main.jsx "session-list").
-        if (p.method === "thread/start" && result?.thread?.id) emitSessionList("added", result.thread);
+        // Chat lane: an incognito chat joins no window's list; its window deletes it when it leaves it.
+        if (p.method === "thread/start" && result?.thread?.id && startIncognito) chatHistory?.noteLive(result.thread.id, windowRegistry.windowForSender(sender));
+        else if (p.method === "thread/start" && result?.thread?.id) emitSessionList("added", result.thread);
         else if (p.method === "thread/name/set" && typeof params.threadId === "string" && typeof params.name === "string") emit({ kind: "session-list", op: "renamed", threadId: params.threadId, name: params.name });
         else if (p.method === "thread/unarchive") emitSessionList("unarchived", params.threadId); // R3-nested: "archived" goes out before the /btw cascade above.
         else if (p.method === "thread/delete") emitSessionList("deleted", params.threadId);
         return result;
   }
+  // A session picked in 'Resume a session': confirmed by the core (thread/read) and added to the sidebar.
+  async function addCoreSession(threadId, owner = client) {
+    if (typeof threadId !== "string" || !threadId || threadId.length > 200) throw new Error("Unknown session.");
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    await owner.start();
+    const read = await owner.request("thread/read", { threadId, includeTurns: false });
+    const thread = read?.thread;
+    if (!thread || thread.id !== threadId) throw new Error("That session can’t be opened.");
+    config.threadIds = [...new Set([thread.id, ...config.threadIds])];
+    config.archivedThreadIds = config.archivedThreadIds.filter((id) => id !== thread.id);
+    const { turns, ...metadata } = thread;
+    void turns;
+    config.threadMetadata[thread.id] = metadata;
+    config.stats[thread.id] ??= { messages: 0, tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0, cacheWrite: 0 }, ids: [] };
+    if (typeof metadata.cwd === "string") observedThreadCwds.add(metadata.cwd);
+    save();
+    emitSessionList("added", metadata);
+    return { threadId: thread.id };
+  }
+  // Import Chat History (chat-import index.cjs / targets.mjs), the core calls only main makes.
+  // A new session joins the sidebar as a thread/start's does.
+  function joinSidebar(thread, params) {
+    config.threadIds = [...new Set([thread.id, ...config.threadIds])];
+    const { turns, ...metadata } = thread;
+    void turns;
+    config.threadMetadata[thread.id] = metadata;
+    config.stats[thread.id] = { messages: 0, tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0, cacheWrite: 0 }, ids: [] };
+    const tools = normalizeSelection(params?.codeDesktop?.tools);
+    if (tools) config.threadTools[thread.id] = tools;
+    if (typeof metadata.cwd === "string") observedThreadCwds.add(metadata.cwd);
+    save();
+    emitSessionList("added", metadata);
+  }
+  // A plain Code session's start params in the Auto mode, approvals to the user (no Bypass: nothing for
+  // validateBypassRequest to allow), decorated as main decorates a thread/start (Dynamic workflows, tools, model
+  // options, agent tools, instructions).
+  async function importStartParams(method, params, owner) {
+    const { threadPermissionParams } = await import("./permission-policy.mjs");
+    const permission = threadPermissionParams({ permission: "auto", mode: "code", hints: coreSupports(owner.serverInfo, "permissionHints") });
+    const out = { ...params, ...permission, approvalsReviewer: "user", approvalPolicy: permission.approvalPolicy || "on-request" };
+    if (method === "thread/start") {
+      out.codeDesktop = { ...(permission.codeDesktop || {}), dynamicWorkflows: workflowSettings().enabled && currentWorkflowEngine(owner) === "native",
+        ...(owner.serverInfo?.capabilities?.toolSelection === true ? { tools: defaultProfile(config)?.tools ?? null } : {}) };
+      if (!coreSupports(owner.serverInfo, "permissionHints")) delete out.codeDesktop;
+      modelSettings.decorate(method, out);
+      instructionsService.decorate(method, out);
+    } else modelSettings.decorateThread?.(method, out, owner);
+    return decorateAgentTools(method, out, owner);
+  }
+  // codeDesktop/thread/import (any core reporting capabilities.threadImport: DeepSeek, the ACP bridge's Gemini / Kimi /
+  // Qwen, OpenCode / MiMo, ZCode) is main-only: it is not in `allowed`, so the renderer cannot send it, and only these
+  // fields reach the core. No display turns are sent: each bridge shows the history of the session it made (an ACP
+  // bridge replays it through session/load), so rewind and fork line up with what the agent holds.
+  async function importCoreThread(input, owner) {
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    await owner.start();
+    if (owner.serverInfo?.capabilities?.threadImport !== true) throw new Error("Unsupported operation.");
+    const str = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
+    const from = input?.importedFrom && typeof input.importedFrom === "object" ? input.importedFrom : {};
+    // parts (chat-import convert.mjs toDshSeed): the reply block by block, tool calls marked, so a core that seeds
+    // content blocks gives each its own row instead of one wall of text. The core spells the message out of them, so
+    // they travel only while they still spell exactly this text — a capped or disagreeing one goes as text alone.
+    const callOf = (value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.type !== "string") return null;
+      try { const json = JSON.stringify(value); return json.length <= 64000 ? JSON.parse(json) : null; } catch { return null; }
+    };
+    const partsOf = (message, value) => {
+      if (message?.role !== "assistant" || !Array.isArray(message?.parts) || !message.parts.length || message.parts.length > 5000) return null;
+      const parts = message.parts.map((part) => {
+        const call = part?.tool === true ? callOf(part.call) : null;
+        return { text: str(part?.text, 4000000), ...(part?.tool === true ? { tool: true, ...(call ? { call } : {}) } : {}) };
+      });
+      return parts.map((part) => part.text).join("\n\n") === value ? parts : null;
+    };
+    const messages = (Array.isArray(input?.messages) ? input.messages : []).slice(-5000)
+      .map((message) => {
+        const value = str(message?.text, 4000000), parts = partsOf(message, value);
+        const ts = Number.isSafeInteger(message?.ts) && message.ts > 0 ? { ts: message.ts } : {};
+        return { role: message?.role === "assistant" ? "assistant" : "user", text: value, ...(parts ? { parts } : {}), ...ts };
+      });
+    const params = await importStartParams("thread/start", {
+      ...(typeof input?.cwd === "string" && path.isAbsolute(input.cwd) ? { cwd: input.cwd } : {}),
+      title: str(input?.title, 200), messages, excludeTurns: true,
+      importedFrom: { source: str(from.source, 64), sourceId: str(from.sourceId, 400), title: str(from.title, 200), sourcePath: str(from.sourcePath, 4096) },
+    }, owner);
+    const result = await requestImport(owner, params);
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    if (typeof result?.thread?.id !== "string" || !result.thread.id) throw new Error("The core didn’t start a session.");
+    bindAgentTools(params, result.thread);
+    joinSidebar(result.thread, params);
+    return result;
+  }
+  // codeDesktop/thread/import's wait, past each bridge's own worst case: the ACP bridge opens the new session before it
+  // answers (acp-bridge server.js importThread → replayHistory: initialize 90 s + session/load 180 s + set_mode and
+  // set_model 30 s each, about 6.5 min); OpenCode / MiMo replay it (opencode-bridge thread-import.js: probe 60 s +
+  // history 300 s, else the transcript 60 s, beside a few API calls bounded at 120 s each); DeepSeek seeds it locally.
+  // Every bridge deletes the session it made when its own import fails. An answer that still comes later (ZCode's
+  // session/create has no bound of its own; OpenCode's calls all at their limits) is awaited IMPORT_LATE_MS more and
+  // that thread deleted, so the handoff the app falls back to never sits next to a duplicate native session.
+  const IMPORT_TIMEOUT_MS = 15 * 60000;
+  const IMPORT_LATE_MS = 30 * 60000;
+  function requestImport(owner, params) {
+    return require("./chat-import/index.cjs").raceImport(owner.request("codeDesktop/thread/import", params, IMPORT_TIMEOUT_MS + IMPORT_LATE_MS),
+      IMPORT_TIMEOUT_MS, (late) => discardLateImport(owner, late));
+  }
+  // A session a bridge made after main gave up on its import: never joined the sidebar, deleted in the core (archived if
+  // the core refuses the delete).
+  function discardLateImport(owner, late) {
+    const threadId = typeof late?.thread?.id === "string" && late.thread.id ? late.thread.id : null;
+    if (!threadId) return;
+    console.warn("Import Chat History: a timed-out import finished late; its session is deleted:", threadId);
+    owner.request("thread/delete", { threadId }, 30000)
+      .catch(() => owner.request("thread/archive", { threadId }, 30000))
+      .catch((error) => console.warn("Import Chat History: the late session was not removed:", error?.message || error));
+  }
+  // The running core's own session (a Codex rollout on Codex, a dsh session on DeepSeek) forked into a new one, so the
+  // original is left as it was (Import Chat History never resumes it in place).
+  // folder (chat-import index.cjs folderFor: the session's own folder, else the default one): used only when the
+  // original's folder is gone (deleted or moved since), so the fork does not open in a path every command fails in.
+  async function forkCoreSession(threadId, owner, { folder } = {}) {
+    if (typeof threadId !== "string" || !threadId || threadId.length > 200) throw new Error("Unknown session.");
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    await owner.start();
+    if (owner.serverInfo?.capabilities?.unsupportedMethods?.includes?.("thread/fork")) throw new Error("Unsupported operation.");
+    const read = await owner.request("thread/read", { threadId, includeTurns: false });
+    const thread = read?.thread;
+    if (!thread || thread.id !== threadId) throw new Error("That session can’t be opened.");
+    const gone = typeof thread.cwd === "string" && thread.cwd && !fs.existsSync(thread.cwd);
+    const cwd = gone && typeof folder === "string" && path.isAbsolute(folder) && fs.existsSync(folder) ? { cwd: folder } : {};
+    if (cwd.cwd && coreCapabilities(owner.serverInfo).forkCwd === false) throw new Error("This core cannot fork into the selected folder.");
+    const params = await importStartParams("thread/fork", { threadId, ...(thread.historyMode === "legacy" ? {} : { excludeTurns: true }), ...cwd }, owner);
+    const result = await owner.request("thread/fork", params, 120000);
+    if (owner !== client) throw new Error("The core connection changed. Try again.");
+    if (typeof result?.thread?.id !== "string" || !result.thread.id || result.thread.id === threadId) throw new Error("The core did not return a new fork.");
+    bindAgentTools(params, result.thread);
+    joinSidebar(result.thread, params);
+    return { threadId: result.thread.id };
+  }
+  // The context window of the model a new session on this core gets (Settings › Models' own value, else the model
+  // list's): Import Chat History sizes what it hands the model by it. null when unknown.
+  async function importContextWindow(coreId) {
+    const models = initial?.core?.id === coreId && Array.isArray(initial.models) ? initial.models : [];
+    const chosen = models.find((model) => config.model && (model?.model === config.model || model?.id === config.model)) ?? models.find((model) => model?.isDefault) ?? models[0];
+    const modelId = chosen?.model ?? chosen?.id ?? config.model ?? null;
+    let own;
+    try { own = modelId ? (await import("./prefs/model-settings.mjs")).modelParamsFor(config.modelSettings, coreId, modelId).contextWindow : undefined; } catch {}
+    return [own, chosen?.contextWindow, chosen?.context_window].find((value) => Number.isInteger(value) && value > 0) ?? null;
+  }
+  let chatImport = null;
   ipcMain.handle("desktop:call", async (e, action, p = {}) => {
     const senderKind = validSender(e, action);
     // The Preview pane (preview-service.cjs validates each action; the sender is the pane's own window).
@@ -3243,6 +4001,8 @@ app.whenReady().then(async () => {
       save();
       return { ok: true, result: { mode: computerUseFullControl.preferredMode() } };
     }
+    // Settings › Computer use › Backend: whether agent-desktop is installed here, its version and permissions.
+    if (action === "computer-use:agent-desktop-status") return { ok: true, result: await computerUseAgentDesktopRunner.status() };
     if (action === "computer-use:preview") {
       if (typeof p?.sessionId !== "string" || !agentToolSession(p.sessionId)) throw new Error("Unknown session.");
       return computerUsePreview.subscribe(p.sessionId, p.on === true);
@@ -3260,11 +4020,58 @@ app.whenReady().then(async () => {
     if (action === "watch-record:request-permission") return requestWatchRecordPermission(p?.kind);
     if (action === "watch-record:take") return computerUseWatchRecord ? computerUseWatchRecord.take(e.sender.id) : null;
     if (action === "watch-record:dismiss-pill") { if (Number.isInteger(p?.holdEpoch)) computerUseWatchRecord?.dismissPill(p.holdEpoch); return null; }
+    if (action === "computer-use:installed-apps") {
+      const apps = [];
+      for (let cursor, page = 0; page < 50; page += 1) {
+        const listed = await computerUseApps.list({ runningFirst: false, limit: 500, ...(cursor === undefined ? {} : { cursor }) });
+        for (const app of listed.apps) apps.push({ bundleId: app.bundleId, displayName: app.name });
+        if (!(cursor = listed.nextCursor)) break;
+      }
+      return { apps };
+    }
+    if (action === "computer-use:open-system-settings") {
+      if (!Object.hasOwn(WATCH_RECORD_SETTINGS, p?.kind)) throw new Error("Unknown permission.");
+      await shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${WATCH_RECORD_SETTINGS[p.kind]}`);
+      return true;
+    }
     if (typeof action === "string" && action.startsWith("computer-use:")) {
       // Settings › Computer use reads and revokes across sessions: no session of its own (a revoke may still name one).
       const global = action === "computer-use:probe" || action === "computer-use:all-grants" || (action === "computer-use:revoke" && p?.sessionId === undefined);
       if (!global && (typeof p?.sessionId !== "string" || !agentToolSession(p.sessionId))) throw new Error("Unknown session.");
       return computerUse.call(action, p);
+    }
+    if (typeof action === "string" && action.startsWith("chrome-bridge:")) {
+      const browserInstall = require("./browser/install.cjs");
+      const buildChromeBridgeStatus = async () => {
+        const live = await chromeBridge.status();
+        const hostInfo = browserInstall.getNativeHostStatus();
+        return {
+          ...live,
+          nativeHostInstalled: hostInfo.installed,
+          manifestPath: hostInfo.manifestPath,
+          launcherPath: hostInfo.launcherPath,
+          extensionId: hostInfo.extensionId,
+          extensionDir: browserInstall.defaultExtensionDir(),
+        };
+      };
+      if (action === "chrome-bridge:status") return buildChromeBridgeStatus();
+      if (action === "chrome-bridge:install") {
+        browserInstall.installNativeHost();
+        return buildChromeBridgeStatus();
+      }
+      if (action === "chrome-bridge:uninstall") {
+        browserInstall.uninstallNativeHost();
+        chromeBridge.close();
+        return buildChromeBridgeStatus();
+      }
+      if (action === "chrome-bridge:open-extension-folder") {
+        const extDir = browserInstall.defaultExtensionDir();
+        const manifestFile = path.join(extDir, "manifest.json");
+        if (fs.existsSync(manifestFile)) shell.showItemInFolder(manifestFile);
+        else await shell.openPath(extDir);
+        return { ok: true, extensionDir: extDir };
+      }
+      throw new Error(`Unknown chrome-bridge action: ${action}`);
     }
     // turn-plan: cccc2cf0a rT / iT → LocalSessions.setAvailableNextActions (what wrap_up may offer as app actions).
     if (action === "turn-plan:available-next-actions") {
@@ -3272,6 +4079,8 @@ app.whenReady().then(async () => {
       return turnPlanTools?.setAvailableNextActions(p.sessionId, p.actions ?? undefined) ?? false;
     }
     switch (action) {
+      case "quick-entry-toggle": return quickEntry ? quickEntry.toggle() : false;
+      case "default-browser-name": return defaultBrowserName();
       case "popout-open": return openPopout(p, windowRegistry.windowForSender(e.sender) ?? win);
       // Multi-window and split view (window-registry.cjs): a new window (empty, or showing a session), this window's
       // layout (its primary session and split side: menus, notification routing and relaunch follow it) and its View ›
@@ -3411,11 +4220,15 @@ app.whenReady().then(async () => {
       case "init": {
         try {
           const owner = client;
-          const status = initial || (await connect());
-          if (owner !== client) throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
+          const liveInitial = initial && owner.connection && !owner.connection.closed && !owner.approvalSnapshot().closed ? initial : null;
+          if (!liveInitial) initial = null;
+          const status = liveInitial || (await connect());
+          if (owner !== client || !owner.connection || owner.connection.closed || owner.approvalSnapshot().closed)
+            throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
           return {
             ...status,
-            host: { home: os.homedir(), platform: process.platform },
+            core: coreInfo(owner),
+            host: { home: os.homedir(), platform: process.platform, osVersion: process.getSystemVersion?.() ?? os.release(), arch: process.arch },
             account: accountOperations.accountSnapshot(),
             config,
             fullScreen: (windowRegistry.windowForSender(e.sender) ?? win).isFullScreen(),
@@ -3431,17 +4244,17 @@ app.whenReady().then(async () => {
             bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config),
             connectionNotices,
             threadUsage: Object.fromEntries(threadUsage),
-            coworkEnabled: COWORK_ENABLED,
+            cowork: COWORK, coworkEnabled: COWORK_ENABLED,
           };
         } catch (error) {
           return {
             connected: false,
-            host: { home: os.homedir(), platform: process.platform },
+            host: { home: os.homedir(), platform: process.platform, osVersion: process.getSystemVersion?.() ?? os.release(), arch: process.arch },
             error: error.message,
             extensionCores: extensionPacks.descriptors(),
             config,
             models: [],
-            coworkEnabled: COWORK_ENABLED,
+            cowork: COWORK, coworkEnabled: COWORK_ENABLED,
           };
         }
       }
@@ -3449,29 +4262,80 @@ app.whenReady().then(async () => {
         // Only the reconnect a core switch asked for takes the switch's token; every reconnect drops the old carry.
         const token = p.carryBypass === true ? switchToken : null;
         switchToken = null; bypassCarry = null;
-        receive({ kind: "connection", connected: false });
-        client.invalidateApprovals("manual_reconnect");
-        client.removeAllListeners();
-        client.stop();
-        client = new CodexClient();
-        client.on("event", receive);
-        const owner = client;
-        client.on("status", (s) => {
-          if (!s.connected) initial = null;
-          receive(connectionEvent(owner, s));
-        });
-        initial = null;
-        const status = await connect();
-        if (owner !== client) throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
+        const prevCore = lastConnectedCoreId ?? activeCoreId(client);
+        const targetCore = resolveCore();
+        const nextCore = targetCore.kind === "override" ? prevCore : targetCore.kind;
+        const switchingCore = corePoolEnabled() && !!prevCore && !!nextCore && prevCore !== nextCore && targetCore.kind !== "override" && p.forceRestart !== true;
+        if (prevCore && nextCore && prevCore !== nextCore) cleanupCoreSwitch(prevCore, nextCore);
+        const prevBusy = liveWork.sessions().size > 0 || computerUseActiveTurns.size > 0 || activeGoals.size > 0
+          || sessionOperations.snapshot().length > 0 || !!sessionOperations.hasWork?.()
+          || (client?.approvalSnapshot?.()?.pending?.length ?? 0) > 0;
+        const canParkPrev = switchingCore && !prevBusy && !coreRestart.pending(client)
+          && !!client?.connection && !client.connection.closed && client.connection.initialized === true && !!initial?.connected;
+        let parkedPrev = false;
+        if (canParkPrev) {
+          parkedPrev = corePool.park({
+            coreId: prevCore,
+            client,
+            initial,
+            accountSnapshot: accountOperations.accountSnapshot(),
+            connectionNotices,
+            configWarningPaths,
+          });
+        }
+        if (!parkedPrev) {
+          if (!switchingCore && nextCore) corePool.invalidate(nextCore);
+          receive({ kind: "connection", connected: false });
+          client.invalidateApprovals("manual_reconnect");
+          client.removeAllListeners();
+          client.stop(); client.dispose();
+        }
+        let owner = null, status = null, warmSwitch = false;
+        if (switchingCore) {
+          const claimed = corePool.claim(nextCore);
+          let slot = null;
+          if (claimed?.hit === "warm") slot = claimed.slot;
+          else if (claimed?.hit === "inflight") {
+            const waitingOwner = new CodexClient({ coreId: nextCore });
+            client = waitingOwner; initial = null;
+            try { slot = await claimed.promise; } catch { slot = null; }
+            if (client !== waitingOwner) {
+              if (slot?.client) corePool.park(slot);
+              throw coreError(waitingOwner, "The {core} connection changed. Reconnect to continue.");
+            }
+            waitingOwner.dispose();
+          }
+          if (slot) {
+            status = await activatePooledSlot(slot);
+            owner = client;
+            warmSwitch = true;
+          }
+        }
+        if (!warmSwitch) {
+          if (parkedPrev) receive({ kind: "connection", connected: false });
+          client = new CodexClient();
+          client.on("event", receive);
+          owner = client;
+          client.on("status", (s) => {
+            if (!s.connected) initial = null;
+            receive(connectionEvent(owner, s));
+          });
+          initial = null;
+          status = await connect();
+        }
+        const connection = owner.connection;
+        if (owner !== client || !connection || owner.connection !== connection || connection.closed || owner.approvalSnapshot().closed)
+          throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
         if (token) {
           // The new core's requirements decide (a managed install refuses Bypass); every request still runs validateBypassRequest.
           let bound = null;
           try { bound = bindCarry(token, owner.connection?.approvalConnectionId, await owner.request("configRequirements/read", {}), carryScope(p)); } catch {}
-          if (owner !== client) throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
+          if (owner !== client || owner.connection !== connection || connection.closed || owner.approvalSnapshot().closed)
+            throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
           bypassCarry = bound;
         }
         return { ...status, config, approvalSnapshot: owner.approvalSnapshot(), extensionCores: extensionPacks.descriptors(),
-          bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config), connectionNotices };
+          bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config), connectionNotices, ...(warmSwitch ? { warmSwitch: true } : {}) };
       }
       // The renderer applied the carry (consume-once): a later reload of the window starts from the saved default.
       case "bypass-carry-clear": {
@@ -3498,8 +4362,42 @@ app.whenReady().then(async () => {
             ? (id, input) => workflowToolService.userInput(id, input) : undefined,
         });
       }
+      // Chat lane: Chats › Export writes the chats of a date range to a folder (chat-export.mjs). "begin" asks for the folder
+      // first (null when canceled); "finish" shows the export in Finder.
+      case "chat-export": {
+        // One service for both entries: Chats › Export (Chat lane) and Settings › Privacy › Export data (port-v02-shell).
+        const chatExport = (chatExportService ??= (await import("./chat-export.mjs")).createChatExport({ dataDir: app.getPath("userData"), getConfig: () => config }));
+        const say = (error) => { throw new Error(i18n ? i18n.t(error?.message || String(error)) : error?.message || String(error)); };
+        if (p?.op === "begin") {
+          const chosen = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender) ?? win, { title: i18n.t(p.includeCowork === undefined ? "Export chats" : "Export data"), defaultPath: app.getPath("downloads"), properties: ["openDirectory", "createDirectory"] });
+          if (chosen.canceled || !chosen.filePaths?.[0]) return null;
+          try { return chatExport.run({ op: "begin", dir: chosen.filePaths[0], period: p.period, from: p.from, to: p.to, includeCowork: p.includeCowork === true && COWORK_ENABLED }); } catch (error) { say(error); }
+        }
+        let done;
+        try { done = chatExport.run(p?.op === "count" ? { ...p, includeCowork: p.includeCowork === true && COWORK_ENABLED } : p); } catch (error) { say(error); }
+        if (p?.op === "finish" && done?.path) shell.showItemInFolder(path.join(done.path, "conversations.json"));
+        return done;
+      }
+      // Chat lane: the Chat + menu's Web search / Research / Extended thinking switches (config.chatTools).
+      case "chat-tools": {
+        let store;
+        try { store = (await import("./chat-tools.mjs")).chatToolsAction(config, p); } catch (error) { throw new Error(i18n ? i18n.t(error.message) : error.message); }
+        if (p.op !== "read") { save(); emitConfig(); }
+        return store;
+      }
+      // Chat lane (ported from 0.3): Good / Bad response kept in userData/chat-feedback.json (never uploaded), and Chat
+      // versions (Retry / edit as a forked thread, Previous / Next).
+      case "chat-feedback":
+      case "chat-branches": {
+        // Their messages are English source strings; show them in the chosen language.
+        const say = (error) => { throw new Error(i18n ? i18n.t(error?.message || String(error)) : error?.message || String(error)); };
+        if (action === "chat-feedback") return (chatFeedbackStore ??= (await import("./chat-feedback.mjs")).createChatFeedbackStore({ dataDir: () => app.getPath("userData") })).run(p).catch(say);
+        if (!chatBranchesReadyRef) say(new Error("Chat versions are not ready yet."));
+        return (await chatBranchesReadyRef()).run(p).catch(say);
+      }
       case "session-action": {
         if (coworkSessions.owns(p.threadId)) throw new Error('Fork, compact and code review are not available for this Cowork runtime yet.');
+        if (p.operation === "fork" && config.sessionMetadata?.[p.threadId]?.surface === "cowork") throw new Error(i18n.t('Fork is not available for Cowork tasks.'));
         const result = await sessionOperations.run(p);
         // A fork joins the other windows' session lists too.
         if (p.operation === "fork" && result?.thread?.id && config.threadIds.includes(result.thread.id) && result.thread.id !== p.threadId) emitSessionList("added", { ...result.thread, ...(config.threadMetadata[result.thread.id]?.name ? { name: config.threadMetadata[result.thread.id].name } : {}) });
@@ -3513,7 +4411,7 @@ app.whenReady().then(async () => {
         if (p.op === "detach") return btwSessions.detach(p); // R3-nested NBS-4: 2.42304.0 detachFromParent (/btw tab menu).
         throw new Error("Unknown side session action.");
       }
-      case "customize": return customizeOperations.run(p);
+      case "customize": { const owner = client; return coreRestart.noteCustomize(p.operation, await customizeOperations.run(p), owner); }
       case "codex-features": return codexFeatures.run(p);
       case "local-artifacts": {
         if (p.action === 'read') return artifactIndex.readArtifact(config, p.key, readFile, { force: p.force });
@@ -3525,16 +4423,33 @@ app.whenReady().then(async () => {
             pending.promise = (async () => { await owner.start(); const result = await artifactIndex.backfillArtifacts(snapshot, (method, params) => coworkSessions.owns(params.threadId) ? coworkSessions.request(method, params) : owner.request(method, params), artifactIndexed.get(owner)); if (snapshot === config) save(); return result; })().finally(() => { if (artifactRead === pending) artifactRead = null; });
             artifactRead = pending;
           }
-          return artifactRead.promise;
+          // Capture this call's read before awaits: backfill's .finally may clear artifactRead while awaiting.
+          const read = artifactRead;
+          // Chat artifacts (chat-artifacts-host.mjs) join the library as "chat" rows, opened in the Chat artifact panel.
+          const artifactsHost = await import('./chat-artifacts-host.mjs'), store = artifactsHost.chatArtifactStore(app.getPath('userData'));
+          return read.promise.then((result) => artifactsHost.withChatLibraryRecords(result, config, store));
         }
+        if (p.action === 'pin' && String(p.key).startsWith('chat:')) { const artifactsHost = await import('./chat-artifacts-host.mjs'); return artifactsHost.pinChatLibraryRecord(p, config, artifactsHost.chatArtifactStore(app.getPath('userData'))); }
         if (p.action === 'pin') { const entry = artifactIndex.updateArtifact(config, p); save(); return entry; }
         throw new Error('Unknown artifact operation.');
+      }
+      // The Chat artifact panel's reads and actions (chat-artifacts-host.mjs → chat-artifact-store.mjs chatArtifactRequest).
+      case "chat-artifacts": {
+        const owner = windowRegistry.windowForSender(e.sender) ?? win;
+        return (await import('./chat-artifacts-host.mjs')).chatArtifactsIpc(p, config, { dataDir: app.getPath('userData'),
+          saveDialog: (options) => dialog.showSaveDialog(owner, options), writeImage: (dataUrl) => clipboard.writeImage(nativeImage.createFromDataURL(dataUrl)), previewFrames: filePreviewFrames,
+          printToPdf: async (html) => { const page = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } }); try { await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`); return await page.webContents.printToPDF({ printBackground: true }); } finally { page.destroy(); } } });
       }
       case "local-routines": return localRoutines.request(p);
       case "local-projects": {
         const { localProjects } = await import('./local-projects.mjs');
-        const result = await localProjects(config, p, { dataDir: app.getPath('userData'), approveFolder: workspaceQueryRoot });
-        if (p.action !== 'list') { approvedWorkspaceRoots.add(result.cwd); observedThreadCwds.add(result.cwd); save(); }
+        // knowledge-add copies only files picked in main's own dialog; assign / unassign set a Chat or Cowork session's project.
+        const result = await localProjects(config, p, { dataDir: app.getPath('userData'), approveFolder: workspaceQueryRoot,
+          pickFiles: async () => { const r = await dialog.showOpenDialog(windowRegistry.windowForSender(e.sender) ?? win, { properties: ["openFile", "multiSelections"] }); return r.canceled ? [] : r.filePaths; } });
+        if (['create', 'update', 'open'].includes(p.action)) { approvedWorkspaceRoots.add(result.cwd); observedThreadCwds.add(result.cwd); }
+        if (p.action === 'delete') { config.sidebarRevision = (config.sidebarRevision || 0) + 1; save(); const state = sidebarSnapshot(); emit({ kind: "sidebar-state", state }); return { ...result, state }; }
+        if (p.action === 'assign' || p.action === 'unassign') { config.sidebarRevision = (config.sidebarRevision || 0) + 1; save(); emitConfig(); const state = sidebarSnapshot(); emit({ kind: "sidebar-state", state }); return { ...result, state }; }
+        if (p.action !== 'list' && p.action !== 'knowledge-list') save();
         return result;
       }
       case "surface-workspace": {
@@ -3582,11 +4497,18 @@ app.whenReady().then(async () => {
           }
           return respondToApproval(client, { ...p, elicitation });
         }
+        // w13-coworkfn-approvals: a Cowork card's once / always / deny (+ feedback) translated for the core.
+        p = require("./cowork-runtime/approval-policy.mjs").coworkRespondPayload(client, p, { cowork: (id) => config.sessionMetadata?.[id]?.surface === "cowork" || coworkSessions.owns(id), steer: (q) => steerTurn(client, q) });
         // Capture and validate one live owner synchronously through the wire write.
         // R4g-routines RT6: "Allow for this session" on a Code task run's command also keeps the rule on its task.
         return routineApprovals ? routineApprovals.respond(client, p, respondToApproval) : respondToApproval(client, p);
       }
+      // 0.3 → 0.2 port: the launchAutoOpenFiles preference as the official getPreferences() hands it over (default on).
+      case "auto-open-files-read": return { launchAutoOpenFiles: config?.launchAutoOpenFiles !== false };
       case "settings": {
+        if (p.keepAwakeLidClosed === true && process.platform === "darwin") {
+          await ensureLidSleepSudoPermission();
+        }
         if (p.allowBypassPermissions === true || p.permission === "bypass") {
           // Turning the opt-in on, or remembering Bypass as the mode (preferences.mjs requires the opt-in too):
           // the core's requirements must allow it. Every Bypass turn is still validated on its own.
@@ -3600,7 +4522,8 @@ app.whenReady().then(async () => {
           const recorded = recordCoreModel(config, initial.core.id);
           if (recorded) config.coreModels = recorded;
         }
-        if (config.locale !== previous.locale) { i18n.setLocale(config.locale); process.env.CODE_DESKTOP_LOCALE = i18n.getLocale(); installAppMenu(); }
+        if (config.locale !== previous.locale) { i18n.setLocale(config.locale); process.env.CODE_DESKTOP_LOCALE = i18n.getLocale(); installAppMenu(); quickEntry?.localeChanged(); }
+        registerQuickEntryShortcut();
         if(typeof p.dynamicWorkflows === "boolean")config.dynamicWorkflows=p.dynamicWorkflows;
         // The Workflow tool's presence and description follow Dynamic workflows, the engine choice and the size guideline.
         // Settings › Code › Preview: the running agent servers re-list their tools (notifications/tools/list_changed).
@@ -3609,12 +4532,21 @@ app.whenReady().then(async () => {
         if (typeof p.agentVisualize === "boolean") config.agentVisualize = p.agentVisualize;
         // Settings › System › Computer use: the computer-use tools come and go with it (agentToolGroupEnabled).
         if (typeof p.agentComputerUse === "boolean") config.agentComputerUse = p.agentComputerUse;
+        // Settings › System › Claude in Chrome: the browser tools come and go with it (agentToolGroupEnabled).
+        if (typeof p.agentBrowser === "boolean") config.agentBrowser = p.agentBrowser;
         // Settings › Computer use › Unhide apps when Claude finishes (official chicagoAutoUnhide; unset reads as on).
         if (typeof p.computerUseAutoUnhide === "boolean") config.computerUseAutoUnhide = p.computerUseAutoUnhide;
+        // Settings › Computer use › Backend (agent-desktop.cjs): read on every action, so it applies from the next one.
+        // An unknown value is ignored, like agentComputerUse's.
+        if (computerUseAgentDesktop.validBackend(p.computerUseBackend)) config.computerUseBackend = p.computerUseBackend;
+        // Settings › Computer use › Denied apps: bundle ids only.
+        if (Array.isArray(p.computerUseDeniedBundleIds)) config.computerUseDeniedBundleIds = [...new Set(p.computerUseDeniedBundleIds.filter(require("./computer-use/grants.cjs").validBundleId))].slice(0, 500);
         // The Preview pane's "Open links in preview" (src/preview-links-model.mjs), for every window of the profile.
         if (typeof p.previewLinks === "boolean") config.previewLinks = p.previewLinks;
+        // 0.3 → 0.2 port: "Auto-open files Claude writes" (launchAutoOpenFiles; unset reads as on).
+        if (typeof p.launchAutoOpenFiles === "boolean") config.launchAutoOpenFiles = p.launchAutoOpenFiles;
         if (typeof p.previewLinksChooserSeen === "boolean") config.previewLinksChooserSeen = p.previewLinksChooserSeen;
-        if (["dynamicWorkflows","workflowEngines","workflowSizeGuideline"].some((key) => key in p) || typeof p.agentComputerUse === "boolean" || typeof p.agentPreview === "boolean" || typeof p.agentVisualize === "boolean") {
+        if (["dynamicWorkflows","workflowEngines","workflowSizeGuideline"].some((key) => key in p) || typeof p.agentComputerUse === "boolean" || typeof p.agentBrowser === "boolean" || typeof p.agentPreview === "boolean" || typeof p.agentVisualize === "boolean") {
           agentTools.notifyListChanged();
           // A bridge whose agent keeps the tool list it read when the session opened (ZCode, the ACP agents) reopens
           // its sessions with the new list: an idle one before its next turn, a busy one once its turn ends.
@@ -3622,7 +4554,7 @@ app.whenReady().then(async () => {
         }
         // Settings › Code › Sandbox network access (permission-policy.mjs turnPermissionParams networkAccess).
         if (typeof p.sandboxNetworkAccess === "boolean") config.sandboxNetworkAccess = p.sandboxNetworkAccess;
-        if ("deepseekSessionLog" in p || "deepseekFeedbackSharing" in p) syncPrivacyEnv();
+        if ("deepseekSessionLog" in p || "deepseekFeedbackSharing" in p) { syncPrivacyEnv(); corePool.invalidate("deepseek"); }
         // First-run setup (src/source-onboarding.jsx) was finished or put off.
         if (typeof p.onboarded === "boolean") config.onboarded = p.onboarded;
         Object.assign(config, toolProfilesPatch(p, previous));
@@ -3675,10 +4607,15 @@ app.whenReady().then(async () => {
             if (windowRegistry.windowsShowing(p.id, { side: true }).length) return sidebarSnapshot();
           }
           if (![...config.threadIds, ...config.archivedThreadIds].includes(p.id)) throw new Error("Unknown session.");
+          if (p.patch?.keepAwakeLidClosed === true && process.platform === "darwin") {
+            await ensureLidSleepSudoPermission();
+          }
           const previous = config.sessionMetadata[p.id] || {};
           const patch = {};
-          // keepAwake: the row menu's 'Keep computer awake' (only for this session; desktop-settings power()).
-          for (const key of ["pinned", "keepAwake"]) if (typeof p.patch?.[key] === "boolean") patch[key] = p.patch[key];
+          // keepAwake / keepAwakeLidClosed: per-session awake switches (only for this session; desktop-settings power()).
+          for (const key of ["pinned", "keepAwake", "keepAwakeLidClosed"]) if (typeof p.patch?.[key] === "boolean") patch[key] = p.patch[key];
+          // The session's Ultracode switch: kept while on, dropped when off.
+          if (typeof p.patch?.ultracode === "boolean") patch.ultracode = p.patch.ultracode || undefined;
           Object.assign(patch, require('./sidebar-read-state.cjs').sidebarReadStatePatch(p.patch, { automatic: p.automatic === true }));
           if (p.patch?.customGroupId === null || config.customGroups.some(group => group.id === p.patch?.customGroupId)) patch.customGroupId = p.patch.customGroupId;
           if (Array.isArray(p.patch?.additionalFolders)) patch.additionalFolders = [...new Set(p.patch.additionalFolders.filter(dir => typeof dir === "string" && path.isAbsolute(dir) && fs.existsSync(dir)))];
@@ -3688,7 +4625,7 @@ app.whenReady().then(async () => {
             else if (typeof p.patch?.[key] === "string" && p.patch[key] && p.patch[key].length <= max && !/[\u0000-\u001f]/.test(p.patch[key])) patch[key] = p.patch[key];
           }
           config.sessionMetadata[p.id] = Object.fromEntries(Object.entries({ ...previous, ...patch }).filter(([, value]) => value !== undefined));
-          if ("keepAwake" in patch) desktopSettings?.power();
+          if ("keepAwake" in patch || "keepAwakeLidClosed" in patch) desktopSettings?.power();
           if ("pinned" in patch || "customGroupId" in patch) mirrorSections((owner) => codexSections.placeSession(owner, config, p.id));
         } else if (p.operation === "pinned-order") {
           // Manual Pinned order (official Move up / Move down): only known ids, no duplicates.
@@ -3822,6 +4759,13 @@ app.whenReady().then(async () => {
         return workspaceGitFilePatch(cwd, { filePath: p.path, previousPath: typeof p.previousPath === "string" ? p.previousPath : undefined, scope,
           base: typeof p.base === "string" ? p.base : undefined, preferredBase: sessionBaseBranch(p.sessionId, cwd) });
       }
+      case "workspace-git-file-text": {
+        const cwd = workspaceQueryRoot(p.cwd);
+        const scope = p.scope === undefined || p.scope === null ? "branch" : p.scope;
+        if (typeof scope !== "string" || !/^(branch|uncommitted|commit:[0-9a-fA-F]{7,64})$/.test(scope)) throw new Error("Invalid diff scope.");
+        return workspaceGitFileText(cwd, { filePath: p.path, previousPath: typeof p.previousPath === "string" ? p.previousPath : undefined, scope,
+          base: typeof p.base === "string" ? p.base : undefined, preferredBase: sessionBaseBranch(p.sessionId, cwd) });
+      }
       // B34 (cccc2cf0a Gb getDiffFileImage, heavyWorkWorker j_): one side ('before' | 'after') of a changed image in
       // the same diff scope as workspace-git-diff, as a data URL or null.
       case "workspace-git-image": {
@@ -3942,7 +4886,7 @@ app.whenReady().then(async () => {
         const dir = typeof p.worktree === "string" ? (config.worktreeDirectories || []).find((entry) => worktrees.sameWorktreePath(entry, p.worktree)) : null;
         if (!dir) return { removed: false };
         const users = [...config.threadIds, ...config.archivedThreadIds].filter((id) => worktrees.sameWorktreePath(config.threadMetadata[id]?.cwd || "", dir) && config.threadIds.includes(id));
-        if (users.length) return { removed: false };
+        if (users.length) return { removed: false, inUse: true };
         const removed = await removeWorktreeReleased(dir);
         if (removed) { worktrees.forgetWorktree(config, dir); save(); }
         return { removed };
@@ -4014,6 +4958,7 @@ app.whenReady().then(async () => {
       }
       case "workflow-pick": { const picked=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:i18n.t('Workflow JavaScript'),extensions:['js','mjs','cjs']}]});return picked.canceled?null:picked.filePaths[0]; }
       case "workflow-start": {
+        if(!p.plan&&!initial)await connect().catch(()=>null);// a core that respawned by itself has no model list yet
         if(!p.plan&&!initial?.models?.some(model=>(model.id===p.model||model.model===p.model)))throw Error(i18n.t('Choose an available model.'));
         if(p.effort&&!initial?.models?.find(model=>(model.id===p.model||model.model===p.model))?.supportedReasoningEfforts?.some(e=>e.reasoningEffort===p.effort))throw Error(i18n.t('Choose an available reasoning effort.'));
         // Agents take the session Mode's access (permission-policy.mjs workflowAccess), derived here, never sent.
@@ -4036,6 +4981,8 @@ app.whenReady().then(async () => {
       case "workflow-stop": return workflowService.stop(p.id);
       case "background-read": return backgroundOperations.read(p);
       case "background-terminate": return backgroundOperations.terminate(p);
+      // Cowork port: the Scheduled page's "Keep awake" switch reads keepAwakeEnabled (default off); written through "settings".
+      case "keep-awake-read": return { keepAwakeEnabled: config?.keepAwakeEnabled === true };
       case "desktop-settings-read": {
         const owner=client;await owner.start();const connection=owner.connection;
         const requests=[['policy','config/read',{includeLayers:false,cwd:config.cwd}],['requirements','configRequirements/read',{}]];
@@ -4062,8 +5009,8 @@ app.whenReady().then(async () => {
         const core=resolveCore(),info=client.serverInfo,logs=[];
         for(const name of ['logs','crashDumps'])try{logs.push(app.getPath(name));}catch{}
         const coreName=coreNameOf(info?(info.engine??'codex'):core.kind==='override'?'codex':core.kind);
-        // sessionStore: where the running core keeps a session (its descriptor), so its own history is told from the rest.
-        const sessionStore=info?coreForEngine(info.engine??'codex').sessionStore??null:null;
+        // sessionStore: where the running core keeps a session (what it reports, else its descriptor).
+        const sessionStore=info?info.capabilities?.sessionStore??coreForEngine(info.engine??'codex').sessionStore??null:null;
         return storageReport({userData:app.getPath('userData'),logs,dshHome:info?.codexHome,coreRoot:storageCoreRoot(core),coreName,
           threadIds:[...config.threadIds,...config.archivedThreadIds],worktreeDirs:config.worktreeDirectories||[],sessionStore,userHome:os.homedir()});
       }
@@ -4075,7 +5022,7 @@ app.whenReady().then(async () => {
       case "desktop-edit-config": {
         const error=await shell.openPath(editConfigTarget(client.serverInfo));if(error)throw Error(error);return true;
       }
-      case "harness-profile": return harnessProfile.run(p);
+      case "harness-profile": { const owner = client, result = await harnessProfile.run(p); if (p.op !== "read") corePool.invalidate("deepseek"); if (p.op === "mcp-add" && coreSupports(owner?.serverInfo, "harnessProfile")) coreRestart.mark(owner); return result; }
       // Import from Claude Code on Codex (codex slash_command.rs Import; tui external_agent_config_migration): detect
       // what can come over (AGENTS.md from CLAUDE.md, config, skills, MCP servers, hooks, commands, sessions…), then
       // import the items the user kept. Only items this window detected are sent back.
@@ -4111,11 +5058,17 @@ app.whenReady().then(async () => {
       case "setup":
         return setupRequirements.run(p);
       case "cores": {
+        if (p.op === "warm") {
+          const id = typeof p.id === "string" ? p.id.trim() : "";
+          if (id && corePoolEnabled() && id !== activeCoreId(client)) void corePool.warm(id).catch(() => {});
+          return { warming: true };
+        }
         if (["select", "uninstall"].includes(p.op)) switchToken = bypassCarry = null;
         const result = await coreManager.run(p);
+        if (["install", "uninstall"].includes(p.op) && typeof p.id === "string") corePool.invalidate(p.id);
         // A successful select while Bypass is active mints the token its own reconnect({carryBypass}) consumes.
         if (p.op === "select" && p.carryBypass === true) switchToken = requestCarry(config, carryScope(p));
-        // A new choice renames the assistant in the menus now; the renderer reloads for its own copy.
+        // A new choice renames the assistant in the menus now; the renderer updates its copy in place.
         if (["select", "uninstall"].includes(p.op) && i18n.getAssistantName() !== chosenAssistant()) { i18n.setAssistantName(chosenAssistant()); installAppMenu(); }
         return result;
       }
@@ -4156,10 +5109,14 @@ app.whenReady().then(async () => {
         if (error) throw new Error(error);
         return true;
       }
-      case "model-settings": return modelSettings.run(p);
+      case "model-settings": { const owner = client, result = await modelSettings.run(p); if (p.op === "codex-provider-save") corePool.invalidate("codex"); if (["connection-save", "provider-save", "provider-remove"].includes(p.op)) { corePool.invalidate("deepseek"); corePool.invalidate("opencode"); } if (p.op === "codex-provider-save" && result?.pending) coreRestart.mark(owner); return result; }
+      // port-v02-shell: Settings › Memory (chat-memory.mjs run).
+      case "chat-memory": { if (!chatMemory) throw new Error("Memory isn’t ready yet."); return chatMemory.run(p); }
       // Code › Local › "Edit local environment": get / save the variables (applied when the core next starts).
-      case "local-environment": return localEnvironment.run(p);
+      case "local-environment": { const owner = client, result = await localEnvironment.run(p); if (p.op === "save" && result?.changed) { corePool.invalidateAll(); coreRestart.mark(owner); } return result; }
       case "saved-environments": return savedEnvironments.run(p);
+      // A plugin's Settings tab (plugin-options.cjs; port-v02-shell).
+      case "plugin-options": pluginOptions.gestures.track(e.sender); return p?.op === "set" ? pluginOptions.set(p.pluginId, p.values, p.pluginContext, { pressed: pluginOptions.gestures.pressed(e.sender), cwd: p.cwd }) : pluginOptions.get(p?.pluginId, p?.pluginContext, { cwd: p?.cwd });
       case "reveal-folder": {
         // Never a file or a package openPath would launch; openPath reports a failure as its result, not a rejection.
         const { folder, launches } = await revealFolderTarget(p.cwd || config.cwd);
@@ -4340,28 +5297,39 @@ app.whenReady().then(async () => {
         const term = typeof p.searchTerm === "string" ? p.searchTerm.trim().slice(0, 200) : "";
         if (term.length < 2) return { data: [] };
         await client.start();
-        if (!coreSupports(client.serverInfo, "threadSearch")) return { data: [] };
+        if (!coreSupports(client.serverInfo, "threadSearch")) return { data: chatMemory ? (await chatMemory.history.search(term, { n: 100 })).filter((match) => typeof p.archived !== "boolean" || config.archivedThreadIds.includes(match.id) === p.archived)
+          .map((match) => ({ id: match.id, snippet: typeof match.snippet === "string" ? match.snippet.slice(0, 300) : "" })) : [] };
         const found = await client.request("thread/search", { searchTerm: term, limit: 100, ...(typeof p.archived === "boolean" ? { archived: p.archived } : {}) }, 15000);
         return { data: (Array.isArray(found?.data) ? found.data : []).filter((match) => typeof match?.thread?.id === "string")
           .map((match) => ({ id: match.thread.id, snippet: typeof match.snippet === "string" ? match.snippet.slice(0, 300) : "" })) };
       }
-      case "resume-add": {
-        // A session picked in 'Resume a session': confirmed by the core (thread/read) and added to the sidebar.
-        if (typeof p.threadId !== "string" || !p.threadId || p.threadId.length > 200) throw new Error("Unknown session.");
-        await client.start();
-        const read = await client.request("thread/read", { threadId: p.threadId, includeTurns: false });
-        const thread = read?.thread;
-        if (!thread || thread.id !== p.threadId) throw new Error("That session can’t be opened.");
-        config.threadIds = [...new Set([thread.id, ...config.threadIds])];
-        config.archivedThreadIds = config.archivedThreadIds.filter((id) => id !== thread.id);
-        const { turns, ...metadata } = thread;
-        void turns;
-        config.threadMetadata[thread.id] = metadata;
-        config.stats[thread.id] ??= { messages: 0, tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0, cacheWrite: 0 }, ids: [] };
-        if (typeof metadata.cwd === "string") observedThreadCwds.add(metadata.cwd);
-        save();
-        emitSessionList("added", metadata);
-        return { threadId: thread.id };
+      case "resume-add": return addCoreSession(p.threadId);
+      // Composer dictation (dictation.cjs): on-device speech to text for the chin's Dictate button.
+      case "dictation": return composerDictation().call(p, e.sender);
+      // Import Chat History (chat-import/index.cjs): other agents' sessions listed, previewed and brought into the
+      // running core. Another core as the target answers {code: 'needs-core-switch'}: the page switches first.
+      case "chat-import": {
+        chatImport ??= require("./chat-import/index.cjs").createChatImport({
+          home: os.homedir(), env: process.env, userDataDir: app.getPath("userData"), getConfig: () => config, save,
+          defaultCwd: () => config.cwd,
+          getCore: async () => {
+            const owner = client; await owner.start();
+            const id = coreForEngine(owner.serverInfo?.engine).id;
+            return { id, capabilities: coreCapabilities(owner.serverInfo), owner, contextWindow: await importContextWindow(id) };
+          },
+          rpc: (method, params, owner, options) => requestRpc({ method, params }, undefined, owner, options ?? null),
+          request: (method, params, owner) => { if (owner !== client) throw new Error("The core connection changed. Try again."); return owner.request(method, params, 120000); },
+          fork: (threadId, owner, options) => forkCoreSession(threadId, owner, options),
+          importThread: (params, owner) => importCoreThread(params, owner),
+          // A Codex session whose history could not be injected: archived in the core and gone from the sidebar.
+          discard: async (threadId, owner) => {
+            if (owner === client) await owner.request("thread/archive", { threadId }, 30000).catch((error) => console.warn("Import Chat History: the empty session was not archived:", error?.message || error));
+            config.threadIds = config.threadIds.filter((id) => id !== threadId); delete config.threadMetadata[threadId]; delete config.stats[threadId]; delete config.threadTools[threadId]; save(); emitSessionList("deleted", threadId);
+          },
+          // importedFrom reaches every window (main.jsx applySidebarState), so an imported session's prefix is asked for.
+          notify: () => { config.sidebarRevision = (config.sidebarRevision || 0) + 1; save(); emit({ kind: "sidebar-state", state: sidebarSnapshot() }); },
+        });
+        return chatImport.call(p, { senderId: e.sender?.id ?? null });
       }
       // Official getInstalledEditors / openInEditor (editors.cjs): the code editors on this Mac, and one opening a file
       // or folder. The path must be absolute and exist; the editor must be one of the known, installed ones.
@@ -4395,11 +5363,52 @@ app.whenReady().then(async () => {
         await fs.promises.writeFile(chosen.filePath, p.markdown, "utf8");
         return chosen.filePath;
       }
+      case "cowork-open-outputs": {
+        const id = typeof p.threadId === "string" && config.threadIds.includes(p.threadId) ? p.threadId : null;
+        if (!id) throw new Error(i18n.t("Unknown Cowork session."));
+        const outputs = require("./cowork-runtime/outputs.mjs").outputsDir(config.sessionMetadata?.[id], app.getPath("userData"))
+          ?? (coworkSessions.owns(id) && typeof config.threadMetadata?.[id]?.cwd === "string" ? path.join(config.threadMetadata[id].cwd, "outputs") : null);
+        if (!outputs) throw new Error(i18n.t("Unknown Cowork session."));
+        const failed = await shell.openPath(outputs);
+        if (failed) console.error(`Failed to open outputs directory: ${outputs}, error: ${failed}`);
+        return true;
+      }
+      case "cowork-folders": {
+        const folderPolicy = await import("./cowork-runtime/folder-policy.mjs");
+        return folderPolicy.coworkFolderService({ userData: app.getPath("userData"), dialog, window: () => win, t: (text, values) => i18n.t(text, values) })
+          .run(p, { config, save, approve: (dir) => approvedWorkspaceRoots.add(dir) });
+      }
       case "cowork-rewind": {
-        // R4i-cowork CW2/CW3 (X2 CW-3): the host LocalAgentModeSessions.rewindV2 (2.42304.0 mainView.js
-        // "LocalAgentModeSessions_$_rewindV2", muI2IV6k ["rewindV2",[["sessionId",F],["targetMessageUuid",F]],Kxt]):
-        // {prefill?, refusal?} from the Cowork runtime's rewindSessionV2 port; serialized with sends like slash-rewind.
-        if (!COWORK_ENABLED) throw new Error(i18n.t('Cowork is still in development.'));
+        // R4i-cowork CW2/CW3: rewindV2. A Cowork session on the connected core rewinds on the core.
+        if (!coworkSessions?.owns(p?.threadId) && config.sessionMetadata?.[p?.threadId]?.surface === "cowork") {
+          if (!config.threadIds.includes(p.threadId) || typeof p.targetMessageUuid !== "string" || !p.targetMessageUuid) throw new Error('Unknown Cowork message.');
+          const owner = client, connection = owner?.connection;
+          if (!owner || !connection) throw new Error("This session changed. Reopen it before rewinding.");
+          const matches = () => owner === client && owner.connection === connection && !connection.closed;
+          if (owner?.serverInfo?.capabilities?.unsupportedMethods?.includes("thread/revert")) return { refusal: "unsupported" };
+          if (sessionOperations.isActive?.(p.threadId)) {
+            const turnId = sessionOperations.activeTurn?.(p.threadId);
+            if (turnId) await owner.request("turn/interrupt", { threadId: p.threadId, turnId });
+            for (let waited = 0; sessionOperations.isActive(p.threadId) && waited < 10000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+          const done = sessionOperations.reserveMessage(p.threadId);
+          try {
+            const { readParams, loadThreadHistory } = await import("../src/thread-history-model.mjs");
+            const read = await owner.request("thread/read", readParams(p.threadId, config.threadMetadata?.[p.threadId]));
+            if (read.thread?.historyMode !== "paginated") return { refusal: "unsupported" };
+            const history = await loadThreadHistory((method, params) => owner.request(method, params), { threadId: p.threadId, thread: read.thread, route: "paginated" });
+            const turn = history.unavailable || history.truncated ? null : history.turns.find(turn => (turn.items ?? []).some(item => item?.type === "userMessage" && item.id === p.targetMessageUuid));
+            const message = turn?.items.find(item => item?.type === "userMessage" && item.id === p.targetMessageUuid);
+            if (!turn?.id) return { refusal: "unknown" };
+            const text = Array.isArray(message.content) ? message.content.filter(part => part?.type === "text").map(part => part.text ?? "").join("") : String(message.text ?? "");
+            if (!text.trim()) return { refusal: "no_text" };
+            if (!matches()) throw new Error("This session changed. Reopen it before rewinding.");
+            await owner.request("thread/revert", { threadId: p.threadId, beforeTurnId: turn.id });
+            if (typeof turnPlanTools !== "undefined") turnPlanTools?.clearSession?.(p.threadId);
+            return { prefill: text };
+          } finally { done(); }
+        }
+        { const refusal = (await import('./cowork-runtime/core-cowork.mjs')).vmRequestRefusal('cowork/rewind', COWORK); if (refusal) throw new Error(i18n.t(refusal.text, refusal.values)); }
         if (!coworkSessions?.owns(p?.threadId) || !config.threadIds.includes(p.threadId)) throw new Error('Unknown Cowork session.');
         if (typeof p.targetMessageUuid !== 'string' || !p.targetMessageUuid) throw new Error('Unknown Cowork message.');
         const release=sessionOperations.reserveMessage(p.threadId);
@@ -4409,9 +5418,8 @@ app.whenReady().then(async () => {
         } finally { release(); }
       }
       case "slash-rewind": {
-        // R4g-small SM3 (X2 CW-0): a Cowork session never reaches the core's thread/revert; c21f11e6d lO
-        // (ke.Unsupported, id "SC1NI+O8Y4") until the Cowork runtime can rewind (CW-2).
-        if (coworkSessions.owns(p.threadId)) throw new Error(i18n.t("Messages in this task can’t be edited or restarted from. Send what you need as a new message instead."));
+        // R4g-small SM3 (X2 CW-0): a Cowork session never reaches the core's thread/revert directly.
+        if (coworkSessions.owns(p.threadId) || config.sessionMetadata?.[p.threadId]?.surface === "cowork") throw new Error(i18n.t("Messages in this task can’t be edited or restarted from. Send what you need as a new message instead."));
         const owner=client, connection=owner?.connection;
         const matches=()=>owner===client && connection && !connection.closed && connection.approvalConnectionId===p.expected?.connectionId && connection.approvalConnectionEpoch===p.expected?.connectionEpoch;
         if(!matches() || !config.threadIds.includes(p.threadId) || typeof p.beforeTurnId!=="string" || !p.beforeTurnId) throw new Error("This session changed. Reopen it before rewinding.");
@@ -4422,7 +5430,9 @@ app.whenReady().then(async () => {
           if(!matches())throw new Error("Connection changed before rewind.");
           // Rewind conversation and code: only where the core reports capabilities.rewindFiles (Gemini's file restore).
           const restoreFiles=p.restoreFiles===true&&owner.serverInfo?.capabilities?.rewindFiles===true;
-          return await owner.request("thread/revert",{threadId:p.threadId,beforeTurnId:p.beforeTurnId,...(restoreFiles?{codeDesktop:{restoreFiles:true}}:{})});
+          const reverted=await owner.request("thread/revert",{threadId:p.threadId,beforeTurnId:p.beforeTurnId,...(restoreFiles?{codeDesktop:{restoreFiles:true}}:{})});
+          turnPlanTools?.clearSession?.(p.threadId);
+          return reverted;
         } finally {release();}
       }
       // c749529a1 getAll's Recent fields (originCwd, folderExists, isScratchWorkspace) for the renderer's sessions.
@@ -4479,7 +5489,7 @@ app.whenReady().then(async () => {
         }
         // cc43287c9-BMbiZYzF.js:21955-21962 / :21983-21990 (ta(title)): 'Select folder for local session' for
         // the session folder, 'Add folder to session' for an additional one; macOS shows the message line.
-        const title = p.additional ? i18n.t("Add folder to session") : i18n.t("Select folder for local session");
+        const title = p.purpose === "cd" ? i18n.t("Change working directory") : p.additional ? i18n.t("Add folder to session") : i18n.t("Select folder for local session");
         const r = await dialog.showOpenDialog(win, {
           title,
           message: title,
@@ -4524,10 +5534,24 @@ app.whenReady().then(async () => {
         const r = await dialog.showOpenDialog(win, {
           properties: ["openFile", "multiSelections"],
         });
+        if (!r.canceled) userStagedDocuments.grant(r.filePaths);
         return r.canceled ? [] : inspectAttachments(r.filePaths);
       }
       case "attachments:inspect": return inspectAttachments(p.paths);
       case "attachments:stage": return stageAttachment(p);
+      // Chat lane: a Chat document the user staged, read as text with macOS PDFKit / textutil, never from the app's own
+      // data folder; Add › Take a screenshot into the attachments folder.
+      case "convert-document": return require("./document-convert.cjs").convertDocument(p.path, { internalRoots: [app.getPath("userData")], staged: userStagedDocuments });
+      case "capture-screenshot": return require("./document-convert.cjs").captureScreenshot({ directory: stagingDirectory(), desktopCapturer: require("electron").desktopCapturer, screen });
+      case "cowork-claude-md": return (await import("./cowork-runtime/claude-md.mjs")).coworkClaudeMd(p, { userData: app.getPath("userData"), metadata: (id) => config.sessionMetadata?.[id], vmFolder: (id) => coworkSessions?.owns(id) ? coworkSessions.load(id).thread.cwd : null });
+      case "cowork-settings": { const cowork = await import("./cowork-runtime/core-cowork.mjs"), folderPolicy = await import("./cowork-runtime/folder-policy.mjs");
+        const userData = app.getPath("userData"), home = app.getPath("home");
+        return (await import("./prefs/cowork-settings.mjs")).createCoworkSettingsService({ userData, path, fs: fs.promises,
+        dialog, shell, window: () => win, platform: process.platform, log: (message) => console.warn(message),
+        runningCoworkSessions: () => new Set([...(coworkSessions?.live?.keys() ?? []), ...[...computerUseActiveTurns.keys()].filter((id) => config.sessionMetadata?.[id]?.surface === "cowork" || !!coworkSessions?.owns?.(id))]).size,
+        currentRoot: () => cowork.coworkStorageRoot(userData), setRoot: (root) => cowork.writeCoworkFilesPointer(userData, root), relaunch: () => { app.relaunch(); app.quit(); },
+        denied: async (dir) => !!folderPolicy.protectedRoot(dir, { home: [home, await fs.promises.realpath(home).catch(() => home)], platform: process.platform }), home,
+        configDirs: [process.env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), process.env.CODEX_HOME || path.join(home, ".codex")] }).run(p, { config, save, emitConfig }); }
       case "files":
         return listFiles(p.cwd || config.cwd, p.relative || "", {
           includeChild: p.includeChild,
@@ -4559,7 +5583,7 @@ app.whenReady().then(async () => {
       case "file": {
         // Files pane viewer: classified results (files.cjs); force re-reads a binary file as text.
         const root = p.cwd || config.cwd;
-        const readOptions = { force: p.force === true, documentBytes: action === 'file:document-bytes' };
+        const readOptions = { force: p.force === true, documentBytes: action === 'file:document-bytes', allowOutside: true };
         const result = await readFile(root, p.relative, readOptions);
         // B32: a file outside the working folder but inside one of the session's added folders (the outside-root
         // card's Add folder, /add-dir) reads from that folder, as the original reads every session folder.
@@ -4604,6 +5628,7 @@ app.whenReady().then(async () => {
         return filePreviewFrames.release(p.url);
       case 'image:read': return imageOperations.read(p);
       case 'image:copy': return imageOperations.copy(p);
+      case 'media:data-url': return sessionMedia.readDataUrl(p?.url);
       case 'image:save': return imageOperations.save(p);
       case "external": {
         const url = new URL(p.url);
@@ -4627,28 +5652,40 @@ app.whenReady().then(async () => {
   // The window focused at the last quit comes back in front.
   const lastFocusedWindow = windowRegistry.byKey(restoredWindows.focused);
   if (otherWindows.length && lastFocusedWindow && lastFocusedWindow.isVisible()) lastFocusedWindow.focus();
+  // Quick Entry (official quick window): the menu bar icon's click and the global shortcut toggle it; a submitted prompt
+  // goes to the main window ("quick-entry-submit": a new session, or the chosen recent one).
+  quickEntry = createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app, fs, tmpdir: () => os.tmpdir(), fontBase: quickEntryFontBase(path.join(__dirname, "../dist")),
+    t: (source, values) => i18n.t(source, values), locale: () => i18n.getLocale(),
+    canOpen: () => desktopReady && !quitting && !!win && !win.isDestroyed(),
+    getRecentChats: () => { const running = liveWork.sessions(); return (config.threadIds || []).filter((id) => !config.sessionMetadata?.[id]?.incognito)
+      .map((id) => agentToolSessionView(id, running)).filter(Boolean).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).map((row) => ({ chatId: row.id, chatName: row.title })); },
+    getSavedPosition: () => config.quickWindowPosition ?? null,
+    savePosition: (record) => { config.quickWindowPosition = record; save(); },
+    submit: ({ text, chatId }) => {
+      if (!win || win.isDestroyed()) return;
+      showWindow(win); win.focus();
+      windowRegistry.send(win, { kind: "quick-entry-submit", text, ...(chatId ? { sessionId: chatId } : {}) });
+    } });
+  registerQuickEntryShortcut();
   // Windows: the colored app icon (.ico, 16/32 px and up); the black macOS template image vanishes on a dark taskbar.
   // A left click there shows the app the way Show App does (showMainWindow recreates a window that is gone).
   menuBar = createMenuBar({Tray,Menu,nativeImage,app,iconPath:path.join(__dirname,process.platform==="win32"?"assets/TrayIconWin.ico":"assets/TrayIconTemplate.png"),menuModel:await import("./tray-menu.mjs"),
     getWindow:()=>win,getEnabled:()=>config.menuBarEnabled!==false,getAccount:()=>accountOperations.accountSnapshot(),getClient:()=>client,
-    platform:process.platform,showMain:showMainWindow});
+    platform:process.platform,showMain:showMainWindow,quickEntry:()=>quickEntry.toggle()});
   menuBar.update();
   void restorePopouts().catch((error) => console.warn("Pane windows:", error?.message ?? error));
 });
 // index.chunk-ChZ67Jhw.js installQuitSessionGuard: a quit while a session has a running turn, workflow or background
 // commands first asks (Quit anyway / Wait for DeepSeek / Cancel). Automated launches (Playwright's remote debugging
 // port, the offscreen verification adapter) quit without asking, like the original's skip predicate.
+const runningMonitorSessions = () => monitorService.runningSessions().filter((id) => config?.threadIds?.includes(id));
 const quitGuard = createQuitGuard({
   app, dialog, getWindow: () => win,
   t: (source, values) => i18n ? i18n.t(source, values) : String(source).replace(/\{(\w+)\}/g, (match, key) => values?.[key] ?? match),
   countNow: () => liveWork.sessions().size,
   terminalsNow: () => terminalService.runningCommands().length,
-  mayFindMore: () => Boolean(client?.connection && liveWork.touchedSessions().length),
-  count: async () => {
-    const sessions = liveWork.sessions();
-    for (const id of await backgroundSessions({ client, ids: liveWork.touchedSessions().filter((id) => !sessions.has(id)) })) sessions.add(id);
-    return sessions.size;
-  },
+  mayFindMore: () => Boolean((client?.connection && liveWork.touchedSessions().length) || runningMonitorSessions().length),
+  count: () => workCounts({ liveWork, client, monitorSessions: runningMonitorSessions }),
   onChange: (listener) => liveWork.onChange(listener),
   skip: () => app.commandLine.hasSwitch("remote-debugging-port") || Boolean(process.env.CODE_DESKTOP_OFFSCREEN_LAUNCH),
   onError: (error) => console.warn("Quit guard:", error),
@@ -4663,7 +5700,8 @@ installShutdownHandler(app, {
     }
     return quitGuard.handle(event);
   },
-  onStart: () => { quitting = true; try { savePopoutsForRelaunch(); } catch (error) { console.warn("Pane windows:", error?.message ?? error); } },
+  onStart: () => { quitting = true; streamCoalescer.dispose(); flushScheduledSave(); try { savePopoutsForRelaunch(); } catch (error) { console.warn("Pane windows:", error?.message ?? error); }
+    try { quickEntry?.dispose(); } catch (error) { console.warn("Quick Entry:", error?.message ?? error); } },
   stop: async () => {
     customCommands.dispose();
     computerUseGlow?.dispose();
@@ -4674,15 +5712,21 @@ installShutdownHandler(app, {
     const terminalsStopped = terminalService.dispose();
     desktopSettings?.dispose();
     menuBar?.dispose();
+    if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
+    try { quickEntry?.dispose(); } catch (error) { console.warn("Quick Entry:", error?.message ?? error); }
     // Dev servers get TERM, a moment to exit, then KILL for what is left of their process group (preview-service.cjs).
     const previewsStopped = Promise.resolve(previewService?.dispose()).catch(() => {});
-    monitorService.dispose();
+    const monitorsStopped = Promise.resolve(monitorService.dispose()).catch(() => {});
     scheduleService.dispose();
     localRoutines?.dispose();
+    await chatHistory?.quit().catch(() => {}); // Chat lane: this run's incognito chats go before the cores stop
     await pauseActiveGoals().catch(() => {});
+    if (prewarmTimer) { clearTimeout(prewarmTimer); prewarmTimer = null; }
+    corePool.disposeAll();
     await Promise.all([stopAllCodexClients(), coworkSessions?.stop(), fileSearch.dispose(), workflowService?.dispose()]);
     agentTools.stop();
-    await Promise.all([terminalsStopped, previewsStopped]);
+    devtoolsMcp?.stop();
+    await Promise.all([terminalsStopped, previewsStopped, monitorsStopped]);
   },
 });
 // index.chunk-ChZ67Jhw.js: window-all-closed does nothing (the app keeps

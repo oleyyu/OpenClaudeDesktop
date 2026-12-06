@@ -43,7 +43,7 @@ fs.writeFileSync(path.join(root, 'build/icon.ico'), Buffer.concat([header, ...en
 console.log(`build/icon.ico: ${icons.map(({ width }) => width).join(', ')}`);
 
 step('electron-packager win32/x64');
-const keepSrc = '(workflow-progress-model|bridge-text-model|deliverable-records|agent-tool-titles|thread-history-model|turn-error-model|host-path-model)';
+const keepSrc = '(workflow-progress-model|bridge-text-model|deliverable-records|agent-tool-titles|thread-history-model|turn-error-model|host-path-model|claude-signin-model)';
 // Every src/ module the main process reaches through relative imports must be in keepSrc, or the packaged app stops
 // in app.whenReady (ERR_MODULE_NOT_FOUND, no window). Walk electron/ and fail the build on a miss.
 {

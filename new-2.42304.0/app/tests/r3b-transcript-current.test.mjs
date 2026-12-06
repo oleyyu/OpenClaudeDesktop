@@ -450,7 +450,8 @@ test('cov2-05 / transcript-v01: main.jsx mounts the row boundary on each message
   assert.equal(occurrences(main, 'setHistoryUnavailable((value) => historyMissing(history, known, r.thread) ? id : value === id ? null : value);'), 1);
   assert.equal(occurrences(main, ': historyUnavailable === current ? "unavailable"'), 1);
   assert.match(main, /\{emptyPane === "unavailable" && <SourceTranscriptUnavailable sessionId=\{current\} title=\{session\?\.name \?\? null\} isArchived=\{session\?\.archived === true\}/);
-  assert.match(main, /requestDelete=\{session \? \(\) => setConfirmDelete\(session\) : undefined\}/);
+  // 0.3 → 0.2 port (code lane): delete asks the nested sessions question first (requestSessionDelete → setConfirmDelete).
+  assert.match(main, /requestDelete=\{session \? \(\) => requestSessionDelete\(session\) : undefined\}/);
 });
 
 // R4g-btw BT2 (X7-19, D34): 2.42304.0 wraps every feed row in u9 (Jit and uat, one call each in c96d752d0), and the /btw

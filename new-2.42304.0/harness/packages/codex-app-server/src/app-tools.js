@@ -9,7 +9,11 @@
  * profile or the user's Harness config; side questions and previews never get one. Without the variables: nothing.
  */
 import { createHmac } from 'node:crypto'
-import { Config, activateMcpClient, inheritMcpServer } from '@deepseek-ai/dsh-mcp-client'
+import { Config, activateMcpClient, getMcpServerContext } from '@deepseek-ai/dsh-mcp-client'
+import { scopeOf } from '@deepseek-ai/dsh-scope'
+import { SUBAGENT_DENIED_APP_TOOL_NAMES, SUBAGENT_TURN_TOOLS, isSubagentAllowedAppTool } from './subagents.js'
+
+export { SUBAGENT_DENIED_APP_TOOL_NAMES, SUBAGENT_TURN_TOOLS, isSubagentAllowedAppTool }
 
 /** The public tool-name prefix of the server's tools (dsh-mcp-client: mcp__<serverName>__<tool>). */
 export const APP_TOOL_PREFIX = 'mcp__code_desktop__'
@@ -35,6 +39,20 @@ export function appToolsServer(env = process.env) {
 }
 
 /**
+ * The chrome-devtools server (app/electron/devtools-mcp/index.cjs): Google's chrome-devtools-mcp on the app's preview tabs,
+ * {name, command, args, env} from CODE_DESKTOP_DEVTOOLS_MCP_SERVER, or null. Every thread that gets code_desktop gets it too.
+ */
+export function devtoolsServer(env = process.env) {
+  const raw = env?.CODE_DESKTOP_DEVTOOLS_MCP_SERVER
+  if (typeof raw !== 'string' || !raw) return null
+  let value
+  try { value = JSON.parse(raw) } catch { return null }
+  if (!value || typeof value.command !== 'string' || !value.command || !Array.isArray(value.args) || value.args.some((arg) => typeof arg !== 'string')) return null
+  const own = value.env && typeof value.env === 'object' && !Array.isArray(value.env) ? Object.entries(value.env).filter(([, item]) => typeof item === 'string') : []
+  return { name: typeof value.name === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(value.name) ? value.name : 'chrome-devtools', command: value.command, args: [...value.args], env: Object.fromEntries(own) }
+}
+
+/**
  * A session's own credential for the app's channel (app/electron/agent-tools-host.cjs sessionTokenFor): the server
  * started for one session carries it instead of the channel's secret, so whatever can read that server's environment
  * (or a config file naming it) can act for that session only.
@@ -54,7 +72,7 @@ export const isAppTool = (toolName) => typeof toolName === 'string' && toolName.
  * @param {{name: string, command: string, args: string[], env: Record<string, string>} | null} server
  * @param {{session: string, cwd?: string, logger?: {warn?: Function}}} options
  */
-export function installAppTools(agentCtx, server, { session, cwd, logger = console }) {
+export function installAppTools(agentCtx, server, { session, cwd, env = process.env, logger = console }) {
   if (!server || typeof session !== 'string' || !session) return undefined
   const warn = (error) => logger.warn?.(`OpenClaude Desktop tools for ${session}: ${error?.message ?? error}`)
   try {
@@ -64,9 +82,17 @@ export function installAppTools(agentCtx, server, { session, cwd, logger = conso
       // Tools that wait on the user (a preview action the app confirms) may take long.
       toolCallTimeoutMs: 600000, failOnStartupError: false,
     })
-    const fiber = agentCtx.plugin({ name: 'code-desktop-agent-tools', apply: async (inner) => { await activateMcpClient(inner, config) } })
-    // Settles (never rejects) once the client is up: the thread's open waits for it (index.js createThread/openThread).
-    return Promise.resolve(fiber).then(() => undefined, warn)
+    const fiber = Promise.resolve(agentCtx.plugin({ name: 'code-desktop-agent-tools', apply: async (inner) => { await activateMcpClient(inner, config) } })).then(() => undefined, warn)
+    // Launch chrome-devtools in parallel and await both stdio handshakes together so Turn 1 Step 1
+    // sees a complete, stable tool list instead of mutating assembly.tools between Step 1 and Step 2.
+    const devtools = devtoolsServer(env)
+    let devtoolsFiber = null
+    if (devtools) {
+      const devtoolsConfig = Config({ transport: 'stdio', serverName: devtools.name, command: devtools.command, args: devtools.args, env: devtools.env, cwd: typeof cwd === 'string' ? cwd : '', toolCallTimeoutMs: 600000, failOnStartupError: false })
+      devtoolsFiber = Promise.resolve(agentCtx.plugin({ name: 'code-desktop-devtools-mcp', apply: async (inner) => { await activateMcpClient(inner, devtoolsConfig) } }))
+        .then(() => undefined, (error) => logger.warn?.(`chrome-devtools for ${session}: ${error?.message ?? error}`))
+    }
+    return Promise.allSettled([fiber, ...(devtoolsFiber ? [devtoolsFiber] : [])]).then(() => undefined)
   } catch (error) {
     warn(error)
     return undefined
@@ -77,30 +103,127 @@ export function installAppTools(agentCtx, server, { session, cwd, logger = conso
 export const APP_TOOLS_WAIT_MS = 5000
 
 /**
- * installAppTools' readiness, bounded: settles once the client is up (or failed), or after `ms`. Undefined stays
- * undefined (nothing was installed), so `await` on it costs nothing.
- * @param {Promise<void> | undefined} ready
+ * installAppTools' readiness, bounded: settles once all startup fibers settle, or after `ms`.
+ * Undefined stays undefined (nothing was installed), so `await` on it costs nothing.
+ * @param {Promise<unknown> | Array<Promise<unknown> | null | undefined> | undefined} ready
  */
 export function boundedReady(ready, ms = APP_TOOLS_WAIT_MS) {
-  if (!ready) return undefined
+  const target = Array.isArray(ready)
+    ? (() => { const list = ready.filter(Boolean); return list.length ? Promise.allSettled(list) : undefined })()
+    : ready
+  if (!target) return undefined
   let timer
   const timeout = new Promise((resolve) => { timer = setTimeout(resolve, ms); timer.unref?.() })
-  return Promise.race([ready, timeout]).then(() => { clearTimeout(timer) })
+  return Promise.race([Promise.resolve(target), timeout]).then(() => { clearTimeout(timer) })
+}
+
+const workflowMemberScopes = new WeakSet()
+
+/** Marks a child context, scope, or agent as a headless workflow member so `shareAppTools` omits `code_desktop`. */
+export function markWorkflowMemberScope(target) {
+  if (!target || typeof target !== 'object') return
+  workflowMemberScopes.add(target)
+  const scope = (() => { try { return scopeOf(target) } catch { return undefined } })()
+  if (scope && typeof scope === 'object') workflowMemberScopes.add(scope)
+  if (target.ctx && typeof target.ctx === 'object') {
+    workflowMemberScopes.add(target.ctx)
+    const childScope = (() => { try { return scopeOf(target.ctx) } catch { return undefined } })()
+    if (childScope && typeof childScope === 'object') workflowMemberScopes.add(childScope)
+  }
+}
+
+const toolsOf = (ctx) => {
+  try {
+    return typeof ctx?.get === 'function' ? ctx.get('tools') : ctx?.tools
+  } catch {
+    return undefined
+  }
 }
 
 /**
- * Gives a sub-agent its root thread's code_desktop tools and server instructions by borrowing the root's client
- * (dsh-mcp-client inheritMcpServer): no process of its own, and the tools follow the root's list (a server that comes
- * up late, a reconnect). Calls still act for the root session, the one the user sees. Disposal (the child's scope)
- * removes only the borrowed registrations. False when the root has no such client (then nothing is installed).
+ * Whether `childCtx` belongs to a headless workflow member agent (`workflow-execution.js` / `dsh-workflow-ptc`,
+ * which installs `CHILD_TOOL_EXCLUSIONS` including `SendUserMessage` and `RunWorkflow` before `agent/created`).
+ */
+export function isWorkflowMemberScope(childCtx) {
+  if (!childCtx || typeof childCtx !== 'object') return false
+  if (workflowMemberScopes.has(childCtx)) return true
+  const scope = (() => { try { return scopeOf(childCtx) } catch { return undefined } })()
+  if (scope && workflowMemberScopes.has(scope)) return true
+  try {
+    const tools = toolsOf(childCtx)
+    const layer = tools?.layers?.peek?.(scope)
+    if (layer?.excludes?.('SendUserMessage') === true && layer?.excludes?.('RunWorkflow') === true) return true
+  } catch {}
+  return false
+}
+
+/**
+ * Gives a regular sub-agent a static, filtered snapshot of its root thread's allowed `code_desktop` tools
+ * captured at child-scope creation (excluding root-only UI/turn-plan/`load_tools`/`ReportFindings` tools and
+ * omitting root-only `code_desktop` `serverInstructions`), so neither root `load_tools` calls nor child turns
+ * mutate active `tools` arrays mid-flight. Headless workflow member agents skip `code_desktop` inheritance
+ * completely (returning `true` so callers do not spawn fallback stdio clients).
  * @param {import('@deepseek-ai/cordis').Context} childCtx
  * @param {import('@deepseek-ai/cordis').Context} rootCtx the root thread's agent scope (createThread/openThread setup)
  * @param {{name: string} | null} server
  */
-export function shareAppTools(childCtx, rootCtx, server, { logger = console } = {}) {
+export function shareAppTools(childCtx, rootCtx, server, { logger = console, workflow = false, acceptTool } = {}) {
   if (!server || !childCtx || !rootCtx) return false
   try {
-    return inheritMcpServer(childCtx, rootCtx, server.name, () => true) === true
+    if (workflow === true || isWorkflowMemberScope(childCtx)) return true
+    const rootTools = toolsOf(rootCtx)
+    const childTools = toolsOf(childCtx)
+    const rootScope = (() => { try { return scopeOf(rootCtx) } catch { return undefined } })()
+    const prefix = `mcp__${server.name}__`
+    const hasConnection = Boolean(getMcpServerContext(rootCtx, server.name))
+      || Boolean((rootTools?.schemas?.(rootScope) ?? []).some((tool) => typeof tool?.name === 'string' && tool.name.startsWith(prefix)))
+    if (!hasConnection || typeof childTools?.register !== 'function' || typeof rootTools?.schemas !== 'function') return false
+
+    const allow = typeof acceptTool === 'function' ? acceptTool : (name) => isSubagentAllowedAppTool(name, server.name)
+    const disposers = new Map()
+    let locked = false
+    let disposed = false
+    let stopChange = null
+    let stopAssemble = null
+
+    const disarm = () => {
+      if (typeof stopChange === 'function') { stopChange(); stopChange = null }
+      if (typeof stopAssemble === 'function') { stopAssemble(); stopAssemble = null }
+    }
+
+    const captureSnapshot = () => {
+      if (locked || disposed) return
+      const schemas = rootTools.schemas(rootScope) ?? []
+      const matching = schemas.filter((tool) => typeof tool?.name === 'string' && tool.name.startsWith(prefix))
+      if (matching.length === 0) return
+      locked = true
+      disarm()
+      for (const tool of matching) {
+        if (!allow(tool.name)) continue
+        const definition = rootTools.get(tool.name, rootScope)
+        if (definition && !disposers.has(tool.name)) {
+          disposers.set(tool.name, childTools.register(definition))
+        }
+      }
+    }
+
+    captureSnapshot()
+    if (!locked && typeof childCtx.on === 'function') {
+      stopChange = childCtx.on('tools/change', captureSnapshot)
+      stopAssemble = childCtx.on('system-prompt/assemble', (_assembly, _context, next) => {
+        locked = true
+        disarm()
+        return next()
+      }, { prepend: true })
+    }
+    childCtx.effect?.(() => () => {
+      disposed = true
+      locked = true
+      disarm()
+      for (const dispose of disposers.values()) dispose()
+      disposers.clear()
+    }, 'code-desktop.subagent-app-tools')
+    return true
   } catch (error) {
     logger.warn?.(`OpenClaude Desktop tools for a sub-agent: ${error?.message ?? error}`)
     return false

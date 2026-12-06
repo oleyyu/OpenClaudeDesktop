@@ -199,10 +199,6 @@ export function SourceInstructionsSettings({ config = {}, boot = null, engine, d
           </> : null} />
         {prompt.error && prompt.failed === 'default' && <span className="ss-row-error" role="alert">{prompt.error}</span>}
         {customPrompt && <p className="ins-warning" role="note">{TOOLS_NOTE}</p>}
-        {/* MiniMax drops its whole global AGENTS.md past 32 KB (static-prompt-reader.ts GLOBAL_INSTRUCTIONS_MAX_BYTES), so the
-            bridge (agents/minimax.js minimaxGlobalInstructions) keeps the user's own file and cuts these to fit. */}
-        {coreForEngine(typeof engine === 'string' ? engine : engine?.engine).id === 'minimax' && new TextEncoder().encode(saved.global || '').length > 30 * 1024
-          && <p className="ins-warning" role="note">{t('MiniMax reads at most 32 KB of global instructions, its own AGENTS.md included. Longer instructions are cut to fit; shorten them to keep all of them.')}</p>}
       </> }),
   ];
   const projectRows = project ? [

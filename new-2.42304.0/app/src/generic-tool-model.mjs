@@ -2,6 +2,7 @@ import {commandRowState} from './command-row-model.mjs';
 import {stripAnsi} from './ansi-model.mjs';
 import {t,tn} from '../electron/i18n/index.mjs';
 import {appToolLabel,appToolCall} from './agent-tool-titles.mjs';
+import {connectionInterrupted,planSuperseded} from './item-observation.mjs';
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const string=value=>typeof value==='string'?value:'';
 export const isGenericTool=item=>['webSearch','mcpToolCall','dynamicToolCall','functionCallOutput'].includes(item?.type);
@@ -24,15 +25,22 @@ function valueText(value,pretty=false) {
 // TaskList :4334-4347, TaskStop :4399-4413; run_code reads like Bash's
 // Running/Ran/Failed to run (:4142-4157). [busy, done, failed?]; with no
 // failed verb the classic row keeps the done verb (`Re ?? o ?? S.verb`).
-const todosOf=item=>Array.isArray(item.arguments?.todos)?item.arguments.todos:[];
+const TODO_TOOLS=new Set(['todo_write','update_steps','Run update_steps','write_todos']);
+const todosOf=item=>Array.isArray(item.arguments?.todos)?item.arguments.todos:Array.isArray(item.arguments?.steps)?item.arguments.steps:[];
+const todoRowVerbs=item=>({verbs:[t('Updating todos'),todosOf(item).length?t('Updated todos'):t('Cleared todos')],meta:null});
+const askQuestionVerbs=item=>{
+ const questions=Array.isArray(item.arguments?.questions)?item.arguments.questions:[];
+ return {verbs:[t('Asking'),t('Asked')],meta:string(questions[0]?.header).trim()||(questions.length>1?tn(questions.length,'{count} question','{count} questions'):null)};
+};
 const HARNESS_TOOLS={
- todo_write:item=>({verbs:[t('Updating todos'),todosOf(item).length?t('Updated todos'):t('Cleared todos')],meta:null}),
+ todo_write:todoRowVerbs,
+ update_steps:todoRowVerbs,
+ 'Run update_steps':todoRowVerbs,
+ write_todos:todoRowVerbs,
  skill:item=>({verbs:[t('Running skill'),t('Ran skill'),t('Failed to run skill')],meta:string(item.arguments?.name)?`/${item.arguments.name}`:null}),
  exit_plan_mode:()=>({verbs:[t('Proposing plan'),t('Proposed plan'),t('Failed to propose plan')],meta:null}),
- ask_user_question:item=>{
-  const questions=Array.isArray(item.arguments?.questions)?item.arguments.questions:[];
-  return {verbs:[t('Asking'),t('Asked')],meta:string(questions[0]?.header).trim()||(questions.length>1?tn(questions.length,'{count} question','{count} questions'):null)};
- },
+ ask_user_question:askQuestionVerbs,
+ ask_question:askQuestionVerbs,
  job_output:()=>({verbs:[t('Reading task output'),t('Read task output'),t('Failed to read task output')],meta:null}),
  job_list:()=>({verbs:[t('Listing tasks'),t('Listed tasks'),t('Failed to list tasks')],meta:null}),
  job_kill:()=>({verbs:[t('Stopping task'),t('Stopped task'),t('Failed to stop task')],meta:null}),
@@ -129,11 +137,17 @@ function output(item) {
  const value=item.result??item.output??item.contentItems;
  return value==null?'':valueText(value,true);
 }
-// The todo_write list as plan-pane steps (turn/plan/updated shape).
+// The todo_write / update_steps / write_todos list as plan-pane steps (turn/plan/updated shape).
 export function todoChecklist(item) {
- if(harnessTool(item)!=='todo_write')return null;
- return todosOf(item).filter(record).map(todo=>({step:string(todo.content)||string(todo.step),
-  status:todo.status==='in_progress'?'inProgress':todo.status==='completed'?'completed':'pending'}));
+ if(!TODO_TOOLS.has(harnessTool(item)))return null;
+ const superseded=item?.[planSuperseded]===true||item?.[connectionInterrupted]===true;
+ return todosOf(item).filter(record).map(todo=>{
+  const base=string(todo.content)||string(todo.title)||string(todo.description)||string(todo.text)||string(todo.step);
+  const step=todo.status==='failed'&&base&&!base.startsWith('[failed]')?`[failed] ${base}`:base;
+  const status=todo.status==='in_progress'||todo.status==='inProgress'?(superseded?'pending':'inProgress')
+   :['completed','done','skipped','failed','cancelled','canceled'].includes(todo.status)?'completed':'pending';
+  return {step,status};
+ }).filter(entry=>entry.step);
 }
 // An Asked row with inline approvals is Qoe (KO :6979-6987, :7349-7395): each
 // question, and once the call settled its answer — the DeepSeek tool's output is
@@ -165,7 +179,8 @@ function appAnswerPairs(item,state) {
 }
 function answerPairs(item,state) {
  if(appToolCall(item)?.tool==='AskUserQuestion')return appAnswerPairs(item,state);
- if(harnessTool(item)!=='ask_user_question')return null;
+ const harness=harnessTool(item);
+ if(harness!=='ask_user_question'&&harness!=='ask_question')return null;
  const questions=(Array.isArray(item.arguments?.questions)?item.arguments.questions:[]).filter(entry=>record(entry)&&string(entry.question).trim());
  if(!questions.length)return null;
  if(state==='busy'||state==='blocked')return questions.map(entry=>({question:entry.question,answer:null}));
@@ -212,8 +227,8 @@ export function genericToolBody(item,state=commandRowState(item)) {
  if(state!=='failed'&&appToolCall(item)?.tool==='AskUserQuestion'&&questionAnswers(item,state))return 'questions';
  if(state==='failed'||harness===null)return 'details';
  if(harness==='exit_plan_mode')return 'none';
- if(harness==='todo_write')return todoChecklist(item).length?'todos':'none';
- if(harness==='ask_user_question'&&questionAnswers(item,state))return 'questions';
+ if(TODO_TOOLS.has(harness))return todoChecklist(item).length?'todos':'none';
+ if((harness==='ask_user_question'||harness==='ask_question')&&questionAnswers(item,state))return 'questions';
  return 'details';
 }
 export function genericToolDetails(item) {

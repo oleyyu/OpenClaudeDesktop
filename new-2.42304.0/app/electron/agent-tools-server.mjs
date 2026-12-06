@@ -9,15 +9,17 @@
 // from inside the packaged app and must not load anything else.
 //
 // Environment:
-//   CODE_DESKTOP_AGENT_TOOLS_SOCKET  the main process's unix socket (in a 0700 temp dir of this app run); on Windows a
-//                                    named pipe path (\\.\pipe\openclaude-tools-…), which net.createConnection takes as is
+//   CODE_DESKTOP_AGENT_TOOLS_SOCKET  the main process's unix socket (in a 0700 temp dir of this app run)
 //   CODE_DESKTOP_AGENT_TOOLS_TOKEN   the random secret that socket requires before anything else
 //   CODE_DESKTOP_AGENT_SESSION       which app session this server works for (a thread id, or a start token the
 //                                    main process binds to the thread once the core has created it); optional:
 //                                    a tools/call `_meta.threadId` (Codex sends it) is the fallback
+//   CODE_DESKTOP_OPENCODE_RUNTIME    OpenCode 2.x: the bridge's runtime folder, which maps the session a call's
+//                                    `_meta` names to its thread (agent-tools-opencode.mjs)
 import net from "node:net";
 import readline from "node:readline";
 import instructionsModule from "./agent-tools-instructions.cjs";
+import { opencodeThread } from "./agent-tools-opencode.mjs";
 
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const SERVER_INFO = { name: "code-desktop", title: "OpenClaude Desktop", version: "1.0.0" };
@@ -25,6 +27,7 @@ const CALL_TIMEOUT_MS = Number(process.env.CODE_DESKTOP_AGENT_TOOLS_TIMEOUT_MS) 
 const socketPath = process.env.CODE_DESKTOP_AGENT_TOOLS_SOCKET || "";
 const token = process.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN || "";
 const session = process.env.CODE_DESKTOP_AGENT_SESSION || "";
+const subAgentEnv = process.env.CODE_DESKTOP_AGENT_SUBAGENT === "1" || process.env.CODE_DESKTOP_AGENT_SUBAGENT === "true";
 
 const write = (message) => { try { process.stdout.write(JSON.stringify(message) + "\n"); } catch { /* stdout closed */ } };
 const reply = (id, result) => write({ jsonrpc: "2.0", id, result });
@@ -37,7 +40,7 @@ let seq = 0;
 function connect() {
   if (channel && !channel.closed) return channel.ready;
   if (!socketPath || !token) return Promise.reject(new Error("OpenClaude Desktop isn't running this session."));
-  const state = { socket: null, closed: false, pending: new Map(), ready: null };
+  const state = { socket: null, closed: false, pending: new Map(), ready: null, instructions: null };
   channel = state;
   state.ready = new Promise((resolve, reject) => {
     const socket = net.createConnection(socketPath);
@@ -53,7 +56,7 @@ function connect() {
     };
     socket.on("connect", () => {
       // cwd: the folder the core started this server in (the host keeps what load_tools loaded per session and folder).
-      socket.write(JSON.stringify({ type: "hello", token, session, pid: process.pid, ppid: process.ppid, cwd: process.cwd() }) + "\n");
+      socket.write(JSON.stringify({ type: "hello", token, session, pid: process.pid, ppid: process.ppid, cwd: process.cwd(), ...(subAgentEnv ? { subAgent: true } : {}) }) + "\n");
     });
     socket.on("data", (chunk) => {
       buffer += chunk;
@@ -64,7 +67,12 @@ function connect() {
         if (!line.trim()) continue;
         let message;
         try { message = JSON.parse(line); } catch { continue; }
-        if (message.type === "welcome") { resolve(); continue; }
+        if (message.type === "welcome") {
+          // The app names this session's instructions when they aren't the full text (a Cowork session's).
+          if (typeof message.instructions === "string" && message.instructions) state.instructions = message.instructions;
+          resolve();
+          continue;
+        }
         if (message.type === "list_changed") { write({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }); continue; }
         const entry = state.pending.get(message.id);
         if (!entry) continue;
@@ -100,6 +108,15 @@ async function ask(method, params, timeout = CALL_TIMEOUT_MS, onId = null) {
 
 // The server's instructions (agent-tools-instructions.cjs: also handed to bridges whose agent drops them).
 const { INSTRUCTIONS } = instructionsModule;
+// A Cowork session's are shorter (no preview workflow): the app says so in its welcome, which initialize waits for. The
+// channel is a local socket, so that takes a few milliseconds; without the app, or past this, the full text.
+const WELCOME_WAIT_MS = 1500;
+function sessionInstructions() {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(INSTRUCTIONS), WELCOME_WAIT_MS);
+    connect().then(() => channel?.instructions ?? INSTRUCTIONS, (error) => { log(error.message); return INSTRUCTIONS; }).then((text) => { clearTimeout(timer); resolve(text); });
+  });
+}
 
 // tools/call requests still running: MCP request id → the channel request id (for notifications/cancelled).
 const running = new Map();
@@ -121,13 +138,14 @@ async function handle(message) {
   switch (method) {
     case "initialize": {
       const requested = typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL_VERSIONS[0];
-      // Connect early so the first tools/list is quick; a failure is reported per call.
-      connect().catch((error) => log(error.message));
+      // Connect early so the first tools/list is quick; a failure is reported per call. The instructions are this
+      // session's (sessionInstructions).
+      const instructions = await sessionInstructions();
       return reply(id, {
         protocolVersion: PROTOCOL_VERSIONS.includes(requested) ? requested : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: true } },
         serverInfo: SERVER_INFO,
-        instructions: INSTRUCTIONS,
+        instructions,
       });
     }
     case "ping": return reply(id, {});
@@ -145,13 +163,25 @@ async function handle(message) {
       const args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? { ...params.arguments } : {};
       const meta = params?._meta && typeof params._meta === "object" ? params._meta : {};
       // A core that runs one server for several sessions (OpenCode: one per folder) names the session per call: its
-      // plugin adds this argument, which never reaches the tool.
-      const named = typeof args.__code_desktop_session === "string" ? args.__code_desktop_session : null;
+      // plugin adds this argument, which never reaches the tool (OpenCode 1.x, MiMo); OpenCode 2.x drops such an
+      // argument itself and names the session in _meta instead.
+      const named = typeof args.__code_desktop_session === "string" ? args.__code_desktop_session : opencodeThread(meta);
       delete args.__code_desktop_session;
       try {
         // Codex names the call too (_meta.callId, _meta.itemId: its transcript item), so a workflow's card sits at its call.
         const id200 = (value) => (typeof value === "string" && value && value.length <= 200 ? value : null);
-        const result = await ask("call", { name, arguments: args, meta: { threadId: typeof meta.threadId === "string" ? meta.threadId : null, session: named, callId: id200(meta.callId), itemId: id200(meta.itemId) } }, CALL_TIMEOUT_MS, (channelId) => running.set(callKey(id), channelId));
+        const forwardedMeta = {
+          threadId: id200(meta.threadId),
+          session: named,
+          callId: id200(meta.callId),
+          itemId: id200(meta.itemId),
+          ...(id200(meta.conversationId) ? { conversationId: id200(meta.conversationId) } : {}),
+          ...(id200(meta.conversation_id) ? { conversation_id: id200(meta.conversation_id) } : {}),
+          ...(id200(meta.agentId) ? { agentId: id200(meta.agentId) } : {}),
+          ...(id200(meta.agent_id) ? { agent_id: id200(meta.agent_id) } : {}),
+          ...(meta.subAgent === true || meta.subagent === true || subAgentEnv ? { subAgent: true } : {}),
+        };
+        const result = await ask("call", { name, arguments: args, meta: forwardedMeta }, CALL_TIMEOUT_MS, (channelId) => running.set(callKey(id), channelId));
         return reply(id, result && Array.isArray(result.content) ? result : { content: [{ type: "text", text: String(result ?? "") }] });
       } catch (error) {
         return reply(id, { content: [{ type: "text", text: error.message || String(error) }], isError: true });

@@ -24,17 +24,17 @@ test('releases are picked per OS: Windows gets a Windows build, a portable Node 
   assert.equal(win.name, 'codex-x86_64-pc-windows-msvc.exe.tar.gz');
   assert.equal(win.url, 'https://github.com/openai/codex/releases/download/rust-v0.162.1/codex-x86_64-pc-windows-msvc.exe.tar.gz');
   assert.equal(releaseAsset(codex, 'arm64', 'win32').name, 'codex-aarch64-pc-windows-msvc.exe.tar.gz');
-  for (const [id, x64, type] of [['kimi', 'kimi-code-win32-x64.tar.gz', 'tar.gz'], ['opencode', 'opencode-windows-x64.zip', 'zip'], ['mimo', 'mimocode-windows-x64.zip', 'zip']]) {
-    const asset = releaseAsset(coreById(id), 'x64', 'win32');
-    assert.equal(asset?.name, x64, id);
-    assert.equal(asset.type, type, id);
-    assert.equal(releaseProblem(asset, coreById(id)), null, `${id} release is installable`);
-  }
+  const asset = releaseAsset(coreById('opencode'), 'x64', 'win32');
+  assert.equal(asset?.name, 'opencode-windows-x64.zip', 'opencode');
+  assert.equal(asset.type, 'zip', 'opencode');
+  assert.equal(releaseProblem(asset, coreById('opencode')), null, 'opencode release is installable');
   // Node packages run anywhere: the same tarball on every OS.
-  for (const id of ['gemini', 'qwen', 'minimax']) assert.equal(releaseAsset(coreById(id), 'x64', 'win32')?.name, releaseAsset(coreById(id), 'x64', 'darwin').name, id);
-  // ZCode only ships a macOS disk image.
-  assert.equal(releaseAsset(coreById('zcode'), 'arm64', 'win32'), null);
-  assert.equal(releaseAsset(coreById('zcode'), 'x64', 'linux'), null);
+  const nodeCore = { agent: { release: { version: '1.0.0', runner: 'node', assets: { any: { url: 'https://example.test/pkg.tgz', name: 'pkg.tgz', type: 'tgz' } } } } };
+  assert.equal(releaseAsset(nodeCore, 'x64', 'win32')?.name, releaseAsset(nodeCore, 'x64', 'darwin')?.name);
+  // A macOS-only core returns null on Windows and Linux.
+  const macOnly = { agent: { release: { version: '1.0.0', assets: { 'darwin-arm64': { url: 'https://example.test/mac.dmg', name: 'mac.dmg', type: 'dmg' } } } } };
+  assert.equal(releaseAsset(macOnly, 'arm64', 'win32'), null);
+  assert.equal(releaseAsset(macOnly, 'x64', 'linux'), null);
 });
 
 test('the bundled Codex pack still validates with its Windows release keys', () => {
@@ -75,60 +75,66 @@ function manager({ data, home, env = {}, platform = 'win32' }) {
 
 test('Windows detection: a program is an .exe/.cmd that exists (no exec bit), system paths split on ";"', async () => {
   const root = tmp('win-detect-');
+  const macOnlyPack = { id: 'maconly', name: 'MacOnly', engine: 'maconly', kind: 'bridge', available: true, agent: { binary: 'maconly', release: { version: '1.0.0', assets: { 'darwin-arm64': { url: 'https://example.test/m.dmg', name: 'm.dmg', type: 'dmg' } } } } };
+  registerCodexPack([macOnlyPack]);
   try {
     const data = path.join(root, 'data'), home = path.join(root, 'home');
     fs.mkdirSync(data); fs.mkdirSync(home);
-    const noExt = path.join(root, 'kimi'), exe = path.join(root, 'kimi.exe');
+    const noExt = path.join(root, 'opencode'), exe = path.join(root, 'opencode.exe');
     fs.writeFileSync(noExt, '', { mode: 0o755 });
     fs.writeFileSync(exe, '', { mode: 0o644 });
     const list = await manager({ data, home, env: { CODE_DESKTOP_CORE_SYSTEM_PATHS: `${noExt};${exe}` } }).list();
-    const kimi = list.cores.find((row) => row.id === 'kimi');
-    assert.equal(kimi.systemInstall, exe, 'the extension-less file is skipped, the .exe found though it has no exec bit');
-    assert.equal(kimi.release.url.endsWith('/kimi-code-win32-x64.tar.gz'), true);
-    const zcode = list.cores.find((row) => row.id === 'zcode');
-    assert.equal(zcode.release, null);
+    const oc = list.cores.find((row) => row.id === 'opencode');
+    assert.equal(oc.systemInstall, exe, 'the extension-less file is skipped, the .exe found though it has no exec bit');
+    assert.equal(oc.release.url.endsWith('/opencode-windows-x64.zip'), true);
+    const mo = list.cores.find((row) => row.id === 'maconly');
+    assert.equal(mo.release, null);
     // macOS reads the same variable split on ":" and needs the exec bit.
     const mac = await manager({ data, home, env: { CODE_DESKTOP_CORE_SYSTEM_PATHS: `${exe}:${noExt}` }, platform: 'darwin' }).list();
-    assert.equal(mac.cores.find((row) => row.id === 'kimi').systemInstall, noExt);
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    assert.equal(mac.cores.find((row) => row.id === 'opencode').systemInstall, noExt);
+  } finally { registerCodexPack([]); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('Windows: a core with no Windows release says so instead of downloading a Mac build', async () => {
   const root = tmp('win-norelease-');
+  const macOnlyPack = { id: 'maconly', name: 'MacOnly', engine: 'maconly', kind: 'bridge', available: true, agent: { binary: 'maconly', release: { version: '1.0.0', assets: { 'darwin-arm64': { url: 'https://example.test/m.dmg', name: 'm.dmg', type: 'dmg' } } } } };
+  registerCodexPack([macOnlyPack]);
   try {
     const data = path.join(root, 'data'), home = path.join(root, 'home');
     fs.mkdirSync(data); fs.mkdirSync(home);
-    await assert.rejects(manager({ data, home }).install('zcode'), /no Windows release of this core/);
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    await assert.rejects(manager({ data, home }).install('maconly'), /no Windows release of this core/);
+  } finally { registerCodexPack([]); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('Windows terminal shims are <name>.cmd batch files; a stale one goes', () => {
   const root = tmp('win-shims-');
+  const nodePack = { id: 'nodecli', name: 'NodeCLI', engine: 'nodecli', kind: 'bridge', available: true, agent: { binary: 'nodecli', release: { version: '1.0.0', runner: 'node', assets: { any: { url: 'https://example.test/n.tgz', name: 'n.tgz', type: 'tgz' } } } } };
+  registerCodexPack([nodePack]);
   try {
     const data = path.join(root, 'data'), home = path.join(root, 'home');
-    const native = path.join(data, 'cores', 'kimi', '2.1.1', 'kimi.exe');
+    const native = path.join(data, 'cores', 'opencode', '2.1.1', 'opencode.exe');
     fs.mkdirSync(path.dirname(native), { recursive: true });
     fs.writeFileSync(native, '');
-    fs.writeFileSync(path.join(data, 'cores', 'kimi', 'manifest.json'), JSON.stringify({ version: '2.1.1', binary: 'kimi.exe' }));
-    const script = path.join(data, 'cores', 'qwen', '1.0.0', 'package', 'cli-entry.js');
+    fs.writeFileSync(path.join(data, 'cores', 'opencode', 'manifest.json'), JSON.stringify({ version: '2.1.1', binary: 'opencode.exe' }));
+    const script = path.join(data, 'cores', 'nodecli', '1.0.0', 'package', 'cli-entry.js');
     fs.mkdirSync(path.dirname(script), { recursive: true });
     fs.writeFileSync(script, '');
-    fs.writeFileSync(path.join(data, 'cores', 'qwen', 'manifest.json'), JSON.stringify({ version: '1.0.0', binary: 'package/cli-entry.js', runner: 'node' }));
+    fs.writeFileSync(path.join(data, 'cores', 'nodecli', 'manifest.json'), JSON.stringify({ version: '1.0.0', binary: 'package/cli-entry.js', runner: 'node' }));
     const cores = manager({ data, home });
     const dir = cores.terminalShims(path.join(data, 'terminal-bin'));
-    assert.deepEqual(fs.readdirSync(dir).sort(), ['kimi.cmd', 'qwen.cmd']);
-    const kimi = fs.readFileSync(path.join(dir, 'kimi.cmd'), 'utf8');
-    assert.match(kimi, /^@echo off\r\n/);
-    assert.ok(kimi.includes(`"${native}" %*\r\n`), kimi);
-    const qwen = fs.readFileSync(path.join(dir, 'qwen.cmd'), 'utf8');
-    assert.ok(qwen.includes(`"C:\\Program Files\\nodejs\\node.exe" "${script}" %*\r\n`), qwen);
-    assert.doesNotMatch(qwen, /ELECTRON_RUN_AS_NODE/, 'only set when the Node is this app\'s Electron');
-    assert.doesNotMatch(qwen, /#!\/bin\/sh/);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['nodecli.cmd', 'opencode.cmd']);
+    const oc = fs.readFileSync(path.join(dir, 'opencode.cmd'), 'utf8');
+    assert.match(oc, /^@echo off\r\n/);
+    assert.ok(oc.includes(`"${native}" %*\r\n`), oc);
+    const nc = fs.readFileSync(path.join(dir, 'nodecli.cmd'), 'utf8');
+    assert.ok(nc.includes(`"C:\\Program Files\\nodejs\\node.exe" "${script}" %*\r\n`), nc);
+    assert.doesNotMatch(nc, /ELECTRON_RUN_AS_NODE/, 'only set when the Node is this app\'s Electron');
+    assert.doesNotMatch(nc, /#!\/bin\/sh/);
     fs.writeFileSync(path.join(dir, 'stale.cmd'), 'x');
     cores.terminalShims(dir);
     assert.equal(fs.existsSync(path.join(dir, 'stale.cmd')), false);
-    assert.equal(fs.existsSync(path.join(dir, 'kimi.cmd')), true);
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    assert.equal(fs.existsSync(path.join(dir, 'opencode.cmd')), true);
+  } finally { registerCodexPack([]); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('codexBinary splits CODE_DESKTOP_CORE_SYSTEM_PATHS on ";" on Windows', () => {

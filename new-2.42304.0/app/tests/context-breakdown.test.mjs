@@ -200,3 +200,44 @@ test('wiring: main serves "context-usage"; the rail context carries the read; ag
   const zh = read('electron/i18n/zh-CN/session.mjs');
   for (const s of ['"MCP tools": "MCP 工具",', '"Memory files": "记忆文件",', '"Custom agents": "自定义代理",', '"Context window": "上下文窗口",']) assert.ok(zh.includes(s), s);
 });
+
+test('main: core counts preserve autoCompactThreshold/source, merge deferred app tools, and enrich antigravity memoryFiles', async () => {
+  const lists = { tools: [], deferred: [{ name: 'run_in_terminal', description: 'Run cmd', inputSchema: { type: 'object', properties: { cmd: { type: 'string' } } } }] };
+  const { svc } = service({
+    capabilities: { contextUsage: true },
+    lists,
+    project: { text: 'p'.repeat(400), path: '/w/.code-desktop/instructions.md' },
+    files: [{ path: '/w/AGENTS.md', scope: 'project', exists: true }],
+    answers: {
+      'codeDesktop/contextUsage/read': {
+        categories: { systemPrompt: { tokens: 3000 }, systemTools: { tokens: 6000 }, mcpTools: { tokens: 4000 }, skills: { tokens: 1200 } },
+        memoryFiles: [],
+        mcpTools: [{ name: 'read_page', serverName: 'code_desktop', tokens: 4000, isLoaded: true }],
+        agents: [],
+        measure: 'antigravity-gen-metadata',
+        autoCompactThreshold: 400000,
+        autocompactSource: 'auto',
+      },
+    },
+  });
+  const result = await svc.read({ threadId: 't1' });
+  assert.equal(result.autoCompactThreshold, 400000);
+  assert.equal(result.autocompactSource, 'auto');
+  assert.ok(result.categories.mcpToolsDeferred.tokens > 0);
+  assert.equal(result.sources.mcpToolsDeferred, 'host');
+  assert.ok(result.mcpTools.some((t) => t.name === 'run_in_terminal' && t.isLoaded === false));
+  // Memory files: AGENTS.md (100 tokens) + .code-desktop/instructions.md (100 tokens); project instructions subtracted from systemPrompt
+  assert.equal(result.categories.memoryFiles.tokens, 200);
+  assert.equal(result.sources.memoryFiles, 'host');
+  assert.equal(result.categories.systemPrompt.tokens, 2900);
+  assert.equal(result.memoryFiles.length, 2);
+});
+
+test('main: host fallback skips non-exact placeholder systemPrompt when custom is false', async () => {
+  const { svc } = service({
+    capabilities: { systemPromptPreview: true },
+    answers: { prompt: { text: "(the agent's built-in system prompt)", exact: false, custom: false } },
+  });
+  const result = await svc.read({ threadId: 't1' });
+  assert.equal(result.categories.systemPrompt, undefined);
+});

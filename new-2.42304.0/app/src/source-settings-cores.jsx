@@ -3,11 +3,11 @@ import { SettingsGroup, settingRow } from './source-settings-kit.jsx';
 import { SourceSettingsButton } from './source-settings-button.jsx';
 import { SourceDialog, SourceDialogFooter } from './source-dialog.jsx';
 import { cleanErrorReason } from './action-error-model.mjs';
-import { coreById, coreForEngine, coreName, registerCores } from '../electron/core-registry.mjs';
-import { getAssistantName } from '../electron/i18n/index.mjs';
+import { coreById, coreForEngine, registerCores } from '../electron/core-registry.mjs';
+import { getAssistantName, setAssistantName } from '../electron/i18n/index.mjs';
 import { useExtensionImport, SourceExtensionDropZone } from './source-extension-import.jsx';
 import { SourceBrandLogo } from './source-brand-logo.jsx';
-import { t, tn } from '../electron/i18n/index.mjs';
+import { t } from '../electron/i18n/index.mjs';
 import './source-profile-setting.css';
 import './commands-settings.css';
 import './cores-settings.css';
@@ -138,8 +138,8 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
     // An update of the running core swapped its files: it restarts on the new version.
     done.then(next => { if (next?.cores) setState(next); if (restart) return onReconnect?.(); }, failure => setRowErrors(current => ({ ...current, [id]: cleanErrorReason(failure?.message || String(failure)) }))).finally(() => { void refresh(); });
   };
-  // The copy names the running core's assistant ("Message Codex"); like a language change, a new name reloads the window.
-  const reloadForAssistant = (next) => { const id = next?.selected; const name = coreById(id)?.assistant || 'DeepSeek'; if (name !== getAssistantName()) setTimeout(() => location.reload(), 150); };
+  // The copy names the running core's assistant ("Message Codex"): update in place without reloading the window.
+  const reloadForAssistant = (next) => { const id = next?.selected; const name = coreById(id)?.assistant || 'DeepSeek'; if (name !== getAssistantName()) setAssistantName(name); };
   // The app's switchCore (main.jsx) selects, reconnects (carrying an active Bypass) and reloads for a new assistant name.
   const switchTo = async id => {
     if (onSwitchCore) return (await onSwitchCore(id))?.next;
@@ -193,30 +193,6 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
       description: t('{core} is running from this pack. It stops, and OpenClaude Desktop switches to the core chosen next.', { core: pack.name }) + busyNote(), run: go });
   };
 
-  // The running core's own import of an older install (capabilities.legacyMigration: Kimi Code's `kimi migrate`, which
-  // its terminal offers on first launch and ACP never does): settings only, or settings and the old conversations.
-  const migrates = !!boot?.connected && boot?.core?.capabilities?.legacyMigration === true;
-  const [migration, setMigration] = useState(null), [migrated, setMigrated] = useState(null);
-  useEffect(() => {
-    if (!migrates) { setMigration(null); return undefined; }
-    let live = true;
-    Promise.resolve(desktopCall('rpc', { method: 'codeDesktop/migration/read', params: {} })).then(result => { if (live) setMigration(result?.migration ?? null); }, () => { if (live) setMigration(null); });
-    return () => { live = false; };
-  }, [migrates, desktopCall, migrated]);
-  const migrate = configOnly => act('core-migration', async () => {
-    const result = await desktopCall('rpc', { method: 'codeDesktop/migration/run', params: { configOnly } });
-    setMigrated(result?.complete === false ? 'incomplete' : 'done');
-    await onReconnect?.();
-  });
-  const coreLabel = coreName(boot?.core);
-  const migrationRow = migrates && (migration || migrated) ? [settingRow('core-migration', t('Bring over your kimi-cli setup'),
-    migrated ? (migrated === 'done' ? t('Done. {core} now has your kimi-cli settings.', { core: coreLabel }) : t('{core} brought over what it could. Some items were skipped; its migration-report.json in {core}’s folder lists them.', { core: coreLabel }))
-      : migration.sessions > 0 ? tn(migration.sessions, '{core} found the settings, connectors and {count} conversation of the older kimi-cli on this Mac.', '{core} found the settings, connectors and {count} conversations of the older kimi-cli on this Mac.', { core: coreLabel })
-        : t('{core} found the settings and connectors of the older kimi-cli on this Mac.', { core: coreLabel }),
-    migrated ? null : <div className="ccmd-actions">
-      <SourceSettingsButton size="sm" variant="ghost" busy={pending === 'core-migration'} disabled={!!pending} data-core-migrate="config" onClick={() => migrate(true)}>{t('Settings only')}</SourceSettingsButton>
-      {migration.sessions > 0 && <SourceSettingsButton size="sm" variant="primary" busy={pending === 'core-migration'} disabled={!!pending} data-core-migrate="all" onClick={() => migrate(false)}>{tn(migration.sessions, 'Settings + {count} conversation', 'Settings + {count} conversations', { count: migration.sessions })}</SourceSettingsButton>}
-    </div>)] : [];
   const rows = (state?.cores ?? []).map(core => {
     const id = `core-${core.id}`, isRunning = running === core.id && boot?.connected;
     return settingRow(id, <span className="cores-title"><SourceBrandLogo brand={core.brand} size={28} className="cores-logo" />{core.name}<span className="cores-vendor">{core.vendor}</span>
@@ -232,21 +208,23 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
           {core.appInstall && core.updateAvailable === true && core.release && <SourceSettingsButton size="sm" variant="secondary" icon="Download" disabled={!!pending} data-core-update={core.id}
             onClick={() => setAsking(core)}>{t('Update')}</SourceSettingsButton>}
           {core.appInstall && <SourceSettingsButton size="sm" variant="ghost" disabled={!!pending} data-core-remove={core.id} onClick={() => removeDownload(core)}>{t('Remove download')}</SourceSettingsButton>}
-          {core.installed && !core.selected && <SourceSettingsButton size="sm" variant="primary" busy={pending === id} disabled={!!pending} data-core-use={core.id} onClick={() => use(core)}>{t('Use')}</SourceSettingsButton>}
+          {core.installed && !core.selected && <SourceSettingsButton size="sm" variant="primary" busy={pending === id} disabled={!!pending} data-core-use={core.id}
+            onMouseEnter={() => { void call('warm', { id: core.id }).catch(() => {}); }}
+            onFocus={() => { void call('warm', { id: core.id }).catch(() => {}); }}
+            onClick={() => use(core)}>{t('Use')}</SourceSettingsButton>}
           {core.selected && !isRunning && core.installed && onReconnect && <SourceSettingsButton size="sm" busy={pending === id} disabled={!!pending} onClick={() => act(id, () => onReconnect())}>{t('Start')}</SourceSettingsButton>}
         </>}
       </div>);
   });
 
   return <div className="ccmd-page cores-page">
-    <SettingsGroup title={t('Cores')} rowErrors={rowErrors} rows={[
+    <SettingsGroup title={t('Cores')} rowErrors={rowErrors} showErrorReason rows={[
       settingRow('cores-intro', t('Agent cores'), t('OpenClaude Desktop is the frame; the core is the agent that runs your sessions. Download only the cores you use. Your instructions, tools and permission modes apply to whichever core is running.'), null),
       ...(state ? rows : [settingRow('cores-loading', t('Loading…'), '', null)]),
-      ...migrationRow,
     ]}/>
-    <SettingsGroup title={t('Extension packs')} rowErrors={rowErrors} rows={[
+    <SettingsGroup title={t('Extension packs')} rowErrors={rowErrors} showErrorReason rows={[
       ...packs.map(pack => settingRow(`pack-${pack.id}`, <span className="cores-title"><SourceBrandLogo brand={coreForEngine(pack.id).brand} size={28} className="cores-logo" />{pack.name}<span className="cores-vendor">{pack.vendor}</span><span className="ccmd-badge">{pack.version}</span></span>,
-        <span className="cores-desc"><span>{pack.description || pack.models}</span><span className="ccmd-path" title={pack.dir}>{tail(pack.dir)}</span></span>,
+        <span className="cores-desc"><span>{t(pack.description || pack.models)}</span><span className="ccmd-path" title={pack.dir}>{tail(pack.dir)}</span></span>,
         <div className="ccmd-actions"><SourceSettingsButton size="sm" variant="ghost" disabled={!!pending} data-pack-remove={pack.id}
           onClick={() => removePack(pack)}>{t('Remove')}</SourceSettingsButton></div>)),
       ...bundled.map(offer => settingRow(`bundled-${offer.id}`, <span className="cores-title"><SourceBrandLogo brand={offer.brand} size={28} className="cores-logo" />{offer.name}<span className="cores-vendor">{offer.vendor}</span><span className="ccmd-badge">{t('Included')}</span></span>,
