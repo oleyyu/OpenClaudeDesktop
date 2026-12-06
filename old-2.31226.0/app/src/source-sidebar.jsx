@@ -32,6 +32,7 @@ import { digitFor, moveToGroupRows, multiHotkeys, multiMenuState, openSessionLas
 import {
   clearSelection, createSelection, isSelected, pruneSelection, selectRange, setSelection as replaceSelection, toggleSelection,
 } from "./sidebar-selection.mjs";
+import { longPressMultiSelectStore } from "./sidebar-longpress-multiselect-model.mjs";
 import {
   KEYBOARD_STEP, KEYBOARD_STEP_LARGE, SIDEBAR_WIDTH, isResizeDrag, sidebarDragFrame, sidebarFloorWidth, sidebarMaxWidth,
 } from "./sidebar-width-model.mjs";
@@ -1385,7 +1386,7 @@ export function SourceSidebar({
       onMouseEnter={rowForeignCore && onWarmCore ? () => onWarmCore(rowForeignCore) : undefined}
       onPointerDown={(event) => {
         if (rowForeignCore && onWarmCore) onWarmCore(rowForeignCore);
-        if (canDragRows) beginDrag(event, { key: session.id, session, label: shownName(session) });
+        if (canDragRows && !longPressMultiSelectStore.isActive()) beginDrag(event, { key: session.id, session, label: shownName(session) });
       }}
       onContextMenu={(event) => {
         if (!onSessionAction) return;

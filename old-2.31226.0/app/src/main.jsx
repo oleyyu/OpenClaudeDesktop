@@ -245,6 +245,7 @@ import { SourceGitStatus } from "./source-git-status";
 import { useDiffScope } from "./source-diff-scope.jsx";
 import { carriedOverDiff } from "./diff-scope-model.mjs";
 import { SourceSidebar, SourceSidebarBoundary, SourceSidebarMenu, SourceSidebarSessionMenu, SessionKeepAwakeItem, SessionKeepAwakeLidClosedItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
+import { SidebarLongPressMultiSelect } from "./source-sidebar-multiselect.jsx";
 import { SourceSessionDeleteDialog, SourceWorktreeDirtyDialog } from "./source-worktree-dispose-dialog.jsx";
 import { RENAME_START_DELAY_MS, renameSubmission, renameSubmittable } from "./session-title-menu-model.mjs";
 import { SourceMessage as Message, SourceApproval as Approval, SourceFilePanel as FilePanel, SourcePlanHandoffCard, sessionHasThinking, SourceMarkdown } from "./source-session";
@@ -7710,6 +7711,12 @@ function App({ side = 0, initialSession = null }) {
           onDrop={(id, targetCore) => { void call("session-move-core", { threadId: id, targetCore }).catch(e => { if (toasts) toasts.add(e.message, { variant: "danger" }); else setError(e.message); }); }}
         />
       )}
+      {side === 0 && !NO_SIDEBAR && <SidebarLongPressMultiSelect enabled={!NO_SIDEBAR} collapsed={effectiveCollapsed} mode={mode}
+        sessions={sidebarSessions} sessionMetadata={shownSessionMetadata}
+        current={splitView.open ? splitView.sides[splitView.active].current : current}
+        engine={boot?.core || engine} onSessionAction={sessionAction}
+        onConfirmDelete={(target) => requestSessionDelete(target)}
+        isPinned={(id) => !!shownSessionMetadata[id]?.pinned} />}
       {side === 0 && <CoreSwitchTransition state={coreSwitch} />}
       {watchRecord.host}
       {savedEnvDialog && (
