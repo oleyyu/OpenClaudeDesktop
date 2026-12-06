@@ -1,0 +1,323 @@
+/* Long-press multi-select mode in the left sidebar (Code, Cowork, Chat) — v0.2 native sidebar. */
+
+aside.dframe-sidebar[data-long-press-multiselect="true"] {
+  --slp-cb-size: calc(0.875rem * var(--cds-rem-scale, 1));
+  --slp-cb-gap: 8px;
+}
+
+aside.dframe-sidebar[data-long-press-multiselect="true"] .dframe-nav-scroll {
+  padding-bottom: 104px;
+}
+
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"] {
+  --slp-cb-start: calc(var(--df-row-px, 2px) + var(--df-iconless-pad, 8px));
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Code mode rows (CurrentSidebarRow with [data-row-main-button]). */
+aside.dframe-sidebar[data-code-list][data-long-press-multiselect="true"] [data-lp-selectable="true"] [data-row-main-button] {
+  padding-inline-start: calc(var(--df-row-px, 2px) + var(--df-row-indent, 0px) + var(--slp-cb-size) + var(--slp-cb-gap));
+}
+
+/* Code rows with a leading icon slot (.df-leading-slot, e.g., Pinned or multi-core logo) have no iconless label padding;
+   offset them so the icon's visual left edge sits cleanly --slp-cb-gap after the checkbox. */
+aside.dframe-sidebar[data-code-list][data-long-press-multiselect="true"] [data-lp-selectable="true"] [data-row-main-button]:has(.df-leading-slot) {
+  padding-inline-start: calc(
+    var(--slp-cb-start) + var(--df-row-indent, 0px) + var(--slp-cb-size) + var(--slp-cb-gap)
+    - (var(--df-leading-slot, 24px) - var(--df-icon-size, 16px)) / 2
+  );
+}
+
+/* Cowork / Chat mode rows (.source-session-open). In v0.2 non-code mode, .source-group-rows sets
+   --df-row-indent: 18px even though .source-session-open does not consume it, so shift from --slp-cb-start. */
+aside.dframe-sidebar:not([data-code-list])[data-long-press-multiselect="true"] [data-lp-selectable="true"] .source-session-open {
+  padding-inline-start: calc(var(--slp-cb-start) + var(--slp-cb-size) + var(--slp-cb-gap));
+}
+
+aside.dframe-sidebar:not([data-code-list])[data-long-press-multiselect="true"] [data-lp-selectable="true"] .source-session-open:has(.source-leading-slot) {
+  padding-inline-start: calc(
+    var(--slp-cb-start) + var(--slp-cb-size) + var(--slp-cb-gap)
+    - (var(--df-leading-slot, 24px) - var(--df-icon-size, 16px)) / 2
+  );
+}
+
+/* Nested rows in Cowork / Chat mode carry indentation on .source-session-row itself; shift it cleanly and
+   hide the fold handle so it never overlaps the checkbox rail. */
+aside.dframe-sidebar:not([data-code-list])[data-long-press-multiselect="true"] .source-nested.df-family > .source-session-row[data-lp-selectable="true"] {
+  padding-inline-start: calc(var(--df-group-indent, 0px) + 20px + var(--slp-cb-size) + var(--slp-cb-gap));
+}
+
+aside.dframe-sidebar:not([data-code-list])[data-long-press-multiselect="true"] .source-nested.df-family > .source-session-row[data-lp-selectable="true"] .source-session-open {
+  padding-inline-start: var(--df-row-px, 2px);
+}
+
+aside.dframe-sidebar:not([data-code-list])[data-long-press-multiselect="true"] .source-nested.df-family > .df-family-handle {
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Suppress legacy non-code nested row ::after rail while unselected so only the checkbox column renders. */
+aside.dframe-sidebar[data-long-press-multiselect="true"] .source-nested > .source-session-row[data-lp-selectable="true"]:not([data-lp-selected="true"])::after {
+  content: none;
+}
+
+/* Keep the nested family tree rail aligned beneath shifted titles instead of crossing the checkbox rail. */
+aside.dframe-sidebar[data-long-press-multiselect="true"] .df-session-list .df-family::after {
+  inset-inline-start: calc(
+    var(--df-row-px, 2px) + var(--df-group-indent, 0px) + var(--df-iconless-pad, 8px) + 4px
+    + var(--slp-cb-size) + var(--slp-cb-gap)
+  );
+}
+
+/* Checkbox box: aligned in one straight vertical column matching group headings using CDS checkbox tokens. */
+aside.dframe-sidebar[data-long-press-multiselect="true"] .source-session-row[data-lp-selectable="true"]::before,
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"]::before {
+  content: "";
+  position: absolute;
+  left: auto;
+  bottom: auto;
+  inset-inline-start: var(--slp-cb-start);
+  top: calc(var(--df-row-h, 28px) / 2);
+  transform: translateY(-50%);
+  width: var(--slp-cb-size);
+  height: var(--slp-cb-size);
+  border-radius: 4px;
+  border: 1px solid var(--cds-checkbox-edge, var(--cds-border-strong, color-mix(in srgb, var(--cds-text-muted, #8c8c8c) 48%, transparent)));
+  background: color-mix(in srgb, var(--cds-surface-0, #ffffff) 55%, transparent);
+  box-shadow: inset 0 0.5px 0 rgba(0, 0, 0, 0.04);
+  clip-path: none;
+  pointer-events: none;
+  z-index: 2;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out, transform 120ms ease-out;
+}
+
+aside.dframe-sidebar[data-long-press-multiselect="true"] .source-session-row[data-lp-selectable="true"]:hover::before,
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"]:hover::before {
+  border-color: var(--cds-checkbox-edge-hover, var(--cds-border-stronger, var(--cds-text-secondary)));
+  background: color-mix(in srgb, var(--cds-surface-0, #ffffff) 82%, transparent);
+}
+
+aside.dframe-sidebar[data-long-press-multiselect="true"] .source-session-row[data-lp-selectable="true"][data-lp-selected="true"]::before,
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"]::before {
+  border-color: transparent;
+  background: var(--cds-fill-accent, #2c84db);
+  box-shadow: 0 0.5px 1.5px color-mix(in srgb, var(--cds-fill-accent, #2c84db) 34%, transparent);
+}
+
+/* Centered vector checkmark using mask-image so stroke weight and centering stay crisp at any scale. */
+aside.dframe-sidebar[data-long-press-multiselect="true"] .source-session-row[data-lp-selectable="true"][data-lp-selected="true"]::after,
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: auto;
+  bottom: auto;
+  inset-inline-start: var(--slp-cb-start);
+  top: calc(var(--df-row-h, 28px) / 2);
+  transform: translateY(-50%);
+  width: var(--slp-cb-size);
+  height: var(--slp-cb-size);
+  border: 0;
+  border-radius: 0;
+  background-color: var(--cds-on-accent, #ffffff);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.2L4.9 8.6L9.5 3.6' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.2L4.9 8.6L9.5 3.6' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 72% 72%;
+  mask-size: 72% 72%;
+  clip-path: none;
+  pointer-events: none;
+  z-index: 3;
+  animation: slp-check-pop 140ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"][data-row],
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"] [data-row] {
+  background: color-mix(in srgb, var(--cds-fill-accent, #2c84db) 10%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--cds-fill-accent, #2c84db) 22%, transparent);
+  color: var(--cds-text-primary);
+}
+
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"]:hover[data-row],
+aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"]:hover [data-row] {
+  background: color-mix(in srgb, var(--cds-fill-accent, #2c84db) 14%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--cds-fill-accent, #2c84db) 28%, transparent);
+}
+
+/* Floating bulk action bar anchored above the sidebar bottom tray */
+.slp-bar {
+  position: fixed;
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px 10px;
+  border-radius: 12px;
+  border: 0.5px solid var(--cds-border, rgba(128, 128, 128, 0.2));
+  background: color-mix(in srgb, var(--cds-surface-popover, var(--cds-surface-3, var(--cds-surface-0, #ffffff))) 94%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--df-shadow-pop, var(--df-shadow-float, 0 8px 24px rgba(0, 0, 0, 0.14)));
+  animation: slp-bar-in 150ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  -webkit-app-region: no-drag;
+}
+
+.slp-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding-inline-start: 2px;
+}
+
+.slp-bar-count {
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cds-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slp-bar-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.slp-meta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1;
+  color: var(--cds-text-secondary);
+  cursor: var(--cds-cursor-interactive, default);
+  outline: none;
+  transition: background-color 100ms ease-out, color 100ms ease-out, transform 80ms ease-out;
+}
+
+.slp-meta-btn:hover:not(:disabled) {
+  background: var(--df-hover, var(--cds-fill-ghost-hover));
+  color: var(--cds-text-primary);
+}
+
+.slp-meta-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.slp-meta-btn:focus-visible {
+  box-shadow: var(--cds-focus-shadow);
+}
+
+.slp-meta-btn-icon {
+  width: 22px;
+  padding: 0;
+}
+
+.slp-bar-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.slp-action-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 450;
+  line-height: 13px;
+  color: var(--cds-text-secondary);
+  background: color-mix(in srgb, var(--cds-alpha-1, rgba(128, 128, 128, 0.08)) 72%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--cds-border, rgba(128, 128, 128, 0.16)) 35%, transparent);
+  cursor: var(--cds-cursor-interactive, default);
+  outline: none;
+  transition: background-color 100ms ease-out, color 100ms ease-out, box-shadow 100ms ease-out, opacity 100ms ease-out, transform 80ms ease-out;
+}
+
+.slp-action-btn:hover:not(:disabled) {
+  background: var(--df-hover, var(--cds-fill-ghost-hover));
+  color: var(--cds-text-primary);
+}
+
+.slp-action-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.slp-action-btn:focus-visible {
+  box-shadow: var(--cds-focus-shadow);
+}
+
+.slp-action-btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.slp-action-btn.slp-danger {
+  color: var(--cds-text-danger, #d94a4a);
+  background: color-mix(in srgb, var(--cds-text-danger, #d94a4a) 6%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--cds-text-danger, #d94a4a) 14%, transparent);
+}
+
+.slp-action-btn.slp-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cds-text-danger, #d94a4a) 13%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--cds-text-danger, #d94a4a) 24%, transparent);
+  color: var(--cds-text-danger, #d94a4a);
+}
+
+.slp-action-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes slp-bar-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes slp-check-pop {
+  from { opacity: 0; transform: translateY(-50%) scale(0.7); }
+  to { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slp-bar,
+  aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"]::before,
+  aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"]::after {
+    animation: none;
+    transition: none;
+  }
+}
+
+html[data-reduce-motion="true"] .slp-bar,
+html[data-reduce-motion="true"] aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"]::before,
+html[data-reduce-motion="true"] aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"]::after {
+  animation: none;
+  transition: none;
+}

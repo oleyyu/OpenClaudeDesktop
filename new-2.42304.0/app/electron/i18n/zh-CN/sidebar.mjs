@@ -874,4 +874,18 @@ export default {
   "{count, plural, one {Unarchive} other {Unarchive all}}": "{count, plural, =1 {取消归档} other {全部取消归档}}",
   "“{sessionTitle}” will be permanently deleted. This can’t be undone.": "“{sessionTitle}”将被永久删除。此操作无法撤销。",
   "Keep awake when lid is closed": "关盖保持电脑唤醒",
+  // Long-press sidebar multi-select bulk bar
+  "Bulk actions": "批量操作",
+  "Mark read": "标为已读",
+  "Mark unread": "标为未读",
+  "Pinned {count} session": "已置顶 {count} 个会话",
+  "Pinned {count} sessions": "已置顶 {count} 个会话",
+  "Unpinned {count} session": "已取消置顶 {count} 个会话",
+  "Unpinned {count} sessions": "已取消置顶 {count} 个会话",
+  "Unarchived {count} session": "已取消归档 {count} 个会话",
+  "Unarchived {count} sessions": "已取消归档 {count} 个会话",
+  "{count} session couldn’t be unarchived. Try again.": "{count} 个会话无法取消归档。请重试。",
+  "{count} sessions couldn’t be unarchived. Try again.": "{count} 个会话无法取消归档。请重试。",
+  "Marked {count} as read": "已将 {count} 个标记为已读",
+  "Marked {count} as unread": "已将 {count} 个标记为未读",
 };
