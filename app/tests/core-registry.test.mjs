@@ -203,3 +203,23 @@ test("worktree branches are named after the running core, never Codex for other 
   assert.equal(worktreeBranchPrefix("x.lock"), "code-desktop/");
   assert.match(fs.readFileSync(path.resolve(import.meta.dirname, "../electron/main.cjs"), "utf8"), /worktreeBranchPrefix\(client\?\.serverInfo/);
 });
+
+test("OpenCode descriptor: compactInstructions, perTokenBilling default/override, workflowModelTiers, and shellEnv without ANTHROPIC_*", () => {
+  const opencode = coreById("opencode");
+  assert.equal(opencode.implies.compactInstructions, true);
+  assert.equal(coreSupports("opencode", "compactInstructions"), true);
+  assert.equal(opencode.implies.perTokenBilling, true);
+  assert.equal(coreSupports("opencode", "perTokenBilling"), true);
+  assert.equal(coreSupports({ engine: "opencode", capabilities: { perTokenBilling: false } }, "perTokenBilling"), false, "bridge initialize report overrides implies");
+  for (const tier of ["opus", "sonnet", "haiku"]) {
+    const patterns = opencode.workflowModelTiers?.[tier];
+    assert.ok(Array.isArray(patterns) && patterns.length >= 3, `workflowModelTiers.${tier}`);
+    assert.match(patterns[0], new RegExp(`claude-${tier}`), `${tier} keeps Claude first`);
+    for (const pattern of patterns) assert.doesNotThrow(() => new RegExp(pattern, "i"), `${tier}: ${pattern}`);
+  }
+  assert.ok(Array.isArray(opencode.shellEnv) && opencode.shellEnv.length > 0);
+  for (const key of ["OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "GOOGLE_CLOUD_PROJECT", "AWS_REGION", "AZURE_RESOURCE_NAME"])
+    assert.ok(opencode.shellEnv.includes(key), `shellEnv includes ${key}`);
+  for (const forbidden of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"])
+    assert.ok(!opencode.shellEnv.includes(forbidden), `shellEnv omits ${forbidden} to protect claude-agent subscription billing`);
+});

@@ -184,6 +184,155 @@ function execItem(part) {
  * @param {object} part
  * @param {{ threadId: string, cwd: string, mcpServers?: string[], askDiffs?: Map<string, string>, children?: Map<string, string> }} context
  */
+const SENSITIVE_CMD = /(?:^|[\s"'=/:])(?:\.env\b|\.ssh\b|\.aws\b|\.gnupg\b|id_rsa|id_ed25519|keychain|secret|token|password|passwd|api[_-]?key|authorization:|bearer\s)/i
+
+function safeBase(raw) {
+  const cleaned = String(raw ?? '').trim().replace(/^['"]|['"]$/g, '').replace(/[;,)&|>]+$/, '')
+  if (!cleaned || cleaned.startsWith('-') || cleaned.startsWith('$') || SENSITIVE_CMD.test(cleaned)) return null
+  const base = path.basename(cleaned)
+  return base && base !== '.' && base !== '..' && base !== '/' && base.length <= 48 ? base : null
+}
+
+function summarizeSingleSegment(segment) {
+  const s = segment.trim()
+  if (!s || /^#/.test(s)) return null
+  const stripped = s.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"[^"]*"|\S+)\s+)+/, '').trim()
+  if (!stripped) return null
+  const tokens = stripped.match(/(?:'[^']*'|"[^"]*"|\S+)/g) ?? []
+  if (!tokens.length) return null
+  const rawHead = tokens[0].replace(/^['"]|['"]$/g, '')
+  const head = path.basename(rawHead)
+  const rest = tokens.slice(1)
+  const firstPositional = rest.find((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
+  const lastPositional = [...rest].reverse().find((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
+  if (rawHead.startsWith('./') || rawHead.startsWith('../') || (/\/[^/\s]+\.(?:sh|mjs|js|ts|py|rb)$/i.test(rawHead))) {
+    const script = safeBase(rawHead)
+    if (script) return `Run ${script}`
+  }
+  switch (head) {
+    case 'ls': case 'll': case 'exa': case 'eza': {
+      const target = safeBase(lastPositional)
+      return target ? `List ${target}` : 'List files'
+    }
+    case 'grep': case 'egrep': case 'fgrep': case 'rg': case 'ag': {
+      const positionals = rest.filter((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
+      const target = positionals.length >= 2 ? safeBase(positionals.at(-1)) : null
+      return target ? `Search ${target}` : 'Search files'
+    }
+    case 'find': case 'fd': {
+      const target = safeBase(firstPositional)
+      return target ? `Find files in ${target}` : 'Find files'
+    }
+    case 'cat': case 'head': case 'tail': case 'less': case 'wc': {
+      const target = safeBase(lastPositional)
+      return target ? `Inspect ${target}` : 'Inspect output'
+    }
+    case 'sed': case 'awk': {
+      const target = safeBase(lastPositional)
+      return target ? `Inspect ${target}` : 'Process text'
+    }
+    case 'git': {
+      const sub = rest.find((t) => !t.startsWith('-')) ?? ''
+      if (sub === 'status') return 'Check git status'
+      if (sub === 'diff') return 'Check git diff'
+      if (sub === 'log') return 'Check git log'
+      if (sub === 'commit') return 'Create git commit'
+      if (sub === 'push' || sub === 'pull' || sub === 'fetch') return `Sync git (${sub})`
+      if (sub === 'checkout' || sub === 'switch' || sub === 'branch') return 'Manage git branches'
+      return sub && /^[a-z0-9-]+$/i.test(sub) ? `Run git ${sub}` : 'Run git command'
+    }
+    case 'npm': case 'pnpm': case 'yarn': case 'bun': {
+      const sub = rest.find((t) => !t.startsWith('-')) ?? ''
+      const script = sub === 'run' ? rest[rest.indexOf('run') + 1] : sub
+      if (script === 'test') return 'Run tests'
+      if (script === 'build') return 'Build project'
+      if (script === 'install' || script === 'ci' || script === 'add') return 'Install dependencies'
+      return script && /^[a-z0-9:_-]+$/i.test(script) ? `Run ${head} ${script}` : `Run ${head}`
+    }
+    case 'node': case 'python': case 'python3': case 'ruby': case 'bash': case 'sh': case 'zsh': {
+      if (rest.includes('--test')) return 'Run tests'
+      const script = rest.find((t) => !t.startsWith('-') && /\.(?:m?js|cjs|ts|py|rb|sh)$/i.test(t.replace(/^['"]|['"]$/g, '')))
+      const name = safeBase(script)
+      return name ? `Run ${name}` : `Run ${head} script`
+    }
+    case 'pytest': case 'jest': case 'vitest': case 'mocha': return 'Run tests'
+    case 'cargo': case 'go': case 'swift': {
+      const sub = rest.find((t) => !t.startsWith('-')) ?? ''
+      if (sub === 'test') return 'Run tests'
+      if (sub === 'build') return 'Build project'
+      return sub ? `Run ${head} ${sub}` : `Run ${head}`
+    }
+    case 'xcodebuild': case 'clang': case 'gcc': case 'make': case 'cmake': return 'Build project'
+    case 'codesign': return rest.some((t) => t === '--verify' || t === '-v') ? 'Verify code signature' : 'Sign app bundle'
+    case 'xcrun': {
+      const sub = rest[0] ?? ''
+      if (sub === 'stapler') return 'Validate notarization staple'
+      if (sub === 'notarytool') return 'Run Apple notarization'
+      return sub ? `Run xcrun ${sub}` : 'Run xcrun'
+    }
+    case 'spctl': return 'Verify Gatekeeper signature'
+    case 'hdiutil': {
+      const sub = rest[0] ?? ''
+      const dmg = rest.find((t) => /\.dmg['"]?$/i.test(t))
+      const name = safeBase(dmg)
+      if (sub === 'attach') return name ? `Mount ${name}` : 'Mount disk image'
+      if (sub === 'detach') return 'Unmount disk image'
+      if (sub === 'create') return name ? `Create ${name}` : 'Create disk image'
+      return 'Inspect disk images'
+    }
+    case 'ditto': {
+      const zip = rest.find((t) => /\.zip['"]?$/i.test(t))
+      const name = safeBase(zip)
+      if (name) return `Package ${name}`
+      const app = rest.find((t) => /\.app['"]?$/i.test(t))
+      const appName = safeBase(app)
+      return appName ? `Copy ${appName}` : 'Copy files with ditto'
+    }
+    case 'pkill': case 'killall': {
+      const target = safeBase(lastPositional)
+      return target ? `Stop ${target} process` : 'Stop running process'
+    }
+    case 'ps': case 'pgrep': case 'lsof': return 'Check running processes'
+    case 'curl': case 'wget': return 'Fetch remote endpoint'
+    case 'tar': case 'zip': case 'unzip': return 'Archive or extract files'
+    case 'mkdir': return 'Create directory'
+    case 'rm': return 'Remove files'
+    case 'cp': case 'mv': return 'Update files'
+    default: return null
+  }
+}
+
+const BOILERPLATE_HEAD = /^(?:set|cd|sleep|echo|printf|export|unset|true|false|mkdir|rm|pkill|killall|tail|head|grep|awk|sed)\b/i
+
+/**
+ * Deterministic fallback command description used ONLY when the model omitted `input.description`
+ * (e.g. historical sessions or fast models ignoring schema hints). Always returns a short imperative
+ * verb phrase so the renderer's verb conjugator produces friendly "Checking …" / "Checked …" rows.
+ */
+export function describeShellCommand(command) {
+  const raw = typeof command === 'string' ? command.trim() : ''
+  if (!raw || SENSITIVE_CMD.test(raw)) return null
+  const segments = raw
+    .split(/\s*(?:&&|\|\||;|\r?\n)\s*/)
+    .map((part) => part.trim())
+    .filter((part) => part && !part.startsWith('#') && !/^(?:for|while|if|then|else|fi|do|done)\b/.test(part))
+  if (!segments.length) {
+    const inner = /\bdo\s+([^;]+?)(?:;\s*done\b|$)/.exec(raw)?.[1]
+    return inner ? summarizeSingleSegment(inner.split('|')[0]) : null
+  }
+  const candidates = []
+  for (const seg of segments) {
+    const primary = seg.split(/\s*\|\s*/)[0].trim()
+    const summary = summarizeSingleSegment(primary)
+    if (!summary) continue
+    const priority = BOILERPLATE_HEAD.test(primary) ? 1 : 2
+    candidates.push({ summary, priority })
+  }
+  if (!candidates.length) return null
+  const best = candidates.find((c) => c.priority === 2) ?? candidates[0]
+  return best.summary
+}
+
 export function toolItem(part, context) {
   const { threadId, cwd } = context
   const tool = part.tool
@@ -200,11 +349,19 @@ export function toolItem(part, context) {
     const command = String(field(input, 'command', 'cmd', 'script') ?? state.title ?? '')
     const aggregated = output ?? str(metadata.output)
     const exit = Number.isInteger(metadata.exit) ? metadata.exit : null
+    const explicitDescription = field(input, 'description', 'toolSummary', 'summary')
+    const description = (typeof explicitDescription === 'string' && explicitDescription.trim())
+      ? explicitDescription.trim()
+      : describeShellCommand(command)
+    // OpenCode 2.x emits metadata.shellID on every shell call; only expose processId for true background shells
+    // so ordinary foreground commands never pollute the Background tasks panel.
+    const isBackground = input?.background === true || metadata?.status === 'running'
+    const processId = isBackground && typeof metadata?.shellID === 'string' && metadata.shellID.trim() ? String(metadata.shellID) : null
     return {
-      type: 'commandExecution', id, ...base, command, cwd: absolute(field(input, 'workdir', 'cwd')) ?? cwd ?? '',
+      type: 'commandExecution', id, ...base, ...(processId ? { processId } : {}), command, cwd: absolute(field(input, 'workdir', 'cwd')) ?? cwd ?? '',
       status: state.status === 'completed' ? (exit !== null && exit !== 0 ? 'failed' : 'completed') : statusOf(state, { failed: 'declined' }),
       commandActions: [{ type: 'unknown', command }], aggregatedOutput: aggregated ?? (state.status === 'error' ? errorText(state) : null), exitCode: exit,
-      ...(typeof input.description === 'string' ? { description: input.description } : {}),
+      ...(description ? { description } : {}),
       shell: 'bash',
     }
   }
@@ -987,18 +1144,52 @@ export class Projector {
   }
 
   /**
+   * Compute preTokens and postTokens for each compaction part in `ordered`:
+   *   preTokens:  totalTokens of the last preceding non-summary assistant message with non-zero tokens
+   *   postTokens: inputTokens of the first subsequent non-summary assistant message with non-zero tokens
+   *               (only set when finite, >= 0, and strictly less than preTokens)
+   */
+  compactionMetrics(ordered) {
+    const metrics = new Map()
+    for (let i = 0; i < ordered.length; i++) {
+      const compactions = (ordered[i].parts ?? []).filter((part) => part?.type === 'compaction')
+      if (!compactions.length) continue
+      let preTokens = 0
+      for (let j = i - 1; j >= 0; j--) {
+        const info = ordered[j]?.info
+        if (info?.role !== 'assistant' || info?.summary || !info?.tokens) continue
+        const total = tokenBreakdown(info.tokens).totalTokens
+        if (total > 0) { preTokens = total; break }
+      }
+      let postTokens = null
+      for (let k = i + 1; k < ordered.length; k++) {
+        const info = ordered[k]?.info
+        if (info?.role !== 'assistant' || info?.summary || !info?.tokens) continue
+        const bd = tokenBreakdown(info.tokens)
+        if (bd.totalTokens <= 0) continue
+        if (preTokens > 0 && Number.isFinite(bd.inputTokens) && bd.inputTokens >= 0 && bd.inputTokens < preTokens) postTokens = bd.inputTokens
+        break
+      }
+      for (const part of compactions) metrics.set(part.id, { preTokens, postTokens })
+    }
+    return metrics
+  }
+
+  /**
    * Codex turns. `active` is the open turn's id when the session is busy here.
    * @returns {Array<{id, items, status, error, startedAt, completedAt, durationMs, assistant: any[]}>}
    */
   turns({ busy = false } = {}) {
     if (this.api === 'v2') return this.turnsV2({ busy })
+    const ordered = this.ordered()
+    const compactions = this.compactionMetrics(ordered)
     const turns = []
     const importedRepliesSeen = new Map()
     const byUser = new Map()
     const steer = new Set(this.meta.steers ?? [])
     const reviews = this.meta.reviews ?? {}
     let current = null
-    for (const message of this.ordered()) {
+    for (const message of ordered) {
       const info = message.info
       // An imported conversation the agent took only as one context message (thread-import.js fallback): the app shows
       // the imported turns itself.
@@ -1051,6 +1242,15 @@ export class Projector {
         const text = [...turn.items].reverse().find((item) => item.type === 'agentMessage')?.text ?? ''
         turn.items.push({ type: 'exitedReviewMode', id: `${turn.id}-review-done`, review: text })
       }
+      for (const item of turn.items) {
+        if (item.type === 'contextCompaction') {
+          const metrics = compactions.get(item.id)
+          if (metrics) {
+            if (metrics.preTokens > 0) item.preTokens = metrics.preTokens
+            if (metrics.postTokens !== null) item.postTokens = metrics.postTokens
+          }
+        }
+      }
       // An item still open in a finished turn (interrupted mid-call) closes with it.
       if (turn.status !== 'inProgress') for (const item of turn.items) if (item.status === 'inProgress') item.status = turn.status === 'completed' ? 'completed' : item.type === 'fileChange' || item.type === 'commandExecution' ? 'failed' : 'failed'
     }
@@ -1064,7 +1264,9 @@ export class Projector {
    */
   turnsV2({ busy = false } = {}) {
     const reviews = this.meta.reviews ?? {}
-    const turns = attributeTurns(this.ordered(), { steers: this.meta.steers ?? [] }).map((group) => {
+    const ordered = this.ordered()
+    const compactions = this.compactionMetrics(ordered)
+    const turns = attributeTurns(ordered, { steers: this.meta.steers ?? [] }).map((group) => {
       const startedMs = group.members[0]?.entry.info.time?.created ?? null
       const turn = { id: group.id, kind: group.kind, items: [], status: 'completed', error: null, startedAt: seconds(startedMs), completedAt: null, durationMs: null, startedMs, assistant: [], review: reviews[group.id] ?? null, idle: group.idle, closed: group.closed }
       let failure = null
@@ -1121,6 +1323,15 @@ export class Projector {
         const text = [...turn.items].reverse().find((item) => item.type === 'agentMessage')?.text ?? ''
         turn.items.push({ type: 'exitedReviewMode', id: `${turn.id}-review-done`, review: text })
       }
+      for (const item of turn.items) {
+        if (item.type === 'contextCompaction') {
+          const metrics = compactions.get(item.id)
+          if (metrics) {
+            if (metrics.preTokens > 0) item.preTokens = metrics.preTokens
+            if (metrics.postTokens !== null) item.postTokens = metrics.postTokens
+          }
+        }
+      }
       if (turn.status !== 'inProgress' && !(turn.closed && turn.incomplete)) for (const item of turn.items) {
         if (item.status === 'inProgress' && !(item.type === 'commandExecution' && item.source === 'user')) {
           item.status = turn.status === 'completed' ? 'completed' : 'failed'
@@ -1160,22 +1371,43 @@ export class Projector {
       const breakdown = tokenBreakdown(message.info.tokens)
       if (!breakdown.totalTokens) continue
       addBreakdown(total, breakdown)
-      last = breakdown
+      if (message.info.summary) {
+        const summaryOut = Number.isFinite(message.info.tokens?.output) && message.info.tokens.output > 0 ? message.info.tokens.output : breakdown.outputTokens
+        if (summaryOut > 0) last = { ...emptyBreakdown(), inputTokens: summaryOut, totalTokens: summaryOut }
+      } else {
+        last = breakdown
+      }
       lastTurnId = turnOf ? turnOf.get(message.info.id) ?? null : message.info.parentID ?? null
       model = message.info.providerID && message.info.modelID ? `${message.info.providerID}/${message.info.modelID}` : model
     }
     return { total, last, lastTurnId, model }
   }
 
-  /** The latest todo list (todowrite) as a Codex plan. */
+  /** The latest plan from todowrite and/or code_desktop update_plan / wrap_up calls as a Codex plan. */
   plan() {
-    let todos = null
+    const servers = this.mcpServers()
+    let plan = null
     for (const message of this.ordered()) {
       for (const part of message.parts) {
-        for (const tool of isExecScript(part) ? execSubParts(part) : [part]) if (tool.type === 'tool' && tool.tool === 'todowrite' && Array.isArray(tool.state?.input?.todos)) todos = tool.state.input.todos
+        for (const tool of isExecScript(part) ? execSubParts(part) : [part]) {
+          if (tool?.type !== 'tool') continue
+          const status = tool.state?.status
+          if (status && status !== 'completed') continue
+          const kind = planToolKind(tool.tool, servers)
+          if (!kind) continue
+          if (kind === 'todowrite') {
+            const todos = Array.isArray(tool.state?.metadata?.todos) ? tool.state.metadata.todos
+              : Array.isArray(tool.state?.input?.todos) ? tool.state.input.todos : null
+            if (todos) plan = planOf(todos)
+          } else if (kind === 'update_plan') {
+            plan = applyPlanUpdate(plan, tool.state?.input)
+          } else if (kind === 'wrap_up') {
+            if (Array.isArray(plan)) plan = plan.map((item) => (item.status === 'completed' ? item : { ...item, status: 'completed' }))
+          }
+        }
       }
     }
-    return todos ? planOf(todos) : null
+    return plan
   }
 
   /** Text preview: the first user text. */
@@ -1197,6 +1429,54 @@ export class Projector {
     }
     return latest
   }
+}
+
+/**
+ * Classify a tool name as a plan/todo mutation tool ('todowrite' | 'update_plan' | 'wrap_up' | null).
+ */
+export function planToolKind(name, mcpServers = []) {
+  if (typeof name !== 'string' || !name) return null
+  if (name === 'todowrite') return 'todowrite'
+  if (name === 'code_desktop_update_plan' || name === 'mcp__code_desktop__update_plan' || /(?:^|_)code_desktop_+update_plan$/.test(name)) return 'update_plan'
+  if (name === 'code_desktop_wrap_up' || name === 'mcp__code_desktop__wrap_up' || /(?:^|_)code_desktop_+wrap_up$/.test(name)) return 'wrap_up'
+  const mcp = mcpServerOf(name, mcpServers)
+  if (mcp && (mcp.server === 'code_desktop' || mcp.server === 'mcp__code_desktop')) {
+    if (mcp.tool === 'update_plan') return 'update_plan'
+    if (mcp.tool === 'wrap_up') return 'wrap_up'
+  }
+  return null
+}
+
+/** Apply an OpenClaude Desktop `code_desktop_update_plan` call over the running plan list. */
+function applyPlanUpdate(current, input) {
+  if (!input || typeof input !== 'object') return current
+  if (Array.isArray(input.items)) {
+    const next = []
+    for (const entry of input.items) {
+      if (!entry || typeof entry !== 'object') continue
+      const content = typeof entry.content === 'string' ? entry.content.trim() : ''
+      if (!content) continue
+      const status = entry.status === 'in_progress' || entry.status === 'inProgress' ? 'inProgress'
+        : entry.status === 'completed' ? 'completed' : 'pending'
+      next.push({ step: content, status })
+    }
+    return next
+  }
+  if (!Array.isArray(current)) return current
+  const next = current.map((item) => ({ ...item }))
+  const validIndex = (value) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= next.length
+  if (Array.isArray(input.done)) {
+    for (const idx of input.done) if (validIndex(idx)) next[idx - 1].status = 'completed'
+  }
+  if (validIndex(input.start)) next[input.start - 1].status = 'inProgress'
+  if (input.advance === true || input.advance === 'true') {
+    const cur = next.findIndex((item) => item.status === 'inProgress')
+    if (cur >= 0) next[cur].status = 'completed'
+    let nextIdx = next.findIndex((item, index) => index > cur && item.status === 'pending')
+    if (nextIdx < 0) nextIdx = next.findIndex((item) => item.status === 'pending')
+    if (nextIdx >= 0) next[nextIdx].status = 'inProgress'
+  }
+  return next
 }
 
 /**

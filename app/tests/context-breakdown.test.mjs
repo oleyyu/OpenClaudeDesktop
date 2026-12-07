@@ -241,3 +241,75 @@ test('main: host fallback skips non-exact placeholder systemPrompt when custom i
   const result = await svc.read({ threadId: 't1' });
   assert.equal(result.categories.systemPrompt, undefined);
 });
+
+test('main: opencode-v2-context enriches memoryFiles without double-counting when core already separated categories.memoryFiles', async () => {
+  // Case 1: core did NOT separate memoryFiles — populate list, set categories.memoryFiles, subtract projectTokens from systemPrompt.
+  const { svc: unseparated } = service({
+    capabilities: { contextUsage: true },
+    project: { text: 'p'.repeat(400), path: '/w/.code-desktop/instructions.md' },
+    files: [{ path: '/w/AGENTS.md', scope: 'project', exists: true }, { path: '/h/AGENTS.md', scope: 'global', exists: true }],
+    answers: {
+      'codeDesktop/contextUsage/read': {
+        categories: { systemPrompt: { tokens: 2000 }, mcpTools: { tokens: 500 } },
+        memoryFiles: [],
+        mcpTools: [],
+        agents: [],
+        measure: 'opencode-v2-context',
+      },
+    },
+  });
+  const r1 = await unseparated.read({ threadId: 't1' });
+  assert.deepEqual(r1.memoryFiles.map((f) => [f.path, f.type, f.tokens]), [
+    ['/w/AGENTS.md', 'Project', 100],
+    ['/h/AGENTS.md', 'User', 10],
+    ['/w/.code-desktop/instructions.md', 'Project', 100],
+  ]);
+  assert.equal(r1.categories.memoryFiles.tokens, 210);
+  assert.equal(r1.categories.memoryFiles.estimated, true);
+  assert.equal(r1.sources.memoryFiles, 'host');
+  assert.equal(r1.categories.systemPrompt.tokens, 1900);
+
+  // Case 2: core ALREADY separated categories.memoryFiles — populate per-file list without double-counting or subtracting systemPrompt.
+  const { svc: separated } = service({
+    capabilities: { contextUsage: true },
+    project: { text: 'p'.repeat(400), path: '/w/.code-desktop/instructions.md' },
+    files: [{ path: '/w/AGENTS.md', scope: 'project', exists: true }],
+    answers: {
+      'codeDesktop/contextUsage/read': {
+        categories: { systemPrompt: { tokens: 2000 }, memoryFiles: { tokens: 350 } },
+        memoryFiles: [],
+        mcpTools: [],
+        agents: [],
+        measure: 'opencode-v2-context',
+      },
+    },
+  });
+  const r2 = await separated.read({ threadId: 't1' });
+  assert.deepEqual(r2.memoryFiles.map((f) => [f.path, f.type, f.tokens]), [
+    ['/w/AGENTS.md', 'Project', 100],
+    ['/w/.code-desktop/instructions.md', 'Project', 100],
+  ]);
+  assert.deepEqual(r2.categories.memoryFiles, { tokens: 350 });
+  assert.equal(r2.sources.memoryFiles, 'core');
+  assert.equal(r2.categories.systemPrompt.tokens, 2000);
+
+  // Case 3: core already reported memoryFiles list — leave untouched.
+  const { svc: alreadyListed } = service({
+    capabilities: { contextUsage: true },
+    project: { text: 'p'.repeat(400), path: '/w/.code-desktop/instructions.md' },
+    files: [{ path: '/w/AGENTS.md', scope: 'project', exists: true }],
+    answers: {
+      'codeDesktop/contextUsage/read': {
+        categories: { systemPrompt: { tokens: 2000 }, memoryFiles: { tokens: 120 } },
+        memoryFiles: [{ path: '/w/CLAUDE.md', type: 'Project', tokens: 120 }],
+        mcpTools: [],
+        agents: [],
+        measure: 'opencode-v2-context',
+      },
+    },
+  });
+  const r3 = await alreadyListed.read({ threadId: 't1' });
+  assert.deepEqual(r3.memoryFiles, [{ path: '/w/CLAUDE.md', type: 'Project', tokens: 120 }]);
+  assert.deepEqual(r3.categories.memoryFiles, { tokens: 120 });
+  assert.equal(r3.categories.systemPrompt.tokens, 2000);
+});

@@ -36,6 +36,22 @@ import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { INSTRUCTIONS_SECTION, PREVIEW_CUSTOM } from './instructions.js'
 
 export const SYSTEM_PROMPT_SECTION = 'code-desktop:system-prompt'
+export const EFFICIENCY_GUIDANCE_SECTION = 'code-desktop:efficiency-guidance'
+
+/**
+ * Static efficiency guidance injected on root interactive DeepSeek Harness sessions.
+ * Fixed literal text (no dynamic paths/timestamps) placed cleanly in `assembly.sections`
+ * so KV-cache prefixes remain 100% stable across turns. Omitted on subagents, side-questions,
+ * workflow agents, and replaced completely when the user sets a custom `systemPrompt`.
+ */
+export const HARNESS_EFFICIENCY_NOTE = [
+  'Subagent, workflow & context efficiency:',
+  '- Prefer scoped, lean subagents: use `subagent_worker` (zero MCP/UI schema overhead, no nested delegation) for focused coding, research, or test tasks that do not need OpenClaude Desktop preview or MCP tools, or fresh `subagent` (no parent history bloat) when preview/terminal MCP tools are needed; reserve `subagent_fork` for cases where reusing the parent conversation prefix actually saves work.',
+  '- Extract shared context once: before launching parallel subagents or `Workflow` agents that rely on the same reference diff or spec, write a scoped patch or summary file once in the parent (`git diff -- <paths>`) and pass its path and target line anchors instead of having every worker run full-repo `git diff`.',
+  '- Scope large outputs without losing detail: pass explicit paths to `git diff -- <paths>` to exclude unrelated worktree noise; locate relevant sections in large files or spilled outputs with `grep -n` / `rg -n` and read targeted line ranges instead of paging blindly; batch multi-file discovery and issue independent reads/edits in parallel.',
+  '- Subagent & workflow-agent exception: background subagents and workflow agents skip main-conversation UI tools (`update_plan`, `wrap_up`, `mark_chapter`, `spawn_task`) and return concise structured findings directly to the parent.',
+].join('\n')
+
 /** Sections that survive a custom system prompt: the session's own input, never built-in prose. */
 export const KEPT_SECTIONS = Object.freeze([INSTRUCTIONS_SECTION, 'code-desktop:developer-instructions', 'tool:structured_output'])
 const KEPT = new Set(KEPT_SECTIONS)
@@ -162,6 +178,31 @@ export function applySystemPrompt(assembly, custom, keep = KEPT) {
     sections: [{ name: SYSTEM_PROMPT_SECTION, text: interpolateLoose(systemPrompt, assembly.variables), interpolate: false }, ...kept],
     contexts: [],
   }
+}
+
+/**
+ * Registers the static efficiency guidance section on a root interactive agent's scope.
+ * Placed right after `TOOL_SUBAGENT` (and before `MCP_SERVERS` / `DEPLOYMENT_PERSONA_SUFFIX`),
+ * with `interpolate: false`, so the KV-cache prefix stays byte-identical across turns.
+ * Not in `KEPT_SECTIONS`, so a custom `systemPrompt` replaces it completely.
+ * @param {import('@deepseek-ai/cordis').Context} agentCtx
+ * @param {string} [text]
+ * @returns {() => void}
+ */
+export function installEfficiencyGuidance(agentCtx, text = HARNESS_EFFICIENCY_NOTE) {
+  const systemPrompt = typeof agentCtx?.get === 'function' ? agentCtx.get('systemPrompt') : agentCtx?.systemPrompt
+  if (!systemPrompt || typeof systemPrompt.section !== 'function' || typeof text !== 'string' || !text) return () => {}
+  const baseOrder = typeof systemPrompt.getSectionOrder === 'function'
+    ? systemPrompt.getSectionOrder('TOOL_SUBAGENT')
+    : 2800
+  const order = Number.isFinite(baseOrder) ? baseOrder + 50 : 2850
+  const dispose = systemPrompt.section({
+    name: EFFICIENCY_GUIDANCE_SECTION,
+    order,
+    interpolate: false,
+    text,
+  })
+  return typeof dispose === 'function' ? dispose : () => {}
 }
 
 /**

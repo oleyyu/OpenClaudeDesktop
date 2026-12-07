@@ -55,7 +55,7 @@ function exchange(fake, directory) {
 
 const routesOf = (fake, method, pattern) => fake.state.requests.filter((request) => request.method === method && pattern.test(request.path))
 
-test('capabilitiesFor: 2.x reports no share links and no structured output; 1.x keeps both', () => {
+test('capabilitiesFor: 2.x reports no share links/structured output and enables contextUsage & backgroundTerminals; 1.x keeps share/structured output', () => {
   const v1 = capabilitiesFor(FLAVORS.opencode)
   const v2 = capabilitiesFor(OC2)
   assert.equal(v1.structuredOutput, true)
@@ -63,6 +63,14 @@ test('capabilitiesFor: 2.x reports no share links and no structured output; 1.x 
   assert.equal(v2.structuredOutput, false)
   // Reported false, not left out: the app lays what a core reports over what its descriptor implies.
   assert.equal(v2.threadShare, false)
+  assert.equal(v1.compactInstructions, true)
+  assert.equal(v2.compactInstructions, true)
+  assert.equal(v1.contextUsage, false)
+  assert.equal(v2.contextUsage, true)
+  assert.equal(v1.backgroundTerminals, false)
+  assert.equal(v2.backgroundTerminals, true)
+  assert.deepEqual(v1.unsupportedMethods, ['thread/rollback', 'thread/backgroundTerminals/terminate'])
+  assert.deepEqual(v2.unsupportedMethods, ['thread/rollback'])
   assert.deepEqual(capabilitiesFor(FLAVORS.opencode, 'v2'), v2, 'the generation can be named outright')
   assert.deepEqual(capabilitiesFor(OC2, 'v1'), v1)
   // threadImport (codeDesktop/thread/import, Import history) is 1.x only until the 2.x import path is wired
@@ -70,7 +78,13 @@ test('capabilitiesFor: 2.x reports no share links and no structured output; 1.x 
   assert.equal(v1.threadImport, true)
   assert.equal(v2.threadImport, undefined)
   // Everything else is the same capability set (the workflow tool switches name 2.x's tools).
-  const rest = (caps) => { const { structuredOutput: _s, threadShare: _t, workflowToolSwitches: _w, threadImport: _i, ...others } = caps; return others }
+  const rest = (caps) => {
+    const {
+      structuredOutput: _s, threadShare: _t, workflowToolSwitches: _w, threadImport: _i,
+      contextUsage: _cu, backgroundTerminals: _bt, unsupportedMethods: _um, ...others
+    } = caps
+    return others
+  }
   assert.deepEqual(rest(v2), rest(v1))
 })
 

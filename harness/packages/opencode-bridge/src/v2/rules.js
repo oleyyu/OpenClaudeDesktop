@@ -110,6 +110,6 @@ export function childRulesV2(rootRules, agentRules = [], { agent = null, appTool
   while (base < AGENT_BASE.length && base < own.length && `${own[base].action}\u0000${own[base].resource}\u0000${own[base].effect}` === AGENT_BASE[base]) base++
   own.splice(0, base)
   const extra = own.map((entry) => (entry.effect === 'allow' && !READ_TOOLS_V2.includes(entry.action) ? { ...entry, effect: 'ask' } : { ...entry }))
-  const appDenies = subagentAppToolDenies(agent, appTools, devtools).map((action) => rule(action, 'deny'))
+  const appDenies = subagentAppToolDenies(agent, appTools, devtools, { isSubagent: true }).map((action) => rule(action, 'deny'))
   return [...rootRules, ...extra, ...appDenies, rule('question', 'deny')]
 }
