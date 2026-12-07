@@ -39,7 +39,7 @@ import { ThreadStore } from './store.js'
 import { ModelCatalog, declaredModels, splitModel, variantOf, workingWindow } from './models.js'
 import { authFile, credentialOf, providerRank, storedCredentials } from './credentials.js'
 import { freeTierActive } from './flavor.js'
-import { MIMO_TOP_RUN, Projector, actorErrorLine, actorThreadId, errorInfoOf, execSubParts, isDefaultTitle, isExecScript, mcpServerOf, messageSliceQuery, parseActorThreadId, planOf, taskPlanOf, tokenBreakdown, addBreakdown, emptyBreakdown, toolItem, turnDiff } from './projection.js'
+import { MIMO_TOP_RUN, Projector, actorErrorLine, actorThreadId, errorInfoOf, execSubParts, isDefaultTitle, isExecScript, mcpServerOf, messageSliceQuery, parseActorThreadId, planOf, planToolKind, taskPlanOf, tokenBreakdown, addBreakdown, emptyBreakdown, toolItem, turnDiff } from './projection.js'
 import { afterPlanState, agentFor, allowedExternalDirs, applyPermissionParams, configRules, decide, defaultPermission, grantScopeChanged, isReadOnlyMode, isSessionDecision, neverAsks, replyFor, sandboxPolicy, sessionGrant, sessionRules, wildcardMatch } from './policy.js'
 import { SIDE_QUESTION_TOOLS, denyRules, effectiveToolSelection, mcpConfigSelection, mcpToolName, mergeToolSelections, toolSelectionOf, toolsListResponse } from './tools.js'
 import { McpToolCache } from './mcp-tools.js'
@@ -66,21 +66,27 @@ import { ClaudeCode } from './v2/claude.js'
 import { EXTENSIONS_V2, agentDenyV2, agentMarkdownV2 } from './v2/extensions.js'
 import { CHATGPT_LOCATION_V2 } from './v2/chatgpt-location.js'
 import { USAGE_V2 } from './v2/usage.js'
+import { RateLimitWatch } from './rate-limit-watch.js'
 
 export const BRIDGE_VERSION = '0.1.0'
 /**
- * Progress narration guidance for OpenCode sessions running models that tend to put all narration
- * into collapsed thinking blocks and execute long silent tool chains (e.g. DeepSeek / Refuseless
- * DeepSeek abliterated variants, Gemini). Free of paths/dates so v2's stablePrefix keeps it cached.
+ * Balanced milestone-only progress narration guidance for OpenCode sessions so models neither
+ * run long multi-step tool chains in silence nor spam commentary on quick lookups. Free of
+ * paths or leading `/` tokens so v2's splitSessionText keeps it in split.fixed (KV-cache safe).
  */
 export const OPENCODE_PROGRESS_NOTE = [
   'Working visibly in OpenClaude Desktop:',
-  '- Your internal thinking/reasoning blocks are collapsed from the user while you work. Stay quiet on quick 1–2 tool lookups, but do not go completely silent through long multi-step tasks.',
-  '- On multi-step tasks, write one short sentence in the user’s language right before your tool call(s) at major phase transitions: when starting a multi-step investigation, after finding the root cause before editing, before running tests/verification, or when hitting an unexpected finding/error.',
-  '- Keep each mid-turn update to a single concise sentence with no filler ("Sure!", "Let me check") and do not narrate individual file reads or every tool call.',
+  '- Task list: for any non-trivial task with 3+ steps, call `code_desktop_update_plan` alongside your first tool call (3–8 short steps, step 1 `in_progress`, rest `pending`) and advance it as milestones finish. Skip it for quick 1–2 step tasks.',
+  '- Shell descriptions: on every `shell` tool call, always fill `description` with a short 3–8 word imperative phrase describing the intent (e.g. "Check git status", "Build and package app", "Search capture handlers").',
+  '- Concise progress updates: your thinking blocks are collapsed from the user. Stay silent and answer directly on quick lookups (1–3 tool calls). On longer multi-step tasks, write one short sentence (~10–25 words) in the user’s language right before your tool call at major milestones (starting investigation, root cause found before editing, before running tests or builds, or hitting a blocker — never go more than 5–6 tool rounds in silence, and aim for 2–4 brief updates total). Skip filler ("Sure!", "Let me check"), do not narrate routine reads, and do not repeat what the task list already shows.',
+  '',
+  'Subagent & context efficiency:',
+  '- Prefer scoped subagents: use `explore` for pure read-only research and search, use `worker` for code edits, builds, and tests that do not need OpenClaude Desktop preview or browser tools (zero MCP schema overhead), and reserve `general` for tasks that actually need preview or UI verification.',
+  '- Extract shared context once: before launching parallel subagents that rely on the same reference diff or spec, write a scoped patch or summary file once in the parent (`git diff -- <paths>`) and pass its path and target line anchors instead of having every subagent run full-repo `git diff`.',
+  '- Scope large outputs and batch reads: pass explicit paths to `git diff -- <paths>`, locate sections in large outputs with `grep -n` or `rg -n` and read targeted line ranges instead of dumping whole files, and batch multi-file discovery and issue parallel reads and edits.',
 ].join('\n')
 export function opencodeNeedsProgressNote(model) {
-  return typeof model === 'string' && /(?:deepseek|refuseless|gemini)/i.test(model)
+  return typeof model === 'string' && model.trim().length > 0
 }
 /** The sub-agent's agent id (`explore`, `general`, …) from 2.x `info.agent` or 1.x/MiMo's `(@agent[ subagent])` title suffix. */
 export function subagentNameOf(info) {
@@ -104,8 +110,8 @@ const SESSION_PAGES_MAX = 1000
 const SESSION_CURSOR = 'oc:'
 // OpenCode 2.x's session list cursor, handed back as it came after this prefix.
 const SESSION_CURSOR_V2 = 'oc2:'
-// OpenCode 2.x's built-in agents (agent.ts has no `native` flag).
-const BUILTIN_AGENTS_V2 = new Set(['build', 'plan', 'general', 'explore', 'compaction', 'title', 'summary'])
+// OpenCode 2.x's built-in agents (agent.ts has no `native` flag), including the bridge's `worker` subagent.
+const BUILTIN_AGENTS_V2 = new Set(['build', 'plan', 'general', 'explore', 'worker', 'compaction', 'title', 'summary'])
 /** The OpenClaude Desktop workflow runner's clientInfo.name (app/electron/workflow-child.mjs), and its agents' session title. */
 const WORKFLOW_CLIENT = 'code-desktop-workflows'
 /** Removes workflow-runs/<pid> folders (a runner bridge's generated config) whose process is gone. */
@@ -207,7 +213,9 @@ export function capabilitiesFor(flavor, api = flavor?.api ?? 'v1', options = {})
     generatesTitles: true,
     deleteHistory: true,
     unloadOnNavigate: true,
-    perTokenBilling: true,
+    perTokenBilling: options.hasPlanQuotas === true ? false : true,
+    compactInstructions: true,
+    contextUsage: v2,
     skillToggle: true,
     mcpConfigWrite: true,
     // config/batchWrite mcp_servers.<name>.enabled turns a connector off or back on (the app's Connectors switches).
@@ -229,7 +237,7 @@ export function capabilitiesFor(flavor, api = flavor?.api ?? 'v1', options = {})
     // app saves join OpenCode's model list; the DeepSeek-only API connection and official prices stay hidden.
     customProviders: true,
     computerUse: false,
-    backgroundTerminals: false,
+    backgroundTerminals: v2,
     // review/start runs read-only (OpenCode's plan agent under the bridge's 'review' mode), whatever the session's mode.
     reviewReadOnly: 'noEdits',
     // The review command also takes a pull request (number or URL: command/template/review.txt runs `gh pr view|diff`).
@@ -289,7 +297,7 @@ export function capabilitiesFor(flavor, api = flavor?.api ?? 'v1', options = {})
     // The agent sends every MCP tool definition with each model request and reads the list again on tools/list_changed:
     // OpenClaude Desktop's long, rarely used tool groups wait behind its load_tools tool (core-registry.mjs deferAppTools).
     deferAppTools: true,
-    unsupportedMethods: ['thread/rollback', 'thread/backgroundTerminals/terminate'],
+    unsupportedMethods: v2 ? ['thread/rollback'] : ['thread/rollback', 'thread/backgroundTerminals/terminate'],
     agent: flavor.id,
   }
 }
@@ -351,6 +359,208 @@ export function signOutElsewhere(flavor, providers) {
 }
 
 const SIDE_PROMPT = 'You answer a side question about the conversation above. The user asked it in a side panel; it does not enter the main conversation. Answer directly and concisely from the conversation so far. You have no tools.'
+const RATE_LIMIT_FRESH_MS = 15 * 60 * 1000
+const EMPTY_RATE_LIMIT = Object.freeze({
+  limitId: null, limitName: null, primary: null, secondary: null, credits: null,
+  individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null,
+})
+
+function parseResetSeconds(raw, nowMs = Date.now()) {
+  if (Number.isFinite(raw) && raw > 0) return raw > 1e12 ? Math.floor(raw / 1000) : Math.floor(raw)
+  if (typeof raw === 'string' && raw.trim()) {
+    const trimmed = raw.trim()
+    const num = Number(trimmed)
+    if (Number.isFinite(num) && num > 0) return num > 1e12 ? Math.floor(num / 1000) : Math.floor(num)
+    const parsed = Date.parse(trimmed)
+    if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed / 1000)
+  }
+  return null
+}
+
+function normalizeUsageWindow(win, defaultWindowMins = null, nowMs = Date.now()) {
+  if (!isRecord(win)) return null
+  let usedPercent = null
+  if (Number.isFinite(win.usedPercent)) usedPercent = win.usedPercent
+  else if (Number.isFinite(win.used_percent)) usedPercent = win.used_percent
+  else if (Number.isFinite(win.usagePercent)) usedPercent = win.usagePercent
+  else if (Number.isFinite(win.percent)) usedPercent = win.percent
+  else if (Number.isFinite(win.utilization)) usedPercent = win.utilization <= 1 ? win.utilization * 100 : win.utilization
+  else if (Number.isFinite(win.used) && Number.isFinite(win.limit) && win.limit > 0) usedPercent = (win.used / win.limit) * 100
+  else if (Number.isFinite(win.remaining) && Number.isFinite(win.limit) && win.limit > 0) usedPercent = ((win.limit - win.remaining) / win.limit) * 100
+  if (usedPercent === null || !Number.isFinite(usedPercent)) return null
+  usedPercent = Math.max(0, Math.min(100, Math.round(usedPercent * 10) / 10))
+  let windowDurationMins = defaultWindowMins
+  if (Number.isFinite(win.windowDurationMins) && win.windowDurationMins > 0) windowDurationMins = win.windowDurationMins
+  else if (Number.isFinite(win.windowMinutes) && win.windowMinutes > 0) windowDurationMins = win.windowMinutes
+  else if (Number.isFinite(win.windowSecs) && win.windowSecs > 0) windowDurationMins = Math.round(win.windowSecs / 60)
+  else if (Number.isFinite(win.windowSeconds) && win.windowSeconds > 0) windowDurationMins = Math.round(win.windowSeconds / 60)
+  let resetsAt = parseResetSeconds(win.resetsAt ?? win.resets_at ?? win.resetAt ?? win.reset_at ?? win.reset, nowMs)
+  if (resetsAt === null) {
+    const after = win.resetInSec ?? win.resetInSeconds ?? win.resetAfterSeconds ?? win.reset_after_seconds
+    if (Number.isFinite(after) && after > 0) resetsAt = Math.floor(nowMs / 1000 + after)
+  }
+  return { usedPercent, windowDurationMins, resetsAt }
+}
+
+/** Map OpenCode 2.x GET /api/experimental/usage/limits (OpenCode Go rolling/weekly/monthly) to Codex rate limit buckets. */
+function parseUsageLimitsV2(data, nowMs = Date.now()) {
+  if (!isRecord(data)) return []
+  const source = isRecord(data.limits) ? data.limits : isRecord(data.go) ? data.go : data
+  const rolling = normalizeUsageWindow(source.rolling, 300, nowMs)
+  const weekly = normalizeUsageWindow(source.weekly, 10080, nowMs)
+  const monthly = normalizeUsageWindow(source.monthly, 43200, nowMs)
+  const planType = typeof data.planType === 'string' ? data.planType : typeof data.plan === 'string' ? data.plan : null
+  const buckets = []
+  if (rolling || weekly) {
+    buckets.push({
+      limitId: 'opencode-go',
+      limitName: 'OpenCode Go',
+      primary: rolling ?? null,
+      secondary: weekly ?? (!rolling ? null : monthly ?? null),
+      planType,
+    })
+    if (monthly && rolling && weekly) {
+      buckets.push({
+        limitId: 'opencode-go-monthly',
+        limitName: 'OpenCode Go (Monthly)',
+        primary: monthly,
+        secondary: null,
+        planType,
+      })
+    }
+  } else if (monthly) {
+    buckets.push({
+      limitId: 'opencode-go',
+      limitName: 'OpenCode Go',
+      primary: monthly,
+      secondary: null,
+      planType,
+    })
+  }
+  return buckets
+}
+
+/** Parse captured provider response headers (`x-codex-*` / `anthropic-ratelimit-*`) into Codex rate limit buckets. */
+function parseRateLimitHeaders(rawHeaders, providerHint = null, nowMs = Date.now()) {
+  if (!isRecord(rawHeaders)) return []
+  const headers = {}
+  for (const [k, v] of Object.entries(rawHeaders)) {
+    if (typeof v === 'string' || typeof v === 'number') headers[k.toLowerCase()] = String(v).trim()
+  }
+  const num = (key) => {
+    const v = headers[key]
+    if (v === undefined || v === '') return null
+    const parsed = Number(v)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  const buckets = []
+  // OpenAI / Codex headers (x-codex-primary-*, x-codex-secondary-*)
+  const codexPrimaryPct = num('x-codex-primary-used-percent')
+  const codexSecondaryPct = num('x-codex-secondary-used-percent')
+  if (codexPrimaryPct !== null || codexSecondaryPct !== null) {
+    const makeCodexWin = (prefix, defaultMins) => {
+      const pct = num(`x-codex-${prefix}-used-percent`)
+      if (pct === null) return null
+      const mins = num(`x-codex-${prefix}-window-minutes`) ?? defaultMins
+      let resetsAt = parseResetSeconds(headers[`x-codex-${prefix}-reset-at`], nowMs)
+      if (resetsAt === null) {
+        const after = num(`x-codex-${prefix}-reset-after-seconds`)
+        if (after !== null && after > 0) resetsAt = Math.floor(nowMs / 1000 + after)
+      }
+      return { usedPercent: Math.max(0, Math.min(100, Math.round(pct * 10) / 10)), windowDurationMins: mins, resetsAt }
+    }
+    buckets.push({
+      limitId: providerHint || 'openai',
+      limitName: 'OpenAI Codex',
+      primary: makeCodexWin('primary', 300),
+      secondary: makeCodexWin('secondary', 10080),
+      planType: headers['x-codex-plan-type'] || null,
+    })
+  }
+  // Anthropic unified subscription headers (anthropic-ratelimit-unified-5h-*, -7d-*)
+  const anth5h = num('anthropic-ratelimit-unified-5h-utilization')
+  const anth7d = num('anthropic-ratelimit-unified-7d-utilization')
+  if (anth5h !== null || anth7d !== null) {
+    const pctOf = (v) => Math.max(0, Math.min(100, Math.round((v <= 1 ? v * 100 : v) * 10) / 10))
+    const primary = anth5h !== null ? { usedPercent: pctOf(anth5h), windowDurationMins: 300, resetsAt: parseResetSeconds(headers['anthropic-ratelimit-unified-5h-reset'], nowMs) } : null
+    const secondary = anth7d !== null ? { usedPercent: pctOf(anth7d), windowDurationMins: 10080, resetsAt: parseResetSeconds(headers['anthropic-ratelimit-unified-7d-reset'], nowMs) } : null
+    buckets.push({
+      limitId: providerHint || 'anthropic',
+      limitName: 'Claude',
+      primary,
+      secondary,
+      planType: null,
+    })
+  } else {
+    // Fallback: standard Anthropic API token/request rate-limit headers
+    const tokLimit = num('anthropic-ratelimit-tokens-limit')
+    const tokRem = num('anthropic-ratelimit-tokens-remaining')
+    const reqLimit = num('anthropic-ratelimit-requests-limit')
+    const reqRem = num('anthropic-ratelimit-requests-remaining')
+    if ((tokLimit && tokLimit > 0 && tokRem !== null) || (reqLimit && reqLimit > 0 && reqRem !== null)) {
+      const primary = tokLimit && tokLimit > 0 && tokRem !== null
+        ? { usedPercent: Math.max(0, Math.min(100, Math.round(((tokLimit - tokRem) / tokLimit) * 1000) / 10)), windowDurationMins: 1, resetsAt: parseResetSeconds(headers['anthropic-ratelimit-tokens-reset'], nowMs) }
+        : null
+      const secondary = reqLimit && reqLimit > 0 && reqRem !== null
+        ? { usedPercent: Math.max(0, Math.min(100, Math.round(((reqLimit - reqRem) / reqLimit) * 1000) / 10)), windowDurationMins: 1, resetsAt: parseResetSeconds(headers['anthropic-ratelimit-requests-reset'], nowMs) }
+        : null
+      buckets.push({
+        limitId: providerHint || 'anthropic',
+        limitName: 'Anthropic',
+        primary,
+        secondary,
+        planType: null,
+      })
+    }
+  }
+  return buckets
+}
+
+/** Read `<state>/runtime/rate-limits.json` entries fresh within 15 minutes into Codex rate limit buckets. */
+function parseRateLimitFile(saved, nowMs = Date.now()) {
+  if (!isRecord(saved)) return []
+  const fresh = (ts) => Number.isFinite(ts) && nowMs - ts <= RATE_LIMIT_FRESH_MS && nowMs - ts >= -60_000
+  const displayName = (provider) => (provider === 'openai' || provider === 'chatgpt' ? 'OpenAI Codex' : provider === 'anthropic' || provider === 'claude-agent' ? 'Claude' : provider || 'OpenCode')
+  const buckets = []
+  const ingestEntry = (entry, providerHint = null) => {
+    if (!isRecord(entry)) return
+    const ts = entry.at ?? entry.updatedAt ?? entry.timestamp ?? saved.at ?? saved.updatedAt
+    if (!fresh(ts)) return
+    const provider = (typeof entry.providerID === 'string' && entry.providerID) || (typeof entry.provider === 'string' && entry.provider) || providerHint
+    const primary = normalizeUsageWindow(entry.primary, null, ts)
+    const secondary = normalizeUsageWindow(entry.secondary, null, ts)
+    if (primary || secondary) {
+      buckets.push({
+        limitId: typeof entry.limitId === 'string' && entry.limitId ? entry.limitId : (provider || 'opencode'),
+        limitName: typeof entry.limitName === 'string' && entry.limitName ? entry.limitName : displayName(provider),
+        primary,
+        secondary,
+        planType: typeof entry.planType === 'string' ? entry.planType : null,
+      })
+      return
+    }
+    if (isRecord(entry.headers)) {
+      buckets.push(...parseRateLimitHeaders(entry.headers, provider, ts))
+    }
+  }
+  if (isRecord(saved.providers)) {
+    for (const [provider, entry] of Object.entries(saved.providers)) ingestEntry(entry, provider)
+  } else if (isRecord(saved.entries)) {
+    for (const [provider, entry] of Object.entries(saved.entries)) ingestEntry(entry, provider)
+  } else {
+    ingestEntry(saved, (typeof saved.providerID === 'string' && saved.providerID) || (typeof saved.provider === 'string' && saved.provider) || null)
+  }
+  return buckets
+}
+
+/** Whether an OpenCode 2.x shell info entry is still running. */
+function isRunningShellV2(info) {
+  if (!isRecord(info) || typeof info.id !== 'string' || !info.id) return false
+  if (typeof info.status === 'string') return info.status === 'running'
+  if (typeof info.state === 'string') return info.state === 'running'
+  if (Number.isFinite(info.time?.completed) || Number.isFinite(info.time?.exited) || Number.isFinite(info.time?.ended) || Number.isInteger(info.exit) || Number.isInteger(info.exitCode)) return false
+  return true
+}
 
 export class Bridge {
   /**
@@ -399,6 +609,12 @@ export class Bridge {
     /** The pending re-check after account/read found the provider list unavailable (unknownAccount). */
     this.accountRetry = null
     this.oauthCallbacks = new OAuthCallbacks({ log })
+    this.hasPlanQuotas = false
+    this.quotaWatch = new RateLimitWatch({
+      read: () => this.readRateLimits(),
+      notify: (method, params) => this.notify(method, params),
+      log,
+    })
     this.server = null
     // OpenCode 2.x's adapters (set up by startServerV2), or null on the 1.x API. (`this.api` is the HTTP helper.)
     // claimMs: how long a /command's turn waits for its prompt to be enqueued (v2/turns.js); resyncMs: the reconnection debounce.
@@ -1045,6 +1261,67 @@ export class Bridge {
     return 'transcript'
   }
 
+  /** Sub-agent stats for a cold (unloaded) child session from persisted store metadata and cached usage folds (no disk I/O). */
+  coldAgentStats(info, meta) {
+    if (!info?.parentID) return null
+    const saved = isRecord(meta?.agentStats) ? meta.agentStats : null
+    const fold = this.usageCache.folds.get(info.id)?.fold ?? null
+    if (!saved && !fold) return null
+    let foldToolUses = 0
+    let foldTokens = null
+    let foldModel = null
+    if (fold?.days && isRecord(fold.days)) {
+      let input = 0, read = 0, write = 0, output = 0, total = 0
+      for (const day of Object.values(fold.days)) {
+        if (!isRecord(day)) continue
+        foldToolUses += Number.isFinite(day.toolCalls) ? day.toolCalls : 0
+        total += Number.isFinite(day.tokens) ? day.tokens : 0
+        if (isRecord(day.modelUsage)) {
+          for (const [modelName, u] of Object.entries(day.modelUsage)) {
+            if (!foldModel && modelName && modelName !== 'unknown') foldModel = modelName
+            if (!isRecord(u)) continue
+            input += Number.isFinite(u.inputTokens) ? u.inputTokens : 0
+            read += Number.isFinite(u.cacheReadInputTokens) ? u.cacheReadInputTokens : 0
+            write += Number.isFinite(u.cacheCreationInputTokens) ? u.cacheCreationInputTokens : 0
+            output += Number.isFinite(u.outputTokens) ? u.outputTokens : 0
+          }
+        }
+      }
+      const totalTokens = total || (input + read + write + output)
+      if (totalTokens > 0) {
+        foldTokens = {
+          totalTokens,
+          inputTokens: input + read + write,
+          cachedInputTokens: read,
+          cacheWriteInputTokens: write,
+          outputTokens: output,
+          reasoningOutputTokens: 0,
+        }
+      }
+    }
+    const startedAtMs = Number.isFinite(saved?.startedAtMs) ? saved.startedAtMs : (Number.isFinite(info.time?.created) ? info.time.created : null)
+    const completedAtMs = Number.isFinite(saved?.completedAtMs) ? saved.completedAtMs
+      : (Number.isFinite(info.time?.updated) && (!Number.isFinite(startedAtMs) || info.time.updated >= startedAtMs) ? info.time.updated : null)
+    const durationMs = Number.isFinite(saved?.durationMs) ? saved.durationMs
+      : (Number.isFinite(startedAtMs) && Number.isFinite(completedAtMs) ? Math.max(0, completedAtMs - startedAtMs) : null)
+    const toolUses = Number.isFinite(saved?.toolUses) ? saved.toolUses : (fold ? foldToolUses : null)
+    const model = (typeof saved?.model === 'string' && saved.model ? saved.model : null)
+      ?? (info.model ? `${info.model.providerID}/${info.model.id}` : null)
+      ?? (typeof meta?.model === 'string' && meta.model ? meta.model : null)
+      ?? foldModel
+    const tokens = saved?.tokens ?? foldTokens
+    if (!tokens && !(Number.isFinite(toolUses) && toolUses > 0) && !saved) return null
+    const stats = {
+      ...(Number.isFinite(startedAtMs) ? { startedAtMs } : {}),
+      ...(Number.isFinite(completedAtMs) ? { completedAtMs } : {}),
+      ...(Number.isFinite(durationMs) ? { durationMs } : {}),
+      ...(Number.isFinite(toolUses) ? { toolUses } : {}),
+      ...(model ? { model } : {}),
+      ...(tokens ? { tokens } : {}),
+    }
+    return Object.keys(stats).length ? stats : null
+  }
+
   /** Codex Thread for a session not loaded here. */
   coldThread(info) {
     const meta = this.store.get(info.id)
@@ -1052,21 +1329,25 @@ export class Bridge {
     const updated = Math.max(created, meta.lastActivity ?? info.time?.updated ?? created)
     const name = meta.name ?? (placeholderTitle(info.title, meta) ? null : info.title)
     const parent = info.parentID ?? null
+    const importedFrom = this.importedFrom()?.get(info.id)
+    const agentStats = parent ? this.coldAgentStats(info, meta) : null
+    const codeDesktop = {
+      ...(importedFrom ? { importedFrom } : {}),
+      ...(typeof info.share?.url === 'string' ? { shareUrl: info.share.url } : {}),
+      ...(agentStats ? { agentStats } : {}),
+    }
     return {
       id: info.id, sessionId: info.id, forkedFromId: meta.forkedFrom ?? null, parentThreadId: parent,
       preview: meta.preview || name || '', ephemeral: false, section: null, sectionEnteredAt: null, projectId: info.projectID ?? null,
       historyMode: 'paginated', modelProvider: info.model?.providerID ?? meta.model?.split('/')[0] ?? this.flavor.id,
-      model: info.model ? `${info.model.providerID}/${info.model.id}` : meta.model ?? null, reasoningEffort: meta.effort ?? null,
+      model: info.model ? `${info.model.providerID}/${info.model.id}` : meta.model ?? agentStats?.model ?? null, reasoningEffort: meta.effort ?? null,
       createdAt: seconds(created), updatedAt: seconds(updated), recencyAt: seconds(updated),
       status: { type: 'notLoaded' }, path: null, cwd: info.directory ?? meta.cwd ?? '',
       cliVersion: `${this.flavor.id} ${this.agentVersion()}`, originator: null,
       source: parent ? { subAgent: { thread_spawn: { parent_thread_id: parent, depth: 1, agent_path: null, agent_nickname: meta.agentLabel ?? null, agent_role: null } } } : 'appServer',
       threadSource: null, agentNickname: parent ? meta.agentLabel ?? null : null, agentRole: null, gitInfo: null, name, turns: [],
       // A session MiMo imported from Claude Code, Codex or OpenCode (OpenClaude Desktop extension: the app labels it).
-      ...(this.importedFrom()?.get(info.id) || typeof info.share?.url === 'string' ? { codeDesktop: {
-        ...(this.importedFrom()?.get(info.id) ? { importedFrom: this.importedFrom().get(info.id) } : {}),
-        ...(typeof info.share?.url === 'string' ? { shareUrl: info.share.url } : {}),
-      } } : {}),
+      ...(Object.keys(codeDesktop).length ? { codeDesktop } : {}),
     }
   }
 
@@ -1410,7 +1691,7 @@ export class Bridge {
         // OpenCode 2.x: the id is what a thread chooses (codeDesktop.agent) and what its file is named after.
         const name = this.v2 ? agent.id : agent.name
         const modelID = this.v2 ? agent.model?.id : agent.model?.modelID
-        const native = this.v2 ? BUILTIN_AGENTS_V2.has(name) : agent.native === true
+        const native = this.v2 ? BUILTIN_AGENTS_V2.has(name) : (agent.native === true || (Object.hasOwn(bridgeOverlay, name) && !userConfigured(name)))
         const file = typeof name === 'string' && AGENT_NAME.test(name) ? fileOf(name) : null
         return {
           name,
@@ -1629,7 +1910,7 @@ export class Bridge {
           platformOs: process.platform === 'darwin' ? 'macos' : process.platform,
           engine: this.flavor.engine,
           engineVersion: version,
-          capabilities: { ...capabilitiesFor(this.flavor, undefined, { threadImport: !this.v2 || this.v2ThreadImport === true }), ...promptBudgetCapabilities(this.flavor), ...(this.v2 ? this.historyStoreV2() : {}) },
+          capabilities: { ...capabilitiesFor(this.flavor, undefined, { threadImport: !this.v2 || this.v2ThreadImport === true, hasPlanQuotas: this.hasPlanQuotas === true }), ...promptBudgetCapabilities(this.flavor), ...(this.v2 ? this.historyStoreV2() : {}) },
           configPath: this.config.configPath,
         }
       }
@@ -1660,7 +1941,7 @@ export class Bridge {
         if (this.v2) {
           // OpenCode 2.x: its credentials (connectors' aside); Claude Code itself stays signed in (codeDesktop.notice).
           const { removed, notice } = await this.logoutV2(named?.[0] ?? null)
-          if (removed.length) return notice ? { codeDesktop: { notice } } : {}
+          if (removed.length) { this.quotaWatch.reset(); return notice ? { codeDesktop: { notice } } : {} }
           // One provider named: only where that one's key lives (another provider's Settings › Models key is no reason
           // to refuse; a provider with nothing stored is signed out already).
           const kept = ((await this.readAccountV2())[this.flavor.id]?.providers ?? []).filter((provider) => !provider.removable && (!named || provider.id === named[0]))
@@ -1684,13 +1965,11 @@ export class Bridge {
           const restarted = await this.restartServer().catch((error) => { this.log(`restart after sign out: ${error?.message}`); return false })
           if (!restarted) this.pendingRestart = true
         } else await this.reloadConfig()
+        this.quotaWatch.reset()
         this.notify('account/updated', { authMode: null })
         return {}
       }
-      case 'account/rateLimits/read': {
-        const empty = { limitId: null, limitName: null, primary: null, secondary: null, credits: null, individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null }
-        return { rateLimits: empty, rateLimitsByLimitId: null, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null }
-      }
+      case 'account/rateLimits/read': return this.quotaWatch.observe(await this.readRateLimits())
       case 'account/usage/read': return accountUsage(await this.usageFolds(), localDayKey(Date.now()))
       case 'codeDesktop/stats/read': return codeStats(await this.usageFolds())
       case 'codeDesktop/history/import': return this.importHistory(params)
@@ -1735,6 +2014,13 @@ export class Bridge {
       case 'codeDesktop/coreSettings/write': return this.coreSettingsWrite(params)
       case 'codeDesktop/tools/list': return this.toolsList(params)
       case 'codeDesktop/systemPrompt/preview': return this.preview(params)
+      case 'codeDesktop/contextUsage/read': {
+        const empty = { categories: {}, memoryFiles: [], mcpTools: [], agents: [] }
+        const id = typeof params?.threadId === 'string' && params.threadId ? params.threadId : null
+        if (!id) return empty
+        const data = readJson(path.join(this.config.runtimeDir, 'prompts', `${safeId(id)}.json`), null)
+        return isRecord(data?.contextBreakdown) ? data.contextBreakdown : empty
+      }
       case 'codeDesktop/sideQuestion': return this.sideQuestion(params)
       case 'codeDesktop/sideQuestion/cancel': {
         const entry = typeof params.requestId === 'string' ? this.sideQuestions.get(params.requestId) : undefined
@@ -1839,14 +2125,26 @@ export class Bridge {
       case 'thread/rollback': throw new RpcError(METHOD_NOT_FOUND, 'Use thread/revert (rewind) on this core.')
       case 'thread/compact/start': {
         const thread = await this.openThread(params.threadId)
+        const instructions = typeof params?.codeDesktop?.instructions === 'string' ? params.codeDesktop.instructions.replace(/\s+/g, ' ').trim().slice(0, 4000) : ''
         // OpenCode 2.x: POST …/compact {id} with the session's own model (v2/turns.js).
-        if (this.v2) return thread.compactV2()
+        if (this.v2) return thread.compactV2(instructions)
         if (thread.busy || thread.activeTurn) throw new RpcError(-32600, 'Wait for the current turn to finish before compacting.', { codexErrorInfo: 'activeTurnNotSteerable' })
         const model = splitModel(thread.model ?? await this.catalog.defaultId())
         if (!model) throw new RpcError(-32000, 'No model is available to compact with.')
+        const prevUsage = thread.projector.usage()
+        thread.pendingCompactionPreTokens = prevUsage.last?.totalTokens ?? 0
+        thread.pendingCompactInstructions = instructions || null
+        thread.writeRuntime()
+        const clearPendingCompact = () => {
+          if (thread.pendingCompactInstructions) {
+            thread.pendingCompactInstructions = null
+            thread.writeRuntime()
+          }
+        }
         thread.expect.push({ kind: 'compaction' })
         void this.api('POST', `/session/${encodeURIComponent(thread.id)}/summarize`, { directory: thread.cwd, body: { providerID: model.providerID, modelID: model.modelID, auto: false }, timeout: 15 * 60000 })
-          .catch((error) => thread.failExpectation('compaction', error))
+          .then(() => { clearPendingCompact() })
+          .catch((error) => { clearPendingCompact(); thread.pendingCompactionPreTokens = null; thread.failExpectation('compaction', error) })
         return {}
       }
       case 'turn/start': return (await this.openThread(params.threadId)).startTurn(params)
@@ -1897,7 +2195,36 @@ export class Bridge {
       case 'thread/queue/update': return (await this.openThread(params.threadId)).queueUpdate(params.queuedSubmissionId, params.input)
       case 'thread/queue/reorder': return (await this.openThread(params.threadId)).queueReorder(params.queuedSubmissionIds)
       case 'thread/queue/start': return (await this.openThread(params.threadId)).queueStart(params.queuedSubmissionId)
-      case 'thread/backgroundTerminals/list': return { data: [], nextCursor: null }
+      case 'thread/backgroundTerminals/list': {
+        if (!this.v2) return { data: [], nextCursor: null }
+        const id = this.requireId(params.threadId)
+        const thread = this.threads.get(id) ?? this.children.get(id)
+        const sessionID = thread?.sessionID ?? id
+        const cwd = thread?.cwd ?? this.store.get(id).cwd ?? this.homeDir()
+        const shells = await this.v2Api().then((api) => api.listShells(cwd)).catch(() => [])
+        const list = (Array.isArray(shells) ? shells : []).filter((info) => info?.metadata?.sessionID === sessionID && isRunningShellV2(info))
+        return {
+          data: list.map((info) => ({
+            itemId: info.id,
+            processId: info.id,
+            command: info.command,
+            cwd: info.cwd ?? cwd,
+            osPid: info.pid ?? null,
+            codeDesktop: { ...(Number.isFinite(info.time?.started) ? { startedAtMs: info.time.started } : Number.isFinite(info.time?.created) ? { startedAtMs: info.time.created } : {}) },
+          })),
+          nextCursor: null,
+        }
+      }
+      case 'thread/backgroundTerminals/terminate': {
+        if (!this.v2) throw new RpcError(METHOD_NOT_FOUND, `${method} is not supported by the ${this.flavor.name} core.`)
+        const id = this.requireId(params.threadId)
+        const processId = typeof params?.processId === 'string' && params.processId ? params.processId : null
+        if (!processId) throw new RpcError(INVALID_PARAMS, 'processId is required')
+        const thread = this.threads.get(id) ?? this.children.get(id)
+        const cwd = thread?.cwd ?? this.store.get(id).cwd ?? this.homeDir()
+        await this.v2Api().then((api) => api.deleteShell(processId, cwd))
+        return {}
+      }
       case 'codeDesktop/thread/permissions': {
         const live = this.threads.get(this.requireId(params.threadId))
         if (!live) return { applied: false }
@@ -1940,6 +2267,42 @@ export class Bridge {
   }
 
   // ------------------------------------------------------------------ account
+
+  /** Read active plan/provider rate-limit windows from OpenCode 2.x usage limits and fresh captured provider headers. */
+  async readRateLimits() {
+    const nowMs = Date.now()
+    const buckets = new Map()
+    const add = (entry) => {
+      if (!entry || (!entry.primary && !entry.secondary)) return
+      const id = entry.limitId || 'opencode'
+      if (!buckets.has(id)) buckets.set(id, { ...EMPTY_RATE_LIMIT, ...entry, limitId: id })
+    }
+    if (this.v2 && this.server?.url && !this.closed) {
+      try {
+        const api = await this.v2Api()
+        const raw = typeof api.usageLimits === 'function'
+          ? await api.usageLimits(this.homeDir())
+          : await api.get('/api/experimental/usage/limits', { location: this.homeDir() })
+        for (const entry of parseUsageLimitsV2(raw, nowMs)) add(entry)
+      } catch (error) {
+        if (error?.status !== 404) this.log(`rate limits v2: ${error?.message ?? error}`)
+      }
+    }
+    const saved = readJson(path.join(this.config.runtimeDir, 'rate-limits.json'), null)
+    for (const entry of parseRateLimitFile(saved, nowMs)) add(entry)
+    const list = [...buckets.values()]
+    this.hasPlanQuotas = list.length > 0
+    if (!list.length) {
+      return { rateLimits: { ...EMPTY_RATE_LIMIT }, rateLimitsByLimitId: null, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null }
+    }
+    return {
+      rateLimits: list[0],
+      rateLimitsByLimitId: Object.fromEntries(list.map((entry) => [entry.limitId, entry])),
+      rateLimitResetCredits: null,
+      accountId: null,
+      rateLimitUpsell: null,
+    }
+  }
 
   async readAccount() {
     let providers = null
@@ -2864,7 +3227,12 @@ export class Bridge {
     const sentText = Array.isArray(captured?.sent) ? captured.sent.join('\n\n') : null
     const transformed = Array.isArray(captured?.final) ? captured.final.join('\n\n') : null
     const tail = sentText && transformed && sentText.startsWith(transformed) ? sentText.slice(transformed.length) : ''
-    const parts = [systemPrompt ? fill(systemPrompt) : defaultText, instructions, thread?.custom?.developer].filter(Boolean)
+    const hasAppTools = Boolean(this.appTools && (!thread || thread.appToolsSession()))
+    const isWorkflow = thread ? this.store.get(thread.rootThread.id)?.workflowAgent === true : false
+    const isSubagent = Boolean(thread?.root)
+    const progressNote = this.flavor.id === 'opencode' && !systemPrompt && hasAppTools && !isWorkflow && !isSubagent && (!model || opencodeNeedsProgressNote(model))
+      ? OPENCODE_PROGRESS_NOTE : null
+    const parts = [systemPrompt ? fill(systemPrompt) : defaultText, instructions, thread?.custom?.developer, progressNote].filter(Boolean)
     const text = parts.join('\n') + tail
     const template = defaultText.split(cwd).join('{{cwd}}').split(parsed.modelID || '\u0000').join('{{model}}')
     let tools = []
@@ -2874,7 +3242,12 @@ export class Bridge {
     return {
       text: text || `${this.flavor.name} assembles its built-in system prompt for the model on the first request in this folder.`,
       defaultText, defaultTemplate: template, custom: Boolean(systemPrompt),
-      sections: [{ name: systemPrompt ? 'code-desktop:system-prompt' : `${this.flavor.id}:built-in`, chars: (systemPrompt ? fill(systemPrompt) : defaultText).length }, ...(instructions ? [{ name: 'code-desktop:custom-instructions', chars: instructions.length }] : []), ...(tail ? [{ name: `${this.flavor.id}:skills-and-instruction-files`, chars: tail.length }] : [])],
+      sections: [
+        { name: systemPrompt ? 'code-desktop:system-prompt' : `${this.flavor.id}:built-in`, chars: (systemPrompt ? fill(systemPrompt) : defaultText).length },
+        ...(instructions ? [{ name: 'code-desktop:custom-instructions', chars: instructions.length }] : []),
+        ...(progressNote ? [{ name: 'code-desktop:progress-guidance', chars: progressNote.length }] : []),
+        ...(tail ? [{ name: `${this.flavor.id}:skills-and-instruction-files`, chars: tail.length }] : []),
+      ],
       tools, variables: { provider: parsed.providerID || null, model: parsed.modelID || null, cwd },
       exact: Boolean(captured?.default), cwd, threadId: thread?.id ?? null,
     }
@@ -3138,6 +3511,7 @@ export class Bridge {
 
   async stop() {
     this.closed = true
+    this.quotaWatch?.stop()
     this.oauthCallbacks.close()
     // OpenCode 2.x: sign-ins being watched (v2/account.js) stop polling a server that is going away.
     if (this.v2) { for (const login of this.logins.values()) login.controller?.abort(); clearTimeout(this.v2.accountTimer); clearTimeout(this.v2.pluginTimer) }
@@ -3324,6 +3698,11 @@ export class LiveThread {
     this.lastActivity = meta.lastActivity ?? null
     this.closed = false
     this.appliedRules = null
+    this.lastEmittedPlanKey = null
+    this.pendingCompactInstructions = null
+    this.pendingCompactionPreTokens = null
+    this.compactionPreTokens = null
+    this.compactionPostTokens = null
     this.nickname = root ? (info.title ?? '').replace(/\s*\(@[^)]*\)\s*$/, '') || null : null
   }
 
@@ -3540,6 +3919,57 @@ export class LiveThread {
     return { total: { ...this.totals }, last: last ?? emptyBreakdown(), modelContextWindow: this.contextWindow(), codeDesktop: { costUsd: priced ? Math.round(cost * 1e6) / 1e6 : null } }
   }
 
+  /** Compute sub-agent stats from loaded projector history using last + total token breakdown cleanly. */
+  agentStats() {
+    if (!this.root && !this.info.parentID) return null
+    const ordered = this.projector.ordered()
+    const usage = this.projector.usage()
+    let toolUses = 0
+    let firstCreated = null
+    let lastCompleted = null
+    let hasAssistant = false
+    for (const entry of ordered) {
+      const info = entry.info
+      if (Number.isFinite(info?.time?.created) && (firstCreated === null || info.time.created < firstCreated)) firstCreated = info.time.created
+      if (info?.role === 'assistant') {
+        hasAssistant = true
+        const end = info.time?.completed ?? info.time?.created
+        if (Number.isFinite(end) && (lastCompleted === null || end > lastCompleted)) lastCompleted = end
+        for (const part of entry.parts ?? []) {
+          if (part?.type !== 'tool') continue
+          toolUses += isExecScript(part) ? (execSubParts(part).length || 1) : 1
+        }
+      }
+    }
+    if (!hasAssistant && !usage.last && !usage.total.totalTokens) return null
+    const startedAtMs = Number.isFinite(this.info.time?.created) ? this.info.time.created : firstCreated
+    const settled = !this.busy && !this.activeTurn
+    const completedAtMs = settled ? (lastCompleted ?? this.lastActivity ?? this.info.time?.updated ?? null) : null
+    const durationMs = settled && Number.isFinite(startedAtMs) && Number.isFinite(completedAtMs)
+      ? Math.max(0, completedAtMs - startedAtMs) : null
+    const lastInput = usage.last?.inputTokens ?? 0
+    const totalOutput = usage.total?.outputTokens ?? 0
+    const totalTokens = lastInput > 0 ? lastInput + totalOutput : (usage.total?.totalTokens ?? 0)
+    const tokens = totalTokens > 0 ? {
+      totalTokens,
+      inputTokens: lastInput > 0 ? lastInput : (usage.total?.inputTokens ?? 0),
+      cachedInputTokens: usage.last?.cachedInputTokens ?? usage.total?.cachedInputTokens ?? 0,
+      cacheWriteInputTokens: usage.last?.cacheWriteInputTokens ?? usage.total?.cacheWriteInputTokens ?? 0,
+      outputTokens: totalOutput,
+      reasoningOutputTokens: usage.total?.reasoningOutputTokens ?? 0,
+    } : null
+    const model = usage.model ?? this.model ?? null
+    const stats = {
+      ...(Number.isFinite(startedAtMs) ? { startedAtMs } : {}),
+      ...(Number.isFinite(completedAtMs) ? { completedAtMs } : {}),
+      ...(Number.isFinite(durationMs) ? { durationMs } : {}),
+      toolUses,
+      ...(model ? { model } : {}),
+      ...(tokens ? { tokens } : {}),
+    }
+    return Object.keys(stats).length ? stats : null
+  }
+
   threadObject({ includeTurns = false } = {}) {
     const bridge = this.bridge
     const meta = this.store.get(this.id)
@@ -3548,11 +3978,18 @@ export class LiveThread {
     const updated = Math.max(created, activity)
     const name = meta.name ?? (placeholderTitle(this.info.title, meta) ? null : this.info.title)
     const parentId = this.info.parentID ?? null
-    const model = splitModel(this.model ?? '')
+    const agentStats = parentId || this.root ? (this.agentStats() ?? (isRecord(meta.agentStats) ? meta.agentStats : null)) : null
+    const effectiveModel = this.model ?? agentStats?.model ?? null
+    const model = splitModel(effectiveModel ?? '')
+    const codeDesktop = {
+      ...(typeof this.info.share?.url === 'string' ? { shareUrl: this.info.share.url } : {}),
+      ...(this.actor ? { stoppable: false } : {}),
+      ...(agentStats ? { agentStats } : {}),
+    }
     return {
       id: this.id, sessionId: this.id, forkedFromId: meta.forkedFrom ?? null, parentThreadId: parentId,
       preview: this.projector.preview() || meta.preview || name || '', ephemeral: false, section: null, sectionEnteredAt: null, projectId: this.info.projectID ?? null,
-      historyMode: 'paginated', modelProvider: model?.providerID ?? bridge.flavor.id, model: this.model, reasoningEffort: this.effort,
+      historyMode: 'paginated', modelProvider: model?.providerID ?? bridge.flavor.id, model: effectiveModel, reasoningEffort: this.effort,
       createdAt: seconds(created), updatedAt: seconds(updated), recencyAt: seconds(updated),
       status: this.status(), path: null, cwd: this.cwd, cliVersion: `${bridge.flavor.id} ${bridge.agentVersion()}`, originator: null,
       source: parentId ? { subAgent: { thread_spawn: { parent_thread_id: parentId, depth: this.depth(), agent_path: null, agent_nickname: this.nickname, agent_role: null } } } : 'appServer',
@@ -3561,7 +3998,7 @@ export class LiveThread {
       // The session's public share link (OpenCode /share), for the session menu's Copy share link / Stop sharing.
       // stoppable false: a MiMo actor shares its parent's session, and MiMo can only abort the whole session (every
       // actor and the main turn), so the app offers no Stop for one sub-agent (turn/interrupt refuses it too).
-      ...(typeof this.info.share?.url === 'string' || this.actor ? { codeDesktop: { ...(typeof this.info.share?.url === 'string' ? { shareUrl: this.info.share.url } : {}), ...(this.actor ? { stoppable: false } : {}) } } : {}),
+      ...(Object.keys(codeDesktop).length ? { codeDesktop } : {}),
       ...(parentId ? { canAcceptDirectInput: false } : {}),
     }
   }
@@ -3600,14 +4037,27 @@ export class LiveThread {
     return { data: page.map((turn) => this.projector.snapshot(turn, view)), nextCursor: start + size < ordered.length ? `after:${page.at(-1).id}` : null, backwardsCursor: null }
   }
 
+  /** Emit turn/plan/updated from the projector's unified plan, deduplicated across calls. */
+  syncPlanFromProjector(turnId, { force = false } = {}) {
+    const plan = this.projector.plan()
+    if (!Array.isArray(plan)) return false
+    const key = JSON.stringify(plan)
+    if (!force && key === this.lastEmittedPlanKey) return false
+    this.lastEmittedPlanKey = key
+    this.emit('turn/plan/updated', { threadId: this.id, turnId: turnId ?? this.activeTurn?.id ?? '', explanation: null, plan })
+    return true
+  }
+
   /** Replay what only live notifications carry (context usage, the plan) after a resume. */
   replay() {
     const usage = this.projector.usage()
     const turns = this.turns()
     const lastTurn = turns.at(-1)?.id ?? ''
     if (usage.last) this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId: usage.lastTurnId ?? lastTurn, tokenUsage: this.tokenUsage(usage.last) })
-    const plan = this.projector.plan()
-    const send = () => { if (plan?.length) this.emit('turn/plan/updated', { threadId: this.id, turnId: lastTurn, explanation: null, plan }) }
+    const send = () => {
+      const plan = this.projector.plan()
+      if (plan?.length) this.syncPlanFromProjector(lastTurn, { force: true })
+    }
     // MiMo keeps its work items in its task table (the `task` tool), not in todowrite parts: ask it again.
     if (this.flavor.id === 'mimo') void this.mimoTasks(lastTurn).then((sent) => { if (!sent) send() })
     else send()
@@ -3686,7 +4136,7 @@ export class LiveThread {
     const root = this.rootThread
     const appSession = this.appToolsSession()
     const subagentDenies = this.root && appSession
-      ? subagentAppToolDenies(this.subagentName(), this.bridge.appTools, this.bridge.devtools).map((permission) => ({ permission, pattern: '*', action: 'deny' }))
+      ? subagentAppToolDenies(this.subagentName(), this.bridge.appTools, this.bridge.devtools, { isSubagent: true }).map((permission) => ({ permission, pattern: '*', action: 'deny' }))
       : []
     const deny = [
       ...denyRules(root.tools, this.bridge.flavor, { appTools: this.bridge.appTools, devtools: this.bridge.devtools, appToolsSession: appSession }),
@@ -3749,8 +4199,9 @@ export class LiveThread {
     // workflow) go with the session's own.
     // With the user's own system prompt nothing the system wrote goes with it (root.custom.systemPrompt).
     const appToolsText = this.bridge.flavor.id === 'mimo' && !root.custom?.systemPrompt && hasAppTools ? this.bridge.appTools?.instructions ?? null : null
+    const effectiveModel = (typeof this.turnModel === 'function' ? this.turnModel() : null) || root.model
     const progressNote = this.bridge.flavor.id === 'opencode' && !root.custom?.systemPrompt && hasAppTools
-      && this.bridge.store.get(root.id)?.workflowAgent !== true && opencodeNeedsProgressNote(root.model)
+      && this.bridge.store.get(root.id)?.workflowAgent !== true && (!effectiveModel || opencodeNeedsProgressNote(effectiveModel))
       ? OPENCODE_PROGRESS_NOTE : null
     const instructions = [root.custom?.instructions, root.custom?.developer, appToolsText, progressNote].filter(Boolean).join('\n\n') || null
     // An agent whose ruleset grants the mode (flavor.modeRules) keeps the rules of the mode a prompt loop
@@ -3767,6 +4218,8 @@ export class LiveThread {
       modelParams: root.custom?.modelParams ?? null, sandbox: sandboxPolicy(root.permission, { cwd: root.cwd, tmp: this.bridge.tmpRoots }), editGuard,
       // OpenClaude Desktop's tools: the plugin names the app thread (the root, for a sub-agent) on each call of one of them.
       ...(hasAppTools ? { appTools: { prefix: appToolsPrefix(this.bridge.appTools), session: appSession } } : {}),
+      // One-shot /compact instructions (thread/compact/start codeDesktop.instructions), read by the plugin's compact hook.
+      ...(this.pendingCompactInstructions ? { compactInstructions: this.pendingCompactInstructions } : {}),
       // OpenCode 2.x: the plugin's permission.evaluate answers from the mode in-process (v2/plugin.js).
       ...(this.bridge.v2 ? { policy: this.policyV2() } : {}),
       // OpenCode 2.x's prompt budget switches, each only when set (v2/plugin.js session context): the tool selection,
@@ -4284,7 +4737,19 @@ export class LiveThread {
         this.usageSeen ??= new Set()
         this.usageSeen.add(info.id)
         addBreakdown(this.totals, breakdown)
-        this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId: turnId ?? '', tokenUsage: this.tokenUsage(breakdown) })
+        if (info.summary) {
+          // A 1.x compaction summary call carries the full pre-compaction input; do not overwrite the live context ring with it.
+          const summaryTokens = Number.isFinite(info.tokens?.output) && info.tokens.output > 0 ? info.tokens.output : breakdown.outputTokens
+          const preTokens = this.compactionPreTokens || breakdown.inputTokens || 0
+          if (preTokens > 0) this.compactionPreTokens = preTokens
+          if (summaryTokens > 0) {
+            if (preTokens > 0 && summaryTokens < preTokens) this.compactionPostTokens = summaryTokens
+            const reduced = { ...emptyBreakdown(), inputTokens: summaryTokens, totalTokens: summaryTokens }
+            this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId: turnId ?? '', tokenUsage: this.tokenUsage(reduced) })
+          }
+        } else {
+          this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId: turnId ?? '', tokenUsage: this.tokenUsage(breakdown) })
+        }
       }
     }
   }
@@ -4305,18 +4770,42 @@ export class LiveThread {
       }
       if (part.type === 'compaction') {
         const turnId = this.turnOf.get(message.info.id) ?? this.activeTurn?.id
-        this.emitItem(turnId, { type: 'contextCompaction', id: part.id }, { done: false })
+        const preTokens = Number.isFinite(this.pendingCompactionPreTokens) && this.pendingCompactionPreTokens > 0
+          ? this.pendingCompactionPreTokens
+          : (this.projector.usage().last?.totalTokens ?? 0)
+        this.pendingCompactionPreTokens = null
+        this.compactionPreTokens = preTokens > 0 ? preTokens : null
+        this.compactionPostTokens = null
+        this.emitItem(turnId, { type: 'contextCompaction', id: part.id, ...(preTokens > 0 ? { preTokens } : {}) }, { done: false })
       }
       return
     }
     const turnId = this.turnOf.get(message.info.id) ?? this.turnOf.get(message.info.parentID) ?? this.activeTurn?.id
     if (!turnId) return
     if (part.type === 'tool' && part.tool === 'StructuredOutput') return
+    // OpenCode 1.x emits pending parts with empty input while streaming tool args; wait until arguments arrive (running/completed)
+    // so the UI receives the real command/description/todos on item/started instead of a blank "Running a command" row.
+    if (part.type === 'tool' && part.state?.status === 'pending') {
+      const inp = part.state?.input
+      const empty = !inp || typeof inp !== 'object' || Object.keys(inp).length === 0
+      if (part.tool === 'bash' || part.tool === 'shell' || part.tool === 'exec') {
+        if (empty || (!inp.command && !inp.cmd && !inp.script && !inp.code)) return
+      } else if (part.tool === 'todowrite') {
+        if (empty || !Array.isArray(inp.todos) || !inp.todos.length) return
+      }
+    }
     const items = this.projector.itemsOf(part, message)
     if (!items.length) return
     const done = part.type === 'tool' ? ['completed', 'error'].includes(part.state?.status) : Boolean(part.time?.end)
     if (items.length > 1 || isExecScript(part)) this.emitExec(turnId, part, items, done)
     else this.emitItem(turnId, items[0], { done })
+    if (part.type === 'tool') {
+      const servers = this.bridge.knownMcpNames(this.cwd)
+      const planChanged = isExecScript(part)
+        ? execSubParts(part).some((sub) => sub.state?.status === 'completed' && planToolKind(sub.tool, servers))
+        : part.state?.status === 'completed' && Boolean(planToolKind(part.tool, servers))
+      if (planChanged) this.syncPlanFromProjector(turnId)
+    }
     if (part.type === 'tool' && part.tool === 'task' && this.flavor.id === 'mimo' && done) void this.mimoTasks(turnId)
     if (items[0]?.workflowRun?.runId) this.watchWorkflow(items[0].workflowRun.runId, part, items[0].workflowRun)
     // The model resumed a run an earlier call of this thread started (its resume call is a tool row): that card follows it.
@@ -4638,16 +5127,36 @@ export class LiveThread {
     for (const item of turn?.items ?? []) {
       const state = this.items.get(item.id)
       if (state?.completed || item.type === 'userMessage' || item.type === 'enteredReviewMode' || this.isRunningShellV2?.(item.id)) continue
-      if (item === finalAnswer || item.type === 'exitedReviewMode' || item.type === 'contextCompaction' || state?.started) this.emitItem(active.id, item, { done: true })
+      if (item.type === 'contextCompaction') {
+        const preTokens = Number.isFinite(item.preTokens) ? item.preTokens : (Number.isFinite(this.compactionPreTokens) && this.compactionPreTokens > 0 ? this.compactionPreTokens : undefined)
+        const postTokens = Number.isFinite(item.postTokens) ? item.postTokens
+          : (Number.isFinite(this.compactionPostTokens) && this.compactionPostTokens >= 0 && (preTokens === undefined || this.compactionPostTokens < preTokens) ? this.compactionPostTokens : undefined)
+        const enriched = { ...item, ...(preTokens !== undefined ? { preTokens } : {}), ...(postTokens !== undefined ? { postTokens } : {}) }
+        this.emitItem(active.id, enriched, { done: true })
+        continue
+      }
+      if (item === finalAnswer || item.type === 'exitedReviewMode' || state?.started) this.emitItem(active.id, item, { done: true })
     }
     this.activeTurn = null
     this.interrupted = false
     this.forceStatus = null
     this.turnError = null
+    this.compactionPreTokens = null
+    this.compactionPostTokens = null
+    if (this.pendingCompactInstructions) {
+      this.pendingCompactInstructions = null
+      this.writeRuntime()
+    }
     const completed = Date.now()
     this.lastActivity = completed
-    this.store.update(this.id, { lastActivity: completed })
-    this.emit('turn/completed', { threadId: this.id, turn: { id: active.id, items: [], itemsView: 'notLoaded', status, error, startedAt: seconds(active.startedMs), completedAt: seconds(completed), durationMs: Math.max(0, completed - active.startedMs) } })
+    const childStats = (this.root || this.info.parentID) ? this.agentStats() : null
+    this.store.update(this.id, {
+      lastActivity: completed,
+      ...(childStats ? { agentStats: childStats, ...(childStats.model ? { model: childStats.model } : {}) } : {}),
+    })
+    const completedTurn = { id: active.id, items: [], itemsView: 'notLoaded', status, error, startedAt: seconds(active.startedMs), completedAt: seconds(completed), durationMs: Math.max(0, completed - active.startedMs) }
+    this.emit('turn/completed', { threadId: this.id, turn: completedTurn })
+    if (!this.root && !this.actor) this.bridge.quotaWatch?.turnCompleted(completedTurn)
     this.publishStatus()
     for (const id of this.items.keys()) if (!this.isRunningShellV2?.(id)) this.items.delete(id)
     if (continuing) return

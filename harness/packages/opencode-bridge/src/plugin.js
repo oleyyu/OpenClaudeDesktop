@@ -192,6 +192,13 @@ export const CodeDesktop = async () => ({
       }
     }
   },
+  "experimental.session.compacting": async (input, output) => {
+    const cfg = read(input && input.sessionID)
+    const instructions = cfg && typeof cfg.compactInstructions === "string" ? cfg.compactInstructions.trim() : ""
+    if (!instructions || !output) return
+    if (!Array.isArray(output.context)) output.context = []
+    output.context.push(instructions)
+  },
   "shell.env": async (input, output) => {
     const id = input && input.sessionID
     const config = id ? await waitFor(id, 3000) : null

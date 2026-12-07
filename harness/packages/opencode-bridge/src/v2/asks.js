@@ -106,6 +106,84 @@ export function formAnswerV2(fields, answers) {
   return answer
 }
 
+/** v2 MCP elicitation Form.Field[] → JSON Schema object for Codex mcpServer/elicitation/request (mode: 'form'). */
+export function elicitationSchemaOfFormV2(fields) {
+  const properties = {}
+  const required = []
+  for (const field of Array.isArray(fields) ? fields : []) {
+    if (!isRecord(field) || typeof field.key !== 'string' || !field.key || field.hidden === true || field.type === 'external') continue
+    if (field.required === true) required.push(field.key)
+    const base = {
+      ...(typeof field.title === 'string' && field.title ? { title: field.title } : {}),
+      ...(typeof field.description === 'string' && field.description ? { description: field.description } : {}),
+      ...(field.default !== undefined ? { default: field.default } : {}),
+    }
+    if (field.type === 'boolean') {
+      properties[field.key] = { ...base, type: 'boolean' }
+    } else if (field.type === 'number' || field.type === 'integer') {
+      properties[field.key] = {
+        ...base,
+        type: field.type,
+        ...(Number.isFinite(field.minimum) ? { minimum: field.minimum } : {}),
+        ...(Number.isFinite(field.maximum) ? { maximum: field.maximum } : {}),
+      }
+    } else if (field.type === 'multiselect') {
+      const options = Array.isArray(field.options) ? field.options : []
+      const hasLabels = options.some((option) => typeof option?.label === 'string' && option.label && option.label !== option.value)
+      properties[field.key] = {
+        ...base,
+        type: 'array',
+        items: hasLabels
+          ? { anyOf: options.map((option) => ({ const: String(option?.value ?? ''), title: String(option?.label ?? option?.value ?? '') })) }
+          : { type: 'string', enum: options.map((option) => String(option?.value ?? '')) },
+        ...(Number.isInteger(field.minItems) ? { minItems: field.minItems } : {}),
+        ...(Number.isInteger(field.maxItems) ? { maxItems: field.maxItems } : {}),
+      }
+    } else {
+      const options = Array.isArray(field.options) && field.options.length ? field.options : null
+      const hasLabels = options ? options.some((option) => typeof option?.label === 'string' && option.label && option.label !== option.value) : false
+      properties[field.key] = {
+        ...base,
+        type: 'string',
+        ...(typeof field.format === 'string' && field.format ? { format: field.format } : {}),
+        ...(Number.isInteger(field.minLength) ? { minLength: field.minLength } : {}),
+        ...(Number.isInteger(field.maxLength) ? { maxLength: field.maxLength } : {}),
+        ...(typeof field.pattern === 'string' && field.pattern ? { pattern: field.pattern } : {}),
+        ...(options
+          ? hasLabels
+            ? { oneOf: options.map((option) => ({ const: String(option?.value ?? ''), title: String(option?.label ?? option?.value ?? '') })) }
+            : { enum: options.map((option) => String(option?.value ?? '')) }
+          : {}),
+      }
+    }
+  }
+  return { type: 'object', properties, ...(required.length ? { required } : {}) }
+}
+
+/** Codex mcpServer/elicitation/request content → v2 Form.Answer, filtered & typed against the form's fields. */
+export function elicitationAnswerV2(fields, content) {
+  const answer = {}
+  if (!isRecord(content)) return answer
+  for (const field of Array.isArray(fields) ? fields : []) {
+    if (!isRecord(field) || typeof field.key !== 'string' || field.type === 'external') continue
+    if (!Object.prototype.hasOwnProperty.call(content, field.key)) continue
+    const raw = content[field.key]
+    if (raw === undefined || raw === null) continue
+    if (field.type === 'boolean') {
+      if (typeof raw === 'boolean') answer[field.key] = raw
+    } else if (field.type === 'number' || field.type === 'integer') {
+      const num = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN
+      if (Number.isFinite(num)) answer[field.key] = field.type === 'integer' ? Math.trunc(num) : num
+    } else if (field.type === 'multiselect') {
+      if (Array.isArray(raw)) answer[field.key] = raw.map(String)
+    } else {
+      const text = String(raw)
+      if (text !== '' || field.required !== true) answer[field.key] = text
+    }
+  }
+  return answer
+}
+
 export const ASKS_V2 = {
   /** permission.* / form.* of this session (handleEventV2; reloadedV2 hands the open ones in again). */
   onAskV2(event) {
@@ -259,11 +337,12 @@ export const ASKS_V2 = {
 
   async formV2(form) {
     if (!isRecord(form) || typeof form.id !== 'string') return
+    if (form.metadata?.kind === 'mcp-elicitation') return this.elicitationV2(form)
     const root = this.rootThread
     const api = await this.bridge.v2Api()
     const base = sessionRoute(form.sessionID ?? this.sessionID, `/form/${encodeURIComponent(form.id)}`)
     const cancel = (message) => this.answerAskV2(form.id, () => api.delete(base, { query: { message } }))
-    // Only the question tool's forms have a card (MCP elicitations, a web search provider's set-up have none yet).
+    // Only question and MCP elicitation forms have cards (other form kinds like websearch setup are cancelled).
     if (form.metadata?.kind !== 'question') return cancel(OTHER_FORM_V2)
     if (root.noUser()) return cancel(UNATTENDED_V2)
     const fields = (Array.isArray(form.fields) ? form.fields : []).filter((field) => isRecord(field) && typeof field.key === 'string' && field.hidden !== true)
@@ -288,12 +367,66 @@ export const ASKS_V2 = {
     }
   },
 
+  /** An MCP elicitation form (metadata.kind 'mcp-elicitation', form or url mode) → Codex mcpServer/elicitation/request. */
+  async elicitationV2(form, { location = null } = {}) {
+    if (!isRecord(form) || typeof form.id !== 'string') return
+    const root = this.rootThread
+    const api = await this.bridge.v2Api()
+    const sessionID = typeof form.sessionID === 'string' && form.sessionID ? form.sessionID : this.sessionID
+    const base = sessionRoute(sessionID, `/form/${encodeURIComponent(form.id)}`)
+    const opts = location ? { location } : {}
+    const cancel = (message) => this.answerAskV2(form.id, () => api.delete(base, { query: { message }, ...opts }))
+    if (root.noUser()) return cancel(UNATTENDED_V2)
+    const fields = (Array.isArray(form.fields) ? form.fields : []).filter((field) => isRecord(field) && typeof field.key === 'string')
+    const externalField = fields.find((field) => field.type === 'external' && typeof field.url === 'string' && field.url)
+    const isUrl = Boolean(externalField)
+    const serverName = typeof form.metadata?.server === 'string' && form.metadata.server ? form.metadata.server : 'MCP Server'
+    const message = typeof form.metadata?.message === 'string' && form.metadata.message
+      ? form.metadata.message
+      : (typeof form.title === 'string' ? form.title : '')
+    const tool = isRecord(form.metadata?.tool) ? form.metadata.tool : null
+    const part = this.toolPartForV2(tool)
+    const turnId = root.activeTurn?.id ?? this.turnOf.get(part?.messageID) ?? ''
+    const itemId = part?.id ?? tool?.id ?? null
+    const reqParams = {
+      threadId: root.id,
+      turnId,
+      ...(itemId ? { itemId } : {}),
+      serverName,
+      mode: isUrl ? 'url' : 'form',
+      message,
+      ...(isUrl
+        ? {
+            url: externalField.url,
+            ...(typeof form.metadata?.elicitationID === 'string' && form.metadata.elicitationID ? { elicitationId: form.metadata.elicitationID } : {}),
+          }
+        : { requestedSchema: elicitationSchemaOfFormV2(fields) }),
+    }
+    while (!this.closed && !root.settledV2?.has(form.id)) {
+      const response = await root.clientRequest('mcpServer/elicitation/request', reqParams, 'waitingOnUserInput', form.id)
+      if (!response || response.action !== 'accept') {
+        if (root.settledV2?.has(form.id)) return
+        return cancel(response?.action === 'decline' ? DECLINED_V2 : DISMISSED_V2)
+      }
+      const answer = isUrl ? { [externalField.key]: true } : elicitationAnswerV2(fields, response.content)
+      try {
+        await this.answerAskV2(form.id, () => api.post(`${base}/reply`, { answer }, opts))
+        return
+      } catch (error) {
+        this.bridge.log(`elicitation reply ${form.id}: ${error?.message}`)
+        const stillOpen = await api.get(sessionRoute(sessionID, '/form'), opts).catch(() => null)
+        if (!Array.isArray(stillOpen)) throw error
+        if (!stillOpen.some((entry) => entry?.id === form.id)) return
+      }
+    }
+  },
+
   /** Keep a submitted answer across transient errors. A still-open ask can be presented again on resync. */
   async answerAskV2(id, send) {
     for (const retry of [true, false]) {
       if ((!retry && this.closed) || this.rootThread.settledV2?.has(id)) return
       try { await send(); return } catch (error) {
-        if (error?.status === 404) return
+        if (error?.status === 404 || error?.status === 409) return
         if (!retry || (error?.status && error.status < 500 && error.status !== 429)) throw error
         await sleep(100)
       }
@@ -382,15 +515,57 @@ function changesOfFilesV2(files, cwd) {
   }))
 }
 
+function matchGlobalElicitationThreadV2(bridge, directory, serverName) {
+  const sameDir = (cwd) => {
+    if (!directory) return true
+    if (typeof cwd !== 'string' || !cwd) return false
+    return cwd === directory || path.resolve(cwd) === path.resolve(directory)
+  }
+  const all = [...(bridge.threads?.values() ?? []), ...(bridge.children?.values() ?? [])].filter((thread) => thread && !thread.closed && sameDir(thread.cwd))
+  if (!all.length) return null
+  const active = all.filter((thread) => thread.busy || thread.activeTurn)
+  if (active.length) {
+    if (typeof serverName === 'string' && serverName) {
+      const prefix = `${serverName.replace(/[^a-zA-Z0-9_-]/g, '_')}_`
+      const calling = active.find((thread) => {
+        for (const entry of [...(thread.projector?.messages?.values() ?? [])].reverse()) {
+          if (entry?.parts?.some((part) => part?.type === 'tool' && part.state?.status === 'running' && typeof part.tool === 'string' && part.tool.startsWith(prefix))) return true
+        }
+        return false
+      })
+      if (calling) return calling
+    }
+    return active.sort((a, b) => (b.lastActivity ?? 0) - (a.lastActivity ?? 0))[0]
+  }
+  if (!directory) return null
+  const roots = all.filter((thread) => !thread.root)
+  return roots.sort((a, b) => (b.lastActivity ?? 0) - (a.lastActivity ?? 0))[0] ?? null
+}
+
 /**
- * (Bridge) An ask of no session: a form v2 could not attribute ("global": an MCP elicitation) has no card yet and is
- * cancelled with a message, in the location it came from.
+ * (Bridge) An ask of no session ("global"): MCP elicitations are matched to an active thread in the form's location and
+ * presented via Codex mcpServer/elicitation/request; unmatched or other global forms are cancelled with a message.
  */
 export async function globalAskV2(bridge, event) {
+  if (event.type === 'form.replied' || event.type === 'form.cancelled') {
+    const id = event.data?.id
+    if (typeof id !== 'string' || !id) return
+    for (const thread of bridge.threads?.values() ?? []) {
+      if (thread.asksV2?.has(id) || thread.pendingFor?.(id)) thread.settleAskV2?.(id, 'Answered.')
+    }
+    return
+  }
   if (event.type !== 'form.created') return
   const form = event.data?.form
   if (!isRecord(form) || typeof form.id !== 'string') return
+  if (form.metadata?.kind === 'mcp-elicitation') {
+    const thread = matchGlobalElicitationThreadV2(bridge, event.directory ?? null, form.metadata?.server)
+    if (thread) {
+      thread.askOnceV2(form.id, () => thread.elicitationV2(form, { location: event.directory ?? null }))
+      return
+    }
+  }
   const api = await bridge.v2Api()
   await api.delete(sessionRoute('global', `/form/${encodeURIComponent(form.id)}`), { query: { message: OTHER_FORM_V2 }, ...(event.directory ? { location: event.directory } : {}) })
-    .catch((error) => { if (error?.status !== 404) bridge.log(`form ${form.id}: ${error?.message}`) })
+    .catch((error) => { if (error?.status !== 404 && error?.status !== 409) bridge.log(`form ${form.id}: ${error?.message}`) })
 }

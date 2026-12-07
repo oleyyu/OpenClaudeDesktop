@@ -286,8 +286,8 @@ export class BridgeConfig {
   }
 
   /**
-   * Any `agent.explore.permission` / `agent.general.permission` in the user's own global OpenCode configs, in OpenCode's
-   * merge order, so the bridge's static sub-agent MCP scoping preserves the user's existing rules (string shorthands too).
+   * Any `agent.explore` / `agent.general` permissions (and `agent.worker` fields + permissions) in the user's own global
+   * OpenCode configs, in OpenCode's merge order, so the bridge's static sub-agent MCP scoping preserves the user's rules.
    */
   userSubagentPermissions() {
     const home = this.homeDir()
@@ -300,10 +300,16 @@ export class BridgeConfig {
       try { text = fs.readFileSync(file, 'utf8') } catch { continue }
       const value = parseJsonc(text)
       if (!isRecord(value) || !isRecord(value.agent)) continue
-      for (const name of ['explore', 'general']) {
-        const perm = value.agent[name]?.permission
-        if (typeof perm === 'string' && ['allow', 'ask', 'deny'].includes(perm)) out[name] = { permission: { '*': perm } }
-        else if (isRecord(perm)) out[name] = { permission: merge(out[name]?.permission ?? {}, perm) }
+      for (const name of ['explore', 'general', 'worker']) {
+        const entry = value.agent[name]
+        if (!isRecord(entry)) continue
+        if (name === 'worker') {
+          const { permission: _ignored, ...rest } = entry
+          out.worker = { ...(out.worker ?? {}), ...rest }
+        }
+        const perm = entry.permission
+        if (typeof perm === 'string' && ['allow', 'ask', 'deny'].includes(perm)) out[name] = { ...(out[name] ?? {}), permission: { '*': perm } }
+        else if (isRecord(perm)) out[name] = { ...(out[name] ?? {}), permission: merge(out[name]?.permission ?? {}, perm) }
       }
     }
     return out
@@ -382,12 +388,12 @@ export class BridgeConfig {
         if (isRecord(extra)) {
           if (appTools && isRecord(extra.agent)) {
             const normalized = { ...extra, agent: { ...extra.agent } }
-            for (const name of ['explore', 'general']) {
+            for (const name of ['explore', 'general', 'worker']) {
               const perm = normalized.agent[name]?.permission
               if (typeof perm === 'string' && ['allow', 'ask', 'deny'].includes(perm)) normalized.agent[name] = { ...normalized.agent[name], permission: { '*': perm } }
             }
             config = merge(config, normalized)
-            config = merge(config, { agent: opencodeSubagentOverlay(appTools, devtools) })
+            config = merge(config, { agent: opencodeSubagentOverlay(appTools, devtools, config.agent) })
           } else config = merge(config, extra)
         }
       } catch {}
