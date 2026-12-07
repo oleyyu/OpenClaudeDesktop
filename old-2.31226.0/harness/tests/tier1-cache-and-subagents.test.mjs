@@ -332,12 +332,12 @@ test('Rank 6: system-prompt assembly enforces [...builtinsInRegOrder, ...otherMc
 // ---------------------------------------------------------------------------
 
 test('Rank 8 (unit): shareAppTools snapshots allowed tools once, drops root-only UI/turn-plan/load_tools/ReportFindings + serverInstructions, and skips workflow members', async () => {
-  for (const denied of ['update_plan', 'wrap_up', 'load_tools', 'ReportFindings', 'Workflow', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode', 'RequestCredential', 'ScheduleWakeup', 'Monitor', 'MonitorStop', 'CronCreate', 'set_session_title', 'mark_chapter', 'start_session', 'hand_off_to_session', 'list_start_targets', 'send_message', 'SendMessage']) {
+  for (const denied of ['update_plan', 'wrap_up', 'load_tools', 'ReportFindings', 'show_widget', 'read_me', 'SendUserFile', 'Workflow', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode', 'RequestCredential', 'ScheduleWakeup', 'Monitor', 'MonitorStop', 'CronCreate', 'set_session_title', 'mark_chapter', 'start_session', 'hand_off_to_session', 'list_start_targets', 'send_message', 'SendMessage']) {
     assert.equal(SUBAGENT_DENIED_APP_TOOL_NAMES.has(denied), true, `${denied} must be denied for subagents`)
     assert.equal(isSubagentAllowedAppTool(`mcp__code_desktop__${denied}`), false)
   }
   for (const turnTool of SUBAGENT_TURN_TOOLS) assert.equal(isSubagentAllowedAppTool(turnTool), false)
-  for (const allowed of ['ping', 'navigate', 'screenshot', 'read_page', 'show_widget', 'read_terminal']) {
+  for (const allowed of ['ping', 'navigate', 'screenshot', 'read_page', 'read_terminal']) {
     assert.equal(isSubagentAllowedAppTool(`mcp__code_desktop__${allowed}`), true, `${allowed} must remain allowed for subagents`)
   }
 

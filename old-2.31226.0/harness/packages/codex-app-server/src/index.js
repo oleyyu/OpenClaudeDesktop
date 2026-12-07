@@ -84,7 +84,7 @@ import { goalMutate, goalViewOf, setGoal, threadGoal } from './goals.js'
 import { coreSettingsRead, coreSettingsWrite } from './core-settings.js'
 import { exportSessionLog, sessionLogExportReady } from './session-log-export.js'
 import { REMOTE_PATH_REFUSAL, SessionGrants, UNSANDBOXED_READ_ONLY_REASON, UNSANDBOXED_READ_ONLY_REFUSAL, acceptsEdit, applyPermissions as applyThreadPermissions, applyPreset as applyThreadPreset, approvalAnswer, approvalDecision, childApproval, childDecision, livePermissions, preExecuteDecision, remotePathArgument, rootThreadFor, syncPlanMode, unsandboxedReadOnly, updatePermission } from './approval.js'
-import { sourceFilter, threadLineage } from './subagents.js'
+import { SUBAGENT_WORKER_TOOL, installSubagentWorker, sourceFilter, threadLineage } from './subagents.js'
 import { afterPlanPermission, approvedAfterPlan, codexQuestions, harnessAnswer, isPlanApproval, questionFailure, questionItemId } from './questions.js'
 import { DEEPSEEK_KEY_REF, accountReadResponse, providerAccountResponse } from './account.js'
 import { UsageCache, accountTokenUsage, codeStats, localDayKey, sessionUsageSummaries } from './usage.js'
@@ -105,7 +105,7 @@ import { importMessages, importSeed, importedFromOf } from './thread-import.js'
 import { rewindAppends, rewindBoundary, rewindRuns } from './rewind.js'
 import { REVIEW_FIELD, reviewRequest } from './review.js'
 import { executeCommand, listedCommands } from './commands.js'
-import { appToolsServer, boundedReady, installAppTools, shareAppTools } from './app-tools.js'
+import { appToolsServer, boundedReady, installAppTools, installLightweightSubagentIsolation, isLightweightSubagentScope, isWorkflowMemberScope, shareAppTools } from './app-tools.js'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 
 export const name = 'codex-app-server'
@@ -180,6 +180,8 @@ export function apply(ctx, config) {
   const runnerRole = process.env.CODE_DESKTOP_WORKFLOW_RUNNER === '1'
   // OpenClaude Desktop's own tools server (app-tools.js): one scoped client per thread's agent, or null.
   const appTools = appToolsServer(process.env)
+  // Zero-MCP lightweight worker delegation tool (subagents.js): mounted on interactive cores only.
+  if (!runnerRole) ctx.on('dispose', installSubagentWorker(ctx))
   // Per-session usage folds for account/usage/read and codeDesktop/stats/read (usage.js), loaded on first use.
   let usageCache
   let usageRead = null
@@ -614,8 +616,27 @@ export function apply(ctx, config) {
   // Sub-agents (at any depth) of a live root thread get OpenClaude Desktop's tools too, named by the root thread: they act
   // on the session the user sees (its preview and terminals), as Claude Code's sub-agents inherit the session's MCP
   // tools. They borrow the root's client (app-tools.js shareAppTools): a 16-agent workflow starts no server of its own.
+  // Lightweight workers (`subagent_worker`) skip MCP/code_desktop inheritance completely (zero-MCP isolation); workflow
+  // member agents omit `code_desktop` and also hide `subagent_worker` alongside `dsh-workflow-ptc`'s child exclusions.
   // Workflows are one level deep: a sub-agent's Workflow call is refused at pre-execute.
   // Sub-agents of a thread with a custom system prompt get it too (system-prompt.js installSubagentSystemPrompt).
+  const isolatedAgents = new WeakSet()
+  ctx.on('agent/created', ({ agent }) => {
+    try {
+      if (!agent?.ctx || isolatedAgents.has(agent) || agent.session?.header?.origin !== 'subagent') return
+      if (isWorkflowMemberScope(agent.ctx)) {
+        isolatedAgents.add(agent)
+        try { agent.ctx.get?.('tools')?.restrict?.({ exclude: [SUBAGENT_WORKER_TOOL] }) } catch {}
+        return
+      }
+      if (isLightweightSubagentScope(agent.ctx)) {
+        isolatedAgents.add(agent)
+        installLightweightSubagentIsolation(agent.ctx)
+      }
+    } catch (error) {
+      logger.warn(`sub-agent isolation ${agent?.id}: ${errorChain(error)}`)
+    }
+  })
   const promptAgents = new WeakSet()
   ctx.on('agent/created', ({ agent }) => {
     try {
@@ -1208,7 +1229,7 @@ export function apply(ctx, config) {
         scope = agentCtx
         installModelSelection(agentCtx, selectionRef)
         if (instructions) attachDeveloperInstructions(agentCtx, instructions)
-        installCustomization(agentCtx, customRef, { catalog })
+        installCustomization(agentCtx, customRef, { catalog, efficiencyGuidance: !runnerRole })
         toolGate = installToolGate(agentCtx, toolRef, toolGateOptions())
         appReady = installAppTools(agentCtx, appTools, { session: sessionId, cwd, logger })
       },
@@ -1276,7 +1297,7 @@ export function apply(ctx, config) {
             ? { provider: logged.config.provider, model: logged.config.model, ...(logged.config.reasoningEffort && logged.adapterDefaults?.reasoningEffort !== true ? { reasoningEffort: logged.config.reasoningEffort } : {}) }
             : { ...route }
           installModelSelection(agentCtx, selectionRef)
-          installCustomization(agentCtx, customRef, { catalog })
+          installCustomization(agentCtx, customRef, { catalog, efficiencyGuidance: !runnerRole })
           toolGate = installToolGate(agentCtx, toolRef, toolGateOptions())
           appReady = installAppTools(agentCtx, appTools, { session: threadId, cwd: agent.session.header?.cwd ?? header.cwd, logger })
         },

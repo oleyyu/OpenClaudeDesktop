@@ -19,7 +19,7 @@
 import net from "node:net";
 import readline from "node:readline";
 import instructionsModule from "./agent-tools-instructions.cjs";
-import { opencodeThread } from "./agent-tools-opencode.mjs";
+import { opencodeSession } from "./agent-tools-opencode.mjs";
 
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const SERVER_INFO = { name: "code-desktop", title: "OpenClaude Desktop", version: "1.0.0" };
@@ -165,11 +165,13 @@ async function handle(message) {
       // A core that runs one server for several sessions (OpenCode: one per folder) names the session per call: its
       // plugin adds this argument, which never reaches the tool (OpenCode 1.x, MiMo); OpenCode 2.x drops such an
       // argument itself and names the session in _meta instead.
-      const named = typeof args.__code_desktop_session === "string" ? args.__code_desktop_session : opencodeThread(meta);
+      const opencode = typeof args.__code_desktop_session === "string" ? null : opencodeSession(meta);
+      const named = typeof args.__code_desktop_session === "string" ? args.__code_desktop_session : (opencode?.session ?? null);
       delete args.__code_desktop_session;
       try {
         // Codex names the call too (_meta.callId, _meta.itemId: its transcript item), so a workflow's card sits at its call.
         const id200 = (value) => (typeof value === "string" && value && value.length <= 200 ? value : null);
+        const opencodeCaller = opencode?.subAgent ? id200(opencode.caller) : null;
         const forwardedMeta = {
           threadId: id200(meta.threadId),
           session: named,
@@ -177,9 +179,9 @@ async function handle(message) {
           itemId: id200(meta.itemId),
           ...(id200(meta.conversationId) ? { conversationId: id200(meta.conversationId) } : {}),
           ...(id200(meta.conversation_id) ? { conversation_id: id200(meta.conversation_id) } : {}),
-          ...(id200(meta.agentId) ? { agentId: id200(meta.agentId) } : {}),
+          ...(id200(meta.agentId) ? { agentId: id200(meta.agentId) } : opencodeCaller ? { agentId: opencodeCaller } : {}),
           ...(id200(meta.agent_id) ? { agent_id: id200(meta.agent_id) } : {}),
-          ...(meta.subAgent === true || meta.subagent === true || subAgentEnv ? { subAgent: true } : {}),
+          ...(meta.subAgent === true || meta.subagent === true || subAgentEnv || opencode?.subAgent === true ? { subAgent: true } : {}),
         };
         const result = await ask("call", { name, arguments: args, meta: forwardedMeta }, CALL_TIMEOUT_MS, (channelId) => running.set(callKey(id), channelId));
         return reply(id, result && Array.isArray(result.content) ? result : { content: [{ type: "text", text: String(result ?? "") }] });

@@ -160,3 +160,57 @@ test('preview file:// follows symlinks: a link in the folder to a file outside i
   fs.symlinkSync(project, alias);
   assert.equal(insideFolderReal(alias, path.join(alias, 'dist', 'index.html')), true);
 });
+
+test('OpenCode 2.x subagent MCP calls resolve root session, mark subAgent: true, and refuse mainOnly tools', async (t) => {
+  const { OPENCODE_RUNTIME_ENV, OPENCODE_SESSION_META, opencodeSession, opencodeThread } = await import('../electron/agent-tools-opencode.mjs');
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-subagent-runtime-'));
+  t.after(() => fs.rmSync(runtime, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(runtime, 'sessions'), { recursive: true });
+  fs.mkdirSync(path.join(runtime, 'sandbox'), { recursive: true });
+  const write = (id, value) => fs.writeFileSync(path.join(runtime, 'sessions', `${id}.json`), JSON.stringify(value));
+  write('ses_root', { root: 'ses_root', appTools: { prefix: 'code_desktop_', session: 'ses_root' } });
+  write('ses_child', { root: 'ses_root', appTools: { prefix: 'code_desktop_', session: 'ses_root' } });
+  write('ses_inherited', { inherited: true, appTools: { prefix: 'code_desktop_', session: 'ses_root' } });
+  write('ses_cowork', { appTools: { prefix: 'code_desktop_', session: 'thread-cowork' } });
+  fs.writeFileSync(path.join(runtime, 'sandbox', 'ses_pointer.root'), 'ses_root');
+
+  const env = { [OPENCODE_RUNTIME_ENV]: runtime };
+  const meta = (id) => ({ [OPENCODE_SESSION_META]: id });
+  assert.deepEqual(opencodeSession(meta('ses_root'), env), { session: 'ses_root', subAgent: false, caller: 'ses_root' });
+  assert.deepEqual(opencodeSession(meta('ses_child'), env), { session: 'ses_root', subAgent: true, caller: 'ses_child' });
+  assert.deepEqual(opencodeSession(meta('ses_inherited'), env), { session: 'ses_root', subAgent: true, caller: 'ses_inherited' });
+  assert.deepEqual(opencodeSession(meta('ses_pointer'), env), { session: 'ses_root', subAgent: true, caller: 'ses_pointer' });
+  assert.deepEqual(opencodeSession(meta('ses_cowork'), env), { session: 'thread-cowork', subAgent: false, caller: 'ses_cowork' });
+  assert.equal(opencodeThread(meta('ses_child'), env), 'ses_root');
+
+  const host = createAgentToolsHost({
+    modules: [{ group: 'demo', tools: [
+      { name: 'update_plan', mainOnly: true, description: 'Main only', inputSchema: { type: 'object', properties: {} }, handler: async (args, ctx) => `planned for ${ctx.sessionId}` },
+      { name: 'whoami', description: 'Inspect call context', inputSchema: { type: 'object', properties: {} }, handler: async (args, ctx) => JSON.stringify({ sessionId: ctx.sessionId, thread: ctx.call.thread, subAgent: ctx.call.subAgent }) },
+    ] }],
+    tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'oc-subagent-host-')), logger: { warn() {}, log() {} },
+    resolveSession: (id) => (id === 'ses_root' ? { id, cwd: '/work/root' } : null),
+  });
+  await host.start();
+  t.after(() => host.stop());
+  const server = mcp({ ...host.launchEnv(), [OPENCODE_RUNTIME_ENV]: runtime });
+  t.after(() => server.child.kill());
+  await server.request('initialize', {});
+
+  // Root session: mainOnly tool allowed, subAgent is false.
+  const rootPlan = (await server.request('tools/call', { name: 'update_plan', arguments: {}, _meta: meta('ses_root') })).result;
+  assert.equal(rootPlan.isError, undefined);
+  assert.equal(rootPlan.content[0].text, 'planned for ses_root');
+  const rootWho = JSON.parse((await server.request('tools/call', { name: 'whoami', arguments: {}, _meta: meta('ses_root') })).result.content[0].text);
+  assert.deepEqual(rootWho, { sessionId: 'ses_root', thread: null, subAgent: false });
+
+  // Sub-agents (registered runtime, inherited flag, or .root pointer): mainOnly refused, regular tool still resolves root session with subAgent: true & caller thread.
+  for (const childId of ['ses_child', 'ses_inherited', 'ses_pointer']) {
+    const refused = (await server.request('tools/call', { name: 'update_plan', arguments: {}, _meta: meta(childId) })).result;
+    assert.equal(refused.isError, true, `${childId}: mainOnly refused`);
+    assert.match(refused.content[0].text, /for the main conversation only/, `${childId}: refusal message`);
+    const who = JSON.parse((await server.request('tools/call', { name: 'whoami', arguments: {}, _meta: meta(childId) })).result.content[0].text);
+    assert.deepEqual(who, { sessionId: 'ses_root', thread: childId, subAgent: true }, `${childId}: regular tool keeps root session + subAgent provenance`);
+  }
+  await server.close();
+});

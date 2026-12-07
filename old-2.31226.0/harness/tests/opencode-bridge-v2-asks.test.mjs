@@ -77,8 +77,11 @@ async function v2Bridge() {
     return { id: card.id, promise: card.promise }
   }
   bridge.transport.abandon = (id, why) => { const card = cards.find((entry) => entry.id === id); if (card && !card.withdrawn) { card.withdrawn = why; card.reject(new Error(why)) } return true }
+  let initialResync = false
+  const origResync = bridge.resync.bind(bridge)
+  bridge.resync = () => { initialResync = true; return origResync() }
   await bridge.ensureServer()
-  await until(() => fake.openStreams > 0, 'the event stream')
+  await until(() => fake.openStreams > 0 && initialResync, 'the event stream')
   await settle(10)
   return { bridge, fake, home, notes, logs, cards }
 }
@@ -366,7 +369,7 @@ test('file cards carry the ask\'s FileDiff; read-only modes: an external folder 
   } finally { await bridge.stop() }
 })
 
-test('question forms: a card from the fields, answered at v2\'s route (single choice a string); dismissed, unattended, other kinds and "global" are cancelled with a message', async () => {
+test('question & elicitation forms: question cards, matched global mcp-elicitation bridged and replied, dismissed/unattended/other-kind/unmatched-global cancelled', async () => {
   const { bridge, fake, cards } = await v2Bridge()
   try {
     const live = await startThread(bridge)
@@ -396,19 +399,41 @@ test('question forms: a card from the fields, answered at v2\'s route (single ch
     fake.state.forms.delete(third.id)
     fake.emit('form.replied', { id: third.id, sessionID: sid, answer: {} })
     await until(() => cards[2].withdrawn === 'Answered.', 'the card withdrawn')
-    // Other kinds have no card yet.
-    const elicitation = fake.form({ sessionID: sid, metadata: { kind: 'websearch.provider' }, fields: [{ key: 'provider', type: 'string' }] })
+    // Non-elicitation other kinds have no card yet and are cancelled with OTHER_FORM_V2.
+    const otherKind = fake.form({ sessionID: sid, metadata: { kind: 'websearch.provider' }, fields: [{ key: 'provider', type: 'string' }] })
     await until(() => fake.state.formCancels.length === 2, 'the other kind')
-    assert.deepEqual([fake.state.formCancels[1].formID, fake.state.formCancels[1].message], [elicitation.id, OTHER_FORM_V2])
-    const global = fake.form({ sessionID: 'global', metadata: { kind: 'mcp-elicitation' }, fields: [{ key: 'ok', type: 'external', url: 'https://x' }] }, { directory: '/w' })
-    await until(() => fake.state.formCancels.length === 3, 'the global form')
-    assert.deepEqual(fake.state.formCancels[2], { sessionID: 'global', formID: global.id, message: OTHER_FORM_V2, directory: '/w' })
+    assert.deepEqual([fake.state.formCancels[1].formID, fake.state.formCancels[1].message], [otherKind.id, OTHER_FORM_V2])
+    // Global mcp-elicitation matching an active thread's directory (/w) is bridged to mcpServer/elicitation/request.
+    const globalMatched = fake.form({
+      sessionID: 'global',
+      metadata: { kind: 'mcp-elicitation', server: 'linear', message: 'Authorize Linear', elicitationID: 'el_1' },
+      fields: [{ key: 'ok', type: 'external', url: 'https://x' }],
+    }, { directory: '/w' })
+    await until(() => cards.length === 4, 'the global elicitation card')
+    assert.equal(cards[3].method, 'mcpServer/elicitation/request')
+    assert.equal(cards[3].params.threadId, sid)
+    assert.equal(cards[3].params.serverName, 'linear')
+    assert.equal(cards[3].params.mode, 'url')
+    assert.equal(cards[3].params.url, 'https://x')
+    assert.equal(cards[3].params.elicitationId, 'el_1')
+    const beforeGlobalReply = fake.state.requests.length
+    answer(cards[3], { action: 'accept' })
+    await until(() => fake.state.formReplies.length === 2, 'the global elicitation reply')
+    assert.deepEqual(fake.state.formReplies[1], { sessionID: 'global', formID: globalMatched.id, answer: { ok: true } })
+    assert.equal(requests(fake, 'POST', `/api/session/global/form/${globalMatched.id}/reply`, beforeGlobalReply).length, 1)
+    // Global forms for an unmatched directory or non-elicitation kind are still cancelled with OTHER_FORM_V2.
+    const globalUnmatched = fake.form({ sessionID: 'global', metadata: { kind: 'mcp-elicitation' }, fields: [{ key: 'ok', type: 'external', url: 'https://y' }] }, { directory: '/other-dir' })
+    await until(() => fake.state.formCancels.length === 3, 'the unmatched global form')
+    assert.deepEqual(fake.state.formCancels[2], { sessionID: 'global', formID: globalUnmatched.id, message: OTHER_FORM_V2, directory: '/other-dir' })
+    const globalOther = fake.form({ sessionID: 'global', metadata: { kind: 'other-kind' }, fields: [{ key: 'k', type: 'string' }] }, { directory: '/w' })
+    await until(() => fake.state.formCancels.length === 4, 'the other-kind global form')
+    assert.deepEqual(fake.state.formCancels[3], { sessionID: 'global', formID: globalOther.id, message: OTHER_FORM_V2, directory: '/w' })
     // Nobody to answer (a workflow agent, approvalPolicy never): cancelled with the unattended message.
     live.setPermission({ ...live.permission, approvalPolicy: 'never' })
     const unattended = fake.form({ sessionID: sid, metadata: { kind: 'question' }, fields })
-    await until(() => fake.state.formCancels.length === 4, 'the unattended form')
-    assert.deepEqual([fake.state.formCancels[3].formID, fake.state.formCancels[3].message], [unattended.id, UNATTENDED_V2])
-    assert.equal(cards.length, 3)
+    await until(() => fake.state.formCancels.length === 5, 'the unattended form')
+    assert.deepEqual([fake.state.formCancels[4].formID, fake.state.formCancels[4].message], [unattended.id, UNATTENDED_V2])
+    assert.equal(cards.length, 4)
     assert.deepEqual(fake.state.violations, [])
   } finally { await bridge.stop() }
 })

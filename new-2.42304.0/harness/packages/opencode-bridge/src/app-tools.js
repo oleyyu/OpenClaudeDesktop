@@ -19,17 +19,59 @@ export const DEFAULT_DEVTOOLS_NAME = 'chrome-devtools'
  *   - mainOnly: true (Workflow, WorkflowStop, CronCreate, mark_chapter, set_session_title)
  *   - group "turn" / ccd_turn (update_plan, wrap_up — refused on sub-agents)
  *   - load_tools (shared-server group loader that would mutate the root session's tool list)
+ *   - Codex subagent parity (`codex-app-server/src/subagents.js` `SUBAGENT_DENIED_APP_TOOL_NAMES`)
+ *   - Root-only user-facing UI tools (`show_widget`, `read_me`, `SendUserFile`)
+ * Preview, verification, terminal, browser, and read-only session tools remain allowed on `general`.
  */
 export const MAIN_ONLY_APP_TOOLS = Object.freeze([
   'Workflow',
   'WorkflowStop',
   'CronCreate',
+  'CronList',
+  'CronDelete',
   'mark_chapter',
   'set_session_title',
   'update_plan',
   'wrap_up',
   'load_tools',
+  'ReportFindings',
+  'AskUserQuestion',
+  'EnterPlanMode',
+  'ExitPlanMode',
+  'RequestCredential',
+  'ScheduleWakeup',
+  'Monitor',
+  'MonitorStop',
+  'spawn_task',
+  'dismiss_task',
+  'show_widget',
+  'read_me',
+  'SendUserFile',
+  'get_window_layout',
+  'open_session_in',
+  'close_split',
+  'set_sidebar_collapsed',
+  'launch_code_session',
+  'request_cowork_directory',
+  'allow_cowork_file_delete',
+  'save_skill',
+  'propose_skills',
+  'list_scheduled_tasks',
+  'create_scheduled_task',
+  'update_scheduled_task',
+  'delete_scheduled_task',
+  'run_scheduled_task',
+  'list_task_runs',
+  'request_access',
+  'request_full_control',
+  'release_full_control',
+  'request_teach_access',
+  'teach_step',
+  'teach_batch',
 ])
+
+export const WORKER_SUBAGENT_DESCRIPTION =
+  "Token-efficient coding and testing worker with full file edit, search, and shell access, without OpenClaude Desktop preview/UI MCP tools or nested subagents. Prefer this over 'general' for code edits, refactors, builds, and tests that do not need preview or browser tools."
 
 /** {name, command, args, env} (env: the server's own variables) or null. */
 export function appToolsServer(env = process.env) {
@@ -80,14 +122,14 @@ export function mainOnlyAppToolNames(appTools) {
 }
 
 /**
- * Tool/pattern names a built-in OpenCode/MiMo sub-agent must never receive when `appTools` is configured:
- *   - `explore`: read-only local codebase search never drives Electron UI or Preview (`code_desktop_*`, `chrome-devtools_*`);
- *   - `general`: strictly root-session `mainOnly` / `ccd_turn` / `load_tools` tools, keeping preview/verification tools allowed.
+ * Tool/pattern names a sub-agent must never receive when `appTools` is configured:
+ *   - `explore` / `worker`: never drive Electron UI or Preview (`code_desktop_*`, `chrome-devtools_*`), eliminating app MCP schema overhead;
+ *   - `general` (or any sub-agent when `isSubagent` is true): strictly root-session `mainOnly` / `ccd_turn` / `load_tools` / UI tools, keeping preview/verification tools allowed.
  */
-export function subagentAppToolDenies(agent, appTools, devtools = null) {
-  if (!appTools || typeof agent !== 'string') return []
-  if (agent === 'explore') return globalAppMcpServers(appTools, devtools).map((server) => `${server.replace(/[^a-zA-Z0-9_-]/g, '_')}_*`)
-  if (agent === 'general') return mainOnlyAppToolNames(appTools)
+export function subagentAppToolDenies(agent, appTools, devtools = null, { isSubagent = false } = {}) {
+  if (!appTools) return []
+  if (agent === 'explore' || agent === 'worker') return globalAppMcpServers(appTools, devtools).map((server) => `${server.replace(/[^a-zA-Z0-9_-]/g, '_')}_*`)
+  if (agent === 'general' || isSubagent) return mainOnlyAppToolNames(appTools)
   return []
 }
 
@@ -98,18 +140,33 @@ function expandPermissionRecord(value) {
 }
 
 /**
- * OpenCode 1.x / MiMo static `agent` config overlay for `explore` and `general` sub-agents when `appTools` is configured,
- * preserving any existing user `explore` / `general` permission rules.
+ * OpenCode 1.x / MiMo static `agent` config overlay for `explore`, `general`, and `worker` sub-agents when `appTools`
+ * is configured, preserving any existing user `explore` / `general` / `worker` fields and permission rules.
  */
 export function opencodeSubagentOverlay(appTools, devtools = null, existing = null) {
   if (!appTools) return {}
   const exploreBase = expandPermissionRecord(existing?.explore?.permission ?? existing?.explore)
   const generalBase = expandPermissionRecord(existing?.general?.permission ?? existing?.general)
+  const workerExisting = existing?.worker && typeof existing.worker === 'object' && !Array.isArray(existing.worker) ? existing.worker : null
+  const workerBase = expandPermissionRecord(workerExisting?.permission ?? existing?.worker)
   const exploreDenies = Object.fromEntries(subagentAppToolDenies('explore', appTools, devtools).map((pattern) => [pattern, 'deny']))
   const generalDenies = Object.fromEntries(subagentAppToolDenies('general', appTools, devtools).map((tool) => [tool, 'deny']))
+  const workerDenies = Object.fromEntries(subagentAppToolDenies('worker', appTools, devtools).map((pattern) => [pattern, 'deny']))
+  const { permission: _ignoredWorkerPermission, ...workerRest } = workerExisting ?? {}
   return {
     explore: { permission: { ...exploreBase, ...exploreDenies } },
     general: { permission: { ...generalBase, ...generalDenies } },
+    worker: {
+      ...workerRest,
+      mode: typeof workerRest.mode === 'string' && workerRest.mode ? workerRest.mode : 'subagent',
+      description: typeof workerRest.description === 'string' && workerRest.description.trim() ? workerRest.description : WORKER_SUBAGENT_DESCRIPTION,
+      permission: {
+        ...workerBase,
+        question: 'deny',
+        task: 'deny',
+        ...workerDenies,
+      },
+    },
   }
 }
 

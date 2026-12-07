@@ -172,8 +172,13 @@ function createContextUsageService({ getClient, getConfig, coreSupports, session
               }
             } catch {}
           }
-          // Enrich with project/user instruction files when a core doesn't report memoryFiles on its own (e.g. Antigravity).
-          if (!counts.categories.memoryFiles && counts.memoryFiles.length === 0 && counts.measure === "antigravity-gen-metadata") {
+          // Enrich with project/user instruction files when a core doesn't report per-file memoryFiles (e.g. Antigravity, OpenCode 2.x).
+          const enrichMemoryFiles = counts.memoryFiles.length === 0 && (
+            (!counts.categories.memoryFiles && counts.measure === "antigravity-gen-metadata")
+            || counts.measure === "opencode-v2-context"
+          );
+          if (enrichMemoryFiles) {
+            const coreCountedMemory = Boolean(counts.categories.memoryFiles);
             const [project, coreFiles] = await Promise.all([
               Promise.resolve().then(() => projectInstructions?.(folder)).catch(() => null),
               Promise.resolve().then(() => instructionFiles?.(folder)).catch(() => []),
@@ -193,13 +198,13 @@ function createContextUsageService({ getClient, getConfig, coreSupports, session
             if (positive(projectTokens)) {
               memTokens += projectTokens;
               counts.memoryFiles.push({ path: typeof project.path === "string" ? project.path : ".code-desktop/instructions.md", type: "Project", tokens: projectTokens });
-              if (counts.categories.systemPrompt) {
+              if (!coreCountedMemory && counts.categories.systemPrompt) {
                 const remaining = counts.categories.systemPrompt.tokens - projectTokens;
                 if (remaining > 0) counts.categories.systemPrompt.tokens = remaining;
                 else delete counts.categories.systemPrompt;
               }
             }
-            if (positive(memTokens)) {
+            if (!coreCountedMemory && positive(memTokens)) {
               counts.categories.memoryFiles = { tokens: memTokens, estimated: true };
               sources.memoryFiles = "host";
             }

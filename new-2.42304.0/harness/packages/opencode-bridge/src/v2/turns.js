@@ -37,8 +37,11 @@
  * live thread reloads (Bridge.resync, thread/resume…), or openThread loads one, its events wait (resyncBufferV2) and
  * are applied over the reloaded state.
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { RpcError, invalidParams } from '../transport.js'
-import { CLAUDE_AGENT, errorInfoOfV2, isDefaultTitle, markClaudeSignIn, planOf, tokenBreakdown, addBreakdown } from '../projection.js'
+import { CLAUDE_AGENT, errorInfoOfV2, isDefaultTitle, markClaudeSignIn, planOf, tokenBreakdown, addBreakdown, emptyBreakdown } from '../projection.js'
+import { appToolsPrefix } from '../app-tools.js'
 import { isReadOnlyMode } from '../policy.js'
 import { splitModel } from '../models.js'
 import { LiveAdapterV2, messageIdOfEvent, newMessageId, promptBodyV2, promptInputV2, retryNoticeV2 } from './live.js'
@@ -312,8 +315,48 @@ export const THREAD_V2 = {
     } catch (error) { await this.endReview(); throw error }
   },
 
+  /** Current context fill in tokens: lastContextUsed, else latest assistant message's total tokens. */
+  currentContextTokensV2() {
+    if (Number.isFinite(this.lastContextUsed) && this.lastContextUsed > 0) return this.lastContextUsed
+    for (const entry of [...this.projector.messages.values()].reverse()) {
+      if (entry?.info?.role !== 'assistant' || !entry.info.tokens) continue
+      const total = tokenBreakdown(entry.info.tokens).totalTokens
+      if (Number.isFinite(total) && total > 0) return total
+    }
+    return null
+  },
+
+  /** Sum of static contextBreakdown category tokens from runtime/prompts/<id>.json (0 when unavailable). */
+  staticBreakdownTokensV2() {
+    const dir = this.bridge?.config?.runtimeDir
+    if (!dir) return 0
+    const safe = String(this.id).replace(/[^A-Za-z0-9_-]/g, '_')
+    try {
+      const data = JSON.parse(fs.readFileSync(path.join(dir, 'prompts', `${safe}.json`), 'utf8'))
+      const cats = data?.contextBreakdown?.categories
+      if (!isRecord(cats)) return 0
+      return Object.values(cats).reduce((sum, entry) => sum + (Number.isFinite(entry?.tokens) && entry.tokens > 0 ? Math.round(entry.tokens) : 0), 0)
+    } catch { return 0 }
+  },
+
+  clearCompactInstructionsV2() {
+    if (!this.pendingCompactInstructions) return
+    this.pendingCompactInstructions = null
+    this.writeRuntime()
+  },
+
+  isPlanToolV2(tool) {
+    if (typeof tool !== 'string' || !tool) return false
+    if (tool === 'todowrite' || tool === 'code_desktop_update_plan' || tool === 'code_desktop_wrap_up' || tool === 'update_plan' || tool === 'wrap_up') return true
+    if (this.bridge?.appTools) {
+      const prefix = appToolsPrefix(this.bridge.appTools)
+      if (tool === `${prefix}update_plan` || tool === `${prefix}wrap_up`) return true
+    }
+    return false
+  },
+
   /** thread/compact/start: v2 compacts with the session's model; the compaction message (and the turn) is `id`. */
-  async compactV2() {
+  async compactV2(instructions = '') {
     if (this.busy || this.activeTurn || this.startingTurn) throw new RpcError(-32600, 'Wait for the current turn to finish before compacting.', { codexErrorInfo: 'activeTurnNotSteerable' })
     // The turn is taken before anything is awaited: a second compact (or turn) meanwhile is refused.
     this.liveV2()
@@ -322,11 +365,22 @@ export const THREAD_V2 = {
     this.expectV2 ??= new Map()
     this.expectV2.set(id, { kind: 'compaction' })
     this.ownInboxV2.add(id)
+    this.compactPreTokensV2 = this.currentContextTokensV2()
+    const text = typeof instructions === 'string' ? instructions.trim() : ''
+    if (text) {
+      this.pendingCompactInstructions = text
+      this.writeRuntime()
+    }
     this.openOwnTurnV2(id, 'compaction', Date.now())
     try {
       await this.bridge.bridgePluginGuardV2(this.cwd)
       await (await this.bridge.v2Api()).post(route(this, '/compact'), { id, delivery: 'steer' })
-    } catch (error) { this.dropOwnTurnV2(id); throw error }
+    } catch (error) {
+      this.compactPreTokensV2 = null
+      this.clearCompactInstructionsV2()
+      this.dropOwnTurnV2(id)
+      throw error
+    }
     setImmediate(() => this.release())
     return {}
   },
@@ -447,9 +501,19 @@ export const THREAD_V2 = {
         return this.emitChangesV2(live.apply(event))
       }
       case 'session.compaction.started': {
+        if (this.compactPreTokensV2 == null) this.compactPreTokensV2 = this.currentContextTokensV2()
         if (!this.activeTurn) this.openExternalTurnV2(this.wakingV2?.id ?? compactionMessageId(data.inputID, event.id))
         this.expectV2?.delete(data.inputID)
         this.ownInboxV2.delete(data.inputID)
+        return this.emitChangesV2(live.apply(event))
+      }
+      case 'session.compaction.ended': {
+        this.clearCompactInstructionsV2()
+        return this.emitChangesV2(live.apply(event))
+      }
+      case 'session.compaction.failed': {
+        this.compactPreTokensV2 = null
+        this.clearCompactInstructionsV2()
         return this.emitChangesV2(live.apply(event))
       }
       case 'session.shell.started': {
@@ -595,6 +659,7 @@ export const THREAD_V2 = {
     const ran = this.executionModelV2()
     live.apply(event)
     this.wakingV2 = null
+    this.clearCompactInstructionsV2()
     if (event.type === 'session.execution.failed') {
       // Claude Code needing a new sign-in says so (codeDesktop.signInProvider), and the bridge's account/read too.
       const error = markClaudeSignIn(errorInfoOfV2(event.data?.error), ran.providerID)
@@ -637,17 +702,45 @@ export const THREAD_V2 = {
       if (!partID) { if (entry.info.role === 'assistant') this.stepUsageV2(entry, turnId); continue }
       const part = entry.parts.find((candidate) => candidate.id === partID)
       if (!part || !turnId) continue
-      // The streaming input is raw JSON. Publish the shell row once its arguments are available.
-      if (part.type === 'tool' && part.tool === 'shell' && part.state?.status === 'pending') continue
+      // The streaming input is raw JSON. Publish shell and todowrite once their arguments are available.
+      if (part.type === 'tool' && (part.tool === 'shell' || part.tool === 'todowrite') && part.state?.status === 'pending') continue
       const items = this.projector.itemsOf(part, entry)
       const done = part.type === 'tool' ? ['completed', 'error'].includes(part.state?.status)
         : part.type === 'compaction' ? part.status !== 'running'
           : ended === true || Boolean(part.time?.end)
-      if (part.type === 'compaction' && items[0] && part.summary && part.status === 'completed') items[0] = { ...items[0], codeDesktop: { summary: part.summary } }
+      let postCompactionTokens = null
+      if (part.type === 'compaction' && items[0] && part.status === 'completed') {
+        const preTokens = Number.isFinite(this.compactPreTokensV2) && this.compactPreTokensV2 > 0
+          ? this.compactPreTokensV2
+          : this.currentContextTokensV2()
+        this.compactPreTokensV2 = null
+        const staticTokens = this.staticBreakdownTokensV2()
+        const summaryTokens = typeof part.summary === 'string' && part.summary ? Math.ceil(part.summary.length / 4) : 0
+        const rawPost = staticTokens + summaryTokens
+        const postTokens = rawPost > 0
+          ? (preTokens !== null ? (rawPost < preTokens ? rawPost : Math.max(0, preTokens - 1)) : rawPost)
+          : null
+        items[0] = {
+          ...items[0],
+          ...(preTokens !== null ? { preTokens } : {}),
+          ...(postTokens !== null ? { postTokens } : {}),
+          ...(part.summary ? { codeDesktop: { ...(items[0].codeDesktop ?? {}), summary: part.summary } } : {}),
+        }
+        if (preTokens !== null && postTokens !== null && postTokens < preTokens) postCompactionTokens = postTokens
+      }
       for (const item of items) this.emitItem(turnId, item, { done })
-      if (part.type === 'tool' && part.tool === 'todowrite' && part.state?.status === 'completed') {
-        const todos = part.state.metadata?.todos ?? part.state.input?.todos
-        if (Array.isArray(todos)) this.emit('turn/plan/updated', { threadId: this.id, turnId, explanation: null, plan: planOf(todos) })
+      if (postCompactionTokens !== null) {
+        this.lastContextUsed = postCompactionTokens
+        const reduced = { ...emptyBreakdown(), totalTokens: postCompactionTokens, inputTokens: postCompactionTokens }
+        this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId, tokenUsage: this.tokenUsage(reduced) })
+      }
+      if (part.type === 'tool' && part.state?.status === 'completed' && this.isPlanToolV2(part.tool)) {
+        if (typeof this.syncPlanFromProjector === 'function') {
+          this.syncPlanFromProjector(turnId)
+        } else if (part.tool === 'todowrite') {
+          const todos = part.state.metadata?.todos ?? part.state.input?.todos
+          if (Array.isArray(todos)) this.emit('turn/plan/updated', { threadId: this.id, turnId, explanation: null, plan: planOf(todos) })
+        }
       }
     }
   },
@@ -661,6 +754,7 @@ export const THREAD_V2 = {
     this.usageSeen ??= new Set()
     this.usageSeen.add(info.id)
     addBreakdown(this.totals, breakdown)
+    this.lastContextUsed = breakdown.totalTokens
     this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId: turnId ?? '', tokenUsage: this.tokenUsage(breakdown) })
   },
 
@@ -672,7 +766,14 @@ export const THREAD_V2 = {
   async resyncV2() {
     if (this.resyncBufferV2) { this.resyncAgainV2 = true; return }
     this.holdV2()
-    try { await this.reload() } finally { this.releaseV2() }
+    let reloaded = false
+    try {
+      await this.reload()
+      reloaded = true
+    } finally {
+      this.releaseV2()
+    }
+    if (reloaded && !this.closed) this.replay?.()
   },
 
   /**
@@ -702,6 +803,10 @@ export const THREAD_V2 = {
     const list = (tail) => api.get(route(this, tail)).then((value) => (Array.isArray(value) ? value : []), () => null)
     const [inbox, permissions, forms] = await Promise.all([list('/inbox'), list('/permission'), list('/form')])
     this.liveV2().reset(messages, inbox)
+    const lastUsage = this.projector.usage()?.last
+    if (lastUsage?.totalTokens > 0) this.lastContextUsed = lastUsage.totalTokens
+    const lastMsg = Array.isArray(messages) ? messages.at(-1) : null
+    if (lastMsg?.type === 'compaction' && lastMsg.status !== 'running') this.clearCompactInstructionsV2()
     if (permissions && forms) this.rootThread.withdrawAsksV2?.(this.sessionID, 'Answered.', new Set([...permissions, ...forms].map((entry) => entry?.id)))
     for (const request of permissions ?? []) if (request?.id) this.onEventV2({ kind: 'ask', type: 'permission.asked', sessionID: this.sessionID, data: request, durable: null })
     for (const form of forms ?? []) if (form?.id) this.onEventV2({ kind: 'ask', type: 'form.created', sessionID: this.sessionID, data: { form }, durable: null })

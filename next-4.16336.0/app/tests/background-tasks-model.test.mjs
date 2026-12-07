@@ -2,6 +2,7 @@ import {fileRunState} from "../src/file-tool-model.mjs";
 import test from 'node:test';import assert from 'node:assert/strict';
 import {backgroundTasks,taskSections,taskOutput,dismissedTasks,earlierOutputCut,createDismissedTasksStore,DISMISSED_TASKS_KEY,stopsInDuration,stopsInLabel,monitorTasks,commandTaskTitle} from '../src/background-tasks-model.mjs';
 import {reduce,emptyState} from '../src/state.js';import background from '../electron/background-tasks.cjs';
+import {agentTokenCount} from '../src/agent-model.mjs';
 const terminal={itemId:'cmd',processId:'42',command:'sleep 30',cwd:'/tmp'};
 const state=(item)=>({...emptyState,approvalConnectionId:'c',items:{parent:item?[item]:[]},background:{parent:{connectionId:'c',terminals:[terminal],knownTerminals:{cmd:terminal}}}});
 test('tasks use actual process membership, timestamps and status; missing terminal remains unknown, not completed',()=>{let s=state();let tasks=backgroundTasks(s,'parent');assert.equal(tasks[0].status,'running');assert.equal(tasks[0].startedAt,null);s.background.parent.terminals=[];tasks=backgroundTasks(s,'parent');assert.equal(tasks[0].status,'unknown');assert.equal(taskSections(tasks).finished.length,0);assert.deepEqual(taskSections(tasks).running.map(t=>t.status),['unknown'],'W14-code r5pa-05: cccc2cf0a has no Status unavailable section; an unknown task stays under Running');s=state({id:'cmd',type:'commandExecution',processId:'42',command:'false',status:'completed',exitCode:1,durationMs:3});assert.equal(backgroundTasks(s,'parent')[0].status,'completed');assert.equal(backgroundTasks(s,'parent')[0].durationMs,3);assert.equal(backgroundTasks(state(),'parent',{connected:false})[0].status,'unknown');});
@@ -308,4 +309,13 @@ test('a command task prefers explicit description from item or terminal codeDesk
  const fromRecord={...emptyState,approvalConnectionId:'c',items:{parent:[]},background:{parent:{connectionId:'c',terminals:[{...terminal,command:'node /very/long/script.mjs',codeDesktop:{description:'Unit test execution'}}],knownTerminals:{}}}};
  const [recordTask]=backgroundTasks(fromRecord,'parent');
  assert.equal(recordTask.description,'Unit test execution');
+});
+test('sub-agent tokens follow official Claude Code: latest request input plus cumulative output, not summed input',()=>{
+ const usage={total:{totalTokens:4015444,inputTokens:3993891,cachedInputTokens:3767929,outputTokens:21553},last:{totalTokens:218117,inputTokens:218117,cachedInputTokens:210000,outputTokens:900}};
+ const s={...emptyState,items:{parent:[{id:'spawn',type:'collabAgentToolCall',tool:'spawnAgent',receiverThreadIds:['child'],agentsStates:{child:{status:'running'}}}]},usage:{child:usage}};
+ assert.equal(backgroundTasks(s,'parent')[0].tokens,218117+21553);
+ assert.equal(agentTokenCount(usage),239670);
+ assert.equal(agentTokenCount({total:{totalTokens:420}}),420,'no per-request input: the reported total stays');
+ assert.equal(agentTokenCount(undefined,77),77);
+ assert.equal(agentTokenCount({total:{totalTokens:5},last:{inputTokens:0}}),5);
 });

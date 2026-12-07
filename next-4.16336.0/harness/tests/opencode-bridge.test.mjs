@@ -974,13 +974,18 @@ test('sign-in: GitHub Copilot\'s device code starts with its select default, pro
   for (const entry of bridge.logins.values()) entry.controller.abort()
 })
 
-test('OpenCode progress narration note: added to runtime instructions for Refuseless / DeepSeek / Gemini models only', () => {
+test('OpenCode progress narration note: added to runtime instructions for all OpenCode models, excluded for custom prompt / subagents / workflow agents', () => {
   assert.equal(opencodeNeedsProgressNote('refuseless/deepseek-v4.1-flash-abliterated-fast'), true)
   assert.equal(opencodeNeedsProgressNote('deepseek/deepseek-chat'), true)
   assert.equal(opencodeNeedsProgressNote('google/gemini-3-pro'), true)
-  assert.equal(opencodeNeedsProgressNote('anthropic/claude-opus-5-5-fast'), false)
-  assert.equal(opencodeNeedsProgressNote('openai/gpt-5.4'), false)
+  assert.equal(opencodeNeedsProgressNote('anthropic/claude-opus-5-5-fast'), true)
+  assert.equal(opencodeNeedsProgressNote('openai/gpt-5.4'), true)
+  assert.equal(opencodeNeedsProgressNote('qwen/qwen3-coder'), true)
+  assert.equal(opencodeNeedsProgressNote(''), false)
+  assert.equal(opencodeNeedsProgressNote('   '), false)
   assert.equal(opencodeNeedsProgressNote(null), false)
+  assert.equal(opencodeNeedsProgressNote(undefined), false)
+  assert.equal(opencodeNeedsProgressNote(123), false)
 
   const { bridge } = stubBridge('opencode', () => ({}))
   bridge.appTools = { name: 'code_desktop', command: 'node', args: [], env: {}, instructions: 'App tools.' }
@@ -992,17 +997,26 @@ test('OpenCode progress narration note: added to runtime instructions for Refuse
   ds.writeRuntime()
   assert.equal(readRuntime('ses_ds').instructions, `Project rule.\n\n${OPENCODE_PROGRESS_NOTE}`)
 
-  // Custom systemPrompt suppresses the default narration note; Claude models do not get it; workflow agents do not get it.
-  ds.custom = { systemPrompt: 'Custom prompt.', instructions: 'Project rule.', developer: null, modelParams: null }
-  ds.writeRuntime()
-  assert.equal(readRuntime('ses_ds').instructions, 'Project rule.')
-
+  // Claude models receive the milestone progress narration note too.
   const claude = new LiveThread(bridge, { info: { id: 'ses_cl', directory: '/w' } })
   claude.model = 'anthropic/claude-opus-5-5-fast'
   claude.custom = { systemPrompt: null, instructions: null, developer: null, modelParams: null }
   claude.writeRuntime()
-  assert.equal(readRuntime('ses_cl').instructions, null)
+  assert.equal(readRuntime('ses_cl').instructions, OPENCODE_PROGRESS_NOTE)
 
+  // Custom systemPrompt suppresses the default narration note.
+  ds.custom = { systemPrompt: 'Custom prompt.', instructions: 'Project rule.', developer: null, modelParams: null }
+  ds.writeRuntime()
+  assert.equal(readRuntime('ses_ds').instructions, 'Project rule.')
+
+  // Subagents do not receive the progress narration note.
+  const child = new LiveThread(bridge, { info: { id: 'ses_sub', parentID: 'ses_cl', directory: '/w' }, root: claude })
+  child.model = 'anthropic/claude-opus-5-5-fast'
+  child.custom = { systemPrompt: null, instructions: null, developer: null, modelParams: null }
+  child.writeRuntime()
+  assert.equal(readRuntime('ses_sub').instructions, null)
+
+  // Workflow agents do not receive the progress narration note.
   bridge.store.update('ses_wf', { cwd: '/w', workflowAgent: true })
   const wf = new LiveThread(bridge, { info: { id: 'ses_wf', directory: '/w' } })
   wf.model = 'refuseless/deepseek-v4.1-flash-abliterated-fast'

@@ -164,6 +164,10 @@ export function createV2Fake({ password = null, version = '2.2.5', cwd = '/tmp',
     coldLocations: new Set(),
     /** folders whose plugins have run since serve started (an awaitPlugins route or GET /api/integration answered) */
     activated: new Set(),
+    /** GET /api/shell entries, DELETE /api/shell/:id records, GET /api/experimental/usage/limits payload. */
+    shells: [],
+    deletedShells: [],
+    usageLimits: null,
   }
   const tick = () => ++state.clock
 
@@ -605,7 +609,14 @@ export function createV2Fake({ password = null, version = '2.2.5', cwd = '/tmp',
         if (!form || form.sessionID !== params.sessionID) return json(404, { _tag: 'FormNotFoundError', message: `Form not found: ${params.formID}`, formID: params.formID })
         for (const [key, value] of Object.entries(body.answer ?? {})) {
           const field = form.fields.find((candidate) => candidate.key === key)
-          const ok = field && (field.type === 'multiselect' ? Array.isArray(value) && value.every((entry) => typeof entry === 'string') : typeof value === 'string')
+          const ok = field && (
+            field.type === 'multiselect' ? Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+              : field.type === 'external' ? value === true
+                : field.type === 'boolean' ? typeof value === 'boolean'
+                  : field.type === 'integer' ? Number.isInteger(value)
+                    : field.type === 'number' ? typeof value === 'number' && Number.isFinite(value)
+                      : typeof value === 'string'
+          )
           if (!ok) return json(400, { _tag: 'FormInvalidAnswerError', message: `Invalid answer for ${key}`, formID: form.id })
         }
         state.formReplies.push({ sessionID: params.sessionID, formID: form.id, answer: body.answer })
@@ -645,6 +656,16 @@ export function createV2Fake({ password = null, version = '2.2.5', cwd = '/tmp',
         return noContent()
       }
       case 'GET /api/experimental/session/stats': return json(200, { data: stats(url.searchParams) })
+      case 'GET /api/shell': return locationBody(request, state.shells)
+      case 'DELETE /api/shell/{id}': {
+        const directory = location(request)
+        state.deletedShells.push({ id: params.id, directory })
+        const index = state.shells.findIndex((entry) => entry.id === params.id)
+        if (index < 0) return json(404, { _tag: 'ShellNotFoundError', message: `Shell not found: ${params.id}` })
+        state.shells.splice(index, 1)
+        return noContent()
+      }
+      case 'GET /api/experimental/usage/limits': return locationBody(request, state.usageLimits)
       case 'GET /api/agent/{agentID}': {
         const agent = state.agents.find((entry) => entry.id === params.agentID)
         return agent ? locationBody(request, agent) : json(404, { _tag: 'AgentNotFoundError', message: `Agent not found: ${params.agentID}` })

@@ -28,13 +28,18 @@ export const isLiteVariant = (id) => LITE_VARIANT.test(String(id));
 
 // Local: a core's own Claude tier map (context.tiers, from the core descriptor's workflowModelTiers via
 // CODE_DESKTOP_WORKFLOW_MODEL_TIERS): per tier, case-insensitive patterns tried in order against the listed ids.
-function tierPick(patterns, available) {
+// When a pattern hits the requested Claude family itself, defer to familyPick so catalogs with multiple Claude
+// versions/providers pick the newest model from the session's provider instead of an arbitrary first entry.
+function tierPick(patterns, available, session, family) {
   if (!Array.isArray(patterns)) return undefined;
   for (const pattern of patterns) {
     let rule;
     try { rule = new RegExp(String(pattern), "i"); } catch { continue; }
     const hit = available.find((m) => rule.test(m));
-    if (hit) return hit;
+    if (hit) {
+      if (family && claudeFamily(hit) === family) return familyPick(family, available, session) ?? hit;
+      return hit;
+    }
   }
   return undefined;
 }
@@ -96,7 +101,7 @@ export function resolveModel(requested, available = [], log = () => {}, context 
   if (family) {
     const prefs = FAMILY_PREFERENCES[family] || [];
     const pick = available.length
-      ? (tierPick(context.tiers?.[family], available) ??
+      ? (tierPick(context.tiers?.[family], available, session, family) ??
          familyPick(family, available, session) ??
          prefs.find((m) => available.includes(m)) ??
          available.find((m) => !isLiteVariant(m)) ??

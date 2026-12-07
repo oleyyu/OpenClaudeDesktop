@@ -292,7 +292,11 @@ test('the generated plugin: default {id, setup}, node builtins only, every hook 
   assert.equal(typeof plugin.setup, 'function')
   const { ctx, hooks, transforms } = fakeCtx(state)
   await plugin.setup(ctx)
-  assert.deepEqual(Object.keys(hooks).sort(), ['permission.evaluate', 'session.context', 'session.prompt', 'shell.create.before'], 'no tool hook: v2 names the session in the MCP call\'s _meta')
+  assert.deepEqual(
+    Object.keys(hooks).sort(),
+    ['permission.evaluate', 'session.compaction', 'session.context', 'session.http.response', 'session.prompt', 'shell.create.before', 'tool.execute.before'],
+    'registers all 7 hooks (session prompt/context/compaction/http.response, permission evaluate, shell wrapper, and tool.execute.before for stripping shell description)',
+  )
   assert.ok(Object.values(hooks).every((list) => list.length === 1 && list[0].opts === undefined), 'no hook is scoped to one provider')
   assert.equal(typeof transforms.mcp, 'function')
   // No state folder: nothing registered.

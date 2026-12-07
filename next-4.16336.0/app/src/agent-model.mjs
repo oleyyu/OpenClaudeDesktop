@@ -122,6 +122,16 @@ export function agentAggregateView(state, item) {
     || active.name;
   return { ...active, name, model, status, toolCallCount };
 }
+// A sub-agent's token count the way official Claude Code counts it (its agent progress tracker: latestInputTokens +
+// cumulativeOutputTokens): the latest request's input (cached included, i.e. the context it sent) plus every request's
+// output. Summing every request's input instead (usage.total) counts the re-sent context again on each call, which for a
+// long agent is 10-20x larger (an Antigravity agent at 218k context after 28 calls: 4.0M vs 240k). Without a per-request
+// input in usage.last, the reported total stays.
+export function agentTokenCount(usage, fallback) {
+  const lastInput = usage?.last?.inputTokens, totalOutput = usage?.total?.outputTokens;
+  if (Number.isFinite(lastInput) && lastInput > 0) return lastInput + (Number.isFinite(totalOutput) && totalOutput > 0 ? totalOutput : 0);
+  return usage?.total?.totalTokens ?? fallback;
+}
 // zw / _p (cccc2cf0a :13175-13190, c5da7eb42 :2270-2276): a completed sub-agent's transcript ends with a muted
 // stats line once its tool calls (loaded child items), tokens (its usage) and duration (its turn facts) are all known.
 export function agentConclusionStats(state, agent) {
@@ -130,7 +140,7 @@ export function agentConclusionStats(state, agent) {
   const stats = state.threads?.[agent.id]?.codeDesktop?.agentStats;
   const fallbackTurn = facts?.id ? state.turnTimes?.[agent.id]?.[facts.id] ?? null : facts ? null : Object.values(state.turnTimes?.[agent.id] || {}).at(-1);
   const statsTokens = Number.isFinite(stats?.tokens) ? stats.tokens : Number.isFinite(stats?.tokens?.totalTokens) ? stats.tokens.totalTokens : undefined;
-  const tokens = state.usage?.[agent.id]?.total?.totalTokens ?? statsTokens;
+  const tokens = agentTokenCount(state.usage?.[agent.id], statsTokens);
   const startedAt = Number.isFinite(facts?.startedAt) ? facts.startedAt * 1000 : Number.isFinite(fallbackTurn?.startedAt) ? fallbackTurn.startedAt * 1000 : Number.isFinite(stats?.startedAtMs) ? stats.startedAtMs : null;
   const completedAt = Number.isFinite(facts?.completedAt) ? facts.completedAt * 1000 : Number.isFinite(fallbackTurn?.completedAt) ? fallbackTurn.completedAt * 1000 : Number.isFinite(stats?.completedAtMs) ? stats.completedAtMs : null;
   const durationMs = Number.isFinite(facts?.durationMs) ? facts.durationMs : Number.isFinite(fallbackTurn?.durationMs) ? fallbackTurn.durationMs : Number.isFinite(stats?.durationMs) ? stats.durationMs : Number.isFinite(startedAt) && Number.isFinite(completedAt) ? Math.max(0, completedAt - startedAt) : undefined;

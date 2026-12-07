@@ -17,20 +17,34 @@ export const OPENCODE_RUNTIME_ENV = "CODE_DESKTOP_OPENCODE_RUNTIME";
 const safe = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_");
 const sessionId = (value) => (typeof value === "string" && value && value.length <= 200 ? value : null);
 
-/** The app thread a 2.x call's `_meta` names, or null (no runtime folder, no session, a session the bridge never wrote). */
-export function opencodeThread(meta, env = process.env) {
+/** The app thread and sub-agent provenance a 2.x call's `_meta` names, or null (no runtime folder, no session, a session the bridge never wrote). */
+export function opencodeSession(meta, env = process.env) {
   const dir = env?.[OPENCODE_RUNTIME_ENV];
   const id = sessionId(meta?.[OPENCODE_SESSION_META]);
   if (typeof dir !== "string" || !path.isAbsolute(dir) || !id) return null;
-  const thread = (session) => {
+  const readRuntime = (session) => {
     try {
       const value = JSON.parse(fs.readFileSync(path.join(dir, "sessions", `${safe(session)}.json`), "utf8"));
-      return sessionId(value?.appTools?.session);
+      return value && typeof value === "object" ? value : null;
     } catch { return null; }
   };
-  const own = thread(id);
-  if (own) return own;
+  const own = readRuntime(id);
+  const ownSession = sessionId(own?.appTools?.session);
+  if (ownSession) {
+    const ownRoot = sessionId(own?.root);
+    const subAgent = own?.inherited === true || (ownRoot !== null && ownRoot !== id);
+    return { session: ownSession, subAgent, caller: id };
+  }
   let root = null;
   try { root = sessionId(fs.readFileSync(path.join(dir, "sandbox", `${safe(id)}.root`), "utf8").trim()); } catch { /* none */ }
-  return root ? thread(root) : null;
+  if (!root) return null;
+  const rootRuntime = readRuntime(root);
+  const rootSession = sessionId(rootRuntime?.appTools?.session);
+  if (!rootSession) return null;
+  return { session: rootSession, subAgent: root !== id || rootRuntime?.inherited === true, caller: id };
+}
+
+/** The app thread a 2.x call's `_meta` names, or null (no runtime folder, no session, a session the bridge never wrote). */
+export function opencodeThread(meta, env = process.env) {
+  return opencodeSession(meta, env)?.session ?? null;
 }

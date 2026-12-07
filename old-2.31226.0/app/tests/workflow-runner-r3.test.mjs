@@ -156,3 +156,28 @@ test('Claude model aliases inherit the session model on a custom Codex endpoint'
   assert.equal(resolveModel('relay-b', catalog, () => {}, { customProvider: true }), 'relay-b');
   assert.equal(resolveModel('relay-b', catalog, () => {}), undefined);
 });
+
+test('workflowModelTiers: Claude hits delegate to familyPick (newest on session provider), non-Claude priority stays intact', async () => {
+  const { default: opencode } = await import('../electron/cores/opencode.mjs');
+  const { default: antigravity } = await import('../electron/cores/antigravity.mjs');
+  // OpenCode with multiple Claude versions/providers: tier hit on Claude family delegates to familyPick.
+  const mixed = ['openrouter/anthropic/claude-opus-4-1', 'anthropic/claude-opus-4-5', 'anthropic/claude-opus-4-6', 'anthropic/claude-sonnet-4-6', 'openai/gpt-5.4'];
+  assert.equal(resolveModel('opus', mixed, () => {}, { tiers: opencode.workflowModelTiers, sessionModel: 'anthropic/claude-sonnet-4-6' }), 'anthropic/claude-opus-4-6');
+  assert.equal(resolveModel('opus', mixed, () => {}, { tiers: opencode.workflowModelTiers, sessionModel: 'openrouter/anthropic/claude-opus-4-1' }), 'openrouter/anthropic/claude-opus-4-1', 'session model of same tier wins');
+  // OpenCode without Claude models falls back to GPT/Gemini/DeepSeek patterns.
+  const nonClaude = ['openai/gpt-5.4', 'openai/gpt-5.4-mini', 'deepseek/deepseek-reasoner', 'deepseek/deepseek-chat'];
+  assert.equal(resolveModel('opus', nonClaude, () => {}, { tiers: opencode.workflowModelTiers }), 'openai/gpt-5.4');
+  assert.equal(resolveModel('sonnet', nonClaude, () => {}, { tiers: opencode.workflowModelTiers }), 'openai/gpt-5.4');
+  assert.equal(resolveModel('haiku', nonClaude, () => {}, { tiers: opencode.workflowModelTiers }), 'openai/gpt-5.4-mini');
+  const deepseekOnly = ['deepseek/deepseek-chat', 'deepseek/deepseek-reasoner'];
+  assert.equal(resolveModel('opus', deepseekOnly, () => {}, { tiers: opencode.workflowModelTiers }), 'deepseek/deepseek-reasoner');
+  assert.equal(resolveModel('sonnet', deepseekOnly, () => {}, { tiers: opencode.workflowModelTiers }), 'deepseek/deepseek-chat');
+  // Antigravity: gemini-4-neon precedes claude-opus and is not a Claude hit, so its exact priority is preserved.
+  const agyCatalog = ['gemini-4-neon', 'claude-opus-4-5', 'claude-opus-4-6', 'gemini-4-carbon', 'gemini-4-hydrogen'];
+  assert.equal(resolveModel('opus', agyCatalog, () => {}, { tiers: antigravity.workflowModelTiers }), 'gemini-4-neon');
+  assert.equal(resolveModel('sonnet', agyCatalog, () => {}, { tiers: antigravity.workflowModelTiers }), 'gemini-4-carbon');
+  assert.equal(resolveModel('haiku', agyCatalog, () => {}, { tiers: antigravity.workflowModelTiers }), 'gemini-4-hydrogen');
+  // When gemini-4-neon is absent, Antigravity falls through to claude-opus and picks the newest version.
+  const agyNoNeon = ['claude-opus-4-5', 'claude-opus-4-6', 'gemini-4-carbon'];
+  assert.equal(resolveModel('opus', agyNoNeon, () => {}, { tiers: antigravity.workflowModelTiers }), 'claude-opus-4-6');
+});

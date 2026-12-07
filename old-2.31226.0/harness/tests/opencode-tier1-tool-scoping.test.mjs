@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url'
 import { FLAVORS, withApi } from '../packages/opencode-bridge/src/flavor.js'
 import {
   MAIN_ONLY_APP_TOOLS,
+  WORKER_SUBAGENT_DESCRIPTION,
   appToolsServer,
   devtoolsServer,
   globalAppMcpServers,
@@ -24,6 +25,7 @@ import {
   opencodeSubagentOverlay,
   subagentAppToolDenies,
 } from '../packages/opencode-bridge/src/app-tools.js'
+import { SUBAGENT_DENIED_APP_TOOL_NAMES } from '../packages/codex-app-server/src/subagents.js'
 import { SIDE_QUESTION_TOOLS, denyRules, effectiveToolSelection } from '../packages/opencode-bridge/src/tools.js'
 import { BridgeConfig } from '../packages/opencode-bridge/src/config.js'
 import { evaluateRules, wildcardMatch } from '../packages/opencode-bridge/src/policy.js'
@@ -83,8 +85,10 @@ async function loadV2Plugin(state) {
   return (await import(pathToFileURL(file).href)).default
 }
 
-function fakeV2PluginCtx(state, { appTools = null, sessions = {} } = {}) {
+function fakeV2PluginCtx(state, { appTools = null, sessions = {}, initialAgents = [] } = {}) {
   const hooks = {}
+  const agentTransforms = []
+  const agents = new Map(initialAgents.map((agent) => [agent.id, structuredClone(agent)]))
   const registration = { dispose: async () => {} }
   const domain = (name) => ({
     hook: async (hook, callback) => {
@@ -92,8 +96,36 @@ function fakeV2PluginCtx(state, { appTools = null, sessions = {} } = {}) {
       return registration
     },
   })
+  // Matches OpenCode 2.2.5's Agent.Info.default + AgentEditor contract (packages/core/src/agent.ts & plugin/host.ts).
+  const defaultAgent = (id) => ({
+    id,
+    name: id,
+    request: { settings: {}, headers: {}, body: {} },
+    mode: 'primary',
+    hidden: false,
+    permissions: [
+      { action: '*', resource: '*', effect: 'allow' },
+      { action: 'read', resource: '*.env', effect: 'ask' },
+      { action: 'read', resource: '*.env.*', effect: 'ask' },
+      { action: 'read', resource: '*.env.example', effect: 'allow' },
+    ],
+  })
+  const editor = {
+    list: () => [...agents.values()],
+    get: (id) => agents.get(id),
+    default: () => {},
+    update: (id, fn) => {
+      const current = agents.get(id) ?? defaultAgent(id)
+      if (!agents.has(id)) agents.set(id, current)
+      fn(current)
+      current.id = id
+    },
+    remove: (id) => agents.delete(id),
+  }
   return {
     hooks,
+    agents,
+    agentTransforms,
     ctx: {
       options: { state, wrapper: path.join(state, 'runtime', 'shell-v2', 'zsh'), appTools },
       location: { directory: '/work', project: {} },
@@ -102,6 +134,13 @@ function fakeV2PluginCtx(state, { appTools = null, sessions = {} } = {}) {
         get: async ({ sessionID }) => {
           if (!sessions[sessionID]) throw new Error('not found')
           return sessions[sessionID]
+        },
+      },
+      agent: {
+        transform: async (callback) => {
+          agentTransforms.push(callback)
+          callback(editor)
+          return registration
         },
       },
       tool: domain('tool'),
@@ -153,7 +192,7 @@ const until = async (condition, what = 'condition', ms = 3000) => {
   }
 }
 
-test('MAIN_ONLY_APP_TOOLS stays in exact sync with mainOnly + group="turn" tools in app/electron/agent-tools + load_tools', async () => {
+test('MAIN_ONLY_APP_TOOLS stays in sync with mainOnly + group="turn" + Codex subagent denylist + root-only UI tools while keeping preview/terminal tools allowed', async () => {
   const dir = path.resolve(import.meta.dirname, '../../app/electron/agent-tools')
   const discovered = []
   for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).sort()) {
@@ -163,17 +202,25 @@ test('MAIN_ONLY_APP_TOOLS stays in exact sync with mainOnly + group="turn" tools
     }
   }
   discovered.push('load_tools')
-  assert.deepEqual([...MAIN_ONLY_APP_TOOLS].sort(), [...new Set(discovered)].sort())
-  for (const allowed of ['preview_start', 'screenshot', 'read_page', 'run_in_terminal', 'read_terminal', 'ReportFindings', 'show_widget', 'read_me', 'list_sessions', 'CronList', 'CronDelete']) {
+  for (const required of discovered) {
+    assert.equal(MAIN_ONLY_APP_TOOLS.includes(required), true, `${required} must be in MAIN_ONLY_APP_TOOLS`)
+  }
+  const expectedParity = [...new Set([...discovered, ...SUBAGENT_DENIED_APP_TOOL_NAMES, 'show_widget', 'read_me', 'SendUserFile'])].sort()
+  assert.deepEqual([...MAIN_ONLY_APP_TOOLS].sort(), expectedParity)
+  assert.equal(new Set(MAIN_ONLY_APP_TOOLS).size, MAIN_ONLY_APP_TOOLS.length, 'no duplicate entries')
+  for (const allowed of ['preview_start', 'screenshot', 'read_page', 'run_in_terminal', 'read_terminal', 'list_sessions']) {
     assert.equal(MAIN_ONLY_APP_TOOLS.includes(allowed), false, `${allowed} must remain available to general subagents`)
   }
   const server = appToolsServer(APP_TOOLS_ENV)
   const devtools = devtoolsServer(APP_TOOLS_ENV)
   assert.deepEqual(globalAppMcpServers(server, devtools), ['code_desktop', 'chrome-devtools'])
   assert.deepEqual(subagentAppToolDenies('explore', server, devtools), ['code_desktop_*', 'chrome-devtools_*'])
+  assert.deepEqual(subagentAppToolDenies('worker', server, devtools), ['code_desktop_*', 'chrome-devtools_*'])
   assert.deepEqual(subagentAppToolDenies('general', server, devtools), mainOnlyAppToolNames(server))
+  assert.deepEqual(subagentAppToolDenies('custom-agent', server, devtools, { isSubagent: true }), mainOnlyAppToolNames(server))
   assert.deepEqual(subagentAppToolDenies('build', server, devtools), [])
   assert.deepEqual(subagentAppToolDenies('explore', null, null), [])
+  assert.deepEqual(subagentAppToolDenies('worker', null, null), [])
 })
 
 test('subagentNameOf extracts agent ids from 2.x info.agent and 1.x/MiMo (@agent[ subagent]) titles', () => {
@@ -373,37 +420,84 @@ test('(c) 1.x BridgeConfig.overlay(): static agent.explore and agent.general per
       'chrome-devtools_*': 'deny',
     },
   })
+  const expectedGeneralDenies = Object.fromEntries(mainOnlyAppToolNames(appToolsServer(APP_TOOLS_ENV)).map((tool) => [tool, 'deny']))
   assert.deepEqual(overlay.agent.general, {
     permission: {
       bash: { '*': 'ask', 'npm test*': 'allow' },
-      code_desktop_Workflow: 'deny',
-      code_desktop_WorkflowStop: 'deny',
-      code_desktop_CronCreate: 'deny',
-      code_desktop_dismiss_task: 'deny',
-      code_desktop_mark_chapter: 'deny',
-      code_desktop_start_session: 'deny',
-      code_desktop_hand_off_to_session: 'deny',
-      code_desktop_list_start_targets: 'deny',
-      code_desktop_send_message: 'deny',
-      code_desktop_SendMessage: 'deny',
-      code_desktop_set_session_title: 'deny',
-      code_desktop_update_plan: 'deny',
-      code_desktop_wrap_up: 'deny',
-      code_desktop_load_tools: 'deny',
+      ...expectedGeneralDenies,
+    },
+  })
+  assert.deepEqual(overlay.agent.worker, {
+    mode: 'subagent',
+    description: WORKER_SUBAGENT_DESCRIPTION,
+    permission: {
+      question: 'deny',
+      task: 'deny',
+      'code_desktop_*': 'deny',
+      'chrome-devtools_*': 'deny',
     },
   })
   assert.equal(overlay.agent.general.permission.code_desktop_screenshot, undefined)
   assert.equal(overlay.agent.general.permission['chrome-devtools_*'], undefined)
 
-  // String shorthand in user config (`"permission": "ask"`) is expanded rather than clobbered.
+  // String shorthand and user worker customizations are preserved rather than clobbered.
   const shorthandOverlay = opencodeSubagentOverlay(appToolsServer(APP_TOOLS_ENV), devtoolsServer(APP_TOOLS_ENV), {
     explore: { permission: 'deny' },
     general: { permission: 'ask' },
+    worker: { description: 'Custom coding worker', model: 'openai/gpt-5', permission: 'ask' },
   })
   assert.equal(shorthandOverlay.explore.permission['*'], 'deny')
   assert.equal(shorthandOverlay.explore.permission['code_desktop_*'], 'deny')
   assert.equal(shorthandOverlay.general.permission['*'], 'ask')
   assert.equal(shorthandOverlay.general.permission.code_desktop_update_plan, 'deny')
+  assert.equal(shorthandOverlay.general.permission.code_desktop_show_widget, 'deny')
+  assert.equal(shorthandOverlay.worker.mode, 'subagent')
+  assert.equal(shorthandOverlay.worker.description, 'Custom coding worker')
+  assert.equal(shorthandOverlay.worker.model, 'openai/gpt-5')
+  assert.equal(shorthandOverlay.worker.permission['*'], 'ask')
+  assert.equal(shorthandOverlay.worker.permission.question, 'deny')
+  assert.equal(shorthandOverlay.worker.permission.task, 'deny')
+  assert.equal(shorthandOverlay.worker.permission['code_desktop_*'], 'deny')
+  assert.equal(shorthandOverlay.worker.permission['chrome-devtools_*'], 'deny')
+
+  // User global config worker customizations and CODE_DESKTOP_OPENCODE_CONFIG_EXTRA worker fields survive overlay merge.
+  const workerHome = tmp('ocb-tier1-v1-worker-')
+  fs.mkdirSync(path.join(workerHome, '.config', 'opencode'), { recursive: true })
+  fs.writeFileSync(
+    path.join(workerHome, '.config', 'opencode', 'opencode.jsonc'),
+    `{
+      "agent": {
+        "worker": { "description": "User worker", "model": "anthropic/claude-sonnet-4-5", "permission": { "webfetch": "deny" } }
+      }
+    }`,
+  )
+  const workerCfg = new BridgeConfig({
+    flavor: FLAVORS.opencode,
+    stateDir: path.join(workerHome, 'state'),
+    env: {
+      HOME: workerHome,
+      XDG_CONFIG_HOME: path.join(workerHome, '.config'),
+      PATH: process.env.PATH,
+      SHELL: '/bin/sh',
+      ...APP_TOOLS_ENV,
+      CODE_DESKTOP_OPENCODE_CONFIG_EXTRA: JSON.stringify({
+        agent: { worker: { permission: { codesearch: 'deny' } } },
+      }),
+    },
+  })
+  assert.deepEqual(workerCfg.overlay().agent.worker, {
+    mode: 'subagent',
+    description: 'User worker',
+    model: 'anthropic/claude-sonnet-4-5',
+    permission: {
+      webfetch: 'deny',
+      codesearch: 'deny',
+      question: 'deny',
+      task: 'deny',
+      'code_desktop_*': 'deny',
+      'chrome-devtools_*': 'deny',
+    },
+  })
 
   // Without appTools env (or in workflow runner mode), no `agent` key is injected.
   const plain = new BridgeConfig({ flavor: FLAVORS.opencode, stateDir: path.join(home, 'plain'), env: { HOME: home, PATH: process.env.PATH, SHELL: '/bin/sh' } })
@@ -433,6 +527,7 @@ test('(c) 1.x BridgeConfig.overlay(): static agent.explore and agent.general per
         { name: 'build', mode: 'primary', native: true },
         { name: 'explore', mode: 'subagent', native: true },
         { name: 'general', mode: 'subagent', native: true },
+        { name: 'worker', mode: 'subagent', native: false },
       ]
     }
     if (method === 'GET' && route === '/config') return cleanOverlay
@@ -445,6 +540,7 @@ test('(c) 1.x BridgeConfig.overlay(): static agent.explore and agent.general per
       ['build', 'builtin'],
       ['explore', 'builtin'],
       ['general', 'builtin'],
+      ['worker', 'builtin'],
     ],
   )
 })
@@ -473,6 +569,7 @@ test('(c) 1.x childCreated subagents: explore denies all global MCP tools; gener
 
   const root = await bridge.createThread({ cwd, approvalPolicy: 'on-request', sandbox: 'workspace-write' })
   await bridge.childCreated({ id: 'ses_explore', parentID: root.id, directory: cwd, title: 'Find callers (@explore subagent)', permission: [] })
+  await bridge.childCreated({ id: 'ses_worker', parentID: root.id, directory: cwd, title: 'Implement fix (@worker subagent)', permission: [] })
   await bridge.childCreated({ id: 'ses_general', parentID: root.id, directory: cwd, title: 'Verify UI (@general subagent)', permission: [] })
 
   const exploreRules = patches.get('ses_explore')
@@ -481,11 +578,18 @@ test('(c) 1.x childCreated subagents: explore denies all global MCP tools; gener
   assert.equal(disabledV1(exploreRules, 'chrome-devtools_list_pages'), true)
   assert.equal(evaluateRules(exploreRules, 'read', 'src/index.js'), 'allow')
 
+  const workerRules = patches.get('ses_worker')
+  assert.equal(disabledV1(workerRules, 'code_desktop_screenshot'), true)
+  assert.equal(disabledV1(workerRules, 'code_desktop_preview_start'), true)
+  assert.equal(disabledV1(workerRules, 'code_desktop_Workflow'), true)
+  assert.equal(disabledV1(workerRules, 'chrome-devtools_list_pages'), true)
+  assert.equal(evaluateRules(workerRules, 'read', 'src/index.js'), 'allow')
+
   const generalRules = patches.get('ses_general')
   for (const denied of mainOnlyAppToolNames(bridge.appTools)) {
     assert.equal(disabledV1(generalRules, denied), true, `${denied} must be denied on general subagent`)
   }
-  for (const allowed of ['code_desktop_screenshot', 'code_desktop_preview_start', 'code_desktop_read_terminal', 'code_desktop_ReportFindings', 'code_desktop_CronList']) {
+  for (const allowed of ['code_desktop_screenshot', 'code_desktop_preview_start', 'code_desktop_read_terminal', 'code_desktop_run_in_terminal', 'code_desktop_read_page']) {
     assert.equal(disabledV1(generalRules, allowed), false, `${allowed} must remain enabled on general subagent`)
     assert.equal(evaluateRules(generalRules, allowed, '*'), 'allow', `${allowed} stays allowed`)
   }
@@ -525,6 +629,22 @@ test('(b) & (c) OpenCode 2.x end-to-end: zero startup PATCH race on interactive 
         { action: 'read', resource: '*.env.example', effect: 'allow' },
         { action: 'question', resource: '*', effect: 'deny' },
         { action: 'subagent', resource: '*', effect: 'deny' },
+      ],
+    },
+    {
+      id: 'worker',
+      name: 'Worker',
+      mode: 'subagent',
+      description: WORKER_SUBAGENT_DESCRIPTION,
+      permissions: [
+        { action: '*', resource: '*', effect: 'allow' },
+        { action: 'read', resource: '*.env', effect: 'ask' },
+        { action: 'read', resource: '*.env.*', effect: 'ask' },
+        { action: 'read', resource: '*.env.example', effect: 'allow' },
+        { action: 'question', resource: '*', effect: 'deny' },
+        { action: 'subagent', resource: '*', effect: 'deny' },
+        { action: 'code_desktop_*', resource: '*', effect: 'deny' },
+        { action: 'chrome-devtools_*', resource: '*', effect: 'deny' },
       ],
     },
   ]
@@ -593,25 +713,55 @@ test('(b) & (c) OpenCode 2.x end-to-end: zero startup PATCH race on interactive 
     assert.equal(helperRuntime.appTools, undefined)
     assert.deepEqual(helperRuntime.tools.disabledServers, ['code_desktop', 'chrome-devtools'])
 
-    // 3. Explore & General subagents on v2: BOTH plugin Step-1 context hook (before PATCH lands!) AND childRulesV2 PATCH agree 100%!
+    // 3. Explore, Worker & General subagents on v2: plugin registers `worker` via ctx.agent.transform, and BOTH Step-1 context hook AND childRulesV2 PATCH agree 100%!
     const exploreChild = fake.makeSession({ parentID: mainId, title: 'Search codebase', agent: 'explore' })
+    const workerChild = fake.makeSession({ parentID: mainId, title: 'Edit and test module', agent: 'worker' })
     const generalChild = fake.makeSession({ parentID: mainId, title: 'Check preview', agent: 'general' })
 
     const plugin = await loadV2Plugin(bridge.stateDir)
     const pluginOptions = bridge.config.pluginOptions()
-    const { ctx, hooks } = fakeV2PluginCtx(bridge.stateDir, {
+    const { ctx, hooks, agents } = fakeV2PluginCtx(bridge.stateDir, {
       appTools: pluginOptions.appTools,
       sessions: {
         [mainId]: fake.state.sessions.find((s) => s.id === mainId),
         [helperId]: fake.state.sessions.find((s) => s.id === helperId),
         [exploreChild.id]: exploreChild,
+        [workerChild.id]: workerChild,
         [generalChild.id]: generalChild,
       },
     })
     await plugin.setup(ctx)
 
+    // Built-in `worker` subagent registered via ctx.agent.transform with zero app MCP tools and no nested subagents.
+    const registeredWorker = agents.get('worker')
+    assert.ok(registeredWorker, 'v2 plugin must register built-in worker subagent via ctx.agent.transform')
+    assert.equal(registeredWorker.name, 'Worker')
+    assert.equal(registeredWorker.mode, 'subagent')
+    assert.equal(registeredWorker.description, WORKER_SUBAGENT_DESCRIPTION)
+    assert.equal(disabledV2(registeredWorker.permissions, 'question'), true)
+    assert.equal(disabledV2(registeredWorker.permissions, 'subagent'), true)
+    assert.equal(disabledV2(registeredWorker.permissions, 'code_desktop_screenshot'), true)
+    assert.equal(disabledV2(registeredWorker.permissions, 'chrome-devtools_list_pages'), true)
+    assert.equal(evaluateV2(registeredWorker.permissions, 'edit', '/w/a.js'), 'allow')
+
+    // Never overwrite a user's existing custom `worker` agent.
+    const customWorker = { id: 'worker', name: 'My Custom Worker', mode: 'subagent', description: 'User custom worker', permissions: [{ action: 'read', resource: '*', effect: 'allow' }] }
+    const customCtx = fakeV2PluginCtx(bridge.stateDir, { appTools: pluginOptions.appTools, initialAgents: [customWorker] })
+    await plugin.setup(customCtx.ctx)
+    assert.deepEqual(customCtx.agents.get('worker'), customWorker, 'existing user worker agent must never be overwritten')
+
+    // Without appTools configured, no `worker` transform is registered.
+    const plainCtx = fakeV2PluginCtx(bridge.stateDir, { appTools: null })
+    await plugin.setup(plainCtx.ctx)
+    assert.equal(plainCtx.agents.get('worker'), undefined)
+
+    // v2 agents/list marks `worker` as builtin (via BUILTIN_AGENTS_V2).
+    const v2Listed = await bridge.agentsList({ cwd })
+    assert.equal(v2Listed.agents.find((a) => a.name === 'worker')?.scope, 'builtin')
+
     const allTools = () => ({
       read: {},
+      edit: {},
       grep: {},
       shell: {},
       code_desktop_screenshot: {},
@@ -619,6 +769,13 @@ test('(b) & (c) OpenCode 2.x end-to-end: zero startup PATCH race on interactive 
       code_desktop_Workflow: {},
       code_desktop_WorkflowStop: {},
       code_desktop_CronCreate: {},
+      code_desktop_CronList: {},
+      code_desktop_CronDelete: {},
+      code_desktop_ReportFindings: {},
+      code_desktop_AskUserQuestion: {},
+      code_desktop_show_widget: {},
+      code_desktop_read_me: {},
+      code_desktop_SendUserFile: {},
       code_desktop_dismiss_task: {},
       code_desktop_mark_chapter: {},
       code_desktop_start_session: {},
@@ -636,11 +793,15 @@ test('(b) & (c) OpenCode 2.x end-to-end: zero startup PATCH race on interactive 
 
     // Step 1 BEFORE childCreated has even run: plugin already strips exact subagent tools so Step 1 == Step 2 (100% KV-cache hit)!
     const exploreStep1 = await runContextHook(hooks, { sessionID: exploreChild.id, agent: 'explore', model: { id: 'claude-x', providerID: 'anthropic' }, system: [], messages: [], tools: allTools() })
-    assert.deepEqual(Object.keys(exploreStep1.tools), ['read', 'grep', 'shell', 'github_search'])
+    assert.deepEqual(Object.keys(exploreStep1.tools), ['read', 'edit', 'grep', 'shell', 'github_search'])
+
+    const workerStep1 = await runContextHook(hooks, { sessionID: workerChild.id, agent: 'worker', model: { id: 'claude-x', providerID: 'anthropic' }, system: [], messages: [], tools: allTools() })
+    assert.deepEqual(Object.keys(workerStep1.tools), ['read', 'edit', 'grep', 'shell', 'github_search'])
 
     const generalStep1 = await runContextHook(hooks, { sessionID: generalChild.id, agent: 'general', model: { id: 'claude-x', providerID: 'anthropic' }, system: [], messages: [], tools: allTools() })
     assert.deepEqual(Object.keys(generalStep1.tools), [
       'read',
+      'edit',
       'grep',
       'shell',
       'code_desktop_screenshot',
@@ -655,19 +816,30 @@ test('(b) & (c) OpenCode 2.x end-to-end: zero startup PATCH race on interactive 
 
     // Sessionless helper session drops code_desktop_* and chrome-devtools_* while keeping other tools!
     const helperStep1 = await runContextHook(hooks, { sessionID: helperId, agent: 'build', model: { id: 'claude-x', providerID: 'anthropic' }, system: [], messages: [], tools: allTools() })
-    assert.deepEqual(Object.keys(helperStep1.tools), ['read', 'grep', 'shell', 'github_search'])
+    assert.deepEqual(Object.keys(helperStep1.tools), ['read', 'edit', 'grep', 'shell', 'github_search'])
 
-    // Now emit session.created for both subagents and verify childRulesV2 PATCHes the exact same denies, and Step 2 matches Step 1 byte-for-byte!
+    // Now emit session.created for explore, worker, and general and verify childRulesV2 PATCHes the exact same denies, and Step 2 matches Step 1 byte-for-byte!
     const fromSub = fake.state.requests.length
     fake.emit('session.created', { sessionID: exploreChild.id, parentID: mainId, projectID: 'prj_fake', location: exploreChild.location, slug: 'e', title: exploreChild.title, agent: 'explore', version: '2.2.5' })
+    fake.emit('session.created', { sessionID: workerChild.id, parentID: mainId, projectID: 'prj_fake', location: workerChild.location, slug: 'w', title: workerChild.title, agent: 'worker', version: '2.2.5' })
     fake.emit('session.created', { sessionID: generalChild.id, parentID: mainId, projectID: 'prj_fake', location: generalChild.location, slug: 'g', title: generalChild.title, agent: 'general', version: '2.2.5' })
     await until(() => fake.state.requests.slice(fromSub).filter((r) => r.method === 'PATCH' && r.path === `/api/session/${exploreChild.id}`).length === 1, 'explore PATCH')
+    await until(() => fake.state.requests.slice(fromSub).filter((r) => r.method === 'PATCH' && r.path === `/api/session/${workerChild.id}`).length === 1, 'worker PATCH')
     await until(() => fake.state.requests.slice(fromSub).filter((r) => r.method === 'PATCH' && r.path === `/api/session/${generalChild.id}`).length === 1, 'general PATCH')
 
     const explorePatched = fake.state.requests.slice(fromSub).find((r) => r.method === 'PATCH' && r.path === `/api/session/${exploreChild.id}`).body.permissions
     assert.equal(disabledV2(explorePatched, 'code_desktop_screenshot'), true)
     assert.equal(disabledV2(explorePatched, 'chrome-devtools_list_pages'), true)
     assert.equal(evaluateV2(explorePatched, 'read', '/w/a.js'), 'allow')
+
+    const workerPatched = fake.state.requests.slice(fromSub).find((r) => r.method === 'PATCH' && r.path === `/api/session/${workerChild.id}`).body.permissions
+    assert.equal(disabledV2(workerPatched, 'code_desktop_screenshot'), true)
+    assert.equal(disabledV2(workerPatched, 'code_desktop_preview_start'), true)
+    assert.equal(disabledV2(workerPatched, 'chrome-devtools_list_pages'), true)
+    assert.equal(disabledV2(workerPatched, 'question'), true)
+    assert.equal(disabledV2(workerPatched, 'subagent'), true)
+    assert.equal(disabledV2(workerPatched, 'edit'), false, 'worker keeps file edit capability')
+    assert.equal(evaluateV2(workerPatched, 'read', '/w/a.js'), 'allow')
 
     const generalPatched = fake.state.requests.slice(fromSub).find((r) => r.method === 'PATCH' && r.path === `/api/session/${generalChild.id}`).body.permissions
     for (const denied of mainOnlyAppToolNames(bridge.appTools)) {
@@ -678,8 +850,10 @@ test('(b) & (c) OpenCode 2.x end-to-end: zero startup PATCH race on interactive 
     assert.equal(disabledV2(generalPatched, 'chrome-devtools_list_pages'), false)
 
     const exploreStep2 = await runContextHook(hooks, { sessionID: exploreChild.id, agent: 'explore', model: { id: 'claude-x', providerID: 'anthropic' }, system: [], messages: [], tools: allTools() })
+    const workerStep2 = await runContextHook(hooks, { sessionID: workerChild.id, agent: 'worker', model: { id: 'claude-x', providerID: 'anthropic' }, system: [], messages: [], tools: allTools() })
     const generalStep2 = await runContextHook(hooks, { sessionID: generalChild.id, agent: 'general', model: { id: 'claude-x', providerID: 'anthropic' }, system: [], messages: [], tools: allTools() })
     assert.deepEqual(Object.keys(exploreStep2.tools), Object.keys(exploreStep1.tools), 'explore Step 1 and Step 2 tool order is 100% static')
+    assert.deepEqual(Object.keys(workerStep2.tools), Object.keys(workerStep1.tools), 'worker Step 1 and Step 2 tool order is 100% static')
     assert.deepEqual(Object.keys(generalStep2.tools), Object.keys(generalStep1.tools), 'general Step 1 and Step 2 tool order is 100% static')
     assert.deepEqual(fake.state.violations, [])
   } finally {
@@ -691,10 +865,20 @@ test('(b) & (c) OpenCode 2.x end-to-end: zero startup PATCH race on interactive 
   const exploreRules = childRulesV2(rootRules, [], { agent: 'explore', appTools: appToolsServer(APP_TOOLS_ENV), devtools: devtoolsServer(APP_TOOLS_ENV) })
   assert.equal(disabledV2(exploreRules, 'code_desktop_preview_start'), true)
   assert.equal(disabledV2(exploreRules, 'chrome-devtools_click'), true)
+  const workerRules = childRulesV2(rootRules, [], { agent: 'worker', appTools: appToolsServer(APP_TOOLS_ENV), devtools: devtoolsServer(APP_TOOLS_ENV) })
+  assert.equal(disabledV2(workerRules, 'code_desktop_preview_start'), true)
+  assert.equal(disabledV2(workerRules, 'chrome-devtools_click'), true)
+  assert.equal(disabledV2(workerRules, 'edit'), false)
   const generalRules = childRulesV2(rootRules, [], { agent: 'general', appTools: appToolsServer(APP_TOOLS_ENV), devtools: devtoolsServer(APP_TOOLS_ENV) })
   assert.equal(disabledV2(generalRules, 'code_desktop_Workflow'), true)
   assert.equal(disabledV2(generalRules, 'code_desktop_start_session'), true)
   assert.equal(disabledV2(generalRules, 'code_desktop_update_plan'), true)
   assert.equal(disabledV2(generalRules, 'code_desktop_load_tools'), true)
+  assert.equal(disabledV2(generalRules, 'code_desktop_show_widget'), true)
+  assert.equal(disabledV2(generalRules, 'code_desktop_ReportFindings'), true)
   assert.equal(disabledV2(generalRules, 'code_desktop_preview_start'), false)
+  const customRules = childRulesV2(rootRules, [], { agent: 'custom-researcher', appTools: appToolsServer(APP_TOOLS_ENV), devtools: devtoolsServer(APP_TOOLS_ENV) })
+  assert.equal(disabledV2(customRules, 'code_desktop_show_widget'), true)
+  assert.equal(disabledV2(customRules, 'code_desktop_SendUserFile'), true)
+  assert.equal(disabledV2(customRules, 'code_desktop_preview_start'), false)
 })

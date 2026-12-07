@@ -17,7 +17,7 @@
  *                    `inProgress` with `processId` = the job id until the job
  *                    settles (jobs.js), like a Codex background terminal
  *
- * Delegation (subagent, subagent_fork) is a Codex collabAgentToolCall
+ * Delegation (subagent, subagent_fork, subagent_worker) is a Codex collabAgentToolCall
  * spawnAgent. Its child comes from the parent's `subagent/catalog` event or
  * the continuable result text; a child's settled notice updates that item
  * instead of becoming a user bubble. A background (one-shot) delegation job
@@ -229,7 +229,7 @@ const MCP_ABORTED_TEXT = 'Error: [object Object]'
 const COMPACTION_ABORTED = /\b(?:abort|cancel|interrupt)/i
 
 // Harness delegation and agent-control tools → Codex CollabAgentTool.
-const COLLAB_TOOLS = { subagent: 'spawnAgent', subagent_fork: 'spawnAgent', send_message: 'sendMessage', interrupt_agent: 'interruptAgent', list_agents: 'listAgents' }
+const COLLAB_TOOLS = { subagent: 'spawnAgent', subagent_fork: 'spawnAgent', subagent_worker: 'spawnAgent', send_message: 'sendMessage', interrupt_agent: 'interruptAgent', list_agents: 'listAgents' }
 // dsh-tool-subagent result text: a continuable child keeps running after the
 // call returns (a background job's text is jobs.js subagentJobOf).
 const STARTED_SUBAGENT = /^started subagent (\S+)/

@@ -10,7 +10,7 @@
  */
 import { installInstructions, normalizeInstructions } from './instructions.js'
 import { installModelParams, normalizeModelParams, rememberContextWindows } from './model-params.js'
-import { installSystemPrompt, normalizeSystemPrompt } from './system-prompt.js'
+import { installEfficiencyGuidance, installSystemPrompt, normalizeSystemPrompt } from './system-prompt.js'
 
 export function createCustomRef() {
   return { systemPrompt: undefined, instructions: undefined, modelParams: undefined }
@@ -35,9 +35,14 @@ export function applyCustomization(ref, params) {
  * Installs every agent-scoped customization hook; returns one disposer.
  * @param {import('@deepseek-ai/cordis').Context} agentCtx
  * @param {ReturnType<typeof createCustomRef>} ref
- * @param {{ catalog?: any }} [options]
+ * @param {{ catalog?: any, efficiencyGuidance?: boolean | string }} [options]
  */
-export function installCustomization(agentCtx, ref, { catalog } = {}) {
-  const disposers = [installInstructions(agentCtx, ref), installSystemPrompt(agentCtx, ref), installModelParams(agentCtx, ref, { catalog })]
+export function installCustomization(agentCtx, ref, { catalog, efficiencyGuidance = false } = {}) {
+  const disposers = [
+    ...(efficiencyGuidance ? [installEfficiencyGuidance(agentCtx, typeof efficiencyGuidance === 'string' ? efficiencyGuidance : undefined)] : []),
+    installInstructions(agentCtx, ref),
+    installSystemPrompt(agentCtx, ref),
+    installModelParams(agentCtx, ref, { catalog }),
+  ]
   return () => { for (const dispose of disposers) if (typeof dispose === 'function') dispose() }
 }

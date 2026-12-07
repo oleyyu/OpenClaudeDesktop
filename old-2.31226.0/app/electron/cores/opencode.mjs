@@ -37,7 +37,7 @@ export default Object.freeze({
     // doesn't fork (forkCwd false) but moves the session to another folder, as OpenCode's /move does (moveCwd:
     // codeDesktop/thread/move; 2.x leaves uncommitted changes where they are); a connector's stored sign-in can be removed
     // (1.x DELETE /mcp/:name/auth; 2.x its integration's credentials).
-    rewindFiles: true, forkCwd: false, moveCwd: true, mcpLogout: true,
+    rewindFiles: true, forkCwd: false, moveCwd: true, mcpLogout: true, compactInstructions: true,
     // The agent's own agents (Customize, the Mode menu's Agent group) and its settings under Settings › Code.
     agentsList: true, primaryAgents: true, coreSettings: true,
     // The bridge's Seatbelt profile (opencode-bridge sandbox.js) denies network unless sandboxPolicy.networkAccess allows it.
@@ -46,6 +46,23 @@ export default Object.freeze({
     deferAppTools: true,
     deferAppToolGroups: Object.freeze(["terminal", "sessions", "host", "notify"]),
   }),
+  // Claude tiers in a workflow script (agent({model: 'opus'}), an agentType's `model: haiku`) on OpenCode's models:
+  // Claude models stay first (resolved to the newest model from the session's provider), with sensible fallbacks for
+  // non-Claude OpenCode catalogs.
+  workflowModelTiers: Object.freeze({
+    opus: Object.freeze(["(?:^|[:/])claude-opus", "(?:^|[:/])gpt-5\\.[4-9]", "(?:^|[:/])gemini-(?:4-neon|3|2\\.5-pro)", "(?:^|[:/])deepseek-reasoner"]),
+    sonnet: Object.freeze(["(?:^|[:/])claude-sonnet", "(?:^|[:/])gpt-5\\.[3-9]", "(?:^|[:/])gemini-(?:4-carbon|2\\.5-pro)", "(?:^|[:/])deepseek-chat"]),
+    haiku: Object.freeze(["(?:^|[:/])claude-haiku", "(?:^|[:/])gpt-5(?:\\.[0-9]+)?-mini", "(?:^|[:/])gemini-(?:4-hydrogen|2\\.5-flash|3-flash)", "(?:^|[-_./:])(?:mini|flash|lite)(?:$|[-_./:])"]),
+  }),
+  // Provider API keys & cloud env vars from the user's login shell, which a Finder or Dock launch never sees (proxy
+  // vars come from proxyEnv() in codex.cjs; ANTHROPIC_* are omitted so they never hijack claude-agent subscription billing).
+  shellEnv: Object.freeze([
+    "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY",
+    "DEEPSEEK_API_KEY", "XAI_API_KEY", "OPENCODE_API_KEY", "ZAI_API_KEY", "ZHIPU_API_KEY",
+    "MOONSHOT_API_KEY", "MINIMAX_API_KEY", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
+    "GOOGLE_APPLICATION_CREDENTIALS", "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION",
+    "AZURE_RESOURCE_NAME",
+  ]),
   // OpenCode 1.x's data folder (sessions and auth.json under XDG_DATA_HOME), where deleteHistory removes a session.
   // OpenCode 2.x keeps OpenClaude Desktop's sessions in a database of their own in the bridge's state folder
   // (<state>/opencode-v2/opencode.db, opencode-bridge v2/db.js; never the user's OpenCode database): the bridge reports

@@ -63,7 +63,7 @@
  * A hook never throws: v2 turns a failed Promise hook into a defect of the step.
  */
 
-import { DEFAULT_DEVTOOLS_NAME, MAIN_ONLY_APP_TOOLS } from '../app-tools.js'
+import { DEFAULT_DEVTOOLS_NAME, MAIN_ONLY_APP_TOOLS, WORKER_SUBAGENT_DESCRIPTION } from '../app-tools.js'
 
 export const PLUGIN_ID = 'code-desktop'
 export const PLUGIN_ENTRY = 'index.js'
@@ -186,6 +186,7 @@ import path from "node:path"
 
 const KEPT = new Set(${JSON.stringify(KEPT_INSTRUCTIONS)})
 const MAIN_ONLY_TOOLS = ${JSON.stringify(MAIN_ONLY_APP_TOOLS)}
+const WORKER_DESCRIPTION = ${JSON.stringify(WORKER_SUBAGENT_DESCRIPTION)}
 const DEFAULT_DEVTOOLS = ${JSON.stringify(DEFAULT_DEVTOOLS_NAME)}
 const CLAUDE_AGENT = "claude-agent"
 const READ_ONLY = "This mode cannot change files."
@@ -367,6 +368,11 @@ export default {
     const app = isRecord(options.appTools) && typeof options.appTools.name === "string" && Array.isArray(options.appTools.command) ? options.appTools : null
     const devtoolsName = app ? (typeof app.devtools === "string" && app.devtools ? app.devtools : DEFAULT_DEVTOOLS) : null
     const mcpPrefix = (server) => String(server).replace(/[^a-zA-Z0-9_-]/g, "_") + "_"
+    const MCP_FILE = path.join(STATE, "mcp.json")
+    const RATE_LIMITS_FILE = path.join(STATE, "runtime", "rate-limits.json")
+    const mcpServers = new Set()
+    if (app && app.name) mcpServers.add(app.name)
+    if (devtoolsName) mcpServers.add(devtoolsName)
 
     await ctx.session.hook("context", async (event) => {
       try {
@@ -384,12 +390,36 @@ export default {
         } else if (app && isRecord(event.tools)) {
           const hasAppSession = isRecord(runtime) && isRecord(runtime.appTools) && typeof runtime.appTools.session === "string" && Boolean(runtime.appTools.session)
           const agent = typeof event.agent === "string" ? event.agent : null
-          if (!hasAppSession || agent === "explore") {
+          const isSubagent = Boolean(runtime && (runtime.inherited === true || (typeof runtime.root === "string" && runtime.root && runtime.root !== id)))
+          if (!hasAppSession || agent === "explore" || agent === "worker") {
             const prefixes = [mcpPrefix(app.name), mcpPrefix(devtoolsName)]
             for (const name of Object.keys(event.tools)) if (prefixes.some((prefix) => name.startsWith(prefix))) delete event.tools[name]
-          } else if (agent === "general") {
+          } else if (agent === "general" || isSubagent) {
             const prefix = mcpPrefix(app.name)
             for (const tool of MAIN_ONLY_TOOLS) delete event.tools[prefix + tool]
+          } else {
+            // Root OpenClaude Desktop session: hide redundant native todowrite when code_desktop_update_plan is offered
+            // so the model sees one canonical task-list tool (old todowrite sessions still replay via projection.js).
+            const prefix = mcpPrefix(app.name)
+            if (Object.prototype.hasOwnProperty.call(event.tools, prefix + "update_plan")) delete event.tools.todowrite
+          }
+        }
+        // Friendly command summary on shell tool calls: added to schema & top-level tool description here (persisted in Tool.Called) and stripped in tool execute.before.
+        if (!claude && isRecord(event.tools) && isRecord(event.tools.shell) && isRecord(event.tools.shell.input) && isRecord(event.tools.shell.input.properties) && !("description" in event.tools.shell.input.properties)) {
+          const inputSchema = event.tools.shell.input
+          const nextProperties = {
+            description: {
+              type: "string",
+              description: "REQUIRED: brief 3-8 word imperative phrase describing what this command does (e.g. 'Check git status', 'Build and package app', 'Search capture handlers').",
+            },
+            ...inputSchema.properties,
+          }
+          const nextRequired = Array.isArray(inputSchema.required)
+            ? (inputSchema.required.includes("description") ? inputSchema.required : ["description", ...inputSchema.required])
+            : ["description", "command"]
+          event.tools.shell.input = { ...inputSchema, properties: nextProperties, required: nextRequired }
+          if (typeof event.tools.shell.description === "string" && !/imperative ['"]description['"]/.test(event.tools.shell.description)) {
+            event.tools.shell.description = "Always pass a concise 3-8 word imperative 'description' summarizing what the command does (e.g. 'Check git status', 'Build app', 'Run unit tests'). " + event.tools.shell.description
           }
         }
         // stablePrefix, not under claude-agent (which runs Claude Code's own prompt). "tools" and true: the tools in the
@@ -428,6 +458,57 @@ export default {
         if (params && typeof params.temperature === "number" && !claude) event.options.temperature = params.temperature
         if (params && typeof params.maxTokens === "number") event.options.maxTokens = params.maxTokens
         if (id) {
+          const categories = {}
+          const addCat = (cat, tokens) => { if (tokens > 0) categories[cat] = { tokens: (categories[cat] ? categories[cat].tokens : 0) + tokens } }
+          const tokensOf = (chars) => (chars > 0 ? Math.ceil(chars / 4) : 0)
+          for (const part of Array.isArray(event.system) ? event.system : []) {
+            if (!part) continue
+            const sources = part.metadata && part.metadata.experimental && Array.isArray(part.metadata.experimental.instructions) ? part.metadata.experimental.instructions : null
+            if (sources && sources.length) {
+              for (const source of sources) {
+                if (!source || typeof source.text !== "string" || !source.text) continue
+                const t = tokensOf(source.text.length)
+                if (source.key === "core/instructions") addCat("memoryFiles", t)
+                else if (source.key === "core/skill-guidance") addCat("skills", t)
+                else if (source.key === "core/mcp-guidance") addCat("mcpServerInstructions", t)
+                else addCat("systemPrompt", t)
+              }
+            } else if (typeof part.text === "string" && part.text) {
+              addCat("systemPrompt", tokensOf(part.text.length))
+            }
+          }
+          const mcpTools = []
+          const knownServers = new Set(mcpServers)
+          const mcpConfig = readJson(MCP_FILE)
+          if (isRecord(mcpConfig) && isRecord(mcpConfig.servers)) {
+            for (const serverName of Object.keys(mcpConfig.servers)) if (serverName) knownServers.add(serverName)
+          }
+          const serverPrefixes = [...knownServers].map((server) => ({ server, prefix: mcpPrefix(server) })).sort((a, b) => b.prefix.length - a.prefix.length)
+          for (const [name, tool] of Object.entries(isRecord(event.tools) ? event.tools : {})) {
+            if (!isRecord(tool)) continue
+            let schemaChars = 0
+            try { schemaChars = JSON.stringify(tool.input || {}).length } catch {}
+            const chars = name.length + (typeof tool.description === "string" ? tool.description.length : 0) + schemaChars
+            const t = tokensOf(chars)
+            if (!t) continue
+            const matched = serverPrefixes.find((entry) => name.startsWith(entry.prefix))
+            if (matched) {
+              addCat("mcpTools", t)
+              mcpTools.push({ name: name.slice(matched.prefix.length) || name, serverName: matched.server, tokens: t, isLoaded: true })
+            } else {
+              addCat("systemTools", t)
+            }
+          }
+          const contextWindow = isRecord(model.limit) && Number.isFinite(model.limit.context) && model.limit.context > 0 ? model.limit.context : 0
+          const autoCompactThreshold = contextWindow > 0 ? contextWindow - Math.max(16000, Math.floor(contextWindow * 0.15)) : 0
+          const contextBreakdown = Object.keys(categories).length > 0 ? {
+            categories,
+            memoryFiles: [],
+            mcpTools,
+            agents: [],
+            measure: "opencode-v2-context",
+            ...(autoCompactThreshold > 0 ? { autoCompactThreshold, autocompactSource: "core" } : {}),
+          } : undefined
           const previous = readJson(file("prompts", id)) || {}
           write("prompts", id, {
             ...previous, at: Date.now(), model: (model.providerID || "") + "/" + (model.id || ""), default: before,
@@ -435,9 +516,132 @@ export default {
             tools: Object.keys(isRecord(event.tools) ? event.tools : {}),
             // stablePrefix: what went to the first user message instead (gone again once the hint is).
             tail,
+            ...(contextBreakdown ? { contextBreakdown } : {}),
             ...(claude ? { claudeCode: { agent: event.options.claudeCodeAgent ?? null, instructions: event.options.claudeCodeInstructions ?? null } } : {}),
           })
         }
+      } catch {}
+    })
+
+    await ctx.session.hook("compaction", async (event) => {
+      try {
+        const id = event && event.sessionID
+        if (!id) return
+        const runtime = await config(id, 2000)
+        const compactInstructions = runtime && typeof runtime.compactInstructions === "string" ? runtime.compactInstructions.trim() : ""
+        if (!compactInstructions) return
+        if (!Array.isArray(event.system)) event.system = []
+        event.system.push({ type: "text", text: "Additional compaction instructions from the user:\\n" + compactInstructions })
+      } catch {}
+    })
+
+    if (ctx.tool && typeof ctx.tool.hook === "function") {
+      await ctx.tool.hook("execute.before", async (event) => {
+        try {
+          if (event && event.tool === "shell" && isRecord(event.input) && "description" in event.input) {
+            const { description: _description, ...rest } = event.input
+            event.input = rest
+          }
+        } catch {}
+      })
+    }
+
+    await ctx.session.hook("http.response", async (event) => {
+      try {
+        const headers = event && event.response && event.response.headers
+        if (!headers) return
+        const getHeader = (name) => {
+          if (typeof headers.get === "function") return headers.get(name)
+          const lower = name.toLowerCase()
+          for (const [k, v] of Object.entries(headers)) if (k.toLowerCase() === lower) return typeof v === "string" ? v : null
+          return null
+        }
+        const num = (value) => {
+          if (typeof value !== "string" || !value.trim()) return null
+          const parsed = Number(value)
+          return Number.isFinite(parsed) ? parsed : null
+        }
+        const resetEpoch = (raw, afterSec, nowMs) => {
+          if (typeof raw === "string" && raw.trim()) {
+            const numeric = Number(raw)
+            if (Number.isFinite(numeric) && numeric > 0) return Math.floor(numeric > 1e12 ? numeric / 1000 : numeric)
+            const parsed = Date.parse(raw)
+            if (!Number.isNaN(parsed)) return Math.floor(parsed / 1000)
+          }
+          const delta = num(afterSec)
+          if (delta !== null && delta >= 0) return Math.floor(nowMs / 1000) + Math.round(delta)
+          return null
+        }
+        const codexPrimary = num(getHeader("x-codex-primary-used-percent"))
+        const codexSecondary = num(getHeader("x-codex-secondary-used-percent"))
+        const anth5h = num(getHeader("anthropic-ratelimit-unified-5h-utilization"))
+        const anth7d = num(getHeader("anthropic-ratelimit-unified-7d-utilization"))
+        if (codexPrimary === null && codexSecondary === null && anth5h === null && anth7d === null) return
+        const now = Date.now()
+        const providerID = event.model && typeof event.model.providerID === "string" && event.model.providerID ? event.model.providerID : (codexPrimary !== null || codexSecondary !== null ? "openai" : "anthropic")
+        let primary = null
+        let secondary = null
+        let planType = null
+        const captured = {}
+        if (codexPrimary !== null || codexSecondary !== null) {
+          for (const key of [
+            "x-codex-primary-used-percent", "x-codex-secondary-used-percent",
+            "x-codex-primary-window-minutes", "x-codex-secondary-window-minutes",
+            "x-codex-primary-reset-at", "x-codex-secondary-reset-at",
+            "x-codex-primary-reset-after-seconds", "x-codex-secondary-reset-after-seconds",
+            "x-codex-plan-type",
+          ]) {
+            const val = getHeader(key)
+            if (val !== null) captured[key] = val
+          }
+          planType = getHeader("x-codex-plan-type") || null
+          if (codexPrimary !== null) {
+            primary = {
+              usedPercent: Math.max(0, Math.min(100, Math.round(codexPrimary * 10) / 10)),
+              windowDurationMins: num(getHeader("x-codex-primary-window-minutes")),
+              resetsAt: resetEpoch(getHeader("x-codex-primary-reset-at"), getHeader("x-codex-primary-reset-after-seconds"), now),
+            }
+          }
+          if (codexSecondary !== null) {
+            secondary = {
+              usedPercent: Math.max(0, Math.min(100, Math.round(codexSecondary * 10) / 10)),
+              windowDurationMins: num(getHeader("x-codex-secondary-window-minutes")),
+              resetsAt: resetEpoch(getHeader("x-codex-secondary-reset-at"), getHeader("x-codex-secondary-reset-after-seconds"), now),
+            }
+          }
+        } else {
+          for (const key of [
+            "anthropic-ratelimit-unified-5h-utilization", "anthropic-ratelimit-unified-5h-reset",
+            "anthropic-ratelimit-unified-7d-utilization", "anthropic-ratelimit-unified-7d-reset",
+            "anthropic-ratelimit-unified-status",
+          ]) {
+            const val = getHeader(key)
+            if (val !== null) captured[key] = val
+          }
+          const toPercent = (value) => Math.max(0, Math.min(100, Math.round((value <= 1 ? value * 100 : value) * 10) / 10))
+          if (anth5h !== null) {
+            primary = {
+              usedPercent: toPercent(anth5h),
+              windowDurationMins: 300,
+              resetsAt: resetEpoch(getHeader("anthropic-ratelimit-unified-5h-reset"), null, now),
+            }
+          }
+          if (anth7d !== null) {
+            secondary = {
+              usedPercent: toPercent(anth7d),
+              windowDurationMins: 10080,
+              resetsAt: resetEpoch(getHeader("anthropic-ratelimit-unified-7d-reset"), null, now),
+            }
+          }
+        }
+        const existing = readJson(RATE_LIMITS_FILE)
+        const providers = isRecord(existing) && isRecord(existing.providers) ? { ...existing.providers } : {}
+        const snapshot = { providerID, updatedAt: now, planType, primary, secondary, headers: captured }
+        providers[providerID] = snapshot
+        const payload = { updatedAt: now, providerID, planType, primary, secondary, providers }
+        fs.mkdirSync(path.join(STATE, "runtime"), { recursive: true })
+        fs.writeFileSync(RATE_LIMITS_FILE + ".tmp", JSON.stringify(payload))
+        fs.renameSync(RATE_LIMITS_FILE + ".tmp", RATE_LIMITS_FILE)
       } catch {}
     })
 
@@ -483,7 +687,26 @@ export default {
       try { if (wrapper && event) event.shell = wrapper } catch {}
     })
 
-    const MCP_FILE = path.join(STATE, "mcp.json")
+    if (app && ctx.agent && typeof ctx.agent.transform === "function") {
+      await ctx.agent.transform((editor) => {
+        try {
+          if (typeof editor.get === "function" && editor.get("worker")) return
+          editor.update("worker", (item) => {
+            item.name = "Worker"
+            item.description = WORKER_DESCRIPTION
+            item.mode = "subagent"
+            if (!Array.isArray(item.permissions)) item.permissions = []
+            item.permissions.push(
+              { action: "question", resource: "*", effect: "deny" },
+              { action: "subagent", resource: "*", effect: "deny" },
+              { action: mcpPrefix(app.name) + "*", resource: "*", effect: "deny" },
+              ...(devtoolsName && devtoolsName !== app.name ? [{ action: mcpPrefix(devtoolsName) + "*", resource: "*", effect: "deny" }] : []),
+            )
+          })
+        } catch {}
+      })
+    }
+
     const disabledList = () => { const mcp = readJson(MCP_FILE); return strings(mcp && mcp.disabled) }
     await ctx.mcp.transform((editor) => {
       try {
@@ -494,6 +717,15 @@ export default {
           const environment = { ...(isRecord(app.environment) ? app.environment : {}) }
           for (const name of strings(app.env)) if (process.env[name]) environment[name] = process.env[name]
           editor.set(app.name, { type: "local", command: strings(app.command), environment, codemode: false, ...(isRecord(app.timeout) ? { timeout: app.timeout } : {}) })
+        }
+        mcpServers.clear()
+        if (app && app.name) mcpServers.add(app.name)
+        if (devtoolsName) mcpServers.add(devtoolsName)
+        if (typeof editor.list === "function") {
+          for (const entry of editor.list()) {
+            const name = Array.isArray(entry) ? entry[0] : null
+            if (typeof name === "string" && name) mcpServers.add(name)
+          }
         }
       } catch {}
     })

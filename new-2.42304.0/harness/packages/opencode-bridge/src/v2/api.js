@@ -148,4 +148,22 @@ export class V2Api {
   createCredential({ integrationID, value, label, activate, id }) {
     return this.post('/api/credential', { integrationID, value, ...(label ? { label } : {}), ...(activate === undefined ? {} : { activate }), ...(id ? { id } : {}) })
   }
+
+  // ---------------------------------------------------------------- shells & usage (location-scoped)
+
+  /** GET /api/shell: currently running shell commands for a location. */
+  async listShells(directory) {
+    const data = await this.get('/api/shell', directory ? { location: directory } : undefined)
+    return Array.isArray(data) ? data : []
+  }
+
+  /** DELETE /api/shell/:id: terminate and remove one shell command and its retained output. */
+  deleteShell(id, directory) {
+    return this.delete(`/api/shell/${encodeURIComponent(id)}`, directory ? { location: directory } : undefined)
+  }
+
+  /** GET /api/experimental/usage/limits: OpenCode Go allowance and Console budgets, or null when not signed in. */
+  usageLimits(directory) {
+    return this.get('/api/experimental/usage/limits', directory ? { location: directory } : undefined)
+  }
 }

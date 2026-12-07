@@ -1,6 +1,6 @@
 import { t } from '../electron/i18n/index.mjs';
 import {connectionInterrupted,connectionInterruptedAt} from "./item-observation.mjs";
-import {agentTargets,agentView} from './agent-model.mjs';
+import {agentTargets,agentTokenCount,agentView} from './agent-model.mjs';
 import {commandRowState} from './command-row-model.mjs';
 import {commandText} from './shell-command-model.mjs';
 import {carriesCredentials,summarizeCommand,touchesSensitivePath} from './command-summary.mjs';
@@ -29,7 +29,7 @@ export function backgroundTasks(state,sessionId,{connected=true}={}) {
   const completedAt=Number.isFinite(facts?.completedAt)?facts.completedAt*1000:Number.isFinite(fallbackTurn?.completedAt)?fallbackTurn.completedAt*1000:Number.isFinite(stats?.completedAtMs)?stats.completedAtMs:null;
   const durationMs=Number.isFinite(facts?.durationMs)?facts.durationMs:Number.isFinite(fallbackTurn?.durationMs)?fallbackTurn.durationMs:Number.isFinite(stats?.durationMs)?stats.durationMs:Number.isFinite(startedAt)&&Number.isFinite(completedAt)?Math.max(0,completedAt-startedAt):undefined;
   const statsTokens=Number.isFinite(stats?.tokens)?stats.tokens:Number.isFinite(stats?.tokens?.totalTokens)?stats.tokens.totalTokens:undefined;
-  const tokens=state.usage?.[id]?.total?.totalTokens??statsTokens;
+  const tokens=agentTokenCount(state.usage?.[id],statsTokens);
   const toolUses=Object.hasOwn(state.items||{},id)?(agent.toolCallCount>0?agent.toolCallCount:(Number.isFinite(stats?.toolUses)?stats.toolUses:agent.toolCallCount)):(Number.isFinite(stats?.toolUses)?stats.toolUses:null);
   const stoppableFlag=state.threads?.[id]?.codeDesktop?.stoppable;
   const normalizedAgentStatus=agent.status==='denied'?'stopped':agent.status;
