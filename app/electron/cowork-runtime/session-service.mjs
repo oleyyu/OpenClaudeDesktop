@@ -7,6 +7,8 @@ import { readRewindTranscript, sessionConfigDir, decideRewind, assistantMidTurn,
   REWIND_SEND_RACE, REWIND_START_RACE } from './rewind-chain.mjs';
 import { COWORK_DECISIONS, isManagedAskTool, rejectionMessage, SUPERSEDED_MESSAGE, supersedeKey, createSupersede, suggestionToolNames } from './approval-policy.mjs';
 import { suggestionRules, suggestionsCovered } from '../routine-approvals.mjs';
+import { vmMountRefusal } from './folder-policy.mjs';
+import { t } from '../i18n/index.mjs';
 
 const clone = value => structuredClone(value);
 const now = () => Math.floor(Date.now() / 1000);
@@ -26,8 +28,10 @@ export class CoworkSessions {
   // routines (w13-close-main-process, optional): { taskOfSession(threadId) → task|null, rememberApproval(taskId, rule) } —
   // a scheduled run's "always" keeps the CLI's suggested rules on its task, and a later run's ask they cover runs
   // without a card (routine-approvals.mjs suggestionRules / suggestionsCovered; Dl8 persistAlwaysAllowDecision).
-  constructor({ dataDir, host, provider, approveFolder, approval, emit, onThread = () => {}, runtime = {}, routines = null }) {
-    Object.assign(this, { dataDir, host, provider, approveFolder, approval, emit, onThread, runtime, routines });
+  // mountRefusal(cwd, { userData }) (bugcheck #39): folder-policy.mjs vmMountRefusal — the folder the VM mounts read-write
+  // passes the same protected-location checks as a folder connected on the core (provision.mjs guestWorkspace checks again).
+  constructor({ dataDir, host, provider, approveFolder, approval, emit, onThread = () => {}, runtime = {}, routines = null, mountRefusal = vmMountRefusal }) {
+    Object.assign(this, { dataDir, host, provider, approveFolder, approval, emit, onThread, runtime, routines, mountRefusal });
     this.root = path.join(dataDir, 'cowork-runtime', 'threads');
     this.rows = new Map(); this.live = new Map(); this.approvals = new Map();
     // w13-coworkfn-approvals: Dl8's waiting browser: / computer: / webfetch: requests (approval-policy.mjs supersedeKey).
@@ -55,7 +59,7 @@ export class CoworkSessions {
     if (this.rows.has(id)) return this.rows.get(id);
     let row;
     try { row = JSON.parse(fs.readFileSync(this.file(id), 'utf8')); } catch { throw new Error('Cowork session could not be read.'); }
-    if (row.engine !== COWORK_ENGINE || row.thread.id !== id) throw new Error('Cowork session ownership does not match.');
+    if (row?.engine !== COWORK_ENGINE || row.thread?.id !== id || !Array.isArray(row.thread.turns)) throw new Error('Cowork session ownership does not match.');
     this.rows.set(id, row);
     for (const turn of row.thread.turns) if (turn.status === 'inProgress') {
       turn.status = 'interrupted'; turn.completedAt = now(); turn.error = { message: 'The app stopped before this task finished.' };
@@ -72,6 +76,8 @@ export class CoworkSessions {
   async request(method, params = {}) {
     if (method === 'thread/start') {
       const cwd = await this.approveFolder(params.cwd);
+      const refused = await this.mountRefusal(cwd, { userData: this.dataDir });
+      if (refused) throw new Error(t(refused.text, refused.values));
       const chosen = await this.provider(params.model); // Validate config before creating an empty session.
       const id = `cw-${randomUUID()}`;
       const row = { engine: COWORK_ENGINE, sdkSessionId: randomUUID(), sdkStarted: false, archived: false,
@@ -80,6 +86,14 @@ export class CoworkSessions {
           source: 'appServer', modelProvider: COWORK_ENGINE, historyMode: 'legacy', path: null, turns: [] } };
       this.rows.set(id, row); this.save(row);
       return { thread: this.view(row), model: row.model, modelProvider: COWORK_ENGINE, cwd, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite', writableRoots: [cwd] } };
+    }
+    // Bugcheck #40: a delete needs only the session's id, not its thread file: one that is missing, unreadable or not
+    // Cowork's still goes (the file, its cached row and its CLI state), instead of leaving a row nobody can remove.
+    if (method === 'thread/delete') {
+      const id = params.threadId, file = this.file(id);
+      if (this.live.has(id) || this.starting.has(id)) throw new Error('Stop the Cowork task before archiving or deleting it.');
+      fs.rmSync(file, { force: true }); this.rows.delete(id); this.sendGen.delete(id); await this.dropState(id);
+      return {};
     }
     const row = this.load(params.threadId), id = row.thread.id;
     if (['thread/read', 'thread/resume'].includes(method)) return { thread: this.view(row, params.includeTurns !== false), model: row.model, modelProvider: COWORK_ENGINE, cwd: row.thread.cwd };
@@ -90,11 +104,9 @@ export class CoworkSessions {
     if (method === 'thread/unsubscribe') return {};
     if (method === 'thread/queue/list' || method === 'thread/backgroundTerminals/list') return { data: [], nextCursor: null };
     if (method === 'thread/goal/get') return { goal: null };
-    if (method === 'thread/archive' || method === 'thread/unarchive' || method === 'thread/delete') {
+    if (method === 'thread/archive' || method === 'thread/unarchive') {
       if (this.live.has(id) || this.starting.has(id)) throw new Error('Stop the Cowork task before archiving or deleting it.');
-      // force: a thread file that is already gone is a finished delete, not an error.
-      if (method === 'thread/delete') { fs.rmSync(this.file(id), { force: true }); this.rows.delete(id); this.sendGen.delete(id); await this.dropState(id); }
-      else { row.archived = method === 'thread/archive'; this.save(row); }
+      row.archived = method === 'thread/archive'; this.save(row);
       return {};
     }
     if (method === 'turn/interrupt') {
@@ -305,10 +317,13 @@ export class CoworkSessions {
     const controller = new AbortController(); this.approvals.set(event.id, controller);
     const { request } = event;
     let response = { behavior: 'deny', message: 'Permission declined.' }, superseded = false, release = () => {};
+    // Bugcheck #35: an approval dependency that fails (the core's client stopped, is shutting down or is gone) is a
+    // decline, not silence: the runtime still gets its deny and the turn goes on instead of waiting forever.
+    const ask = async (...args) => { try { return await this.approval(...args); } catch { return null; } };
     try {
       const questions = request.tool_name === 'AskUserQuestion' && Array.isArray(request.input?.questions) ? request.input.questions : null;
       if (questions?.length) {
-        const result = await this.approval('item/tool/requestUserInput', { threadId: live.row.thread.id, turnId: live.turn.id, itemId: request.tool_use_id,
+        const result = await ask('item/tool/requestUserInput', { threadId: live.row.thread.id, turnId: live.turn.id, itemId: request.tool_use_id,
           questions: questions.map((question, index) => ({ id: String(index), header: question.header || 'Cowork', question: question.question,
             options: question.options || [], multiSelect: question.multiSelect === true, isOther: true, isSecret: false })) }, { signal: controller.signal });
         if (result?.answers && !controller.signal.aborted && questions.every((_question, index) => result.answers[String(index)]?.answers?.length)) {
@@ -325,7 +340,7 @@ export class CoworkSessions {
         // instead) are accept / acceptForSession / decline; a deny says what Dl8 respondToToolPermission says. The same
         // request asked again while this one waits dismisses this card (Dl8 "Superseded by new permission request").
         release = this.supersede.claim(supersedeKey(live.row.thread.id, request.tool_name, request.input), () => { superseded = true; controller.abort(); });
-        const result = await this.approval('item/commandExecution/requestApproval', {
+        const result = await ask('item/commandExecution/requestApproval', {
         threadId: live.row.thread.id, turnId: live.turn.id, itemId: request.tool_use_id,
         command: `${request.tool_name}\n${JSON.stringify(request.input, null, 2)}`, cwd: live.row.thread.cwd,
         reason: request.description || request.decision_reason || 'Cowork requests permission to use this tool.',

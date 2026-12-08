@@ -122,8 +122,12 @@ export function FolderPicker({ controlledSelection, labelledBy, disabled, placeh
     }
   }, [host, controlledSelection]);
   const name = selected[0]?.split(/[\\/]/).filter(Boolean).at(-1);
-  return <CdsButton variant="ghost" size="sm" icon="Folder" disabled={disabled} aria-labelledby={labelledBy}
+  const button = <CdsButton variant="ghost" size="sm" icon="Folder" disabled={disabled} aria-labelledby={labelledBy}
     tooltip={selected[0] || undefined} onClick={choose}>{name || placeholder}</CdsButton>;
+  // bugcheck-20261206 #41: the official picker's toggleSelectedFolder takes a selected folder off again (back to no folder).
+  if (!selected[0] || typeof controlledSelection?.toggleSelectedFolder !== 'function') return button;
+  return <span className="inline-flex items-center gap-0.5">{button}<CdsButton variant="ghost" size="sm" iconOnly icon="X" tooltip={false} disabled={disabled}
+    aria-label={t('Remove folder {name}', { name })} onClick={() => controlledSelection.toggleSelectedFolder(selected[0])} /></span>;
 }
 
 // shared-4 __ (old xh; a remote task's tool grants from the claude.ai API). Local tasks only here: the official answer when

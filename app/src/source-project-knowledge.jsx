@@ -144,6 +144,11 @@ export function knowledgeFailureMessage({ name, reason }) {
   if (reason === 'unsupported') return t(KNOWLEDGE_COPY.unsupported);
   return t(KNOWLEDGE_COPY.uploadFailed);
 }
+// A picked file the renderer can't read (File.arrayBuffer rejects, e.g. no read permission): named, so the rest of the
+// batch still goes up and the user sees which one stayed behind.
+export function knowledgeUnreadableMessage(name) {
+  return t('“{name}” couldn’t be read.', { name });
+}
 
 // library-42 (6.28899.6 port, cited): c52b32660-CdTHYhl8.js:613/625 tags the card with `r(v, { tagName: C })`, C =
 // D.toUpperCase(), v = shared-31-BVA5hc9B.js#Ig (exported $i): `<span class="flex min-w-0 rounded-full bg-surface-1">` around
@@ -289,7 +294,12 @@ export function SourceProjectKnowledge({ project, call, initial = null }) {
       const messages = [], payload = [];
       for (const file of Array.from(picked ?? [])) {
         if (file.size > KNOWLEDGE_FILE_MAX_BYTES) messages.push(knowledgeFailureMessage({ name: file.name, reason: 'too_large' }));
-        else payload.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+        else {
+          // Each file is read on its own: one unreadable file is reported and the others still upload (cf2f34ee4's onChange
+          // awaits this without a catch, so a rejection here would drop the whole selection silently).
+          try { payload.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }); }
+          catch { messages.push(knowledgeUnreadableMessage(file.name)); }
+        }
       }
       try {
         if (payload.length) {

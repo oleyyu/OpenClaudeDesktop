@@ -1069,8 +1069,10 @@ agentTools.provide("sessions", (session) => ({
   turns: async (id) => {
     const owner = client;
     if (!owner || !agentToolSessionView(id, liveWork.sessions())) throw new Error(`No session ${id}.`);
-    const read = await owner.request("thread/read", { threadId: id, includeTurns: true });
-    return Array.isArray(read?.thread?.turns) ? read.thread.turns : [];
+    // bugcheck-20261206 #12 (left over): a paginated Codex thread pages its history (thread/turns/list) — thread/read
+    // includeTurns on it shows Codex's "Full-history hydration is deprecated" banner; a legacy thread still reads whole.
+    const thread = await require("./chat-import/index.cjs").readWholeThread((method, params) => owner.request(method, params), id);
+    return Array.isArray(thread?.turns) ? thread.turns : [];
   },
   rename: async (name) => {
     const owner = client;
@@ -3231,12 +3233,17 @@ app.whenReady().then(async () => {
     release: (event) => receive(event) }); // w13-close-chat-projects-memory: an ephemeral thread/started held during a hidden start that wasn't ours
   agentTools.provide('pastChats', (session) => chatMemory.pastChats(session)); chatMemory.startDaily();
   // w13-chatfn-artifacts: the Chat `artifacts` tool's versions (chat-artifact-store.mjs); the panel reads them through case "chat-artifacts".
-  const chatArtifacts = (await import('./chat-artifact-store.mjs')).createChatArtifactStore({ dataDir: app.getPath('userData') }); agentTools.provide('chatArtifacts', (session) => ({ apply: (args) => chatArtifacts.apply(session.id, args) }));
+  // A version records the turn that wrote it (a Chat version inherits those made before its fork point, chat-branches.mjs);
+  // the library lists no hidden Chat version, whose inherited copies would repeat the shown version's.
+  const { hiddenChatVersion } = await import('./chat-branches-model.mjs');
+  const chatArtifacts = (await import('./chat-artifact-store.mjs')).createChatArtifactStore({ dataDir: app.getPath('userData'), visible: (id) => !hiddenChatVersion(id, config.sessionMetadata) }); agentTools.provide('chatArtifacts', (session) => ({ apply: (args) => chatArtifacts.apply(session.id, args, { turnId: liveWork.turnOf(session.id) }) }));
   // w13-chatfn-history: a deleted chat's local data goes with it (chat-history.mjs cascade: artifacts, history index, Memory
   // switch, ratings, the other versions), incognito chats a quit or crash left are deleted once the core is connected,
   // and Settings › Privacy › Export data writes the chats to a folder (chat-export.mjs, case "chat-export").
   const chatBranchesReady = async () => (chatBranchesService ??= (await import("./chat-branches.mjs")).createChatBranches({ getConfig: () => config, save,
     fork: (payload) => sessionOperations.run(payload), request: (method, params) => client.request(method, params),
+    // A version keeps its parent's per-thread state: artifacts before the fork point, and an incognito one is live like its parent.
+    artifacts: () => chatArtifacts, noteLive: (threadId) => chatHistory.noteLive(threadId), log: (message, error) => console.warn(message, error?.message ?? error),
     revertServed: () => !client?.serverInfo?.capabilities?.unsupportedMethods?.includes("thread/revert"),
     deleteThread: (threadId) => requestRpc({ method: "thread/delete", params: { threadId } }, undefined, client),
     // w13-chatfn-history: a Pin moved to the version now shown (chat-branches.mjs followPin): mirror it, refresh every sidebar.
@@ -4404,8 +4411,15 @@ app.whenReady().then(async () => {
             throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
           bypassCarry = bound;
         }
-        return { ...status, config, approvalSnapshot: owner.approvalSnapshot(), extensionCores: extensionPacks.descriptors(),
-          bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config), connectionNotices, ...(warmSwitch ? { warmSwitch: true } : {}) };
+        // bugcheck-1206 #6: the same shape init answers (less the window's own fullScreen / zoom / windowLayout), so a
+        // Reconnect, a Retry or a core switch keeps Cowork, the host facts, auth and the workflow settings.
+        return { core: coreInfo(owner), account: accountOperations.accountSnapshot(), ...status,
+          host: { home: os.homedir(), platform: process.platform, osVersion: process.getSystemVersion?.() ?? os.release(), arch: process.arch },
+          config, approvalSnapshot: owner.approvalSnapshot(),
+          sessionOperations: sessionOperations.snapshot(), auth: accountOperations.snapshot(), extensionCores: extensionPacks.descriptors(),
+          workflowEnv: workflowEnvFacts(), workflowManaged: managedSettings(), workflowParallelism: os.availableParallelism?.() ?? os.cpus().length,
+          bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config), connectionNotices,
+          threadUsage: Object.fromEntries(threadUsage), cowork: COWORK, coworkEnabled: COWORK_ENABLED, ...(warmSwitch ? { warmSwitch: true } : {}) };
       }
       // The renderer applied the carry (consume-once): a later reload of the window starts from the saved default.
       case "bypass-carry-clear": {
@@ -5488,6 +5502,9 @@ app.whenReady().then(async () => {
             const turn = history.unavailable || history.truncated ? null : history.turns.find(turn => (turn.items ?? []).some(item => item?.type === "userMessage" && item.id === p.targetMessageUuid));
             const message = turn?.items.find(item => item?.type === "userMessage" && item.id === p.targetMessageUuid);
             if (!turn?.id) return { refusal: "unknown" };
+            // bugcheck-20261206 #13: a follow-up steered into the turn (not its first user message) can't go back alone —
+            // thread/revert drops the whole turn, the earlier prompt with it — so it is refused, nothing reverted.
+            if (turn.items.find(item => item?.type === "userMessage") !== message) return { refusal: "dead" };
             const text = Array.isArray(message.content) ? message.content.filter(part => part?.type === "text").map(part => part.text ?? "").join("") : String(message.text ?? "");
             if (!text.trim()) return { refusal: "no_text" };
             if (!matches()) throw new Error("This session changed. Reopen it before rewinding.");

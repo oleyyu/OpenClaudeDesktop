@@ -3,14 +3,16 @@
 //
 // The official Chat asks claude.ai: conversation/search/v2 (shared-182 NO: `query` at most AO = 10000 characters, `n`
 // clamped to 1…kO = 200, optional project_uuid) and the recent_chats tool. Locally the conversations are the core's
-// threads, so their text is read with thread/read {includeTurns} and kept in <userData>/chat-index/<thread>.json; an
+// threads, so their text is read (thread/turns/list + thread/items/list: Codex flags thread/read includeTurns deprecated
+// for a paginated thread with a banner, bug check #12; thread/read {includeTurns} for a core without the pager) and
+// kept in <userData>/chat-index/<thread>.json; an
 // entry is read again only when the thread's updatedAt moved (incremental). A core with capabilities.threadSearch
 // (Codex thread/search) is asked first; its matches are filtered to the same candidate threads.
 //
 // createChatHistorySearch({ dir, threads, request, supportsThreadSearch, fs? })
 //   threads(): [{ id, title, updatedAt (seconds), surface, projectId, archived }] — only the threads the caller allows
 //              (main: the user's Chat sessions, plus Cowork while memory reads Cowork; never incognito, never Code).
-//   request(method, params): the core request (thread/read, thread/search).
+//   request(method, params): the core request (thread/read, thread/turns/list, thread/items/list, thread/search).
 import fsModule from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -21,6 +23,7 @@ export const MESSAGE_MAX_CHARS = 20000;
 export const SNIPPET_CHARS = 300;
 export const INDEX_VERSION = 1;
 
+const TURNS_PAGE = 100, ITEMS_PAGE = 500, MAX_PAGES = 200;
 const clamp = (value, min, max, fallback) => Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : fallback;
 const clip = (text, max) => { const value = String(text ?? '').trim(); return value.length > max ? `${value.slice(0, max)}…` : value; };
 
@@ -126,14 +129,48 @@ export function createChatHistorySearch({ dir, threads, request, supportsThreadS
     } catch {}
   }
 
+  // Every page of a list request (oldest first); throws when a page isn't one.
+  async function pages(method, params, take) {
+    const cursors = new Set();
+    let cursor = null;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const result = await request(method, { ...params, ...(cursor ? { cursor } : {}) });
+      if (!Array.isArray(result?.data)) throw new Error('not a page');
+      take(result.data);
+      cursor = result.nextCursor;
+      if (cursor === null || cursor === undefined) return;
+      if (typeof cursor !== 'string' || !cursor || cursors.has(cursor)) throw new Error('repeated cursor');
+      cursors.add(cursor);
+    }
+    throw new Error('too many pages');
+  }
+  /** A thread's turns with their items: the pagers (as chat-import readWholeThread pages a paginated thread), else thread/read includeTurns. */
+  async function readTurns(threadId) {
+    try {
+      const turns = [];
+      await pages('thread/turns/list', { threadId, limit: TURNS_PAGE, sortDirection: 'asc', itemsView: 'full' }, (rows) => turns.push(...rows.filter((row) => row && typeof row === 'object')));
+      for (const turn of turns) {
+        if (turn.itemsView === 'full' && Array.isArray(turn.items)) continue;
+        const items = [];
+        await pages('thread/items/list', { threadId, turnId: turn.id, limit: ITEMS_PAGE, sortDirection: 'asc' }, (rows) => {
+          for (const row of rows) if (row?.turnId === turn.id && row.item && typeof row.item === 'object') items.push(row.item);
+        });
+        turn.items = items;
+      }
+      return turns;
+    } catch {
+      return (await request('thread/read', { threadId, includeTurns: true }))?.thread?.turns;
+    }
+  }
+
   /** The thread's indexed entry, read again from the core when its updatedAt moved (or it was never read). */
   async function entryFor(thread) {
     const cached = readEntry(thread.id);
     if (cached && cached.updatedAt === (thread.updatedAt ?? null)) return { ...cached, title: thread.title ?? cached.title };
     let read;
-    try { read = await request('thread/read', { threadId: thread.id, includeTurns: true }); }
+    try { read = await readTurns(thread.id); }
     catch { return cached ? { ...cached, title: thread.title ?? cached.title } : null; }
-    const entry = { version: INDEX_VERSION, id: thread.id, updatedAt: thread.updatedAt ?? null, title: thread.title ?? null, messages: threadMessages(read?.thread?.turns) };
+    const entry = { version: INDEX_VERSION, id: thread.id, updatedAt: thread.updatedAt ?? null, title: thread.title ?? null, messages: threadMessages(read) };
     writeEntry(entry);
     return entry;
   }

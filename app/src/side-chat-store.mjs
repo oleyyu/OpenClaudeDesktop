@@ -76,9 +76,22 @@ export function createSideChatStore({ now = () => Date.now() / 1000 } = {}) {
       set(id, { messages, status: 'idle', thinkingSince: null, progress: null, error: error ?? null, requestId: null, retry, interrupting: false, started: closed ? false : state.started });
     },
     /**
+     * The side chat window that asked closes (or docks) while the answer streams: the question and what arrived so far
+     * settle here as an interrupted answer (no error, no Retry), so the conversation can move back. Returns the request
+     * the caller cancels, or null when nothing was streaming.
+     */
+    abandon(id) {
+      const { status, requestId } = get(id);
+      if (!id || status !== 'thinking' || !requestId) return null;
+      this.interrupt(id, requestId);
+      this.finish(id, requestId, { retryable: false });
+      return requestId;
+    },
+    /**
      * B27 side chat window (cd377abb5 _i shares one store; here each window has its own renderer): the thread's
      * conversation as plain data, moved into the popped-out window (popout-state seed) and back (popout-dock handback).
-     * A response still streaming stays with the window that asked, so only a settled conversation moves.
+     * A response still streaming stays with the window that asked, so only a settled conversation moves (a window that
+     * closes mid-answer settles it first: abandon).
      */
     exportThread(id) {
       const state = get(id);

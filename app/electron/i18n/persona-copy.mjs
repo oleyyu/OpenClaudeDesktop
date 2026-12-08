@@ -29,6 +29,8 @@ export const PERSONA_COPY = Object.freeze({
   'Incognito chat. Write your prompt to Claude': 'Incognito chat. Write your prompt to DeepSeek', // incognito editor aria-label, 6.28899.6 shared-9 eN G2Ro5oWTPO (composer-05)
   'Claude asks before using new tools or opening new sites.': 'DeepSeek asks before using new tools or opening new sites.', // Cowork permission menu Ask description (composer-26)
   'Claude runs on its own and pauses to ask if anything looks unsafe.': 'DeepSeek runs on its own and pauses to ask if anything looks unsafe.', // Cowork permission menu Auto description (composer-26)
+  'Claude is still working on this task. Stop the task or let it finish, then try again.': 'DeepSeek is still working on this task. Stop the task or let it finish, then try again.', // Cowork Restart while a turn runs, c21f11e6d eP "turn running" QfDweriZQj
+  'This message can’t be edited or restarted from: it was sent while Claude was still working on the previous one, or it is from an earlier part of a long task that has since been condensed.': 'This message can’t be edited or restarted from: it was sent while DeepSeek was still working on the previous one, or it is from an earlier part of a long task that has since been condensed.', // eP "target not found" TW8yay5oV+ (a steered follow-up)
   'Ask on the side without touching the main chat. Claude sees the full context, and nothing here is added to it.': 'Ask on the side without touching the main chat. DeepSeek sees the full context, and nothing here is added to it.', // chat side chat
   // this app
   'Show Claude in the menu bar.': 'Show OpenClaude Desktop in the menu bar.', // settings-desktop-v4 eMLhMHxe7n

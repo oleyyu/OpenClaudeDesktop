@@ -224,7 +224,8 @@ test('main.cjs: Cowork on by default, local-core routing, storage metadata, boot
   assert.equal(occurrences(main, 'coworkStart.folders = cowork.decorateCoworkStart(params, { storage: coworkStart, folders: startFolders }).folders;'), 1);
   assert.equal(occurrences(main, '} else if (coworkCore) cowork.decorateCoworkTurn(params, { storage: cowork.coworkStoragePaths(app.getPath("userData"), coworkCore.storage), folders: await folderPolicy.sessionWritableFolders(config.sessionMetadata[params.threadId], { userData: app.getPath("userData") }), networkAccess: config.sandboxNetworkAccess === true });'), 1);
   assert.equal(occurrences(main, '...(coworkStart ? { engine: "local-core", cowork: { storage: coworkStart.id, folders: coworkStart.folders } } : {}) };'), 1);
-  assert.equal(occurrences(main, 'cowork: COWORK, coworkEnabled: COWORK_ENABLED,'), 2);
+  // init (connected and failed) and, since bugcheck-1206 #6, reconnect: a Reconnect / Retry / core switch keeps Cowork.
+  assert.equal(occurrences(main, 'cowork: COWORK, coworkEnabled: COWORK_ENABLED,'), 3);
   assert.equal(occurrences(main, "vmRequestRefusal(p.method, COWORK); if (vmRefusal) throw new Error(i18n.t(vmRefusal.text, vmRefusal.values));"), 1);
   // The decoration runs after the Codex permission layer and before the instructions and the request.
   const decorate = main.indexOf('coworkStart = await cowork.createCoworkStorage(');

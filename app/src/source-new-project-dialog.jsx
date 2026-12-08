@@ -16,6 +16,8 @@ import {
   CdsTooltip,
 } from './cds-core.mjs';
 import { SourceDialog, SourceDialogFooter } from './source-dialog.jsx';
+import { useSourceToasts } from './source-toast.jsx';
+import { knowledgeFailureMessage, knowledgeUnreadableMessage } from './source-project-knowledge.jsx';
 import { t } from '../electron/i18n/index.mjs';
 
 const KNOWLEDGE_MAX_FILE_BYTES = 32 * 1024 * 1024;
@@ -157,16 +159,22 @@ function FileDropArea({ files, onFilesChange, disabled }) {
   </div>;
 }
 
+// Uploads the staged files as the project page's drop path does (source-projects.jsx handleFiles): each file is read on
+// its own, so one unreadable or oversize file leaves the others in; answers the messages for what stayed behind.
 async function attachSelectedFiles(call, projectId, files) {
-  if (!files.length) return;
-  const payload = [];
+  const messages = [], payload = [];
   for (const file of files) {
-    if (typeof file.arrayBuffer !== 'function' || file.size > KNOWLEDGE_MAX_FILE_BYTES) continue;
-    payload.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+    if (file.size > KNOWLEDGE_MAX_FILE_BYTES) { messages.push(knowledgeFailureMessage({ name: file.name, reason: 'too_large' })); continue; }
+    try { payload.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }); }
+    catch { messages.push(knowledgeUnreadableMessage(file.name)); }
   }
   if (payload.length) {
-    await call('local-projects', { action: 'knowledge-add-content', id: projectId, files: payload });
+    try {
+      const result = await call('local-projects', { action: 'knowledge-add-content', id: projectId, files: payload });
+      messages.push(...(result?.failed ?? []).map(knowledgeFailureMessage));
+    } catch (failure) { messages.push(failure?.message || knowledgeFailureMessage({ name: '', reason: 'failed' })); }
   }
+  return messages;
 }
 
 /**
@@ -350,6 +358,7 @@ export function SourceNewProjectDialog({ call, initialName = '', initialStep, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const nameRef = useRef(null);
+  const toasts = useSourceToasts();
 
   useEffect(() => {
     let active = true;
@@ -384,9 +393,10 @@ export function SourceNewProjectDialog({ call, initialName = '', initialStep, on
         instructions,
         folder,
       });
-      if (files.length && project?.id) {
-        try { await attachSelectedFiles(call, project.id, files); } catch {}
-      }
+      // The project exists either way; the files that didn't make it in are each named in an error toast (the dialog
+      // closes on onCreated).
+      const notices = files.length && project?.id ? await attachSelectedFiles(call, project.id, files) : [];
+      for (const message of new Set(notices)) toasts?.add?.(message, { variant: 'danger' });
       await onCreated(project);
     } catch (failure) {
       setError(failure.message);

@@ -34,7 +34,8 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
-const RUNNING = 'Claude is still working on this task. Stop the task or let it finish, then try again.';
+// chat-cowork-bugcheck-20261206 #15: persona copy names the running core's assistant (the default core here is DeepSeek).
+const RUNNING = 'DeepSeek is still working on this task. Stop the task or let it finish, then try again.';
 const EMPTY_RESTART = 'Couldn’t restart from this message. Try again, or pick another message.';
 const FAILED_RESTART = 'Couldn’t restart from this message. Try again.';
 const DEAD = 'This message can’t be edited or restarted from anymore. Send what you need as a new message instead.';

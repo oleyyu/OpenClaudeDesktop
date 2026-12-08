@@ -40,7 +40,7 @@ import nodeFs from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { coreCoworkMetadata, coworkFolders, coworkStoragePaths, coworkStorageRoots, coworkWritableRoots } from './core-cowork.mjs';
+import { coreCoworkMetadata, coworkFolders, coworkStoragePaths, coworkProtectedRoots, coworkWritableRoots } from './core-cowork.mjs';
 
 // index.chunk-DNPOm2Zc.js XK, word for word.
 export const PROTECTED_HOST_ROOTS = Object.freeze(['/etc', '/private/etc', '/usr', '/bin', '/sbin', '/lib', '/lib64', '/boot', '/dev', '/proc', '/sys', '/run', '/var/run', '/private/var/run', '/var/backups', '/var/spool', '/var/mail', '/var/db', '/private/var/db', '/System', '/Library', '/Applications']);
@@ -110,6 +110,8 @@ export const MESSAGES = Object.freeze({
   allow: 'Allow',
   // Local (main.cjs already says it for other Cowork requests).
   unknownSession: 'Unknown Cowork session.',
+  // Local (bugcheck #39): the Cowork VM mounts its folder read-write whole, so it can't leave protected insides out.
+  vmCarve: 'Folder "{path}" contains protected locations (system, credential or app data) that the Cowork VM can’t keep out. Choose a folder inside it.',
 });
 
 // index.chunk-jPKPzV-P.js zxt (g2): browseAndAddTrustedFolder's answers.
@@ -190,7 +192,8 @@ const insideAny = (dir, roots, platform) => roots.filter(root => typeof root ===
  * a protected location. Returns a refusal or null. sessionStorageDirs: the session's own storage (if any).
  */
 export function lexicalRefusal(dir, { userData, sessionStorageDirs = [], home = nodeOs.homedir(), platform = process.platform, mode = 'picker' } = {}) {
-  const storage = [...sessionStorageDirs, ...(userData ? coworkStorageRoots(userData) : [])]; // w13-coworkui-settings: every root (a moved one too)
+  // w13-coworkui-settings: every root (a moved one too); bugcheck #32: of a root that is a user's folder too, its session folders.
+  const storage = [...sessionStorageDirs, ...(userData ? coworkProtectedRoots(userData) : [])];
   if (insideAny(dir, storage, platform)) return refusal('session_storage', mode === 'tool' ? MESSAGES.sessionStorageTool : MESSAGES.sessionStorage);
   if (userData && insideAny(dir, [nodePath.resolve(userData)], platform)) return refusal('user_data', MESSAGES.userData);
   const root = protectedRoot(dir, { home, platform });
@@ -227,7 +230,7 @@ export async function judgeFolder(dir, { userData, sessionStorageDirs = [], home
   if (userData) try { userDataReal = await fs.realpath(nodePath.resolve(userData)); } catch {}
   // Le's order: Cowork's session storage, then the app's data, then a protected location; each on both spellings.
   const spellings = [...new Set([normal, canonical])];
-  const storage = [...sessionStorageDirs, ...(userData ? [...coworkStorageRoots(userData), ...coworkStorageRoots(userDataReal)] : [])];
+  const storage = [...sessionStorageDirs, ...(userData ? [...coworkProtectedRoots(userData), ...coworkProtectedRoots(userDataReal)] : [])];
   if (spellings.some(candidate => insideAny(candidate, storage, platform))) return refusal('session_storage', mode === 'tool' ? MESSAGES.sessionStorageTool : MESSAGES.sessionStorage);
   if (userData && spellings.some(candidate => insideAny(candidate, [nodePath.resolve(userData), userDataReal], platform))) return refusal('user_data', MESSAGES.userData);
   for (const candidate of spellings) {
@@ -380,7 +383,7 @@ async function carveContext(options = {}) {
   const fs = options.fs ?? nodeFs.promises, opts = optionsOf(options);
   const real = async value => { try { return [value, await fs.realpath(value)]; } catch { return [value]; } };
   // w13-coworkui-settings: a moved storage root (and the roots files were copied from) is carved like the app's data.
-  return { fs, platform: opts.platform, home: spellingsOf(await real(opts.home)), userData: opts.userData ? spellingsOf([...await real(nodePath.resolve(opts.userData)), ...coworkStorageRoots(opts.userData)]) : [] };
+  return { fs, platform: opts.platform, home: spellingsOf(await real(opts.home)), userData: opts.userData ? spellingsOf([...await real(nodePath.resolve(opts.userData)), ...coworkProtectedRoots(opts.userData)]) : [] };
 }
 
 /**
@@ -413,6 +416,18 @@ export async function carveGrant(grant, options = {}) {
 }
 
 /**
+ * Bugcheck #39: the refusal for a folder the Cowork VM would mount read-write as a session's work folder, or null. The
+ * same checks as a connected folder (judgeFolder: Cowork's session storage, the app's data, a protected location); and
+ * since a VM mount can't carve, a folder that holds a protected location (the home folder, a disk) is refused too.
+ */
+export async function vmMountRefusal(dir, { userData, home = nodeOs.homedir(), platform = process.platform, fs = nodeFs.promises } = {}) {
+  const judged = await judgeFolder(dir, { userData, home, platform, fs, vouched: true });
+  if (!judged.ok) return judged;
+  const writable = await carveGrant(judged.canonical, { userData, home, platform, fs });
+  return writable.length === 1 && writable[0] === judged.canonical ? null : refusal('protected_inside', MESSAGES.vmCarve, { path: judged.canonical });
+}
+
+/**
  * The folders a Cowork session's sandbox may write: each granted folder (sessionGrants) with its protected insides
  * carved out (carveGrant). Async: it reads the folders that hold a protected location. Recomputed every turn.
  */
@@ -424,10 +439,27 @@ export async function sessionWritableFolders(meta, options = {}) {
   return coworkFolders(folders);
 }
 
-/** Whether dir is one of the session's folders or inside one (the official isFolderMountSatisfied), never a carved path. */
-export const folderMountSatisfied = (meta, dir, options) => typeof dir === 'string' && nodePath.isAbsolute(dir)
-  && !carvedRoot(nodePath.normalize(dir), { ...optionsOf(options), userData: options?.userData ? [options.userData, ...coworkStorageRoots(options.userData)] : undefined })
-  && insideAny(nodePath.normalize(dir), sessionGrants(meta, options), optionsOf(options).platform);
+/** The real path of dir, or of its nearest existing ancestor with the rest appended (synchronous realForm). */
+function realFormSync(dir) {
+  const missing = [];
+  for (let at = nodePath.resolve(dir); ; at = nodePath.dirname(at)) {
+    try { return nodePath.join(nodeFs.realpathSync(at), ...missing.reverse()); }
+    catch { if (nodePath.dirname(at) === at) return nodePath.resolve(dir); missing.push(nodePath.basename(at)); }
+  }
+}
+
+/**
+ * Whether dir is one of the session's folders or inside one (the official isFolderMountSatisfied), never a carved path.
+ * Bugcheck #37: by its real path too — a symbolic link inside a connected folder that leads out of it is not covered by
+ * that folder's writable root (the sandbox checks real paths), so it is judged and approved like any other folder.
+ */
+export const folderMountSatisfied = (meta, dir, options) => {
+  if (typeof dir !== 'string' || !nodePath.isAbsolute(dir)) return false;
+  const opts = optionsOf(options), carve = { ...opts, userData: options?.userData ? [options.userData, ...coworkProtectedRoots(options.userData)] : undefined };
+  const grants = sessionGrants(meta, options), normal = nodePath.normalize(dir), real = realFormSync(normal);
+  const realGrants = grants.map(grant => realFormSync(grant));
+  return !carvedRoot(normal, carve) && !carvedRoot(real, carve) && insideAny(normal, grants, opts.platform) && insideAny(real, realGrants, opts.platform);
+};
 
 /**
  * The official `fri` refusal when dir (either spelling: as given, or its real path) is inside one of the session's

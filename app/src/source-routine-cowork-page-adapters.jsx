@@ -42,7 +42,9 @@ export function scheduledTaskRequest(data, previous, executionProfile = {}) {
     name,
     ...(has(data, 'description') && { description: data.description ?? '' }),
     prompt: data.prompt ?? previous?.prompt,
-    ...(data.userSelectedFolders?.[0] && { folder: data.userSelectedFolders[0] }),
+    // c97b955f1 sends a local task's userSelectedFolders only while one is selected (the edit form starts with the task's
+    // folder): an update without one removed it, so the task goes back to no folder (bugcheck-20261206 #41).
+    ...(data.userSelectedFolders?.[0] ? { folder: data.userSelectedFolders[0] } : previous && { folder: null }),
     cron,
     fireAt,
     execution: { model, permission },

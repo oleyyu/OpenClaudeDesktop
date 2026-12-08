@@ -14,11 +14,18 @@
 // contributors together; its config keys are added to params.config, never replacing a key the request already has
 // (nor one an earlier contributor added). A contributor that throws or answers something else is skipped (logged):
 // the user's message still goes.
+//
+// Switched mid-conversation (chat-cowork-bugcheck-20261206 #28): a loaded thread keeps what its thread/start|resume
+// carried — Codex ignores a repeated thread/resume's overrides and its turn/start takes neither instructions nor config —
+// so when a Chat conversation's Research or Web search switch has changed since its thread was started or resumed in
+// this run, its next turn/start carries a hidden <system-reminder> input item saying so (the transcript and the history
+// index leave those out), as turn-plan's compaction reminder does.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sessionSurface, validSurface } from './surface-policy.mjs';
 import { coworkHostCwdStorage } from './cowork-runtime/core-cowork.mjs';
+import { chatSettingsFor, RESEARCH_INSTRUCTIONS, RESEARCH_MODE } from './chat-tools-store.mjs';
 
 export const CONTEXT_SURFACES = Object.freeze(['chat', 'cowork']);
 export const CONTEXT_METHODS = Object.freeze(['thread/start', 'thread/resume']);
@@ -130,6 +137,47 @@ export function sessionSurfaceResolver(getConfig, { userData = null } = {}) {
   };
 }
 
+// #28: the Research / Web search switches each Chat thread was last given (thread/resume decoration or a reminder).
+const MAX_DELIVERED = 2000;
+const delivered = new Map();
+function chatSwitches(config, threadId) {
+  const settings = chatSettingsFor(config?.chatTools, threadId);
+  const research = settings.compass_mode === RESEARCH_MODE;
+  return { research, webSearch: research ? true : typeof settings.enabled_web_search === 'boolean' ? settings.enabled_web_search : null };
+}
+function deliver(threadId, switches) {
+  delivered.delete(threadId);
+  delivered.set(threadId, switches);
+  while (delivered.size > MAX_DELIVERED) delivered.delete(delivered.keys().next().value);
+}
+export const RESEARCH_OFF_REMINDER = 'Research mode is now off for this conversation: answer normally, without the research steps and report format asked for earlier.';
+export const WEB_SEARCH_ON_REMINDER = 'The user turned Web search on for this conversation: search the web when current or outside information would help.';
+export const WEB_SEARCH_OFF_REMINDER = 'The user turned Web search off for this conversation: don’t search the web; answer from what you know and from this conversation.';
+/** What changed since `before` (the switches the thread last got), as reminder lines; [] when nothing did. */
+export function switchReminders(before, now) {
+  if (!before || !now) return [];
+  const lines = [];
+  if (before.research !== now.research) lines.push(now.research ? RESEARCH_INSTRUCTIONS : RESEARCH_OFF_REMINDER);
+  if (!now.research && before.webSearch !== now.webSearch && now.webSearch !== null) lines.push(now.webSearch ? WEB_SEARCH_ON_REMINDER : WEB_SEARCH_OFF_REMINDER);
+  return lines;
+}
+/**
+ * turn/start of a Chat thread: the switches changed since the thread last got them go along as a hidden reminder item
+ * (appended to params.input). The first turn/start a thread sends in this run without a recorded resume (a thread just
+ * started) only records them. → whether a reminder was added.
+ */
+export function applySwitchReminders(config, params) {
+  const threadId = typeof params?.threadId === 'string' && params.threadId ? params.threadId : null;
+  if (!threadId || !Array.isArray(params.input) || sessionSurface(threadId, config?.sessionMetadata) !== 'chat') return false;
+  const now = chatSwitches(config, threadId), lines = switchReminders(delivered.get(threadId), now);
+  deliver(threadId, now);
+  if (!lines.length) return false;
+  params.input = [...params.input, { type: 'text', text: `<system-reminder>\n${lines.join('\n\n')}\n</system-reminder>`, text_elements: [] }];
+  return true;
+}
+/** Tests: forget what every thread was given. */
+export function resetSwitchReminders() { delivered.clear(); }
+
 function snapshot(params) {
   try { return structuredClone(params); } catch { return JSON.parse(JSON.stringify(params)); }
 }
@@ -140,7 +188,12 @@ function snapshot(params) {
  * @returns {Promise<{surface: string, contributors: string[]}>} the request's surface and the contributors that added something
  */
 export async function applyChatContext(config, method, params, surface, { dataDir = null, project = null, dir = DEFAULT_DIR, contributors = null, logger = console } = {}) {
+  if (method === 'turn/start' && params && typeof params === 'object') {
+    applySwitchReminders(config, params);
+    return { surface: typeof params.threadId === 'string' ? sessionSurface(params.threadId, config?.sessionMetadata) : 'code', contributors: [] };
+  }
   const resolved = contextSurface(config, method, params, surface);
+  if (method === 'thread/resume' && resolved === 'chat' && typeof params?.threadId === 'string' && params.threadId) deliver(params.threadId, chatSwitches(config, params.threadId));
   if (!params || typeof params !== 'object' || !CONTEXT_METHODS.includes(method) || !CONTEXT_SURFACES.includes(resolved)) return { surface: resolved, contributors: [] };
   if (method === 'thread/start') rememberStart(params, resolved);
   const list = (contributors ? contributors.map(contributorOf).filter(Boolean) : await loadContributors(dir, logger))

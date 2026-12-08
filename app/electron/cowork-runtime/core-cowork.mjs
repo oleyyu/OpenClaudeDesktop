@@ -37,6 +37,7 @@ import nodePath from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { coworkInstructions, surfaceInstructions } from '../surface-policy.mjs';
 import { LOCAL_CORE_ENGINE, VM_ENGINE } from './engine-policy.mjs';
+import { t } from '../i18n/index.mjs';
 
 export const COWORK_STORAGE_DIR = 'cowork-sessions';
 export const STORAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -47,6 +48,10 @@ export const HOST_SESSION_REFUSAL = 'This session was created before your organi
 // Local: a new session asked for the VM engine where it isn't in use.
 export const VM_UNAVAILABLE = "The Cowork VM runtime isn't available on this computer.";
 export const STORAGE_NOT_OWNED = 'Cowork session storage must be app-owned.';
+// Bugcheck #30/#31: the Cowork files folder is missing (its disk unplugged, a folder above it renamed) or can't be
+// written: said with the place to fix it instead of the raw errno (createCoworkStorage, before any session exists).
+export const COWORK_FILES_UNAVAILABLE = 'Cowork can’t use its files folder ({path}). Make sure it’s available and writable, or choose another folder in Settings › Code › Cowork files.';
+const STORAGE_ERRNO = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT', 'ELOOP', 'EIO']);
 
 // w13-coworkui-settings (cwui-40): Settings › Cowork › Cowork files › Change moves the storage root. The official keeps the
 // chosen folder in its app state (index.chunk-jPKPzV-P.js btn: `J_("coworkUserFilesPath",e)`, read back by ytn); here a
@@ -71,6 +76,25 @@ export function coworkStorageRoots(userData) {
   const pointer = readCoworkFilesPointer(userData);
   return [...new Set([pointer?.root ?? defaultCoworkStorageRoot(userData), defaultCoworkStorageRoot(userData), ...(pointer?.previous ?? [])])];
 }
+/** An entry Cowork itself keeps in a storage root (a session folder) or one a file system adds (.DS_Store, .localized). */
+const coworkEntry = name => STORAGE_ID.test(name) || name.startsWith('.');
+/**
+ * Bugcheck #32: what of the storage roots is Cowork's own and stays protected (folder-policy.mjs: never granted, carved out
+ * of a wider grant). A root that holds only Cowork's session folders, a missing root and one that can't be read (fails
+ * closed) are protected whole; a root that is a user's folder too (Change once took ~/Documents itself) protects only the
+ * session folders in it, so the user's other folders there stay usable — the current root and a previous one alike.
+ */
+export function coworkProtectedRoots(userData, { fs = nodeFs } = {}) {
+  return [...new Set(coworkStorageRoots(userData).flatMap(root => {
+    let names;
+    try { names = fs.readdirSync(root); } catch { return [root]; }
+    return names.every(coworkEntry) ? [root] : names.filter(name => STORAGE_ID.test(name)).map(name => nodePath.join(root, name));
+  }))];
+}
+/** Whether root still holds a Cowork session folder (or can't be told: missing or unreadable). */
+function holdsCoworkFiles(root, fs) {
+  try { return fs.readdirSync(root).some(name => STORAGE_ID.test(name)); } catch { return true; }
+}
 /**
  * Points the storage at root (the official JJ = btn after the copy): written to a temporary file, then renamed over the
  * pointer, the old root joining previous. Throws when the write fails (the caller retries once, as migrate does).
@@ -79,7 +103,9 @@ export async function writeCoworkFilesPointer(userData, root, { fs = nodeFs.prom
   if (!usableRoot(root)) throw new Error('Invalid Cowork files folder.');
   const base = nodePath.resolve(userData), file = nodePath.join(base, COWORK_FILES_POINTER), next = nodePath.resolve(root);
   const current = coworkStorageRoots(userData);
-  const previous = current.filter(dir => dir !== next && dir !== defaultCoworkStorageRoot(userData));
+  // A previous root that no longer holds any session folder (emptied by the user) has nothing left to protect: it leaves
+  // the list (bugcheck #32), so a folder once used for the files is not refused forever.
+  const previous = current.filter(dir => dir !== next && dir !== defaultCoworkStorageRoot(userData) && holdsCoworkFiles(dir, nodeFs));
   const temporary = `${file}.${randomUUID()}.tmp`;
   await fs.writeFile(temporary, `${JSON.stringify({ root: next, previous }, null, 2)}\n`, { mode: 0o600 });
   try { await fs.rename(temporary, file); } catch (error) { await fs.rm(temporary, { force: true }).catch(() => {}); throw error; }
@@ -96,7 +122,7 @@ export function coworkStoragePaths(userData, storageId) {
 /** Whether dir is Cowork's own storage (or inside it): never a folder to grant (O-20, w13-coworkfn-folders). */
 export function insideCoworkStorage(dir, userData) {
   const resolved = nodePath.resolve(String(dir));
-  return coworkStorageRoots(userData).some(root => resolved === root || resolved.startsWith(root + nodePath.sep));
+  return coworkProtectedRoots(userData).some(root => resolved === root || resolved.startsWith(root + nodePath.sep));
 }
 
 /**
@@ -133,9 +159,16 @@ export async function createCoworkStorage(userData, { fs = nodeFs.promises, id =
   const paths = coworkStoragePaths(userData, id);
   // The default root sits in the app data folder; a moved root's parent is wherever the user put it.
   const base = coworkStorageRoot(userData), moved = base !== defaultCoworkStorageRoot(userData);
-  const parentReal = await fs.realpath(moved ? nodePath.dirname(base) : nodePath.resolve(userData));
-  const baseReal = await ownedDir(base, parentReal, fs, { keepMode: moved });
-  const rootReal = await ownedDir(paths.root, baseReal, fs, { fresh: true });
+  let rootReal;
+  try {
+    const parentReal = await fs.realpath(moved ? nodePath.dirname(base) : nodePath.resolve(userData));
+    const baseReal = await ownedDir(base, parentReal, fs, { keepMode: moved });
+    rootReal = await ownedDir(paths.root, baseReal, fs, { fresh: true });
+  } catch (error) {
+    // A root that is gone or can't be written: say where to fix it (Settings › Cowork files), not the errno.
+    if (STORAGE_ERRNO.has(error?.code)) throw Object.assign(new Error(t(COWORK_FILES_UNAVAILABLE, { path: base })), { code: 'COWORK_FILES_UNAVAILABLE', cause: error });
+    throw error;
+  }
   for (const dir of [paths.outputs, paths.hostCwd, paths.claude]) await ownedDir(dir, rootReal, fs, { fresh: true });
   return paths;
 }

@@ -16,7 +16,8 @@ async function fixture(t, extra = {}) {
   host.stop = async () => {};
   const settings = { dataDir, host, provider: async model => ({ model: model || 'test', env: { ANTHROPIC_API_KEY: 'fixture-secret' } }),
     approveFolder: async cwd => { if (cwd !== dataDir) throw new Error('Unknown folder.'); return cwd; },
-    approval: async () => ({ decision: 'decline' }), emit: event => events.push(event), ...extra };
+    // cwd = dataDir is a fixture shortcut (the real app's dataDir is userData, which folder policy refuses: bugcheck #39).
+    approval: async () => ({ decision: 'decline' }), emit: event => events.push(event), mountRefusal: async () => null, ...extra };
   const service = new CoworkSessions(settings);
   const started = await service.request('thread/start', { cwd: dataDir, model: 'test' });
   const id = started.thread.id;

@@ -29,6 +29,8 @@ function harness({ revert = true } = {}) {
   const request = async (method, params) => {
     calls.push([method, params]);
     if (method === 'thread/read') return { thread: { id: params.threadId, turns: (turns[params.threadId] ?? []).map((id) => ({ id })) } };
+    // Codex's pager (newest first): bug check #12, the turn order is no longer read with the deprecated includeTurns.
+    if (method === 'thread/turns/list') return { data: [...(turns[params.threadId] ?? [])].reverse().map((id) => ({ id })), nextCursor: null };
     if (method === 'thread/revert') { const list = turns[params.threadId]; turns[params.threadId] = list.slice(0, list.indexOf(params.beforeTurnId)); return {}; }
     throw new Error(`unexpected ${method}`);
   };
@@ -44,7 +46,7 @@ test('Retry forks after the turn before it, keeps the name, hides the old versio
   const h = harness();
   const params = { permission: 'default', expected: { connectionId: 1, connectionEpoch: 2 }, afterPlan: 'auto' };
   const result = await h.service.run({ operation: 'create-variant', threadId: 'r', turnId: 't2', ...params });
-  assert.deepEqual(h.calls[0], ['thread/read', { threadId: 'r', includeTurns: true }]);
+  assert.deepEqual(h.calls[0], ['thread/turns/list', { threadId: 'r', limit: 100, sortDirection: 'desc', itemsView: 'summary' }]);
   assert.deepEqual(h.calls[1], ['fork', { operation: 'fork', threadId: 'r', lastTurnId: 't1', permission: 'default', mode: 'chat',
     expected: { connectionId: 1, connectionEpoch: 2 }, afterPlan: 'auto', name: 'Trip ideas' }]);
   assert.equal(h.calls.length, 2, 'no thread/revert after the first turn');

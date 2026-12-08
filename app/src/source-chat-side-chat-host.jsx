@@ -71,6 +71,13 @@ export async function streamChatSideQuestion({ conversationUuid, question, btwHi
   try {
     const result = await host.rpc('codeDesktop/sideQuestion', { threadId: conversationUuid, question, history, requestId });
     if (signal?.aborted) return;
+    // An unanswered status in the official result shape (3.6556.2 CF `r.status !== "cancelled" && setError`; the Codex
+    // /side fork answers not_connected when the core goes away, native-side-chat.cjs): cancelled ends quietly, any other
+    // is a failure the panel shows ("Something went wrong").
+    if (typeof result?.status === 'string' && result.status !== 'answered') {
+      if (result.status === 'cancelled') return;
+      throw new Error(`Side question unanswered: ${result.status}`);
+    }
     // A core that answers without deltas (or ends with more than it streamed) gives the rest here.
     const text = typeof result?.text === 'string' ? result.text : '';
     if (text.length > streamed.length && text.startsWith(streamed)) onDelta(text.slice(streamed.length));

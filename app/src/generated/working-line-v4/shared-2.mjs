@@ -552,7 +552,7 @@ var r7 = g((e, t) => {
           ref: t,
           variant: "ghost",
           iconOnly: !0,
-          icon: "ArrowsClockwise",
+          icon: "ArrowClockwise",
           "aria-label": l,
           size: u,
           className: n,

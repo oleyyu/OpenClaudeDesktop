@@ -96,7 +96,9 @@ export function usePrefetchMode(...args) { return cap("usePrefetchMode")(...args
 export function useNavigateToMode(...args) { return cap("useNavigateToMode")(...args); } // shared-6-2QYRw_Wv.js#TE (hook)
 export function useModeHoverRoute(...args) { return cap("useModeHoverRoute")(...args); } // shared-6-2QYRw_Wv.js#DE (hook)
 export function useSelectedMode(...args) { return cap("useSelectedMode")(...args); } // shared-123-1Hc1RTKl.js#MV (hook)
-export function useEnabledModes(...args) { return cap("useEnabledModes")(...args); } // shared-123-1Hc1RTKl.js#tV (hook)
+let enabledModesNowValue = null;
+export function enabledModesNow() { return enabledModesNowValue; } // shared-123-1Hc1RTKl.js#tV: the last committed useEnabledModes answer
+export function useEnabledModes(...args) { const answer = cap("useEnabledModes")(...args); React.useEffect(() => { enabledModesNowValue = answer; }, [answer]); return answer; } // shared-123-1Hc1RTKl.js#tV (hook)
 export function useModeActivityDot(...args) { return cap("useModeActivityDot")(...args); } // shared-8-BqfCbkJd.js#WS (hook)
 export function modeActivityTelemetry(...args) { return cap("modeActivityTelemetry")(...args); } // shared-8-BqfCbkJd.js#HS (hook)
 export function sidebarStateForTelemetry(...args) { return cap("sidebarStateForTelemetry")(...args); } // shared-8-BqfCbkJd.js#KS (hook)

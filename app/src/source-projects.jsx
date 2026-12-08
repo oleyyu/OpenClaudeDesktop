@@ -21,7 +21,7 @@ import { SourceNewProjectDialog } from './source-new-project-dialog.jsx';
 // c2621af0f#r's focus-rescue span; both ported in source-row-menu-6.jsx (cds-core 4.16336.0 does not publish them).
 import { useAfterMenuClose, RowMenuFocusRescue } from './source-row-menu-6.jsx';
 // w13-chatfn-projects: the project's knowledge (c71dee58b / cf2f34ee4 / c52b32660) and Composer mode (c71dee58b td).
-import { SourceProjectKnowledge, SourceProjectComposerMode, PROJECT_KNOWLEDGE_LABEL, knowledgeFailureMessage } from './source-project-knowledge.jsx';
+import { SourceProjectKnowledge, SourceProjectComposerMode, PROJECT_KNOWLEDGE_LABEL, knowledgeFailureMessage, knowledgeUnreadableMessage } from './source-project-knowledge.jsx';
 import { MEMORY_COPY } from './source-settings-memory.jsx';
 // w13-close-chat-project-rows: the conversation menu's Delete confirmation (shared-11 OE, as the Chats page has it).
 import { ChatDeleteDialog } from './source-chats-page.jsx';
@@ -67,7 +67,7 @@ export const PROJECT_ARCHIVE_COPY = Object.freeze({
 // initialProjects: an already-listed set to paint first (the list call still refreshes it; SSR tests render with it).
 // composerProjectId (fix4/archived-project): the project main.jsx's new-session draft is bound to (null when none or while a
 // session is open); the project page shows `composer` only for that project (ProjectDetail).
-export function SourceProjects({ call, onOpen, composer, composerProjectId, sessions, sessionMetadata, onSession, onSessionAction, onOpenSettings, onBack, onUpdated, onRemoved, onRestored, initialProjects = null, composerMode, onComposerMode, coworkBlocked = false, projectTools }) {
+export function SourceProjects({ call, onOpen, composer, composerProjectId, sessions, sessionMetadata, onSession, onSessionAction, onOpenSettings, onBack, onUpdated, onCreated, onRemoved, onRestored, initialProjects = null, composerMode, onComposerMode, coworkBlocked = false, projectTools }) {
   const [selected, setSelected] = useState(null);
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [projects, setProjects] = useState(initialProjects), [loadFailed, setLoadFailed] = useState(false), [error, setError] = useState('');
@@ -206,7 +206,7 @@ export function SourceProjects({ call, onOpen, composer, composerProjectId, sess
         </GalleryPageLayout>
       </LocalProjectSpacesContext.Provider>
     </CdsRouterContext.Provider></RoutinesSharedHost.Provider>
-    {creating && <CreateProject call={call} onClose={() => setCreating(false)} onCreated={project => { setProjects(value => [...(value ?? []), project]); setQuery(''); setCreating(false); }} />}
+    {creating && <CreateProject call={call} onClose={() => setCreating(false)} onCreated={project => { setProjects(value => [...(value ?? []), project]); onCreated?.(project); setQuery(''); setCreating(false); }} />}
     <ProjectEditDetailsDialog isOpen={editOpen && !!editing} onClose={() => setEditOpen(false)} spaceId={editing?.id} spaceName={editing?.name ?? ''} spaceDescription={editing?.description} />
   </div>;
 }
@@ -350,7 +350,11 @@ export function ProjectDetail({ project, call, lifecycle, onRemoved, composer, c
       const files = [];
       for (const file of result.accepted) {
         if (file.size > KNOWLEDGE_MAX_FILE_BYTES) addError(knowledgeFailureMessage({ name: file.name, reason: 'too_large' }));
-        else files.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+        else {
+          // One unreadable file is reported on its own; the rest of the drop still uploads.
+          try { files.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }); }
+          catch { addError(knowledgeUnreadableMessage(file.name)); }
+        }
       }
       if (!files.length) return;
       const added = await call('local-projects', { action: 'knowledge-add-content', id: project.id, files });

@@ -289,6 +289,10 @@ export function createChatMemory({ dataDir, getConfig, save = () => {}, getClien
     });
   }
   const chatHistory = createChatHistorySearch({ dir: paths.index, threads: () => threads({ surfaces: ['chat'] }), request: call, supportsThreadSearch, fs });
+  // The ⌘K palette's content search on a core without thread/search (main.cjs thread-search → `history`): the Chat / Cowork
+  // rail lists Cowork tasks with the chats (surface-policy.mjs), so their conversations are searched too (never incognito).
+  // The past-chats tools keep chatHistory (chats only).
+  const paletteHistory = createChatHistorySearch({ dir: paths.index, threads: () => threads({ surfaces: ['chat', 'cowork'] }), request: call, supportsThreadSearch, fs });
   const memorySources = () => coworkEnabled() ? ['chat', 'cowork'] : ['chat'];
   const synthesisHistory = createChatHistorySearch({ dir: paths.index, threads: () => threads({ surfaces: memorySources() }), request: call, fs });
 
@@ -449,5 +453,5 @@ export function createChatMemory({ dataDir, getConfig, save = () => {}, getClien
   }
 
   return { run, state, synthesize, cancel, reset, setControls, runDaily, startDaily, stopDaily, observe: event => turns.observe(event),
-    pastChats, threads, history: chatHistory, removeThread: id => chatHistory.remove(id), paths };
+    pastChats, threads, history: paletteHistory, removeThread: id => chatHistory.remove(id), paths };
 }

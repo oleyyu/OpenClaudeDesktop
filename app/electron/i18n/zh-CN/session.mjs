@@ -1563,10 +1563,13 @@ export default {
   "This message can’t be restarted from here.": "无法从这里的这条消息重新开始。",
   "Couldn’t restart from this message. Try again, or pick another message.": "无法从这条消息重新开始。请重试，或选择另一条消息。",
   "Claude is still working on this task. Stop the task or let it finish, then try again.": "Claude 仍在处理此任务。请停止任务或等它完成，然后重试。",
+  // persona-copy.mjs (U-14): the same sentences keyed with DeepSeek; named() swaps in the running core’s assistant.
+  "DeepSeek is still working on this task. Stop the task or let it finish, then try again.": "DeepSeek 仍在处理此任务。请停止任务或等它完成，然后重试。",
   "This task has queued messages waiting to send. Let them send, then try again.": "此任务有排队等待发送的消息。请等它们发送完，然后重试。",
   "Right now this task can only be edited or restarted from its latest message. If a newer message isn’t shown here, reload the page.": "目前此任务只能从最新一条消息编辑或重新开始。如果这里没有显示更新的消息，请重新加载页面。",
   "This task has a newer message than the ones shown here, possibly sent from another window. Reload the page, then try again.": "此任务有比这里显示的更新的消息，可能是从另一个窗口发送的。请重新加载页面，然后重试。",
   "This message can’t be edited or restarted from: it was sent while Claude was still working on the previous one, or it is from an earlier part of a long task that has since been condensed.": "无法从这条消息编辑或重新开始：它是在 Claude 仍在处理上一条消息时发送的，或者来自长任务中已被压缩的较早部分。",
+  "This message can’t be edited or restarted from: it was sent while DeepSeek was still working on the previous one, or it is from an earlier part of a long task that has since been condensed.": "无法从这条消息编辑或重新开始：它是在 DeepSeek 仍在处理上一条消息时发送的，或者来自长任务中已被压缩的较早部分。",
   "Couldn’t edit or restart from this message right now. Try again in a moment.": "暂时无法从这条消息编辑或重新开始。请稍后重试。",
   "This message can’t be edited or restarted from anymore. Send what you need as a new message instead.": "这条消息已无法编辑，也无法从这里重新开始。请把需要的内容作为新消息发送。",
   "Messages without text, like ones with only images, can’t be edited or restarted from. Send what you need as a new message instead.": "没有文字的消息（例如只有图片的消息）无法编辑，也无法从这里重新开始。请把需要的内容作为新消息发送。",

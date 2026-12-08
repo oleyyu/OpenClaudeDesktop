@@ -529,7 +529,9 @@ export const PORTS_6 = [
     why: 'passes keydown event to dictationOwnsEscape after checking isDictationLive' },
   { item: 'cowork-r2-03', official: 'ccbc7e432-B49W6Hmz.js#ze', binding: 'ccbc7e432-DK6QVgWB.js#S',
     from: '||g(t.activeElement,a.isOwnComposer))return;',
-    to: '||!!ee(t.activeElement)?.closest("[data-popup-open]")||g(t.activeElement,a.isOwnComposer))return;',
+    // bugcheck-20261206 #5: not the imported asElementNode `ee`: the handler's own later `let ee` shadows it, so the guard
+    // threw in the temporal dead zone on every Escape and the card's Deny (Esc) never ran. activeElement is an Element or null.
+    to: '||!!t.activeElement?.closest?.("[data-popup-open]")||g(t.activeElement,a.isOwnComposer))return;',
     evidence: ['Fe(r,t.activeElement)'],
     why: 'yields Escape when focus is inside an open popup ([data-popup-open])' },
 ];

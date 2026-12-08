@@ -2327,7 +2327,7 @@
       "target": "shared-123.mjs",
       "source": "shared-123-1Hc1RTKl.js",
       "sourceSha256": "38122e6a90c5a0af58a5f3d2c98176fd6de1f4a8055529e304317cda513e098a",
-      "sha256": "9201ac6daa3b73bf774aaa05a5abe7ffaf0f32c4f384812b7f439c9bfe5108ca",
+      "sha256": "50efd28ee3a3a495c067f57d9ed1143cbaed76b26f02d03a637c9c9ec1ce56c4",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2560,6 +2560,14 @@
           "via": "shared-92-BOgyxePb.js:zv",
           "kind": "shared-graph",
           "original": "Ev"
+        },
+        {
+          "local": "enabledModesNow",
+          "from": "../../frame-sidebar-adapter.mjs",
+          "name": "enabledModesNow",
+          "via": "port6 bugcheck-20261206 #44: the adapter keeps the last useEnabledModes answer (official XB qB)",
+          "kind": "adapter",
+          "original": "enabledModesNow"
         },
         {
           "local": "go",
@@ -7957,6 +7965,14 @@
   ],
   "callSites": [],
   "rewrites": [
+    {
+      "binding": "shared-123-1Hc1RTKl.js#JB",
+      "why": "bugcheck-20261206 #44 (host fix): JB answers the enabled modes the frame last rendered (official XB sets qB in an effect; XB is not sliced)",
+      "fromSha256": "8e37c5c99ad69847c6668adae4a89d408e100c9e31dd6f47e481dc5a46063ceb",
+      "toSha256": "6a49dc0c6b1d3815b3daf5a5c4d7a6d2e456ee2e924bf8e47fea184d769dc635",
+      "from": "return qB",
+      "to": "return enabledModesNow()??qB"
+    },
     {
       "binding": "shared-140-DfG6VwpK.js#za",
       "why": "6.28899.6 index-BGZ9T-YP.js#fqt (shell-29): the title-row floor without the density table (search 58, nav 64, switcher 70, chrome bar 216)",

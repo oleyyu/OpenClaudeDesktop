@@ -73,6 +73,7 @@ function createNativeSideChat({ getClient, emit, settings = () => ({}), decorate
   const forkParents = new Map(); // fork id → parent thread id
   const requests = new Map(); // requestId → {parentId, forkId, owner, turnId, text, done, resolve, reject}
   const forking = new Map(); // parent thread id → count of thread/fork requests in flight
+  const retired = new Set(); // dropped fork ids whose late events still stay here
 
   function forget(forkId) {
     const parentId = forkParents.get(forkId);
@@ -84,7 +85,18 @@ function createNativeSideChat({ getClient, emit, settings = () => ({}), decorate
     if (!fork) return;
     forks.delete(parentId);
     forkParents.delete(fork.forkId);
-    if (fork.owner === getClient()) void Promise.resolve().then(() => fork.owner.request("thread/unsubscribe", { threadId: fork.forkId })).catch(() => {});
+    retired.add(fork.forkId);
+    const live = fork.owner === getClient();
+    // A question still answering on this fork (another window's first question starts the chat over) ends as cancelled
+    // and its turn is interrupted, so it neither hangs nor keeps running unseen.
+    for (const request of [...requests.values()]) {
+      if (request.forkId !== fork.forkId || request.done) continue;
+      const { turnId } = request;
+      request.cancelled = true;
+      settle(request, { status: "cancelled" });
+      if (turnId && live) void Promise.resolve().then(() => fork.owner.request("turn/interrupt", { threadId: fork.forkId, turnId })).catch(() => {});
+    }
+    if (live) void Promise.resolve().then(() => fork.owner.request("thread/unsubscribe", { threadId: fork.forkId })).catch(() => {});
   }
   function settle(request, outcome) {
     if (request.done) return;
@@ -200,13 +212,14 @@ function createNativeSideChat({ getClient, emit, settings = () => ({}), decorate
     if (event?.kind === "connection" && !event.connected) {
       // The core went away mid-question: SF's not_connected (vF.unreachable), not the generic failure.
       for (const request of [...requests.values()]) settle(request, { status: "not_connected" });
-      forks.clear(); forkParents.clear();
+      forks.clear(); forkParents.clear(); retired.clear();
       return false;
     }
     const params = event?.params || {};
     const forkId = params.threadId ?? params.thread?.id;
     // The fork's thread/started can arrive before thread/fork answers: an ephemeral fork of a session being forked here.
     if (event?.method === "thread/started" && params.thread?.ephemeral === true && forking.has(params.thread.forkedFromId)) return true;
+    if (typeof forkId === "string" && retired.has(forkId)) { if (event?.method === "thread/closed") retired.delete(forkId); return true; }
     if (typeof forkId !== "string" || !forkParents.has(forkId)) return false;
     const parentId = forkParents.get(forkId);
     const request = requestFor(forkId, params.turnId ?? params.turn?.id);

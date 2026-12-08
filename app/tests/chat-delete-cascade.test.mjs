@@ -125,8 +125,9 @@ test('host wiring: the app\'s thread/delete (Code/Chat core and Cowork) runs the
   const search = main.slice(main.indexOf('      case "thread-search": {'), main.indexOf('      case "resume-add": {'));
   assert.match(search, /if \(!coreSupports\(client\.serverInfo, "threadSearch"\)\) return \{ data: chatMemory \? \(await chatMemory\.history\.search\(term, \{ n: 100 \}\)\)/);
   const renderer = fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
-  assert.match(renderer, /!\(coreSupports\(boot\?\.core, "threadSearch"\) \|\| mode === "chat"\)\) \{ setSearchMatches\(null\); return; \}/);
-  assert.match(renderer, /deepSearch=\{!!boot\?\.connected && \(coreSupports\(boot\?\.core, "threadSearch"\) \|\| mode === "chat"\)\}/);
+  // Bug check #27: the Cowork home (chat + cowork rows) searches conversations too.
+  assert.match(renderer, /!\(coreSupports\(boot\?\.core, "threadSearch"\) \|\| mode === "chat" \|\| mode === "cowork"\)\) \{ setSearchMatches\(null\); return; \}/);
+  assert.match(renderer, /deepSearch=\{!!boot\?\.connected && \(coreSupports\(boot\?\.core, "threadSearch"\) \|\| mode === "chat" \|\| mode === "cowork"\)\}/);
 });
 
 test('a Pin follows the version a branched conversation shows (closeout chatfn-branches-06): select, Retry, removed shown version', async () => {

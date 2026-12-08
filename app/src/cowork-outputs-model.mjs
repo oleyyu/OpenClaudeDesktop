@@ -73,9 +73,11 @@ export function coworkOutputEvents(items = [], { cwd, deliverables } = {}) {
     if (item?.type !== "fileChange" || item.status !== "completed") continue;
     for (const change of item.changes ?? []) {
       if (!change?.path) continue;
-      const kind = change.kind?.type;
-      if (kind === "delete") events.delete(absolute(change.path, cwd));
-      else put(item, change.path, CHANGE_OPERATION[kind] ?? "edit");
+      // kind is {type, move_path?} (Codex PatchChangeKind) or a bare string; a rename lists the new path, not the old one.
+      const kind = typeof change.kind === "string" ? change.kind : change.kind?.type;
+      const movePath = typeof change.kind?.move_path === "string" && change.kind.move_path ? change.kind.move_path : null;
+      if (kind === "delete" || movePath) events.delete(absolute(change.path, cwd));
+      if (kind !== "delete") put(item, movePath ?? change.path, CHANGE_OPERATION[kind] ?? "edit");
     }
   }
   return [...events.values()];

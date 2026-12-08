@@ -311,7 +311,7 @@ import { askNestedSessions, SourceNestedSessionsConfirm } from "./source-nested-
 import { SourceDiscardDraftDialog, closeSplitSide, registerSplitDraft } from "./source-discard-draft.jsx";
 import { RENAME_START_DELAY_MS, renameSubmission, renameSubmittable } from "./session-title-menu-model.mjs";
 // w13-close-cowork-sidebar (chatui-sidebar-star-02): a Chat session's title menu, ca2ef848d F5 → shared-16 om / fm.
-import { ChatTitleProjectItems, SourceChatTitleMenu } from "./source-chat-row-menu.jsx";
+import { ChatTitleProjectItems, SourceChatRowMenu, SourceChatTitleMenu } from "./source-chat-row-menu.jsx";
 import { SourceCoworkTitleMenu, coworkTitleOpenInRows } from "./source-titlebar-cowork-menu.jsx";
 import { SourceChatProjectMenuItems } from "./source-project-knowledge.jsx";
 import { CHAT_TITLE_DELETE_DELAY_MS, CHAT_TITLE_MENU_MESSAGES, TURN_INTO_SKILL_PROMPT, chatDeleteConfirmCopy } from "./chat-starred-model.mjs";
@@ -675,7 +675,7 @@ function App({ side = 0, initialSession = null }) {
     // merges, for the composer's usage ring and popover; cleared when the connection or account changes.
     [planLimits, setPlanLimits] = useState(null),
     [sidebarPreferences, setSidebarPreferences] = useState({}),
-    [sessionMetadata, setSessionMetadata] = useState({}),
+    [sessionMetadata, setSessionMetadataState] = useState({}),
     [homeIdeaPreview, setHomeIdeaPreview] = useState(undefined),
     // Codex's built-in Pinned section id (sidebar snapshot), so a chat pinned in the Codex app reads as pinned here.
     [codexPinnedSection, setCodexPinnedSection] = useState(null),
@@ -719,6 +719,15 @@ function App({ side = 0, initialSession = null }) {
   // Every banner reason loses Electron's "Error invoking remote method 'desktop:call': Error:" transport wrapper
   // (cleanErrorReason) here, once, so no caught desktop:call rejection shows it.
   const setError = useCallback((value) => setErrorText(typeof value === "string" ? cleanErrorReason(value) : value), []);
+  // bugcheck-1206 #1-#3: openSession picks a session's surface (Chat / Cowork / Code) from its metadata in the same tick a
+  // caller writes it (Chat Retry / Edit: chat-branches onChange then navigate) or from an earlier render's closure (init →
+  // restoreWindowLayout after a reload, in a session popout or a split side). Every write goes through this setter, which
+  // keeps sessionMetadataRef current synchronously, and openSession reads the ref.
+  const sessionMetadataRef = useRef(sessionMetadata);
+  const setSessionMetadata = useCallback((next) => {
+    sessionMetadataRef.current = typeof next === "function" ? next(sessionMetadataRef.current) : next;
+    setSessionMetadataState(sessionMetadataRef.current);
+  }, []);
   // Settings is window-wide: the secondary split side opens it in the primary side's App.
   const setSettings = side === 0 ? setSettingsState : (value) => { if (!splitStore.toPrimary("settings", value)) setSettingsState(value); };
   useEffect(() => splitStore.register(side, {
@@ -873,21 +882,37 @@ function App({ side = 0, initialSession = null }) {
     let timer = null, last = null;
     const push = () => {
       timer = null;
-      const data = sideChatStore.exportThread(id);
+      const data = sideChatHandback(id);
       const key = data ? JSON.stringify(data) : null;
       if (!data || key === last) return;
       last = key;
       call("popout-handback", { data }).catch(() => {});
     };
     const off = sideChatStore.subscribe(() => { clearTimeout(timer); timer = setTimeout(push, 250); });
-    return () => { off(); clearTimeout(timer); };
+    // The window closing mid-answer cancels that request and hands the question back with what arrived so far.
+    const leave = () => { if (abandonSideChatWindow(id)) { clearTimeout(timer); push(); } };
+    window.addEventListener("pagehide", leave);
+    return () => { off(); clearTimeout(timer); window.removeEventListener("pagehide", leave); };
   }, [paneWindowSeed]);
+  // A streaming answer in this side chat window settles as interrupted and its request is cancelled (window close / dock).
+  const abandonSideChatWindow = (id) => {
+    const requestId = sideChatStore.abandon(id);
+    if (requestId) void rpc("codeDesktop/sideQuestion/cancel", { requestId }).catch(() => {});
+    return !!requestId;
+  };
+  // A window opened without the main window's conversation (no seed) hands nothing back until it has its own messages,
+  // so an empty window never overwrites the main window's side chat.
+  const sideChatHandback = (id) => {
+    const data = sideChatStore.exportThread(id);
+    return data && (paneWindowSeed || data.messages.length) ? data : null;
+  };
   const togglePaneWindowPin = () => { call("popout-always-on-top", { value: !popoutPinned }).then((value) => setPopoutPinned(value === true)).catch((reason) => setError(reason.message)); };
   // Open in main window: the pane window closes and its pane opens again in the window that popped it out (main.cjs
   // popout-dock → popout-docked). The side chat hands its conversation back; its X closes the side chat instead.
   function dockPaneWindow({ close = false } = {}) {
     if (!PANE_WINDOW) return;
-    const data = PANE_WINDOW.pane === "side-chat" ? sideChatStore.exportThread(PANE_WINDOW.sessionId) : undefined;
+    if (PANE_WINDOW.pane === "side-chat") abandonSideChatWindow(PANE_WINDOW.sessionId);
+    const data = PANE_WINDOW.pane === "side-chat" ? sideChatHandback(PANE_WINDOW.sessionId) : undefined;
     call("popout-dock", { sessionId: PANE_WINDOW.sessionId, pane: PANE_WINDOW.pane, ...(data ? { data } : {}), ...(close ? { close: true } : {}) }).catch((reason) => setError(reason.message));
   }
   // Go > Back/Forward arrive as {kind:"navigate", delta} (app-menu.cjs, Cyr).
@@ -2334,7 +2359,7 @@ function App({ side = 0, initialSession = null }) {
   const [searchMatches, setSearchMatches] = useState(null);
   useEffect(() => {
     const term = search.trim();
-    if (term.length < 2 || !boot?.connected || !(coreSupports(boot?.core, "threadSearch") || mode === "chat")) { setSearchMatches(null); return; } // w13-chatfn-history: Chat searches the local index without thread/search
+    if (term.length < 2 || !boot?.connected || !(coreSupports(boot?.core, "threadSearch") || mode === "chat" || mode === "cowork")) { setSearchMatches(null); return; } // w13-chatfn-history: Chat (and the Cowork home, chat + cowork rows) searches the local index without thread/search
     let live = true;
     const timer = setTimeout(() => {
       call("thread-search", { searchTerm: term }).then((result) => {
@@ -3193,6 +3218,9 @@ function App({ side = 0, initialSession = null }) {
       // shows the panel again, while its X or the window's close button closed the side chat (cd377abb5 _i onClose).
       if (e.kind === "popout-docked" && e.pane === "side-chat" && typeof e.sessionId === "string" && side === 0) {
         if (e.data) sideChatStore.importThread(e.sessionId, e.data);
+        // main sends the new popouts list only after this event: drop the closed window now, so the panel opening here
+        // is not taken for a side chat still popped out (the re-pop effect would open an empty window again).
+        setPopouts(list => list.filter(entry => !(entry.sessionId === e.sessionId && entry.pane === "side-chat")));
         if (e.entryPoint === "dock" && currentRef.current === e.sessionId) setSideChat({ open: true, pending: null });
       // R4g-btw BT3 (X7-14): a pane window closed because its session was archived or deleted does not dock back
       // (shared-11 closeSidePanePopoutsForSession drops the popout).
@@ -3266,7 +3294,8 @@ function App({ side = 0, initialSession = null }) {
           call("init").then((fresh) => {
             if (rSeq !== reconnectSeq.current || latestState.current.connected === false) return;
             if (!fresh?.connected) return;
-            if (Array.isArray(fresh.models)) setBoot((b) => b && ({ ...b, models: fresh.models, ...(fresh.core ? { core: fresh.core } : {}), ...(fresh.account !== undefined ? { account: fresh.account } : {}), ...(fresh.config ? { config: fresh.config } : {}) }));
+            // bugcheck-1206 #7: init's config holds archived projects too; they stay out of the pickers (withoutArchivedProjects).
+            if (Array.isArray(fresh.models)) setBoot((b) => b && withoutArchivedProjects({ ...b, models: fresh.models, ...(fresh.core ? { core: fresh.core } : {}), ...(fresh.account !== undefined ? { account: fresh.account } : {}), ...(fresh.config ? { config: fresh.config } : {}) }));
             if (fresh.config && sessionsLoadedRef.current && sessionsCoreRef.current !== coreEngine(fresh.core)) {
               const listed = applyOptimisticSessions(fresh);
               resetCoreScopedCaches();
@@ -3816,7 +3845,7 @@ function App({ side = 0, initialSession = null }) {
     const foreignCore = id ? foreignCoreOf(sessionsRef.current.find((row) => row.id === id), sessionsCoreRef.current) : null;
     if (foreignCore) { void openForeignSession(id, foreignCore); return; }
     const previousSurface = modeRef.current;
-    const targetSurface = started && surface ? surface : id ? sessionSurface(id, sessionMetadata) : surface ?? previousSurface;
+    const targetSurface = started && surface ? surface : id ? sessionSurface(id, sessionMetadataRef.current) : surface ?? previousSurface;
     transcriptRef.current?.capture();
     const seq = ++loadSeq.current;
     const leaving = currentRef.current;
@@ -3832,7 +3861,7 @@ function App({ side = 0, initialSession = null }) {
     }
     currentRef.current = id;
     setCurrent(id);
-    if (id && !PANE_WINDOW && sessionMetadata[id]?.unread) updateSessionMetadata(id, { unread: false }).catch(actionFailed("mark-read"));
+    if (id && !PANE_WINDOW && sessionMetadataRef.current[id]?.unread) updateSessionMetadata(id, { unread: false }).catch(actionFailed("mark-read"));
     // Leaving Home for a session drops a pending custom-group "New session" (F08 Mz).
     if (id) setDraftGroup(null);
     setError("");
@@ -3843,7 +3872,7 @@ function App({ side = 0, initialSession = null }) {
       projectDraftRef.current = id ? null : projectId;
       setProjectDraftId(projectDraftRef.current);
       setQueue(emptyQueue(id));
-      setAdditionalFolders(id ? sessionMetadata[id]?.additionalFolders || [] : []);
+      setAdditionalFolders(id ? sessionMetadataRef.current[id]?.additionalFolders || [] : []);
     }
     setMode(targetSurface);
     if (!id && surfaceFolders.current[targetSurface]) setCwd(surfaceFolders.current[targetSurface]);
@@ -4141,12 +4170,14 @@ function App({ side = 0, initialSession = null }) {
       dismissedTasksStore.forget(id);
       backgroundTerminalsSync.forget(id);
       agentOpeners.current.delete(id);
-      if (currentRef.current === id) (navigateRef.current ?? navigate)(null);
+      // bugcheck-1206 #24: main sends this to the deleting window too, before thread/delete answers.
+      if (currentRef.current === id) leaveRemovedSession();
     }
   }
   // Settings saved in another window or the other split side (main.cjs emitConfig): appearance, language, names.
   function applySharedConfig(shared) {
-    setBoot((value) => value?.config ? { ...value, config: { ...value.config, ...shared } } : value);
+    // bugcheck-1206 #7: the broadcast localProjects include archived ones, which no picker lists.
+    setBoot((value) => value?.config ? withoutArchivedProjects({ ...value, config: { ...value.config, ...shared } }) : value);
     setLocalPreferences(appearancePreferences(shared));
     if (typeof shared.theme === "string") setTheme(shared.theme);
     if (typeof shared.displayName === "string") setDisplayName(shared.displayName);
@@ -4324,7 +4355,7 @@ function App({ side = 0, initialSession = null }) {
     const baselineItems = baselineState.items[id], baselineActive = baselineState.active[id], baselineActiveVersion = baselineState.activeVersions?.[id];
     const known = knownThread(id);
     const route = historyRoute(known);
-    const targetSurface = sessionSurface(id, sessionMetadata);
+    const targetSurface = sessionSurface(id, sessionMetadataRef.current);
     const restored = await rpc("thread/resume", historyResumeParams({
       threadId: id,
       ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd, targetSurface), mode: targetSurface, ...permissionHints()}),
@@ -5809,6 +5840,9 @@ function App({ side = 0, initialSession = null }) {
   const bandsInTranscript = mode === "code" && !!current && codeTranscriptRendererOn(current);
   const saveBandSettings = (patch) => call("settings", patch).catch(actionFailed("save-preference"));
   const sendBandContinue = (text) => sendFixedTurn(text, [], { queueWhileRunning: true });
+  // The bands' notice memo (sleep-band.mjs wO / dO) keys on focusComposer and its layout effect writes the notice into
+  // bandsScope, which App reads (tailNotice): an inline arrow re-created the notice on every render and looped (React #185).
+  const focusBandComposer = useCallback(() => textarea.current?.focus(), []);
   const tailNotice = useTailSessionNotice(bandsScope);
   // r6 sleep review fix (只改 Code 模式): only Code has cc43287c9 Ide's notice region and rI's slots; Chat / Cowork keep
   // their stack's own order and its CdsBanner bands (the sink the bands' inline fallback fills, source-sleep-notice.jsx).
@@ -6142,6 +6176,27 @@ function App({ side = 0, initialSession = null }) {
       } },
     }, { variant: "warning", key: "archived-uncommitted" });
   }
+  // bugcheck-1206 #24: the open session archived or deleted while the Tasks / Chats / Sessions page is up (it stays open
+  // behind the page) only closes; the page stays where it is. Anywhere else the window goes Home as before. The latest
+  // navigate / openSession: applySessionList runs from init's event handler (an early render's closure).
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  function leaveRemovedSession() {
+    if (sectionRef.current === "sessions") void (openSessionRef.current ?? openSession)(null);
+    else (navigateRef.current ?? navigate)(null);
+  }
+  // The sliced nav's row Archive / Delete then goes to its home itself when the row was the lit one (nav-body CoworkSessionRow
+  // `r && u.push(f)`), and the Tasks page has no official pathname here (frame-sidebar-nav-host.jsx officialPathname), so the
+  // open session's row is lit behind the page: that one push, in the same task as the action's answer, is not followed.
+  const navRemovalKeepsPage = useRef(false);
+  function keepPageAfterNavRemoval(action, id, pending) {
+    if ((action !== "archive" && action !== "delete") || sectionRef.current !== "sessions" || currentRef.current !== id) return pending;
+    return pending.then((result) => {
+      navRemovalKeepsPage.current = true;
+      setTimeout(() => { navRemovalKeepsPage.current = false; }, 0);
+      return result;
+    });
+  }
   async function sessionAction(action, target, payload = {}) {
     // A foreign row (multi-core sidebar) takes only what the app keeps itself until its core runs.
     const foreignCore = foreignCoreOf(target, sessionsCoreRef.current);
@@ -6188,7 +6243,7 @@ function App({ side = 0, initialSession = null }) {
         if (action === "unarchive" && mode === "code" && toasts && payload.silent !== true)
           toasts.add(t("Session unarchived."), { variant: "neutral", timeout: 3000, key: "session-unarchived" });
         // ⌘⇧⌫ (source-sidebar.jsx, shared-19 rg) opens the neighbouring row itself (keepView).
-        if (action === "archive" && currentRef.current === target.id && !payload.keepView) navigate(null);
+        if (action === "archive" && currentRef.current === target.id && !payload.keepView) leaveRemovedSession();
         return true;
       }
       case "delete": {
@@ -6209,7 +6264,7 @@ function App({ side = 0, initialSession = null }) {
         setPinnedOrder(order => order.filter(id => id !== target.id));
         dispatch({ type: "forget-thread", id: target.id });
         setWorkflowRuns((rows) => rows.some((run) => run.threadId === target.id) ? rows.filter((run) => run.threadId !== target.id) : rows);
-        if (currentRef.current === target.id) navigate(null);
+        if (currentRef.current === target.id) leaveRemovedSession();
         clearStashedDraft(target.id);
         // c03935b01 :4500-4555: a deleted session's open task rows and pending stops go with it.
         taskRowsStore.forget(target.id);
@@ -6425,7 +6480,7 @@ function App({ side = 0, initialSession = null }) {
     }
   }
   function applyConfirmedPreferences(saved) {
-    setBoot(value => ({...value, config:saved}));
+    setBoot(value => withoutArchivedProjects({...value, config:saved})); // bugcheck-1206 #7: archived projects stay out of the pickers
     setLocalPreferences(appearancePreferences(saved));
     setSpeed(savedSpeed(saved));
     const ownModel = !!currentRef.current && sessionModel.current?.id === currentRef.current;
@@ -7000,7 +7055,9 @@ function App({ side = 0, initialSession = null }) {
         if (nextAssistant !== getAssistantName()) setAssistantName(nextAssistant);
         resetCoreScopedCaches();
       }
-      setBoot(withoutArchivedProjects(b)); // library-fix Q7: an archived project is in no picker or sidebar list
+      // bugcheck-1206 #6: merged into the boot init built, so what only init answers (cowork / coworkEnabled, host, auth, …)
+      // survives a Reconnect, a Retry or a core switch.
+      setBoot((value) => withoutArchivedProjects({ ...value, ...b })); // library-fix Q7: an archived project is in no picker or sidebar list
       // Main reconciled and saved config.model/effort/fastMode against this core's catalog on connect
       // (per-core memory), so it comes first: after a core switch or a Settings › Models Restart the
       // remembered model returns. The model in use and the catalog default are the fallbacks.
@@ -7839,6 +7896,22 @@ function App({ side = 0, initialSession = null }) {
             onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} />
           {moveCoreSubmenu(menu.data)}
         </>;
+        // bugcheck-1206 #23: a Chat or Cowork row (the Tasks / Chats page lists them) takes the menu its sidebar row has
+        // (source-sidebar.jsx): a Chat row shared-16 fm for sessionType "chat" (no Archive, "Delete chat"), a Cowork row the
+        // session menu with its project block; neither offers Code's Continue in.
+        if (sessionSurface(menu.data.id, sessionMetadata) !== "code") {
+          const target = menu.data, projects = boot?.config?.localProjects, chat = sessionSurface(target.id, sessionMetadata) === "chat";
+          const act = (action, payload) => sessionAction(action, target, payload).catch(actionFailed(sessionActionErrorKind(action)));
+          const projectItems = Array.isArray(projects) ? <SourceChatProjectMenuItems kind={chat ? "chat" : "cowork"} projects={projects}
+            currentProjectId={sessionMetadata[target.id]?.projectId ?? null} onMove={(projectId) => { closeMenu(); act("move-to-project", { projectId }); }}
+            onCreateProject={(name) => { closeMenu(); act("create-project", { name }); }} onRemove={() => { closeMenu(); act("remove-from-project"); }} /> : null;
+          if (chat) return <SourceChatRowMenu session={target} metadata={sessionMetadata[target.id]} state={state} onClose={closeMenu}
+            onAction={(action, _session, payload) => act(action, payload)} onRename={() => setRename(renameDialogFor(target))}
+            onDelete={() => setActionDialog({ kind: "delete-chat", target })} projectItems={projectItems} />;
+          return <SourceSidebarSessionMenu session={target} metadata={sessionMetadata[target.id]} customGroups={customGroups} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
+            unarchiving={unarchiving.has(target.id)} onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
+            onDelete={() => void requestSessionDelete(target)} onRename={() => setRename(renameDialogFor(target))} projectItems={projectItems} />;
+        }
         return <>
           {/* shell-36: the Transcript view submenu fills the settings section (6 ce4f4374c Pn / BE), as for the header. */}
           <SourceSidebarSessionMenu session={menu.data} metadata={sessionMetadata[menu.data.id]} customGroups={customGroups} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
@@ -8477,7 +8550,7 @@ function App({ side = 0, initialSession = null }) {
   const renderSessionNotices = (inColumn = false) => {
     const bands = current && <SourceSessionBands key={`${current}:bands`} sessionId={current} scopeStore={bandsScope} inTranscript={bandsInTranscript} running={running}
       inputWaiting={queueBand.entries.length > 0} config={boot?.config ?? null} saveSettings={saveBandSettings} sendContinue={sendBandContinue}
-      stopSession={stop} focusComposer={() => textarea.current?.focus()} inlineSink={mode === "code" ? null : inlineBandSink} />;
+      stopSession={stop} focusComposer={focusBandComposer} inlineSink={mode === "code" ? null : inlineBandSink} />;
     // W14-code r7 notices (E81): without the region (__gb__100087145 off) Code's workflow size and usage bands draw inline
     // as c227f4d5e oL in the column's order — cc43287c9 _6 (h6) → SD → vu (the sleep / kept-awake bands) — and the host's
     // own notices keep the stack at Bde's place before the composer.
@@ -8760,7 +8833,10 @@ function App({ side = 0, initialSession = null }) {
   // LocalSessions bridge lists the Code sessions in the official record shape; the official pathnames it navigates to come
   // back as host routes (frame-sidebar-nav-host.jsx officialPathToHostRoute); Search opens the host palette.
   const sidebarNavRoutes = {
-    openSurface: (target, id) => { if (!id && target !== mode) { void switchMode(target); return; } openInFocusedSide(id); },
+    openSurface: (target, id) => {
+      if (!id && navRemovalKeepsPage.current) { navRemovalKeepsPage.current = false; return; } // bugcheck-1206 #24 (keepPageAfterNavRemoval)
+      if (!id && target !== mode) { void switchMode(target); return; } openInFocusedSide(id);
+    },
     openRoutines: (id) => { closePeek(); setMenu(null); setRoutineSelection(id); setSection("routines"); },
     openSection: (key) => { closePeek(); setMenu(null); setRoutineSelection(null); setSection(key); },
     openSettings: (tab) => { setMenu(null); setSettings(tab); },
@@ -8794,7 +8870,7 @@ function App({ side = 0, initialSession = null }) {
     // SourceSidebar loading / loadFailed props below read it).
     localSessionsState: sessionsLoaded ? "loaded" : initSettled && !loading ? "failed" : "loading",
     // sidebar-titlebar r1-01: + archive / delete / rename, the LocalAgentModeSessions bridge's CoworkSessionRow actions.
-    sessionAction: (action, id, payload) => ["fork", "archive", "delete", "rename"].includes(action) ? sessionAction(action, sessions.find((session) => session.id === id) ?? { id }, payload)
+    sessionAction: (action, id, payload) => ["fork", "archive", "delete", "rename"].includes(action) ? keepPageAfterNavRemoval(action, id, sessionAction(action, sessions.find((session) => session.id === id) ?? { id }, payload))
       : Promise.reject(new Error(t("This action is not available in OpenClaude Desktop."))),
     // sidebar-titlebar r2-01: the entry the official CommandPaletteToggle value carries ("default" / "search"); the Search row
     // opens "search" (closing the row menu as ⇧⌘K does).
@@ -8938,7 +9014,7 @@ function App({ side = 0, initialSession = null }) {
         searchMatches={searchMatches?.query === search.trim() ? searchMatches.ids : null}
         showSearch={showSearch}
         setShowSearch={setShowSearch}
-        deepSearch={!!boot?.connected && (coreSupports(boot?.core, "threadSearch") || mode === "chat")}
+        deepSearch={!!boot?.connected && (coreSupports(boot?.core, "threadSearch") || mode === "chat" || mode === "cowork")}
         onOpenSettings={(section) => { setMenu(null); setSettings(section); }}
         onFolder={folder}
         sidebarWidth={sidebarWidth}
@@ -9384,9 +9460,13 @@ function App({ side = 0, initialSession = null }) {
                   {/* w10-trans-proposal-inline: the session pane's PZ (cf74bc599 uo) around the rows — a tool group of proposing calls draws them inline (mQ). */}
                   <ProposalTranscriptScope cards={proposalCards}>
                   {/* A fork names the session it came from and links back (official 'Forked from {title}'). */}
+                  {/* A Chat version (Retry / Edit, chat-branches.mjs: `chatBranchOf: root`) is the same conversation, not a
+                      fork: its core thread's forkedFromId names a sibling version, so the line follows the root's lineage. */}
                   {current && (() => {
-                    const forked = typeof session?.forkedFromId === "string" && session.forkedFromId || sessionMetadata[current]?.forkedFrom;
-                    const parentId = forked ? sessionParentId(session, sessionMetadata) : null;
+                    const branchRoot = typeof sessionMetadata[current]?.chatBranchOf === "string" && sessionMetadata[current].chatBranchOf || null;
+                    const lineageOf = branchRoot ? sessions.find((row) => row.id === branchRoot) ?? { id: branchRoot } : session;
+                    const forked = typeof lineageOf?.forkedFromId === "string" && lineageOf.forkedFromId || sessionMetadata[lineageOf?.id]?.forkedFrom;
+                    const parentId = forked ? sessionParentId(lineageOf, sessionMetadata) : null;
                     if (!parentId || codeRendererOn /* W14-code TM-1: the renderer's Cet */) return null;
                     const parent = sessions.find((row) => row.id === parentId);
                     return <SourceForkLineage parentTitle={parent ? parent.name || parent.preview || null : null} onOpen={parent ? () => navigate(parentId) : null} />;
@@ -9747,7 +9827,7 @@ function App({ side = 0, initialSession = null }) {
               models={models} bypassEnabled={bypassMode.available} executionProfile={{ model, permission: effectivePermission }} sessions={sessions} sessionMetadata={sessionMetadata} state={state} /> : section === 'artifacts' && mode !== 'code' ? <SourceArtifactLibrary call={call} onSession={navigate} onPreviewChange={setArtifactPreviewOpen}
               // w11-frame-root-cont: the collapsed chrome lives in the aside (shared-22 GI Sy); the viewer header shows none.
               viewerNavigation={null}
-              viewerWindowActions={splitView.open ? <ToolButton icon="X" label={t("Close split view")} onClick={() => splitStore.close(side)} /> : null} onCreate={async () => { if (!coworkSurfaceListed()) return; await switchMode('cowork'); navigate(null, { surface: 'cowork' }); textarea.current?.focus(); }} /> : section === 'projects' ? <SourceProjects call={call} onOpen={openLocalProject} composer={renderMainComposer()} composerProjectId={current ? null : projectDraftId} composerMode={mode} coworkBlocked={!coworkSurfaceListed()} onComposerMode={(project, next) => void setProjectComposerMode(project, next).catch(error => setError(error.message))} sessions={sessions} sessionMetadata={sessionMetadata} onSession={navigate} onBack={() => { navigate(null, { surface: mode }); setSection('projects'); }} onUpdated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: value.config.localProjects.map(entry => entry.id === project.id ? project : entry) } }))} onRemoved={(id, cleared) => { setBoot(value => ({ ...value, config: { ...value.config, localProjects: (value.config.localProjects ?? []).filter(entry => entry.id !== id) } })); if (cleared?.length) setSessionMetadata(value => { const next = { ...value }; for (const threadId of cleared) if (next[threadId]) { const { projectId: _gone, ...rest } = next[threadId]; next[threadId] = rest; } return next; }); }} onRestored={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: [...(value.config.localProjects ?? []).filter(entry => entry.id !== project.id), project] } }))} onSessionAction={sessionAction} onOpenSettings={(page) => setSettings(page)} projectTools={projectTools} /> : (
+              viewerWindowActions={splitView.open ? <ToolButton icon="X" label={t("Close split view")} onClick={() => splitStore.close(side)} /> : null} onCreate={async () => { if (!coworkSurfaceListed()) return; await switchMode('cowork'); navigate(null, { surface: 'cowork' }); textarea.current?.focus(); }} /> : section === 'projects' ? <SourceProjects call={call} onOpen={openLocalProject} composer={renderMainComposer()} composerProjectId={current ? null : projectDraftId} composerMode={mode} coworkBlocked={!coworkSurfaceListed()} onComposerMode={(project, next) => void setProjectComposerMode(project, next).catch(error => setError(error.message))} sessions={sessions} sessionMetadata={sessionMetadata} onSession={navigate} onBack={() => { navigate(null, { surface: mode }); setSection('projects'); }} onUpdated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: value.config.localProjects.map(entry => entry.id === project.id ? project : entry) } }))} onCreated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: [...(value.config.localProjects ?? []).filter(entry => entry.id !== project.id), project] } }))} onRemoved={(id, cleared) => { setBoot(value => ({ ...value, config: { ...value.config, localProjects: (value.config.localProjects ?? []).filter(entry => entry.id !== id) } })); if (cleared?.length) setSessionMetadata(value => { const next = { ...value }; for (const threadId of cleared) if (next[threadId]) { const { projectId: _gone, ...rest } = next[threadId]; next[threadId] = rest; } return next; }); }} onRestored={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: [...(value.config.localProjects ?? []).filter(entry => entry.id !== project.id), project] } }))} onSessionAction={sessionAction} onOpenSettings={(page) => setSettings(page)} projectTools={projectTools} /> : (
               <div className="section-surface">
                 <header>
                   <h1>{t(section[0].toUpperCase() + section.slice(1))}</h1>
@@ -9795,7 +9875,7 @@ function App({ side = 0, initialSession = null }) {
                 filesPath={openPanes.has("files") ? tileEntry?.activePath ?? null : null} />}{/* w13-close-cowork-ui panel-04: AT onRevealStep / canRevealStep */}
               {/* w13-chatfn-artifacts (A4): the open Chat artifact beside the conversation; a later write of it reloads the panel. */}
               {mode === 'chat' && current && section === 'new' && chatArtifact?.threadId === current && <SourceChatArtifactPanel key={`${current}:${chatArtifact.id}`} call={call} overlay={sessionBody.narrow}
-                threadId={current} artifactId={chatArtifact.id} initialVersion={chatArtifact.version} refreshKey={items.filter((row) => row.status === 'completed' && artifactToolCall(row)?.id === chatArtifact.id).length}
+                threadId={current} artifactId={chatArtifact.id} initialVersion={chatArtifact.version} refreshKey={items.filter((row) => row.status === 'completed' && artifactToolCall(row)?.id === chatArtifact.id).length} listKey={items.filter((row) => row.status === 'completed' && artifactToolCall(row)).length}
                 onClose={() => { setChatArtifact(null); restoreChatArtifactTrigger(); }} onSelect={(id) => setChatArtifact({ threadId: current, id, version: null })} onNotice={(message, variant) => { if (toasts) toasts.add(message, { variant }); else setError(message); }} />}
               <SessionRailColumn />
             </SessionRailRow>

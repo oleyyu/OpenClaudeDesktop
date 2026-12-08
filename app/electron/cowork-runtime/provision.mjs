@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { guestSessionName } from './session-paths.mjs';
 import { inspectCoworkReference } from './reference.mjs';
+import { vmMountRefusal } from './folder-policy.mjs';
 
 const runFile = promisify(execFile);
 async function verifySdkPayload(binary, payload) {
@@ -111,10 +112,14 @@ export async function provisionCowork({ dataDir, referenceRoot, sdkRoot, inspect
   return { bundle, sdkVersion: sdk.version, sdkStorageSubpath: path.relative('/', sdkDir), referenceRoot: reference.root };
 }
 
-export async function guestWorkspace({ dataDir, sessionId, cwd, readOnly = false }) {
+// Bugcheck #39: the work folder passes folder-policy.mjs vmMountRefusal (dataDir is the app's data folder) before it is
+// mounted, every launch: a session made before the check, or one whose folder changed since, is refused here too.
+export async function guestWorkspace({ dataDir, sessionId, cwd, readOnly = false, mountRefusal = vmMountRefusal }) {
   const processName = guestSessionName(sessionId);
   const workspace = await fs.realpath(cwd);
   if (!(await fs.stat(workspace)).isDirectory()) throw new Error('Cowork workspace is not a folder.');
+  const refused = await mountRefusal(workspace, { userData: path.resolve(dataDir) });
+  if (refused) throw new Error(refused.message);
   const state = path.join(path.resolve(dataDir), 'cowork-runtime', 'sessions', sessionId, '.claude');
   await fs.mkdir(state, { recursive: true, mode: 0o700 });
   if (await fs.realpath(state) !== state) throw new Error('Cowork session state must be app-owned.');

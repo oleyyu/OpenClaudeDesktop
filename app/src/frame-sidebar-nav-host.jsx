@@ -151,7 +151,9 @@ export function officialPathToHostRoute(to, actions, { mode } = {}) {
   let match;
   if (pathname === "/epitaxy" || pathname === "/code") return actions.openSurface("code", null), true;
   if ((match = /^\/epitaxy\/([^/]+)$/.exec(pathname)) && !EPITAXY_PAGES.has(match[1])) return actions.openSurface("code", id(match)), true;
-  if (pathname === "/new") return actions.openSurface("chat", null), true;
+  // bugcheck-20261206 #25: the merged rail's New (shared-123 `/new`, sent for Chat and Cowork alike) is the home of the rail it
+  // was pressed in; Cowork's New (and archiving the open task from its row) stays in Cowork instead of landing on Chat.
+  if (pathname === "/new") return actions.openSurface(mode === "cowork" ? "cowork" : "chat", null), true;
   // U-03: a "Chats and tasks" row (shared-39 IT, ref kind "cowork": shared-92 tw `${ql}/${id}`, ql "/cowork"); the other
   // "/cowork/…" pages (projects, project, agent, sessions, …) are not session ids.
   if ((match = /^\/cowork\/([^/]+)$/.exec(pathname)) && !COWORK_PAGES.has(match[1])) return actions.openSurface("cowork", id(match)), true;
@@ -381,6 +383,10 @@ export function officialAgentSession(session, meta = {}, live = {}) {
   };
 }
 let publishedAgentSessions = null; // Map sessionId -> record (null: not loaded yet)
+// bugcheck-20261206 #26: ids the official store has tombstoned (cds-core shared-123 yb: archived 'Db' / deleted 'Ob' / a row
+// gone). Its bb drops every later 'session_updated' for such an id, so a session that comes back (Unarchive) is re-read
+// through 'initialized' (the store's full list re-read), which the store has no tombstone check on.
+const tombstonedAgentIds = new Set();
 const agentListeners = new Set();
 let agentWaiters = [];
 function emitAgentEvent(event) {
@@ -395,7 +401,12 @@ export function syncAgentSessions(value) { // FrameSidebarNavHost's effect (expo
   const next = new Map((value.agentSessions ?? []).map((record) => [record.sessionId, record]));
   const previous = publishedAgentSessions;
   publishedAgentSessions = next;
-  if (previous === null || [...previous.keys()].some((id) => !next.has(id))) {
+  if (previous !== null) for (const id of previous.keys()) if (!next.has(id)) tombstonedAgentIds.add(id);
+  // A tombstoned session listed again unarchived, new or changed: only a full re-read shows it.
+  const revived = [...next].some(([id, record]) => tombstonedAgentIds.has(id) && !record.isArchived
+    && !(previous?.get(id) && (previous.get(id) === record || sameSessionRecord(previous.get(id), record))));
+  for (const [id, record] of next) if (record.isArchived) tombstonedAgentIds.add(id);
+  if (previous === null || revived || [...previous.keys()].some((id) => !next.has(id))) {
     for (const waiter of agentWaiters.splice(0)) waiter.resolve();
     emitAgentEvent({ type: "initialized", sessionId: "" });
     return;

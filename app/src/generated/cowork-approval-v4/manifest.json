@@ -4187,7 +4187,7 @@
       "target": "ccbc7e432.mjs",
       "source": "ccbc7e432-DK6QVgWB.js",
       "sourceSha256": "1aeafd92999f1be372681e4b5a2ac2e47e7b98b81dc2dc9aba3329d70d095f55",
-      "sha256": "e429d4c3bb1e2b2f46f6234bd7ddbb5dd91d0a40fc419edc2a83bcb8a30cc093",
+      "sha256": "e965d3681bba600b8aa4c12f92da1012e4fbaf25a195124167f9fed348eee8c5",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -8412,9 +8412,9 @@
       "binding": "ccbc7e432-DK6QVgWB.js#S",
       "why": "6.28899.6 ccbc7e432-B49W6Hmz.js#ze (cowork-r2-03): yields Escape when focus is inside an open popup ([data-popup-open])",
       "fromSha256": "d662b96b5467fb6e67442fe513237fcf8f99681367beee73dd789aac358b3332",
-      "toSha256": "06e4ec8f077234255860354cfff9f6efc466fcda4c1cca80546098970589e9ed",
+      "toSha256": "7ccbd466aac77e472983f438a9268fa95f5c61bcaffd9830cce5e86fb7dc3f7e",
       "from": "||g(t.activeElement,a.isOwnComposer))return;",
-      "to": "||!!ee(t.activeElement)?.closest(\"[data-popup-open]\")||g(t.activeElement,a.isOwnComposer))return;"
+      "to": "||!!t.activeElement?.closest?.(\"[data-popup-open]\")||g(t.activeElement,a.isOwnComposer))return;"
     },
     {
       "binding": "cfbacea79-D3vYxuG4.js#k",

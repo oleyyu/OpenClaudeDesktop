@@ -67,6 +67,11 @@ function coworkFilesContains(parent, child, { path, platform = 'darwin' }) {
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
+// core-cowork.mjs STORAGE_ID: the session folders Cowork keeps in its files folder. With the entries a file system adds
+// (.DS_Store, .localized) they are all a folder Cowork's files can share (bugcheck #32).
+const COWORK_SESSION_ENTRY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const coworkOwnEntry = name => COWORK_SESSION_ENTRY.test(name) || name.startsWith('.');
+
 // SJiH6Ee8 o1 (jPK cx): the real path, or the nearest existing ancestor's real path with the rest appended.
 async function coworkFilesRealForm(target, { fs, path }) {
   const missing = [];
@@ -83,6 +88,10 @@ async function coworkFilesRealForm(target, { fs, path }) {
  * target-invalid); not an agent configuration folder, inside it or above it unless the home folder itself is in one (rL:
  * target-invalid); then made (0700, recursive), or target-not-writable. Answers { ok: true, canonical, current } or
  * { ok: false, errorCode }.
+ * Local additions (bugcheck): a folder that already holds anything but Cowork's own session folders is target-invalid
+ * (#32: the files folder becomes Cowork's session storage, which no folder grant may reach, so a user folder such as
+ * ~/Documents would lock everything in it away); and the folder must take a new entry (#30: an existing read-only folder
+ * passed the recursive mkdir and every new task then failed with EACCES): target-not-writable.
  */
 export async function coworkFilesTargetCheck(target, { currentRoot, userData, configDirs = [], home = null, denied = async () => false,
   fs, path, platform = 'darwin' }) {
@@ -108,7 +117,11 @@ export async function coworkFilesTargetCheck(target, { currentRoot, userData, co
       if (!homes.some(base => coworkFilesContains(config, base, { path, platform })) && both(canonical, config)) return { ok: false, errorCode: 'target-invalid' };
     }
   }
+  let names = null;
+  try { names = await fs.readdir(canonical); } catch {}
+  if (names && !names.every(coworkOwnEntry)) return { ok: false, errorCode: 'target-invalid' };
   try { await fs.mkdir(canonical, { recursive: true, mode: 0o700 }); } catch { return { ok: false, errorCode: 'target-not-writable' }; }
+  try { await fs.rmdir(await fs.mkdtemp(path.join(canonical, '.cowork-write-check-'))); } catch { return { ok: false, errorCode: 'target-not-writable' }; }
   return { ok: true, canonical, current: current ?? currentRoot };
 }
 
@@ -140,7 +153,13 @@ export function createCoworkSettingsService({ userData, path, fs, dialog, shell,
     try { await fs.access(current); } catch (error) { absent = error?.code === 'ENOENT'; }
     if (absent) log(`[migrate] source ${current} absent; moving pointer only`);
     else {
-      try { await fs.cp(current, canonical, { recursive: true, force: true }); }
+      try {
+        // A files folder that is a user's folder too (a legacy Change to ~/Documents, bugcheck #32): only Cowork's session
+        // folders move, never the user's other files.
+        const names = await fs.readdir(current);
+        if (names.every(coworkOwnEntry)) await fs.cp(current, canonical, { recursive: true, force: true });
+        else for (const name of names.filter(entry => COWORK_SESSION_ENTRY.test(entry))) await fs.cp(path.join(current, name), path.join(canonical, name), { recursive: true, force: true });
+      }
       catch (error) { log(`[migrate] copy failed: ${String(error)}`); return { ok: false, errorCode: 'copy-failed' }; }
     }
     if (typeof setRoot !== 'function') return { ok: false, errorCode: 'state-write-failed' };

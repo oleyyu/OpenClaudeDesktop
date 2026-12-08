@@ -42,7 +42,8 @@ export function incognitoLeft(previous, next, metadata) {
   return previous && previous !== next && isIncognitoSession(previous, metadata) ? previous : null;
 }
 
-/** Incognito chats the app still remembers that no window has open this run (`live`): deleted by the sweep. */
+/** Incognito chats the app still remembers that no window has open this run (`live`): deleted by the sweep. Chat versions
+ * of an incognito chat carry the mark themselves (chat-cowork-bugcheck-20261206 #43), so nothing is deleted for lack of it. */
 export function incognitoLeftovers(config, live = new Set()) {
   const ids = [...new Set([...(config?.threadIds ?? []), ...(config?.archivedThreadIds ?? [])])];
   return ids.filter((id) => isIncognitoSession(id, config?.sessionMetadata) && !live.has(id));

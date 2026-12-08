@@ -5,6 +5,7 @@ import { CdsBanner, CdsButton, CdsDropdown } from './cds-core.mjs';
 import { fileKindIcon } from './file-kind-icon.mjs';
 import { SourceArtifactViewer } from './source-artifact-viewer.jsx';
 import { SourceChatArtifactPanel } from './source-chat-artifact-panel.jsx';
+import { chatArtifactKey } from './chat-artifact-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
 
 // The item menu is the official path: items carry no `menu`, so c230724a2 Ns renders Ps -> the generated Fs "More
@@ -57,7 +58,9 @@ export function SourceArtifactLibrary({ call, onCreate, onSession, onPreviewChan
   </>;
   // library-fix (vertical scroll): the listing is its own scroller inside the overflow-less .conversation column.
   return <div ref={root} className={`surface-artifact-library cds-root ${selectedRecord ? 'surface-artifact-open' : 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]'}`} data-density="comfortable">
-    {selectedRecord?.source === 'chat' ? <SourceChatArtifactPanel key={selectedRecord.key} call={call} threadId={selectedRecord.threadId} artifactId={selectedRecord.artifactId} onClose={close} onNotice={message => setError(message)} /> :
+    {selectedRecord?.source === 'chat' ? <SourceChatArtifactPanel key={selectedRecord.key} call={call} threadId={selectedRecord.threadId} artifactId={selectedRecord.artifactId} onClose={close} onNotice={message => setError(message)}
+      // The header's "Switch between artifacts" opens the picked artifact of the same conversation (its library record).
+      onSelect={id => setSelected(chatArtifactKey(selectedRecord.threadId, id))} /> :
     selectedRecord ? <SourceArtifactViewer key={selectedRecord.key} record={selectedRecord} call={call} onClose={close} onSession={onSession} onPin={pin} actionError={error} navigation={viewerNavigation} windowActions={viewerWindowActions} /> :
     <ArtifactLibraryPage title={t('Artifacts')} items={items} isLoading={loading} searchQuery={query} layout={layout}
       search={{ value: query, onChange: setQuery, onClear: () => setQuery(''), placeholder: t('Search artifacts...'), label: t('Search your artifacts') }}
