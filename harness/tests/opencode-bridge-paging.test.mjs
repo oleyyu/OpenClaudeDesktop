@@ -179,7 +179,8 @@ test('MiMo: a resumed session asks MiMo for its task list and replays it as the 
   thread.replay()
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(calls.some((call) => call.route === '/session/ses_m/task'))
-  assert.deepEqual(notes.find((note) => note.method === 'turn/plan/updated')?.params.plan, [{ step: 'T1 Plan', status: 'completed' }, { step: 'T2 Build', status: 'inProgress' }])
+  // P2-11: an idle resumed thread settles any leftover in_progress task to pending on replay.
+  assert.deepEqual(notes.find((note) => note.method === 'turn/plan/updated')?.params.plan, [{ step: 'T1 Plan', status: 'completed' }, { step: 'T2 Build', status: 'pending' }])
 
   // OpenCode keeps its plan in todowrite parts: no task request.
   const open = bridgeFor('opencode', async () => [])

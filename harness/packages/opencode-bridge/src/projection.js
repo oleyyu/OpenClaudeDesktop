@@ -176,9 +176,10 @@ export function toolItem(part, context) {
     const command = String(field(input, 'command', 'cmd', 'script') ?? state.title ?? '')
     const aggregated = output ?? str(metadata.output)
     const exit = Number.isInteger(metadata.exit) ? metadata.exit : null
+    const killed = metadata.timeout === true || (typeof metadata.signal === 'string' && metadata.signal !== '')
     return {
       type: 'commandExecution', id, ...base, command, cwd: absolute(field(input, 'workdir', 'cwd')) ?? cwd ?? '',
-      status: state.status === 'completed' ? (exit !== null && exit !== 0 ? 'failed' : 'completed') : statusOf(state, { failed: 'declined' }),
+      status: state.status === 'completed' ? ((exit !== null && exit !== 0) || killed ? 'failed' : 'completed') : statusOf(state, { failed: 'declined' }),
       commandActions: [{ type: 'unknown', command }], aggregatedOutput: aggregated ?? (state.status === 'error' ? errorText(state) : null), exitCode: exit,
       ...(typeof input.description === 'string' ? { description: input.description } : {}),
       shell: 'bash',
@@ -796,7 +797,11 @@ export class Projector {
     }
     if (part.type === 'reasoning') return { type: 'reasoning', id: part.id, summary: part.text ? [part.text] : [], content: [] }
     if (part.type === 'tool') return toolItem(part, this.context())
-    if (part.type === 'compaction') return { type: 'contextCompaction', id: part.id }
+    if (part.type === 'compaction') {
+      const failed = part.status === 'failed' || Boolean(message?.info?.error)
+      const reason = failed && message?.info?.error && message.info.error.name !== 'MessageAbortedError' ? errorInfoOf(message.info.error)?.message ?? null : null
+      return { type: 'contextCompaction', id: part.id, ...(failed ? { status: 'failed' } : {}), ...(reason ? { error: { message: reason } } : {}) }
+    }
     return null
   }
 
@@ -831,7 +836,7 @@ export class Projector {
         current = { id: info.id, items: [], status: 'completed', error: null, startedAt: seconds(info.time?.created), completedAt: null, durationMs: null, startedMs: info.time?.created ?? null, assistant: [], review: reviews[info.id] ?? null }
         if (hasCompaction(message)) {
           current.compaction = true
-          for (const part of message.parts) if (part.type === 'compaction') current.items.push({ type: 'contextCompaction', id: part.id })
+          for (const part of message.parts) if (part.type === 'compaction') current.items.push(this.itemOf(part, message))
         } else current.items.push(this.userItem(message))
         if (current.review) current.items.push({ type: 'enteredReviewMode', id: `${info.id}-review`, review: current.review.label ?? 'Review' })
         turns.push(current)
@@ -868,7 +873,15 @@ export class Projector {
         turn.items.push({ type: 'exitedReviewMode', id: `${turn.id}-review-done`, review: text })
       }
       // An item still open in a finished turn (interrupted mid-call) closes with it.
-      if (turn.status !== 'inProgress') for (const item of turn.items) if (item.status === 'inProgress') item.status = turn.status === 'completed' ? 'completed' : item.type === 'fileChange' || item.type === 'commandExecution' ? 'failed' : 'failed'
+      if (turn.status !== 'inProgress') {
+        for (const item of turn.items) {
+          if (item.status === 'inProgress') item.status = turn.status === 'completed' ? 'completed' : 'failed'
+          if (item.type === 'contextCompaction' && (turn.status === 'failed' || turn.status === 'interrupted')) {
+            item.status = 'failed'
+            if (turn.error?.message && !item.error) item.error = { message: turn.error.message }
+          }
+        }
+      }
     }
     return turns
   }

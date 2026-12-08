@@ -1,8 +1,8 @@
 /**
  * OpenClaude Desktop custom system prompt (Settings → Instructions → Global instructions).
  *
- * When the user's global instructions are set, they ARE the system prompt:
- * the app sends them as params.codeDesktop.customization.systemPrompt
+ * When the user's global instructions are set, they ARE the rendered system
+ * prompt: the app sends them as params.codeDesktop.customization.systemPrompt
  * (string | null, customization.js stores it on the thread's ref) and an
  * agent-scoped 'system-prompt/assemble' listener replaces every assembled
  * section (Harness identity, deployment persona prefix/suffix, tool guidance,
@@ -21,7 +21,17 @@
  * {{name}} in the user's text is replaced by the assembly variable of that
  * name when it has a value (model, provider, cwd); anything else stays
  * literal, so a stray {{…}} never fails a turn. The listener reads the ref at
- * every assembly, so a change applies from the next model step. Subagent
+ * every assembly, so a change applies from the next model step. What that
+ * does to a thread that already has history depends on the model
+ * (dsh-agent-loop SystemPromptProjection): one without `systemPromptUpdate`
+ * (deepseek-v4-pro) has its head system message rewritten; one with
+ * `systemPromptUpdate: 'in-history'` (the default deepseek-flash) keeps the
+ * head it already sent — the built-in prompt, if the thread started with it —
+ * and gets the new rendering appended as a later system message, until the
+ * next compaction starts a new series. Rewriting the head there would cost
+ * the whole thread's cached prefix, so it is left; the preview reports it
+ * (retainedSystemPrompts below). A thread started with the custom prompt
+ * never carries the built-in one. Subagent
  * children (their own scopes) get the root thread's custom prompt too
  * (installSubagentSystemPrompt): no built-in prose reaches them either; they
  * keep their definition's role text (deployment:persona-prefix, the agent
@@ -117,6 +127,39 @@ export function previewCustom(params, normalizeInstructions) {
   return { systemPrompt: normalizeSystemPrompt(source.systemPrompt), instructions: normalizeInstructions(source.instructions) }
 }
 
+/**
+ * The non-empty system messages a session still sends (its surface nodes), oldest first.
+ * @param {{ surface?: { nodes?: Iterable<number> }, eventAt?: (seq: number) => any } | undefined} session
+ * @returns {string[]}
+ */
+export function sentSystemPrompts(session) {
+  const texts = []
+  try {
+    for (const seq of session?.surface?.nodes ?? []) {
+      const event = session.eventAt(seq)
+      if (event?.type !== 'system/message') continue
+      const content = event.data?.message?.content
+      const text = Array.isArray(content) ? content.filter((block) => block?.type === 'text').map((block) => block.text ?? '').join('') : ''
+      if (text) texts.push(text)
+    }
+  } catch {}
+  return texts
+}
+
+/**
+ * The earlier system messages a thread keeps sending ahead of `rendered` (dsh-agent-loop SystemPromptProjection):
+ * only on a model whose prompt updates join the history (`systemPromptUpdate: 'in-history'`), where a prompt that
+ * differs from the latest one sent is appended instead of replacing the head. None otherwise.
+ * @returns {string[]}
+ */
+export function retainedSystemPrompts(session, rendered) {
+  let inHistory = false
+  try { inHistory = session?.requestContext?.()?.systemPromptUpdate === 'in-history' } catch {}
+  if (!inHistory || !rendered) return []
+  const sent = sentSystemPrompts(session)
+  return sent.at(-1) === rendered ? sent.slice(0, -1) : sent
+}
+
 const describe = (assembly) => (assembly.sections ?? []).filter((section) => section.text).map((section) => ({ name: section.name, chars: section.text.length }))
 
 /**
@@ -126,7 +169,11 @@ const describe = (assembly) => (assembly.sections ?? []).filter((section) => sec
  * (defaultTemplate, for "Start from the built-in default").
  *
  * With a thread (`agent`): the agent's real assembly, its scoped sections and
- * variables included; `exact: true`. Without one: the global layer with the
+ * variables included; `exact: true` when that is all the thread's next request
+ * carries. A thread on an in-history model that already sent a different
+ * prompt keeps sending it first (retainedSystemPrompts): `text` then starts
+ * with those earlier messages (the built-in prompt among them), `retained`
+ * gives their sizes and `exact` is false. Without one: the global layer with the
  * route's variables (provider, model, cwd) and the project instructions
  * appended; agent-scoped extras of a running session (plan policy, a
  * workflow's developer instructions) are absent; `exact: false`.
@@ -154,14 +201,17 @@ export async function systemPromptPreview({ systemPrompt, assembleContextFor }, 
   // The built-in prompt with every variable left as its {{name}} reference: "Start from the
   // built-in default" seeds the editor with it, so the model and folder stay live.
   const references = Object.fromEntries(Object.keys(defaultAssembly.variables ?? {}).map((name) => [name, `{{${name}}}`]))
+  const rendered = renderPrompt(finalAssembly)
+  const retained = agent ? retainedSystemPrompts(agent.session, rendered) : []
   return {
-    text: renderPrompt(finalAssembly),
+    text: [...retained, rendered].join('\n\n'),
     defaultText: renderPrompt(defaultAssembly),
     defaultTemplate: renderPrompt({ ...defaultAssembly, variables: references }),
     custom: Boolean(custom.systemPrompt),
     sections: describe(finalAssembly),
     tools: (finalAssembly.tools ?? []).map((tool) => tool.name),
     variables: { provider: finalAssembly.variables?.provider ?? null, model: finalAssembly.variables?.model ?? null, cwd: finalAssembly.variables?.cwd ?? null },
-    exact: Boolean(agent),
+    retained: retained.map((text) => ({ chars: text.length })),
+    exact: Boolean(agent) && retained.length === 0,
   }
 }

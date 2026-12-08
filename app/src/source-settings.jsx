@@ -146,7 +146,7 @@ export function harnessSettingCopy(setting) {
     case 'bash-sandbox/maxTimeoutMs':return {label:t('Longest command timeout'),description:t('The most time a single shell command may ask for.'),scale:1000,suffix:` ${t('seconds')}`};
     case 'bash-sandbox/maxOutputBytes':return {label:t('Command output kept'),description:t('How much of each command’s output DeepSeek keeps and reads. The rest is cut.'),scale:1024,suffix:' KB'};
     case 'agent-loop/maxParallelToolCalls':return {label:t('Parallel tool calls'),description:t('How many safe tool calls DeepSeek may run at once in one step.')};
-    case 'subagent/maxDepth':return {label:t('Sub-agent depth'),description:t('How many levels of sub-agents may start further sub-agents. 0 turns sub-agents of sub-agents off.')};
+    case 'subagent/maxDepth':return {label:t('Sub-agent depth'),description:t('How deep sub-agents may nest. 0 turns sub-agents off; 1 lets the main agent start sub-agents that can’t start their own.')};
     case 'subagent/maxActiveSubagents':return {label:t('Sub-agents at once'),description:t('How many sub-agents may run at the same time.')};
     case 'web-search-deepseek/maxUses':return {label:t('Web searches per request'),description:t('How many times DeepSeek may search the web while answering one message.')};
     case 'web-search-deepseek/baseURL':return {label:t('Web search endpoint'),description:t('Where web searches are sent. Empty: the default DeepSeek endpoint.')};

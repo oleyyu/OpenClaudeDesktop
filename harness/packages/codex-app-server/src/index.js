@@ -178,6 +178,8 @@ export function apply(ctx, config) {
   const threads = new Map()
   /** Running sub-agents of live threads, by child session id. @type {Map<string, ChildThread>} */
   const children = new Map()
+  // Whether a sub-agent still runs here: resident as a child thread, or its agent mid-turn (projection.js settleSubagents).
+  const childAlive = (childId) => children.has(childId) || ctx.agents?.get?.(childId)?.status === 'running'
   const opening = new Map()
   /** Threads unloading in the background (thread/unsubscribe), by id: a reopen waits for the lock. */
   const unloading = new Map()
@@ -258,7 +260,7 @@ export function apply(ctx, config) {
       // mode/afterPlan: the app's mode hint (questions.js permissionHint), when sent.
       // extraRoots: the client's writable roots besides cwd (approval.js extraRootsOf).
       this.permission = { approvalPolicy: 'on-request', sandbox: 'workspace-write', mode: undefined, afterPlan: 'auto', extraRoots: [] }
-      this.projector = new ThreadProjector({ threadId: this.id, cwd, toolDefinition: (toolName) => toolDefinition(toolName, this.agent), inheritedHistory: inheritedHistoryFor(handle.agent.session.header), imagePath })
+      this.projector = new ThreadProjector({ threadId: this.id, cwd, toolDefinition: (toolName) => toolDefinition(toolName, this.agent), inheritedHistory: inheritedHistoryFor(handle.agent.session.header), imagePath, childAlive })
       this.stream = new LiveStreamMapper({ threadId: this.id, projector: this.projector })
       this.hydrating = true
       this.buffered = []
@@ -486,7 +488,7 @@ export function apply(ctx, config) {
       this.agent = agent
       this.id = agent.session.id
       this.root = root
-      this.projector = new ThreadProjector({ threadId: this.id, cwd: agent.session.header?.cwd ?? root.cwd, toolDefinition: (toolName) => toolDefinition(toolName, this.agent), inheritedHistory: 'hide', imagePath })
+      this.projector = new ThreadProjector({ threadId: this.id, cwd: agent.session.header?.cwd ?? root.cwd, toolDefinition: (toolName) => toolDefinition(toolName, this.agent), inheritedHistory: 'hide', imagePath, childAlive })
       let events = []
       try {
         events = agent.session.snapshotEvents()
@@ -602,8 +604,21 @@ export function apply(ctx, config) {
   // Sub-agents (at any depth) of a live root thread get OpenClaude Desktop's tools too, named by the root thread: they act
   // on the session the user sees (its preview and terminals), as Claude Code's sub-agents inherit the session's MCP
   // tools. They borrow the root's client (app-tools.js shareAppTools): a 16-agent workflow starts no server of its own.
-  // Workflows are one level deep: a sub-agent's Workflow call is refused at pre-execute.
+  // Workflows are one level deep: a sub-agent's Workflow call (the built-in tool or code_desktop's) is refused at
+  // pre-execute. While Dynamic workflows is off for its root thread, a sub-agent created then does not see the built-in
+  // tool or its prompt guidance either (hideWorkflowTool on its scope, as gateWorkflows does on the root's); with it on,
+  // what a sub-agent is sent is unchanged.
   // Sub-agents of a thread with a custom system prompt get it too (system-prompt.js installSubagentSystemPrompt).
+  const workflowGatedAgents = new WeakSet()
+  ctx.on('agent/created', ({ agent }) => {
+    try {
+      if (!agent?.ctx || workflowGatedAgents.has(agent) || agent.session?.header?.origin !== 'subagent') return
+      workflowGatedAgents.add(agent)
+      if (rootThreadFor(agent, threads, headerOf)?.workflowGate) hideWorkflowTool(agent.ctx)
+    } catch (error) {
+      logger.warn(`sub-agent workflow gate ${agent?.id}: ${errorChain(error)}`)
+    }
+  })
   const promptAgents = new WeakSet()
   ctx.on('agent/created', ({ agent }) => {
     try {
@@ -890,7 +905,7 @@ export function apply(ctx, config) {
     // sub-agent's call is refused here on its root thread's selection.
     const owner = thread ?? rootThreadFor(exec.agent, threads, headerOf)
     if (owner && isToolDenied(exec.name, owner.tools?.current)) return Promise.resolve({ kind: 'deny', reason: 'This tool is turned off for this session in OpenClaude Desktop.' })
-    if (!thread && exec.name === 'mcp__code_desktop__Workflow') return Promise.resolve({ kind: 'deny', reason: 'A sub-agent can’t start a dynamic workflow. Report back to the main agent instead.' })
+    if (!thread && (exec.name === 'mcp__code_desktop__Workflow' || isWorkflowTool(exec.name))) return Promise.resolve({ kind: 'deny', reason: 'A sub-agent can’t start a dynamic workflow. Report back to the main agent instead.' })
     if (!thread) {
       const root = rootThreadFor(exec.agent, threads, headerOf)
       if (!root || childDecision({ rootPolicy: root.permission.approvalPolicy, toolName: exec.name }) !== 'ask-client') return next()
@@ -1241,6 +1256,8 @@ export function apply(ctx, config) {
       thread.hydrate(events)
       // The response carries the result: jobs this process no longer runs end in it.
       syncJobs(thread, { quiet: true })
+      // Likewise a continuable sub-agent that was running when its process went away (no settled notice was logged).
+      thread.projector.settleSubagents()
       // A reopened thread's first step (a Cron prompt, a Monitor event or a <task-notification> after the user left
       // it) sees OpenClaude Desktop's tools and instructions, as a new thread's does.
       await thread.appToolsReady
@@ -1467,11 +1484,13 @@ export function apply(ctx, config) {
       }
       return read?.session ? read : undefined
     })
-    const projector = new ThreadProjector({ threadId, cwd: snapshot.session.cwd, toolDefinition: (toolName) => toolDefinition(toolName), inheritedHistory: inheritedHistoryFor(snapshot.session), imagePath })
+    const projector = new ThreadProjector({ threadId, cwd: snapshot.session.cwd, toolDefinition: (toolName) => toolDefinition(toolName), inheritedHistory: inheritedHistoryFor(snapshot.session), imagePath, childAlive })
     for (const event of snapshot.events ?? []) projector.apply(event)
     projector.settleStaleCompaction()
     // Not loaded here: no agent of this process owns its jobs, so none still runs for it.
     projector.settleJobs()
+    // Nor its continuable sub-agents: one whose row still says running ended with the process that ran it.
+    projector.settleSubagents()
     return { projector, header: snapshot.session, live: undefined, events: snapshot.events, inheritedEventCount: snapshot.inheritedEventCount }
   }
 

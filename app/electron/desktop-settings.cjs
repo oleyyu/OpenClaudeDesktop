@@ -1,5 +1,6 @@
 const fs=require('node:fs/promises'),path=require('node:path');
 const {t,getAssistantName}=require('./i18n/index.mjs');
+const {sessionCore,coreForEngine}=require('./core-registry.mjs');
 // Fidelity F14: the original's first-run defaults. index.chunk-ChZ67Jhw.js preferences start with
 // notificationLevels {} and rH reads an unset level as banner (c71860c77-yvGrrWO9.js:2270 `A?.[e] ?? "banner"`);
 // ccKeepAwakeWhileWorking / ccKeepAwakeOnBattery default to true (tV: `Db(...) !== !1`). This reverses the
@@ -61,7 +62,10 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  function observe(e){eventRevision++;if(e.kind==='workflow'){if(e.run.status==='running')workflowThreads.set(e.run.id,e.run.threadId);else workflowThreads.delete(e.run.id);power();return;}const p=e.params||{};if(e.method==='turn/started')active.set(p.threadId,p.turn?.id);if(e.method==='turn/completed'&&active.has(p.threadId)&&(active.get(p.threadId)===p.turn?.id||sessionOperations.isActive?.(p.threadId)===false)){active.delete(p.threadId);if(p.turn.status==='completed')notify('complete',p.threadId);}
  if(e.kind==='request')notify(e.method==='item/tool/requestUserInput'?'question':'permission',p.threadId);
  if((e.kind==='connection'&&!e.connected)||e.kind==='approval-invalidated')active.clear();power();}
- async function sweep(){if(archiving||disposed||!prefs().archiveInactiveDays)return;archiving=true;const owner=getClient();try{for(const id of [...getConfig().threadIds]){if(disposed||getClient()!==owner)return;if(active.has(id)||[...workflowThreads.values()].includes(id))continue;try{sessionOperations.assertAvailable(id);const revision=eventRevision;const {thread}=await owner.request('thread/read',{threadId:id,includeTurns:false});const restoredAt=getConfig().restoredAt?.[id],lastActivity=Math.max(thread?.updatedAt*1000,Number.isFinite(restoredAt)?restoredAt:0);if(!thread||!['idle','notLoaded'].includes(thread.status?.type)||!Number.isFinite(thread.updatedAt)||Date.now()-lastActivity<prefs().archiveInactiveDays*86400000)continue;
+ // P1-6: a session recorded by another core is not this core's to read (main.cjs sessionBelongsToCore's rule):
+ // asking for it only earns an error per session per minute. Unattributed sessions and an unknown core still sweep.
+ function foreignSession(id,owner){const mine=owner?.serverInfo?coreForEngine(owner.serverInfo.engine)?.id:(typeof owner?.spawnedCore==='string'&&owner.spawnedCore)||null;const theirs=sessionCore(getConfig().threadMetadata?.[id]);return Boolean(mine&&theirs&&mine!==theirs);}
+ async function sweep(){if(archiving||disposed||!prefs().archiveInactiveDays)return;archiving=true;const owner=getClient();try{for(const id of [...getConfig().threadIds]){if(disposed||getClient()!==owner)return;if(foreignSession(id,owner))continue;if(active.has(id)||[...workflowThreads.values()].includes(id))continue;try{sessionOperations.assertAvailable(id);const revision=eventRevision;const {thread}=await owner.request('thread/read',{threadId:id,includeTurns:false});const restoredAt=getConfig().restoredAt?.[id],lastActivity=Math.max(thread?.updatedAt*1000,Number.isFinite(restoredAt)?restoredAt:0);if(!thread||!['idle','notLoaded'].includes(thread.status?.type)||!Number.isFinite(thread.updatedAt)||Date.now()-lastActivity<prefs().archiveInactiveDays*86400000)continue;
  // Unknown terminal state fails closed. Never archive a session with live background work.
  // modelProviders: [] counts Codex children recorded under any provider (OpenAI or a custom endpoint); bridges ignore it.
  // notLoaded: not loaded by this core, so nothing of it runs here; the checks below still apply.

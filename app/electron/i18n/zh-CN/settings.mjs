@@ -1304,7 +1304,7 @@ export default {
   "Parallel tool calls": "并行工具调用",
   "How many safe tool calls DeepSeek may run at once in one step.": "DeepSeek 在一步中可同时运行的安全工具调用数量。",
   "Sub-agent depth": "子代理层级",
-  "How many levels of sub-agents may start further sub-agents. 0 turns sub-agents of sub-agents off.": "子代理可以再启动子代理的层数。0 表示子代理不能再启动子代理。",
+  "How deep sub-agents may nest. 0 turns sub-agents off; 1 lets the main agent start sub-agents that can’t start their own.": "子代理可嵌套的层数。0 关闭子代理；1 表示主代理可以启动子代理，但子代理不能再启动子代理。",
   "Sub-agents at once": "同时运行的子代理",
   "How many sub-agents may run at the same time.": "可同时运行的子代理数量。",
   "Web searches per request": "每次请求的网页搜索次数",

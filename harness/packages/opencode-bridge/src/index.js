@@ -244,6 +244,26 @@ export function samplingSummary(metadata = {}, patterns = []) {
   }
 }
 
+/** The fields of a tool item that say what the call is (not its output or state); null for items that have none. */
+const DECLARED_FIELDS = {
+  commandExecution: ['command', 'cwd', 'description', 'commandActions', 'processId'],
+  mcpToolCall: ['server', 'tool', 'arguments'],
+  dynamicToolCall: ['tool', 'arguments'],
+  collabAgentToolCall: ['tool', 'prompt', 'description', 'agentRole', 'model', 'receiverThreadIds', 'agentsStates'],
+  webSearch: ['query', 'action'],
+  imageView: ['path'],
+}
+function declaredKeyOf(item) {
+  const fields = DECLARED_FIELDS[item?.type]
+  return fields ? JSON.stringify([item.type, ...fields.map((field) => item[field] ?? null)]) : null
+}
+
+/** Whether an id can be an OpenCode 1.x / MiMo session id (both generate `ses…` ids). */
+const isSessionId = (id) => typeof id === 'string' && id.startsWith('ses')
+
+/** When replaying an idle thread, nothing is in progress: downgrade inProgress steps to pending. */
+const settlePlanSteps = (plan, idle) => (idle ? plan.map((step) => (step?.status === 'inProgress' ? { ...step, status: 'pending' } : step)) : plan)
+
 /** Why account/logout can't remove a credential, and where the user removes it instead. */
 export function signOutElsewhere(flavor, providers) {
   const where = (provider) => ({
@@ -449,7 +469,7 @@ export class Bridge {
   // After an SSE (re)connection: reload every live thread's history so nothing is missed.
   resync() {
     for (const thread of [...this.threads.values(), ...this.children.values()]) {
-      void thread.reload().catch((error) => this.log(`resync ${thread.id}: ${error?.message || error}`))
+      void thread.reload({ resync: true }).catch((error) => this.log(`resync ${thread.id}: ${error?.message || error}`))
     }
   }
 
@@ -581,6 +601,8 @@ export class Bridge {
   }
 
   async sessionInfo(id, directory) {
+    // Another core's thread id (e.g. UUID): refuse cheaply before sending a request that OpenCode/MiMo answers 400.
+    if (!isSessionId(id)) return null
     try { return await this.api('GET', `/session/${encodeURIComponent(id)}`, { directory: directory ?? this.store.get(id).cwd }) } catch (error) {
       if (error?.status === 404 || error?.status === 400) return null
       throw error
@@ -814,7 +836,9 @@ export class Bridge {
     const live = this.threads.get(id) ?? this.children.get(id)
     if (live) return live
     const actor = parseActorThreadId(id)
-    const info = actor ? await this.sessionInfo(actor.sessionID) : await this.sessionInfo(id)
+    const sessionId = actor ? actor.sessionID : id
+    if (!isSessionId(sessionId)) throw new RpcError(INVALID_PARAMS, `This session is not available in ${this.flavor.name}.`, { codexErrorInfo: 'threadNotFound', threadId: id })
+    const info = await this.sessionInfo(sessionId)
     if (!info || this.store.get(id).deleted) throw new RpcError(INVALID_PARAMS, `This session is not available in ${this.flavor.name}.`, { codexErrorInfo: 'threadNotFound', threadId: id })
     const thread = actor
       ? new LiveThread(this, { info: { ...info, id, parentID: actor.sessionID, title: this.store.get(id).agentLabel ?? actor.actorID }, actor: actor.actorID })
@@ -2789,7 +2813,7 @@ export class LiveThread {
     this.store.update(this.sessionID, { structured: structured.length ? structured : undefined })
   }
 
-  async reload() {
+  async reload({ resync = false } = {}) {
     // The folder's MCP servers before the history is projected: their tools are mcpToolCall rows.
     const [info, messages, actors, slices] = await Promise.all([
       this.actor ? Promise.resolve(null) : this.bridge.sessionInfo(this.id, this.cwd),
@@ -2814,13 +2838,16 @@ export class LiveThread {
     let status = null
     if (!this.actor) { try { status = (await this.bridge.api('GET', '/session/status', { directory: this.cwd }))?.[this.id] } catch {} }
     const busy = this.actor ? this.busy : status?.type === 'busy' || status?.type === 'retry'
+    this.mapTurns()
+    // SSE resync: catch up any assistant parts added/updated while the stream was down before closing a finished turn.
+    if (resync && this.activeTurn) this.catchUpTurn(this.activeTurn.id, { busy })
     if (!busy && (this.busy || this.activeTurn)) this.finishTurn()
     this.busy = busy
     if (busy && !this.activeTurn) {
       const last = this.projector.turns({ busy: true }).at(-1)
       if (last) {
         this.activeTurn = { id: last.id, startedMs: last.startedMs ?? Date.now() }
-        for (const item of last.items) this.items.set(item.id, { started: true, completed: item.status && item.status !== 'inProgress', len: item.text?.length ?? item.aggregatedOutput?.length ?? 0 })
+        for (const item of last.items) this.items.set(item.id, { started: true, completed: item.status && item.status !== 'inProgress', len: item.text?.length ?? item.aggregatedOutput?.length ?? 0, item, startedAtMs: last.startedMs ?? Date.now() })
       }
     }
     this.mapTurns()
@@ -2834,6 +2861,35 @@ export class LiveThread {
     }
   }
 
+  /**
+   * After an SSE resync reload: announce any assistant parts of the active turn that started or changed while the
+   * stream was down (emitItem skips items already completed), so live updates stay in sync even if the turn finished
+   * before the stream reconnected.
+   */
+  catchUpTurn(turnId, { busy = true } = {}) {
+    if (!turnId) return
+    const turn = this.projector.turns({ busy }).find((candidate) => candidate.id === turnId)
+    if (!turn) return
+    for (const message of turn.assistant) {
+      const over = message.info.time?.completed != null
+      const parts = message.parts ?? []
+      parts.forEach((part, index) => {
+        if (!part?.id || (part.type === 'tool' && part.tool === 'StructuredOutput')) return
+        const items = this.projector.itemsOf(part, message)
+        if (!items.length) return
+        const done = part.type === 'tool'
+          ? ['completed', 'error'].includes(part.state?.status)
+          : Boolean(part.time?.end) || over || index < parts.length - 1
+        if (items.length > 1 || isExecScript(part)) this.emitExec(turnId, part, items, done)
+        else this.emitItem(turnId, items[0], { done })
+      })
+      if (message.info.structured !== undefined && over) {
+        const item = { type: 'agentMessage', id: `${message.info.id}-structured`, text: JSON.stringify(message.info.structured), phase: null, memoryCitation: null, delivery: null, questions: null }
+        this.emitItem(turnId, item, { done: true })
+      }
+    }
+  }
+
   mapTurns() {
     for (const turn of this.projector.turns({ busy: this.busy })) {
       for (const message of turn.assistant) this.turnOf.set(message.info.id, turn.id)
@@ -2842,7 +2898,18 @@ export class LiveThread {
     for (const steer of this.store.get(this.id).steers ?? []) if (!this.turnOf.has(steer)) this.turnOf.set(steer, this.activeTurn?.id ?? steer)
   }
 
-  turns() { return this.projector.turns({ busy: this.busy || Boolean(this.activeTurn) }) }
+  turns() {
+    const turns = this.projector.turns({ busy: this.busy || Boolean(this.activeTurn) })
+    // A turn the core stopped under (finishTurn's turnEnds): its history alone can read as finished, or says no reason;
+    // it reads as it ended live, unless it went on since (more items) or failed by its own account.
+    const ends = this.store.get(this.id).turnEnds
+    if (!isRecord(ends)) return turns
+    return turns.map((turn) => {
+      const end = ends[turn.id]
+      if (!isRecord(end) || turn.id === this.activeTurn?.id || turn.status === 'inProgress' || turn.status === 'failed' || turn.items.length !== end.items) return turn
+      return { ...turn, status: end.status, error: end.error ?? null }
+    })
+  }
 
   status() {
     if (this.pending.size) return { type: 'active', activeFlags: [...new Set([...this.pending.values()].map((entry) => entry.flag))] }
@@ -2913,17 +2980,45 @@ export class LiveThread {
     return { data: ordered.slice(start, start + size), nextCursor: start + size < ordered.length ? String(start + size) : null, backwardsCursor: null }
   }
 
+  /** The turn of the latest completed plan tool call (`todowrite`, or MiMo's `task`), or null. */
+  planTurnId(turns = this.turns(), { kind = 'todowrite' } = {}) {
+    const calls = new Set()
+    for (const message of this.projector.messages.values()) {
+      for (const part of message.parts ?? []) {
+        for (const tool of isExecScript(part) ? execSubParts(part) : [part]) {
+          if (tool?.type !== 'tool' || (tool.state?.status && tool.state.status !== 'completed')) continue
+          const matched = kind === 'task'
+            ? tool.tool === 'task'
+            : tool.tool === 'todowrite' && Array.isArray(tool.state?.input?.todos)
+          if (!matched) continue
+          calls.add(tool.id)
+          calls.add(part.id)
+        }
+      }
+    }
+    if (!calls.size) return null
+    const hasCall = (item) => calls.has(item.id) || (Array.isArray(item.items) && item.items.some(hasCall))
+    return turns.findLast((turn) => turn.items.some(hasCall))?.id ?? null
+  }
+
   /** Replay what only live notifications carry (context usage, the plan) after a resume. */
   replay() {
     const usage = this.projector.usage()
     const turns = this.turns()
     const lastTurn = turns.at(-1)?.id ?? ''
+    const idle = !(this.busy || this.activeTurn)
     if (usage.last) this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId: usage.lastTurnId ?? lastTurn, tokenUsage: this.tokenUsage(usage.last) })
     const plan = this.projector.plan()
-    const send = () => { if (plan?.length) this.emit('turn/plan/updated', { threadId: this.id, turnId: lastTurn, explanation: null, plan }) }
+    const send = () => {
+      if (!plan?.length) return
+      const turnId = this.planTurnId(turns, { kind: 'todowrite' }) ?? lastTurn
+      this.emit('turn/plan/updated', { threadId: this.id, turnId, explanation: null, plan: settlePlanSteps(plan, idle) })
+    }
     // MiMo keeps its work items in its task table (the `task` tool), not in todowrite parts: ask it again.
-    if (this.flavor.id === 'mimo') void this.mimoTasks(lastTurn).then((sent) => { if (!sent) send() })
-    else send()
+    if (this.flavor.id === 'mimo') {
+      const taskTurn = this.planTurnId(turns, { kind: 'task' }) ?? lastTurn
+      void this.mimoTasks(taskTurn, { idle }).then((sent) => { if (!sent) send() })
+    } else send()
   }
 
   // ---------------------------------------------------------------- params
@@ -3188,7 +3283,36 @@ export class LiveThread {
     let info
     try {
       if (command) {
-        const args = firstText.replace(new RegExp(`^\\s*/${command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b\\s*`), '')
+        // Leading <system-reminder> text parts before the user's text are not the command's arguments ($1, $ARGUMENTS):
+        // deliver them ahead of the command with noReply, falling back to trailing args if delivery fails.
+        const reminders = []
+        const texts = []
+        for (const part of parts) {
+          if (part.type !== 'text') continue
+          if (!part.synthetic && !texts.some((text) => !text.synthetic) && part.text.trimStart().startsWith('<system-reminder>')) reminders.push(part.text)
+          else texts.push(part)
+        }
+        const firstUserIndex = texts.findIndex((part) => !part.synthetic)
+        const commandText = firstUserIndex >= 0 ? texts[firstUserIndex].text : ''
+        let trailing = []
+        if (reminders.length) {
+          try {
+            await this.post('steer', null, this.promptRoute('steer'), { ...this.promptBody(reminders.map((text) => ({ type: 'text', text, synthetic: true }))), noReply: true }, { reminder: true })
+          } catch (error) {
+            this.bridge.log(`command reminder ${this.id}: ${error?.message ?? error}`)
+            const waiting = this.expect.findIndex((entry) => entry.reminder === true)
+            if (waiting >= 0) this.expect.splice(waiting, 1)
+            trailing = reminders
+          }
+        }
+        const separated = params.input?.some((item) => item?.type === 'skill' && item.commandArgumentsSeparated === true)
+        const token = `/${command}`.toLowerCase()
+        const prepared = commandText.trimStart()
+        const rest = prepared.slice(token.length)
+        const raw = !separated && prepared.slice(0, token.length).toLowerCase() === token && (!rest || /^\s/.test(rest))
+          ? rest.trimStart() : commandText
+        const extraTexts = firstUserIndex >= 0 ? texts.slice(firstUserIndex + 1).map((part) => part.text) : texts.map((part) => part.text)
+        const args = [raw, ...extraTexts, ...trailing].filter(Boolean).join('\n\n')
         const model = this.turnModel() ?? ''
         const variant = this.variant()
         info = await this.post('command', params.input, `/session/${encodeURIComponent(this.sessionID)}/command`, { command, arguments: args, agent: this.agentName(), ...(model ? { model } : {}), ...(variant ? { variant } : {}), parts: parts.filter((part) => part.type === 'file') })
@@ -3759,14 +3883,24 @@ export class LiveThread {
       if (runMoved && item.workflowRun.sequence > (state.item?.workflowRun?.sequence ?? -1)) { state.item = item; this.emit('item/completed', { item, threadId: this.id, turnId, completedAtMs: Date.now() }) }
       return
     }
+    // What a call announces of itself (its arguments, command, prompt, sub-agent…), which may arrive after its first
+    // item/started (the arguments are still streaming then): sent again when it differs from the item as last
+    // announced (state.item), never per delta.
+    const declared = declaredKeyOf(item)
+    const announced = state.started && state.item ? declaredKeyOf(state.item) : null
     state.item = item
     const now = Date.now()
     if (!state.started) {
       state.started = true
+      state.startedAtMs = now
       const initial = item.type === 'agentMessage' ? { ...item, text: '' } : item.type === 'reasoning' ? { ...item, summary: [] } : item.type === 'commandExecution' ? { ...item, aggregatedOutput: null, status: 'inProgress' } : { ...item, ...(item.status ? { status: 'inProgress' } : {}) }
       this.emit('item/started', { item: initial, threadId: this.id, turnId, startedAtMs: now })
     } else if (runMoved && !done) {
       this.emit('item/started', { item: { ...item, status: 'inProgress' }, threadId: this.id, turnId, startedAtMs: now })
+    } else if (!done && declared !== null && declared !== announced) {
+      const { aggregatedOutput, ...rest } = item
+      const again = item.type === 'commandExecution' ? { ...rest, status: 'inProgress' } : { ...item, ...(item.status ? { status: 'inProgress' } : {}) }
+      this.emit('item/started', { item: again, threadId: this.id, turnId, startedAtMs: state.startedAtMs ?? now })
     }
     if (item.type === 'agentMessage' || item.type === 'reasoning') {
       const text = item.type === 'agentMessage' ? item.text : item.summary.join('')
@@ -3797,12 +3931,12 @@ export class LiveThread {
   }
 
   /** MiMo's task list as the plan; true when one was sent. */
-  async mimoTasks(turnId) {
+  async mimoTasks(turnId, { idle = false } = {}) {
     try {
       const tasks = await this.bridge.api('GET', `/session/${encodeURIComponent(this.sessionID)}/task`, { directory: this.cwd })
       const plan = taskPlanOf(Array.isArray(tasks) ? tasks : Array.isArray(tasks?.tasks) ? tasks.tasks : [])
       if (!plan.length) return false
-      this.emit('turn/plan/updated', { threadId: this.id, turnId, explanation: null, plan })
+      this.emit('turn/plan/updated', { threadId: this.id, turnId, explanation: null, plan: settlePlanSteps(plan, idle) })
       return true
     } catch { return false }
   }
@@ -3842,7 +3976,10 @@ export class LiveThread {
     if (this.reviewRestore) void this.endReview().catch((error) => this.bridge.log(`end review ${this.id}: ${error?.message ?? error}`))
     this.busy = false
     if (!active) { this.publishStatus(); return }
-    for (const entry of [...this.pending.values()]) entry.abort('Turn finished.')
+    // Only withdraw asks owned by this thread: a background sub-agent's open approval card stays alive when the root turn finishes.
+    for (const entry of [...this.rootThread.pending.values()]) {
+      if ((entry.owner ?? this.rootThread.id) === this.id) entry.abort('Turn finished.')
+    }
     const turn = this.projector.turns({ busy: false }).find((candidate) => candidate.id === active.id)
     let status = turn?.status ?? 'completed'
     let error = turn?.error ?? null
@@ -3850,10 +3987,26 @@ export class LiveThread {
     else if (this.interrupted) { status = 'interrupted'; error = null }
     else if (this.turnError) { status = 'failed'; error = this.turnError }
     else if (status === 'interrupted') error = null
+    // The core stopped under this turn (serverExited's forceStatus) where its history reads otherwise (it stopped
+    // between two steps) or gives no reason: kept with the thread so a reload says what was said live (turns()). A turn that runs on
+    // and ends by itself later forgets it.
+    const ends = this.store.get(this.id).turnEnds
+    if (this.forceStatus && turn && (turn.status !== status || !turn.error)) this.store.update(this.id, { turnEnds: { ...(isRecord(ends) ? ends : {}), [active.id]: { status, error, items: turn.items.length } } })
+    else if (isRecord(ends) && ends[active.id]) {
+      const { [active.id]: ended, ...rest } = ends
+      this.store.update(this.id, { turnEnds: Object.keys(rest).length ? rest : undefined })
+    }
     for (const item of turn?.items ?? []) {
       const state = this.items.get(item.id)
       if (state?.completed || item.type === 'userMessage' || item.type === 'enteredReviewMode') continue
-      if (item.type === 'exitedReviewMode' || item.type === 'contextCompaction' || state?.started) this.emitItem(active.id, item, { done: true })
+      if (item.type === 'contextCompaction') {
+        const failed = item.status === 'failed' || status === 'failed' || status === 'interrupted'
+        const reason = item.error?.message ?? (status === 'failed' ? error?.message : null)
+        const settled = failed ? { ...item, status: 'failed', ...(reason ? { error: { message: reason } } : {}) } : item
+        this.emitItem(active.id, settled, { done: true })
+        continue
+      }
+      if (item.type === 'exitedReviewMode' || state?.started) this.emitItem(active.id, item, { done: true })
     }
     this.activeTurn = null
     this.interrupted = false
@@ -3968,7 +4121,7 @@ export class LiveThread {
     let method, params
     if (isFile) {
       method = 'item/fileChange/requestApproval'
-      params = { threadId: root.id, turnId, itemId, startedAtMs: Date.now(), reason: decision.reason ?? null, grantRoot: null, changes: item?.changes ?? [], sessionGrantable: grantable, codeDesktop: { declineFeedback: true } }
+      params = { threadId: root.id, turnId, itemId, startedAtMs: Date.now(), reason: decision.reason ?? null, grantRoot: null, changes: item?.changes ?? [], sessionGrantable: grantable, ...(this.root ? { childThreadId: this.id } : {}), codeDesktop: { declineFeedback: true } }
     } else if (request.permission === 'mcp_sampling') {
       // A connector's model request (MiMo MCP sampling): a readable card from MiMo's own summary (which server, the model
       // that will run, what it sends, short prompt previews) instead of a shell-styled `mcp_sampling ["server"]`.
@@ -3998,7 +4151,7 @@ export class LiveThread {
     let granted = false
     const epoch = root.grantEpoch
     const covered = () => decide(root.permission, request, { tool, readTools: this.bridge.readTools(), cwd: root.cwd, grants: root.sessionGrants, planDirs: this.bridge.planDirs(root.cwd), agentDirs, readOnlyTool, noUser: root.noUser() }).action === 'allow'
-    const result = await root.clientRequest(method, params, 'waitingOnApproval', request.id, { covered, granted: () => { granted = true } })
+    const result = await root.clientRequest(method, params, 'waitingOnApproval', request.id, { covered, granted: () => { granted = true } }, this.id)
     if (granted) return reply('once')
     if (result === undefined) return reply('reject', 'The approval was cancelled.')
     const decisionValue = result?.decision
@@ -4039,11 +4192,11 @@ export class LiveThread {
    * @param {{ covered: () => boolean, granted: () => void }} [approval] - for a permission card: whether the session
    *   grants now cover its ask, and what to do when they settle it instead of the user
    */
-  async clientRequest(method, params, flag, agentRequest, approval = null) {
+  async clientRequest(method, params, flag, agentRequest, approval = null, owner = params?.childThreadId ?? this.id) {
     const { id, promise } = this.bridge.transport.request(method, params)
     let settled = false
     const entry = {
-      flag, agentRequest, approval,
+      flag, agentRequest, approval, owner,
       abort: (why = 'cancelled') => {
         if (settled) return
         settled = true
@@ -4083,7 +4236,7 @@ export class LiveThread {
         threadId: root.id, turnId, itemId,
         questions: [{ id: 'plan-review', header: 'Plan', question: 'Implement this plan?', isOther: true, isSecret: false, multiSelect: false, options: [{ label: 'Approve', description: 'Leave Plan mode and implement the plan' }, { label: 'Keep planning', description: 'Stay in Plan mode' }] }],
         isBlocking: true, autoResolutionMs: null,
-      }, 'waitingOnUserInput', request.id)
+      }, 'waitingOnUserInput', request.id, null, this.id)
       const answers = response?.answers?.['plan-review']?.answers ?? []
       if (answers.length === 1 && answers[0] === 'Approve') {
         root.setPermission(afterPlanState(root.permission, response?.codeDesktop?.afterPlan))

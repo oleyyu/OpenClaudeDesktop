@@ -151,6 +151,10 @@ class ApprovalLedger {
       // An app card for a sub-agent's or background agent's call (CodexClient.localApproval outlivesTurn) stays: that
       // work goes on after the turn, and the call's own signal closes the card.
       if (entry.outlivesTurn) continue;
+      // P2-19: a bridge's card for a sub-agent's own session (childThreadId) carries the root's thread and turn ids,
+      // but the sub-agent may run on in the background and still wait for this answer; expiring it here only hides
+      // the card (the core is not answered). The core's own serverRequest/resolved closes it.
+      if (typeof entry.request.params?.childThreadId === "string" && entry.request.params.childThreadId) continue;
       if (entry.request.params?.threadId === params.threadId &&
           entry.request.params?.turnId === params.turn.id) this.resolve(entry, "turn_completed");
     }

@@ -159,7 +159,7 @@ function hydrate(state, action) {
   // thread/turns/list; live entries for turns absent from this page are kept.
   state = withTurnTimes(state, action.id, action.thread.turns || []);
   const snapshot = (action.thread.turns || []).flatMap((turn) =>
-    (turn.items || []).map((item) => ({ ...item, ...(item.type === "contextCompaction" ? {status:turn.status} : {}), turnId: turn.id })),
+    (turn.items || []).map((item) => ({ ...item, ...(item.type === "contextCompaction" ? {status:item.status === "failed" || item.error ? "failed" : turn.status} : {}), turnId: turn.id })), // P2-14: a compaction the core says failed stays failed
   );
   const snapshotActive = (action.thread.turns || []).find(
     (turn) => turn.status === "inProgress",
@@ -410,7 +410,7 @@ export function reduce(state, action) {
     const backgroundReads={...state.backgroundReads};
     if(action.requestId!==undefined)delete backgroundReads[action.id];
     for(const thread of action.snapshot.children||[])state=startThread(state,thread);
-    return {...state,backgroundReads,background:{...state.background,[action.id]:{connectionId:action.connectionId,coveredProcesses,terminals:action.snapshot.terminals,knownTerminals:{...(state.background?.[action.id]?.connectionId===action.connectionId?state.background[action.id].knownTerminals:{}),...Object.fromEntries((action.snapshot.terminals||[]).map(t=>[t.itemId,t]))},error:action.snapshot.errors?.join('\n')||null}}};
+    return {...state,backgroundReads,background:{...state.background,[action.id]:{connectionId:action.connectionId,coveredProcesses,terminals:action.snapshot.terminals,knownTerminals:{...(state.background?.[action.id]?.connectionId===action.connectionId?state.background[action.id].knownTerminals:{}),...Object.fromEntries((action.snapshot.terminals||[]).map(t=>[t.itemId,t]))},error:action.snapshot.errors?.join('\n')||null,polledAt:Number.isFinite(action.at)?action.at:Date.now()}}};
   }
   if (action.type === "hydrate") return hydrate(state, action);
   const e = action.event;
@@ -575,8 +575,14 @@ export function reduce(state, action) {
     // is partial: it must not read as a finished plan ready to implement.
     const cutPlan = (item) => item.type === "plan" && item.status === undefined && (p.turn.status === "interrupted" || p.turn.error)
       && state.itemPhases?.[id]?.[item.id] === "streaming";
+    // P2-11: when a turn finishes, any step left in progress settles to pending so an idle session doesn't keep spinning.
+    const curPlan = state.plans?.[id];
+    const settledPlan = !newerTurn && Array.isArray(curPlan) && curPlan.some((s) => s?.status === "inProgress" || s?.status === "in_progress")
+      ? curPlan.map((s) => s?.status === "inProgress" || s?.status === "in_progress" ? { ...s, status: "pending" } : s)
+      : curPlan;
     return {
       ...state,
+      ...(settledPlan !== curPlan ? { plans: { ...state.plans, [id]: settledPlan } } : {}),
       items: { ...state.items, [id]: items.map(item =>
         (["inProgress", "running"].includes(item.status) || item[connectionInterrupted] || cutPlan(item)) && (!item.turnId || item.turnId === p.turn.id)
           ? settleObservedItem(item, p.turn.status === "interrupted" ? "interrupted" : p.turn.error ? "failed" : "completed")
@@ -642,7 +648,7 @@ export function reduce(state, action) {
     const lifecycle = e.method === "item/started"
       ? (Number.isFinite(p.startedAtMs) ? { startedAtMs: p.startedAtMs } : {})
       : (Number.isFinite(p.completedAtMs) && !(thought && Number.isFinite(items[found]?.completedAtMs)) ? { completedAtMs: p.completedAtMs } : {});
-    const item = { ...p.item, ...lifecycle, ...(p.item.type === "contextCompaction" ? {status:e.method === "item/started" ? "inProgress" : "completed"} : {}), turnId: p.turnId || state.active[id] || items[found]?.turnId };
+    const item = { ...p.item, ...lifecycle, ...(p.item.type === "contextCompaction" ? {status:e.method === "item/started" ? "inProgress" : (p.item.status || (p.item.error ? "failed" : "completed"))} : {}), turnId: p.turnId || state.active[id] || items[found]?.turnId };
     // A compaction remembers how full the context was when it started (the session's last thread/tokenUsage), so its
     // marker can say what it saved once the core re-sends the usage (withCompactionAfter). A local observation only.
     if (p.item.type === "contextCompaction" && e.method === "item/started" && !Number.isFinite(items[found]?.preTokens)) {
@@ -650,7 +656,10 @@ export function reduce(state, action) {
       if (before > 0) item.preTokens = before;
     }
     if (found < 0) next.push(item);
-    else next[found] = { ...next[found], ...item };
+    else next[found] = { ...next[found], ...item,
+      // P1-7: a core may announce a running item again when its arguments arrive (item/started under the same id): the
+      // output streamed so far stays when that announcement carries none.
+      ...(e.method === "item/started" && item.type === "commandExecution" && !item.aggregatedOutput && typeof next[found].aggregatedOutput === "string" && next[found].aggregatedOutput ? { aggregatedOutput: next[found].aggregatedOutput } : {}) };
     if (thought && e.method === "item/started") delete next[found < 0 ? next.length - 1 : found].completedAtMs;
     delete next[found < 0 ? next.length - 1 : found][connectionInterrupted];
     if (e.method === "item/completed") delete next[found < 0 ? next.length - 1 : found][deltaOnlyFields];

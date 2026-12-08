@@ -281,6 +281,15 @@ function createAgentToolsHost({
   const ids = (value) => (typeof value === "string" && value && value.length <= 200 ? value : null);
   /** The thread the core says is calling (Codex _meta.threadId), else null: information only (see the header). */
   const callerOf = (meta) => ids(meta?.threadId);
+  const loadCallerIsSubAgent = (identity, meta, scoped) => {
+    try {
+      const safe = meta && typeof meta === "object" ? meta : {};
+      const caller = callerOf(safe);
+      if (!caller) return false;
+      const session = sessionFor(identity, safe, { scoped });
+      return Boolean(session?.id && caller !== session.id);
+    } catch { return false; }
+  };
   function context(session, signal, meta = {}) {
     const caller = callerOf(meta);
     const ctx = {
@@ -408,7 +417,11 @@ function createAgentToolsHost({
         const { id, method, params } = message ?? {};
         if (typeof id !== "number") continue;
         let work;
-        if (method === "call" && params?.name === LOAD_TOOL) work = ready().then(() => loadGroups(entry, params?.arguments));
+        // P2-24: load_tools changes the tool list of the whole connection (the main conversation's next request), so a
+        // sub-agent's call is refused like a mainOnly tool's; the main agent loads what the task needs.
+        if (method === "call" && params?.name === LOAD_TOOL) work = ready().then(() => loadCallerIsSubAgent(identity, params?.meta, scoped)
+          ? { content: [{ type: "text", text: `${LOAD_TOOL} is for the main conversation only: a sub-agent can’t change the session’s tools. Work with the tools you have and report back; the main agent can load more if they are needed.` }], isError: true }
+          : loadGroups(entry, params?.arguments));
         else if (method === "call") {
           const own = new AbortController();
           const forward = () => own.abort(controller.signal.reason);

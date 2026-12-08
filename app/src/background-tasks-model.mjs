@@ -14,18 +14,29 @@ export function backgroundTasks(state,sessionId,{connected=true}={}) {
   turnId:state.active?.[id],model:agent.model,tokens:state.usage?.[id]?.total?.totalTokens,toolUses:Object.hasOwn(state.items||{},id)?agent.toolCallCount:null,lastTool:agent.latestToolVerb??agent.latestToolName,summary:agent.result,
   startedAt:Number.isFinite(facts?.startedAt)?facts.startedAt*1000:null,completedAt:Number.isFinite(facts?.completedAt)?facts.completedAt*1000:null,durationMs:facts?.durationMs});}
  const commands=new Map(items.filter(item=>item.type==='commandExecution'&&item.processId).map(item=>[item.id,item]));
- for(const terminal of [...Object.values(snapshot?.knownTerminals||{}),...terminals])if(!commands.has(terminal.itemId))commands.set(terminal.itemId,null);
- for(const [id,item] of commands){const terminal=terminals.find(t=>t.itemId===id&&(!item||t.processId===item.processId));const record=terminal||snapshot?.knownTerminals?.[id];const phase=item&&!item[connectionInterrupted]?commandRowState(item):null;
+ const itemsById=new Map(items.filter(item=>item?.id).map(item=>[item.id,item]));
+ // P1-4: a listed process whose itemId names no command row here joins the row that carries its processId (one task,
+ // not two). listedAs: that row's id -> the id the list uses, for the list's own records (knownTerminals).
+ const listedAs=new Map();
+ const rowOfProcess=terminal=>terminal.processId?items.findLast(item=>item.type==='commandExecution'&&item.processId===terminal.processId):undefined;
+ for(const terminal of [...Object.values(snapshot?.knownTerminals||{}),...terminals])if(!commands.has(terminal.itemId)){const match=itemsById.get(terminal.itemId);const row=match?.type==='commandExecution'?null:rowOfProcess(terminal);if(row){if(!listedAs.has(row.id))listedAs.set(row.id,terminal.itemId);continue;}commands.set(terminal.itemId,match?.type==='commandExecution'?match:null);}
+ const knownRecord=id=>snapshot?.knownTerminals?.[id]??(listedAs.has(id)?snapshot?.knownTerminals?.[listedAs.get(id)]:undefined);
+ for(const [id,item] of commands){const terminal=terminals.find(t=>(t.itemId===id||(listedAs.has(id)&&t.itemId===listedAs.get(id)))&&(!item||!item.processId||t.processId===item.processId));const record=terminal||knownRecord(id);const phase=item&&item.processId&&!item[connectionInterrupted]?commandRowState(item):null;
   const terminalStatus={done:'completed',failed:'failed',stopped:'stopped',denied:'failed'}[phase];
+  // P1-4: a command the agent sent to the background ends its row at once ("completed") while its process runs on.
+  // Such a row ends with no exit code (a command that exited has one: there completion wins over a lagging list). A full
+  // answer that began after the row had this processId, and came after the row ended, still lists it: running.
+  const outlivesRow=Boolean(terminal&&terminalStatus==='completed'&&item.exitCode==null&&connected&&!snapshot?.error&&item?.processId&&terminal.processId===item.processId&&snapshot?.coveredProcesses?.[id]===item.processId&&(!Number.isFinite(item.completedAtMs)||!Number.isFinite(snapshot.polledAt)||snapshot.polledAt>=item.completedAtMs));
+  const resolvedTerminalStatus=outlivesRow?undefined:terminalStatus;
   const start=state.backgroundStarts?.[sessionId]?.[id];
   const newerStart=phase==='busy'&&start?.connectionId===state.approvalConnectionId&&start?.processId===item.processId&&snapshot?.coveredProcesses&&snapshot.coveredProcesses[id]!==item.processId;
-  const status=terminalStatus||(!connected||snapshot?.error?'unknown':terminal||newerStart?'running':snapshot?'unknown':phase==='busy'?'running':'unknown');
+  const status=resolvedTerminalStatus||(!connected||snapshot?.error?'unknown':terminal||newerStart?'running':snapshot?'unknown':phase==='busy'?'running':'unknown');
   // codeDesktop.stoppable false: the core can't stop it (Kimi's background sub-agents), so no Stop is offered.
   const stoppable=record?.codeDesktop?.stoppable!==false;
   // codeDesktop.kind: what the core says the process is (a Monitor, a sub-agent…; Claude's taskType names work too).
   const taskType=typeof record?.codeDesktop?.kind==='string'?record.codeDesktop.kind:typeof item?.codeDesktop?.taskKind==='string'?item.codeDesktop.taskKind:null;
   tasks.push({id:'bash:'+id,kind:'bash',...(taskType?{taskType}:{}),threadId:sessionId,itemId:id,processId:item?.processId||record?.processId,description:commandText(item?.command||record?.command)||t('Command'),command:item?.command||record?.command,output:item?.aggregatedOutput||'',status,...(stoppable?{}:{stoppable:false}),
-   startedAt:Number.isFinite(item?.startedAtMs)?item.startedAtMs:null,completedAt:Number.isFinite(item?.completedAtMs)?item.completedAtMs:null,durationMs:item?.durationMs});
+   startedAt:Number.isFinite(item?.startedAtMs)?item.startedAtMs:null,completedAt:outlivesRow?null:Number.isFinite(item?.completedAtMs)?item.completedAtMs:null,durationMs:outlivesRow?undefined:item?.durationMs});
  }
  return tasks;
 }
