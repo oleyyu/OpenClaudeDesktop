@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Icon } from './icons';
 import { Px as ProgressSection, Fx as EmptyOutputs } from './generated/current-chat/c21f11e6d-CxD82rYo.js';
 import { j as Panel, N as Section, m as MergedContext, v as LayoutContext, _ as flatLayout, y as row } from './generated/current-chat/cc5a62f6f-BgHG1Ree.js';
-import { itemDeliverables } from './source-deliverables.jsx';
+import { coworkOutputs } from './cowork-outputs-model.mjs';
 import { planStepStatus } from './source-plan-checklist.jsx';
 import { t } from '../electron/i18n/index.mjs';
 import { SourceSpark } from './source-spark.jsx';
@@ -30,20 +30,8 @@ export function SourceSurfaceGreeting({ name }) {
   </header>;
 }
 
-export function coworkOutputs(items = []) {
-  const files = new Map();
-  for (const item of items) {
-    for (const file of itemDeliverables(item) ?? []) files.set(file.path, file);
-    if (item.type === 'fileChange' && item.status === 'completed') {
-      for (const file of item.changes ?? []) {
-        if (!file.path) continue;
-        if (file.kind?.type === 'delete') files.delete(file.path);
-        else files.set(file.path, { path: file.path });
-      }
-    }
-  }
-  return [...files.values()];
-}
+// The Outputs list (renames and deletes leave it, bugcheck #42) lives in cowork-outputs-model.mjs for its Node tests.
+export { coworkOutputs } from './cowork-outputs-model.mjs';
 
 // Installed c21f11e6d SessionActivityPanel -> cc5a62f6f: original flat panel sections,
 // progress timeline, fold behavior, typography and illustrations. Host supplies task data.

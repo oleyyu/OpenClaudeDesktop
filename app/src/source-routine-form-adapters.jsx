@@ -58,16 +58,22 @@ export const formPermissionValue = value => toHostPermission(value);
 export const formPermissionItems = (_, availability) => ['default', 'auto', 'acceptEdits', 'plan', ...(availability.bypass ? ['bypassPermissions'] : [])];
 export const formPermissionDescription = ({ mode }) => routinePermissionDescription({ mode: toHostPermission(mode) });
 export const usePermissionSelection = callback => useCallback(value => callback(value, false), [callback]);
+// The local-routines request for a form save. c97b955f1 sends a local task's userSelectedFolders only while one is selected
+// (the edit form starts with the task's folder, routineSelectedFolders), so an edit without one removed it: folder null
+// puts the task back in its scratch folder (bugcheck-20261206 #41).
+export function routineSaveRequest(data, existing, executionProfile) {
+  return { action: existing ? 'update' : 'create', id: existing?.id,
+    name: data.displayName ?? existing?.name ?? data.name, description: data.description, prompt: data.prompt ?? existing?.prompt,
+    folder: data.userSelectedFolders?.[0] ?? (existing ? null : undefined), cron: data.cronExpression ?? '',
+    fireAt: Object.hasOwn(data, 'fireAt') ? data.fireAt : data.cronExpression ? null : existing?.fireAt,
+    execution: { model: Object.hasOwn(data, 'model') ? data.model ?? executionProfile.model : existing?.options.model ?? executionProfile.model,
+      permission: data.permissionMode ?? existing?.options.permission ?? executionProfile.permission },
+  };
+}
 export function useFormBridge() {
   const host = useContext(RoutineContext);
   return useMemo(() => {
-    const save = (data, existing) => host.mutate({ action: existing ? 'update' : 'create', id: existing?.id,
-      name: data.displayName ?? existing?.name ?? data.name, description: data.description, prompt: data.prompt ?? existing?.prompt,
-      folder: data.userSelectedFolders?.[0], cron: data.cronExpression ?? '',
-      fireAt: Object.hasOwn(data, 'fireAt') ? data.fireAt : data.cronExpression ? null : existing?.fireAt,
-      execution: { model: Object.hasOwn(data, 'model') ? data.model ?? host.executionProfile.model : existing?.options.model ?? host.executionProfile.model,
-        permission: data.permissionMode ?? existing?.options.permission ?? host.executionProfile.permission },
-    }).then(sourceRoutine);
+    const save = (data, existing) => host.mutate(routineSaveRequest(data, existing, host.executionProfile)).then(sourceRoutine);
     return { localTasksOff: false, createScheduledTask: data => save(data),
       updateScheduledTask: data => save(data, host.editingTask) };
   }, [host.mutate, host.editingTask, host.executionProfile]);
@@ -110,9 +116,14 @@ export function FormFolderPicker({ controlledSelection, labelledBy, disabled, pl
     try { const folder = await host.call('folder', { additional: true }); if (folder) controlledSelection.addSelectedFolder(folder); }
     catch (error) { host.error(error.message); }
   };
-  return <Button variant="ghost" icon="Folder" disabled={disabled} aria-labelledby={labelledBy} onClick={choose}>
-    {controlledSelection.selectedFolders[0]?.split('/').at(-1) || placeholder}
+  const selected = controlledSelection.selectedFolders[0], name = selected?.split('/').at(-1);
+  const button = <Button variant="ghost" icon="Folder" disabled={disabled} aria-labelledby={labelledBy} onClick={choose}>
+    {name || placeholder}
   </Button>;
+  // bugcheck-20261206 #41: the form's toggleSelectedFolder takes the selected folder off again (back to no folder).
+  if (!selected || typeof controlledSelection.toggleSelectedFolder !== 'function') return button;
+  return <span className="inline-flex items-center gap-0.5">{button}<Button variant="ghost" iconOnly icon="X" disabled={disabled}
+    aria-label={t('Remove {name}', { name })} onClick={() => controlledSelection.toggleSelectedFolder(selected)} /></span>;
 }
 export function FormNotice({ children, variant, ...props }) {
   return <div {...props} role="status" className={`rounded-card px-lg py-md text-body ${variant === 'warning' ? 'text-warning' : 'text-secondary'}`}>{children}</div>;

@@ -2,6 +2,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { coreSupports } = require('./core-registry.mjs');
 const { coreError } = require('./codex.cjs');
+const { normalizeSelection } = require('./prefs/tool-profiles.mjs');
 const git = promisify(execFile);
 
 function connectionMatches(owner, expected) {
@@ -217,8 +218,15 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
         // workflowReminders: the fork's history carries the parent's ultracode reminders, so it starts from the parent's
         // reminder state (workflow-tool-service.cjs reminderStore): turning ultracode off there still says so.
         const reminders = config.sessionMetadata[threadId]?.workflowReminders;
+        // projectId and the Add › Tools selection (config.threadTools) carry over as side-session forks do
+        // (side-sessions.mjs inherit/record): on a toolSelection core the fork's next turn/start would otherwise send
+        // tools:null and turn every tool the user switched off back on.
+        const projectId = config.sessionMetadata[threadId]?.projectId;
         config.sessionMetadata[fork.id] = { ...(config.sessionMetadata[threadId]?.surface ? { surface: config.sessionMetadata[threadId].surface } : {}), additionalFolders: [...(config.sessionMetadata[threadId]?.additionalFolders || [])], forkedFrom: threadId, ...(chosen ? { forkedAtTurn: chosen } : {}),
+          ...(typeof projectId === 'string' && projectId ? { projectId } : {}),
           ...(reminders && typeof reminders === 'object' ? { workflowReminders: { ...reminders } } : {}) };
+        const forkTools = normalizeSelection(config.threadTools?.[threadId]);
+        if (forkTools) { config.threadTools ??= {}; config.threadTools[fork.id] = structuredClone(forkTools); }
         save();
         const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim().slice(0, 120)
           : cwd ? `${thread.name || 'Session'} (${path.basename(cwd)})`.slice(0, 120) : `Fork of ${thread.name || 'session'}`.slice(0, 120);
@@ -228,7 +236,8 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
           fork.name = name; config.threadMetadata[fork.id].name = name; save();
         } catch { result.warning = 'The fork was created, but its title could not be updated.'; }
         finish(entry, 'completed');
-        return { ...result, sessionMetadata: config.sessionMetadata[fork.id] };
+        // threadTools: the renderer mirrors it into boot.config so Add › Tools shows the fork's real selection.
+        return { ...result, sessionMetadata: config.sessionMetadata[fork.id], ...(forkTools ? { threadTools: structuredClone(forkTools) } : {}) };
       }
       let target;
       if (operation === 'review') {

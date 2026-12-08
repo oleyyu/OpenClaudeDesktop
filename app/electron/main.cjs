@@ -585,8 +585,13 @@ agentTools.provide("sessions", (session) => ({
   turns: async (id) => {
     const owner = client;
     if (!owner || !agentToolSessionView(id, liveWork.sessions())) throw new Error(`No session ${id}.`);
-    const read = await owner.request("thread/read", { threadId: id, includeTurns: true });
-    return Array.isArray(read?.thread?.turns) ? read.thread.turns : [];
+    // The paginated route (thread/turns/list + thread/items/list), as artifact backfill reads: thread/read
+    // includeTurns:true on a Codex paginated thread answers with a connection-wide deprecationNotice card.
+    const { historyRoute, readParams, loadThreadHistory } = await import("../src/thread-history-model.mjs");
+    const known = config?.threadMetadata?.[id];
+    const read = await owner.request("thread/read", readParams(id, known));
+    const history = await loadThreadHistory((method, params) => owner.request(method, params), { threadId: id, thread: read?.thread, route: historyRoute(known) });
+    return Array.isArray(history?.turns) ? history.turns : [];
   },
   rename: async (name) => {
     const owner = client;
@@ -1532,8 +1537,10 @@ async function openPopout({ sessionId, pane, position, bounds: requestedBounds =
     if (appPane) windowRegistry.unregister(window);
     // entryPoint "close": the side chat's own X closed the side chat with its window (cd377abb5 _i onClose), so the
     // owner does not dock it back. handback: the side chat's conversation for the owner's store.
-    emit({ kind: "popout-docked", sessionId, pane, entryPoint: entry.closed ? "close" : entry.docked ? "dock" : "window-close", ...(entry.handback ? { data: entry.handback } : {}), ...(entry.ownerId !== null ? { windowId: entry.ownerId } : {}) });
+    // The list goes first, so a window that reopens the docked pane no longer sees it popped out (an empty side chat
+    // window came back on Open in main window).
     broadcastPopouts();
+    emit({ kind: "popout-docked", sessionId, pane, entryPoint: entry.closed ? "close" : entry.docked ? "dock" : "window-close", ...(entry.handback ? { data: entry.handback } : {}), ...(entry.ownerId !== null ? { windowId: entry.ownerId } : {}) });
   });
   const query = appPane ? { window: "pane", popout: sessionId, pane, cwd } : { popout: sessionId, pane, cwd };
   if (process.env.CODE_DESKTOP_DEV_URL) {
@@ -2365,6 +2372,8 @@ app.whenReady().then(async () => {
           config.stats[params.threadId].model = params.model;
         }
         instructionsService.decorate(p.method, params);
+        // bugcheck-1206 #1-#3/#38: a Chat session runs read-only whatever the renderer asked (surface-policy.mjs enforceChatReadOnly).
+        (await import("./surface-policy.mjs")).enforceChatReadOnly(p.method, params, { surface: requestedSurface, metadata: config.sessionMetadata, hints: client.serverInfo?.capabilities?.permissionHints === true });
         // Approvals go to the user, except Codex's auto-review ('Approve for me', the renderer's Auto on a core that
         // has it): kept only where this connection reported the feature and approvals can happen at all.
         if (["thread/start", "thread/resume", "turn/start"].includes(p.method)) {
@@ -2695,8 +2704,13 @@ app.whenReady().then(async () => {
           if (owner !== client) throw coreError(owner, "The {core} connection changed. Reconnect to continue.");
           bypassCarry = bound;
         }
+        // bugcheck-1206 #6: the facts init answers (less the window's own fullScreen / zoom / windowLayout), so a Reconnect,
+        // a Retry or a core switch keeps Cowork, auth, the session operations and the workflow settings (main.jsx merges it).
         return { ...status, config, approvalSnapshot: owner.approvalSnapshot(), extensionCores: extensionPacks.descriptors(),
-          bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config), connectionNotices };
+          sessionOperations: sessionOperations.snapshot(), auth: accountOperations.snapshot(),
+          workflowEnv: workflowEnvFacts(), workflowManaged: managedSettings(), workflowParallelism: os.availableParallelism?.() ?? os.cpus().length,
+          bypassCarry: carryFor(bypassCarry, owner.connection?.approvalConnectionId, config), connectionNotices,
+          threadUsage: Object.fromEntries(threadUsage), coworkEnabled: COWORK_ENABLED };
       }
       // The renderer applied the carry (consume-once): a later reload of the window starts from the saved default.
       case "bypass-carry-clear": {

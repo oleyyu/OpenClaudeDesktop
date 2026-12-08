@@ -54,8 +54,11 @@ export function RoutineMenu({ task, isRunning, onRunNow, onEdit, onDelete }) {
 
 // Only data shape changes here. Card markup, text sanitization, status formatting,
 // hover actions and the pause/edit/delete menu come from the original modules.
+// A task saved without a folder runs in its scratch folder (local-routines.mjs scratchFolder): no folder of the user's, so
+// the detail page has no Folder row and the edit form starts with no folder selected (bugcheck-20261206 #41).
+export const routineSelectedFolders = task => task?.cwd && !task.scratchFolder ? [task.cwd] : [];
 export function sourceRoutine(task) {
-  return { ...task, displayName: task.name, source: 'local', surface: 'cowork',
+  return { ...task, ...(task.scratchFolder && { cwd: undefined }), displayName: task.name, source: 'local', surface: 'cowork',
     model: task.options.model, permissionMode: task.options.permission, cronExpression: task.cron,
     nextRunAt: task.nextRunAt ? new Date(task.nextRunAt).toISOString() : undefined,
     fireAt: task.fireAt ? new Date(task.fireAt).getTime() : undefined,

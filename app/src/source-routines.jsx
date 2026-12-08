@@ -14,7 +14,7 @@ import { toFormPermission } from './source-routine-form-adapters.jsx';
 import { coworkHomeState } from './cowork-home-model.mjs';
 import { SourceSettingsButton as Button } from './source-settings-button.jsx';
 import { SourceDialog } from './source-dialog.jsx';
-import { RoutineContext, sourceRoutine } from './source-routine-adapters.jsx';
+import { RoutineContext, sourceRoutine, routineSelectedFolders } from './source-routine-adapters.jsx';
 import { t, getLocale } from '../electron/i18n/index.mjs';
 import { useLocalRoutines } from './use-local-routines.jsx';
 
@@ -49,7 +49,7 @@ export function SourceRoutines({ call, onSession, selectedId, onSelect: setSelec
       liveStatus: live?.liveStatus === 'awaiting' ? 'awaiting' : ['starting', 'running'].includes(run.status) ? 'running' : 'idle',
       error: run.status === 'failed' || run.status === 'interrupted' ? run.error ?? run.status : undefined };
   }) ?? [];
-  const editingSource = useMemo(() => editing?.id ? { ...sourceRoutine(editing), userSelectedFolders: [editing.cwd], permissionMode: toFormPermission(editing.options.permission) } : undefined, [editing]);
+  const editingSource = useMemo(() => editing?.id ? { ...sourceRoutine(editing), userSelectedFolders: routineSelectedFolders(editing), permissionMode: toFormPermission(editing.options.permission) } : undefined, [editing]);
   const initialValues = useMemo(() => ({ permissionMode: toFormPermission(executionProfile.permission), model: executionProfile.model,
     ...(editing?.template ? { name: t(templateCopy[editing.template.title].defaultMessage),
       description: t(templateCopy[editing.template.description].defaultMessage), prompt: editing.template.promptBody,

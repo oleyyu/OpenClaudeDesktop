@@ -79,4 +79,8 @@ export default {
   'Open Code': '打开 Code',
   'Open Chat': '打开 Chat',
   'Cowork is still in development.': 'Cowork 仍在开发中。',
+  // Cowork VM work folder (cowork-runtime/mount-policy.mjs, bugcheck #39).
+  'Cannot mount a folder that is, or is inside, the app’s own data.': '不能挂载本应用自己的数据文件夹或其中的文件夹。',
+  'Directory "{path}" is, or is inside, a protected host location ({root}) and cannot be mounted.': '“{path}”是受保护的系统位置（{root}）或位于其中，无法挂载。',
+  'Folder "{path}" contains protected locations (system, credential or app data) that the Cowork VM can’t keep out. Choose a folder inside it.': '“{path}”中包含受保护的位置（系统、凭据或应用数据），Cowork 虚拟机无法将其排除在外。请选择其中的某个子文件夹。',
 };

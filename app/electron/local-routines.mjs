@@ -9,6 +9,12 @@ const text = (value, label, max) => {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new Error(`Enter ${label} (1–${max} characters).`);
   return value.trim();
 };
+// A task saved without a folder runs in its own scratch folder <dataDir>/scheduled-tasks/<id>: not a folder the user chose,
+// so the pages show it as no folder (bugcheck-20261206 #41).
+export function isScratchCwd(task, dataDir) {
+  const scratch = dataDir ? path.join(dataDir, 'scheduled-tasks') : null;
+  return !!task && typeof task.cwd === 'string' && !!scratch && (task.cwd === scratch || task.cwd.startsWith(scratch + path.sep));
+}
 
 // Desktop routines are durable definitions, unlike the session-only CronCreate tool.
 // Missed occurrences are skipped on restart. A wake from sleep dispatches at most one
@@ -17,6 +23,8 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
   captureOptions, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let timer, disposed = false, started = false;
   const rows = () => Array.isArray(getState()) ? getState() : [];
+  // What the pages read: the stored task, plus scratchFolder when its cwd is the scratch folder (the cwd itself stays: runs use it).
+  const view = task => isScratchCwd(task, dataDir) ? { ...copy(task), scratchFolder: true } : copy(task);
   const find = id => { const task = rows().find(task => task.id === id); if (!task) throw new Error('Scheduled task not found.'); return task; };
   const write = next => { commit(next); arm(); };
   const replace = (id, update) => write(rows().map(task => task.id === id ? update(task) : task));
@@ -103,7 +111,7 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
         finishedAt: now(), ...(turn?.error ? { error: turn.error.message ?? String(turn.error) } : {}) } : run) })));
   }
   async function request(p) {
-    if (p.action === 'list') return copy(rows());
+    if (p.action === 'list') return rows().map(view);
     if (disposed) throw new Error('The scheduler is shutting down.');
     if (p.action === 'run') return run(p.id);
     if (p.action === 'delete') { find(p.id); write(rows().filter(task => task.id !== p.id)); return { deleted: true }; }
@@ -112,7 +120,7 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
       if (typeof p.enabled !== 'boolean') throw new Error('Choose whether the task is enabled.');
       if (p.enabled && task.fireAt && task.fireAt <= now()) throw new Error('Choose a future time before enabling this task.');
       replace(task.id, value => ({ ...value, enabled: p.enabled, nextRunAt: p.enabled ? (value.fireAt ?? following(value, now())) : null, updatedAt: now() }));
-      return copy(find(task.id));
+      return view(find(task.id));
     }
     if (!['create', 'update'].includes(p.action)) throw new Error('Unknown scheduled task operation.');
     const previous = p.action === 'update' ? find(p.id) : null;
@@ -135,7 +143,10 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
       if (typeof p.folder !== 'string' || !path.isAbsolute(p.folder)) throw new Error('Choose a directory.');
       cwd = p.folder === previous?.cwd ? previous.cwd : approveFolder(p.folder);
       if (!(await fs.stat(cwd)).isDirectory()) throw new Error('Choose a directory.');
-    } else if (!cwd) { cwd = path.join(dataDir, 'scheduled-tasks', id); await fs.mkdir(cwd, { recursive: true }); }
+    } else if (!cwd || (p.folder === null && previous)) {
+      // A new task without a folder, or an edit that removed the folder (folder: null): its scratch folder.
+      cwd = path.join(dataDir, 'scheduled-tasks', id); await fs.mkdir(cwd, { recursive: true });
+    }
     // Re-read after I/O: a concurrent run, pause or deletion must not be overwritten.
     const current = previous ? find(id) : null;
     if (!current && rows().length >= 100) throw new Error('You can save up to 100 scheduled tasks.');
@@ -143,7 +154,7 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
     const value = { ...current, id, name, prompt, description: description.trim(), cwd, cron: expression || null, fireAt, options,
       enabled, nextRunAt: enabled ? next : null, createdAt: current?.createdAt ?? now(), updatedAt: now(), runs: current?.runs ?? [] };
     write(current ? rows().map(task => task.id === id ? value : task) : [...rows(), value]);
-    return copy(value);
+    return view(value);
   }
-  return { start, request, observe, tick, list: () => copy(rows()), dispose() { disposed = true; clearTimer(timer); } };
+  return { start, request, observe, tick, list: () => rows().map(view), dispose() { disposed = true; clearTimer(timer); } };
 }

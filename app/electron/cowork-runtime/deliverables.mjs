@@ -26,3 +26,9 @@ export function outputSnapshot(cwd) {
 export function changedOutputs(cwd, baseline) {
   return [...outputSnapshot(cwd)].filter(([file, fingerprint]) => baseline.get(file) !== fingerprint).map(([file]) => ({ path: file, title: path.basename(file) }));
 }
+// Bugcheck #42: baseline files that are gone now (renamed or deleted during the turn). A file only left out of the
+// bounded snapshot is not gone, so each one is checked on disk.
+export function removedOutputs(cwd, baseline) {
+  const current = outputSnapshot(cwd);
+  return [...baseline.keys()].filter(file => !current.has(file) && !fs.existsSync(file));
+}

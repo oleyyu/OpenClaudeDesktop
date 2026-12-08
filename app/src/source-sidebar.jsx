@@ -1164,6 +1164,10 @@ export function SourceSidebar({
   const openRowBuckets = useRef(new Map());
   const pendingOpenRowScroll = useRef(null);
   const openGroupBy = mode === "code" ? preferences.groupBy : "date";
+  // bugcheck-20261206 #44: Chat and Cowork lists always group by date (buildSidebarGroups above), so custom groups are
+  // Code's only: no Move to group / New group… there, and no create-group that would switch Code's shared groupBy.
+  const groupsHere = mode === "code";
+  const createGroupHere = groupsHere ? onCreateGroup : undefined;
   useEffect(() => {
     for (const seen of openRowBuckets.current.values()) for (const id of seen.keys()) if (id !== current) seen.delete(id);
     if (!current) return;
@@ -1713,7 +1717,7 @@ export function SourceSidebar({
         {listLoading && sourceSessions.length === 0 && <SourceSidebarSkeleton rows={3} />}
         {mode === "code" && emptyVariant && <SourceSidebarEmpty variant={emptyVariant} onRetry={onRetryLoad}
           onShowAllSessions={() => updatePreferences(showAllSessionsPreferences(preferences))} />}
-        {preferences.groupBy === "custom" && onCreateGroup && <button className="source-create-group" onClick={() => setGroupDialog({ kind: "create" })}>
+        {preferences.groupBy === "custom" && createGroupHere && <button className="source-create-group" onClick={() => setGroupDialog({ kind: "create" })}>
           <Icon name="Add" size={14} />{t("New group")}
         </button>}
         <div ref={laneSentinel} aria-hidden="true" className="source-session-list-lane-sentinel" />
@@ -1761,10 +1765,10 @@ export function SourceSidebar({
       label={t(menu.kind === "filter" ? "Filter sessions" : menu.kind === "group" ? "Group options" :menu.kind === "older" ? "Older sessions" : menu.kind === "whitespace" ? "Sessions list options" : "Session options")}
       onClose={() => setMenu(null)}>
       {menu.kind === "filter" && <SourceSidebarFilterMenu preferences={preferences} onChange={updatePreferences} onClose={() => setMenu(null)} knownFolders={folders} customGroups={customGroups} />}
-      {menu.kind === "session" && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={customGroups}
+      {menu.kind === "session" && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={groupsHere ? customGroups : []}
         state={state} onAction={runAction} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.session.id)}
         unarchiving={!!unarchiving?.has?.(menu.session.id)}
-        onCreateGroup={onCreateGroup ? (targets) => setGroupDialog({ kind: "create", sessions: targets }) : undefined}
+        onCreateGroup={createGroupHere ? (targets) => setGroupDialog({ kind: "create", sessions: targets }) : undefined}
         onDelete={(target) => requestDelete([target])} onFork={(target) => runAction("fork", target)} forkUnavailable={forkUnavailable}
         pinnedSiblings={pinnedIds} editors={editors} shareable={shareable} windowActions={menu.multi ? null : windowActions}
         nested={(() => {
@@ -1811,7 +1815,7 @@ export function SourceSidebar({
         const deletable = bulkTargets(selectedSessions, { metadata: sessionMetadata, currentId: current, state, action: "delete" });
         return <>
           <Choice onClick={() => setSelectionState((previous) => replaceSelection(previous, visibleOrderRef.current, SELECTION_DOMAIN))}>{t("Select all")}</Choice>
-          {preferences.groupBy === "custom" && onCreateGroup && <Choice onClick={() => setGroupDialog({ kind: "create" })}>{t("New group…")}</Choice>}
+          {preferences.groupBy === "custom" && createGroupHere && <Choice onClick={() => setGroupDialog({ kind: "create" })}>{t("New group…")}</Choice>}
           {(archivable.length > 0 || deletable.length > 0) && <>
             <Divider />
             {archivable.length > 0 && <Choice onClick={() => runBulk("archive", archivable)}>{t("Archive selected ({count})", { count: archivable.length })}</Choice>}

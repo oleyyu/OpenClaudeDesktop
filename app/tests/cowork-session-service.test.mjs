@@ -16,7 +16,10 @@ async function fixture(t, extra = {}) {
   host.stop = async () => {};
   const settings = { dataDir, host, provider: async model => ({ model: model || 'test', env: { ANTHROPIC_API_KEY: 'fixture-secret' } }),
     approveFolder: async cwd => { if (cwd !== dataDir) throw new Error('Unknown folder.'); return cwd; },
-    approval: async () => ({ decision: 'decline' }), emit: event => events.push(event), ...extra };
+    approval: async () => ({ decision: 'decline' }), emit: event => events.push(event),
+    // The fixture's work folder is its own data folder, which the VM mount policy refuses (bugcheck #39, covered by
+    // cowork-runtime-bugcheck-20261206.test.mjs); these cases are about the session service, not the policy.
+    mountRefusal: async () => null, ...extra };
   const service = new CoworkSessions(settings);
   const started = await service.request('thread/start', { cwd: dataDir, model: 'test' });
   const id = started.thread.id;

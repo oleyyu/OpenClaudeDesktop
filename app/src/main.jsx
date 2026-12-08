@@ -519,7 +519,7 @@ function App({ side = 0, initialSession = null }) {
     // Remembered Action Center shape (official Kk/$i) for the loading placeholder.
     [remembered, setRemembered] = useState(null),
     [sidebarPreferences, setSidebarPreferences] = useState({}),
-    [sessionMetadata, setSessionMetadata] = useState({}),
+    [sessionMetadata, setSessionMetadataState] = useState({}),
     [homeIdeaPreview, setHomeIdeaPreview] = useState(undefined),
     // Codex's built-in Pinned section id (sidebar snapshot), so a chat pinned in the Codex app reads as pinned here.
     [codexPinnedSection, setCodexPinnedSection] = useState(null),
@@ -561,6 +561,17 @@ function App({ side = 0, initialSession = null }) {
   // Every banner reason loses Electron's "Error invoking remote method 'desktop:call': Error:" transport wrapper
   // (cleanErrorReason) here, once, so no caught desktop:call rejection shows it.
   const setError = useCallback((value) => setErrorText(typeof value === "string" ? cleanErrorReason(value) : value), []);
+  // bugcheck-1206 #1-#3: openSession picks a session's surface (Chat / Cowork / Code) from its metadata in the same tick a
+  // caller writes it (Fork: setSessionMetadata then navigate) or from an earlier render's closure (init →
+  // restoreWindowLayout after a reload or in a session window). Every write goes through this setter, which keeps
+  // sessionMetadataRef current synchronously, and openSession / ensureResumed read the ref.
+  const sessionMetadataRef = useRef(sessionMetadata);
+  const setSessionMetadata = useCallback((next) => {
+    sessionMetadataRef.current = typeof next === "function" ? next(sessionMetadataRef.current) : next;
+    setSessionMetadataState(sessionMetadataRef.current);
+  }, []);
+  // bugcheck-1206 #24: the page shown (new = the session view; projects / artifacts / routines are pages over it).
+  const sectionRef = useRef("new"), openSessionRef = useRef(null);
   // Settings is window-wide: the secondary split side opens it in the primary side's App.
   const setSettings = side === 0 ? setSettingsState : (value) => { if (!splitStore.toPrimary("settings", value)) setSettingsState(value); };
   useEffect(() => splitStore.register(side, {
@@ -661,21 +672,38 @@ function App({ side = 0, initialSession = null }) {
     let timer = null, last = null;
     const push = () => {
       timer = null;
-      const data = sideChatStore.exportThread(id);
+      const data = sideChatHandback(id);
       const key = data ? JSON.stringify(data) : null;
       if (!data || key === last) return;
       last = key;
       call("popout-handback", { data }).catch(() => {});
     };
     const off = sideChatStore.subscribe(() => { clearTimeout(timer); timer = setTimeout(push, 250); });
-    return () => { off(); clearTimeout(timer); };
+    // The window closing mid-answer (red close button, system close) cancels that request and hands the question back
+    // with what arrived so far.
+    const leave = () => { if (abandonSideChatWindow(id)) { clearTimeout(timer); push(); } };
+    window.addEventListener("pagehide", leave);
+    return () => { off(); clearTimeout(timer); window.removeEventListener("pagehide", leave); };
   }, [paneWindowSeed]);
+  // A streaming answer in this side chat window settles as interrupted and its request is cancelled (window close / dock).
+  const abandonSideChatWindow = (id) => {
+    const requestId = sideChatStore.abandon(id);
+    if (requestId) void rpc("codeDesktop/sideQuestion/cancel", { requestId }).catch(() => {});
+    return !!requestId;
+  };
+  // What this side chat window hands back: a window opened without a seed (one reopened by mistake, or whose seed never
+  // came) hands nothing back until it has a conversation of its own, so it can never wipe the main window's side chat.
+  const sideChatHandback = (id) => {
+    const data = sideChatStore.exportThread(id);
+    return data && (paneWindowSeed || data.messages.length) ? data : null;
+  };
   const togglePaneWindowPin = () => { call("popout-always-on-top", { value: !popoutPinned }).then((value) => setPopoutPinned(value === true)).catch((reason) => setError(reason.message)); };
   // Open in main window: the pane window closes and its pane opens again in the window that popped it out (main.cjs
   // popout-dock → popout-docked). The side chat hands its conversation back; its X closes the side chat instead.
   function dockPaneWindow({ close = false } = {}) {
     if (!PANE_WINDOW) return;
-    const data = PANE_WINDOW.pane === "side-chat" ? sideChatStore.exportThread(PANE_WINDOW.sessionId) : undefined;
+    if (PANE_WINDOW.pane === "side-chat") abandonSideChatWindow(PANE_WINDOW.sessionId);
+    const data = PANE_WINDOW.pane === "side-chat" ? sideChatHandback(PANE_WINDOW.sessionId) : undefined;
     call("popout-dock", { sessionId: PANE_WINDOW.sessionId, pane: PANE_WINDOW.pane, ...(data ? { data } : {}), ...(close ? { close: true } : {}) }).catch((reason) => setError(reason.message));
   }
   // Go > Back/Forward arrive as {kind:"navigate", delta} (app-menu.cjs, Cyr).
@@ -2361,6 +2389,9 @@ function App({ side = 0, initialSession = null }) {
       // shows the panel again, while its X or the window's close button closed the side chat (cd377abb5 _i onClose).
       if (e.kind === "popout-docked" && e.pane === "side-chat" && typeof e.sessionId === "string" && side === 0) {
         if (e.data) sideChatStore.importThread(e.sessionId, e.data);
+        // The closed window is no longer popped out: drop it here too, in the same update that opens the panel, so the
+        // re-pop effect never takes the panel for a side chat still in its window (that reopened an empty window).
+        setPopouts(list => list.filter(entry => !(entry.sessionId === e.sessionId && entry.pane === "side-chat")));
         if (e.entryPoint === "dock" && currentRef.current === e.sessionId) setSideChat({ open: true, pending: null });
       } else if (e.kind === "popout-docked" && typeof e.sessionId === "string" && side === 0) openPaneTile(e.pane, e.sessionId);
       if (e.kind === "layout-command" && side === 0 && typeof e.requestId === "string") runLayoutCommandRef.current?.(e);
@@ -2835,7 +2866,7 @@ function App({ side = 0, initialSession = null }) {
   async function openSession(id, { retry = false, surface, projectId = null } = {}) {
     if (id !== currentRef.current && guardFileEdits(() => openSession(id, { retry, surface, projectId }), { sessionId: currentRef.current, leavesSession: true })) return;
     const previousSurface = modeRef.current;
-    const targetSurface = id ? sessionSurface(id, sessionMetadata) : surface ?? previousSurface;
+    const targetSurface = id ? sessionSurface(id, sessionMetadataRef.current) : surface ?? previousSurface;
     transcriptRef.current?.capture();
     const seq = ++loadSeq.current;
     const leaving = currentRef.current;
@@ -2851,7 +2882,7 @@ function App({ side = 0, initialSession = null }) {
     }
     currentRef.current = id;
     setCurrent(id);
-    if (id && sessionMetadata[id]?.unread) updateSessionMetadata(id, { unread: false }).catch(actionFailed("mark-read"));
+    if (id && sessionMetadataRef.current[id]?.unread) updateSessionMetadata(id, { unread: false }).catch(actionFailed("mark-read"));
     // Leaving Home for a session drops a pending custom-group "New session" (F08 Mz).
     if (id) setDraftGroup(null);
     setError("");
@@ -2860,7 +2891,7 @@ function App({ side = 0, initialSession = null }) {
       projectDraftRef.current = id ? null : projectId;
       setProjectDraftId(projectDraftRef.current);
       setQueue(emptyQueue(id));
-      setAdditionalFolders(id ? sessionMetadata[id]?.additionalFolders || [] : []);
+      setAdditionalFolders(id ? sessionMetadataRef.current[id]?.additionalFolders || [] : []);
     }
     setMode(targetSurface);
     if (!id && surfaceFolders.current[targetSurface]) setCwd(surfaceFolders.current[targetSurface]);
@@ -3056,6 +3087,14 @@ function App({ side = 0, initialSession = null }) {
   // Split view (source-split-view.jsx). navigateRef: the split store's way into this side's latest navigate.
   // windowKeyRef: ⌘B / ⌘K / ⇧⌘K pressed in the secondary side, handled by this (primary) side's sidebar.
   navigateRef.current = navigate;
+  sectionRef.current = section; openSessionRef.current = openSession;
+  // bugcheck-1206 #24: the open session was archived or deleted. On the session view that is Home (navigate); over a
+  // page (Projects, Artifacts, Scheduled) the session only closes and the page stays. Through refs: applySessionList
+  // runs in the mount closure.
+  function leaveRemovedSession() {
+    if (sectionRef.current !== "new") void (openSessionRef.current ?? openSession)(null);
+    else (navigateRef.current ?? navigate)(null);
+  }
   windowKeyRef.current = (command) => {
     if (command === "toggle-sidebar") toggleSidebarRef.current?.();
     else if (command === "search-palette") openSearchRef.current?.();
@@ -3087,7 +3126,7 @@ function App({ side = 0, initialSession = null }) {
       setSessions((rows) => rows.some((row) => row.id === id && !!row.archived !== archived) ? rows.map((row) => row.id === id ? { ...row, archived } : row) : rows);
     } else if (event.op === "deleted" && id) {
       setSessions((rows) => rows.some((row) => row.id === id) ? rows.filter((row) => row.id !== id) : rows);
-      if (currentRef.current === id) (navigateRef.current ?? navigate)(null);
+      if (currentRef.current === id) leaveRemovedSession();
     }
   }
   // Settings saved in another window or the other split side (main.cjs emitConfig): appearance, language, names.
@@ -3230,7 +3269,7 @@ function App({ side = 0, initialSession = null }) {
     const route = historyRoute(known);
     const restored = await rpc("thread/resume", historyResumeParams({
       threadId: id,
-      ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd), mode, ...permissionHints()}),
+      ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd), mode: sessionSurface(id, sessionMetadataRef.current), ...permissionHints()}),
     }, known));
     resumed.current.add(id);
     const history = await loadThreadHistory(rpc, { threadId: id, thread: restored.thread, route, initialPage: restored.initialTurnsPage ?? null });
@@ -3879,6 +3918,8 @@ function App({ side = 0, initialSession = null }) {
         const fork = result.thread;
         recordForkPoint(id, fork.id, null);
         setSessionMetadata(value => ({...value, [fork.id]:result.sessionMetadata}));
+        // /fork, /cd: the fork's copied Add › Tools selection (main config.threadTools), mirrored for the Tools menu.
+        if (result.threadTools) setBoot(value => value?.config ? { ...value, config: { ...value.config, threadTools: { ...value.config.threadTools, [fork.id]: result.threadTools } } } : value);
         setSessions(value => [fork, ...value.filter(thread => thread.id !== fork.id)]);
         if (sequence === loadSeq.current && expected.connectionId === stopLive.current.connectionId && stopLive.current.connected) {
           navigate(fork.id);
@@ -4488,7 +4529,7 @@ function App({ side = 0, initialSession = null }) {
         if (action === "archive") resumed.current.delete(target.id);
         setSessions(list => list.map(thread => thread.id === target.id ? { ...thread, ...result.thread, archived: action === "archive" } : thread));
         // ⌘⇧⌫ (source-sidebar.jsx, shared-19 rg) opens the neighbouring row itself (keepView).
-        if (action === "archive" && currentRef.current === target.id && !payload.keepView) navigate(null);
+        if (action === "archive" && currentRef.current === target.id && !payload.keepView) leaveRemovedSession();
         return;
       }
       case "delete": {
@@ -4503,7 +4544,7 @@ function App({ side = 0, initialSession = null }) {
         setSessions(list => list.filter(thread => thread.id !== target.id));
         setSessionMetadata(value => { const next = { ...value }; delete next[target.id]; return next; });
         setPinnedOrder(order => order.filter(id => id !== target.id));
-        if (currentRef.current === target.id) navigate(null);
+        if (currentRef.current === target.id) leaveRemovedSession();
         clearStashedDraft(target.id);
         // c03935b01 :4500-4555: a deleted session's open task rows and pending stops go with it.
         taskRowsStore.forget(target.id);
@@ -4523,6 +4564,8 @@ function App({ side = 0, initialSession = null }) {
           const fork = result.thread;
           recordForkPoint(target.id, fork.id, typeof payload.lastTurnId === "string" ? payload.lastTurnId : null);
           setSessionMetadata(value => ({ ...value, [fork.id]: result.sessionMetadata }));
+          // main copied the parent's Add › Tools selection to the fork (config.threadTools); mirror it as /clear does.
+          if (result.threadTools) setBoot(value => value?.config ? { ...value, config: { ...value.config, threadTools: { ...value.config.threadTools, [fork.id]: result.threadTools } } } : value);
           setSessions(value => [fork, ...value.filter(thread => thread.id !== fork.id)]);
           // Forking the open session (⌥⌘O, its row's Fork, Fork from here) opens the fork, as /fork does, so the next
           // message goes to the fork and not the original; a fork of another row stays in the sidebar. Not when the
@@ -4928,7 +4971,8 @@ function App({ side = 0, initialSession = null }) {
         dispatch({ event: { ...b.approvalSnapshot, kind: "approval-snapshot" } });
       for (const notice of Array.isArray(b.connectionNotices) ? b.connectionNotices : []) dispatch({ event: notice });
       registerCores(b.extensionCores); // imported Extension Pack cores (extension-packs.cjs)
-      setBoot(b);
+      // bugcheck-1206 #6: merged, not replaced: what only init answers (the window's fullScreen / zoom / layout) stays.
+      setBoot((value) => ({ ...value, ...b }));
       // Main reconciled and saved config.model/effort/fastMode against this core's catalog on connect
       // (per-core memory), so it comes first: after a core switch or a Settings › Models Restart the
       // remembered model returns. The model in use and the catalog default are the fallbacks.
@@ -5714,11 +5758,15 @@ function App({ side = 0, initialSession = null }) {
     resolveTurn: (itemId) => {
       const row = items.find((item) => item.id === itemId);
       if (!row?.turnId || row.turnId === state.active[current]) return null;
-      return { turnId: row.turnId, user: row.type === "userMessage" };
+      // A message steered into a running turn shares that turn: rewinding it would cut the turn's original prompt too,
+      // so Rewind to here is only on the turn's first user message (Fork from here stays on every message).
+      return { turnId: row.turnId, user: row.type === "userMessage" && items.find((entry) => entry.turnId === row.turnId && entry.type === "userMessage")?.id === row.id };
     },
     // onRewindToMessage (cc43287c9 :33905): the message's own rewind request, no picker.
     onRewindTo: current && !running && !session?.archived && boot?.connected && !unsupportedMethods?.includes("thread/revert")
-      ? (turnId) => requestRewind(current, turnId, rewindChoices(shownTurns([{ id: turnId, items: items.filter((item) => item.turnId === turnId) }]))[0]?.text ?? "", items) : null,
+      // The composer gets back every message the rewind removes: the prompt and any follow-up steered into its turn.
+      ? (turnId) => requestRewind(current, turnId, shownTurns([{ id: turnId, items: items.filter((item) => item.turnId === turnId) }])[0].items
+        .flatMap((item) => rewindChoices([{ id: turnId, items: [item] }])).map((choice) => choice.text).join("\n\n"), items) : null,
     // capabilities.forkAtTurn false (MiniMax): the core forks only whole conversations, so no 'Fork from here'.
     onForkFrom: current && !running && !session?.archived && boot?.connected && !unsupportedMethods?.includes("thread/fork") && boot?.core?.capabilities?.forkAtTurn !== false
       ? (turnId) => void sessionAction("fork", session ?? { id: current }, { lastTurnId: turnId }).catch(actionFailed("fork")) : null,
@@ -6343,7 +6391,9 @@ function App({ side = 0, initialSession = null }) {
                         turnStartedAtMs={item.type === "userMessage" ? turnSecondsToMs(state.turnTimes?.[current]?.[item.turnId]?.startedAt) : null}
                         reasoningPlacement={item.type === "reasoning" ? reasoningPlacement(displayedItems, index, transcriptView) : undefined}
                         userActions={item.type === "userMessage" ? userMessageActions({ turnId: item.turnId, activeTurnId: state.active[current], running,
-                          rewindServed: !!(current && !session?.archived && boot?.connected && !unsupportedMethods?.includes("thread/revert")),
+                          // Not on a message steered into the turn (resolveTurn): only the turn's first user message rewinds.
+                          rewindServed: !!(current && !session?.archived && boot?.connected && !unsupportedMethods?.includes("thread/revert"))
+                            && items.find((entry) => entry.turnId === item.turnId && entry.type === "userMessage")?.id === item.id,
                           busyReason: t("Rewind is unavailable while {name} is working", { name: coreName(boot?.core) }),
                           onRewindTo: transcriptActions.onRewindTo, onForkFrom: transcriptActions.onForkFrom }) : null} />}
                       <SourceAutoReviews reviews={autoReviewsFor(state.autoReviews?.[current], item)} onApproveOnce={approveDeniedOnce ?? undefined} />
