@@ -107,7 +107,28 @@ export function createSelectedElementTranscript({
     const me = Message;
     const he = useIntl;
     const e = $vt_tagErrorText;
-    const x = (e, t) => fetch(e, t);
+    const x = async (e, t) => {
+      const u = typeof e === "string" ? e : e instanceof URL ? e.href : "";
+      if (u.startsWith("claude-media://")) {
+        const r = await globalThis.desktop?.call?.("media:data-url", {
+          url: u,
+        });
+        const m =
+          typeof r?.dataUrl === "string"
+            ? /^data:([^,;]*?);base64,(.*)$/is.exec(r.dataUrl)
+            : null;
+        if (!m)
+          return { ok: false, status: 404, blob: async () => new Blob([]) };
+        const bin = atob(m[2]),
+          bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const b = new Blob([bytes], {
+          type: m[1] || "application/octet-stream",
+        });
+        return { ok: true, status: 200, blob: async () => b };
+      }
+      return fetch(e, t);
+    };
     // preload-helper-D0dM6GpB.js: r→r
     const { r: t } = (() => {
       function e(e, t, n) {

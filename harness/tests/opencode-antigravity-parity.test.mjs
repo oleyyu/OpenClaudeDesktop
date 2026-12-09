@@ -17,10 +17,12 @@ import { PassThrough } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 import { FLAVORS, withApi } from '../packages/opencode-bridge/src/flavor.js'
 import { Bridge, LiveThread, OPENCODE_PROGRESS_NOTE, opencodeNeedsProgressNote } from '../packages/opencode-bridge/src/index.js'
-import { Projector, toolItem } from '../packages/opencode-bridge/src/projection.js'
+import { Projector, describeShellCommand, toolItem } from '../packages/opencode-bridge/src/projection.js'
 import { pluginSource } from '../packages/opencode-bridge/src/plugin.js'
 import { PLUGIN_ID, pluginSourceV2, splitSessionText } from '../packages/opencode-bridge/src/v2/plugin.js'
-import { MAIN_ONLY_APP_TOOLS } from '../packages/opencode-bridge/src/app-tools.js'
+import { MAIN_ONLY_APP_TOOLS, rewriteAppToolReminder } from '../packages/opencode-bridge/src/app-tools.js'
+import { wildcardMatch } from '../packages/opencode-bridge/src/policy.js'
+import { promptBodyV2, promptInputV2 } from '../packages/opencode-bridge/src/v2/live.js'
 import { RateLimitWatch } from '../packages/opencode-bridge/src/rate-limit-watch.js'
 import { DECLINED_V2, DISMISSED_V2, elicitationAnswerV2, elicitationSchemaOfFormV2 } from '../packages/opencode-bridge/src/v2/asks.js'
 import { toV1Messages } from '../packages/opencode-bridge/src/v2/history.js'
@@ -229,6 +231,25 @@ test('1. command summary: v2 plugin injects shell description schema and strips 
     input: { filePath: '/work/a.js', description: 'Keep on non-shell tool' },
   })
   assert.deepEqual(readExec.input, { filePath: '/work/a.js', description: 'Keep on non-shell tool' })
+
+  // OpenCode's own input repair removes the undeclared description before tool.execute.before, so whether the model
+  // passed it is read in the context hook from the call's original input; the next tool result carries the reminder.
+  const shellTools = () => ({ shell: { description: 'Run a shell command', input: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } } })
+  const step = (id, input) => [
+    { id, role: 'assistant', content: [{ type: 'tool-call', id: `call_${id}`, name: 'shell', input }] },
+    { role: 'tool', content: [{ type: 'tool-result', id: `call_${id}`, name: 'shell' }] },
+  ]
+  const afterStep = async (messages) => {
+    await fire(hooks, 'session.context', { sessionID: 'ses_cmd', agent: 'build', model: MODEL, system: [], messages, options: {}, tools: shellTools() })
+    await fire(hooks, 'tool.execute.before', { id: 'call_next', sessionID: 'ses_cmd', tool: 'shell', input: { command: 'echo next' } })
+    return fire(hooks, 'tool.execute.after', { id: 'call_next', sessionID: 'ses_cmd', tool: 'shell', status: 'completed', result: { content: [{ type: 'text', text: 'next\n' }] } })
+  }
+  const prompt = { id: 'msg_u', role: 'user', content: [{ type: 'text', text: 'go' }] }
+  const afterPresent = await afterStep([prompt, ...step('msg_a1', { command: 'echo ok', description: 'Print ok' })])
+  assert.equal(afterPresent.result.content.length, 1)
+  const afterMissing = await afterStep([prompt, ...step('msg_a1', { command: 'echo ok', description: 'Print ok' }), ...step('msg_a2', { command: 'echo hi' })])
+  assert.equal(afterMissing.result.content.length, 2)
+  assert.match(afterMissing.result.content[1].text, /<system-reminder>.*required 'description' parameter/i)
 })
 
 test('1. command summary: projection.js maps shell input.description, fallback summaries, and background-only processId', () => {
@@ -251,6 +272,39 @@ test('1. command summary: projection.js maps shell input.description, fallback s
   assert.equal(bgItem.processId, 'sh_bg_42')
   assert.equal(bgItem.cwd, '/work/sub')
   assert.equal(bgItem.status, 'inProgress')
+
+  // Pipe-fed PTY / macOS app binary / osascript / log-truncate fallbacks and tool-reminder stripping.
+  assert.equal(
+    describeShellCommand("cd /tmp && printf 'q\\n' | /Applications/Clipboard.app/Contents/MacOS/Clipboard tui 2>&1 | sed 's/x//g' | head -60"),
+    'Run Clipboard tui',
+  )
+  assert.equal(
+    describeShellCommand("cd /tmp && printf 'q\\n' | script -q /dev/null /Applications/Clipboard.app/Contents/MacOS/Clipboard tui 2>&1 | sed 's/x//g' | tail -70"),
+    'Run Clipboard tui',
+  )
+  assert.equal(
+    describeShellCommand(': > ~/Library/Logs/Clipboard.log; /Applications/Clipboard.app/Contents/MacOS/Clipboard start'),
+    'Run Clipboard start',
+  )
+  assert.equal(
+    describeShellCommand("osascript -e 'tell application \"System Events\" to key code 0'"),
+    'Run AppleScript',
+  )
+  const strippedItem = toolItem(
+    {
+      id: 'msg_a1:tool:call_rem',
+      type: 'tool',
+      tool: 'shell',
+      state: {
+        status: 'completed',
+        input: { command: 'echo hi' },
+        output: "hi\n\n<system-reminder>Next time you call 'shell', always include the required 'description' parameter.</system-reminder>",
+        metadata: { exit: 0 },
+      },
+    },
+    { threadId: 'ses_1', cwd: '/work', api: 'v2' },
+  )
+  assert.equal(strippedItem.aggregatedOutput, 'hi')
 
   // Ordinary foreground shell with metadata.shellID (status: 'completed', no background: true) keeps processId: null
   // and synthesizes a clean imperative fallback description when the model omitted description.
@@ -363,12 +417,39 @@ test('2. To Do List: projector.plan() handles todowrite (completed only, prefers
     { step: 'Dropped step', status: 'completed', codeDesktop: { state: 'abandoned' } },
   ])
 
-  // code_desktop_update_plan full replacement.
+  // code_desktop_update_plan with items missing or invalid scope is ignored (rejected by ccd_turn handler).
+  projector.upsertPart({
+    id: 'p2_missing_scope', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_update_plan',
+    state: {
+      status: 'completed',
+      input: {
+        items: [{ content: 'Should be ignored', status: 'in_progress' }],
+      },
+    },
+  })
+  projector.upsertPart({
+    id: 'p2_invalid_scope', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_update_plan',
+    state: {
+      status: 'completed',
+      input: {
+        scope: 'invalid_scope',
+        items: [{ content: 'Also ignored', status: 'in_progress' }],
+      },
+    },
+  })
+  assert.deepEqual(projector.plan(), [
+    { step: 'From metadata 1', status: 'completed' },
+    { step: 'From metadata 2', status: 'inProgress' },
+    { step: 'Dropped step', status: 'completed', codeDesktop: { state: 'abandoned' } },
+  ])
+
+  // code_desktop_update_plan full replacement with valid scope.
   projector.upsertPart({
     id: 'p2', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_update_plan',
     state: {
       status: 'completed',
       input: {
+        scope: 'first_task',
         items: [
           { content: 'Step 1', status: 'in_progress' },
           { content: 'Step 2', status: 'pending' },
@@ -488,6 +569,158 @@ test('2. To Do List: v2 plugin strips MAIN_ONLY_TOOLS for custom subagents (inhe
   assert.deepEqual(Object.keys(workerEvent.tools), ['read', 'edit'])
 })
 
+test('2. To Do List: 1.x onPart skips empty pending code_desktop_update_plan and code_desktop_wrap_up until args arrive; v2 emitChangesV2 announces them in order, then again with their args', () => {
+  // OpenCode 1.x onPart: skips pending update_plan / wrap_up with empty or session-only input.
+  const { bridge: bridgeV1, notes: notesV1 } = stubV1Bridge()
+  bridgeV1.appTools = { name: 'code_desktop', command: 'node', args: [], env: {} }
+  const threadV1 = new LiveThread(bridgeV1, { info: { id: 'ses_plan_v1', directory: '/work' } })
+  threadV1.activeTurn = { id: 'msg_u1', startedMs: 1000, kind: 'turn' }
+  threadV1.turnOf.set('msg_a1', 'msg_u1')
+  threadV1.projector.upsertMessage({ id: 'msg_a1', role: 'assistant', parentID: 'msg_u1', time: { created: 1001 } })
+
+  for (const part of [
+    { id: 'prt_up_1', sessionID: 'ses_plan_v1', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_update_plan', callID: 'c1', state: { status: 'pending', input: {} } },
+    { id: 'prt_up_2', sessionID: 'ses_plan_v1', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_update_plan', callID: 'c2', state: { status: 'pending', input: { __code_desktop_session: 'ses_plan_v1' } } },
+    { id: 'prt_wu_1', sessionID: 'ses_plan_v1', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_wrap_up', callID: 'c3', state: { status: 'pending', input: {} } },
+    { id: 'prt_wu_2', sessionID: 'ses_plan_v1', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_wrap_up', callID: 'c4', state: { status: 'pending', input: { __code_desktop_session: 'ses_plan_v1' } } },
+  ]) {
+    threadV1.onPart(part)
+  }
+  assert.equal(notesV1.filter((n) => n.method === 'item/started').length, 0)
+
+  // Once real args arrive (running for update_plan, running for wrap_up), item/started fires with real arguments.
+  threadV1.onPart({
+    id: 'prt_up_1', sessionID: 'ses_plan_v1', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_update_plan', callID: 'c1',
+    state: { status: 'running', input: { scope: 'first_task', items: [{ content: 'Audit bridge', status: 'in_progress' }] } },
+  })
+  threadV1.onPart({
+    id: 'prt_wu_1', sessionID: 'ses_plan_v1', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_wrap_up', callID: 'c3',
+    state: { status: 'running', input: { recap: 'Audited bridge and verified tests.' } },
+  })
+  const startedV1 = notesV1.filter((n) => n.method === 'item/started')
+  assert.equal(startedV1.length, 2)
+  assert.equal(startedV1[0].params.item.tool, 'update_plan')
+  assert.equal(startedV1[0].params.item.arguments.scope, 'first_task')
+  assert.equal(startedV1[1].params.item.tool, 'wrap_up')
+  assert.equal(startedV1[1].params.item.arguments.recap, 'Audited bridge and verified tests.')
+
+  // OpenCode 2.x emitChangesV2 (audit P2-20): a pending plan tool is announced at once, without arguments, so the live
+  // order is the reload's; it is announced again when its arguments are in.
+  const dir = tmp()
+  const notesV2 = []
+  const bridgeV2 = new Bridge({
+    flavor: OC2,
+    binary: '/usr/bin/opencode',
+    stateDir: dir,
+    env: { HOME: dir, XDG_DATA_HOME: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(dir, 'xdg'), SHELL: '/bin/zsh', PATH: '/usr/bin:/bin' },
+    input: new PassThrough(),
+    output: new PassThrough(),
+  })
+  bridgeV2.notify = (method, params) => notesV2.push({ method, params })
+  bridgeV2.log = () => {}
+  bridgeV2.appTools = { name: 'code_desktop', command: 'node', args: [], env: {} }
+  const threadV2 = new LiveThread(bridgeV2, { info: { id: 'ses_plan_v2', directory: '/work' } })
+  threadV2.activeTurn = { id: 'msg_u1', startedMs: 1000, kind: 'turn' }
+  threadV2.turnOf.set('msg_a1', 'msg_u1')
+  threadV2.projector.upsertMessage({ id: 'msg_a1', role: 'assistant', parentID: 'msg_u1', time: { created: 1001 } })
+
+  threadV2.projector.upsertPart({
+    id: 'msg_a1:tool:call_up', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_update_plan', callID: 'call_up',
+    state: { status: 'pending', input: {} },
+  })
+  threadV2.projector.upsertPart({
+    id: 'msg_a1:tool:call_wu', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_wrap_up', callID: 'call_wu',
+    state: { status: 'pending', input: {} },
+  })
+  threadV2.emitChangesV2([
+    { messageID: 'msg_a1', partID: 'msg_a1:tool:call_up' },
+    { messageID: 'msg_a1', partID: 'msg_a1:tool:call_wu' },
+  ])
+  assert.deepEqual(notesV2.filter((n) => n.method === 'item/started').map((n) => n.params.item.arguments), [{}, {}])
+
+  // Once called/running with real args, emitChangesV2 emits item/started again with them.
+  threadV2.projector.upsertPart({
+    id: 'msg_a1:tool:call_up', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_update_plan', callID: 'call_up',
+    state: { status: 'running', input: { scope: 'continuation', items: [{ content: 'Run tests', status: 'in_progress' }] } },
+  })
+  threadV2.projector.upsertPart({
+    id: 'msg_a1:tool:call_wu', messageID: 'msg_a1', type: 'tool', tool: 'code_desktop_wrap_up', callID: 'call_wu',
+    state: { status: 'running', input: { recap: 'All checks passed.' } },
+  })
+  threadV2.emitChangesV2([
+    { messageID: 'msg_a1', partID: 'msg_a1:tool:call_up' },
+    { messageID: 'msg_a1', partID: 'msg_a1:tool:call_wu' },
+  ])
+  const startedV2 = notesV2.filter((n) => n.method === 'item/started').slice(2)
+  assert.equal(startedV2.length, 2)
+  assert.equal(startedV2[0].params.item.arguments.scope, 'continuation')
+  assert.equal(startedV2[1].params.item.arguments.recap, 'All checks passed.')
+})
+
+test('2. To Do List: 1.x root interactive session with appTools denies redundant todowrite while sessions without appTools keep it', () => {
+  const disabledV1 = (rules, tool) => {
+    const last = rules.findLast((rule) => wildcardMatch(tool, rule.permission))
+    return last?.pattern === '*' && last.action === 'deny'
+  }
+
+  // With appTools configured + interactive root session -> todowrite denied, code_desktop_update_plan allowed.
+  const { bridge: withApp } = stubV1Bridge()
+  withApp.appTools = { name: 'code_desktop', command: 'node', args: [], env: {} }
+  const rootWithApp = new LiveThread(withApp, { info: { id: 'ses_root_app', directory: '/work' } })
+  const rulesWithApp = rootWithApp.rules()
+  assert.equal(disabledV1(rulesWithApp, 'todowrite'), true)
+  assert.equal(disabledV1(rulesWithApp, 'code_desktop_update_plan'), false)
+
+  // If user explicitly disabled code_desktop_update_plan, native todowrite stays available.
+  rootWithApp.tools = { disabled: ['code_desktop_update_plan'], disabledServers: [] }
+  const rulesWithPlanDisabled = rootWithApp.rules()
+  assert.equal(disabledV1(rulesWithPlanDisabled, 'code_desktop_update_plan'), true)
+  assert.equal(disabledV1(rulesWithPlanDisabled, 'todowrite'), false)
+
+  // Without appTools configured -> todowrite stays allowed.
+  const { bridge: noApp } = stubV1Bridge()
+  const rootNoApp = new LiveThread(noApp, { info: { id: 'ses_root_noapp', directory: '/work' } })
+  const rulesNoApp = rootNoApp.rules()
+  assert.equal(disabledV1(rulesNoApp, 'todowrite'), false)
+})
+
+test('2. To Do List: rewriteAppToolReminder translates mcp__code_desktop__ inside <system-reminder> for 1.x and 2.x while leaving normal user text untouched', async () => {
+  const appTools = { name: 'code_desktop', command: 'node', args: [], env: {} }
+  const reminder = '<system-reminder>\nKeep the list current: call mcp__code_desktop__update_plan {"advance": true} and then mcp__code_desktop__wrap_up.\n</system-reminder>'
+  const normalUser = 'Please explain how mcp__code_desktop__update_plan and mcp__code_desktop__wrap_up work.'
+
+  // Direct helper behavior.
+  const rewritten = rewriteAppToolReminder(reminder, appTools)
+  assert.match(rewritten, /code_desktop_update_plan/)
+  assert.match(rewritten, /code_desktop_wrap_up/)
+  assert.equal(rewritten.includes('mcp__code_desktop__'), false)
+  assert.equal(rewriteAppToolReminder(normalUser, appTools), normalUser)
+  assert.equal(rewriteAppToolReminder(reminder, null), reminder)
+
+  // The helper takes one input item (audit P2-8): only the app's own whole-item reminder is rewritten, never a block
+  // inside a longer text (the user's paste). Joined inputs go through promptBodyV2 below.
+  const mixed = `${reminder}\n\n${normalUser}`
+  assert.equal(rewriteAppToolReminder(mixed, appTools), mixed)
+
+  // 1.x LiveThread.prototype.parts rewrites reminder items without touching normal user items.
+  const { bridge: bridgeV1 } = stubV1Bridge()
+  bridgeV1.appTools = appTools
+  const threadV1 = new LiveThread(bridgeV1, { info: { id: 'ses_rem_v1', directory: '/work' } })
+  const { parts } = await threadV1.parts([
+    { type: 'text', text: reminder },
+    { type: 'text', text: normalUser },
+  ])
+  assert.equal(parts[0].text, rewritten)
+  assert.equal(parts[1].text, normalUser)
+
+  // 2.x promptBodyV2 rewrites reminder block while leaving normal user text untouched.
+  const bodyV2 = promptBodyV2(promptInputV2([
+    { type: 'text', text: reminder },
+    { type: 'text', text: normalUser },
+  ]), { appTools })
+  assert.equal(bodyV2.text, `${rewritten}\n\n${normalUser}`)
+})
+
 // ------------------------------------------------------------------ 3. Progress narration
 
 test('3. progress narration: enabled for all models, KV-cache safe under splitSessionText, excluded from subagents', () => {
@@ -499,6 +732,11 @@ test('3. progress narration: enabled for all models, KV-cache safe under splitSe
 
   // Includes both progress narration and subagent/context efficiency guidance; free of path / leading-slash tokens so v2 splitSessionText keeps the entire note in split.fixed.
   assert.match(OPENCODE_PROGRESS_NOTE, /^Working visibly in OpenClaude Desktop:/m)
+  assert.match(OPENCODE_PROGRESS_NOTE, /`code_desktop_update_plan`/)
+  assert.match(OPENCODE_PROGRESS_NOTE, /"first_task"/)
+  assert.match(OPENCODE_PROGRESS_NOTE, /"continuation"/)
+  assert.match(OPENCODE_PROGRESS_NOTE, /"new_task"/)
+  assert.match(OPENCODE_PROGRESS_NOTE, /\{ "advance": true \}/)
   assert.match(OPENCODE_PROGRESS_NOTE, /^Subagent & context efficiency:/m)
   assert.match(OPENCODE_PROGRESS_NOTE, /`explore`/)
   assert.match(OPENCODE_PROGRESS_NOTE, /`worker`/)
@@ -621,7 +859,8 @@ test('5. v2 contextUsage: plugin writes contextBreakdown into runtime/prompts/<i
     // Register a custom MCP server in mcp.json so its tools are categorized as mcpTools.
     fs.mkdirSync(state, { recursive: true })
     fs.writeFileSync(path.join(state, 'mcp.json'), JSON.stringify({ servers: { linear: { type: 'remote', url: 'https://linear.example' } }, disabled: [] }))
-    writeRuntime(state, 'ses_ctx', { root: 'ses_ctx', cwd: '/work', appTools: { prefix: 'code_desktop_', session: 'ses_ctx' } })
+    // autoCompactThreshold: the bridge's figure in the runtime file (the hook's model carries no limits in real OpenCode).
+    writeRuntime(state, 'ses_ctx', { root: 'ses_ctx', cwd: '/work', appTools: { prefix: 'code_desktop_', session: 'ses_ctx' }, autoCompactThreshold: 170000 })
 
     const sources = [
       { key: 'core/instructions', text: 'M'.repeat(400) },
@@ -648,7 +887,7 @@ test('5. v2 contextUsage: plugin writes contextBreakdown into runtime/prompts/<i
     assert.ok(bd, 'contextBreakdown written to prompts/<id>.json')
     assert.equal(bd.measure, 'opencode-v2-context')
     assert.equal(bd.autocompactSource, 'core')
-    assert.equal(bd.autoCompactThreshold, 200000 - Math.max(16000, Math.floor(200000 * 0.15)))
+    assert.equal(bd.autoCompactThreshold, 170000)
     assert.equal(bd.categories.memoryFiles.tokens, 100)
     assert.equal(bd.categories.skills.tokens, 50)
     assert.equal(bd.categories.mcpServerInstructions.tokens, 40)

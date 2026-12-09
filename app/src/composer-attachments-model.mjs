@@ -3,6 +3,7 @@ import { coreCapabilities, coreForEngine } from "../electron/core-registry.mjs";
 import { withoutSystemReminders, workflowNotificationSummary } from "../electron/prefs/workflow-keyword.mjs";
 // w13-chatfn-attachments: a Chat document converted to text travels as a <document> block (chat-attachment-model.mjs).
 import { documentInput, splitDocumentBlocks, previewWithoutDocuments } from "./chat-attachment-model.mjs";
+import { isFolderNote } from "./queued-messages-model.mjs";
 
 // Composer attachment staging (2.2553.1 c099c328d :1520-1625 image lane and
 // :2947-2975 image/file pills), reduced to what the local Codex backend can
@@ -379,14 +380,17 @@ function withoutReminders(item) {
 }
 // A userMessage item as the app shows and reuses it (transcript, ArrowUp recall, Copy message, rewind and export):
 // its content through userMessageContent, without hidden reminders. Other items are returned as they are.
+const hasFolderNote = (content) => Array.isArray(content) && content.some(isFolderNote);
 export function shownUserItem(item) {
   if (item?.type !== "userMessage") return item;
-  const visible = hasReminder(item.content) ? withoutReminders(item) : item;
+  // The additional-folder note (queued-messages-model isFolderNote) is context for the model, not the user's words.
+  const typed = hasFolderNote(item.content) ? { ...item, content: item.content.filter((part) => !isFolderNote(part)) } : item;
+  const visible = hasReminder(typed.content) ? withoutReminders(typed) : typed;
   return hasNote(visible.content) ? { ...visible, content: userMessageContent(visible.content) } : visible;
 }
 export function shownUserItems(items = []) {
   const list = Array.isArray(items) ? items : [];
-  return list.some((item) => item?.type === "userMessage" && (hasNote(item.content) || hasReminder(item.content))) ? list.map(shownUserItem) : list;
+  return list.some((item) => item?.type === "userMessage" && (hasNote(item.content) || hasReminder(item.content) || hasFolderNote(item.content))) ? list.map(shownUserItem) : list;
 }
 // Turns (thread/read, history pages) with their user messages shown the same way.
 export function shownTurns(turns = []) {

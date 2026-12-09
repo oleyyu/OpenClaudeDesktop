@@ -183,23 +183,124 @@ function useCodeStreamFeed(sessionId, streamId, text) {
   useEffect(() => () => { if (fed.current) transcriptStreamStore.clear(fed.current.sessionId); fed.current = null; }, []);
 }
 
+const EMPTY_LIST = Object.freeze([]);
+
+function shallowStructuralEqual(a, b, depth = 0) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (depth >= 8) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!shallowStructuralEqual(a[i], b[i], depth + 1)) return false;
+    }
+    return true;
+  }
+  if (a instanceof Map || b instanceof Map) {
+    if (!(a instanceof Map) || !(b instanceof Map) || a.size !== b.size) return false;
+    for (const [k, v] of a) {
+      if (!b.has(k) || !shallowStructuralEqual(v, b.get(k), depth + 1)) return false;
+    }
+    return true;
+  }
+  if (a instanceof Set || b instanceof Set) {
+    if (!(a instanceof Set) || !(b instanceof Set) || a.size !== b.size) return false;
+    for (const v of a) {
+      if (!b.has(v)) return false;
+    }
+    return true;
+  }
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+    if (!shallowStructuralEqual(a[key], b[key], depth + 1)) return false;
+  }
+  return true;
+}
+
+function sameTurnErrorsRecord(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+    const va = a[key], vb = b[key];
+    if (Object.is(va, vb)) continue;
+    if ((va?.category ?? null) !== (vb?.category ?? null)) return false;
+    if (!shallowStructuralEqual(va, vb, 1)) return false;
+  }
+  return true;
+}
+
+function sameLocalSendRow(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Object.is(a.id, b.id) &&
+    Object.is(a.localDelivery?.status, b.localDelivery?.status) &&
+    Object.is(a.localDelivery?.sentAt, b.localDelivery?.sentAt) &&
+    shallowStructuralEqual(a.content, b.content, 1)
+  );
+}
+
+function sameSteerRow(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return Object.is(a.id, b.id) && shallowStructuralEqual(a.input, b.input, 1);
+}
+
+function sameLocalQueues(prevSends, prevSteers, nextSends, nextSteers) {
+  if (prevSends !== nextSends) {
+    if (prevSends.length !== nextSends.length) return false;
+    for (let i = 0; i < nextSends.length; i++) {
+      if (!sameLocalSendRow(prevSends[i], nextSends[i])) return false;
+    }
+  }
+  if (prevSteers !== nextSteers) {
+    if (prevSteers.length !== nextSteers.length) return false;
+    for (let i = 0; i < nextSteers.length; i++) {
+      if (!sameSteerRow(prevSteers[i], nextSteers[i])) return false;
+    }
+  }
+  return true;
+}
+
+function sameWorkflowRows(a, b) {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id || !shallowStructuralEqual(a[i].workflowRun, b[i].workflowRun, 1)) return false;
+  }
+  return true;
+}
+
 export function SourceCodeTranscript({ sessionId, entries: given = null, items = null, responding = false, activeTurnId = null,
   liveRunningToolIds = null, turnErrors = null, promptBlocks = null, hasEarlier = false, host = {}, hostRow = null, renderHostRow = null, renderAfter = null,
   subagents: givenSubagents = null, localSends = null, steers = null, taskEvents: givenTaskEvents = null, ownedSession = true,
   turnTimes = null, hookRuns = null, officialWorkflow = false, streamingItemId = null, isPanelActive = undefined }) {
   // R2T-TM3: the caller derives the sub-agents every render; kept while their content is the same, so the entries stay.
-  const subagentsRef = useRef({ key: "", value: null });
-  const subagentsKey = givenSubagents?.size ? JSON.stringify([...givenSubagents]) : "";
-  if (subagentsRef.current.key !== subagentsKey) subagentsRef.current = { key: subagentsKey, value: givenSubagents?.size ? givenSubagents : null };
-  const subagents = subagentsRef.current.value;
+  const nextSubagents = givenSubagents?.size ? givenSubagents : null;
+  const subagentsRef = useRef(null);
+  if (!shallowStructuralEqual(subagentsRef.current, nextSubagents)) subagentsRef.current = nextSubagents;
+  const subagents = subagentsRef.current;
   // R2T-12: the caller derives the failed turns the renderer draws every render (source-turn-error rendererTurnErrors); kept
   // while their content is the same.
-  const turnErrorsRef = useRef({ key: "", value: null });
-  const turnErrorsKey = turnErrors && Object.keys(turnErrors).length
-    ? JSON.stringify(Object.entries(turnErrors).map(([k, v]) => [k, v, v?.category ?? null]))
-    : "";
-  if (turnErrorsRef.current.key !== turnErrorsKey) turnErrorsRef.current = { key: turnErrorsKey, value: turnErrorsKey ? turnErrors : null };
-  turnErrors = turnErrorsRef.current.value;
+  let hasTurnErrors = false;
+  if (turnErrors && typeof turnErrors === "object") {
+    for (const key in turnErrors) {
+      if (Object.prototype.hasOwnProperty.call(turnErrors, key)) { hasTurnErrors = true; break; }
+    }
+  }
+  const nextTurnErrors = hasTurnErrors ? turnErrors : null;
+  const turnErrorsRef = useRef(null);
+  if (!sameTurnErrorsRecord(turnErrorsRef.current, nextTurnErrors)) turnErrorsRef.current = nextTurnErrors;
+  turnErrors = turnErrorsRef.current;
   // R4-ERR-01: context_length turns cannot express Compact / non-retryable recovery inside generated U1 (compactHelps:!1),
   // so route them to the host SourceTurnError official card while keeping all other categories in rendererTurnErrors.
   const { rendererTurnErrors, contextLengthErrors } = useMemo(() => {
@@ -218,10 +319,10 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   }, [turnErrors]);
   // R2T-11: the turns' settled background tasks (task-event-model backgroundTaskEventsByTurn, Map turnId → events), kept
   // while their content is the same.
-  const taskEventsRef = useRef({ key: "", value: null });
-  const taskEventsKey = givenTaskEvents?.size ? JSON.stringify([...givenTaskEvents]) : "";
-  if (taskEventsRef.current.key !== taskEventsKey) taskEventsRef.current = { key: taskEventsKey, value: taskEventsKey ? givenTaskEvents : null };
-  const taskEvents = taskEventsRef.current.value;
+  const nextTaskEvents = givenTaskEvents?.size ? givenTaskEvents : null;
+  const taskEventsRef = useRef(null);
+  if (!shallowStructuralEqual(taskEventsRef.current, nextTaskEvents)) taskEventsRef.current = nextTaskEvents;
+  const taskEvents = taskEventsRef.current;
   // W14-code transcript-rest: the list rows (host.lineage: {sessions, metadata, forkedFrom (parent id), forkMarks
   // (fork-marker-model's Map), openSession(id), mcp (W14-code r5 R5T-01: the Customize store's mcp slice)}; host.truncated:
   // the history did not load in full).
@@ -253,12 +354,20 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   // steers not picked up yet follow the session's entries (c06cf64bb's echo / queue); a refused send is drawn after them
   // (bat's failedSendEntries). The caller rebuilds both every render: kept while their content is the same, the handlers
   // read through a ref.
-  const localKey = JSON.stringify([(localSends ?? []).map((row) => [row?.id, row?.localDelivery?.status, row?.localDelivery?.sentAt, row?.content]),
-    (steers ?? []).map((steer) => [steer?.id, steer?.input])]);
-  const localRef = useRef({ key: null, value: null, handlers: new Map() });
-  if (localRef.current.key !== localKey) localRef.current = { key: localKey, value: localUserEntries(localSends ?? [], steers ?? []), handlers: localRef.current.handlers };
+  const normSends = Array.isArray(localSends) && localSends.length ? localSends : EMPTY_LIST;
+  const normSteers = Array.isArray(steers) && steers.length ? steers : EMPTY_LIST;
+  const localRef = useRef({ initialized: false, sends: EMPTY_LIST, steers: EMPTY_LIST, value: null, handlers: new Map() });
+  if (!localRef.current.initialized || !sameLocalQueues(localRef.current.sends, localRef.current.steers, normSends, normSteers)) {
+    localRef.current = {
+      initialized: true,
+      sends: normSends,
+      steers: normSteers,
+      value: localUserEntries(normSends, normSteers),
+      handlers: localRef.current.handlers,
+    };
+  }
   const local = localRef.current.value;
-  for (const row of localSends ?? []) if (row?.id) localRef.current.handlers.set(row.id, row.localDelivery ?? {});
+  for (const row of normSends) if (row?.id) localRef.current.handlers.set(row.id, row.localDelivery ?? {});
   const listed = useMemo(() => (local.entries.length ? [...all, ...local.entries] : all), [all, local]);
   // The renderer's entries are the non-host ones; the host's own rows are drawn in place between them.
   const built = useMemo(() => listed.filter((entry) => entry.author !== "host"), [listed]);
@@ -392,9 +501,20 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   const renderCardWith = host.renderCard ?? toolHost.renderCard, attachedWith = host.renderAttachedFiles ?? toolHost.renderAttachedFiles;
   // W14-code r4 R4T-08b (E95): the session's workflow runs (the Workflow calls' engine rows, transcript-sdk-tools.mjs
   // workflowRunTool) as cea7057eb X's tasks (source-code-feed-adapters.jsx workflowTask), kept while their content is the same.
-  const workflowRows = [...hostItems].filter(([, item]) => item?.workflowRun).map(([id, item]) => ({ id, workflowRun: item.workflowRun }));
-  const workflowKey = workflowRows.length ? JSON.stringify(workflowRows) : "";
-  const tasks = useMemo(() => (workflowKey ? workflowTasks(workflowRows) : NO_TASKS), [workflowKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rawWorkflowRows = useMemo(() => {
+    let out = null;
+    for (const [id, item] of hostItems) {
+      if (item?.workflowRun) {
+        if (!out) out = [];
+        out.push({ id, workflowRun: item.workflowRun });
+      }
+    }
+    return out ?? EMPTY_LIST;
+  }, [hostItems]);
+  const workflowRowsRef = useRef(EMPTY_LIST);
+  if (!sameWorkflowRows(workflowRowsRef.current, rawWorkflowRows)) workflowRowsRef.current = rawWorkflowRows;
+  const stableWorkflowRows = workflowRowsRef.current;
+  const tasks = useMemo(() => (stableWorkflowRows.length ? workflowTasks(stableWorkflowRows) : NO_TASKS), [stableWorkflowRows]);
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
   const openWorkflowRef = useRef(null);

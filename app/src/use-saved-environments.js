@@ -39,7 +39,11 @@ export function useEnvironmentFolderGone(run, environment) {
     let live = true;
     const probe = () => { run({ op: 'probe', id }).then(result => { if (live) setAnswer({ key, missing: result?.missing === true }); }, () => {}); };
     probe();
-    const timer = setInterval(probe, ENVIRONMENT_FOLDER_PROBE_MS);
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || (document.visibilityState === 'visible' && (typeof document.hasFocus !== 'function' || document.hasFocus()))) {
+        probe();
+      }
+    }, ENVIRONMENT_FOLDER_PROBE_MS);
     window.addEventListener('focus', probe);
     return () => { live = false; clearInterval(timer); window.removeEventListener('focus', probe); };
   }, [run, key]);

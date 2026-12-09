@@ -43,12 +43,21 @@ export function backgroundTasks(state,sessionId,{connected=true}={}) {
    startedAt,completedAt,durationMs});}
  const commands=new Map(items.filter(item=>item.type==='commandExecution'&&item.processId).map(item=>[item.id,item]));
  const itemsById=new Map(items.filter(item=>item?.id).map(item=>[item.id,item]));
- for(const terminal of [...Object.values(snapshot?.knownTerminals||{}),...terminals])if(!commands.has(terminal.itemId)){const match=itemsById.get(terminal.itemId);commands.set(terminal.itemId,match?.type==='commandExecution'?match:null);}
- for(const [id,item] of commands){const terminal=terminals.find(t=>t.itemId===id&&(!item||!item.processId||t.processId===item.processId));const record=terminal||snapshot?.knownTerminals?.[id];const phase=item&&item.processId&&!item[connectionInterrupted]?commandRowState(item):null;
+ // P1-4: a listed process whose itemId names no command row here joins the row that carries its processId (one task,
+ // not two). listedAs: that row's id -> the id the list uses, for the list's own records (knownTerminals).
+ const listedAs=new Map();
+ const rowOfProcess=terminal=>terminal.processId?items.findLast(item=>item.type==='commandExecution'&&item.processId===terminal.processId):undefined;
+ for(const terminal of [...Object.values(snapshot?.knownTerminals||{}),...terminals])if(!commands.has(terminal.itemId)){const match=itemsById.get(terminal.itemId);const row=match?.type==='commandExecution'?null:rowOfProcess(terminal);if(row){if(!listedAs.has(row.id))listedAs.set(row.id,terminal.itemId);continue;}commands.set(terminal.itemId,match?.type==='commandExecution'?match:null);}
+ const knownRecord=id=>snapshot?.knownTerminals?.[id]??(listedAs.has(id)?snapshot?.knownTerminals?.[listedAs.get(id)]:undefined);
+ for(const [id,item] of commands){const terminal=terminals.find(t=>(t.itemId===id||(listedAs.has(id)&&t.itemId===listedAs.get(id)))&&(!item||!item.processId||t.processId===item.processId));const record=terminal||knownRecord(id);const phase=item&&item.processId&&!item[connectionInterrupted]?commandRowState(item):null;
   const terminalStatus={done:'completed',failed:'failed',stopped:'stopped',denied:'failed'}[phase];
-  const stoppedRecord=snapshot?.knownTerminals?.[id];
+  const stoppedRecord=knownRecord(id);
   const userStopped=Number.isFinite(stoppedRecord?.stoppedAt)&&(!item?.processId||!stoppedRecord?.processId||item.processId===stoppedRecord.processId);
-  const resolvedTerminalStatus=terminalStatus&&userStopped&&(terminalStatus==='completed'||terminalStatus==='failed')?'stopped':terminalStatus;
+  // P1-4: a command the agent sent to the background ends its row at once ("completed") while its process runs on.
+  // Such a row ends with no exit code (a command that exited has one: there completion wins over a lagging list). A full
+  // answer that began after the row had this processId, and came after the row ended, still lists it: running.
+  const outlivesRow=Boolean(terminal&&terminalStatus==='completed'&&item.exitCode==null&&!userStopped&&connected&&item?.processId&&terminal.processId===item.processId&&snapshot?.coveredProcesses?.[id]===item.processId&&(!Number.isFinite(item.completedAtMs)||!Number.isFinite(snapshot.polledAt)||snapshot.polledAt>=item.completedAtMs));
+  const resolvedTerminalStatus=outlivesRow?undefined:terminalStatus&&userStopped&&(terminalStatus==='completed'||terminalStatus==='failed')?'stopped':terminalStatus;
   const start=state.backgroundStarts?.[sessionId]?.[id];
   const newerStart=phase==='busy'&&start?.connectionId===state.approvalConnectionId&&start?.processId===item.processId&&snapshot?.coveredProcesses&&snapshot.coveredProcesses[id]!==item.processId;
   // Listed before, no longer listed by a full answer, and no command row to say how it ended: it ended (Finished), not
@@ -58,9 +67,9 @@ export function backgroundTasks(state,sessionId,{connected=true}={}) {
   const disconnectSettled=!terminal&&!resolvedTerminalStatus&&!newerStart&&connected&&snapshot&&!terminalsFailed&&item?.[connectionInterrupted]===true&&item.status==='interrupted';
   const status=resolvedTerminalStatus||(gone?(Number.isFinite(record?.stoppedAt)?'stopped':'completed'):disconnectSettled?'stopped':!connected||terminalsFailed?'unknown':terminal||newerStart?'running':snapshot?'unknown':phase==='busy'?'running':'unknown');
   // Its start: the command row's, else the core's (codeDesktop.startedAtMs), else when it was first listed.
-  const startedAt=Number.isFinite(item?.startedAtMs)?item.startedAtMs:Number.isFinite(record?.codeDesktop?.startedAtMs)?record.codeDesktop.startedAtMs:Number.isFinite(snapshot?.knownTerminals?.[id]?.seenAt)?snapshot.knownTerminals[id].seenAt:null;
-  const completedAt=item?.processId&&Number.isFinite(item?.completedAtMs)?item.completedAtMs:gone?record.goneAt:disconnectSettled&&Number.isFinite(item?.[connectionInterruptedAt])?item[connectionInterruptedAt]:null;
-  const durationMs=item?.processId&&Number.isFinite(item?.durationMs)&&!gone?item.durationMs:Number.isFinite(completedAt)&&Number.isFinite(startedAt)?Math.max(0,completedAt-startedAt):item?.processId?item?.durationMs:undefined;
+  const startedAt=Number.isFinite(item?.startedAtMs)?item.startedAtMs:Number.isFinite(record?.codeDesktop?.startedAtMs)?record.codeDesktop.startedAtMs:Number.isFinite(knownRecord(id)?.seenAt)?knownRecord(id).seenAt:null;
+  const completedAt=outlivesRow?null:item?.processId&&Number.isFinite(item?.completedAtMs)?item.completedAtMs:gone?record.goneAt:disconnectSettled&&Number.isFinite(item?.[connectionInterruptedAt])?item[connectionInterruptedAt]:null;
+  const durationMs=outlivesRow?undefined:item?.processId&&Number.isFinite(item?.durationMs)&&!gone?item.durationMs:Number.isFinite(completedAt)&&Number.isFinite(startedAt)?Math.max(0,completedAt-startedAt):item?.processId?item?.durationMs:undefined;
   // codeDesktop.stoppable false: the core can't stop it (Kimi's background sub-agents), so no Stop is offered.
   const stoppable=record?.codeDesktop?.stoppable!==false;
   // codeDesktop.kind: what the core says the process is (a Monitor, a sub-agent…; Claude's taskType names work too).

@@ -12,7 +12,8 @@
  *                          it is a sub-agent whose root has one; a sub-agent without its own sandbox file gets a pointer
  *                          to its root (<state>/runtime/sandbox/<id>.root): the shell wrapper reads the root's profile
  *                          at each command, so the root's mode changes reach it (sandbox.js)
- *   session context        (primary steps) a custom system prompt replaces OpenCode's prompt ({{model}}, {{provider}},
+ *   session context        (primary steps; the same shaping runs for `generate`, a side question's request, and for
+ *                          `compaction`, so all three send the same system prompt and tools) a custom system prompt replaces OpenCode's prompt ({{model}}, {{provider}},
  *                          {{cwd}} filled in), keeping only the Code Mode catalog, MCP and skill guidance from the
  *                          instruction sources (without them those tools can't be used); project instructions are
  *                          appended; per-model temperature / maxTokens; the default and final prompt are recorded for
@@ -299,7 +300,8 @@ export default {
         const target = file(kind, id)
         fs.writeFileSync(target + ".tmp", JSON.stringify(value))
         fs.renameSync(target + ".tmp", target)
-      } catch {}
+        return true
+      } catch { return false }
     }
     // A sub-agent's root: inherited metadata, else up the parentID chain (the root is the session without a parent).
     const roots = new Map()
@@ -359,8 +361,9 @@ export default {
         if (!id) return
         const root = read(id) ? null : await rootOf(id)
         if (root && !fs.existsSync(file("sandbox", id, ".sb"))) pointSandbox(id, root)
-        // A sub-agent the bridge has no file for yet runs on its root's (config); anything else waits for its own.
-        if (root && ready(read(root))) return
+        // A sub-agent waits briefly for its own file (the bridge writes it after PATCHing the child's rules, so the
+        // file means the rules are in); without one in time it runs on its root's (config). Anything else waits for its own.
+        if (root && ready(read(root))) { await waitFor(id, 1500); return }
         await waitFor(id, 10000)
       } catch {}
     })
@@ -374,8 +377,111 @@ export default {
     if (app && app.name) mcpServers.add(app.name)
     if (devtoolsName) mcpServers.add(devtoolsName)
 
-    await ctx.session.hook("context", async (event) => {
+    const toolSchemaChars = new WeakMap()
+    function schemaCharsOf(input) {
+      if (!input) return 2
+      if (typeof input === "object") {
+        const cached = toolSchemaChars.get(input)
+        if (cached !== undefined) return cached
+        let len = 0
+        try {
+          len = JSON.stringify(input).length
+          toolSchemaChars.set(input, len)
+        } catch {}
+        return len
+      }
+      try { return JSON.stringify(input).length } catch { return 0 }
+    }
+
+    let mcpCacheKey = ""
+    let mcpCacheValue = null
+    function readMcpConfig() {
+      let stat
+      try { stat = fs.statSync(MCP_FILE) } catch {
+        mcpCacheKey = ""
+        mcpCacheValue = null
+        return null
+      }
+      const cacheKey = stat.mtimeMs + ":" + stat.size
+      if (cacheKey === mcpCacheKey) return mcpCacheValue
+      const parsed = readJson(MCP_FILE)
+      if (parsed !== null) {
+        mcpCacheKey = cacheKey
+        mcpCacheValue = parsed
+      } else {
+        mcpCacheKey = ""
+        mcpCacheValue = null
+      }
+      return parsed
+    }
+
+    const MAX_PROMPT_CACHE = 256
+    const lastWrittenPrompts = new Map()
+    function rememberWrittenPrompt(id, serialized) {
+      if (lastWrittenPrompts.has(id)) lastWrittenPrompts.delete(id)
+      else if (lastWrittenPrompts.size >= MAX_PROMPT_CACHE) {
+        const oldest = lastWrittenPrompts.keys().next().value
+        if (oldest !== undefined) lastWrittenPrompts.delete(oldest)
+      }
+      lastWrittenPrompts.set(id, serialized)
+    }
+
+    const QUOTA_REFRESH_MS = 5 * 60 * 1000
+    const lastWrittenQuotas = new Map()
+    const toResetMs = (epoch) => (typeof epoch === "number" && Number.isFinite(epoch) ? (epoch > 1e12 ? epoch : epoch * 1000) : null)
+    function sameQuotaWindow(a, b) {
+      if (a === b) return true
+      if (!a || !b) return false
+      if (a.usedPercent !== b.usedPercent || a.windowDurationMins !== b.windowDurationMins) return false
+      const aMs = toResetMs(a.resetsAt)
+      const bMs = toResetMs(b.resetsAt)
+      if (aMs === null || bMs === null) return aMs === bMs
+      return Math.abs(aMs - bMs) <= 5000
+    }
+    function sameProviderQuota(prev, next) {
+      if (!prev || !next) return false
+      if (typeof prev.updatedAt !== "number" || typeof next.updatedAt !== "number") return false
+      if (next.updatedAt < prev.updatedAt || next.updatedAt - prev.updatedAt >= QUOTA_REFRESH_MS) return false
+      return prev.planType === next.planType
+        && sameQuotaWindow(prev.primary, next.primary)
+        && sameQuotaWindow(prev.secondary, next.secondary)
+    }
+
+    // Sessions whose newest shell call came without a description, with the assistant message it is in (seen in the
+    // context hook, from the call's original input: by tool.execute.before OpenCode's own input repair has already
+    // removed the undeclared key), and the message each session was last reminded about (once per message).
+    const missingShellDescription = new Map()
+    const shellDescriptionReminded = new Map()
+    const needsProgressNudge = new Set()
+    const lastMsgCount = new Map()
+    const nudgedAtCount = new Map()
+    const hasVisibleTextPart = (content) => {
+      if (typeof content === "string") return content.trim().length > 0
+      if (!Array.isArray(content)) return false
+      return content.some((part) => part && part.type === "text" && typeof part.text === "string" && part.text.trim().length > 0)
+    }
+    const hasToolPart = (content) => Array.isArray(content) && content.some((part) => part && (part.type === "tool" || part.type === "tool-call"))
+    const countTrailingSilentSteps = (messages) => {
+      let streak = 0
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const msg = messages[i]
+        if (!msg) continue
+        const role = msg.role || msg.type
+        if (role === "tool") continue
+        if (role !== "assistant") break
+        const content = msg.content
+        if (hasVisibleTextPart(content)) break
+        if (hasToolPart(content)) streak++
+      }
+      return streak
+    }
+
+    // The session's shaping of a model request: the same for a step (context), a side question (generate) and a
+    // compaction, so all three send the same system prompt and tool definitions (one prefix cache). Only a step
+    // (kind "primary") keeps the reminder state, takes the per-model parameters and records the prompt preview.
+    async function shape(event, kind) {
       try {
+        const primary = kind === "primary"
         const id = event.sessionID
         const model = event.model || {}
         const claude = model.providerID === CLAUDE_AGENT
@@ -385,12 +491,10 @@ export default {
         if (!isRecord(event.options)) event.options = {}
         // The session's prompt budget switches; a session without them is left exactly as OpenCode built it.
         if (runtime && isRecord(runtime.tools)) dropDisabledTools(event.tools, runtime.tools)
-        if (runtime && runtime.sideQuestion === true && isRecord(event.tools)) {
-          for (const name of Object.keys(event.tools)) delete event.tools[name]
-        } else if (app && isRecord(event.tools)) {
-          const hasAppSession = isRecord(runtime) && isRecord(runtime.appTools) && typeof runtime.appTools.session === "string" && Boolean(runtime.appTools.session)
-          const agent = typeof event.agent === "string" ? event.agent : null
-          const isSubagent = Boolean(runtime && (runtime.inherited === true || (typeof runtime.root === "string" && runtime.root && runtime.root !== id)))
+        const agent = typeof event.agent === "string" ? event.agent : null
+        const isSubagent = Boolean(runtime && (runtime.inherited === true || (typeof runtime.root === "string" && runtime.root && runtime.root !== id)))
+        const hasAppSession = isRecord(runtime) && isRecord(runtime.appTools) && typeof runtime.appTools.session === "string" && Boolean(runtime.appTools.session)
+        if (app && isRecord(event.tools)) {
           if (!hasAppSession || agent === "explore" || agent === "worker") {
             const prefixes = [mcpPrefix(app.name), mcpPrefix(devtoolsName)]
             for (const name of Object.keys(event.tools)) if (prefixes.some((prefix) => name.startsWith(prefix))) delete event.tools[name]
@@ -403,6 +507,16 @@ export default {
             const prefix = mcpPrefix(app.name)
             if (Object.prototype.hasOwnProperty.call(event.tools, prefix + "update_plan")) delete event.tools.todowrite
           }
+        }
+        if (primary && id && !claude && app && hasAppSession && !isSubagent && agent !== "explore" && agent !== "worker" && !(runtime && typeof runtime.systemPrompt === "string" && runtime.systemPrompt) && Array.isArray(event.messages)) {
+          const msgLen = event.messages.length
+          lastMsgCount.set(id, msgLen)
+          const streak = countTrailingSilentSteps(event.messages)
+          // Fewer messages than at the last reminder: the history was compacted, so that count means nothing now.
+          if (msgLen < (nudgedAtCount.get(id) || 0)) nudgedAtCount.delete(id)
+          const lastNudge = nudgedAtCount.get(id) || 0
+          if (streak >= 5 && msgLen - lastNudge >= 6) needsProgressNudge.add(id)
+          else if (streak === 0) needsProgressNudge.delete(id)
         }
         // Friendly command summary on shell tool calls: added to schema & top-level tool description here (persisted in Tool.Called) and stripped in tool execute.before.
         if (!claude && isRecord(event.tools) && isRecord(event.tools.shell) && isRecord(event.tools.shell.input) && isRecord(event.tools.shell.input.properties) && !("description" in event.tools.shell.input.properties)) {
@@ -421,6 +535,21 @@ export default {
           if (typeof event.tools.shell.description === "string" && !/imperative ['"]description['"]/.test(event.tools.shell.description)) {
             event.tools.shell.description = "Always pass a concise 3-8 word imperative 'description' summarizing what the command does (e.g. 'Check git status', 'Build app', 'Run unit tests'). " + event.tools.shell.description
           }
+        }
+        // Whether the session's newest shell call (within the last messages) came without the description: read from
+        // the call's input as the model sent it. The next tool result carries the reminder, once per such message.
+        if (primary && id && !claude && isRecord(event.tools) && isRecord(event.tools.shell) && Array.isArray(event.messages)) {
+          let missed = null
+          for (let i = event.messages.length - 1; i >= 0 && i >= event.messages.length - 64; i--) {
+            const message = event.messages[i]
+            if (!message || message.role !== "assistant" || !Array.isArray(message.content)) continue
+            const calls = message.content.filter((part) => part && part.type === "tool-call" && part.name === "shell" && isRecord(part.input))
+            if (!calls.length) continue
+            if (calls.some((part) => !(typeof part.input.description === "string" && part.input.description.trim().length > 0))) missed = typeof message.id === "string" && message.id ? message.id : "#" + i
+            break
+          }
+          if (missed && shellDescriptionReminded.get(id) !== missed) missingShellDescription.set(id, missed)
+          else missingShellDescription.delete(id)
         }
         // stablePrefix, not under claude-agent (which runs Claude Code's own prompt). "tools" and true: the tools in the
         // order this session first saw them. true alone (stable, below): the session's own text behind what every
@@ -455,9 +584,9 @@ export default {
           else if (instructions) event.system = [...(Array.isArray(event.system) ? event.system : []), { type: "text", text: instructions }]
         }
         const params = paramsFor(runtime && runtime.modelParams, model)
-        if (params && typeof params.temperature === "number" && !claude) event.options.temperature = params.temperature
-        if (params && typeof params.maxTokens === "number") event.options.maxTokens = params.maxTokens
-        if (id) {
+        if (primary && params && typeof params.temperature === "number" && !claude) event.options.temperature = params.temperature
+        if (primary && params && typeof params.maxTokens === "number") event.options.maxTokens = params.maxTokens
+        if (id && primary) {
           const categories = {}
           const addCat = (cat, tokens) => { if (tokens > 0) categories[cat] = { tokens: (categories[cat] ? categories[cat].tokens : 0) + tokens } }
           const tokensOf = (chars) => (chars > 0 ? Math.ceil(chars / 4) : 0)
@@ -479,15 +608,14 @@ export default {
           }
           const mcpTools = []
           const knownServers = new Set(mcpServers)
-          const mcpConfig = readJson(MCP_FILE)
+          const mcpConfig = readMcpConfig()
           if (isRecord(mcpConfig) && isRecord(mcpConfig.servers)) {
             for (const serverName of Object.keys(mcpConfig.servers)) if (serverName) knownServers.add(serverName)
           }
           const serverPrefixes = [...knownServers].map((server) => ({ server, prefix: mcpPrefix(server) })).sort((a, b) => b.prefix.length - a.prefix.length)
           for (const [name, tool] of Object.entries(isRecord(event.tools) ? event.tools : {})) {
             if (!isRecord(tool)) continue
-            let schemaChars = 0
-            try { schemaChars = JSON.stringify(tool.input || {}).length } catch {}
+            const schemaChars = schemaCharsOf(tool.input)
             const chars = name.length + (typeof tool.description === "string" ? tool.description.length : 0) + schemaChars
             const t = tokensOf(chars)
             if (!t) continue
@@ -499,8 +627,9 @@ export default {
               addCat("systemTools", t)
             }
           }
-          const contextWindow = isRecord(model.limit) && Number.isFinite(model.limit.context) && model.limit.context > 0 ? model.limit.context : 0
-          const autoCompactThreshold = contextWindow > 0 ? contextWindow - Math.max(16000, Math.floor(contextWindow * 0.15)) : 0
+          // The hook's model is {id, providerID, variant}, without limits: the bridge works the threshold out with
+          // OpenCode's formula and writes it in the session's own runtime file (not a sub-agent's borrowed one).
+          const autoCompactThreshold = runtime && runtime.inherited !== true && Number.isFinite(runtime.autoCompactThreshold) && runtime.autoCompactThreshold > 0 ? runtime.autoCompactThreshold : 0
           const contextBreakdown = Object.keys(categories).length > 0 ? {
             categories,
             memoryFiles: [],
@@ -509,21 +638,34 @@ export default {
             measure: "opencode-v2-context",
             ...(autoCompactThreshold > 0 ? { autoCompactThreshold, autocompactSource: "core" } : {}),
           } : undefined
-          const previous = readJson(file("prompts", id)) || {}
-          write("prompts", id, {
-            ...previous, at: Date.now(), model: (model.providerID || "") + "/" + (model.id || ""), default: before,
+          const promptSnapshot = {
+            model: (model.providerID || "") + "/" + (model.id || ""), default: before,
             final: (Array.isArray(event.system) ? event.system : []).map((part) => (part && typeof part.text === "string" ? part.text : "")), custom: Boolean(custom),
             tools: Object.keys(isRecord(event.tools) ? event.tools : {}),
             // stablePrefix: what went to the first user message instead (gone again once the hint is).
             tail,
             ...(contextBreakdown ? { contextBreakdown } : {}),
             ...(claude ? { claudeCode: { agent: event.options.claudeCodeAgent ?? null, instructions: event.options.claudeCodeInstructions ?? null } } : {}),
-          })
+          }
+          const serializedPrompt = JSON.stringify(promptSnapshot)
+          const promptTarget = file("prompts", id)
+          if (lastWrittenPrompts.get(id) === serializedPrompt && fs.existsSync(promptTarget)) {
+            rememberWrittenPrompt(id, serializedPrompt)
+          } else {
+            const previous = readJson(promptTarget) || {}
+            if (write("prompts", id, { ...previous, at: Date.now(), ...promptSnapshot })) {
+              rememberWrittenPrompt(id, serializedPrompt)
+            }
+          }
         }
       } catch {}
-    })
+    }
+
+    await ctx.session.hook("context", (event) => shape(event, "primary"))
+    await ctx.session.hook("generate", (event) => shape(event, "generate"))
 
     await ctx.session.hook("compaction", async (event) => {
+      await shape(event, "compaction")
       try {
         const id = event && event.sessionID
         if (!id) return
@@ -535,13 +677,50 @@ export default {
       } catch {}
     })
 
+    // Whether the assistant message a tool call belongs to already has visible text (the session's stored messages;
+    // asked only when a progress reminder is waiting). False when it can't be told.
+    async function stepHasVisibleText(sid, messageID) {
+      try {
+        if (typeof messageID !== "string" || !messageID || typeof ctx.session.context !== "function") return false
+        let list = await ctx.session.context({ sessionID: sid })
+        if (isRecord(list) && Array.isArray(list.data)) list = list.data
+        const message = Array.isArray(list) ? list.findLast((item) => item && item.id === messageID) : null
+        return Boolean(message && hasVisibleTextPart(message.content))
+      } catch { return false }
+    }
+
     if (ctx.tool && typeof ctx.tool.hook === "function") {
       await ctx.tool.hook("execute.before", async (event) => {
         try {
-          if (event && event.tool === "shell" && isRecord(event.input) && "description" in event.input) {
-            const { description: _description, ...rest } = event.input
-            event.input = rest
+          if (event && event.tool === "shell" && isRecord(event.input)) {
+            // Normally gone already (OpenCode's input repair runs first); whether it was passed is the context hook's to tell.
+            if ("description" in event.input) {
+              const { description: _description, ...rest } = event.input
+              event.input = rest
+            }
           }
+        } catch {}
+      })
+      await ctx.tool.hook("execute.after", async (event) => {
+        try {
+          const sid = event && typeof event.sessionID === "string" ? event.sessionID : null
+          const completed = Boolean(event && event.status === "completed" && isRecord(event.result))
+          const missedDesc = Boolean(sid && completed && missingShellDescription.has(sid))
+          if (missedDesc) { shellDescriptionReminded.set(sid, missingShellDescription.get(sid)); missingShellDescription.delete(sid) }
+          let nudgeProgress = Boolean(sid && needsProgressNudge.delete(sid))
+          if (!completed) return
+          // The model wrote visible text in this very step (beside the tool call): nothing to remind it of.
+          if (nudgeProgress && (await stepHasVisibleText(sid, event.messageID))) nudgeProgress = false
+          if (!missedDesc && !nudgeProgress) return
+          const notes = []
+          if (missedDesc) notes.push("Next time you call 'shell', always include the required 'description' parameter (a brief 3-8 word imperative summary like 'Build app' or 'Verify TUI layout').")
+          if (nudgeProgress) {
+            nudgedAtCount.set(sid, lastMsgCount.get(sid) || 0)
+            notes.push("You have run several tool steps with no visible status text; before your next milestone tool call, write one brief sentence (10-20 words) in the user's language summarizing progress.")
+          }
+          const reminder = { type: "text", text: "<system-reminder>" + notes.join(" ") + "</system-reminder>" }
+          const existing = Array.isArray(event.result.content) ? event.result.content : []
+          event.result = { ...event.result, content: [...existing, reminder] }
         } catch {}
       })
     }
@@ -634,6 +813,8 @@ export default {
             }
           }
         }
+        const quotaCandidate = { updatedAt: now, planType, primary, secondary }
+        if (sameProviderQuota(lastWrittenQuotas.get(providerID), quotaCandidate) && fs.existsSync(RATE_LIMITS_FILE)) return
         const existing = readJson(RATE_LIMITS_FILE)
         const providers = isRecord(existing) && isRecord(existing.providers) ? { ...existing.providers } : {}
         const snapshot = { providerID, updatedAt: now, planType, primary, secondary, headers: captured }
@@ -642,6 +823,11 @@ export default {
         fs.mkdirSync(path.join(STATE, "runtime"), { recursive: true })
         fs.writeFileSync(RATE_LIMITS_FILE + ".tmp", JSON.stringify(payload))
         fs.renameSync(RATE_LIMITS_FILE + ".tmp", RATE_LIMITS_FILE)
+        if (lastWrittenQuotas.size >= 64 && !lastWrittenQuotas.has(providerID)) {
+          const oldestProvider = lastWrittenQuotas.keys().next().value
+          if (oldestProvider !== undefined) lastWrittenQuotas.delete(oldestProvider)
+        }
+        lastWrittenQuotas.set(providerID, quotaCandidate)
       } catch {}
     })
 
@@ -707,7 +893,7 @@ export default {
       })
     }
 
-    const disabledList = () => { const mcp = readJson(MCP_FILE); return strings(mcp && mcp.disabled) }
+    const disabledList = () => { const mcp = readMcpConfig(); return strings(mcp && mcp.disabled) }
     await ctx.mcp.transform((editor) => {
       try {
         const disabled = new Set(disabledList())
@@ -740,6 +926,7 @@ export default {
     try {
       watcher = fs.watch(STATE, { persistent: false }, (type, name) => {
         if (name && String(name) !== "mcp.json") return
+        mcpCacheKey = ""
         clearTimeout(timer)
         timer = setTimeout(() => {
           const next = key()

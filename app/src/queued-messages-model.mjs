@@ -6,6 +6,12 @@ import { t } from "../electron/i18n/index.mjs";
 // Cmd+Enter = "later" (thread/queue/add). Entries are QueuedSubmission
 // {id,input,clientUserMessageId}; the bar only renders what the server lists.
 
+// The additional-folder note main.jsx composerInput adds as its own text part to every message of a session with extra
+// folders (/add-dir, an approved outside folder): context for the model, not the user's words — the transcript bubble,
+// the queue preview, Edit in composer and a restored steer leave it out (the next send adds a fresh one).
+export const FOLDER_NOTE_PREFIX = "Additional workspace directories for this task:\n";
+export const isFolderNote = (item) => item?.type === "text" && typeof item.text === "string" && item.text.startsWith(FOLDER_NOTE_PREFIX);
+
 export function emptyQueue(threadId = null) {
   return { threadId, entries: [], lockedIds: [], revision: 0 };
 }
@@ -32,7 +38,7 @@ export function queueFromList(response, threadId = null, previous = emptyQueue(t
 // A steer's own words, whitespace-collapsed (its text parts without hidden reminders): what a core that doesn't echo
 // clientUserMessageId shows in its userMessage item. "" when the steer has no text.
 export function steerInputText(input = []) {
-  return (Array.isArray(input) ? input : []).filter((item) => item?.type === "text" && typeof item.text === "string")
+  return (Array.isArray(input) ? input : []).filter((item) => item?.type === "text" && typeof item.text === "string" && !isFolderNote(item))
     .map((item) => item.text.replace(/<system-reminder>[\s\S]*?(?:<\/system-reminder>|$)/g, "")).join(" ").replace(/\s+/g, " ").trim();
 }
 /** How many userMessage items without a clientId carry `text` (steerInputText of their content). */
@@ -83,7 +89,7 @@ export function queuedBandView(state, { entries, scope }) {
 export function previewText(input = []) {
   const parts = [];
   for (const item of input) {
-    if (!item || typeof item !== "object") continue;
+    if (!item || typeof item !== "object" || isFolderNote(item)) continue;
     // A hidden workflow reminder (the "ultracode" keyword's, electron/workflow-reminders.mjs) is not the user's words.
     if (item.type === "text" && typeof item.text === "string") parts.push(item.text.replace(/<system-reminder>[\s\S]*?(?:<\/system-reminder>|$)/g, ""));
     else if (item.type === "mention" || item.type === "skill") parts.push(`@${item.name ?? item.path ?? ""}`);
@@ -157,7 +163,7 @@ export function editableDraft(entry) {
   const input = entry?.input || [];
   const skill = input.find((item) => item?.type === "skill" && typeof item.name === "string" && item.name);
   // The keyword's hidden reminder stays out of the editable text (the keyword in the text brings it back on send).
-  const body = input.filter((item) => item?.type === "text" && !(typeof item.text === "string" && item.text.startsWith("<system-reminder>"))).map((item) => item.text).join("\n");
+  const body = input.filter((item) => item?.type === "text" && !(typeof item.text === "string" && item.text.startsWith("<system-reminder>")) && !isFolderNote(item)).map((item) => item.text).join("\n");
   const text = skill ? `/${skill.name}${body ? ` ${body}` : " "}` : body;
   const attachments = input.filter((item) => item?.type === "localImage" || item?.type === "mention");
   return { text, attachments };

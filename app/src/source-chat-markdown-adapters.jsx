@@ -2,11 +2,15 @@
 // declaration's features before it points the slice here). OpenClaude has no claude.ai account and no Statsig (plan-w13
 // E59): the Mermaid gate and the spotlight dynamic config read their defaults, and the highlighter is the host's shiki
 // service (the same one the Code fence uses) instead of the official worker / in-page engines.
-import React, { createContext, useContext, useId, useRef, useSyncExternalStore } from 'react';
+import React, { createContext, useContext, useId, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useSettledHighlight } from './use-settled-highlight.mjs';
 import { useStreamHighlight } from './use-stream-highlight.mjs';
-import { tokenCSS } from './highlight-model.mjs';
+import { STREAM_LINES_SYMBOL, splitTokensIntoLines, tokenCSS } from './highlight-model.mjs';
 import { OWN_DIRECTION_LINE, ownDirectionLines } from './source-chat-code-block-shape.mjs';
+
+export const ChatHighlightedCodeLine = React.memo(function ChatHighlightedCodeLine({ line }) {
+  return line.map((token, index) => <span key={index} data-code-token="" style={tokenCSS(token)}>{token.text}</span>);
+});
 
 // shared-10 Bu's `codeStyle` (Lu dark / Ru light), handed in by the host (source-chat-markdown.jsx calls the generated
 // useCodeBlockTheme and provides it), so this adapter never imports the generated graph back.
@@ -34,15 +38,23 @@ export function ChatSyntaxHighlighter({ children = '', language, className, PreT
   const stream = useStreamHighlight({ text, language: lang, isFrontier: streaming, languageSettled: true, scopeKey });
   const settled = useSettledHighlight({ text, language: lang, isFrontier: streaming, languageSettled: true, scopeKey,
     held: stream.retained, isHeld: stream.isHeld }, codeRef);
-  const tokens = language ? stream.tokens ?? (stream.retained ? null : settled) : null;
-  const trailing = stream.tokens ? text.slice(stream.coveredText.length) : '';
+  const streamLines = useMemo(
+    () => (language ? (stream.lines ?? stream.tokens?.[STREAM_LINES_SYMBOL] ?? (stream.tokens ? splitTokensIntoLines(stream.tokens) : null)) : null),
+    [language, stream.lines, stream.tokens],
+  );
+  const settledLines = useMemo(
+    () => (language && !streamLines && !stream.retained && settled ? splitTokensIntoLines(settled) : null),
+    [language, streamLines, stream.retained, settled],
+  );
+  const activeLines = streamLines ?? settledLines;
+  const trailing = streamLines ? text.slice(stream.coveredUnits ?? stream.coveredText.length) : '';
   const codeRule = codeStyle?.['code[class*="language-"]'], preRule = codeStyle?.['pre[class*="language-"]'];
   const tag = codeTagProps ?? { className: languageClass(language), style: codeRule };
   const code = codeTagClassName ? { ...tag, className: [tag.className, codeTagClassName].filter(Boolean).join(' ') } : tag;
   return <PreTag className={className} style={{ ...preRule, ...customStyle }}>
     <code {...code} ref={codeRef} style={{ ...code.style, whiteSpace: wrapLongLines ? 'pre-wrap' : 'pre' }}>
       {linesInOwnDirection ? ownDirectionLines(text).map((line, index) => <span key={index} {...OWN_DIRECTION_LINE}>{line}</span>)
-        : tokens ? [...tokens.map((token, index) => <span key={index} style={tokenCSS(token)}>{token.text}</span>), trailing || null] : text}
+        : activeLines ? [...activeLines.map((line, index) => (line.length ? <ChatHighlightedCodeLine key={index} line={line} /> : null)), trailing || null] : text}
     </code>
   </PreTag>;
 }

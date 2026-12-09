@@ -21,10 +21,10 @@ const tools = [
 const session = { eventAt: (seq) => events.get(seq), requestHeader: () => ({ tools }) }
 const meter = { measure: () => ({ nodes: [{ seq: 1, heuristicTokens: 30 }, { seq: 2, heuristicTokens: 400 }, { seq: 3, heuristicTokens: 120 }, { seq: 4, heuristicTokens: 9 }, { seq: 5, heuristicTokens: 2500 }, { seq: 6, heuristicTokens: 0 }] }) }
 
-test('counts: system prompt (last system node), memory files, skills, system / MCP tools from the request header', () => {
+test('counts: system prompt (every system node still sent), memory files, skills, system / MCP tools from the request header', () => {
   const counts = contextUsageCounts({ session, meter })
   assert.equal(counts.measure, 'dsh-token-meter')
-  assert.deepEqual(counts.categories.systemPrompt, { tokens: 2500 })
+  assert.deepEqual(counts.categories.systemPrompt, { tokens: 2530 })
   assert.deepEqual(counts.categories.memoryFiles, { tokens: 400 })
   assert.deepEqual(counts.categories.skills, { tokens: 120 })
   assert.equal(counts.categories.systemTools.tokens, toolTokens(tools[0]))
@@ -54,10 +54,10 @@ test('MCP server instructions (CLI 2.1.299): DSH mcp:<server> sections leave Sys
   const text = '### MCP server: code_desktop\n\n' + 'i'.repeat(392)
   const counts = contextUsageCounts({ session, meter, sections: [{ name: 'harness:identity', text: 'x'.repeat(4000) }, { name: 'mcp:code_desktop', text }, { name: 'mcp:empty', text: '' }] })
   assert.deepEqual(counts.categories.mcpServerInstructions, { tokens: Math.ceil(text.length / 4) })
-  assert.deepEqual(counts.categories.systemPrompt, { tokens: 2500 - Math.ceil(text.length / 4) })
-  // never more than the measured system node
+  assert.deepEqual(counts.categories.systemPrompt, { tokens: 2530 - Math.ceil(text.length / 4) })
+  // never more than the measured system nodes
   const capped = contextUsageCounts({ session, meter, sections: [{ name: 'mcp:big', text: 'y'.repeat(40000) }] })
-  assert.deepEqual(capped.categories.mcpServerInstructions, { tokens: 2500 })
+  assert.deepEqual(capped.categories.mcpServerInstructions, { tokens: 2530 })
   assert.equal(capped.categories.systemPrompt, undefined)
   const index = fs.readFileSync(path.resolve(import.meta.dirname, '../packages/codex-app-server/src/index.js'), 'utf8')
   assert.ok(index.includes("sections = (await systemPrompt.assemble(assembleContextFor(thread.agent)))?.sections ?? []"))

@@ -111,8 +111,11 @@ const cardHosts = {
   'c856385e2-Cqx37C-b.js:l': { expr: '() => null', features: ['surface:c', 'separatorBefore:u', 'reveal:d'] },
   // rP: the ErrorsProvider toasts (Image copied / failed) are the host's.
   'shared-62-DoCqVpIq.js:zl': { param: 'useErrors', features: ['Must be called within ErrorsProvider'] },
-  // n3 fetchAsDocumentAccount: for a URL that is no account document it is `fetch(e, t)` (data URLs never get further).
-  'shared-0-CnnWnVrT.js:en': { expr: '(e, t) => fetch(e, t)', features: ['"fetchAsDocumentAccount takes a string or a URL"', 'if(a===void 0)return fetch(e,t)'] },
+  // n3 fetchAsDocumentAccount: reads U-2 claude-media:// via main media:data-url (no supportFetchAPI), else fetch(e, t).
+  'shared-0-CnnWnVrT.js:en': {
+    expr: `async (e, t) => { const u = typeof e === 'string' ? e : e instanceof URL ? e.href : ''; if (u.startsWith('claude-media://')) { const r = await globalThis.desktop?.call?.('media:data-url', { url: u }); const m = typeof r?.dataUrl === 'string' ? /^data:([^,;]*?);base64,(.*)$/is.exec(r.dataUrl) : null; if (!m) return { ok: false, status: 404, blob: async () => new Blob([]) }; const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); const b = new Blob([bytes], { type: m[1] || 'application/octet-stream' }); return { ok: true, status: 200, blob: async () => b }; } return fetch(e, t); }`,
+    features: ['"fetchAsDocumentAccount takes a string or a URL"', 'if(a===void 0)return fetch(e,t)'],
+  },
 };
 // Module state copied by this area, with why one copy here is the official arrangement.
 const stateReasons = {

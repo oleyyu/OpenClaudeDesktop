@@ -1347,6 +1347,91 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   }
 })
 
+test('antigravity relayed sub-agent calls: after a wake turn ends they do not reopen the root turn', async () => {
+  const { LineTransport } = await import('../packages/acp-bridge/src/transport.js')
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-reopen-')))
+  const fakeBin = path.join(tmp, 'agy')
+  const A = '6d4e5f60-4444-4555-8666-c77788889999'
+  const B = '7e5f6071-5555-4666-8777-d8889999aaaa'
+  const conversations = path.join(tmp, '.gemini', 'antigravity-cli', 'conversations')
+  fs.mkdirSync(conversations, { recursive: true })
+  fs.writeFileSync(fakeBin, `#!/usr/bin/env node
+import readline from 'node:readline'
+import { DatabaseSync } from 'node:sqlite'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const update = (sessionId, u) => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: u } })
+const steps = (id, rows) => {
+  const d = new DatabaseSync(${JSON.stringify(conversations)} + '/' + id + '.db')
+  d.exec('CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB)')
+  d.exec('DELETE FROM steps')
+  const insert = d.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (?, ?, ?, ?)')
+  rows.forEach((r, i) => insert.run(i, r[0], r[1], r[2] ? Buffer.from(r[2], 'latin1') : null))
+  d.close()
+}
+const A = ${JSON.stringify(A)}, B = ${JSON.stringify(B)}
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') return send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: {} }, authMethods: [] } })
+  if (msg.method === 'session/new') return send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-root' } })
+  if (msg.method !== 'session/prompt') return msg.id != null && send({ jsonrpc: '2.0', id: msg.id, result: {} })
+  const ROOT = msg.params.sessionId
+  const launched = [[14, 3], [132, 3, 'call_a invoke_subagent "conversationId": "' + A + '"'], [132, 3, 'call_b invoke_subagent "conversationId": "' + B + '"'], [15, 3]]
+  steps(ROOT, launched)
+  steps(A, [[101, 3], [15, 3], [132, 2]])
+  steps(B, [[101, 3], [15, 3], [132, 2]])
+  for (const [id, child] of [['call_a', A], ['call_b', B]]) {
+    update(ROOT, { sessionUpdate: 'tool_call', toolCallId: id, name: 'invoke_subagent', status: 'in_progress', kind: 'other', title: 'Run invoke_subagent', rawInput: { Prompt: 'Work.', Role: 'Worker' } })
+    update(ROOT, { sessionUpdate: 'tool_call_update', toolCallId: id, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: '"conversationId":  "' + child + '",' } }] })
+  }
+  update(ROOT, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Launched two; waiting.' } })
+  // Both sub-agents work, relaying their calls on the root session; agy holds the root's prompt meanwhile.
+  let n = 0
+  const tick = setInterval(() => {
+    n += 1
+    for (const child of [A, B]) {
+      if (child === A && n > 10) continue
+      update(ROOT, { sessionUpdate: 'tool_call', toolCallId: child + ':call_' + n, name: 'run_command', status: 'in_progress', kind: 'execute', title: 'step ' + n, rawInput: { CommandLine: 'step ' + n } })
+      update(ROOT, { sessionUpdate: 'tool_call_update', toolCallId: child + ':call_' + n, status: 'completed' })
+    }
+  }, 400)
+  // At 5 s A reports back: the root wakes (a message step), says a line and goes idle again; B works on.
+  setTimeout(() => {
+    steps(A, [[101, 3], [15, 3], [132, 3], [15, 3]])
+    steps(ROOT, [...launched, [101, 3], [15, 3]])
+    update(ROOT, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'A is done; waiting for B.' } })
+  }, 5000)
+  setTimeout(() => {
+    clearInterval(tick)
+    steps(B, [[101, 3], [15, 3], [132, 3], [15, 3]])
+    send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } })
+  }, 22000)
+})
+`, { mode: 0o755 })
+  const toServer = new PassThrough(), toClient = new PassThrough(), notes = []
+  const server = serve({ input: toServer, output: toClient, adapter: antigravity, log: () => {}, env: { PATH: process.env.PATH, HOME: tmp, CODE_DESKTOP_AGENT_BINARY: fakeBin, CODE_DESKTOP_AGENT_VERSION: '1.5.21', CODE_DESKTOP_BRIDGE_STATE: path.join(tmp, 'state') } })
+  const client = new LineTransport(toClient, toServer, { onRequest: async () => ({}), onNotification: (method, params) => notes.push({ method, params, at: Date.now() }), log: () => {} })
+  client.start()
+  try {
+    await client.call('initialize', {}, 30000)
+    const { thread } = await client.call('thread/start', { cwd: tmp }, 30000)
+    const t0 = Date.now()
+    await client.call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'delegate', text_elements: [] }] }, 30000)
+    await new Promise((resolve) => setTimeout(resolve, 19000))
+    const root = notes.filter((note) => note.params?.threadId === thread.id && (note.method === 'turn/started' || note.method === 'turn/completed'))
+    const timeline = root.map((note) => `${note.method}@${note.at - t0}`).join(' ')
+    const started = root.filter((note) => note.method === 'turn/started')
+    const completed = root.filter((note) => note.method === 'turn/completed')
+    // The launch turn and A's wake turn, each closed; nothing since (B's relays are B's).
+    assert.equal(started.length, 2, `two root turns (launch, wake): ${timeline}`)
+    assert.equal(completed.length, 2, `both root turns ended while B works: ${timeline}`)
+    assert.ok(completed[1].at - t0 < 12000, `the wake turn ended soon after the wake: ${timeline}`)
+  } finally {
+    await server.shutdown()
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
 test('antigravity sub-agent stats and Stop: a running sub-agent has an open turn and its tokens; Stop cancels it alone', async () => {
   const { LineTransport } = await import('../packages/acp-bridge/src/transport.js')
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-stop-')))

@@ -13,11 +13,24 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../electron/i18n/index.mjs";
 
-const CUSTOMIZE_ROW = '[data-testid="nav-pin-rows"] > [data-nav-item="customize"]';
+const PIN_ROWS = '[data-testid="nav-pin-rows"]';
 // The cds icon font's ArrowInSquare (generated/cds-core shared-frame icon map: ArrowInSquare 57355).
 const IMPORT_GLYPH = String.fromCodePoint(57355);
 // The cds icon font's Atom (the same map: Atom 57368), for the agent cores.
 const CORE_GLYPH = String.fromCodePoint(57368);
+
+export function findNavImportAnchor(container, host, doc = document) {
+  if (!container) return null;
+  const children = [...container.children];
+  const customize = children.find((el) => el.getAttribute?.("data-nav-item") === "customize");
+  if (customize) return { mode: "after", target: customize, styleSource: customize };
+  const more = children.find((el) => el.getAttribute?.("data-nav-item") === "more");
+  if (more) return { mode: "before", target: more, styleSource: more };
+  const lastNav = [...children].reverse().find((el) => el !== host && el.hasAttribute?.("data-nav-item"));
+  if (lastNav) return { mode: "after", target: lastNav, styleSource: lastNav };
+  const fallbackStyle = doc.querySelector("[data-nav-item]");
+  return fallbackStyle ? { mode: "append", target: container, styleSource: fallbackStyle } : null;
+}
 
 export function NavImportRow({ onOpen, onOpenCore }) {
   const [slot, setSlot] = useState(null);
@@ -31,11 +44,18 @@ export function NavImportRow({ onOpen, onOpenCore }) {
     let frame = 0;
     const place = () => {
       frame = 0;
-      const customize = document.querySelector(CUSTOMIZE_ROW);
-      if (!customize) { host.remove(); setSlot(null); return; }
-      if (customize.nextSibling !== host) customize.after(host);
-      const className = customize.className;
-      const iconStyle = customize.querySelector('[data-cds="Icon"]')?.getAttribute("style") ?? "";
+      const container = document.querySelector(PIN_ROWS);
+      const anchor = findNavImportAnchor(container, host, document);
+      if (!anchor) { host.remove(); setSlot(null); return; }
+      if (anchor.mode === "after") {
+        if (anchor.target.nextSibling !== host) anchor.target.after(host);
+      } else if (anchor.mode === "before") {
+        if (anchor.target.previousSibling !== host) anchor.target.before(host);
+      } else if (host.parentNode !== anchor.target) {
+        anchor.target.appendChild(host);
+      }
+      const className = anchor.styleSource.className;
+      const iconStyle = anchor.styleSource.querySelector('[data-cds="Icon"]')?.getAttribute("style") ?? "";
       setSlot((previous) => previous?.className === className && previous.iconStyle === iconStyle ? previous : { className, iconStyle });
     };
     place();

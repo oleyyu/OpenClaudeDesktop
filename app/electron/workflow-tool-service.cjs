@@ -31,8 +31,9 @@ const ACCESS = ["read-only", "workspace-write", "danger-full-access"];
  * @param {(run: object, text: string) => void} [o.notify]  OS notification + whatever else main shows
  * @param {() => {structuredOutput?: false|'outputSchema'}} [o.core]  how the runner gets structured results from the running core
  * @param {(access: string) => Promise<void>} [o.validateAccess]  refuses a Bypass the core/org doesn't allow
- * @param {() => boolean} [o.bypassAllowed]  whether Bypass is still the Mode with its opt-in on: a session's recorded
- *        Bypass gives danger-full-access only then (a Mode change or an opt-out applies before the session's next turn)
+ * @param {(threadId: string) => boolean} [o.bypassAllowed]  whether Bypass is still that session's Mode with its opt-in
+ *        on: a session's recorded Bypass gives danger-full-access only then (a Mode change or an opt-out applies before
+ *        the session's next turn)
  * @param {() => ({engine: "codeDesktop"}|{engine: "native", name?: string, skill?: string}|null)} [o.workflowTool]
  *        the engine that runs the session's workflows now, and the core's own workflow tool on its own engine (the
  *        ultracode reminders name that tool: OpenClaude Desktop's Workflow tool isn't there then)
@@ -87,6 +88,9 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
   // Sessions whose latest turn was started by a scheduled prompt or a Monitor event, not by the user: a workflow it starts
   // is automated, so no earlier typed message is relayed as the request that triggered it (Claude: kind 'automated').
   const automated = new Set();
+  // threadId → texts notice() queued (a Monitor event, a fired scheduled prompt): only the turn that delivers one of
+  // them is automated — queued while the user's own turn runs, it leaves that turn's request and budget alone.
+  const noticeTexts = new Map();
   const delivering = new Set();
   // The plain prompts this service delivered as turns (a fired scheduled prompt), per session: the userMessage item such
   // a turn shows is not the user's own message (observe).
@@ -200,10 +204,24 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     return [...input, reminderItem([reminderTexts(tool).keyword])];
   }
 
+  /**
+   * Finished-run notifications leaving the in-memory queue undelivered (a core switch, a session that isn't this core's
+   * now): their saved copy goes back to workflow-service, so the session's next turn/start carries them
+   * (completionNotices) instead of only the next app launch.
+   */
+  function releaseCompletions(threadId, texts) {
+    for (const text of texts) {
+      const file = completionFiles.get(text);
+      if (!file) continue;
+      completionFiles.delete(text);
+      try { workflowService.requeueCompletionNotice?.(file, threadId, text); } catch { /* still on disk for the next launch */ }
+    }
+  }
   function clearSession(threadId) {
     if (typeof threadId !== "string" || !threadId) return;
     const queued = pending.get(threadId);
-    if (Array.isArray(queued)) for (const text of queued) completionFiles.delete(text);
+    if (Array.isArray(queued)) releaseCompletions(threadId, queued);
+    noticeTexts.delete(threadId);
     turns.delete(threadId);
     pending.delete(threadId);
     deliveredTexts.delete(threadId);
@@ -284,7 +302,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     let access = workflowAccess({ permission: entry?.permission ?? "plan", mode: entry?.mode ?? "code" });
     // A claimed Mode that the turn itself didn't run with never widens access, nor a Bypass the user has since left.
     if (access === "danger-full-access" && !["dangerFullAccess", "danger-full-access"].includes(sandbox)) access = "workspace-write";
-    if (access === "danger-full-access") { let still = false; try { still = bypassAllowed() === true; } catch { still = false; } if (!still) access = "workspace-write"; }
+    if (access === "danger-full-access") { let still = false; try { still = bypassAllowed(threadId) === true; } catch { still = false; } if (!still) access = "workspace-write"; }
     if (access === "workspace-write" && ["readOnly", "read-only"].includes(sandbox)) access = "read-only";
     return ACCESS.includes(access) ? access : "read-only";
   }
@@ -448,9 +466,16 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     for (const text of texts) { delivered.delete(text); delivered.add(text); }
     while (delivered.size > 20) delivered.delete(delivered.values().next().value);
     deliveredTexts.set(threadId, delivered);
+    // A Monitor event or a scheduled prompt among them: this turn is automated (a workflow it starts relays no earlier
+    // typed message and has no "+500k" budget).
+    const fromNotice = noticeTexts.get(threadId);
+    const automatedTurn = !!fromNotice && texts.some((text) => fromNotice.has(text));
+    const wasAutomated = automated.has(threadId);
+    if (automatedTurn) automated.add(threadId);
     try {
       // The session's last turn options (already decorated for its core), with the notification as the input.
       await startTurn(threadId, { ...structuredClone(entry.params), threadId, input: texts.map((text) => ({ type: "text", text, text_elements: [] })) });
+      if (fromNotice) { for (const text of texts) fromNotice.delete(text); if (!fromNotice.size) noticeTexts.delete(threadId); }
       for (const text of texts) {
         const file = completionFiles.get(text);
         if (!file) continue;
@@ -459,8 +484,11 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       }
       return true;
     } catch (error) {
-      if (sessionAllowed(threadId) && turns.get(threadId) === entry) pending.set(threadId, [...texts, ...(pending.get(threadId) ?? [])]);
-      else for (const text of texts) completionFiles.delete(text);
+      if (automatedTurn && !wasAutomated) automated.delete(threadId);
+      // Still this core's session: the texts wait for the next idle moment (a user turn that won the race ends with
+      // turn/completed, which flushes again). Else the saved copies go back to workflow-service for the next turn/start.
+      if (sessionAllowed(threadId)) pending.set(threadId, [...texts, ...(pending.get(threadId) ?? [])]);
+      else { releaseCompletions(threadId, texts); const fromNotice = noticeTexts.get(threadId); if (fromNotice) for (const text of texts) fromNotice.delete(text); }
       console.warn("Workflow notification not delivered yet:", error?.message ?? error);
       return false;
     } finally { delivering.delete(threadId); }
@@ -483,13 +511,15 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     const list = pending.get(threadId) ?? [];
     list.push(text);
     pending.set(threadId, list);
-    automated.add(threadId);
+    const queuedNotices = noticeTexts.get(threadId) ?? new Set();
+    queuedNotices.add(text);
+    noticeTexts.set(threadId, queuedNotices);
     const busy = !!turns.get(threadId)?.params && (delivering.has(threadId) || !!turns.get(threadId)?.active);
     const started = await flush(threadId);
     if (started || busy || !(typeof prompt === "string" && prompt)) return true;
     const waiting = pending.get(threadId) ?? [];
     const index = waiting.lastIndexOf(text);
-    if (index >= 0) waiting.splice(index, 1);
+    if (index >= 0) { waiting.splice(index, 1); if (!waiting.includes(text)) queuedNotices.delete(text); }
     return false;
   }
   /** Whether the session has no turn running or being delivered (and has had a turn in this run, so one can start). */
@@ -498,9 +528,19 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
   /** The core refused a turn/start: the session is idle again. */
   function turnFailed(threadId) { const entry = turns.get(threadId); if (entry) { const { orphans: _kept, completionFiles: _undelivered, ...rest } = entry; turns.set(threadId, { ...rest, active: false }); } }
 
+  /**
+   * The user changed the session's Mode (renderer session-permission): what Bypass checks read (sessionAccess,
+   * bypassAllowed) follows it before the session's next turn/start. Never widens the recorded turn's sandbox.
+   */
+  function setPermission(threadId, { permission, mode } = {}) {
+    const entry = turns.get(threadId);
+    if (!entry || typeof permission !== "string") return;
+    turns.set(threadId, { ...entry, permission, ...(typeof mode === "string" ? { mode } : {}) });
+  }
+
   /** The session's last turn/start options as sent (its sandbox, permissions, model…), or null before its first turn. */
   const turnOptions = (threadId) => { const params = turns.get(threadId)?.params; return params ? structuredClone(params) : null; };
-  return { turnStart, keywordInput, userInput, turnFailed, observe, launch, stop, settled, flush, notice, idle, clearSession, clearForCoreSwitch, sessionAccess, permissionOf: (threadId) => turns.get(threadId)?.permission ?? null, turnOptions, pendingFor: (threadId) => [...(pending.get(threadId) ?? [])] };
+  return { turnStart, keywordInput, userInput, turnFailed, observe, launch, stop, settled, flush, notice, idle, clearSession, clearForCoreSwitch, sessionAccess, setPermission, permissionOf: (threadId) => turns.get(threadId)?.permission ?? null, turnOptions, pendingFor: (threadId) => [...(pending.get(threadId) ?? [])] };
 }
 
 module.exports = { createWorkflowToolService };

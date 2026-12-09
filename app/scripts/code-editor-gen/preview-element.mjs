@@ -463,8 +463,11 @@ return unsafe?{...shown,unsafeDisplay:true}:shown;
       //   screenshot is a data URL with no path (`o !== void 0 && …` renders nothing), so no session file is resolved;
       'c856385e2-aEyDzrcK.js:z': { expr: '() => ({ gone: !1, root: void 0 })', features: ['{ gone: n, root: i }', 'absPath'] },
       'c856385e2-aEyDzrcK.js:l': { expr: '() => null', features: ['surface: s', 'separatorBefore: u', 'reveal: d'] },
-      // - shared-0 ht: fetchAsDocumentAccount; for a URL that is no account document it is `fetch(e, t)` (data URLs never get here).
-      'shared-0-DDOOdL6P.js:ht': { expr: '(e, t) => fetch(e, t)', features: ['"fetchAsDocumentAccount takes a string or a URL"', 'if (a === void 0) return fetch(e, t);'] },
+      // - shared-0 ht: fetchAsDocumentAccount; reads U-2 claude-media:// via main media:data-url (no supportFetchAPI), else fetch(e, t).
+      'shared-0-DDOOdL6P.js:ht': {
+        expr: `async (e, t) => { const u = typeof e === 'string' ? e : e instanceof URL ? e.href : ''; if (u.startsWith('claude-media://')) { const r = await globalThis.desktop?.call?.('media:data-url', { url: u }); const m = typeof r?.dataUrl === 'string' ? /^data:([^,;]*?);base64,(.*)$/is.exec(r.dataUrl) : null; if (!m) return { ok: false, status: 404, blob: async () => new Blob([]) }; const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); const b = new Blob([bytes], { type: m[1] || 'application/octet-stream' }); return { ok: true, status: 200, blob: async () => b }; } return fetch(e, t); }`,
+        features: ['"fetchAsDocumentAccount takes a string or a URL"', 'if (a === void 0) return fetch(e, t);'],
+      },
       // Jf: `claudeai.epitaxy.transcript.element_context_card_expanded` telemetry; the local host sends none.
       'c68c4283d-CWbOoVxS.js:bn': { expr: '() => {}', features: ['"claudeai.epitaxy.transcript.element_context_card_expanded"'] },
       // u: the screenshot's `<src> 2x` srcSet on a HiDPI owner window (over a shared-frame store view-tabs does not

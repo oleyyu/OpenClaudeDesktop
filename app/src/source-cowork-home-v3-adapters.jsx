@@ -177,8 +177,17 @@ export function HomeRelativeTime({ value = 0, unit = 'second', numeric = 'auto',
   const [, tick] = useState(0);
   useEffect(() => {
     if (!updateIntervalInSeconds) return undefined;
-    const timer = setInterval(() => tick((n) => n + 1), updateIntervalInSeconds * 1000);
-    return () => clearInterval(timer);
+    const doc = typeof document !== 'undefined' ? document : null;
+    const bump = () => {
+      if (doc && doc.visibilityState === 'hidden') return;
+      tick((n) => n + 1);
+    };
+    const timer = setInterval(bump, updateIntervalInSeconds * 1000);
+    doc?.addEventListener?.('visibilitychange', bump);
+    return () => {
+      clearInterval(timer);
+      doc?.removeEventListener?.('visibilitychange', bump);
+    };
   }, [updateIntervalInSeconds]);
   let shown = value, shownUnit = unit;
   if (updateIntervalInSeconds && unit === 'second') {

@@ -159,8 +159,9 @@ function workSplit(result, now = 0) {
  * asking (automation).
  */
 // terminalsNow(): the built-in terminal tabs whose foreground program is still running (terminal-service.cjs); they join
-// the same confirmation (a terminal-only quit asks Quit anyway / Cancel).
-function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countNow, mayFindMore = () => false, onChange, skip = () => false, pollMs = 5000, onError = () => {}, terminalsNow = () => 0 }) {
+// the same confirmation (a terminal-only quit asks Quit anyway / Cancel). onCancel(): the user cancelled the quit in the
+// box (a restart waiting on this quit is off).
+function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countNow, mayFindMore = () => false, onChange, skip = () => false, pollMs = 5000, onError = () => {}, terminalsNow = () => 0, onCancel = () => {} }) {
   let allowed = false, prompting = false, checking = false, stopWaiting = null;
   const quit = () => { cancelWait(); allowed = true; app.quit(); };
   function cancelWait() { if (stopWaiting) { const stop = stopWaiting; stopWaiting = null; stop(); } }
@@ -232,10 +233,11 @@ function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countN
     prompting = false;
     if (response === 0) quit();
     else if (agent && response === 1) wait({ skipShells: withShells > 0, shellsAtOpen: withShells });
-    else cancelWait();
+    else { cancelWait(); try { onCancel(); } catch (error) { onError(error); } }
   }
   function handle(event) {
-    if (allowed) return false;
+    // The user's go-ahead covers the one quit it started: used here, so a later quit asks again.
+    if (allowed) { allowed = false; return false; }
     try { if (skip()) return false; } catch {}
     const now = countNow();
     let terminals = 0;
@@ -263,7 +265,10 @@ function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countN
     );
     return true;
   }
-  return { handle, get waiting() { return stopWaiting !== null; }, get prompting() { return prompting; } };
+  // release(): a guard that runs before this one held the quit the go-ahead started (Keep editing in the unsaved-edits
+  // box): the go-ahead is not carried over to a later quit.
+  const release = () => { allowed = false; };
+  return { handle, release, get waiting() { return stopWaiting !== null; }, get prompting() { return prompting; } };
 }
 
 module.exports = { createLiveWork, backgroundSessions, workCounts, workSplit, createQuitGuard };

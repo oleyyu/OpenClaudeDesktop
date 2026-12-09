@@ -78,6 +78,25 @@ function syncNavPins(previous, next) {
     if (changed && !!navPins.get(sessionId) !== !!record.isStarred) navPins.set(sessionId, !!record.isStarred);
   }
 }
+// Official → host (code-bugcheck sidebar-2): a Code row pinned or unpinned in the official store itself (dragged into or out of
+// Pinned: shared-21 drop → shared-39 nD / rD → eD → uD → Jf, which writes only "dframe-starred-code") is written to the session
+// metadata `pinned`, so the next launch's first list (syncNavPins) does not pin a row the user unpinned back. Called by
+// frame-sidebar-nav-body.jsx NavPinsMirror with the official starred ids (shared-39 $f) after each change; the first call is
+// the baseline. Only an id whose starred state changed and now differs from its published record is written: the host's own
+// writes (syncNavPins above) already match the record, so they are not echoed back.
+let observedNavPins = null;
+export function mirrorNavPins(starredIds) {
+  const now = new Set(starredIds ?? []), before = observedNavPins;
+  observedNavPins = now;
+  if (!before || !publishedSessions) return;
+  for (const id of new Set([...before, ...now])) {
+    const pinned = now.has(id);
+    if (before.has(id) === pinned) continue;
+    const record = publishedSessions.get(id);
+    if (!record || !!record.isStarred === pinned) continue;
+    try { void Promise.resolve(live?.updateSessionMetadata?.(id, { pinned })).catch(() => {}); } catch {}
+  }
+}
 
 const renderNothing = () => null;
 const noEffect = () => undefined;

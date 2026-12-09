@@ -129,6 +129,16 @@ export const SUBAGENT_WORKER_EXCLUDED_TOOLS = Object.freeze([
   'present',
 ])
 
+/**
+ * The worker's depth limit: one level at most, lowered by the user's sub-agent depth setting
+ * (dsh-subagent resolveMaxDepth; 0 = no sub-agents at all). A runtime that does not say keeps 1.
+ */
+export function workerMaxDepth(subagents) {
+  let configured
+  try { configured = subagents?.resolveMaxDepth?.(undefined) } catch { configured = undefined }
+  return Number.isInteger(configured) && configured >= 0 ? Math.min(1, configured) : 1
+}
+
 /** Concise persona for lightweight zero-MCP worker subagents. */
 export const SUBAGENT_WORKER_PERSONA = [
   'You are a focused, lightweight coding and research worker subagent.',
@@ -282,7 +292,8 @@ export function installSubagentWorker(ctx, { provider = 'spawn', toolName = SUBA
             parent,
             persona: SUBAGENT_WORKER_PERSONA,
             toolFilter: { exclude: [...SUBAGENT_WORKER_EXCLUDED_TOOLS] },
-            maxDepth: 1,
+            // Never deeper than one level, and never past Settings › Sub-agents maxDepth (0 turns delegation off).
+            maxDepth: workerMaxDepth(subagents),
           }
           const runInBackground = args.run_in_background ?? continuable
           if (runInBackground) {

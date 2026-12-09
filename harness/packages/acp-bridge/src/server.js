@@ -56,6 +56,7 @@ import { appToolsServer, acpAppToolsServer, appToolsLaunchEntry, sessionIdentity
 
 export const BRIDGE_VERSION = '0.1.0'
 const UTILITY_IDLE_MS = 60000
+const DEFAULT_HOST_IDLE_MS = 10 * 60 * 1000
 const CANCEL_GRACE_MS = 10000
 const PLAN_REVIEW = 'plan-review'
 const COMPACTION_WAIT_MS = 15 * 60000
@@ -144,15 +145,56 @@ function protoText(buf, field) {
   return text && !text.includes('\uFFFD') ? text : null
 }
 
+const AGY_DB_CACHE_MAX = 256
+const agyMaxStepCache = new Map()
+const agyWorkflowsCache = new Map()
+
+function agyLruGet(cache, key) {
+  if (!cache.has(key)) return undefined
+  const value = cache.get(key)
+  cache.delete(key)
+  cache.set(key, value)
+  return value
+}
+
+function agyLruSet(cache, key, value, max = AGY_DB_CACHE_MAX) {
+  if (cache.has(key)) cache.delete(key)
+  else if (cache.size >= max) cache.delete(cache.keys().next().value)
+  cache.set(key, value)
+  return value
+}
+
+function agyDbFingerprint(file) {
+  let st
+  try {
+    st = fs.statSync(file)
+  } catch {
+    return null
+  }
+  let walSize = 0
+  let walMtimeMs = 0
+  try {
+    const wal = fs.statSync(`${file}-wal`)
+    walSize = wal.size
+    walMtimeMs = wal.mtimeMs
+  } catch {}
+  return `${st.mtimeMs}:${st.size}:${walSize}:${walSize > 0 ? walMtimeMs : 0}`
+}
+
 function readAgyDbMaxStepIdx(homeDir, sessionId) {
   if (!nodeSqlite?.DatabaseSync || !homeDir || typeof sessionId !== 'string' || !sessionId) return null
   const file = path.join(homeDir, 'conversations', `${sessionId}.db`)
-  if (!fs.existsSync(file)) return -1
+  const fp = agyDbFingerprint(file)
+  if (!fp) return -1
+  const cacheKey = `${file}\0${fp}`
+  const cached = agyLruGet(agyMaxStepCache, cacheKey)
+  if (cached !== undefined) return cached
   let db
   try {
     db = new nodeSqlite.DatabaseSync(file, { readOnly: true, timeout: 150 })
     const row = db.prepare('SELECT MAX(idx) AS maxIdx FROM steps').get()
-    return Number.isInteger(row?.maxIdx) ? row.maxIdx : -1
+    const maxIdx = Number.isInteger(row?.maxIdx) ? row.maxIdx : -1
+    return agyLruSet(agyMaxStepCache, cacheKey, maxIdx)
   } catch {
     return null
   } finally {
@@ -163,7 +205,11 @@ function readAgyDbMaxStepIdx(homeDir, sessionId) {
 function readAgyDbWorkflows(homeDir, sessionId) {
   if (!nodeSqlite?.DatabaseSync || !homeDir || typeof sessionId !== 'string' || !sessionId) return null
   const file = path.join(homeDir, 'conversations', `${sessionId}.db`)
-  if (!fs.existsSync(file)) return null
+  const fp = agyDbFingerprint(file)
+  if (!fp) return null
+  const cacheKey = `${file}\0${fp}`
+  const cached = agyLruGet(agyWorkflowsCache, cacheKey)
+  if (cached !== undefined) return new Map(cached)
   let db
   try {
     db = new nodeSqlite.DatabaseSync(file, { readOnly: true, timeout: 150 })
@@ -185,7 +231,8 @@ function readAgyDbWorkflows(homeDir, sessionId) {
       }
       out.set(callId, agents)
     }
-    return out
+    agyLruSet(agyWorkflowsCache, cacheKey, out)
+    return new Map(out)
   } catch {
     return null
   } finally {
@@ -278,11 +325,23 @@ function interpolate(text, variables) {
 
 /**
  * Serve the Codex app-server protocol on the given streams.
- * @param {{ input: NodeJS.ReadableStream, output: NodeJS.WritableStream, env?: Record<string, string>, adapter: object | null, log?: (line: string) => void }} options
+ * @param {{ input: NodeJS.ReadableStream, output: NodeJS.WritableStream, env?: Record<string, string>, adapter: object | null, log?: (line: string) => void, hostIdleMs?: number }} options
  */
-export function serve({ input, output, env = process.env, adapter, log = (line) => process.stderr.write(`${line}\n`) }) {
+export function serve({ input, output, env = process.env, adapter, log = (line) => process.stderr.write(`${line}\n`), hostIdleMs: hostIdleMsOption }) {
   // Per-server log wrapper so AgentHost instances spawned for this serve() (including adapter login hosts) have a unique identity.
   const serverLog = (line) => log(line)
+  const hostIdleMs = (() => {
+    if (hostIdleMsOption !== undefined && hostIdleMsOption !== null) {
+      const parsed = Number(hostIdleMsOption)
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed
+    }
+    const rawEnv = env?.CODE_DESKTOP_ACP_HOST_IDLE_MS
+    if (rawEnv !== undefined && rawEnv !== null && String(rawEnv).trim() !== '') {
+      const parsed = Number(rawEnv)
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed
+    }
+    return DEFAULT_HOST_IDLE_MS
+  })()
   const program = agentProgram(env, adapter)
   // The agent's own environment: the user's, without OpenClaude Desktop's launch variables.
   const agentEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE'))
@@ -557,6 +616,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       this.deleted = false
       this.openEpoch = 0
       this.releaseTimer = null
+      this.agentLogTimer = null
+      this.hostIdleTimer = null
       this.workflowMisses = new Map()
       this.services = new ClientServices({
         thread: () => this,
@@ -570,7 +631,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           const callId = this.terminalCalls.get(terminalId)
           if (callId) emit(this.projector.commandOutput(callId, chunk, terminalId))
         },
-        onRelease: (terminalId) => { this.terminalCalls.delete(terminalId) },
+        onRelease: (terminalId) => {
+          this.terminalCalls.delete(terminalId)
+          if (!this.services.running().length && !this.running && isThreadActive(this)) scheduleHostIdle(this)
+        },
       })
     }
 
@@ -782,6 +846,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   /** Opens an agent-started turn; `text` is the prompt the agent ran (a cron run's echo), shown as its user message. */
   function startAgentTurn(thread, { text = null, idleClose = false, quietClose = false } = {}) {
     if (thread.running || thread.projector.activeTurn) return false
+    clearHostIdleTimer(thread)
     thread.agentTurn = { startedAtMs: Date.now(), idleClose: Boolean(idleClose), quietClose: Boolean(quietClose), sawReply: false, timer: null, turnId: null }
     thread.usage.turn = null
     const notes = []
@@ -794,7 +859,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   /** Closes an agent-started turn: its usage counts like a prompt's, and queued messages run next. */
-  function endAgentTurn(thread, { status = 'completed', error = null } = {}) {
+  function endAgentTurn(thread, { status = 'completed', error = null, allowReopen = true } = {}) {
     const state = thread.agentTurn
     if (!state || thread.prompt) return
     clearTimeout(state.timer)
@@ -804,7 +869,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     clearTimeout(thread.liveUsage?.timer)
     const prevLiveUsage = thread.liveUsage?.usage ?? null
     thread.liveUsage = null
-    thread.agentTurnUntil = state.idleClose && status === 'completed' ? Date.now() + 60000 : 0
+    thread.agentTurnUntil = allowReopen && state.idleClose && status === 'completed' ? Date.now() + 60000 : 0
     abortTurnRequests(thread, 'Turn ended.')
     const turn = thread.projector.activeTurn
     const toolCalls = turn ? turn.items.filter((item) => !['userMessage', 'agentMessage', 'reasoning', 'plan', 'contextCompaction'].includes(item.type)).length : 0
@@ -837,7 +902,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     warmSpare(thread)
     thread.publishStatus()
     void refreshBackground(thread)
-    setImmediate(() => drainQueue(thread))
+    setImmediate(() => {
+      drainQueue(thread)
+      if (!thread.running) scheduleHostIdle(thread)
+    })
   }
 
   /**
@@ -871,16 +939,24 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
    * prompt stays open (thread.detachedPrompt). What the agent says later (a command ended, one still running) is a turn
    * of its own, closed the same way or when the prompt returns; a new prompt releases the open one at once.
    */
-  function armBackgroundIdle(thread) {
+  const BACKGROUND_IDLE_BACKOFF_MS = [300, 600, 1200, 2500]
+
+  function armBackgroundIdle(thread, { rearm = false } = {}) {
     if (!adapter.backgroundIdle) return
     clearTimeout(thread.backgroundIdleTimer)
     thread.backgroundIdleTimer = null
+    if (!rearm) thread.backgroundIdleBackoff = 0
     if (!thread.prompt && !thread.agentTurn && !thread.detachedPrompt?.suppressedAfterCancel) return
-    let delay = BACKGROUND_IDLE_MS
+    let baseDelay = BACKGROUND_IDLE_MS
     try {
       const custom = adapter.backgroundIdleDelay?.(ctx, thread)
-      if (Number.isFinite(custom) && custom > 0) delay = custom
+      if (Number.isFinite(custom) && custom > 0) baseDelay = custom
     } catch {}
+    const step = rearm
+      ? Math.min((thread.backgroundIdleBackoff ?? 0) + 1, BACKGROUND_IDLE_BACKOFF_MS.length - 1)
+      : 0
+    thread.backgroundIdleBackoff = step
+    const delay = step === 0 ? baseDelay : Math.max(baseDelay, BACKGROUND_IDLE_BACKOFF_MS[step])
     thread.backgroundIdleTimer = setTimeout(() => settleBackgroundIdle(thread), delay)
     thread.backgroundIdleTimer.unref?.()
   }
@@ -905,7 +981,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (suppressedDetached) {
       let suppressedIdle = null
       try { suppressedIdle = adapter.backgroundIdle(ctx, thread) ?? null } catch (error) { log(`background idle: ${error?.message ?? error}`) }
-      if (!suppressedIdle) { armBackgroundIdle(thread); return }
+      if (!suppressedIdle) { armBackgroundIdle(thread, { rearm: true }); return }
+      thread.backgroundIdleBackoff = 0
       suppressedDetached.suppressedAfterCancel = false
       try { adapter.backgroundShown?.(thread, (suppressedIdle.calls ?? []).map((call) => call.toolCallId), ctx) } catch (error) { log(`background shown: ${error?.message ?? error}`) }
       return
@@ -920,7 +997,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const busy = !idle || rootPending || thread.suppress || !turn
       || turn.items.some((item) => item.status === 'inProgress' && !itemIds.has(item.id) && !['agentMessage', 'reasoning', 'userMessage', 'plan'].includes(item.type))
     // Not yet: looked at again while the turn runs (the agent may have gone quiet for a long model call).
-    if (busy) { armBackgroundIdle(thread); return }
+    if (busy) { armBackgroundIdle(thread, { rearm: true }); return }
+    thread.backgroundIdleBackoff = 0
     const notes = []
     // A workflow's call among them: its run goes on (background) and its card keeps following it after the turn ends.
     const workflows = []
@@ -948,7 +1026,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       finishTurn(thread, { status: 'completed', error: null, result: null })
     } else {
       agentTurnUsage(thread)
-      endAgentTurn(thread)
+      endAgentTurn(thread, { allowReopen: false })
     }
   }
 
@@ -988,9 +1066,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       thread.backgroundIdleTimer = null
       agentTurnUsage(thread, result)
       const status = cancelled || thread.agentTurn.cancelRequested ? 'interrupted' : failed ? 'failed' : 'completed'
-      endAgentTurn(thread, { status, ...(status === 'failed' ? { error } : {}) })
+      endAgentTurn(thread, { status, ...(status === 'failed' ? { error } : {}), allowReopen: false })
     }
     thread.publishStatus()
+    if (!thread.running && isThreadActive(thread)) scheduleHostIdle(thread)
   }
 
   /**
@@ -1091,8 +1170,15 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     while (thread.ensuring) { try { await thread.ensuring } catch {} }
     if (closed || thread.closing || threads.get(thread.id) !== thread) throw new RpcError(SERVER_ERROR, 'Session closed.')
     if (options.guard?.() === false) throw new Error('Stopped before the prompt was sent.')
-    thread.ensuring = startHost(thread, options)
-    try { return await thread.ensuring } finally { thread.ensuring = null }
+    clearHostIdleTimer(thread)
+    const starting = startHost(thread, options)
+    thread.ensuring = starting
+    try {
+      return await starting
+    } finally {
+      if (thread.ensuring === starting) thread.ensuring = null
+      if (!thread.running) scheduleHostIdle(thread)
+    }
   }
 
   const sessionMetaFor = (config) => {
@@ -1104,6 +1190,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const ensureOpen = () => {
       if (closed || thread.closing || threads.get(thread.id) !== thread) throw new RpcError(SERVER_ERROR, 'Session closed.')
     }
+    clearHostIdleTimer(thread)
     await prepare()
     ensureOpen()
     settleStale(thread)
@@ -1531,24 +1618,115 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     throw new RpcError(INVALID_PARAMS, `${adapter.name} doesn’t offer the model “${thread.model}” in this session. Pick another model, or check ${adapter.name}’s model settings.`)
   }
 
+  function clearHostIdleTimer(thread) {
+    if (!thread?.hostIdleTimer) return
+    clearTimeout(thread.hostIdleTimer)
+    thread.hostIdleTimer = null
+  }
+
+  function isHostReopenableForIdleReap(thread) {
+    if (!(hostIdleMs > 0) || closed || !thread || thread.closing || thread.deleted || threads.get(thread.id) !== thread) return false
+    if (!hostAlive(thread.host) || !thread.sessionReady) return false
+    if (!thread.host.can('load')) return false
+    if (adapter?.hasSavedSession && !savedSession(thread)) return false
+    if (!((thread.projector?.turns?.length ?? 0) > 0 || (adapter?.hasSavedSession ? savedSession(thread) : false))) return false
+    return true
+  }
+
+  function hasKeepLoadedOrBackgroundWork(thread) {
+    let keep = false
+    try { keep = Boolean(adapter?.keepLoaded?.(thread)) } catch {}
+    return keep || hasBackgroundWork(thread)
+  }
+
+  function canReapIdleHost(thread) {
+    if (!isHostReopenableForIdleReap(thread)) return false
+    if (thread.running || thread.prompt || thread.agentTurn || thread.projector?.activeTurn || (thread.agentTurnUntil ?? 0) > Date.now()) return false
+    if (thread.pending?.size || thread.queue?.length || thread.ensuring) return false
+    if (hasKeepLoadedOrBackgroundWork(thread)) return false
+    return true
+  }
+
+  function scheduleHostIdle(thread) {
+    clearHostIdleTimer(thread)
+    if (!isHostReopenableForIdleReap(thread)) return
+    if (thread.running || thread.prompt || thread.agentTurn || thread.projector?.activeTurn) return
+    if (thread.pending?.size || thread.queue?.length || thread.ensuring) return
+    const now = Date.now()
+    const delay = (thread.agentTurnUntil ?? 0) > now
+      ? Math.max(hostIdleMs, thread.agentTurnUntil - now + 100)
+      : hostIdleMs
+    const timer = setTimeout(async () => {
+      if (thread.hostIdleTimer !== timer) return
+      thread.hostIdleTimer = null
+      if (!isHostReopenableForIdleReap(thread)) return
+      if (thread.running || thread.prompt || thread.agentTurn || thread.projector?.activeTurn || thread.pending?.size || thread.queue?.length || thread.ensuring) return
+      await refreshBackground(thread)
+      if (thread.hostIdleTimer !== null) return
+      if (!isHostReopenableForIdleReap(thread)) return
+      if (thread.running || thread.prompt || thread.agentTurn || thread.projector?.activeTurn || thread.pending?.size || thread.queue?.length || thread.ensuring) return
+      if ((thread.agentTurnUntil ?? 0) > Date.now() || hasKeepLoadedOrBackgroundWork(thread)) {
+        scheduleHostIdle(thread)
+        return
+      }
+      if (!canReapIdleHost(thread)) return
+      const reaping = (async () => {
+        await stopHost(thread)
+        await flushProfileOps(thread)
+      })()
+      thread.ensuring = reaping
+      try {
+        await reaping
+      } catch (error) {
+        log(`idle host stop ${thread.id}: ${error?.message ?? error}`)
+      } finally {
+        if (thread.ensuring === reaping) thread.ensuring = null
+      }
+    }, delay)
+    timer.unref?.()
+    thread.hostIdleTimer = timer
+  }
+
   async function stopHost(thread) {
+    clearHostIdleTimer(thread)
+    if (thread.agentLogTimer) {
+      clearInterval(thread.agentLogTimer)
+      thread.agentLogTimer = null
+    }
     const host = thread.host
     thread.host = null
     thread.hostKey = null
     thread.sessionReady = false
     if (!host) return
+    // Requests already waiting when the stop began belong to the stopped process (or its interrupted turn).
+    const stale = new Set(thread.pending.values())
     host.sessions.delete(thread.id)
     try { if (host.can('close') && hostAlive(host)) await host.call('session/close', { sessionId: thread.id }, 5000) } catch {}
     await host.stop()
     // Intentional stop cleared thread.host before host.stop(), so onHostExit skipped settlement: settle any remaining
     // pending requests, agentTurn, running delegates, and workflows that depended on the stopped host process.
-    for (const entry of [...thread.pending.values()]) entry.abort('The agent stopped.')
+    // A stop that is not awaited (the interrupt grace path) can finish after the next turn already started a new
+    // process: that process's approvals, agent turn and delegates are not the stopped one's (same guard as onHostExit).
+    const replaced = Boolean(thread.host) && thread.host !== host
+    for (const entry of [...thread.pending.values()]) {
+      if (!replaced || stale.has(entry) || entry.host === host) entry.abort('The agent stopped.')
+    }
+    if (replaced) return
+    if (thread.agentLogTimer) {
+      clearInterval(thread.agentLogTimer)
+      thread.agentLogTimer = null
+    }
     if (thread.agentTurn) endAgentTurn(thread, { status: 'interrupted' })
     settleLiveDelegatesOnHostGone(thread, 'interrupted')
   }
 
   function onHostExit(thread, host, info) {
     if (thread.host !== host) return
+    clearHostIdleTimer(thread)
+    if (thread.agentLogTimer) {
+      clearInterval(thread.agentLogTimer)
+      thread.agentLogTimer = null
+    }
     thread.host = null
     thread.hostKey = null
     thread.sessionReady = false
@@ -1633,6 +1811,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (delegate.callId) updateDelegateCall(thread, delegate.callId, id, status)
       else notifyDelegateSettled(id, status, { hadTurnCompleted: false, hasCallId: false })
     }
+    if (!hasRunningDelegates(thread) && !thread.running && isThreadActive(thread)) scheduleHostIdle(thread)
   }
 
   /** The spawning call of a delegate: the one naming its task, else the latest that names no child yet. */
@@ -2081,6 +2260,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     notify('thread/status/changed', { threadId: id, status: { type: 'idle' } })
     if (delegate.callId) updateDelegateCall(thread, delegate.callId, id, 'interrupted')
     notifyDelegateSettled(id, 'interrupted', { hadTurnCompleted, hasCallId: Boolean(delegate.callId) })
+    if (!hasRunningDelegates(thread) && !thread.running && isThreadActive(thread)) scheduleHostIdle(thread)
   }
 
   /** A delegate's live child (its relayed calls) once it rests: its turn ends and reading it loads the conversation. */
@@ -2148,7 +2328,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         if (settling) notifyDelegateSettled(delegate.id, status, { hadTurnCompleted, hasCallId: Boolean(delegate.callId) })
         if (!settling) waiting++
       }
-      if (!waiting) { clearInterval(thread.subagentTimer); thread.subagentTimer = null }
+      if (!waiting) {
+        clearInterval(thread.subagentTimer)
+        thread.subagentTimer = null
+        if (!thread.running && isThreadActive(thread)) scheduleHostIdle(thread)
+      }
     }, 2000)
     thread.subagentTimer.unref?.()
   }
@@ -2321,22 +2505,25 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (rawUpdate.status === 'completed' || rawUpdate.status === 'failed') void finishDetachedWorkflow(thread, detachedId, rawUpdate)
       return
     }
+    const rootWork = !filtered.child && !filtered.drop && (AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate) || AGENT_WORK_UPDATES.has(filtered.update?.sessionUpdate))
     // A sub-agent's, dropped background-command's, or non-work metadata update is not the root at work: never keep an idle root's turn open.
-    if (!filtered.child && !filtered.drop && (AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate) || AGENT_WORK_UPDATES.has(filtered.update?.sessionUpdate))) armBackgroundIdle(thread)
+    if (rootWork) armBackgroundIdle(thread)
     // A run the agent starts by itself (Qwen's cron and /loop runs echo their prompt first): its own turn.
     if (filtered.agentTurn && !thread.suppress && !thread.detachedPrompt?.suppressedAfterCancel) {
       if (!thread.prompt && !thread.projector.activeTurn && startAgentTurn(thread, filtered.agentTurn)) armAgentTurnClose(thread, false)
       return
     }
-    // A run with no end signal that went on after it was closed (a slow tool start): it reopens.
-    if (!filtered.drop && !thread.suppress && !thread.prompt && !thread.projector.activeTurn && !thread.detachedPrompt?.suppressedAfterCancel && thread.agentTurnUntil > Date.now() && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) startAgentTurn(thread, { idleClose: true, quietClose: !adapter.agentTurnLog })
-    if (thread.agentTurn) {
-      if (rawUpdate?.sessionUpdate === 'agent_message_chunk') thread.agentTurn.sawReply = true
-      else if (rawUpdate?.sessionUpdate === 'tool_call') thread.agentTurn.sawReply = false
+    // A run with no end signal that went on after it was closed (a slow tool start): it reopens for root work only.
+    // Relayed sub-agent / workflow-agent updates (filtered.child) never belong to the root conversation.
+    if (rootWork && !thread.suppress && !thread.prompt && !thread.projector.activeTurn && !thread.detachedPrompt?.suppressedAfterCancel && !(thread.spontaneousBlockedUntil && Date.now() < thread.spontaneousBlockedUntil) && thread.agentTurnUntil > Date.now()) startAgentTurn(thread, { idleClose: true, quietClose: !adapter.agentTurnLog })
+    if (thread.agentTurn && !filtered.child && !filtered.drop) {
+      const workKind = filtered.update?.sessionUpdate ?? rawUpdate?.sessionUpdate
+      if (workKind === 'agent_message_chunk') thread.agentTurn.sawReply = true
+      else if (workKind === 'tool_call') thread.agentTurn.sawReply = false
     }
-    if (thread.agentTurn?.idleClose) armAgentTurnClose(thread, Boolean(filtered.usage))
+    if (thread.agentTurn?.idleClose && (rootWork || (!filtered.child && Boolean(filtered.usage)))) armAgentTurnClose(thread, Boolean(filtered.usage))
     if (filtered.usage) thread.usage.turn = addUsage(thread.usage.turn, normalizeUsage(filtered.usage))
-    if (!thread.suppress && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) scheduleLiveUsage(thread)
+    if (!thread.suppress && rootWork) scheduleLiveUsage(thread)
     if (filtered.mode && !thread.suppress) { if (filtered.mode === adapter.modeIds?.plan && thread.acp.mode !== filtered.mode && !isReadOnlyMode(thread.permission.mode)) agentEnteredPlan(thread); thread.acp.mode = filtered.mode }
     if (filtered.compaction && !thread.suppress) onCompaction(thread, filtered.compaction)
     if (filtered.goal !== undefined && !thread.suppress) applyGoal(thread, filtered.goal)
@@ -2900,7 +3087,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const isFailed = !isStopped && update?.status === 'failed'
     if (!isStopped) thread.lastBackgroundEndedAt = Date.now()
     abortWorkflowPending(thread, { itemId: workflow.itemId, runId: existingRun?.runId ?? existingRun?.id ?? null }, isStopped ? 'Workflow stopped.' : 'Workflow ended.')
-    if (existingRun?.status !== 'running') return
+    if (existingRun?.status !== 'running') {
+      if (!thread.detachedWorkflows?.size && !thread.running && isThreadActive(thread)) scheduleHostIdle(thread)
+      return
+    }
     const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : null
     if (host && adapter.workflowTasks && adapter.workflowFromTask) {
       try {
@@ -2933,6 +3123,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
     }
     if (next && next !== run) setWorkflowRun(thread, workflow.itemId, next)
+    if (!thread.detachedWorkflows?.size && !thread.running && isThreadActive(thread)) scheduleHostIdle(thread)
   }
 
   /** A run's new state on its item, re-announced (item/started while the call runs, else item/completed). */
@@ -2960,7 +3151,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const call = thread.projector.calls.get(itemId)
     if (call && call.item.id === itemId) call.item = item
     notify(item.status === 'inProgress' ? 'item/started' : 'item/completed', { item, threadId: thread.id, turnId: found.turn.id })
-    if (!thread.running) thread.save()
+    if (!thread.running) {
+      thread.save()
+      if (run?.status && run.status !== 'running' && isThreadActive(thread)) scheduleHostIdle(thread)
+    }
   }
 
   function updateWorkflow(thread, toolCallId) {
@@ -3600,6 +3794,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let wake = null
     const entry = {
       flag, toolCallId, turnId: typeof params?.turnId === 'string' ? params.turnId : null, threadId: requestThreadId, detached: false,
+      host: thread.host ?? null,
       rootTurnId: thread.projector.activeTurn?.id ?? thread.prompt?.turnId ?? null,
       workflow: Boolean(meta?.workflow),
       workflowAgentId: meta?.workflowAgentId ?? null,
@@ -3641,6 +3836,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         wake?.()
       },
     }
+    clearHostIdleTimer(thread)
     thread.pending.set(request.id, entry)
     thread.publishStatus()
     try {
@@ -3656,6 +3852,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     } finally {
       thread.pending.delete(request.id)
       thread.publishStatus()
+      if (!thread.pending.size && !thread.running && isThreadActive(thread)) scheduleHostIdle(thread)
     }
   }
 
@@ -4317,6 +4514,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.detachedCancelled = null
     if (thread.detachedPrompt?.suppressedAfterCancel) thread.detachedPrompt.suppressedAfterCancel = false
     thread.spontaneousBlockedUntil = 0
+    clearHostIdleTimer(thread)
     thread.prompt = state
     thread.publishStatus()
     thread.remember({ lastPromptAt: Date.now(), preview: thread.meta.preview || inputText(input).slice(0, 200) })
@@ -4715,7 +4913,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (!isThreadActive(thread)) return
       thread.publishStatus()
       // Queued messages run next, in order (Codex runs its queue after a turn, also a stopped one).
-      setImmediate(() => drainQueue(thread))
+      setImmediate(() => {
+        drainQueue(thread)
+        if (!thread.running) scheduleHostIdle(thread)
+      })
     })
     // A shutdown waits for the turn's usage (the runner's bridge exits right after its last agent's turn).
     usageSettles.add(settling)
@@ -4725,7 +4926,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   function drainQueue(thread) {
     if (!isThreadActive(thread)) return
     if (adapter.agentTurnLog && !thread.prompt && !thread.agentTurn && thread.queue.length) pollAgentTurns(thread)
-    if (thread.prompt || thread.agentTurn || thread.closing || !thread.queue.length) return
+    if (thread.prompt || thread.agentTurn || thread.closing || !thread.queue.length) {
+      if (!thread.running && !thread.closing && !thread.queue.length) scheduleHostIdle(thread)
+      return
+    }
     const next = thread.queue.shift()
     notify('thread/queue/changed', { threadId: thread.id })
     void runTurn(thread, { input: next.input, clientId: next.clientUserMessageId, turnId: next.turnId })
@@ -4797,7 +5001,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         }
       } else if (hadCompactPending) {
         thread.publishStatus()
-        setImmediate(() => drainQueue(thread))
+        setImmediate(() => {
+          drainQueue(thread)
+          if (!thread.running) scheduleHostIdle(thread)
+        })
       }
       return
     }
@@ -4957,6 +5164,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     setImmediate(() => { warnPermission(thread); warnFolder(thread, folderMessages) })
     // The next /clear or New session in this folder starts on a warm process.
     warmSpare(thread)
+    if (!thread.running) scheduleHostIdle(thread)
     return thread
   }
 
@@ -5206,6 +5414,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   function evictThread(id, live, reason = 'Session closed.') {
     bumpCloseGen(id)
+    clearHostIdleTimer(live)
+    if (live?.agentLogTimer) {
+      clearInterval(live.agentLogTimer)
+      live.agentLogTimer = null
+    }
     if (threads.get(id) === live) threads.delete(id)
     if (opening.get(id)?.thread === live) opening.delete(id)
     return closeThread(live, reason)
@@ -5469,6 +5682,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       thread.save()
       thread.remember()
+      if (!thread.running) scheduleHostIdle(thread)
     } catch (error) {
       if (thread.replayHost === host) thread.replayHost = null
       void host.stop()
@@ -5566,6 +5780,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (thread.closing) return thread.closing
     thread.compactPending = null
     cancelReleaseWhenSettled(thread)
+    clearHostIdleTimer(thread)
     clearInterval(thread.agentLogTimer)
     thread.agentLogTimer = null
     clearInterval(thread.subagentTimer)
@@ -5722,16 +5937,42 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     return thread.projector.turns
   }
 
+  const RUNNER_FOLDERS_CACHE_MS = 3000
+  let runnerFoldersCache = null
+
   /** Workflow runners' folders: {pid, dir, threads: index.json's threads}. */
   function runnerFolders() {
+    const now = Date.now()
+    let dirMtimeMs = -1
+    try { dirMtimeMs = fs.statSync(runsDir).mtimeMs } catch {}
+    if (dirMtimeMs < 0) {
+      runnerFoldersCache = { at: now, dirMtimeMs: -1, subMtimes: [], folders: [] }
+      return []
+    }
+    if (
+      runnerFoldersCache
+      && runnerFoldersCache.dirMtimeMs === dirMtimeMs
+      && now - runnerFoldersCache.at < RUNNER_FOLDERS_CACHE_MS
+      && runnerFoldersCache.subMtimes.every(([subDir, subMtime]) => {
+        try { return fs.statSync(subDir).mtimeMs === subMtime } catch { return false }
+      })
+    ) {
+      return runnerFoldersCache.folders
+    }
     let names = []
     try { names = fs.readdirSync(runsDir) } catch { return [] }
-    return names.filter((name) => /^\d+$/.test(name)).map((name) => {
+    const subMtimes = []
+    const folders = names.filter((name) => /^\d+$/.test(name)).map((name) => {
       const dir = path.join(runsDir, name)
+      let subMtime = -1
+      try { subMtime = fs.statSync(dir).mtimeMs } catch {}
+      subMtimes.push([dir, subMtime])
       let threads = {}
       try { threads = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'))?.threads ?? {} } catch {}
       return { pid: Number(name), dir, threads: threads && typeof threads === 'object' ? threads : {} }
     })
+    runnerFoldersCache = { at: now, dirMtimeMs, subMtimes, folders }
+    return folders
   }
   const processAlive = (pid) => { try { process.kill(pid, 0); return true } catch (error) { return error?.code === 'EPERM' } }
   let lastSweep = 0
@@ -5739,14 +5980,16 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   async function sweepRunnerFolders() {
     if (runnerRole || Date.now() - lastSweep < 60000) return
     lastSweep = Date.now()
+    let swept = false
     for (const folder of runnerFolders()) {
       if (folder.pid === process.pid || processAlive(folder.pid)) continue
       for (const [id, meta] of Object.entries(folder.threads)) {
         if (!meta || meta.deleted || meta.source === 'agent') continue
         try { await removeAgentSession(id, meta.agentCwd ?? meta.cwd ?? os.homedir()) } catch (error) { log(`workflow agent ${id}: ${error?.message ?? error}`) }
       }
-      try { fs.rmSync(folder.dir, { recursive: true, force: true }) } catch {}
+      try { fs.rmSync(folder.dir, { recursive: true, force: true }); swept = true } catch {}
     }
+    if (swept) runnerFoldersCache = null
   }
 
   /** Throwaway bridge sessions (side questions, model discovery, prompt preview) never belong in the sidebar. */
@@ -5762,15 +6005,18 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   async function listThreads(params) {
     const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat())
+    const targetParentId = typeof params?.codeDesktop?.parentThreadId === 'string' && params.codeDesktop.parentThreadId
+      ? params.codeDesktop.parentThreadId
+      : null
     // Workflow agents' sessions (a runner's folder, live or not yet swept) are never the user's.
     const workflowAgents = new Set(runnerRole ? [] : runnerFolders().flatMap((folder) => Object.keys(folder.threads)))
     void sweepRunnerFolders().catch(() => {})
     const wantArchived = params.archived === true
     const kinds = Array.isArray(params.sourceKinds) ? params.sourceKinds : null
-    const wantSub = kinds?.some((kind) => String(kind).startsWith('subAgent'))
-    const wantMain = !kinds || kinds.some((kind) => !String(kind).startsWith('subAgent'))
-    // The agent's own sessions join the index (sessions started in its CLI show up too).
-    if (wantMain) {
+    const wantSub = kinds ? kinds.some((kind) => String(kind).startsWith('subAgent')) : Boolean(targetParentId)
+    const wantMain = targetParentId ? Boolean(kinds?.some((kind) => !String(kind).startsWith('subAgent'))) : (!kinds || kinds.some((kind) => !String(kind).startsWith('subAgent')))
+    // The agent's own sessions join the index (sessions started in its CLI show up too); external CLI sessions never have a parentThreadId.
+    if (wantMain && !targetParentId) {
       try {
         for (const session of await listAgentSessions()) {
           if (!session?.sessionId || store.has(session.sessionId) || workflowAgents.has(session.sessionId) || isEphemeralSession(session)) continue
@@ -5782,7 +6028,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
     // The agent's own archive flag (adapter.sessionStates: Kimi's web UI and CLI archive sessions too): the more recent
     // change wins, here or there.
-    if (wantMain && adapter?.sessionStates) {
+    if (wantMain && !targetParentId && adapter?.sessionStates) {
       let states = null
       try { states = adapter.sessionStates(ctx) } catch (error) { log(`session states: ${error?.message ?? error}`) }
       for (const [id, state] of states ?? []) {
@@ -5800,7 +6046,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
     }
     let rows = store.ids().map((id) => [id, store.get(id)]).filter(([, meta]) => !meta.deleted && !meta.hidden && !isEphemeralSession(meta) && Boolean(meta.archived) === wantArchived)
-    rows = rows.filter(([, meta]) => (meta.subagent ? wantSub : wantMain))
+    if (kinds) rows = rows.filter(([, meta]) => (meta.subagent ? wantSub : wantMain))
+    else if (!targetParentId) rows = rows.filter(([, meta]) => !meta.subagent)
+    if (targetParentId) rows = rows.filter(([, meta]) => meta.parentThreadId === targetParentId)
     if (cwdFilter) rows = rows.filter(([, meta]) => cwdFilter.has(meta.cwd))
     let data = rows.map(([id]) => threadObject(id)).filter((thread) => thread.preview || thread.name || threads.get(thread.id)?.projector.turns.length)
     const term = typeof params.searchTerm === 'string' ? params.searchTerm.trim().toLowerCase() : ''
@@ -7008,6 +7256,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'turn/start': {
         if (params.outputSchema) throw new RpcError(INVALID_PARAMS, `${adapter?.name ?? 'This core'} cannot enforce an output schema.`)
         const thread = assertOpenThread(await openThread(requireId(params.threadId)))
+        clearHostIdleTimer(thread)
         applySettings(thread, params)
         if (spare && hostAlive(spare.host)) spare.touch()
         const turnId = `turn-${randomUUID()}`
@@ -7122,6 +7371,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const instructions = adapter.compactInstructions && typeof params.codeDesktop?.instructions === 'string' ? params.codeDesktop.instructions.replace(/\s+/g, ' ').trim().slice(0, 4000) : ''
         const prompt = instructions ? `${adapter.compactCommand} ${instructions}` : adapter.compactCommand
         const pendingCompact = Symbol('compact')
+        clearHostIdleTimer(thread)
         thread.compactPending = pendingCompact
         setImmediate(() => {
           if (thread.compactPending !== pendingCompact) return
@@ -7239,6 +7489,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'thread/queue/add': {
         const thread = assertOpenThread(await openThread(requireId(params.threadId)))
         const entry = { id: randomUUID(), input: Array.isArray(params.input) ? params.input : [], clientUserMessageId: typeof params.clientUserMessageId === 'string' ? params.clientUserMessageId : null }
+        clearHostIdleTimer(thread)
         thread.queue.push(entry)
         notify('thread/queue/changed', { threadId: thread.id })
         setImmediate(() => drainQueue(thread))
@@ -7254,6 +7505,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         if (index < 0) throw invalidParams('That queued message already started.')
         thread.queue.splice(index, 1)
         notify('thread/queue/changed', { threadId: thread.id })
+        if (!thread.queue.length && !thread.running) scheduleHostIdle(thread)
         return {}
       }
       case 'thread/queue/update': {
@@ -7342,10 +7594,12 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         if (!term && live && adapter.stopBackground) {
           let terminated = false
           try { terminated = (await adapter.stopBackground(live, String(params.processId ?? ''))) === true } catch (error) { log(`stop background: ${error?.message ?? error}`) }
+          if (terminated && !live.running && isThreadActive(live)) scheduleHostIdle(live)
           return { terminated }
         }
         if (!term || term.exit) return { terminated: false }
         live.services.kill(term)
+        if (!live.services.running().length && !live.running && isThreadActive(live)) scheduleHostIdle(live)
         return { terminated: true }
       }
       case 'codeDesktop/workflow/stop': {
@@ -7746,6 +8000,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     mcpLogins.clear()
     mcpProbeAbort.abort()
     const live = [...threads.values()]
+    for (const thread of live) clearHostIdleTimer(thread)
     // The workflow runner's bridge exits right after its last agent's turn: turns whose usage is still being read
     // (settleUsage) are counted first, in the ledger (the runner's outbox), 5 s at most. The app's bridge stops at once.
     const settled = runnerRole && usageSettles.size ? Promise.race([Promise.allSettled([...usageSettles]), new Promise((resolve) => { const timer = setTimeout(resolve, 5000); timer.unref?.() })]) : Promise.resolve()
@@ -7760,6 +8015,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const previews = [...activePreviews]
       activePreviews.clear()
       store.flush()
+      ledger.flush()
       const loginPrefix = path.join(stateDir, 'login-')
       const stopServerHosts = async () => {
         const stopped = await stopHosts((host) => host.log === serverLog)
@@ -7783,6 +8039,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       ]).then(() => stopServerHosts())
     }).then(() => {
       store.flush()
+      ledger.flush()
     })
     return shuttingDown
   }

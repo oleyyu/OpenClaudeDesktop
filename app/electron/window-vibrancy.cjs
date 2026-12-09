@@ -192,11 +192,20 @@ function createWindowVibrancy({
   // B / V: the native add-on's tint and glass (only the glass owner's reach the add-on).
   function clearTint(window) {
     const state = states.get(window);
-    if (state) state.tint = undefined;
+    if (state) {
+      state.tint = undefined;
+      state.appliedTint = undefined;
+      state.appliedTintWidth = undefined;
+    }
     if (glassOwner && glassOwner !== window) return;
     try { v?.clearTint?.(); } catch (error) { log.warn?.("[window-vibrancy] the native add-on failed while taking the tint off the glass under the sidebar", { errorType: error?.name ?? typeof error }); }
   }
   function hideGlass(window) {
+    const state = states.get(window);
+    if (state) {
+      state.appliedTint = undefined;
+      state.appliedTintWidth = undefined;
+    }
     if (glassOwner !== window) return;
     glassOwner = null;
     try { v?.hide(); } catch (error) { log.warn?.("[window-vibrancy] the app's native add-on failed while removing the glass under the sidebar; the glass may stay in the window until the app is quit", { errorType: error?.name ?? typeof error }); }
@@ -207,6 +216,9 @@ function createWindowVibrancy({
     const state = states.get(window);
     states.delete(window);
     if (!state) return;
+    state.glassSuspended = false;
+    state.appliedTint = undefined;
+    state.appliedTintWidth = undefined;
     try {
       if (state.material !== null) log.info?.("[window-vibrancy] material switched off");
       hideGlass(window);
@@ -222,6 +234,30 @@ function createWindowVibrancy({
     if (!watched.has(window)) {
       watched.add(window);
       window.once("closed", () => { if (states.has(window)) { hideGlass(window); states.delete(window); } });
+      if (typeof window.on === "function") {
+        const suspendGlass = () => {
+          const state = states.get(window);
+          if (state?.material !== GLASS || state.glassSuspended) return;
+          state.glassSuspended = true;
+          state.appliedTint = undefined;
+          state.appliedTintWidth = undefined;
+          if (glassOwner === window) hideGlass(window);
+        };
+        const resumeGlass = () => {
+          const state = states.get(window);
+          if (state?.material !== GLASS || !state.glassSuspended) return;
+          state.glassSuspended = false;
+          if (!live(state.win)) return;
+          if (glassOwner && glassOwner !== window) switchOff(glassOwner);
+          glassOwner = window;
+          if (!showGlass(state)) { switchOff(window); return; }
+          if (state.tint !== undefined && !applyTint(state)) clearTint(window);
+        };
+        window.on("hide", suspendGlass);
+        window.on("minimize", suspendGlass);
+        window.on("show", resumeGlass);
+        window.on("restore", resumeGlass);
+      }
     }
     const contents = window.webContents;
     if (!watchedContents.has(contents)) {
@@ -251,6 +287,8 @@ function createWindowVibrancy({
   }
   // I: the add-on shows the glass; without one the answer is no.
   function showGlass(state) {
+    state.appliedTint = undefined;
+    state.appliedTintWidth = undefined;
     const { behind, appKitSidebar } = state;
     const width = strip(state).width * state.win.webContents.getZoomFactor() + (appKitSidebar ? 0 : GLASS_WIDER), number = windowNumber(state.win);
     try {
@@ -263,8 +301,22 @@ function createWindowVibrancy({
   // L: tint the glass with the state's tint; false when it cannot.
   function applyTint(state) {
     const { sidebar, cap, width } = strip(state);
-    if (state.tint === undefined || typeof v?.setTint !== "function" || sidebar > cap) return false;
-    try { return v.setTint({ rgba: state.tint, width: width * state.win.webContents.getZoomFactor() }) === true; } catch (error) {
+    if (state.tint === undefined || typeof v?.setTint !== "function" || sidebar > cap) {
+      state.appliedTint = undefined;
+      state.appliedTintWidth = undefined;
+      return false;
+    }
+    if (state.glassSuspended === true) return true;
+    const targetWidth = width * state.win.webContents.getZoomFactor();
+    if (state.appliedTint === state.tint && state.appliedTintWidth === targetWidth) return true;
+    try {
+      const ok = v.setTint({ rgba: state.tint, width: targetWidth }) === true;
+      state.appliedTint = ok ? state.tint : undefined;
+      state.appliedTintWidth = ok ? targetWidth : undefined;
+      return ok;
+    } catch (error) {
+      state.appliedTint = undefined;
+      state.appliedTintWidth = undefined;
       if (!told.tintFailed.has(state.win)) { told.tintFailed.add(state.win); log.warn?.("[window-vibrancy] the native add-on failed while tinting the glass under the sidebar; the tint is taken off", { errorType: error?.name ?? typeof error }); }
       return false;
     }
@@ -313,6 +365,7 @@ function createWindowVibrancy({
       // One glass for the app: another window's goes first (host, several main windows).
       if (glassOwner && glassOwner !== window) switchOff(glassOwner);
       glassOwner = window;
+      state.glassSuspended = false;
       if (!showGlass(state)) {
         switchOff(window);
         const toldNo = appKit ? told.appKitOld : told.noGlass;

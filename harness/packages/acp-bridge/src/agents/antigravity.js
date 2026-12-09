@@ -16,6 +16,7 @@
 
 import { spawn, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { readJsonFile, normalizeMcpServer, scanSkills, projectDirs } from '../catalog.js'
@@ -25,9 +26,59 @@ const CONTEXT_WINDOW = 1048576
 
 // node:sqlite is built into Node 22+ / Electron 44 (DatabaseSync readOnly); loaded once at module init.
 let sqlite = null
-const sqliteReady = import('node:sqlite').then((mod) => { sqlite = mod }).catch(() => {})
+try { sqlite = createRequire(import.meta.url)('node:sqlite') } catch {}
+const sqliteReady = sqlite ? Promise.resolve() : import('node:sqlite').then((mod) => { sqlite = mod }).catch(() => {})
+void sqliteReady
 const SQLITE_BUSY_TIMEOUT_MS = 150
 const openReadOnlyDb = (file) => new sqlite.DatabaseSync(file, { readOnly: true, timeout: SQLITE_BUSY_TIMEOUT_MS })
+
+const DB_CACHE_MAX = 256
+const maxStepIdxCache = new Map()
+const checkpointInfoCache = new Map()
+const backgroundStateCache = new Map()
+const subagentRawStateCache = new Map()
+const workflowsDbCache = new Map()
+const agentFactsRawCache = new Map()
+
+function lruGet(cache, key) {
+  if (!cache.has(key)) return undefined
+  const value = cache.get(key)
+  cache.delete(key)
+  cache.set(key, value)
+  return value
+}
+
+function lruSet(cache, key, value, max = DB_CACHE_MAX) {
+  if (cache.has(key)) cache.delete(key)
+  else if (cache.size >= max) cache.delete(cache.keys().next().value)
+  cache.set(key, value)
+  return value
+}
+
+function statDbFile(file) {
+  let st
+  try {
+    st = fs.statSync(file)
+  } catch {
+    return null
+  }
+  let walSize = 0
+  let walMtimeMs = 0
+  try {
+    const wal = fs.statSync(`${file}-wal`)
+    walSize = wal.size
+    walMtimeMs = wal.mtimeMs
+  } catch {}
+  const activeWalMtime = walSize > 0 ? walMtimeMs : 0
+  return {
+    fingerprint: `${st.mtimeMs}:${st.size}:${walSize}:${activeWalMtime}`,
+    touchedMs: Math.max(st.mtimeMs, activeWalMtime),
+  }
+}
+
+export function dbFingerprint(file) {
+  return statDbFile(file)?.fingerprint ?? null
+}
 
 function readVarint(buf, offset) {
   let value = 0
@@ -237,13 +288,18 @@ export function readAntigravityContextBreakdown(env, sessionId, { mcpServerNames
 export function readAntigravityMaxStepIdx(env, sessionId) {
   if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
-  if (!fs.existsSync(file)) return -1
+  const stat = statDbFile(file)
+  if (!stat) return -1
+  const cacheKey = `${file}\0${stat.fingerprint}`
+  const cached = lruGet(maxStepIdxCache, cacheKey)
+  if (cached !== undefined) return cached
   let db
   try {
     db = openReadOnlyDb(file)
     const row = db.prepare('SELECT MAX(idx) AS maxIdx FROM steps').get()
     const maxIdx = row?.maxIdx
-    return Number.isInteger(maxIdx) ? maxIdx : -1
+    const result = Number.isInteger(maxIdx) ? maxIdx : -1
+    return lruSet(maxStepIdxCache, cacheKey, result)
   } catch {
     return null
   } finally {
@@ -251,7 +307,7 @@ export function readAntigravityMaxStepIdx(env, sessionId) {
   }
 }
 
-function readSessionUsageFromDb(db, { since = 0, afterIdx = null } = {}) {
+function readSessionUsageFromDb(db, { since = 0, afterIdx = null, includeModel = true } = {}) {
   const hasWatermark = Number.isInteger(afterIdx)
   let rows
   try {
@@ -270,18 +326,18 @@ function readSessionUsageFromDb(db, { since = 0, afterIdx = null } = {}) {
     if (!hasWatermark && since > 0 && (!parsed.startedAtMs || parsed.startedAtMs + 2000 < since)) continue
     entries.push({ idx: row.idx, stepType: Number.isInteger(row.step_type) ? row.step_type : null, ...parsed })
   }
-  const model = readConversationModel(db)
+  const model = includeModel ? readConversationModel(db) : null
   return { entries, model }
 }
 
-export function readAntigravitySessionUsage(env, sessionId, { since = 0, afterIdx = null } = {}) {
+export function readAntigravitySessionUsage(env, sessionId, { since = 0, afterIdx = null, includeModel = true } = {}) {
   if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
   if (!fs.existsSync(file)) return null
   let db
   try {
     db = openReadOnlyDb(file)
-    return readSessionUsageFromDb(db, { since, afterIdx })
+    return readSessionUsageFromDb(db, { since, afterIdx, includeModel })
   } catch {
     return null
   } finally {
@@ -401,10 +457,15 @@ function readCheckpointFromDb(db, checkpointIdx, { mcpServerNames = [] } = {}) {
   return { checkpointIdx, prevUsed, ckSum, postUsed, ckUsage }
 }
 
-function readLatestCheckpointInfo(env, sessionId, { mcpServerNames = [] } = {}) {
+export function readLatestCheckpointInfo(env, sessionId, { mcpServerNames = [] } = {}) {
   if (!sqlite?.DatabaseSync || !env || typeof sessionId !== 'string' || !sessionId) return null
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
-  if (!fs.existsSync(file)) return null
+  const stat = statDbFile(file)
+  if (!stat) return null
+  const mcpKey = mcpServerNames.length ? [...mcpServerNames].sort().join('\0') : ''
+  const cacheKey = `${file}\0${stat.fingerprint}\0${mcpKey}`
+  const cached = lruGet(checkpointInfoCache, cacheKey)
+  if (cached !== undefined) return { ...cached }
   let db
   try {
     db = openReadOnlyDb(file)
@@ -426,9 +487,13 @@ function readLatestCheckpointInfo(env, sessionId, { mcpServerNames = [] } = {}) 
     } catch {}
     if (Number.isInteger(checkpointIdx) && (lastUsageIdx === null || checkpointIdx >= lastUsageIdx)) {
       const info = readCheckpointFromDb(db, checkpointIdx, { mcpServerNames })
-      return { ...info, atLatestCheckpoint: true, lastUsageUsed }
+      const out = { ...info, atLatestCheckpoint: true, lastUsageUsed }
+      lruSet(checkpointInfoCache, cacheKey, out)
+      return { ...out }
     }
-    return { checkpointIdx, prevUsed: lastUsageUsed, ckSum: null, postUsed: null, ckUsage: null, atLatestCheckpoint: false, lastUsageUsed }
+    const out = { checkpointIdx, prevUsed: lastUsageUsed, ckSum: null, postUsed: null, ckUsage: null, atLatestCheckpoint: false, lastUsageUsed }
+    lruSet(checkpointInfoCache, cacheKey, out)
+    return { ...out }
   } catch {
     return null
   } finally {
@@ -507,6 +572,28 @@ export function dbTouchedMs(file) {
   return best
 }
 
+function buildBackgroundStateResult(raw) {
+  if (raw.fallbackOnly) {
+    const fallback = { idle: raw.idle, running: raw.running, runningCommands: raw.runningCommands, runningWorkflows: 0, runningSchedules: 0 }
+    Object.defineProperty(fallback, 'lastIdx', { value: raw.lastIdx, enumerable: false })
+    return fallback
+  }
+  const result = {
+    idle: raw.idle,
+    running: raw.running,
+    runningCommands: raw.runningCommands,
+    runningWorkflows: raw.runningWorkflows,
+    runningSchedules: raw.runningSchedules,
+  }
+  Object.defineProperties(result, {
+    lastIdx: { value: raw.lastIdx, enumerable: false },
+    runningCommandIds: { value: raw.runningCommandIds ? new Set(raw.runningCommandIds) : null, enumerable: false },
+    runningWorkflowIds: { value: new Set(raw.runningWorkflowIds), enumerable: false },
+    runningScheduleIds: { value: raw.runningScheduleIds ? new Set(raw.runningScheduleIds) : null, enumerable: false },
+  })
+  return result
+}
+
 /**
  * The conversation's root agent at rest while background tasks run: its last step is a finished model response and
  * backgroundable tool steps (run_command / run_workflow / schedule) are still RUNNING.
@@ -515,7 +602,11 @@ export function dbTouchedMs(file) {
 export function antigravityBackgroundState(env, sessionId) {
   if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
-  if (!fs.existsSync(file)) return null
+  const stat = statDbFile(file)
+  if (!stat) return null
+  const cacheKey = `${file}\0${stat.fingerprint}`
+  const cached = lruGet(backgroundStateCache, cacheKey)
+  if (cached !== undefined) return buildBackgroundStateResult(cached)
   let db
   try {
     db = openReadOnlyDb(file)
@@ -527,9 +618,9 @@ export function antigravityBackgroundState(env, sessionId) {
       rows = db.prepare('SELECT step_payload FROM steps WHERE step_type = ? AND status = ?').all(STEP_RUN_COMMAND, STEP_STATUS_RUNNING)
     } catch {
       const count = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ? AND status = ?').get(STEP_RUN_COMMAND, STEP_STATUS_RUNNING)?.n ?? 0)
-      const fallback = { idle, running: count, runningCommands: count, runningWorkflows: 0, runningSchedules: 0 }
-      Object.defineProperty(fallback, 'lastIdx', { value: lastIdx, enumerable: false })
-      return fallback
+      const rawFallback = { fallbackOnly: true, idle, running: count, runningCommands: count, lastIdx }
+      lruSet(backgroundStateCache, cacheKey, rawFallback)
+      return buildBackgroundStateResult(rawFallback)
     }
     let runningCommands = 0
     let runningWorkflows = 0
@@ -577,14 +668,20 @@ export function antigravityBackgroundState(env, sessionId) {
       }
     }
     const running = runningCommands + runningWorkflows + runningSchedules
-    const result = { idle, running, runningCommands, runningWorkflows, runningSchedules }
-    Object.defineProperties(result, {
-      lastIdx: { value: lastIdx, enumerable: false },
-      runningCommandIds: { value: commandIdsComplete ? runningCommandIds : null, enumerable: false },
-      runningWorkflowIds: { value: runningWorkflowIds, enumerable: false },
-      runningScheduleIds: { value: scheduleIdsComplete ? runningScheduleIds : null, enumerable: false },
-    })
-    return result
+    const rawState = {
+      fallbackOnly: false,
+      idle,
+      running,
+      runningCommands,
+      runningWorkflows,
+      runningSchedules,
+      lastIdx,
+      runningCommandIds: commandIdsComplete ? [...runningCommandIds] : null,
+      runningWorkflowIds: [...runningWorkflowIds],
+      runningScheduleIds: scheduleIdsComplete ? [...runningScheduleIds] : null,
+    }
+    lruSet(backgroundStateCache, cacheKey, rawState)
+    return buildBackgroundStateResult(rawState)
   } catch {
     return null
   } finally {
@@ -755,21 +852,59 @@ export function antigravityCallOwner(toolCallId, sessionId) {
   return owner && owner !== String(sessionId ?? '').toLowerCase() ? owner : null
 }
 
-function subagentStateFromDb(db, touchedMs, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false, workflow = false } = {}) {
+function readRawSubagentDbState(db, touchedMs) {
   const last = db.prepare('SELECT idx, step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
-  if (!last) return settled ? 'completed' : 'running'
+  if (!last) {
+    return {
+      hasLast: false,
+      last: null,
+      type: null,
+      status: null,
+      touchedMs,
+      execStop: null,
+      isRetriableError: false,
+      hasActiveSteps: false,
+      isFinishStep: false,
+    }
+  }
   const [type, status] = [Number(last.step_type), Number(last.status)]
+  const execStop = executorStopState(db, last)
+  const isRetriableError = type === STEP_ERROR ? retriableErrorStep(db, last) : false
+  const hasActiveSteps = Number(
+    db.prepare('SELECT COUNT(*) AS n FROM steps WHERE status IN (?, ?, ?, ?)').get(
+      STEP_STATUS_PENDING,
+      STEP_STATUS_RUNNING,
+      STEP_STATUS_GENERATING,
+      STEP_STATUS_GENERATING_CALL,
+    )?.n ?? 0,
+  ) > 0
+  const isFinishStep = finishStep(db, last)
+  return {
+    hasLast: true,
+    last: { idx: last.idx, step_type: type, status },
+    type,
+    status,
+    touchedMs,
+    execStop,
+    isRetriableError,
+    hasActiveSteps,
+    isFinishStep,
+  }
+}
+
+function computeSubagentState(raw, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false, workflow = false } = {}) {
+  if (!raw.hasLast) return settled ? 'completed' : 'running'
+  const { type, status, touchedMs, execStop, isRetriableError, hasActiveSteps, isFinishStep } = raw
   const liveWorkflow = workflow && !settled && !Number.isFinite(staleMs)
   const quietWindow = Number.isFinite(staleMs) ? Math.min(quietMs, staleMs) : quietMs
-  const execStop = executorStopState(db, last)
   if (execStop === 'interrupted' || execStop === 'errored') return execStop
   // Terminal error step wins over any earlier uncollected RUNNING/PENDING step; when settled, even a retriable error will not retry.
   if (type === STEP_ERROR) {
-    return !settled && retriableErrorStep(db, last) && (liveWorkflow || now - touchedMs < quietWindow) ? 'running' : 'errored'
+    return !settled && isRetriableError && (liveWorkflow || now - touchedMs < quietWindow) ? 'running' : 'errored'
   }
   // A step still pending, running or being generated: at work. staleMs: no process of ours can be running it (the
   // agy that ran it is gone), so a conversation left that way and quiet for that long was cut off.
-  if (Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE status IN (?, ?, ?, ?)').get(STEP_STATUS_PENDING, STEP_STATUS_RUNNING, STEP_STATUS_GENERATING, STEP_STATUS_GENERATING_CALL)?.n ?? 0) > 0) {
+  if (hasActiveSteps) {
     return Number.isFinite(staleMs) && now - touchedMs >= staleMs ? 'interrupted' : 'running'
   }
   if (status === STEP_STATUS_CANCELLED) return 'interrupted'
@@ -780,7 +915,7 @@ function subagentStateFromDb(db, touchedMs, { now = Date.now(), quietMs = SUBAGE
     if (type === STEP_PLANNER_RESPONSE) return 'errored'
   }
   // A workflow agent ends on its `finish` call (the result its schema asks for), not on a model reply.
-  if (finishStep(db, last)) return 'completed'
+  if (isFinishStep) return 'completed'
   // Between steps (a message just received, a tool or checkpoint just done, the model's reply not begun): a live workflow
   // agent stays at work until `finish` or a terminal stop; standalone sub-agents time out after quietWindow.
   return !settled && (liveWorkflow || now - touchedMs < quietWindow) ? 'running' : 'completed'
@@ -793,18 +928,24 @@ function subagentStateFromDb(db, touchedMs, { now = Date.now(), quietMs = SUBAGE
 export function antigravitySubagentState(env, conversationId, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false, workflow = false } = {}) {
   if (!sqlite?.DatabaseSync || typeof conversationId !== 'string' || !conversationId) return null
   const file = path.join(homeOf(env), 'conversations', `${conversationId}.db`)
-  if (!fs.existsSync(file)) return null
-  // Sample mtime BEFORE opening SQLite (opening a WAL-mode DB readOnly can create a 0-byte -wal file with fresh mtime).
-  const touchedMs = dbTouchedMs(file)
-  let db
-  try {
-    db = openReadOnlyDb(file)
-    return subagentStateFromDb(db, touchedMs, { now, quietMs, staleMs, settled, workflow })
-  } catch {
-    return null
-  } finally {
-    try { db?.close() } catch {}
+  // Sample stat/mtime BEFORE opening SQLite (opening a WAL-mode DB readOnly can create a 0-byte -wal file with fresh mtime).
+  const stat = statDbFile(file)
+  if (!stat) return null
+  const cacheKey = `${file}\0${stat.fingerprint}`
+  let raw = lruGet(subagentRawStateCache, cacheKey)
+  if (!raw) {
+    let db
+    try {
+      db = openReadOnlyDb(file)
+      raw = readRawSubagentDbState(db, stat.touchedMs)
+      lruSet(subagentRawStateCache, cacheKey, raw)
+    } catch {
+      return null
+    } finally {
+      try { db?.close() } catch {}
+    }
   }
+  return computeSubagentState(raw, { now, quietMs, staleMs, settled, workflow })
 }
 
 /**
@@ -832,7 +973,11 @@ function parseErrorDetails(raw) {
 export function readAntigravityWorkflows(env, sessionId) {
   if (!sqlite?.DatabaseSync || typeof sessionId !== 'string' || !sessionId) return null
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
-  if (!fs.existsSync(file)) return null
+  const stat = statDbFile(file)
+  if (!stat) return null
+  const cacheKey = `${file}\0${stat.fingerprint}`
+  const cached = lruGet(workflowsDbCache, cacheKey)
+  if (cached !== undefined) return new Map(cached)
   let db
   try {
     db = openReadOnlyDb(file)
@@ -868,7 +1013,8 @@ export function readAntigravityWorkflows(env, sessionId) {
       const error = parseErrorDetails(row.error_details)
       out.set(callId, { status: Number(row.status), groups, ...(error ? { error } : {}) })
     }
-    return out
+    lruSet(workflowsDbCache, cacheKey, out)
+    return new Map(out)
   } catch {
     return null
   } finally {
@@ -963,49 +1109,62 @@ function protoText(buf, field) {
 export function antigravityAgentFacts(env, conversationId, { now = Date.now(), staleMs = null, settled = false, workflow = false } = {}) {
   if (!sqlite?.DatabaseSync || typeof conversationId !== 'string' || !conversationId) return null
   const file = path.join(homeOf(env), 'conversations', `${conversationId}.db`)
-  if (!fs.existsSync(file)) return null
-  // Sample mtime BEFORE opening any DatabaseSync handle so a freshly created 0-byte -wal file cannot poison it.
-  const touchedMs = dbTouchedMs(file)
-  let db
-  try {
-    db = openReadOnlyDb(file)
-    const state = subagentStateFromDb(db, touchedMs, { now, ...(staleMs !== null ? { staleMs } : {}), settled, workflow })
-    if (!state) return null
-    let entries = []
-    try { entries = readSessionUsageFromDb(db)?.entries ?? [] } catch {}
-    let toolCalls = 0
-    let activeTools = 0
-    let ended = false
+  // Sample stat/mtime BEFORE opening any DatabaseSync handle so a freshly created 0-byte -wal file cannot poison it.
+  const stat = statDbFile(file)
+  if (!stat) return null
+  const cacheKey = `${file}\0${stat.fingerprint}`
+  let raw = lruGet(agentFactsRawCache, cacheKey)
+  if (!raw) {
+    let db
     try {
-      toolCalls = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ?').get(STEP_RUN_COMMAND)?.n ?? 0)
-      activeTools = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ? AND status IN (?, ?)').get(STEP_RUN_COMMAND, STEP_STATUS_PENDING, STEP_STATUS_RUNNING)?.n ?? 0)
-      const last = db.prepare('SELECT idx, step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
-      // Its end: workflow agents only finish on their `finish` call (an intermediate planner response before a tool call
-      // is not terminal); regular sub-agents end on either a finished planner response or `finish`. While a workflow is live
-      // (!settled && !Number.isFinite(staleMs)), never expire a non-terminal workflow child via SUBAGENT_QUIET_MS (e.g. a
-      // 4.5-minute auto-compaction CHECKPOINT or slow model response), which would flap Running -> Failed -> Running.
-      ended = Boolean(last) && Number(last.status) === STEP_STATUS_DONE && (
-        workflow ? (finishStep(db, last) || executorStopState(db, last) === 'completed') : (Number(last.step_type) === STEP_PLANNER_RESPONSE || finishStep(db, last))
-      )
-    } catch {}
-    const times = entries.flatMap((entry) => [entry.startedAtMs, entry.completedAtMs]).filter(Number.isFinite)
-    const stepsEnd = times.length ? Math.max(...times) : null
-    const keepRunning = !settled && !Number.isFinite(staleMs) && (workflow || now - touchedMs < SUBAGENT_QUIET_MS)
-    const effectiveState = state === 'completed' && !ended
-      ? (keepRunning ? 'running' : workflow ? 'interrupted' : state)
-      : state
-    return {
-      state: effectiveState,
-      tokens: entries.reduce((sum, entry) => sum + (Number(entry.inputTokens) || 0) + (Number(entry.outputTokens) || 0), 0),
-      toolCalls,
-      activeTools: effectiveState === 'running' ? activeTools : 0,
-      startedAt: times.length ? Math.min(...times) : null,
-      lastAt: effectiveState === 'running' ? touchedMs || stepsEnd : stepsEnd ?? (touchedMs || null),
+      db = openReadOnlyDb(file)
+      const rawState = lruGet(subagentRawStateCache, cacheKey) ?? readRawSubagentDbState(db, stat.touchedMs)
+      lruSet(subagentRawStateCache, cacheKey, rawState)
+      let entries = []
+      try { entries = readSessionUsageFromDb(db, { includeModel: false })?.entries ?? [] } catch {}
+      let toolCalls = 0
+      let activeTools = 0
+      let endedWorkflow = false
+      let endedRegular = false
+      try {
+        toolCalls = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ?').get(STEP_RUN_COMMAND)?.n ?? 0)
+        activeTools = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ? AND status IN (?, ?)').get(STEP_RUN_COMMAND, STEP_STATUS_PENDING, STEP_STATUS_RUNNING)?.n ?? 0)
+        const last = rawState.last
+        // Its end: workflow agents only finish on their `finish` call (an intermediate planner response before a tool call
+        // is not terminal); regular sub-agents end on either a finished planner response or `finish`. While a workflow is live
+        // (!settled && !Number.isFinite(staleMs)), never expire a non-terminal workflow child via SUBAGENT_QUIET_MS (e.g. a
+        // 4.5-minute auto-compaction CHECKPOINT or slow model response), which would flap Running -> Failed -> Running.
+        const isDone = Boolean(last) && Number(last.status) === STEP_STATUS_DONE
+        endedWorkflow = isDone && (rawState.isFinishStep || rawState.execStop === 'completed')
+        endedRegular = isDone && (Number(last.step_type) === STEP_PLANNER_RESPONSE || rawState.isFinishStep)
+      } catch {}
+      const times = entries.flatMap((entry) => [entry.startedAtMs, entry.completedAtMs]).filter(Number.isFinite)
+      const stepsEnd = times.length ? Math.max(...times) : null
+      const startedAt = times.length ? Math.min(...times) : null
+      const tokens = entries.reduce((sum, entry) => sum + (Number(entry.inputTokens) || 0) + (Number(entry.outputTokens) || 0), 0)
+      raw = { rawState, tokens, toolCalls, activeTools, startedAt, stepsEnd, endedWorkflow, endedRegular }
+      lruSet(agentFactsRawCache, cacheKey, raw)
+    } catch {
+      return null
+    } finally {
+      try { db?.close() } catch {}
     }
-  } catch {
-    return null
-  } finally {
-    try { db?.close() } catch {}
+  }
+  const state = computeSubagentState(raw.rawState, { now, ...(staleMs !== null ? { staleMs } : {}), settled, workflow })
+  if (!state) return null
+  const touchedMs = raw.rawState.touchedMs
+  const ended = workflow ? raw.endedWorkflow : raw.endedRegular
+  const keepRunning = !settled && !Number.isFinite(staleMs) && (workflow || now - touchedMs < SUBAGENT_QUIET_MS)
+  const effectiveState = state === 'completed' && !ended
+    ? (keepRunning ? 'running' : workflow ? 'interrupted' : state)
+    : state
+  return {
+    state: effectiveState,
+    tokens: raw.tokens,
+    toolCalls: raw.toolCalls,
+    activeTools: effectiveState === 'running' ? raw.activeTools : 0,
+    startedAt: raw.startedAt,
+    lastAt: effectiveState === 'running' ? touchedMs || raw.stepsEnd : raw.stepsEnd ?? (touchedMs || null),
   }
 }
 
@@ -1043,6 +1202,7 @@ export function antigravityWorkflowFromProgress(run, found, facts, { time = Date
       seen.add(phase)
     }
     for (const { id, label } of group.agents) {
+      const prevAgent = (run.workflowProgress ?? []).find((entry) => entry.type === 'workflow_agent' && entry.id === id) ?? null
       let agent = progress.find((entry) => entry.type === 'workflow_agent' && entry.id === id)
       if (!agent) {
         agent = { type: 'workflow_agent', index: agentCount() + 1, id, label: label ?? 'Agent', state: 'start', childId: id, ...(phase ? { phaseIndex: phase.index, phaseTitle: phase.title } : {}) }
@@ -1064,22 +1224,41 @@ export function antigravityWorkflowFromProgress(run, found, facts, { time = Date
       }
       if (Number.isFinite(fact.tokens) && fact.tokens > 0) agent.tokens = fact.tokens
       if (Number.isFinite(fact.toolCalls)) agent.toolCalls = fact.toolCalls
-      if (Number.isFinite(fact.startedAt)) agent.startedAt = Math.min(agent.startedAt ?? fact.startedAt, fact.startedAt)
-      agent.startedAt ??= time
-      if (Number.isFinite(fact.lastAt)) agent.lastProgressAt = fact.lastAt
       agent.state = nextState
       if (agent.state === 'error') {
         agent.error = fact.state === 'interrupted' ? 'Stopped before completion' : 'Agent failed'
+        if (Number.isFinite(fact.startedAt)) agent.startedAt = Math.min(agent.startedAt ?? fact.startedAt, fact.startedAt)
+        agent.startedAt ??= time
         agent.durationMs = Math.max(0, (fact.lastAt ?? time) - agent.startedAt)
         delete agent.activeTools
       } else if (agent.state === 'done') {
         delete agent.error
+        if (Number.isFinite(fact.startedAt)) agent.startedAt = Math.min(agent.startedAt ?? fact.startedAt, fact.startedAt)
+        agent.startedAt ??= time
         agent.durationMs = Math.max(0, (fact.lastAt ?? time) - agent.startedAt)
         delete agent.activeTools
       } else {
         delete agent.error
         delete agent.durationMs
         if (Number.isFinite(fact.activeTools)) agent.activeTools = fact.activeTools
+      }
+      const unchangedFromPrev = Boolean(prevAgent)
+        && run.runId === resolvedRunId
+        && agent.state === prevAgent.state
+        && agent.phaseIndex === prevAgent.phaseIndex
+        && agent.phaseTitle === prevAgent.phaseTitle
+        && agent.tokens === prevAgent.tokens
+        && agent.toolCalls === prevAgent.toolCalls
+        && agent.activeTools === prevAgent.activeTools
+        && agent.error === prevAgent.error
+      if (!unchangedFromPrev) {
+        if (Number.isFinite(fact.startedAt)) agent.startedAt = Math.min(agent.startedAt ?? fact.startedAt, fact.startedAt)
+        agent.startedAt ??= time
+      }
+      if (Number.isFinite(fact.lastAt)) {
+        if (!unchangedFromPrev || !Number.isFinite(prevAgent?.lastProgressAt) || fact.lastAt - (prevAgent?.lastProgressAt ?? 0) >= 15_000) {
+          agent.lastProgressAt = fact.lastAt
+        }
       }
     }
   }
@@ -1338,7 +1517,18 @@ function cleanupInterruptedTurnState(thread, state = null) {
   thread.agyManageTasks?.clear()
 }
 
+function groupAlive(pgid) {
+  if (!Number.isInteger(pgid) || pgid <= 1) return false
+  try {
+    process.kill(-pgid, 0)
+    return true
+  } catch (err) {
+    return err?.code === 'EPERM'
+  }
+}
+
 function stopGroup(pgid) {
+  if (!Number.isInteger(pgid) || pgid <= 1) return false
   const signal = (name) => { try { process.kill(-pgid, name); return true } catch { return false } }
   const sent = signal('SIGTERM')
   if (sent) setTimeout(() => signal('SIGKILL'), 2000).unref?.()
@@ -1987,6 +2177,7 @@ export default {
     }
     syncHostState(thread)
     if (thread && kind === 'agent_message_chunk') thread.agyTurnReplied = true
+    else if (thread && kind === 'tool_call') thread.agyTurnReplied = false
     if (thread && kind === 'usage_update' && Number.isFinite(update.used)) {
       const env = thread.agyEnv ?? sessionEnvs.get(thread.id) ?? null
       if (thread.compaction) {
@@ -2287,8 +2478,6 @@ export default {
   backgroundShown(thread, ids, ctx) {
     syncHostState(thread)
     thread.agyBackground ??= new Map()
-    const hostPid = thread.host?.child?.pid
-    const own = hostPid ? hostCommandGroups(hostPid) : []
     const claimed = new Set([...thread.agyBackground.values()].filter((e) => !e.ended && Number.isInteger(e.pgid)).map((e) => e.pgid))
     const env = ctx?.env ?? thread.agyEnv ?? null
     const dbState = env && thread?.id ? antigravityBackgroundState(env, thread.id) : null
@@ -2318,6 +2507,8 @@ export default {
       thread.agyBackground.set(id, moved)
       pendingBind.push(moved)
     }
+    const hostPid = thread.host?.child?.pid
+    const own = pendingBind.length > 0 && hostPid ? hostCommandGroups(hostPid) : []
     if (own.length && pendingBind.length) {
       for (const moved of pendingBind) {
         const groups = commandGroups(hostPid, moved.command, { own, exactOnly: true }).filter((pgid) => !claimed.has(pgid))
@@ -2402,26 +2593,39 @@ export default {
   backgroundProcesses(thread, ctx) {
     syncHostState(thread)
     const out = []
-    const entries = [...(thread.agyBackground ?? [])]
+    const entries = [...(thread?.agyBackground ?? [])]
     if (!entries.length) return out
+    if (!thread.host || thread.host.exited) {
+      for (const [, entry] of entries) {
+        if (!entry.ended) entry.ended = true
+      }
+      return out
+    }
+    const liveEntries = entries.filter(([, e]) => !e.ended)
+    if (!liveEntries.length) return out
     const hostPid = thread.host?.child?.pid
-    const own = hostPid ? hostCommandGroups(hostPid) : []
-    const aliveSet = new Set(own.map((g) => g.pid))
     const claimed = new Set()
-    for (const [, entry] of entries) {
-      if (!entry.ended && Number.isInteger(entry.pgid) && aliveSet.has(entry.pgid)) claimed.add(entry.pgid)
+    const aliveKnown = new Set()
+    for (const [, entry] of liveEntries) {
+      if (Number.isInteger(entry.pgid) && groupAlive(entry.pgid)) {
+        claimed.add(entry.pgid)
+        aliveKnown.add(entry.pgid)
+      }
+    }
+    let own = null
+    const getOwn = () => {
+      if (own === null) own = hostPid ? hostCommandGroups(hostPid) : []
+      return own
     }
     let dbState
     const getDbState = () => {
       if (dbState === undefined) dbState = thread?.id ? antigravityBackgroundState(ctx?.env ?? thread.agyEnv ?? process.env, thread.id) : null
       return dbState
     }
-    for (const [id, entry] of entries) {
-      if (!entry.ended && (!thread.host || thread.host.exited)) entry.ended = true
-      if (entry.ended) continue // kept, so the late updates of an ended command stay dropped
+    for (const [id, entry] of liveEntries) {
       let osPid = null
       if (Number.isInteger(entry.pgid)) {
-        if (aliveSet.has(entry.pgid)) {
+        if (aliveKnown.has(entry.pgid)) {
           entry.seenAlive = true
           osPid = entry.pgid
         } else {
@@ -2439,7 +2643,8 @@ export default {
           continue
         }
         // agy may never report a backgrounded command's end: bind an unclaimed process group, or verify via DB on cold start.
-        const groups = own.length ? commandGroups(hostPid, entry.command, { own }).filter((pgid) => !claimed.has(pgid)) : []
+        const hostOwn = getOwn()
+        const groups = hostOwn.length ? commandGroups(hostPid, entry.command, { own: hostOwn }).filter((pgid) => !claimed.has(pgid)) : []
         if (groups.length) {
           entry.pgid = groups[0]
           entry.seenAlive = true
@@ -2461,14 +2666,11 @@ export default {
     const id = String(processId)
     const entry = thread.agyBackground?.get(id)
     if (!entry || entry.ended) return false
-    const hostPid = thread.host?.child?.pid
-    const own = hostPid ? hostCommandGroups(hostPid) : []
-    const aliveSet = new Set(own.map((g) => g.pid))
     if (Number.isInteger(entry.pgid)) {
-      if (!aliveSet.has(entry.pgid)) { entry.ended = true; return true }
+      if (!groupAlive(entry.pgid)) { entry.ended = true; return true }
       const stopped = stopGroup(entry.pgid)
       if (stopped) { entry.ended = true; return true }
-      try { process.kill(-entry.pgid, 0) } catch (err) { if (err?.code === 'ESRCH') { entry.ended = true; return true } }
+      if (!groupAlive(entry.pgid)) { entry.ended = true; return true }
       return false
     }
     if (thread.agyEnv && thread.id) {
@@ -2478,6 +2680,8 @@ export default {
         return true
       }
     }
+    const hostPid = thread.host?.child?.pid
+    const own = hostPid ? hostCommandGroups(hostPid) : []
     const claimed = new Set([...thread.agyBackground.values()].filter((candidate) => candidate !== entry && Number.isInteger(candidate.pgid)).map((candidate) => candidate.pgid))
     const live = [...thread.agyBackground.values()].filter((candidate) => !candidate.ended)
     const groups = commandGroups(hostPid, entry.command, { only: live.length === 1, own }).filter((pgid) => !claimed.has(pgid))
@@ -2487,7 +2691,7 @@ export default {
     }
     const stopped = stopGroup(groups[0])
     if (stopped) { entry.ended = true; return true }
-    try { process.kill(-groups[0], 0) } catch (err) { if (err?.code === 'ESRCH') { entry.ended = true; return true } }
+    if (!groupAlive(groups[0])) { entry.ended = true; return true }
     return false
   },
 
@@ -2658,7 +2862,7 @@ export default {
   liveTurnUsage(ctx, thread, { since } = {}) {
     if (!ctx || !thread?.id) return null
     const afterIdx = turnAfterIdx(thread)
-    const data = readAntigravitySessionUsage(ctx.env, thread.id, { since: since ?? 0, afterIdx })
+    const data = readAntigravitySessionUsage(ctx.env, thread.id, { since: since ?? 0, afterIdx, includeModel: false })
     if (!data?.entries?.length) return null
     let inputTokens = 0
     let cachedInputTokens = 0

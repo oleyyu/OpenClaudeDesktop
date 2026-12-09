@@ -70,7 +70,9 @@ export function contextUsageCounts({ session, meter, sections = [] }) {
     let event
     try { event = session.eventAt(node.seq) } catch {}
     if (!event) continue
-    if (event.type === 'system/message') { systemTokens = tokens; continue }
+    // Every system node still on the surface is sent: an in-history model keeps the head it started with and gets
+    // each later prompt appended (system-prompt.js retainedSystemPrompts); replaced nodes are empty and measure 0.
+    if (event.type === 'system/message') { systemTokens += tokens; continue }
     if (event.type !== 'user/message') continue
     const kind = sourceKind(event.data)
     if (kind === 'agent-instructions') {
@@ -84,7 +86,7 @@ export function contextUsageCounts({ session, meter, sections = [] }) {
     if (typeof section?.name !== 'string' || !section.name.startsWith('mcp:') || typeof section.text !== 'string' || !section.text) continue
     serverTokens += Math.ceil(section.text.length / CHARS_PER_TOKEN)
   }
-  // Only what the sent system prompt can hold: never more than the measured system node.
+  // Only what the sent system prompt can hold: never more than the measured system nodes.
   serverTokens = Math.min(serverTokens, systemTokens)
   add('systemPrompt', systemTokens - serverTokens)
   add('mcpServerInstructions', serverTokens)

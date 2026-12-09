@@ -24,8 +24,10 @@ function context(cwd, trace, exec) {
   // log.showSignature=false (heavyWorkWorker git config `-c log.showSignature=false`): a repository-local
   // log.showSignature=true would otherwise make log/show run the gpg.program named by that repository.
   // exec: test seam only (fixture Git output, never a real process); main.cjs never passes it.
+  const fixture = Boolean(trace || typeof exec === 'function');
   return { cwd, deadline: Date.now() + TOTAL_TIMEOUT, output: 0, env: environment(), trace, exec: typeof exec === 'function' ? exec : null,
-    config: ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'] };
+    dirStats: new Map(), fileStats: new Map(),
+    config: ['-c', 'core.fsmonitor=false', ...(fixture ? ['-c', 'core.untrackedCache=false'] : []), '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'] };
 }
 
 async function git(ctx, args, { allowed = [0], input, paths = false, bytes = false, maxBuffer = MAX_OUTPUT } = {}) {
@@ -146,19 +148,31 @@ async function safeFile(ctx, relative) {
     throw failure('Git returned a path outside the workspace.', 'GIT_UNSAFE_PATH');
   }
   const parts = relative.split('/');
+  const dirStats = (ctx.dirStats ??= new Map());
+  const fileStats = (ctx.fileStats ??= new Map());
   let current = ctx.cwd;
   for (let at = 0; at < parts.length; at++) {
     current = path.join(current, parts[at]);
-    let stat;
-    try { stat = await fs.lstat(current); }
-    catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return false; throw error; }
     if (at < parts.length - 1) {
-      if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
+      let dirOk = dirStats.get(current);
+      if (dirOk === undefined) {
+        let stat;
+        try { stat = await fs.lstat(current); }
+        catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) { dirStats.set(current, false); return false; } throw error; }
+        dirOk = !stat.isSymbolicLink() && stat.isDirectory();
+        dirStats.set(current, dirOk);
+      }
+      if (!dirOk) return false;
     } else {
+      let stat;
+      try { stat = await fs.lstat(current); }
+      catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return false; throw error; }
+      const leafStat = { size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, ino: stat.ino };
+      fileStats.set(relative, leafStat);
       // --no-index treats a directory symlink differently from a file symlink.
       // Supply link text on stdin instead, so Git cannot recurse into a target.
-      if (stat.isSymbolicLink()) return { kind: 'symlink', content: await fs.readlink(current, { encoding: 'buffer' }) };
-      return stat.isFile() ? { kind: 'file' } : false;
+      if (stat.isSymbolicLink()) return { kind: 'symlink', content: await fs.readlink(current, { encoding: 'buffer' }), stat: leafStat };
+      return stat.isFile() ? { kind: 'file', stat: leafStat } : false;
     }
   }
   return false;
@@ -249,6 +263,25 @@ async function diffAttributes(ctx, files) {
   return values;
 }
 
+const UNTRACKED_LINE_CACHE_LIMIT = 4096;
+const untrackedLineCache = new Map();
+
+function getCachedUntrackedLines(key) {
+  if (!untrackedLineCache.has(key)) return undefined;
+  const value = untrackedLineCache.get(key);
+  untrackedLineCache.delete(key);
+  untrackedLineCache.set(key, value);
+  return value;
+}
+
+function setCachedUntrackedLines(key, value) {
+  if (untrackedLineCache.has(key)) untrackedLineCache.delete(key);
+  else if (untrackedLineCache.size >= UNTRACKED_LINE_CACHE_LIMIT) {
+    untrackedLineCache.delete(untrackedLineCache.keys().next().value);
+  }
+  untrackedLineCache.set(key, value);
+}
+
 async function additionCounts(ctx, files) {
   const attributes = await diffAttributes(ctx, files);
   return mapLimited(files, async (file) => {
@@ -256,12 +289,78 @@ async function additionCounts(ctx, files) {
     const attribute = file.kind === 'symlink' ? 'unspecified' : attributes.get(file.path) ?? 'unspecified';
     if (attribute === 'unset') return [{ path: file.path, binary: true, added: 0, removed: 0 }];
     if (attribute !== 'unspecified' && attribute !== 'set') return parseNumstat(await additionDiff(ctx, file, true)).map((record) => ({ ...record, path: file.path, oldPath: undefined }));
+    if (file.kind === 'symlink') {
+      const added = countLines([file.content]);
+      return [{ path: file.path, binary: added === null, added: added ?? 0, removed: 0 }];
+    }
+    const stat = file.stat ?? ctx.fileStats?.get(file.path);
+    const cacheKey = stat ? `${ctx.cwd}\0${file.path}\0${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}` : null;
+    if (cacheKey !== null) {
+      const cached = getCachedUntrackedLines(cacheKey);
+      if (cached !== undefined) {
+        return [{ path: file.path, binary: cached === null, added: cached ?? 0, removed: 0 }];
+      }
+    }
     let chunks;
-    try { chunks = file.kind === 'symlink' ? [file.content] : await fileChunks(ctx, file.path); }
+    try { chunks = await fileChunks(ctx, file.path); }
     catch (error) { if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR'].includes(error.code)) return []; throw error; }
     const added = chunks ? countLines(chunks) : null;
+    if (cacheKey !== null) setCachedUntrackedLines(cacheKey, added);
     return [{ path: file.path, binary: added === null, added: added ?? 0, removed: 0 }];
   });
+}
+
+// A path the comparison's base has that the index no longer tracks (`git rm --cached`, or deleted on the branch and made
+// again) while an untracked file stands there: Git's own base → worktree diff calls it deleted, and the untracked file
+// is new. It is one file changed from the base's blob to the working tree's, so the status counts, the file list and
+// the patch all show that one change: compared with --no-index, the base blob on stdin (no object is written).
+// replacements(): such paths (a regular untracked file over a regular base blob) → {file, base: {mode, sha}, mode}.
+async function replacements(ctx, diffBase, tracked, files) {
+  const trackedPaths = new Set(tracked.map((record) => record.path)), found = new Map();
+  for (const file of files) {
+    if (file.kind !== 'file' || !trackedPaths.has(file.path)) continue;
+    const listed = await git(ctx, ['ls-tree', '-z', diffBase, '--', file.path], { paths: true });
+    const match = /^(100644|100755) blob ([0-9a-f]+)\t([\s\S]*)$/.exec(listed.output.split('\0')[0] || '');
+    if (!match || match[3] !== file.path) continue;
+    let mode;
+    try { mode = ((await fs.stat(path.join(ctx.cwd, file.path))).mode & 0o111) ? '100755' : '100644'; } catch { continue; }
+    found.set(file.path, { file, base: { mode: match[1], sha: match[2] }, mode });
+  }
+  return found;
+}
+async function replacementRun(ctx, entry, extra, { maxBuffer = MAX_OUTPUT, paths = false } = {}) {
+  const blob = await git(ctx, ['cat-file', 'blob', entry.base.sha], { bytes: true, maxBuffer });
+  return git(ctx, ['diff', '--no-index', ...DIFF_FLAGS, ...extra, '--', '-', entry.file.path], { allowed: [0, 1], maxBuffer, paths, input: blob.output });
+}
+/** The replaced file's counts ({path, binary, added, removed}), or null when it matches the base (mode included). */
+async function replacementCounts(ctx, entry) {
+  const [record] = parseNumstat((await replacementRun(ctx, entry, ['--numstat', '-z'], { paths: true })).output);
+  if (!record || (!record.binary && !record.added && !record.removed && entry.mode === entry.base.mode)) return null;
+  return { path: entry.file.path, binary: record.binary, added: record.added, removed: record.removed };
+}
+/** The replaced file's patch as Git prints a modified file: its own name on both sides, the base's mode and blob. */
+async function replacementPatch(ctx, entry, { unified = null, maxBuffer = MAX_OUTPUT } = {}) {
+  const output = (await replacementRun(ctx, entry, unified ? [unified] : [], { maxBuffer })).output;
+  const before = quotePath('a/' + entry.file.path), after = quotePath('b/' + entry.file.path), same = entry.mode === entry.base.mode;
+  const lines = [];
+  let header = true, body = false;
+  for (const line of output.split('\n')) {
+    if (header && line.startsWith('@@')) header = false;
+    if (!header) { lines.push(line); body = true; continue; }
+    if (line.startsWith('diff --git a/- ')) { lines.push(`diff --git ${before} ${after}`); if (!same) lines.push(`old mode ${entry.base.mode}`, `new mode ${entry.mode}`); }
+    else if (line.startsWith('old mode ') || line.startsWith('new mode ')) continue;
+    else if (line.startsWith('index 0000000..')) lines.push(`index ${entry.base.sha.slice(0, 7)}..${line.slice(15).split(' ')[0]}${same ? ` ${entry.mode}` : ''}`);
+    else if (line === '--- a/-') lines.push(`--- ${before}`);
+    else if (line.startsWith('Binary files a/- and ')) { lines.push(`Binary files ${before} and ${line.slice(21)}`); body = true; }
+    else lines.push(line);
+  }
+  return body || !same ? lines.join('\n') : '';
+}
+/** A tracked patch without the deletion blocks of the replaced paths (their replacement patch goes in instead). */
+function withoutDeletions(patch, replaced) {
+  if (!replaced.size || !patch) return patch;
+  const heads = new Set([...replaced.keys()].map((name) => `diff --git ${quotePath('a/' + name)} ${quotePath('b/' + name)}`));
+  return patch.split(/(?=^diff --git )/m).filter((block) => !(heads.has(block.slice(0, block.indexOf('\n'))) && /^deleted file mode /m.test(block.split(/^@@/m)[0]))).join('');
 }
 
 async function mapLimited(items, callback) {
@@ -277,11 +376,22 @@ const OWN_WORKTREES = /^(?:.*\/)?\.code\/worktrees(?:\/|$)/;
 async function snapshot(cwd, trace, exec) {
   const ctx = await repository(cwd, trace, exec);
   if (!ctx) return null;
-  const response = await git(ctx, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], { paths: true });
+  const status = async (untracked) => parseStatus((await git(ctx, ['status', '--porcelain=v1', '-z', `--untracked-files=${untracked}`, '--ignore-submodules=none'], { paths: true })).output);
+  let records, untrackedCollapsed = false;
+  const before = ctx.output;
+  try { records = await status('all'); }
+  catch (error) {
+    // Past the file limit only because of untracked files (node_modules or a .venv made before .gitignore): untracked
+    // directories are listed as one entry each (Git's default), so the tracked changes still show.
+    if (error.code !== 'GIT_FILE_LIMIT' && error.code !== 'GIT_OUTPUT_LIMIT') throw error;
+    ctx.output = before;
+    records = await status('normal');
+    untrackedCollapsed = true;
+  }
   // OpenClaude Desktop's own worktrees inside the repository (.code/worktrees, main.cjs prepare-worktree) are never the main
   // checkout's changes, even where .git/info/exclude predates them (the official status excludes .claude likewise).
   // Filtered here: this query runs with GIT_LITERAL_PATHSPECS, so no exclude pathspec.
-  return { ctx, records: parseStatus(response.output).filter((record) => !OWN_WORKTREES.test(record.path)) };
+  return { ctx, untrackedCollapsed, records: records.filter((record) => !OWN_WORKTREES.test(record.path)) };
 }
 
 const REMOTE = 'refs/remotes/origin/';
@@ -381,34 +491,125 @@ async function workspaceGitComparison(cwd, { preferredBase, trace } = {}) {
   return comparison(ctx, await currentBranch(ctx), preferredBase);
 }
 
-/** Band diff stats (heavyWorkWorker ya/ha via getGitDiffStats(cwd, baseBranch)):
- * `diff --numstat -M <mergeBase>` (merge-base of the session base and HEAD,
- * worktree side) plus untracked files, so commits made on the branch keep their
- * +N −M. hasChanges = any file in that diff (Ii shows the row, tc); the Commit
- * gate is workingTreeDirty = any porcelain record (shared-16 wu
- * isWorkingTreeDirty). A repository without a remote compares against its own
- * branch, i.e. the HEAD diff. */
-async function workspaceGitStatus(cwd, { preferredBase, trace } = {}) {
-  const state = await snapshot(cwd, trace);
+const STATUS_CACHE_TTL_MS = 1500;
+const STATUS_CACHE_LIMIT = 128;
+const statusInFlight = new Map();
+const statusCache = new Map();
+
+async function statSignature(target) {
+  try {
+    const st = await fs.lstat(target);
+    return `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveGitDirs(repoRoot) {
+  const dotGit = path.join(repoRoot, '.git');
+  let st;
+  try { st = await fs.lstat(dotGit); } catch { return null; }
+  let gitDir = dotGit;
+  if (st.isFile()) {
+    try {
+      const raw = await fs.readFile(dotGit, 'utf8');
+      const match = /^gitdir:\s*(.+)\s*$/m.exec(raw);
+      if (!match) return null;
+      gitDir = path.resolve(repoRoot, match[1]);
+    } catch { return null; }
+  } else if (!st.isDirectory()) {
+    return null;
+  }
+  let commonDir = gitDir;
+  try {
+    const commonRaw = (await fs.readFile(path.join(gitDir, 'commondir'), 'utf8')).trim();
+    if (commonRaw) commonDir = path.resolve(gitDir, commonRaw);
+  } catch {}
+  return { gitDir, commonDir };
+}
+
+async function captureStatusWitness(requestedCwd, status) {
+  if (!status?.isRepo) {
+    return { isRepo: false, requestedCwd, sig: await statSignature(requestedCwd) };
+  }
+  const dirs = await resolveGitDirs(status.cwd);
+  if (!dirs) return null;
+  const paths = [
+    status.cwd,
+    dirs.gitDir,
+    path.join(dirs.gitDir, 'HEAD'),
+    path.join(dirs.gitDir, 'index'),
+    path.join(dirs.commonDir, 'packed-refs'),
+  ];
+  if (status.branch && !status.detached) {
+    paths.push(path.join(dirs.commonDir, 'refs', 'heads', status.branch));
+  }
+  if (status.comparison?.baseRef) {
+    paths.push(path.join(dirs.commonDir, ...status.comparison.baseRef.split('/')));
+  }
+  const sigs = await Promise.all(paths.map((p) => statSignature(p)));
+  const trackedFiles = Array.isArray(status.fileDetails) && status.fileDetails.length <= 256
+    ? status.fileDetails.filter((f) => f && typeof f.path === 'string' && !f.path.endsWith('/'))
+    : null;
+  return { isRepo: true, cwd: status.cwd, paths, sigs, trackedFiles };
+}
+
+async function isStatusWitnessValid(witness) {
+  if (!witness) return false;
+  if (!witness.isRepo) {
+    return (await statSignature(witness.requestedCwd)) === witness.sig;
+  }
+  const currentSigs = await Promise.all(witness.paths.map((p) => statSignature(p)));
+  for (let i = 0; i < witness.sigs.length; i++) {
+    if (currentSigs[i] !== witness.sigs[i]) return false;
+  }
+  if (!witness.trackedFiles) return true;
+  const checks = await mapLimited(witness.trackedFiles, async (file) => {
+    try {
+      const st = await fs.lstat(path.join(witness.cwd, file.path));
+      return `${st.size}:${st.mtimeMs}` === file.stamp;
+    } catch {
+      return file.stamp === null;
+    }
+  });
+  return checks.every(Boolean);
+}
+
+async function computeWorkspaceGitStatus(cwd, { preferredBase, trace, exec } = {}) {
+  const state = await snapshot(cwd, trace, exec);
   if (!state) return empty(path.resolve(cwd));
   const { ctx, records } = state;
   const byPath = new Map(records.map((record) => [record.path, record]));
   const branch = await currentBranch(ctx);
   const scope = await scopeBase(ctx, branch, { preferredBase });
-  const tracked = ctx.head ? parseNumstat((await git(ctx,
+  const numstat = ctx.head ? parseNumstat((await git(ctx,
     ['diff', ...DIFF_FLAGS, '--find-renames', '--ignore-submodules=none', '--numstat', '-z', scope.diffBase, '--'], { paths: true })).output) : [];
-  const additions = await additionCounts(ctx, await currentFiles(ctx, records));
+  const current = await currentFiles(ctx, records);
+  // A base file the index dropped with an untracked file in its place: one modified file (replacements), as in the diff.
+  const replaced = ctx.head ? await replacements(ctx, scope.diffBase, numstat, current) : new Map();
+  const replacedCounts = await mapLimited([...replaced.values()], (entry) => replacementCounts(ctx, entry));
+  for (const [at, name] of [...replaced.keys()].entries()) if (!replacedCounts[at]) byPath.delete(name);
+  const tracked = [...numstat.filter((record) => !replaced.has(record.path)), ...replacedCounts.filter(Boolean)];
+  const additions = await additionCounts(ctx, current.filter((file) => !replaced.has(file.path)));
   for (const record of [...tracked, ...additions.flat()]) {
     const current = byPath.get(record.path) || { path: record.path, indexStatus: ' ', worktreeStatus: 'M', untracked: false };
     byPath.set(record.path, { ...current, ...record, oldPath: record.oldPath || current.oldPath });
   }
-  const files = [...byPath.values()];
+  // stamp: the working-tree file's size and mtime, so an edit that keeps the line counts (the same line changed again)
+  // still reads as a change to the Changes panel (main.jsx gitChangeKey); null for a file not on disk.
+  const files = await mapLimited([...byPath.values()], async (file) => {
+    if (file.path.endsWith('/')) return { ...file, stamp: null };
+    const known = ctx.fileStats?.get(file.path);
+    if (known) return { ...file, stamp: `${known.size}:${known.mtimeMs}` };
+    try { const stat = await fs.lstat(path.join(ctx.cwd, file.path)); return { ...file, stamp: `${stat.size}:${stat.mtimeMs}` }; }
+    catch { return { ...file, stamp: null }; }
+  });
   return { isRepo: true, cwd: ctx.cwd, repoName: path.basename(ctx.cwd),
     branch: branch || ctx.head?.slice(0, 7) || null, detached: !branch, headSha: ctx.head,
     hasChanges: files.length > 0, workingTreeDirty: records.length > 0, workingTreeFiles: records.length,
     added: files.reduce((sum, file) => sum + file.added, 0), removed: files.reduce((sum, file) => sum + file.removed, 0),
     files: files.length, binaryFiles: files.filter((file) => file.binary).length,
-    untrackedCount: records.filter((record) => record.untracked).length, diffBase: scope.diffBase,
+    untrackedCount: records.filter((record) => record.untracked).length, ...(state.untrackedCollapsed ? { untrackedCollapsed: true } : {}), diffBase: scope.diffBase,
     baseKind: !ctx.head ? 'empty-tree' : scope.diffBase === ctx.head ? 'HEAD' : 'merge-base',
     // The base the Changes scope names ('main → working tree'); null leaves only the HEAD diff. A detached HEAD with no
     // resolvable base names itself, as the 3.6556.2 session repo does (c5da7eb42 `baseBranch: t.defaultBranch ??
@@ -416,6 +617,43 @@ async function workspaceGitStatus(cwd, { preferredBase, trace } = {}) {
     // sha), which the Changes scope shows as "HEAD" (Zf / kc); the diff stays the HEAD diff.
     scopeBase: scope.baseRef ? scope.base : !branch && ctx.head ? ctx.head.slice(0, 7) : null, fileDetails: files,
     comparison: await comparison(ctx, branch, preferredBase, scope) };
+}
+
+/** Band diff stats (heavyWorkWorker ya/ha via getGitDiffStats(cwd, baseBranch)):
+ * `diff --numstat -M <mergeBase>` (merge-base of the session base and HEAD,
+ * worktree side) plus untracked files, so commits made on the branch keep their
+ * +N −M. hasChanges = any file in that diff (Ii shows the row, tc); the Commit
+ * gate is workingTreeDirty = any porcelain record (shared-16 wu
+ * isWorkingTreeDirty). A repository without a remote compares against its own
+ * branch, i.e. the HEAD diff. */
+async function workspaceGitStatus(cwd, { preferredBase, trace, exec } = {}) {
+  if (trace || typeof exec === 'function') {
+    return computeWorkspaceGitStatus(cwd, { preferredBase, trace, exec });
+  }
+  if (typeof cwd !== 'string' || !cwd.trim()) throw new TypeError('A workspace directory is required.');
+  const requestedCwd = path.resolve(cwd);
+  const key = `${requestedCwd}\0${preferredBase ?? ''}`;
+  const pending = statusInFlight.get(key);
+  if (pending) return pending;
+  const cached = statusCache.get(key);
+  if (cached) {
+    if (Date.now() - cached.at < STATUS_CACHE_TTL_MS && await isStatusWitnessValid(cached.witness)) {
+      return cached.value;
+    }
+    statusCache.delete(key);
+  }
+  const run = (async () => {
+    const value = await computeWorkspaceGitStatus(cwd, { preferredBase });
+    const witness = await captureStatusWitness(requestedCwd, value).catch(() => null);
+    if (statusCache.has(key)) statusCache.delete(key);
+    else if (statusCache.size >= STATUS_CACHE_LIMIT) statusCache.delete(statusCache.keys().next().value);
+    statusCache.set(key, { at: Date.now(), value, witness });
+    return value;
+  })().finally(() => {
+    if (statusInFlight.get(key) === run) statusInFlight.delete(key);
+  });
+  statusInFlight.set(key, run);
+  return run;
 }
 
 const COMMIT_SCOPE = /^commit:([0-9a-f]{7,64})$/i;
@@ -505,10 +743,17 @@ const publicFile = ({ mode, oldMode, binary, ...file }) => file;
 async function budgetedDiff(ctx, records, { completeContext, scope, base, preferredBase, patches }) {
   const diffBase = scope === 'uncommitted' ? ctx.diffBase : (await scopeBase(ctx, await currentBranch(ctx), { preferredBase, base })).diffBase;
   const range = ['diff', ...DIFF_FLAGS, '--find-renames', '--ignore-submodules=none'];
-  const tracked = ctx.head ? parseNumstat((await git(ctx, [...range, '--numstat', '-z', diffBase, '--'], { paths: true })).output) : [];
-  const raw = ctx.head && tracked.length ? parseRaw((await git(ctx, [...range, '--raw', '-z', diffBase, '--'], { paths: true })).output) : new Map();
-  const trackedPaths = new Set(tracked.map((record) => record.path));
-  const untracked = (await currentFiles(ctx, records)).filter((file) => !trackedPaths.has(file.path));
+  const numstat = ctx.head ? parseNumstat((await git(ctx, [...range, '--numstat', '-z', diffBase, '--'], { paths: true })).output) : [];
+  const raw = ctx.head && numstat.length ? parseRaw((await git(ctx, [...range, '--raw', '-z', diffBase, '--'], { paths: true })).output) : new Map();
+  const trackedPaths = new Set(numstat.map((record) => record.path));
+  const current = await currentFiles(ctx, records);
+  // A base file the index dropped with an untracked file in its place is one modified file, not a deletion beside a
+  // hidden addition (replacements; the status counts it the same way).
+  const replaced = ctx.head ? await replacements(ctx, diffBase, numstat, current) : new Map();
+  const replacedCounts = (await mapLimited([...replaced.values()], (entry) => replacementCounts(ctx, entry))).filter(Boolean);
+  for (const record of replacedCounts) { const entry = replaced.get(record.path); raw.set(record.path, { oldMode: entry.base.mode, newMode: entry.mode, status: 'M' }); }
+  const tracked = [...numstat.filter((record) => !replaced.has(record.path)), ...replacedCounts];
+  const untracked = current.filter((file) => !trackedPaths.has(file.path));
   const kinds = new Map(untracked.map((file) => [file.path, file.kind === 'symlink' ? '120000' : '100644']));
   const counts = (await additionCounts(ctx, untracked)).flat().map((record) => ({ ...record, mode: kinds.get(record.path) }));
   const files = comparisonFiles(tracked, raw, counts);
@@ -518,25 +763,29 @@ async function budgetedDiff(ctx, records, { completeContext, scope, base, prefer
   const bounded = async (run) => {
     try { return await run(); } catch (error) { if (error.code === 'GIT_OUTPUT_LIMIT') return null; throw error; }
   };
-  const additions = await bounded(() => mapLimited(untracked, (file) => additionDiff(ctx, file, false, PATCH_PREFILL_BYTES)));
+  const replacedEntries = replacedCounts.map((record) => replaced.get(record.path));
+  const additions = await bounded(async () => [...await mapLimited(replacedEntries, (entry) => replacementPatch(ctx, entry, { maxBuffer: PATCH_PREFILL_BYTES })),
+    ...await mapLimited(untracked, (file) => additionDiff(ctx, file, false, PATCH_PREFILL_BYTES))]);
   if (additions === null) return withheld();
   const used = additions.reduce((sum, text) => sum + Buffer.byteLength(text), 0);
   if (used > PATCH_PREFILL_BYTES) return withheld();
   let patch = '';
-  if (tracked.length) {
+  if (numstat.length) {
     if (PATCH_PREFILL_BYTES - used <= 0) return withheld();
     const response = await bounded(() => git(ctx, [...range, diffBase, '--'], { maxBuffer: PATCH_PREFILL_BYTES - used }));
     if (response === null) return withheld();
-    patch = response.output;
+    patch = withoutDeletions(response.output, replaced);
   }
   const inline = [patch, ...additions].join('');
   const result = (text, complete) => ({ patch: text, completeContext: complete, patches_withheld: false, files: listed });
   if (!completeContext) return result(inline, false);
   // Complete context (every unchanged line, for the expandable gaps) within the existing raw-patch limits, else the
   // inline patch that fitted the budget.
-  const whole = tracked.length ? await bounded(() => git(ctx, [...range, '--unified=2147483647', diffBase, '--'])) : { output: '' };
+  const whole = numstat.length ? await bounded(() => git(ctx, [...range, '--unified=2147483647', diffBase, '--'])) : { output: '' };
   if (whole === null) return result(inline, false);
-  const text = [whole.output, ...additions].join('');
+  const wholeReplaced = await bounded(() => mapLimited(replacedEntries, (entry) => replacementPatch(ctx, entry, { unified: '--unified=2147483647' })));
+  if (wholeReplaced === null) return result(inline, false);
+  const text = [withoutDeletions(whole.output, replaced), ...wholeReplaced, ...additions.slice(replacedEntries.length)].join('');
   if (Buffer.byteLength(text) > MAX_OUTPUT || text.length > 4 * 1024 * 1024 || text.split('\n').length > 50000) return result(inline, false);
   return result(text, true);
 }
@@ -558,7 +807,7 @@ async function workspaceGitDiff(cwd, { completeContext = false, scope = 'branch'
   // of every patch; a commit's own patch is always whole (c5da7eb42 sends the budget only for the working-tree diff).
   const patches = patchInclusion({ includePatches, inlinePatchesMaxChangedLines });
   if (!commit && patches !== true) return budgetedDiff(ctx, records, { completeContext, scope, base, preferredBase, patches });
-  let tracked;
+  let tracked, worktreeBase = null;
   try {
     if (commit) {
       const known = await git(ctx, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { allowed: [0, 1] });
@@ -571,6 +820,7 @@ async function workspaceGitDiff(cwd, { completeContext = false, scope = 'branch'
         ...(completeContext ? ['--unified=2147483647'] : []), from, sha, '--'])).output;
     } else {
       const diffBase = scope === 'uncommitted' ? ctx.diffBase : (await scopeBase(ctx, await currentBranch(ctx), { preferredBase, base })).diffBase;
+      worktreeBase = diffBase;
       // A single Git invocation supplies old and new lines against the pinned
       // commit. Never combine a historical patch with a later disk-file read.
       tracked = ctx.head ? (await git(ctx, ['diff', ...DIFF_FLAGS, '--find-renames', '--ignore-submodules=none',
@@ -581,8 +831,14 @@ async function workspaceGitDiff(cwd, { completeContext = false, scope = 'branch'
     return { patch: await workspaceGitDiff(cwd, options), completeContext: false };
   }
   // A commit's own patch has no worktree side; the untracked additions belong to the worktree scopes.
-  const additions = commit ? [] : await mapLimited(await currentFiles(ctx, records), (file) => additionDiff(ctx, file));
-  const diff = [tracked, ...additions].join('');
+  const current = commit ? [] : await currentFiles(ctx, records);
+  // A base file the index dropped with an untracked file in its place: its replacement patch, not deleted + added.
+  const replaced = !commit && ctx.head && tracked ? await replacements(ctx, worktreeBase, parseNumstat((await git(ctx,
+    ['diff', ...DIFF_FLAGS, '--find-renames', '--ignore-submodules=none', '--numstat', '-z', worktreeBase, '--'], { paths: true })).output), current) : new Map();
+  if (replaced.size) tracked = withoutDeletions(tracked, replaced);
+  const swapped = await mapLimited([...replaced.values()], (entry) => replacementPatch(ctx, entry, completeContext ? { unified: '--unified=2147483647' } : {}));
+  const additions = await mapLimited(current.filter((file) => !replaced.has(file.path)), (file) => additionDiff(ctx, file));
+  const diff = [tracked, ...swapped, ...additions].join('');
   if (Buffer.byteLength(diff) > MAX_OUTPUT) {
     if (completeContext) return { patch: await workspaceGitDiff(cwd, options), completeContext: false };
     throw failure('Git workspace diff exceeds the supported limit.', 'GIT_OUTPUT_LIMIT');
@@ -620,6 +876,14 @@ async function workspaceGitFilePatch(cwd, { filePath, previousPath, scope = 'bra
         { maxBuffer: FILE_PATCH_BYTES })).output;
     } catch (error) { return limited(error); }
     if (output.includes('\ndiff --git ')) return '';
+    // A base file the index dropped with an untracked file in its place reads as that file's change (replacements).
+    if (!previous && /^deleted file mode /m.test(output.split(/^@@/m)[0])) {
+      try {
+        const file = await safeFile(ctx, filePath);
+        const replaced = file ? await replacements(ctx, diffBase, [{ path: filePath }], [{ path: filePath, ...file }]) : new Map();
+        if (replaced.size) return await replacementPatch(ctx, replaced.get(filePath), { maxBuffer: FILE_PATCH_BYTES });
+      } catch (error) { return limited(error); }
+    }
     if (output.trim()) return output;
     let listed;
     try { listed = await git(ctx, ['ls-files', '-z', '--', filePath], { paths: true }); } catch { return null; }
@@ -852,3 +1116,6 @@ function repoIdentity(cwd, options = {}) {
 module.exports.repoIdentity = repoIdentity;
 module.exports.parseRemoteUrl = parseRemoteUrl;
 module.exports.clearRepoIdentityCache = () => repoIdentityCache.clear();
+module.exports.clearGitStatusCaches = () => { statusCache.clear(); statusInFlight.clear(); untrackedLineCache.clear(); };
+module.exports.UNTRACKED_LINE_CACHE_LIMIT = UNTRACKED_LINE_CACHE_LIMIT;
+module.exports.STATUS_CACHE_TTL_MS = STATUS_CACHE_TTL_MS;

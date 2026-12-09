@@ -41,13 +41,19 @@ export function SourceTranscriptStatus({ textSize = "m", turnId, turnStats, item
   const view = transcriptStatusPresentation(state);
   const finishedTaskCount = useFinishedTaskHold(runningTaskCount, state.sessionKey ?? null);
   const owned = turnId && turnStats?.turnId === turnId ? turnStats : null;
-  const startedAt = view.phase === 'running' ? owned?.startedAt ?? null : null;
-  const subscribe = useCallback(notify => subscribeTurnClock(startedAt, notify), [startedAt]);
-  const snapshot = useCallback(() => elapsedTurnSeconds(startedAt, Date.now()), [startedAt]);
-  const elapsed = useSyncExternalStore(subscribe, snapshot, noElapsedOnServer);
+  const startedAt = view.visible && view.phase === 'running' ? owned?.startedAt ?? null : null;
   // apiRetry replaces the activity (and the token stat) until the turn resumes.
   const working = view.phase === 'running' && !view.retry;
-  const thought = useThinkingState(turnId, items, itemPhases, working);
+  const chatSurface = useChatThinkingSurface();
+  const chatFooterActive = !!(chatSurface && state.sessionKey && state.ready && !view.retry);
+  const heldForClock = useTurnMarkHeld();
+  const compacting = working && turnActivity(turnId, items, itemPhases, 0, null)?.kind === 'compacting';
+  const quietHeld = heldForClock && working && view.kind !== 'spawn' && !compacting;
+  const clockStartedAt = chatFooterActive || quietHeld ? null : startedAt;
+  const subscribe = useCallback(notify => subscribeTurnClock(clockStartedAt, notify), [clockStartedAt]);
+  const snapshot = useCallback(() => elapsedTurnSeconds(clockStartedAt, Date.now()), [clockStartedAt]);
+  const elapsed = useSyncExternalStore(subscribe, snapshot, noElapsedOnServer);
+  const thought = useThinkingState(turnId, items, itemPhases, working && !chatFooterActive);
   const activity = working ? turnActivity(turnId, items, itemPhases, elapsed, thought) : null;
   // ITe: `open` while the thought streams; without a clock thinkingState reports only a streaming thought.
   const thinking = working ? workingLineThinking(thought, thinkingState(turnId, items || [], itemPhases || {}) !== null) : null;
@@ -58,8 +64,7 @@ export function SourceTranscriptStatus({ textSize = "m", turnId, turnStats, item
     runningTaskCount, finishedTaskCount, onToggleTasksPane, tasksPaneOpen, markHeld });
   // chat-conversation r3-02: a Chat conversation ends with ca2ef848d ele's chat-footer-row (source-chat-footer.jsx), not
   // the Code working line; an API retry keeps the host line (official Vce has no local counterpart).
-  const chatSurface = useChatThinkingSurface();
-  if (chatSurface && state.sessionKey && state.ready && !view.retry)
+  if (chatFooterActive)
     return <SourceChatFooter status={view.phase} isStreaming={working}
       avatarState={chatFooterAvatarState({ working, turnId, items })} />;
   // Every invisible local presentation is a source state without a row (home, loading, hideLoader when the approval

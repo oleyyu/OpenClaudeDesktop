@@ -10,7 +10,7 @@
 function shallowEqualValue(a, b, depth = 0) {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
-  if (depth >= 4) return false;
+  if (depth >= 6) return false;
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
     for (let i = 0; i < a.length; i++) {

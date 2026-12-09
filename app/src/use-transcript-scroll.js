@@ -191,21 +191,79 @@ function changed(a, b) {
 }
 
 function measure(viewport, content, following) {
+  if (following) {
+    return {
+      following: true,
+      anchor: undefined,
+      scrollTop: viewport.scrollTop,
+      viewportWidth: viewport.clientWidth,
+      viewportHeight: viewport.clientHeight,
+    };
+  }
   const bounds = viewport.getBoundingClientRect();
   const nodes = content.querySelectorAll(ITEM);
   let anchor;
-  for (const node of nodes) {
-    const row = node.getBoundingClientRect();
-    if (row.height > 0 && row.bottom > bounds.top && row.top < bounds.bottom) {
+  if (nodes.length > 16) {
+    let lo = 0;
+    let hi = nodes.length - 1;
+    let candidateIdx = -1;
+    let candidateRect = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      let idx = mid;
+      let row = nodes[idx].getBoundingClientRect();
+      while (row.height <= 0 && idx < hi) {
+        idx += 1;
+        row = nodes[idx].getBoundingClientRect();
+      }
+      if (row.height <= 0) {
+        hi = mid - 1;
+        continue;
+      }
+      if (row.bottom <= bounds.top) {
+        lo = idx + 1;
+      } else {
+        if (row.top < bounds.bottom) {
+          candidateIdx = idx;
+          candidateRect = row;
+        }
+        hi = mid - 1;
+      }
+    }
+    let anchorNode = candidateIdx >= 0 ? nodes[candidateIdx] : null;
+    let anchorRect = candidateRect;
+    const probe = anchorNode ?? (lo > 0 && lo - 1 < nodes.length ? nodes[lo - 1] : null);
+    let parent = probe?.parentElement;
+    while (parent && parent !== content) {
+      if (parent.dataset?.transcriptItemId !== undefined) {
+        const row = parent.getBoundingClientRect();
+        if (row.height > 0 && row.bottom > bounds.top && row.top < bounds.bottom) {
+          anchorNode = parent;
+          anchorRect = row;
+        }
+      }
+      parent = parent.parentElement;
+    }
+    if (anchorNode && anchorRect) {
       anchor = {
-        itemId: node.dataset.transcriptItemId,
-        offset: row.top - bounds.top,
+        itemId: anchorNode.dataset.transcriptItemId,
+        offset: anchorRect.top - bounds.top,
       };
-      break;
+    }
+  } else {
+    for (const node of nodes) {
+      const row = node.getBoundingClientRect();
+      if (row.height > 0 && row.bottom > bounds.top && row.top < bounds.bottom) {
+        anchor = {
+          itemId: node.dataset.transcriptItemId,
+          offset: row.top - bounds.top,
+        };
+        break;
+      }
     }
   }
   return {
-    following,
+    following: false,
     anchor,
     scrollTop: viewport.scrollTop,
     viewportWidth: viewport.clientWidth,
@@ -311,7 +369,7 @@ export function useTranscriptScroll({ sessionKey, ready }) {
         return snapshot;
       const next = measure(viewport, content, following);
       // A provisional loading-only DOM must never replace a useful row anchor.
-      if (!next.anchor && snapshot?.anchor && !readyRef.current)
+      if (!following && !next.anchor && snapshot?.anchor && !readyRef.current)
         return snapshot;
       snapshot = next;
       cache.save(sessionKey, identity.generation, snapshot);
@@ -468,16 +526,12 @@ export function useTranscriptScroll({ sessionKey, ready }) {
       keyIntent = false;
       // Save user movement before RO/frame compensation uses the previous
       // anchor; do not save a browser clamp caused by content/viewport resize.
-      if (
-        (userMovement || (own && !layoutChanged)) &&
-        !pendingRestore &&
-        !hidden
-      )
+      if (userMovement && !pendingRestore && !hidden)
         save();
       userScrollPending = false;
       updateRangeFallback();
       publish();
-      schedule();
+      if (layoutChanged || !own) schedule();
     }
     function stopKeyScroll() {
       if (keyFrame) cancelAnimationFrame(keyFrame);

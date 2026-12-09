@@ -66,13 +66,15 @@ function StopsIn({stopsAt}){
   const cur0=Date.now();
   setNow(cur0);
   if(!Number.isFinite(stopsAt)||stopsAt-cur0<1000)return undefined;
-  const timer=setInterval(()=>{const cur=Date.now();setNow(cur);if(stopsAt-cur<1000)clearInterval(timer);},1000);
-  return()=>clearInterval(timer);
+  const timer=setInterval(()=>{if(globalThis.document?.visibilityState==='hidden')return;const cur=Date.now();setNow(cur);if(stopsAt-cur<1000)clearInterval(timer);},1000);
+  const onVis=()=>{if(globalThis.document?.visibilityState==='visible'){const cur=Date.now();setNow(cur);if(stopsAt-cur<1000)clearInterval(timer);}};
+  globalThis.document?.addEventListener?.('visibilitychange',onVis);
+  return()=>{clearInterval(timer);globalThis.document?.removeEventListener?.('visibilitychange',onVis);};
  },[stopsAt]);
  const label=stopsInLabel(stopsAt,now,getLocale());
  return label?<span className="tabular-nums">{label}</span>:null;
 }
-function Elapsed({task}){const [now,setNow]=useState(Date.now);useEffect(()=>{if(task.status!=='running'||!Number.isFinite(task.startedAt))return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[task.status,task.startedAt]);const ms=task.status==='running'&&Number.isFinite(task.startedAt)?Math.max(0,now-task.startedAt):task.durationMs;return Number.isFinite(ms)?<span className="tabular-nums">{formatDuration(ms/1000)}</span>:null;}
+function Elapsed({task}){const [now,setNow]=useState(Date.now);useEffect(()=>{if(task.status!=='running'||!Number.isFinite(task.startedAt))return undefined;const tick=()=>{if(globalThis.document?.visibilityState==='hidden')return;setNow(Date.now());};const onVis=()=>{if(globalThis.document?.visibilityState==='visible')setNow(Date.now());};const timer=setInterval(tick,1000);globalThis.document?.addEventListener?.('visibilitychange',onVis);return()=>{clearInterval(timer);globalThis.document?.removeEventListener?.('visibilitychange',onVis);};},[task.status,task.startedAt]);const ms=task.status==='running'&&Number.isFinite(task.startedAt)?Math.max(0,now-task.startedAt):task.durationMs;return Number.isFinite(ms)?<span className="tabular-nums">{formatDuration(ms/1000)}</span>:null;}
 // The session folder's preview servers (preview-service.cjs state), pushed as they change.
 // Both feeds are null until their first answer, so a remounted list keeps a pending stop until it knows the state.
 function usePreviewServers(sessionId,desktop){const [servers,setServers]=useState(null);useEffect(()=>{if(!sessionId||!desktop?.call){setServers([]);return undefined;}setServers(null);let live=true;desktop.call('preview-state',{sessionId}).then(state=>{if(live)setServers(previewServerTasks(state));},()=>{if(live)setServers(old=>old??[]);});const off=desktop.onEvent?.(event=>{if(event?.kind==='preview'&&event.sessionId===sessionId&&event.state)setServers(previewServerTasks(event.state));});return()=>{live=false;off?.();};},[sessionId,desktop]);return servers;}
@@ -88,13 +90,15 @@ function Countdown({at}){
   const cur0=Date.now();
   setNow(cur0);
   if(!Number.isFinite(at)||cur0>=at)return undefined;
-  const timer=setInterval(()=>{const cur=Date.now();setNow(cur);if(cur>=at)clearInterval(timer);},1000);
-  return()=>clearInterval(timer);
+  const timer=setInterval(()=>{if(globalThis.document?.visibilityState==='hidden')return;const cur=Date.now();setNow(cur);if(cur>=at)clearInterval(timer);},1000);
+  const onVis=()=>{if(globalThis.document?.visibilityState==='visible'){const cur=Date.now();setNow(cur);if(cur>=at)clearInterval(timer);}};
+  globalThis.document?.addEventListener?.('visibilitychange',onVis);
+  return()=>{clearInterval(timer);globalThis.document?.removeEventListener?.('visibilitychange',onVis);};
  },[at]);
  return <span className="tabular-nums"><StartMessage defaultMessage="Next <v>{countdown}</v>" id="APhUc9212r" values={{countdown:formatDuration(Math.max(0,at-now)/1000),v:loopValue}}/></span>;
 }
 // zM: a running preview server's uptime (tabular-nums), in the UI language (formatDuration is the transcript timer's wording).
-function Uptime({startedAt}){const [now,setNow]=useState(Date.now);useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);return <span className="tabular-nums">{formatDuration(Math.max(0,now-startedAt)/1000)}</span>;}
+function Uptime({startedAt}){const [now,setNow]=useState(Date.now);useEffect(()=>{const tick=()=>{if(globalThis.document?.visibilityState==='hidden')return;setNow(Date.now());};const onVis=()=>{if(globalThis.document?.visibilityState==='visible')setNow(Date.now());};const timer=setInterval(tick,1000);globalThis.document?.addEventListener?.('visibilitychange',onVis);return()=>{clearInterval(timer);globalThis.document?.removeEventListener?.('visibilitychange',onVis);};},[]);return <span className="tabular-nums">{formatDuration(Math.max(0,now-startedAt)/1000)}</span>;}
 // W14-code r6 r6pa-06: cccc2cf0a $M — the loop / preview server card shell (Vn("panels") is fizzy-lake off, so the
 // "rounded-lg bg-alpha-1" / "p-md" branch): the title in the Shimmer (`ae` = shared-frame zF, active while it runs), the
 // Stop button (4.16336.0 QH, as c9bd7af9c draws Zo) in a `contents` span, then the footnote metadata column. A stop the caller accepted (returns

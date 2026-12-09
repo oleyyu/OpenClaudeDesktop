@@ -33,3 +33,35 @@ export function shouldUnload({ previous, next, engine, active = false, pendingAp
   if (active || pendingApproval || queued) return false;
   return resumed instanceof Set && resumed.has(previous);
 }
+
+/**
+ * Resumed background sessions whose work has settled and can now be unsubscribed.
+ * @param {{resumed?: Set<string>, current?: string|null, visibleIds?: Iterable<string>, engine?: string|object, active?: Record<string, string|null>, approvals?: Array<{params?: {threadId?: string}}>, queuedThreadId?: string|null, queuedCount?: number, busyIds?: Set<string>|Iterable<string>, ownerOf?: (threadId: string) => string}} input
+ * @returns {string[]}
+ */
+export function settledBackgroundUnloads({
+  resumed,
+  current = null,
+  visibleIds = [],
+  engine,
+  active = {},
+  approvals = [],
+  queuedThreadId = null,
+  queuedCount = 0,
+  busyIds = new Set(),
+  ownerOf = (id) => id,
+} = {}) {
+  if (!coreSupports(engine, "unloadOnNavigate") || !(resumed instanceof Set) || resumed.size === 0) return [];
+  const keep = new Set([current, ...(visibleIds ?? [])].filter(Boolean));
+  const busy = busyIds instanceof Set ? busyIds : new Set(busyIds ?? []);
+  const unload = [];
+  for (const id of resumed) {
+    if (!id || keep.has(id) || busy.has(id)) continue;
+    const work = sessionWork({ id, active, approvals, ownerOf });
+    const queued = queuedThreadId === id && queuedCount > 0;
+    if (shouldUnload({ previous: id, next: current ?? null, engine, active: work.active, pendingApproval: work.pendingApproval, queued, resumed })) {
+      unload.push(id);
+    }
+  }
+  return unload;
+}

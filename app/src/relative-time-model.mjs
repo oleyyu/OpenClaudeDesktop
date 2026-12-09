@@ -53,10 +53,18 @@ export function turnSecondsToMs(seconds) {
 
 /** tO/nO/iO as an injectable store for useSyncExternalStore. */
 export function createRelativeClock({ now = () => Date.now(), setInterval: start = globalThis.setInterval,
-  clearInterval: stop = globalThis.clearInterval, intervalMs = CLOCK_INTERVAL_MS, staleMs = CLOCK_STALE_MS } = {}) {
+  clearInterval: stop = globalThis.clearInterval, intervalMs = CLOCK_INTERVAL_MS, staleMs = CLOCK_STALE_MS,
+  document: injectedDoc } = {}) {
   const listeners = new Set();
-  let snapshot = 0, timer;
+  let snapshot = 0, timer, boundDoc = null;
   const refresh = () => { snapshot = now(); };
+  const notifyAll = () => { refresh(); for (const notify of listeners) notify(); };
+  const getDoc = () => injectedDoc !== undefined ? injectedDoc : (typeof document !== "undefined" ? document : undefined);
+  const isHidden = () => getDoc()?.visibilityState === "hidden";
+  const onVisibilityChange = () => {
+    if (listeners.size === 0 || isHidden()) return;
+    if (snapshot === 0 || Math.abs(now() - snapshot) >= staleMs) notifyAll();
+  };
   return {
     getSnapshot() {
       if (snapshot === 0 || Math.abs(now() - snapshot) >= staleMs) refresh();
@@ -64,11 +72,28 @@ export function createRelativeClock({ now = () => Date.now(), setInterval: start
     },
     getServerSnapshot: () => null,
     subscribe(listener) {
+      const wasEmpty = listeners.size === 0;
       listeners.add(listener);
-      if (listeners.size === 1) timer = start(() => { refresh(); for (const notify of listeners) notify(); }, intervalMs);
+      if (wasEmpty && listeners.size === 1) {
+        timer = start(() => {
+          if (isHidden()) return;
+          notifyAll();
+        }, intervalMs);
+        const targetDoc = getDoc();
+        if (typeof targetDoc?.addEventListener === "function") {
+          boundDoc = targetDoc;
+          boundDoc.addEventListener("visibilitychange", onVisibilityChange);
+        }
+      }
       return () => {
         listeners.delete(listener);
-        if (listeners.size === 0 && timer !== undefined) { stop(timer); timer = undefined; }
+        if (listeners.size === 0) {
+          if (timer !== undefined) { stop(timer); timer = undefined; }
+          if (boundDoc && typeof boundDoc.removeEventListener === "function") {
+            boundDoc.removeEventListener("visibilitychange", onVisibilityChange);
+          }
+          boundDoc = null;
+        }
       };
     },
     get listenerCount() { return listeners.size; },

@@ -27,6 +27,7 @@
 const nodeFs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
+const { isCoalescableDelta, isStreamDeltaBatch, STREAM_DELTA_BATCH_KIND } = require("./stream-coalescer.cjs");
 
 const MAIN_WINDOW_KEY = "main";
 const OPEN_WINDOWS_FILE = "open-windows.json";
@@ -159,14 +160,72 @@ function newWindowKey(random = randomUUID) {
   return `w-${tail || Date.now().toString(36)}`;
 }
 
-function createWindowRegistry({ file = null, fs = nodeFs, timers = { setTimeout, clearTimeout }, delay = SAVE_DELAY_MS, BrowserWindow = null } = {}) {
+const MAX_TRACKED_PARENTS = 4096;
+const threadParentOf = (thread) =>
+  validSessionId(thread?.parentThreadId) ||
+  validSessionId(thread?.source?.subAgent?.thread_spawn?.parent_thread_id) ||
+  validSessionId(thread?.source?.btw?.parent_thread_id) ||
+  null;
+
+function createWindowRegistry({ file = null, fs = nodeFs, timers = { setTimeout, clearTimeout }, delay = SAVE_DELAY_MS, BrowserWindow = null, resolveParent = null } = {}) {
   const entries = new Map(); // BrowserWindow → { window, key, layout, focusedAt, state }
   const closedListeners = new Set();
+  const parents = new Map(); // childThreadId → parentThreadId
   let focusSeq = 0, timer = null, frozen = false;
   const live = (window) => !!window && !(window.isDestroyed?.()) && !(window.webContents?.isDestroyed?.());
   const target = () => (typeof file === "function" ? file() : file);
   const liveEntries = () => [...entries.values()].filter((entry) => live(entry.window));
   const fullEntries = () => liveEntries().filter((entry) => entry.kind === WINDOW_KINDS.MAIN);
+
+  function noteParent(childId, parentId) {
+    const cid = validSessionId(childId);
+    const pid = validSessionId(parentId);
+    if (!cid) return;
+    if (!pid) { parents.delete(cid); return; }
+    if (cid === pid) return;
+    if (parents.has(cid)) parents.delete(cid);
+    else if (parents.size >= MAX_TRACKED_PARENTS) parents.delete(parents.keys().next().value);
+    parents.set(cid, pid);
+  }
+
+  function observeParents(event) {
+    if (!event || typeof event !== "object") return;
+    if (event.kind === "session-list" && (event.op === "added" || event.op === "updated") && event.thread?.id) {
+      const parent = threadParentOf(event.thread);
+      if (parent) noteParent(event.thread.id, parent);
+      return;
+    }
+    const p = event.params;
+    if (!p || typeof p !== "object") return;
+    if ((event.method === "thread/started" || event.method === "codeDesktop/thread/updated") && typeof p.thread?.id === "string") {
+      const parent = threadParentOf(p.thread);
+      if (parent) noteParent(p.thread.id, parent);
+    }
+    if ((event.method === "item/started" || event.method === "item/completed") && typeof p.threadId === "string" && p.item && typeof p.item === "object") {
+      const item = p.item;
+      if (item.type === "collabAgentToolCall" && item.agentsStates && typeof item.agentsStates === "object") {
+        const owner = validSessionId(item.senderThreadId) || validSessionId(p.threadId);
+        if (owner) for (const cid of Object.keys(item.agentsStates)) noteParent(cid, owner);
+      }
+      if (item.type === "subAgentActivity" && typeof item.agentThreadId === "string") {
+        noteParent(item.agentThreadId, p.threadId);
+      }
+    }
+  }
+
+  function deltaBelongsToEntry(entry, threadId) {
+    if (!singleSession(entry.kind)) return true;
+    const shown = layoutSessions(entry.layout, entry.sideSessions);
+    if (!shown.length) return false;
+    const shownSet = new Set(shown);
+    for (let cur = validSessionId(threadId), depth = 0; cur && depth < 8; depth++) {
+      if (shownSet.has(cur)) return true;
+      const next = parents.get(cur) || (typeof resolveParent === "function" ? validSessionId(resolveParent(cur)) : null);
+      if (!next || next === cur) break;
+      cur = next;
+    }
+    return false;
+  }
 
   function snapshot() {
     // Session popouts come back through popout-restore.cjs, not as main windows.
@@ -241,8 +300,28 @@ function createWindowRegistry({ file = null, fs = nodeFs, timers = { setTimeout,
     return true;
   }
   function broadcast(event) {
+    const isDelta = isCoalescableDelta(event);
+    const isBatch = !isDelta && isStreamDeltaBatch(event);
+    if (!isDelta && !isBatch) observeParents(event);
     const sent = [];
-    for (const entry of liveEntries()) if (send(entry.window, event)) sent.push(entry.window);
+    for (const entry of liveEntries()) {
+      if (!singleSession(entry.kind)) {
+        if (send(entry.window, event)) sent.push(entry.window);
+        continue;
+      }
+      if (isDelta) {
+        if (deltaBelongsToEntry(entry, event.params.threadId) && send(entry.window, event)) sent.push(entry.window);
+        continue;
+      }
+      if (isBatch) {
+        const matching = event.events.filter((item) => !isCoalescableDelta(item) || deltaBelongsToEntry(entry, item.params.threadId));
+        if (!matching.length) continue;
+        const payload = matching.length === 1 ? matching[0] : (matching.length === event.events.length ? event : { kind: STREAM_DELTA_BATCH_KIND, events: matching });
+        if (send(entry.window, payload)) sent.push(entry.window);
+        continue;
+      }
+      if (send(entry.window, event)) sent.push(entry.window);
+    }
     return sent;
   }
   // Returns the windows the event went to.
@@ -267,7 +346,7 @@ function createWindowRegistry({ file = null, fs = nodeFs, timers = { setTimeout,
   }
 
   return {
-    register, unregister, read, flush, freeze, snapshot, send, broadcast, dispatch, windowsShowing,
+    register, unregister, noteParent, read, flush, freeze, snapshot, send, broadcast, dispatch, windowsShowing,
     isMain: (window) => entries.has(window) && live(window),
     isMainSender: (event) => {
       const entry = entryFor(event?.sender);

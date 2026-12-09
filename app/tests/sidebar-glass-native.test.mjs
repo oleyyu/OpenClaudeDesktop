@@ -5,6 +5,7 @@
 // loaded in plain Node only for its argument checks and the refusals that happen before any window is looked up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +19,7 @@ const snapshot = path.join(root, 'reference/snapshots/claude-4.16336.0-20261104/
 const officialAddOn = path.join(snapshot, 'node_modules/@ant/claude-swift/build/Release/swift_addon.node');
 const officialImpl = path.join(snapshot, '.vite/build/index.chunk-puk2Wpzf.js');
 const ownAddOn = path.join(app, 'native/sidebar-glass/build/sidebar_glass.node');
+const ownSwiftSource = path.join(app, 'native/sidebar-glass/Sources/SidebarGlass/SidebarGlass.swift');
 const read = (file) => fs.readFileSync(file, 'utf8');
 
 const MESSAGES = [
@@ -234,4 +236,45 @@ test('IPC: a request answered after the add-on loads is answered true', async ()
   let handler;
   V.installWindowVibrancyIpc({ handle: (_name, fn) => { handler = fn; } }, s.vib, () => win);
   assert.equal(await handler({ senderFrame: { parent: null } }, 'showUnderSidebar', request('appkit-glass', 'solid:#fafafa')), true);
+});
+
+test('power-saving (P2-20): SidebarGlass.swift uses zero-polling KVO + viewDidMoveToSuperview without CFRunLoopObserver or 0.25s Timer', () => {
+  const source = read(ownSwiftSource);
+  assert.match(source, /contentView\.layer\?\.observe\(\\\.sublayers,\s*options:\s*\[\.new\]\)/, 'observes contentView.layer.sublayers via KVO');
+  assert.match(source, /contentView\.observe\(\\\.layer,\s*options:\s*\[\.new\]\)/, 'observes contentView.layer swaps as fallback');
+  assert.match(source, /override func viewDidMoveToSuperview\(\)/, 'detects superview detachment via AppKit lifecycle');
+  assert.match(source, /fileprivate var isReordering = false/, 'guards self-triggered subview moves against false removal/re-entrancy');
+  assert.match(source, /holder\.isReordering = true[\s\S]*?defer\s*\{\s*holder\.isReordering = false\s*\}[\s\S]*?contentView\.addSubview\(holder,\s*positioned:\s*\.below,\s*relativeTo:\s*nil\)/, 'wraps keepAtBottom addSubview reorder with isReordering guard');
+  assert.match(source, /private static var orderCheckScheduled = false/, 'coalesces main-queue order checks');
+  for (const forbidden of ['CFRunLoopObserver', 'CFRunLoopAddObserver', 'CFRunLoopObserverCreateWithHandler', 'Timer(', 'scheduledTimer', 'RunLoop.main.add', '0.25']) {
+    assert.ok(!source.includes(forbidden), `SidebarGlass.swift must not contain polling construct: ${forbidden}`);
+  }
+  for (const preserved of ['@_cdecl("sg_show")', '@_cdecl("sg_hide")', '@_cdecl("sg_set_tint")', '@_cdecl("sg_clear_tint")', 'CLAUDE_DEV_SIDEBAR_GLASS_LEAVE_ORDER', 'static let pinnedZ: CGFloat = -1000']) {
+    assert.ok(source.includes(preserved), `SidebarGlass.swift must preserve ${preserved}`);
+  }
+});
+
+test('power-saving (P2-20): compiled sidebar_glass.node loads cleanly and its Mach-O symbol table references zero CFRunLoopAddObserver or Timer polling', { skip: process.platform !== 'darwin' && 'macOS Mach-O add-on' }, () => {
+  assert.ok(fs.existsSync(ownAddOn), 'sidebar_glass.node must be built');
+  const glass = require(ownAddOn).sidebarGlass;
+  assert.deepEqual(Object.keys(glass), ['show', 'hide', 'setTint', 'clearTint']);
+  assert.throws(() => glass.show(), (err) => err instanceof TypeError && err.message === MESSAGES[1]);
+  assert.throws(() => glass.setTint('x'), (err) => err instanceof TypeError && err.message === MESSAGES[5]);
+  assert.equal(glass.show({ windowNumber: 0, width: 280 }), false);
+  assert.equal(glass.setTint({ rgba: 0xfafafaff, width: 280 }), false);
+  assert.equal(glass.hide(), undefined);
+  assert.equal(glass.clearTint(), undefined);
+
+  const exportedSymbols = execFileSync('nm', ['-gU', ownAddOn], { encoding: 'utf8' });
+  for (const sym of ['_sg_show', '_sg_hide', '_sg_set_tint', '_sg_clear_tint', '_napi_register_module_v1']) {
+    assert.ok(exportedSymbols.includes(sym), `expected exported symbol ${sym}`);
+  }
+
+  const allSymbols = execFileSync('nm', [ownAddOn], { encoding: 'utf8' });
+  assert.match(allSymbols, /_TtC\d+SidebarGlass18SidebarGlassHolder/, 'SidebarGlassHolder class present');
+  assert.match(allSymbols, /_TtC\d+SidebarGlass18UnderSiblingsLayer/, 'UnderSiblingsLayer class present');
+  assert.ok(allSymbols.includes('NSKeyValueObservation'), 'KVO observation symbol present');
+  for (const forbiddenSym of ['CFRunLoopAddObserver', 'CFRunLoopObserver', 'NSTimer', 'NSRunLoop']) {
+    assert.ok(!allSymbols.includes(forbiddenSym), `Mach-O symbol table must not reference ${forbiddenSym}`);
+  }
 });

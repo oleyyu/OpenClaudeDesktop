@@ -294,8 +294,8 @@ test('the generated plugin: default {id, setup}, node builtins only, every hook 
   await plugin.setup(ctx)
   assert.deepEqual(
     Object.keys(hooks).sort(),
-    ['permission.evaluate', 'session.compaction', 'session.context', 'session.http.response', 'session.prompt', 'shell.create.before', 'tool.execute.before'],
-    'registers all 7 hooks (session prompt/context/compaction/http.response, permission evaluate, shell wrapper, and tool.execute.before for stripping shell description)',
+    ['permission.evaluate', 'session.compaction', 'session.context', 'session.generate', 'session.http.response', 'session.prompt', 'shell.create.before', 'tool.execute.after', 'tool.execute.before'],
+    'registers all 9 hooks (session prompt/context/generate/compaction/http.response, permission evaluate, shell wrapper, and tool.execute.before/after for shell description stripping and nudges)',
   )
   assert.ok(Object.values(hooks).every((list) => list.length === 1 && list[0].opts === undefined), 'no hook is scoped to one provider')
   assert.equal(typeof transforms.mcp, 'function')
@@ -375,12 +375,17 @@ test('plugin: a sub-agent borrows its root\'s file at once (no project instructi
   assert.ok(Date.now() - started < 500, 'a sub-agent step never waits when its root has a file')
 
   // prompt: the root's own file ends the wait at once; a sub-agent without a file of its own gets a pointer to its root
-  // (never a copy of the root's profile) and runs on the root's file without waiting.
+  // (never a copy of the root's profile), waits about 1.5 s for its own file (the bridge writes it once the child's
+  // rules are in) and then runs on the root's.
   started = Date.now()
   await fire(hooks, 'session.prompt', { sessionID: 'ses_root', messageID: 'msg_1', prompt: { text: 'hi' }, delivery: 'steer' })
-  await fire(hooks, 'session.prompt', { sessionID: 'ses_child', messageID: 'msg_2', prompt: { text: 'go' }, delivery: 'steer' })
-  await fire(hooks, 'session.prompt', { sessionID: 'ses_meta', messageID: 'msg_3', prompt: { text: 'go' }, delivery: 'steer' })
-  assert.ok(Date.now() - started < 1000)
+  assert.ok(Date.now() - started < 500)
+  started = Date.now()
+  await Promise.all([
+    fire(hooks, 'session.prompt', { sessionID: 'ses_child', messageID: 'msg_2', prompt: { text: 'go' }, delivery: 'steer' }),
+    fire(hooks, 'session.prompt', { sessionID: 'ses_meta', messageID: 'msg_3', prompt: { text: 'go' }, delivery: 'steer' }),
+  ])
+  assert.ok(Date.now() - started >= 1400 && Date.now() - started < 4000, 'a short wait for its own file, never the 10 s of a session without any')
   assert.equal(fs.readFileSync(path.join(state, 'runtime', 'sandbox', 'ses_child.root'), 'utf8'), 'ses_root')
   assert.equal(fs.readFileSync(path.join(state, 'runtime', 'sandbox', 'ses_meta.root'), 'utf8'), 'ses_root')
   assert.equal(fs.existsSync(path.join(state, 'runtime', 'sandbox', 'ses_child.sb')), false)

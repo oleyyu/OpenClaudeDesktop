@@ -34,7 +34,7 @@ import { LineTransport, RpcError, METHOD_NOT_FOUND, INVALID_PARAMS, invalidParam
 import { coreSettingDefs, coreSettingValue, coreSettingsEnv, coreSettingsView, storedCoreSettings } from './core-settings.js'
 import { AgentServer } from './server.js'
 import { BridgeConfig, readJson, toCodexMcp, toOpencodeMcp, writeAtomic } from './config.js'
-import { appToolsServer, appToolsPrefix, devtoolsServer, opencodeSubagentOverlay, subagentAppToolDenies, SESSION_ARG } from './app-tools.js'
+import { appToolsServer, appToolsPrefix, devtoolsServer, opencodeSubagentOverlay, rewriteAppToolReminder, subagentAppToolDenies, SESSION_ARG } from './app-tools.js'
 import { ThreadStore } from './store.js'
 import { ModelCatalog, declaredModels, splitModel, variantOf, workingWindow } from './models.js'
 import { authFile, credentialOf, providerRank, storedCredentials } from './credentials.js'
@@ -76,7 +76,7 @@ export const BRIDGE_VERSION = '0.1.0'
  */
 export const OPENCODE_PROGRESS_NOTE = [
   'Working visibly in OpenClaude Desktop:',
-  '- Task list: for any non-trivial task with 3+ steps, call `code_desktop_update_plan` alongside your first tool call (3–8 short steps, step 1 `in_progress`, rest `pending`) and advance it as milestones finish. Skip it for quick 1–2 step tasks.',
+  '- Task list: for any non-trivial task with 3+ steps, call `code_desktop_update_plan` alongside your first tool call with `items` (3–8 short steps, step 1 `in_progress`, rest `pending`) and required `scope` (`"first_task"`, `"continuation"`, or `"new_task"`), then advance milestones with `{ "advance": true }` (without `scope`). Skip it for quick 1–2 step tasks.',
   '- Shell descriptions: on every `shell` tool call, always fill `description` with a short 3–8 word imperative phrase describing the intent (e.g. "Check git status", "Build and package app", "Search capture handlers").',
   '- Concise progress updates: your thinking blocks are collapsed from the user. Stay silent and answer directly on quick lookups (1–3 tool calls). On longer multi-step tasks, write one short sentence (~10–25 words) in the user’s language right before your tool call at major milestones (starting investigation, root cause found before editing, before running tests or builds, or hitting a blocker — never go more than 5–6 tool rounds in silence, and aim for 2–4 brief updates total). Skip filler ("Sure!", "Let me check"), do not narrate routine reads, and do not repeat what the task list already shows.',
   '',
@@ -553,6 +553,40 @@ function parseRateLimitFile(saved, nowMs = Date.now()) {
   return buckets
 }
 
+/**
+ * Where OpenCode 2.x compacts by itself, in tokens (its session/compaction.ts calculateCeiling): the model's input
+ * window (the smaller of limit.input and limit.context, else whichever is known) less the configured buffer (tokens,
+ * or a share such as "20%"; ignored when it leaves no room), else less 15% and at least 16k (a window under 32k keeps
+ * only the 15%). null for an unknown window: only a provider rejection limits the request then.
+ */
+export function autoCompactCeilingV2(limit, buffer) {
+  const size = (value) => (Number.isFinite(value) && value > 0 ? value : 0)
+  const input = size(limit?.input)
+  const context = size(limit?.context)
+  const window = input && context ? Math.min(input, context) : input || context
+  if (!(window > 0)) return null
+  const tokens = typeof buffer === 'string' ? Math.round((window * Number.parseFloat(buffer)) / 100) : buffer
+  if (Number.isFinite(tokens) && tokens < window) return window - tokens
+  return window - Math.max(Math.floor(window * 0.15), window >= 32_000 ? 16_000 : 0)
+}
+
+/** The fields of a tool item that say what the call is (not its output or state); null for items that have none. */
+const DECLARED_FIELDS = {
+  commandExecution: ['command', 'cwd', 'description', 'commandActions', 'processId'],
+  mcpToolCall: ['server', 'tool', 'arguments'],
+  dynamicToolCall: ['tool', 'arguments'],
+  collabAgentToolCall: ['tool', 'prompt', 'description', 'agentRole', 'model', 'receiverThreadIds', 'agentsStates'],
+  webSearch: ['query', 'action'],
+  imageView: ['path'],
+}
+function declaredKeyOf(item) {
+  const fields = DECLARED_FIELDS[item?.type]
+  return fields ? JSON.stringify(fields.map((field) => item[field] ?? null)) : null
+}
+
+/** Whether an id can be an OpenCode 2.x session's (they start with "ses"; a sub-agent actor's thread id starts with its session's). */
+const isSessionIdV2 = (id) => typeof id === 'string' && id.startsWith('ses')
+
 /** Whether an OpenCode 2.x shell info entry is still running. */
 function isRunningShellV2(info) {
   if (!isRecord(info) || typeof info.id !== 'string' || !info.id) return false
@@ -1028,6 +1062,8 @@ export class Bridge {
   async sessionInfo(id, directory) {
     // OpenCode 2.x resolves a session's folder itself (GET /api/session/:id; 400: not a session id).
     if (this.v2) {
+      // Not a session id (another core's thread id): no request, as 2.x would only answer 400.
+      if (!isSessionIdV2(id)) return null
       const api = await this.v2Api()
       try { return toV1Session(await api.session(id)) } catch (error) {
         if (error?.status === 404 || error?.status === 400) return null
@@ -1371,9 +1407,9 @@ export class Bridge {
   }
 
   /** Every session OpenCode has (paged to the end); folder by folder when the global list is missing. */
-  async listSessions({ roots = false } = {}) {
+  async listSessions({ roots = false, parentID } = {}) {
     // OpenCode 2.x: GET /api/session, archived ones included (its `archived` filter is three-state: never sent).
-    if (this.v2) return (await (await this.v2Api()).sessions({ parentID: roots ? null : undefined })).map(toV1Session).filter(Boolean)
+    if (this.v2) return (await (await this.v2Api()).sessions({ parentID: parentID || (roots ? null : undefined) })).map(toV1Session).filter(Boolean)
     const sessions = []
     let cursor
     for (let page = 0; page < SESSION_PAGES_MAX; page++) {
@@ -1402,6 +1438,7 @@ export class Bridge {
     // importedFrom() reads MiMo's database synchronously while rows are built.
     if (this.flavor.id === 'mimo' && !this.sqlite) this.sqlite = await import('node:sqlite').catch(() => ({}))
     const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat())
+    const parentThreadId = typeof params?.codeDesktop?.parentThreadId === 'string' && params.codeDesktop.parentThreadId ? params.codeDesktop.parentThreadId : null
     const kinds = Array.isArray(params.sourceKinds) && params.sourceKinds.length ? params.sourceKinds.map(String) : null
     const wantChildren = kinds?.some((kind) => kind.startsWith('subAgent')) ?? false
     const wantRoots = kinds === null || kinds.some((kind) => !kind.startsWith('subAgent'))
@@ -1414,6 +1451,7 @@ export class Bridge {
     const accept = (info) => {
       if (!info?.id || seen.has(info.id)) return null
       seen.add(info.id)
+      if (parentThreadId && info.parentID !== parentThreadId) return null
       const meta = this.store.get(info.id)
       // A workflow agent's session (the runner's bridge started it) is never one of the user's.
       if (meta.deleted || meta.hidden || meta.ephemeral === true || meta.workflowAgent === true) return null
@@ -1431,7 +1469,7 @@ export class Bridge {
       return thread
     }
     // MiMo actors live inside their parent session: the loaded ones are listed as sub-agent threads.
-    const actors = () => (wantChildren ? [...this.children.values()].filter((child) => child.actor && !seen.has(child.id) && (!cwdFilter || cwdFilter.has(child.cwd))).map((child) => child.threadObject()) : [])
+    const actors = () => (wantChildren ? [...this.children.values()].filter((child) => child.actor && !seen.has(child.id) && (!parentThreadId || child.info.parentID === parentThreadId) && (!cwdFilter || cwdFilter.has(child.cwd))).map((child) => child.threadObject()) : [])
     const order = (items) => {
       items.sort((a, b) => b[key] - a[key] || b.createdAt - a.createdAt)
       if (params.sortDirection === 'asc') items.reverse()
@@ -1441,19 +1479,19 @@ export class Bridge {
     // OpenCode 2.x pages on its own opaque cursor (one folder asked for is its exact `directory` filter).
     if (this.v2 && key === 'updatedAt' && params.sortDirection !== 'asc' && (!cursor || cursor.startsWith(SESSION_CURSOR_V2))) {
       const directory = cwdFilter?.size === 1 ? [...cwdFilter][0] : undefined
-      const paged = await this.listThreadsPagedV2({ cursor: cursor ? cursor.slice(SESSION_CURSOR_V2.length) : null, roots: !wantChildren, directory, size, accept, pageSize: term || wantArchived ? SESSION_PAGE : Math.max(SESSION_PAGE_MIN, size * 2) }).catch((error) => { this.log(`paged session list failed (${error?.message}); listing every session`); return null })
+      const paged = await this.listThreadsPagedV2({ cursor: cursor ? cursor.slice(SESSION_CURSOR_V2.length) : null, roots: !wantChildren, ...(parentThreadId ? { parentID: parentThreadId } : {}), directory, size, accept, pageSize: term || wantArchived ? SESSION_PAGE : Math.max(SESSION_PAGE_MIN, size * 2) }).catch((error) => { this.log(`paged session list failed (${error?.message}); listing every session`); return null })
       if (paged) return { data: order(paged.items), nextCursor: paged.next ? SESSION_CURSOR_V2 + paged.next : null, backwardsCursor: null }
       seen.clear()
     }
     // Newest-updated first is OpenCode's own order: page on its cursor, so every session is reachable
     // and each page reads only as much of the list as it needs.
     if (!this.v2 && key === 'updatedAt' && params.sortDirection !== 'asc' && (!cursor || cursor.startsWith(SESSION_CURSOR))) {
-      const paged = await this.listThreadsPaged({ cursor: cursor ? cursor.slice(SESSION_CURSOR.length) : undefined, roots: !wantChildren, size, accept, pageSize: term || wantArchived ? SESSION_PAGE : Math.max(SESSION_PAGE_MIN, size * 2) }).catch((error) => { this.log(`paged session list failed (${error?.message}); listing every session`); return null })
+      const paged = await this.listThreadsPaged({ cursor: cursor ? cursor.slice(SESSION_CURSOR.length) : undefined, roots: !wantChildren, size, accept, pageSize: term || wantArchived || parentThreadId ? SESSION_PAGE : Math.max(SESSION_PAGE_MIN, size * 2) }).catch((error) => { this.log(`paged session list failed (${error?.message}); listing every session`); return null })
       if (paged) return { data: order([...paged.items, ...(cursor ? [] : actors())]), nextCursor: paged.next ? SESSION_CURSOR + paged.next : null, backwardsCursor: null }
       seen.clear()
     }
     const items = []
-    for (const info of await this.listSessions({ roots: !wantChildren })) { const thread = accept(info); if (thread) items.push(thread) }
+    for (const info of await this.listSessions({ roots: !wantChildren, ...(parentThreadId ? { parentID: parentThreadId } : {}) })) { const thread = accept(info); if (thread) items.push(thread) }
     items.push(...actors())
     order(items)
     const start = /^\d+$/.test(cursor) ? Number.parseInt(cursor, 10) : 0
@@ -1492,9 +1530,9 @@ export class Bridge {
    * session, so a page that fills the listing part-way is asked for again from the same cursor, cut right after the
    * session that filled it: that answer's cursor resumes exactly there (one extra request per listing, not per session).
    */
-  async listThreadsPagedV2({ cursor, roots, directory, size, accept, pageSize = SESSION_PAGE }) {
+  async listThreadsPagedV2({ cursor, roots, parentID, directory, size, accept, pageSize = SESSION_PAGE }) {
     const api = await this.v2Api()
-    const query = { parentID: roots ? null : undefined, directory }
+    const query = { parentID: parentID || (roots ? null : undefined), directory }
     const items = []
     for (let page = 0; page < SESSION_PAGES_MAX; page++) {
       const result = await api.page('/api/session', { query, limit: pageSize, cursor })
@@ -1868,6 +1906,55 @@ export class Bridge {
     return this.compactionOf(directory, await this.mergedConfig(directory))
   }
 
+  /**
+   * OpenCode 2.x: a folder's compaction settings ({auto, buffer}) as its config documents set them, later ones over
+   * earlier (upstream config/plugin/compaction.ts), kept per folder; null (and nothing kept) when they can't be read.
+   */
+  async loadCompactSettingsV2(directory) {
+    let entries
+    try { entries = await (await this.v2Api()).get('/api/config', { location: directory }) } catch { return null }
+    const value = { auto: true }
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      const own = entry?.type === 'document' && isRecord(entry.info?.compaction) ? entry.info.compaction : null
+      if (!own) continue
+      if (typeof own.auto === 'boolean') value.auto = own.auto
+      const buffer = own.buffer ?? own.reserved
+      if (typeof buffer === 'number' || typeof buffer === 'string') value.buffer = buffer
+    }
+    this.compactSettingsV2 ??= new Map()
+    this.compactSettingsV2.set(directory, { value, at: Date.now() })
+    return value
+  }
+
+  /**
+   * OpenCode 2.x: where a session on this model compacts by itself (runtime.autoCompactThreshold, which the plugin
+   * reports with the context usage), or null: automatic compaction off, the folder's settings not read yet, or a model
+   * whose window is unknown. The settings are read behind the call (once per folder, again when 30 s old): `thread`'s
+   * runtime file is written again when they arrive or changed.
+   */
+  autoCompactThresholdV2(modelId, directory, thread) {
+    if (!this.v2 || !directory) return null
+    const cached = this.compactSettingsV2?.get(directory)
+    if ((!cached || Date.now() - cached.at > 30000) && this.server?.url && !this.closed) {
+      this.compactSettingsLoadsV2 ??= new Map()
+      let load = this.compactSettingsLoadsV2.get(directory)
+      if (!load) {
+        load = { threads: new Set() }
+        this.compactSettingsLoadsV2.set(directory, load)
+        void this.loadCompactSettingsV2(directory).then((value) => {
+          this.compactSettingsLoadsV2.delete(directory)
+          if (!value || JSON.stringify(value) === JSON.stringify(cached?.value ?? null)) return
+          for (const waiting of load.threads) if (!waiting.closed && !this.closed) { try { waiting.writeRuntime() } catch {} }
+        }, () => { this.compactSettingsLoadsV2.delete(directory) })
+      }
+      if (thread) load.threads.add(thread)
+    }
+    const settings = cached?.value
+    if (!settings || settings.auto === false || typeof modelId !== 'string' || !modelId) return null
+    const limit = this.catalog.cached?.entries?.find((entry) => entry.id === modelId)?.model?.limit
+    return isRecord(limit) ? autoCompactCeilingV2(limit, settings.buffer) : null
+  }
+
   /** A model's context window as the ring shows it: MiMo's working window (where it compacts), else limit.context. */
   windowFor(entry, directory, compaction = directory ? this.compaction?.get(directory)?.value ?? this.compaction?.get(this.homeDir())?.value : undefined) {
     if (!entry) return null
@@ -1880,6 +1967,7 @@ export class Bridge {
     this.pluginErrors?.clear()
     this.noticesSent?.clear()
     this.compaction?.clear()
+    this.compactSettingsV2?.clear()
     this.agentDirCache?.clear()
     this.agentListCache?.clear()
   }
@@ -1910,7 +1998,9 @@ export class Bridge {
           platformOs: process.platform === 'darwin' ? 'macos' : process.platform,
           engine: this.flavor.engine,
           engineVersion: version,
-          capabilities: { ...capabilitiesFor(this.flavor, undefined, { threadImport: !this.v2 || this.v2ThreadImport === true, hasPlanQuotas: this.hasPlanQuotas === true }), ...promptBudgetCapabilities(this.flavor), ...(this.v2 ? this.historyStoreV2() : {}) },
+          // Plan limits already captured (runtime/rate-limits.json, no request): the app only reads the limits of a
+          // core that says it has them, so this is said from the start; a later change is announced (readRateLimits).
+          capabilities: { ...capabilitiesFor(this.flavor, undefined, { threadImport: !this.v2 || this.v2ThreadImport === true, hasPlanQuotas: this.planQuotasAtStart() }), ...promptBudgetCapabilities(this.flavor), ...(this.v2 ? this.historyStoreV2() : {}) },
           configPath: this.config.configPath,
         }
       }
@@ -2201,11 +2291,21 @@ export class Bridge {
         const thread = this.threads.get(id) ?? this.children.get(id)
         const sessionID = thread?.sessionID ?? id
         const cwd = thread?.cwd ?? this.store.get(id).cwd ?? this.homeDir()
-        const shells = await this.v2Api().then((api) => api.listShells(cwd)).catch(() => [])
+        // A failed listing is an error the app shows (its terminalsError), never "no background tasks".
+        const shells = await this.v2Api().then((api) => api.listShells(cwd))
         const list = (Array.isArray(shells) ? shells : []).filter((info) => info?.metadata?.sessionID === sessionID && isRunningShellV2(info))
+        // itemId: the conversation's item of the call that started the shell (the tool part whose metadata names it),
+        // so the app shows one row for both; the shell's own id when the thread isn't loaded or no call names it.
+        const callItems = new Map()
+        for (const message of thread?.projector?.messages?.values() ?? []) {
+          for (const part of message.parts ?? []) {
+            const shellID = part?.type === 'tool' ? part.state?.metadata?.shellID : null
+            if (typeof shellID === 'string' && shellID && typeof part.id === 'string') callItems.set(shellID, part.id)
+          }
+        }
         return {
           data: list.map((info) => ({
-            itemId: info.id,
+            itemId: callItems.get(info.id) ?? info.id,
             processId: info.id,
             command: info.command,
             cwd: info.cwd ?? cwd,
@@ -2222,8 +2322,12 @@ export class Bridge {
         if (!processId) throw new RpcError(INVALID_PARAMS, 'processId is required')
         const thread = this.threads.get(id) ?? this.children.get(id)
         const cwd = thread?.cwd ?? this.store.get(id).cwd ?? this.homeDir()
-        await this.v2Api().then((api) => api.deleteShell(processId, cwd))
-        return {}
+        // { terminated }: what the app's Stop reads (as the DeepSeek core answers); false when the shell could not be ended.
+        try { await this.v2Api().then((api) => api.deleteShell(processId, cwd)) } catch (error) {
+          this.log(`terminate shell ${processId}: ${error?.message ?? error}`)
+          return { terminated: false }
+        }
+        return { terminated: true }
       }
       case 'codeDesktop/thread/permissions': {
         const live = this.threads.get(this.requireId(params.threadId))
@@ -2254,7 +2358,9 @@ export class Bridge {
 
   /** A thread id this engine owns; the other engine's are unknown here (not asked for: 2.x answers 404 for a 1.x id). */
   requireOwned(id) {
-    if (this.otherEngineThread(this.store.get(id))) throw new RpcError(INVALID_PARAMS, `This session is not available in ${this.flavor.name}.`, { codexErrorInfo: 'threadNotFound', threadId: id })
+    // OpenCode 2.x: an id that isn't a session id is another core's thread (the app's sweeps ask every core): refused
+    // here, before any request or history read.
+    if ((this.v2 && !isSessionIdV2(id)) || this.otherEngineThread(this.store.get(id))) throw new RpcError(INVALID_PARAMS, `This session is not available in ${this.flavor.name}.`, { codexErrorInfo: 'threadNotFound', threadId: id })
     return id
   }
 
@@ -2267,6 +2373,15 @@ export class Bridge {
   }
 
   // ------------------------------------------------------------------ account
+
+  /** initialize: whether captured plan limits are on disk already (sets hasPlanQuotas; later reads announce a change). */
+  planQuotasAtStart() {
+    try {
+      if (!this.hasPlanQuotas) this.hasPlanQuotas = parseRateLimitFile(readJson(path.join(this.config.runtimeDir, 'rate-limits.json'), null), Date.now()).length > 0
+    } catch {}
+    this.capabilitiesSent = true
+    return this.hasPlanQuotas === true
+  }
 
   /** Read active plan/provider rate-limit windows from OpenCode 2.x usage limits and fresh captured provider headers. */
   async readRateLimits() {
@@ -2291,7 +2406,11 @@ export class Bridge {
     const saved = readJson(path.join(this.config.runtimeDir, 'rate-limits.json'), null)
     for (const entry of parseRateLimitFile(saved, nowMs)) add(entry)
     const list = [...buckets.values()]
+    const had = this.hasPlanQuotas === true
     this.hasPlanQuotas = list.length > 0
+    // initialize said perTokenBilling once; whether there are plan limits can change afterwards (the first provider
+    // response with limit headers, a sign-out): told to the app, which reads the limits only on a core that has them.
+    if (had !== this.hasPlanQuotas && this.capabilitiesSent) this.notify('codeDesktop/capabilities/updated', { capabilities: { perTokenBilling: !this.hasPlanQuotas } })
     if (!list.length) {
       return { rateLimits: { ...EMPTY_RATE_LIMIT }, rateLimitsByLimitId: null, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null }
     }
@@ -3666,7 +3785,7 @@ export class LiveThread {
     this.sessionGrants = []
     /** Bumped whenever the grants are dropped: a card still open across a mode change records no grant. */
     this.grantEpoch = 0
-    this.projector = new Projector({ threadId: info.id, cwd: this.cwd, meta, mcpServers: () => bridge.knownMcpNames(this.cwd), askDiffs: this.askDiffs, actor, api: bridge.v2 ? 'v2' : 'v1' })
+    this.projector = new Projector({ threadId: info.id, cwd: this.cwd, meta, mcpServers: () => bridge.knownMcpNames(this.cwd), askDiffs: this.askDiffs, actor, api: bridge.v2 ? 'v2' : 'v1', staticTokens: () => this.staticBreakdownTokensV2?.() ?? 0, keptTokens: bridge.v2 ? (id) => this.compactionKeptTokensV2?.(id) ?? null : null })
     // MiMo workflow runs whose structure this MiMo held, or no longer held, when last read: its list keeps a run it quit
     // with as running, and only the runtime knows (a run just started has no structure yet, but its workflow.started).
     this.workflowHeld = new Set()
@@ -3713,7 +3832,7 @@ export class LiveThread {
 
   /**
    * The OpenClaude Desktop session id this thread (or its root) names on `code_desktop` calls, or null for sessionless
-   * helper threads, `/btw` side sessions, workflow runner agents, or sessions whose written runtime file has none.
+   * helper threads, `/btw` side sessions (their runtime file says so) and workflow runner agents.
    */
   appToolsSession() {
     if (!this.bridge.appTools || this.bridge.config.runnerDir) return null
@@ -3724,7 +3843,10 @@ export class LiveThread {
     const existing = readJson(path.join(this.bridge.config.runtimeDir, 'sessions', `${safeId(root.id)}.json`), undefined)
     if (existing !== undefined) {
       const named = existing?.appTools?.session
-      return typeof named === 'string' && named ? named : null
+      if (typeof named === 'string' && named) return named
+      // Written for a /btw fork (sideQuestion): never an app session. Any other file without one was written while
+      // the app's tools were not there yet (first write before they connected): the session gets them now.
+      if (existing?.sideQuestion === true) return null
     }
     return root.id
   }
@@ -3820,7 +3942,10 @@ export class LiveThread {
       const last = this.projector.turns({ busy: true }).at(-1)
       if (last) {
         this.activeTurn = { id: last.id, startedMs: last.startedMs ?? Date.now() }
-        for (const item of last.items) this.items.set(item.id, { started: true, completed: item.status && item.status !== 'inProgress', len: item.text?.length ?? item.aggregatedOutput?.length ?? 0 })
+        for (const item of last.items) {
+          const out = item.aggregatedOutput ?? ''
+          this.items.set(item.id, { started: true, completed: item.status && item.status !== 'inProgress', len: item.text?.length ?? item.aggregatedOutput?.length ?? 0, prevTail: out.slice(Math.max(0, out.length - 64)) })
+        }
       }
     }
     this.mapTurns()
@@ -3878,7 +4003,10 @@ export class LiveThread {
       if (last?.status === 'inProgress') {
         const kind = last.kind === 'compaction' || last.kind === 'shell' ? last.kind : 'external'
         this.activeTurn = { id: last.id, startedMs: last.startedMs ?? Date.now(), kind }
-        for (const item of last.items) this.items.set(item.id, { started: true, completed: item.status && item.status !== 'inProgress', len: item.text?.length ?? item.aggregatedOutput?.length ?? 0, item })
+        for (const item of last.items) {
+          const out = item.aggregatedOutput ?? ''
+          this.items.set(item.id, { started: true, completed: item.status && item.status !== 'inProgress', len: item.text?.length ?? item.aggregatedOutput?.length ?? 0, prevTail: out.slice(Math.max(0, out.length - 64)), item })
+        }
       }
     }
     this.mapTurns()
@@ -3897,7 +4025,18 @@ export class LiveThread {
     for (const steer of this.store.get(this.id).steers ?? []) if (!this.turnOf.has(steer)) this.turnOf.set(steer, this.activeTurn?.id ?? steer)
   }
 
-  turns() { return this.projector.turns({ busy: this.busy || Boolean(this.activeTurn) }) }
+  turns() {
+    const turns = this.projector.turns({ busy: this.busy || Boolean(this.activeTurn) })
+    // A turn the core stopped under (finishTurn's turnEnds): its history alone can read as finished, or says no reason;
+    // it reads as it ended live, unless it went on since (more items) or failed by its own account.
+    const ends = this.store.get(this.id).turnEnds
+    if (!isRecord(ends)) return turns
+    return turns.map((turn) => {
+      const end = ends[turn.id]
+      if (!isRecord(end) || turn.id === this.activeTurn?.id || turn.status === 'inProgress' || turn.status === 'failed' || turn.items.length !== end.items) return turn
+      return { ...turn, status: end.status, error: end.error ?? null }
+    })
+  }
 
   status() {
     if (this.pending.size) return { type: 'active', activeFlags: [...new Set([...this.pending.values()].map((entry) => entry.flag))] }
@@ -4038,14 +4177,34 @@ export class LiveThread {
   }
 
   /** Emit turn/plan/updated from the projector's unified plan, deduplicated across calls. */
-  syncPlanFromProjector(turnId, { force = false } = {}) {
-    const plan = this.projector.plan()
-    if (!Array.isArray(plan)) return false
-    const key = JSON.stringify(plan)
+  syncPlanFromProjector(turnId, { force = false, idle = false } = {}) {
+    const latest = this.projector.plan()
+    if (!Array.isArray(latest)) return false
+    const key = JSON.stringify(latest)
     if (!force && key === this.lastEmittedPlanKey) return false
-    this.lastEmittedPlanKey = key
+    // idle (a replay with no turn running): nothing is in progress, as the app shows a plan once its turn completed.
+    this.lastEmittedPlanKey = idle ? null : key
+    const plan = idle ? latest.map((step) => (step?.status === 'inProgress' ? { ...step, status: 'pending' } : step)) : latest
     this.emit('turn/plan/updated', { threadId: this.id, turnId: turnId ?? this.activeTurn?.id ?? '', explanation: null, plan })
     return true
+  }
+
+  /** The turn of the latest completed plan call (todowrite, code_desktop update_plan / wrap_up), or null. */
+  planTurnId(turns = this.turns()) {
+    const servers = this.projector.mcpServers()
+    const calls = new Set()
+    for (const message of this.projector.messages.values()) {
+      for (const part of message.parts ?? []) {
+        for (const tool of isExecScript(part) ? execSubParts(part) : [part]) {
+          if (tool?.type !== 'tool' || (tool.state?.status && tool.state.status !== 'completed') || !planToolKind(tool.tool, servers)) continue
+          calls.add(tool.id)
+          calls.add(part.id)
+        }
+      }
+    }
+    if (!calls.size) return null
+    const hasCall = (item) => calls.has(item.id) || (Array.isArray(item.items) && item.items.some(hasCall))
+    return turns.findLast((turn) => turn.items.some(hasCall))?.id ?? null
   }
 
   /** Replay what only live notifications carry (context usage, the plan) after a resume. */
@@ -4056,7 +4215,8 @@ export class LiveThread {
     if (usage.last) this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId: usage.lastTurnId ?? lastTurn, tokenUsage: this.tokenUsage(usage.last) })
     const send = () => {
       const plan = this.projector.plan()
-      if (plan?.length) this.syncPlanFromProjector(lastTurn, { force: true })
+      // The plan belongs to the turn whose call wrote it (as it did live), not to the last turn.
+      if (plan?.length) this.syncPlanFromProjector(this.planTurnId(turns) ?? lastTurn, { force: true, idle: !(this.busy || this.activeTurn) })
     }
     // MiMo keeps its work items in its task table (the `task` tool), not in todowrite parts: ask it again.
     if (this.flavor.id === 'mimo') void this.mimoTasks(lastTurn).then((sent) => { if (!sent) send() })
@@ -4156,6 +4316,22 @@ export class LiveThread {
       deny.push({ permission: 'task', pattern: '*', action: 'deny' })
       if (flavor.id === 'mimo') deny.push({ permission: 'actor', pattern: '*', action: 'deny' })
     }
+    // Root OpenClaude Desktop session: hide redundant native `todowrite` when `code_desktop_update_plan` is offered
+    // so the model sees one canonical task-list tool (matches v2/plugin.js; old `todowrite` sessions still replay).
+    const updatePlanTool = this.bridge.appTools ? `${appToolsPrefix(this.bridge.appTools)}update_plan` : null
+    const updatePlanDisabled = Boolean(updatePlanTool && deny.some((rule) => rule.action === 'deny' && rule.pattern === '*' && (rule.permission === '*' || rule.permission === updatePlanTool || rule.permission === `${appToolsPrefix(this.bridge.appTools)}*`)))
+    if (
+      !this.root
+      && flavor.id === 'opencode'
+      && this.bridge.appTools
+      && appSession
+      && this.bridge.store.get(root.id).workflowAgent !== true
+      && root.tools?.sideQuestion !== true
+      && !updatePlanDisabled
+      && !deny.some((rule) => rule.permission === 'todowrite' && rule.pattern === '*' && rule.action === 'deny')
+    ) {
+      deny.push({ permission: 'todowrite', pattern: '*', action: 'deny' })
+    }
     const options = {
       readTools: this.bridge.readTools(), planPaths: this.bridge.planPaths(this.cwd), planDirs: this.bridge.planDirs(root.cwd), deny: [],
       modeRules: flavor.modeRules === true, roots: root.permission.extraRoots ?? [], grants: root.sessionGrants ?? [], hiddenSkills: flavor.hiddenSkills ?? [], userRules,
@@ -4212,6 +4388,8 @@ export class LiveThread {
     const runtimeTools = this.bridge.v2
       ? effectiveToolSelection(root.tools, { appTools: this.bridge.appTools, devtools: this.bridge.devtools, appToolsSession: appSession })
       : null
+    // OpenCode 2.x: where this session compacts by itself, by upstream's formula (the plugin's hook sees no model limits).
+    const autoCompactThreshold = this.bridge.v2 ? this.bridge.autoCompactThresholdV2(effectiveModel, root.cwd, this) : null
     const runtime = {
       // A sub-agent gets the root's custom prompt too, so no built-in prose reaches it either.
       root: root.id, cwd: this.cwd, systemPrompt: root.custom?.systemPrompt ?? null, instructions: this.root ? null : instructions,
@@ -4228,6 +4406,7 @@ export class LiveThread {
       ...(runtimeTools ? { tools: runtimeTools } : {}),
       ...(this.bridge.v2 && root.skillCatalog === 'compact' ? { skillCatalog: 'compact' } : {}),
       ...(this.bridge.v2 && stablePrefixOf(root.stablePrefix) ? { stablePrefix: stablePrefixOf(root.stablePrefix) } : {}),
+      ...(Number.isFinite(autoCompactThreshold) && autoCompactThreshold > 0 ? { autoCompactThreshold } : {}),
     }
     // OpenCode 2.x: the shell wrapper reads the session's profile from its own file (v2/sandbox.js), before the
     // runtime file, which the plugin waits for.
@@ -4258,7 +4437,7 @@ export class LiveThread {
     const parts = []
     let command = null
     for (const item of Array.isArray(input) ? input : []) {
-      if (item?.type === 'text' && typeof item.text === 'string') parts.push({ type: 'text', text: item.text })
+      if (item?.type === 'text' && typeof item.text === 'string') parts.push({ type: 'text', text: rewriteAppToolReminder(item.text, this.bridge.appTools) })
       else if (item?.type === 'localImage' && typeof item.path === 'string') parts.push({ type: 'file', mime: mimeOf(item.path, 'image/png'), filename: path.basename(item.path), url: pathUrl(item.path) })
       else if (item?.type === 'image' && typeof item.url === 'string') parts.push({ type: 'file', mime: /^data:([^;]+);/.exec(item.url)?.[1] ?? 'image/png', filename: 'image', url: item.url })
       else if (item?.type === 'mention' && typeof item.path === 'string') {
@@ -4389,14 +4568,35 @@ export class LiveThread {
     let info
     try {
       if (command) {
-        const texts = parts.filter((part) => part.type === 'text')
+        // The app's own notes put before the user's text (the compaction reminder, a <system-reminder> block) are not
+        // the command's arguments ($1, $ARGUMENTS): they go ahead of it as a message of their own, with no reply.
+        const reminders = []
+        const texts = []
+        for (const part of parts) {
+          if (part.type !== 'text') continue
+          if (!part.synthetic && !texts.some((text) => !text.synthetic) && part.text.trimStart().startsWith('<system-reminder>')) reminders.push(part.text)
+          else texts.push(part)
+        }
+        const commandText = texts.find((part) => !part.synthetic)?.text ?? ''
+        let trailing = []
+        if (reminders.length) {
+          try {
+            await this.post('steer', null, this.promptRoute('steer'), { ...this.promptBody(reminders.map((text) => ({ type: 'text', text, synthetic: true }))), noReply: true }, { reminder: true })
+          } catch (error) {
+            // Not delivered: after the arguments instead, so the positional ones stay the user's.
+            this.bridge.log(`command reminder ${this.id}: ${error?.message ?? error}`)
+            const waiting = this.expect.findIndex((entry) => entry.reminder === true)
+            if (waiting >= 0) this.expect.splice(waiting, 1)
+            trailing = reminders
+          }
+        }
         const separated = params.input?.some((item) => item?.type === 'skill' && item.commandArgumentsSeparated === true)
         const token = `/${command}`.toLowerCase()
-        const prepared = firstText.trimStart()
+        const prepared = commandText.trimStart()
         const rest = prepared.slice(token.length)
         const raw = !separated && prepared.slice(0, token.length).toLowerCase() === token && (!rest || /^\s/.test(rest))
-          ? rest.trimStart() : firstText
-        const args = [raw, ...texts.slice(texts.findIndex((part) => !part.synthetic) + 1).map((part) => part.text)].filter(Boolean).join('\n\n')
+          ? rest.trimStart() : commandText
+        const args = [raw, ...texts.slice(texts.findIndex((part) => !part.synthetic) + 1).map((part) => part.text), ...trailing].filter(Boolean).join('\n\n')
         const model = this.turnModel() ?? ''
         const variant = this.variant()
         info = await this.post('command', params.input, `/session/${encodeURIComponent(this.sessionID)}/command`, { command, arguments: args, agent: this.agentName(), ...(model ? { model } : {}), ...(variant ? { variant } : {}), parts: parts.filter((part) => part.type === 'file') })
@@ -4790,8 +4990,19 @@ export class LiveThread {
       const empty = !inp || typeof inp !== 'object' || Object.keys(inp).length === 0
       if (part.tool === 'bash' || part.tool === 'shell' || part.tool === 'exec') {
         if (empty || (!inp.command && !inp.cmd && !inp.script && !inp.code)) return
-      } else if (part.tool === 'todowrite') {
-        if (empty || !Array.isArray(inp.todos) || !inp.todos.length) return
+      } else {
+        const planKind = planToolKind(part.tool, this.bridge.knownMcpNames(this.cwd))
+        if (planKind === 'todowrite') {
+          if (empty || !Array.isArray(inp.todos) || !inp.todos.length) return
+        } else if (planKind === 'update_plan') {
+          const hasArgs = (Array.isArray(inp?.items) && inp.items.length > 0)
+            || inp?.advance === true || inp?.advance === 'true'
+            || (Array.isArray(inp?.done) && inp.done.length > 0)
+            || inp?.start !== undefined
+          if (empty || !hasArgs) return
+        } else if (planKind === 'wrap_up') {
+          if (empty || typeof inp?.recap !== 'string' || !inp.recap.trim()) return
+        }
       }
     }
     const items = this.projector.itemsOf(part, message)
@@ -4843,7 +5054,7 @@ export class LiveThread {
       if (this.workflowPolling) return
       this.workflowPolling = true
       void this.fetchWorkflows(live).finally(() => { this.workflowPolling = false })
-    }, 1000)
+    }, 2500)
     this.workflowTimer.unref?.()
   }
 
@@ -4865,10 +5076,18 @@ export class LiveThread {
       } else if (Array.isArray(nodes)) { this.workflowHeld.delete(runID); this.workflowGone.add(runID) }
       if (!(Array.isArray(nodes) && nodes.length) && !followed) continue
       if (followed) {
-        try {
-          const transcript = (await this.bridge.api('GET', `/workflows/${encodeURIComponent(runID)}/transcript`, { directory: this.cwd }))?.transcript
-          if (Array.isArray(transcript) && transcript.length) this.projector.workflowTranscripts.set(runID, transcript)
-        } catch (error) { this.bridge.log(`workflow transcript ${runID}: ${error?.message ?? error}`) }
+        const row = this.projector.workflowRuns.get(runID)
+        const updatedAt = row?.updatedAt
+        const terminal = typeof row?.status === 'string' && row.status !== 'running'
+        this.workflowTranscriptAt ??= new Map()
+        const skipTranscript = !terminal && updatedAt !== undefined && updatedAt !== null && this.workflowTranscriptAt.get(runID) === updatedAt
+        if (!skipTranscript) {
+          try {
+            const transcript = (await this.bridge.api('GET', `/workflows/${encodeURIComponent(runID)}/transcript`, { directory: this.cwd }))?.transcript
+            if (Array.isArray(transcript) && transcript.length) this.projector.workflowTranscripts.set(runID, transcript)
+            if (updatedAt !== undefined && updatedAt !== null) this.workflowTranscriptAt.set(runID, updatedAt)
+          } catch (error) { this.bridge.log(`workflow transcript ${runID}: ${error?.message ?? error}`) }
+        }
       }
       this.announceWorkflow(runID)
     }
@@ -4936,6 +5155,10 @@ export class LiveThread {
     }
     const entry = this.workflowParts?.get(runID)
     if (entry?.follow || type === 'workflow.started') this.trackWorkflow(runID)
+    else if (type === 'workflow.phase' || type === 'workflow.finished') {
+      if (entry) void this.fetchWorkflows([runID])
+      else this.trackWorkflow(runID)
+    }
   }
 
   /**
@@ -4966,6 +5189,7 @@ export class LiveThread {
     const row = this.projector.workflowRuns.get(run.runId)
     this.projector.workflowRuns.set(run.runId, { ...(row ?? { runID: run.runId, name: run.name, running: 0, succeeded: 0, failed: 0 }), status: 'running', updatedAt: Date.now() })
     this.projector.workflowTranscripts.delete(run.runId)
+    this.workflowTranscriptAt?.delete(run.runId)
     this.trackWorkflow(run.runId)
     return { status: 'resuming' }
   }
@@ -5016,7 +5240,7 @@ export class LiveThread {
 
   emitItem(turnId, item, { done }) {
     if (!turnId) return
-    const state = this.items.get(item.id) ?? { started: false, completed: false, len: 0, changes: null }
+    const state = this.items.get(item.id) ?? { started: false, completed: false, len: 0, prevTail: '', changes: null }
     this.items.set(item.id, state)
     // A workflow run's item moves with its run (item.workflowRun, a newer sequence): re-announced while it runs, and
     // after it completed when its final structure arrives later.
@@ -5025,14 +5249,26 @@ export class LiveThread {
       if (runMoved && item.workflowRun.sequence > (state.item?.workflowRun?.sequence ?? -1)) { state.item = item; this.emit('item/completed', { item, threadId: this.id, turnId, completedAtMs: Date.now() }) }
       return
     }
+    // What a call announces of itself (its arguments, command, prompt, sub-agent…), which may arrive after its first
+    // item/started (the arguments are still streaming then): sent again when it differs from the item as last
+    // announced (state.item), never per delta.
+    const declared = declaredKeyOf(item)
+    const announced = state.started && state.item ? declaredKeyOf(state.item) : null
     state.item = item
     const now = Date.now()
     if (!state.started) {
       state.started = true
+      state.startedAtMs = now
       const initial = item.type === 'agentMessage' ? { ...item, text: '' } : item.type === 'reasoning' ? { ...item, summary: [] } : item.type === 'commandExecution' ? { ...item, aggregatedOutput: null, status: 'inProgress' } : { ...item, ...(item.status ? { status: 'inProgress' } : {}) }
       this.emit('item/started', { item: initial, threadId: this.id, turnId, startedAtMs: now })
     } else if (runMoved && !done) {
       this.emit('item/started', { item: { ...item, status: 'inProgress' }, threadId: this.id, turnId, startedAtMs: now })
+    } else if (!done && declared !== null && declared !== announced) {
+      // The app merges it into the item in place (same id): the first start's time stays, and a command's output so
+      // far is left to its deltas (no aggregatedOutput here).
+      const { aggregatedOutput, ...rest } = item
+      const again = item.type === 'commandExecution' ? { ...rest, status: 'inProgress' } : { ...item, ...(item.status ? { status: 'inProgress' } : {}) }
+      this.emit('item/started', { item: again, threadId: this.id, turnId, startedAtMs: state.startedAtMs ?? now })
     }
     if (item.type === 'agentMessage' || item.type === 'reasoning') {
       const text = item.type === 'agentMessage' ? item.text : item.summary.join('')
@@ -5044,9 +5280,20 @@ export class LiveThread {
       }
     } else if (item.type === 'commandExecution' && item.commandActions?.[0]?.type === 'unknown') {
       const output = item.aggregatedOutput ?? ''
-      if (output.length > state.len && output.startsWith(output.slice(0, state.len))) {
-        this.emit('item/commandExecution/outputDelta', { threadId: this.id, turnId, itemId: item.id, delta: output.slice(state.len) })
+      const prevTail = state.prevTail ?? ''
+      const grows = output.length >= state.len && (state.len === 0 || output.slice(Math.max(0, state.len - 64), state.len) === prevTail)
+      if (grows) {
+        if (output.length > state.len) {
+          this.emit('item/commandExecution/outputDelta', { threadId: this.id, turnId, itemId: item.id, delta: output.slice(state.len) })
+          state.len = output.length
+          state.prevTail = output.slice(Math.max(0, output.length - 64))
+        }
+      } else {
         state.len = output.length
+        state.prevTail = output.slice(Math.max(0, output.length - 64))
+        if (!done) {
+          this.emit('item/started', { item: { ...item, aggregatedOutput: output, status: 'inProgress' }, threadId: this.id, turnId, startedAtMs: state.startedAtMs ?? now })
+        }
       }
     } else if (item.type === 'fileChange' && !done) {
       const key = JSON.stringify(item.changes)
@@ -5123,6 +5370,15 @@ export class LiveThread {
     else if (this.interrupted) { status = 'interrupted'; error = null }
     else if (this.turnError) { status = 'failed'; error = this.turnError }
     else if (status === 'interrupted') error = null
+    // The core stopped under this turn (serverExited's forceStatus) where its history reads otherwise (it stopped
+    // between two steps) or gives no reason: kept with the thread so a reload says what was said live (turns()). A turn that runs on
+    // and ends by itself later forgets it.
+    const ends = this.store.get(this.id).turnEnds
+    if (this.forceStatus && turn && (turn.status !== status || !turn.error)) this.store.update(this.id, { turnEnds: { ...(isRecord(ends) ? ends : {}), [active.id]: { status, error, items: turn.items.length } } })
+    else if (isRecord(ends) && ends[active.id]) {
+      const { [active.id]: ended, ...rest } = ends
+      this.store.update(this.id, { turnEnds: Object.keys(rest).length ? rest : undefined })
+    }
     const finalAnswer = recoverHistory ? turn?.items?.findLast((item) => item.type === 'agentMessage') : null
     for (const item of turn?.items ?? []) {
       const state = this.items.get(item.id)
@@ -5143,6 +5399,8 @@ export class LiveThread {
     this.turnError = null
     this.compactionPreTokens = null
     this.compactionPostTokens = null
+    // The app settles the plan with the turn (in progress → pending): the same list sent again next turn is news.
+    this.lastEmittedPlanKey = null
     if (this.pendingCompactInstructions) {
       this.pendingCompactInstructions = null
       this.writeRuntime()

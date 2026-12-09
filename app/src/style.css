@@ -349,3 +349,16 @@ textarea:focus {
    (the in-app setting; data-local-motion=reduce is its older alias), next to
    the loaded CSS's motion-reduce variants and its global animation clamp
    (design-system.css:1423-1428). */
+html[data-window-hidden] *,
+html[data-window-hidden] *::before,
+html[data-window-hidden] *::after {
+  animation-play-state: paused !important;
+}
+html[data-motion-rest] .st-title-skeleton,
+html[data-motion-rest] [data-cds="Spinner"] > span:last-child,
+html[data-motion-rest] [class*="animate-[spin_"],
+html[data-motion-rest] [data-cds="Pulse"],
+html[data-motion-rest] [data-cds="Pulse"]::before,
+html[data-motion-rest] [data-cds="Pulse"]::after {
+  animation-play-state: paused !important;
+}

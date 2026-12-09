@@ -19,6 +19,7 @@
 
 const DEFAULT_MAX_IDLE = 3;
 const DEFAULT_IDLE_TTL_MS = 30 * 60 * 1000;
+const DEFAULT_BATTERY_IDLE_TTL_MS = 3 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
 function isClientAlive(client) {
@@ -37,6 +38,8 @@ function disposeClient(client) {
 function createCorePool({
   maxIdle = DEFAULT_MAX_IDLE,
   idleTtlMs = DEFAULT_IDLE_TTL_MS,
+  batteryIdleTtlMs = DEFAULT_BATTERY_IDLE_TTL_MS,
+  isOnBattery = () => false,
   createClient = null,
   connectClient = null,
   canWarm = () => false,
@@ -51,19 +54,30 @@ function createCorePool({
   // coreId → monotonic invalidation generation (rejects stale in-flight warms)
   const generations = new Map();
   let sweepTimer = null;
+  let sweepTimerCadenceMs = null;
   let disposed = false;
 
   const genOf = (coreId) => generations.get(coreId) || 0;
   const bumpGen = (coreId) => { const next = genOf(coreId) + 1; generations.set(coreId, next); return next; };
+  const onBatteryNow = () => { try { return typeof isOnBattery === "function" && isOnBattery() === true; } catch { return false; } };
+  const effectiveIdleTtlMs = () => onBatteryNow() ? Math.min(idleTtlMs, batteryIdleTtlMs) : idleTtlMs;
 
   function ensureSweepTimer() {
-    if (sweepTimer || !(idleTtlMs > 0) || !slots.size || disposed) return;
-    sweepTimer = setIntervalImpl(() => sweepExpired(), Math.min(SWEEP_INTERVAL_MS, Math.max(1000, Math.floor(idleTtlMs / 2))));
+    const ttl = effectiveIdleTtlMs();
+    if (!(ttl > 0) || !slots.size || disposed) {
+      if (sweepTimer) { clearIntervalImpl(sweepTimer); sweepTimer = null; sweepTimerCadenceMs = null; }
+      return;
+    }
+    const cadence = Math.min(SWEEP_INTERVAL_MS, Math.max(1000, Math.floor(ttl / 2)));
+    if (sweepTimer && sweepTimerCadenceMs === cadence) return;
+    if (sweepTimer) { clearIntervalImpl(sweepTimer); sweepTimer = null; }
+    sweepTimerCadenceMs = cadence;
+    sweepTimer = setIntervalImpl(() => sweepExpired(), cadence);
     sweepTimer?.unref?.();
   }
 
   function stopSweepTimerIfEmpty() {
-    if (sweepTimer && !slots.size) { clearIntervalImpl(sweepTimer); sweepTimer = null; }
+    if (sweepTimer && !slots.size) { clearIntervalImpl(sweepTimer); sweepTimer = null; sweepTimerCadenceMs = null; }
   }
 
   function evictSlot(coreId) {
@@ -76,11 +90,19 @@ function createCorePool({
   }
 
   function sweepExpired() {
-    if (!(idleTtlMs > 0)) return;
-    const cutoff = now() - idleTtlMs;
+    const ttl = effectiveIdleTtlMs();
+    if (!(ttl > 0)) return;
+    const cutoff = now() - ttl;
     for (const [coreId, entry] of [...slots.entries()]) {
       if (entry.parkedAt <= cutoff || !isClientAlive(entry.client)) evictSlot(coreId);
     }
+  }
+
+  function onPowerStateChanged() {
+    if (disposed) return;
+    if (onBatteryNow()) sweepExpired();
+    if (sweepTimer) { clearIntervalImpl(sweepTimer); sweepTimer = null; sweepTimerCadenceMs = null; }
+    ensureSweepTimer();
   }
 
   function enforceCapacity() {
@@ -254,7 +276,7 @@ function createCorePool({
 
   function disposeAll() {
     disposed = true;
-    if (sweepTimer) { clearIntervalImpl(sweepTimer); sweepTimer = null; }
+    if (sweepTimer) { clearIntervalImpl(sweepTimer); sweepTimer = null; sweepTimerCadenceMs = null; }
     invalidateAll();
   }
 
@@ -262,7 +284,7 @@ function createCorePool({
   function isWarming(coreId) { return warming.has(coreId) && !warming.get(coreId).cancelled; }
   function stats() { return { parked: [...slots.keys()], warming: [...warming.keys()], maxIdle }; }
 
-  return { park, take, warm, claim, invalidate, invalidateAll, disposeAll, sweepExpired, has, isWarming, stats, maxIdle };
+  return { park, take, warm, claim, invalidate, invalidateAll, disposeAll, sweepExpired, onPowerStateChanged, has, isWarming, stats, maxIdle };
 }
 
-module.exports = { createCorePool, DEFAULT_MAX_IDLE, DEFAULT_IDLE_TTL_MS };
+module.exports = { createCorePool, DEFAULT_MAX_IDLE, DEFAULT_IDLE_TTL_MS, DEFAULT_BATTERY_IDLE_TTL_MS };

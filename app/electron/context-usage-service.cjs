@@ -184,8 +184,13 @@ function createContextUsageService({ getClient, getConfig, coreSupports, session
               Promise.resolve().then(() => instructionFiles?.(folder)).catch(() => []),
             ]);
             let memTokens = 0;
+            // P2-18: OpenCode 2.x discovers AGENTS.md only (its config/plugin/instruction.ts: the global one, then each
+            // from the session folder up). The host's list follows the 1.x rules (CLAUDE.md, CONTEXT.md too), so the
+            // other names are files this core never read.
+            const agentsOnly = counts.measure === "opencode-v2-context";
             for (const file of Array.isArray(coreFiles) ? coreFiles : []) {
               if (!file?.exists || typeof file.path !== "string") continue;
+              if (agentsOnly && path.basename(file.path) !== "AGENTS.md") continue;
               let text = "";
               try { text = readFile(file.path); } catch { continue; }
               const tokens = estimateText(text);

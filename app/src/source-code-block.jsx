@@ -9,7 +9,7 @@ import { createPlainCodeScheduler } from "./plain-code-scheduler.mjs";
 import { createClipboardFeedback } from "./clipboard-feedback.mjs";
 import { useSettledHighlight } from "./use-settled-highlight.mjs";
 import { useStreamHighlight } from "./use-stream-highlight.mjs";
-import { normalizeLanguage, tokenCSS } from "./highlight-model.mjs";
+import { STREAM_LINES_SYMBOL, normalizeLanguage, splitTokensIntoLines, tokenCSS } from "./highlight-model.mjs";
 import { detectSecrets, maskSecrets } from "./secret-redaction-model.mjs";
 import { SourceAnsiText } from "./source-ansi-text.jsx";
 import { useTripleClickSelect } from "./use-triple-click-select.js";
@@ -20,6 +20,10 @@ import { t, tn } from "../electron/i18n/index.mjs";
 
 // code-block-current.js:1317 Wr: a growing ANSI fence is styled only up to 20000 code units.
 const ANSI_STREAM_LIMIT = 20_000;
+export const HighlightedCodeLine = React.memo(function HighlightedCodeLine({ line }) {
+  return line.map((token, index) => <span key={index} data-code-token="" style={tokenCSS(token)}>{token.text}</span>);
+});
+
 function PlainCodeText({text,isFrontier,ansi=false}) {
   const [displayed,setDisplayed]=useState(text),scheduler=useRef(null);
   useLayoutEffect(()=>{
@@ -143,9 +147,17 @@ export function SourceCodeBlock({ text = "", language = "text", isFrontier = fal
   // the settled Code palette only when no successful stream result remains.
   const stream = useStreamHighlight({ text: shown, language, isFrontier, languageSettled, scopeKey });
   const settled = useSettledHighlight({ text: shown, language, isFrontier, languageSettled, scopeKey, held: stream.retained, isHeld: stream.isHeld }, codeRef);
-  const tokens = stream.tokens ?? (stream.retained ? null : settled);
-  const source = stream.tokens ? "stream" : tokens ? "settled" : "plain";
-  const trailing = stream.tokens ? shown.slice(stream.coveredText.length) : "";
+  const streamLines = useMemo(
+    () => stream.lines ?? stream.tokens?.[STREAM_LINES_SYMBOL] ?? (stream.tokens ? splitTokensIntoLines(stream.tokens) : null),
+    [stream.lines, stream.tokens],
+  );
+  const settledLines = useMemo(
+    () => (!streamLines && !stream.retained && settled ? splitTokensIntoLines(settled) : null),
+    [streamLines, stream.retained, settled],
+  );
+  const activeLines = streamLines ?? settledLines;
+  const source = streamLines ? "stream" : activeLines ? "settled" : "plain";
+  const trailing = streamLines ? shown.slice(stream.coveredUnits ?? stream.coveredText.length) : "";
   const statusId = useId();
   useLayoutEffect(() => {
     const feedback = createClipboardFeedback({
@@ -191,8 +203,8 @@ export function SourceCodeBlock({ text = "", language = "text", isFrontier = fal
   const overflow = useContext(CodeBlockOverflowContext), labelPlacement = useContext(CodeBlockLabelContext);
   const layout = codeBlockLayout({ overflow, labelPlacement, language, text, controls });
   const centred = layout.centred ? " scb-single-line" : "";
-  const pre = <pre className="scb-pre"><code ref={codeRef} className="scb-code" data-highlight-source={source}>{tokens
-            ? [...tokens.map((token, index) => <span key={index} data-code-token="" style={tokenCSS(token)}>{token.text}</span>), trailing || null]
+  const pre = <pre className="scb-pre"><code ref={codeRef} className="scb-code" data-highlight-source={source}>{activeLines
+            ? [...activeLines.map((line, index) => (line.length ? <HighlightedCodeLine key={index} line={line} /> : null)), trailing || null]
             : <PlainCodeText key={scopeKey} text={shown} isFrontier={isFrontier} ansi={ansi}/>}</code></pre>;
   const message = copied ? t("Copied") : failed ? t("Couldn’t copy to the clipboard. Try again.") : "";
   return <div className="scb-flow" data-not-prose="">

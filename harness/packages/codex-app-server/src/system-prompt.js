@@ -1,8 +1,8 @@
 /**
  * OpenClaude Desktop custom system prompt (Settings → Instructions → Global instructions).
  *
- * When the user's global instructions are set, they ARE the system prompt:
- * the app sends them as params.codeDesktop.customization.systemPrompt
+ * When the user's global instructions are set, they ARE the rendered system
+ * prompt: the app sends them as params.codeDesktop.customization.systemPrompt
  * (string | null, customization.js stores it on the thread's ref) and an
  * agent-scoped 'system-prompt/assemble' listener replaces every assembled
  * section (Harness identity, deployment persona prefix/suffix, tool guidance,
@@ -21,7 +21,17 @@
  * {{name}} in the user's text is replaced by the assembly variable of that
  * name when it has a value (model, provider, cwd); anything else stays
  * literal, so a stray {{…}} never fails a turn. The listener reads the ref at
- * every assembly, so a change applies from the next model step. Subagent
+ * every assembly, so a change applies from the next model step. What that
+ * does to a thread that already has history depends on the model
+ * (dsh-agent-loop SystemPromptProjection): one without `systemPromptUpdate`
+ * (deepseek-v4-pro) has its head system message rewritten; one with
+ * `systemPromptUpdate: 'in-history'` (the default deepseek-flash) keeps the
+ * head it already sent — the built-in prompt, if the thread started with it —
+ * and gets the new rendering appended as a later system message, until the
+ * next compaction starts a new series. Rewriting the head there would cost
+ * the whole thread's cached prefix, so it is left; the preview reports it
+ * (retainedSystemPrompts below). A thread started with the custom prompt
+ * never carries the built-in one. Subagent
  * children (their own scopes) get the root thread's custom prompt too
  * (installSubagentSystemPrompt): no built-in prose reaches them either; they
  * keep their definition's role text (deployment:persona-prefix, the agent
@@ -39,18 +49,68 @@ export const SYSTEM_PROMPT_SECTION = 'code-desktop:system-prompt'
 export const EFFICIENCY_GUIDANCE_SECTION = 'code-desktop:efficiency-guidance'
 
 /**
- * Static efficiency guidance injected on root interactive DeepSeek Harness sessions.
- * Fixed literal text (no dynamic paths/timestamps) placed cleanly in `assembly.sections`
- * so KV-cache prefixes remain 100% stable across turns. Omitted on subagents, side-questions,
- * workflow agents, and replaced completely when the user sets a custom `systemPrompt`.
+ * Efficiency guidance for root interactive DeepSeek Harness sessions, worded for the delegation tools the
+ * session can actually use (no dynamic paths/timestamps: the same visibility always gives the same bytes, so the
+ * KV-cache prefix is stable across turns). A tool the session does not have is not recommended:
+ *   worker / subagent / fork  `subagent_worker`, `subagent`, `subagent_fork`
+ *   workflow                  a dynamic workflow tool (the built-in `Workflow`, or OpenClaude Desktop's)
+ * With every one available the text is HARNESS_EFFICIENCY_NOTE, byte for byte.
+ * @param {{ worker?: boolean, subagent?: boolean, fork?: boolean, workflow?: boolean }} [visible]
  */
-export const HARNESS_EFFICIENCY_NOTE = [
-  'Subagent, workflow & context efficiency:',
-  '- Prefer scoped, lean subagents: use `subagent_worker` (zero MCP/UI schema overhead, no nested delegation) for focused coding, research, or test tasks that do not need OpenClaude Desktop preview or MCP tools, or fresh `subagent` (no parent history bloat) when preview/terminal MCP tools are needed; reserve `subagent_fork` for cases where reusing the parent conversation prefix actually saves work.',
-  '- Extract shared context once: before launching parallel subagents or `Workflow` agents that rely on the same reference diff or spec, write a scoped patch or summary file once in the parent (`git diff -- <paths>`) and pass its path and target line anchors instead of having every worker run full-repo `git diff`.',
-  '- Scope large outputs without losing detail: pass explicit paths to `git diff -- <paths>` to exclude unrelated worktree noise; locate relevant sections in large files or spilled outputs with `grep -n` / `rg -n` and read targeted line ranges instead of paging blindly; batch multi-file discovery and issue independent reads/edits in parallel.',
-  '- Subagent & workflow-agent exception: background subagents and workflow agents skip main-conversation UI tools (`update_plan`, `wrap_up`, `mark_chapter`, `spawn_task`) and return concise structured findings directly to the parent.',
-].join('\n')
+export function harnessEfficiencyNote({ worker = true, subagent = true, fork = true, workflow = true } = {}) {
+  const delegates = worker || subagent || fork
+  const lines = ['Subagent, workflow & context efficiency:']
+  if (delegates) {
+    const uses = [
+      ...(worker ? ['`subagent_worker` (zero MCP/UI schema overhead, no nested delegation) for focused coding, research, or test tasks that do not need OpenClaude Desktop preview or MCP tools'] : []),
+      ...(subagent ? [`fresh \`subagent\` (no parent history bloat)${worker ? ' when preview/terminal MCP tools are needed' : ''}`] : []),
+    ]
+    const reserve = fork ? 'reserve `subagent_fork` for cases where reusing the parent conversation prefix actually saves work' : ''
+    lines.push(`- Prefer scoped, lean subagents: ${[uses.length ? `use ${uses.join(', or ')}` : '', reserve].filter(Boolean).join('; ')}.`)
+  }
+  const launched = [...(delegates ? ['parallel subagents'] : []), ...(workflow ? ['`Workflow` agents'] : [])]
+  if (launched.length) lines.push(`- Extract shared context once: before launching ${launched.join(' or ')} that rely on the same reference diff or spec, write a scoped patch or summary file once in the parent (\`git diff -- <paths>\`) and pass its path and target line anchors instead of having every worker run full-repo \`git diff\`.`)
+  lines.push('- Scope large outputs without losing detail: pass explicit paths to `git diff -- <paths>` to exclude unrelated worktree noise; locate relevant sections in large files or spilled outputs with `grep -n` / `rg -n` and read targeted line ranges instead of paging blindly; batch multi-file discovery and issue independent reads/edits in parallel.')
+  if (launched.length) {
+    const title = delegates && workflow ? 'Subagent & workflow-agent' : delegates ? 'Subagent' : 'Workflow-agent'
+    const who = [...(delegates ? ['background subagents'] : []), ...(workflow ? ['workflow agents'] : [])].join(' and ')
+    lines.push(`- ${title} exception: ${who} skip main-conversation UI tools (\`update_plan\`, \`wrap_up\`, \`mark_chapter\`, \`spawn_task\`) and return concise structured findings directly to the parent.`)
+  }
+  return lines.join('\n')
+}
+
+/**
+ * The guidance with every delegation tool available: the default session's text. Omitted on subagents,
+ * side-questions and workflow agents. A custom `systemPrompt` drops the section from every prompt rendered after it
+ * is set; on a model whose prompt updates are appended to the history (`systemPromptUpdate: 'in-history'`, the
+ * default deepseek-flash) the earlier rendering stays at the head of the conversation until the next compaction.
+ */
+export const HARNESS_EFFICIENCY_NOTE = harnessEfficiencyNote()
+
+const APP_WORKFLOW_TOOL = /^mcp__[A-Za-z0-9_-]+__Workflow$/
+const APP_LOAD_TOOL = /^mcp__[A-Za-z0-9_-]+__load_tools$/
+const BUILT_IN_WORKFLOW_TOOLS = new Set(['Workflow', 'RunWorkflow', 'workflow'])
+
+/**
+ * Which delegation tools an assembly offers. A workflow tool counts when it is listed, or when OpenClaude Desktop's
+ * `load_tools` still offers its `workflow` group (the tool arrives once the model loads it). `maxDepth` 0
+ * (Settings › Sub-agents) means every delegation call is refused, listed or not.
+ * @param {readonly { name?: string, description?: string }[] | undefined} tools
+ * @param {{ maxDepth?: number }} [options]
+ */
+export function efficiencyVisibility(tools, { maxDepth } = {}) {
+  const list = Array.isArray(tools) ? tools : []
+  const names = new Set(list.map((tool) => tool?.name).filter((name) => typeof name === 'string'))
+  const delegation = maxDepth !== 0
+  const workflow = [...names].some((name) => BUILT_IN_WORKFLOW_TOOLS.has(name) || APP_WORKFLOW_TOOL.test(name))
+    || list.some((tool) => typeof tool?.name === 'string' && APP_LOAD_TOOL.test(tool.name) && typeof tool.description === 'string' && /^- workflow:/m.test(tool.description))
+  return {
+    worker: delegation && names.has('subagent_worker'),
+    subagent: delegation && names.has('subagent'),
+    fork: delegation && names.has('subagent_fork'),
+    workflow,
+  }
+}
 
 /** Sections that survive a custom system prompt: the session's own input, never built-in prose. */
 export const KEPT_SECTIONS = Object.freeze([INSTRUCTIONS_SECTION, 'code-desktop:developer-instructions', 'tool:structured_output'])
@@ -181,10 +241,12 @@ export function applySystemPrompt(assembly, custom, keep = KEPT) {
 }
 
 /**
- * Registers the static efficiency guidance section on a root interactive agent's scope.
+ * Registers the efficiency guidance section on a root interactive agent's scope.
  * Placed right after `TOOL_SUBAGENT` (and before `MCP_SERVERS` / `DEPLOYMENT_PERSONA_SUFFIX`),
  * with `interpolate: false`, so the KV-cache prefix stays byte-identical across turns.
- * Not in `KEPT_SECTIONS`, so a custom `systemPrompt` replaces it completely.
+ * The default text is reworded at each assembly for the delegation tools that assembly offers
+ * (harnessEfficiencyNote / efficiencyVisibility); a caller's own `text` is sent as given.
+ * Not in `KEPT_SECTIONS`, so a custom `systemPrompt` drops it from the prompts rendered after it is set.
  * @param {import('@deepseek-ai/cordis').Context} agentCtx
  * @param {string} [text]
  * @returns {() => void}
@@ -202,7 +264,22 @@ export function installEfficiencyGuidance(agentCtx, text = HARNESS_EFFICIENCY_NO
     interpolate: false,
     text,
   })
-  return typeof dispose === 'function' ? dispose : () => {}
+  let stopAssemble = null
+  if (text === HARNESS_EFFICIENCY_NOTE && typeof agentCtx.on === 'function') {
+    stopAssemble = agentCtx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+      const assembly = await next()
+      if (!assembly || !Array.isArray(assembly.sections) || !assembly.sections.some((section) => section?.name === EFFICIENCY_GUIDANCE_SECTION)) return assembly
+      let maxDepth
+      try { maxDepth = (typeof agentCtx.get === 'function' ? agentCtx.get('subagents') : agentCtx.subagents)?.resolveMaxDepth?.(undefined) } catch { maxDepth = undefined }
+      const note = harnessEfficiencyNote(efficiencyVisibility(assembly.tools, { maxDepth }))
+      if (note === HARNESS_EFFICIENCY_NOTE) return assembly
+      return { ...assembly, sections: assembly.sections.map((section) => (section?.name === EFFICIENCY_GUIDANCE_SECTION ? { ...section, text: note } : section)) }
+    })
+  }
+  return () => {
+    if (typeof stopAssemble === 'function') stopAssemble()
+    if (typeof dispose === 'function') dispose()
+  }
 }
 
 /**
@@ -245,6 +322,39 @@ export function previewCustom(params, normalizeInstructions) {
   return { systemPrompt: normalizeSystemPrompt(source.systemPrompt), instructions: normalizeInstructions(source.instructions) }
 }
 
+/**
+ * The non-empty system messages a session still sends (its surface nodes), oldest first.
+ * @param {{ surface?: { nodes?: Iterable<number> }, eventAt?: (seq: number) => any } | undefined} session
+ * @returns {string[]}
+ */
+export function sentSystemPrompts(session) {
+  const texts = []
+  try {
+    for (const seq of session?.surface?.nodes ?? []) {
+      const event = session.eventAt(seq)
+      if (event?.type !== 'system/message') continue
+      const content = event.data?.message?.content
+      const text = Array.isArray(content) ? content.filter((block) => block?.type === 'text').map((block) => block.text ?? '').join('') : ''
+      if (text) texts.push(text)
+    }
+  } catch {}
+  return texts
+}
+
+/**
+ * The earlier system messages a thread keeps sending ahead of `rendered` (dsh-agent-loop SystemPromptProjection):
+ * only on a model whose prompt updates join the history (`systemPromptUpdate: 'in-history'`), where a prompt that
+ * differs from the latest one sent is appended instead of replacing the head. None otherwise.
+ * @returns {string[]}
+ */
+export function retainedSystemPrompts(session, rendered) {
+  let inHistory = false
+  try { inHistory = session?.requestContext?.()?.systemPromptUpdate === 'in-history' } catch {}
+  if (!inHistory || !rendered) return []
+  const sent = sentSystemPrompts(session)
+  return sent.at(-1) === rendered ? sent.slice(0, -1) : sent
+}
+
 const describe = (assembly) => (assembly.sections ?? []).filter((section) => section.text).map((section) => ({ name: section.name, chars: section.text.length }))
 
 /**
@@ -254,7 +364,11 @@ const describe = (assembly) => (assembly.sections ?? []).filter((section) => sec
  * (defaultTemplate, for "Start from the built-in default").
  *
  * With a thread (`agent`): the agent's real assembly, its scoped sections and
- * variables included; `exact: true`. Without one: the global layer with the
+ * variables included; `exact: true` when that is all the thread's next request
+ * carries. A thread on an in-history model that already sent a different
+ * prompt keeps sending it first (retainedSystemPrompts): `text` then starts
+ * with those earlier messages (the built-in prompt among them), `retained`
+ * gives their sizes and `exact` is false. Without one: the global layer with the
  * route's variables (provider, model, cwd) and the project instructions
  * appended; agent-scoped extras of a running session (plan policy, a
  * workflow's developer instructions) are absent; `exact: false`.
@@ -283,14 +397,17 @@ export async function systemPromptPreview({ systemPrompt, assembleContextFor }, 
   // The built-in prompt with every variable left as its {{name}} reference: "Start from the
   // built-in default" seeds the editor with it, so the model and folder stay live.
   const references = Object.fromEntries(Object.keys(defaultAssembly.variables ?? {}).map((name) => [name, `{{${name}}}`]))
+  const rendered = renderPrompt(finalAssembly)
+  const retained = agent ? retainedSystemPrompts(agent.session, rendered) : []
   return {
-    text: renderPrompt(finalAssembly),
+    text: [...retained, rendered].join('\n\n'),
     defaultText: renderPrompt(defaultAssembly),
     defaultTemplate: renderPrompt({ ...defaultAssembly, variables: references }),
     custom: Boolean(custom.systemPrompt),
     sections: describe(finalAssembly),
     tools: (finalAssembly.tools ?? []).map((tool) => tool.name),
     variables: { provider: finalAssembly.variables?.provider ?? null, model: finalAssembly.variables?.model ?? null, cwd: finalAssembly.variables?.cwd ?? null },
-    exact: Boolean(agent),
+    retained: retained.map((text) => ({ chars: text.length })),
+    exact: Boolean(agent) && retained.length === 0,
   }
 }

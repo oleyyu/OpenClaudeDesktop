@@ -91,6 +91,85 @@ const isoSeconds = (seconds) => (Number.isFinite(seconds) && seconds > 0 ? new D
 const RENDERER_TYPES = new Set(["userMessage", "agentMessage", "reasoning", "plan", "contextCompaction", "enteredReviewMode", "exitedReviewMode", ...TOOL_TYPES]);
 const BUSY = new Set(["inProgress", "running"]);
 const STOPPED = new Set(["interrupted", "cancelled", "canceled", "stopped"]);
+const WORKFLOW_NOTIFICATION_CACHE = new WeakMap();
+const SCHEDULED_PROMPT_CACHE = new WeakMap();
+const USER_ENTRY_ITEMS_CACHE = new WeakMap();
+
+function captureUserItemSig(item) {
+  const content = item.content;
+  const parts = Array.isArray(content)
+    ? content.map((p) => (p && typeof p === "object"
+        ? [p, p.type, p.text, p.path, p.name, p.imageUrl, p.url, p.image_url]
+        : [p]))
+    : null;
+  return {
+    id: item.id,
+    type: item.type,
+    text: item.text,
+    content,
+    parts,
+    codeDesktop: item.codeDesktop,
+    originKind: item.codeDesktop?.origin?.kind,
+    workflowNotification: item.workflowNotification,
+    attachments: item.attachments,
+    images: item.images,
+    mentions: item.mentions,
+  };
+}
+
+function matchesUserItemSig(sig, item) {
+  if (
+    !Object.is(sig.id, item.id) ||
+    !Object.is(sig.type, item.type) ||
+    !Object.is(sig.text, item.text) ||
+    !Object.is(sig.content, item.content) ||
+    !Object.is(sig.codeDesktop, item.codeDesktop) ||
+    !Object.is(sig.originKind, item.codeDesktop?.origin?.kind) ||
+    !Object.is(sig.workflowNotification, item.workflowNotification) ||
+    !Object.is(sig.attachments, item.attachments) ||
+    !Object.is(sig.images, item.images) ||
+    !Object.is(sig.mentions, item.mentions)
+  ) {
+    return false;
+  }
+  const content = item.content;
+  if (!Array.isArray(content)) return sig.parts === null;
+  if (!sig.parts || sig.parts.length !== content.length) return false;
+  for (let i = 0; i < content.length; i++) {
+    const p = content[i];
+    const s = sig.parts[i];
+    if (!Object.is(s[0], p)) return false;
+    if (p && typeof p === "object") {
+      if (
+        !Object.is(s[1], p.type) ||
+        !Object.is(s[2], p.text) ||
+        !Object.is(s[3], p.path) ||
+        !Object.is(s[4], p.name) ||
+        !Object.is(s[5], p.imageUrl) ||
+        !Object.is(s[6], p.url) ||
+        !Object.is(s[7], p.image_url)
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function computeWorkflowNotificationEvent(item) {
+  if (item?.type !== "userMessage") return null;
+  const notice = shownUserItem(item)?.workflowNotification;
+  if (!notice) return null;
+  if (notice.kind) return { none: true };
+  const event = workflowTaskEvent(notice);
+  if (!event) return { none: true };
+  const id = str(item.id);
+  return { kind: "task_event", id: `${id}:task-event`, taskId: str(event.taskId) || id,
+    taskType: event.taskType === "monitor" ? "monitor_mcp" : event.taskType, status: event.status,
+    ...(event.description ? { description: event.description } : {}), ...(str(notice.summary) ? { summary: notice.summary } : {}),
+    ...(Number.isFinite(event.durationMs) ? { durationMs: event.durationMs } : {}) };
+}
+
 /**
  * W14-code r3 R3T-NEW-01: a workflow's <task-notification> turn as c06cf64bb parses it: `r = {kind: "task_event", id: P,
  * taskId: L.taskId, description: n?.description, taskType: L.taskType ?? n?.taskType, status: L.status, summary:
@@ -103,17 +182,12 @@ const STOPPED = new Set(["interrupted", "cancelled", "canceled", "stopped"]);
  * RI and xOe), so it has no row for them; the model reads the notice and answers in its reply.
  */
 export function workflowNotificationEvent(item) {
-  if (item?.type !== "userMessage") return null;
-  const notice = shownUserItem(item)?.workflowNotification;
-  if (!notice) return null;
-  if (notice.kind) return { none: true };
-  const event = workflowTaskEvent(notice);
-  if (!event) return { none: true };
-  const id = str(item.id);
-  return { kind: "task_event", id: `${id}:task-event`, taskId: str(event.taskId) || id,
-    taskType: event.taskType === "monitor" ? "monitor_mcp" : event.taskType, status: event.status,
-    ...(event.description ? { description: event.description } : {}), ...(str(notice.summary) ? { summary: notice.summary } : {}),
-    ...(Number.isFinite(event.durationMs) ? { durationMs: event.durationMs } : {}) };
+  if (!item || typeof item !== "object" || item.type !== "userMessage") return null;
+  const hit = WORKFLOW_NOTIFICATION_CACHE.get(item);
+  if (hit && matchesUserItemSig(hit.sig, item)) return hit.value;
+  const value = computeWorkflowNotificationEvent(item);
+  WORKFLOW_NOTIFICATION_CACHE.set(item, { sig: captureUserItemSig(item), value });
+  return value;
 }
 /**
  * Whether the renderer draws a displayed row (W14 E86): a user message, a user `!` command, an answer, a thought, a plan,
@@ -132,6 +206,13 @@ export function rendererDrawsRow(row, { officialWorkflow = false } = {}) {
     .every((one) => RENDERER_TYPES.has(one?.type) && !one.workflowRun));
 }
 
+function computeScheduledPromptEvent(row) {
+  if (row?.type !== "userMessage") return null;
+  // R2T-02: the host scheduler's own fires carry their origin in a hidden reminder (shownUserItem → codeDesktop.origin).
+  if ((row.codeDesktop?.origin ?? shownUserItem(row)?.codeDesktop?.origin)?.kind !== "cron") return null;
+  return { kind: "event", id: `${str(row.id)}:event`, eventType: "trigger", content: userEntryText(row) };
+}
+
 /**
  * W14-code transcript-rest TA-3: a prompt the core's scheduler fired (codeDesktop.origin cron: MiMo cron / loop) as the
  * desktop's scheduled_task_fire item (c06cf64bb: `M("user", [{kind: "event", id, eventType: "trigger", content}])`),
@@ -139,10 +220,12 @@ export function rendererDrawsRow(row, { officialWorkflow = false } = {}) {
  * null for any other row.
  */
 export function scheduledPromptEvent(row) {
-  if (row?.type !== "userMessage") return null;
-  // R2T-02: the host scheduler's own fires carry their origin in a hidden reminder (shownUserItem → codeDesktop.origin).
-  if ((row.codeDesktop?.origin ?? shownUserItem(row)?.codeDesktop?.origin)?.kind !== "cron") return null;
-  return { kind: "event", id: `${str(row.id)}:event`, eventType: "trigger", content: userEntryText(row) };
+  if (!row || typeof row !== "object" || row.type !== "userMessage") return null;
+  const hit = SCHEDULED_PROMPT_CACHE.get(row);
+  if (hit && matchesUserItemSig(hit.sig, row)) return hit.value;
+  const value = computeScheduledPromptEvent(row);
+  SCHEDULED_PROMPT_CACHE.set(row, { sig: captureUserItemSig(row), value });
+  return value;
 }
 
 /** The text a host user message shows (its text parts, hidden reminders and the attachment note left out). */
@@ -160,14 +243,7 @@ function userEntryParts(shown) {
   return { content, text: parsed.text.trim(), views: parsed.views };
 }
 
-/**
- * R2T-01: a user message's items as c06cf64bb builds a user entry's (its array branch: the pasted images in order, then
- * `ep(…, {liftImages: true})`'s files and path images, then the text): c96d752d0 fF draws the images and files of
- * `entry.items` as the attachments tile row (`code.user.attachments`, M6e → $C). A local image is a pathImage (the
- * session's image loader, source-code-transcript.jsx, serves it); a pasted image's data URL is an image item; a file
- * mention is a file item; an image URL that is neither is a pathImage of that URL.
- */
-export function userEntryItems(item) {
+function computeUserEntryItems(item) {
   const id = str(item?.id);
   // W14-code r5 R5T-REG-02 (corrects R4T-08g): a recorded demonstration is the desktop's watchRecord user item
   // (c4d199b75 ot `case "watchRecord": return "watchRecord"`; c96d752d0 DI `ii === "watchRecord"` → JF, "Recorded
@@ -203,6 +279,22 @@ export function userEntryItems(item) {
   }
   const body = [...skills, ...(text ? [text] : [])].join(" ");
   return [...images, ...files, ...pathImages, ...(body ? [{ kind: "text", id: `${id}:text`, text: body }] : [])];
+}
+
+/**
+ * R2T-01: a user message's items as c06cf64bb builds a user entry's (its array branch: the pasted images in order, then
+ * `ep(…, {liftImages: true})`'s files and path images, then the text): c96d752d0 fF draws the images and files of
+ * `entry.items` as the attachments tile row (`code.user.attachments`, M6e → $C). A local image is a pathImage (the
+ * session's image loader, source-code-transcript.jsx, serves it); a pasted image's data URL is an image item; a file
+ * mention is a file item; an image URL that is neither is a pathImage of that URL.
+ */
+export function userEntryItems(item) {
+  if (!item || typeof item !== "object") return computeUserEntryItems(item);
+  const hit = USER_ENTRY_ITEMS_CACHE.get(item);
+  if (hit && matchesUserItemSig(hit.sig, item)) return hit.value;
+  const value = computeUserEntryItems(item);
+  USER_ENTRY_ITEMS_CACHE.set(item, { sig: captureUserItemSig(item), value });
+  return value;
 }
 
 /**
@@ -420,7 +512,9 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
     // earlier turn, even with no prompt in between); an item with no turn identity joins the open entry as before.
     if (item.type !== "userMessage" && assistant?.turnId && item.turnId && assistant.turnId !== item.turnId) close();
     if (item.type === "userMessage") {
-      if (lastTurn) flushError(lastTurn);
+      // A steer (or an async question's answer) is a userMessage under the open turn's id: the turn is not over, so its
+      // end-of-turn items (prompt_blocked / hook_notice / task_event / turn_error) wait for the turn's real end.
+      if (lastTurn && item.turnId !== lastTurn) flushError(lastTurn);
       close();
       // R3T-NEW-01: a workflow's notification turn is its task_event item, an assistant entry of its own (M("assistant",
       // [r], P)) the turn's reply follows.

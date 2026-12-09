@@ -106,6 +106,27 @@ export function opencodeAppToolsEntry(server) {
 /** OpenCode's tool key prefix for the server's tools (mcp/index.ts: sanitize(client) + '_' + sanitize(tool)). */
 export const appToolsPrefix = (server) => `${String(typeof server === 'string' ? server : server?.name ?? DEFAULT_APP_TOOLS_NAME).replace(/[^a-zA-Z0-9_-]/g, '_')}_`
 
+/**
+ * Whether a text input item is a reminder the app put in front of the user's input (app/electron/agent-tools/
+ * turn-plan.mjs turnStart: one whole `<system-reminder>\n…\n</system-reminder>` item). A reminder block inside a
+ * longer text (the user's own paste) is not one.
+ */
+export function isAppReminderText(text) {
+  if (typeof text !== 'string' || !text.startsWith('<system-reminder>\n') || !text.endsWith('\n</system-reminder>')) return false
+  return text.indexOf('</system-reminder>') === text.length - '</system-reminder>'.length && text.lastIndexOf('<system-reminder>') === 0
+}
+
+/**
+ * Translate Claude/Codex-style `mcp__code_desktop__<tool>` names inside the app-prepended `<system-reminder>` item
+ * (e.g. `/compact` turn-plan reminders from `app/electron/agent-tools/turn-plan.mjs`) to OpenCode's tool prefix
+ * (`code_desktop_<tool>`). `text` is one input item: anything but that whole-item reminder (the user's own text, a
+ * `<system-reminder>` block they pasted into it) is returned as it is.
+ */
+export function rewriteAppToolReminder(text, appTools) {
+  if (!appTools || !isAppReminderText(text) || !text.includes('mcp__code_desktop__')) return text
+  return text.split('mcp__code_desktop__').join(appToolsPrefix(appTools))
+}
+
 /** Global app MCP server names (`code_desktop` and `chrome-devtools`) when `appTools` is configured, else []. */
 export function globalAppMcpServers(appTools, devtools = null) {
   if (!appTools) return []

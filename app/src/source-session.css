@@ -445,6 +445,65 @@ html[data-reduce-motion="true"] .source-user-attachment-picture { transition: no
   -webkit-text-fill-color: transparent;
   animation: cds-shimmer-text-shine 3s linear infinite;
 }
+@keyframes cds-shimmer-text-band {
+  from {
+    transform: translate3d(-75%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@supports ((-webkit-mask-clip: text) and (-webkit-app-region: drag)) {
+  .source-shimmer {
+    position: relative;
+    display: inline-block;
+    vertical-align: bottom;
+    overflow: clip;
+    background: none;
+    animation: none;
+    -webkit-text-fill-color: transparent;
+    -webkit-mask-image: linear-gradient(#000 0 0);
+    -webkit-mask-clip: text;
+  }
+  .source-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0 -300% 0 0;
+    pointer-events: none;
+    background-image: linear-gradient(
+      120deg,
+      var(--source-shimmer-base) 37.5%,
+      var(--source-shimmer-peak, var(--cds-text-primary)) 50%,
+      var(--source-shimmer-base) 62.5%
+    );
+    will-change: transform;
+    animation: cds-shimmer-text-band 3s linear infinite;
+  }
+}
+html[data-motion-rest] .source-shimmer,
+html[data-reduce-motion="true"] .source-shimmer {
+  -webkit-text-fill-color: currentColor;
+  -webkit-mask-image: none;
+  background: none;
+  animation: none;
+}
+html[data-motion-rest] .source-shimmer::after,
+html[data-reduce-motion="true"] .source-shimmer::after {
+  display: none;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .source-shimmer {
+    -webkit-text-fill-color: currentColor;
+    -webkit-mask-image: none;
+    background: none;
+    animation: none;
+  }
+  .source-shimmer::after {
+    display: none;
+    animation: none;
+  }
+}
 .source-file-panel.detail-panel {
   container-type: inline-size;
   position: relative;

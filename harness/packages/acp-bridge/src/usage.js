@@ -13,7 +13,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { writeJson } from './store.js'
+import { writeAtomicText, shouldWriteBackup, writeBackupText } from './store.js'
 
 const count = (value) => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0)
 
@@ -102,6 +102,7 @@ export class UsageLedger {
     this.file = path.join(dir, 'usage.json')
     this.backupFile = path.join(dir, 'usage.json.bak')
     this.pendingClaimed = new Set()
+    this.pendingBackupText = null
     const read = readUsageFile(this.file)
     let data = null
     if (read.ok) {
@@ -192,10 +193,21 @@ export class UsageLedger {
     if (changed) this.save()
   }
 
-  save() {
+  save({ forceBackup = false } = {}) {
     try {
-      writeJson(this.file, this.data)
-      try { writeJson(this.backupFile, this.data) } catch {}
+      const text = JSON.stringify(this.data)
+      writeAtomicText(this.file, text)
+      const now = Date.now()
+      if (shouldWriteBackup(this.backupFile, { force: forceBackup, now })) {
+        try {
+          writeBackupText(this.backupFile, text, now)
+          this.pendingBackupText = null
+        } catch {
+          this.pendingBackupText = text
+        }
+      } else {
+        this.pendingBackupText = text
+      }
       for (const file of this.pendingClaimed) {
         try { fs.rmSync(file, { force: true }) } catch {}
       }
@@ -204,6 +216,22 @@ export class UsageLedger {
     } catch {
       return false
     }
+  }
+
+  flush() {
+    this.absorbInbox(false)
+    if (this.pendingClaimed.size) return this.save({ forceBackup: true })
+    if (this.pendingBackupText !== null) {
+      try {
+        writeBackupText(this.backupFile, this.pendingBackupText)
+        this.pendingBackupText = null
+        return true
+      } catch {
+        return false
+      }
+    }
+    if (fs.existsSync(this.file) && !fs.existsSync(this.backupFile)) return this.save({ forceBackup: true })
+    return true
   }
 
   /** Folds in the turns other processes (the workflow runner's bridge) left in the inbox; saves unless told not to. */
