@@ -259,7 +259,10 @@ export const BRIDGE_V2 = {
         throw new RpcError(-32000, String(error?.message ?? 'The side question failed.').replace(/^OpenCode: /, '').slice(0, 500) || 'The side question failed.')
       }
       if (cancelled) return result('', 'cancelled')
-      if (text) this.notify('codeDesktop/sideQuestion/delta', { threadId: id, requestId, text })
+      // v2 answers with the response's text only: a model that called a tool instead (the request carries the
+      // session's tools, for the prefix cache) leaves it empty. An error the panel can retry, not a blank answer.
+      if (!text.trim()) throw new RpcError(-32000, 'The model returned no text for this side question. Ask it again.')
+      this.notify('codeDesktop/sideQuestion/delta', { threadId: id, requestId, text })
       return result(text, 'stop')
     } finally { this.sideQuestions.delete(requestId) }
   },

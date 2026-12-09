@@ -31,6 +31,7 @@ import {
   EFFICIENCY_GUIDANCE_SECTION,
   HARNESS_EFFICIENCY_NOTE,
   applySystemPrompt,
+  harnessEfficiencyNote,
   installEfficiencyGuidance,
   installSubagentSystemPrompt,
   orderAssemblyTools,
@@ -343,15 +344,17 @@ test('HARNESS_EFFICIENCY_NOTE: present on root interactive threads, deterministi
       && outcome.turn1Sections.indexOf(EFFICIENCY_GUIDANCE_SECTION) < outcome.turn1Sections.indexOf('deployment:persona-suffix'),
     `expected efficiency section between tool:subagent and deployment:persona-suffix: ${outcome.turn1Sections.join(', ')}`,
   )
-  assert.ok(outcome.turn1Text.includes(HARNESS_EFFICIENCY_NOTE))
+  // This registry has no delegation tools: the note recommends none (audit-fix-deepseek.test.mjs covers the full text).
+  const SHOWN_NOTE = harnessEfficiencyNote({ worker: false, subagent: false, fork: false, workflow: false })
+  assert.ok(outcome.turn1Text.includes(SHOWN_NOTE))
   assert.equal(outcome.subSections.includes(EFFICIENCY_GUIDANCE_SECTION), false, 'subagent must not receive root efficiency guidance')
   assert.equal(outcome.subText.includes(HARNESS_EFFICIENCY_NOTE), false)
   assert.equal(outcome.customSections.includes(EFFICIENCY_GUIDANCE_SECTION), false, 'custom systemPrompt replaces efficiency guidance')
   assert.equal(outcome.customText, 'Custom only deepseek-chat.')
   assert.equal(outcome.directStrippedSections.includes(EFFICIENCY_GUIDANCE_SECTION), false)
   assert.equal(outcome.previewCustomRes.text, 'Preview custom.')
-  assert.ok(outcome.previewCustomRes.defaultText.includes(HARNESS_EFFICIENCY_NOTE))
-  assert.ok(outcome.previewDefaultRes.text.includes(HARNESS_EFFICIENCY_NOTE))
+  assert.ok(outcome.previewCustomRes.defaultText.includes(SHOWN_NOTE))
+  assert.ok(outcome.previewDefaultRes.text.includes(SHOWN_NOTE))
 
   // No-op safety without systemPrompt service:
   const noop = installEfficiencyGuidance({})

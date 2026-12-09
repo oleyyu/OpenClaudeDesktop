@@ -5,8 +5,8 @@
 // nav chunks call host capabilities while they evaluate (shared-140 defineLazyEntry for its lazy entries), so the host table
 // (installFrameSidebarNavHost in frame-sidebar-nav-host.jsx) has to be installed before generated nav-body.mjs is evaluated.
 // ES modules evaluate a module's imports in order: frame-sidebar-nav-host.jsx (the table) first, then the nav body.
-import React from "react";
-import { FrameSidebarNavHost, navigateOfficialPathname, provideNavGroups, provideNavPins } from "./frame-sidebar-nav-host.jsx";
+import React, { useEffect, useState } from "react";
+import { FrameSidebarNavHost, mirrorNavPins, navigateOfficialPathname, provideNavGroups, provideNavPins } from "./frame-sidebar-nav-host.jsx";
 import { SidebarNavBody, frameMountResets } from "./generated/frame-sidebar-nav/nav-body.mjs";
 import { PerformanceMetricsProvider } from "./generated/frame-sidebar-nav/shared-4.mjs";
 import { AppFeaturesBootstrap } from "./generated/frame-sidebar-nav/shared-23.mjs";
@@ -20,8 +20,21 @@ import { HubSidebarFirstLook } from "./generated/frame-sidebar-nav/shared-20.mjs
 import { NavImportRow } from "./frame-sidebar-nav-import-row.jsx";
 // U-NAV-MENU: the official Code pins (shared-39 Vf, the persisted "dframe-starred-code" store: Kf reads a session id, Jf
 // writes it), the Pinned section's source. The host's own Pin / Unpin (session metadata `pinned`) is mirrored into them.
-import { Jf as setCodeSessionStarred, Kf as codeSessionStarred } from "./generated/frame-sidebar-nav/shared-39.mjs";
+import { Jf as setCodeSessionStarred, Kf as codeSessionStarred, $f as useCodeStarredIds } from "./generated/frame-sidebar-nav/shared-39.mjs";
 export const isNavCodeSessionStarred = codeSessionStarred;
+// code-bugcheck sidebar-2: the official pins changed by the nav itself (drag into / out of Pinned) are written back to the
+// session metadata (frame-sidebar-nav-host.jsx mirrorNavPins); shared-39 $f is the official hook over the same store. Its
+// useSyncExternalStore has no server snapshot, so the reader mounts after the first commit (never under SSR).
+function NavPinsReader() {
+  const starredIds = useCodeStarredIds();
+  useEffect(() => { mirrorNavPins(starredIds); }, [starredIds]);
+  return null;
+}
+export function NavPinsMirror() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  return mounted ? <NavPinsReader /> : null;
+}
 // U-ALL-FIX-1126 fix2: cds-core shared-123 Xy, the desktop's Cowork support status (Qy), provided around the nav body
 // (frame-sidebar-hub-look.mjs HOST_COWORK_STATUS: why, and which nav rows read it).
 import { ctx_shared123_Xy as CoworkSupportStatusContext } from "./cds-core.mjs";
@@ -56,5 +69,5 @@ export function HostSidebarNavBody({ value, ...props }) {
   // look through cds-core reportHubLook (shared-123 nd → Zu / Qu / $u, read by useHubLook everywhere) and mounts the session-presets
   // latch (cds-core shared-39 Pu, gate claudeai_cc_epitaxy_session_presets_main through cds-core's go / Z boundaries,
   // host-session-presets.mjs) around the nav body, whose rows read Iu / Lu.
-  return <FrameSidebarNavHost value={value}><AppFeaturesBootstrap /><PerformanceMetricsProvider><CoworkSupportStatusContext.Provider value={HOST_COWORK_STATUS}><HubSidebarFirstLook><SidebarNavBody {...props} /></HubSidebarFirstLook></CoworkSupportStatusContext.Provider></PerformanceMetricsProvider><NavImportRow onOpen={value?.openImport} onOpenCore={value?.openImportCore} /></FrameSidebarNavHost>;
+  return <FrameSidebarNavHost value={value}><AppFeaturesBootstrap /><PerformanceMetricsProvider><CoworkSupportStatusContext.Provider value={HOST_COWORK_STATUS}><HubSidebarFirstLook><NavPinsMirror /><SidebarNavBody {...props} /></HubSidebarFirstLook></CoworkSupportStatusContext.Provider></PerformanceMetricsProvider><NavImportRow onOpen={value?.openImport} onOpenCore={value?.openImportCore} /></FrameSidebarNavHost>;
 }

@@ -205,3 +205,8 @@ p.su-credit-limit{color:var(--cds-text-secondary)}
    heading (the group's top padding dropped). */
 .sl-content>.sl-page-title:has(~.source-usage){display:none}
 .su-plan>.su-group>.su-limits:only-child:has(>.su-empty:only-child){padding-top:0}
+.source-usage+.ss-group{margin-top:calc(1.75rem * var(--cds-rem-scale,1));padding-top:calc(1.5rem * var(--cds-rem-scale,1));border-top:1px solid var(--cds-alpha-1)}
+.su-wakeup-status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px;flex-wrap:wrap}
+.su-wakeup-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.su-wakeup-meta{font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary);font-variant-numeric:tabular-nums}
+.su-wakeup-error{font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-danger);overflow-wrap:anywhere}

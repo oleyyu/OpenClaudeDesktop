@@ -3516,7 +3516,7 @@
     },
     {
       "name": "preview-element-transcript.mjs",
-      "sha256": "7f254185acbb919a4c15046c303792b7d1153ecc0c3f5cc4365d2256a0593815",
+      "sha256": "d969aa7d85095abf45515febd421d71f898b389095ebaa7bbf6fe7eb4ac091ea",
       "referenceVersion": "4.16336.0",
       "realm": "renderer",
       "productionRealms": [

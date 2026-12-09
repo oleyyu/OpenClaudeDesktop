@@ -127,14 +127,96 @@ function runKey(item) {
   const keys = new Set(item.changes.map(change => `${changeKind(change)} ${changePath(change)}`));
   return keys.size === 1 ? [...keys][0] : null;
 }
+const FILE_RUN_CACHE = new WeakMap();
+const FILE_TOOL_GROUP_CACHE = new WeakMap();
+
+function sameMembers(a, b) {
+  if (!Array.isArray(a) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (!Object.is(a[i], b[i])) return false;
+  }
+  return true;
+}
+
+function sameWrapperProps(wrapper, source, skipA, skipB) {
+  const sourceKeys = Object.keys(source);
+  let expectedCount = sourceKeys.length;
+  if (!Object.prototype.hasOwnProperty.call(source, skipA)) expectedCount += 1;
+  if (skipB !== skipA && !Object.prototype.hasOwnProperty.call(source, skipB)) expectedCount += 1;
+  if (Object.keys(wrapper).length !== expectedCount) return false;
+  for (let i = 0; i < sourceKeys.length; i++) {
+    const key = sourceKeys[i];
+    if (key === skipA || key === skipB) continue;
+    if (!Object.prototype.hasOwnProperty.call(wrapper, key) || !Object.is(wrapper[key], source[key])) return false;
+  }
+  return true;
+}
+
+function memoizeFileRun(base, members) {
+  if (base && typeof base === 'object') {
+    const cached = FILE_RUN_CACHE.get(base);
+    if (cached && sameMembers(cached.fileRun, members) && sameWrapperProps(cached, base, 'fileRun', 'fileRun')) {
+      return cached;
+    }
+    const wrapper = { ...base, fileRun: members };
+    FILE_RUN_CACHE.set(base, wrapper);
+    return wrapper;
+  }
+  return { ...base, fileRun: members };
+}
+
+function memoizeFileToolGroup(members) {
+  const first = members[0];
+  if (first && typeof first === 'object') {
+    const cached = FILE_TOOL_GROUP_CACHE.get(first);
+    if (
+      cached &&
+      cached.type === 'fileToolGroup' &&
+      sameMembers(cached.toolGroup, members) &&
+      sameWrapperProps(cached, first, 'type', 'toolGroup')
+    ) {
+      return cached;
+    }
+    const wrapper = { ...first, type: 'fileToolGroup', toolGroup: [...members] };
+    FILE_TOOL_GROUP_CACHE.set(first, wrapper);
+    return wrapper;
+  }
+  return { ...first, type: 'fileToolGroup', toolGroup: [...members] };
+}
+
 export function coalesceFileRuns(items) {
   const runs = [];
+  let activeBase = null;
+  let activeKey = null;
+  let activeAdded = null;
+  const flushRun = () => {
+    if (!activeBase) return;
+    if (activeAdded && activeAdded.length > 0) {
+      const members = [...(activeBase.fileRun || [activeBase]), ...activeAdded];
+      runs.push(memoizeFileRun(activeBase, members));
+    } else {
+      runs.push(activeBase);
+    }
+    activeBase = null;
+    activeKey = null;
+    activeAdded = null;
+  };
   for (const item of items) {
-    const last = runs.at(-1), key = runKey(item);
-    if (key && last && runKey(last) === key && last.turnId === item.turnId) {
-      runs[runs.length - 1] = { ...last, fileRun: [...(last.fileRun || [last]), item] };
-    } else runs.push(item);
+    const key = runKey(item);
+    if (key && activeBase && activeKey === key && activeBase.turnId === item.turnId) {
+      activeAdded.push(item);
+    } else {
+      flushRun();
+      if (key) {
+        activeBase = item;
+        activeKey = key;
+        activeAdded = [];
+      } else {
+        runs.push(item);
+      }
+    }
   }
+  flushRun();
   return runs;
 }
 
@@ -157,7 +239,7 @@ export function groupFileTools(items, transcriptView = 'normal') {
     // Count calls before inner same-path coalescing so repeated reads still
     // have one expandable aggregate. Details retain every original item.
     if (pending.length > 1)
-      result.push({ ...pending[0], type: 'fileToolGroup', toolGroup: [...pending] });
+      result.push(memoizeFileToolGroup(pending));
     else result.push(...pending);
     result.push(...hidden);
     hidden.length = 0;

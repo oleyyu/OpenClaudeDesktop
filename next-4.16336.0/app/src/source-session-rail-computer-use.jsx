@@ -94,7 +94,7 @@ export function SessionRailComputerUse({ sessionId, items, desktop, coreName }) 
   const title = t("Computer use");
   return (
     <RailCardGripContext.Provider value={null}>
-      <RailCard id="computerUse" title={inUse ? <CdsShimmer>{title}</CdsShimmer> : title} busy={inUse}>
+      <RailCard id="computerUse" title={inUse ? <CdsShimmer className="inline-block">{title}</CdsShimmer> : title} busy={inUse}>
         <div className="flex flex-col" data-computer-use-card="" data-live={live || undefined}>
           {flat && !frame
             ? <FrameBox chrome={EMPTY_FLAT}>{empty}</FrameBox>

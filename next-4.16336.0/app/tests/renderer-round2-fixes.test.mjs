@@ -439,7 +439,7 @@ test('RAIL-07: PANE_WINDOW guards prevent clearing unread or auto-acking errors 
   );
   assert.match(
     mainSrc,
-    /if \(id && !PANE_WINDOW && sessionMetadata\[id\]\?\.unread\) updateSessionMetadata\(id, \{ unread: false \}\)\.catch\(actionFailed\("mark-read"\)\);/,
+    /if \(id && !PANE_WINDOW && sessionMetadataRef\.current\[id\]\?\.unread\) updateSessionMetadata\(id, \{ unread: false \}\)\.catch\(actionFailed\("mark-read"\)\);/,
     'openSession must not clear unread when running inside PANE_WINDOW',
   );
 });

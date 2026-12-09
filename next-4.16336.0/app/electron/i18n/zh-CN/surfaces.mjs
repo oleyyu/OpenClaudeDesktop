@@ -1597,6 +1597,9 @@ export default {
   'The Claude app on this device will no longer show its Allow prompt before Claude uses this folder or the folders inside it. This applies to all future sessions that use this device, including scheduled tasks that run while you’re away. Those sessions can read and modify files here. Claude may still ask in the chat before it adds the folder to a session. Files Claude uses leave your device and are processed on your organization’s infrastructure. You can remove the folder in Settings at any time.': '此设备上的 Claude 应用在 Claude 使用此文件夹或其中的文件夹之前，将不再显示“允许”提示。这适用于今后所有使用此设备的会话，包括你不在时运行的定时任务。这些会话可以读取和修改这里的文件。Claude 在把文件夹加入会话之前，仍可能在对话中询问你。Claude 使用的文件会离开你的设备，并在你的组织的基础设施上处理。你可以随时在设置中移除此文件夹。',
   'Trust folder': '信任文件夹',
   'Unknown Cowork session.': '未知的 Cowork 会话。',
+  // Bugcheck 2026-12-06 #39 / #30–#31 (folder-policy.mjs vmMountRefusal, core-cowork.mjs createCoworkStorage).
+  'Folder "{path}" contains protected locations (system, credential or app data) that the Cowork VM can’t keep out. Choose a folder inside it.': '文件夹“{path}”里有受保护的位置（系统、凭据或应用数据），Cowork 虚拟机无法把它们排除在外。请选择其中的某个子文件夹。',
+  'Cowork can’t use its files folder ({path}). Make sure it’s available and writable, or choose another folder in Settings › Code › Cowork files.': 'Cowork 无法使用它的文件文件夹（{path}）。请确认该文件夹可用且可写，或在“设置 › 代码 › 协作文件”中选择其他文件夹。',
   'Choose a folder.': '请选择一个文件夹。',
   'Unknown folder request.': '未知的文件夹请求。',
   '{path} is inside a protected location (system, credential or Claude-internal data) within a connected folder. It can\'t be listed, read or written from a Cowork session. Nothing else in the connected folder is affected.': '{path} 位于已连接文件夹中的受保护位置（系统、凭据或 Claude 内部数据）。Cowork 会话无法列出、读取或写入它。已连接文件夹中的其他内容不受影响。',

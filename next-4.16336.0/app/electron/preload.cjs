@@ -70,11 +70,77 @@ contextBridge.exposeInMainWorld("desktop", {
 // channel. Every method answers a promise, as the official ones do; main answers false (or nothing) for a window that
 // cannot show the material, and this build has no glass add-on, so glass and its tint are always told no.
 const WINDOW_VIBRANCY = "claude.windowVibrancy:WindowVibrancy";
+let tintEpoch = 0;
+let lastTintKey = null;
+let inFlightTintKey = null;
+let inFlightTintPromise = null;
+function invalidateTintCache() {
+  tintEpoch += 1;
+  lastTintKey = null;
+  inFlightTintKey = null;
+  inFlightTintPromise = null;
+}
+function cacheableTintKey(tint) {
+  if (!tint || typeof tint !== "object") return null;
+  const proto = Object.getPrototypeOf(tint);
+  if (proto !== null && Object.getPrototypeOf(proto) !== null) return null;
+  const { red, green, blue, alpha } = tint;
+  if (
+    typeof red !== "number" || !Number.isFinite(red) || red < 0 || red > 255 ||
+    typeof green !== "number" || !Number.isFinite(green) || green < 0 || green > 255 ||
+    typeof blue !== "number" || !Number.isFinite(blue) || blue < 0 || blue > 255 ||
+    typeof alpha !== "number" || !Number.isFinite(alpha) || alpha < 0 || alpha > 1
+  ) {
+    return null;
+  }
+  return `${red},${green},${blue},${alpha}@${globalThis.innerWidth ?? 0}:${globalThis.devicePixelRatio ?? 1}`;
+}
 contextBridge.exposeInMainWorld("claude.windowVibrancy", {
   WindowVibrancy: {
-    showUnderSidebar: (request) => ipcRenderer.invoke(WINDOW_VIBRANCY, "showUnderSidebar", request),
-    clear: () => ipcRenderer.invoke(WINDOW_VIBRANCY, "clear"),
-    tintUnderSidebar: (tint) => ipcRenderer.invoke(WINDOW_VIBRANCY, "tintUnderSidebar", tint),
-    clearTintUnderSidebar: () => ipcRenderer.invoke(WINDOW_VIBRANCY, "clearTintUnderSidebar"),
+    showUnderSidebar: (request) => {
+      invalidateTintCache();
+      return ipcRenderer.invoke(WINDOW_VIBRANCY, "showUnderSidebar", request);
+    },
+    clear: () => {
+      invalidateTintCache();
+      return ipcRenderer.invoke(WINDOW_VIBRANCY, "clear");
+    },
+    tintUnderSidebar: (tint) => {
+      const key = cacheableTintKey(tint);
+      if (key === null) return ipcRenderer.invoke(WINDOW_VIBRANCY, "tintUnderSidebar", tint);
+      if (key === lastTintKey) return Promise.resolve(true);
+      if (key === inFlightTintKey && inFlightTintPromise) return inFlightTintPromise;
+      lastTintKey = null;
+      const callEpoch = ++tintEpoch;
+      const promise = ipcRenderer.invoke(WINDOW_VIBRANCY, "tintUnderSidebar", tint).then(
+        (result) => {
+          if (inFlightTintPromise === promise) {
+            inFlightTintKey = null;
+            inFlightTintPromise = null;
+          }
+          if (callEpoch === tintEpoch) {
+            lastTintKey = result === true ? key : null;
+          }
+          return result;
+        },
+        (error) => {
+          if (inFlightTintPromise === promise) {
+            inFlightTintKey = null;
+            inFlightTintPromise = null;
+          }
+          if (callEpoch === tintEpoch) {
+            lastTintKey = null;
+          }
+          throw error;
+        },
+      );
+      inFlightTintKey = key;
+      inFlightTintPromise = promise;
+      return promise;
+    },
+    clearTintUnderSidebar: () => {
+      invalidateTintCache();
+      return ipcRenderer.invoke(WINDOW_VIBRANCY, "clearTintUnderSidebar");
+    },
   },
 });

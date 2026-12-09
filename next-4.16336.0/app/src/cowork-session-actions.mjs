@@ -24,9 +24,11 @@
 //                             (retry-failed-turn-model.mjs retryFailedTurnFlow), the only session retry the host has.
 //   pO/q/resend             → `afterRewind(uuid)`: re-read the Cowork thread (thread/read) and hydrate it, since the
 //                             runtime already cut the rewound turns (CW2).
-//   Qe(…, {isResend:!0})    → `send(text, {model})`: coworkSessionHost below, main.jsx sendMessage(text, [], [], {resend:
-//                             true}) — text only, the composer untouched (Cowork takes no images; the original's image
-//                             parts and staged attachments have no host source). The model override is not carried.
+//   Qe(…, {isResend:!0})    → `send(text, {model, attachments})`: coworkSessionHost below, main.jsx sendMessage(text,
+//                             attachments, [], {resend: true}) — the composer untouched. The rewound message's non-text
+//                             parts (images, file mentions) go again with the text, as 6.28899.6 po's `f.flatMap(nx)` and
+//                             the host Chat's Retry / Edit (turnAttachments) send them (bugcheck-20261206 #14); its noted
+//                             files are in the prefill text already. The model override is not carried.
 //   uo.current (turn live)  → `isRunning()`; co.current (one at a time) → a per-session latch kept here.
 //   _o timeout / is reject  → never thrown on the host (remote / bridge confirm only), so every failure is `error`.
 //   telemetry (we(...))     → none.
@@ -34,6 +36,7 @@ import {
   coworkCanRewind, coworkRewind, coworkRewindToast, coworkActionsIntl, coworkFailureMessage,
 } from './source-cowork-session-actions-adapters.jsx';
 import { remoteRewindRejectionMessage } from './generated/cowork-session-actions/rewind-messages.mjs';
+import { attachmentsFromInput } from './composer-attachments-model.mjs';
 
 // ---------------------------------------------------------------- shared-52 pz / vz (Pr / Mr in c21f11e6d)
 
@@ -97,12 +100,44 @@ async function holding(set, run) {
   try { return await run(); } finally { set(false); }
 }
 
-/** cb1e253a0 `yf` (xf in c21f11e6d) over the host transcript: the last human message, {uuid, text}. */
+const messageText = (item) => Array.isArray(item?.content) ? item.content.filter((part) => part?.type === 'text').map((part) => part.text ?? '').join('') : String(item?.text ?? '');
+
+// bugcheck-20261206 #13: a message steered into a running turn (turn/steer, or a core that folds a follow-up into the
+// live turn) is a second user message of that turn. The rewind reverts whole turns (thread/revert beforeTurnId), so
+// rewinding to such a follow-up would drop the earlier prompt of the same turn with it.
+/** The user messages of the turn that holds `uuid`, in transcript order (just that message when it has no turn id). */
+export function turnUserMessages(items = [], uuid) {
+  const rows = Array.isArray(items) ? items : [];
+  const target = rows.find((row) => row?.type === 'userMessage' && row.id === uuid);
+  if (!target) return [];
+  if (!target.turnId) return [target];
+  return rows.filter((row) => row?.type === 'userMessage' && typeof row.id === 'string' && row.turnId === target.turnId);
+}
+/** A follow-up steered into a turn after its first prompt: no rewind can go back to it alone. */
+export function isSteeredMessage(items, uuid) {
+  const users = turnUserMessages(items, uuid);
+  return users.length > 1 && users[0].id !== uuid;
+}
+/** bugcheck-20261206 #14: the message's images and file mentions as ready composer entries, to send again with the text. */
+export function messageAttachments(items, uuid) {
+  const row = Array.isArray(items) ? items.find((item) => item?.type === 'userMessage' && item.id === uuid) : null;
+  return attachmentsFromInput((Array.isArray(row?.content) ? row.content : []).filter((part) => part?.type !== 'text'), `resend:${uuid}`);
+}
+
+/** cb1e253a0 `yf` (xf in c21f11e6d) over the host transcript: the last human message, {uuid, text}. A follow-up steered
+ * into the last turn is not one: that turn's first prompt is (#13), so Edit, Go back and the refusal retry rewind the
+ * whole turn rather than cut its first prompt away. */
 export function lastHumanMessage(items = []) {
-  const item = Array.isArray(items) ? items.findLast((row) => row?.type === 'userMessage' && typeof row.id === 'string') : undefined;
-  if (!item) return undefined;
-  const text = Array.isArray(item.content) ? item.content.filter((part) => part?.type === 'text').map((part) => part.text ?? '').join('') : String(item.text ?? '');
-  return { uuid: item.id, text };
+  const rows = Array.isArray(items) ? items : [];
+  const last = rows.findLast((row) => row?.type === 'userMessage' && typeof row.id === 'string');
+  if (!last) return undefined;
+  const item = turnUserMessages(rows, last.id)[0] ?? last;
+  return { uuid: item.id, text: messageText(item) };
+}
+
+/** eP's "target not found" (the official CLI's answer for a message sent while the previous one was still running). */
+function steeredRejection() {
+  return Object.assign(new Error('target not found'), { reason: 'target not found' });
 }
 
 /**
@@ -133,12 +168,17 @@ export function coworkSessionActions({ sessionId, bridge = null, capabilities, i
       // cowork-12 (6.28899.6 c21f11e6d local branch: `if(l?.type==="user"&&d(…))return{kind:"too_long"}` before Rl, d = Xy:
       // only with an editedText, the merged resend text tested by shared-18 Xd/FC) → rewindOutcomeToast's too_long case.
       if (editedText !== undefined && messageTextTooLong(mergeEditedText(String(target.text ?? ''), editedText))) return { kind: 'too_long' };
+      // #13: a steered follow-up is refused before anything is reverted (dO's `rejected` toast, eP "target not found").
+      const items = readItems();
+      if (isSteeredMessage(items, target.uuid)) return { kind: 'rejected', error: steeredRejection() };
+      // #14: read before the rewind: afterRewind re-reads the thread without the message.
+      const attachments = messageAttachments(items, target.uuid);
       const { prefill, refusal } = await coworkRewind(bridge, sessionId, target.uuid);
       if (!prefill) return { kind: 'empty', refusal };
       await afterRewind(target.uuid);
       // `d = n.editedText===void 0 ? Pr(r) : s===void 0 ? _m(r, n.editedText) : n.editedText` (s: never on the host).
       const text = editedText === undefined ? stripHostContext(prefill) : mergeEditedText(prefill, editedText);
-      await send(text, modelOverride === undefined ? {} : { model: modelOverride });
+      await send(text, { ...(modelOverride === undefined ? {} : { model: modelOverride }), ...(attachments.length ? { attachments } : {}) });
       return { kind: 'sent' };
     } catch (error) {
       return { kind: 'error', error };
@@ -202,14 +242,17 @@ export function coworkSessionActions({ sessionId, bridge = null, capabilities, i
   }
 
   // so: the error card's Go back. Resolves to the composer text, or null.
+  // #13: the last turn goes back from its first prompt; the follow-ups steered into it come back after that prompt's text.
   async function goBack() {
-    const uuid = lastHumanMessage(readItems())?.uuid;
+    const items = readItems();
+    const uuid = lastHumanMessage(items)?.uuid;
     if (!uuid || !coworkCanRewind(bridge)) return null;
+    const steered = turnUserMessages(items, uuid).slice(1).map((row) => composerPrefillText(messageText(row))).filter((text) => text?.trim());
     try {
       const { prefill } = await coworkRewind(bridge, sessionId, uuid);
       if (!prefill) { retry(); return null; }
       await afterRewind(uuid);
-      return composerPrefillText(prefill);
+      return [composerPrefillText(prefill), ...steered].join('\n\n');
     } catch {
       return null;
     }
@@ -241,7 +284,7 @@ export function coworkSessionActions({ sessionId, bridge = null, capabilities, i
  * The host calls coworkSessionActions takes, from main.jsx's session view.
  * @param {object} host
  * @param {string} host.sessionId
- * @param {(text: string, attachments: [], mentions: [], options: {resend: true}) => Promise<{started: boolean, pending: boolean}|undefined>} host.sendMessage
+ * @param {(text: string, attachments: Array, mentions: [], options: {resend: true}) => Promise<{started: boolean, pending: boolean}|undefined>} host.sendMessage
  * @param {(sessionId: string) => Promise<void>|void} host.refresh re-read and hydrate the rewound thread
  * @param {() => Array} host.readItems
  * @param {() => boolean} host.isRunning
@@ -261,8 +304,8 @@ export function coworkSessionHost({ sessionId, sendMessage, refresh = () => {}, 
   return {
     sessionId, readItems, isRunning,
     afterRewind: () => refresh(sessionId),
-    async send(text) {
-      const result = await sendMessage(text, [], [], { resend: true });
+    async send(text, { attachments = [] } = {}) {
+      const result = await sendMessage(text, attachments, [], { resend: true });
       if (result?.started) return;
       if (!result?.pending) restore(composerPrefillText(text));
       throw new Error('The Cowork message was not sent again.');

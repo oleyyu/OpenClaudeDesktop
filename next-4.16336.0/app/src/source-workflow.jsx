@@ -30,9 +30,32 @@ export function largeWorkflow(run,limits){
  return agents.length>limits.agents||total>limits.tokens||projected>limits.tokens;
 }
 const LargeWarning=()=><span className="swf-large" data-large-workflow=""><Icon name="Warning" size={12}/> {t('Large workflow · /workflows to stop')}</span>;
-function useClock(active){const [now,setNow]=useState(Date.now);useEffect(()=>{if(!active)return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[active]);return now;}
+export const WORKFLOW_STALL_MS=90001;
+export function nextWorkflowStallDelayMs(run,agents,now){
+ if(!run||run.status!=='running'||!Array.isArray(agents)||!Number.isFinite(now))return null;
+ let earliest=Infinity;
+ for(const agent of agents){
+  if(agent?.displayState==='running'&&agent.progressSupported!==false&&!(agent.activeTools>0)&&Number.isFinite(agent.lastProgressAt)){
+   const deadline=agent.lastProgressAt+WORKFLOW_STALL_MS;
+   if(deadline<earliest)earliest=deadline;
+  }
+ }
+ return Number.isFinite(earliest)?Math.max(1,earliest-now):null;
+}
+export function WorkflowDuration({startedAt,active=true}){
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{
+  if(!active||!Number.isFinite(startedAt))return undefined;
+  const tick=()=>{if(globalThis.document?.visibilityState==='hidden')return;setNow(Date.now());};
+  const onVis=()=>{if(globalThis.document?.visibilityState==='visible')setNow(Date.now());};
+  const timer=setInterval(tick,1000);
+  globalThis.document?.addEventListener?.('visibilitychange',onVis);
+  return()=>{clearInterval(timer);globalThis.document?.removeEventListener?.('visibilitychange',onVis);};
+ },[active,startedAt]);
+ return <span>{Number.isFinite(startedAt)?duration(now-startedAt):null}</span>;
+}
 // Claude Desktop 2.19675.0: p0/c0, 6px cells, 2px gaps, 280 compact cells plus an anticipation cell.
-function Cells({agents,compact=false,anticipate=false}) {
+export const Cells=React.memo(function Cells({agents,compact=false,anticipate=false}) {
  const counts=agents.reduce((v,a)=>{v[a.displayState]=(v[a.displayState]||0)+1;return v;},{});
  const cells=workflowCells(agents,compact?280:Infinity),[hover,setHover]=useState(null),hoverBounds=useRef(null);
  const aria=agents.length?t('{done} of {total} agents done, {running} running, {stalled} stalled, {failed} failed',{done:counts.done||0,total:agents.length,running:counts.running||0,stalled:counts.stalled||0,failed:counts.error||0}):t('Waiting for agents to start');
@@ -43,13 +66,35 @@ function Cells({agents,compact=false,anticipate=false}) {
   {cells.map((a,i)=><span key={i} className="swf-cell" data-cell={i} data-state={a.displayState} style={{'--pulse-duration':`${(2.4+((i*.7548776662)%1)*1.4).toFixed(2)}s`,'--pulse-delay':`${(-((i*.61803398875)%1)*(2.4+((i*.7548776662)%1)*1.4)).toFixed(2)}s`}}/>)}
   {anticipate&&<span className="swf-cell" data-cell="ghost" data-state="ghost" aria-hidden="true"/>}
  </span></SourceTooltip>;
-}
+});
 
 // c96d752d0 $Q (59iDR2YzIC): the run's agent count, one ICU plural with the number in C$e's text-secondary span.
 const agentValue=chunks=><span className="swf-value">{chunks}</span>;
 const AgentCount=({n})=><span className="whitespace-nowrap"><StartMessage defaultMessage="{n, plural, one {<v>#</v> agent} other {<v>#</v> agents}}" id="59iDR2YzIC" values={{n,v:agentValue}}/></span>;
-export function WorkflowRow({run,onOpen,warningLimits}){const active=run.status==='running',title=run.title||run.name||run.description,now=useClock(active),agents=workflowPhases(run,now).flatMap(p=>p.agents);if(!active)return <div className="swf-terminal" data-status={run.status} data-workflow-id={run.id}><span>{t('Ran workflow')}</span><span className="swf-terminal-title">{title}</span>{run.plan&&<span>{t('Plan · {count} agents estimated',{count:run.plannedAgents||0})}</span>}{['failed','stopped'].includes(run.status)&&(workflowSummary(run.summary,run.description)?<SourceTooltip content={workflowSummary(run.summary,run.description)}><span tabIndex={0} data-status={run.status}>{label[run.status]}</span></SourceTooltip>:<span data-status={run.status}>{label[run.status]}</span>)}</div>;
- return <button className="swf-compact" aria-label={t('View workflow: {title}',{title})} data-workflow-id={run.id} onClick={onOpen}><span className="swf-surface" aria-hidden="true"/><span className="swf-compact-content"><span className="swf-title source-shimmer">{title}</span><span className="swf-meta"><span>{run.plan?t('Workflow plan'):run.source==='model'&&!run.runId?t('Starting workflow'):t('Workflow')}</span>{agents.length>0&&<AgentCount n={agents.length}/>}<span>{Number.isFinite(run.startedAt)?duration(now-run.startedAt):null}</span>{largeWorkflow(run,warningLimits)&&<LargeWarning/>}</span><span className="swf-grid-wrap"><Cells compact anticipate agents={agents}/></span></span><span className="swf-caret-slot"><Icon name="CaretRight" size={16} style={{fontSize:"calc(1rem * var(--cds-rem-scale,1))"}}/></span></button>;
+export function WorkflowRow({run,onOpen,warningLimits}){
+ const active=run.status==='running',title=run.title||run.name||run.description;
+ const [stallTick,setStallTick]=useState(0);
+ const {at:phaseAt,agents}=useMemo(()=>{const at=Date.now();return {at,agents:workflowPhases(run,at).flatMap(p=>p.agents)};},[run,stallTick]);
+ useEffect(()=>{
+  if(!active)return undefined;
+  let timer=null;
+  const arm=()=>{
+   if(timer!==null){clearTimeout(timer);timer=null;}
+   if(globalThis.document?.visibilityState==='hidden')return;
+   const now=Date.now();
+   const currentAgents=now===phaseAt?agents:workflowPhases(run,now).flatMap(p=>p.agents);
+   if(currentAgents.length===agents.length&&currentAgents.some((a,i)=>a.displayState!==agents[i]?.displayState)){setStallTick(n=>n+1);return;}
+   const delay=nextWorkflowStallDelayMs(run,currentAgents,now);
+   if(delay===null)return;
+   timer=setTimeout(()=>{timer=null;setStallTick(n=>n+1);},delay);
+  };
+  const onVis=()=>{if(globalThis.document?.visibilityState==='hidden'){if(timer!==null){clearTimeout(timer);timer=null;}}else arm();};
+  arm();
+  globalThis.document?.addEventListener?.('visibilitychange',onVis);
+  return()=>{if(timer!==null)clearTimeout(timer);globalThis.document?.removeEventListener?.('visibilitychange',onVis);};
+ },[active,run,phaseAt,agents]);
+ if(!active)return <div className="swf-terminal" data-status={run.status} data-workflow-id={run.id}><span>{t('Ran workflow')}</span><span className="swf-terminal-title">{title}</span>{run.plan&&<span>{t('Plan · {count} agents estimated',{count:run.plannedAgents||0})}</span>}{['failed','stopped'].includes(run.status)&&(workflowSummary(run.summary,run.description)?<SourceTooltip content={workflowSummary(run.summary,run.description)}><span tabIndex={0} data-status={run.status}>{label[run.status]}</span></SourceTooltip>:<span data-status={run.status}>{label[run.status]}</span>)}</div>;
+ return <button className="swf-compact" aria-label={t('View workflow: {title}',{title})} data-workflow-id={run.id} onClick={onOpen}><span className="swf-surface" aria-hidden="true"/><span className="swf-compact-content"><span className="swf-title source-shimmer">{title}</span><span className="swf-meta"><span>{run.plan?t('Workflow plan'):run.source==='model'&&!run.runId?t('Starting workflow'):t('Workflow')}</span>{agents.length>0&&<AgentCount n={agents.length}/>}<WorkflowDuration startedAt={run.startedAt} active={active}/>{largeWorkflow(run,warningLimits)&&<LargeWarning/>}</span><span className="swf-grid-wrap"><Cells compact anticipate agents={agents}/></span></span><span className="swf-caret-slot"><Icon name="CaretRight" size={16} style={{fontSize:"calc(1rem * var(--cds-rem-scale,1))"}}/></span></button>;
 }
 // prestage-btgap (4.16336.0): a workflow run in the Background tasks pane is the desktop's workflow card, as the pane's
 // row (c9bd7af9c RI) draws a local_workflow task: `u(ds, {task: r, variant: "detailed", sessionRef: i, onStop: a,

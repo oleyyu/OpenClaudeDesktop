@@ -93,8 +93,9 @@ const READY_TIMEOUT_MS = 180000;
 const PRESETS = Object.freeze({ mobile: { width: 375, height: 812 }, tablet: { width: 768, height: 1024 } });
 const COLOR_SCHEMES = new Set(["system", "light", "dark"]);
 const PLACEHOLDER = { dark: "#131312", light: "#f5f5f5" };
-// 2.2553.1 q_r: a hidden page is reaped after five minutes unseen.
+// 2.2553.1 q_r: a hidden page is reaped after five minutes unseen (shortened to 60s on battery).
 const REAP_HIDDEN_MS = 300000;
+const BATTERY_REAP_HIDDEN_MS = 60000;
 // W14-code r5pa-02: 3.6556.2 asar index.chunk-jPKPzV-P.js Bdi / Vdi / Hdi — a page that can't load is tried again up to
 // five times (backing off 1s, 2s, 4s… up to 30s) before its error page shows; while its launched server is still starting
 // and refuses the connection (-102), the load is held (1s, 2s, 4s, then 5s) up to 48 more times.
@@ -160,13 +161,15 @@ function portAnswers(port, host, timeout = 600, netApi = net) {
  * @param {(event: object) => void} [options.broadcast] an app-wide event (every window)
  * @param {string|null} [options.frameDir]   where each session's last dev-server page frame is kept across a restart
  */
-function createPreviewService({ electron, getSession, spawnEnv = async () => ({ ...process.env }), broadcast = () => {}, logger = console, home = process.env.HOME || "", hostWindow = null, reapHiddenMs = REAP_HIDDEN_MS,
-  keepCookies = () => false, setKeepCookies = () => {}, getStorageMode = () => undefined, setStorageMode = () => {}, isCoworkSession = () => false, getStoredPartitions = () => [], setStoredPartitions = () => {},
-  frameDir = null, getAllowedOrigins = () => [], setAllowedOrigins = () => {},
-  // R3b-preview seams (tests pass stand-ins; no real port, process or lsof): the sockets the port policy and readiness
-  // use, how a command starts, the native process calls (hostProcessInfo: lsof / ps), GrowthBook 2711562102, the
-  // policy's retry delay.
-  net: netApi = net, spawnProcess = spawn, processInfo = previewHost.hostProcessInfo(), autoPortGate = () => previewHost.AUTO_PORT_GATE_DEFAULT, portWait = sleep }) {
+function createPreviewService(options = {}) {
+  const customReapHiddenMs = options.reapHiddenMs;
+  const { electron, getSession, spawnEnv = async () => ({ ...process.env }), broadcast = () => {}, logger = console, home = process.env.HOME || "", hostWindow = null, reapHiddenMs = REAP_HIDDEN_MS, isOnBattery = () => false,
+    keepCookies = () => false, setKeepCookies = () => {}, getStorageMode = () => undefined, setStorageMode = () => {}, isCoworkSession = () => false, getStoredPartitions = () => [], setStoredPartitions = () => {},
+    frameDir = null, getAllowedOrigins = () => [], setAllowedOrigins = () => {},
+    // R3b-preview seams (tests pass stand-ins; no real port, process or lsof): the sockets the port policy and readiness
+    // use, how a command starts, the native process calls (hostProcessInfo: lsof / ps), GrowthBook 2711562102, the
+    // policy's retry delay.
+    net: netApi = net, spawnProcess = spawn, processInfo = previewHost.hostProcessInfo(), autoPortGate = () => previewHost.AUTO_PORT_GATE_DEFAULT, portWait = sleep } = options;
   const { WebContentsView, BrowserWindow, session: electronSession, shell, nativeTheme } = electron;
   // The window a renderer request came from (main.cjs: window-registry hostWindow(sender), which knows every main
   // window and pane popout); both split sides of a window are one webContents, so a side's pane rect is a region of it.
@@ -233,6 +236,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   };
   if (typeof nativeTheme?.on === "function") nativeTheme.on("updated", () => { for (const entry of allPreviews()) { applyTabBaseColor(entry); samplePageColors(entry); } });
   const servers = new Map(); // cwd \0 name → server
+  // Set by dispose (the app is quitting): a server still starting then never spawns its process (it would outlive the app).
+  let disposed = false;
   const launchCache = new Map(); // cwd → { mtime, parsed }
   // The original's a2.servers rows for the port policy (r3b-preview-host.mjs): command servers only (an attach entry
   // runs nothing), a server still choosing its port holds none yet (its reservation does), and a server's "session" is
@@ -331,6 +336,27 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     parking.on("closed", () => { parking = null; });
     return parking;
   }
+  function releaseParkingIfEmpty() {
+    if (!parking) return;
+    if (parking.isDestroyed()) { parking = null; return; }
+    if (!allPreviews().some((p) => alive(p) && p.parent === parking)) {
+      const idleParking = parking;
+      parking = null;
+      try { idleParking.destroy(); } catch { /* already gone */ }
+    }
+  }
+  function syncBackgroundThrottling(entry) {
+    if (!alive(entry)) return;
+    const contents = entry.view.webContents;
+    const hostWin = entry.host?.window && !entry.host.window.isDestroyed() ? entry.host.window : null;
+    const shownInHost = !!hostWin && entry.parent === hostWin;
+    const unthrottled = shownInHost || (entry.activeCdpCount ?? 0) > 0 || cdpTaps.size > 0 || contents.isDevToolsOpened?.() === true;
+    const shouldThrottle = !unthrottled;
+    if (entry.view._bgThrottled !== shouldThrottle) {
+      entry.view._bgThrottled = shouldThrottle;
+      try { contents.setBackgroundThrottling?.(shouldThrottle); } catch { /* gone */ }
+    }
+  }
 
   // ------------------------------------------------------------------ previews
   function preview(sessionId, createTab = false) {
@@ -389,12 +415,16 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   const reclaimable = (url) => {
     try { const parsed = new URL(url); return parsed.protocol === "file:" || (/^https?:$/.test(parsed.protocol) && launch.isLocalHost(parsed.hostname)); } catch { return false; }
   };
+  const onBatteryNow = () => { try { return typeof isOnBattery === "function" && isOnBattery() === true; } catch { return false; } };
+  const effectiveReapHiddenMs = () => customReapHiddenMs !== undefined
+    ? reapHiddenMs
+    : (onBatteryNow() ? Math.min(REAP_HIDDEN_MS, BATTERY_REAP_HIDDEN_MS) : REAP_HIDDEN_MS);
   // A page nobody shows is closed after reapHiddenMs; showing it cancels that, the agent using it starts the wait again.
   function armReap(entry, renew = false) {
     if (!alive(entry) || holder(entry)) { clearTimeout(entry.reapTimer); entry.reapTimer = null; return; }
     if (entry.reapTimer && !renew) return;
     clearTimeout(entry.reapTimer);
-    entry.reapTimer = setTimeout(() => reap(entry), reapHiddenMs);
+    entry.reapTimer = setTimeout(() => reap(entry), effectiveReapHiddenMs());
     entry.reapTimer.unref?.();
   }
   function reap(entry) {
@@ -406,6 +436,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     try { if (entry.parent && !entry.parent.isDestroyed()) entry.parent.contentView.removeChildView(view); } catch { /* already gone */ }
     Object.assign(entry, { view: null, parent: null, debugger: false, loading: false, crashed: false, rendererReady: false, emulationPending: false, errorPage: null, errorPageLoading: false, reclaimed: true, console: [], network: [], requests: new Map() });
     try { view.webContents.close(); } catch { /* gone */ }
+    releaseParkingIfEmpty();
     logger.info?.(`preview: closed the hidden page of ${entry.id}; it reopens at ${entry.url} when shown`);
     notify(entry);
   }
@@ -502,8 +533,9 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       rememberClosedTab(tab);
       tab.group.tabs.delete(tab.tabId);clearTimeout(tab.notifyTimer);clearTimeout(tab.reapTimer);
       if (alive(tab)) { try { tab.parent?.contentView.removeChildView(tab.view); tab.view.webContents.close(); } catch {} }
-      tab.view = null;tab.host = null;
+      tab.view = null;tab.parent = null;tab.host = null;
     }
+    releaseParkingIfEmpty();
     preview(sessionId).group.lastTabClosed = lastTabClosed;
     notify(preview(sessionId), true);
     return { ...snapshot(preview(sessionId)), lastTabClosed };
@@ -731,8 +763,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         showErrorPage(entry, previewPageAddress(entry.url), "Reload to try again", "This page crashed");
       });
     }));
-    contents.on("devtools-opened", () => notify(entry));
-    contents.on("devtools-closed", () => notify(entry));
+    contents.on("devtools-opened", () => { syncBackgroundThrottling(entry); notify(entry); });
+    contents.on("devtools-closed", () => { syncBackgroundThrottling(entry); notify(entry); });
     // F6 / Ctrl+F6 leave the page for the app (the pane's skip link explains it). The pane's own chords also work
     // while focus is in the page, which the host window never sees (2.2553.1 PreviewContext before-input-event:
     // previewSketchShortcut ⇧⌘X, previewCloseShortcut ⌘W, previewAddressBarShortcut ⌘L): the host pane acts on them.
@@ -833,7 +865,20 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     }
     attachDebugger(entry);
     if (!entry.view.webContents.debugger.isAttached()) return Promise.reject(new Error("The page can’t be inspected while its developer tools hold it. Close them and try again."));
-    return entry.view.webContents.debugger.sendCommand(method, params);
+    entry.activeCdpCount = (entry.activeCdpCount ?? 0) + 1;
+    syncBackgroundThrottling(entry);
+    let pending;
+    try {
+      pending = Promise.resolve(entry.view.webContents.debugger.sendCommand(method, params));
+    } catch (error) {
+      entry.activeCdpCount = Math.max(0, (entry.activeCdpCount ?? 1) - 1);
+      syncBackgroundThrottling(entry);
+      return Promise.reject(error);
+    }
+    return pending.finally(() => {
+      entry.activeCdpCount = Math.max(0, (entry.activeCdpCount ?? 1) - 1);
+      syncBackgroundThrottling(entry);
+    });
   }
   function stopSelection(entry, dispose = false) {
     const picker = entry.picker;
@@ -925,7 +970,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   function place(entry) {
     armReap(entry);
     if (!entry.host || !entry.visible) stopSelection(entry);
-    if (!alive(entry)) return;
+    if (!alive(entry)) { releaseParkingIfEmpty(); return; }
     const view = entry.view;
     const hostWindow = entry.host?.window && !entry.host.window.isDestroyed() ? entry.host.window : null;
     const target = hostWindow ?? parkingWindow();
@@ -934,6 +979,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       target.contentView.addChildView(view);
       entry.parent = target;
     }
+    syncBackgroundThrottling(entry);
+    if (target === hostWindow) releaseParkingIfEmpty();
     if (hostWindow && entry.paneBounds) {
       const rect = viewRect(entry);
       view.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
@@ -1499,7 +1546,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     servers.set(key, server);
     const log = (text) => { for (const line of String(text).split(/\r?\n/)) if (line.length) push(server.logs, line.slice(0, 4000), LOG_LIMIT); };
     const fail = (code, message, extra = {}) => { server.allocating = false; server.status = "failed"; server.error = { code, message, ...extra }; notifyFolder(cwd); return { ok: false, code, message, ...extra }; };
-    const halted = () => server.status === "stopping" || server.status === "stopped";
+    const halted = () => disposed || server.status === "stopping" || server.status === "stopped";
     const stopped = { ok: false, code: "stopped", message: "The server was stopped." };
     server.ready = (async () => {
       if (config.attach) {
@@ -1937,8 +1984,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       const host = { host: old.host, paneBounds: old.paneBounds, visible: old.visible, occluded: old.occluded };
       for (const tab of tabs) {
         stopSelection(tab, true);clearTimeout(tab.notifyTimer);clearTimeout(tab.reapTimer);
-        const view = tab.view;tab.view = null;tab.host = null;
-        try { if (view) { tab.parent?.contentView.removeChildView(view); view.webContents.close(); } } catch { /* closed */ }
+        const view = tab.view, oldParent = tab.parent;tab.view = null;tab.parent = null;tab.host = null;
+        try { if (view) { oldParent?.contentView.removeChildView(view); view.webContents.close(); } } catch { /* closed */ }
       }
       old.group.tabs.clear();previews.delete(old.id);closedTabs.delete(old.id);
       const first = preview(old.id);
@@ -1952,6 +1999,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
       });
       previews.set(old.id, selected);Object.assign(selected, host);place(selected);notify(selected, true);
     }
+    releaseParkingIfEmpty();
   }
 
   async function clearBrowsingData(entry) {
@@ -1972,6 +2020,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   function dispose({ graceMs = 2000 } = {}) {
     // The pages' last frames are taken first (bounded; the pages stay open until then), the servers stop meanwhile.
     const framesSaved = frameDir ? Promise.race([saveFrames().catch(() => {}), sleep(FRAME_TIMEOUT_MS + 400)]) : null;
+    disposed = true;
     const running = [...servers.values()].filter((server) => server.child?.pid);
     for (const server of servers.values()) stopProcess(server);
     servers.clear();
@@ -2131,6 +2180,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
         const file = path.join(entry.cwd, launch.LAUNCH_FILE);
         let text;
         try { text = fs.readFileSync(file, "utf8"); } catch { throw new Error("No .claude/launch.json in this folder yet."); }
+        // A launch.json that resolves outside the project (a link) is never written through (as preview-use-server).
+        if (!launch.insideFolderReal(entry.cwd, file)) throw new Error("The .claude/launch.json in this folder is a link outside the project folder. It wasn’t changed.");
         fs.writeFileSync(file, launch.withAutoVerify(text, p.enabled));
         launchCache.delete(entry.cwd);
         notifyFolder(entry.cwd);
@@ -2186,7 +2237,14 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     targets: () => allPreviews().filter((entry) => alive(entry) && entry.group.tabs.get(entry.tabId) === entry)
       .map((entry) => ({ key: entry.tabId, sessionId: entry.id, contents: entry.view.webContents, active: previews.get(entry.id) === entry })),
     onChange(listener) { devtoolsListeners.add(listener); return () => devtoolsListeners.delete(listener); },
-    onMessage(tap) { cdpTaps.add(tap); return () => cdpTaps.delete(tap); },
+    onMessage(tap) {
+      cdpTaps.add(tap);
+      for (const item of allPreviews()) syncBackgroundThrottling(item);
+      return () => {
+        cdpTaps.delete(tap);
+        for (const item of allPreviews()) syncBackgroundThrottling(item);
+      };
+    },
     // An outside site opens only where this tab may already use it (an Allow once, or Settings › Allowed sites); the
     // preview's navigate tool is the one that asks.
     checkNavigation(key, url) {
@@ -2219,4 +2277,4 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   return { call, forSession, snapshot: (id) => snapshot(preview(id)), dispose, launchInfo, windowClosed, reloadFocused, devtools, PARTITION, EPHEMERAL_PARTITION, _previews: previews, _servers: servers };
 }
 
-module.exports = { createPreviewService, previewShortcut, previewErrorPage, previewErrorPageHtml, previewPageAddress, PARTITION, EPHEMERAL_PARTITION, PRESETS, REAP_HIDDEN_MS, RECLAIMED_NOTE };
+module.exports = { createPreviewService, previewShortcut, previewErrorPage, previewErrorPageHtml, previewPageAddress, PARTITION, EPHEMERAL_PARTITION, PRESETS, REAP_HIDDEN_MS, BATTERY_REAP_HIDDEN_MS, RECLAIMED_NOTE };

@@ -178,7 +178,7 @@ function S(S) {
                       "data-escape-owner-when-focused",
                     ) &&
                     !me(e, n)) ||
-                  !!ee(t.activeElement)?.closest("[data-popup-open]") ||
+                  !!t.activeElement?.closest?.("[data-popup-open]") ||
                   g(t.activeElement, a.isOwnComposer)
                 )
                   return;

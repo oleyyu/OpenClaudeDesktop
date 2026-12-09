@@ -29,3 +29,8 @@ html[data-reduce-motion="true"] .swf-cell[data-state=ghost]{opacity:.45;animatio
    the desktop's N$ card, so the host card's rules (phases, agent table and details, member controls, questions, deliverables,
    settings, compatibility notes) are gone. */
 .swf-large{display:inline-flex;align-items:center;gap:3px;color:var(--cds-text-warning)}
+html[data-motion-rest] .swf-cell,
+html[data-motion-rest] .epitaxy-agent-cell--running,
+html[data-motion-rest] .epitaxy-agent-cell--ghost {
+  animation-play-state: paused !important;
+}

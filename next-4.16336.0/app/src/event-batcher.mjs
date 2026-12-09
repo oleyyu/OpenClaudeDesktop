@@ -29,23 +29,31 @@ function deltaKey(event) {
 }
 
 const DEFAULT_FLUSH_MS = 32;
+const DEFAULT_UNFOCUSED_INTERVAL_MS = 100;
+const DEFAULT_HIDDEN_INTERVAL_MS = 500;
 const DEFAULT_MAX_BUFFER_CHARS = 65_536;
 
 export function createRendererEventBatcher({
   onDeltaBatch,
   onEvent,
-  flushMs = DEFAULT_FLUSH_MS,
+  intervalMs,
+  flushMs = intervalMs ?? DEFAULT_FLUSH_MS,
+  unfocusedIntervalMs = DEFAULT_UNFOCUSED_INTERVAL_MS,
+  hiddenIntervalMs = DEFAULT_HIDDEN_INTERVAL_MS,
   maxBufferChars = DEFAULT_MAX_BUFFER_CHARS,
   scheduleFrame = typeof requestAnimationFrame === "function" ? requestAnimationFrame : null,
   cancelFrame = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : null,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden",
+  isFocused = () => true,
+  now = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now()),
 } = {}) {
   const pending = new Map();
   let frameId = null;
   let timerId = null;
   let bufferedChars = 0;
+  let lastFlushAt = -Infinity;
 
   function cancelScheduled() {
     if (frameId !== null) {
@@ -61,6 +69,7 @@ export function createRendererEventBatcher({
   function flush() {
     cancelScheduled();
     if (pending.size === 0) return 0;
+    lastFlushAt = now();
     const batch = Array.from(pending.values());
     pending.clear();
     bufferedChars = 0;
@@ -69,21 +78,48 @@ export function createRendererEventBatcher({
   }
 
   function schedule() {
-    if (frameId !== null || timerId !== null) return;
-    // Always set a bounded timer too so background/hidden tabs (where rAF is throttled) never accumulate deltas.
-    timerId = setTimer(() => {
-      timerId = null;
-      flush();
-    }, flushMs);
-    if (scheduleFrame && !isHidden()) {
+    if (timerId !== null) return;
+    const hidden = Boolean(isHidden());
+    if (frameId !== null) {
+      if (!hidden) return;
+      cancelFrame?.(frameId);
+      frameId = null;
+    }
+    const targetInterval = hidden ? hiddenIntervalMs : isFocused() ? flushMs : unfocusedIntervalMs;
+    const elapsed = now() - lastFlushAt;
+
+    if (!hidden && elapsed >= targetInterval && scheduleFrame) {
       frameId = scheduleFrame(() => {
         frameId = null;
         flush();
       });
+      return;
     }
+
+    const delay = hidden
+      ? (elapsed < targetInterval ? Math.max(0, targetInterval - elapsed) : targetInterval)
+      : Math.max(0, targetInterval - elapsed);
+
+    timerId = setTimer(() => {
+      timerId = null;
+      if (!isHidden() && scheduleFrame) {
+        if (frameId === null) {
+          frameId = scheduleFrame(() => {
+            frameId = null;
+            flush();
+          });
+        }
+      } else {
+        flush();
+      }
+    }, delay);
   }
 
   function push(event) {
+    if (event && typeof event === "object" && event.kind === "stream-delta-batch" && Array.isArray(event.events)) {
+      for (const item of event.events) push(item);
+      return;
+    }
     if (!isRendererStreamDelta(event)) {
       flush();
       onEvent?.(event);
@@ -106,7 +142,10 @@ export function createRendererEventBatcher({
     cancelScheduled();
     pending.clear();
     bufferedChars = 0;
+    lastFlushAt = -Infinity;
   }
 
   return { push, flush, dispose, pendingCount: () => pending.size };
 }
+
+export const createEventBatcher = createRendererEventBatcher;

@@ -22,6 +22,8 @@ const {prepareTerminalShell,cleanupTerminalShell}=require("./terminal-shell-inte
 const { proxyEnv, loginShellProxy } = require("./proxy-env.cjs");
 
 const FLUSH_MS = 8;
+const FLUSH_UNVIEWED_MS = 50;
+const FLUSH_HIDDEN_MS = 200;
 const FLUSH_CHARS = 256 * 1024;
 const BUSY_POLL_MS = 1000;
 const SWEEP_MS = 15000;
@@ -119,6 +121,10 @@ function createTerminalService(options = {}) {
     processTable = null,
     killProcess = null,
     onChange = () => {},
+    isAllWindowsHidden = null,
+    execFileImpl = execFile,
+    setIntervalImpl = setInterval,
+    clearIntervalImpl = clearInterval,
   } = options;
   const records = new Map();
   const ownerSubscribers = new Map(); // owner → Set<webContents>
@@ -165,6 +171,10 @@ function createTerminalService(options = {}) {
     if (record.chunks.length > 1) record.chunks = [record.chunks.join("")];
     return record.chunks[0] ?? "";
   }
+  function flushDelayMs(record) {
+    if (typeof isAllWindowsHidden === "function" && isAllWindowsHidden()) return FLUSH_HIDDEN_MS;
+    return (record.viewers?.size ?? 0) > 0 ? FLUSH_MS : FLUSH_UNVIEWED_MS;
+  }
   function append(record, data) {
     if (!data) return;
     record.chunks.push(data);
@@ -178,8 +188,11 @@ function createTerminalService(options = {}) {
     }
     record.pending += data;
     if (record.pending.length >= FLUSH_CHARS) flush(record);
-    else if (!record.flushTimer) record.flushTimer = setTimeout(() => flush(record), FLUSH_MS);
-    for (const wake of [...record.waiters]) wake();
+    else if (!record.flushTimer) {
+      record.flushTimer = setTimeout(() => flush(record), flushDelayMs(record));
+      record.flushTimer?.unref?.();
+    }
+    for (const wake of [...record.outputWaiters]) wake();
   }
   function flush(record) {
     clearTimeout(record.flushTimer);
@@ -213,6 +226,9 @@ function createTerminalService(options = {}) {
       record.exitCode = Number.isInteger(exitCode) ? exitCode : null;
       record.signal = signal ? String(signal) : null;
       record.busy = false;
+      syncTimers();
+      for (const wake of [...record.exitWaiters]) wake();
+      for (const wake of [...record.outputWaiters]) wake();
       publish(record);
     };
     let proc = null;
@@ -304,7 +320,7 @@ function createTerminalService(options = {}) {
     const proc = record.proc;
     cleanupTerminalShell(record.shellIntegration);
     record.proc = null;
-    if (!proc) return;
+    if (!proc) { syncTimers(); return; }
     try { proc.kill(signal); } catch {}
     const pid = proc.pid;
     if (Number.isInteger(pid) && processTable === null && typeof killProcess !== "function") {
@@ -312,6 +328,7 @@ function createTerminalService(options = {}) {
       const timer = setTimeout(() => { try { process.kill(target, 0); process.kill(target, "SIGKILL"); } catch {} }, KILL_GRACE_MS);
       timer.unref?.();
     }
+    syncTimers();
   }
 
   function ownerRecords(owner) {
@@ -332,12 +349,12 @@ function createTerminalService(options = {}) {
       id, owner, sessionId, cwd, seq: ++created, number: model.nextNumber(mine.map((entry) => entry.number)), title: model.cleanTitle(title),
       status: "starting", exitCode: null, signal: null, backend: null, busy: null, openedBy: openedBy === "agent" ? "agent" : "user",
       userTyped: false, generation: 1, createdAt: Date.now(), chunks: [], kept: 0, total: 0, pending: "", flushTimer: null,
-      waiters: new Set(), proc: null, size: model.clampSize(cols, rows), lastOutputAt: 0,
+      outputWaiters: new Set(), exitWaiters: new Set(), proc: null, size: model.clampSize(cols, rows), lastOutputAt: 0,
       ...(typeof runCommand === "string" ? { runCommand } : {}),
     };
     records.set(id, record);
     try { await start(record, record.size); }
-    catch (error) { records.delete(id); throw error; }
+    catch (error) { records.delete(id); syncTimers(); throw error; }
     publish(record);
     return info(record);
   }
@@ -346,19 +363,25 @@ function createTerminalService(options = {}) {
     flush(record);
     stop(record);
     records.delete(record.id);
+    syncTimers();
     clearTimeout(record.flushTimer);
-    for (const wake of [...record.waiters]) wake();
+    for (const wake of [...record.exitWaiters]) wake();
+    for (const wake of [...record.outputWaiters]) wake();
     toEveryone({ kind: "removed", id: record.id, owner: record.owner, reason });
     changed();
     return true;
   }
   async function restart(record) {
     stop(record);
+    clearTimeout(record.flushTimer);
+    record.flushTimer = null;
     record.generation += 1;
     record.chunks = [];
     record.kept = 0;
     record.pending = "";
     record.userTyped = false;
+    for (const wake of [...record.exitWaiters]) wake();
+    for (const wake of [...record.outputWaiters]) wake();
     // A run tab the user restarted from its overlay runs its command again on the user's behalf: like one they typed
     // into, it is theirs now, so a later shell-mode run neither interrupts nor waits on it (userTyped stays false so the
     // pane's typed-exit auto-close does not apply to it).
@@ -393,8 +416,10 @@ function createTerminalService(options = {}) {
       if (record.proc && record.backend === "pty") { try { record.proc.resize(size.cols, size.rows); } catch {} }
       return size;
     }
+    const hadViewers = (record.viewers?.size ?? 0) > 0;
     if (!record.viewers) record.viewers = new Map();
     record.viewers.set(viewer, size);
+    if (!hadViewers && record.pending) flush(record);
     return applyViewerSize(record);
   }
   function detach(record, viewer) {
@@ -443,36 +468,57 @@ function createTerminalService(options = {}) {
     }
     return record.busy;
   }
-  // Script backend: wrapper → … → script → the shell (its own session on the pseudo-terminal) → commands.
-  function scriptBusy(record) {
+  function parsePsSnapshot(stdout) {
+    const children = new Map(), names = new Map();
+    for (const line of String(stdout).split("\n")) {
+      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+      if (!match) continue;
+      names.set(match[1], match[3].trim());
+      if (!children.has(match[2])) children.set(match[2], []);
+      children.get(match[2]).push(match[1]);
+    }
+    return { children, names };
+  }
+  function readPsSnapshot() {
     return new Promise((resolve) => {
-      execFile("/bin/ps", ["-A", "-o", "pid=,ppid=,comm="], { timeout: 1500, maxBuffer: 4 << 20 }, (error, stdout) => {
-        if (error || !record.proc) { resolve(record.busy ?? null); return; }
-        const children = new Map(), names = new Map();
-        for (const line of String(stdout).split("\n")) {
-          const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-          if (!match) continue;
-          names.set(match[1], match[3].trim());
-          if (!children.has(match[2])) children.set(match[2], []);
-          children.get(match[2]).push(match[1]);
-        }
-        const queue = [String(record.proc.pid)];
-        let script = null;
-        for (let depth = 0; queue.length && depth < 64 && !script; depth++) {
-          const pid = queue.shift();
-          if (depth > 0 && /(^|\/)script$/.test(names.get(pid) ?? "")) script = pid;
-          else queue.push(...(children.get(pid) ?? []));
-        }
-        const shell = script ? (children.get(script) ?? [])[0] : null;
-        resolve(shell ? (children.get(shell) ?? []).length > 0 : false);
+      execFileImpl("/bin/ps", ["-A", "-o", "pid=,ppid=,comm="], { timeout: 1500, maxBuffer: 4 << 20 }, (error, stdout) => {
+        resolve(error ? null : parsePsSnapshot(stdout));
       });
     });
   }
+  function scriptBusyFromSnapshot(record, snapshot) {
+    if (!snapshot || !record.proc) return record.busy ?? null;
+    const { children, names } = snapshot;
+    const queue = [String(record.proc.pid)];
+    let script = null;
+    for (let depth = 0; queue.length && depth < 64 && !script; depth++) {
+      const pid = queue.shift();
+      if (depth > 0 && /(^|\/)script$/.test(names.get(pid) ?? "")) script = pid;
+      else queue.push(...(children.get(pid) ?? []));
+    }
+    const shell = script ? (children.get(script) ?? [])[0] : null;
+    return shell ? (children.get(shell) ?? []).length > 0 : false;
+  }
+  // Script backend: wrapper → … → script → the shell (its own session on the pseudo-terminal) → commands.
+  async function scriptBusy(record) {
+    return scriptBusyFromSnapshot(record, await readPsSnapshot());
+  }
   async function pollBusy() {
-    for (const record of records.values()) {
-      if (record.status !== "running") continue;
-      const busy = record.backend === "script" ? await scriptBusy(record) : foregroundBusy(record);
-      if (records.get(record.id) === record && busy !== record.busy && record.status === "running") { record.busy = busy; publish(record); }
+    try {
+      let psSnapshot;
+      for (const record of records.values()) {
+        if (record.status !== "running") continue;
+        let busy;
+        if (record.backend === "script") {
+          if (psSnapshot === undefined) psSnapshot = await readPsSnapshot();
+          busy = scriptBusyFromSnapshot(record, psSnapshot);
+        } else {
+          busy = foregroundBusy(record);
+        }
+        if (records.get(record.id) === record && busy !== record.busy && record.status === "running") { record.busy = busy; publish(record); }
+      }
+    } finally {
+      syncTimers();
     }
   }
   // A gone session closes its terminals. A gone folder doesn't: the tab stays with its scrollback and says so; an idle
@@ -489,11 +535,26 @@ function createTerminalService(options = {}) {
       if (record.error !== FOLDER_GONE) { record.error = FOLDER_GONE; publish(record); }
       if (record.status === "running" && record.busy === false) stop(record);
     }
+    syncTimers();
+  }
+  function syncTimers() {
+    const hasRunning = !disposed && [...records.values()].some((record) => record.status === "running");
+    if (hasRunning) {
+      if (!busyTimer) { busyTimer = setIntervalImpl(() => { void pollBusy(); }, BUSY_POLL_MS); busyTimer?.unref?.(); }
+    } else if (busyTimer !== null) {
+      clearIntervalImpl(busyTimer);
+      busyTimer = null;
+    }
+    const hasRecords = !disposed && records.size > 0;
+    if (hasRecords) {
+      if (!sweepTimer) { sweepTimer = setIntervalImpl(sweep, SWEEP_MS); sweepTimer?.unref?.(); }
+    } else if (sweepTimer !== null) {
+      clearIntervalImpl(sweepTimer);
+      sweepTimer = null;
+    }
   }
   function ensureTimers() {
-    if (disposed) return;
-    if (!busyTimer) { busyTimer = setInterval(() => { void pollBusy(); }, BUSY_POLL_MS); busyTimer.unref?.(); }
-    if (!sweepTimer) { sweepTimer = setInterval(sweep, SWEEP_MS); sweepTimer.unref?.(); }
+    syncTimers();
   }
 
   function owned(owner, id) {
@@ -740,10 +801,17 @@ function createTerminalService(options = {}) {
         const { owner } = ownerOf(params);
         subscribe(sender, owner);
         const live = [], busy = [], unknown = [];
+        let psSnapshot;
         for (const record of ownerRecords(owner)) {
           if (record.status !== "running" || typeof record.runCommand === "string") continue;
           live.push(record.id);
-          const state = record.backend === "script" ? await scriptBusy(record) : foregroundBusy(record);
+          let state;
+          if (record.backend === "script") {
+            if (psSnapshot === undefined) psSnapshot = await readPsSnapshot();
+            state = scriptBusyFromSnapshot(record, psSnapshot);
+          } else {
+            state = foregroundBusy(record);
+          }
           if (state === true) busy.push(record.id); else if (state !== false) unknown.push(record.id);
         }
         return { live, busy, unknown };
@@ -761,14 +829,31 @@ function createTerminalService(options = {}) {
         // A shell-mode run's end: its exit code and output (plain text, the last lines), or {running: true} at the deadline.
         const { owner } = ownerOf(params);
         const record = owned(owner, params.id);
+        const startGeneration = record.generation;
         const deadline = Date.now() + Math.min(30 * 60 * 1000, Math.max(0, Number(params.timeoutMs) || 0));
         // R4e-terminal (terminal-17): the run counts as waited on until this returns (runInFlight); a window that went
         // away stops waiting, so its run can be cleared by the next one.
         record.runWaits = (record.runWaits ?? 0) + 1;
         record.runWaited = true;
         try {
-          while (record.status === "running" && records.get(record.id) === record && Date.now() < deadline && (sender === null || live(sender))) {
-            await new Promise((resolve) => { const timer = setTimeout(resolve, 1000); const wake = () => { clearTimeout(timer); record.waiters.delete(wake); resolve(); }; record.waiters.add(wake); });
+          while (record.status === "running" && record.generation === startGeneration && records.get(record.id) === record && Date.now() < deadline && (sender === null || live(sender))) {
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) break;
+            await new Promise((resolve) => {
+              let onDestroyed = null;
+              const wake = () => {
+                clearTimeout(timer);
+                record.exitWaiters.delete(wake);
+                if (onDestroyed) { try { sender?.removeListener?.("destroyed", onDestroyed); } catch {} }
+                resolve();
+              };
+              const timer = setTimeout(wake, Math.min(1000, remaining));
+              record.exitWaiters.add(wake);
+              if (sender && typeof sender.once === "function") {
+                onDestroyed = wake;
+                try { sender.once("destroyed", onDestroyed); } catch {}
+              }
+            });
           }
         } finally { record.runWaits -= 1; }
         flush(record);
@@ -871,10 +956,10 @@ function createTerminalService(options = {}) {
       if (wait > 0 && record.status === "running") {
         const start = record.total;
         await new Promise((resolve) => {
-          const done = () => { clearTimeout(timer); record.waiters.delete(wake); resolve(); };
-          const wake = () => { if (record.total !== start || records.get(id) !== record) done(); };
+          const done = () => { clearTimeout(timer); record.outputWaiters.delete(wake); resolve(); };
+          const wake = () => { if (record.total !== start || record.status !== "running" || records.get(id) !== record) done(); };
           const timer = setTimeout(done, wait);
-          record.waiters.add(wake);
+          record.outputWaiters.add(wake);
         });
       }
       return { info: { ...info(record), busy: foregroundBusy(record) }, text: model.lastLines(output(record), lines, record.size?.cols) };
@@ -910,15 +995,15 @@ function createTerminalService(options = {}) {
   /** App quit: hang up every shell; resolves once they exited or after `timeoutMs`. */
   function dispose({ timeoutMs = 800 } = {}) {
     disposed = true;
-    clearInterval(busyTimer);
-    clearInterval(sweepTimer);
-    busyTimer = sweepTimer = null;
+    syncTimers();
     const pids = [];
     for (const record of [...records.values()]) {
       if (record.proc?.pid) pids.push(record.proc.group ? -record.proc.pid : record.proc.pid);
       flush(record);
       stop(record);
       records.delete(record.id);
+      for (const wake of [...record.exitWaiters]) wake();
+      for (const wake of [...record.outputWaiters]) wake();
     }
     if (!pids.length) return Promise.resolve();
     return new Promise((resolve) => {
@@ -938,4 +1023,4 @@ function createTerminalService(options = {}) {
     get size() { return records.size; } };
 }
 
-module.exports = { createTerminalService, resolveShell, terminalEnv, loadNodePty, parseForegroundProcessGroup };
+module.exports = { createTerminalService, resolveShell, terminalEnv, loadNodePty, parseForegroundProcessGroup, FLUSH_MS, FLUSH_UNVIEWED_MS, FLUSH_HIDDEN_MS };

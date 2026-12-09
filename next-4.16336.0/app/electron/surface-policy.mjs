@@ -46,13 +46,17 @@ export function takeSurface(params) {
 // (sessionMetadata), so a resume or a turn can't leave it by naming another surface. thread/start|resume get the
 // read-only sandbox (a Bypass request's `never` stays `never`: nothing can escalate out of read-only), turn/start a
 // readOnly sandboxPolicy without network when it names one. Returns true when the request is a Chat session's.
-export const CHAT_READ_ONLY_METHODS = Object.freeze(['thread/start', 'thread/resume', 'turn/start']);
+// A permission hint (codeDesktop.permissionMode, which hinted bridges trust before the sandbox) is held to 'chat', and a
+// live codeDesktop/thread/permissions change on a Chat thread is held read-only like a turn (bugcheck #38).
+export const CHAT_READ_ONLY_METHODS = Object.freeze(['thread/start', 'thread/resume', 'turn/start', 'codeDesktop/thread/permissions']);
 export function enforceChatReadOnly(method, params, { surface = null, metadata = {} } = {}) {
   if (!CHAT_READ_ONLY_METHODS.includes(method) || !params || typeof params !== 'object') return false;
   const chat = method === 'thread/start' ? surface === 'chat'
     : surface === 'chat' || (typeof params.threadId === 'string' && sessionSurface(params.threadId, metadata) === 'chat');
   if (!chat) return false;
-  if (method === 'turn/start') {
+  if (params.codeDesktop && typeof params.codeDesktop === 'object' && params.codeDesktop.permissionMode !== undefined && params.codeDesktop.permissionMode !== 'chat')
+    params.codeDesktop = { ...params.codeDesktop, permissionMode: 'chat' };
+  if (method === 'turn/start' || method === 'codeDesktop/thread/permissions') {
     if (params.sandboxPolicy !== undefined && params.sandboxPolicy?.type !== 'readOnly') params.sandboxPolicy = { type: 'readOnly', networkAccess: false };
     if (params.permissions !== undefined) { delete params.permissions; params.sandboxPolicy = { type: 'readOnly', networkAccess: false }; }
     return true;

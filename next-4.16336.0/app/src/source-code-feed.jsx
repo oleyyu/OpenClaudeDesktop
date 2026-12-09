@@ -343,6 +343,19 @@ export const FEED_SCROLLER_INNER_CLASS = "flex min-h-full flex-col";
 const FEED_SCROLLER_STYLE = Object.freeze({ overflowAnchor: "none" });
 const NO_VIEW = Object.freeze({ following: true, showJump: false, showFade: false });
 
+function measure(viewport, content, following) {
+  if (following) {
+    return {
+      following: true,
+      anchor: undefined,
+      scrollTop: viewport.scrollTop,
+      viewportWidth: viewport.clientWidth,
+      viewportHeight: viewport.clientHeight,
+    };
+  }
+  return measureTranscriptScroll(viewport, content, false);
+}
+
 /** Whether a Code session's transcript scrolls in Aat's ooe (transcript_hold_place's feed list and its rollback switch). */
 export function officialFeedScrollerOn() {
   return hostGrowthBookFlag("__gb__4175257006") && hostGrowthBookFlag("local_feed_ooe_scroller");
@@ -397,8 +410,10 @@ export function useOfficialFeedScroll({ sessionKey, ready = true, enabled = true
   const save = () => {
     const local = state.current, viewport = viewportRef.current, content = contentRef.current;
     if (!active || !viewport || !content || local.pendingRestore || !transcriptScrollVisible(viewport)) return local.snapshot;
-    const next = measureTranscriptScroll(viewport, content, follow.isPinned());
-    if (!next.anchor && local.snapshot?.anchor && !readyRef.current) return local.snapshot;
+    const following = Boolean(follow.isPinned());
+    const snapshot = local.snapshot;
+    const next = measure(viewport, content, following);
+    if (!following && !next.anchor && snapshot?.anchor && !readyRef.current) return snapshot;
     local.snapshot = next;
     saveTranscriptScroll(visit.key, visit.entry.generation, next);
     return next;

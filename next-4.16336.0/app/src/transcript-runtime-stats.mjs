@@ -43,12 +43,40 @@ export function subscribeTurnClock(startedAt, notify, host = globalThis) {
   if (start(startedAt) === null) return () => {};
   let live = true, timer;
   const now = () => host.Date.now();
+  const isHidden = () => host.document?.visibilityState === 'hidden';
+  const clear = () => {
+    if (timer !== undefined) {
+      host.clearTimeout(timer);
+      timer = undefined;
+    }
+  };
   const schedule = () => {
+    clear();
+    if (!live || isHidden()) return;
     const remainder = ((now() - startedAt * 1000) % 1000 + 1000) % 1000;
-    timer = host.setTimeout(() => { if (live) { schedule(); notify(); } }, Math.ceil(1000 - remainder));
+    timer = host.setTimeout(() => {
+      timer = undefined;
+      if (!live || isHidden()) return;
+      schedule();
+      notify();
+    }, Math.ceil(1000 - remainder));
+  };
+  const onVisibilityChange = () => {
+    if (!live) return;
+    if (isHidden()) {
+      clear();
+      return;
+    }
+    schedule();
+    notify();
   };
   schedule();
-  return () => { live = false; host.clearTimeout(timer); };
+  host.document?.addEventListener?.('visibilitychange', onVisibilityChange);
+  return () => {
+    live = false;
+    clear();
+    host.document?.removeEventListener?.('visibilitychange', onVisibilityChange);
+  };
 }
 
 const tools = new Set(['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'webSearch', 'computerUse']);

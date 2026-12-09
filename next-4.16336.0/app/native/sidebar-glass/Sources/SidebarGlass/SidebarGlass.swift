@@ -5,8 +5,9 @@
 // One glass for the app at a time (the official state is a set of statics): a SidebarGlassHolder put at the bottom of
 // the window's content view, holding either an NSGlassEffectView (corner radius 0) or, for AppKit's sidebar glass,
 // the view of an NSSplitViewController whose one item is a sidebar item as wide as the strip. The window is made
-// non-opaque and given the asked colour behind the glass; hide puts both back. A 0.25 s timer and a main run loop
-// observer keep the holder the content view's bottom view. A tint is a layer-backed view over the glass.
+// non-opaque and given the asked colour behind the glass; hide puts both back. Event-driven KVO on the content view's
+// backing layer sublayers plus viewDidMoveToSuperview keep the holder at the bottom with zero idle polling. A tint is
+// a layer-backed view over the glass.
 import AppKit
 import QuartzCore
 import os
@@ -40,6 +41,8 @@ final class UnderSiblingsLayer: CALayer {
 /// _TtC11ClaudeSwift18SidebarGlassHolder: a layer-backed view (initWithFrame: 0x11caa0) on an UnderSiblingsLayer
 /// (makeBackingLayer 0x11cd04); it cannot be decoded (init?(coder:) 0x11cb24 gives nil).
 final class SidebarGlassHolder: NSView {
+    fileprivate var isReordering = false
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -51,6 +54,13 @@ final class SidebarGlassHolder: NSView {
         layer.zPosition = UnderSiblingsLayer.pinnedZ
         return layer
     }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        if !isReordering && superview == nil {
+            MainActor.assumeIsolated { SidebarGlass.holderRemovedFromSuperview(self) }
+        }
+    }
 }
 
 @MainActor
@@ -60,8 +70,9 @@ enum SidebarGlass {
     private static var tintView: NSView?                            // 0xb4a828
     private static weak var window: NSWindow?                       // 0xb4a830
     private static var found: (opaque: Bool, color: NSColor?)?      // 0xb4a838 / 0xb4a840: the window as found
-    private static var timer: Timer?                                // 0xb4a848
-    private static var observer: CFRunLoopObserver?                 // 0xb4a850
+    private static var sublayersObservation: NSKeyValueObservation?
+    private static var contentLayerObservation: NSKeyValueObservation?
+    private static var orderCheckScheduled = false
     private static var splitController: NSSplitViewController?      // 0xb4a870
     // 0xb4a858 (once 0x11c480): CLAUDE_DEV_SIDEBAR_GLASS_LEAVE_ORDER=1 reports a reordered holder but leaves it.
     private static let leaveOrder = ProcessInfo.processInfo.environment["CLAUDE_DEV_SIDEBAR_GLASS_LEAVE_ORDER"] == "1"
@@ -161,30 +172,23 @@ enum SidebarGlass {
         lastReportedOrder = []
         orderReports = 0
 
-        // 0x11c018: keep the holder the bottom view — a 0.25 s timer (tolerance 0.1) and an observer before the main
-        // run loop waits or exits (order 1999999), both in the common modes.
-        let tick = Timer(timeInterval: 0.25, repeats: true) { _ in MainActor.assumeIsolated { keepAtBottom() } }
-        tick.tolerance = 0.1
-        RunLoop.main.add(tick, forMode: .common)
-        timer = tick
-        let watch = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, CFRunLoopActivity([.beforeWaiting, .exit]).rawValue, true, 1_999_999) { _, _ in
-            MainActor.assumeIsolated { keepAtBottom() }
-        }
-        if let watch { CFRunLoopAddObserver(CFRunLoopGetMain(), watch, .commonModes) }
-        observer = watch
+        // Event-driven bottom-order guardian: observe contentView.layer.sublayers (and contentView.layer swaps)
+        // instead of waking the main run loop when the view hierarchy is idle.
+        startObservingOrder(of: contentView)
         return true
     }
 
     /// 0x11cfe0: stop watching, take the tint and the glass out, give the window back its opacity and colour.
     static func hide() {
-        timer?.invalidate()
-        timer = nil
-        if let observer { CFRunLoopObserverInvalidate(observer) }
-        observer = nil
+        stopObservingOrder()
         tintView?.removeFromSuperview()
         tintView = nil
-        holder?.removeFromSuperview()
-        holder = nil
+        if let existingHolder = holder {
+            holder = nil
+            existingHolder.isReordering = true
+            defer { existingHolder.isReordering = false }
+            existingHolder.removeFromSuperview()
+        }
         if let window, let found {
             window.isOpaque = found.opaque
             window.backgroundColor = found.color
@@ -226,6 +230,64 @@ enum SidebarGlass {
         tintView = nil
     }
 
+    fileprivate static func holderRemovedFromSuperview(_ removed: SidebarGlassHolder) {
+        guard holder === removed else { return }
+        hide()
+    }
+
+    private static func startObservingOrder(of contentView: NSView) {
+        stopObservingOrder()
+        if contentView.layer == nil {
+            contentView.wantsLayer = true
+        }
+        bindSublayersObservation(for: contentView)
+        contentLayerObservation = contentView.observe(\.layer, options: [.new]) { _, _ in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { handleContentLayerChanged() }
+            } else {
+                DispatchQueue.main.async { MainActor.assumeIsolated { handleContentLayerChanged() } }
+            }
+        }
+    }
+
+    private static func bindSublayersObservation(for contentView: NSView) {
+        sublayersObservation?.invalidate()
+        sublayersObservation = contentView.layer?.observe(\.sublayers, options: [.new]) { _, _ in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { scheduleKeepAtBottom() }
+            } else {
+                DispatchQueue.main.async { MainActor.assumeIsolated { scheduleKeepAtBottom() } }
+            }
+        }
+    }
+
+    private static func handleContentLayerChanged() {
+        guard let contentView = holder?.superview else { return }
+        bindSublayersObservation(for: contentView)
+        scheduleKeepAtBottom()
+    }
+
+    private static func stopObservingOrder() {
+        sublayersObservation?.invalidate()
+        sublayersObservation = nil
+        contentLayerObservation?.invalidate()
+        contentLayerObservation = nil
+        orderCheckScheduled = false
+    }
+
+    private static func scheduleKeepAtBottom() {
+        guard let holder else { return }
+        if holder.isReordering || orderCheckScheduled { return }
+        if let contentView = holder.superview, contentView.subviews.first === holder { return }
+        orderCheckScheduled = true
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                orderCheckScheduled = false
+                keepAtBottom()
+            }
+        }
+    }
+
     /// 0x11dd7c: the holder gone from its window means the glass is gone (hide); not the bottom view means it is
     /// reported (debug) and put back at the bottom, unless CLAUDE_DEV_SIDEBAR_GLASS_LEAVE_ORDER=1.
     private static func keepAtBottom() {
@@ -234,6 +296,8 @@ enum SidebarGlass {
         if contentView.subviews.first === holder { return }
         reportOrder(contentView)
         if leaveOrder { return }
+        holder.isReordering = true
+        defer { holder.isReordering = false }
         contentView.addSubview(holder, positioned: .below, relativeTo: nil)
         lastReportedOrder = []
     }

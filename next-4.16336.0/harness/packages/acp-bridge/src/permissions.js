@@ -72,6 +72,8 @@ export function permissionOf(params, previous = {}) {
     else mode = 'auto'
   }
   if (!mode && !roots) return undefined
+  // Never weaker than the sandbox asked for (as opencode-bridge policy.js): a read-only sandbox is read-only whatever the hint.
+  if (mode && (sandbox ?? previous.sandbox) === 'read-only' && !isReadOnlyMode(mode)) mode = 'chat'
   return {
     mode: mode ?? previous.mode ?? 'auto',
     afterPlan: AFTER_PLAN.includes(hint?.afterPlan) ? hint.afterPlan : previous.afterPlan ?? 'auto',

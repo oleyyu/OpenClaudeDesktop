@@ -30,6 +30,7 @@
  * never make with Code Mode off by v2/rules.js, is a plain tool row), and edit / patch report FileDiff {file, patch,
  * status}. Its live events reach the same entries through v2/live.js.
  */
+import fs from 'node:fs'
 import path from 'node:path'
 import { SESSION_ARG } from './app-tools.js'
 import { attributeTurns, beforeRevert } from './v2/history.js'
@@ -169,7 +170,7 @@ function execItem(part) {
   const done = state.status === 'completed' || state.status === 'error'
   const outcome = typeof metadata.status === 'string' ? metadata.status : null
   const failed = state.status === 'error' || (state.status === 'completed' && outcome !== null && outcome !== 'completed')
-  const output = typeof state.output === 'string' ? state.output : errorText(state)
+  const output = typeof state.output === 'string' ? stripToolReminders(state.output) : errorText(state)
   return {
     type: 'dynamicToolCall', id: part.id, namespace: null, tool: 'exec', arguments: { code: state.input?.code ?? '' },
     status: done ? (failed ? 'failed' : 'completed') : 'inProgress',
@@ -183,27 +184,108 @@ function execItem(part) {
  * @param {object} part
  * @param {{ threadId: string, cwd: string, mcpServers?: string[], askDiffs?: Map<string, string>, children?: Map<string, string> }} context
  */
-const SENSITIVE_CMD = /(?:^|[\s"'=/:])(?:\.env\b|\.ssh\b|\.aws\b|\.gnupg\b|id_rsa|id_ed25519|keychain|secret|token|password|passwd|api[_-]?key|authorization:|bearer\s)/i
+const SENSITIVE_CMD = /(?:^|[\s"'=/:_-])(?:\.env\b|\.ssh\b|\.aws\b|\.gnupg\b|id_rsa|id_ed25519|keychain|secret|token|password|passwd|api[_-]?key|authorization:|bearer\s)/i
 
 function safeBase(raw) {
-  const cleaned = String(raw ?? '').trim().replace(/^['"]|['"]$/g, '').replace(/[;,)&|>]+$/, '')
+  let cleaned = String(raw ?? '').trim().replace(/^['"]|['"]$/g, '')
+  // Trailing shell punctuation, cut by hand: `/[;,)&|>]+$/` is quadratic on a long run of it that is not at the end.
+  let end = cleaned.length
+  while (end > 0 && ';,)&|>'.includes(cleaned[end - 1])) end--
+  cleaned = cleaned.slice(0, end)
   if (!cleaned || cleaned.startsWith('-') || cleaned.startsWith('$') || SENSITIVE_CMD.test(cleaned)) return null
   const base = path.basename(cleaned)
   return base && base !== '.' && base !== '..' && base !== '/' && base.length <= 48 ? base : null
 }
 
-function summarizeSingleSegment(segment) {
+function unwrapCommandTokens(tokens) {
+  let list = tokens
+  while (list.length > 0) {
+    const first = list[0].toLowerCase()
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(list[0])) { list = list.slice(1); continue }
+    if (first === 'env' || first === 'nohup' || first === 'command' || first === 'exec' || first === 'time') {
+      let i = 1
+      while (i < list.length && (list[i].startsWith('-') || /^[A-Za-z_][A-Za-z0-9_]*=/.test(list[i]))) i++
+      // `command -v node` looks a command up: it runs nothing.
+      if (first === 'command' && list.slice(1, i).some((flag) => /^-[A-Za-z]*[vV]/.test(flag))) return []
+      list = list.slice(i)
+      continue
+    }
+    if (first === 'timeout' || first === 'gtimeout') {
+      let i = 1
+      while (i < list.length && list[i].startsWith('-')) i++
+      if (i < list.length && /^\d+(?:\.\d+)?[smhd]?$/i.test(list[i])) i++
+      list = list.slice(i)
+      continue
+    }
+    if (first === 'caffeinate') {
+      let i = 1
+      while (i < list.length && list[i].startsWith('-')) i++
+      list = list.slice(i)
+      continue
+    }
+    if (first === 'script') {
+      let i = 1
+      while (i < list.length && list[i].startsWith('-')) i++
+      // `script -q /dev/null <cmd...>` drops the transcript file argument before the wrapped command.
+      if (i < list.length && (list[i] === '/dev/null' || list[i].endsWith('.log') || list[i].endsWith('.txt'))) i++
+      if (i < list.length) { list = list.slice(i); continue }
+      break
+    }
+    break
+  }
+  return list
+}
+
+/**
+ * A stage's tokens without its output redirections (`> file`, `2>&1`, `>> log`), and whether one of them writes a
+ * file (anything but /dev/null or another descriptor).
+ */
+function withoutOutputRedirects(tokens) {
+  const out = []
+  let writes = false
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    const at = token[0] === "'" || token[0] === '"' ? -1 : token.indexOf('>')
+    if (at < 0) { out.push(token); continue }
+    const before = token.slice(0, at)
+    // `2>`, `&>` and a bare `>` are the operator alone; `a>b` leaves its word.
+    if (before && !/^(?:\d+|&)$/.test(before)) out.push(before)
+    let target = token.slice(at + 1)
+    while (target[0] === '>' || target[0] === '|') target = target.slice(1)
+    if (!target && i + 1 < tokens.length) target = tokens[++i]
+    target = target.replace(/^['"]|['"]$/g, '')
+    if (target && !target.startsWith('&') && target !== '/dev/null') writes = true
+  }
+  return { tokens: out, writes }
+}
+
+/** The host of a URL argument (no path, query, fragment, user or port), or null. */
+function urlHost(raw) {
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(raw)?.[1]
+  if (!authority) return null
+  const host = authority.slice(authority.lastIndexOf('@') + 1).replace(/:\d*$/, '')
+  return /^[A-Za-z0-9.-]{1,64}$/.test(host) && !SENSITIVE_CMD.test(host) ? host : null
+}
+
+// Commands whose summary says "looked at": wrong once their output is written to a file or their input is a heredoc.
+const READ_HEADS = new Set(['ls', 'll', 'exa', 'eza', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'find', 'fd', 'wc', 'cat', 'head', 'tail', 'less', 'sed', 'awk'])
+
+function summarizeSingleSegment(segment, { heredoc = false } = {}) {
   const s = segment.trim()
-  if (!s || /^#/.test(s)) return null
+  if (!s || /^#/.test(s) || s === ':' || /^:\s*>/.test(s)) return null
   const stripped = s.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"[^"]*"|\S+)\s+)+/, '').trim()
   if (!stripped) return null
-  const tokens = stripped.match(/(?:'[^']*'|"[^"]*"|\S+)/g) ?? []
+  const rawTokens = stripped.match(/(?:'[^']*'|"[^"]*"|\S+)/g) ?? []
+  const { tokens, writes } = withoutOutputRedirects(unwrapCommandTokens(rawTokens))
   if (!tokens.length) return null
   const rawHead = tokens[0].replace(/^['"]|['"]$/g, '')
-  const head = path.basename(rawHead)
+  const head = path.basename(rawHead).toLowerCase()
   const rest = tokens.slice(1)
-  const firstPositional = rest.find((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
-  const lastPositional = [...rest].reverse().find((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
+  const positionals = rest.filter((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
+  const firstPositional = positionals[0]
+  const lastPositional = positionals.at(-1)
+  // `cat a > b`, `ls > files.txt`, `cat <<EOF`: the command writes, or prints what the script itself holds.
+  if ((writes || heredoc) && READ_HEADS.has(head)) return null
   if (rawHead.startsWith('./') || rawHead.startsWith('../') || (/\/[^/\s]+\.(?:sh|mjs|js|ts|py|rb)$/i.test(rawHead))) {
     const script = safeBase(rawHead)
     if (script) return `Run ${script}`
@@ -214,21 +296,50 @@ function summarizeSingleSegment(segment) {
       return target ? `List ${target}` : 'List files'
     }
     case 'grep': case 'egrep': case 'fgrep': case 'rg': case 'ag': {
-      const positionals = rest.filter((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
       const target = positionals.length >= 2 ? safeBase(positionals.at(-1)) : null
       return target ? `Search ${target}` : 'Search files'
     }
     case 'find': case 'fd': {
-      const target = safeBase(firstPositional)
+      // A find that deletes or runs a command on what it finds is not a search.
+      if (rest.some((t) => /^(?:-delete|-exec|-execdir|-ok|-okdir|-fprint0?|-fprintf|-fls|-x|-X|--exec|--exec-batch)$/.test(t))) return null
+      // find's folder comes before its first expression: never the value of one (`-name <pattern>`).
+      let root = firstPositional
+      if (head === 'find') {
+        const expression = rest.findIndex((t) => t.startsWith('-') && !/^-[HLP]+$/.test(t))
+        root = (expression < 0 ? rest : rest.slice(0, expression)).find((t) => !t.startsWith('-'))
+      }
+      const target = safeBase(root)
       return target ? `Find files in ${target}` : 'Find files'
     }
-    case 'cat': case 'head': case 'tail': case 'less': case 'wc': {
+    case 'wc': {
+      const target = safeBase(lastPositional)
+      return target ? `Count lines in ${target}` : 'Count lines'
+    }
+    case 'cat': case 'head': case 'tail': case 'less': {
       const target = safeBase(lastPositional)
       return target ? `Inspect ${target}` : 'Inspect output'
     }
     case 'sed': case 'awk': {
-      const target = safeBase(lastPositional)
+      // Editing in place (`sed -i`, `--in-place`, gawk `-i inplace`) is no inspection.
+      if (rest.some((t) => (/^-[A-Za-z]*i/.test(t) && !t.startsWith('--')) || t.startsWith('--in-place'))) return null
+      // The last word is a file only after the script: alone, it is the script itself.
+      const target = positionals.length >= 2 ? safeBase(lastPositional) : null
       return target ? `Inspect ${target}` : 'Process text'
+    }
+    case 'osascript': return 'Run AppleScript'
+    case 'open': {
+      // A URL shows its host alone: its path, query and fragment may carry a token or a reset code.
+      const address = String(lastPositional ?? '').replace(/^['"]|['"]$/g, '')
+      if (/^[a-z][a-z0-9+.-]*:/i.test(address)) {
+        const host = urlHost(address)
+        return host ? `Open ${host}` : 'Open item'
+      }
+      const target = safeBase(lastPositional)
+      return target ? `Open ${target}` : 'Open item'
+    }
+    case 'defaults': {
+      const sub = rest[0] ?? ''
+      return sub === 'read' ? 'Read macOS defaults' : 'Update macOS defaults'
     }
     case 'git': {
       const sub = rest.find((t) => !t.startsWith('-')) ?? ''
@@ -236,6 +347,8 @@ function summarizeSingleSegment(segment) {
       if (sub === 'diff') return 'Check git diff'
       if (sub === 'log') return 'Check git log'
       if (sub === 'commit') return 'Create git commit'
+      // A push that deletes or overwrites a remote branch is no plain sync.
+      if (sub === 'push' && rest.some((t) => /^--(?:delete|force|force-with-lease|force-if-includes|mirror|prune)\b/.test(t) || (/^-[A-Za-z]*[dDf]/.test(t) && !t.startsWith('--')) || /^['"]?[:+]/.test(t))) return null
       if (sub === 'push' || sub === 'pull' || sub === 'fetch') return `Sync git (${sub})`
       if (sub === 'checkout' || sub === 'switch' || sub === 'branch') return 'Manage git branches'
       return sub && /^[a-z0-9-]+$/i.test(sub) ? `Run git ${sub}` : 'Run git command'
@@ -288,8 +401,10 @@ function summarizeSingleSegment(segment) {
       return appName ? `Copy ${appName}` : 'Copy files with ditto'
     }
     case 'pkill': case 'killall': {
+      // `pkill -f <pattern>` matches whole command lines (hosts, users, credentials): the pattern is never shown.
+      if (rest.some((t) => (/^-[A-Za-z]*f/.test(t) && !t.startsWith('--')) || t === '--full')) return 'Stop running process'
       const target = safeBase(lastPositional)
-      return target ? `Stop ${target} process` : 'Stop running process'
+      return target && !/\s/.test(target) ? `Stop ${target} process` : 'Stop running process'
     }
     case 'ps': case 'pgrep': case 'lsof': return 'Check running processes'
     case 'curl': case 'wget': return 'Fetch remote endpoint'
@@ -297,11 +412,153 @@ function summarizeSingleSegment(segment) {
     case 'mkdir': return 'Create directory'
     case 'rm': return 'Remove files'
     case 'cp': case 'mv': return 'Update files'
-    default: return null
+    default: {
+      // Safe path-qualified executable invocation (e.g. `/Applications/Clipboard.app/Contents/MacOS/Clipboard tui`).
+      if (rawHead.includes('/')) {
+        const bin = safeBase(rawHead)
+        if (bin) {
+          // A subcommand comes right after the binary: a word after an option may be that option's value (`-p <password>`).
+          const sub = rest[0] && rest[0] === firstPositional && /^[A-Za-z0-9._-]{1,24}$/.test(rest[0]) ? rest[0] : null
+          return sub ? `Run ${bin} ${sub}` : `Run ${bin}`
+        }
+      }
+      return null
+    }
   }
 }
 
-const BOILERPLATE_HEAD = /^(?:set|cd|sleep|echo|printf|export|unset|true|false|mkdir|rm|pkill|killall|tail|head|grep|awk|sed)\b/i
+const BOILERPLATE_HEAD = /^(?:set|cd|sleep|echo|printf|export|unset|true|false|mkdir|rm|pkill|killall|tail|head|grep|awk|sed|cut|tr|sort|uniq|tee|wc|yes|:)\b/i
+const PIPE_FEEDER_HEAD = /^(?:printf|echo|yes|cat)\b/i
+const PIPE_FILTER_HEAD = /^(?:sed|awk|head|tail|grep|egrep|fgrep|cut|tr|sort|uniq|tee|wc|col|perl)\b/i
+// What may follow the summarized stage of a pipeline without changing what the pipeline does.
+const PIPE_SAFE_SINK = /^(?:sed|awk|head|tail|grep|egrep|fgrep|rg|cut|tr|sort|uniq|tee|wc|col|column|perl|jq|yq|less|more|cat|nl|xxd|hexdump|od|base64|shasum|sha256sum|md5|md5sum|pbcopy|fold|rev|tac|fmt|paste|strings|json_pp|bat)\b/i
+const CONTROL_HEAD = /^(?:for|while|if|then|else|fi|do|done)\b/
+
+/**
+ * The bridge plugin's own reminders (v2/plugin.js tool.execute.after: a missing shell `description`, the progress
+ * nudge), appended to whichever tool result came next: never shown. Only a block that ends the output and opens with
+ * one of the plugin's two texts is cut, so output that merely holds a `<system-reminder>` tag stays whole. One pass
+ * from the end, no regular expression: linear in the output's length.
+ */
+const TOOL_REMINDER_OPEN = '<system-reminder>'
+const TOOL_REMINDER_CLOSE = '</system-reminder>'
+const TOOL_REMINDER_HEADS = [
+  "Next time you call 'shell', always include the required 'description' parameter",
+  'You have run several tool steps with no visible status text',
+]
+const isSpaceCode = (code) => code === 32 || (code >= 9 && code <= 13)
+export function stripToolReminders(value) {
+  if (typeof value !== 'string') return value
+  let end = value.length
+  for (;;) {
+    let tail = end
+    while (tail > 0 && isSpaceCode(value.charCodeAt(tail - 1))) tail--
+    const close = tail - TOOL_REMINDER_CLOSE.length
+    if (close < 0 || !value.startsWith(TOOL_REMINDER_CLOSE, close)) break
+    const open = value.lastIndexOf(TOOL_REMINDER_OPEN, close)
+    if (open < 0) break
+    const body = open + TOOL_REMINDER_OPEN.length
+    if (!TOOL_REMINDER_HEADS.some((head) => value.startsWith(head, body))) break
+    end = open
+    while (end > 0 && value.charCodeAt(end - 1) === 10) end--
+  }
+  return end === value.length ? value : value.slice(0, end)
+}
+
+/**
+ * A command line as its `&&` / `||` / `;` / newline segments, each a list of pipeline stages. Quotes, `$(…)` and
+ * backticks are kept whole (a separator inside them separates nothing), comments and heredoc bodies are dropped (a
+ * heredoc's text is data, not commands; its segment says `heredoc`). One pass over the characters.
+ * @returns {Array<{stages: string[], heredoc: boolean}>}
+ */
+function shellSegments(raw) {
+  const segments = []
+  const nest = []
+  let stages = []
+  let cur = ''
+  let heredoc = false
+  let pending = []
+  let tokenStart = true
+  const n = raw.length
+  const endStage = () => { stages.push(cur); cur = ''; tokenStart = true }
+  const endSegment = () => { endStage(); segments.push({ stages, heredoc }); stages = []; heredoc = false }
+  for (let i = 0; i < n; i++) {
+    const ch = raw[i]
+    const top = nest.at(-1)
+    if (top) {
+      cur += ch
+      if (top === "'") { if (ch === "'") nest.pop(); continue }
+      if (ch === '\\' && i + 1 < n) { cur += raw[++i]; continue }
+      if (top === '`') { if (ch === '`') nest.pop(); continue }
+      if (top === '"') {
+        if (ch === '"') nest.pop()
+        else if (ch === '`') nest.push('`')
+        else if (ch === '$' && raw[i + 1] === '(') { cur += raw[++i]; nest.push('(') }
+        continue
+      }
+      // Inside $( … ).
+      if (ch === ')') nest.pop()
+      else if (ch === '(') nest.push('(')
+      else if (ch === "'" || ch === '"' || ch === '`') nest.push(ch)
+      continue
+    }
+    if (ch === '\\' && i + 1 < n) {
+      if (raw[i + 1] === '\n') { i++; cur += ' '; tokenStart = true } else { cur += ch + raw[++i]; tokenStart = false }
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') { nest.push(ch); cur += ch; tokenStart = false; continue }
+    if (ch === '$' && raw[i + 1] === '(') { nest.push('('); cur += '$('; i++; tokenStart = false; continue }
+    if (ch === '#' && tokenStart) { while (i + 1 < n && raw[i + 1] !== '\n') i++; continue }
+    if (ch === '<' && raw[i + 1] === '<') {
+      if (raw[i + 2] === '<') { cur += '<<<'; i += 2; tokenStart = false; continue }
+      // A heredoc: its delimiter (at most 64 characters are looked at), then its body after this line.
+      let j = i + 2
+      if (raw[j] === '-') j++
+      while (j < n && (raw[j] === ' ' || raw[j] === '\t')) j++
+      const limit = Math.min(n, j + 64)
+      let word = ''
+      if (raw[j] === "'" || raw[j] === '"') {
+        let close = j + 1
+        while (close < limit && raw[close] !== raw[j]) close++
+        if (close < limit) { word = raw.slice(j + 1, close); j = close + 1 }
+      } else {
+        if (raw[j] === '\\') j++
+        const start = j
+        while (j < limit && !' \t\r\n;&|<>()'.includes(raw[j])) j++
+        word = raw.slice(start, j)
+      }
+      if (word) { pending.push(word); heredoc = true; cur += ' '; i = j - 1; tokenStart = true; continue }
+    }
+    if (ch === '\r' && raw[i + 1] !== '\n') { cur += ' '; tokenStart = true; continue }
+    if (ch === '\n' || ch === '\r') {
+      if (ch === '\r') i++
+      for (const word of pending) {
+        while (i + 1 < n) {
+          const start = i + 1
+          let stop = raw.indexOf('\n', start)
+          if (stop < 0) stop = n
+          i = stop
+          if (raw.slice(start, stop).trim() === word) break
+        }
+      }
+      pending = []
+      endSegment()
+      continue
+    }
+    if (ch === ';') { endSegment(); continue }
+    if (ch === '&' && raw[i + 1] === '&') { i++; endSegment(); continue }
+    if (ch === '|' && raw[i - 1] !== '>') {
+      if (raw[i + 1] === '|') { i++; endSegment() } else { if (raw[i + 1] === '&') i++; endStage() }
+      continue
+    }
+    // A subshell's own parentheses: `(cd app && npm test)`.
+    if ((ch === '(' && tokenStart) || ch === ')') { cur += ' '; tokenStart = true; continue }
+    cur += ch
+    tokenStart = ch === ' ' || ch === '\t'
+  }
+  endSegment()
+  return segments
+}
 
 /**
  * Deterministic fallback command description used ONLY when the model omitted `input.description`
@@ -311,20 +568,39 @@ const BOILERPLATE_HEAD = /^(?:set|cd|sleep|echo|printf|export|unset|true|false|m
 export function describeShellCommand(command) {
   const raw = typeof command === 'string' ? command.trim() : ''
   if (!raw || SENSITIVE_CMD.test(raw)) return null
-  const segments = raw
-    .split(/\s*(?:&&|\|\||;|\r?\n)\s*/)
-    .map((part) => part.trim())
-    .filter((part) => part && !part.startsWith('#') && !/^(?:for|while|if|then|else|fi|do|done)\b/.test(part))
+  const all = shellSegments(raw)
+    .map((segment) => ({ heredoc: segment.heredoc, stages: segment.stages.map((stage) => stage.trim()).filter(Boolean) }))
+    .filter((segment) => segment.stages.length)
+  const segments = all.filter((segment) => !CONTROL_HEAD.test(segment.stages[0]))
   if (!segments.length) {
-    const inner = /\bdo\s+([^;]+?)(?:;\s*done\b|$)/.exec(raw)?.[1]
-    return inner ? summarizeSingleSegment(inner.split('|')[0]) : null
+    // `for …; do <command>; done`: the loop's one command.
+    const index = all.findIndex((segment) => /^do\s/.test(segment.stages[0]))
+    const next = all[index + 1]
+    if (index < 0 || (next && !/^done\b/.test(next.stages[0]))) return null
+    return summarizeSingleSegment(all[index].stages[0].replace(/^do\s+/, ''), all[index])
   }
   const candidates = []
-  for (const seg of segments) {
-    const primary = seg.split(/\s*\|\s*/)[0].trim()
-    const summary = summarizeSingleSegment(primary)
+  for (const segment of segments) {
+    const { stages } = segment
+    // If stage 0 is a feeder like `printf 'q\n' | /Applications/App/App tui | sed ...`, inspect the target stage.
+    let chosen = 0
+    let summary = summarizeSingleSegment(stages[0], segment)
+    if ((!summary || PIPE_FEEDER_HEAD.test(stages[0])) && stages.length > 1) {
+      for (let i = 1; i < stages.length; i++) {
+        if (PIPE_FILTER_HEAD.test(stages[i])) continue
+        const stageSummary = summarizeSingleSegment(stages[i], segment)
+        if (stageSummary) {
+          chosen = i
+          summary = stageSummary
+          break
+        }
+      }
+    }
     if (!summary) continue
-    const priority = BOILERPLATE_HEAD.test(primary) ? 1 : 2
+    // What the pipeline feeds decides what it does (`curl … | sh`, `find … | xargs rm`): only plain filters may follow.
+    if (stages.slice(chosen + 1).some((stage) => !PIPE_SAFE_SINK.test(stage))) continue
+    const chosenStage = stages[chosen]
+    const priority = BOILERPLATE_HEAD.test(chosenStage) ? 1 : 2
     candidates.push({ summary, priority })
   }
   if (!candidates.length) return null
@@ -339,15 +615,19 @@ export function toolItem(part, context) {
   const input = state.input ?? {}
   const metadata = state.metadata ?? {}
   const id = part.id
-  const output = typeof state.output === 'string' ? state.output : null
+  // Every tool's output, without the bridge plugin's reminders (appended to whichever result came next).
+  const output = typeof state.output === 'string' ? stripToolReminders(state.output) : null
   const absolute = (file) => (typeof file === 'string' && file && !path.isAbsolute(file) && cwd ? path.resolve(cwd, file) : file)
   const base = { pluginId: null, scriptPath: null, processId: null, source: part.source === 'userShell' ? 'userShell' : 'agent', exitCode: null, durationMs: durationOf(state) }
 
   if (isExecScript(part)) return execItem(part)
   if (tool === 'bash' || tool === 'shell' || tool === 'exec') {
     const command = String(field(input, 'command', 'cmd', 'script') ?? state.title ?? '')
-    const aggregated = output ?? str(metadata.output)
+    const aggregated = stripToolReminders(output ?? str(metadata.output))
     const exit = Number.isInteger(metadata.exit) ? metadata.exit : null
+    // OpenCode 2.x: a command cut off by its timeout or killed by a signal completes with no exit code
+    // (metadata.timeout true / metadata.signal 'SIGKILL'): it failed.
+    const killed = metadata.timeout === true || (typeof metadata.signal === 'string' && metadata.signal !== '')
     const explicitDescription = field(input, 'description', 'toolSummary', 'summary')
     const description = (typeof explicitDescription === 'string' && explicitDescription.trim())
       ? explicitDescription.trim()
@@ -358,7 +638,7 @@ export function toolItem(part, context) {
     const processId = isBackground && typeof metadata?.shellID === 'string' && metadata.shellID.trim() ? String(metadata.shellID) : null
     return {
       type: 'commandExecution', id, ...base, ...(processId ? { processId } : {}), command, cwd: absolute(field(input, 'workdir', 'cwd')) ?? cwd ?? '',
-      status: state.status === 'completed' ? (exit !== null && exit !== 0 ? 'failed' : 'completed') : statusOf(state, { failed: 'declined' }),
+      status: state.status === 'completed' ? ((exit !== null && exit !== 0) || killed ? 'failed' : 'completed') : statusOf(state, { failed: 'declined' }),
       commandActions: [{ type: 'unknown', command }], aggregatedOutput: aggregated ?? (state.status === 'error' ? errorText(state) : null), exitCode: exit,
       ...(description ? { description } : {}),
       shell: 'bash',
@@ -894,8 +1174,16 @@ export class Projector {
   /**
    * @param {{ threadId: string, cwd: string, meta?: object, mcpServers?: () => string[], askDiffs?: Map<string, string> }} options
    */
-  constructor({ threadId, cwd, meta = {}, mcpServers = () => [], askDiffs = new Map(), actor = null, api = 'v1' }) {
+  constructor({ threadId, cwd, meta = {}, mcpServers = () => [], askDiffs = new Map(), actor = null, api = 'v1', staticTokens = () => 0, keptTokens = null }) {
     this.threadId = threadId
+    // OpenCode 2.x: the tokens every request carries whatever the conversation holds (system prompt, tools…), as the
+    // thread's live estimate after a compaction counts them (v2/turns.js staticBreakdownTokensV2); 0 when unknown.
+    this.staticTokens = staticTokens
+    // What a completed compaction kept verbatim beside its summary, by its message id (v2/turns.js
+    // compactionKeptTokensV2); null from it: unknown, so no estimate stands. Not given: the summary alone is counted.
+    this.keptTokens = keptTokens
+    // OpenCode 2.x: a Plan-mode turn's plan text, read once (turn id → text).
+    this.planTexts = new Map()
     // The agent's HTTP API generation: 'v2' (OpenCode 2.x) keeps its messages in the server's order and groups turns by it.
     this.api = api
     // MiMo: the actor whose messages this view shows (null: the main agent's).
@@ -1107,7 +1395,13 @@ export class Projector {
     }
     if (part.type === 'reasoning') return { type: 'reasoning', id: part.id, summary: part.text ? [part.text] : [], content: [] }
     if (part.type === 'tool') return toolItem(this.api === 'v2' ? this.declinedV2(part) : part, this.context())
-    if (part.type === 'compaction') return { type: 'contextCompaction', id: part.id }
+    if (part.type === 'compaction') {
+      // OpenCode 2.x says how the compaction went (running | completed | failed): a failed one compacted nothing, and
+      // says why (its message's error; none for one the user stopped). 1.x has no status: the item carries none.
+      const status = part.status === 'running' ? 'inProgress' : part.status === 'completed' ? 'completed' : part.status === 'failed' ? 'failed' : null
+      const reason = status === 'failed' ? errorInfoOfV2(message?.info?.error)?.message ?? null : null
+      return { type: 'contextCompaction', id: part.id, ...(status ? { status } : {}), ...(reason ? { error: { message: reason } } : {}) }
+    }
     return null
   }
 
@@ -1303,6 +1597,10 @@ export class Projector {
       }
       // A Claude Code sign-in failure says so (the model its last step ran, else the text alone).
       if (turn.error) turn.error = markClaudeSignIn(turn.error, group.members.findLast((member) => member.role === 'step')?.entry.info.providerID ?? null)
+      // Plan mode's plan, as the live turn showed it (v2/asks.js planOfTurnV2): a turn the plan agent ran that succeeded.
+      const plan = idle && turn.status === 'completed' && !this.actor && group.kind !== 'compaction' && group.kind !== 'shell'
+        && group.members.findLast((member) => member.role === 'step')?.entry.info.agent === 'plan' ? this.planTextV2(turn) : ''
+      if (plan.trim()) turn.items.push({ type: 'plan', id: `${turn.id}-plan`, text: plan })
       return turn
     })
     const last = turns.at(-1)
@@ -1338,6 +1636,28 @@ export class Projector {
     return turns
   }
 
+  /**
+   * OpenCode 2.x: the text of the plan a Plan-mode turn ended with, as planOfTurnV2 reads it live: the plan file the
+   * turn wrote (a file under a `.opencode/plan` folder, the only place the plan agent may write), else its last answer.
+   * The file is read once per turn: history holds the edits, not the text the file had when the turn ended.
+   */
+  planTextV2(turn) {
+    if (this.planTexts.has(turn.id)) return this.planTexts.get(turn.id)
+    const segment = `${path.sep}.opencode${path.sep}plan${path.sep}`
+    let text = ''
+    for (const item of [...turn.items].reverse()) {
+      if (text || item.type !== 'fileChange' || item.status !== 'completed') continue
+      for (const change of item.changes ?? []) {
+        if (typeof change?.path !== 'string' || !path.isAbsolute(change.path) || !change.path.includes(segment)) continue
+        try { text = fs.readFileSync(change.path, 'utf8') } catch {}
+        if (text) break
+      }
+    }
+    if (!text.trim()) text = [...turn.items].reverse().find((item) => item.type === 'agentMessage' && item.text?.trim())?.text ?? ''
+    this.planTexts.set(turn.id, text)
+    return text
+  }
+
   userItem(message) {
     const remembered = this.meta.inputs?.[message.info.id]
     // A scheduled prompt shows its text (synthetic) and says where it came from (codeDesktop.origin, read by the app).
@@ -1364,6 +1684,20 @@ export class Projector {
     // OpenCode 2.x: a step names no user message; its turn is the one it was grouped into.
     const turnOf = this.api === 'v2' ? new Map(this.turnsV2().flatMap((turn) => turn.assistant.map((entry) => [entry.info.id, turn.id]))) : null
     for (const message of this.ordered()) {
+      // OpenCode 2.x: a compaction that completed replaced the conversation the last step counted. Until the next
+      // step says what the context really holds, the live estimate stands (v2/turns.js emitChangesV2: the static
+      // part plus the summary at four characters a token, kept below what was there); nothing to estimate from: unknown.
+      if (this.api === 'v2' && message.info.role === 'compaction' && message.info.status === 'completed') {
+        const summary = (message.parts ?? []).find((part) => part?.type === 'compaction')?.summary
+        const fixed = Number(this.staticTokens?.())
+        const kept = typeof this.keptTokens === 'function' ? this.keptTokens(message.info.id) : 0
+        const estimate = kept === null ? 0 : (Number.isFinite(fixed) && fixed > 0 ? Math.round(fixed) : 0) + (typeof summary === 'string' && summary ? Math.ceil(summary.length / 4) : 0) + (Number.isFinite(kept) && kept > 0 ? kept : 0)
+        const before = last?.totalTokens > 0 ? last.totalTokens : null
+        const after = estimate > 0 ? (before !== null && estimate >= before ? Math.max(0, before - 1) : estimate) : 0
+        last = after > 0 ? { ...emptyBreakdown(), inputTokens: after, totalTokens: after } : null
+        lastTurnId = null
+        continue
+      }
       if (message.info.role !== 'assistant' || !message.info.tokens) continue
       const breakdown = tokenBreakdown(message.info.tokens)
       if (!breakdown.totalTokens) continue
@@ -1390,6 +1724,8 @@ export class Projector {
           if (tool?.type !== 'tool') continue
           const status = tool.state?.status
           if (status && status !== 'completed') continue
+          // A result that says it is an error (an MCP result's isError a core left "completed") changed no plan.
+          if (tool.state?.isError === true || tool.state?.metadata?.isError === true) continue
           const kind = planToolKind(tool.tool, servers)
           if (!kind) continue
           if (kind === 'todowrite') {
@@ -1444,10 +1780,13 @@ export function planToolKind(name, mcpServers = []) {
   return null
 }
 
+const PLAN_SCOPES = new Set(['first_task', 'continuation', 'new_task'])
+
 /** Apply an OpenClaude Desktop `code_desktop_update_plan` call over the running plan list. */
 function applyPlanUpdate(current, input) {
   if (!input || typeof input !== 'object') return current
   if (Array.isArray(input.items)) {
+    if (typeof input.scope !== 'string' || !PLAN_SCOPES.has(input.scope)) return current
     const next = []
     for (const entry of input.items) {
       if (!entry || typeof entry !== 'object') continue
@@ -1457,7 +1796,7 @@ function applyPlanUpdate(current, input) {
         : entry.status === 'completed' ? 'completed' : 'pending'
       next.push({ step: content, status })
     }
-    return next
+    return next.length ? next : current
   }
   if (!Array.isArray(current)) return current
   const next = current.map((item) => ({ ...item }))

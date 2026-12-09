@@ -312,7 +312,9 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
   const removeApproval = (task, toolName, ruleContent) => mutate({ action: 'remove-approval', id: task.id, toolName,
     ...(typeof ruleContent === 'string' && { ruleContent }) }).catch(() => addError(t('Tool approval couldn’t be removed. You can try again.')));
   const selected = tasks?.find(task => task.id === selectedId);
-  const taskSource = selected && { ...sourceRoutine(selected), approvedPermissions: listedApprovals(selected.approvedPermissions) };
+  // bugcheck-20261206 #41: a task saved without a folder runs in its scratch folder (local-routines.mjs scratchFolder), which
+  // is no folder of the user's: the detail shows no Folder row and the edit form starts with no folder selected.
+  const taskSource = selected && { ...sourceRoutine(selected), ...(selected.scratchFolder && { cwd: undefined }), approvedPermissions: listedApprovals(selected.approvedPermissions) };
   const runErrors = selected?.runs.filter(run => !run.threadId && run.error) ?? [];
   const home = useMemo(() => coworkHomeState(sessions, sessionMetadata, state), [sessions, sessionMetadata, state]);
   const dots = useMemo(() => scheduledTaskDots(tasks, home), [tasks, home]);
@@ -337,7 +339,7 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
       // interrupted", not the generic "Something went wrong" (2.42304.0 has no separate Interrupted label).
       ...(run.status === 'interrupted' && { errorCategory: 'process_interrupted' }) };
   }) ?? [];
-  const editingSource = useMemo(() => editing?.id ? { ...sourceRoutine(editing), userSelectedFolders: [editing.cwd], permissionMode: toFormPermission(editing.options.permission) } : undefined, [editing]);
+  const editingSource = useMemo(() => editing?.id ? { ...sourceRoutine(editing), ...(editing.scratchFolder && { cwd: undefined }), userSelectedFolders: editing.cwd && !editing.scratchFolder ? [editing.cwd] : [], permissionMode: toFormPermission(editing.options.permission) } : undefined, [editing]);
   const initialValues = useMemo(() => ({ permissionMode: toFormPermission(executionProfile.permission), model: executionProfile.model }),
     [executionProfile.permission, executionProfile.model]);
   const existingNames = useMemo(() => new Set((tasks ?? []).map(task => task.name)), [tasks]);

@@ -36,6 +36,7 @@ export * from "./source-code-feed-adapters.jsx";
 import { useStartIntl } from "./source-code-start-adapters.jsx";
 import { ensureMcpAppServers } from "./source-mcp-app.jsx";
 import { getAssistantName } from "../electron/i18n/index.mjs";
+import { fetchLocalMedia, isLocalMediaUrl } from "./local-media-url.mjs";
 
 // fix-r2 U-14 (E83): c96d752d0 Sk, the user message's read receipt, formats "Read by {name}" (FFgIGfn7o1) with the
 // literal name "Claude" (4.16336.0 c2fd10b8d passes the reading agent's own name there); the reader here is the running
@@ -55,11 +56,19 @@ export { useEditorPrefsStore as useTranscriptEditorPrefsStore } from "./generate
 const never = () => new Promise(() => {});
 const unavailable = (what) => () => Promise.reject(Object.assign(new Error(`${what} is not available in OpenClaude Desktop`), { name: "Unavailable" }));
 
+const claudeApiUnavailable = unavailable("The claude.ai API");
 // ---- shared-0: the claude.ai API client.
-export function useApiFetcher() { return unavailable("The claude.ai API"); }
-export function useApiFetch() { return unavailable("The claude.ai API"); }
-export function useApiGetter() { return unavailable("The claude.ai API"); }
-export const fetchAsDocumentAccount = unavailable("The claude.ai API");
+export function useApiFetcher() { return claudeApiUnavailable; }
+export function useApiFetch() { return claudeApiUnavailable; }
+export function useApiGetter() { return claudeApiUnavailable; }
+// c26fb8b6b T (Copy image / Save image) reads minted claude-media://v/… (and blob:) images through fetchAsDocumentAccount;
+// U-2 claude-media:// has no supportFetchAPI, so main answers its bytes via media:data-url. Every other URL (claude.ai
+// API paths such as /api/frame/…) stays refused (E59).
+export function fetchAsDocumentAccount(input, init) {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : "";
+  if (isLocalMediaUrl(url) || url.startsWith("blob:")) return fetchLocalMedia(url);
+  return claudeApiUnavailable(input, init);
+}
 // q3 (url, options, params) → react-query options: the same query key, never enabled.
 export function useApiQueryOptions(url, options, params) {
   const { queryKey, body, forceExplicitCache, additionalPermittedStatusCode, responseType, headers, custom3pCompatible, method, timeoutMs,

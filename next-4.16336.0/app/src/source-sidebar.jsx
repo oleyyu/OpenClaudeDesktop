@@ -1,5 +1,5 @@
 import { sidebarComposerFocus } from './sidebar-open-model.mjs';
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { registerNavMultiMenu } from "./sidebar-multi-menu-bridge.mjs"; // U-29
 import { Icon } from "./icons";
 import { ToolButton } from "./code-ui";
@@ -12,7 +12,8 @@ import { SourceSpark } from "./source-spark.jsx";
 // hoverable false itself, the 4.16336.0 default). Kept on view-tabs: the group-heading Add glyphs, which sit in rows whose
 // controls read the sections' view-tabs compact density (source-sidebar-sections Shift, SidebarRowControl).
 import { CdsIcon } from "./generated/view-tabs/index.js";
-import { CdsAvatar, CdsButton, CdsTooltip } from "./cds-core.mjs";
+import { CdsAvatar, CdsButton, CdsTooltip, store_shared92_Y as officialFrameStore } from "./cds-core.mjs";
+import { navGroupRecord, navSections } from "./sidebar-nav-sections.mjs";
 import { SidebarRowControl } from "./generated/code-current/sidebar-row-control.mjs";
 import { staticComposerBootFade } from "./generated/app-switch/boot-fade.mjs";
 import { hostGrowthBookFlag } from "./host-growthbook.mjs";
@@ -140,6 +141,13 @@ function Submenu({ label, detail, active, children, onOpenChange }) {
       trailing={detail ? <span className={"source-menu-detail" + (active ? " is-active" : "")}>{detail}</span> : undefined}>{label}</SourceMenu.SubmenuTrigger>
     <SourceMenu.Popup label={label}>{children}</SourceMenu.Popup>
   </SourceMenu.Submenu>;
+}
+
+// code-bugcheck sidebar-1: the host's row menus file the official nav's sessions into its own sections (sidebar-nav-sections.mjs).
+/** The Code custom sections, re-read as the frame store changes. */
+export function useNavSections(store = officialFrameStore) {
+  const groups = useSyncExternalStore(store.subscribe, () => navGroupRecord(store), () => null);
+  return useMemo(() => navSections.groups(store), [groups, store]); // eslint-disable-line react-hooks/exhaustive-deps -- re-read on its record
 }
 
 export function SourceSidebarFilterMenu({ preferences, onChange, onClose, knownFolders = [], customGroups = [], showMetadataOption = true }) {
@@ -988,6 +996,8 @@ export function SourceSidebar({
   slot,
 }) {
   const overlaySlot = slot === "overlays";
+  // sidebar-1: the official nav's custom sections, for the multi menu it opens (navMultiMenu, menu.multiRows).
+  const navGroups = useNavSections();
   const frameSlot = slot === "nav-body" || overlaySlot;
   const toasts = useSourceToasts();
   const intl = useStartIntl();
@@ -1222,8 +1232,10 @@ export function SourceSidebar({
   const sectionDialog = useRef(null);
   const openSectionDialog = () => sectionDialog.current?.();
   // A section made for sessions (the row menus' "New section"): created with them, as shared-20 rx files the row.
-  const createSectionWith = (name, targets) => {
+  const createSectionWith = (name, targets, dialog) => {
     const ids = targets?.map((session) => session.id);
+    // sidebar-1: a section for the official nav's selection is the nav's own (addSection), and settles that selection.
+    if (dialog?.nav) { navSections.create(name, ids ?? []); dialog.onSettled?.(); return; }
     Promise.resolve(onSectionAction ? onSectionAction("add", { name, ...(ids?.length ? { sessionIds: ids } : {}) }) : onCreateGroup?.(name, ids?.[0], ids))
       .catch((reason) => notifyError(reason));
     if (targets?.length > 1) setSelectionState(clearSelection);
@@ -2288,10 +2300,11 @@ export function SourceSidebar({
       {menu.kind === "foreign-session" && <SourceSidebarForeignSessionMenu session={menu.session}
         core={foreignCoreOf(menu.session, runningCore)} metadata={sessionMetadata[menu.session.id]} onClose={() => setMenu(null)}
         onOpen={(target) => onOpen?.(target.id)} onAction={runAction} />}
-      {menu.kind === "session" && !(mode === "chat" && !menu.multi) && !(mode !== "code" && menu.multi) && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={customGroups}
+      {menu.kind === "session" && !(mode === "chat" && !menu.multi) && !(mode !== "code" && menu.multi) && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={menu.multiRows ? navGroups : customGroups}
         state={state} onAction={runAction} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.session.id)}
         unarchiving={!!unarchiving?.has?.(menu.session.id)}
-        onCreateGroup={onCreateGroup ? (targets) => setGroupDialog({ kind: "create", sessions: targets }) : undefined} sectionCopy={sectionsModel ? sectionMessages : null}
+        onCreateGroup={menu.multiRows ? (targets) => setGroupDialog({ kind: "create", sessions: targets, nav: true, onSettled: menu.onSettled })
+          : onCreateGroup ? (targets) => setGroupDialog({ kind: "create", sessions: targets }) : undefined} sectionCopy={sectionsModel ? sectionMessages : null}
         onDelete={(target) => requestDelete([target])} onFork={(target) => runAction("fork", target)} forkUnavailable={forkUnavailable}
         pinnedSiblings={pinnedIds} editors={editors} shareable={shareable} windowActions={menu.multi ? null : windowActions}
         projectItems={mode === "cowork" && !menu.multi && Array.isArray(localProjects) ? <SourceChatProjectMenuItems kind="cowork" projects={localProjects} // w13-close-chat-projects-memory: fm's move-to-space (a Cowork row)
@@ -2310,7 +2323,12 @@ export function SourceSidebar({
           return { count: rows.length, sessions: rows, models: bulkModels,
             pin: pin ? { ...pin, sessions: pinTargets(rows, sessionMetadata, true) } : null,
             unpin: unpin ? { ...unpin, sessions: pinTargets(rows, sessionMetadata, false) } : null,
-            onBulk: (action, targets, payload) => { menu.onSettled?.(); return action === "delete" ? requestDelete(targets) : runBulk(action, targets, payload); } };
+            onBulk: (action, targets, payload) => {
+              menu.onSettled?.();
+              // sidebar-1: the nav's selection files into the nav's own sections (the official store).
+              if (menu.multiRows && action === "move-to-group") { navSections.move(targets.map((session) => session.id), payload?.groupId ?? null); return undefined; }
+              return action === "delete" ? requestDelete(targets) : runBulk(action, targets, payload);
+            } };
         })() : undefined} />}
       {menu.kind === "group" && (() => {
         const group = menu.group, custom = groupMenuKind(group) === "custom";
@@ -2359,10 +2377,11 @@ export function SourceSidebar({
       })()}
     </SourceSidebarMenu></SidebarListContext.Provider>}
     {/* R3-sections: shared-20 xx for a section made for sessions (row menus), dx's own for the header / blank-area menus. */}
-    {sectionsModel && <CreateGroupDialog isOpen={!!groupDialog} onClose={() => setGroupDialog(null)} onSubmit={(name) => createSectionWith(name, groupDialog?.sessions)} />}
+    {sectionsModel && <CreateGroupDialog isOpen={!!groupDialog} onClose={() => setGroupDialog(null)} onSubmit={(name) => createSectionWith(name, groupDialog?.sessions, groupDialog)} />}
     {!sectionsModel && shownGroupDialog.value && <GroupNameDialog key={`group-${shownGroupDialog.key}`} open={shownGroupDialog.open} onExited={shownGroupDialog.onExited}
       switchesToCustom={mode === "cowork" ? coworkGroupBy(hubView.groupBy) !== "custom" : preferences.groupBy !== "custom"} onClose={() => setGroupDialog(null)} onSubmit={async (name) => {
         const dialog = shownGroupDialog.value;
+        if (dialog.nav) { createSectionWith(name, dialog.sessions, dialog); return; }
         await onCreateGroup(name, dialog.sessions?.[0]?.id, dialog.sessions?.map((session) => session.id));
         // w13-close-cowork-sidebar: ck.createAndSwitch on the Cowork list switches its own grouping (groupByByMode.cowork).
         if (mode === "cowork") hubViewStore.setGroupBy("cowork", "custom");

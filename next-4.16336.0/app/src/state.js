@@ -250,7 +250,7 @@ function hydrate(state, action) {
   // thread/turns/list; live entries for turns absent from this page are kept.
   state = withTurnTimes(state, action.id, turnsList);
   const snapshot = turnsList.flatMap((turn) =>
-    (turn.items || []).map((item) => ({ ...item, ...(item.type === "contextCompaction" ? {status:turn.status} : {}), turnId: turn.id })),
+    (turn.items || []).map((item) => ({ ...item, ...(item.type === "contextCompaction" ? {status:item.status === "failed" || item.error ? "failed" : turn.status} : {}), turnId: turn.id })), // P2-14: a compaction the core says failed stays failed
   );
   const hasBaseline = owns(action, "baselineItems");
   let items = snapshot;
@@ -1325,7 +1325,7 @@ export function reduce(state, action) {
       ? (Number.isFinite(p.startedAtMs) ? { startedAtMs: p.startedAtMs } : {})
       : (Number.isFinite(p.completedAtMs) && !(thought && Number.isFinite(items[found]?.completedAtMs)) ? { completedAtMs: p.completedAtMs } : {});
     const resolvedTurnId = p.turnId || state.active[id] || items[found]?.turnId;
-    const item = { ...p.item, ...lifecycle, ...(p.item.type === "contextCompaction" ? { status: e.method === "item/started" ? "inProgress" : (p.item.status || "completed") } : {}), ...(resolvedTurnId ? { turnId: resolvedTurnId } : {}) };
+    const item = { ...p.item, ...lifecycle, ...(p.item.type === "contextCompaction" ? { status: e.method === "item/started" ? "inProgress" : (p.item.status || (p.item.error ? "failed" : "completed")) } : {}), ...(resolvedTurnId ? { turnId: resolvedTurnId } : {}) };
     // A compaction remembers how full the context was when it started (the session's last thread/tokenUsage), so its
     // marker can say what it saved once the core re-sends the usage (withCompactionAfter). A local observation only.
     if (p.item.type === "contextCompaction" && e.method === "item/started" && !Number.isFinite(items[found]?.preTokens)) {
@@ -1333,7 +1333,10 @@ export function reduce(state, action) {
       if (before > 0) item.preTokens = before;
     }
     if (found < 0) next.push(item);
-    else next[found] = { ...next[found], ...item };
+    else next[found] = { ...next[found], ...item,
+      // P1-7: a core may announce a running item again when its arguments arrive (item/started under the same id): the
+      // output streamed so far stays when that announcement carries none.
+      ...(e.method === "item/started" && item.type === "commandExecution" && !item.aggregatedOutput && typeof next[found].aggregatedOutput === "string" && next[found].aggregatedOutput ? { aggregatedOutput: next[found].aggregatedOutput } : {}) };
     if (thought && e.method === "item/started") delete next[found < 0 ? next.length - 1 : found].completedAtMs;
     delete next[found < 0 ? next.length - 1 : found][connectionInterrupted];
     delete next[found < 0 ? next.length - 1 : found][connectionInterruptedAt];

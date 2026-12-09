@@ -56,23 +56,92 @@ const colorPattern = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
 function validStyle(style) {
   return style && typeof style === "object" && typeof style.color === "string" && colorPattern.test(style.color)
     && Number.isInteger(style.fontStyle) && style.fontStyle >= 0 && style.fontStyle <= 15
+    && Object.keys(style).length === 2
     && Object.keys(style).every((key) => key === "color" || key === "fontStyle");
 }
+
+export function isValidToken(token) {
+  return Boolean(
+    token &&
+    typeof token === "object" &&
+    typeof token.text === "string" &&
+    token.text.length > 0 &&
+    validStyle(token.light) &&
+    validStyle(token.dark) &&
+    Object.keys(token).length === 3 &&
+    Object.keys(token).every((key) => key === "text" || key === "light" || key === "dark"),
+  );
+}
+
+function jsonStringUnits(text) {
+  let units = 2 + text.length;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x22 || code === 0x5c || code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d) {
+      units += 1;
+    } else if (code < 0x20) {
+      units += 5;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+      else units += 5;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      units += 5;
+    }
+  }
+  return units;
+}
+
+function styleJsonUnits(style) {
+  return 25 + style.color.length + (style.fontStyle >= 10 ? 2 : 1);
+}
+
+export function tokenJsonUnits(token) {
+  return 26 + jsonStringUnits(token.text) + styleJsonUnits(token.light) + styleJsonUnits(token.dark);
+}
+
+export function tokensUtf16Bytes(tokenCount, sumTokenJsonUnits) {
+  return (tokenCount === 0 ? 2 : 1 + tokenCount + sumTokenJsonUnits) * 2;
+}
+
 export function validateTokens(tokens, original) {
   if (!Array.isArray(tokens) || tokens.length > HIGHLIGHT_LIMITS.maxTokens) return false;
   let offset = 0;
+  let jsonUnits = 0;
   for (const token of tokens) {
-    if (!token || typeof token.text !== "string" || !token.text.length
-      || !validStyle(token.light) || !validStyle(token.dark)
-      || !Object.keys(token).every((key) => key === "text" || key === "light" || key === "dark")
-      || !original.startsWith(token.text, offset)) return false;
+    if (!isValidToken(token) || !original.startsWith(token.text, offset)) return false;
     offset += token.text.length;
     if (offset > original.length) return false;
+    jsonUnits += tokenJsonUnits(token);
   }
-  return offset === original.length && JSON.stringify(tokens).length * 2 <= HIGHLIGHT_LIMITS.maxResultBytes;
+  return offset === original.length && tokensUtf16Bytes(tokens.length, jsonUnits) <= HIGHLIGHT_LIMITS.maxResultBytes;
 }
 
+export const STREAM_LINES_SYMBOL = Symbol.for("openclaude.streamHighlightLines");
+
+export function splitTokensIntoLines(tokens) {
+  if (!Array.isArray(tokens)) return null;
+  if (tokens.length === 0) return [];
+  const lines = [];
+  let current = [];
+  for (const token of tokens) {
+    current.push(token);
+    if (typeof token?.text === "string" && token.text.endsWith("\n")) {
+      lines.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
+}
+
+const TOKEN_CSS_CACHE = new WeakMap();
+
 export function tokenCSS(token) {
+  if (token && typeof token === "object") {
+    const cached = TOKEN_CSS_CACHE.get(token);
+    if (cached !== undefined) return cached;
+  }
   const values = {};
   for (const theme of ["light", "dark"]) {
     const { color, fontStyle } = token[theme];
@@ -81,5 +150,9 @@ export function tokenCSS(token) {
     values[`--sch-${theme}-weight`] = fontStyle & 2 ? "bold" : "normal";
     values[`--sch-${theme}-decoration`] = [fontStyle & 4 ? "underline" : "", fontStyle & 8 ? "line-through" : ""].filter(Boolean).join(" ") || "none";
   }
-  return values;
+  const frozen = Object.freeze(values);
+  if (token && typeof token === "object") {
+    TOKEN_CSS_CACHE.set(token, frozen);
+  }
+  return frozen;
 }

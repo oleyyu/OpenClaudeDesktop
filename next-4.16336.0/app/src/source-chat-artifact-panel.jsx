@@ -56,7 +56,8 @@ export function officialArtifact(summary, shown = null) {
 }
 
 // w13-chatui-artifact-inline: `initialVersion`, the version an artifact block opened (cc1aae219 Y3 onOpenArtifact(id, message, versionUuid)).
-export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVersion = null, refreshKey = 0, onClose, onNotice, onSelect, initialData = null, initialList = null, overlay = false }) {
+// `listKey` changes whenever any artifacts call of the thread completes (a new artifact joins the switcher's rows).
+export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVersion = null, refreshKey = 0, listKey = 0, onClose, onNotice, onSelect, initialData = null, initialList = null, overlay = false }) {
   const opened = Number.isInteger(initialVersion) ? initialVersion : null;
   const [version, setVersion] = useState(opened);
   const [data, setData] = useState(initialData), [error, setError] = useState('');
@@ -80,8 +81,16 @@ export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVer
     let active = true;
     Promise.resolve(call('chat-artifacts', { action: 'list', threadId })).then((rows) => { if (active && Array.isArray(rows)) setList(rows); }, () => {});
     return () => { active = false; };
-  }, [call, threadId, refreshKey]);
+  }, [call, threadId, refreshKey, listKey]);
   const shown = data && data.id === artifactId ? data : null;
+  // The root is hidden while nothing is shown (chat-24), so a read failure with no artifact on screen would be drawn in
+  // a 0x0 box: the opener's notice says it instead and the panel closes (a later click reads again).
+  const notifyRef = useRef(null); notifyRef.current = { onNotice, onClose };
+  useEffect(() => {
+    if (!error || shown) return;
+    notifyRef.current.onNotice?.(error, 'danger');
+    notifyRef.current.onClose?.();
+  }, [error, !!shown]);
   const renderer = shown ? artifactRenderer(shown) : null;
   const caps = shown ? artifactViewCapabilities(shown.type) : null;
   const showRaw = !caps?.canRenderNormal || viewing === 'raw';

@@ -10,6 +10,7 @@
 // codeDesktop/stats/read (Codex); the DeepSeek core folds the full session history.
 const USAGE_FIELDS = { input: "inputTokens", output: "outputTokens", cached: "cachedInputTokens", cacheWrite: "cacheWriteInputTokens" };
 const LEDGER_VERSION = 2;
+const MAX_RECORDED_ITEM_IDS = 256;
 const count = (value) => (Number.isFinite(value) ? value : 0);
 function upgradeDay(entry) {
   if (entry.v === LEDGER_VERSION) return;
@@ -43,6 +44,9 @@ function recordActivity(config, event, now = new Date()) {
     // Threads that already carried recorded messages are never re-counted.
     const firstObserved = p.item.type === "userMessage" && stats.ids.length === 0 && !stats.sessionDay;
     stats.ids.push(p.item.id);
+    if (stats.ids.length > MAX_RECORDED_ITEM_IDS) {
+      stats.ids.splice(0, stats.ids.length - MAX_RECORDED_ITEM_IDS);
+    }
     stats.messages++;
     const entry = day();
     entry.messages++;
@@ -59,10 +63,15 @@ function recordActivity(config, event, now = new Date()) {
     const total = totals?.totalTokens;
     if (!Number.isFinite(total)) return false;
     // A pre-ledger/resumed thread's cumulative total is a baseline, not today's spend.
+    const prevTokens = stats.tokens;
+    const prevObservedTokens = stats.observedTokens;
     const baseline = stats.observedTokens ?? stats.tokens ?? total;
     const totalDelta = Math.max(0, total - baseline);
-    stats.tokens = Math.max(stats.tokens || 0, total);
-    stats.observedTokens = Math.max(baseline, total);
+    const nextTokens = Math.max(stats.tokens || 0, total);
+    const nextObservedTokens = Math.max(baseline, total);
+    let mutated = nextTokens !== prevTokens || nextObservedTokens !== prevObservedTokens;
+    stats.tokens = nextTokens;
+    stats.observedTokens = nextObservedTokens;
     const charge = (tokens, usage) => {
       if (!tokens && !usage) return;
       const entry = day();
@@ -84,6 +93,7 @@ function recordActivity(config, event, now = new Date()) {
     }
     // Without the input/output breakdown there is no cache to exclude: the total is the spend.
     if (!Number.isFinite(usage.input) || !Number.isFinite(usage.output)) {
+      if (!totalDelta && !mutated) return false;
       charge(totalDelta, null);
       return true;
     }
@@ -96,12 +106,17 @@ function recordActivity(config, event, now = new Date()) {
     for (const [key, value] of Object.entries(usage)) {
       const previous = Number.isFinite(observed[key]) ? observed[key] : value;
       deltas[key] = Math.max(0, value - previous);
-      observed[key] = Math.max(previous, value);
+      const nextValue = Math.max(previous, value);
+      if (observed[key] !== nextValue) {
+        observed[key] = nextValue;
+        mutated = true;
+      }
     }
     // Δ(input − cached − cache writes) + Δoutput: prefix-cache hits are not new tokens.
     const input = Math.max(0, deltas.input - (deltas.cached || 0) - (deltas.cacheWrite || 0));
-    if (input || deltas.output || deltas.cached) charge(input + deltas.output, { input, output: deltas.output, cached: deltas.cached || 0 });
-    return true;
+    const charged = Boolean(input || deltas.output || deltas.cached);
+    if (charged) charge(input + deltas.output, { input, output: deltas.output, cached: deltas.cached || 0 });
+    return mutated || charged;
   }
   return false;
 }

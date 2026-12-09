@@ -41,7 +41,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { RpcError, invalidParams } from '../transport.js'
 import { CLAUDE_AGENT, errorInfoOfV2, isDefaultTitle, markClaudeSignIn, planOf, tokenBreakdown, addBreakdown, emptyBreakdown } from '../projection.js'
-import { appToolsPrefix } from '../app-tools.js'
+import { appToolsPrefix, rewriteAppToolReminder } from '../app-tools.js'
 import { isReadOnlyMode } from '../policy.js'
 import { splitModel } from '../models.js'
 import { LiveAdapterV2, messageIdOfEvent, newMessageId, promptBodyV2, promptInputV2, retryNoticeV2 } from './live.js'
@@ -146,7 +146,7 @@ export const THREAD_V2 = {
     const firstText = (Array.isArray(params.input) ? params.input : []).find((item) => item?.type === 'text' && typeof item.text === 'string')?.text ?? ''
     if (!this.store.get(this.id).preview && firstText) this.store.update(this.id, { preview: firstText.slice(0, 200) })
     if (prompt.command) return this.commandV2(params, prompt)
-    return this.postTurnV2(newMessageId(), 'turn', params.input, promptBodyV2(prompt))
+    return this.postTurnV2(newMessageId(), 'turn', params.input, promptBodyV2(prompt, { appTools: this.bridge.appTools }))
   },
 
   /**
@@ -219,7 +219,9 @@ export const THREAD_V2 = {
     const name = prompt.command
     const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const separated = params.input.some((item) => item?.type === 'skill' && item.commandArgumentsSeparated === true)
-    const args = separated ? prompt.text : prompt.text.replace(new RegExp(`^\\s*/${escapedName}(?:[ \t]+|(?=\\n|$))`, 'i'), '')
+    // The app's own reminder in front of the input (v2/live.js promptInputV2 `reminder`) is no argument of the command.
+    const typed = prompt.reminder ? prompt.body : prompt.text
+    const args = separated ? typed : typed.replace(new RegExp(`^\\s*/${escapedName}(?:[ \t]+|(?=\\n|$))`, 'i'), '')
     this.held = true
     const events = []
     let wake
@@ -230,6 +232,12 @@ export const THREAD_V2 = {
       for (const event of events) this.onEventV2(event)
     }
     try {
+      // It goes in as a synthetic input of its own, ahead of the command's prompt and delivered with it (resume false:
+      // it starts nothing by itself). One v2 refused is left out: the command still gets its arguments as typed.
+      if (prompt.reminder) {
+        await api.post(route(this, '/synthetic'), { text: rewriteAppToolReminder(prompt.reminder, this.bridge.appTools), delivery: 'steer', resume: false })
+          .catch((error) => this.bridge.log(`command reminder ${this.id}: ${error?.message ?? error}`))
+      }
       await api.post(route(this, '/command'), { name, text: args, ...(prompt.files.length ? { files: prompt.files } : {}), ...(prompt.skills.length ? { skills: prompt.skills } : {}), delivery: 'steer' })
     } catch (error) {
       replay()
@@ -283,7 +291,7 @@ export const THREAD_V2 = {
     this.pendingSteersV2.set(id, { turnId: active.id, clientId: typeof params.clientUserMessageId === 'string' && params.clientUserMessageId ? params.clientUserMessageId.slice(0, 200) : null })
     this.ownInboxV2.add(id)
     try {
-      await api.post(route(this, '/prompt'), { id, ...promptBodyV2(prompt), delivery: 'steer' })
+      await api.post(route(this, '/prompt'), { id, ...promptBodyV2(prompt, { appTools: this.bridge.appTools }), delivery: 'steer' })
     } catch (error) {
       this.inboxGoneV2(id)
       throw error
@@ -412,16 +420,37 @@ export const THREAD_V2 = {
         this.planCardV2?.abort('Turn interrupted.')
       }
       await this.dropInboxV2(inbox, api)
-      // Nothing was running: an undelivered prompt can close once its inbox entry was deleted.
+      // Nothing was running. An undelivered prompt can close once its inbox entry was deleted. A turn whose prompt was
+      // delivered ran, and its run ended as the Stop was sent: its end, not read yet, closes it with the outcome v2
+      // recorded (as a reload shows it), not as interrupted (stoppedAfterEndV2 when that end never comes).
       if (!interrupted && active && this.activeTurn === active) {
-        this.interrupted = true
-        this.finishTurn()
+        if (!inbox.includes(active.id) && active.kind !== 'shell') this.stoppedAfterEndV2(active)
+        else {
+          this.interrupted = true
+          this.finishTurn()
+        }
       }
       return true
     } finally {
       this.interruptingV2 = null
       setImmediate(() => this.startNext())
     }
+  },
+
+  /**
+   * A Stop that found nothing running in a turn that ran: the execution's end is on its way. Should it not come (the
+   * stream down), the session is read again, which closes a turn v2 no longer runs; one still open and idle after
+   * that is closed as interrupted, as before.
+   */
+  stoppedAfterEndV2(active) {
+    const timer = setTimeout(async () => {
+      if (this.closed || this.activeTurn !== active) return
+      await this.reload().catch((error) => this.bridge.log(`stop reload ${this.id}: ${error?.message ?? error}`))
+      if (this.closed || this.activeTurn !== active || this.busy) return
+      this.interrupted = true
+      this.finishTurn()
+    }, this.bridge.v2.stopSettleMs ?? 1500)
+    timer.unref?.()
   },
 
   /** The bridge's own inputs still in the session's inbox (an interrupt keeps them): deleted, as if never sent. */
@@ -702,9 +731,15 @@ export const THREAD_V2 = {
       if (!partID) { if (entry.info.role === 'assistant') this.stepUsageV2(entry, turnId); continue }
       const part = entry.parts.find((candidate) => candidate.id === partID)
       if (!part || !turnId) continue
-      // The streaming input is raw JSON. Publish shell and todowrite once their arguments are available.
-      if (part.type === 'tool' && (part.tool === 'shell' || part.tool === 'todowrite') && part.state?.status === 'pending') continue
+      // A call is announced when its input starts to stream (raw JSON: no arguments yet), in the order a reload lists
+      // them; a shell or plan call is announced again with its arguments (reannounceV2).
       const items = this.projector.itemsOf(part, entry)
+      // A compaction that failed is no compaction: its item ends failed, with why (as a reload shows it).
+      if (part.type === 'compaction' && items[0] && part.status === 'failed') {
+        const reason = errorInfoOfV2(entry.info.error)
+        const status = reason || !entry.info.error ? 'failed' : 'interrupted'
+        items[0] = { ...items[0], status: items[0].status ?? status, ...(items[0].error || status !== 'failed' ? {} : { error: reason ?? { message: 'The compaction failed.', codexErrorInfo: 'other', additionalDetails: null, misalignment: null } }) }
+      }
       const done = part.type === 'tool' ? ['completed', 'error'].includes(part.state?.status)
         : part.type === 'compaction' ? part.status !== 'running'
           : ended === true || Boolean(part.time?.end)
@@ -716,7 +751,10 @@ export const THREAD_V2 = {
         this.compactPreTokensV2 = null
         const staticTokens = this.staticBreakdownTokensV2()
         const summaryTokens = typeof part.summary === 'string' && part.summary ? Math.ceil(part.summary.length / 4) : 0
-        const rawPost = staticTokens + summaryTokens
+        // What v2 keeps verbatim beside the summary (compaction.ts: the messages from metadata.keepID on) is still in
+        // the context. Unknown (no keepID: a native compaction): no estimate is given, the next step's usage says.
+        const keptTokens = this.compactionKeptTokensV2(messageID)
+        const rawPost = keptTokens === null ? 0 : staticTokens + summaryTokens + keptTokens
         const postTokens = rawPost > 0
           ? (preTokens !== null ? (rawPost < preTokens ? rawPost : Math.max(0, preTokens - 1)) : rawPost)
           : null
@@ -728,7 +766,10 @@ export const THREAD_V2 = {
         }
         if (preTokens !== null && postTokens !== null && postTokens < preTokens) postCompactionTokens = postTokens
       }
-      for (const item of items) this.emitItem(turnId, item, { done })
+      for (const item of items) {
+        if (part.type === 'tool' && !done && part.state?.status !== 'pending' && (part.tool === 'shell' || this.isPlanToolV2(part.tool))) this.reannounceV2(turnId, item)
+        this.emitItem(turnId, item, { done })
+      }
       if (postCompactionTokens !== null) {
         this.lastContextUsed = postCompactionTokens
         const reduced = { ...emptyBreakdown(), totalTokens: postCompactionTokens, inputTokens: postCompactionTokens }
@@ -742,6 +783,62 @@ export const THREAD_V2 = {
           if (Array.isArray(todos)) this.emit('turn/plan/updated', { threadId: this.id, turnId, explanation: null, plan: planOf(todos) })
         }
       }
+    }
+  },
+
+  /**
+   * A shell or plan call announced while its input streamed (no command, no arguments) now has them: item/started
+   * again, once, the app merging it into the item by id. emitItem re-announces an open item whose fields changed where
+   * it does that itself; it then finds the item as announced here and adds nothing.
+   */
+  reannounceV2(turnId, item) {
+    const state = this.items.get(item.id)
+    if (!state?.started || state.completed || state.argumentsV2 || !state.item) return
+    state.argumentsV2 = true
+    if (JSON.stringify(state.item) === JSON.stringify(item)) return
+    state.item = item
+    const open = item.type === 'commandExecution' ? { ...item, aggregatedOutput: null, status: 'inProgress' } : { ...item, ...(item.status ? { status: 'inProgress' } : {}) }
+    this.emit('item/started', { item: open, threadId: this.id, turnId })
+  },
+
+  /**
+   * Estimated tokens of what a completed compaction kept verbatim beside its summary: the messages from its
+   * metadata.keepID up to it (compaction.ts splitConversation), by their text, tool inputs and results. null when it
+   * names none (or the message is not among the live ones): nothing to estimate from.
+   */
+  compactionKeptTokensV2(messageID) {
+    const list = [...this.liveV2().raw.values()]
+    const end = list.findIndex((message) => message.id === messageID)
+    const keepID = end >= 0 ? list[end].metadata?.keepID : null
+    const start = typeof keepID === 'string' && keepID ? list.findIndex((message) => message.id === keepID) : -1
+    if (start < 0 || start > end) return null
+    const size = (value) => (typeof value === 'string' ? value.length : 0)
+    let chars = 0
+    for (const message of list.slice(start, end)) {
+      if (message.type === 'user' || message.type === 'synthetic' || message.type === 'skill') chars += size(message.text)
+      if (message.type !== 'assistant') continue
+      for (const item of Array.isArray(message.content) ? message.content : []) {
+        if (item?.type === 'text' || item?.type === 'reasoning') chars += size(item.text)
+        if (item?.type !== 'tool') continue
+        chars += isRecord(item.state?.input) ? JSON.stringify(item.state.input).length : size(item.state?.input)
+        for (const content of Array.isArray(item.state?.content) ? item.state.content : []) if (content?.type === 'text') chars += size(content.text)
+      }
+    }
+    return Math.ceil(chars / 4)
+  },
+
+  /**
+   * After a resync's reload, before its held events: what began or ended in the open turn while the stream was down is
+   * announced from the reloaded history (emitItem leaves alone what the app was already told), so the app need not
+   * wait for its own next reload. A text or reasoning is over once its step is, or something follows it in the step.
+   */
+  catchUpV2() {
+    const active = this.activeTurn
+    if (!active) return
+    for (const entry of [...this.projector.messages.values()]) {
+      if (entry.info.role !== 'assistant' || this.turnOf.get(entry.info.id) !== active.id) continue
+      const over = entry.info.time?.completed != null
+      entry.parts.forEach((part, index) => { if (part?.id) this.emitChangesV2([{ messageID: entry.info.id, partID: part.id, done: over || index < entry.parts.length - 1 }]) })
     }
   },
 
@@ -770,6 +867,7 @@ export const THREAD_V2 = {
     try {
       await this.reload()
       reloaded = true
+      if (!this.closed) { try { this.catchUpV2() } catch (error) { this.bridge.log(`resync catch-up ${this.id}: ${error?.stack || error}`) } }
     } finally {
       this.releaseV2()
     }

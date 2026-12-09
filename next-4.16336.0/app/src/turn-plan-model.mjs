@@ -251,6 +251,36 @@ export function codeTurnTail({ items, latestPromptId, activeTurnId = null, turnE
 }
 
 /**
+ * P2-13: the right-side Plan pane's task list. In a session whose list is update_plan's, it is the floating card's
+ * (codeTurnTail(...).plan over the same items), in the pane's shape ([{step, status}], Codex's status names), so the two
+ * never disagree; with no turn running, a step left in progress shows as pending (as the reducer settles state.plans
+ * on turn/completed). Any other session keeps the plan the core reported (state.plans).
+ */
+const panePlans = new Map();
+export function panePlanOf(state, sessionId) {
+  const reported = state?.plans?.[sessionId];
+  const items = sessionId ? state?.items?.[sessionId] : null;
+  if (!Array.isArray(items)) return reported;
+  const active = state.active?.[sessionId] ?? null;
+  const inputs = [items, reported, active, state.turnErrors?.[sessionId] ?? null, state.interruptedTurns?.[sessionId] ?? null, state.agentLifecycle ?? null];
+  const hit = panePlans.get(sessionId);
+  if (hit && hit.inputs.every((value, index) => value === inputs[index])) return hit.value;
+  let value = reported;
+  if (items.some((item) => turnToolOf(item) === "update_plan")) {
+    const latestPromptId = items.findLast((item) => item?.type === "userMessage" && item.id)?.id;
+    const tail = codeTurnTail({ items, latestPromptId, activeTurnId: active, turnErrors: inputs[3], interruptedTurns: inputs[4], agentLifecycle: inputs[5] ?? {} });
+    if (Array.isArray(tail.plan)) {
+      const next = tail.plan.map((step) => ({ step: str(step.content), status: step.status === "completed" ? "completed" : step.status === "in_progress" && active ? "inProgress" : "pending" }));
+      const same = Array.isArray(hit?.value) && hit.value.length === next.length && next.every((step, index) => step.step === hit.value[index].step && step.status === hit.value[index].status);
+      value = same ? hit.value : next;
+    }
+  }
+  if (panePlans.size >= 8 && !panePlans.has(sessionId)) panePlans.delete(panePlans.keys().next().value);
+  panePlans.set(sessionId, { inputs, value });
+  return value;
+}
+
+/**
  * c4ea84cb3 zr: prompt id → the receipt (Rr) of the wrap_up that settled the turn before that prompt, for every prompt
  * row (the host's userMessage items), unless its call was dismissed (wr: dismissed wrap-up call ids). zr also files the
  * calls of turns a non-bubble user row opens (opensTurn / calls); every host prompt is a bubble, so Ir runs over the
@@ -269,8 +299,58 @@ export function settledWrapUps(items, { activeTurnId = null, turnErrors = null, 
   return out;
 }
 
+const PROMPT_ROW_CACHE = new WeakMap();
+const LEGACY_WRAP_ROW_CACHE = new WeakMap();
+const SETTLED_TURN_BOX_CACHE = new WeakMap();
+
+function capturePromptContentSig(content) {
+  if (!Array.isArray(content)) return null;
+  return content.map((part) => [part, part?.type, part?.text]);
+}
+
+function matchesPromptContentSig(sig, content) {
+  if (!Array.isArray(content)) return sig === null;
+  if (!sig || sig.length !== content.length) return false;
+  for (let i = 0; i < sig.length; i++) {
+    const part = content[i];
+    if (!Object.is(sig[i][0], part) || !Object.is(sig[i][1], part?.type) || !Object.is(sig[i][2], part?.text)) return false;
+  }
+  return true;
+}
+
+function sameReceiptValue(a, b, depth = 0) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (depth >= 4) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!sameReceiptValue(a[i], b[i], depth + 1)) return false;
+    }
+    return true;
+  }
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+    if (!sameReceiptValue(a[key], b[key], depth + 1)) return false;
+  }
+  return true;
+}
+
 /** A prompt item as the transcript row c96d752d0 dN reads ({id, author:"user", items:[{kind:"text", id, text}]}). */
 export function promptRowOf(item) {
+  if (record(item)) {
+    const hit = PROMPT_ROW_CACHE.get(item);
+    if (hit && Object.is(hit.id, item.id) && Object.is(hit.content, item.content) && matchesPromptContentSig(hit.contentSig, item.content)) {
+      return hit.value;
+    }
+    const value = { id: str(item.id), author: "user", items: userText(item).map((part, index) => ({ kind: "text", id: `${str(item.id)}-t${index}`, text: part.text })) };
+    PROMPT_ROW_CACHE.set(item, { id: item.id, content: item.content, contentSig: capturePromptContentSig(item.content), value });
+    return value;
+  }
   return { id: str(item?.id), author: "user", items: userText(item).map((part, index) => ({ kind: "text", id: `${str(item?.id)}-t${index}`, text: part.text })) };
 }
 
@@ -289,6 +369,41 @@ function markPlanSuperseded(item) {
     supersededTodoClones.set(item, marked);
   }
   return marked;
+}
+
+function memoizeLegacyWrapRow(item, text) {
+  const rowId = `${item.id}-wrap`;
+  if (record(item)) {
+    const hit = LEGACY_WRAP_ROW_CACHE.get(item);
+    if (hit && Object.is(hit.id, rowId) && Object.is(hit.text, text) && Object.is(hit.turnId, item.turnId)) {
+      return hit;
+    }
+    const row = { id: rowId, type: "agentMessage", text, turnId: item.turnId };
+    LEGACY_WRAP_ROW_CACHE.set(item, row);
+    return row;
+  }
+  return { id: rowId, type: "agentMessage", text, turnId: item?.turnId };
+}
+
+function memoizeSettledTurnBoxRow(item, receipt) {
+  const rowId = `turn-box-${item.id}`;
+  const promptRow = promptRowOf(item);
+  if (record(item)) {
+    const hit = SETTLED_TURN_BOX_CACHE.get(item);
+    if (
+      hit &&
+      Object.is(hit.id, rowId) &&
+      Object.is(hit.turnId, item.turnId) &&
+      Object.is(hit.settledTurnBox.promptRow, promptRow) &&
+      sameReceiptValue(hit.settledTurnBox.wrapUp, receipt)
+    ) {
+      return hit;
+    }
+    const row = { id: rowId, turnId: item.turnId, settledTurnBox: { wrapUp: receipt, promptRow } };
+    SETTLED_TURN_BOX_CACHE.set(item, row);
+    return row;
+  }
+  return { id: rowId, turnId: item?.turnId, settledTurnBox: { wrapUp: receipt, promptRow } };
 }
 
 export function withTurnBoxRows(items, settled = null) {
@@ -311,11 +426,11 @@ export function withTurnBoxRows(items, settled = null) {
     if (tool === "update_plan") continue;
     if (tool === "wrap_up") {
       const text = legacyWrapUpText(toolArgs(item));
-      if (text !== undefined) out.push({ id: `${item.id}-wrap`, type: "agentMessage", text, turnId: item.turnId });
+      if (text !== undefined) out.push(memoizeLegacyWrapRow(item, text));
       continue;
     }
     const receipt = item?.type === "userMessage" ? settled?.get(item.id) : undefined;
-    if (receipt !== undefined) out.push({ id: `turn-box-${item.id}`, turnId: item.turnId, settledTurnBox: { wrapUp: receipt, promptRow: promptRowOf(item) } });
+    if (receipt !== undefined) out.push(memoizeSettledTurnBoxRow(item, receipt));
     if (i < lastTurnToolIdx && TOOL_ITEMS.has(item?.type) && sdkToolName(item) === "TodoWrite") {
       out.push(markPlanSuperseded(item));
       continue;

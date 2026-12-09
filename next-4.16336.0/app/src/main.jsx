@@ -2,6 +2,7 @@ import {startFileContextDrag} from "./file-context-drag.mjs";
 import {dispatchTerminalFind} from "./terminal-find-model.mjs";
 import { guardFileEdits } from "./file-edit-store.mjs";
 import { SourceFileEditGuard } from "./source-file-edit-guard.jsx";
+import { PierreWorkerPoolProvider } from "./pierre-worker-pool.jsx";
 import { useFileViewSettings } from "./use-file-view-settings.mjs";
 import { SourceRoutines } from './source-routines.jsx';
 // R4g-routines RT5 (WI-5, D32): the Code mode Routines page (2.42304.0 cbd6c85c8 zl over the host scheduler).
@@ -138,7 +139,7 @@ import { skillInvocable, skillMenuItems, pluginMenuGroups, pluginMenuRows } from
 import { agentMentionText, mentionInputs, sessionMentionMatches, agentMentionMatches, sessionMentionsBlock } from "./mention-model.mjs";
 import { githubIssueUnavailableMessage, issueSelection, withIssueBody, githubIssueContext, withIssueContext } from "./github-issue-model.mjs";
 import { SourceGithubIssuePicker } from "./source-github-issue-picker.jsx";
-import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, canSteerCore, restoredOrder, queuedEntryLanded } from "./queued-messages-model.mjs";
+import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, canSteerCore, restoredOrder, queuedEntryLanded, FOLDER_NOTE_PREFIX } from "./queued-messages-model.mjs";
 import { rpcResult } from "./rpc-error.mjs";
 import { SourceModelMenu } from "./source-model-menu";
 import { SourceChatModelMenu } from "./source-chat-model-menu.jsx"; // w13-close-chat-composer
@@ -259,6 +260,7 @@ import { withLocalCommandRows, rewindChoices, transcriptMarkdown } from "./slash
 import { REWIND_PREVIEW_DELAY_MS, rewindPreview, rewindRequestStep, rewindRestoreItems, rewindRestoresFiles, turnRows } from "./rewind-flow-model.mjs";
 import { chapterOf, withWorkflowToolRuns } from "./agent-tool-titles.mjs";
 import { withTurnBoxRows } from "./turn-plan-model.mjs"; // turn-plan
+import { panePlanOf } from "./turn-plan-model.mjs"; // P2-13: the Plan pane's list is the floating card's
 import { SourceSettledTurnBox, useSettledWrapUps } from "./source-settled-turn-box.jsx"; // turn-plan
 import { CodeBlockActionsContext, terminalCommandText } from "./code-block-actions.mjs";
 import { runOpensPane } from "./code-block-run-model.mjs";
@@ -276,7 +278,7 @@ import { SidebarCoreDropPanel } from "./source-sidebar-core-drop.jsx";
 import { CoreSwitchTransition } from "./source-core-switch-transition.jsx";
 import { CORE_SWITCH_EXIT_MS, CORE_SWITCH_MIN_ENTER_MS, clearCoreSwitchTransition, reloadDelayMs, saveCoreSwitchTransition, takeCoreSwitchTransition } from "./core-switch-transition-model.mjs";
 import { importedNotice } from "./import-history-model.mjs";
-import { sessionWork, shouldUnload } from "./session-unload-model.mjs";
+import { sessionWork, shouldUnload, settledBackgroundUnloads } from "./session-unload-model.mjs";
 import { accountFooter, accountIdentity, accountOrgLine, coreSignInPrompt } from "./account-label-model.mjs";
 import { DEEPSEEK_KEYS_URL, accountMenuSignOut, usesCustomEndpoint } from "./account-settings-model.mjs";
 import { signOutConfirmText } from "./settings-core-copy.mjs";
@@ -296,7 +298,8 @@ import { useNarrowSessionBody } from "./session-panel-narrow.mjs";
 import { SourceChatArtifactCard, restoreChatArtifactTrigger } from "./source-chat-artifact-card.jsx";
 import { artifactToolCall, withArtifactChips } from "./chat-artifact-model.mjs";
 import { SidebarRoutinesHost, routinesPathname } from './source-sidebar-routines.jsx'; // W14-code r4 sidebar-new fr4-06
-import { SourceSidebar, SourceSidebarMenu, SourceSidebarSessionMenu, SourceSidebarForeignSessionMenu, SessionKeepAwakeGroup, SessionKeepAwakeItem, SessionKeepAwakeLidClosedItem, SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar";
+import { SourceSidebar, SourceSidebarMenu, SourceSidebarSessionMenu, SourceSidebarForeignSessionMenu, SessionKeepAwakeGroup, SessionKeepAwakeItem, SessionKeepAwakeLidClosedItem, SourceConfirmDialog, deleteConfirmCopy, useNavSections } from "./source-sidebar";
+import { navSections } from "./sidebar-nav-sections.mjs";
 import { AccountSubmenuPopup, HostFrameRoot, hostRouteGutter } from "./frame-sidebar-host.jsx"; // frame-sidebar 4.16336.0 (official vB / KR)
 // frame-sidebar-nav 4.16336.0: KR's SidebarNavBody is the sliced official nav body (shared-22 PI: New, Search, destinations,
 // the session lists) under its host (frame-sidebar-nav-body.jsx installs the host table before the nav body evaluates).
@@ -311,7 +314,7 @@ import { askNestedSessions, SourceNestedSessionsConfirm } from "./source-nested-
 import { SourceDiscardDraftDialog, closeSplitSide, registerSplitDraft } from "./source-discard-draft.jsx";
 import { RENAME_START_DELAY_MS, renameSubmission, renameSubmittable } from "./session-title-menu-model.mjs";
 // w13-close-cowork-sidebar (chatui-sidebar-star-02): a Chat session's title menu, ca2ef848d F5 → shared-16 om / fm.
-import { ChatTitleProjectItems, SourceChatTitleMenu } from "./source-chat-row-menu.jsx";
+import { ChatTitleProjectItems, SourceChatRowMenu, SourceChatTitleMenu } from "./source-chat-row-menu.jsx";
 import { SourceCoworkTitleMenu, coworkTitleOpenInRows } from "./source-titlebar-cowork-menu.jsx";
 import { SourceChatProjectMenuItems } from "./source-project-knowledge.jsx";
 import { CHAT_TITLE_DELETE_DELAY_MS, CHAT_TITLE_MENU_MESSAGES, TURN_INTO_SKILL_PROMPT, chatDeleteConfirmCopy } from "./chat-starred-model.mjs";
@@ -480,6 +483,8 @@ const customizeStore = createCustomizeStore({ call });
 // W14-code r8 R8DC-03: the commit turn text and the commit disabled reasons (c219730b0 cc/lc) live once, in
 // git-rail-model (COMMIT_TURN_TEXT, commitAction); the app itself never runs git commit.
 const GIT_STATUS_RESPONDING_INTERVAL = 10000;
+const GIT_STATUS_BLURRED_RESPONDING_INTERVAL = 30000;
+const EMPTY_ITEMS = Object.freeze([]);
 // git-status-card.js:4962-4977 xr: every Commit send failure is this danger toast.
 const COMMIT_SEND_FAILED = t("Message couldn\u2019t be sent. Try again.");
 // git-pr-slot.js:5834 im: a held snapshot of a revisited session is dropped after 6s.
@@ -491,7 +496,8 @@ const GIT_BAND_HOLD_MS = 6000;
 function gitChangeKey(status) {
   if (!status?.isRepo) return "";
   return JSON.stringify([status.cwd, status.diffBase, status.headSha, status.workingTreeDirty, status.hasChanges, status.added, status.removed, status.files, status.untrackedCount, status.binaryFiles,
-    (status.fileDetails || []).map((file) => [file.path, file.oldPath, file.indexStatus, file.worktreeStatus, file.untracked, file.binary, file.added, file.removed])]);
+    // stamp (git-status.cjs: the file's size and mtime): an edit that keeps the counts still re-reads the diff.
+    (status.fileDetails || []).map((file) => [file.path, file.oldPath, file.indexStatus, file.worktreeStatus, file.untracked, file.binary, file.added, file.removed, file.stamp ?? null])]);
 }
 function sameGitStatus(previous, next) {
   return !!previous && !!next && JSON.stringify(previous) === JSON.stringify(next);
@@ -670,12 +676,12 @@ function App({ side = 0, initialSession = null }) {
     // Home stats card (official $O): undefined while the stats are pending (the
     // hold skeleton), null when the main process could not read them (no card),
     // else the original getCodeStats object (main.cjs 'stats').
-    [statsSnapshot, setStatsSnapshot] = useState(undefined),
+    [statsSnapshot, setStatsSnapshotState] = useState(undefined),
     // The core's last account/rateLimits/read (Codex plan limits, credits, resets) with its account/rateLimits/updated
     // merges, for the composer's usage ring and popover; cleared when the connection or account changes.
     [planLimits, setPlanLimits] = useState(null),
     [sidebarPreferences, setSidebarPreferences] = useState({}),
-    [sessionMetadata, setSessionMetadata] = useState({}),
+    [sessionMetadata, setSessionMetadataState] = useState({}),
     [homeIdeaPreview, setHomeIdeaPreview] = useState(undefined),
     // Codex's built-in Pinned section id (sidebar snapshot), so a chat pinned in the Codex app reads as pinned here.
     [codexPinnedSection, setCodexPinnedSection] = useState(null),
@@ -719,6 +725,29 @@ function App({ side = 0, initialSession = null }) {
   // Every banner reason loses Electron's "Error invoking remote method 'desktop:call': Error:" transport wrapper
   // (cleanErrorReason) here, once, so no caught desktop:call rejection shows it.
   const setError = useCallback((value) => setErrorText(typeof value === "string" ? cleanErrorReason(value) : value), []);
+  // bugcheck-1206 #1-#3: openSession picks a session's surface (Chat / Cowork / Code) from its metadata in the same tick a
+  // caller writes it (Chat Retry / Edit: chat-branches onChange then navigate) or from an earlier render's closure (init →
+  // restoreWindowLayout after a reload, in a session popout or a split side). Every write goes through this setter, which
+  // keeps sessionMetadataRef current synchronously, and openSession reads the ref.
+  const sessionMetadataRef = useRef(sessionMetadata);
+  const setSessionMetadata = useCallback((next) => {
+    sessionMetadataRef.current = typeof next === "function" ? next(sessionMetadataRef.current) : next;
+    setSessionMetadataState(sessionMetadataRef.current);
+  }, []);
+  const statsSnapshotJsonRef = useRef(undefined);
+  const setStatsSnapshot = useCallback((next) => {
+    setStatsSnapshotState((previous) => {
+      const value = typeof next === "function" ? next(previous) : next;
+      if (Object.is(previous, value)) return previous;
+      let serialized;
+      if (value && typeof value === "object") {
+        try { serialized = JSON.stringify(value); } catch { serialized = undefined; }
+      }
+      if (serialized !== undefined && previous && typeof previous === "object" && serialized === statsSnapshotJsonRef.current) return previous;
+      statsSnapshotJsonRef.current = serialized;
+      return value;
+    });
+  }, []);
   // Settings is window-wide: the secondary split side opens it in the primary side's App.
   const setSettings = side === 0 ? setSettingsState : (value) => { if (!splitStore.toPrimary("settings", value)) setSettingsState(value); };
   useEffect(() => splitStore.register(side, {
@@ -773,6 +802,8 @@ function App({ side = 0, initialSession = null }) {
   // drops it. Either way main forgets it, so a later reload of the window starts from the saved default again.
   // Subscribe to hot in-place assistant name updates so switching agent cores re-renders copy without reloading.
   const liveAssistantName = useSyncExternalStore(subscribeAssistantName, getAssistantName, getAssistantName);
+  // sidebar-1: the official Code nav's custom sections (frame store), for the session menu its rows open (menu.nav).
+  const navSectionGroups = useNavSections();
   void liveAssistantName;
   const pendingSwitchRef = useRef(null), warmedCoresRef = useRef(new Map()), deferredSessionsTimer = useRef(null);
   useEffect(() => () => { if (deferredSessionsTimer.current) clearTimeout(deferredSessionsTimer.current); }, []);
@@ -873,21 +904,37 @@ function App({ side = 0, initialSession = null }) {
     let timer = null, last = null;
     const push = () => {
       timer = null;
-      const data = sideChatStore.exportThread(id);
+      const data = sideChatHandback(id);
       const key = data ? JSON.stringify(data) : null;
       if (!data || key === last) return;
       last = key;
       call("popout-handback", { data }).catch(() => {});
     };
     const off = sideChatStore.subscribe(() => { clearTimeout(timer); timer = setTimeout(push, 250); });
-    return () => { off(); clearTimeout(timer); };
+    // The window closing mid-answer cancels that request and hands the question back with what arrived so far.
+    const leave = () => { if (abandonSideChatWindow(id)) { clearTimeout(timer); push(); } };
+    window.addEventListener("pagehide", leave);
+    return () => { off(); clearTimeout(timer); window.removeEventListener("pagehide", leave); };
   }, [paneWindowSeed]);
+  // A streaming answer in this side chat window settles as interrupted and its request is cancelled (window close / dock).
+  const abandonSideChatWindow = (id) => {
+    const requestId = sideChatStore.abandon(id);
+    if (requestId) void rpc("codeDesktop/sideQuestion/cancel", { requestId }).catch(() => {});
+    return !!requestId;
+  };
+  // A window opened without the main window's conversation (no seed) hands nothing back until it has its own messages,
+  // so an empty window never overwrites the main window's side chat.
+  const sideChatHandback = (id) => {
+    const data = sideChatStore.exportThread(id);
+    return data && (paneWindowSeed || data.messages.length) ? data : null;
+  };
   const togglePaneWindowPin = () => { call("popout-always-on-top", { value: !popoutPinned }).then((value) => setPopoutPinned(value === true)).catch((reason) => setError(reason.message)); };
   // Open in main window: the pane window closes and its pane opens again in the window that popped it out (main.cjs
   // popout-dock → popout-docked). The side chat hands its conversation back; its X closes the side chat instead.
   function dockPaneWindow({ close = false } = {}) {
     if (!PANE_WINDOW) return;
-    const data = PANE_WINDOW.pane === "side-chat" ? sideChatStore.exportThread(PANE_WINDOW.sessionId) : undefined;
+    if (PANE_WINDOW.pane === "side-chat") abandonSideChatWindow(PANE_WINDOW.sessionId);
+    const data = PANE_WINDOW.pane === "side-chat" ? sideChatHandback(PANE_WINDOW.sessionId) : undefined;
     call("popout-dock", { sessionId: PANE_WINDOW.sessionId, pane: PANE_WINDOW.pane, ...(data ? { data } : {}), ...(close ? { close: true } : {}) }).catch((reason) => setError(reason.message));
   }
   // Go > Back/Forward arrive as {kind:"navigate", delta} (app-menu.cjs, Cyr).
@@ -976,6 +1023,7 @@ function App({ side = 0, initialSession = null }) {
     textarea = useRef(null),
     cardComposerDraft = useRef(false),
     resumed = useRef(new Set()),
+    startingSessionsRef = useRef(new Set()),
     // Sub-agent threads: thread/started {thread} whose Thread the app-server
     // classifies as a sub-agent (source {subAgent:...}, or parentThreadId for
     // an AgentControl spawn). Their turn/* and item/* still bucket under their
@@ -998,6 +1046,7 @@ function App({ side = 0, initialSession = null }) {
     observedPullRequests = useRef(new Map()),
     modelRef = useRef(model);
   modelRef.current = model;
+  const [settledUnloadTick, setSettledUnloadTick] = useState(0);
   // Every Thread enters the list with its preview as the user wrote it (shownThread: no attachment note).
   // A pull request the core bound to a session (codeDesktop.pr: Qwen's PR binding) lights the sidebar's review glyph.
   // B08: a PR the band's GitHub CLI lookup found for a session's branch (observedPullRequests) gives the session its live
@@ -1028,7 +1077,7 @@ function App({ side = 0, initialSession = null }) {
     setSessionsState(sessionsRef.current);
   }
   const knownThread = (id) => sessionsRef.current.find((thread) => thread.id === id);
-  const items = state.items[current] || [],
+  const items = state.items[current] || EMPTY_ITEMS,
     running = !!state.active[current];
   // w12c-wiring (w12b-composer §7.1; cc43287c9 Jfe `{entries:p,exiting:f,onExited:d}`): the queued band keeps the last
   // entry while it exits once that entry has landed in the transcript (PM), then unmounts on its animation end.
@@ -1356,7 +1405,8 @@ function App({ side = 0, initialSession = null }) {
   };
   // R4f-proposal P5 (c96d752d0 _K / JGe): while the inline proposal card is drawn, the spawn_task calls it shows leave
   // the rows before grouping; footers and rows read the same list (source-proposal-host.jsx).
-  const proposalGate = proposalCardsActive(mode, current), proposalItems = withoutProposalCardTools(items, proposalGate);
+  const proposalGate = proposalCardsActive(mode, current);
+  const proposalItems = useMemo(() => withoutProposalCardTools(items, proposalGate), [items, proposalGate]);
   const turnFooters = useMemo(() => {
     // A genuine delta/item-start can precede turn/started or thread/resume.
     // Explicit idle overrides old item observations; unknown active state does not.
@@ -1560,23 +1610,30 @@ function App({ side = 0, initialSession = null }) {
   };
   const [taskFocus,setTaskFocus]=useState(null);
   const [workflowLoadedSession,setWorkflowLoadedSession]=useState(null);
-  const workflows=workflowRuns.filter(run=>run.threadId===current);
-  const tasks=[...backgroundTasks(state,current,{connected:!!boot?.connected}),...[...workflows,...modelWorkflowRuns(items,current,{connected:!!boot?.connected})].map(workflowTask)];
-  const runningTaskCount=tasks.filter(task=>task.status==='running').length;
+  const workflows=useMemo(()=>workflowRuns.filter(run=>run.threadId===current),[workflowRuns,current]);
+  const tasks=useMemo(()=>[...backgroundTasks(state,current,{connected:!!boot?.connected}),...[...workflows,...modelWorkflowRuns(items,current,{connected:!!boot?.connected})].map(workflowTask)],[state,current,boot?.connected,workflows,items]);
+  const runningTaskCount=useMemo(()=>tasks.filter(task=>task.status==='running').length,[tasks]);
   useEffect(()=>{if(!current){setWorkflowLoadedSession(null);return;}let alive=true;call('workflow-list',{threadId:current}).then(rows=>{if(alive){setWorkflowRuns(old=>rows.reduce(mergeWorkflow,old));setWorkflowLoadedSession(current);}}).catch(e=>{if(alive){setError(e.message);setWorkflowLoadedSession(current);}});return()=>{alive=false;};},[current]);
   const openWorkflow=id=>{changeTileView({taskViews:[]});setTaskFocus('workflow:'+id);openPaneTile('tasks');};
-  useEffect(()=>{if(!current||!boot?.connected||session?.archived||session?.otherEngine||foreignCoreOf(session,sessionsCoreRef.current))return;let live=true,timer;const id=current,connectionId=state.approvalConnectionId;
+  useEffect(()=>{if(!current||!boot?.connected||session?.archived||session?.otherEngine||foreignCoreOf(session,sessionsCoreRef.current))return;let live=true,timer,inFlight=false;const id=current,connectionId=state.approvalConnectionId;
     const shared=backgroundTerminalsSync.read(connectionId,id);
     if(shared)dispatch({type:'backgroundSync',id,connectionId,knownTerminals:shared});
     const offSync=backgroundTerminalsSync.subscribe(data=>{if(live&&data?.connectionId===connectionId&&data.sessions?.[id])dispatch({type:'backgroundSync',id,connectionId,knownTerminals:data.sessions[id]});});
-    const poll=async()=>{const requestId=Symbol('background-read');dispatch({type:'backgroundReadStarted',id,connectionId,requestId});try{const snapshot=await call('background-read',{threadId:id});if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot});}catch(e){if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot:{errors:[e.message],terminalsError:e.message,terminals:[]}});}finally{if(live)timer=setTimeout(poll,2000);}};poll();return()=>{live=false;clearTimeout(timer);offSync();dispatch({type:'backgroundStale',id});};},[current,boot?.connected,state.approvalConnectionId,session?.archived,session?.otherEngine,session?.foreignCore]);
+    const poll=async()=>{if(!live||inFlight)return;inFlight=true;clearTimeout(timer);const requestId=Symbol('background-read');dispatch({type:'backgroundReadStarted',id,connectionId,requestId});try{const snapshot=await call('background-read',{threadId:id});if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot});}catch(e){if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot:{errors:[e.message],terminalsError:e.message,terminals:[]}});}finally{inFlight=false;if(live){const delay=typeof document!=='undefined'&&document.visibilityState==='hidden'?6000:2000;timer=setTimeout(poll,delay);}}};
+    const onVisibility=()=>{if(live&&!inFlight&&typeof document!=='undefined'&&document.visibilityState==='visible'){clearTimeout(timer);void poll();}};
+    document.addEventListener?.('visibilitychange',onVisibility);
+    void poll();return()=>{live=false;clearTimeout(timer);document.removeEventListener?.('visibilitychange',onVisibility);offSync();dispatch({type:'backgroundStale',id});};},[current,boot?.connected,state.approvalConnectionId,session?.archived,session?.otherEngine,session?.foreignCore]);
   useEffect(()=>{const bg=current?state.background?.[current]:null;if(bg?.connectionId&&bg.connectionId===state.approvalConnectionId&&bg.knownTerminals&&bg.fresh!==false){const liveIds=new Set((bg.terminals||[]).map(t=>t?.itemId).filter(Boolean));backgroundTerminalsSync.write(bg.connectionId,current,bg.knownTerminals,{liveIds});}},[current,state.approvalConnectionId,state.background?.[current]?.knownTerminals,state.background?.[current]?.terminals,state.background?.[current]?.fresh]);
   const openBackgroundTask=itemId=>{changeTileView({taskViews:[]});setTaskFocus('bash:'+itemId);openPaneTile('tasks');};
   // A task-event row (source-task-event.jsx, L2): the Background tasks pane, on the run its <task-id> names when listed.
   const openTaskEvent=event=>{const task=event?.taskKey?tasks.find(entry=>entry.id===event.taskKey):event?.taskId?tasks.find(entry=>entry.kind==='workflow'&&entry.run?.taskId===event.taskId):null;changeTileView({taskViews:[]});if(task)setTaskFocus(task.id);openPaneTile('tasks');};
   // Finished background commands and agents as Claude's task-event rows at the end of the turn they finished in.
-  const backgroundItemIds=new Set(Object.keys(state.background?.[current]?.connectionId===state.approvalConnectionId?state.background[current].knownTerminals||{}:{}));
-  const taskEventsByTurn=backgroundTaskEventsByTurn(tasks,{items:ownItems,turnTimes:state.turnTimes?.[current],activeTurnId:state.active[current],backgroundItemIds});
+  const bgKnownTerminals=state.background?.[current]?.connectionId===state.approvalConnectionId?state.background[current].knownTerminals||null:null;
+  const backgroundItemIds=useMemo(()=>new Set(Object.keys(bgKnownTerminals||{})),[bgKnownTerminals]);
+  const taskEventsTurnTimes=state.turnTimes?.[current],taskEventsActiveTurnId=state.active[current];
+  const taskEventsKey=useMemo(()=>tasks.map(task=>`${task.id}\0${task.kind}\0${task.status}\0${task.completedAt??''}\0${task.startedAt??''}\0${task.turnId??''}\0${task.itemId??''}\0${task.description??''}\0${task.summary??''}`).join('\n'),[tasks]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const taskEventsByTurn=useMemo(()=>backgroundTaskEventsByTurn(tasks,{items:ownItems,turnTimes:taskEventsTurnTimes,activeTurnId:taskEventsActiveTurnId,backgroundItemIds}),[taskEventsKey,ownItems,taskEventsTurnTimes,taskEventsActiveTurnId,backgroundItemIds]);
   const stopBackgroundTask=async task=>{const expected={connectionId:state.approvalConnectionId,connectionEpoch:state.approvalConnectionEpoch};
     if(task.kind==='workflow')return isModelWorkflow(task.run)?call('rpc',{method:'codeDesktop/workflow/stop',params:{threadId:current,runId:task.run.runId??task.run.id,attemptId:task.run.attemptId},expected}).then(rpcResult):call('workflow-stop',{id:task.run.id});
     if(task.kind==='agent')await call('interrupt',{threadId:task.threadId,turnId:task.turnId,...(task.stoppable===true&&!task.turnId?{threadOnly:true}:{}),expected});
@@ -2084,10 +2141,22 @@ function App({ side = 0, initialSession = null }) {
     const key = `${current}\u0000${effectivePermission}\u0000${mode}`, previous = appliedMode.current;
     appliedMode.current = key;
     if (previous === null || previous === key || !previous.startsWith(`${current}\u0000`)) return;
-    if (!current || !running || !livePermissions || !boot?.connected || !resumed.current.has(current)) return;
+    // Main keeps the session's Mode for the work it starts by itself (a recorded Bypass auto-approving the app's tools,
+    // Monitor / scheduled / workflow turns): Bypass counts only while it is this session's Mode.
+    if (current) void call("session-permission", { threadId: current, permission: effectivePermission, mode }).catch(() => {});
+    if (!current || !running || !boot?.connected || !resumed.current.has(current)) return;
+    const refused = (e) => { if (mode === "code" && toasts) toasts.add(t("Permission mode couldn’t be changed. You can try again."), { variant: "danger" }); else setError(e.message); };
+    const params = turnPermissionParams({ permission: effectivePermission, mode, cwd: workdir || cwd, additionalFolders, ...permissionHints() });
+    if (!livePermissions) {
+      // Codex starts a queued message (thread/queue/add) by itself with the thread's sticky turn settings: the new
+      // Mode is set as the thread's setting for its next turns (thread/settings/update), so a message queued while
+      // this turn runs runs with the Mode the composer shows, not the running turn's.
+      if (coreForEngine(boot?.core?.engine).id !== "codex" || coreSupports(boot?.core, "permissionHints")) return;
+      rpc("thread/settings/update", { threadId: current, approvalPolicy: params.approvalPolicy, approvalsReviewer: params.approvalsReviewer, sandboxPolicy: params.sandboxPolicy }).catch(refused);
+      return;
+    }
     // W14-code composer-08 (c227f4d5e RR ODzSENH0LC): a live mode change the core refuses is a danger toast.
-    rpc("codeDesktop/thread/permissions", { threadId: current, ...turnPermissionParams({ permission: effectivePermission, mode, cwd: workdir || cwd, additionalFolders, ...permissionHints() }) })
-      .catch((e) => { if (mode === "code" && toasts) toasts.add(t("Permission mode couldn’t be changed. You can try again."), { variant: "danger" }); else setError(e.message); });
+    rpc("codeDesktop/thread/permissions", { threadId: current, ...params }).catch(refused);
   }, [current, effectivePermission, mode]);
   // Skills in '/' (cc183b3ab-BNeMUZS1.js:619-700): the user-invocable skills of the Customize catalog
   // (customize-store, skills/list; customize-model skillInvocable); session-command-model.mjs keeps the ones with a slash name.
@@ -2334,7 +2403,7 @@ function App({ side = 0, initialSession = null }) {
   const [searchMatches, setSearchMatches] = useState(null);
   useEffect(() => {
     const term = search.trim();
-    if (term.length < 2 || !boot?.connected || !(coreSupports(boot?.core, "threadSearch") || mode === "chat")) { setSearchMatches(null); return; } // w13-chatfn-history: Chat searches the local index without thread/search
+    if (term.length < 2 || !boot?.connected || !(coreSupports(boot?.core, "threadSearch") || mode === "chat" || mode === "cowork")) { setSearchMatches(null); return; } // w13-chatfn-history: Chat (and the Cowork home, chat + cowork rows) searches the local index without thread/search
     let live = true;
     const timer = setTimeout(() => {
       call("thread-search", { searchTerm: term }).then((result) => {
@@ -2400,6 +2469,9 @@ function App({ side = 0, initialSession = null }) {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
+  // The status read error last raised as the composer's error card: a poll (every 10s while running, each focus) that
+  // fails the same way again keeps it in the Changes state only, so a dismissed card doesn't come back every 10s.
+  const gitErrorShown = useRef("");
   useEffect(() => {
     // Only a session/cwd switch discards the known repository state; refetches
     // (turn start/end, focus, 10s poll) keep the previous data like the official
@@ -2409,14 +2481,14 @@ function App({ side = 0, initialSession = null }) {
     setGitStatusError("");
     setGitDiff(null);
     setGitDiffError("");
+    gitErrorShown.current = "";
   }, [current, workdir]);
   useEffect(() => {
     // Official cc70f2bdf ui: the diff-stats query refetches on window focus and
-    // every 10s while the session is responding. Results for a superseded
-    // session/cwd are dropped; a query still in flight is never duplicated; an
-    // unchanged result keeps the previous object.
-    let live = true, inFlight = false;
-    if (!current || !workdir) return undefined;
+    // every 10s while the Code session is responding (30s while unfocused; paused
+    // while hidden). Pane windows and Chat sessions skip workspace-git-status.
+    if (PANE_WINDOW || mode === "chat" || !current || !workdir) return undefined;
+    let live = true, inFlight = false, timer = null, missedWhileHidden = false;
     // A menu Refresh re-reads the diff after the fresh status lands, in the same
     // update as any change-key move, so the diff effect runs exactly once.
     const refreshedDiff = () => { if (diffRefreshRequested.current) { diffRefreshRequested.current = false; setDiffRefresh(value => value + 1); } };
@@ -2424,14 +2496,54 @@ function App({ side = 0, initialSession = null }) {
       if (inFlight) return;
       inFlight = true;
       call("workspace-git-status", { cwd: workdir, sessionId: current })
-        .then(result => { if (live) { rememberGitBand(current, result); setGitStatus(previous => sameGitStatus(previous, result) ? previous : result); setGitStatusError(""); refreshedDiff(); } })
-        .catch(reason => { if (live) { setGitStatusError(t("Could not read repository changes: {reason}", { reason: reason.message })); setError(t("Could not read repository changes: {reason}", { reason: reason.message })); refreshedDiff(); } })
+        .then(result => { if (live) { gitErrorShown.current = ""; rememberGitBand(current, result); setGitStatus(previous => sameGitStatus(previous, result) ? previous : result); setGitStatusError(""); refreshedDiff(); } })
+        .catch(reason => { if (live) { const message = t("Could not read repository changes: {reason}", { reason: reason.message }); setGitStatusError(message); if (gitErrorShown.current !== message) { gitErrorShown.current = message; setError(message); } refreshedDiff(); } })
         .finally(() => { inFlight = false; });
     };
-    query();
-    const timer = running ? setInterval(query, GIT_STATUS_RESPONDING_INTERVAL) : null;
-    return () => { live = false; if (timer) clearInterval(timer); };
-  }, [current, workdir, running, gitRefresh]);
+    const pollDelay = () =>
+      typeof document !== "undefined" && typeof document.hasFocus === "function" && !document.hasFocus()
+        ? GIT_STATUS_BLURRED_RESPONDING_INTERVAL
+        : GIT_STATUS_RESPONDING_INTERVAL;
+    const schedule = () => {
+      if (!live || !running || mode !== "code") return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        if (!live) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          missedWhileHidden = true;
+          return;
+        }
+        query();
+        schedule();
+      }, pollDelay());
+    };
+    const onVisibility = () => {
+      if (!live || typeof document === "undefined" || document.visibilityState !== "visible") return;
+      if (missedWhileHidden) {
+        missedWhileHidden = false;
+        query();
+      }
+      if (timer === null) schedule();
+    };
+    const onBlur = () => {
+      if (live && running && mode === "code") schedule();
+    };
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      missedWhileHidden = true;
+    } else {
+      query();
+      schedule();
+    }
+    document.addEventListener?.("visibilitychange", onVisibility);
+    window.addEventListener?.("blur", onBlur);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      document.removeEventListener?.("visibilitychange", onVisibility);
+      window.removeEventListener?.("blur", onBlur);
+    };
+  }, [current, workdir, mode, running, gitRefresh]);
   // B08 (cd5a31703 Gde/afe, notes 'cached on the git-status poll'): look the branch's PR up when the checkout or branch
   // changes, on window focus (gitRefresh) and, bypassing main's 30s cache, when a turn ends (the agent may have just
   // opened or merged it). The previous answer for the same key stays while a refresh runs.
@@ -2637,7 +2749,8 @@ function App({ side = 0, initialSession = null }) {
     // Boot opens Home: its stored draft comes back unless something already filled the composer.
     if (side === 0 && !currentRef.current && !liveComposer.current.text && liveComposer.current.attachments.length === 0) {
       const stored = restorePersistedDraft(homeDraftKey);
-      if (stored) { liveComposer.current = stored; setDraft(stored.text); setMentions(stored.mentions); }
+      // Its snippets (Excerpt / Quote) come back now; file refs join them once rehydrateDraftAttachments has staged them.
+      if (stored) { liveComposer.current = stored; setDraft(stored.text); setAttachments(stored.attachments); setMentions(stored.mentions); }
     }
     // A secondary split side closing (unmount) keeps its draft like a reload does.
     return () => { flush(); window.removeEventListener("pagehide", flush); window.removeEventListener("beforeunload", flush); };
@@ -3193,6 +3306,9 @@ function App({ side = 0, initialSession = null }) {
       // shows the panel again, while its X or the window's close button closed the side chat (cd377abb5 _i onClose).
       if (e.kind === "popout-docked" && e.pane === "side-chat" && typeof e.sessionId === "string" && side === 0) {
         if (e.data) sideChatStore.importThread(e.sessionId, e.data);
+        // main sends the new popouts list only after this event: drop the closed window now, so the panel opening here
+        // is not taken for a side chat still popped out (the re-pop effect would open an empty window again).
+        setPopouts(list => list.filter(entry => !(entry.sessionId === e.sessionId && entry.pane === "side-chat")));
         if (e.entryPoint === "dock" && currentRef.current === e.sessionId) setSideChat({ open: true, pending: null });
       // R4g-btw BT3 (X7-14): a pane window closed because its session was archived or deleted does not dock back
       // (shared-11 closeSidePanePopoutsForSession drops the popout).
@@ -3232,6 +3348,7 @@ function App({ side = 0, initialSession = null }) {
         if (!e.connected) {
           reconnectSeq.current += 1;
           resumed.current.clear();
+          startingSessionsRef.current.clear();
           childThreads.current.clear();
           setQueue(emptyQueue(currentRef.current));
           setPendingSteers({});
@@ -3240,6 +3357,7 @@ function App({ side = 0, initialSession = null }) {
             : rows);
         } else if (e.switched) {
           resumed.current.clear();
+          startingSessionsRef.current.clear();
           childThreads.current.clear();
           setQueue(emptyQueue(currentRef.current));
           setPendingSteers({});
@@ -3266,7 +3384,8 @@ function App({ side = 0, initialSession = null }) {
           call("init").then((fresh) => {
             if (rSeq !== reconnectSeq.current || latestState.current.connected === false) return;
             if (!fresh?.connected) return;
-            if (Array.isArray(fresh.models)) setBoot((b) => b && ({ ...b, models: fresh.models, ...(fresh.core ? { core: fresh.core } : {}), ...(fresh.account !== undefined ? { account: fresh.account } : {}), ...(fresh.config ? { config: fresh.config } : {}) }));
+            // bugcheck-1206 #7: init's config holds archived projects too; they stay out of the pickers (withoutArchivedProjects).
+            if (Array.isArray(fresh.models)) setBoot((b) => b && withoutArchivedProjects({ ...b, models: fresh.models, ...(fresh.core ? { core: fresh.core } : {}), ...(fresh.account !== undefined ? { account: fresh.account } : {}), ...(fresh.config ? { config: fresh.config } : {}) }));
             if (fresh.config && sessionsLoadedRef.current && sessionsCoreRef.current !== coreEngine(fresh.core)) {
               const listed = applyOptimisticSessions(fresh);
               resetCoreScopedCaches();
@@ -3294,7 +3413,7 @@ function App({ side = 0, initialSession = null }) {
           ? rows.map((row) => row.id === e.params.threadId ? { ...row, status: e.params.status } : row)
           : rows);
       if ((e.method === "thread/started" || e.method === "codeDesktop/thread/updated") && e.params?.thread?.id && isSubAgentThread(e.params.thread)) childThreads.current.add(e.params.thread.id);
-      if (e.method === "turn/completed") { refreshSession(e.params.threadId); if (e.params.threadId === currentRef.current) { loadQueue(e.params.threadId); refreshRepoIdentity(workdirRef.current); } }
+      if (e.method === "turn/completed") { if (typeof e.params?.threadId === "string") startingSessionsRef.current.delete(e.params.threadId); refreshSession(e.params.threadId); if (e.params.threadId === currentRef.current) { loadQueue(e.params.threadId); refreshRepoIdentity(workdirRef.current); } }
       // Steers the model never took: an interrupted turn discards them on the server, so they come back to the
       // composer (Codex input_restore.rs); after a normal end they are dropped once the transcript is reloaded.
       if (e.method === "turn/completed" && pendingSteersRef.current[e.params?.threadId]?.length) {
@@ -3314,7 +3433,7 @@ function App({ side = 0, initialSession = null }) {
       // The core's suggested next prompt (MiMo /predict, Qwen follow-up suggestions); a new turn drops it.
       if (e.method === "codeDesktop/promptSuggestion" && typeof e.params?.threadId === "string" && typeof e.params.suggestion === "string" && e.params.suggestion.trim())
         setPromptSuggestions((all) => ({ ...all, [e.params.threadId]: e.params.suggestion.trim().slice(0, 400) }));
-      if (e.method === "turn/started" && typeof e.params?.threadId === "string") setPromptSuggestions((all) => all[e.params.threadId] ? { ...all, [e.params.threadId]: null } : all);
+      if (e.method === "turn/started" && typeof e.params?.threadId === "string") { startingSessionsRef.current.delete(e.params.threadId); setPromptSuggestions((all) => all[e.params.threadId] ? { ...all, [e.params.threadId]: null } : all); }
       // An agent-generated title (thread/name/updated) names the sidebar row and the window title.
       if (e.method === "thread/name/updated" && typeof e.params?.threadId === "string" && typeof e.params.threadName === "string" && e.params.threadName.trim())
         setSessions((rows) => rows.map((row) => row.id === e.params.threadId ? { ...row, name: e.params.threadName.trim() } : row));
@@ -3351,7 +3470,14 @@ function App({ side = 0, initialSession = null }) {
         }
       },
       onEvent: handleEvent,
+      isFocused: () => typeof globalThis.document === "undefined" || typeof globalThis.document.hasFocus !== "function" || globalThis.document.hasFocus(),
     });
+    const flushBatcherOnFocus = () => eventBatcher.flush();
+    const flushBatcherOnVisible = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") eventBatcher.flush();
+    };
+    window.addEventListener?.("focus", flushBatcherOnFocus);
+    document.addEventListener?.("visibilitychange", flushBatcherOnVisible);
     const unsub = api?.onEvent((e) => eventBatcher.push(e));
     init();
     call("computer-use:in-use").then((list) => { if (Array.isArray(list)) setComputerUseSessions(list); }, () => {});
@@ -3362,7 +3488,12 @@ function App({ side = 0, initialSession = null }) {
     call("home-shape").then((shape) => {
       setDisplayName((value) => value || shape?.displayName || "");
     }).catch(() => {});
-    return () => { eventBatcher.dispose(); unsub?.(); };
+    return () => {
+      window.removeEventListener?.("focus", flushBatcherOnFocus);
+      document.removeEventListener?.("visibilitychange", flushBatcherOnVisible);
+      eventBatcher.dispose();
+      unsub?.();
+    };
   }, []);
   async function loadStats() {
     try { setStatsSnapshot(await call("stats")); }
@@ -3816,7 +3947,7 @@ function App({ side = 0, initialSession = null }) {
     const foreignCore = id ? foreignCoreOf(sessionsRef.current.find((row) => row.id === id), sessionsCoreRef.current) : null;
     if (foreignCore) { void openForeignSession(id, foreignCore); return; }
     const previousSurface = modeRef.current;
-    const targetSurface = started && surface ? surface : id ? sessionSurface(id, sessionMetadata) : surface ?? previousSurface;
+    const targetSurface = started && surface ? surface : id ? sessionSurface(id, sessionMetadataRef.current) : surface ?? previousSurface;
     transcriptRef.current?.capture();
     const seq = ++loadSeq.current;
     const leaving = currentRef.current;
@@ -3832,7 +3963,7 @@ function App({ side = 0, initialSession = null }) {
     }
     currentRef.current = id;
     setCurrent(id);
-    if (id && !PANE_WINDOW && sessionMetadata[id]?.unread) updateSessionMetadata(id, { unread: false }).catch(actionFailed("mark-read"));
+    if (id && !PANE_WINDOW && sessionMetadataRef.current[id]?.unread) updateSessionMetadata(id, { unread: false }).catch(actionFailed("mark-read"));
     // Leaving Home for a session drops a pending custom-group "New session" (F08 Mz).
     if (id) setDraftGroup(null);
     setError("");
@@ -3843,7 +3974,7 @@ function App({ side = 0, initialSession = null }) {
       projectDraftRef.current = id ? null : projectId;
       setProjectDraftId(projectDraftRef.current);
       setQueue(emptyQueue(id));
-      setAdditionalFolders(id ? sessionMetadata[id]?.additionalFolders || [] : []);
+      setAdditionalFolders(id ? sessionMetadataRef.current[id]?.additionalFolders || [] : []);
     }
     setMode(targetSurface);
     if (!id && surfaceFolders.current[targetSurface]) setCwd(surfaceFolders.current[targetSurface]);
@@ -3931,6 +4062,53 @@ function App({ side = 0, initialSession = null }) {
     resumed.current.delete(previous);
     rpc("thread/unsubscribe", { threadId: previous }).catch(() => {});
   }
+  useEffect(() => {
+    if (resumed.current.size === 0) return;
+    const engine = (bootRef.current ?? boot)?.core;
+    const splitState = splitStore.getState();
+    const splitShown = splitState.open ? (splitState.sides || []).map((entry) => entry?.current).filter(Boolean) : [];
+    const visibleIds = [current, currentRef.current, ...splitShown].filter(Boolean);
+    const busyIds = new Set(startingSessionsRef.current);
+    for (const id of resumed.current) {
+      if (
+        operationPending(state.operations?.[id]) ||
+        actionLock.current.has(id) ||
+        (sending && (current === id || currentRef.current === id)) ||
+        (pendingSends[id] || []).some((entry) => entry?.status !== "failed")
+      ) {
+        busyIds.add(id);
+      }
+    }
+    const unloadIds = settledBackgroundUnloads({
+      resumed: resumed.current,
+      current: currentRef.current ?? current ?? null,
+      visibleIds,
+      engine,
+      active: state.active,
+      approvals: state.approvals,
+      queuedThreadId: queue.threadId,
+      queuedCount: queue.entries.length,
+      busyIds,
+      ownerOf: (threadId) => ownerThreadId(state, threadId),
+    });
+    for (const id of unloadIds) {
+      resumed.current.delete(id);
+      rpc("thread/unsubscribe", { threadId: id }).catch(() => {});
+    }
+  }, [
+    current,
+    splitView,
+    boot?.core,
+    state.active,
+    state.approvals,
+    state.operations,
+    state.threadParents,
+    queue.threadId,
+    queue.entries.length,
+    sending,
+    pendingSends,
+    settledUnloadTick,
+  ]);
   const closeSideChat = useCallback(() => setSideChat(value => value.open ? { open: false, pending: null } : value), []);
   // B27 side chat window (cd377abb5 _i): while this session's side chat has its own window the panel stays hidden here,
   // and opening it again (⌘;, /btw, Ask about a selection) brings that window forward with the question or selection.
@@ -4141,12 +4319,14 @@ function App({ side = 0, initialSession = null }) {
       dismissedTasksStore.forget(id);
       backgroundTerminalsSync.forget(id);
       agentOpeners.current.delete(id);
-      if (currentRef.current === id) (navigateRef.current ?? navigate)(null);
+      // bugcheck-1206 #24: main sends this to the deleting window too, before thread/delete answers.
+      if (currentRef.current === id) leaveRemovedSession();
     }
   }
   // Settings saved in another window or the other split side (main.cjs emitConfig): appearance, language, names.
   function applySharedConfig(shared) {
-    setBoot((value) => value?.config ? { ...value, config: { ...value.config, ...shared } } : value);
+    // bugcheck-1206 #7: the broadcast localProjects include archived ones, which no picker lists.
+    setBoot((value) => value?.config ? withoutArchivedProjects({ ...value, config: { ...value.config, ...shared } }) : value);
     setLocalPreferences(appearancePreferences(shared));
     if (typeof shared.theme === "string") setTheme(shared.theme);
     if (typeof shared.displayName === "string") setDisplayName(shared.displayName);
@@ -4324,7 +4504,7 @@ function App({ side = 0, initialSession = null }) {
     const baselineItems = baselineState.items[id], baselineActive = baselineState.active[id], baselineActiveVersion = baselineState.activeVersions?.[id];
     const known = knownThread(id);
     const route = historyRoute(known);
-    const targetSurface = sessionSurface(id, sessionMetadata);
+    const targetSurface = sessionSurface(id, sessionMetadataRef.current);
     const restored = await rpc("thread/resume", historyResumeParams({
       threadId: id,
       ...threadPermissionParams({permission: bypassMode.forSession(id, known?.cwd || cwd, targetSurface), mode: targetSurface, ...permissionHints()}),
@@ -4492,7 +4672,7 @@ function App({ side = 0, initialSession = null }) {
       ...(chip && !body.trim() ? [] : [{ type: "text", text: body, text_elements: mentioned.text_elements }]),
       ...(sessionBlock ? [{ type: "text", text: sessionBlock, text_elements: [] }] : []),
       ...selectedParts.filter(part => !selectedText(part)),
-      ...(additionalFolders.length ? [{ type: "text", text: "Additional workspace directories for this task:\n" + additionalFolders.join("\n"), text_elements: [] }] : []),
+      ...(additionalFolders.length ? [{ type: "text", text: FOLDER_NOTE_PREFIX + additionalFolders.join("\n"), text_elements: [] }] : []),
       ...mentioned.items,
       ...attachmentInputs(attachments, { fileMentions: coreTakesFileMentions(boot?.core) }),
       ...(chip ? [chip.item] : []),
@@ -4526,9 +4706,14 @@ function App({ side = 0, initialSession = null }) {
       else setError(e?.message ? cleanErrorReason(e.message) : t("Couldn’t send the command’s output to {core}. Check the terminal tab.", { core: coreName(boot?.core) }));
     }
   }
-  // A terminal run's output goes to the model as the user's message (queued while a turn runs).
+  // A terminal run's output goes to the model as the user's message (queued while a turn runs). It is a message of its
+  // own: the composer's unsent snippets, attachments, mentions and Saved draft stay in the composer, not in it; only the
+  // session's additional-folder note goes along, as with every message.
+  function shellOutputInput(text) {
+    return [{ type: "text", text, text_elements: [] }, ...(additionalFolders.length ? [{ type: "text", text: FOLDER_NOTE_PREFIX + additionalFolders.join("\n"), text_elements: [] }] : [])];
+  }
   async function sendShellOutput(id, command, result) {
-    const turnCwd = workdir || cwd, input = composerInput(withInterruptedPreviousNote(shellOutputMessage(command, result), result), turnCwd);
+    const turnCwd = workdir || cwd, input = shellOutputInput(withInterruptedPreviousNote(shellOutputMessage(command, result), result));
     await ensureResumed(id);
     if (latestState.current.active?.[id]) { await rpc("thread/queue/add", { threadId: id, input, clientUserMessageId: crypto.randomUUID() }); loadQueue(id); return; }
     setTurnRequested(id);
@@ -4931,6 +5116,7 @@ function App({ side = 0, initialSession = null }) {
         const r = await rpc("thread/start", withAgentChoice(startParams, ""));
         id = r.thread.id;
         createdHere = true;
+        startingSessionsRef.current.add(id);
         // W14-code r5-composer-03 / fr5-06 (cc43287c9 Aue, `e && n && u !== null && r && r.setState({startedSetup: {…,
         // fromEnvironment: {id, name, changes, update}}})`): a start that opens its session from a picked saved environment
         // with branch / worktree changes (saved-environment-model environmentStartChanges, $oe + jue) gets Mx's "Started from
@@ -4997,6 +5183,7 @@ function App({ side = 0, initialSession = null }) {
       }
       if (startedGroup && newSessionGroup.current === startedGroup) setDraftGroup(null);
       await updateSessionMetadata(id, { additionalFolders, ...(startedGroup && !origin ? { customGroupId: startedGroup } : {}) });
+      if (id) startingSessionsRef.current.add(id);
       await ensureResumed(id);
       if (!stay) setTurnRequested(id);
       // Shell mode: Codex runs the command as its own turn (a commandExecution with source userShell).
@@ -5033,6 +5220,16 @@ function App({ side = 0, initialSession = null }) {
       } else if (gitFailureFromMessage(e.message)) setGitDialog(gitFailureFromMessage(e.message));
       else setError(e.message);
     } finally {
+      if (id && startingSessionsRef.current.has(id)) {
+        if (!turnStarted || latestState.current.active?.[id]) {
+          startingSessionsRef.current.delete(id);
+        } else {
+          const startedId = id;
+          setTimeout(() => {
+            if (startingSessionsRef.current.delete(startedId)) setSettledUnloadTick((n) => n + 1);
+          }, 2000);
+        }
+      }
       if (stay) {
         backgroundSpawnsRef.current -= 1;
         spawnFocus.current = true;
@@ -5111,6 +5308,7 @@ function App({ side = 0, initialSession = null }) {
     setSessionMetadata((value) => { if (!(id in value)) return value; const next = { ...value }; delete next[id]; return next; });
     setPinnedOrder((order) => order.includes(id) ? order.filter((known) => known !== id) : order);
     resumed.current.delete(id);
+    startingSessionsRef.current.delete(id);
     if (!stay) {
       if (historyPushed) {
         setHistory((h) => { const at = h.lastIndexOf(id); return at < 0 ? h : [...h.slice(0, at), ...h.slice(at + 1)]; });
@@ -5705,7 +5903,21 @@ function App({ side = 0, initialSession = null }) {
   };
   // Plan limits are read once per connection on a core with plan limits, so the composer's usage notice
   // (composerUsageNotice) knows the windows before the first account/rateLimits/updated.
-  useEffect(() => { if (boot?.connected && !coreSupports(boot?.core, "perTokenBilling")) refreshPlanLimits(); }, [boot?.connected, boot?.core]);
+  // P2-17: a core that says it bills per token is asked once per connection all the same. The OpenCode bridge only learns
+  // of plan quotas when it is asked, and reports the capability once (initialize), so each side waited for the other. An
+  // answer with real limit buckets turns perTokenBilling off for the running core; any other answer changes nothing.
+  const quotaProbed = useRef(false);
+  useEffect(() => {
+    if (!boot?.connected) { quotaProbed.current = false; return; }
+    if (!coreSupports(boot?.core, "perTokenBilling")) { refreshPlanLimits(); return; }
+    if (quotaProbed.current) return;
+    quotaProbed.current = true;
+    rpc("account/rateLimits/read", { excludeResetCreditDetails: true }).then((limits) => {
+      if (!limits?.rateLimitsByLimitId || typeof limits.rateLimitsByLimitId !== "object" || Object.keys(limits.rateLimitsByLimitId).length === 0) return;
+      setPlanLimits(limits);
+      setBoot((b) => b?.connected && b.core && typeof b.core === "object" ? { ...b, core: { ...b.core, capabilities: { ...(b.core.capabilities ?? {}), perTokenBilling: false } } } : b);
+    }, () => {});
+  }, [boot?.connected, boot?.core]);
   // Codex's startup hook review (startup_hooks_review.rs 'Hooks need review'): once per connection and folder, a notice
   // when hooks there are new or changed since they were trusted, so they don't silently stop running. 'Review hooks'
   // opens Customize › Hooks.
@@ -5809,6 +6021,9 @@ function App({ side = 0, initialSession = null }) {
   const bandsInTranscript = mode === "code" && !!current && codeTranscriptRendererOn(current);
   const saveBandSettings = (patch) => call("settings", patch).catch(actionFailed("save-preference"));
   const sendBandContinue = (text) => sendFixedTurn(text, [], { queueWhileRunning: true });
+  // The bands' notice memo (sleep-band.mjs wO / dO) keys on focusComposer and its layout effect writes the notice into
+  // bandsScope, which App reads (tailNotice): an inline arrow re-created the notice on every render and looped (React #185).
+  const focusBandComposer = useCallback(() => textarea.current?.focus(), []);
   const tailNotice = useTailSessionNotice(bandsScope);
   // r6 sleep review fix (只改 Code 模式): only Code has cc43287c9 Ide's notice region and rI's slots; Chat / Cowork keep
   // their stack's own order and its CdsBanner bands (the sink the bands' inline fallback fills, source-sleep-notice.jsx).
@@ -6142,6 +6357,27 @@ function App({ side = 0, initialSession = null }) {
       } },
     }, { variant: "warning", key: "archived-uncommitted" });
   }
+  // bugcheck-1206 #24: the open session archived or deleted while the Tasks / Chats / Sessions page is up (it stays open
+  // behind the page) only closes; the page stays where it is. Anywhere else the window goes Home as before. The latest
+  // navigate / openSession: applySessionList runs from init's event handler (an early render's closure).
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  function leaveRemovedSession() {
+    if (sectionRef.current === "sessions") void (openSessionRef.current ?? openSession)(null);
+    else (navigateRef.current ?? navigate)(null);
+  }
+  // The sliced nav's row Archive / Delete then goes to its home itself when the row was the lit one (nav-body CoworkSessionRow
+  // `r && u.push(f)`), and the Tasks page has no official pathname here (frame-sidebar-nav-host.jsx officialPathname), so the
+  // open session's row is lit behind the page: that one push, in the same task as the action's answer, is not followed.
+  const navRemovalKeepsPage = useRef(false);
+  function keepPageAfterNavRemoval(action, id, pending) {
+    if ((action !== "archive" && action !== "delete") || sectionRef.current !== "sessions" || currentRef.current !== id) return pending;
+    return pending.then((result) => {
+      navRemovalKeepsPage.current = true;
+      setTimeout(() => { navRemovalKeepsPage.current = false; }, 0);
+      return result;
+    });
+  }
   async function sessionAction(action, target, payload = {}) {
     // A foreign row (multi-core sidebar) takes only what the app keeps itself until its core runs.
     const foreignCore = foreignCoreOf(target, sessionsCoreRef.current);
@@ -6188,7 +6424,7 @@ function App({ side = 0, initialSession = null }) {
         if (action === "unarchive" && mode === "code" && toasts && payload.silent !== true)
           toasts.add(t("Session unarchived."), { variant: "neutral", timeout: 3000, key: "session-unarchived" });
         // ⌘⇧⌫ (source-sidebar.jsx, shared-19 rg) opens the neighbouring row itself (keepView).
-        if (action === "archive" && currentRef.current === target.id && !payload.keepView) navigate(null);
+        if (action === "archive" && currentRef.current === target.id && !payload.keepView) leaveRemovedSession();
         return true;
       }
       case "delete": {
@@ -6209,7 +6445,7 @@ function App({ side = 0, initialSession = null }) {
         setPinnedOrder(order => order.filter(id => id !== target.id));
         dispatch({ type: "forget-thread", id: target.id });
         setWorkflowRuns((rows) => rows.some((run) => run.threadId === target.id) ? rows.filter((run) => run.threadId !== target.id) : rows);
-        if (currentRef.current === target.id) navigate(null);
+        if (currentRef.current === target.id) leaveRemovedSession();
         clearStashedDraft(target.id);
         // c03935b01 :4500-4555: a deleted session's open task rows and pending stops go with it.
         taskRowsStore.forget(target.id);
@@ -6425,7 +6661,7 @@ function App({ side = 0, initialSession = null }) {
     }
   }
   function applyConfirmedPreferences(saved) {
-    setBoot(value => ({...value, config:saved}));
+    setBoot(value => withoutArchivedProjects({...value, config:saved})); // bugcheck-1206 #7: archived projects stay out of the pickers
     setLocalPreferences(appearancePreferences(saved));
     setSpeed(savedSpeed(saved));
     const ownModel = !!currentRef.current && sessionModel.current?.id === currentRef.current;
@@ -7000,7 +7236,9 @@ function App({ side = 0, initialSession = null }) {
         if (nextAssistant !== getAssistantName()) setAssistantName(nextAssistant);
         resetCoreScopedCaches();
       }
-      setBoot(withoutArchivedProjects(b)); // library-fix Q7: an archived project is in no picker or sidebar list
+      // bugcheck-1206 #6: merged into the boot init built, so what only init answers (cowork / coworkEnabled, host, auth, …)
+      // survives a Reconnect, a Retry or a core switch.
+      setBoot((value) => withoutArchivedProjects({ ...value, ...b })); // library-fix Q7: an archived project is in no picker or sidebar list
       // Main reconciled and saved config.model/effort/fastMode against this core's catalog on connect
       // (per-core memory), so it comes first: after a core switch or a Settings › Models Restart the
       // remembered model returns. The model in use and the catalog default are the fallbacks.
@@ -7122,23 +7360,47 @@ function App({ side = 0, initialSession = null }) {
   }), [codeSessions, sessionMetadata, recentFolderFields, state.active, state.errors, state.approvals, state.threadParents]);
   useEffect(() => {
     if (!recentFoldersEnabled) return;
-    let live = true;
-    const read = () => call("recent-folder-sessions", { sessions: codeSessionFolders })
-      .then((fields) => { if (live) setRecentFolderFields(fields && typeof fields === "object" ? fields : {}); })
-      .catch(() => { if (live) setRecentFolderFields((value) => value ?? {}); });
+    let live = true, lastReadAt = 0;
+    const activeWindow = () => document.visibilityState === "visible" && (typeof document.hasFocus !== "function" || document.hasFocus());
+    const read = () => {
+      lastReadAt = Date.now();
+      call("recent-folder-sessions", { sessions: codeSessionFolders })
+        .then((fields) => { if (live) setRecentFolderFields(fields && typeof fields === "object" ? fields : {}); })
+        .catch(() => { if (live) setRecentFolderFields((value) => value ?? {}); });
+    };
+    const readIfStale = () => { if (activeWindow() && Date.now() - lastReadAt >= RECENT_FOLDER_REFRESH_MS) read(); };
     read();
-    const timer = setInterval(read, RECENT_FOLDER_REFRESH_MS);
-    return () => { live = false; clearInterval(timer); };
+    const timer = setInterval(() => { if (activeWindow()) read(); }, RECENT_FOLDER_REFRESH_MS);
+    window.addEventListener("focus", readIfStale);
+    document.addEventListener("visibilitychange", readIfStale);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", readIfStale);
+      document.removeEventListener("visibilitychange", readIfStale);
+    };
   }, [recentFoldersEnabled, codeSessionFoldersKey]);
   useEffect(() => {
     if (!recentFoldersEnabled) return;
-    let live = true;
-    const read = () => call("detected-projects")
-      .then((list) => { if (live) setDetectedProjects(Array.isArray(list) ? list : []); })
-      .catch(() => { if (live) setDetectedProjects((value) => value ?? []); });
+    let live = true, lastReadAt = 0;
+    const activeWindow = () => document.visibilityState === "visible" && (typeof document.hasFocus !== "function" || document.hasFocus());
+    const read = () => {
+      lastReadAt = Date.now();
+      call("detected-projects")
+        .then((list) => { if (live) setDetectedProjects(Array.isArray(list) ? list : []); })
+        .catch(() => { if (live) setDetectedProjects((value) => value ?? []); });
+    };
+    const readIfStale = () => { if (activeWindow() && Date.now() - lastReadAt >= RECENT_FOLDER_REFRESH_MS) read(); };
     read();
-    const timer = setInterval(read, RECENT_FOLDER_REFRESH_MS);
-    return () => { live = false; clearInterval(timer); };
+    const timer = setInterval(() => { if (activeWindow()) read(); }, RECENT_FOLDER_REFRESH_MS);
+    window.addEventListener("focus", readIfStale);
+    document.addEventListener("visibilitychange", readIfStale);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", readIfStale);
+      document.removeEventListener("visibilitychange", readIfStale);
+    };
   }, [recentFoldersEnabled]);
   const recentFolderList = useMemo(() => {
     const list = recentFolders({ sessions: withRecentFolderFields(codeSessions, recentFolderFields || {}), detectedProjects: detectedProjects || [], current: workdir, dismissedAt: dismissedRecentFolders });
@@ -7839,11 +8101,31 @@ function App({ side = 0, initialSession = null }) {
             onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} />
           {moveCoreSubmenu(menu.data)}
         </>;
+        // bugcheck-1206 #23: a Chat or Cowork row (the Tasks / Chats page lists them) takes the menu its sidebar row has
+        // (source-sidebar.jsx): a Chat row shared-16 fm for sessionType "chat" (no Archive, "Delete chat"), a Cowork row the
+        // session menu with its project block; neither offers Code's Continue in.
+        if (sessionSurface(menu.data.id, sessionMetadata) !== "code") {
+          const target = menu.data, projects = boot?.config?.localProjects, chat = sessionSurface(target.id, sessionMetadata) === "chat";
+          const act = (action, payload) => sessionAction(action, target, payload).catch(actionFailed(sessionActionErrorKind(action)));
+          const projectItems = Array.isArray(projects) ? <SourceChatProjectMenuItems kind={chat ? "chat" : "cowork"} projects={projects}
+            currentProjectId={sessionMetadata[target.id]?.projectId ?? null} onMove={(projectId) => { closeMenu(); act("move-to-project", { projectId }); }}
+            onCreateProject={(name) => { closeMenu(); act("create-project", { name }); }} onRemove={() => { closeMenu(); act("remove-from-project"); }} /> : null;
+          if (chat) return <SourceChatRowMenu session={target} metadata={sessionMetadata[target.id]} state={state} onClose={closeMenu}
+            onAction={(action, _session, payload) => act(action, payload)} onRename={() => setRename(renameDialogFor(target))}
+            onDelete={() => setActionDialog({ kind: "delete-chat", target })} projectItems={projectItems} />;
+          return <SourceSidebarSessionMenu session={target} metadata={sessionMetadata[target.id]} customGroups={customGroups} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
+            unarchiving={unarchiving.has(target.id)} onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
+            onDelete={() => void requestSessionDelete(target)} onRename={() => setRename(renameDialogFor(target))} projectItems={projectItems} />;
+        }
         return <>
           {/* shell-36: the Transcript view submenu fills the settings section (6 ce4f4374c Pn / BE), as for the header. */}
-          <SourceSidebarSessionMenu session={menu.data} metadata={sessionMetadata[menu.data.id]} customGroups={customGroups} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
+          <SourceSidebarSessionMenu session={menu.data} state={state} editors={editors} shareable={sessionsShareable} windowActions={windowActions}
+            {...(menu.nav
+              ? { metadata: { ...sessionMetadata[menu.data.id], customGroupId: navSections.groupOf(menu.data.id) }, customGroups: navSectionGroups }
+              : { metadata: sessionMetadata[menu.data.id], customGroups })}
             unarchiving={unarchiving.has(menu.data.id)} settingsItems={transcriptViewSubmenu(menu.data?.id)}
-            onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
+            onAction={(...args) => menu.nav && args[0] === "move-to-group" ? void navSections.move([args[1].id], args[2]?.groupId ?? null)
+              : sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} onClose={closeMenu}
             onDelete={() => void requestSessionDelete(menu.data)}
             onRename={() => setRename(renameDialogFor(menu.data))} />
           {moveCoreSubmenu(menu.data)}
@@ -8256,10 +8538,31 @@ function App({ side = 0, initialSession = null }) {
   // A run the model's Workflow call launched is that call's row (2.2553.1 J6); /workflow runs follow their anchor.
   // R4f-proposal P5 (tasks-proposal-group-card): the host's Lb (cf74bc599) for the open session — the card's data, one
   // spawner per parent, and a Start / Start all that opens the task as a background Code session (never navigates).
+  const proposalRpc = useCallback((method, params = {}) => {
+    if (method === "thread/start") {
+      return rpc(method, params).then((r) => {
+        if (r?.thread?.id) startingSessionsRef.current.add(r.thread.id);
+        return r;
+      });
+    }
+    if (method === "turn/start" && typeof params?.threadId === "string") {
+      const tid = params.threadId;
+      startingSessionsRef.current.add(tid);
+      return rpc(method, params).then((r) => {
+        if (latestState.current.active?.[tid]) startingSessionsRef.current.delete(tid);
+        else setTimeout(() => { if (startingSessionsRef.current.delete(tid)) setSettledUnloadTick((n) => n + 1); }, 2000);
+        return r;
+      }, (err) => {
+        if (startingSessionsRef.current.delete(tid)) setSettledUnloadTick((n) => n + 1);
+        throw err;
+      });
+    }
+    return rpc(method, params);
+  }, []);
   const proposalCards = useProposalCards({ active: proposalGate, sessionId: current, items, sessions, sessionMetadata, fields: recentFolderFields,
     parent: { model, effort, permission: effectivePermission, cwd: workdir || cwd, originCwd: sessionMetadata[current]?.originCwd },
     connected: !!boot?.connected, archived: !!session?.archived, running, hereDisabled: !!misalignedTurn, runningTurns: state.active,
-    needsInput: state.approvals.map(approvalOwner), models, call, rpc, onEvent: api?.onEvent, initialOutcomes: boot?.config?.taskProposals,
+    needsInput: state.approvals.map(approvalOwner), models, call, rpc: proposalRpc, onEvent: api?.onEvent, initialOutcomes: boot?.config?.taskProposals,
     fallbackKey: `${transcriptView}\n${workdir}`,
     host: { serviceTier, permissionHints, withAgentChoice, customization: coreSupports(boot?.core, "customization"),
       toolsFor: (id) => toolSelection ? normalizeSelection(boot?.config?.threadTools?.[id]) : null,
@@ -8277,8 +8580,20 @@ function App({ side = 0, initialSession = null }) {
       renderMarkdown: (text) => <SourceMarkdown text={text} cwd={workdir} onOpenFileRef={openFileRef} /> } });
   // turn-plan: the ccd_turn calls draw no row where the turn box shows them (c06cf64bb), and each settled wrap-up's receipt
   // sits in front of the prompt that answered it (c96d752d0 settledTurnBox).
-  const settledTurnBoxes = useSettledWrapUps({ sessionId: current, items, activeTurnId: state.active[current] ?? null, turnErrors: state.turnErrors?.[current] ?? null, enabled: mode === "code" });
-  const toolRuns = withWorkflowToolRuns(mode === "code" ? withTurnBoxRows(proposalItems, settledTurnBoxes) : proposalItems, workflows);
+  const rawSettledTurnBoxes = useSettledWrapUps({ sessionId: current, items, activeTurnId: state.active[current] ?? null, turnErrors: state.turnErrors?.[current] ?? null, enabled: mode === "code" });
+  const settledTurnBoxesRef = useRef(rawSettledTurnBoxes);
+  const settledTurnBoxes = (() => {
+    const prev = settledTurnBoxesRef.current, next = rawSettledTurnBoxes;
+    const same = Object.is(prev, next)
+      || (prev instanceof Map && next instanceof Map && prev.size === next.size && [...next].every(([k, v]) => Object.is(prev.get(k), v)))
+      || (Array.isArray(prev) && Array.isArray(next) && prev.length === next.length && next.every((v, i) => Object.is(prev[i], v)));
+    if (!same) settledTurnBoxesRef.current = next;
+    return settledTurnBoxesRef.current;
+  })();
+  const toolRuns = useMemo(
+    () => withWorkflowToolRuns(mode === "code" ? withTurnBoxRows(proposalItems, settledTurnBoxes) : proposalItems, workflows),
+    [mode, proposalItems, settledTurnBoxes, workflows],
+  );
   // R4g-mcp MA-7: ui/message only fills the composer in the Code transcript (official H_), never sends.
   // W14-code composer-16 (cc43287c9 ti prefillComposer): a draft that is a command (c8f38bf1f: it starts with "/" or "!")
   // takes nothing in — addWarning (uniqueKey epitaxy-prefill-refused) with c227f4d5e TM's bashRefusal (uXFFUp1QI7) in
@@ -8292,12 +8607,33 @@ function App({ side = 0, initialSession = null }) {
     if (toasts) toasts.add(message, { variant: "warning", key: "epitaxy-prefill-refused" }); else setError(message);
     return true;
   };
-  const mcpAppRows = useMcpAppTranscript({ sessionId: current, onPrefillComposer: (text) => {
+  const prefillComposerHandlerRef = useRef(null);
+  prefillComposerHandlerRef.current = (text) => {
     if (!current || session?.archived || typeof text !== "string" || !text) return false;
     if (prefillRefused()) return false;
-    setDraft((value) => (value.trim() ? `${value}\n\n${text}` : text)); scheduleComposerFocus(textarea.current); return true; } });
+    setDraft((value) => (value.trim() ? `${value}\n\n${text}` : text));
+    scheduleComposerFocus(textarea.current);
+    return true;
+  };
+  const onMcpPrefillComposer = useCallback((text) => prefillComposerHandlerRef.current(text), []);
+  const mcpAppRows = useMcpAppTranscript({ sessionId: current, onPrefillComposer: onMcpPrefillComposer });
+  const currentLocalCommandRows = localCommandRows[current];
+  const isBootConnected = !!boot?.connected;
   // w13-chatfn-artifacts: in a Chat an artifact call is its own chip, never a tool group member (chat-artifact-model withArtifactChips).
-  const shownRows =mcpAppRows.group(groupFileTools, withLocalCommandRows(withModelWorkflowRows(toolRuns.items, { connected: !!boot?.connected }),[...(localCommandRows[current]||[]),...toolRuns.rows]),transcriptView).flatMap((row) => (mode === "chat" ? withArtifactChips([row]) : [row]));
+  const shownRows = useMemo(
+    () =>
+      mcpAppRows
+        .group(
+          groupFileTools,
+          withLocalCommandRows(
+            withModelWorkflowRows(toolRuns.items, { connected: isBootConnected }),
+            [...(currentLocalCommandRows || []), ...toolRuns.rows],
+          ),
+          transcriptView,
+        )
+        .flatMap((row) => (mode === "chat" ? withArtifactChips([row]) : [row])),
+    [mcpAppRows, toolRuns, isBootConnected, currentLocalCommandRows, transcriptView, mode],
+  );
   shownRowCount.current = { id: current, count: shownRows.length };
   // W14-code renderer-core (E86, 3413676205 code_unified_renderer): a Code session's transcript is the 3.6556.2
   // CodeTranscriptRenderer (source-code-transcript.jsx) — user messages, answers, thoughts and tool runs are its rows; the
@@ -8477,7 +8813,7 @@ function App({ side = 0, initialSession = null }) {
   const renderSessionNotices = (inColumn = false) => {
     const bands = current && <SourceSessionBands key={`${current}:bands`} sessionId={current} scopeStore={bandsScope} inTranscript={bandsInTranscript} running={running}
       inputWaiting={queueBand.entries.length > 0} config={boot?.config ?? null} saveSettings={saveBandSettings} sendContinue={sendBandContinue}
-      stopSession={stop} focusComposer={() => textarea.current?.focus()} inlineSink={mode === "code" ? null : inlineBandSink} />;
+      stopSession={stop} focusComposer={focusBandComposer} inlineSink={mode === "code" ? null : inlineBandSink} />;
     // W14-code r7 notices (E81): without the region (__gb__100087145 off) Code's workflow size and usage bands draw inline
     // as c227f4d5e oL in the column's order — cc43287c9 _6 (h6) → SD → vu (the sleep / kept-awake bands) — and the host's
     // own notices keep the stack at Bde's place before the composer.
@@ -8760,7 +9096,10 @@ function App({ side = 0, initialSession = null }) {
   // LocalSessions bridge lists the Code sessions in the official record shape; the official pathnames it navigates to come
   // back as host routes (frame-sidebar-nav-host.jsx officialPathToHostRoute); Search opens the host palette.
   const sidebarNavRoutes = {
-    openSurface: (target, id) => { if (!id && target !== mode) { void switchMode(target); return; } openInFocusedSide(id); },
+    openSurface: (target, id) => {
+      if (!id && navRemovalKeepsPage.current) { navRemovalKeepsPage.current = false; return; } // bugcheck-1206 #24 (keepPageAfterNavRemoval)
+      if (!id && target !== mode) { void switchMode(target); return; } openInFocusedSide(id);
+    },
     openRoutines: (id) => { closePeek(); setMenu(null); setRoutineSelection(id); setSection("routines"); },
     openSection: (key) => { closePeek(); setMenu(null); setRoutineSelection(null); setSection(key); },
     openSettings: (tab) => { setMenu(null); setSettings(tab); },
@@ -8794,7 +9133,7 @@ function App({ side = 0, initialSession = null }) {
     // SourceSidebar loading / loadFailed props below read it).
     localSessionsState: sessionsLoaded ? "loaded" : initSettled && !loading ? "failed" : "loading",
     // sidebar-titlebar r1-01: + archive / delete / rename, the LocalAgentModeSessions bridge's CoworkSessionRow actions.
-    sessionAction: (action, id, payload) => ["fork", "archive", "delete", "rename"].includes(action) ? sessionAction(action, sessions.find((session) => session.id === id) ?? { id }, payload)
+    sessionAction: (action, id, payload) => ["fork", "archive", "delete", "rename"].includes(action) ? keepPageAfterNavRemoval(action, id, sessionAction(action, sessions.find((session) => session.id === id) ?? { id }, payload))
       : Promise.reject(new Error(t("This action is not available in OpenClaude Desktop."))),
     // sidebar-titlebar r2-01: the entry the official CommandPaletteToggle value carries ("default" / "search"); the Search row
     // opens "search" (closing the row menu as ⇧⌘K does).
@@ -8815,6 +9154,8 @@ function App({ side = 0, initialSession = null }) {
       if (!session) return false;
       if (starred !== undefined && starred !== !!sessionMetadata[id]?.pinned) updateSessionMetadata(id, { pinned: starred });
       openMenu("session", anchor, session, undefined, point);
+      // sidebar-1: this row's Move to group lists and files into the nav's own sections (menu.nav), not config.customGroups.
+      setMenu((m) => m?.kind === "session" && m.data === session ? { ...m, nav: true } : m);
       return true;
     },
     // AppFeatures.getSupportedFeatures (shared-25 Vi): the 4.16336.0 main-process answers this host has a backend for.
@@ -8938,7 +9279,7 @@ function App({ side = 0, initialSession = null }) {
         searchMatches={searchMatches?.query === search.trim() ? searchMatches.ids : null}
         showSearch={showSearch}
         setShowSearch={setShowSearch}
-        deepSearch={!!boot?.connected && (coreSupports(boot?.core, "threadSearch") || mode === "chat")}
+        deepSearch={!!boot?.connected && (coreSupports(boot?.core, "threadSearch") || mode === "chat" || mode === "cowork")}
         onOpenSettings={(section) => { setMenu(null); setSettings(section); }}
         onFolder={folder}
         sidebarWidth={sidebarWidth}
@@ -9185,7 +9526,7 @@ function App({ side = 0, initialSession = null }) {
               // R3-files FT-14 (files-10, cccc2cf0a zx): the folder a worktree session was started from.
               worktreeOrigin={tileId === "files" && current ? sessionMetadata[current]?.originCwd ?? null : null}
               nuxAllowed={nuxAllowed}
-              plan={state.plans[current]}
+              plan={panePlanOf(state, current)}
               planDocument={state.planDocs?.[current] ?? null}
               planCommentsEnabled={tileId === "plan" && planCommentsOpen(current)}
               planHistory={tileId === "plan" && current ? { loading, failed: loadError?.id === current, onRetry: () => openSession(current, { retry: true }) } : null}
@@ -9384,9 +9725,13 @@ function App({ side = 0, initialSession = null }) {
                   {/* w10-trans-proposal-inline: the session pane's PZ (cf74bc599 uo) around the rows — a tool group of proposing calls draws them inline (mQ). */}
                   <ProposalTranscriptScope cards={proposalCards}>
                   {/* A fork names the session it came from and links back (official 'Forked from {title}'). */}
+                  {/* A Chat version (Retry / Edit, chat-branches.mjs: `chatBranchOf: root`) is the same conversation, not a
+                      fork: its core thread's forkedFromId names a sibling version, so the line follows the root's lineage. */}
                   {current && (() => {
-                    const forked = typeof session?.forkedFromId === "string" && session.forkedFromId || sessionMetadata[current]?.forkedFrom;
-                    const parentId = forked ? sessionParentId(session, sessionMetadata) : null;
+                    const branchRoot = typeof sessionMetadata[current]?.chatBranchOf === "string" && sessionMetadata[current].chatBranchOf || null;
+                    const lineageOf = branchRoot ? sessions.find((row) => row.id === branchRoot) ?? { id: branchRoot } : session;
+                    const forked = typeof lineageOf?.forkedFromId === "string" && lineageOf.forkedFromId || sessionMetadata[lineageOf?.id]?.forkedFrom;
+                    const parentId = forked ? sessionParentId(lineageOf, sessionMetadata) : null;
                     if (!parentId || codeRendererOn /* W14-code TM-1: the renderer's Cet */) return null;
                     const parent = sessions.find((row) => row.id === parentId);
                     return <SourceForkLineage parentTitle={parent ? parent.name || parent.preview || null : null} onOpen={parent ? () => navigate(parentId) : null} />;
@@ -9747,7 +10092,7 @@ function App({ side = 0, initialSession = null }) {
               models={models} bypassEnabled={bypassMode.available} executionProfile={{ model, permission: effectivePermission }} sessions={sessions} sessionMetadata={sessionMetadata} state={state} /> : section === 'artifacts' && mode !== 'code' ? <SourceArtifactLibrary call={call} onSession={navigate} onPreviewChange={setArtifactPreviewOpen}
               // w11-frame-root-cont: the collapsed chrome lives in the aside (shared-22 GI Sy); the viewer header shows none.
               viewerNavigation={null}
-              viewerWindowActions={splitView.open ? <ToolButton icon="X" label={t("Close split view")} onClick={() => splitStore.close(side)} /> : null} onCreate={async () => { if (!coworkSurfaceListed()) return; await switchMode('cowork'); navigate(null, { surface: 'cowork' }); textarea.current?.focus(); }} /> : section === 'projects' ? <SourceProjects call={call} onOpen={openLocalProject} composer={renderMainComposer()} composerProjectId={current ? null : projectDraftId} composerMode={mode} coworkBlocked={!coworkSurfaceListed()} onComposerMode={(project, next) => void setProjectComposerMode(project, next).catch(error => setError(error.message))} sessions={sessions} sessionMetadata={sessionMetadata} onSession={navigate} onBack={() => { navigate(null, { surface: mode }); setSection('projects'); }} onUpdated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: value.config.localProjects.map(entry => entry.id === project.id ? project : entry) } }))} onRemoved={(id, cleared) => { setBoot(value => ({ ...value, config: { ...value.config, localProjects: (value.config.localProjects ?? []).filter(entry => entry.id !== id) } })); if (cleared?.length) setSessionMetadata(value => { const next = { ...value }; for (const threadId of cleared) if (next[threadId]) { const { projectId: _gone, ...rest } = next[threadId]; next[threadId] = rest; } return next; }); }} onRestored={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: [...(value.config.localProjects ?? []).filter(entry => entry.id !== project.id), project] } }))} onSessionAction={sessionAction} onOpenSettings={(page) => setSettings(page)} projectTools={projectTools} /> : (
+              viewerWindowActions={splitView.open ? <ToolButton icon="X" label={t("Close split view")} onClick={() => splitStore.close(side)} /> : null} onCreate={async () => { if (!coworkSurfaceListed()) return; await switchMode('cowork'); navigate(null, { surface: 'cowork' }); textarea.current?.focus(); }} /> : section === 'projects' ? <SourceProjects call={call} onOpen={openLocalProject} composer={renderMainComposer()} composerProjectId={current ? null : projectDraftId} composerMode={mode} coworkBlocked={!coworkSurfaceListed()} onComposerMode={(project, next) => void setProjectComposerMode(project, next).catch(error => setError(error.message))} sessions={sessions} sessionMetadata={sessionMetadata} onSession={navigate} onBack={() => { navigate(null, { surface: mode }); setSection('projects'); }} onUpdated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: value.config.localProjects.map(entry => entry.id === project.id ? project : entry) } }))} onCreated={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: [...(value.config.localProjects ?? []).filter(entry => entry.id !== project.id), project] } }))} onRemoved={(id, cleared) => { setBoot(value => ({ ...value, config: { ...value.config, localProjects: (value.config.localProjects ?? []).filter(entry => entry.id !== id) } })); if (cleared?.length) setSessionMetadata(value => { const next = { ...value }; for (const threadId of cleared) if (next[threadId]) { const { projectId: _gone, ...rest } = next[threadId]; next[threadId] = rest; } return next; }); }} onRestored={project => setBoot(value => ({ ...value, config: { ...value.config, localProjects: [...(value.config.localProjects ?? []).filter(entry => entry.id !== project.id), project] } }))} onSessionAction={sessionAction} onOpenSettings={(page) => setSettings(page)} projectTools={projectTools} /> : (
               <div className="section-surface">
                 <header>
                   <h1>{t(section[0].toUpperCase() + section.slice(1))}</h1>
@@ -9795,7 +10140,7 @@ function App({ side = 0, initialSession = null }) {
                 filesPath={openPanes.has("files") ? tileEntry?.activePath ?? null : null} />}{/* w13-close-cowork-ui panel-04: AT onRevealStep / canRevealStep */}
               {/* w13-chatfn-artifacts (A4): the open Chat artifact beside the conversation; a later write of it reloads the panel. */}
               {mode === 'chat' && current && section === 'new' && chatArtifact?.threadId === current && <SourceChatArtifactPanel key={`${current}:${chatArtifact.id}`} call={call} overlay={sessionBody.narrow}
-                threadId={current} artifactId={chatArtifact.id} initialVersion={chatArtifact.version} refreshKey={items.filter((row) => row.status === 'completed' && artifactToolCall(row)?.id === chatArtifact.id).length}
+                threadId={current} artifactId={chatArtifact.id} initialVersion={chatArtifact.version} refreshKey={items.filter((row) => row.status === 'completed' && artifactToolCall(row)?.id === chatArtifact.id).length} listKey={items.filter((row) => row.status === 'completed' && artifactToolCall(row)).length}
                 onClose={() => { setChatArtifact(null); restoreChatArtifactTrigger(); }} onSelect={(id) => setChatArtifact({ threadId: current, id, version: null })} onNotice={(message, variant) => { if (toasts) toasts.add(message, { variant }); else setError(message); }} />}
               <SessionRailColumn />
             </SessionRailRow>
@@ -10078,17 +10423,34 @@ function PopoutApp({ sessionId, pane, cwd }) {
     });
     return () => { live = false; unsubscribe?.(); };
   }, []);
+  // The window's own refresh of the repository state, as the main window's (focus, a 10s poll while it is shown): no
+  // event from main announces the agent's edits. An unchanged status keeps its object, so only a change (counts or a
+  // file's stamp) re-reads the diff below.
+  const [gitPoll, setGitPoll] = useState(0), gitReadKey = useRef(null);
+  useEffect(() => {
+    if (pane !== "changes") return undefined;
+    const refresh = () => setGitPoll((value) => value + 1);
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible" || (typeof document.hasFocus === "function" && !document.hasFocus())) return;
+      refresh();
+    }, GIT_STATUS_RESPONDING_INTERVAL);
+    window.addEventListener("focus", refresh);
+    return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [pane]);
   useEffect(() => {
     if (pane !== "changes" || !cwd) return undefined;
     let live = true;
+    // A Refresh (or the first read) always takes the fresh object, which re-reads the diff as before.
+    const key = JSON.stringify([cwd, sessionId, gitDismissedKey]), polled = gitReadKey.current === key;
+    gitReadKey.current = key;
     call("workspace-git-status", { cwd, sessionId })
       .then((status) => {
         if (!live) return;
-        setGitStatus(status);
+        setGitStatus((previous) => polled && sameGitStatus(previous, status) ? previous : status);
       })
       .catch((reason) => { if (live) setGitError(t("Could not read repository changes: {reason}", { reason: reason.message })); });
     return () => { live = false; };
-  }, [pane, cwd, sessionId, gitDismissedKey]);
+  }, [pane, cwd, sessionId, gitDismissedKey, gitPoll]);
   // F12: the popped-out Changes pane has its own zm diff scope (default "All changes vs {base}").
   const popoutScope = useDiffScope({ call, cwd, sessionId, status: gitStatus, active: pane === "changes", refreshKey: gitDismissedKey });
   const popoutScopeKey = JSON.stringify([popoutScope.param ?? null, popoutScope.base ?? null]);
@@ -10222,6 +10584,85 @@ class RootErrorBoundary extends React.Component {
     );
   }
 }
+function installMotionRestController({
+  window = globalThis.window,
+  document = globalThis.document,
+  Element = globalThis.Element,
+} = {}) {
+  if (!document?.documentElement) return null;
+  if (document.__openClaudeMotionRest) {
+    document.__openClaudeMotionRest.sync();
+    return document.__openClaudeMotionRest;
+  }
+  const isSpriteStrip = (el) =>
+    typeof Element === "function" &&
+    el instanceof Element &&
+    (el.hasAttribute("data-cds-spark-strip") || el.closest?.('[data-cds="WorkingMark"]') !== null);
+  const pausedSprites = new Set();
+  const controller = { resting: false, pausedSprites, isSpriteStrip, sync: null };
+  const SPRITE_CONTROLLER = Symbol.for("openclaude.motionRestSpriteController");
+  if (typeof Element === "function" && typeof Element.prototype?.animate === "function") {
+    Element.prototype[SPRITE_CONTROLLER] = controller;
+    if (!Element.prototype.animate.__motionRestWrapped) {
+      const rawAnimate = Element.prototype.animate;
+      const wrappedAnimate = function animate(...args) {
+        const anim = rawAnimate.apply(this, args);
+        const active = Element.prototype[SPRITE_CONTROLLER];
+        if (anim && active?.resting && active.isSpriteStrip(this)) {
+          anim.pause?.();
+          active.pausedSprites.add(anim);
+        }
+        return anim;
+      };
+      Object.defineProperty(wrappedAnimate, "__motionRestWrapped", { value: true });
+      Element.prototype.animate = wrappedAnimate;
+    }
+  }
+  const syncWindowHidden = () => {
+    document.documentElement.toggleAttribute?.("data-window-hidden", document.visibilityState === "hidden");
+  };
+  const syncMotionRest = () => {
+    syncWindowHidden();
+    const resting =
+      document.visibilityState === "hidden" ||
+      (typeof document.hasFocus === "function" && !document.hasFocus());
+    controller.resting = resting;
+    document.documentElement.toggleAttribute?.("data-motion-rest", resting);
+    if (resting) {
+      const animations = document.getAnimations?.() || [];
+      for (const anim of animations) {
+        if (
+          anim &&
+          !pausedSprites.has(anim) &&
+          anim.playState !== "paused" &&
+          anim.playState !== "finished" &&
+          anim.playState !== "idle" &&
+          isSpriteStrip(anim.effect?.target)
+        ) {
+          anim.pause?.();
+          pausedSprites.add(anim);
+        }
+      }
+    } else if (pausedSprites.size > 0) {
+      for (const anim of pausedSprites) {
+        if (anim.effect?.target?.isConnected !== false) {
+          try { anim.play?.(); } catch { /* disposed animation */ }
+        }
+      }
+      pausedSprites.clear();
+    }
+  };
+  controller.sync = syncMotionRest;
+  Object.defineProperty(document, "__openClaudeMotionRest", { value: controller, configurable: true });
+  syncMotionRest();
+  document.addEventListener?.("visibilitychange", syncMotionRest);
+  window?.addEventListener?.("focus", syncMotionRest);
+  window?.addEventListener?.("blur", syncMotionRest);
+  return controller;
+}
+if (typeof document !== "undefined" && document.documentElement) {
+  installMotionRestController();
+}
 const cdsWindowExperimental = { fizzyLake: readFizzyLakeParts() };
 const popoutQuery = new URLSearchParams(window.location.search);
 const popoutSession = popoutQuery.get("popout");
@@ -10247,7 +10688,7 @@ createRoot(document.getElementById("root")).render(
   // shared-92 ib (sv), which reads html[data-cds-fizzy-lake] ("color panels type" in index.html, as in ion-dist/index.html);
   // theme and automaticDelayedBusy stay unset (no theme store; U() is growthbook gate __gb__3526081406, off without a client).
   // Root (shared-frame xo) unions those parts into rr (cr) and, with panels set, resolves its density to comfortable.
-  <RootErrorBoundary><CdsLocaleContext.Provider value={getLocale()}><CdsLabelsContext.Provider value={cdsLabels}><CdsCoreRoot className="contents" labels={cdsLabels} locale={getLocale()} pageBackground="surface-1" platform="desktop" experimental={cdsWindowExperimental}><SourceToastProvider><SourceFileEditGuard />{popoutSession && !PANE_WINDOW && PANE_KINDS.includes(popoutQuery.get("pane"))
+  <RootErrorBoundary><CdsLocaleContext.Provider value={getLocale()}><CdsLabelsContext.Provider value={cdsLabels}><CdsCoreRoot className="contents" labels={cdsLabels} locale={getLocale()} pageBackground="surface-1" platform="desktop" experimental={cdsWindowExperimental}><SourceToastProvider><SourceFileEditGuard /><PierreWorkerPoolProvider>{popoutSession && !PANE_WINDOW && PANE_KINDS.includes(popoutQuery.get("pane"))
     ? <PopoutApp sessionId={popoutSession} pane={popoutQuery.get("pane")} cwd={popoutQuery.get("cwd") || ""} />
-    : <SessionRailShownScope popout={SESSION_POPOUT}><SourceSplitRoot renderSide={(side, secondary) => <App side={side} initialSession={secondary?.sessionId ?? null} />} /></SessionRailShownScope>}</SourceToastProvider></CdsCoreRoot></CdsLabelsContext.Provider></CdsLocaleContext.Provider></RootErrorBoundary>,
+    : <SessionRailShownScope popout={SESSION_POPOUT}><SourceSplitRoot renderSide={(side, secondary) => <App side={side} initialSession={secondary?.sessionId ?? null} />} /></SessionRailShownScope>}</PierreWorkerPoolProvider></SourceToastProvider></CdsCoreRoot></CdsLabelsContext.Provider></CdsLocaleContext.Provider></RootErrorBoundary>,
 );

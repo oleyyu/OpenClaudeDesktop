@@ -11,6 +11,7 @@ const STREAM_DELTA_METHODS = new Set([
 const DEFAULT_FLUSH_MS = 24;
 const DEFAULT_MAX_BUFFER_CHARS = 65_536;
 const DEFAULT_MAX_PENDING_KEYS = 64;
+const STREAM_DELTA_BATCH_KIND = "stream-delta-batch";
 
 function isCoalescableDelta(event) {
   return Boolean(
@@ -24,6 +25,15 @@ function isCoalescableDelta(event) {
   );
 }
 
+function isStreamDeltaBatch(event) {
+  return Boolean(
+    event &&
+    typeof event === "object" &&
+    event.kind === STREAM_DELTA_BATCH_KIND &&
+    Array.isArray(event.events),
+  );
+}
+
 function deltaKey(event) {
   const p = event.params;
   const summary = p.summaryIndex === undefined ? "" : String(p.summaryIndex);
@@ -32,7 +42,10 @@ function deltaKey(event) {
 
 function createStreamCoalescer({
   emit,
+  emitBatch = null,
+  batchEvents = false,
   flushMs = DEFAULT_FLUSH_MS,
+  getFlushMs = null,
   maxBufferChars = DEFAULT_MAX_BUFFER_CHARS,
   maxPendingKeys = DEFAULT_MAX_PENDING_KEYS,
   setTimer = setTimeout,
@@ -55,16 +68,24 @@ function createStreamCoalescer({
     const events = Array.from(pending.values());
     pending.clear();
     bufferedChars = 0;
-    for (const event of events) emit(event);
+    if (events.length > 1 && typeof emitBatch === "function") {
+      emitBatch({ kind: STREAM_DELTA_BATCH_KIND, events });
+    } else if (events.length > 1 && batchEvents === true) {
+      emit({ kind: STREAM_DELTA_BATCH_KIND, events });
+    } else {
+      for (const event of events) emit(event);
+    }
     return events.length;
   }
 
   function schedule() {
     if (timer !== null) return;
+    const dynamicMs = typeof getFlushMs === "function" ? getFlushMs() : flushMs;
+    const delay = Number.isFinite(dynamicMs) && dynamicMs >= 0 ? dynamicMs : flushMs;
     timer = setTimer(() => {
       timer = null;
       flush();
-    }, flushMs);
+    }, delay);
     timer?.unref?.();
   }
 
@@ -101,6 +122,8 @@ function createStreamCoalescer({
 
 module.exports = {
   STREAM_DELTA_METHODS,
+  STREAM_DELTA_BATCH_KIND,
   isCoalescableDelta,
+  isStreamDeltaBatch,
   createStreamCoalescer,
 };

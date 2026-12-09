@@ -322,7 +322,7 @@ test('terminal-17 renderer: a bash turn whose wait came back no longer blocks th
   const main = read(path.join(app, 'src/main.jsx'));
   assert.equal(count(main, 'if (bashTurnRunGoing(going, store.runRecord)) { toasts?.add(t("A shell command is already running"), { variant: "danger" }); return; }'), 2);
   assert.equal(count(main, 'going.mode === "dedicated"'), 0);
-  assert.equal(count(main, 'input = composerInput(withInterruptedPreviousNote(shellOutputMessage(command, result), result), turnCwd);'), 1);
+  assert.equal(count(main, 'input = shellOutputInput(withInterruptedPreviousNote(shellOutputMessage(command, result), result));'), 1);
   // The renderer's terminal store over the real service (fake node-pty), driven as main.jsx's runCodeBlockTurn does.
   const { pty, terminals } = setup();
   const listeners = new Set();

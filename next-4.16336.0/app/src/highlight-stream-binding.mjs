@@ -1,6 +1,7 @@
+import { STREAM_LINES_SYMBOL } from "./highlight-model.mjs";
 import {
-  STREAM_LIMITS, coveredLength, createLimitTracker, createStreamPhase, flattenTokens, nextStreamPhase,
-  prepareStreamHighlight, reduceBatch, validateStreamTokens,
+  STREAM_LIMITS, applyStreamBatch, createLimitTracker, createStreamAccumulator, createStreamPhase,
+  flattenTokens, nextStreamPhase, prepareStreamHighlight,
 } from "./highlight-stream-model.mjs";
 
 // View-lifecycle adapter for one code fence (official hr/_r plus the oi
@@ -20,20 +21,66 @@ import {
 //    while retained) the stream ends with reason "theme-changed" and the
 //    settled path re-tokenizes under the selected themes (official Ie passes
 //    the live theme pair to the fence; a stale palette is never kept).
-export const EMPTY_STREAM_VIEW = Object.freeze({ tokens: null, coveredText: "", phase: "idle", retained: false, streaming: false, reason: null });
+export const EMPTY_STREAM_VIEW = Object.freeze({
+  lines: null,
+  tokens: null,
+  coveredText: "",
+  coveredUnits: 0,
+  phase: "idle",
+  retained: false,
+  streaming: false,
+  reason: null,
+});
 
 export function createStreamHighlightBinding({ client, onChange, limits = STREAM_LIMITS }) {
-  let key = null, stream = null, fedText = "", lines = [], covered = 0, tracker = null;
+  let key = null, stream = null, fedText = "", acc = createStreamAccumulator(), tracker = null;
   let phase = createStreamPhase(), reason = null, disposed = false, language = null, streamThemes = null;
   const themeKey = (themes) => themes ? `${themes.light}\0${themes.dark}` : "";
   const emit = () => {
     if (disposed) return;
-    const visible = phase.phase !== "ended" && phase.firstRendered && phase.highlighted && lines.length > 0;
-    onChange({
-      tokens: visible ? flattenTokens(lines) : null,
-      coveredText: visible ? fedText.slice(0, covered) : "",
-      phase: phase.phase, retained: phase.phase === "retained", streaming: phase.phase === "streaming", reason,
+    const visible = phase.phase !== "ended" && phase.firstRendered && phase.highlighted && acc.lines.length > 0 && acc.tokenCount > 0;
+    if (!visible) {
+      onChange({
+        lines: null,
+        tokens: null,
+        coveredText: "",
+        coveredUnits: 0,
+        phase: phase.phase,
+        retained: phase.phase === "retained",
+        streaming: phase.phase === "streaming",
+        reason,
+      });
+      return;
+    }
+    const snapshotLines = acc.lines;
+    const snapshotCovered = acc.coveredUnits;
+    let memoTokens;
+    const view = {
+      lines: snapshotLines,
+      coveredText: snapshotCovered === fedText.length ? fedText : fedText.slice(0, snapshotCovered),
+      coveredUnits: snapshotCovered,
+      phase: phase.phase,
+      retained: phase.phase === "retained",
+      streaming: phase.phase === "streaming",
+      reason,
+    };
+    Object.defineProperty(view, "tokens", {
+      get() {
+        if (memoTokens === undefined) {
+          memoTokens = flattenTokens(snapshotLines);
+          Object.defineProperty(memoTokens, STREAM_LINES_SYMBOL, {
+            value: snapshotLines,
+            enumerable: false,
+            configurable: false,
+            writable: false,
+          });
+        }
+        return memoTokens;
+      },
+      enumerable: false,
+      configurable: true,
     });
+    onChange(view);
   };
   const closeStream = () => { const current = stream; stream = null; current?.close(); };
   const fail = (why) => {
@@ -45,11 +92,11 @@ export function createStreamHighlightBinding({ client, onChange, limits = STREAM
   };
   const onBatch = ({ recall, tokens, caughtUp, covered: units }) => {
     if (disposed) return;
-    const next = reduceBatch(lines, { recall, tokens });
-    if (!next || coveredLength(next) !== units || !validateStreamTokens(next, fedText.slice(0, units), limits)) { fail("token-mismatch"); return; }
-    lines = next; covered = units;
+    const next = applyStreamBatch(acc, { recall, tokens, covered: units }, fedText, limits);
+    if (!next) { fail("token-mismatch"); return; }
+    acc = next;
     if (!(phase.firstRendered && phase.highlighted)) {
-      if (!caughtUp || !next.some((line) => line.length > 0)) return;
+      if (!caughtUp || next.tokenCount === 0) return;
       phase = nextStreamPhase(phase, "first-render");
     }
     emit();
@@ -58,7 +105,7 @@ export function createStreamHighlightBinding({ client, onChange, limits = STREAM
   const openStream = (themes) => {
     const handle = client.open({ language, onBatch, onEnd });
     if (!handle) { fail("stream-limit"); return false; }
-    stream = handle; tracker = createLimitTracker(limits); fedText = ""; lines = []; covered = 0; streamThemes = themeKey(themes);
+    stream = handle; tracker = createLimitTracker(limits); fedText = ""; acc = createStreamAccumulator(); streamThemes = themeKey(themes);
     return true;
   };
   const feed = (suffix) => {
@@ -68,7 +115,10 @@ export function createStreamHighlightBinding({ client, onChange, limits = STREAM
     fedText += suffix;
     stream.push(suffix);
   };
-  const reset = () => { closeStream(); fedText = ""; lines = []; covered = 0; tracker = null; phase = createStreamPhase(); reason = null; language = null; streamThemes = null; };
+  const reset = () => {
+    closeStream(); fedText = ""; acc = createStreamAccumulator(); tracker = null;
+    phase = createStreamPhase(); reason = null; language = null; streamThemes = null;
+  };
   return {
     update({ text = "", language: rawLanguage, isFrontier = false, languageSettled = true, scopeKey, themes } = {}) {
       if (disposed) return;
@@ -116,7 +166,14 @@ export function createStreamHighlightBinding({ client, onChange, limits = STREAM
       emit();
     },
     isHeld() { return !disposed && phase.phase === "retained"; },
-    inspect() { return { phase: phase.phase, firstRendered: phase.firstRendered, highlighted: phase.highlighted, fed: fedText.length, covered, lines: lines.length, open: Boolean(stream), reason, themes: streamThemes }; },
+    inspect() {
+      return {
+        phase: phase.phase, firstRendered: phase.firstRendered, highlighted: phase.highlighted,
+        fed: fedText.length, covered: acc.coveredUnits, lines: acc.lines.length,
+        tokenCount: acc.tokenCount, utf16Bytes: acc.utf16Bytes,
+        open: Boolean(stream), reason, themes: streamThemes,
+      };
+    },
     dispose() { if (!disposed) { disposed = true; closeStream(); } },
   };
 }

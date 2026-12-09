@@ -1,4 +1,7 @@
-import { HIGHLIGHT_LIMITS, isPlainLanguage, normalizeLanguage, plainResult, validateTokens } from "./highlight-model.mjs";
+import {
+  HIGHLIGHT_LIMITS, isPlainLanguage, isValidToken, normalizeLanguage, plainResult,
+  tokenJsonUnits, tokensUtf16Bytes, validateTokens,
+} from "./highlight-model.mjs";
 
 // Pure protocol arithmetic for the incremental (stream) highlighter. No DOM,
 // no worker, no timers. chunkUnits/replyDeadlineMs mirror the official stream
@@ -94,6 +97,62 @@ export function validateStreamTokens(lines, coveredText, limits = STREAM_LIMITS)
   const flat = flattenTokens(lines);
   if (flat.length > limits.maxTokens) return false;
   return validateTokens(flat, coveredText);
+}
+
+export function createStreamAccumulator() {
+  return { lines: [], tokenCount: 0, coveredUnits: 0, jsonUnits: 0, utf16Bytes: 4 };
+}
+
+// O(recall + batch.tokens.length) incremental batch reduction & validation.
+// Subtracts only recalled tail tokens from the open line and validates only
+// newly arrived batch.tokens against fedText, maintaining incremental
+// tokenCount, coveredUnits, and UTF-16 JSON byte estimate.
+export function applyStreamBatch(state, { recall = 0, tokens = [], covered } = {}, fedText = "", limits = STREAM_LIMITS) {
+  const previous = state.lines.length ? state.lines : [[]];
+  const open = previous[previous.length - 1];
+  if (!Number.isInteger(recall) || recall < 0 || recall > open.length || !Array.isArray(tokens)) return null;
+
+  let tokenCount = state.tokenCount - recall;
+  let coveredUnits = state.coveredUnits;
+  let jsonUnits = state.jsonUnits;
+  for (let i = open.length - recall; i < open.length; i++) {
+    const oldToken = open[i];
+    coveredUnits -= oldToken.text.length;
+    jsonUnits -= tokenJsonUnits(oldToken);
+  }
+
+  const maxTokens = limits.maxTokens ?? HIGHLIGHT_LIMITS.maxTokens;
+  const maxResultBytes = limits.maxResultBytes ?? HIGHLIGHT_LIMITS.maxResultBytes;
+  if (tokenCount + tokens.length > maxTokens) return null;
+
+  const result = previous.slice(0, -1);
+  let current = recall > 0 ? open.slice(0, open.length - recall) : open.slice();
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (!isValidToken(token) || !fedText.startsWith(token.text, coveredUnits)) return null;
+    coveredUnits += token.text.length;
+    if (coveredUnits > fedText.length) return null;
+    tokenCount += 1;
+    jsonUnits += tokenJsonUnits(token);
+    current.push(token);
+    if (isSeparator(token.text)) {
+      result.push(current);
+      current = [];
+    }
+  }
+  result.push(current);
+
+  if (covered !== undefined && coveredUnits !== covered) return null;
+  const utf16Bytes = tokensUtf16Bytes(tokenCount, jsonUnits);
+  if (utf16Bytes > maxResultBytes) return null;
+
+  return {
+    lines: result,
+    tokenCount,
+    coveredUnits,
+    jsonUnits,
+    utf16Bytes,
+  };
 }
 
 // Presentation state for one fence (official oi Oe/Ae/Me plus stream phase).

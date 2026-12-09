@@ -105,9 +105,340 @@ export function pendingRequestSince() {
 export function subscribePendingRequests() {
   return () => {};
 }
-// shared-46 YC: the Shiki highlight worker (an asset the host does not serve): null, the original's no-Worker branch.
-export async function createHighlightWorker() {
-  return null;
+// shared-46 YC: lazy single-thread Shiki stream highlight worker proxy with 60s idle thread reaping.
+// Returns null when Worker is unavailable (Node SSR tests) so the synchronous fallback branch runs cleanly.
+export const HIGHLIGHT_WORKER_IDLE_MS = 60_000;
+
+let sharedHighlightWorkerProxy = null;
+const liveHighlightProxies = new Set();
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", () => {
+    for (const proxy of [...liveHighlightProxies]) proxy.reapNow?.();
+  });
+}
+
+function defaultStreamHighlightWorkerFactory() {
+  return new Worker(new URL("./pierre-shiki-stream-worker.mjs", import.meta.url), {
+    type: "module",
+    name: "pierre-shiki-stream",
+  });
+}
+
+function createIdleReapingHighlightWorkerProxy(options = {}) {
+  const customCreate = typeof options.createWorker === "function" ? options.createWorker : null;
+  const customWorkerCtor = typeof options.WorkerClass === "function" ? options.WorkerClass : null;
+  if (!customCreate && !customWorkerCtor && typeof globalThis.Worker !== "function") return null;
+
+  const moduleBaseUrl = import.meta.url;
+  const idleMs = Number.isFinite(options.idleMs) && options.idleMs >= 0 ? options.idleMs : HIGHLIGHT_WORKER_IDLE_MS;
+  const setTimer = options.setTimer ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
+  const clearTimer = options.clearTimer ?? ((id) => globalThis.clearTimeout(id));
+  const onTerminateProxy = options.onTerminate;
+
+  const listeners = { message: new Set(), error: new Set() };
+  const cachedThemes = new Map();
+  const cachedLangs = new Map();
+  const activeStreams = new Set();
+  const forceReapedStreams = new Set();
+
+  let onmessageHandler = null;
+  let onerrorHandler = null;
+  let underlying = null;
+  let detachUnderlying = null;
+  let workerSentThemes = new Set();
+  let workerSentLangs = new Set();
+  let inFlight = 0;
+  let idleTimer = undefined;
+  let terminated = false;
+  let readyEmitted = false;
+  let readyScheduled = false;
+  let spawnCount = 0;
+
+  function emit(type, event) {
+    if (terminated) return;
+    const set = listeners[type];
+    if (set) {
+      for (const fn of [...set]) {
+        try { fn(event); } catch { /* listener error */ }
+      }
+    }
+    const propHandler = type === "message" ? onmessageHandler : type === "error" ? onerrorHandler : null;
+    if (typeof propHandler === "function") {
+      try { propHandler(event); } catch { /* handler error */ }
+    }
+  }
+
+  function scheduleSyntheticReady() {
+    if (terminated || readyEmitted || readyScheduled || underlying) return;
+    readyScheduled = true;
+    queueMicrotask(() => {
+      readyScheduled = false;
+      if (!terminated && !readyEmitted && !underlying) {
+        readyEmitted = true;
+        emit("message", { data: { kind: "ready", evalMs: 0, wasmMs: 0, highlighterMs: 0 } });
+      }
+    });
+  }
+
+  function cancelIdleTimer() {
+    if (idleTimer !== undefined) {
+      clearTimer(idleTimer);
+      idleTimer = undefined;
+    }
+  }
+
+  function reapUnderlying({ force = false } = {}) {
+    cancelIdleTimer();
+    if (force && !terminated && activeStreams.size > 0) {
+      for (const streamId of activeStreams) forceReapedStreams.add(streamId);
+    }
+    activeStreams.clear();
+    inFlight = 0;
+    if (!underlying) return;
+    const target = underlying;
+    const cleanup = detachUnderlying;
+    underlying = null;
+    detachUnderlying = null;
+    workerSentThemes = new Set();
+    workerSentLangs = new Set();
+    cleanup?.();
+    try { target.terminate(); } catch { /* already terminated */ }
+  }
+
+  function armIdleTimer() {
+    cancelIdleTimer();
+    if (terminated || !underlying || inFlight > 0 || activeStreams.size > 0) return;
+    idleTimer = setTimer(() => {
+      idleTimer = undefined;
+      if (!terminated && inFlight === 0 && activeStreams.size === 0) reapUnderlying();
+    }, idleMs);
+  }
+
+  function ensureUnderlyingWorker() {
+    if (underlying) return underlying;
+    const worker = customCreate
+      ? customCreate()
+      : customWorkerCtor
+        ? new customWorkerCtor(new URL("./pierre-shiki-stream-worker.mjs", moduleBaseUrl), {
+            type: "module",
+            name: "pierre-shiki-stream",
+          })
+        : defaultStreamHighlightWorkerFactory();
+    spawnCount += 1;
+    workerSentThemes = new Set();
+    workerSentLangs = new Set();
+
+    const onWorkerMessage = (event) => {
+      if (underlying !== worker || terminated) return;
+      const payload = event && "data" in event ? event.data : event;
+      if (payload?.kind === "ready") {
+        readyEmitted = true;
+        emit("message", { data: payload });
+        if (inFlight === 0 && activeStreams.size === 0) armIdleTimer();
+        return;
+      }
+      if (payload?.kind === "failed") {
+        emit("message", { data: payload });
+        return;
+      }
+      if (inFlight > 0) inFlight -= 1;
+      if (payload?.kind === "stream" && (payload.error || payload.restart)) {
+        activeStreams.delete(payload.streamId);
+      }
+      for (const themeName of payload?.themes ?? []) {
+        if (typeof themeName === "string") workerSentThemes.add(themeName);
+      }
+      emit("message", { data: payload });
+      if (inFlight === 0 && activeStreams.size === 0) armIdleTimer();
+    };
+
+    const onWorkerError = (event) => {
+      if (underlying !== worker || terminated) return;
+      inFlight = 0;
+      activeStreams.clear();
+      emit("error", event);
+    };
+
+    worker.addEventListener("message", onWorkerMessage);
+    worker.addEventListener("error", onWorkerError);
+    detachUnderlying = () => {
+      worker.removeEventListener?.("message", onWorkerMessage);
+      worker.removeEventListener?.("error", onWorkerError);
+    };
+    underlying = worker;
+    return worker;
+  }
+
+  function cacheRegistrations(data) {
+    if (!data || typeof data !== "object") return;
+    for (const reg of data.themeRegistrations ?? []) {
+      if (reg && typeof reg.name === "string") cachedThemes.set(reg.name, reg);
+    }
+    if (data.themeRegistration && typeof data.themeRegistration.name === "string") {
+      cachedThemes.set(data.themeRegistration.name, data.themeRegistration);
+    }
+    if (typeof data.lang === "string" && data.langRegistration) {
+      cachedLangs.set(data.lang, data.langRegistration);
+    }
+  }
+
+  function withReplayedRegistrations(data) {
+    if (!data || typeof data !== "object") return data;
+    let next = data;
+    if (data.kind === "stream") {
+      const neededThemes =
+        data.themes && typeof data.themes === "object"
+          ? ("theme" in data.themes ? [data.themes.theme] : [data.themes.light, data.themes.dark])
+          : [];
+      const replayThemes = new Map();
+      for (const reg of data.themeRegistrations ?? []) {
+        if (reg && typeof reg.name === "string") replayThemes.set(reg.name, reg);
+      }
+      let addedCachedTheme = false;
+      for (const name of neededThemes) {
+        if (typeof name === "string" && !workerSentThemes.has(name) && !replayThemes.has(name) && cachedThemes.has(name)) {
+          replayThemes.set(name, cachedThemes.get(name));
+          addedCachedTheme = true;
+        }
+      }
+      if (replayThemes.size > 0) {
+        for (const name of replayThemes.keys()) workerSentThemes.add(name);
+        if (addedCachedTheme) {
+          next = { ...next, themeRegistrations: [...replayThemes.values()] };
+        }
+      }
+      if (typeof data.lang === "string" && !workerSentLangs.has(data.lang)) {
+        if (data.langRegistration) {
+          workerSentLangs.add(data.lang);
+        } else if (cachedLangs.has(data.lang)) {
+          workerSentLangs.add(data.lang);
+          next = next === data ? { ...data, langRegistration: cachedLangs.get(data.lang) } : { ...next, langRegistration: cachedLangs.get(data.lang) };
+        }
+      }
+    } else if (typeof data.theme === "string") {
+      if (!workerSentThemes.has(data.theme)) {
+        const reg = data.themeRegistration ?? cachedThemes.get(data.theme);
+        if (reg) {
+          workerSentThemes.add(data.theme);
+          if (!data.themeRegistration) next = { ...next, themeRegistration: reg };
+        }
+      }
+      if (typeof data.lang === "string" && !workerSentLangs.has(data.lang)) {
+        if (data.langRegistration) {
+          workerSentLangs.add(data.lang);
+        } else if (cachedLangs.has(data.lang)) {
+          workerSentLangs.add(data.lang);
+          next = next === data ? { ...data, langRegistration: cachedLangs.get(data.lang) } : { ...next, langRegistration: cachedLangs.get(data.lang) };
+        }
+      }
+    }
+    return next;
+  }
+
+  const proxy = {
+    postMessage(data) {
+      if (terminated || !data || typeof data !== "object") return;
+      const isClose = data.kind === "close" || (data.kind === "stream" && data.close === true);
+      if (isClose) {
+        activeStreams.delete(data.streamId);
+        forceReapedStreams.delete(data.streamId);
+        if (!underlying) return;
+        underlying.postMessage(data);
+        if (inFlight === 0 && activeStreams.size === 0) armIdleTimer();
+        return;
+      }
+      cacheRegistrations(data);
+      if (data.kind === "stream" && data.streamId !== undefined && forceReapedStreams.has(data.streamId)) {
+        forceReapedStreams.delete(data.streamId);
+        activeStreams.delete(data.streamId);
+        const streamId = data.streamId;
+        const knownThemes = [...cachedThemes.keys()];
+        queueMicrotask(() => {
+          emit("message", {
+            data: {
+              kind: "stream",
+              streamId,
+              recall: 0,
+              tokens: [],
+              themes: knownThemes,
+              restart: "worker_reaped",
+            },
+          });
+        });
+        return;
+      }
+      cancelIdleTimer();
+      const worker = ensureUnderlyingWorker();
+      const outbound = withReplayedRegistrations(data);
+      if (data.kind === "stream" && data.streamId !== undefined) activeStreams.add(data.streamId);
+      inFlight += 1;
+      worker.postMessage(outbound);
+    },
+    addEventListener(type, listener) {
+      if (typeof listener !== "function" || !Object.hasOwn(listeners, type)) return;
+      listeners[type].add(listener);
+      if (type === "message") scheduleSyntheticReady();
+    },
+    removeEventListener(type, listener) {
+      if (!Object.hasOwn(listeners, type)) return;
+      listeners[type].delete(listener);
+    },
+    terminate() {
+      if (terminated) return;
+      terminated = true;
+      liveHighlightProxies.delete(proxy);
+      forceReapedStreams.clear();
+      reapUnderlying();
+      listeners.message.clear();
+      listeners.error.clear();
+      onmessageHandler = null;
+      onerrorHandler = null;
+      onTerminateProxy?.();
+    },
+    reapNow() {
+      if (!terminated) reapUnderlying({ force: true });
+    },
+    get onmessage() {
+      return onmessageHandler;
+    },
+    set onmessage(fn) {
+      onmessageHandler = typeof fn === "function" ? fn : null;
+      if (onmessageHandler) scheduleSyntheticReady();
+    },
+    get onerror() {
+      return onerrorHandler;
+    },
+    set onerror(fn) {
+      onerrorHandler = typeof fn === "function" ? fn : null;
+    },
+    get isWorkerAlive() {
+      return underlying !== null;
+    },
+    get workerSpawnCount() {
+      return spawnCount;
+    },
+  };
+
+  liveHighlightProxies.add(proxy);
+  return proxy;
+}
+
+export async function createHighlightWorker(options) {
+  if (options !== undefined) {
+    return createIdleReapingHighlightWorkerProxy(options);
+  }
+  if (typeof globalThis.Worker !== "function") {
+    return null;
+  }
+  if (!sharedHighlightWorkerProxy) {
+    sharedHighlightWorkerProxy = createIdleReapingHighlightWorkerProxy({
+      onTerminate: () => {
+        sharedHighlightWorkerProxy = null;
+      },
+    });
+  }
+  return sharedHighlightWorkerProxy;
 }
 // shared-11 X read as a hook with a selector (zustand): the transcript session's pending approvals, keyed by tool use id
 // (an ipc request still open: status "pending").

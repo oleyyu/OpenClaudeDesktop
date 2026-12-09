@@ -3,7 +3,7 @@
 // the main process keeps them in the user data directory, outside every session's folder:
 //   <userData>/chat-artifacts/<threadId>/index.json           {version: 1, artifacts: {<id>: {id, title, type, language,
 //                                                              starred, createdAtMs, updatedAtMs, versions: [{n, command,
-//                                                              type, language, ext, chars, createdAtMs}]}}}
+//                                                              type, language, ext, chars, createdAtMs, turnId?}]}}}
 //   <userData>/chat-artifacts/<threadId>/<id>/v<n>.<ext>      each version's full text (ext: shared-104 HI / GI)
 // Only this module writes there (the Chat core is read-only, permission-policy.mjs); writes per thread are serialized.
 import fs from 'node:fs/promises';
@@ -28,7 +28,7 @@ function idPart(id) {
 }
 const occurrences = (text, needle) => { let count = 0, at = text.indexOf(needle); while (at !== -1) { count += 1; at = text.indexOf(needle, at + needle.length); } return count; };
 
-export function createChatArtifactStore({ dataDir, now = () => Date.now() } = {}) {
+export function createChatArtifactStore({ dataDir, now = () => Date.now(), visible = () => true } = {}) {
   if (typeof dataDir !== 'string' || !path.isAbsolute(dataDir)) throw new Error('The artifact store needs the user data directory.');
   const root = path.join(dataDir, STORE_DIR);
   const queues = new Map();
@@ -66,7 +66,7 @@ export function createChatArtifactStore({ dataDir, now = () => Date.now() } = {}
    * full version of an existing id), update (old_str → new_str in the latest version; old_str must appear exactly once).
    * Resolves {command, created, artifact: summary}. Throws ArtifactError with a message for the model.
    */
-  async function apply(threadId, args = {}) {
+  async function apply(threadId, args = {}, { turnId = null } = {}) {
     threadPart(threadId);
     return serial(threadId, async () => {
       const command = args.command === undefined ? 'create' : args.command;
@@ -97,7 +97,9 @@ export function createChatArtifactStore({ dataDir, now = () => Date.now() } = {}
       const title = (typeof args.title === 'string' && args.title.trim() ? args.title.trim() : previous?.title ?? id).slice(0, MAX_TITLE_CHARS);
       const at = now();
       const n = (previous?.versions.at(-1)?.n ?? 0) + 1;
-      const row = { n, command, type, language, ext: artifactExtension({ type, language }), chars: content.length, createdAtMs: at };
+      // turnId: the turn that wrote the version, so a Chat version (Retry / Edit fork) keeps only those made before it (inherit).
+      const row = { n, command, type, language, ext: artifactExtension({ type, language }), chars: content.length, createdAtMs: at,
+        ...(typeof turnId === 'string' && turnId ? { turnId } : {}) };
       const entry = { ...(previous ?? { id, createdAtMs: at, starred: false, versions: [] }), id, title, type, language, updatedAtMs: at,
         versions: [...(previous?.versions ?? []), row] };
       const file = versionFile(threadId, entry, row);
@@ -142,13 +144,47 @@ export function createChatArtifactStore({ dataDir, now = () => Date.now() } = {}
   async function deleteThread(threadId) {
     return serial(threadPart(threadId), async () => { await fs.rm(threadDir(threadId), { recursive: true, force: true }); return true; });
   }
-  /** Every chat's artifacts (for the Artifacts library), filtered by `include(threadId)`. */
+  /**
+   * A Chat version (chat-branches.mjs create-variant, a thread/fork of `fromThreadId`) starts with its parent's artifacts
+   * as they were at the fork: `keep(row)` answers, per version row, false (made after the fork point: left out) or the
+   * row to write (its turnId moved to the copy's turn). Versions keep their numbers, so the transcript's cards still open
+   * the same text. Resolves the ids copied. The parent's own store is not changed.
+   */
+  async function inherit(fromThreadId, toThreadId, keep = () => true) {
+    threadPart(fromThreadId); threadPart(toThreadId);
+    if (fromThreadId === toThreadId) return [];
+    const source = await readIndex(fromThreadId);
+    if (!Object.keys(source.artifacts).length) return [];
+    return serial(toThreadId, async () => {
+      const index = await readIndex(toThreadId), copied = [];
+      for (const entry of Object.values(source.artifacts)) {
+        if (Object.hasOwn(index.artifacts, entry.id)) continue;
+        const versions = [];
+        for (const row of entry.versions) {
+          const kept = keep(row, entry);
+          if (!kept) continue;
+          const next = kept === true ? { ...row } : kept;
+          const from = versionFile(fromThreadId, entry, row), to = versionFile(toThreadId, entry, next);
+          try { await fs.mkdir(path.dirname(to), { recursive: true }); await fs.copyFile(from, to); } catch { continue; }
+          versions.push(next);
+        }
+        if (!versions.length) continue;
+        const last = versions.at(-1);
+        index.artifacts[entry.id] = { ...entry, type: last.type ?? entry.type, language: last.language ?? null, versions, updatedAtMs: last.createdAtMs ?? entry.updatedAtMs };
+        copied.push(entry.id);
+      }
+      if (copied.length) await writeIndex(toThreadId, index);
+      return copied;
+    });
+  }
+  /** Every chat's artifacts (for the Artifacts library), filtered by `include(threadId)` and the store's `visible`
+   * (main.cjs: a Chat version the sidebar hides lists none, so a Retry's inherited copies are not listed twice). */
   async function listAll(include = () => true) {
     let names = [];
     try { names = await fs.readdir(root); } catch { return []; }
     const rows = [];
     for (const threadId of names.sort()) {
-      if (!THREAD_ID.test(threadId) || threadId.includes('..') || !include(threadId)) continue;
+      if (!THREAD_ID.test(threadId) || threadId.includes('..') || !include(threadId) || !visible(threadId)) continue;
       const index = await readIndex(threadId);
       for (const entry of Object.values(index.artifacts)) {
         let previewText = '';
@@ -158,7 +194,7 @@ export function createChatArtifactStore({ dataDir, now = () => Date.now() } = {}
     }
     return rows;
   }
-  return { root, apply, list, read, pin, deleteThread, listAll };
+  return { root, apply, list, read, pin, deleteThread, listAll, inherit };
 }
 
 /** The Artifacts library's rows for Chat artifacts (c230724a2 items with source "chat": artifactType, previewText). */

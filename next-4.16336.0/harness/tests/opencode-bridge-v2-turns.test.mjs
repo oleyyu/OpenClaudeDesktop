@@ -141,6 +141,8 @@ test('a plain turn: the prompt id is the turn; inbox.enqueued → execution.star
       ['item/agentMessage/delta', 'Look'],
       ['item/agentMessage/delta', 'ing.'],
       ['item/completed', 'agentMessage', 'msg_a1:text:0', turn.id],
+      // Announced when its input starts to stream, again once its command is in (audit P2-20).
+      ['item/started', 'commandExecution', 'msg_a1:tool:call_1', turn.id],
       ['item/started', 'commandExecution', 'msg_a1:tool:call_1', turn.id],
       ['item/commandExecution/outputDelta'],
       ['item/completed', 'commandExecution', 'msg_a1:tool:call_1', turn.id],
@@ -518,7 +520,9 @@ test('a reconnection resyncs from REST (messages, active, inbox, asks) with the 
     const retry = notes.slice(from).find((note) => note.method === 'error')
     assert.deepEqual([retry.params.willRetry, retry.params.error.codexErrorInfo, retry.params.retry.maxRetries, retry.params.codeDesktop.nextAt], [true, 'rateLimitExceeded', 10, 123])
     assert.deepEqual(seq(notes, info.id, from).filter(([method]) => method.startsWith('item/') || method.startsWith('turn/')).map((step) => step.slice(0, 3)), [
-      ['item/started', 'agentMessage', 'msg_a1:text:1'], ['item/agentMessage/delta', 'Done.'], ['item/completed', 'agentMessage', 'msg_a1:text:1'], ['turn/completed', 'msg_u1', 'completed'],
+      ['item/started', 'agentMessage', 'msg_a1:text:1'], ['item/agentMessage/delta', 'Done.'], ['item/completed', 'agentMessage', 'msg_a1:text:1'],
+      // The text written while the stream was down was announced by the resync (audit P2-22): it closes with the turn.
+      ['item/completed', 'agentMessage', 'msg_a1:text:0'], ['turn/completed', 'msg_u1', 'completed'],
     ])
   } finally { await bridge.stop() }
 })

@@ -78,6 +78,25 @@ function syncNavPins(previous, next) {
     if (changed && !!navPins.get(sessionId) !== !!record.isStarred) navPins.set(sessionId, !!record.isStarred);
   }
 }
+// Official → host (code-bugcheck sidebar-2): a Code row pinned or unpinned in the official store itself (dragged into or out of
+// Pinned: shared-21 drop → shared-39 nD / rD → eD → uD → Jf, which writes only "dframe-starred-code") is written to the session
+// metadata `pinned`, so the next launch's first list (syncNavPins) does not pin a row the user unpinned back. Called by
+// frame-sidebar-nav-body.jsx NavPinsMirror with the official starred ids (shared-39 $f) after each change; the first call is
+// the baseline. Only an id whose starred state changed and now differs from its published record is written: the host's own
+// writes (syncNavPins above) already match the record, so they are not echoed back.
+let observedNavPins = null;
+export function mirrorNavPins(starredIds) {
+  const now = new Set(starredIds ?? []), before = observedNavPins;
+  observedNavPins = now;
+  if (!before || !publishedSessions) return;
+  for (const id of new Set([...before, ...now])) {
+    const pinned = now.has(id);
+    if (before.has(id) === pinned) continue;
+    const record = publishedSessions.get(id);
+    if (!record || !!record.isStarred === pinned) continue;
+    try { void Promise.resolve(live?.updateSessionMetadata?.(id, { pinned })).catch(() => {}); } catch {}
+  }
+}
 
 const renderNothing = () => null;
 const noEffect = () => undefined;
@@ -151,7 +170,9 @@ export function officialPathToHostRoute(to, actions, { mode } = {}) {
   let match;
   if (pathname === "/epitaxy" || pathname === "/code") return actions.openSurface("code", null), true;
   if ((match = /^\/epitaxy\/([^/]+)$/.exec(pathname)) && !EPITAXY_PAGES.has(match[1])) return actions.openSurface("code", id(match)), true;
-  if (pathname === "/new") return actions.openSurface("chat", null), true;
+  // bugcheck-20261206 #25: the merged rail's New (shared-123 `/new`, sent for Chat and Cowork alike) is the home of the rail it
+  // was pressed in; Cowork's New (and archiving the open task from its row) stays in Cowork instead of landing on Chat.
+  if (pathname === "/new") return actions.openSurface(mode === "cowork" ? "cowork" : "chat", null), true;
   // U-03: a "Chats and tasks" row (shared-39 IT, ref kind "cowork": shared-92 tw `${ql}/${id}`, ql "/cowork"); the other
   // "/cowork/…" pages (projects, project, agent, sessions, …) are not session ids.
   if ((match = /^\/cowork\/([^/]+)$/.exec(pathname)) && !COWORK_PAGES.has(match[1])) return actions.openSurface("cowork", id(match)), true;
@@ -381,6 +402,10 @@ export function officialAgentSession(session, meta = {}, live = {}) {
   };
 }
 let publishedAgentSessions = null; // Map sessionId -> record (null: not loaded yet)
+// bugcheck-20261206 #26: ids the official store has tombstoned (cds-core shared-123 yb: archived 'Db' / deleted 'Ob' / a row
+// gone). Its bb drops every later 'session_updated' for such an id, so a session that comes back (Unarchive) is re-read
+// through 'initialized' (the store's full list re-read), which the store has no tombstone check on.
+const tombstonedAgentIds = new Set();
 const agentListeners = new Set();
 let agentWaiters = [];
 function emitAgentEvent(event) {
@@ -395,7 +420,12 @@ export function syncAgentSessions(value) { // FrameSidebarNavHost's effect (expo
   const next = new Map((value.agentSessions ?? []).map((record) => [record.sessionId, record]));
   const previous = publishedAgentSessions;
   publishedAgentSessions = next;
-  if (previous === null || [...previous.keys()].some((id) => !next.has(id))) {
+  if (previous !== null) for (const id of previous.keys()) if (!next.has(id)) tombstonedAgentIds.add(id);
+  // A tombstoned session listed again unarchived, new or changed: only a full re-read shows it.
+  const revived = [...next].some(([id, record]) => tombstonedAgentIds.has(id) && !record.isArchived
+    && !(previous?.get(id) && (previous.get(id) === record || sameSessionRecord(previous.get(id), record))));
+  for (const [id, record] of next) if (record.isArchived) tombstonedAgentIds.add(id);
+  if (previous === null || revived || [...previous.keys()].some((id) => !next.has(id))) {
     for (const waiter of agentWaiters.splice(0)) waiter.resolve();
     emitAgentEvent({ type: "initialized", sessionId: "" });
     return;

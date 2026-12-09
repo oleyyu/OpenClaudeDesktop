@@ -270,7 +270,7 @@ test('main.cjs: Change counts running Cowork tasks and moves the root through co
   const block = main.slice(main.indexOf('case "cowork-settings":'), main.indexOf('case "files":', main.indexOf('case "cowork-settings":')));
   for (const part of ['runningCoworkSessions: () =>', 'coworkSessions?.live?.keys()', 'computerUseActiveTurns.keys()', 'surface === "cowork"',
     'currentRoot: () => cowork.coworkStorageRoot(userData)', 'setRoot: (root) => cowork.writeCoworkFilesPointer(userData, root)',
-    'app.relaunch(); app.quit();', 'folderPolicy.protectedRoot(dir,']) assert.ok(block.includes(part), part);
+    'relaunch: () => { relaunchAfterQuit(); }', 'folderPolicy.protectedRoot(dir,']) assert.ok(block.includes(part), part);
 });
 
 // cwui-42: Use memory in sessions is what the Cowork memory contributor reads (c71860c77 ge `enabled_cowork_memory !== !1`).

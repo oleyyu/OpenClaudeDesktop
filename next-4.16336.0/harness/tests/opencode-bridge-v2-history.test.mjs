@@ -216,7 +216,7 @@ test('compaction: asked for between turns it is a turn of its own with the summa
     user(u, 1100, 'continue'), compaction(msgId('c'), 1101, { reason: 'auto', summary: 'Earlier: the parser.' }), assistant(msgId('a'), 1102, [text('continuing')]), idle(msgId('i'), 1110),
   ])
   assert.deepEqual(turns.map((turn) => turn.id), [manual, u])
-  assert.deepEqual(turns[0].items, [{ type: 'contextCompaction', id: `${manual}:compaction`, codeDesktop: { summary: 'We fixed the parser.' } }])
+  assert.deepEqual(turns[0].items, [{ type: 'contextCompaction', id: `${manual}:compaction`, status: 'completed', codeDesktop: { summary: 'We fixed the parser.' } }])
   assert.equal(turns[0].status, 'completed')
   assert.deepEqual(itemTypes(turns[1]), ['userMessage', 'contextCompaction', 'agentMessage'])
 })

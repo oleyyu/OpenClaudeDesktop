@@ -25,6 +25,7 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
 import { invalidParams } from '../transport.js'
+import { isAppReminderText, rewriteAppToolReminder } from '../app-tools.js'
 import { errorInfoOfV2 } from '../projection.js'
 import { compactionMessageId, compactionPartId, reasoningPartId, shellPartId, textPartId, toV1Message, toolPartId } from './history.js'
 
@@ -73,7 +74,9 @@ export function commandFileV2(file) {
  * parts joined), files as uris (v2 reads and sniffs them itself; a folder is listed), a skill by its id as v2 derives it
  * (config/plugin/skill-file.ts: a SKILL.md's folder name, a .md right in a skills root its file name). A command row is
  * command:<name> or a file under a {command,commands} folder (config/plugin/command.ts, nested names included). http(s)
- * images are refused: v2 takes only file: and data: attachments.
+ * images are refused: v2 takes only file: and data: attachments. `reminder` is the app's own reminder when it leads the
+ * input (the first item, something after it; app-tools.js isAppReminderText), `body` the text without it: `text` is
+ * still both, so a prompt reads as before, while a command's arguments are the body alone.
  */
 export function promptInputV2(input) {
   const texts = []
@@ -97,11 +100,18 @@ export function promptInputV2(input) {
     }
   }
   if (!texts.length && !files.length && !skills.length && !command) throw invalidParams('The message is empty.')
-  return { text: texts.join('\n\n'), files, skills, command }
+  const first = Array.isArray(input) && input.length > 1 ? input[0] : null
+  const reminder = first?.type === 'text' && isAppReminderText(first.text) ? first.text : null
+  return { text: texts.join('\n\n'), files, skills, command, ...(reminder ? { reminder, body: texts.slice(1).join('\n\n') } : {}) }
 }
 
 /** The prompt body v2 takes from promptInputV2's result (keys it has, nothing empty). */
-export const promptBodyV2 = ({ text, files = [], skills = [] }) => ({ text, ...(files.length ? { files } : {}), ...(skills.length ? { skills } : {}) })
+export const promptBodyV2 = ({ text, files = [], skills = [], reminder = null, body = text }, { appTools = null } = {}) => ({
+  // Only the app's own leading reminder names its tools the Claude way: the user's text is sent as written.
+  text: reminder ? [rewriteAppToolReminder(reminder, appTools), ...(body ? [body] : [])].join('\n\n') : text,
+  ...(files.length ? { files } : {}),
+  ...(skills.length ? { skills } : {}),
+})
 
 /**
  * session.retry.scheduled {attempt, at, error} → the error notification the app shows as 'Retrying'. v2 retries up to
@@ -148,6 +158,23 @@ export class LiveAdapterV2 {
     if (!message) return
     const entry = toV1Message(message, { sessionID: this.sessionID })
     if (entry) this.projector.messages.set(id, entry)
+  }
+
+  /** Update an already-projected streaming text/reasoning part in place without re-projecting completed tool outputs. */
+  writePartText(step, partID, type, text) {
+    const entry = this.projector.messages.get(step.id)
+    const parts = entry?.info?.role === 'assistant' ? entry.parts : null
+    if (Array.isArray(parts)) {
+      for (let index = parts.length - 1; index >= 0; index--) {
+        const part = parts[index]
+        if (part?.id === partID && part.type === type) {
+          part.text = text
+          return [{ messageID: step.id, partID }]
+        }
+      }
+    }
+    this.write(step.id)
+    return [{ messageID: step.id, partID }]
   }
 
   append(message) {
@@ -263,8 +290,8 @@ export class LiveAdapterV2 {
       case 'session.text.delta': {
         const item = step && nth(step.content, 'text', data.ordinal)
         if (!item || step.time?.completed != null) return []
-        item.text += data.delta ?? ''
-        return touched(step, textPartId(step.id, data.ordinal))
+        item.text = (item.text ?? '') + (data.delta ?? '')
+        return this.writePartText(step, textPartId(step.id, data.ordinal), 'text', item.text)
       }
       case 'session.text.ended': {
         const item = step && nth(step.content, 'text', data.ordinal)
@@ -279,8 +306,8 @@ export class LiveAdapterV2 {
       case 'session.reasoning.delta': {
         const item = step && nth(step.content, 'reasoning', data.ordinal)
         if (!item || step.time?.completed != null) return []
-        item.text += data.delta ?? ''
-        return touched(step, reasoningPartId(step.id, data.ordinal))
+        item.text = (item.text ?? '') + (data.delta ?? '')
+        return this.writePartText(step, reasoningPartId(step.id, data.ordinal), 'reasoning', item.text)
       }
       case 'session.reasoning.ended': {
         const item = step && nth(step.content, 'reasoning', data.ordinal)

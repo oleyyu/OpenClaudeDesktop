@@ -273,7 +273,10 @@ export function RotatingPlaceholder({ placeholders }) {
   const done = current === 0 && previous !== null;
   useEffect(() => {
     if (placeholders.length <= 1 || done) return undefined;
-    const timer = setInterval(() => setState(({ current: at }) => ({ current: (at + 1) % placeholders.length, previous: at })), intervalMs);
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && (document.visibilityState === 'hidden' || (typeof document.hasFocus === 'function' && !document.hasFocus()))) return;
+      setState(({ current: at }) => ({ current: (at + 1) % placeholders.length, previous: at }));
+    }, intervalMs);
     return () => clearInterval(timer);
   }, [placeholders.length, done, intervalMs]);
   const shown = placeholders[current] ?? placeholders[0];

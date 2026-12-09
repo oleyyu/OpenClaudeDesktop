@@ -419,14 +419,14 @@ const quiet = async run => { const log = console.log; console.log = () => {}; tr
 // claude-6.28899.6-1to1-20261130 lane chat (r2-fix + r3-waveA, FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites): cds-core
 // stays 4.16336.0, so these cited 6.28899.6 changes to the MessageActions compound (4.16 shared-2 m7 -> 6 shared-26 $x) are
 // reproduced on the 4.16336.0 cut. The Chat and Code transcripts both draw this compound.
-//   chat-05: RetryAction (4.16 r7 -> 6 Hx) shows ArrowsClockwise (in icons.json since the Foundation step).
+//   chat-05 (withdrawn, bugcheck-20261206 #29): 6 Hx's RetryAction draws ArrowsClockwise, but the CdsIcon name table this
+//   cut renders through (cds-core 4.16336.0 shared-frame) has no ArrowsClockwise entry, so the Retry button came out blank;
+//   the 4.16 cut keeps its own ArrowClockwise until cds-core carries the 6.x glyph table.
 //   chat-06: (1) U5 fizzy-lake muted button colour selector inside unthemed islands (c6a992d55-8S23x7Br.css);
 //   (2) Q5 (6 Lx) runs Ix (`data-cds-own-fade` transitionend toggle on `--cds-message-actions-opacity` for
 //   `[data-cds-reveal-on-hover]:not([data-cds-tooltip-pending])`, used by Timestamp revealOnHover);
 //   (3) $5 (6 Rx) guards deferred pointer hover reveal with `E === null` (ne() context).
 export const PORTS_6 = [
-  { item: 'chat-05', official: 'shared-26-HtKWSjuR.js#Hx', binding: 'shared-2-CsjIBQD8.js#r7',
-    from: 'icon:"ArrowClockwise"', to: 'icon:"ArrowsClockwise"', why: 'Retry shows the two-arrow ArrowsClockwise icon' },
   { item: 'chat-06', official: 'shared-26-HtKWSjuR.js#Lx', binding: 'shared-2-CsjIBQD8.js#U5',
     from: 'stacks:[&_button:not(:where([data-cds-theme],[data-cds-theme]_*))]:[--cds-text-muted:var(--cds-fizzy-lake-color-plain-secondary)]!',
     to: 'stacks:[&_button:not(:where([data-cds-theme]_*:not([data-cds-unthemed]_*)))]:[--cds-text-muted:var(--cds-fizzy-lake-color-plain-secondary)]!',

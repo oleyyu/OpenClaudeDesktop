@@ -25,10 +25,14 @@ export const taskIdName = id => String(id).replace(/-/g, ' ').replace(/^./, c =>
 export const FOLDER_GRANT_LIMIT = 16;
 const FOLDER_PATH_LIMIT = 1024;
 /** The folders a Cowork task's run session gets: its working folder (unless it is the task's scratch folder) and its grant. */
+// A Cowork task saved without a folder works in its scratch folder under <userData>/scheduled-tasks: not a folder the user chose.
+export function isScratchCwd(task, dataDir) {
+  const scratch = dataDir ? path.join(dataDir, 'scheduled-tasks') : null;
+  return !!task && task.kind !== 'code' && typeof task.cwd === 'string' && !!scratch && (task.cwd === scratch || task.cwd.startsWith(scratch + path.sep));
+}
 export function routineFolders(task, dataDir) {
   if (!task || task.kind === 'code') return [];
-  const scratch = dataDir ? path.join(dataDir, 'scheduled-tasks') : null;
-  const cwd = typeof task.cwd === 'string' && task.cwd && !(scratch && (task.cwd === scratch || task.cwd.startsWith(scratch + path.sep))) ? [task.cwd] : [];
+  const cwd = typeof task.cwd === 'string' && task.cwd && !isScratchCwd(task, dataDir) ? [task.cwd] : [];
   return [...new Set([...cwd, ...(Array.isArray(task.folders) ? task.folders : [])])];
 }
 
@@ -152,7 +156,9 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
   // What the pages read: nextRunAt plus the same jitter (official _Ca), and jitterSeconds.
   const view = task => {
     const jitterSeconds = jitterOf(task);
-    return { ...copy(task), jitterSeconds,
+    // bugcheck-20261206 #41: the page shows a scratch cwd as no folder (source-routines.jsx); the cwd itself stays for the
+    // scheduled-tasks tools' "Runs in".
+    return { ...copy(task), jitterSeconds, ...(isScratchCwd(task, dataDir) && { scratchFolder: true }),
       ...(Number.isFinite(task.nextRunAt) && task.cron && jitterSeconds ? { nextRunAt: task.nextRunAt + jitterSeconds * 1000 } : {}) };
   };
   const rows = () => Array.isArray(getState()) ? getState() : [];
@@ -359,7 +365,10 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
       if (typeof p.folder !== 'string' || !path.isAbsolute(p.folder)) throw new Error('Choose a directory.');
       cwd = p.folder === previous?.cwd ? previous.cwd : approveFolder(p.folder);
       if (!(await fs.stat(cwd)).isDirectory()) throw new Error('Choose a directory.');
-    } else if (!cwd) { cwd = path.join(dataDir, 'scheduled-tasks', id); await fs.mkdir(cwd, { recursive: true }); }
+    } else if (!cwd || (p.folder === null && previous && kind === 'cowork')) {
+      // A new task without a folder, or a Cowork task whose folder was removed (folder: null): back to its scratch folder.
+      cwd = path.join(dataDir, 'scheduled-tasks', id); await fs.mkdir(cwd, { recursive: true });
+    }
     // Re-read after I/O: a concurrent run, pause or deletion must not be overwritten.
     const current = previous ? find(id) : null;
     if (!current && rows().length >= 100) throw new Error('You can save up to 100 scheduled tasks.');

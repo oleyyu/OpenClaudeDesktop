@@ -248,7 +248,11 @@ export const boundaries = [
   { key: 'shared-6-2QYRw_Wv.js#TE', name: 'useNavigateToMode', kind: 'hook', reads: ['mode', 'via'], host: 'TE: press -> pressedMode (Bi) now, pendingMode (ps) after 0ms, then navigate to Hi[mode]; host: the same press model (app-switch-model.mjs createAppSwitchPress) over main.jsx switchMode' },
   { key: 'shared-6-2QYRw_Wv.js#DE', name: 'useModeHoverRoute', kind: 'hook', reads: ['mode'], host: 'DE: the route to prefetch on hover (null when current); the host prefetches nothing: answers null for every mode' },
   { key: 'shared-123-1Hc1RTKl.js#MV', name: 'useSelectedMode', kind: 'hook', reads: [], host: 'MV: AV.pressedMode ?? route mode, clamped to the enabled modes; host: pressed ?? pending ?? main.jsx mode' },
-  { key: 'shared-123-1Hc1RTKl.js#tV', name: 'useEnabledModes', kind: 'hook', reads: [], host: 'tV = j(YB) ?? qB: the enabled frame modes; host: [homeMode, "code"]' },
+  // bugcheck-20261206 #44: official XB publishes the list it answers to the module value qB in an effect (`ne(()=>{qB=v},[v])`),
+  // which the imperative JB() (IV = FV(JB()): the mode Move to group / New group write under) reads. The adapter keeps the
+  // host answer the same way (`latest`: enabledModesNow) and JB reads it (HOST_FIXES below), so a Chat row's group lands in
+  // the clamped "cowork" list the rail draws instead of an unread "chat" one.
+  { key: 'shared-123-1Hc1RTKl.js#tV', name: 'useEnabledModes', kind: 'hook', reads: [], latest: 'enabledModesNow', host: 'tV = j(YB) ?? qB: the enabled frame modes; host: [homeMode, "code"]' },
   { key: 'shared-8-BqfCbkJd.js#WS', name: 'useModeActivityDot', kind: 'hook', reads: ['mode'], host: 'WS: RS.byMode[mode] (the tab activity store the official session services write); host: main.jsx app-switch attention by mode (none passed today: undefined)' },
   { key: 'shared-8-BqfCbkJd.js#HS', name: 'modeActivityTelemetry', kind: 'hook', reads: ['to', 'from'], host: 'HS: telemetry fields { to_tab_activity, from_tab_activity } read from RS; host sends no telemetry: gap ({})' },
   { key: 'shared-8-BqfCbkJd.js#KS', name: 'sidebarStateForTelemetry', kind: 'hook', reads: [], host: 'KS: "peek" | "collapsed" | "expanded" for telemetry; answered from the host frame store' },
@@ -312,6 +316,21 @@ export function localAdapters(pins) {
     ...Object.fromEntries(boundaries.map(b => [b.key, { name: b.name, features: [pins.boundaries[b.key].head] }])),
   };
 }
+// Host fixes (not ports): local rewrites the manifest records next to the 6.28899.6 ports, each with its reason.
+//   bugcheck-20261206 #44: JB (the enabled modes for the imperative IV / FV clamp) reads the useEnabledModes answer the
+//   adapter keeps (enabledModesNow) before the official empty fallback qB, which only the unsliced XB effect fills.
+export const HOST_FIXES = {
+  'shared-123-1Hc1RTKl.js#JB': [{ from: 'return qB', to: 'return enabledModesNow()??qB',
+    why: 'bugcheck-20261206 #44 (host fix): JB answers the enabled modes the frame last rendered (official XB sets qB in an effect; XB is not sliced)' }],
+};
+export const HOST_FIX_IMPORTS = {
+  'shared-123-1Hc1RTKl.js': { enabledModesNow: { host: 'enabledModesNow', why: 'bugcheck-20261206 #44: the adapter keeps the last useEnabledModes answer (official XB qB)' } },
+};
+const withHostFixes = (ports) => {
+  const out = { ...ports };
+  for (const [key, list] of Object.entries(HOST_FIXES)) out[key] = [...(out[key] ?? []), ...list];
+  return out;
+};
 export function sliceConfig(pins) {
   return {
     name: 'frame-sidebar 4.16336.0', generator: 'extract-frame-sidebar-v4.mjs',
@@ -321,7 +340,7 @@ export function sliceConfig(pins) {
     adapterModule: '../../frame-sidebar-adapter.mjs', adapterFile: 'src/frame-sidebar-adapter.mjs',
     adapters: {}, localAdapters: localAdapters(pins), sharedGraph: 'cds-core', modules,
     // Ported 6.28899.6 changes (scripts/shell-6-ports.mjs): recorded in manifest.json `rewrites`; the slice stays 4.16336.0.
-    rewrites: frameSidebarPorts,
+    rewrites: withHostFixes(frameSidebarPorts), portImports: HOST_FIX_IMPORTS,
     // D1 (analysis/.../d1): shared-183 HW / UW (the per-document "menu pending" hold, a WeakMap counter that shared-8 JI takes
     // while the sliced ZA drag claims Escape) is stateful and already sliced by files-changes-v4 (menu-pending.mjs, which
     // reads it as menuPending): linked, one instance, not cut again (sidebar-body lane, surfaces-prod-2).
@@ -389,7 +408,11 @@ export function adapterSource() {
       lines.push(`export const ${b.name} = Object.freeze({ ${b.reads.map(m => `get ${m}() { return cap(${n})[${JSON.stringify(m)}]; }`).join(', ')} }); // ${where}`);
     else if (b.kind === 'constant')
       lines.push(`export const ${b.name} = ${JSON.stringify(b.value)}; // ${where}: the host's fixed answer (boundary value)`);
-    else if (b.kind === 'hook' || b.kind === 'effect' || b.kind === 'render')
+    else if (b.kind === 'hook' && b.latest) {
+      // The answer last rendered, kept after commit as the official hook keeps it (its module value) for imperative readers.
+      lines.push(`let ${b.latest}Value = null;`, `export function ${b.latest}() { return ${b.latest}Value; } // ${b.key}: the last committed ${b.name} answer`);
+      lines.push(`export function ${b.name}(...args) { const answer = cap(${n})(...args); React.useEffect(() => { ${b.latest}Value = answer; }, [answer]); return answer; } // ${where}`);
+    } else if (b.kind === 'hook' || b.kind === 'effect' || b.kind === 'render')
       lines.push(`export function ${b.name}(...args) { return cap(${n})(...args); } // ${where}`);
     else throw Error(`boundary ${b.name}: unknown kind ${b.kind}`);
   }

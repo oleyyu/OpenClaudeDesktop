@@ -48,15 +48,24 @@ class FakeContents {
   executeJavaScript(code) { this.scripts.push(code); return Promise.resolve(); }
 }
 class FakeWindow {
-  constructor(options) { this.options = options; this.vibrancy = options.vibrancy ?? null; this.bg = options.backgroundColor ?? '#fcfcfb'; this.calls = []; this.webContents = new FakeContents(); this.listeners = {}; }
+  constructor(options) { this.options = options; this.vibrancy = options.vibrancy ?? null; this.bg = options.backgroundColor ?? '#fcfcfb'; this.size = [1440, 900]; this.calls = []; this.webContents = new FakeContents(); this.listeners = {}; }
   setVibrancy(v) { this.calls.push(['setVibrancy', v]); this.vibrancy = v; }
   setBackgroundColor(c) { this.bg = c; }
   getBackgroundColor() { return this.bg; }
-  getContentSize() { return [1440, 900]; }
+  getContentSize() { return this.size; }
   // BrowserWindow.getMediaSourceId: the official I() reads the window number (w) before it asks the add-on, even when there is none.
   getMediaSourceId() { return 'window:42:0'; }
   isDestroyed() { return false; }
-  once(name, fn) { (this.listeners[name] ??= []).push(fn); }
+  on(name, fn) { (this.listeners[name] ??= []).push(fn); return this; }
+  once(name, fn) {
+    const wrapper = (...args) => {
+      const list = this.listeners[name];
+      if (list) { const idx = list.indexOf(wrapper); if (idx !== -1) list.splice(idx, 1); }
+      fn(...args);
+    };
+    return this.on(name, wrapper);
+  }
+  emit(name, ...args) { for (const fn of [...(this.listeners[name] ?? [])]) fn(...args); }
 }
 const theme = () => ({ shouldUseDarkColors: false, handlers: [], on(name, fn) { this.handlers.push(fn); } });
 function setup({ asked = false, nativeGlass = null, systemVersion = '27.2.0' } = {}) {
@@ -198,4 +207,179 @@ test('main.cjs: full main windows go through unr; the IPC answers only full, non
   once(main, 'return window && windowRegistry.fullWindows().includes(window) && !windowRegistry.isPaneWindow(window) ? window : null;', 'windowOf');
   const code = main.split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
   assert.equal(code.split('vibrancy:').length - 1, 0, 'no other window takes a material');
+});
+
+function fakeNativeGlass() {
+  const calls = [];
+  return {
+    calls,
+    show(opts) { calls.push(['show', opts]); return true; },
+    hide() { calls.push(['hide']); },
+    setTint(opts) { calls.push(['setTint', opts]); return true; },
+    clearTint() { calls.push(['clearTint']); },
+  };
+}
+
+test('power-saving: tintUnderSidebar is idempotent in main and re-applies only on RGBA, sidebarWidth, zoom, or clearTint changes', () => {
+  const glass = fakeNativeGlass();
+  const s = setup({ asked: true, nativeGlass: glass });
+  const win = s.vib.createMainWindow({}, (o) => new FakeWindow(o));
+  const impl = s.vib.implFor(win);
+
+  assert.equal(impl.showUnderSidebar(request('appkit-glass', 'solid:#fafafa')), true);
+  assert.equal(glass.calls.filter(([op]) => op === 'show').length, 1);
+
+  const lightTint = { red: 250, green: 250, blue: 250, alpha: 0.8 };
+  assert.equal(impl.tintUnderSidebar(lightTint), true);
+  assert.equal(impl.tintUnderSidebar({ ...lightTint }), true);
+  assert.equal(impl.tintUnderSidebar({ ...lightTint }), true);
+  assert.equal(glass.calls.filter(([op]) => op === 'setTint').length, 1, 'identical RGBA + width calls setTint once');
+  assert.deepEqual(glass.calls.at(-1), ['setTint', { rgba: V.packTint(lightTint), width: 280 }]);
+
+  // Changing RGBA invokes setTint again.
+  const darkTint = { red: 31, green: 31, blue: 31, alpha: 0.85 };
+  assert.equal(impl.tintUnderSidebar(darkTint), true);
+  assert.equal(impl.tintUnderSidebar({ ...darkTint }), true);
+  assert.equal(glass.calls.filter(([op]) => op === 'setTint').length, 2);
+  assert.deepEqual(glass.calls.at(-1), ['setTint', { rgba: V.packTint(darkTint), width: 280 }]);
+
+  // Changing sidebarWidth re-shows glass and re-applies tint at the new width; subsequent identical tint short-circuits.
+  assert.equal(impl.showUnderSidebar(request('appkit-glass', 'solid:#fafafa', { sidebarWidth: 320 })), true);
+  assert.equal(glass.calls.filter(([op]) => op === 'setTint').length, 3);
+  assert.deepEqual(glass.calls.at(-1), ['setTint', { rgba: V.packTint(darkTint), width: 320 }]);
+  assert.equal(impl.tintUnderSidebar({ ...darkTint }), true);
+  assert.equal(glass.calls.filter(([op]) => op === 'setTint').length, 3);
+
+  // Changing webContents.zoom updates targetWidth and invokes setTint once for the new zoom.
+  win.webContents.zoom = 1.5;
+  assert.equal(impl.tintUnderSidebar({ ...darkTint }), true);
+  assert.equal(impl.tintUnderSidebar({ ...darkTint }), true);
+  assert.equal(glass.calls.filter(([op]) => op === 'setTint').length, 4);
+  assert.deepEqual(glass.calls.at(-1), ['setTint', { rgba: V.packTint(darkTint), width: 480 }]);
+
+  // clearTintUnderSidebar clears appliedTint so re-tinting with the same RGBA invokes setTint again.
+  impl.clearTintUnderSidebar();
+  assert.equal(glass.calls.at(-1)?.[0], 'clearTint');
+  assert.equal(impl.tintUnderSidebar({ ...darkTint }), true);
+  assert.equal(glass.calls.filter(([op]) => op === 'setTint').length, 5);
+});
+
+test('power-saving: window hide/minimize stops native glass and suppresses setTint; show/restore restores glass and latest tint', () => {
+  const glass = fakeNativeGlass();
+  const s = setup({ asked: true, nativeGlass: glass });
+  const win = s.vib.createMainWindow({}, (o) => new FakeWindow(o));
+  const impl = s.vib.implFor(win);
+
+  const tintA = { red: 250, green: 250, blue: 250, alpha: 0.8 };
+  const tintB = { red: 31, green: 31, blue: 31, alpha: 0.9 };
+  const tintC = { red: 120, green: 130, blue: 140, alpha: 0.75 };
+
+  assert.equal(impl.showUnderSidebar(request('appkit-glass', 'solid:#fafafa')), true);
+  assert.equal(impl.tintUnderSidebar(tintA), true);
+  glass.calls.length = 0;
+
+  // Hide stops the 4Hz native glass timer/observer via nativeGlass.hide().
+  win.emit('hide');
+  win.emit('hide');
+  assert.deepEqual(glass.calls, [['hide']]);
+
+  // Tinting while hidden remembers the latest tint without calling nativeGlass.setTint.
+  assert.equal(impl.tintUnderSidebar(tintB), true);
+  assert.deepEqual(glass.calls, [['hide']]);
+
+  // Show restores native glass and applies the latest tint remembered while hidden.
+  glass.calls.length = 0;
+  win.emit('show');
+  assert.equal(glass.calls.length, 2);
+  assert.equal(glass.calls[0][0], 'show');
+  assert.deepEqual(glass.calls[1], ['setTint', { rgba: V.packTint(tintB), width: 280 }]);
+
+  // Repeating tintB right after show is already applied and does not call setTint again.
+  assert.equal(impl.tintUnderSidebar(tintB), true);
+  assert.equal(glass.calls.length, 2);
+
+  // Minimize / restore follows the same suspend / resume lifecycle.
+  glass.calls.length = 0;
+  win.emit('minimize');
+  assert.deepEqual(glass.calls, [['hide']]);
+  assert.equal(impl.tintUnderSidebar(tintC), true);
+  assert.deepEqual(glass.calls, [['hide']]);
+
+  glass.calls.length = 0;
+  win.emit('restore');
+  assert.equal(glass.calls.length, 2);
+  assert.equal(glass.calls[0][0], 'show');
+  assert.deepEqual(glass.calls[1], ['setTint', { rgba: V.packTint(tintC), width: 280 }]);
+});
+
+test('power-saving: preload WindowVibrancy.tintUnderSidebar deduplicates identical IPC calls and invalidates on geometry or state changes', async () => {
+  const exposed = {}, invoked = [];
+  let nextResult = () => Promise.resolve(true);
+  const electron = {
+    contextBridge: { exposeInMainWorld: (key, value) => { exposed[key] = value; } },
+    ipcRenderer: {
+      sendSync: () => null,
+      invoke: (...args) => { invoked.push(args); return nextResult(...args); },
+      on() {},
+      removeListener() {},
+      send() {},
+    },
+    webUtils: { getPathForFile: () => '' },
+  };
+  const sandbox = { require: () => electron, Promise, innerWidth: 1440, devicePixelRatio: 2 };
+  vm.runInNewContext(fs.readFileSync(path.join(app, 'electron/preload.cjs'), 'utf8'), sandbox);
+  const api = exposed['claude.windowVibrancy'].WindowVibrancy;
+  const tint = { red: 250, green: 250, blue: 250, alpha: 0.8 };
+
+  // In-flight deduplication + post-resolution caching: 3 identical calls produce 1 IPC invoke.
+  let resolveFirst;
+  nextResult = () => new Promise((resolve) => { resolveFirst = resolve; });
+  const p1 = api.tintUnderSidebar({ ...tint });
+  const p2 = api.tintUnderSidebar({ ...tint });
+  assert.equal(p1, p2, 'identical in-flight call shares promise');
+  assert.equal(invoked.length, 1);
+  resolveFirst(true);
+  assert.deepEqual(await Promise.all([p1, p2]), [true, true]);
+
+  nextResult = () => Promise.resolve(true);
+  assert.equal(await api.tintUnderSidebar({ ...tint }), true);
+  assert.equal(invoked.length, 1, 'cached call does not invoke IPC');
+
+  // Window innerWidth change invalidates the cache key.
+  sandbox.innerWidth = 1024;
+  assert.equal(await api.tintUnderSidebar({ ...tint }), true);
+  assert.equal(invoked.length, 2);
+  assert.equal(await api.tintUnderSidebar({ ...tint }), true);
+  assert.equal(invoked.length, 2);
+
+  // clearTintUnderSidebar invalidates cache.
+  await api.clearTintUnderSidebar();
+  assert.equal(invoked.length, 3);
+  assert.equal(await api.tintUnderSidebar({ ...tint }), true);
+  assert.equal(invoked.length, 4);
+
+  // showUnderSidebar invalidates cache.
+  await api.showUnderSidebar(request('appkit-glass', 'solid:#fafafa'));
+  assert.equal(invoked.length, 5);
+  assert.equal(await api.tintUnderSidebar({ ...tint }), true);
+  assert.equal(invoked.length, 6);
+
+  // clear invalidates cache.
+  await api.clear();
+  assert.equal(invoked.length, 7);
+  assert.equal(await api.tintUnderSidebar({ ...tint }), true);
+  assert.equal(invoked.length, 8);
+
+  // A false answer from main is not cached as true.
+  const otherTint = { red: 10, green: 20, blue: 30, alpha: 0.5 };
+  nextResult = () => Promise.resolve(false);
+  assert.equal(await api.tintUnderSidebar(otherTint), false);
+  assert.equal(await api.tintUnderSidebar(otherTint), false);
+  assert.equal(invoked.length, 10);
+
+  // Invalid arguments always go straight through to ipcRenderer.invoke.
+  nextResult = () => Promise.reject(new Error('invalid argument'));
+  await assert.rejects(() => api.tintUnderSidebar({ red: 300, green: 0, blue: 0, alpha: 1 }), /invalid argument/);
+  await assert.rejects(() => api.tintUnderSidebar(null), /invalid argument/);
+  assert.equal(invoked.length, 12);
 });

@@ -34,6 +34,24 @@ import { liveTurnItems } from "./transcript-runtime-stats.mjs";
 const count = value => Number.isSafeInteger(value) && value > 0;
 const seconds = value => (Number.isFinite(value) && value >= 0 ? value : 0);
 
+/**
+ * Quantizes >=1k token counts to their exact formatTokenCount (token-format.mjs) display bucket so invisible
+ * intermediate deltas hit `t === e` in WorkingLine's useCountTween instead of launching 400ms 60/120fps rAF loops.
+ */
+export function quantizeWorkingLineTokens(value) {
+  if (!count(value)) return 0;
+  if (value >= 1e9) return Math.round(Number((value / 1e9).toFixed(1)) * 1e9);
+  if (value >= 1e6) {
+    const n = Number((value / 1e6).toFixed(1));
+    return n >= 1e3 ? 1e9 : Math.round(n * 1e6);
+  }
+  if (value >= 1e3) {
+    const n = Number((value / 1e3).toFixed(1));
+    return n >= 1e3 ? 1e6 : Math.round(n * 1e3);
+  }
+  return value;
+}
+
 /** The h8 wait the turn is in: tools while a tool runs, null while the answer streams, otherwise the model. */
 export function turnWaiting(turnId, items = [], phases = {}, activity = null) {
   if (activity?.kind === "tools") return "tools";
@@ -108,7 +126,7 @@ function runningProps(view, { retrying, elapsed, outputTokens, activity, thinkin
   if (view.phase === "stopping") return { ...props, isStopping: true };
   if (view.phase === "approval") return { ...props, waitingOnUser: true };
   if (view.phase !== "running") return props;
-  const running = { ...props, isActuallyWorking: true, elapsedSeconds: seconds(elapsed), tokens: count(outputTokens) ? outputTokens : 0 };
+  const running = { ...props, isActuallyWorking: true, elapsedSeconds: seconds(elapsed), tokens: quantizeWorkingLineTokens(outputTokens) };
   if (view.kind === "sending") return { ...running, waiting: "sending" };
   if (view.kind === "spawn") return { ...running, spawnLabel: view.label };
   if (view.retry) return { ...running, ...retryProps(view.retry, retrying) };

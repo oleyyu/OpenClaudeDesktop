@@ -151,15 +151,23 @@ export function sdkToolName(item) {
 export function structuredPatch(diff) {
   const hunks = [];
   let hunk = null;
+  // Lines the current hunk's header says are still to come. While any are, a "--- x" / "+++ x" line is a removed
+  // "-- x" / added "++ x" line (an SQL or Lua comment), not a file header.
+  let oldLeft = 0, newLeft = 0;
   for (const line of str(diff).split("\n")) {
     const head = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (head) {
       hunk = { oldStart: +head[1], oldLines: head[2] === undefined ? 1 : +head[2], newStart: +head[3], newLines: head[4] === undefined ? 1 : +head[4], lines: [] };
       hunks.push(hunk);
+      oldLeft = hunk.oldLines; newLeft = hunk.newLines;
       continue;
     }
-    if (!hunk || line.startsWith("--- ") || line.startsWith("+++ ")) continue;
-    if (/^[ +\-\\]/.test(line)) hunk.lines.push(line);
+    if (!hunk) continue;
+    const inHunk = oldLeft > 0 || newLeft > 0;
+    if (!inHunk && (line.startsWith("--- ") || line.startsWith("+++ "))) continue;
+    if (!/^[ +\-\\]/.test(line)) continue;
+    hunk.lines.push(line);
+    if (line[0] === " ") { oldLeft--; newLeft--; } else if (line[0] === "-") oldLeft--; else if (line[0] === "+") newLeft--;
   }
   const kept = hunks.filter((h) => h.lines.some((line) => !line.startsWith("\\")));
   const side = (keep) => kept.flatMap((h) => h.lines.filter((line) => line[0] === " " || line[0] === keep).map((line) => line.slice(1))).join("\n");
@@ -348,11 +356,124 @@ function base(item, { awaiting = false } = {}) {
   };
 }
 
-/**
- * The SDK tool objects for an engine item: one, except a fileChange with several changes (one Edit / Write per file,
- * the first keeps the item's id). null for an item that is not a tool call.
- */
-export function sdkTools(item, options = {}) {
+const SDK_TOOLS_CACHE = new WeakMap();
+const CODEX_PLAN_TOOL_CACHE = new WeakMap();
+const WORKFLOW_RUN_TOOL_CACHE = new WeakMap();
+
+function captureChangesSig(changes) {
+  if (!Array.isArray(changes)) return null;
+  const out = new Array(changes.length);
+  for (let i = 0; i < changes.length; i++) {
+    const c = changes[i];
+    out[i] = c && typeof c === "object" ? [c, c.diff, changeKind(c), changePath(c)] : [c, undefined, undefined, undefined];
+  }
+  return out;
+}
+
+function matchesChangesSig(sig, changes) {
+  if (!Array.isArray(changes)) return sig === null;
+  if (!sig || sig.length !== changes.length) return false;
+  for (let i = 0; i < sig.length; i++) {
+    const entry = sig[i];
+    const c = changes[i];
+    if (!Object.is(entry[0], c)) return false;
+    if (c && typeof c === "object") {
+      if (!Object.is(entry[1], c.diff) || !Object.is(entry[2], changeKind(c)) || !Object.is(entry[3], changePath(c))) return false;
+    }
+  }
+  return true;
+}
+
+function matchesSdkToolsSlot(slot, item) {
+  return (
+    Object.is(slot.id, item.id) &&
+    Object.is(slot.type, item.type) &&
+    Object.is(slot.status, item.status) &&
+    Object.is(slot.interrupted, item[connectionInterrupted]) &&
+    Object.is(slot.aggregatedOutput, item.aggregatedOutput) &&
+    slot.aggregatedLen === (typeof item.aggregatedOutput === "string" ? item.aggregatedOutput.length : -1) &&
+    Object.is(slot.changes, item.changes) &&
+    slot.changesLen === (Array.isArray(item.changes) ? item.changes.length : -1) &&
+    matchesChangesSig(slot.changesSig, item.changes) &&
+    Object.is(slot.output, item.output) &&
+    Object.is(slot.error, item.error) &&
+    Object.is(slot.errorMsg, item.error?.message) &&
+    Object.is(slot.success, item.success) &&
+    Object.is(slot.startedAtMs, item.startedAtMs) &&
+    Object.is(slot.result, item.result) &&
+    Object.is(slot.resultIsError, item.result?.isError) &&
+    Object.is(slot.resultContent, item.result?.content) &&
+    slot.resultContentLen === (Array.isArray(item.result?.content) ? item.result.content.length : -1) &&
+    Object.is(slot.contentItems, item.contentItems) &&
+    slot.contentItemsLen === (Array.isArray(item.contentItems) ? item.contentItems.length : -1) &&
+    Object.is(slot.outputImages, item.outputImages) &&
+    slot.outputImagesLen === (Array.isArray(item.outputImages) ? item.outputImages.length : -1) &&
+    Object.is(slot.command, item.command) &&
+    Object.is(slot.description, item.description) &&
+    Object.is(slot.cwd, item.cwd) &&
+    Object.is(slot.commandActions, item.commandActions) &&
+    Object.is(slot.action, item.action) &&
+    Object.is(slot.query, item.query) &&
+    Object.is(slot.results, item.results) &&
+    Object.is(slot.server, item.server) &&
+    Object.is(slot.namespace, item.namespace) &&
+    Object.is(slot.tool, item.tool) &&
+    Object.is(slot.name, item.name) &&
+    Object.is(slot.arguments, item.arguments) &&
+    Object.is(slot.input, item.input) &&
+    Object.is(slot.path, item.path) &&
+    Object.is(slot.prompt, item.prompt) &&
+    Object.is(slot.model, item.model) &&
+    Object.is(slot.receiverThreadIds, item.receiverThreadIds)
+  );
+}
+
+function buildSdkToolsSlot(item, value) {
+  return {
+    id: item.id,
+    type: item.type,
+    status: item.status,
+    interrupted: item[connectionInterrupted],
+    aggregatedOutput: item.aggregatedOutput,
+    aggregatedLen: typeof item.aggregatedOutput === "string" ? item.aggregatedOutput.length : -1,
+    changes: item.changes,
+    changesLen: Array.isArray(item.changes) ? item.changes.length : -1,
+    changesSig: captureChangesSig(item.changes),
+    output: item.output,
+    error: item.error,
+    errorMsg: item.error?.message,
+    success: item.success,
+    startedAtMs: item.startedAtMs,
+    result: item.result,
+    resultIsError: item.result?.isError,
+    resultContent: item.result?.content,
+    resultContentLen: Array.isArray(item.result?.content) ? item.result.content.length : -1,
+    contentItems: item.contentItems,
+    contentItemsLen: Array.isArray(item.contentItems) ? item.contentItems.length : -1,
+    outputImages: item.outputImages,
+    outputImagesLen: Array.isArray(item.outputImages) ? item.outputImages.length : -1,
+    command: item.command,
+    description: item.description,
+    cwd: item.cwd,
+    commandActions: item.commandActions,
+    action: item.action,
+    query: item.query,
+    results: item.results,
+    server: item.server,
+    namespace: item.namespace,
+    tool: item.tool,
+    name: item.name,
+    arguments: item.arguments,
+    input: item.input,
+    path: item.path,
+    prompt: item.prompt,
+    model: item.model,
+    receiverThreadIds: item.receiverThreadIds,
+    value,
+  };
+}
+
+function computeSdkTools(item, options) {
   const name = sdkToolName(item);
   if (name === null) return null;
   const common = base(item, options);
@@ -366,6 +487,26 @@ export function sdkTools(item, options = {}) {
     });
   }
   return [{ ...common, id: str(item.id), name, input: sdkToolInput(item), hostItem: item }];
+}
+
+/**
+ * The SDK tool objects for an engine item: one, except a fileChange with several changes (one Edit / Write per file,
+ * the first keeps the item's id). null for an item that is not a tool call.
+ */
+export function sdkTools(item, options = {}) {
+  if (!record(item)) return null;
+  const awaiting = Boolean(options?.awaiting);
+  const slotIdx = awaiting ? 1 : 0;
+  let slots = SDK_TOOLS_CACHE.get(item);
+  const hit = slots?.[slotIdx];
+  if (hit && matchesSdkToolsSlot(hit, item)) return hit.value;
+  const value = computeSdkTools(item, { awaiting });
+  if (!slots) {
+    slots = [null, null];
+    SDK_TOOLS_CACHE.set(item, slots);
+  }
+  slots[slotIdx] = buildSdkToolsSlot(item, value);
+  return value;
 }
 
 /** The SDK tool calls of a run of engine items (a host tool group's members, or one standalone row). */
@@ -392,12 +533,25 @@ export function sdkToolOf(item) {
  * c96d752d0 rolls it up "stands-alone". null for an empty plan.
  */
 export function codexPlanTool(item, { awaiting = false } = {}) {
-  const plan = str(item?.text);
-  if (!plan.trim()) return null;
-  // fix-r2 U-36: while its plan review is pending the call is awaiting_approval, so turn-mark Rd draws only the plan body
-  // (its "Plan approved" line is for a settled call). A plan item carries no status of its own.
-  const flags = awaiting ? { status: "awaiting_approval" } : sdkToolStatus(item);
-  return [{ ...flags, id: str(item.id), name: "ExitPlanMode", input: { plan }, hostItem: item }];
+  if (!record(item)) return null;
+  const slotIdx = awaiting ? 1 : 0;
+  let slots = CODEX_PLAN_TOOL_CACHE.get(item);
+  const hit = slots?.[slotIdx];
+  if (hit && Object.is(hit.id, item.id) && Object.is(hit.text, item.text) && Object.is(hit.status, item.status) && Object.is(hit.interrupted, item[connectionInterrupted])) {
+    return hit.value;
+  }
+  const plan = str(item.text);
+  const value = !plan.trim()
+    ? null
+    // fix-r2 U-36: while its plan review is pending the call is awaiting_approval, so turn-mark Rd draws only the plan body
+    // (its "Plan approved" line is for a settled call). A plan item carries no status of its own.
+    : [{ ...(awaiting ? { status: "awaiting_approval" } : sdkToolStatus(item)), id: str(item.id), name: "ExitPlanMode", input: { plan }, hostItem: item }];
+  if (!slots) {
+    slots = [null, null];
+    CODEX_PLAN_TOOL_CACHE.set(item, slots);
+  }
+  slots[slotIdx] = { id: item.id, text: item.text, status: item.status, interrupted: item[connectionInterrupted], value };
+  return value;
 }
 
 /**
@@ -408,9 +562,23 @@ export function codexPlanTool(item, { awaiting = false } = {}) {
  * entry, see code-transcript-entries) for the host's adapters.
  */
 export function workflowRunTool(row, { awaiting = false } = {}) {
-  const run = record(row?.workflowRun) ? row.workflowRun : null;
+  if (!record(row)) return null;
+  const run = record(row.workflowRun) ? row.workflowRun : null;
   if (!run) return null;
+  const slotIdx = awaiting ? 1 : 0;
+  let slots = WORKFLOW_RUN_TOOL_CACHE.get(row);
+  const hit = slots?.[slotIdx];
+  if (hit && Object.is(hit.id, row.id) && Object.is(hit.run, run) && Object.is(hit.name, run.name) && Object.is(hit.title, run.title)
+    && Object.is(hit.description, run.description) && Object.is(hit.scriptPath, run.scriptPath)) {
+    return hit.value;
+  }
   const name = str(run.name) || str(run.title) || str(run.description);
   const input = { ...(name ? { name } : {}), ...(str(run.scriptPath) ? { scriptPath: run.scriptPath } : {}) };
-  return [{ status: awaiting ? "awaiting_approval" : "completed", isError: false, id: str(row.id), name: "Workflow", input, hostItem: row }];
+  const value = [{ status: awaiting ? "awaiting_approval" : "completed", isError: false, id: str(row.id), name: "Workflow", input, hostItem: row }];
+  if (!slots) {
+    slots = [null, null];
+    WORKFLOW_RUN_TOOL_CACHE.set(row, slots);
+  }
+  slots[slotIdx] = { id: row.id, run, name: run.name, title: run.title, description: run.description, scriptPath: run.scriptPath, value };
+  return value;
 }

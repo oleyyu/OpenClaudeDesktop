@@ -129,7 +129,7 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   // The run's state in memory comes first: a run folder that can't be written (a full disk, a removed data folder)
   // must not throw out of the runner's message / close handlers in the main process, nor keep a finished run from
   // settling (its notification to the model, Stop's answer).
-  function record(event,at=Date.now()) {run=workflowEvent(run,event,at);runs.set(id,run);try{fs.appendFileSync(path.join(directory,'events.jsonl'),JSON.stringify({sequence:run.sequence,at,event})+'\n');persist(run);}catch(error){console.warn('Workflow run not saved:',error?.message??error);}emit({kind:'workflow',run});}
+  function record(event,at=Date.now()) {run=workflowEvent(run,event,at);runs.set(id,run);try{fs.appendFileSync(path.join(directory,'events.jsonl'),JSON.stringify({sequence:run.sequence,at,event})+'\n');if(event?.type==='settled'||event?.type==='error'||event?.recovered===true||run.status!=='running')persist(run);}catch(error){console.warn('Workflow run not saved:',error?.message??error);}emit({kind:'workflow',run});}
   if(disposed){record({type:'settled',status:'failed',error:'Application is closing.'});return run;}
   const {command,args:commandArgs}=launch;
   // The Settings values reach the runner as Claude's variables. They are the resolved values (a valid variable in the
@@ -201,10 +201,16 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   return [...recoveredNotices].filter(([,entry])=>entry.threadId===threadId)
    .map(([file,entry])=>({file,text:entry.text}));
  }
+ // A saved notification the Workflow tool service could not deliver in this run (its session left the running core): the
+ // session's next turn/start carries it, as after a relaunch.
+ function requeueCompletionNotice(file,threadId,text){
+  if(typeof file!=='string'||typeof threadId!=='string'||typeof text!=='string'||!fs.existsSync(file))return;
+  recoveredNotices.set(file,{threadId,text});
+ }
  function completionNoticeDelivered(file){
   recoveredNotices.delete(file);
   try{fs.rmSync(file,{force:true});}catch(error){console.warn('Workflow completion notification not cleared:',error.message);}
  }
- return {list,start,stop,stopSession,get,dispose,ready,agentIds,orphans,orphanDelivered,storeCompletionNotice,completionNotices,completionNoticeDelivered};
+ return {list,start,stop,stopSession,get,dispose,ready,agentIds,orphans,orphanDelivered,storeCompletionNotice,completionNotices,completionNoticeDelivered,requeueCompletionNotice};
 }
 module.exports={createWorkflowService,workflowCoreCommand};

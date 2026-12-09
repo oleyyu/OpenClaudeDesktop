@@ -188,11 +188,17 @@ export function isLightweightSubagentScope(childCtx) {
 }
 
 const LIGHTWEIGHT_MCP_DENIED_REASON = 'MCP tools are disabled for lightweight subagent workers.'
+// dsh-mcp-resources' tools and prompt section carry no `mcp__` / `mcp:` prefix.
+const MCP_RESOURCE_TOOLS = new Set(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])
+const MCP_RESOURCE_SECTION = 'mcp-resource-servers'
+const isMcpToolName = (name) => typeof name === 'string' && (name.startsWith('mcp__') || MCP_RESOURCE_TOOLS.has(name))
+const isMcpSectionName = (name) => typeof name === 'string' && (name.startsWith('mcp:') || name === MCP_RESOURCE_SECTION)
 
 /**
  * Installs zero-MCP isolation on a lightweight worker's scope: hides all `mcp__*` tools (both
- * already-registered global MCP tools and any added later), drops `mcp:*` server-instruction
- * prompt sections, and denies any `mcp__*` tool execution.
+ * already-registered global MCP tools and any added later) and the MCP resource tools
+ * (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`), drops `mcp:*`
+ * server-instruction and `mcp-resource-servers` prompt sections, and denies their execution.
  * @param {import('@deepseek-ai/cordis').Context} childCtx
  * @returns {() => void}
  */
@@ -203,9 +209,9 @@ export function installLightweightSubagentIsolation(childCtx) {
   const scope = (() => { try { return scopeOf(childCtx) } catch { return undefined } })()
   try {
     if (typeof childTools?.schemas === 'function' && typeof childTools?.restrict === 'function') {
-      const mcpNames = [...new Set((childTools.schemas(scope) ?? [])
+      const mcpNames = [...new Set([...(childTools.schemas(scope) ?? [])
         .map((tool) => tool?.name)
-        .filter((name) => typeof name === 'string' && name.startsWith('mcp__')))]
+        .filter(isMcpToolName), ...MCP_RESOURCE_TOOLS])]
       if (mcpNames.length > 0) {
         const dispose = childTools.restrict({ exclude: mcpNames })
         if (typeof dispose === 'function') disposers.push(dispose)
@@ -214,7 +220,7 @@ export function installLightweightSubagentIsolation(childCtx) {
   } catch {}
   try {
     if (typeof childTools?.guard === 'function') {
-      const dispose = childTools.guard((exec) => (typeof exec?.name === 'string' && exec.name.startsWith('mcp__') ? LIGHTWEIGHT_MCP_DENIED_REASON : undefined))
+      const dispose = childTools.guard((exec) => (isMcpToolName(exec?.name) ? LIGHTWEIGHT_MCP_DENIED_REASON : undefined))
       if (typeof dispose === 'function') disposers.push(dispose)
     }
   } catch {}
@@ -223,10 +229,10 @@ export function installLightweightSubagentIsolation(childCtx) {
       const assembly = await next()
       if (!assembly) return assembly
       const nextTools = Array.isArray(assembly.tools)
-        ? assembly.tools.filter((tool) => !(typeof tool?.name === 'string' && tool.name.startsWith('mcp__')))
+        ? assembly.tools.filter((tool) => !isMcpToolName(tool?.name))
         : assembly.tools
       const nextSections = Array.isArray(assembly.sections)
-        ? assembly.sections.filter((section) => !(typeof section?.name === 'string' && section.name.startsWith('mcp:')))
+        ? assembly.sections.filter((section) => !isMcpSectionName(section?.name))
         : assembly.sections
       const toolsChanged = Array.isArray(assembly.tools) && nextTools.length !== assembly.tools.length
       const sectionsChanged = Array.isArray(assembly.sections) && nextSections.length !== assembly.sections.length
@@ -250,7 +256,10 @@ export function installLightweightSubagentIsolation(childCtx) {
  * Gives a regular sub-agent a static, filtered snapshot of its root thread's allowed `code_desktop` tools
  * captured at child-scope creation (excluding root-only UI/turn-plan/`load_tools`/`ReportFindings`/widget tools and
  * omitting root-only `code_desktop` `serverInstructions`), so neither root `load_tools` calls nor child turns
- * mutate active `tools` arrays mid-flight. Headless workflow member agents and lightweight zero-MCP worker
+ * mutate active `tools` arrays mid-flight. A root that lists nothing yet is waited for (the snapshot is the first whole
+ * list it registers, not locked by the child's first prompt); afterwards the names stay fixed and each borrowed
+ * definition follows the root's current one, so a re-listed or reconnected root client is the one called.
+ * Headless workflow member agents and lightweight zero-MCP worker
  * subagents skip `code_desktop` inheritance completely (returning `true` so callers do not spawn fallback stdio clients).
  * @param {import('@deepseek-ai/cordis').Context} childCtx
  * @param {import('@deepseek-ai/cordis').Context} rootCtx the root thread's agent scope (createThread/openThread setup)
@@ -269,48 +278,68 @@ export function shareAppTools(childCtx, rootCtx, server, { logger = console, wor
     if (!hasConnection || typeof childTools?.register !== 'function' || typeof rootTools?.schemas !== 'function') return false
 
     const allow = typeof acceptTool === 'function' ? acceptTool : (name) => isSubagentAllowedAppTool(name, server.name)
-    const disposers = new Map()
+    // name → {definition, dispose}, in the order the snapshot registered them.
+    const borrowed = new Map()
     let locked = false
     let disposed = false
+    let scheduled = false
     let stopChange = null
-    let stopAssemble = null
 
-    const disarm = () => {
-      if (typeof stopChange === 'function') { stopChange(); stopChange = null }
-      if (typeof stopAssemble === 'function') { stopAssemble(); stopAssemble = null }
-    }
+    const rootDefinitions = () => (rootTools.schemas(rootScope) ?? []).filter((tool) => typeof tool?.name === 'string' && tool.name.startsWith(prefix))
 
+    // The snapshot: the root's allowed tools the first time it lists any. The root's client registers a list in one
+    // synchronous pass (dsh-mcp-client syncTools), so a change notice is read one microtask later, never mid-pass.
     const captureSnapshot = () => {
       if (locked || disposed) return
-      const schemas = rootTools.schemas(rootScope) ?? []
-      const matching = schemas.filter((tool) => typeof tool?.name === 'string' && tool.name.startsWith(prefix))
+      const matching = rootDefinitions()
       if (matching.length === 0) return
       locked = true
-      disarm()
       for (const tool of matching) {
         if (!allow(tool.name)) continue
         const definition = rootTools.get(tool.name, rootScope)
-        if (definition && !disposers.has(tool.name)) {
-          disposers.set(tool.name, childTools.register(definition))
-        }
+        if (definition && !borrowed.has(tool.name)) borrowed.set(tool.name, { definition, dispose: childTools.register(definition) })
       }
     }
 
-    captureSnapshot()
-    if (!locked && typeof childCtx.on === 'function') {
-      stopChange = childCtx.on('tools/change', captureSnapshot)
-      stopAssemble = childCtx.on('system-prompt/assemble', (_assembly, _context, next) => {
-        locked = true
-        disarm()
-        return next()
-      }, { prepend: true })
+    // After the snapshot the names are fixed, but the root re-registers its tools when its server lists again or
+    // reconnects: a borrowed definition of an older generation would call a closed client. Same names, same order,
+    // the root's current definitions.
+    const refreshSnapshot = () => {
+      let stale = false
+      const current = new Map()
+      for (const [name, entry] of borrowed) {
+        const definition = rootTools.get(name, rootScope) ?? entry.definition
+        current.set(name, definition)
+        if (definition !== entry.definition) stale = true
+      }
+      if (!stale) return
+      for (const entry of borrowed.values()) entry.dispose()
+      for (const [name, definition] of current) borrowed.set(name, { definition, dispose: childTools.register(definition) })
     }
+
+    const onChange = () => {
+      if (scheduled || disposed) return
+      scheduled = true
+      queueMicrotask(() => {
+        scheduled = false
+        if (disposed) return
+        try {
+          if (locked) refreshSnapshot()
+          else captureSnapshot()
+        } catch (error) {
+          logger.warn?.(`OpenClaude Desktop tools for a sub-agent: ${error?.message ?? error}`)
+        }
+      })
+    }
+
+    captureSnapshot()
+    if (typeof childCtx.on === 'function') stopChange = childCtx.on('tools/change', onChange)
     childCtx.effect?.(() => () => {
       disposed = true
       locked = true
-      disarm()
-      for (const dispose of disposers.values()) dispose()
-      disposers.clear()
+      if (typeof stopChange === 'function') { stopChange(); stopChange = null }
+      for (const entry of borrowed.values()) entry.dispose()
+      borrowed.clear()
     }, 'code-desktop.subagent-app-tools')
     return true
   } catch (error) {

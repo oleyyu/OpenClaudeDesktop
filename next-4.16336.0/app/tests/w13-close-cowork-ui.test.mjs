@@ -17,7 +17,7 @@ async function vm(t) {
   host.request = async () => ({});
   host.stop = async () => {};
   const service = new CoworkSessions({ dataDir, host, provider: async model => ({ model: model || 'test', env: {} }),
-    approveFolder: async cwd => cwd, approval: async () => ({ decision: 'decline' }), emit: event => events.push(event) });
+    approveFolder: async cwd => cwd, approval: async () => ({ decision: 'decline' }), emit: event => events.push(event), mountRefusal: async () => null });
   const { thread } = await service.request('thread/start', { cwd: dataDir, model: 'test' });
   const turn = () => service.request('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'Do work' }] });
   const statuses = () => events.filter(event => event.method === 'thread/status/changed').map(event => event.params.status.type);

@@ -19,10 +19,20 @@
 // conversation is its shown version, so when another version is shown (Retry, an edit, Previous / Next, a removed shown
 // version) a Pin moves with it: sessionMetadata `pinned` and its place in config.pinnedOrder go to the version now shown,
 // and `pinMoved(from, to)` lets main mirror the sections and refresh every window's sidebar.
+//
+// A version is the same conversation (chat-cowork-bugcheck-20261206 #9 / #10 / #43): create-variant gives the new thread
+// its parent's per-thread state, which the host keeps by thread id — the project (sessionMetadata projectId), incognito
+// (sessionMetadata incognito; the chat history service is told it is live, so it is deleted like the parent), the
+// Memory switch (config.chatMemory.threads), the Web search / Research switches (config.chatTools.threads), the tool
+// selection (config.threadTools) and the artifacts made before the fork point (chat-artifact-store.mjs inherit).
+// Turn lists come from thread/turns/list (Codex flags thread/read includeTurns deprecated for paginated threads,
+// #12); a core without it (-32601, as session-operations.cjs listRecentTurns expects) or a list that can't be paged is
+// read with thread/read includeTurns as before.
 import { addVariant, groupOf, normalizeGroups, removeVariant, selectVariant, variantPlan } from './chat-branches-model.mjs';
 import { sessionSurface } from './surface-policy.mjs';
 
 const OPERATIONS = new Set(['list', 'create-variant', 'select', 'remove', 'prune']);
+const TURN_PAGE = 100, MAX_TURN_PAGES = 200;
 
 /**
  * @param {object} deps
@@ -32,8 +42,12 @@ const OPERATIONS = new Set(['list', 'create-variant', 'select', 'remove', 'prune
  * @param {(method: string, params: object) => Promise<any>} deps.request  the core the chat runs on
  * @param {() => boolean} [deps.revertServed]  whether that core serves thread/revert
  * @param {(threadId: string) => Promise<unknown>} [deps.deleteThread]  thread/delete with the app's own bookkeeping
+ * @param {() => ({ list(id: string): Promise<object[]>, inherit(from: string, to: string, keep: Function): Promise<string[]> }|null)} [deps.artifacts]
+ *        the Chat artifact store (chat-artifact-store.mjs)
+ * @param {(threadId: string) => void} [deps.noteLive]  chat-history.mjs noteLive: an incognito version started in this run
  */
-export function createChatBranches({ getConfig, save, fork, request, revertServed = () => true, deleteThread = null, pinMoved = null }) {
+export function createChatBranches({ getConfig, save, fork, request, revertServed = () => true, deleteThread = null, pinMoved = null, artifacts = () => null,
+  noteLive = null, log = () => {} }) {
   let queue = Promise.resolve();
   const groups = () => normalizeGroups(getConfig().chatBranches);
   const metadataPatch = (config, ids) => Object.fromEntries([...new Set(ids)].filter(Boolean).map((id) => [id, config.sessionMetadata?.[id] ?? null]));
@@ -82,16 +96,75 @@ export function createChatBranches({ getConfig, save, fork, request, revertServe
     if (sessionSurface(threadId, config.sessionMetadata) !== 'chat') throw new Error('Versions are only available in Chat.');
   }
 
+  // The thread's turns, oldest first ({id, startedAt?}): thread/turns/list pages (newest first, as Codex defaults), else
+  // thread/read includeTurns.
+  async function turnsOf(threadId) {
+    let rows = [];
+    try {
+      const cursors = new Set();
+      let cursor = null, page = 0;
+      for (; page < MAX_TURN_PAGES; page += 1) {
+        const result = await request('thread/turns/list', { threadId, limit: TURN_PAGE, sortDirection: 'desc', itemsView: 'summary', ...(cursor ? { cursor } : {}) });
+        if (!Array.isArray(result?.data)) throw new Error('The chat’s turns couldn’t be read.');
+        rows.push(...result.data);
+        cursor = result.nextCursor;
+        if (cursor === null || cursor === undefined) break;
+        if (typeof cursor !== 'string' || !cursor || cursors.has(cursor)) throw new Error('The chat’s turns couldn’t be read.');
+        cursors.add(cursor);
+      }
+      if (page >= MAX_TURN_PAGES) throw new Error('The chat’s turns couldn’t be read.');
+      rows.reverse();
+    } catch {
+      const result = await request('thread/read', { threadId, includeTurns: true });
+      rows = Array.isArray(result?.thread?.turns) ? result.thread.turns : [];
+    }
+    return rows.filter((turn) => typeof turn?.id === 'string' && turn.id);
+  }
   async function turnIdsOf(threadId) {
-    const result = await request('thread/read', { threadId, includeTurns: true });
-    return (Array.isArray(result?.thread?.turns) ? result.thread.turns : []).map((turn) => turn?.id).filter((id) => typeof id === 'string' && id);
+    return (await turnsOf(threadId)).map((turn) => turn.id);
+  }
+
+  // The parent's per-thread host state, given to a new version (see the header). Config only; the caller saves.
+  function inheritState(config, parent, id) {
+    const own = config.sessionMetadata?.[parent] ?? {};
+    const meta = {
+      ...(typeof own.projectId === 'string' && own.projectId ? { projectId: own.projectId } : {}),
+      ...(own.incognito === true ? { incognito: true } : {}),
+    };
+    const threads = config.chatMemory?.threads;
+    if (threads && typeof threads === 'object' && Object.hasOwn(threads, parent)) config.chatMemory = { ...config.chatMemory, threads: { ...threads, [id]: threads[parent] } };
+    const tools = config.chatTools?.threads;
+    if (tools && typeof tools === 'object' && Object.hasOwn(tools, parent) && tools[parent] && typeof tools[parent] === 'object')
+      config.chatTools = { ...config.chatTools, threads: { ...tools, [id]: { ...tools[parent] } } };
+    const selection = config.threadTools?.[parent];
+    if (selection && typeof selection === 'object') config.threadTools = { ...config.threadTools, [id]: structuredClone(selection) };
+    return meta;
+  }
+
+  // The artifacts the version's history made: rows written in a turn before `anchor` (their turn moved to the copy's
+  // turn at the same place); a row without a turn (written before turns were recorded) when it predates the retried turn.
+  async function inheritArtifacts(parent, id, turns, anchor) {
+    const store = artifacts?.();
+    if (!store || anchor <= 0 || !(await store.list(parent)).length) return;
+    const kept = turns.slice(0, anchor).map((turn) => turn.id);
+    const copy = await turnIdsOf(id).catch(() => []);
+    const started = Number(turns[anchor]?.startedAt);
+    const cutoff = Number.isFinite(started) && started > 0 ? started * 1000 : null;
+    await store.inherit(parent, id, (row) => {
+      if (typeof row.turnId === 'string' && row.turnId) {
+        const at = kept.indexOf(row.turnId);
+        return at < 0 ? false : { ...row, turnId: copy.length === kept.length && copy[at] ? copy[at] : row.turnId };
+      }
+      return cutoff === null || !(row.createdAtMs >= cutoff);
+    });
   }
 
   async function createVariant(p) {
     const config = getConfig();
     chatThread(config, p.threadId);
     if (typeof p.turnId !== 'string' || !p.turnId) throw new Error('Choose a reply to retry.');
-    const turnIds = await turnIdsOf(p.threadId);
+    const turns = await turnsOf(p.threadId);
+    const turnIds = turns.map((turn) => turn.id);
     const anchor = turnIds.indexOf(p.turnId);
     if (anchor < 0) throw new Error('This reply is no longer in the chat.');
     const plan = variantPlan(turnIds, anchor, { revertServed: revertServed() });
@@ -118,7 +191,11 @@ export function createChatBranches({ getConfig, save, fork, request, revertServe
     const { forkedFrom, forkedAtTurn, ...meta } = latest.sessionMetadata?.[thread.id] ?? {};
     void forkedFrom; void forkedAtTurn;
     latest.sessionMetadata ??= {};
-    latest.sessionMetadata[thread.id] = { ...meta, surface: 'chat' };
+    const inherited = inheritState(latest, p.threadId, thread.id);
+    latest.sessionMetadata[thread.id] = { ...meta, ...inherited, surface: 'chat' };
+    // An incognito version is this run's like its parent: deleted when it is left, on quit, or by the next launch's sweep.
+    if (inherited.incognito) { try { noteLive?.(thread.id); } catch { /* the sweep still finds it by its mark */ } }
+    try { await inheritArtifacts(p.threadId, thread.id, turns, anchor); } catch (error) { log('chat-branches: artifacts not copied to the version', error); }
     const next = addVariant(groups(), { parent: p.threadId, id: thread.id, anchor, kind: p.kind === 'edit' ? 'edit' : undefined });
     const metadata = store(latest, next, [thread.id, p.threadId]);
     return { thread, sessionMetadata: latest.sessionMetadata[thread.id], group: next[root], metadata };
@@ -135,16 +212,20 @@ export function createChatBranches({ getConfig, save, fork, request, revertServe
   }
 
   // A conversation is deleted from its sidebar row, which is its shown version: once that thread is gone the other
-  // versions go too (cascade), so nothing hidden is left behind in the core's storage.
+  // versions go too (cascade), so nothing hidden is left behind in the core's storage. A group whose root alone is gone
+  // (#43: an incognito chat's root is deleted once its window opens the version; or a root removed from the sidebar) is
+  // dissolved without deleting anything: its members stay as chats of their own, and incognito ones are deleted by the
+  // incognito sweep through their own mark (versions inherit it since chat-cowork-bugcheck-20261206).
   async function prune() {
     const config = getConfig(), current = groups();
     const removed = [];
     const known = (id) => config.threadIds?.includes(id) || config.archivedThreadIds?.includes(id);
     let next = current;
     for (const group of Object.values(current)) {
-      if (known(group.shown)) continue;
+      if (known(group.shown) && known(group.root)) continue;
       next = { ...next };
       delete next[group.root];
+      if (known(group.shown)) continue;
       for (const member of group.members) if (known(member.id)) {
         removed.push(member.id);
         if (deleteThread) await deleteThread(member.id).catch(() => {});

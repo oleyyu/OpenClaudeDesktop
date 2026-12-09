@@ -205,7 +205,7 @@ test('session-service keeps a refused reply’s stop_reason / stop_details on it
   const host = new EventEmitter();
   host.request = async () => ({}); host.stop = async () => {};
   const service = new CoworkSessions({ dataDir, host, provider: async (model) => ({ model: model || 'test', env: {} }),
-    approveFolder: async (cwd) => cwd, approval: async () => ({ decision: 'decline' }), emit: () => {} });
+    approveFolder: async (cwd) => cwd, approval: async () => ({ decision: 'decline' }), emit: () => {}, mountRefusal: async () => null });
   const { thread } = await service.request('thread/start', { cwd: dataDir, model: 'test' });
   await service.request('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'go' }] }); await setImmediate();
   const message = (record) => host.emit('event', { event: 'message', sessionId: thread.id, record });
@@ -322,7 +322,8 @@ test('zh-CN (CW-8): every new Cowork action string has an entry; "Claude" stays 
       'Another message reached the session during the rewind, so the conversation was not rewound. Try the rewind again.',
       'Session started while the rewind was being checked', 'Go back', 'Edit', 'Cancel', 'Save'])
       assert.notEqual(I18n.t(english), english, english);
-    assert.match(I18n.t('Claude is still working on this task. Stop the task or let it finish, then try again.'), /^Claude /);
+    // chat-cowork-bugcheck-20261206 #15: the running toast names the actual assistant (persona copy), not Claude.
+    assert.match(I18n.t('Claude is still working on this task. Stop the task or let it finish, then try again.'), /^DeepSeek 仍在处理此任务/);
   } finally { I18n.setLocale('en-US'); }
 });
 

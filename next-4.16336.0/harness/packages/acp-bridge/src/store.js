@@ -46,17 +46,42 @@ function backupCorrupt(file) {
   } catch {}
 }
 
+export const BACKUP_THROTTLE_MS = 30_000
+const backupLastWriteAt = new Map()
+
 let tempSeq = 0
-export function writeJson(file, value) {
+export function writeAtomicText(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const temp = `${file}.${process.pid}.${Date.now()}.${++tempSeq}.tmp`
   try {
-    fs.writeFileSync(temp, JSON.stringify(value, null, 1) + '\n')
+    fs.writeFileSync(temp, text)
     fs.renameSync(temp, file)
   } catch (error) {
     try { fs.rmSync(temp, { force: true }) } catch {}
     throw error
   }
+}
+
+export function shouldWriteBackup(backupFile, { force = false, now = Date.now() } = {}) {
+  if (force) return true
+  const key = path.resolve(backupFile)
+  const lastAt = backupLastWriteAt.get(key)
+  return lastAt === undefined || now - lastAt >= BACKUP_THROTTLE_MS || !fs.existsSync(backupFile)
+}
+
+export function writeBackupText(backupFile, text, now = Date.now()) {
+  const key = path.resolve(backupFile)
+  if (backupLastWriteAt.size >= 512 && !backupLastWriteAt.has(key)) {
+    backupLastWriteAt.delete(backupLastWriteAt.keys().next().value)
+  }
+  writeAtomicText(backupFile, text)
+  backupLastWriteAt.set(key, now)
+}
+
+export function writeJson(file, value) {
+  const text = JSON.stringify(value)
+  writeAtomicText(file, text)
+  return text
 }
 
 const safeId = (id) => {
@@ -90,6 +115,7 @@ export class ThreadStore {
     this.dirty = new Map()
     this.removed = new Set()
     this.timer = null
+    this.pendingBackupText = null
   }
 
   get(id) {
@@ -126,14 +152,26 @@ export class ThreadStore {
 
   schedule() {
     if (this.timer) return
-    this.timer = setTimeout(() => this.flush(), 50)
+    this.timer = setTimeout(() => this._flush(false), 50)
     this.timer.unref?.()
   }
 
   flush() {
+    this._flush(true)
+  }
+
+  _flush(forceBackup = false) {
     clearTimeout(this.timer)
     this.timer = null
-    if (!this.dirty.size && !this.removed.size && !this.recoveredFromBackup && fs.existsSync(this.indexFile)) return
+    if (!this.dirty.size && !this.removed.size && !this.recoveredFromBackup && fs.existsSync(this.indexFile)) {
+      if (forceBackup && this.pendingBackupText !== null) {
+        try {
+          writeBackupText(this.backupFile, this.pendingBackupText)
+          this.pendingBackupText = null
+        } catch {}
+      }
+      return
+    }
     const disk = readIndex(this.indexFile)
     let merged
     if (disk.ok && !disk.missing) {
@@ -156,13 +194,24 @@ export class ThreadStore {
       }
     }
     const payload = { version: 1, threads: merged }
+    const text = JSON.stringify(payload)
     try {
-      writeJson(this.indexFile, payload)
+      writeAtomicText(this.indexFile, text)
       this.threads = merged
       this.dirty.clear()
       this.removed.clear()
       this.recoveredFromBackup = false
-      try { writeJson(this.backupFile, payload) } catch {}
+      const now = Date.now()
+      if (shouldWriteBackup(this.backupFile, { force: forceBackup, now })) {
+        try {
+          writeBackupText(this.backupFile, text, now)
+          this.pendingBackupText = null
+        } catch {
+          this.pendingBackupText = text
+        }
+      } else {
+        this.pendingBackupText = text
+      }
     } catch (error) {
       try { process.stderr.write(`acp-bridge: could not save ${this.indexFile}: ${error?.message ?? error}\n`) } catch {}
     }

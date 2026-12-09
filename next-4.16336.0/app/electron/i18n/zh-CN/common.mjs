@@ -254,6 +254,7 @@ export default {
   "Only one file can be added here.": "此处只能添加一个文件。",
   "Only {count} files can be added here.": "此处只能添加 {count} 个文件。",
   "“{name}” couldn’t be checked.": "无法检查“{name}”。",
+  "“{name}” couldn’t be read.": "无法读取“{name}”。",
   "This item couldn’t be read.": "无法读取此项目。",
   "{count} items couldn’t be read.": "无法读取 {count} 个项目。",
   "Add reaction": "添加回应",

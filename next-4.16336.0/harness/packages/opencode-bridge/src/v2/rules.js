@@ -20,11 +20,12 @@
  *
  * Sub-agent sessions inherit their parent's permissions (the bridge's ruleset), which would lift their agent's own
  * limits (general's question / subagent deny, explore's read-only list): childRulesV2 appends the agent's rules after
- * the root's, its denies as they are, its allows only for the read tools (the rest ask), and `question * deny`.
+ * the root's, its denies as they are, its allows only for the read tools (the rest ask), then the root's own denies
+ * again (an agent's allow never brings back what the root took away), and `question * deny`.
  */
 import path from 'node:path'
 import { subagentAppToolDenies } from '../app-tools.js'
-import { userOverrides } from '../policy.js'
+import { userOverrides, wildcardMatch } from '../policy.js'
 import { denyRules } from '../tools.js'
 
 export const READ_TOOLS_V2 = Object.freeze(['read', 'glob', 'grep', 'todowrite', 'question', 'skill', 'webfetch', 'websearch', 'subagent'])
@@ -111,5 +112,13 @@ export function childRulesV2(rootRules, agentRules = [], { agent = null, appTool
   own.splice(0, base)
   const extra = own.map((entry) => (entry.effect === 'allow' && !READ_TOOLS_V2.includes(entry.action) ? { ...entry, effect: 'ask' } : { ...entry }))
   const appDenies = subagentAppToolDenies(agent, appTools, devtools, { isSubagent: true }).map((action) => rule(action, 'deny'))
-  return [...rootRules, ...extra, ...appDenies, rule('question', 'deny')]
+  // The last match wins, so an agent's allow (explore: webfetch, websearch, read…) would lift what the root took away
+  // before it: a tool the user turned off, a deny of their own config. The root's denies therefore come again after
+  // the agent's rules, with the exceptions the root carved out of them where the agent itself does not deny those.
+  const firstDeny = extra.some((entry) => entry.effect === 'allow') ? rootRules.findIndex((entry) => entry.effect === 'deny') : -1
+  // An exception comes again only where the agent's own last word on it is an allow or nothing: its deny, and the ask
+  // its other allows became, stay above the root's allow as they were.
+  const agentHolds = (entry) => { const last = extra.findLast((candidate) => wildcardMatch(entry.action, candidate.action) && wildcardMatch(entry.resource, candidate.resource)); return Boolean(last) && last.effect !== 'allow' }
+  const again = firstDeny < 0 ? [] : rootRules.slice(firstDeny).filter((entry) => entry.effect === 'deny' || !agentHolds(entry))
+  return [...rootRules, ...extra, ...again, ...appDenies, rule('question', 'deny')]
 }

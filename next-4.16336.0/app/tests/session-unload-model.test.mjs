@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessionWork, shouldUnload } from "../src/session-unload-model.mjs";
+import { sessionWork, shouldUnload, settledBackgroundUnloads } from "../src/session-unload-model.mjs";
 
 const base = { previous: "a", next: "b", engine: "deepseek", resumed: new Set(["a", "b"]) };
 
@@ -31,4 +31,64 @@ test("sessionWork counts a sub-agent's turn and card for the session that owns i
   // A card without a thread id could be anyone's: keep the session loaded.
   assert.equal(sessionWork({ id: "a", approvals: [{ params: {} }] }).pendingApproval, true);
   assert.deepEqual(sessionWork({ id: "a" }), { active: false, pendingApproval: false });
+});
+
+test("settledBackgroundUnloads settles finished background DeepSeek sessions while protecting live, visible, queued, and starting sessions", () => {
+  const parents = { "sub-c": "c", "grand-c": "sub-c", "sub-d": "d" };
+  const ownerOf = (id) => { let at = id; while (parents[at]) at = parents[at]; return at; };
+  const resumed = new Set(["cur", "idle-1", "idle-2", "c", "d", "q", "split-s", "starting-bg"]);
+
+  const unloaded = settledBackgroundUnloads({
+    resumed,
+    current: "cur",
+    visibleIds: ["cur", "split-s"],
+    engine: "deepseek",
+    active: { "grand-c": "turn-c", "idle-1": null },
+    approvals: [{ params: { threadId: "sub-d" } }],
+    queuedThreadId: "q",
+    queuedCount: 2,
+    busyIds: new Set(["starting-bg"]),
+    ownerOf,
+  });
+  assert.deepEqual(unloaded, ["idle-1", "idle-2"]);
+
+  // On Home (current: null), settled background sessions still unload.
+  assert.deepEqual(
+    settledBackgroundUnloads({
+      resumed: new Set(["bg-done", "bg-running"]),
+      current: null,
+      engine: "deepseek",
+      active: { "bg-running": "turn-1" },
+    }),
+    ["bg-done"],
+  );
+
+  // Queued count 0 does not block unload.
+  assert.deepEqual(
+    settledBackgroundUnloads({
+      resumed: new Set(["q"]),
+      current: "cur",
+      engine: "deepseek",
+      queuedThreadId: "q",
+      queuedCount: 0,
+    }),
+    ["q"],
+  );
+
+  // An approval card without a threadId protects all background sessions.
+  assert.deepEqual(
+    settledBackgroundUnloads({
+      resumed: new Set(["idle-1", "idle-2"]),
+      current: "cur",
+      engine: "deepseek",
+      approvals: [{ params: {} }],
+    }),
+    [],
+  );
+
+  // Non-unloadOnNavigate cores (e.g. codex) and empty/missing resumed sets never unload.
+  assert.deepEqual(settledBackgroundUnloads({ resumed: new Set(["idle-1"]), current: "cur", engine: "codex" }), []);
+  assert.deepEqual(settledBackgroundUnloads({ resumed: new Set(["idle-1"]), current: "cur", engine: undefined }), []);
+  assert.deepEqual(settledBackgroundUnloads({ resumed: new Set(), current: "cur", engine: "deepseek" }), []);
+  assert.deepEqual(settledBackgroundUnloads({ resumed: null, current: "cur", engine: "deepseek" }), []);
 });
