@@ -3847,7 +3847,7 @@ function App({ side = 0, initialSession = null }) {
   // own: the composer's unsent snippets, attachments and mentions stay in the composer, not in it; only the session's
   // additional-folder note goes along, as with every message.
   function shellOutputInput(text) {
-    return [{ type: "text", text, text_elements: [] }, ...(additionalFolders.length ? [{ type: "text", text: "Additional workspace directories for this task:\n" + additionalFolders.join("\n"), text_elements: [] }] : [])];
+    return [{ type: "text", text, text_elements: [] }, ...(additionalFolders.length ? [{ type: "text", text: FOLDER_NOTE_PREFIX + additionalFolders.join("\n"), text_elements: [] }] : [])];
   }
   async function sendShellOutput(id, command, result) {
     const turnCwd = workdir || cwd, input = shellOutputInput(shellOutputMessage(command, result));

@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { attachmentInputs, firstMessageName, shownQueueList } from "../src/composer-attachments-model.mjs";
-import { editableDraft, queueFromList } from "../src/queued-messages-model.mjs";
+import { editableDraft, queueFromList, FOLDER_NOTE_PREFIX } from "../src/queued-messages-model.mjs";
 import * as drafts from "../src/composer-draft-store.mjs";
 
 const main = fs.readFileSync(new URL("../src/main.jsx", import.meta.url), "utf8");
@@ -62,7 +62,7 @@ test("F22: sendShellOutput builds its input from the output text and the folder 
   const input = body("shellOutputInput");
   for (const composerState of ["attachments", "mentions", "snippetText", "selectedElementInputs", "attachmentInputs", "draft"])
     assert.doesNotMatch(input, new RegExp(`\\b${composerState}\\b`), composerState);
-  const make = new Function("additionalFolders", `${input}\nreturn shellOutputInput;`);
+  const make = (folders) => new Function("additionalFolders", "FOLDER_NOTE_PREFIX", `${input}\nreturn shellOutputInput;`)(folders, FOLDER_NOTE_PREFIX);
   assert.deepEqual(make([])("out"), [{ type: "text", text: "out", text_elements: [] }]);
   assert.deepEqual(make(["/a", "/b"])("out").map((part) => part.text), ["out", "Additional workspace directories for this task:\n/a\n/b"]);
 });
