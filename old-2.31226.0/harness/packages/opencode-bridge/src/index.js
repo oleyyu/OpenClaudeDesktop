@@ -4043,14 +4043,34 @@ export class LiveThread {
   }
 
   /** Emit turn/plan/updated from the projector's unified plan, deduplicated across calls. */
-  syncPlanFromProjector(turnId, { force = false } = {}) {
-    const plan = this.projector.plan()
-    if (!Array.isArray(plan)) return false
-    const key = JSON.stringify(plan)
+  syncPlanFromProjector(turnId, { force = false, idle = false } = {}) {
+    const latest = this.projector.plan()
+    if (!Array.isArray(latest)) return false
+    const key = JSON.stringify(latest)
     if (!force && key === this.lastEmittedPlanKey) return false
-    this.lastEmittedPlanKey = key
+    // idle (a replay with no turn running): nothing is in progress, as the app shows a plan once its turn completed.
+    this.lastEmittedPlanKey = idle ? null : key
+    const plan = idle ? latest.map((step) => (step?.status === 'inProgress' ? { ...step, status: 'pending' } : step)) : latest
     this.emit('turn/plan/updated', { threadId: this.id, turnId: turnId ?? this.activeTurn?.id ?? '', explanation: null, plan })
     return true
+  }
+
+  /** The turn of the latest completed plan call (todowrite, code_desktop update_plan / wrap_up), or null. */
+  planTurnId(turns = this.turns()) {
+    const servers = this.projector.mcpServers()
+    const calls = new Set()
+    for (const message of this.projector.messages.values()) {
+      for (const part of message.parts ?? []) {
+        for (const tool of isExecScript(part) ? execSubParts(part) : [part]) {
+          if (tool?.type !== 'tool' || (tool.state?.status && tool.state.status !== 'completed') || !planToolKind(tool.tool, servers)) continue
+          calls.add(tool.id)
+          calls.add(part.id)
+        }
+      }
+    }
+    if (!calls.size) return null
+    const hasCall = (item) => calls.has(item.id) || (Array.isArray(item.items) && item.items.some(hasCall))
+    return turns.findLast((turn) => turn.items.some(hasCall))?.id ?? null
   }
 
   /** Replay what only live notifications carry (context usage, the plan) after a resume. */
@@ -4061,7 +4081,8 @@ export class LiveThread {
     if (usage.last) this.emit('thread/tokenUsage/updated', { threadId: this.id, turnId: usage.lastTurnId ?? lastTurn, tokenUsage: this.tokenUsage(usage.last) })
     const send = () => {
       const plan = this.projector.plan()
-      if (plan?.length) this.syncPlanFromProjector(lastTurn, { force: true })
+      // The plan belongs to the turn whose call wrote it (as it did live), not to the last turn.
+      if (plan?.length) this.syncPlanFromProjector(this.planTurnId(turns) ?? lastTurn, { force: true, idle: !(this.busy || this.activeTurn) })
     }
     // MiMo keeps its work items in its task table (the `task` tool), not in todowrite parts: ask it again.
     if (this.flavor.id === 'mimo') void this.mimoTasks(lastTurn).then((sent) => { if (!sent) send() })
@@ -5152,6 +5173,8 @@ export class LiveThread {
     this.turnError = null
     this.compactionPreTokens = null
     this.compactionPostTokens = null
+    // The app settles the plan with the turn (in progress → pending): the same list sent again next turn is news.
+    this.lastEmittedPlanKey = null
     if (this.pendingCompactInstructions) {
       this.pendingCompactInstructions = null
       this.writeRuntime()

@@ -21,7 +21,10 @@
  *   form.created       a question (metadata.kind 'question', fields q0…) → item/tool/requestUserInput; the answer is
  *                      {q<i>: label or text} (single choice a string), {q<i>: [labels]} for several. Dismissed, unattended
  *                      or any other kind of form: DELETE …/form/:id?message= (a message always: without one the
- *                      question tool ends the execution like a plain Deny)
+ *                      question tool ends the execution like a plain Deny). websearch's provider form (metadata.kind
+ *                      'websearch.provider') is answered {choice: 'allow'} while '{core} settings' › Web search is on,
+ *                      else shown as a question. An MCP elicitation (sessionID "global") is owned by no session: only
+ *                      v2 settling it (form.replied / form.cancelled) or its thread closing takes its card away
  *   withdrawn          permission.replied / form.replied / form.cancelled settle a card; an execution's end or its
  *                      interrupt settles its session's cards (v2 publishes nothing for the asks an interrupt drops),
  *                      never another session's (a background sub-agent's). A failed Stop leaves those cards available
@@ -37,6 +40,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterPlanState, allowedExternalDirs, decide, isReadOnlyMode, isSessionDecision, neverAsks, replyFor, sessionGrant, withinRoots } from '../policy.js'
 import { appToolsPrefix } from '../app-tools.js'
+import { storedCoreSettings } from '../core-settings.js'
 import { toolPartId } from './history.js'
 import { newMessageId } from './live.js'
 import { READ_TOOLS_V2 } from './rules.js'
@@ -46,6 +50,9 @@ const strings = (list) => (Array.isArray(list) ? list.filter((value) => typeof v
 const sessionRoute = (sessionID, tail = '') => `/api/session/${encodeURIComponent(sessionID)}${tail}`
 const SETTLED_MAX = 500
 const DECLINED_MAX = 200
+// An MCP elicitation belongs to no session (v2: sessionID "global"): its card is never in a session's form list, so it
+// is owned apart from the thread it is shown on and no session's reload or end withdraws it.
+const GLOBAL_OWNER_V2 = 'global'
 
 export const UNATTENDED_V2 = 'No one can answer this: the agent runs unattended. Decide yourself and continue.'
 export const DISMISSED_V2 = 'The user dismissed this question.'
@@ -191,7 +198,7 @@ export const ASKS_V2 = {
     const root = this.rootThread
     switch (event.type) {
       case 'permission.asked': return void this.askOnceV2(data.id, () => this.permissionV2(data))
-      case 'form.created': return void this.askOnceV2(data.form?.id, () => this.formV2(data.form))
+      case 'form.created': return void this.askOnceV2(data.form?.id, () => this.formV2(data.form), data.form?.sessionID === GLOBAL_OWNER_V2 ? GLOBAL_OWNER_V2 : undefined)
       case 'permission.replied': return void root.settleAskV2(data.requestID, 'Answered.')
       case 'form.replied':
       case 'form.cancelled': return void root.settleAskV2(data.id, 'Answered.')
@@ -200,12 +207,12 @@ export const ASKS_V2 = {
   },
 
   /** One ask, taken once: not while it is being answered, nor once settled (a resync's list may predate the answer). */
-  askOnceV2(id, run) {
+  askOnceV2(id, run, owner = this.sessionID) {
     if (typeof id !== 'string' || !id) return
     const root = this.rootThread
     root.asksV2 ??= new Map()
     if (root.asksV2.has(id) || root.settledV2?.has(id)) return
-    root.asksV2.set(id, this.sessionID)
+    root.asksV2.set(id, owner)
     void run().then(() => root.noteSettledV2(id), (error) => this.bridge.log(`ask ${id}: ${error?.stack || error}`)).finally(() => {
       root.asksV2.delete(id)
     })
@@ -342,8 +349,13 @@ export const ASKS_V2 = {
     const api = await this.bridge.v2Api()
     const base = sessionRoute(form.sessionID ?? this.sessionID, `/form/${encodeURIComponent(form.id)}`)
     const cancel = (message) => this.answerAskV2(form.id, () => api.delete(base, { query: { message } }))
-    // Only question and MCP elicitation forms have cards (other form kinds like websearch setup are cancelled).
-    if (form.metadata?.kind !== 'question') return cancel(OTHER_FORM_V2)
+    // websearch's first use asks which provider may search (tool/plugin/websearch.ts: only `allow` saves a selection;
+    // a cancel fails the call, again on every later one). '{core} settings' › Web search on is that consent: answered
+    // here. Its other forms (choose a provider), or a switch that cannot be read, are shown as a question.
+    const websearch = form.metadata?.kind === 'websearch.provider'
+    if (websearch && webSearchOnV2(this.bridge) && allowsWebSearchV2(form.fields)) return this.answerAskV2(form.id, () => api.post(`${base}/reply`, { answer: { choice: 'allow' } }))
+    // Only question, websearch and MCP elicitation forms have cards (other form kinds are cancelled).
+    if (form.metadata?.kind !== 'question' && !websearch) return cancel(OTHER_FORM_V2)
     if (root.noUser()) return cancel(UNATTENDED_V2)
     const fields = (Array.isArray(form.fields) ? form.fields : []).filter((field) => isRecord(field) && typeof field.key === 'string' && field.hidden !== true)
     const tool = isRecord(form.metadata.tool) ? form.metadata.tool : null
@@ -506,6 +518,18 @@ export const ASKS_V2 = {
   },
 }
 
+/** '{core} settings' › Web search as the bridge stores it (core-settings.js: on unless turned off); false when unreadable. */
+function webSearchOnV2(bridge) {
+  try {
+    if (typeof bridge?.settings !== 'function' || bridge.flavor?.api !== 'v2') return false
+    return storedCoreSettings(bridge.settings(), bridge.flavor)['websearch.enabled'] !== false
+  } catch { return false }
+}
+
+/** websearch's first form: one required `choice` field that offers `allow`. */
+const allowsWebSearchV2 = (fields) => Array.isArray(fields) && fields.length === 1 && fields[0]?.key === 'choice'
+  && Array.isArray(fields[0].options) && fields[0].options.some((option) => option?.value === 'allow')
+
 /** An ask's metadata.files (FileDiff: file relative to the location or absolute) as Codex file changes. */
 function changesOfFilesV2(files, cwd) {
   return files.map((file) => ({
@@ -561,7 +585,7 @@ export async function globalAskV2(bridge, event) {
   if (form.metadata?.kind === 'mcp-elicitation') {
     const thread = matchGlobalElicitationThreadV2(bridge, event.directory ?? null, form.metadata?.server)
     if (thread) {
-      thread.askOnceV2(form.id, () => thread.elicitationV2(form, { location: event.directory ?? null }))
+      thread.askOnceV2(form.id, () => thread.elicitationV2(form, { location: event.directory ?? null }), GLOBAL_OWNER_V2)
       return
     }
   }
