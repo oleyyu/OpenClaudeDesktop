@@ -134,6 +134,17 @@ export const SUBAGENT_WORKER_EXCLUDED_TOOLS = Object.freeze([
   'present',
 ])
 
+/**
+ * Depth cap for a `subagent_worker` child: never deeper than one level, and never past Settings › Sub-agents
+ * maxDepth (0 turns sub-agents off, as for the built-in `subagent` tool). A provider-managed or unreadable setting
+ * keeps the one-level cap. Ported from v0.3 (P2-27).
+ */
+export function workerMaxDepth(subagents) {
+  let configured
+  try { configured = subagents?.resolveMaxDepth?.(undefined) } catch { configured = undefined }
+  return Number.isInteger(configured) && configured >= 0 ? Math.min(1, configured) : 1
+}
+
 /** Concise persona for lightweight zero-MCP worker subagents. */
 export const SUBAGENT_WORKER_PERSONA = [
   'You are a focused, lightweight coding and research worker subagent.',
@@ -287,7 +298,8 @@ export function installSubagentWorker(ctx, { provider = 'spawn', toolName = SUBA
             parent,
             persona: SUBAGENT_WORKER_PERSONA,
             toolFilter: { exclude: [...SUBAGENT_WORKER_EXCLUDED_TOOLS] },
-            maxDepth: 1,
+            // Never deeper than one level, and never past Settings › Sub-agents maxDepth (0 turns delegation off).
+            maxDepth: workerMaxDepth(subagents),
           }
           const runInBackground = args.run_in_background ?? continuable
           if (runInBackground) {
