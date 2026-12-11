@@ -1548,12 +1548,20 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.hostKey = null
     thread.sessionReady = false
     if (!host) return
+    // Requests already waiting when the stop began belong to the stopped process (or its interrupted turn).
+    const stale = new Set(thread.pending.values())
     host.sessions.delete(thread.id)
     try { if (host.can('close') && hostAlive(host)) await host.call('session/close', { sessionId: thread.id }, 5000) } catch {}
     await host.stop()
     // Intentional stop cleared thread.host before host.stop(), so onHostExit skipped settlement: settle any remaining
     // pending requests, agentTurn, running delegates, and workflows that depended on the stopped host process.
-    for (const entry of [...thread.pending.values()]) entry.abort('The agent stopped.')
+    // A stop that is not awaited (the interrupt grace path) can finish after the next turn already started a new
+    // process: that process's approvals, agent turn and delegates are not the stopped one's (same guard as onHostExit).
+    const replaced = Boolean(thread.host) && thread.host !== host
+    for (const entry of [...thread.pending.values()]) {
+      if (!replaced || stale.has(entry) || entry.host === host) entry.abort('The agent stopped.')
+    }
+    if (replaced) return
     if (thread.agentTurn) endAgentTurn(thread, { status: 'interrupted' })
     settleLiveDelegatesOnHostGone(thread, 'interrupted')
   }
@@ -2332,20 +2340,22 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       if (rawUpdate.status === 'completed' || rawUpdate.status === 'failed') void finishDetachedWorkflow(thread, detachedId, rawUpdate)
       return
     }
+    const rootWork = !filtered.child && !filtered.drop && (AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate) || AGENT_WORK_UPDATES.has(filtered.update?.sessionUpdate))
     // A sub-agent's, dropped background-command's, or non-work metadata update is not the root at work: never keep an idle root's turn open.
-    if (!filtered.child && !filtered.drop && (AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate) || AGENT_WORK_UPDATES.has(filtered.update?.sessionUpdate))) armBackgroundIdle(thread)
+    if (rootWork) armBackgroundIdle(thread)
     // A run the agent starts by itself (Qwen's cron and /loop runs echo their prompt first): its own turn.
     if (filtered.agentTurn && !thread.suppress && !thread.detachedPrompt?.suppressedAfterCancel) {
       if (!thread.prompt && !thread.projector.activeTurn && startAgentTurn(thread, filtered.agentTurn)) armAgentTurnClose(thread, false)
       return
     }
-    // A run with no end signal that went on after it was closed (a slow tool start): it reopens.
-    if (!filtered.drop && !thread.suppress && !thread.prompt && !thread.projector.activeTurn && !thread.detachedPrompt?.suppressedAfterCancel && thread.agentTurnUntil > Date.now() && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) startAgentTurn(thread, { idleClose: true, quietClose: !adapter.agentTurnLog })
-    if (thread.agentTurn) {
+    // A run with no end signal that went on after it was closed (a slow tool start): it reopens for root work only.
+    // Relayed sub-agent / workflow-agent updates (filtered.child) never belong to the root conversation.
+    if (rootWork && !thread.suppress && !thread.prompt && !thread.projector.activeTurn && !thread.detachedPrompt?.suppressedAfterCancel && thread.agentTurnUntil > Date.now()) startAgentTurn(thread, { idleClose: true, quietClose: !adapter.agentTurnLog })
+    if (thread.agentTurn && !filtered.child && !filtered.drop) {
       if (rawUpdate?.sessionUpdate === 'agent_message_chunk') thread.agentTurn.sawReply = true
       else if (rawUpdate?.sessionUpdate === 'tool_call') thread.agentTurn.sawReply = false
     }
-    if (thread.agentTurn?.idleClose) armAgentTurnClose(thread, Boolean(filtered.usage))
+    if (thread.agentTurn?.idleClose && (rootWork || (!filtered.child && Boolean(filtered.usage)))) armAgentTurnClose(thread, Boolean(filtered.usage))
     if (filtered.usage) thread.usage.turn = addUsage(thread.usage.turn, normalizeUsage(filtered.usage))
     if (!thread.suppress && AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate)) scheduleLiveUsage(thread)
     if (filtered.mode && !thread.suppress) { if (filtered.mode === adapter.modeIds?.plan && thread.acp.mode !== filtered.mode && !isReadOnlyMode(thread.permission.mode)) agentEnteredPlan(thread); thread.acp.mode = filtered.mode }
@@ -3611,6 +3621,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let wake = null
     const entry = {
       flag, toolCallId, turnId: typeof params?.turnId === 'string' ? params.turnId : null, threadId: requestThreadId, detached: false,
+      host: thread.host ?? null,
       rootTurnId: thread.projector.activeTurn?.id ?? thread.prompt?.turnId ?? null,
       workflow: Boolean(meta?.workflow),
       workflowAgentId: meta?.workflowAgentId ?? null,
