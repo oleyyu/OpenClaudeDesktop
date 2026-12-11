@@ -30,9 +30,24 @@ export function serializeLineComment({ path, start, end = start, code = "", text
 }
 
 // Plan comments live per session until a Revise sends them or the user removes them (memory only, like a draft).
+// Each window is its own renderer: a popped-out Plan pane (PopoutApp) relays its own changes (relayTo) to the main
+// window showing the session, which holds the comments its plan card sends with Revise, and mirrors that window's list
+// back (replace, from popout-sync). `apply` takes a relayed change without relaying it again.
 const plans = new Map(), listeners = new Set();
-let version = 0;
+let version = 0, relay = null;
 const emit = () => { version++; for (const listener of listeners) listener(); };
+const relayed = (change) => { if (relay) try { relay(change); } catch { /* the pane keeps its own copy */ } };
+const COMMENT_ID = /^[A-Za-z0-9-]{1,64}$/;
+// A comment as the store keeps it, or null.
+function planComment(value) {
+  if (!value || typeof value !== "object" || typeof value.id !== "string" || !COMMENT_ID.test(value.id)) return null;
+  const text = String(value.text ?? "").trim().slice(0, 100000);
+  if (!text) return null;
+  const { startOffset, endOffset } = value;
+  const offsets = Number.isInteger(startOffset) && Number.isInteger(endOffset) && startOffset >= 0 && endOffset > startOffset ? { startOffset, endOffset } : {};
+  return { id: value.id, quote: String(value.quote ?? "").slice(0, 100000), text, ...offsets };
+}
+const setList = (threadId, list) => { if (list.length) plans.set(threadId, list); else plans.delete(threadId); };
 export const planCommentsStore = {
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   version: () => version,
@@ -43,8 +58,10 @@ export const planCommentsStore = {
     if (!threadId || !String(text ?? "").trim()) return null;
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const offsets = Number.isInteger(startOffset) && Number.isInteger(endOffset) && endOffset > startOffset ? { startOffset, endOffset } : {};
-    plans.set(threadId, [...(plans.get(threadId) ?? []), { id, quote: String(selected ?? ""), text: String(text).trim(), ...offsets }]);
+    const entry = { id, quote: String(selected ?? ""), text: String(text).trim(), ...offsets };
+    plans.set(threadId, [...(plans.get(threadId) ?? []), entry]);
     emit();
+    relayed({ op: "add", threadId, entry });
     return id;
   },
   edit(threadId, id, text) {
@@ -52,6 +69,7 @@ export const planCommentsStore = {
     if (!list) return;
     plans.set(threadId, list.map((entry) => (entry.id === id ? { ...entry, text: String(text ?? "").trim() } : entry)).filter((entry) => entry.text));
     emit();
+    relayed({ op: "edit", threadId, id, text: String(text ?? "").trim() });
   },
   remove(threadId, id) {
     const list = plans.get(threadId);
@@ -59,8 +77,40 @@ export const planCommentsStore = {
     const next = list.filter((entry) => entry.id !== id);
     if (next.length) plans.set(threadId, next); else plans.delete(threadId);
     emit();
+    relayed({ op: "remove", threadId, id });
   },
-  clear(threadId) { if (plans.delete(threadId)) emit(); },
+  clear(threadId) { if (plans.delete(threadId)) { emit(); relayed({ op: "clear", threadId }); } },
+  // A popped-out Plan pane's change, relayed by main.cjs (popout-plan-comments): applied here, never relayed back.
+  apply(threadId, change) {
+    if (!threadId || !change || typeof change !== "object") return false;
+    const list = plans.get(threadId) ?? [];
+    if (change.op === "add") {
+      const entry = planComment(change.entry);
+      if (!entry || list.some((known) => known.id === entry.id)) return false;
+      plans.set(threadId, [...list, entry]);
+    } else if (change.op === "edit" && typeof change.id === "string" && list.some((known) => known.id === change.id)) {
+      const text = String(change.text ?? "").trim();
+      setList(threadId, list.map((entry) => (entry.id === change.id ? { ...entry, text } : entry)).filter((entry) => entry.text));
+    } else if (change.op === "remove" && typeof change.id === "string" && list.some((known) => known.id === change.id)) {
+      setList(threadId, list.filter((entry) => entry.id !== change.id));
+    } else if (change.op === "clear" && list.length) plans.delete(threadId);
+    else return false;
+    emit();
+    return true;
+  },
+  // The main window's list for a popped-out Plan pane's session (popout-sync), replacing this window's copy.
+  replace(threadId, comments) {
+    if (!threadId || !Array.isArray(comments)) return;
+    const next = comments.map(planComment).filter(Boolean);
+    if (JSON.stringify(next) === JSON.stringify(plans.get(threadId) ?? [])) return;
+    setList(threadId, next);
+    emit();
+  },
+  // A pane window's relay of its own changes ({op, threadId, …}); returns the unsubscribe.
+  relayTo(handler) {
+    relay = typeof handler === "function" ? handler : null;
+    return () => { if (relay === handler) relay = null; };
+  },
 };
 const EMPTY = Object.freeze([]);
 

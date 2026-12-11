@@ -193,10 +193,14 @@ function SessionRailFlatColumn({ sessionRef: t, scopeStore: n, mountKey: r, isPa
  * (D10), so `en` is always false; jre's spawning draft rail (`nn && le === "spawning"`) has no host source (no draft
  * rail snapshot), so `cn` needs a session.
  */
-export function useSessionRail({ enabled = false, sessionId = null, sessionNotFound = false, besidePane = false } = {}) {
+export function useSessionRail({ enabled = false, sessionId = null, sessionNotFound = false, besidePane = false, remeasureKey = null } = {}) {
   // Yt: the body row. A state-backed ref, so useRailFits re-measures when the row element mounts after this hook ran.
+  // Host (ui-display-bugcheck g10): also when remeasureKey changes. The frame's fold (store_shared92_Y isNarrowViewport)
+  // lands one commit after the tile layout, so Yx's layout-effect measure can see a closing pane's row beside a still
+  // folded sidebar, take that width as room, and — its observer seeing the same "none" class before and after — never
+  // measure again: the rail stayed docked over a 472 px chat. A new Yt makes Yx measure the settled row.
   const [rowElement, setRowElement] = useState(null);
-  const Yt = useMemo(() => ({ current: rowElement }), [rowElement]);
+  const Yt = useMemo(() => ({ current: rowElement }), [rowElement, remeasureKey]);
   const [U] = useState(createRailScopeStore);
   const ce = useMemo(() => (sessionId ? { id: sessionId, type: "local" } : null), [sessionId]);
   const Jt = enabled === true;

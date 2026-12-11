@@ -195,11 +195,13 @@ export function SourcePopover({
   }), [titleId, requestClose]);
   const attributes = useMemo(() => portalAttributes(anchor ?? (typeof document === "undefined" ? null : document.body)), [anchor]);
   const resolvedPadding = POPOVER_PADDINGS.includes(padding) ? padding : "lg";
+  // D-04 (ui-display-bugcheck 12-10): the portal's inline --cds-page-bg: var(--cds-surface-3) (official ro()) is what
+  // the official [data-cds-portal][style*="var(--cds-surface-3)"] rule keys the popover surface on (see source-menu.jsx).
 
   return createPortal(
     <PopoverContext.Provider value={context}>
       <div className="sp-portal cds-root" data-cds-portal="" {...attributes}
-        style={{ "--cds-portal-z": layer.z, "--cds-layer-base": layer.layerBase }}>
+        style={{ "--cds-portal-z": layer.z, "--cds-layer-base": layer.layerBase, "--cds-page-bg": "var(--cds-surface-3)" }}>
         <div ref={positionerRef} className="sp-positioner" style={{ visibility: "hidden" }}>
           <div ref={popupRef} id={id} role="dialog" tabIndex={-1} aria-label={hasTitle ? undefined : label} aria-labelledby={hasTitle ? titleId : undefined}
             data-cds={dataCds} data-cds-overlay="" data-open=""

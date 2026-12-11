@@ -19,13 +19,13 @@ export default {
   'Artifacts': '作品', // w11-sweep-curchat: same term as the artifact library page
   'Routines': '例行任务',
   'Customize': '自定义',
-  'Sidebar': '边栏',
-  'Hide sidebar': '隐藏边栏',
-  'Show sidebar': '显示边栏',
+  'Sidebar': '侧边栏',
+  'Hide sidebar': '隐藏侧边栏',
+  'Show sidebar': '显示侧边栏',
   // W14-code fr2-04: shared-21 JD's screen reader announcements (xm9H1+AC8M / JNSxvxVBBp) on ⌘B.
   'Side navigation shown': '侧边导航已显示',
   'Side navigation hidden': '侧边导航已隐藏',
-  'Resize sidebar': '调整边栏大小',
+  'Resize sidebar': '调整侧边栏大小',
   'Drag to resize': '拖移以调整大小',
   'Mode': '模式',
   'Search sessions': '搜索会话',
@@ -339,7 +339,7 @@ export default {
   "{count} sessions could not be loaded.": "{count} 个会话无法加载。",
   "Their files were deleted or can’t be read by {core}.": "它们的文件已被删除，或 {core} 无法读取。",
   "Its files were deleted or can’t be read by {core}.": "它的文件已被删除，或 {core} 无法读取。",
-  "Remove from sidebar": "从边栏移除",
+  "Remove from sidebar": "从侧边栏移除",
   "Connect {core} first.": "请先连接 {core}。",
   // Round 3: 'Resume a session' (/resume).
   'Resume a session': '恢复会话',
@@ -421,7 +421,7 @@ export default {
 
   // B04 sidebar loading, Show less and Unarchiving.
   "Couldn’t load your sessions": "无法加载你的会话",
-  "Sidebar failed to load.": "边栏加载失败。",
+  "Sidebar failed to load.": "侧边栏加载失败。",
   "Show less in {bucketLabel}": "在 {bucketLabel} 中收起",
   "Showing less in {bucketLabel}": "已在 {bucketLabel} 中收起",
   "Showing {count} more in {bucketLabel}": "已在 {bucketLabel} 中再显示 {count} 个",
@@ -463,8 +463,8 @@ export default {
   "This group stays at the end of the list.": "此分组固定在列表末尾。",
   "Where these sessions run isn’t known, so there’s nowhere to start a new one.": "不清楚这些会话在哪里运行，因此无处开始新会话。",
   "This host is no longer among your SSH connections, so a new session can’t start on it. Connect to it again to start one.": "此主机已不在你的 SSH 连接中，无法在其上开始新会话。请重新连接后再开始。",
-  "More than one of your SSH connections uses this address, so a new session here can’t tell which to use. Choose New at the top of the sidebar and pick the connection.": "你有多个 SSH 连接使用此地址，新会话无法确定该用哪一个。请在侧栏顶部选择“新建”并选取连接。",
-  "No folder is set for this host. To start a session here, choose New at the top of the sidebar and pick a folder on this host.": "此主机未设置文件夹。要在此开始会话，请在侧栏顶部选择“新建”并选取此主机上的文件夹。",
+  "More than one of your SSH connections uses this address, so a new session here can’t tell which to use. Choose New at the top of the sidebar and pick the connection.": "你有多个 SSH 连接使用此地址，新会话无法确定该用哪一个。请在侧边栏顶部选择“新建”并选取连接。",
+  "No folder is set for this host. To start a session here, choose New at the top of the sidebar and pick a folder on this host.": "此主机未设置文件夹。要在此开始会话，请在侧边栏顶部选择“新建”并选取此主机上的文件夹。",
   "Reset order": "重置顺序",
   "Grouping and sorting are already at their defaults.": "分组和排序已是默认设置。",
   "There are no other sessions to view.": "没有其他会话可查看。",

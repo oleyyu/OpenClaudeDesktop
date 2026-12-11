@@ -48,9 +48,12 @@ export function SourceMentionDropdown({ options = [], highlighted = 0, caret, on
   }, [onClose]);
   if (!options.length || !caret) return null;
   const box = mentionPopupGeometry({ caret, width, viewport });
+  // D-04 (ui-display-bugcheck 12-10): the official popover surface, as every menu and popover portal has it (official
+  // of() surface ym.popover): the official CSS maps [data-surface=popover] surface-3 to --cds-surface-popover (dark
+  // #303030, not the page-like #1f1f1f); --cds-page-bg follows it as ro() writes it.
   const popup = (
-    <div className="cds-root smd-positioner" role="presentation" data-testid="mention-dropdown"
-      style={{ left: box.left, bottom: box.bottom, width: box.width, maxHeight: box.maxHeight }}>
+    <div className="cds-root smd-positioner" role="presentation" data-testid="mention-dropdown" data-surface="popover"
+      style={{ left: box.left, bottom: box.bottom, width: box.width, maxHeight: box.maxHeight, "--cds-page-bg": "var(--cds-surface-3)" }}>
       <div ref={list} data-cds="MentionDropdown" role="listbox" aria-label={t("Mention suggestions")} tabIndex={-1} className="smd-list"
         onMouseLeave={() => setHover(null)}>
         {options.map((option, index) => {

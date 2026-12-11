@@ -106,6 +106,12 @@ function forgetPrefix(userDataDir, threadId) {
   try { fs.rmSync(prefixFile(userDataDir, threadId), { force: true }); return true; } catch { return false; }
 }
 
+/** Copies a session's display prefix for its fork (main.cjs session-action fork). Never throws. */
+function copyPrefix(userDataDir, fromId, toId) {
+  if (!userDataDir || ![fromId, toId].every((id) => typeof id === "string" && SAFE_ID.test(id)) || fromId === toId) return false;
+  try { fs.copyFileSync(prefixFile(userDataDir, fromId), prefixFile(userDataDir, toId)); return true; } catch { return false; }
+}
+
 /** ops.mjs in this thread (tests, and the fallback when the worker cannot start). */
 function createInlineRunner(loadModules = loadDefault) {
   let ops = null;
@@ -282,8 +288,9 @@ function createChatImport(deps) {
         const query = text(p.query).trim().slice(0, 200) || undefined;
         const limit = Number.isInteger(p.limit) && p.limit > 0 ? Math.min(p.limit, 2000) : undefined;
         const offset = Number.isInteger(p.offset) && p.offset > 0 ? p.offset : undefined;
+        const snapshot = typeof p.snapshot === "string" && /^[A-Za-z0-9-]{1,40}$/.test(p.snapshot) ? p.snapshot : undefined;
         return runner.run("list", { ...scope(), ...(sources?.length ? { sources } : {}), ...(query ? { query } : {}), ...(limit ? { limit } : {}), ...(offset ? { offset } : {}),
-          includeSubagents: p.includeSubagents === true });
+          ...(offset && snapshot ? { snapshot } : {}), includeSubagents: p.includeSubagents === true });
       }
       case "preview": {
         if (!text(p.key)) throw new Error("Choose a conversation first.");
@@ -370,4 +377,4 @@ async function raceImport(call, timeoutMs, onLate) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { readWholeThread, createChatImport, createWorkerRunner, createInlineRunner, forgetPrefix, raceImport, unwrapRpc, NEEDS_CORE_SWITCH, PREFIX_STRATEGIES };
+module.exports = { readWholeThread, createChatImport, createWorkerRunner, createInlineRunner, forgetPrefix, copyPrefix, raceImport, unwrapRpc, NEEDS_CORE_SWITCH, PREFIX_STRATEGIES };

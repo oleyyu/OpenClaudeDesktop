@@ -79,7 +79,7 @@ test('launchProposal: worktree, thread/start, the row, the title, the first turn
   const result = await launchProposal(request(), deps);
   assert.deepEqual(result, { sessionId: 'thr_child', cwd: '/work/repo/.code/worktrees/repo-1', worktree: true, recorded: true });
   assert.deepEqual(steps(), ['call workspace-info', 'call prepare-worktree', 'rpc thread/start', 'insert', 'rpc thread/name/set', 'rpc turn/start', `call ${TASK_PROPOSALS_CHANNEL}`]);
-  assert.deepEqual(log[1][2], { cwd: '/work/repo', branch: 'main' });
+  assert.deepEqual(log[1][2], { cwd: '/work/repo', branch: 'main', skipWithoutCommits: true });
   assert.deepEqual(log[2][2], { cwd: '/work/repo/.code/worktrees/repo-1', model: 'gpt-5.5', permission: 'ask', codeDesktop: { surface: 'code' } });
   assert.deepEqual(log[3][2], { name: 'Remove dead config option', cwd: '/work/repo/.code/worktrees/repo-1', parentId: PARENT,
     spawnedFrom: { sessionId: PARENT, taskId: 'task_0a1b2c3d', title: 'Remove dead config option' }, model: 'gpt-5.5', effort: 'high', permission: 'ask' });
@@ -92,7 +92,7 @@ test('launchProposal: worktree, thread/start, the row, the title, the first turn
   // The parent's recorded source branch, when there is one, is the worktree's start point.
   const branch = harness();
   await launchProposal(request({ sourceBranch: 'feature/x' }), branch.deps);
-  assert.deepEqual(branch.log[1][2], { cwd: '/work/repo', branch: 'feature/x' });
+  assert.deepEqual(branch.log[1][2], { cwd: '/work/repo', branch: 'feature/x', skipWithoutCommits: true });
   // Locally: no Git calls at all.
   const local = harness();
   await launchProposal(request({ useWorktree: false, permissionMode: 'bypassPermissions' }), local.deps);

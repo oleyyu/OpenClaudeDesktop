@@ -7,7 +7,7 @@ import { SourceSelect } from './source-select.jsx';
 // W14-code r6 sh6-03: the dialog footers / help links are the CDS Button, not the host replica; host-wiring code-b: the
 // Buttons and the review fields (TextInput / TextArea) are the 4.16336.0 cds-core originals (shared-frame-CJdE5Ria,
 // semantic facade), drawn in the host dialogs' own markup.
-import { CdsButton, CdsTextArea, CdsTextInput } from './cds-core.mjs';
+import { CdsButton, CdsDisabledReason, CdsTextArea, CdsTextInput, CdsTextLink, CdsTooltip } from './cds-core.mjs';
 import { SourceShortcut } from './source-shortcut';
 import { shortcutsDialogSections } from './shortcuts-dialog-model.mjs';
 import { hostGrowthBookFlag } from './host-growthbook.mjs';
@@ -18,7 +18,8 @@ import { permissionLabel } from './source-permission-menu.jsx';
 import { effortName } from './model-menu-model.mjs';
 import { signedOutAccountLabel } from './account-label-model.mjs';
 import { GitCounts } from './source-git-counts.jsx';
-import { rewindLabel, rewindPickerMove, rewindPickerStart, rewindRestoreItems, rewindTargetText } from './rewind-flow-model.mjs';
+import { rewindCodeOffReason, rewindLabel, rewindMarkerLabel, rewindPickerMove, rewindPickerStart, rewindResendDescription, rewindRestoreItems, rewindRestoreNoteText, rewindTargetText, rewindUndoDescription, rewindUndoLabel } from './rewind-flow-model.mjs';
+import { TurnStatus } from './generated/working-line/turn-status.mjs';
 
 // The local action dialogs (Review code, Help, Rewind, Keyboard shortcuts, Run workflow, Bypass) on the
 // shared CDS Dialog (source-dialog.jsx: shared-frame-C_2npUJq.js:5561-5574, :5738-5869). The props API is
@@ -236,33 +237,62 @@ export function RewindPicker({turns,onSelect,onClose,...dialog}) {
  </ActionDialog>;
 }
 
-// cc43287c9-Bchz60VT.js K1 (:29899-30060): 'Rewind to this message?' — the message quoted (sr-only 'You', two lines),
-// then, unless the file check found nothing (preview 'none'), the Restore select (Code and conversation /
-// Conversation only; G4 confirmRewind) over the files the restore would put back ('{count} files · +a −d', or
-// 'Checking for file changes…' while the check runs) and the shell-commands note. Cancel takes the initial focus;
-// Rewind is busy ('Rewinding…') until onConfirm settles, and the dialog cannot be dismissed meanwhile.
-export function RewindConfirmDialog({targetText,preview,restoreItems,onConfirm,onClose,...dialog}) {
- const [choice,setChoice]=useState('both'),[busy,setBusy]=useState(false),cancel=useRef(null),live=useRef(true);
+// cc43287c9-Bchz60VT.js K1 (:29899-30060) → 18.57950.2 ce21b32e2 zI: 'Rewind to this message?' — the message quoted
+// (sr-only 'You', two lines), then, unless the file check found nothing (preview 'none'), the Restore select (Code and
+// conversation / Conversation only / Code only where the core restores files alone; G4 confirmRewind) over the files the
+// restore would put back ('{count} files · +a −d' and their paths, or 'Checking for file changes…' while the check runs)
+// and the file note. resend: an edit's 'Rewind and send this edit?' (no quote, no Code only, md). noUndo: the rewind
+// can't be held for Undo rewind ('This can’t be undone.'). codeOff: why the select is held at Conversation only (Iy).
+// restoreNote: the file box's alert after a refused or failed try (failed / newFiles / sideChat). Cancel takes the
+// initial focus; Rewind is busy ('Rewinding…') until onConfirm settles, and the dialog cannot be dismissed meanwhile.
+export function RewindConfirmDialog({targetText,preview,restoreItems,resend=false,noUndo=false,codeOff=null,restoreNote=null,tried='both',sideChatNotice=null,files=null,initialChoice='both',onConfirm,onClose,...dialog}) {
+ const [choice,setChoice]=useState(codeOff?'conversation':initialChoice),[busy,setBusy]=useState(false),cancel=useRef(null),live=useRef(true);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  const pending=preview==='pending',ready=!!preview&&typeof preview==='object';
- const items=restoreItems||rewindRestoreItems();
- const confirm=()=>{setBusy(true);Promise.resolve().then(()=>onConfirm(ready?choice:'conversation')).catch(()=>{}).finally(()=>{if(live.current)setBusy(false);});};
- return <ActionDialog {...dialog} size="sm" showClose={false} title={t("Rewind to this message?")} className="rewind-confirm" initialFocusRef={cancel}
+ const items=restoreItems||rewindRestoreItems({resend});
+ const value=codeOff?'conversation':choice;
+ const paths=Array.isArray(files)?files:null;
+ const count=paths?paths.length:ready?preview.filesChanged.length:0;
+ const note=rewindRestoreNoteText(restoreNote,{tried,sideChatNotice});
+ const offReason=rewindCodeOffReason(codeOff);
+ const confirm=()=>{setBusy(true);Promise.resolve().then(()=>onConfirm(ready||paths?value:'conversation')).catch(()=>{}).finally(()=>{if(live.current)setBusy(false);});};
+ return <ActionDialog {...dialog} size={resend?"md":"sm"} showClose={false} title={resend?t("Rewind and send this edit?"):t("Rewind to this message?")}
+  description={resend?rewindResendDescription(noUndo):undefined} className="rewind-confirm" initialFocusRef={cancel}
   onClose={()=>{if(!busy)onClose();}}>
   <div className="rewind-confirm-body">
-   <div className="rewind-confirm-quote"><span className="sr-only">{t("You")}</span><p>{rewindTargetText(targetText)}</p></div>
+   {!resend&&<div className="rewind-confirm-quote"><span className="sr-only">{t("You")}</span><p>{rewindTargetText(targetText)}</p></div>}
    {preview!=='none'&&<>
-    <SourceSelect label={t("Restore")} items={items} value={choice} onChange={value=>{if(value!==null)setChoice(value);}} searchable={false} disabled={busy||pending}/>
-    <div className="rewind-confirm-files" data-hidden={ready&&choice==='conversation'||undefined} aria-live="polite">
-     <span>{ready?<>{tn(preview.filesChanged.length,'{count} file','{count} files',{count:preview.filesChanged.length})}{' · '}<GitCounts added={preview.insertions} removed={preview.deletions} className="rewind-confirm-diff" addedClassName="rewind-confirm-added" removedClassName="rewind-confirm-removed"/></>
-      :t("Checking for file changes…")}</span>
-     <span className="rewind-confirm-note" data-hidden={pending||undefined}>{t("Changes made through shell commands aren’t reverted. Commits stay in place.")}</span>
-    </div>
+    <SourceSelect label={t("Restore")} items={items} value={value} onChange={next=>{if(next!==null)setChoice(next);}} searchable={false} disabled={busy||pending||!!codeOff}/>
+    {offReason?<div className="rewind-confirm-files"><span role={restoreNote?"alert":undefined}>{offReason}{noUndo&&!resend?<>{' '}{t("This can’t be undone.")}</>:null}</span></div>
+    :<div className="rewind-confirm-files" data-hidden={(ready||paths)&&value==='conversation'&&restoreNote!=='failed'||undefined}>
+     <div className="rewind-confirm-file-box">
+      {note?<span role="alert" className="rewind-confirm-alert" data-variant={restoreNote==='failed'?'danger':undefined}>{note}</span>
+       :<span aria-live="polite">{ready||paths?<>{tn(count,'{count} file','{count} files',{count})}{ready&&Number.isFinite(preview.insertions)?<>{' · '}<GitCounts added={preview.insertions} removed={preview.deletions} className="rewind-confirm-diff" addedClassName="rewind-confirm-added" removedClassName="rewind-confirm-removed"/></>:null}</>
+        :t("Checking for file changes…")}</span>}
+      {paths&&paths.length>0&&<ul className="rewind-confirm-paths">{paths.map(file=><li key={file} title={file}>{file}</li>)}</ul>}
+     </div>
+     <span className="rewind-confirm-note" data-hidden={pending||undefined}>{paths?t("These files are replaced or deleted. Later changes to them are lost, including yours. Commits stay in place."):t("Changes made through shell commands aren’t reverted. Commits stay in place.")}</span>
+    </div>}
    </>}
+   {noUndo&&!resend&&!offReason&&<p className="rewind-confirm-no-undo">{t("This can’t be undone.")}</p>}
   </div>
   <SourceDialogFooter>
    <CdsButton ref={cancel} variant="secondary" disabled={busy} data-initial-focus="" onClick={onClose}>{t("Cancel")}</CdsButton>
-   <CdsButton variant="primary" disabled={pending} busy={busy} aria-label={busy?t("Rewinding…"):undefined} onClick={confirm}>{t("Rewind")}</CdsButton>
+   <CdsButton variant="primary" disabled={pending} busy={busy} aria-label={busy?t("Rewinding…"):undefined} onClick={confirm}>{resend?t("Rewind and send"):t("Rewind")}</CdsButton>
   </SourceDialogFooter>
  </ActionDialog>;
+}
+
+// c1c1ec7b9 XJ: the 'Rewound here' marker at the transcript's tail while a rewind can be undone — the official
+// TurnStatus row (data-testid rewind-marker) whose trailing slot is the 'Undo rewind' text link with its tooltip, or the
+// reason it is unavailable (jDS: while the agent works).
+export function RewindMarker({at=null,busyReason=null,onUndo}) {
+ const [running,setRunning]=useState(false),live=useRef(true);
+ useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
+ const time=Number.isFinite(at)?` \u00B7\u00a0${new Intl.DateTimeFormat(getLocale?.()||undefined,{hour:'numeric',minute:'2-digit'}).format(new Date(at)).replace(/\s/g,'\u00A0')}`:'';
+ const description=busyReason?undefined:rewindUndoDescription();
+ const undo=()=>{if(running)return;setRunning(true);Promise.resolve().then(()=>onUndo?.()).catch(()=>{}).finally(()=>{if(live.current)setRunning(false);});};
+ const link=<CdsTextLink disabled={!!busyReason||running} aria-busy={running||undefined} aria-description={description} onClick={busyReason?undefined:undo}>{rewindUndoLabel()}</CdsTextLink>;
+ return <TurnStatus data-testid="rewind-marker" data-find-omitted="" data-transcript-keeps-pin="" label={rewindMarkerLabel()+time} statusAnnouncement=""
+  trailing={<CdsDisabledReason reason={busyReason||undefined}><CdsTooltip content={description} multiline={true}>{link}</CdsTooltip></CdsDisabledReason>}/>;
 }

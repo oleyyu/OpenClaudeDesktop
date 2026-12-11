@@ -1,0 +1,1069 @@
+/* Claude iOS mobile shell.
+
+   Geometry: accessibility-tree frames from ~/claude-ax/captures (points, device
+   440×956 @3x). Visual geometry and colour: pixel measurements from the same
+   device's screenshots (captures/shots, 1320×2868 @3x) cross-checked against
+   the shipped CDS dark scope. Every value below is one of those two sources. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--ios-bg);
+  color: var(--ios-ink);
+  font-family: "Anthropic Sans", var(--cds-font-sans);
+  font-size: 17px;
+  line-height: 1.4;
+  overscroll-behavior: none;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
+}
+
+.app {
+  --safe-bottom: max(env(safe-area-inset-bottom), 34px);
+  --nav-h: 116px;
+
+  position: relative;
+
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--ios-bg);
+  color: var(--ios-ink);
+  overflow: hidden;
+}
+
+.app[data-screen='code'] {
+  background: var(--ios-bg-list);
+}
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.ai {
+  font-family: "anthropicons";
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  display: inline-block;
+  font-size: 17px;
+  color: currentColor;
+  speak: never;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.ai::before {
+  content: attr(data-cp);
+}
+
+/* ---------- navigation bar ----------------------------------------------
+   Bar 62…116. Controls are 44×44 discs with a 20pt inset (the AX frames report
+   the 36pt label inside them); icons are 20pt at 85% white. */
+
+.nav {
+  flex: 0 0 auto;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  height: var(--nav-h);
+  padding: 62px 20px 0;
+  background: inherit;
+  z-index: 3;
+}
+
+.nav-title {
+  position: absolute;
+  left: 50%;
+  top: 62px;
+  transform: translateX(-50%);
+  height: 54px;
+  display: flex;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 590;
+  letter-spacing: -0.01em;
+  color: var(--ios-ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.nav-btn {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ios-control);
+  color: var(--ios-ink-2);
+  transition: background var(--cds-dur-fast, 60ms) var(--cds-ease-out);
+}
+
+.nav-btn:active {
+  background: var(--ios-control-2);
+}
+
+.nav-btn--plain {
+  background: none;
+  color: var(--ios-ink);
+}
+
+.nav-btn .ai {
+  font-size: 20px;
+}
+
+.nav-tail {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-inline-start: auto;
+}
+
+.nav-capsule--thread {
+  width: 100px;
+  margin-inline-start: auto;
+}
+
+.nav-capsule--thread .nav-btn {
+  height: 44px;
+  background: none;
+  border-radius: 0;
+}
+
+.nav-btn--usage {
+  width: 46px;
+  margin-inline-start: 6px;
+  border-radius: 22px 0 0 22px;
+  background: none;
+}
+
+.nav-ring {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: conic-gradient(var(--ios-blue) 0 28%, hsl(0 0% 100% / 0.14) 28% 100%);
+  mask: radial-gradient(circle, transparent 8.5px, #000 9px);
+  -webkit-mask: radial-gradient(circle, transparent 8.5px, #000 9px);
+}
+
+.nav-btn--more {
+  width: 44px;
+  margin-inline-start: 0;
+  border-radius: 0 22px 22px 0;
+  background: none;
+}
+
+.nav-btn--more .ai {
+  font-size: 20px;
+}
+
+/* Code: one 110×44 capsule holding the clock and the 36pt clay avatar */
+.nav-capsule {
+  display: flex;
+  align-items: center;
+  width: 110px;
+  height: 44px;
+  margin-inline-start: auto;
+  padding: 0;
+  border-radius: 22px;
+  background: var(--ios-control);
+}
+
+.nav-capsule__clock {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 44px;
+  border-radius: 22px 0 0 22px;
+  color: var(--ios-ink-2);
+}
+
+.nav-capsule__clock .ai {
+  font-size: 20px;
+}
+
+.nav-capsule__avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-inline-end: 10px;
+  border-radius: 50%;
+  background: var(--ios-clay);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 590;
+}
+
+/* conversation nav keeps the two-line block measured at x=76 */
+.nav--thread {
+  padding-inline: 20px;
+}
+
+.nav--thread .nav-btn {
+  margin-inline-start: 0;
+}
+
+.nav-thread {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2px;
+  flex: 0 1 207px;
+  min-width: 0;
+  height: 37.33px;
+  margin-inline-start: 12px;
+  align-self: flex-start;
+  margin-top: 3.33px;
+}
+
+.nav-thread-title {
+  font-size: 15.9px;
+  line-height: 19px;
+  font-weight: 500;
+  color: var(--ios-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-thread-sub {
+  font-size: 13.4px;
+  line-height: 16.3px;
+  color: var(--ios-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- blank thread -------------------------------------------------
+   spark 36×36 clay, headline 24pt serif beneath, block centred in the body. */
+
+.empty {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 24px;
+}
+
+.empty-mark {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--ios-clay);
+}
+
+.empty-mark .ai {
+  font-size: 36px;
+}
+
+.empty-title {
+  margin: 20px 0 0;
+  max-width: 340px;
+  font-family: "Anthropic Serif", ui-serif, Georgia, serif;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: var(--ios-ink);
+  text-wrap: balance;
+}
+
+/* ---------- composer ----------------------------------------------------
+   One 424×96 card at x=8, radius 24, 12.5% white:
+     textarea 46 tall (transparent) · gap 4 · action row 36
+       + disc 32 @18 · model pill 133×36 @62 · mic disc 32 @288
+       Talk pill 81×36 @341 (solid #f9f9f7)                        */
+
+.composer {
+  flex: 0 0 auto;
+  margin: 0 8px calc(8px + var(--safe-bottom));
+  padding: 5px 0;
+  border-radius: 24px;
+  background: var(--ios-control);
+}
+
+.composer-field {
+  display: block;
+  width: 100%;
+  height: 46px;
+  padding: 12px 17px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 17px;
+  line-height: 22px;
+  color: var(--ios-ink);
+  outline: none;
+  resize: none;
+}
+
+.composer-field::placeholder {
+  color: var(--ios-ink-3);
+}
+
+.composer-row {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  margin-top: 4px;
+  padding-inline: 10px;
+}
+
+.composer-add,
+.composer-mic {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--ios-control-2);
+  color: var(--ios-ink-2);
+}
+
+.composer-add .ai,
+.composer-mic .ai {
+  font-size: 18px;
+}
+
+.composer-model {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  width: 133px;
+  margin-inline-start: 12px;
+  padding-inline: 16px 9px;
+  border-radius: 18px;
+  background: var(--ios-control-2);
+  font-size: 13.4px;
+  font-weight: 480;
+  color: var(--ios-ink);
+}
+
+.composer-model span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-model .ai {
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: var(--ios-ink-3);
+}
+
+.composer-end {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.composer-mic {
+  margin-inline-end: 11.7px;
+}
+
+/* solid pill, icon + label, exactly 81×36 */
+.composer-talk {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 81px;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--ios-pill);
+  color: var(--ios-on-pill);
+  font-size: 15px;
+  font-weight: 590;
+}
+
+.composer-talk .ai {
+  font-size: 16px;
+}
+
+.composer-send {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 0;
+  height: 26.4px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ios-pill);
+  color: var(--ios-on-pill);
+  transition: width var(--cds-dur-fast, 60ms) var(--cds-ease-out);
+}
+
+.composer-send[data-ready='true'] {
+  width: 26.4px;
+  margin-inline-start: 6px;
+}
+.composer-send .ai {
+  font-size: 15px;
+}
+
+/* inside a conversation the card runs 16…424 and every control grows to 44pt,
+   with the send button filled in clay (50% while the field is empty):
+     + @20 · model 116.7×36 @70 · mic @330 · send @380                     */
+.composer--thread {
+  margin: 0 16px calc(8px + var(--safe-bottom));
+}
+
+.composer--thread .composer-row {
+  height: 44px;
+  margin-top: 6px;
+  padding-inline: 4px;
+}
+
+.composer--thread .composer-add,
+.composer--thread .composer-mic {
+  width: 44px;
+  height: 44px;
+}
+
+.composer--thread .composer-model {
+  width: 116.7px;
+  height: 36px;
+  margin-inline-start: 6px;
+}
+
+.composer--thread .composer-mic {
+  margin-inline-end: 6px;
+}
+
+.composer-stop {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ios-clay) 50%, transparent);
+  color: #fff;
+}
+
+.composer-stop[data-ready='true'] {
+  background: var(--ios-clay);
+}
+
+.composer-stop .ai {
+  font-size: 18px;
+}
+
+/* ---------- transcript ---------------------------------------------------
+   Not a bubble list: full-width cells, 16pt gutters, no gaps.
+     assistant  pad 5 · prose 17 / 29 serif · tool row 46 with a 24pt glyph
+     actions    48 tall, 32×44 targets at x=10
+     mine       right aligned behind a 95pt label gutter, 17 / 24.6         */
+
+.thread {
+  display: flex;
+  flex-direction: column;
+}
+
+.msg {
+  padding: 5px 16px;
+}
+
+.msg-body {
+  font-family: "Anthropic Sans", var(--cds-font-sans);
+  font-size: 17px;
+  line-height: 29px;
+  color: var(--ios-ink);
+  word-break: break-word;
+}
+
+.msg-body p {
+  margin: 0 0 12px;
+}
+
+.msg-body p:last-child {
+  margin-bottom: 0;
+}
+
+.msg-body strong {
+  font-weight: 600;
+}
+
+.msg-body ul,
+.msg-body ol {
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+}
+
+.msg-body li {
+  margin-bottom: 4px;
+}
+
+.msg-body code {
+  font-family: var(--cds-font-mono);
+  font-size: 0.9em;
+  background: var(--ios-control);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+.msg-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  padding: 0;
+  font-family: "Anthropic Sans", var(--cds-font-sans);
+  font-size: 14.6px;
+  line-height: 18px;
+  color: var(--ios-ink-2);
+  text-align: start;
+}
+
+.msg-tool-glyph {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--ios-ink-3);
+}
+
+.msg-tool-glyph .ai {
+  font-size: 24px;
+}
+
+.msg-tool-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg-tool-caret {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 8px;
+  height: 14.3px;
+  color: var(--ios-ink-4);
+}
+
+.msg-tool-caret .ai {
+  font-size: 14px;
+}
+
+.msg-actions {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  margin-inline: -6px;
+}
+
+.msg-action {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--ios-ink-3);
+}
+
+.msg-action:active {
+  background: var(--ios-press);
+}
+
+.msg-action .ai {
+  font-size: 16px;
+}
+
+.msg--me {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+.msg-you {
+  flex: 0 0 auto;
+  width: 95px;
+  padding-top: 10px;
+  font-size: 14.6px;
+  color: var(--ios-ink-3);
+  text-align: start;
+}
+
+.msg-mine {
+  flex: 0 1 auto;
+  max-width: 313px;
+  font-size: 17px;
+  line-height: 24.6px;
+  color: var(--ios-ink);
+  text-align: start;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.code {
+  margin: 8px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--ios-control);
+}
+
+.code-lang {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding-inline: 14px;
+  font-family: var(--cds-font-mono);
+  font-size: 13.4px;
+  color: var(--ios-ink-3);
+  background: var(--ios-press);
+}
+
+.code-body {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--cds-font-mono);
+  font-size: 13.4px;
+  line-height: 19px;
+  color: var(--ios-ink-2);
+  tab-size: 2;
+}
+
+/* ---------- Code surface -------------------------------------------------
+   list page on surface-0 · "Devices" 19 tall @140.5 · Add device 135.3×44 @24
+   · "Sessions" 52 tall @228 · flat 72-tall rows, glyph 20 @26, title 16 @64. */
+
+.code-section {
+  padding-inline: 24px;
+}
+
+.code-label {
+  display: flex;
+  align-items: center;
+  height: 19px;
+  margin-top: 24.5px;
+  font-size: 15.9px;
+  color: var(--ios-ink-3);
+}
+
+.code-adddev {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  min-width: 135.3px; /* the shipped "Add device" chip measures this wide */
+  margin-top: 18.5px;
+  padding-inline: 17px;
+  border-radius: 22px;
+  background: var(--ios-control);
+  font-size: 15.9px;
+  color: var(--ios-ink);
+}
+
+.code-adddev .ai {
+  font-size: 15px;
+}
+
+.code-sessions-label {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding-inline: 24px;
+  margin-top: 6px;
+  font-size: 15.9px;
+  color: var(--ios-ink-3);
+}
+
+.code-rows {
+  padding-inline: 12px;
+}
+
+.code-row {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  height: 72px;
+  padding: 14.05px 12px 0 14px;
+  gap: 18px;
+  border-radius: 14px;
+}
+
+.code-row:active {
+  background: var(--ios-press);
+}
+
+.code-row-glyph {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ios-ink-3);
+}
+
+.code-row-glyph .ai {
+  font-size: 20px;
+}
+
+.code-row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4.6px;
+}
+
+.code-row-title {
+  font-size: 15.9px;
+  line-height: 21.3px;
+  color: var(--ios-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-row-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14.6px;
+  line-height: 19px;
+  color: var(--ios-ink-3);
+  min-width: 0;
+}
+
+.code-row-sub > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-row-sub .ai {
+  flex: 0 0 auto;
+  font-size: 16.3px;
+  color: var(--cds-green-350);
+}
+
+.code-row-circle {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ios-ink-4);
+}
+
+.code-row-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--ios-blue);
+  margin-inline-start: auto;
+}
+
+/* ---------- drawer -------------------------------------------------------
+   320 wide on #101010 · "Claude" serif 24 at x=20 · search 44 @256,62
+   · rows 48 from y=118 · View all 320×44 @861 · avatar 44 @30,882
+   · solid "New session" pill 131×44 @156,882. */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--cds-backdrop);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--cds-dur-base, 0.2s) var(--cds-ease-out);
+  z-index: 10;
+}
+
+.scrim[data-open='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  background: var(--ios-bg-drawer);
+  z-index: 11;
+  transform: translateX(-100%);
+  transition: transform var(--cds-dur-sheet, 0.3s) var(--cds-ease-snap);
+}
+
+.drawer[data-open='true'] {
+  transform: translateX(0);
+}
+
+.drawer-bar {
+  display: flex;
+  align-items: flex-start;
+  height: var(--nav-h);
+  padding: 62px 20px 0;
+}
+
+.drawer-brand {
+  margin-top: 13px;
+  font-family: "Anthropic Serif", ui-serif, Georgia, serif;
+  font-size: 24px;
+  line-height: 18px;
+  letter-spacing: -0.01em;
+  color: var(--ios-ink);
+}
+
+.drawer-search {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--ios-control);
+  color: var(--ios-ink-2);
+}
+
+.drawer-search .ai {
+  font-size: 20px;
+}
+
+.drawer-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 2px 0 0;
+}
+
+.drawer-list::-webkit-scrollbar {
+  width: 0;
+}
+
+.drawer-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 48px;
+  padding-inline: 12px;
+  gap: 15px;
+  font-size: 17px;
+  color: var(--ios-ink);
+}
+
+.drawer-row + .drawer-row {
+  margin-top: 2px;
+}
+
+.drawer-row:active {
+  background: var(--ios-press);
+}
+
+.drawer-glyph {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-inline-start: 15px;
+  color: var(--ios-ink-2);
+}
+
+.drawer-glyph .ai {
+  font-size: 19px;
+}
+
+.drawer-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-row-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 14px;
+  border-radius: 50%;
+  background: var(--ios-blue);
+}
+
+.drawer-label {
+  display: flex;
+  align-items: center;
+  height: 35px;
+  padding-inline: 12px;
+  margin-top: 6px;
+  font-size: 13.4px;
+  color: var(--ios-ink-3);
+}
+
+/* footer: the 44pt "查看全部" row and the avatar/pill row overlap by 23pt in
+   the shipping layout (861…905 over 882…926), so both are pinned. */
+.drawer-foot {
+  position: relative;
+  flex: 0 0 auto;
+  height: 65px;
+  margin-bottom: 30px;
+}
+
+.drawer-viewall {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding-inline: 20px;
+  font-size: 15.9px;
+  color: var(--ios-ink-2);
+}
+
+.drawer-viewall .ai {
+  font-size: 15px;
+}
+
+.drawer-base {
+  position: absolute;
+  inset-inline: 0;
+  top: 21px;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding-inline: 30px 29px;
+}
+
+.drawer-avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ios-control-2);
+  font-size: 13.4px;
+  font-weight: 590;
+  color: var(--ios-ink);
+}
+
+.drawer-new {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 140px;
+  height: 44px;
+  margin-inline-start: auto;
+  border-radius: 22px;
+  background: var(--ios-pill);
+  color: var(--ios-on-pill);
+  font-size: 15.9px;
+  font-weight: 480;
+}
+
+.drawer-new .ai {
+  font-size: 14px;
+}
+
+/* floating action bar over the Code list: search disc 44 @24, solid
+   "新建会话" pill ending 24 from the trailing edge, centred at y=900 */
+.code-float {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--safe-bottom);
+  display: flex;
+  align-items: center;
+  padding-inline: 24px;
+  pointer-events: none;
+}
+
+.code-float > * {
+  pointer-events: auto;
+}
+
+.code-search {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ios-control);
+  color: var(--ios-ink-2);
+}
+
+.code-search .ai {
+  font-size: 20px;
+}
+
+.code-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  min-width: 144.7px; /* floating "New session" pill on the Code list */
+  margin-inline-start: auto;
+  padding-inline: 21px;
+  border-radius: 22px;
+  background: var(--ios-pill);
+  color: var(--ios-on-pill);
+  font-size: 15.9px;
+  font-weight: 480;
+}
+
+.code-new .ai {
+  font-size: 15px;
+}

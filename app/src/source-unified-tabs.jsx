@@ -124,7 +124,10 @@ export function SourceUnifiedTabBar({
               className="sut-tab"
               draggable={!!onReorder}
               onDragStart={(event) => {
-                if (!onReorder) return;
+                if (!onReorder || event.target.closest?.(".sut-tab-close")) {
+                  event.preventDefault();
+                  return;
+                }
                 setDragId(tab.id);
                 event.dataTransfer.effectAllowed = "move";
                 try { event.dataTransfer.setData("text/plain", tab.id); } catch { /* noop */ }
@@ -174,6 +177,11 @@ export function SourceUnifiedTabBar({
                   className="sut-tab-close"
                   aria-label={t("Close tab")}
                   tabIndex={-1}
+                  draggable={false}
+                  onDragStart={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }}
                   onClick={(event) => {
                     event.stopPropagation();
                     onClose(tab);

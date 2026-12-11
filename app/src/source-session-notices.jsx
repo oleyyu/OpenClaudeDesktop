@@ -230,9 +230,11 @@ const parseStored = (raw, unwrap) => {
   if (raw === null) return undefined;
   try { const value = JSON.parse(raw); return unwrap ? (value && typeof value === "object" && "value" in value ? value.value : undefined) : value; } catch { return undefined; }
 };
-const APPROACHING_KEY = USAGE_APPROACHING_DISMISSED_KEY(undefined);
 const OVERAGE_STORAGE_KEY = `SSS-${USAGE_ACTIVE_OVERAGE_DISMISSED_KEY}`;
-function useUsageDismissals() {
+// `org`: whose limits the band shows (the official key is per organization; here the core and its signed-in account),
+// so dismissing one core's or account's approaching window leaves another's alone.
+function useUsageDismissals(org) {
+  const APPROACHING_KEY = USAGE_APPROACHING_DISMISSED_KEY(org || undefined);
   const approachingRaw = useSyncExternalStore(subscribeUsageDismissals, () => readStorage("localStorage", persistedStorageKey(APPROACHING_KEY)), () => null);
   const overageRaw = useSyncExternalStore(subscribeUsageDismissals, () => readStorage("sessionStorage", OVERAGE_STORAGE_KEY), () => null);
   const stored = parseStored(approachingRaw, true);
@@ -244,8 +246,8 @@ function useUsageDismissals() {
     dismissOverage() { try { globalThis.sessionStorage?.setItem(OVERAGE_STORAGE_KEY, JSON.stringify(true)); } catch {} notifyUsageDismissals(); },
   };
 }
-export function SourceInlineUsageBand({ notice, actions = [] }) {
-  const dismissals = useUsageDismissals();
+export function SourceInlineUsageBand({ notice, actions = [], org = notice?.dismissalOrg }) {
+  const dismissals = useUsageDismissals(org);
   if (!notice) return null;
   const kind = inlineUsageKind(notice), overage = notice.activeOverage === true, cta = actions[0] ?? null;
   const validUntil = Number.isFinite(notice.validUntil) ? notice.validUntil : 0, threshold = Number.isFinite(notice.threshold) ? notice.threshold : 0;

@@ -1,0 +1,28 @@
+/* Settings › Storage (source-storage-dialog.jsx, official 18.57950.2 c71860c77 YM). The dialog shell, rows, meter and
+   kind bars are source-settings-pages.css's .ss-storage-* rules; these add the OpenClaude areas and the newer pieces. */
+
+/* The OpenClaude areas' meter and legend colours (storage-usage-model.mjs STORAGE_AREA_COLORS). */
+.ss-storage-bar [data-area=workflows],.ss-storage-legend [data-area=workflows]{background:var(--cds-chart-categorical-4)}
+.ss-storage-bar [data-area=attachments],.ss-storage-legend [data-area=attachments]{background:var(--cds-chart-categorical-5)}
+.ss-storage-bar [data-area=imports],.ss-storage-legend [data-area=imports]{background:var(--cds-chart-categorical-6)}
+.ss-storage-bar [data-area=engines],.ss-storage-legend [data-area=engines]{background:var(--cds-chart-categorical-3)}
+
+/* uS: [Details trigger (me-auto, min-h-control, footnote), action] in one wrapping row; the panel below it. */
+.ssu-details.source-disclosure{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--cds-gap-md,12px);row-gap:var(--cds-gap-xs,4px)}
+.ssu-details>.source-disclosure-trigger{order:0;margin-inline-end:auto;min-height:var(--cds-h-control,28px)}
+.ssu-details>.ssu-details-action{order:1;display:flex;flex-wrap:wrap;gap:var(--cds-gap-xs,4px)}
+.ssu-details>.source-disclosure-panel{order:2;flex-basis:100%;min-width:0}
+.ssu-details-actions{display:flex;min-height:var(--cds-h-control,28px);flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--cds-gap-xs,4px) var(--cds-gap-md,12px);margin-top:8px}
+
+/* wQ: "<muted>At least</muted> {size}". */
+.ssu-muted{font-weight:400;color:var(--cds-text-secondary)}
+
+/* wA / QX: the scan line and the folder being measured (font-mono-ui footnote, truncated). */
+.ssu-scan{display:block;font-variant-numeric:tabular-nums}
+.ssu-scan-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 var(--cds-font-size-footnote,12px)/var(--cds-leading-footnote,16px) var(--cds-font-mono,ui-monospace,monospace);text-align:start}
+
+/* uR skeletons while the first report is measured. */
+.ssu-skeleton{display:block;border-radius:4px;background:var(--cds-alpha-1)}
+.ssu-skeleton-line{width:66%;height:1lh}
+.ssu-skeleton-bar{width:100%;height:8px;border-radius:9999px}
+.ssu-skeleton-group{display:flex;flex-direction:column;gap:var(--cds-gap-sm,8px)}

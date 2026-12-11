@@ -27,6 +27,12 @@ export function resumeActivityLabel(seconds, now = Date.now()) {
 
 const folderName = (cwd) => (typeof cwd === "string" && cwd ? cwd.replace(/\/+$/, "").split("/").pop() || cwd : "");
 
+// Show more: a later page can list a session the first page already added as a conversation match (main's
+// thread/search supplement), or one an offset-paged core moved; each session stays one row (rows are keyed by id).
+export function withMoreResumeRows(current, data) {
+  const shown = new Set((current ?? []).map((row) => row?.id));
+  return [...(current ?? []), ...data.filter((row) => !shown.has(row?.id))];
+}
 // fullText: the core also searches what was said (Codex thread/search): a match shows the conversation snippet.
 export function SourceResumeDialog({ desktopCall, cwd = "", initialQuery = "", fullText = false, onOpened, onClose, ...dialog }) {
   const [query, setQuery] = useState(initialQuery), [scope, setScope] = useState(cwd ? "folder" : "all");
@@ -39,7 +45,7 @@ export function SourceResumeDialog({ desktopCall, cwd = "", initialQuery = "", f
       const value = await desktopCall("resume-sessions", { searchTerm: query.trim() || undefined, cwd: scope === "folder" && cwd ? cwd : undefined, cursor: more ? cursor : undefined });
       if (id !== request.current) return;
       const data = Array.isArray(value?.data) ? value.data : [];
-      setRows((current) => (more ? [...(current ?? []), ...data] : data));
+      setRows((current) => (more ? withMoreResumeRows(current, data) : data));
       setCursor(value?.nextCursor ?? null);
     } catch (failure) {
       if (id === request.current) { setRows((current) => current ?? []); setError(failure?.message || String(failure)); }

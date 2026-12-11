@@ -22,6 +22,11 @@ export function sourceInitials(label) {
   if (!words.length) return "?";
   return (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).replace(/^./, (first) => first.toUpperCase());
 }
+/** Show more's rows: one per conversation (rows are keyed by it), whatever the pages overlap. */
+export function withMoreImportSessions(shown, more) {
+  const keys = new Set((shown ?? []).map((session) => session?.key));
+  return [...(shown ?? []), ...more.filter((session) => !keys.has(session?.key))];
+}
 /** The keys of conversations some session here was imported from (sessionMetadata[*].importedFrom). */
 export function importedKeys(sessionMetadata) {
   const keys = new Set();
@@ -91,12 +96,13 @@ export function ImportHistoryDialog({ desktopCall, coreLabel = "", sessionMetada
     const id = ++request.current;
     if (more) setLoadingMore(true); else { setList(null); setError(""); }
     try {
-      const value = await desktopCall("chat-import", { op: "list", limit: PAGE, ...(more ? { offset: list?.sessions.length ?? 0 } : {}),
+      // Show more continues the first page's listing (main's `snapshot`), so a session started meanwhile shifts nothing.
+      const value = await desktopCall("chat-import", { op: "list", limit: PAGE, ...(more ? { offset: list?.sessions.length ?? 0, ...(list?.snapshot ? { snapshot: list.snapshot } : {}) } : {}),
         ...(filter !== ALL_SOURCES ? { sources: [filter] } : {}), ...(query.trim() ? { query: query.trim() } : {}) });
       if (id !== request.current) return;
       const sessions = Array.isArray(value?.sessions) ? value.sessions : [];
-      setList((current) => ({ sessions: more ? [...(current?.sessions ?? []), ...sessions] : sessions, total: value?.total ?? sessions.length,
-        counts: value?.counts ?? {}, hasMore: value?.hasMore === true }));
+      setList((current) => ({ sessions: more ? withMoreImportSessions(current?.sessions, sessions) : sessions, total: value?.total ?? sessions.length,
+        counts: value?.counts ?? {}, hasMore: value?.hasMore === true, snapshot: typeof value?.snapshot === "string" ? value.snapshot : null }));
     } catch (failure) {
       if (id === request.current) { setList((current) => current ?? { sessions: [], total: 0, counts: {}, hasMore: false }); setError(failureText(failure)); }
     } finally { if (id === request.current) setLoadingMore(false); }

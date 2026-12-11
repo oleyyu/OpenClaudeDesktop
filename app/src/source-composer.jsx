@@ -823,7 +823,8 @@ export function SourceComposer({
   // permission null: the saved mode hasn't loaded yet (startup), so the chip names no mode rather than a wrong one (_Q).
   const permissionDisabled = sending || permission == null;
   const permissionTip = modeTooltip({ permission, menuKind });
-  const permissionControl = mode !== "chat" ? <ComposerModeTrigger className={cdsClassNames(environmentBar && ENVIRONMENT_BAR_TRIGGER_TONE, "sc-permission")} aria-label={t("Permission mode")} onClick={open("permission")}
+  // D-11: in the bar the label is Hye's X5 shape (bar), so the pickers group's min-content counts the mode's text.
+  const permissionControl = mode !== "chat" ? <ComposerModeTrigger bar={!!environmentBar} className={cdsClassNames(environmentBar && ENVIRONMENT_BAR_TRIGGER_TONE, "sc-permission")} aria-label={t("Permission mode")} onClick={open("permission")}
       {...menuTriggerProps({ open: permissionOpen, onOpen: (entry, event) => onMenu("permission", event.currentTarget, undefined, entry), disabled: permissionDisabled })}
       tooltip={permissionTip.content} shortcut={permissionTip.shortcut} tooltipOpen={permissionTip.open}
       // composer-13: in the environment bar, 6.28899.6 mqe's testid / "{name}: {value}" name / "Permissions" tooltip.
@@ -1220,7 +1221,8 @@ export function SourceUsagePopover({ anchor, usage, fresh = false, plan = null, 
 // The compact action (gd → Ga/Tw, only with an onCompact: hd oe) is the H row after the bar.
 export function SourceUsagePanel({ usage, fresh = false, plan = null, onViewUsage, onSeeDetails, onCompact, compactState }) {
   const panel = usagePanelCopy(usage, { fresh });
-  const planShown = !!plan && (plan.windows.length > 0 || !!plan.credit || !!plan.spend);
+  const visibleWindows = visiblePlanWindows(plan?.windows);
+  const planShown = !!plan && (visibleWindows.length > 0 || !!plan.credit || !!plan.spend);
   const compact = onCompact ? compactAction({ contextPct: panel.contextPct, ...compactState }) : { kind: "hidden" };
   return <>
     {/* W14-code r6 css6-usage-panel-body: 3.6556.2 c2d611398 Le's own strings — the column "flex flex-col", the R header
@@ -1250,7 +1252,7 @@ export function SourceUsagePanel({ usage, fresh = false, plan = null, onViewUsag
     </div>}
     {planShown && <>
       {panel.contextMode && <div className="mx-pad-lg my-xs h-px bg-alpha-2 first:hidden" />}
-      <UsagePlanSection plan={plan} onViewUsage={onViewUsage} />
+      <UsagePlanSection plan={plan} windows={visibleWindows} onViewUsage={onViewUsage} />
     </>}
     {onSeeDetails && <>
       {(panel.contextMode || planShown) && <div className="mx-pad-lg my-xs h-px bg-alpha-2 first:hidden" />}
@@ -1280,7 +1282,12 @@ function UsageSeeDetails({ onClick }) {
 // ('Loading usage…', 'Couldn’t load usage limits') stay absent — the core's account/rateLimits/read has no pending
 // state here and its failure means "this core has no plan limits", which keeps the context-only popover.
 const USAGE_FILL_CLASS = { accent: "bg-fill-accent", warning: "bg-fill-warning", danger: "bg-fill-danger" };
-function UsagePlanSection({ plan, onViewUsage }) {
+// Hide separate-bucket model rows (e.g. Claude and GPT models) in the popover while they are at 0%;
+// base plan windows (row.name == null) always stay visible, and Settings → Usage still shows all buckets.
+function visiblePlanWindows(windows) {
+  return (windows ?? []).filter((row) => !(row?.name && Math.round(Math.max(0, Math.min(100, row.used ?? 0))) <= 0));
+}
+function UsagePlanSection({ plan, windows = visiblePlanWindows(plan?.windows), onViewUsage }) {
   return (
     <div className="flex flex-col gap-xs">
       <div className="flex items-center justify-between gap-2 px-lg py-xs min-h-[20px]">
@@ -1288,21 +1295,18 @@ function UsagePlanSection({ plan, onViewUsage }) {
         {onViewUsage && <UsageSettingsLink onViewUsage={onViewUsage} />}
       </div>
       <div className="flex flex-col gap-sm px-lg pb-xs">
-        {plan.windows.map((row) => <UsagePlanWindow key={row.key} row={row} />)}
+        {windows.map((row) => <UsagePlanWindow key={row.key} row={row} />)}
         {(plan.credit || plan.spend) && <UsagePlanCredits credit={plan.credit} spend={plan.spend} />}
       </div>
     </div>
   );
 }
 
-// c0d8a9968-CwNMS9HB.js f: the CDS Button variant ghost, size xxs, icon UsageGaugeMiddle, iconOnly, flush end,
-// aria-label 'View usage in Settings'. Its href '/settings/usage' is the web router's (d: preventDefault, then the
-// router); the host opens its Settings → Usage pane through onViewUsage, so the button carries no href (a cmd-click
-// would otherwise open the app shell in a new window), and closes the popover as the route change does there.
+// Opens Settings → Usage and closes the popover (host override: "See all →" ghost xxs button instead of icon-only gauge).
 function UsageSettingsLink({ onViewUsage }) {
   const popover = useSourcePopover();
-  return <CdsButton variant="ghost" size="xxs" icon="UsageGaugeMiddle" iconOnly flush="end" aria-label={t("View usage in Settings")}
-    onClick={(event) => { onViewUsage?.(event); if (!event.defaultPrevented) popover?.close("close-press"); }} />;
+  return <CdsButton variant="ghost" size="xxs" icon="ArrowRight" iconPosition="end" flush="end" aria-label={t("View usage in Settings")}
+    onClick={(event) => { onViewUsage?.(event); if (!event.defaultPrevented) popover?.close("close-press"); }}>{t("See all")}</CdsButton>;
 }
 
 // c1564829c y: one window row.

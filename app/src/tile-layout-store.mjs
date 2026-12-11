@@ -24,6 +24,7 @@ export function emptySessionEntry() {
     activePath: null,
     treeShown: false,
     treeHiddenWhileEmpty: false,
+    unifiedNewTabHidden: false,
     expandedPaths: [],
     treeScrollTop: 0,
   };
@@ -59,6 +60,7 @@ export function sanitizeSessionEntry(value) {
   entry.activePath = typeof value.activePath === "string" && entry.fileTabs.some((tab) => tab.path === value.activePath) ? value.activePath : null;
   entry.treeShown = value.treeShown === true;
   entry.treeHiddenWhileEmpty = value.treeHiddenWhileEmpty === true;
+  entry.unifiedNewTabHidden = value.unifiedNewTabHidden === true;
   entry.expandedPaths = Array.isArray(value.expandedPaths) ? [...new Set(value.expandedPaths.filter((path) => typeof path === "string"))].slice(0, 500) : [];
   entry.treeScrollTop = Number.isFinite(value.treeScrollTop) && value.treeScrollTop >= 0 ? value.treeScrollTop : 0;
   return entry;

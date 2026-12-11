@@ -12,7 +12,8 @@ import { SettingsDesktopHostProvider, desktopPageAccount } from './settings-desk
 import { QueryClient, QueryClientProvider } from './generated/files-changes-v4/file-browser-query.mjs';
 import { useErrors as useHostErrors } from './source-routines-shared-adapters.jsx';
 import { LOCAL_PROFILE_ACCOUNT } from './settings-shell-model.mjs';
-import { StorageDialog } from './source-settings-pages.jsx';
+// Settings › Storage: the newest official dialog over OpenClaude's own areas (source-storage-dialog.jsx).
+import { StorageUsageDialog as StorageDialog } from './source-storage-dialog.jsx';
 import { SourcePreviewAllowedSites } from './source-preview-allowed-sites.jsx';
 
 const DESKTOP_PAGE_ACCOUNT = desktopPageAccount(LOCAL_PROFILE_ACCOUNT);

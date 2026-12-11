@@ -295,17 +295,19 @@ export function shortcutsDialogSections({ fastMode = false, sideChat = false, re
 }
 
 // The app-level chords of main.jsx's window keydown handler, matched exactly as before:
-// ⌘, / Ctrl+, Settings and ⌘N / ⌘K / ⌘\ also accept Ctrl; ⌘B and ⌘[ ⌘] are Meta only
+// ⌘, Settings and ⌘N / ⌘K / ⌘\ also accept Ctrl off a Mac only (on a Mac ⌃N / ⌃K are the text fields' Cocoa
+// next-line / kill-to-end keys; official bE is cmd on a Mac, ctrl elsewhere); ⌘B and ⌘[ ⌘] are Meta only
 // (Ctrl+B stays the text fields' move-backward key) and match e.code; ⌘/ is the
 // shortcuts_modal binding (shared-22-Cz3C_T8d.js:11709, :11740-11749); ⇧⌘K is
 // search_palette {key:"k", shift:true} (sidebar-main.js:19987), Meta only. ⌘W is pR (shared-21
 // :14357-14360, fR: the typed character, else KeyW) and ⇧⌘T reopenClosed (matchBy "char"), both
 // Meta only; ⌃O is cycleTranscriptMode (code KeyO), Control only.
 const typedChar = (event, letter, code) => (/^[ -~]$/.test(event.key ?? "") ? event.key.toLowerCase() === letter : event.code === code);
-export function globalShortcutCommand(event) {
+export function globalShortcutCommand(event, mac = isMacPlatform()) {
   if (!event) return null;
   const meta = !!event.metaKey, ctrl = !!event.ctrlKey, alt = !!event.altKey, shift = !!event.shiftKey;
-  if ((meta || ctrl) && event.key === ",") return "settings";
+  const primary = mac ? meta : (meta || ctrl);
+  if (primary && event.key === ",") return "settings";
   const plainMeta = meta && !ctrl && !alt && !shift && !event.isComposing;
   // toggle_sidebar: ⌘B (Ce J; ⌘. is no longer a sidebar chord).
   if (plainMeta && event.code === "KeyB") return "toggle-sidebar";
@@ -314,8 +316,8 @@ export function globalShortcutCommand(event) {
   if (plainMeta && typedChar(event,"p","KeyP")) return "go-to-file";
   if (plainMeta && event.code === "Slash") return "shortcuts";
   if (meta && shift && !ctrl && !alt && !event.isComposing && event.code === "KeyK") return "search-palette";
-  if ((meta || ctrl) && event.key === "n") return "new-session";
-  if ((meta || ctrl) && !alt && event.code === "Backslash") return shift ? "expand-pane" : "close-pane";
+  if (primary && event.key === "n") return "new-session";
+  if (primary && !alt && event.code === "Backslash") return shift ? "expand-pane" : "close-pane";
   if (meta && !ctrl && !alt && !event.isComposing && typedChar(event, "w", "KeyW")) return shift ? null : "close-session";
   if (meta && shift && !ctrl && !alt && !event.isComposing && typedChar(event, "t", "KeyT")) return "reopen-closed";
   if (ctrl && !meta && !alt && !shift && !event.isComposing && event.code === "KeyO") return "transcript-view";
@@ -327,7 +329,7 @@ export function globalShortcutCommand(event) {
   if (meta && alt && !ctrl && !shift && !event.isComposing && (event.key === "ArrowUp" || event.key === "ArrowDown")) return event.key === "ArrowUp" ? "jump-prev-prompt" : "jump-next-prompt";
   // pB (shared-7 keybinding match): a key binding compares event.key case-insensitively with exact modifiers, so
   // ⌘K with Caps Lock (key "K", no Shift) is still command_palette; ⇧⌘K is search_palette above.
-  if ((meta || ctrl) && !shift && event.key?.toLowerCase() === "k") return "search";
+  if (primary && !shift && event.key?.toLowerCase() === "k") return "search";
   // ⌥⌘ session chords: matched by code (⌥ turns event.key into another character on a Mac).
   if (meta && alt && !ctrl && !shift && !event.isComposing) {
     const chord = { KeyP: "pin-session", KeyR: "rename-session", KeyA: "archive-session", KeyU: "unread-session", KeyO: "fork-session", KeyG: "open-session-pr" }[event.code];

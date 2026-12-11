@@ -1,0 +1,45 @@
+/* Official Anthropic variable fonts, pulled from the desktop bundle, plus the
+   anthropicon glyph font that ships with the iOS Assets.car (same 469 glyphs).
+   The mobile families are the ones the iOS app embeds — Text/Display optical
+   sizes and Light→Extrabold weights all live inside these single files. */
+
+@font-face {
+  font-family: "Anthropic Sans";
+  src: url("../assets/AnthropicSans-Variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Anthropic Sans";
+  src: url("../assets/AnthropicSans-Italic.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Anthropic Serif";
+  src: url("../assets/AnthropicSerif-Variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Anthropic Serif";
+  src: url("../assets/AnthropicSerif-Italic.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Glyph font: private-use area starting at U+E000, 371 mapped codepoints. */
+@font-face {
+  font-family: "anthropicons";
+  src: url("../assets/anthropicons.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}

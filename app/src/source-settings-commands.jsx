@@ -43,7 +43,8 @@ function CommandEditor({ initial, projectAvailable, onCancel, onSubmit }) {
   const nameRef = useRef(null), ids = { name: useId(), help: useId(), error: useId() };
   useNestedDialogMark(true);
   const set = key => event => { setForm(current => ({ ...current, [key]: event.target.value })); setError(''); };
-  const text = serializeCommandFile(form);
+  // Editing keeps the file's other frontmatter keys (allowed-tools, model, …) that the form does not show.
+  const text = serializeCommandFile(form, editing ? initial.text : undefined);
   const nameError = validateCommandName(form.name) || (BUILTIN_IDS.includes(form.name.toLowerCase()) ? t('/{name} is a built-in command. Choose another name.', { name: form.name }) : '');
   const problem = nameError || (!form.body.trim() ? t('Enter the prompt for this command.') : bytes(text) > MAX_COMMAND_BYTES ? t('Commands can be up to 64 KB.') : '');
   const submit = async event => {

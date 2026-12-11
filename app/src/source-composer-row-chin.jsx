@@ -37,6 +37,7 @@
 import React, { useId } from "react";
 import { CdsButton, CdsLoadingSkeleton, CdsSkeleton, CdsSpinner, CdsTooltip, cdsClassNames } from "./cds-core.mjs";
 import { ModeTriggerLabel, rowModelTriggerClass } from "./generated/code-composer-v4/composer-row-chin.mjs";
+import { EnvironmentTriggerLabel } from "./generated/code-composer-v4/environment-bar.mjs";
 import { UsageRing } from "./generated/code-composer-v4/usage-ring.mjs";
 import { composerChinTrailingClass, composerRingSlotClass, composerRowControlClass, composerRowTrailingInsetClass } from "./generated/code-composer-v4/composer-tokens.mjs";
 
@@ -63,7 +64,12 @@ export const MODEL_PILL_LOADING_CLASS = "flex min-w-0 items-center gap-xs";
 export const EFFORT_TRIGGER_CLASS = "min-w-0 shrink-0";
 
 /** Y6 → k6: the mode picker (its menu is the composer's permission menu). `tooltip` false drops the tooltip. */
-export function ComposerModeTrigger({ tooltip, header, shortcut, tooltipOpen, label, warning = false, description, disabled = false, className, ...props }) {
+// `bar`: the Home environment bar's permission trigger (4.16336.0 Hye) labels itself with X5 EnvironmentTriggerLabel
+// (`flex min-w-0 items-center gap-1` over a `truncate` span), not the chin's j6 (`grid grid-cols-[minmax(0,1fr)]`). j6's
+// grid track has a 0 min-content, so in the bar the pickers group (environment-bar.mjs `flex grow … justify-end`) under-
+// counted its min-content by the label's width and, with a long folder name, the folder chip ran under the model trigger
+// (D-11); X5's flex label keeps the text width in the group's min-content, so the folder chip truncates instead.
+export function ComposerModeTrigger({ tooltip, header, shortcut, tooltipOpen, label, warning = false, description, disabled = false, bar = false, className, ...props }) {
   const descriptionId = useId();
   // k6 `C = v ? void 0 : g`: a disabled trigger drops the description (and j6 the warning tone).
   const described = disabled ? undefined : description;
@@ -73,7 +79,9 @@ export function ComposerModeTrigger({ tooltip, header, shortcut, tooltipOpen, la
     <CdsTooltip content={content} shortcut={tooltip === false ? undefined : shortcut} open={tooltipOpen}>
       <CdsButton variant="ghost" className={cdsClassNames(MODE_TRIGGER_CLASS, className)} disabled={disabled}
         aria-describedby={described ? descriptionId : undefined} {...props}>
-        <ModeTriggerLabel warning={warning && !disabled} description={described} descriptionId={descriptionId}>{label}</ModeTriggerLabel>
+        {bar
+          ? <EnvironmentTriggerLabel overridden={false} label={label} warning={warning && !disabled} description={described} descriptionId={descriptionId} />
+          : <ModeTriggerLabel warning={warning && !disabled} description={described} descriptionId={descriptionId}>{label}</ModeTriggerLabel>}
       </CdsButton>
     </CdsTooltip>
   </span>;

@@ -394,6 +394,19 @@ function appMenuTemplate({ sidebarOpen, canGoBack = false, canGoForward = false,
 function sidebarCollapsedPatch(patch) {
   return typeof patch?.sidebarCollapsed === "boolean" ? { sidebarCollapsed: patch.sidebarCollapsed } : {};
 }
+// D-07: 4.16336.0 shared-22 zR reports `reportSidebarMenuState({enabled, open})` with open = !FS (FS = PS: collapsed ||
+// narrow viewport || computer-use docked || route drilldown), and its unmount (VR) reports {enabled:false, open:false};
+// the official View item (index.chunk-Du-Wqi0E.js bea) is labelled Hide Sidebar only for `enabled && open`. The host
+// keeps the item enabled (main.jsx's toggle-sidebar owns when ⌘B is inert); only the label follows the report. Before a
+// window has reported (boot, session popouts) the label falls back to the stored preference.
+function sidebarMenuState(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const enabled = payload.enabled === true;
+  return { enabled, open: enabled && payload.open === true };
+}
+function sidebarMenuOpen(report, sidebarCollapsed) {
+  return report ? report.open === true : sidebarCollapsed !== true;
+}
 // Renderer "navigation-state" payload (Syr's {canGoBack, canGoForward});
 // anything but true reads as unavailable.
 function navigationState(payload) {
@@ -453,5 +466,5 @@ function activateAction({ exists, minimized, visible, hasVisibleWindows }) {
   if (minimized) return hasVisibleWindows ? null : "restore";
   return visible ? null : "show";
 }
-module.exports = { appMenuTemplate, zoomMenuItems, refreshZoomMenu, goMenuItems, sidebarCollapsedPatch, navigationState, menuState, sameMenuState,
+module.exports = { appMenuTemplate, zoomMenuItems, refreshZoomMenu, goMenuItems, sidebarCollapsedPatch, sidebarMenuState, sidebarMenuOpen, navigationState, menuState, sameMenuState,
   closeAction, activateAction, rendererOwned, splitMenuState, areaItems, isOtherWindowFocused, watchOtherWindowFocus };

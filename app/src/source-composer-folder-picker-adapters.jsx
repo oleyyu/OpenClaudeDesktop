@@ -59,20 +59,29 @@ function CoworkFolderPickerPopup(props) {
     host?.focusInput?.();
     return false;
   };
-  return <CdsDropdown.Popup align={popupAlign} side="bottom" className="max-w-2xl" style={{ minWidth: "max(var(--anchor-width), 316px)" }} finalFocus={finalFocus}>
+  // ui-display-bugcheck 12-10 g11 (narrow-window folder menu): ke's popup is `h.Popup {align: Ze, stableWhileOpen: !0, maxVisibleItems: 6,
+  // className: $n, header: sr, footer: cr}` (4.16336.0 c2b3e8506-DDera_r-.js @26675, $n @24150 = "min-w-[var(--anchor-width)]
+  // max-w-2xl" + "w-96" when align is "end"): the body scrolls after six rows, so in a short window the popup fits under
+  // its trigger instead of flipping over the composer. ke's footer rows (xn.footerRows, the browse action @19377) sit in
+  // cr below the scrolling body, after cr's own rule `div[aria-hidden] "mx-2.5 my-1 h-px bg-border"` when the body has
+  // rows. Long names truncate in the item label (fe's `span.truncate`, CdsDropdown.Item here) at max-w-2xl.
+  const hasProjects = chatProjects.length > 0;
+  const hasFolders = !hideFolders && rows.length > 0;
+  const footer = !hideFolders && browse ? <>
+    {(hasProjects || hasFolders) && <div aria-hidden className="mx-2.5 my-1 h-px bg-border" />}
+    <CdsDropdown.Item icon="FolderPlus" onClick={() => { onClose?.(); browse(); }}>{intl.formatMessage(browseLabel)}</CdsDropdown.Item>
+  </> : undefined;
+  return <CdsDropdown.Popup align={popupAlign} side="bottom" stableWhileOpen maxVisibleItems={6} footer={footer}
+    className={popupAlign === "end" ? "max-w-2xl w-96" : "max-w-2xl"} style={{ minWidth: "max(var(--anchor-width), 316px)" }} finalFocus={finalFocus}>
     {chatProjects.map(project => <CdsDropdown.Item key={project.uuid} icon={project.isShared ? "Users" : "Projects"}
       checked={!!selectedChatProjectUuids?.has(project.uuid)} onClick={() => {
         if (!selectedChatProjectUuids?.has(project.uuid)) added.current = project.name;
         onSelectChatProject?.(project.uuid); onClose?.();
       }}>{project.name}</CdsDropdown.Item>)}
-    {chatProjects.length > 0 && !hideFolders && (rows.length > 0 || browse) && <CdsDropdown.Separator />}
-    {!hideFolders && rows.length > 0 && <CdsDropdown.Header>{intl.formatMessage(COPY.folders)}</CdsDropdown.Header>}
-    {!hideFolders && rows.map(row => <CdsDropdown.Item key={row.path} icon="Folder" checked={selectedFolders.includes(row.path)}
+    {hasProjects && hasFolders && <CdsDropdown.Separator />}
+    {hasFolders && <CdsDropdown.Header>{intl.formatMessage(COPY.folders)}</CdsDropdown.Header>}
+    {hasFolders && rows.map(row => <CdsDropdown.Item key={row.path} icon="Folder" checked={selectedFolders.includes(row.path)}
       title={row.path} onClick={() => { onSelectFolder?.(row.path); onClose?.(); }}>{row.displayName ?? basename(row.path)}</CdsDropdown.Item>)}
-    {!hideFolders && browse && <>
-      {rows.length > 0 && <CdsDropdown.Separator />}
-      <CdsDropdown.Item icon="FolderPlus" onClick={() => { onClose?.(); browse(); }}>{intl.formatMessage(browseLabel)}</CdsDropdown.Item>
-    </>}
   </CdsDropdown.Popup>;
 }
 

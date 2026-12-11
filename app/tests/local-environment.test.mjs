@@ -73,10 +73,10 @@ test('c66c54bc9 t: serialization quotes what needs it and round-trips through th
   const values = { PLAIN: 'production', SPACE: 'Your Name', DOLLAR: 'a$b', HASH: 'a#b', MULTI: 'one\ntwo', APOS: "it's \"x\"", EDGE: ' padded ', EMPTY: '' };
   const text = serializeEnvironment(values);
   assert.equal(text, [
-    'PLAIN=production', 'SPACE=Your Name', "DOLLAR='a$b'", "HASH='a#b'", "MULTI='one\ntwo'", 'APOS="it\'s \\"x\\""', "EDGE=' padded '", 'EMPTY=',
+    'PLAIN=production', 'SPACE=Your Name', "DOLLAR='a$b'", "HASH='a#b'", "MULTI='one\ntwo'", 'APOS=`it\'s "x"`', "EDGE=' padded '", 'EMPTY=',
   ].join('\n'));
   const back = parseEnvironmentText(text);
-  for (const key of ['PLAIN', 'SPACE', 'DOLLAR', 'HASH', 'MULTI', 'EDGE', 'EMPTY']) assert.equal(back[key], values[key], key);
+  for (const key of ['PLAIN', 'SPACE', 'DOLLAR', 'HASH', 'MULTI', 'APOS', 'EDGE', 'EMPTY']) assert.equal(back[key], values[key], key);
   assert.equal(serializeEnvironment({}), '');
 });
 

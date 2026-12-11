@@ -266,6 +266,9 @@ export function capabilitiesFor(flavor, api = flavor?.api ?? 'v1', options = {})
     ...(flavor.id === 'mimo' ? { promptSuggestion: true } : {}),
     // Rewind can also put the files back (thread/revert codeDesktop.restoreFiles → OpenCode's own /undo, session/revert.ts).
     rewindFiles: true,
+    // codeDesktop/thread/restoreFiles (v2/restore-files.js): the files alone go back, the conversation stays (the
+    // rewind's "Code only"; also the code half of a rewind the app keeps undoable). 2.x only.
+    ...(v2 ? { rewindCodeOnly: true } : {}),
     // /cd would fork into a session that stays in the old folder: OpenCode routes a session by its own directory.
     forkCwd: false,
     // codeDesktop/mcpServer/logout: drop a connector's stored sign-in (DELETE /mcp/:name/auth).
@@ -2212,6 +2215,9 @@ export class Bridge {
       }
       case 'thread/fork': return this.fork(params)
       case 'thread/revert': return this.revert(params)
+      case 'codeDesktop/thread/restoreFiles':
+        if (!this.v2) throw new RpcError(METHOD_NOT_FOUND, 'This OpenCode version can’t restore files without rewinding the conversation.')
+        return this.restoreFilesV2(params)
       case 'thread/rollback': throw new RpcError(METHOD_NOT_FOUND, 'Use thread/revert (rewind) on this core.')
       case 'thread/compact/start': {
         const thread = await this.openThread(params.threadId)

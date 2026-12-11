@@ -7,6 +7,7 @@ import {
   pathFromFileTabId,
   reorderUnifiedTab,
   unifiedCreateMenuItems,
+  unifiedTabCloseAction,
   unifiedTabContextMenuItems,
 } from '../src/unified-tab-bar-model.mjs';
 
@@ -93,4 +94,24 @@ test('unifiedTabContextMenuItems builds 5-section menu for file tabs and pane me
 test('unifiedCreateMenuItems exposes + menu options', () => {
   const items = unifiedCreateMenuItems({ canOpenPlan: true });
   assert.deepEqual(items.map((i) => i.kind), ['preview', 'tasks', 'files', 'changes', 'terminal', 'plan']);
+});
+
+test('unifiedTabCloseAction routes file, synthetic new-tab, preview, and other panes', () => {
+  assert.equal(unifiedTabCloseAction(null), null);
+  assert.deepEqual(
+    unifiedTabCloseAction({ id: 'file:README.md', kind: 'file', path: 'README.md', pane: 'files' }),
+    { kind: 'file', path: 'README.md' },
+  );
+  assert.deepEqual(
+    unifiedTabCloseAction({ id: 'pane:new-tab', kind: 'new-tab', pane: 'preview' }),
+    { kind: 'dismiss-new-tab' },
+  );
+  assert.deepEqual(
+    unifiedTabCloseAction({ id: 'pane:preview', kind: 'preview', pane: 'preview' }),
+    { kind: 'pane', pane: 'preview', dismissNewTab: true },
+  );
+  assert.deepEqual(
+    unifiedTabCloseAction({ id: 'pane:tasks', kind: 'tasks', pane: 'tasks' }),
+    { kind: 'pane', pane: 'tasks', dismissNewTab: false },
+  );
 });

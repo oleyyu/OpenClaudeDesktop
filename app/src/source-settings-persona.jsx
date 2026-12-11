@@ -35,7 +35,10 @@ export function PersonaTextField({ label, value, placeholder, maxLength, validat
   const latest = useRef({ value, onSave }), edited = useRef(false), owner = useRef(null), input = useRef(null), composing = useRef(false);
   const errorId = useId(); latest.current = { value, onSave };
   useLayoutEffect(() => {
-    const controller = createManualTextSave({ save: text => latest.current.onSave(text), validate: text => { const error = validate(text); if (error) throw new Error(error); }, onState: setStatus });
+    // The persona saves the trimmed text, so a draft with outer spaces never equals the saved value; once the save
+    // succeeds and the draft is still what was sent, take the trimmed text so Save / Discard go away.
+    const settle = text => setDraft(current => { if (current !== text) return current; edited.current = false; return text.trim(); });
+    const controller = createManualTextSave({ save: async text => { await latest.current.onSave(text); settle(text); }, validate: text => { const error = validate(text); if (error) throw new Error(error); }, onState: setStatus });
     owner.current = controller; return () => { controller.dispose(); owner.current = null; };
   }, []);
   useEffect(() => { setDraft(current => { if (!edited.current) return value; if (current === value) edited.current = false; return current; }); }, [value]);

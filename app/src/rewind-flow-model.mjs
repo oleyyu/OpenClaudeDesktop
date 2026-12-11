@@ -27,14 +27,14 @@ export function rewindTargetText(text) {
   return String(text ?? "").trim().slice(0, REWIND_TARGET_TEXT_LIMIT);
 }
 
-/** K1 g: the Restore choices. 'Code only' (restore the files and keep the conversation) needs a file restore without
- * a conversation cut, which no local core serves (thread/revert always cuts the conversation), so it is offered only
- * when the caller says the core can do it. */
-export function rewindRestoreItems({ codeOnly = false } = {}) {
+/** K1 g / ce21b32e2 zI ke: the Restore choices. 'Code only' (restore the files and keep the conversation) needs a file
+ * restore without a conversation cut (capabilities.rewindCodeOnly: OpenCode 2.x's codeDesktop/thread/restoreFiles), so
+ * it is offered only when the caller says the core can do it; an edit's resend never offers it (zI Oe: `n ? [] : …`). */
+export function rewindRestoreItems({ codeOnly = false, resend = false } = {}) {
   return [
     { value: "both", label: t("Code and conversation") },
     { value: "conversation", label: t("Conversation only") },
-    ...(codeOnly ? [{ value: "code", label: t("Code only") }] : []),
+    ...(codeOnly && !resend ? [{ value: "code", label: t("Code only") }] : []),
   ];
 }
 
@@ -82,4 +82,68 @@ export function rewindPickerMove(key, index, count) {
   if (key === "ArrowDown") return Math.min(index + 1, last);
   if (key === "ArrowUp") return Math.max(index - 1, 0);
   return null;
+}
+
+// ---- 18.57950.2 (ce21b32e2 zI / pA undoRewind / $h, c1c1ec7b9 XJ marker / Fea / jDS) ----
+
+/** XJ: the marker's label, before Undo rewind. */
+export const rewindMarkerLabel = () => t("Rewound here");
+/** XJ: the link. */
+export const rewindUndoLabel = () => t("Undo rewind");
+/** XJ: the link's tooltip until the next message (the hold is in main, rewind-undo.cjs). */
+export const rewindUndoDescription = () => t("Brings back the messages this rewind took out of the conversation. Your files stay as they are. Undo works until you send your next message.");
+
+/** $h: what a failed Undo rewind says. outcome: main's rewind-undo answer ('sent' | 'gone') or an error (anything else). */
+export function rewindUndoError(outcome) {
+  if (outcome === "sent") return t("Couldn’t undo this rewind because a message was sent after it.");
+  if (outcome === "gone") return t("Couldn’t undo this rewind because there’s no usable copy of the messages it took out of the conversation.");
+  return t("Couldn’t undo this rewind. Try again.");
+}
+
+/** zI Iy: why the Restore select is held at 'Conversation only'. */
+export function rewindCodeOffReason(reason) {
+  if (reason === "sideChat") return t("This chat can’t restore code because it shares its folder with the session it came from. Ask Claude to undo its edits.");
+  return null;
+}
+
+/** $V: a side chat of the session is working in its folder, so a code restore was refused. */
+export function rewindSideChatNotice(title) {
+  return typeof title === "string" && title.trim()
+    ? t("The side chat “{title}” was working in this folder, so nothing was rewound. You can stop it or wait for it to finish, then try again.", { title: title.trim() })
+    : t("A side chat was working in this folder, so nothing was rewound. You can stop it or wait for it to finish, then try again.");
+}
+
+/** zI: the file box's alert after a refused or failed restore (restoreNote), else null. */
+export function rewindRestoreNoteText(note, { tried = "both", sideChatNotice = null } = {}) {
+  if (note === "failed") return tried === "code" ? t("Couldn’t restore the code from this point. Try again.")
+    : t("Couldn’t restore the code from this point. You can try again, or choose “Conversation only”.");
+  if (note === "newFiles") return t("Other files changed, so nothing was rewound. They’re first in the list.");
+  if (note === "sideChat") return sideChatNotice || rewindSideChatNotice(null);
+  return null;
+}
+
+/**
+ * What the confirm does with main's slash-rewind answer (rewind-actions.cjs): 'close' (done; toast: a message or null),
+ * or 'stay' with the dialog's new restoreNote / files (the user can try again or pick another choice).
+ */
+export function rewindConfirmOutcome(result, choice) {
+  const status = result?.status;
+  if (status === "refused" && result.reason === "newFiles") return { step: "stay", restoreNote: "newFiles", files: Array.isArray(result.files) ? result.files : null };
+  if (status === "refused" && (result.reason === "sideChatWorking" || result.reason === "sideChat"))
+    return { step: "stay", restoreNote: "sideChat", sideChatNotice: result.reason === "sideChat" ? rewindCodeOffReason("sideChat") : rewindSideChatNotice(result.title) };
+  if (status === "failed") return { step: "stay", restoreNote: "failed", tried: result.tried === "code" ? "code" : "both" };
+  if (status === "partial") return { step: "close", toast: t("Restored the code, but couldn’t rewind the conversation. Try rewinding again."), variant: "warning", reload: false };
+  return { step: "close", toast: choice === "code" ? t("Code restored") : null, variant: "neutral", reload: choice !== "code" };
+}
+
+/** zI: an edit's resend description (with "This can’t be undone." when the rewind can't be held: noUndo). */
+export function rewindResendDescription(noUndo) {
+  return [t("Your edit replaces the original message and takes everything after it out of the conversation."), noUndo ? t("This can’t be undone.") : null].filter(Boolean).join(" ");
+}
+
+/** The held rewinds main lists (rewind-undo list), as {[threadId]: hold}. */
+export function rewindHoldMap(list) {
+  const out = {};
+  for (const hold of Array.isArray(list) ? list : []) if (hold && typeof hold.threadId === "string" && typeof hold.beforeTurnId === "string") out[hold.threadId] = hold;
+  return out;
 }

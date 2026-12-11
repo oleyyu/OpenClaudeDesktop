@@ -5,9 +5,11 @@
 import React, { createContext, useContext, useId, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useSettledHighlight } from './use-settled-highlight.mjs';
 import { useStreamHighlight } from './use-stream-highlight.mjs';
-import { STREAM_LINES_SYMBOL, splitTokensIntoLines, tokenCSS } from './highlight-model.mjs';
+import { CHAT_CODE_THEMES, STREAM_LINES_SYMBOL, splitTokensIntoLines, tokenCSS } from './highlight-model.mjs';
 import { OWN_DIRECTION_LINE, ownDirectionLines } from './source-chat-code-block-shape.mjs';
 
+// Each span carries both themes' --sch-* values; highlight-tokens.css turns them into the colour for the resolved mode
+// (official Zc writes the one mode's inline color, re-tokenizing on a mode change).
 export const ChatHighlightedCodeLine = React.memo(function ChatHighlightedCodeLine({ line }) {
   return line.map((token, index) => <span key={index} data-code-token="" style={tokenCSS(token)}>{token.text}</span>);
 });
@@ -37,7 +39,7 @@ export function ChatSyntaxHighlighter({ children = '', language, className, PreT
   const lang = language || 'text';
   const stream = useStreamHighlight({ text, language: lang, isFrontier: streaming, languageSettled: true, scopeKey });
   const settled = useSettledHighlight({ text, language: lang, isFrontier: streaming, languageSettled: true, scopeKey,
-    held: stream.retained, isHeld: stream.isHeld }, codeRef);
+    held: stream.retained, isHeld: stream.isHeld, themes: CHAT_CODE_THEMES }, codeRef);
   const streamLines = useMemo(
     () => (language ? (stream.lines ?? stream.tokens?.[STREAM_LINES_SYMBOL] ?? (stream.tokens ? splitTokensIntoLines(stream.tokens) : null)) : null),
     [language, stream.lines, stream.tokens],

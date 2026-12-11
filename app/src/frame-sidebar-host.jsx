@@ -32,6 +32,8 @@ import { installHostWindowState } from "./host-window-state.mjs";
 import { installHostSessionPresets } from "./host-session-presets.mjs";
 import { DesktopFrame, SidebarDockRootMarks, SidebarGlassLayer } from "./generated/frame-sidebar/frame.mjs";
 import { SidebarCollapsedTrigger } from "./generated/frame-sidebar/frame-chrome.mjs";
+// D-07: shared-140 Bm (peek open, arms km) and Am (the trigger's swallow of the click after a hover open), as fO links them.
+import { Am as officialPeekClickSwallow, Bm as officialPeekOpen } from "./generated/frame-sidebar/sidebar-layout.mjs";
 // U-ALL-FIX-1126 Q4: shared-11 pn (useWindowChrome, sliced by this area) for the account menu's collisionPadding (shared-19 Ph).
 import { useWindowChrome } from "./generated/frame-sidebar/window-chrome.mjs";
 import { HOST_GROWTHBOOK, growthBookFlagKey } from "./host-growthbook.mjs";
@@ -166,10 +168,41 @@ const toggleBySource = new Map(), sidebarToggleBySource = new Map();
 const stable = (map, source, make) => { if (!map.has(source)) map.set(source, make(source)); return map.get(source); };
 // shared-140 Km (usePeekHover) over main.jsx's peek; the sliced cj (Hide sidebar with holdPeekOnCollapse) sets
 // peekSuppressedUntilLeave so the pointer that pressed it does not reopen the peek until it leaves.
-const peekHover = Object.freeze({
-  onEnter: (event) => { if (!officialFrameStore.getState().peekSuppressedUntilLeave) live?.peekEnter(event); },
+// D-07 (ui-display-bugcheck-20261210): Km's open branch also arms sidebar-layout's module flag km
+// (`br("button_hover"), km = !0, e(!0)`), which the sliced trigger fO's onClick `ip(e.detail) || i()` (Am) reads to swallow
+// the click that follows a hover-opened peek while narrow / computer-use docked; entering the card itself disarms it
+// (`t.currentTarget.id === "frame-peek-popover" && (km = !1)`). km is private to the slice, so the host arms it through the
+// slice's own Bm (shared-140 Bm: the same guards, br, km = !0, setHovering(!0)) and disarms it through Am. Without this the
+// click after the hover ran toggleCollapsed, which closes a narrow peek (shared-92 toggleCollapsed while dS).
+const peekCollapsed = (frame) => frame.collapsed || frame.isNarrowViewport || frame.isCuDocked;
+export const peekHover = Object.freeze({
+  onEnter: (event) => {
+    const frame = officialFrameStore.getState();
+    if (frame.peekSuppressedUntilLeave) return;
+    const own = !event?.currentTarget?.contains || event.currentTarget.contains(event.target);
+    if (own && event?.pointerType === "mouse" && !frame.isPhoneSheet && !frame.isResizing) {
+      if (!frame.hovering) { if (peekCollapsed(frame)) officialPeekOpen("button_hover"); }
+      else if (event.currentTarget?.id === "frame-peek-popover") officialPeekClickSwallow(1);
+    }
+    live?.peekEnter(event);
+  },
   onLeave: (event) => { officialFrameStore.getState().setPeekSuppressedUntilLeave(false); live?.peekLeave(event); },
 });
+// D-07: shared-22 zR(open), called by vB as `zR(!s)` with s = FS() (collapsed || narrow || cuDocked || drilldown). Its menu
+// half is RR: `Se?.reportSidebarMenuState?.({enabled: !fS(state), open})` on each change (fS = shared-92: experimentFrameActive
+// || sidebarlessClaims > 0) and `RR(!1, !1)` on unmount (VR); main.cjs "sidebar-menu-state" labels View › Hide/Show Sidebar from
+// it (app-menu.cjs sidebarMenuOpen). Its other half (ye.onToggleSidebar → Pv keyboard / menu) stays main.jsx's onEvent
+// toggle-sidebar, so the menu click keeps the host toggle.
+export function reportSidebarMenuState(enabled, open) {
+  const api = typeof window !== "undefined" ? window.desktop : undefined;
+  api?.call?.("sidebar-menu-state", { enabled: !!enabled, open: !!open })?.catch?.(() => undefined);
+}
+const frameSidebarless = (state) => state.experimentFrameActive || state.sidebarlessClaims > 0 || false;
+function useSidebarMenuReport(open) {
+  const sidebarless = useSyncExternalStore(officialFrameStore.subscribe, () => frameSidebarless(officialFrameStore.getState()), () => false);
+  useEffect(() => { reportSidebarMenuState(!sidebarless, open); }, [sidebarless, open]);
+  useEffect(() => () => reportSidebarMenuState(false, false), []);
+}
 const inactiveLogo = Object.freeze({ onLogoClick: () => undefined, isBouncingLogoActive: false, bouncingLogoElement: null });
 
 // shared-25 go (useFeatureValue): a flag the host table does not list is not in the payload, `source: "unknownFeature"`,
@@ -402,7 +435,8 @@ export const HOST_ANSWERS = {
   useSidebarSessionsPrefetch: ["gap", noEffect], // sw: official sessions query
   useSidebarRowJumpKeys: ["host", noEffect], // rR: host jump hints (source-sidebar.jsx)
   SidebarDesktopOverlays: ["gap", renderNothing], // XI JI(): official overlays
-  useNativeSidebarMenuToggle: ["host", noEffect], // zR: View › Toggle Sidebar is main.jsx's onEvent toggle-sidebar
+  // zR: the menu-state report (D-07, useSidebarMenuReport); View › Toggle Sidebar's click is main.jsx's onEvent toggle-sidebar
+  useNativeSidebarMenuToggle: ["host", useSidebarMenuReport],
   SidebarAnnouncer: ["host", fromHost("announcer")],
   useSidebarToggleCommand: ["host", (source) => stable(toggleBySource, source, () => () => live?.toggleSidebar(source))],
   useSidebarRouteSync: ["gap", noEffect], // $S: official route sync

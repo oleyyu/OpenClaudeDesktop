@@ -51,6 +51,11 @@
 .rewind-confirm-diff{display:inline-flex;gap:4px;vertical-align:middle}
 .rewind-confirm-added{color:var(--cds-text-git-added)}
 .rewind-confirm-removed{color:var(--cds-text-git-removed)}
+.rewind-confirm-file-box{display:flex;flex-direction:column;gap:var(--cds-gap-xs);border:1px solid var(--cds-border-subtle, var(--cds-border-muted));border-radius:var(--cds-radius);padding:var(--cds-pad-sm) var(--cds-pad-md)}
+.rewind-confirm-alert[data-variant=danger]{color:var(--cds-text-danger)}
+.session-action-dialog .rewind-confirm-paths{margin:0;padding:0;list-style:none;max-height:6.5rem;overflow:auto;font-family:var(--cds-font-mono, ui-monospace, monospace);font-size:var(--cds-font-size-caption);color:var(--cds-text-secondary)}
+.session-action-dialog .rewind-confirm-paths li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.session-action-dialog .rewind-confirm-no-undo{margin:0;color:var(--cds-text-secondary);font-size:var(--cds-font-size-body)}
 .session-action-dialog .session-action-field{display:flex;flex-direction:column;gap:7px;margin:16px 0}
 /* /status footer: hint at the start, Copy session info and Refresh grouped at the end; a gap under the header. */
 .session-status-actions{display:flex;align-items:center;gap:12px;margin-left:auto;flex:none}

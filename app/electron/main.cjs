@@ -289,7 +289,7 @@ function installFileEditWindowGuard(window) {
   window.once("closed", () => { dirtyFileWindows.delete(id); autoSaveWindows.delete(id); for (const pending of pendingFileFlushes.values()) if (pending.sender === id) pending.finish(); });
 }
 
-const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "media:data-url", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin", "log-render-error", "default-browser-name"]);
+const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "media:data-url", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-plan-comments", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin", "log-render-error", "default-browser-name"]);
 // R4i-mcp MC1: the five mcp-app:* actions above are mcp-apps-host.cjs WIDGET_ACTIONS: a pane window (the side chat, a
 // subagent view) draws MCP App widgets, which read and call through them (official widget IPC is open to every window).
 // R4i-transcript TR3 (layout-08): "session" is the /btw side pane (2.42304.0 c03935b01 pa lists it among the tiles that
@@ -410,7 +410,7 @@ const {createMenuBar,showWindow} = require("./menu-bar.cjs");
 const { createQuickEntry, fontBaseFor: quickEntryFontBase } = require("./quick-entry/window.cjs");
 // R4f-popout F3 (layout-04): WindowState.getOnScreen / WindowControl show + focus for the asking main window.
 const { windowOnScreen, raiseWindow } = require("./popout-r4f-window.cjs");
-const {appMenuTemplate,refreshZoomMenu,sidebarCollapsedPatch,navigationState,menuState,sameMenuState,closeAction,activateAction,splitMenuState,isOtherWindowFocused,watchOtherWindowFocus} = require("./app-menu.cjs");
+const {appMenuTemplate,refreshZoomMenu,sidebarCollapsedPatch,sidebarMenuState,sidebarMenuOpen,navigationState,menuState,sameMenuState,closeAction,activateAction,splitMenuState,isOtherWindowFocused,watchOtherWindowFocus} = require("./app-menu.cjs");
 const { menuZoomLevel, settleWindowZoom, applyWindowZoom, archiveParentCascade } = require("./r4h-main-glue.cjs");
 const {windowBackground,trafficLightPosition,scaleTrafficLights,zoomLevelAfter,clampZoomFactor,ZOOM_HINT_KEY,zoomFactorHint} = require("./window-chrome.cjs");
 const { preferredSystemLanguages } = require("./system-languages.cjs");
@@ -1350,6 +1350,14 @@ const btwSessions = createBtwSessions({ getClient: () => client, getConfig: () =
     config.sidebarRevision = (config.sidebarRevision || 0) + 1;
     save(); emit({ kind: "sidebar-state", state: sidebarSnapshot() });
   } });
+// Undo rewind (official ce21b32e2 undoRewind, c1c1ec7b9 XJ): a Code rewind's conversation half is held in main until
+// the next message (rewind-undo.cjs, applied in every CodexClient.request); slash-rewind / rewind-plan / rewind-undo.
+const rewindUndo = require("./rewind-undo.cjs").createRewindUndo({ getConfig: () => config, save, emit: (e) => emit(e),
+  onCommitted: (id) => turnPlanTools?.clearSession?.(id), log: (line) => console.warn(line) });
+require("./rewind-undo.cjs").installRewindUndo(CodexClient, rewindUndo);
+const rewindActions = require("./rewind-actions.cjs").createRewindActions({ getClient: () => client, getConfig: () => config, undo: rewindUndo,
+  reserveMessage: (id) => sessionOperations.reserveMessage(id), working: (id) => liveWork.sessions().has(id) || sessionOperations.isActive(id),
+  onReverted: (id) => turnPlanTools?.clearSession?.(id) });
 // Skills / Connectors / Plugins catalog (skills/list, mcpServerStatus/list,
 // plugin/installed, ...): validated operations, never the raw rpc allowlist.
 const customizeOperations = createCustomizeOperations({ getClient: () => client, getConfig: () => config, knownCwd: (cwd) => workspaceQueryRoot(cwd),
@@ -1654,8 +1662,20 @@ let navState = navigationState();
 let paneMenuState = menuState();
 // View › Split View follows the focused window's "split-menu-state" report (official reportSplitViewMenuState).
 let splitMenu = splitMenuState();
+// D-07: View › Hide/Show Sidebar follows the focused main window's "sidebar-menu-state" report (official
+// reportSidebarMenuState from shared-22 zR: open only while the sidebar is docked open, not narrow / collapsed / peeking);
+// the stored preference only until that window has reported (app-menu.cjs sidebarMenuOpen).
+let sidebarMenu = null;
+function setSidebarMenuState(payload, window) {
+  const next = sidebarMenuState(payload);
+  if (window) windowRegistry.setState(window, "sidebar", next);
+  if (reportFromOtherWindow(window) || JSON.stringify(next) === JSON.stringify(sidebarMenu)) return next;
+  sidebarMenu = next;
+  installAppMenu();
+  return next;
+}
 function installAppMenu() {
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate({ sidebarOpen: config?.sidebarCollapsed !== true, ...navState, zoomed: mainZoomLevel() !== 0,
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate({ sidebarOpen: sidebarMenuOpen(sidebarMenu, config?.sidebarCollapsed), ...navState, zoomed: mainZoomLevel() !== 0,
     // R4e-zoom: yPi's enabled:_Pi() / vPi() read the main view's level (gPi: void 0 without one).
     zoomLevel: menuZoomLevel(win, liveContents),
     fullScreen: liveContents(win) && win.isFullScreen(), allowDevTools: !app.isPackaged, menuState: paneMenuState, splitState: splitMenu,
@@ -1693,6 +1713,7 @@ function adoptMainWindow(window) {
   navState = windowRegistry.getState(window, "nav") ?? navigationState();
   paneMenuState = windowRegistry.getState(window, "menu") ?? menuState();
   splitMenu = windowRegistry.getState(window, "split") ?? splitMenuState();
+  sidebarMenu = windowRegistry.getState(window, "sidebar") ?? null;
   installAppMenu();
 }
 // Zxr: a menu command aimed at the renderer first brings back a main window
@@ -1973,6 +1994,7 @@ function withAppToolImages(e) {
 }
 let artifactIndex, artifactRead;
 let chatMemory = null; // w13-chatfn-memory: chat-memory.mjs, created in app.whenReady (its hidden threads are observed in receive)
+let diffOverview = null; // Diff overview (Explain changes): diff-overview-service.mjs, made on the first explain; its hidden threads are observed in receive
 const artifactIndexed = new WeakMap();
 // w13-coworkfn-tools (cwf-25/26, O-28/O-42/O-43): a Cowork turn on the connected core delivers what present_files showed
 // and the outputs it changed as one card item ahead of its turn/completed (cowork-runtime/outputs.mjs).
@@ -1993,6 +2015,7 @@ function receive(e) {
   if (nativeSideChat.observe(e)) return;
   if (nativeThreadTitles.observe(e)) return;
   if (chatMemory?.observe(e)) return; // w13-chatfn-memory: a memory synthesis thread's events stay in main
+  if (diffOverview?.observe(e)) return; // Diff overview: its hidden draw / check turns' events stay in main
   if (e.method === "externalAgentConfig/import/completed" && typeof e.params?.importId === "string") {
     // Kept briefly too: the notification can arrive before the import call's own response.
     if (pendingImports.has(e.params.importId)) pendingImports.get(e.params.importId)(e.params);
@@ -4309,7 +4332,9 @@ app.whenReady().then(async () => {
         });
       case "popout-sync": {
         const entry = popouts.get(popoutKey(p.sessionId, p.pane));
-        if (entry && !entry.window.isDestroyed()) entry.window.webContents.send("desktop:event", { kind: "popout-data", pane: p.pane, data: p.data ?? null });
+        // A Plan pane window also mirrors the plan comments of the window that pushes (popout-plan-comments relays its own).
+        if (entry && !entry.window.isDestroyed()) entry.window.webContents.send("desktop:event", { kind: "popout-data", pane: p.pane, data: p.data ?? null,
+          ...(p.pane === "plan" && Array.isArray(p.comments) && p.comments.length <= 500 ? { comments: p.comments } : {}) });
         return !!entry;
       }
       case "popout-list": return popoutList();
@@ -4381,6 +4406,20 @@ app.whenReady().then(async () => {
         const sent = windowRegistry.dispatch({ kind: "add-to-prompt", sessionId: entry.sessionId, text, ...(Object.keys(meta).length ? { meta } : {}), ...(entry.ownerId !== null ? { windowId: entry.ownerId } : {}) });
         if (!sent.length) throw new Error(say("No window is open to take the comment."));
         return true;
+      }
+      // A comment added, edited or removed in a popped-out Plan pane: the main window showing the session (else the one
+      // that popped it out) holds the comments its plan card sends with Revise, and mirrors them back (popout-sync).
+      case "popout-plan-comments": {
+        const entry = popoutForSender(e.sender);
+        if (!entry || entry.window.isDestroyed() || entry.pane !== "plan") throw new Error("Unknown pane window.");
+        const change = p?.change && typeof p.change === "object" ? p.change : null;
+        if (!change || !["add", "edit", "remove", "clear"].includes(change.op) || JSON.stringify(change).length > 400000) return false;
+        const clean = { op: change.op, ...(typeof change.id === "string" ? { id: change.id } : {}), ...(typeof change.text === "string" ? { text: change.text } : {}),
+          ...(change.entry && typeof change.entry === "object" ? { entry: change.entry } : {}) };
+        const showing = windowRegistry.windowsShowing(entry.sessionId);
+        const owner = entry.ownerId !== null ? BrowserWindow.fromId(entry.ownerId) : null;
+        const targets = showing.length ? showing : owner && !owner.isDestroyed() ? [owner] : [];
+        return targets.filter((target) => windowRegistry.send(target, { kind: "plan-comments", sessionId: entry.sessionId, change: clean })).length > 0;
       }
       case "popout-always-on-top": {
         // The popped-out header's pin (sidebar-support.js:9509-9547 eE/tE ->
@@ -4553,6 +4592,9 @@ app.whenReady().then(async () => {
         // connected core stay the core's.
         if (p.operation === "fork" && config.sessionMetadata?.[p.threadId]?.surface === "cowork") throw new Error(i18n.t('Fork is not available for Cowork tasks.')); // w13-close-main-process: translated (closeout coworkfn-caps-01)
         const result = await sessionOperations.run(p);
+        // A fork of an inject / handoff import gets its own copy of the imported history it shows first (removed with it).
+        const forkOf = p.operation === "fork" ? result?.sessionMetadata?.importedFrom?.forkOf : null;
+        if (forkOf && result?.thread?.id) require("./chat-import/index.cjs").copyPrefix(app.getPath("userData"), forkOf, result.thread.id);
         // A fork joins the other windows' session lists too.
         if (p.operation === "fork" && result?.thread?.id && config.threadIds.includes(result.thread.id) && result.thread.id !== p.threadId) emitSessionList("added", { ...result.thread, ...(config.threadMetadata[result.thread.id]?.name ? { name: config.threadMetadata[result.thread.id].name } : {}) });
         return result;
@@ -4753,6 +4795,7 @@ app.whenReady().then(async () => {
       }
       case "navigation-state": return setNavigationState(p, windowRegistry.windowForSender(e.sender));
       case "menu-state": return setMenuState(p, windowRegistry.windowForSender(e.sender));
+      case "sidebar-menu-state": return setSidebarMenuState(p, windowRegistry.windowForSender(e.sender));
       case "repo-identities": {
         // Fidelity F08 Folder grouping (sidebar-session.js:20892-20903 IJ): cwd -> {isRepo, toplevel, owner,
         // name, parent} for the folders the sidebar shows, resolved read-only and cached per cwd
@@ -5182,6 +5225,18 @@ app.whenReady().then(async () => {
         return storageReport({userData:app.getPath('userData'),logs,dshHome:info?.codexHome,coreRoot:storageCoreRoot(core),coreName,
           threadIds:[...config.threadIds,...config.archivedThreadIds],worktreeDirs:config.worktreeDirectories||[],sessionStore,userHome:os.homedir()});
       }
+      // Settings › Storage, newest official dialog (storage-usage.cjs): OpenClaude's own areas, measured async and
+      // stoppable ("storage-usage-progress"); finished workflow runs' logs can be cleared (never a running run).
+      case "storage-usage": case "storage-usage-stop": case "storage-workflow-logs-preview": case "storage-workflow-logs-clear": {
+        const usage=require("./storage-usage.cjs").storageUsageFor({userData:app.getPath("userData"),
+          logs:["logs","crashDumps"].flatMap(name=>{try{return [app.getPath(name)];}catch{return [];}}),
+          getConfig:()=>config,coreLabel:id=>coreById(id)?.name??null,isWorkflowRunning:id=>workflowService?.get?.(id)?.status==="running",
+          onProgress:scan=>emit({kind:"storage-usage-progress",...scan})});
+        if(action==="storage-usage")return usage.measure();
+        if(action==="storage-usage-stop")return usage.stop();
+        if(action==="storage-workflow-logs-preview")return usage.previewWorkflowLogs(p.window);
+        return usage.clearWorkflowLogs(typeof p.token==="string"?p.token:"");
+      }
       // R3b-settings cov0-04: the low-disk toast asks on mount and on every window focus (2.42304.0 BOa
       // getFreeDiskSpace: `await FOa() ?? null`, FOa = YAr(app.getPath("userData")): statfs bavail * bsize, walking up to an
       // existing parent; null when nothing can be read).
@@ -5310,6 +5365,18 @@ app.whenReady().then(async () => {
       // so a changed save marks the core for the restart before the next thread/start, when idle (core-restart.cjs).
       case "local-environment": { const owner = client, result = await localEnvironment.run(p); if (p.op === "save" && result?.changed) { corePool.invalidateAll(); coreRestart.mark(owner); } return result; }
       case "saved-environments": return savedEnvironments.run(p);
+      // Diff overview ("Explain changes", 18.57950.2 createDiffOverviewApi): hidden tool-less turns on the session's own core
+      // (diff-overview-service.mjs); diff-overview-explain {runId, threadId, files, withoutSession} → {status, text?, met?}.
+      case "diff-overview-explain": case "diff-overview-cancel": case "diff-overview-support": {
+        diffOverview ??= (await import("./diff-overview-service.mjs")).createDiffOverviewService({ getClient: () => client, ready: () => client.start(),
+          emit: (event) => emit(event), locale: () => i18n.getLocale(), release: (event) => receive(event), log: (message) => console.warn(message),
+          sessionOk: (id) => sessionBelongsToCore(id) && (config.sessionMetadata?.[id]?.surface ?? "code") === "code",
+          model: (id) => config.stats?.[id]?.model ?? config.model ?? null,
+          ownServers: (owner) => agentTools.socketPath && coreForEngine(owner?.serverInfo?.engine).kind === "native" && coreTakesAgentTools(owner) ? [agentTools.SERVER_NAME] : [] });
+        if (action === "diff-overview-cancel") return diffOverview.cancel(String(p.runId ?? ""));
+        if (action === "diff-overview-support") return diffOverview.support(p.threadId);
+        return diffOverview.explain({ runId: p.runId, threadId: p.threadId, files: p.files, withoutSession: p.withoutSession === true });
+      }
       // w13-chatui-message-actions: Chat Good / Bad response kept in userData/chat-feedback.json, never uploaded.
       case "chat-feedback": return (chatFeedbackStore ??= (await import("./chat-feedback.mjs")).createChatFeedbackStore({ dataDir: () => app.getPath("userData") })).run(p);
       // w13-chatfn-branches: Chat versions — Retry forks before the turn (session-operations fork), versions switch, and a
@@ -5639,6 +5706,8 @@ app.whenReady().then(async () => {
         // w13-close-main-process (closeout coworkfn-caps-01): any Cowork session (cowork-session-capabilities.mjs isCoworkSession: a VM
         // session or a core thread on the Cowork surface) rewinds through cowork-rewind, never here.
         if (coworkSessions.owns(p.threadId) || config.sessionMetadata?.[p.threadId]?.surface === "cowork") throw new Error(i18n.t("Messages in this task can’t be edited or restarted from. Send what you need as a new message instead."));
+        // The Code rewind (rewind-actions.cjs): restore 'both' | 'conversation' | 'code', held for Undo rewind when undoable.
+        if (typeof p.restore === "string") return rewindActions.rewind(p);
         const owner=client, connection=owner?.connection;
         const matches=()=>owner===client && connection && !connection.closed && connection.approvalConnectionId===p.expected?.connectionId && connection.approvalConnectionEpoch===p.expected?.connectionEpoch;
         if(!matches() || !config.threadIds.includes(p.threadId) || typeof p.beforeTurnId!=="string" || !p.beforeTurnId) throw new Error("This session changed. Reopen it before rewinding.");
@@ -5653,6 +5722,17 @@ app.whenReady().then(async () => {
           turnPlanTools?.clearSession?.(p.threadId);
           return reverted;
         } finally {release();}
+      }
+      // The Code rewind confirm's choices for this session on its core (rewind-actions.cjs plan: Code only, file list, Undo).
+      case "rewind-plan": {
+        if (coworkSessions.owns(p.threadId) || config.sessionMetadata?.[p.threadId]?.surface === "cowork") return { codeOnly: false, rewindFiles: false, undo: false, files: null, codeOff: null, sideChatWorking: null };
+        return rewindActions.plan(p);
+      }
+      // Undo rewind: {op: 'list'} the held rewinds (a reloaded window's markers); {op: 'undo', threadId, expected}.
+      case "rewind-undo": {
+        if (p.op === "list") return rewindActions.list();
+        if (p.op === "undo" && typeof p.threadId === "string") return rewindActions.undoRewind(p);
+        throw new Error("Unknown rewind-undo operation.");
       }
       // c749529a1 getAll's Recent fields (originCwd, folderExists, isScratchWorkspace) for the renderer's sessions.
       case "recent-folder-sessions": {

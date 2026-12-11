@@ -5,7 +5,7 @@
 // Each entry: [English source, short English, short Chinese]. A short line may use only the placeholders its source has.
 const ENTRIES = [
   // Appearance
-  ['Font for the whole interface — menus, sidebars, and panels.', 'Font for menus, sidebars and panels.', '菜单、侧栏和面板的字体。'],
+  ['Font for the whole interface — menus, sidebars, and panels.', 'Font for menus, sidebars and panels.', '菜单、侧边栏和面板的字体。'],
   ['Reduce animation in streaming responses and other interface elements.', 'Reduce interface animation.', '减少界面动画。'],
   ['The language of menus, settings and other interface text.', 'Interface language.', '界面语言。'],
   ['Set a custom monospace font for code and terminal.', 'Monospace font for code and terminal.', '代码和终端的等宽字体。'],
@@ -109,7 +109,7 @@ const ENTRIES = [
   ['How many agents a workflow should aim for. A guideline for DeepSeek, not a hard limit.', 'Target agent count (a guideline).', '目标代理数（非硬性上限）。'],
   ['Workflows saved for this project and for all your projects. Run one with /<name> in a session.', 'Run one with /<name>.', '用 /<名称> 运行。'],
   ['No saved workflows yet. Ask for a workflow to be saved after it runs.', 'No saved workflows yet.', '还没有保存的工作流。'],
-  ['Let commands that {core} runs in its sandbox use the network, including a proxy on this computer. Applies in Auto, Manual and Accept edits; Plan stays offline.', 'Allow network in the sandbox.', '允许沙箱内联网。'],
+  ['Let commands that {core} runs in its sandbox use the network, including a proxy on this computer. Applies in Auto, Manual and Accept edits; Plan stays offline.', 'Allow network in the sandbox.', '允许沙盒内联网。'],
   ['Whether {core} can search the web: cached results, live results, or not at all. Applies to sessions you start or reopen.', 'Cached, live or off.', '缓存、实时或关闭。'],
   ['How {core} talks to you. Applies to your next message.', 'Tone of replies.', '回复风格。'],
   ['Bring over your CLAUDE.md, MCP servers, skills, hooks, commands and recent sessions. You choose what to import.', 'Import CLAUDE.md, MCP, skills and sessions.', '导入 CLAUDE.md、MCP、技能和会话。'],

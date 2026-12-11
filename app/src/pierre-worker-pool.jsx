@@ -655,6 +655,13 @@ export class LazyPierreWorkerPoolManager {
         this.initialized = false;
         this.workersFailed = true;
         const normalized = normalizeError(error);
+        // Instances whose highlight was waiting on this worker: they are holding the
+        // plain-text AST from getPlainFileAST/getPlainDiffAST and must be told, or they
+        // stay uncoloured forever (D-01).
+        const strandedInstances = new Set();
+        for (const task of [...this.activeTaskById.values(), ...this.queuedTasks]) {
+          if (isRenderTask(task)) for (const instance of task.instances ?? []) strandedInstances.add(instance);
+        }
         for (const task of [...this.activeTaskById.values()]) {
           if (isRenderTask(task)) {
             this.rejectRenderTaskCallbacks(task, normalized);
@@ -674,6 +681,7 @@ export class LazyPierreWorkerPoolManager {
         }
         this.queuedTasks.length = 0;
         this.terminateWorkers();
+        this._fallBackToMainThread(strandedInstances, normalized);
         this.queueBroadcastStateChanges();
         throw error;
       }
@@ -682,6 +690,26 @@ export class LazyPierreWorkerPoolManager {
     this.workerInitPromise = promise;
     this.queueBroadcastStateChanges();
     return promise;
+  }
+
+  // The pool is no longer working (isWorkingPool() === false): report the failure to every
+  // stranded instance, then re-render theme subscribers so their renderers take the
+  // main-thread highlighter path instead of the dead worker path.
+  _fallBackToMainThread(strandedInstances, error) {
+    for (const instance of strandedInstances) {
+      try {
+        instance.onHighlightError?.(error);
+      } catch {
+        // instance error handler
+      }
+    }
+    for (const subscriber of [...this.themeSubscribers]) {
+      try {
+        subscriber.onThemeChange?.();
+      } catch {
+        // subscriber error
+      }
+    }
   }
 
   async _spawnSingleWorker(resolvedThemes, resolvedLanguages) {
@@ -1084,6 +1112,11 @@ export class LazyPierreWorkerPoolManager {
 
   handleWorkerMessage(managed, message) {
     if (!message || typeof message !== "object") return;
+    // The diffs worker protocol always tags replies with type "success" | "error".
+    // Anything else (a `{kind:"ready"}` boot ping, or an untyped `{id, tokens, error}`
+    // reply from a foreign handler sharing the WorkerGlobalScope) is not a reply to
+    // our task: dropping the task here would strand it until the init timeout (D-01).
+    if (message.type !== "success" && message.type !== "error") return;
     const task = this.activeTaskById.get(message.id);
     try {
       if (task == null) throw IGNORE_RESPONSE;

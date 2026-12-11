@@ -1,0 +1,83 @@
+/* Diff overview (source-diff-overview.jsx): the 18.57950.2 cd8e3da05 / c35a2d225 utilities the 4.16336.0 sheets don't
+   carry, restated: the @container/overview queries (Tailwind @sm 24rem, @lg 32rem, @xl 36rem), the box kinds
+   (fT situation / gone / new), the tags (Yy), the arrows (Q5 yF) and the skeleton grid (OL). */
+.dov-root { container: overview / inline-size; position: relative; font-family: var(--font-sans, inherit); outline: none; }
+.dov-root[data-place="pane"] { padding: var(--cds-pad-md); }
+.dov-root[data-place="turn"] { margin-inline: calc(var(--cds-pad-xs) * -1); margin-top: var(--cds-pad-xs); }
+.dov-root:focus-visible::after { content: ""; pointer-events: none; position: absolute; inset: calc(var(--spacing) * .5); border-radius: calc(var(--cds-radius) + .25rem); box-shadow: var(--cds-shadow-focus, 0 0 0 2px var(--cds-border-focus, currentColor)); }
+
+.dov-header { display: flex; min-height: var(--cds-control-height, 2rem); align-items: center; column-gap: var(--cds-gap-sm); }
+.dov-caption { display: flex; min-width: 0; align-items: center; gap: var(--cds-gap-sm); }
+.dov-caption:empty { display: none; }
+@container overview (max-width: 24rem) {
+  .dov-header { flex-wrap: wrap; }
+  .dov-caption { order: 9999; flex-basis: 100%; }
+}
+@container overview (max-width: 36rem) { .dov-usage { display: none; } }
+@container overview (min-width: 36rem) { .dov-usage-line { display: none; } }
+@container overview (max-width: 32rem) { .dov-wide-only { display: none; } }
+@container overview (min-width: 32rem) { .dov-narrow-only { display: none; } }
+
+.dov-skeleton-grid { display: grid; align-items: center; gap: calc(var(--spacing) * 5); }
+@container overview (min-width: 32rem) { .dov-skeleton-grid { grid-template-columns: 15rem minmax(0, 21rem); column-gap: calc(var(--spacing) * 12); } }
+
+/* AF: the rows. */
+.dov-scenes { display: flex; flex-direction: column; gap: var(--cds-gap-xl); padding-block: var(--cds-pad-sm); margin: 0; list-style: none; }
+.dov-scene { display: flex; flex-direction: column; gap: calc(var(--spacing) * 5); }
+.dov-sides { display: grid; gap: calc(var(--spacing) * 5); padding-inline-start: calc(var(--spacing) * 8); }
+.dov-side { display: grid; gap: calc(var(--spacing) * 5); }
+@container overview (min-width: 32rem) {
+  .dov-scene { display: grid; align-items: center; column-gap: calc(var(--spacing) * 12); }
+  .dov-scene[data-cols="1"] { grid-template-columns: 15rem minmax(0, 21rem); }
+  .dov-scene[data-cols="2"] { grid-template-columns: 11rem minmax(0, 1fr); }
+  .dov-scene[data-cols="3"] { grid-template-columns: 9rem minmax(0, 1fr); }
+  .dov-sides { grid-auto-rows: 1fr; padding-inline-start: 0; }
+  .dov-side { column-gap: calc(var(--spacing) * 9); }
+  .dov-side[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dov-side[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Eb / fT: a box. */
+.dov-box { position: relative; display: flex; min-width: 0; flex: 1 1 0%; flex-direction: column; justify-content: center; border-width: 1px; border-style: solid;
+  padding-inline: var(--cds-pad-md); padding-block: var(--cds-pad-sm); text-align: start; font: inherit;
+  font-size: var(--cds-font-size-body); line-height: var(--cds-leading-body); background: transparent; }
+.dov-box[data-tagged] { padding-bottom: var(--cds-pad-sm); padding-top: calc(var(--spacing) * 3); }
+.dov-box[data-kind="situation"] { border-radius: var(--radius-2xl, 1rem); border-color: var(--cds-border-strong); color: var(--cds-text-secondary); }
+.dov-box[data-kind="gone"] { border-radius: .25rem; border-style: dashed; border-color: var(--cds-border-stronger); color: var(--cds-text-secondary); }
+.dov-box[data-kind="new"] { border-radius: .25rem; border-color: var(--cds-border-git-added); background-color: var(--cds-bg-git-added); font-weight: 500; color: var(--cds-text-primary); }
+button.dov-box { cursor: pointer; }
+button.dov-box:focus-visible { outline: 2px solid var(--cds-border-focus, currentColor); outline-offset: 1px; }
+
+/* Yy: the step tag. */
+.dov-tag { position: absolute; top: calc(var(--spacing) * -2.5); inset-inline-start: calc(var(--spacing) * 2.5); white-space: nowrap; border-radius: 9999px; border-width: 1px; border-style: solid;
+  background-color: var(--cds-surface-1); padding-inline: var(--cds-pad-sm); font-size: var(--cds-font-size-footnote); line-height: var(--cds-leading-footnote); font-weight: 500; }
+.dov-tag[data-kind="gone"] { border-color: var(--cds-border-strong); color: var(--cds-text-secondary); }
+.dov-tag[data-kind="new"] { border-color: var(--cds-border-git-added); color: var(--cds-text-git-added); }
+
+/* Q5 / yF: the arrows (curved from the situation when wide, an elbow down the side when narrow). */
+.dov-arrow[data-kind="gone"] { color: var(--cds-text-muted); }
+.dov-arrow[data-kind="new"] { color: var(--cds-text-git-added); }
+.dov-arrow-wide { position: absolute; inset-inline-end: 100%; margin-inline-end: calc(var(--spacing) * 1.5); display: none; width: calc(var(--spacing) * 10.5); }
+.dov-arrow-wide[data-next] { width: calc(var(--spacing) * 7.5); }
+.dov-arrow-wide[data-way="up"] { top: 50%; bottom: calc(var(--spacing) * -.5); }
+.dov-arrow-wide[data-way="down"] { top: calc(var(--spacing) * -.5); bottom: 50%; }
+.dov-arrow-wide[data-way="on"] { top: 0; bottom: 0; }
+.dov-arrow-svg { width: 100%; height: 100%; overflow: visible; }
+.dov-arrow-runs { position: absolute; top: calc(var(--spacing) * -5); bottom: 0; inset-inline-start: calc(var(--spacing) * -5); border-inline-start: 1px solid currentColor; }
+.dov-arrow-runs[data-kind="gone"] { color: var(--cds-text-muted); }
+.dov-arrow-runs[data-kind="new"] { color: var(--cds-text-git-added); }
+.dov-arrow-elbow { position: absolute; top: calc(var(--spacing) * -5); bottom: 50%; inset-inline-start: calc(var(--spacing) * -5); width: calc(var(--spacing) * 3.5);
+  border-end-start-radius: .25rem; border-bottom: 1px solid currentColor; border-inline-start: 1px solid currentColor; }
+.dov-arrow-elbow[data-dashed] { border-bottom-style: dashed; border-inline-start-style: dashed; }
+.dov-arrow-head { position: absolute; inset-inline-end: 100%; top: 50%; width: calc(var(--spacing) * 1.75); height: calc(var(--spacing) * 1.75); transform: translateY(-50%); fill: currentColor; }
+[dir="rtl"] .dov-arrow-svg, [dir="rtl"] .dov-arrow-head { scale: -1 1; }
+@container overview (min-width: 32rem) {
+  .dov-arrow-wide { display: block; }
+  .dov-arrow-runs, .dov-arrow-elbow { display: none; }
+}
+
+.dov-file-count { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; cursor: default; }
+
+/* c6934f3fb: the turn's Explain action, under the edits card at its end. */
+.dov-turn { display: flex; flex-direction: column; }
+.dov-turn-actions { display: flex; justify-content: flex-end; margin-top: calc(var(--cds-pad-xs) * .5); }

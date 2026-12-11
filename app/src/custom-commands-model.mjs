@@ -62,11 +62,48 @@ const yamlValue = value => {
   const text = scalar(value);
   return /[:#]|^[\s'"\[\]{}>|*&!%@`,?-]|\s$/.test(text) ? JSON.stringify(text) : text;
 };
-export function serializeCommandFile({ description = '', argumentHint = '', body = '' } = {}) {
+const HINT_KEYS = ['argument-hint', 'argumentHint', 'argument_hint'];
+// Rewrite only the changed editor fields in an existing frontmatter header and keep every other key
+// (allowed-tools, model, … that Claude Code and other tools read). [key, aliases, value] per change.
+function mergeHeader(header, changes) {
+  if (!changes.length) return header;
+  try {
+    const document = parseDocument(header, { prettyErrors: false });
+    if (!document.errors.length && object(document.toJS({ maxAliasCount: 10 }))) {
+      for (const [key, aliases, value] of changes) {
+        for (const alias of aliases) if (alias !== key) document.delete(alias);
+        if (scalar(value)) document.set(key, scalar(value)); else document.delete(key);
+      }
+      return document.toString({ lineWidth: 0, flowCollectionPadding: false });
+    }
+  } catch {}
+  // Not valid YAML (read leniently by looseFields): edit the matching `key: value` lines in place.
+  let lines = header.split('\n');
+  for (const [key, aliases, value] of changes) {
+    const matches = line => aliases.some(alias => new RegExp(`^${alias}\\s*:`).test(line));
+    const at = lines.findIndex(matches), next = scalar(value) ? `${key}: ${yamlValue(value)}` : null;
+    lines = lines.flatMap((line, index) => !matches(line) ? [line] : index === at && next ? [next] : []);
+    if (at < 0 && next) lines.push(next);
+  }
+  return lines.join('\n');
+}
+
+// `original` is the file text being edited: its other frontmatter keys, and the fields the user did not
+// change, are kept as written.
+export function serializeCommandFile({ description = '', argumentHint = '', body = '' } = {}, original) {
+  const text = String(body ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+  const source = original == null ? '' : String(original).replace(/\r\n/g, '\n');
+  const header = EMPTY_FRONTMATTER.test(source) ? null : FRONTMATTER.exec(source);
+  if (header) {
+    const before = parseCommandFile(source), changes = [];
+    if (scalar(description) !== before.description) changes.push(['description', ['description'], description]);
+    if (scalar(argumentHint) !== before.argumentHint) changes.push(['argument-hint', HINT_KEYS, argumentHint]);
+    const merged = mergeHeader(header[1], changes).replace(/\s+$/, '');
+    return (merged.trim() ? `---\n${merged}\n---\n\n` : '') + text + '\n';
+  }
   const lines = [];
   if (scalar(description)) lines.push(`description: ${yamlValue(description)}`);
   if (scalar(argumentHint)) lines.push(`argument-hint: ${yamlValue(argumentHint)}`);
-  const text = String(body ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
   return (lines.length ? `---\n${lines.join('\n')}\n---\n\n` : '') + text + '\n';
 }
 

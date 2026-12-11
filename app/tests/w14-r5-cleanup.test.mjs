@@ -31,7 +31,7 @@ test('R5DC-01: Settings › Persona has no Home greeting row; the copy no longer
   assert.match(page, /row\('persona-reset', t\('Reset persona'\), t\('Restore the default name and icon\.'\),/);
   // zh-CN follows the two new sentences; the removed row's keys are gone.
   const zh = (await import('../electron/i18n/zh-CN/settings.mjs')).default;
-  assert.equal(zh['Replaces the spark in the sidebar and while it works.'], '替换边栏和工作时显示的火花图标。');
+  assert.equal(zh['Replaces the spark in the sidebar and while it works.'], '替换侧边栏和工作时显示的火花图标。');
   assert.equal(zh['Restore the default name and icon.'], '恢复默认的名称和图标。');
   for (const gone of ['Home greeting', 'The heading on the home page.', 'for your first name. Leave empty for the default greeting.',
     'Replaces the spark in the sidebar, the home page and while it works.', 'Restore the default name, greeting and icon.',

@@ -1,0 +1,205 @@
+/* Claude design tokens — lifted verbatim from the official desktop bundle
+   (app.asar › MainWindowPage.css). That file ships two palettes: the :root
+   light block and the `.darkTheme` scope. Both are reproduced below unedited,
+   so hsl(var(--token) / <alpha>) keeps composing exactly like upstream. */
+
+:root {
+  /* brand */
+  --accent-brand: 15 63.1% 59.6%;
+  --brand-000: 15 54.2% 51.2%;
+  --brand-100: 15 54.2% 51.2%;
+  --brand-200: 15 63.1% 59.6%;
+  --brand-900: 0 0% 0%;
+
+  /* surfaces */
+  --bg-000: 0 0% 100%;
+  --bg-100: 48 33.3% 97.1%;
+  --bg-200: 53 28.6% 94.5%;
+  --bg-300: 48 25% 92.2%;
+  --bg-400: 50 20.7% 88.6%;
+  --bg-500: 50 20.7% 88.6%;
+
+  /* text */
+  --text-000: 60 2.6% 7.6%;
+  --text-100: 60 2.6% 7.6%;
+  --text-200: 60 2.5% 23.3%;
+  --text-300: 60 2.5% 23.3%;
+  --text-400: 51 3.1% 43.7%;
+  --text-500: 51 3.1% 43.7%;
+
+  /* borders */
+  --border-100: 30 3.3% 11.8%;
+  --border-200: 30 3.3% 11.8%;
+  --border-300: 30 3.3% 11.8%;
+  --border-400: 30 3.3% 11.8%;
+
+  /* status */
+  --danger-000: 0 58.6% 34.1%;
+  --danger-100: 0 56.2% 45.4%;
+  --danger-200: 0 56.2% 45.4%;
+  --danger-900: 0 50% 95%;
+  --success-000: 125 100% 18%;
+  --success-100: 103 72.3% 26.9%;
+  --success-200: 103 72.3% 26.9%;
+  --success-900: 86 45.1% 90%;
+  --accent-000: 210 73.7% 40.2%;
+  --accent-100: 210 70.9% 51.6%;
+  --accent-200: 210 70.9% 51.6%;
+  --accent-900: 211 72% 90%;
+  --accent-pro-000: 251 34.2% 33.3%;
+  --accent-pro-100: 251 40% 45.1%;
+  --accent-pro-200: 251 61% 72.2%;
+  --accent-pro-900: 253 33.3% 91.8%;
+
+  /* on-color (text on brand fills) */
+  --oncolor-100: 0 0% 100%;
+  --oncolor-200: 60 6.7% 97.1%;
+  --oncolor-300: 60 6.7% 97.1%;
+}
+
+/* Dark palette — same file, `.darkTheme` scope, verbatim. */
+:root[data-mode='dark'] {
+  --accent-brand: 15 63.1% 59.6%;
+  --brand-000: 15 54.2% 51.2%;
+  --brand-100: 15 63.1% 59.6%;
+  --brand-200: 15 63.1% 59.6%;
+  --brand-900: 0 0% 0%;
+
+  --bg-000: 60 2.1% 18.4%;
+  --bg-100: 60 2.7% 14.5%;
+  --bg-200: 30 3.3% 11.8%;
+  --bg-300: 60 2.6% 7.6%;
+  --bg-400: 0 0% 0%;
+  --bg-500: 0 0% 0%;
+
+  --text-000: 48 33.3% 97.1%;
+  --text-100: 48 33.3% 97.1%;
+  --text-200: 50 9% 73.7%;
+  --text-300: 50 9% 73.7%;
+  --text-400: 48 4.8% 59.2%;
+  --text-500: 48 4.8% 59.2%;
+
+  --border-100: 51 16.5% 84.5%;
+  --border-200: 51 16.5% 84.5%;
+  --border-300: 51 16.5% 84.5%;
+  --border-400: 51 16.5% 84.5%;
+
+  --danger-000: 0 98.4% 75.1%;
+  --danger-100: 0 67% 59.6%;
+  --danger-200: 0 67% 59.6%;
+  --danger-900: 0 46.5% 27.8%;
+  --success-000: 97 59.1% 46.1%;
+  --success-100: 97 75% 32.9%;
+  --success-200: 97 75% 32.9%;
+  --success-900: 127 100% 13.9%;
+  --accent-000: 210 65.5% 67.1%;
+  --accent-100: 210 70.9% 51.6%;
+  --accent-200: 210 70.9% 51.6%;
+  --accent-900: 210 55.9% 24.6%;
+  --accent-pro-000: 251 84.6% 74.5%;
+  --accent-pro-100: 251 40.2% 54.1%;
+  --accent-pro-200: 251 40% 45.1%;
+  --accent-pro-900: 250 25.3% 19.4%;
+}
+
+/* ---- CDS 断链修复 ----------------------------------------------------------
+   下面这些 token 在官方应用里由容器上下文赋值，直接搬进 :root 会解析失败：
+   --cds-radius 与 --cds-message-bubble-radius 互相引用（循环 → 0），
+   --cds-text-primary 经 undimmed-text-stays-secondary 一路链到 disabled（35% 黑），
+   --cds-font-size-prose 系列不带 rem-scale（桌面 14px 直接落到手机上偏小）。
+   这里按官方解析后的语义补回真值：气泡半径 16×scale、正文 14×scale、正文色为
+   中性 900。改动集中在 UI 读得到的语义层，不碰原表。 */
+:root {
+  --cds-radius: calc(0.75rem * var(--cds-rem-scale));
+  --cds-message-bubble-radius: calc(1rem * var(--cds-rem-scale));
+
+  --cds-text-primary: var(--cds-neutral-900);
+  --cds-text-secondary: var(--cds-neutral-550);
+  --cds-text-muted: var(--cds-neutral-400);
+
+  --cds-bg-user-message: var(--cds-gray-60);
+
+  --cds-font-size-prose: calc(0.875rem * var(--cds-rem-scale));
+  --cds-leading-prose: calc(1.25rem * var(--cds-rem-scale));
+  --cds-font-size-prose--lg: calc(0.9375rem * var(--cds-rem-scale));
+  --cds-leading-prose--lg: calc(1.375rem * var(--cds-rem-scale));
+  --cds-font-size-body--lg: calc(0.875rem * var(--cds-rem-scale));
+  --cds-leading-body--lg: calc(1.25rem * var(--cds-rem-scale));
+}
+
+/* ---- iOS surfaces ---------------------------------------------------------
+   实测自真机像素（captures/shots，1320×2868 @3x），与 CDS 暗色作用域逐条对上：
+     列表页底 #0b0b0b = --cds-gray-900 (surface-0)
+     会话/首页底 #151515 = --cds-gray-850 (surface-1)
+     抽屉底 #101010  ≈ --cds-gray-870
+     控件底 = 12.5% 白（#0b0b0b 上得 #2a2a2a、#151515 上得 #323232，两页同一个 alpha）
+     次级控件（模型胶囊）= 19% 白（#151515 上得 #424242）
+     实心药丸 #f9f9f7 = --cds-gray-20
+     spark / 头像橙 #d97757 = --cds-clay                                      */
+:root {
+  --ios-bg: var(--cds-gray-850);
+  --ios-bg-list: var(--cds-gray-900);
+  --ios-bg-drawer: var(--cds-gray-870);
+
+  --ios-ink: #fff;
+  --ios-ink-2: var(--cds-gray-100);
+  --ios-ink-3: var(--cds-gray-400);
+  --ios-ink-4: var(--cds-gray-500);
+
+  --ios-control: hsl(0 0% 100% / 0.125);
+  --ios-control-2: hsl(0 0% 100% / 0.19);
+  --ios-press: hsl(0 0% 100% / 0.06);
+
+  --ios-pill: var(--cds-gray-20);
+  --ios-on-pill: var(--cds-gray-900);
+
+  --ios-line: hsl(0 0% 100% / 0.1);
+  --ios-clay: var(--cds-clay);
+  --ios-blue: #0a84ff;
+}
+
+:root[data-mode='light'] {
+  --ios-bg: var(--cds-gray-20);
+  --ios-bg-list: var(--cds-gray-0);
+  --ios-bg-drawer: var(--cds-gray-20);
+
+  --ios-ink: var(--cds-gray-900);
+  --ios-ink-2: var(--cds-gray-800);
+  --ios-ink-3: var(--cds-gray-500);
+  --ios-ink-4: var(--cds-gray-400);
+
+  --ios-control: hsl(0 0% 0% / 0.05);
+  --ios-control-2: hsl(0 0% 0% / 0.08);
+  --ios-press: hsl(0 0% 0% / 0.04);
+
+  --ios-pill: var(--cds-gray-900);
+  --ios-on-pill: var(--cds-gray-0);
+
+  --ios-line: hsl(0 0% 0% / 0.08);
+  --ios-blue: #007aff;
+}
+
+/* ---- 实测深色配色（claude-ax/captures/shots/01-home.png 采样）----------
+   官方默认深色：对话页 #151515，Code 页 #0B0B0B，控件填充 #343434 / #424242，
+   Talk 药丸 #F9F9F7，星芒 #D97757（正好等于 --cds-clay）。 */
+:root[data-mode='dark'] {
+  --ios-bg: #151515;
+  --ios-bg-code: #0b0b0b;
+  --ios-fill-control: #343434;
+  --ios-fill-field: #323232;
+  --ios-fill-chip: #424242;
+  --ios-on-fill: #f9f9f7;
+  --cds-text-primary: #f9f9f7;
+  --cds-text-secondary: #a8a8a4;
+  --cds-text-muted: #84847f;
+  --cds-surface-0: #1c1c1b;
+  --cds-surface-2: #232322;
+  --cds-alpha-1: #ffffff0d;
+  --cds-alpha-2: #ffffff1a;
+  --cds-alpha-3: #ffffff2b;
+  --cds-bg-user-message: #262625;
+}
+
+:root[data-mode='light'] {
+  --ios-bg-code: #f7f6f2;
+}

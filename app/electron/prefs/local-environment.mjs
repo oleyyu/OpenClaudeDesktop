@@ -105,14 +105,23 @@ export function parseEnvironmentText(text) {
 
 // c66c54bc9 t: a value with a newline, $, #, quotes or edge spaces is quoted: '…' unless it holds a single quote,
 // then "…" with its double quotes escaped.
+// The parser above never unescapes \" and turns a literal \n / \r inside "…" into a newline, so that form alone loses a
+// value holding ' together with " (JSON with an apostrophe) or a literal \n (it's C:\new): every open-and-save of the
+// dialog added a backslash. Each line is therefore checked against parseDotenv and, when the source's form doesn't read
+// back as the same value, the first of `…`, '…', "…", "…" with \r escaped, or the bare value that does is used instead.
+function serializeValue(key, text) {
+  const quoted = text.includes('\n') || text.includes('\r') || text.includes('$') || text.includes('#') || text.includes('"')
+    || text.includes("'") || text.startsWith(' ') || text.endsWith(' ');
+  const preferred = !quoted ? text : text.includes("'") ? `"${text.replace(/"/g, '\\"')}"` : `'${text}'`;
+  const candidates = [preferred, `\`${text}\``, `'${text}'`, `"${text}"`, `"${text.replace(/\r/g, '\\r')}"`, text];
+  for (const candidate of candidates) {
+    if (parseDotenv(`${key}=${candidate}`)[key] === text) return `${key}=${candidate}`;
+  }
+  return `${key}=${preferred}`;
+}
+
 export function serializeEnvironment(values) {
-  return Object.entries(values ?? {}).map(([key, value]) => {
-    const text = String(value);
-    const quoted = text.includes('\n') || text.includes('\r') || text.includes('$') || text.includes('#') || text.includes('"')
-      || text.includes("'") || text.startsWith(' ') || text.endsWith(' ');
-    if (!quoted) return `${key}=${text}`;
-    return text.includes("'") ? `${key}="${text.replace(/"/g, '\\"')}"` : `${key}='${text}'`;
-  }).join('\n');
+  return Object.entries(values ?? {}).map(([key, value]) => serializeValue(key, String(value))).join('\n');
 }
 
 // What main stores and hands a core: string values under valid, unmanaged keys (a hand-edited or older file loses the
