@@ -2203,8 +2203,9 @@ async function finalizeActiveConnection(owner, bootInitial, { catalogReady = tru
     }
   }
   // Codex's own sidebar sections join the local pins and groups (codex-sections.cjs), then the renderer refreshes.
+  // A getter: a Settings save while Codex lists them replaces config, and the import goes into the live one.
   if (codexSections.sectionsCore(owner, { coreForEngine })) {
-    codexSections.importSections(owner, config).then((changed) => {
+    codexSections.importSections(owner, () => config).then((changed) => {
       if (!changed || owner !== client) return;
       config.sidebarRevision = (config.sidebarRevision || 0) + 1;
       try { save(); } catch {}
@@ -4485,6 +4486,7 @@ app.whenReady().then(async () => {
       case "local-projects": {
         const { localProjects } = await import('./local-projects.mjs');
         const result = await localProjects(config, p, {
+          getConfig: () => config, // create / open write after their folder checks, when a Settings save may have replaced config
           dataDir: app.getPath('userData'),
           approveFolder: workspaceQueryRoot,
           pickFiles: async () => {

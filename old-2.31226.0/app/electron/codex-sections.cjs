@@ -28,10 +28,13 @@ async function listSections(owner) {
 /**
  * Import Codex's sections into the local store: the Pinned section's id, and one custom group per other section
  * (created or renamed to match; a group whose section is gone keeps its sessions but loses the link).
+ * store: the config, or a getter for it (main.cjs: `() => config`). main's "settings" replaces its config object with a
+ * shallow copy, so the config is read once Codex has listed its sections: what is written then is in the config main saves.
  * @returns {boolean} whether the store changed
  */
-async function importSections(owner, config) {
+async function importSections(owner, store) {
   const sections = await listSections(owner);
+  const config = typeof store === "function" ? store() : store;
   let changed = false;
   const pinned = sections.find((section) => section.name === PINNED) ?? null;
   if ((config.codexPinnedSectionId ?? null) !== (pinned?.id ?? null)) { config.codexPinnedSectionId = pinned?.id ?? null; changed = true; }
