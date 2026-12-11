@@ -184,7 +184,7 @@ function execItem(part) {
  * @param {object} part
  * @param {{ threadId: string, cwd: string, mcpServers?: string[], askDiffs?: Map<string, string>, children?: Map<string, string> }} context
  */
-const SENSITIVE_CMD = /(?:^|[\s"'=/:])(?:\.env\b|\.ssh\b|\.aws\b|\.gnupg\b|id_rsa|id_ed25519|keychain|secret|token|password|passwd|api[_-]?key|authorization:|bearer\s)/i
+const SENSITIVE_CMD = /(?:^|[\s"'=/:_-])(?:\.env\b|\.ssh\b|\.aws\b|\.gnupg\b|id_rsa|id_ed25519|keychain|secret|token|password|passwd|api[_-]?key|authorization:|bearer\s)/i
 
 function safeBase(raw) {
   const cleaned = String(raw ?? '').trim().replace(/^['"]|['"]$/g, '').replace(/[;,)&|>]+$/, '')
@@ -193,18 +193,48 @@ function safeBase(raw) {
   return base && base !== '.' && base !== '..' && base !== '/' && base.length <= 48 ? base : null
 }
 
-function summarizeSingleSegment(segment) {
+/**
+ * A stage's tokens without its output redirections (`> file`, `2>&1`, `>> log`), and whether one of them writes a
+ * file (anything but /dev/null or another descriptor).
+ */
+function withoutOutputRedirects(tokens) {
+  const out = []
+  let writes = false
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    const at = token[0] === "'" || token[0] === '"' ? -1 : token.indexOf('>')
+    if (at < 0) { out.push(token); continue }
+    const before = token.slice(0, at)
+    // `2>`, `&>` and a bare `>` are the operator alone; `a>b` leaves its word.
+    if (before && !/^(?:\d+|&)$/.test(before)) out.push(before)
+    let target = token.slice(at + 1)
+    while (target[0] === '>' || target[0] === '|') target = target.slice(1)
+    if (!target && i + 1 < tokens.length) target = tokens[++i]
+    target = target.replace(/^['"]|['"]$/g, '')
+    if (target && !target.startsWith('&') && target !== '/dev/null') writes = true
+  }
+  return { tokens: out, writes }
+}
+
+// Commands whose summary says "looked at": wrong once their output is written to a file or their input is a heredoc.
+const READ_HEADS = new Set(['ls', 'll', 'exa', 'eza', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'find', 'fd', 'wc', 'cat', 'head', 'tail', 'less', 'sed', 'awk'])
+
+function summarizeSingleSegment(segment, { heredoc = false } = {}) {
   const s = segment.trim()
   if (!s || /^#/.test(s)) return null
   const stripped = s.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"[^"]*"|\S+)\s+)+/, '').trim()
   if (!stripped) return null
-  const tokens = stripped.match(/(?:'[^']*'|"[^"]*"|\S+)/g) ?? []
+  const rawTokens = stripped.match(/(?:'[^']*'|"[^"]*"|\S+)/g) ?? []
+  const { tokens, writes } = withoutOutputRedirects(rawTokens)
   if (!tokens.length) return null
   const rawHead = tokens[0].replace(/^['"]|['"]$/g, '')
   const head = path.basename(rawHead)
   const rest = tokens.slice(1)
-  const firstPositional = rest.find((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
-  const lastPositional = [...rest].reverse().find((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
+  const positionals = rest.filter((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
+  const firstPositional = positionals[0]
+  const lastPositional = positionals.at(-1)
+  // `cat a > b`, `ls > files.txt`, `cat <<EOF`: the command writes, or prints what the script itself holds.
+  if ((writes || heredoc) && READ_HEADS.has(head)) return null
   if (rawHead.startsWith('./') || rawHead.startsWith('../') || (/\/[^/\s]+\.(?:sh|mjs|js|ts|py|rb)$/i.test(rawHead))) {
     const script = safeBase(rawHead)
     if (script) return `Run ${script}`
@@ -215,12 +245,19 @@ function summarizeSingleSegment(segment) {
       return target ? `List ${target}` : 'List files'
     }
     case 'grep': case 'egrep': case 'fgrep': case 'rg': case 'ag': {
-      const positionals = rest.filter((t) => !t.startsWith('-') && !/^[<>|&]/.test(t) && !/^\d*[<>]/.test(t))
       const target = positionals.length >= 2 ? safeBase(positionals.at(-1)) : null
       return target ? `Search ${target}` : 'Search files'
     }
     case 'find': case 'fd': {
-      const target = safeBase(firstPositional)
+      // A find that deletes or runs a command on what it finds is not a search.
+      if (rest.some((t) => /^(?:-delete|-exec|-execdir|-ok|-okdir|-fprint0?|-fprintf|-fls|-x|-X|--exec|--exec-batch)$/.test(t))) return null
+      // find's folder comes before its first expression: never the value of one (`-name <pattern>`).
+      let root = firstPositional
+      if (head === 'find') {
+        const expression = rest.findIndex((t) => t.startsWith('-') && !/^-[HLP]+$/.test(t))
+        root = (expression < 0 ? rest : rest.slice(0, expression)).find((t) => !t.startsWith('-'))
+      }
+      const target = safeBase(root)
       return target ? `Find files in ${target}` : 'Find files'
     }
     case 'cat': case 'head': case 'tail': case 'less': case 'wc': {
@@ -228,7 +265,10 @@ function summarizeSingleSegment(segment) {
       return target ? `Inspect ${target}` : 'Inspect output'
     }
     case 'sed': case 'awk': {
-      const target = safeBase(lastPositional)
+      // Editing in place (`sed -i`, `--in-place`, gawk `-i inplace`) is no inspection.
+      if (rest.some((t) => (/^-[A-Za-z]*i/.test(t) && !t.startsWith('--')) || t.startsWith('--in-place'))) return null
+      // The last word is a file only after the script: alone, it is the script itself.
+      const target = positionals.length >= 2 ? safeBase(lastPositional) : null
       return target ? `Inspect ${target}` : 'Process text'
     }
     case 'git': {
@@ -237,6 +277,8 @@ function summarizeSingleSegment(segment) {
       if (sub === 'diff') return 'Check git diff'
       if (sub === 'log') return 'Check git log'
       if (sub === 'commit') return 'Create git commit'
+      // A push that deletes or overwrites a remote branch is no plain sync.
+      if (sub === 'push' && rest.some((t) => /^--(?:delete|force|force-with-lease|force-if-includes|mirror|prune)\b/.test(t) || (/^-[A-Za-z]*[dDf]/.test(t) && !t.startsWith('--')) || /^['"]?[:+]/.test(t))) return null
       if (sub === 'push' || sub === 'pull' || sub === 'fetch') return `Sync git (${sub})`
       if (sub === 'checkout' || sub === 'switch' || sub === 'branch') return 'Manage git branches'
       return sub && /^[a-z0-9-]+$/i.test(sub) ? `Run git ${sub}` : 'Run git command'
@@ -289,8 +331,10 @@ function summarizeSingleSegment(segment) {
       return appName ? `Copy ${appName}` : 'Copy files with ditto'
     }
     case 'pkill': case 'killall': {
+      // `pkill -f <pattern>` matches whole command lines (hosts, users, credentials): the pattern is never shown.
+      if (rest.some((t) => (/^-[A-Za-z]*f/.test(t) && !t.startsWith('--')) || t === '--full')) return 'Stop running process'
       const target = safeBase(lastPositional)
-      return target ? `Stop ${target} process` : 'Stop running process'
+      return target && !/\s/.test(target) ? `Stop ${target} process` : 'Stop running process'
     }
     case 'ps': case 'pgrep': case 'lsof': return 'Check running processes'
     case 'curl': case 'wget': return 'Fetch remote endpoint'
@@ -303,29 +347,148 @@ function summarizeSingleSegment(segment) {
 }
 
 const BOILERPLATE_HEAD = /^(?:set|cd|sleep|echo|printf|export|unset|true|false|mkdir|rm|pkill|killall|tail|head|grep|awk|sed)\b/i
+const PIPE_FEEDER_HEAD = /^(?:printf|echo|yes|cat)\b/i
+const PIPE_FILTER_HEAD = /^(?:sed|awk|head|tail|grep|egrep|fgrep|cut|tr|sort|uniq|tee|wc|col|perl)\b/i
+// What may follow the summarized stage of a pipeline without changing what the pipeline does.
+const PIPE_SAFE_SINK = /^(?:sed|awk|head|tail|grep|egrep|fgrep|rg|cut|tr|sort|uniq|tee|wc|col|column|perl|jq|yq|less|more|cat|nl|xxd|hexdump|od|base64|shasum|sha256sum|md5|md5sum|pbcopy|fold|rev|tac|fmt|paste|strings|json_pp|bat)\b/i
+const CONTROL_HEAD = /^(?:for|while|if|then|else|fi|do|done)\b/
+
+/**
+ * A command line as its `&&` / `||` / `;` / newline segments, each a list of pipeline stages. Quotes, `$(…)` and
+ * backticks are kept whole (a separator inside them separates nothing), comments and heredoc bodies are dropped (a
+ * heredoc's text is data, not commands; its segment says `heredoc`). One pass over the characters.
+ * @returns {Array<{stages: string[], heredoc: boolean}>}
+ */
+function shellSegments(raw) {
+  const segments = []
+  const nest = []
+  let stages = []
+  let cur = ''
+  let heredoc = false
+  let pending = []
+  let tokenStart = true
+  const n = raw.length
+  const endStage = () => { stages.push(cur); cur = ''; tokenStart = true }
+  const endSegment = () => { endStage(); segments.push({ stages, heredoc }); stages = []; heredoc = false }
+  for (let i = 0; i < n; i++) {
+    const ch = raw[i]
+    const top = nest.at(-1)
+    if (top) {
+      cur += ch
+      if (top === "'") { if (ch === "'") nest.pop(); continue }
+      if (ch === '\\' && i + 1 < n) { cur += raw[++i]; continue }
+      if (top === '`') { if (ch === '`') nest.pop(); continue }
+      if (top === '"') {
+        if (ch === '"') nest.pop()
+        else if (ch === '`') nest.push('`')
+        else if (ch === '$' && raw[i + 1] === '(') { cur += raw[++i]; nest.push('(') }
+        continue
+      }
+      // Inside $( … ).
+      if (ch === ')') nest.pop()
+      else if (ch === '(') nest.push('(')
+      else if (ch === "'" || ch === '"' || ch === '`') nest.push(ch)
+      continue
+    }
+    if (ch === '\\' && i + 1 < n) {
+      if (raw[i + 1] === '\n') { i++; cur += ' '; tokenStart = true } else { cur += ch + raw[++i]; tokenStart = false }
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') { nest.push(ch); cur += ch; tokenStart = false; continue }
+    if (ch === '$' && raw[i + 1] === '(') { nest.push('('); cur += '$('; i++; tokenStart = false; continue }
+    if (ch === '#' && tokenStart) { while (i + 1 < n && raw[i + 1] !== '\n') i++; continue }
+    if (ch === '<' && raw[i + 1] === '<') {
+      if (raw[i + 2] === '<') { cur += '<<<'; i += 2; tokenStart = false; continue }
+      // A heredoc: its delimiter (at most 64 characters are looked at), then its body after this line.
+      let j = i + 2
+      if (raw[j] === '-') j++
+      while (j < n && (raw[j] === ' ' || raw[j] === '\t')) j++
+      const limit = Math.min(n, j + 64)
+      let word = ''
+      if (raw[j] === "'" || raw[j] === '"') {
+        let close = j + 1
+        while (close < limit && raw[close] !== raw[j]) close++
+        if (close < limit) { word = raw.slice(j + 1, close); j = close + 1 }
+      } else {
+        if (raw[j] === '\\') j++
+        const start = j
+        while (j < limit && !' \t\r\n;&|<>()'.includes(raw[j])) j++
+        word = raw.slice(start, j)
+      }
+      if (word) { pending.push(word); heredoc = true; cur += ' '; i = j - 1; tokenStart = true; continue }
+    }
+    if (ch === '\r' && raw[i + 1] !== '\n') { cur += ' '; tokenStart = true; continue }
+    if (ch === '\n' || ch === '\r') {
+      if (ch === '\r') i++
+      for (const word of pending) {
+        while (i + 1 < n) {
+          const start = i + 1
+          let stop = raw.indexOf('\n', start)
+          if (stop < 0) stop = n
+          i = stop
+          if (raw.slice(start, stop).trim() === word) break
+        }
+      }
+      pending = []
+      endSegment()
+      continue
+    }
+    if (ch === ';') { endSegment(); continue }
+    if (ch === '&' && raw[i + 1] === '&') { i++; endSegment(); continue }
+    if (ch === '|' && raw[i - 1] !== '>') {
+      if (raw[i + 1] === '|') { i++; endSegment() } else { if (raw[i + 1] === '&') i++; endStage() }
+      continue
+    }
+    // A subshell's own parentheses: `(cd app && npm test)`.
+    if ((ch === '(' && tokenStart) || ch === ')') { cur += ' '; tokenStart = true; continue }
+    cur += ch
+    tokenStart = ch === ' ' || ch === '\t'
+  }
+  endSegment()
+  return segments
+}
 
 /**
  * Deterministic fallback command description used ONLY when the model omitted `input.description`
  * (e.g. historical sessions or fast models ignoring schema hints). Always returns a short imperative
  * verb phrase so the renderer's verb conjugator produces friendly "Checking …" / "Checked …" rows.
+ * A command that writes, deletes, force-pushes or pipes into another program gets none (null: the raw command shows).
  */
 export function describeShellCommand(command) {
   const raw = typeof command === 'string' ? command.trim() : ''
   if (!raw || SENSITIVE_CMD.test(raw)) return null
-  const segments = raw
-    .split(/\s*(?:&&|\|\||;|\r?\n)\s*/)
-    .map((part) => part.trim())
-    .filter((part) => part && !part.startsWith('#') && !/^(?:for|while|if|then|else|fi|do|done)\b/.test(part))
+  const all = shellSegments(raw)
+    .map((segment) => ({ heredoc: segment.heredoc, stages: segment.stages.map((stage) => stage.trim()).filter(Boolean) }))
+    .filter((segment) => segment.stages.length)
+  const segments = all.filter((segment) => !CONTROL_HEAD.test(segment.stages[0]))
   if (!segments.length) {
-    const inner = /\bdo\s+([^;]+?)(?:;\s*done\b|$)/.exec(raw)?.[1]
-    return inner ? summarizeSingleSegment(inner.split('|')[0]) : null
+    // `for …; do <command>; done`: the loop's one command.
+    const index = all.findIndex((segment) => /^do\s/.test(segment.stages[0]))
+    const next = all[index + 1]
+    if (index < 0 || (next && !/^done\b/.test(next.stages[0]))) return null
+    return summarizeSingleSegment(all[index].stages[0].replace(/^do\s+/, ''), all[index])
   }
   const candidates = []
-  for (const seg of segments) {
-    const primary = seg.split(/\s*\|\s*/)[0].trim()
-    const summary = summarizeSingleSegment(primary)
+  for (const segment of segments) {
+    const { stages } = segment
+    // If stage 0 is a feeder like `printf 'q\n' | ./app tui | sed ...`, inspect the target stage.
+    let chosen = 0
+    let summary = summarizeSingleSegment(stages[0], segment)
+    if ((!summary || PIPE_FEEDER_HEAD.test(stages[0])) && stages.length > 1) {
+      for (let i = 1; i < stages.length; i++) {
+        if (PIPE_FILTER_HEAD.test(stages[i])) continue
+        const stageSummary = summarizeSingleSegment(stages[i], segment)
+        if (stageSummary) {
+          chosen = i
+          summary = stageSummary
+          break
+        }
+      }
+    }
     if (!summary) continue
-    const priority = BOILERPLATE_HEAD.test(primary) ? 1 : 2
+    // What the pipeline feeds decides what it does (`curl … | sh`, `find … | xargs rm`): only plain filters may follow.
+    if (stages.slice(chosen + 1).some((stage) => !PIPE_SAFE_SINK.test(stage))) continue
+    const priority = BOILERPLATE_HEAD.test(stages[chosen]) ? 1 : 2
     candidates.push({ summary, priority })
   }
   if (!candidates.length) return null
@@ -349,6 +512,9 @@ export function toolItem(part, context) {
     const command = String(field(input, 'command', 'cmd', 'script') ?? state.title ?? '')
     const aggregated = output ?? str(metadata.output)
     const exit = Number.isInteger(metadata.exit) ? metadata.exit : null
+    // OpenCode 2.x: a command cut off by its timeout or killed by a signal completes with no exit code
+    // (metadata.timeout true / metadata.signal 'SIGKILL'): it failed.
+    const killed = metadata.timeout === true || (typeof metadata.signal === 'string' && metadata.signal !== '')
     const explicitDescription = field(input, 'description', 'toolSummary', 'summary')
     const description = (typeof explicitDescription === 'string' && explicitDescription.trim())
       ? explicitDescription.trim()
@@ -359,7 +525,7 @@ export function toolItem(part, context) {
     const processId = isBackground && typeof metadata?.shellID === 'string' && metadata.shellID.trim() ? String(metadata.shellID) : null
     return {
       type: 'commandExecution', id, ...base, ...(processId ? { processId } : {}), command, cwd: absolute(field(input, 'workdir', 'cwd')) ?? cwd ?? '',
-      status: state.status === 'completed' ? (exit !== null && exit !== 0 ? 'failed' : 'completed') : statusOf(state, { failed: 'declined' }),
+      status: state.status === 'completed' ? ((exit !== null && exit !== 0) || killed ? 'failed' : 'completed') : statusOf(state, { failed: 'declined' }),
       commandActions: [{ type: 'unknown', command }], aggregatedOutput: aggregated ?? (state.status === 'error' ? errorText(state) : null), exitCode: exit,
       ...(description ? { description } : {}),
       shell: 'bash',

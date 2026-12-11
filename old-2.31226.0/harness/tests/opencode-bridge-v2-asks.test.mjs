@@ -399,8 +399,8 @@ test('question & elicitation forms: question cards, matched global mcp-elicitati
     fake.state.forms.delete(third.id)
     fake.emit('form.replied', { id: third.id, sessionID: sid, answer: {} })
     await until(() => cards[2].withdrawn === 'Answered.', 'the card withdrawn')
-    // Non-elicitation other kinds have no card yet and are cancelled with OTHER_FORM_V2.
-    const otherKind = fake.form({ sessionID: sid, metadata: { kind: 'websearch.provider' }, fields: [{ key: 'provider', type: 'string' }] })
+    // Other kinds have no card and are cancelled with OTHER_FORM_V2 (websearch.provider has one: v01-fix-D2-opencode-asks.test.mjs).
+    const otherKind = fake.form({ sessionID: sid, metadata: { kind: 'integration.setup' }, fields: [{ key: 'provider', type: 'string' }] })
     await until(() => fake.state.formCancels.length === 2, 'the other kind')
     assert.deepEqual([fake.state.formCancels[1].formID, fake.state.formCancels[1].message], [otherKind.id, OTHER_FORM_V2])
     // Global mcp-elicitation matching an active thread's directory (/w) is bridged to mcpServer/elicitation/request.

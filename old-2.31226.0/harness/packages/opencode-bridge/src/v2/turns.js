@@ -412,16 +412,37 @@ export const THREAD_V2 = {
         this.planCardV2?.abort('Turn interrupted.')
       }
       await this.dropInboxV2(inbox, api)
-      // Nothing was running: an undelivered prompt can close once its inbox entry was deleted.
+      // Nothing was running. An undelivered prompt can close once its inbox entry was deleted. A turn whose prompt was
+      // delivered ran, and its run ended as the Stop was sent: its end, not read yet, closes it with the outcome v2
+      // recorded (as a reload shows it), not as interrupted (stoppedAfterEndV2 when that end never comes).
       if (!interrupted && active && this.activeTurn === active) {
-        this.interrupted = true
-        this.finishTurn()
+        if (!inbox.includes(active.id) && active.kind !== 'shell') this.stoppedAfterEndV2(active)
+        else {
+          this.interrupted = true
+          this.finishTurn()
+        }
       }
       return true
     } finally {
       this.interruptingV2 = null
       setImmediate(() => this.startNext())
     }
+  },
+
+  /**
+   * A Stop that found nothing running in a turn that ran: the execution's end is on its way. Should it not come (the
+   * stream down), the session is read again, which closes a turn v2 no longer runs; one still open and idle after
+   * that is closed as interrupted, as before.
+   */
+  stoppedAfterEndV2(active) {
+    const timer = setTimeout(async () => {
+      if (this.closed || this.activeTurn !== active) return
+      await this.reload().catch((error) => this.bridge.log(`stop reload ${this.id}: ${error?.message ?? error}`))
+      if (this.closed || this.activeTurn !== active || this.busy) return
+      this.interrupted = true
+      this.finishTurn()
+    }, this.bridge.v2.stopSettleMs ?? 1500)
+    timer.unref?.()
   },
 
   /** The bridge's own inputs still in the session's inbox (an interrupt keeps them): deleted, as if never sent. */
