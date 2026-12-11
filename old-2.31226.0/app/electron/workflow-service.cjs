@@ -205,10 +205,16 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   return [...recoveredNotices].filter(([,entry])=>entry.threadId===threadId)
    .map(([file,entry])=>({file,text:entry.text}));
  }
+ // A saved notification the Workflow tool service could not deliver in this run (its session left the running core): the
+ // session's next turn/start carries it, as after a relaunch.
+ function requeueCompletionNotice(file,threadId,text){
+  if(typeof file!=='string'||typeof threadId!=='string'||typeof text!=='string'||!fs.existsSync(file))return;
+  recoveredNotices.set(file,{threadId,text});
+ }
  function completionNoticeDelivered(file){
   recoveredNotices.delete(file);
   try{fs.rmSync(file,{force:true});}catch(error){console.warn('Workflow completion notification not cleared:',error.message);}
  }
- return {list,start,stop,stopSession,member,pause,save,get,dispose,ready,agentIds,orphans,orphanDelivered,storeCompletionNotice,completionNotices,completionNoticeDelivered};
+ return {list,start,stop,stopSession,member,pause,save,get,dispose,ready,agentIds,orphans,orphanDelivered,storeCompletionNotice,completionNotices,completionNoticeDelivered,requeueCompletionNotice};
 }
 module.exports={createWorkflowService,workflowCoreCommand};

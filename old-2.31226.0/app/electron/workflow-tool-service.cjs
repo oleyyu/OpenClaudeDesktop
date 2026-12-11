@@ -87,6 +87,9 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
   // Sessions whose latest turn was started by a scheduled prompt or a Monitor event, not by the user: a workflow it starts
   // is automated, so no earlier typed message is relayed as the request that triggered it (Claude: kind 'automated').
   const automated = new Set();
+  // threadId → texts notice() queued (a Monitor event, a fired scheduled prompt): only the turn that delivers one of
+  // them is automated — queued while the user's own turn runs, it leaves that turn's request and budget alone.
+  const noticeTexts = new Map();
   const delivering = new Set();
   // The plain prompts this service delivered as turns (a fired scheduled prompt), per session: the userMessage item such
   // a turn shows is not the user's own message (observe).
@@ -200,10 +203,25 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     return [...input, reminderItem([reminderTexts(tool).keyword])];
   }
 
+  /**
+   * Finished-run notifications leaving the in-memory queue undelivered (a core switch, a session that isn't this core's
+   * now): their saved copy goes back to workflow-service, so the session's next turn/start carries them
+   * (completionNotices) instead of only the next app launch.
+   */
+  function releaseCompletions(threadId, texts) {
+    for (const text of texts) {
+      const file = completionFiles.get(text);
+      if (!file) continue;
+      completionFiles.delete(text);
+      try { workflowService.requeueCompletionNotice?.(file, threadId, text); } catch { /* still on disk for the next launch */ }
+    }
+  }
+
   function clearSession(threadId) {
     if (typeof threadId !== "string" || !threadId) return;
     const queued = pending.get(threadId);
-    if (Array.isArray(queued)) for (const text of queued) completionFiles.delete(text);
+    if (Array.isArray(queued)) releaseCompletions(threadId, queued);
+    noticeTexts.delete(threadId);
     turns.delete(threadId);
     pending.delete(threadId);
     deliveredTexts.delete(threadId);
@@ -448,9 +466,16 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     for (const text of texts) { delivered.delete(text); delivered.add(text); }
     while (delivered.size > 20) delivered.delete(delivered.values().next().value);
     deliveredTexts.set(threadId, delivered);
+    // A Monitor event or a scheduled prompt among them: this turn is automated (a workflow it starts relays no earlier
+    // typed message and has no "+500k" budget).
+    const fromNotice = noticeTexts.get(threadId);
+    const automatedTurn = !!fromNotice && texts.some((text) => fromNotice.has(text));
+    const wasAutomated = automated.has(threadId);
+    if (automatedTurn) automated.add(threadId);
     try {
       // The session's last turn options (already decorated for its core), with the notification as the input.
       await startTurn(threadId, { ...structuredClone(entry.params), threadId, input: texts.map((text) => ({ type: "text", text, text_elements: [] })) });
+      if (fromNotice) { for (const text of texts) fromNotice.delete(text); if (!fromNotice.size) noticeTexts.delete(threadId); }
       for (const text of texts) {
         const file = completionFiles.get(text);
         if (!file) continue;
@@ -459,8 +484,11 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       }
       return true;
     } catch (error) {
-      if (sessionAllowed(threadId) && turns.get(threadId) === entry) pending.set(threadId, [...texts, ...(pending.get(threadId) ?? [])]);
-      else for (const text of texts) completionFiles.delete(text);
+      if (automatedTurn && !wasAutomated) automated.delete(threadId);
+      // Still this core's session: the texts wait for the next idle moment (a user turn that won the race ends with
+      // turn/completed, which flushes again). Else the saved copies go back to workflow-service for the next turn/start.
+      if (sessionAllowed(threadId)) pending.set(threadId, [...texts, ...(pending.get(threadId) ?? [])]);
+      else { releaseCompletions(threadId, texts); const fromNotice = noticeTexts.get(threadId); if (fromNotice) for (const text of texts) fromNotice.delete(text); }
       console.warn("Workflow notification not delivered yet:", error?.message ?? error);
       return false;
     } finally { delivering.delete(threadId); }
@@ -483,13 +511,15 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     const list = pending.get(threadId) ?? [];
     list.push(text);
     pending.set(threadId, list);
-    automated.add(threadId);
+    const queuedNotices = noticeTexts.get(threadId) ?? new Set();
+    queuedNotices.add(text);
+    noticeTexts.set(threadId, queuedNotices);
     const busy = !!turns.get(threadId)?.params && (delivering.has(threadId) || !!turns.get(threadId)?.active);
     const started = await flush(threadId);
     if (started || busy || !(typeof prompt === "string" && prompt)) return true;
     const waiting = pending.get(threadId) ?? [];
     const index = waiting.lastIndexOf(text);
-    if (index >= 0) waiting.splice(index, 1);
+    if (index >= 0) { waiting.splice(index, 1); if (!waiting.includes(text)) queuedNotices.delete(text); }
     return false;
   }
   /** Whether the session has no turn running or being delivered (and has had a turn in this run, so one can start). */

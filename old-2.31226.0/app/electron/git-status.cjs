@@ -301,11 +301,22 @@ const OWN_WORKTREES = /^(?:.*\/)?\.code\/worktrees(?:\/|$)/;
 async function snapshot(cwd, trace, exec, host) {
   const ctx = await repository(cwd, trace, exec, host);
   if (!ctx) return null;
-  const response = await git(ctx, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], { paths: true });
+  const status = async (untracked) => parseStatus((await git(ctx, ['status', '--porcelain=v1', '-z', `--untracked-files=${untracked}`, '--ignore-submodules=none'], { paths: true })).output);
+  let records, untrackedCollapsed = false;
+  const before = ctx.output;
+  try { records = await status('all'); }
+  catch (error) {
+    // Past the file limit only because of untracked files (node_modules or a .venv made before .gitignore): untracked
+    // directories are listed as one entry each (Git's default), so the tracked changes still show.
+    if (error.code !== 'GIT_FILE_LIMIT' && error.code !== 'GIT_OUTPUT_LIMIT') throw error;
+    ctx.output = before;
+    records = await status('normal');
+    untrackedCollapsed = true;
+  }
   // OpenClaude Desktop's own worktrees inside the repository (.code/worktrees, main.cjs prepare-worktree) are never the main
   // checkout's changes, even where .git/info/exclude predates them (the official status excludes .claude likewise).
   // Filtered here: this query runs with GIT_LITERAL_PATHSPECS, so no exclude pathspec.
-  return { ctx, records: parseStatus(response.output).filter((record) => !OWN_WORKTREES.test(record.path)) };
+  return { ctx, untrackedCollapsed, records: records.filter((record) => !OWN_WORKTREES.test(record.path)) };
 }
 
 const REMOTE = 'refs/remotes/origin/';
@@ -433,7 +444,7 @@ async function workspaceGitStatus(cwd, { preferredBase, trace, platform, userCon
     hasChanges: files.length > 0, workingTreeDirty: records.length > 0, workingTreeFiles: records.length,
     added: files.reduce((sum, file) => sum + file.added, 0), removed: files.reduce((sum, file) => sum + file.removed, 0),
     files: files.length, binaryFiles: files.filter((file) => file.binary).length,
-    untrackedCount: records.filter((record) => record.untracked).length, diffBase: scope.diffBase,
+    untrackedCount: records.filter((record) => record.untracked).length, ...(state.untrackedCollapsed ? { untrackedCollapsed: true } : {}), diffBase: scope.diffBase,
     baseKind: !ctx.head ? 'empty-tree' : scope.diffBase === ctx.head ? 'HEAD' : 'merge-base',
     // The base the Changes scope names ('main → working tree'); null leaves only the HEAD diff.
     scopeBase: scope.baseRef ? scope.base : !branch && ctx.head ? ctx.head.slice(0, 7) : null, fileDetails: files,

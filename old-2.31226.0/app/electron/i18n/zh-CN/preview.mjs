@@ -96,6 +96,7 @@ export default {
   "Enter a URL.": "请输入网址。",
   "Nothing is open in the preview.": "预览中没有打开任何内容。",
   "No .claude/launch.json in this folder yet.": "此文件夹中还没有 .claude/launch.json。",
+  "The .claude/launch.json in this folder is a link outside the project folder. It wasn’t changed.": "此文件夹中的 .claude/launch.json 是指向项目文件夹之外的链接，未作更改。",
   "A custom viewport is 200–4000 pixels wide and tall.": "自定义视口的宽和高需在 200–4000 像素之间。",
   "Unknown viewport preset.": "未知的视口预设。",
   "The preview opens web pages (http and https) and files from this session’s folder.": "预览可以打开网页（http 和 https）以及此会话文件夹中的文件。",

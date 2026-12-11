@@ -223,7 +223,14 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
   const coreProcess = () => getClient?.()?.child ?? null;
   function rememberCore() {
     const child = coreProcess();
-    if (child && !startedWith.has(child)) startedWith.set(child, Object.fromEntries(Object.entries(signatures).map(([kind, signature]) => [kind, signature()])));
+    if (!child || startedWith.has(child)) return;
+    startedWith.set(child, Object.fromEntries(Object.entries(signatures).map(([kind, signature]) => [kind, signature()])));
+    // Before this save starts another relay forwarder: the running core still talks to the one it spawned with
+    // (the current one, as nothing re-exported the connection since), so it stays open until the core exits.
+    if (typeof relayProxy.pin === "function" && typeof child.once === "function" && child.exitCode == null && child.signalCode == null) {
+      const release = relayProxy.pin();
+      child.once("exit", release);
+    }
   }
   function pendingFor(kind) {
     const child = coreProcess();
