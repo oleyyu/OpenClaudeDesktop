@@ -60,23 +60,35 @@ export function previewTurns(turns) {
 /** @param {{ catalog, convert, targets }} modules catalog.mjs, convert.mjs, targets.mjs (or test doubles) */
 export function createOps({ catalog, convert, targets }) {
   const scope = ({ home, env, exclude }) => ({ home, env, exclude: Array.isArray(exclude) ? exclude : [] });
+  // Show more pages through the listing its first page saw (`snapshot`): a rescan sorts by latest activity, so a session
+  // started or continued between two pages would shift the offsets (one row twice, another never shown). A new
+  // listing (no offset) rescans; the latest few snapshots are kept.
+  const snapshots = new Map();
+  let snapshotSeq = 0;
   return {
     async sources({ home, env } = {}) {
       const rows = await catalog.listSources({ home, env });
       return (Array.isArray(rows) ? rows : []).map(row => ({ source: row.source, label: row.label, available: row.available === true,
         experimental: row.experimental === true, roots: (Array.isArray(row.roots) ? row.roots : []).filter(root => typeof root === 'string') }));
     },
-    async list({ home, env, exclude, sources, query, offset = 0, limit = LIST_LIMIT, includeSubagents = false } = {}) {
-      const all = await catalog.listSessions({ ...scope({ home, env, exclude }), ...(query ? { query } : {}), includeSubagents: includeSubagents === true });
-      const found = Array.isArray(all) ? all : [];
-      const counts = {};
-      for (const session of found) counts[session.source] = (counts[session.source] ?? 0) + 1;
-      const wanted = Array.isArray(sources) && sources.length ? new Set(sources) : null;
-      const matching = wanted ? found.filter(session => wanted.has(session.source)) : found;
+    async list({ home, env, exclude, sources, query, offset = 0, limit = LIST_LIMIT, includeSubagents = false, snapshot } = {}) {
       const from = Number.isInteger(offset) && offset > 0 ? offset : 0;
+      let id = from > 0 && typeof snapshot === 'string' && snapshots.has(snapshot) ? snapshot : null;
+      if (!id) {
+        const all = await catalog.listSessions({ ...scope({ home, env, exclude }), ...(query ? { query } : {}), includeSubagents: includeSubagents === true });
+        const found = Array.isArray(all) ? all : [];
+        const counts = {};
+        for (const session of found) counts[session.source] = (counts[session.source] ?? 0) + 1;
+        const wanted = Array.isArray(sources) && sources.length ? new Set(sources) : null;
+        const matching = wanted ? found.filter(session => wanted.has(session.source)) : found;
+        id = `snapshot-${++snapshotSeq}`;
+        snapshots.set(id, { matching, counts, all: found.length });
+        while (snapshots.size > 4) snapshots.delete(snapshots.keys().next().value);
+      }
+      const { matching, counts, all } = snapshots.get(id);
       const size = Number.isInteger(limit) && limit > 0 ? Math.min(limit, LIST_MAX) : LIST_LIMIT;
       const sessions = matching.slice(from, from + size);
-      return { sessions, total: matching.length, counts, all: found.length, offset: from, hasMore: from + sessions.length < matching.length };
+      return { sessions, total: matching.length, counts, all, offset: from, hasMore: from + sessions.length < matching.length, snapshot: id };
     },
     async preview({ key, home, env, exclude } = {}) {
       const session = await catalog.readSession(key, scope({ home, env, exclude }));

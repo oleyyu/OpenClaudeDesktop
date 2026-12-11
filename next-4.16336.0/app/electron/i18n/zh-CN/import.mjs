@@ -72,7 +72,7 @@ export default {
   'Each conversation becomes a new session. You can keep this window open while it works.': '每个对话会成为一个新会话，导入期间请保持此窗口打开。',
   '{count} conversation couldn’t be imported.': '有 {count} 个对话导入失败。',
   '{count} conversations couldn’t be imported.': '有 {count} 个对话导入失败。',
-  'They are in the sidebar now.': '它们已经出现在侧栏里。',
+  'They are in the sidebar now.': '它们已经出现在侧边栏里。',
   'Importing…': '正在导入…',
   'Waiting': '等待中',
   'Not imported': '未导入',

@@ -502,6 +502,14 @@ export function composerUsageNotice(limits, {core = 'Codex', locale, now = Date.
  return {kind: 'usage', level: percent >= 90 ? 'danger' : 'warning', summary, details: reset, dismissKey: `usage:${fullest.slot}:${fullest.window.resetsAt ?? ''}`, reset: false,
   window: minutes === 300 ? '5h' : minutes === 10080 ? '7d' : fullest.slot, threshold: percent >= 90 ? 90 : COMPOSER_USAGE_THRESHOLD, validUntil: finite(fullest.window.resetsAt) ? fullest.window.resetsAt : 0};
 }
+// When the plan limits next need reading again: the soonest window reset still ahead (ms), or null. The composer band
+// counts down to it and then shows the official "Resetting…" (usage-countdown CQ), which waits for the host to read the
+// limits again; nothing else re-reads them without a turn.
+export function nextUsageResetAt(limits, now = Date.now()) {
+ const resets = limitEntries(limits).entries.flatMap(([, snapshot]) => ['primary', 'secondary'].map(slot => snapshot?.[slot]?.resetsAt))
+  .filter(value => finite(value) && value * 1000 > now).map(value => value * 1000);
+ return resets.length ? Math.min(...resets) : null;
+}
 // W14-code r8 r8c-01 / r8c-02: where the Code usage band's dismissals persist. An approaching window's goes to
 // localStorage under c2ad44bb9 r's key (`epitaxy-usage-limit-approaching-dismissed-v3:${org ?? ""}`; no account here, so
 // the bare ":" suffix) as a map {[window]: {validUntil, threshold}} (tL `z((e) => ({...e, [k ?? ""]: {validUntil: L,

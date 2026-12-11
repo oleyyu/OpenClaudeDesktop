@@ -87,8 +87,10 @@ export function SourceSlashMenu({commands,selected,onSelect,onHover,onDismiss,id
   :(({command:c,index:i})=><div key={key} id={`${id}-${i}`} role="menuitem" tabIndex={-1} data-highlighted={selected===i?'':undefined} onMouseMove={()=>{if(i!==selected){mouseSelection.current=i;onHover(i);}}} onClick={()=>onSelect(c.id)}><span className="slash-label"><Match text={c.id} query={query}/>{c.matchedAlias&&<span className="slash-alias"> (<Match text={c.matchedAlias} query={query}/>)</span>}</span>{c.subtitle&&<span className="slash-subtitle"><span className="sr-only">, </span>{t(c.subtitle)}</span>}</div>)(entry);
  const description=active?.skillDescription||active?.description||undefined,hasDescription=!!(description||active?.sourcePluginName||active?.sourceRepo);
  const doc=editorRef?.current?.ownerDocument||document;
+ // D-04 (ui-display-bugcheck 12-10): data-surface="popover" + --cds-page-bg take the official popover surface (dark #303030)
+ // like every menu portal (source-menu.jsx portalStyle); the official CSS keys surface-3 on [data-surface=popover].
  return createPortal(<>
-  <div ref={ref} id={id} role="menu" aria-label={t('Slash commands')} className="source-slash-menu cds-root" data-positioning={editorRef?.current?.getCaretViewportRect?"editor-coordinates":"textarea-mirror"} style={{visibility:'hidden'}} onMouseDown={e=>e.preventDefault()}>
+  <div ref={ref} id={id} role="menu" aria-label={t('Slash commands')} className="source-slash-menu cds-root" data-surface="popover" data-positioning={editorRef?.current?.getCaretViewportRect?"editor-coordinates":"textarea-mirror"} style={{visibility:'hidden','--cds-page-bg':'var(--cds-surface-3)'}} onMouseDown={e=>e.preventDefault()}>
    <div ref={bodyRef} className="source-slash-body scroll-fade-y">
     {/* c5cd1b4dc :3586-3700 + ccc334009 z/G: section headers, the skill rows (an overriding row's 'Custom command'
         subtitle sits at the right, ml-auto pl-2 caption muted, read out after the name), and the loading skeleton

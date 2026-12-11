@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { SourceSettingsButton } from './source-settings-button.jsx';
 import { t, getLocale } from '../electron/i18n/index.mjs';
+import { coreForEngine } from '../electron/core-registry.mjs';
 
 const isMacClient = () => {
   const plat = globalThis.navigator?.platform || globalThis.navigator?.userAgent || '';
@@ -91,7 +92,17 @@ export function AntigravityWakeUpStatus({ status, enabled, checking, onCheckNow 
   );
 }
 
-export function antigravityWakeUpGroup({ config, shownValue, save, status, checking, onCheckNow, SettingSwitch }) {
+// D-09: the wake-up service runs whichever core is running (main.cjs starts it at launch and it drives the agy CLI on
+// its own), but it only ever touches the Antigravity quota. The Antigravity core's Usage page carries it next to that
+// quota; any other core's Usage page is about that core, so there it lives on Desktop app › System ('general'), still
+// reachable to turn it off, with a note that it doesn't depend on the running core.
+export function antigravityWakeUpTab(engine) {
+  const id = typeof engine === 'string' ? engine : engine?.engine;
+  return coreForEngine(id).id === 'antigravity' ? 'usage' : 'general';
+}
+
+export function antigravityWakeUpGroup({ config, shownValue, save, status, checking, onCheckNow, SettingSwitch, engine }) {
+  const tab = antigravityWakeUpTab(engine);
   const enabled = shownValue('antigravityWakeUp', config?.antigravityWakeUp) === true;
   const systemSleep = shownValue('antigravityWakeUpSystemSleep', config?.antigravityWakeUpSystemSleep) !== false;
   const isMac = status?.platform ? status.platform === 'darwin' : isMacClient();
@@ -115,6 +126,8 @@ export function antigravityWakeUpGroup({ config, shownValue, save, status, check
     },
   ];
 
+  // D-08: the child only applies while the wake-up is on (antigravity-wakeup.cjs reads it only then), so it is disabled
+  // while the parent is off, as the official Computer use child (Unhide apps: `disabled: !v`), keeping its own value.
   if (isMac) {
     rows.push({
       id: 'antigravityWakeUpSystemSleep',
@@ -125,7 +138,7 @@ export function antigravityWakeUpGroup({ config, shownValue, save, status, check
         <SettingSwitch
           label={t('Wake Mac from system sleep')}
           checked={systemSleep}
-          disabled={unsupported}
+          disabled={unsupported || !enabled}
           onChange={(value) => save('antigravityWakeUpSystemSleep', value)}
         />
       ),
@@ -134,8 +147,9 @@ export function antigravityWakeUpGroup({ config, shownValue, save, status, check
   }
 
   return {
-    tab: 'usage',
+    tab,
     title: 'Antigravity 5-hour wake-up',
+    ...(tab === 'usage' ? {} : { description: t('Keeps your Antigravity quota on its 5-hour schedule whichever core is running.') }),
     showErrorReason: true,
     rows,
   };

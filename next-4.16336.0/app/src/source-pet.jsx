@@ -29,10 +29,45 @@ export function SourcePet({ replayToken, listeningLoop = false, className, repla
       </div>
     );
   }
-  return <ClawdLaptop replayToken={replayToken} listeningLoop={listeningLoop} className={className} replayOnClick={replayOnClick} animationUrl={animationUrl} />;
+  return <ClawdLaptop replayToken={replayToken} listeningLoop={listeningLoop} className={className} replayOnClick={replayOnClick} animationUrl={animationUrl} movable={replayOnClick} />;
 }
 
-function ClawdLaptop({ replayToken, listeningLoop = false, className, replayOnClick = false, animationUrl }) {
+// The official web build's start-card drag (code-pack-68641 SkP): once the browser is idle, load dragClawd
+// (src/clawd-drag.mjs, tag "clawd_drag"); a left-button press on Clawd hands the pointer to it. While Clawd is carried or
+// flying home (onLift .. onLand) the start card's own Clawd is hidden. Off under reduced motion, like the official canMove.
+let dragModulePromise;
+const loadDragModule = () => dragModulePromise ??= import("./clawd-drag.mjs");
+function useClawdDrag(enabled) {
+  const [isAway, setIsAway] = useState(false);
+  const module = useRef(null);
+  const stop = useRef(null);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let canceled = false;
+    const load = () => loadDragModule().then((loaded) => { if (!canceled) module.current = loaded; }, () => {});
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(load, { timeout: 2000 }) : window.setTimeout(load, 200);
+    return () => {
+      canceled = true;
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else window.clearTimeout(idle);
+      stop.current?.();
+      stop.current = null;
+    };
+  }, [enabled]);
+  if (!enabled) return { isAway: false, onPointerDown: undefined };
+  const onPointerDown = (event) => {
+    const box = event.currentTarget;
+    if (!module.current || event.button !== 0) return;
+    stop.current?.();
+    stop.current = module.current.dragClawd(event.nativeEvent, {
+      box,
+      onLift: () => setIsAway(true),
+      onLand: () => setIsAway(false),
+    });
+  };
+  return { isAway, onPointerDown };
+}
+
+function ClawdLaptop({ replayToken, listeningLoop = false, className, replayOnClick = false, animationUrl, movable = false }) {
   const container = useRef(null);
   const animation = useRef(null);
   const previousToken = useRef(replayToken);
@@ -90,12 +125,14 @@ function ClawdLaptop({ replayToken, listeningLoop = false, className, replayOnCl
     if (!reduceMotion) animation.current?.goToAndPlay(0, true);
   }, [replayToken, reduceMotion]);
 
+  const drag = useClawdDrag(movable && replayOnClick && !reduceMotion);
   const replay = () => { if (!reduceMotion) animation.current?.goToAndPlay(0, true); };
   const drawn = <span className={`sc-pet-animation ${replayOnClick ? "w-full h-full" : className ?? ""}`} ref={container} data-ready={ready || undefined} />;
   if (!replayOnClick) return drawn;
   return (
-    <button type="button" tabIndex={-1} aria-hidden="true" data-clawd="" className={`${className ?? ""} ${clawdReplayButtonClassName}`}
-      onMouseDown={(event) => event.preventDefault()} onClick={replay}>
+    <button type="button" tabIndex={-1} aria-hidden="true" data-clawd="" data-clawd-movable={drag.onPointerDown ? "" : undefined}
+      className={`${className ?? ""} ${clawdReplayButtonClassName}`} style={drag.isAway ? { visibility: "hidden" } : undefined}
+      onPointerDown={drag.onPointerDown} onMouseDown={(event) => event.preventDefault()} onClick={replay}>
       {drawn}
     </button>
   );

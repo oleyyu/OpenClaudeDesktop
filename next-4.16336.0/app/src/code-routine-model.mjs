@@ -13,7 +13,8 @@
 //   createCodeLocalSessions(...)    the LocalSessions / FileSystem methods the host has: start (Run now through the main
 //                                   process runner), getLocalBranches, getDetectedProjects, browseFolder, isGitRepo.
 //   codeRoutineSessions(...)        the CCD sessions store rows (shared-8 Q) the detail's History reads.
-//   routineHrefTarget(href)         a routines link / router push as the page's selection.
+//   routineHrefTarget(href)         a routines link / router push as the page's selection (and its ?edit=true).
+//   archiveRoutineSessions(...)     a deleted task's sessions archived (the delete confirm's promise).
 import { sessionArchived, sessionName } from './sidebar-model.js';
 import { sessionTimestampMs } from './home-model.mjs';
 import { latestTurnError, ownerThreadId } from './state.js';
@@ -115,9 +116,31 @@ async function approvedFolder(call, folder) {
   return typeof real === 'string' && real ? real : folder;
 }
 
+// ui-bugcheck routines-2: the delete confirm (cbd6c85c8 "Any sessions from this routine will be archived.") archives
+// the task's sessions, as the Cowork page does (source-routines.jsx archiveTaskSessions): every run's session and every
+// session whose metadata names the task, except a run still going (it keeps its session) and a session the host knows
+// as archived or active. `known` is the host's { sessions, metadata } (sessions undefined: every run's session is sent).
+// Each goes through thread/archive (main.cjs announces the session-list change to every window); failures are skipped.
+export async function archiveRoutineSessions(call, task, known = {}) {
+  if (!task) return [];
+  const sessions = Array.isArray(known?.sessions) ? new Map(known.sessions.map((session) => [session?.id, session])) : null;
+  const busy = new Set((task.runs ?? []).filter(running).map((run) => run.threadId));
+  const ids = [...(task.runs ?? []).map((run) => run?.threadId),
+    ...Object.entries(known?.metadata ?? {}).filter(([, meta]) => meta?.scheduledTaskId === task.id).map(([id]) => id)];
+  const threads = [...new Set(ids.filter((id) => typeof id === 'string' && id && !busy.has(id)))].filter((id) => {
+    if (!sessions) return true;
+    const session = sessions.get(id);
+    return !!session && !sessionArchived(session) && session.status?.type !== 'active';
+  });
+  await Promise.all(threads.map((threadId) => Promise.resolve()
+    .then(() => call('rpc', { method: 'thread/archive', params: { threadId } })).catch(() => {})));
+  return threads;
+}
+
 // CCDScheduledTasks over local-routines (kind 'code'). `subscribe(handler)` is the renderer's desktop event stream;
-// `executionProfile()` the host's current model / permission; `onRows(rows)` receives every list the page reads.
-export function createCodeRoutinesBridge({ call, subscribe = () => () => {}, executionProfile = () => ({}), onRows = () => {} }) {
+// `executionProfile()` the host's current model / permission; `onRows(rows)` receives every list the page reads;
+// `sessions()` the host's current { sessions, metadata } (the sessions a deleted task's runs started).
+export function createCodeRoutinesBridge({ call, subscribe = () => () => {}, executionProfile = () => ({}), onRows = () => {}, sessions = () => undefined }) {
   let rows = [];
   const load = async () => {
     const list = await call('local-routines', { action: 'list', kind: 'code' });
@@ -138,11 +161,15 @@ export function createCodeRoutinesBridge({ call, subscribe = () => () => {}, exe
       const cwd = data.cwd && data.cwd !== previous.cwd ? await approvedFolder(call, data.cwd) : data.cwd;
       return codeScheduledTask(await call('local-routines', codeScheduledTaskRequest({ ...data, cwd }, previous, executionProfile())));
     },
-    // 'deleted' removes the task (the host keeps the task's sessions; there are no task files, so removeFiles has
-    // nothing to remove); 'enabled' / 'disabled' toggle it.
+    // 'deleted' removes the task, then archives its sessions (archiveRoutineSessions; there are no task files, so
+    // removeFiles has nothing to remove); the task's runs are reread first so a run that ended since the last list counts.
+    // 'enabled' / 'disabled' toggle it.
     async updateScheduledTaskStatus(id, status) {
-      if (status === 'deleted') await call('local-routines', { action: 'delete', id });
-      else if (status === 'enabled' || status === 'disabled') await call('local-routines', { action: 'toggle', id, enabled: status === 'enabled' });
+      if (status === 'deleted') {
+        const task = await load().then(() => rows.find((entry) => entry.id === id), () => rows.find((entry) => entry.id === id));
+        await call('local-routines', { action: 'delete', id });
+        await archiveRoutineSessions(call, task, sessions() ?? {});
+      } else if (status === 'enabled' || status === 'disabled') await call('local-routines', { action: 'toggle', id, enabled: status === 'enabled' });
       else return false;
       return true;
     },
@@ -245,7 +272,18 @@ export const codeRoutineModels = (models) => (Array.isArray(models) ? models : [
 // Routines links and router pushes: the Code routines base (shared-52 UP: /code/routines, or /epitaxy/scheduled in the
 // desktop shell) and the scheduled-task base (Rc). `{ id }` selects a task ("new-local" is the local create page),
 // `{ id: null }` the list; anything else (-1, foreign paths) is not a routines destination.
+// A task's `search` keeps the routine query the page reads (ui-bugcheck routines-1: shared-62 gu, the card menu's
+// `?edit=true` that cdbc75b4b Qt opens the edit form from); other query keys are dropped.
 const ROUTINE_BASES = ['/code/routines', '/epitaxy/scheduled', '/scheduled-task'];
+const ROUTINE_PARAMS = ['edit'];
+function routineSearch(href) {
+  const query = /\?([^#]*)/.exec(href)?.[1];
+  if (!query) return '';
+  const all = new URLSearchParams(query), kept = new URLSearchParams();
+  for (const key of ROUTINE_PARAMS) if (all.has(key)) kept.set(key, all.get(key));
+  const text = kept.toString();
+  return text ? `?${text}` : '';
+}
 export function routineHrefTarget(href) {
   if (href === -1) return { id: null };
   if (typeof href !== 'string') return null;
@@ -255,7 +293,10 @@ export function routineHrefTarget(href) {
     if (path.startsWith(`${base}/`)) {
       const rest = path.slice(base.length + 1);
       if (!rest || rest.includes('/')) return null;
-      try { return { id: decodeURIComponent(rest) }; } catch { return null; }
+      let id;
+      try { id = decodeURIComponent(rest); } catch { return null; }
+      const search = routineSearch(href);
+      return { id, ...(search && { search }) };
     }
   }
   return null;

@@ -2,7 +2,7 @@ import { createHighlighterCoreSync } from "@shikijs/core";
 import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
 import { grammarLoaders } from "./highlight-grammar-loaders.mjs";
 import { lightTheme, darkTheme } from "./highlight-themes.mjs";
-import { LANGUAGE_ALIASES } from "./pierre-shiki-stream-worker.mjs";
+import { LANGUAGE_ALIASES } from "./pierre-language-aliases.mjs";
 import {
   K as isPlainTextFile,
   U as renderFileAST,

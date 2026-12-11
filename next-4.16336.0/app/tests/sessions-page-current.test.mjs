@@ -57,7 +57,8 @@ test('page scopes active and archived records and sorts each by original update 
 });
 test('Code page search covers titles, remains scoped to the surface and is case-insensitive',()=>{
   assert.deepEqual(ids(sessionPageRows(sessions,{query:'  LIVE  '})),['live']);assert.deepEqual(ids(sessionPageRows(sessions,{query:'Stored'})),[]);
-  assert.deepEqual(ids(sessionPageRows(sessions,{query:'stored',surface:'archived'})),['archive']);assert.deepEqual(ids(sessionPageRows([{id:'x',preview:'not a title'}],{query:'not a title'})),[]);
+  assert.deepEqual(ids(sessionPageRows(sessions,{query:'stored',surface:'archived'})),['archive']);assert.deepEqual(ids(sessionPageRows([{id:'x',preview:'Unnamed thread'}],{query:'unnamed'})),['x']);
+  assert.deepEqual(ids(sessionPageRows([{id:'y',name:'Named',preview:'hidden preview'}],{query:'hidden'})),[]);
 });
 test('row projection uses actual local unread, running, archive and repository state',()=>{
   const context={state:{active:{live:'turn'}},metadata:{live:{unread:true,pinned:true}},repoIdentities:{'/repo':{isRepo:true,name:'test',owner:'owner'}}};

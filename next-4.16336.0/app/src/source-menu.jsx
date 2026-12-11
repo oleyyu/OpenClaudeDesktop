@@ -152,6 +152,9 @@ export function menuContextMenuHandler(contextMenuGuard, onContextMenu) {
   return undefined;
 }
 
+// D-10: the --available-height the positioner sets while it measures a popup's own (unclamped) height.
+const UNCLAMPED_MEASURE_HEIGHT = 100000;
+
 // Hx (shared-frame): Vx row height, and the scroll body's max-height for maxVisibleItems.
 const MENU_ROW_HEIGHT = "max(var(--cds-h-control), var(--cds-leading-body))";
 export function menuListMaxHeight(maxVisibleItems, hasHeader) {
@@ -325,6 +328,14 @@ function PopupImpl({
       const keep = stableWhileOpen && !point ? stable.current : null;
       const placed = keep?.placed ?? null;
       const hold = !!placed && (placed.side === "top" || (placed.side !== "bottom" && placed.align === "end"));
+      // D-10 (ui-display-bugcheck 12-10): measure the popup at its own height, not at the --available-height an
+      // earlier pass clamped it to (.smenu-popup max-height). Rows that arrive after opening (the session menu's
+      // "Continue in" once the core list loads) grow a popup already capped at the first side's room, so the
+      // ResizeObserver pass measured exactly that cap and never flipped. A huge value (not removal) keeps
+      // min(var(--available-height), Npx) caps of consumers valid; scroll offsets the unclamped layout drops are
+      // put back once the real value is set below.
+      const scrolled = [...popup.querySelectorAll(".smenu-body")].filter((node) => node.scrollTop > 0).map((node) => [node, node.scrollTop]);
+      positioner.style.setProperty("--available-height", `${UNCLAMPED_MEASURE_HEIGHT}px`);
       if (keep) {
         const height = popup.getBoundingClientRect().height;
         keep.height = hold && keep.height !== undefined && height <= keep.height ? keep.height : height;
@@ -343,6 +354,7 @@ function PopupImpl({
       positioner.style.top = `${result.top}px`;
       positioner.style.setProperty("--available-height", `${result.availableHeight}px`);
       positioner.style.setProperty("--available-width", `${result.availableWidth}px`);
+      for (const [node, top] of scrolled) if (node.scrollTop !== top) node.scrollTop = top;
       positioner.style.visibility = "";
       for (const node of [positioner, popup]) { node.setAttribute("data-side", result.side); node.setAttribute("data-align", result.align); }
       if (keep && (placed?.side !== result.side || placed?.align !== result.align)) {
@@ -502,7 +514,11 @@ function PopupImpl({
       "data-cds-surface": "surface-3", "data-cds-popup": "",
     } : {}),
   }), [anchor, menuDensity, officialPortal]);
-  const portalStyle = { "--cds-portal-z": layer.z, "--cds-layer-base": layer.layerBase, ...(officialPortal ? { "--cds-page-bg": "var(--cds-surface-3)" } : {}) };
+  // D-04 (ui-display-bugcheck 12-10): every menu portal takes the official popover surface (shared-frame of() passes
+  // surface ym.popover to all menus, ro() writes --cds-page-bg: var(--cds-surface-3)); the official CSS
+  // [data-cds-portal][style*="var(--cds-surface-3)"] maps surface-3 to --cds-surface-popover from this inline style, so
+  // dark menus sit on #303030 like the model picker. Only the surface: density and the other officialPortal parts stay.
+  const portalStyle = { "--cds-portal-z": layer.z, "--cds-layer-base": layer.layerBase, "--cds-page-bg": "var(--cds-surface-3)" };
   const listMaxHeight = menuListMaxHeight(maxVisibleItems, !!header);
   const body = (
     <div className="smenu-body scroll-fade-y" data-after-header={header ? "" : undefined} data-cds-sheet-scroll={sheet ? "" : undefined}

@@ -2223,7 +2223,10 @@ function PluginsPage({ store, threadId, cwd, call, focus, onUseSkill, onRevealPa
   const [show,setShow]=useState("all"),[sort,setSort]=useState(DEFAULT_SORT);
   const pluginOps=snapshot.pluginOps||{install:null};
   const [ownedDetail,setOwnedDetail]=useState(null),[ownedError,setOwnedError]=useState(null);
-  const [skillPath,setSkillPath]=useState(focus?.skillPath||null),[toggling,setToggling]=useState(false),[toggleError,setToggleError]=useState('');
+  const [skillPath,setOpenSkillPath]=useState(focus?.skillPath||null),[toggling,setToggling]=useState(false),[toggleError,setToggleError]=useState('');
+  // A switch failure belongs to the skill it was made on: opening, leaving or switching the skill (or plugin) clears it,
+  // as the Skills page's openRow / onBack do.
+  const setSkillPath=(next)=>{setToggleError('');setOpenSkillPath(next);};
   const request = useRef(0);
   // `call` must not be an effect dependency: App re-renders on every streamed
   // token, and a fresh arrow there would reset `detail` and re-issue
@@ -2234,7 +2237,7 @@ function PluginsPage({ store, threadId, cwd, call, focus, onUseSkill, onRevealPa
   // A native core's marketplaces (plugin/list) feed the Available section.
   useEffect(() => { if (copy.nativePlugins) { store.loadPluginCatalog?.({ cwd }); store.loadMarketplaces?.(); } else if (copy.pluginCatalog) store.loadPluginCatalog?.({ cwd }); }, [store, cwd, copy.nativePlugins, copy.pluginCatalog]);
   useLoadFailureLog("plugins", status, error);
-  useEffect(() => {setSkillPath(focus?.skillPath||null);setToggleError('');},[focus]);
+  useEffect(() => {setOpenSkillPath(focus?.skillPath||null);setToggleError('');},[focus]);
   const shown = useMemo(() => filterPlugins(rows, { query }), [rows, query]);
   const current = selected ? rows.find((row) => row.id === selected) : null;
   const detail=ownedDetail?.id===current?.id?ownedDetail?.value:null;

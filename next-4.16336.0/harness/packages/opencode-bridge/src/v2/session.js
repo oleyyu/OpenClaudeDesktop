@@ -29,7 +29,8 @@ import { splitModel, variantOf } from '../models.js'
 import { appToolsPrefix } from '../app-tools.js'
 import { mergeConfigEntries, skillResourcesV2 } from './config.js'
 import { v2Paths } from './db.js'
-import { toV1Session } from './history.js'
+import { readMessages, toV1Session } from './history.js'
+import { restoreFilesV2 as restoreFilesPlan } from './restore-files.js'
 import { newSessionId } from './live.js'
 import { BROWSER_SKILL_V2, browserGroupOffV2, isKernelBrowserSkillV2, sessionRulesV2 } from './rules.js'
 
@@ -160,6 +161,33 @@ export const BRIDGE_V2 = {
     }
     await thread.reload()
     return { thread: thread.threadObject(), turnsBackwardsCursor: null, itemsBackwardsCursor: null }
+  },
+
+  /**
+   * codeDesktop/thread/restoreFiles on 2.x (capabilities.rewindCodeOnly; restore-files.js): the files the turns from
+   * beforeTurnId on changed go back, the conversation stays. {dryRun} lists them; {expectedFiles} refuses when the plan
+   * holds a file the user wasn't shown.
+   */
+  async restoreFilesV2(params) {
+    const thread = await this.openThread(this.requireId(params.threadId))
+    if (thread.busy || thread.activeTurn) throw new RpcError(-32600, 'Wait for the current turn to finish before rewinding.')
+    const turns = thread.turns()
+    const index = turns.findIndex((turn) => turn.id === params.beforeTurnId)
+    if (index < 0) throw invalidParams('Unknown beforeTurnId.')
+    const messageID = this.turnMessageV2(thread, turns[index])
+    if (!messageID) throw invalidParams('That turn has nothing to rewind to.')
+    const api = await this.v2Api()
+    let result
+    try {
+      result = await restoreFilesPlan({ api, readMessages, sessionID: thread.sessionID, messageID, cwd: thread.cwd, dryRun: params.dryRun === true,
+        expectedFiles: Array.isArray(params.expectedFiles) ? params.expectedFiles : null })
+    } catch (error) {
+      if (error?.invalidParams) throw invalidParams(error.message)
+      if (error?.busy || error?.status === 409) throw new RpcError(-32600, error?.busy ? error.message : 'Wait for the current turn to finish before rewinding.')
+      throw error
+    }
+    if (result.restored) await thread.reload()
+    return result
   },
 
   /**

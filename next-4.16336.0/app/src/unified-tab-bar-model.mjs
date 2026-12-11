@@ -6,17 +6,19 @@ export const UNIFIED_TAB_ICONS = Object.freeze({
   preview: "Globe",
   tasks: "AgentsSimple",
   file: "File",
-  changes: "FileDiff",
-  terminal: "Terminal",
-  plan: "Documentation",
+  // Official pane-kind icon map (ion-dist cc44b66a7 `M`): diff → ChangesPlusMinus, terminal → CommandLinePrompt,
+  // plan → Checklist. Names must exist in the CDS glyph table or CdsIcon renders an empty span.
+  changes: "ChangesPlusMinus",
+  terminal: "CommandLinePrompt",
+  plan: "Checklist",
 });
 
 const PANE_TAB_DEFS = Object.freeze({
   preview: { kind: "preview", labelKey: "New tab", icon: "Globe" },
   tasks: { kind: "tasks", labelKey: "Background tasks", icon: "AgentsSimple" },
-  changes: { kind: "changes", labelKey: "Changes", icon: "FileDiff" },
-  terminal: { kind: "terminal", labelKey: "Terminal", icon: "Terminal" },
-  plan: { kind: "plan", labelKey: "Plan", icon: "Documentation" },
+  changes: { kind: "changes", labelKey: "Changes", icon: UNIFIED_TAB_ICONS.changes },
+  terminal: { kind: "terminal", labelKey: "Terminal", icon: UNIFIED_TAB_ICONS.terminal },
+  plan: { kind: "plan", labelKey: "Plan", icon: UNIFIED_TAB_ICONS.plan },
 });
 
 const basename = (path) => String(path ?? "").split(/[\\/]/).filter(Boolean).at(-1) || String(path ?? "");
@@ -118,6 +120,19 @@ export function reorderUnifiedTab(tabs, tabId, toIndex) {
   const next = ids.slice();
   next.splice(to, 0, ...next.splice(from, 1));
   return next;
+}
+
+/**
+ * Classifies how closing a unified tab should be dispatched:
+ * - file tab -> close the file path
+ * - synthetic New tab placeholder -> dismiss the placeholder (preview pane is not open)
+ * - real pane tab -> close that pane (and dismiss New tab placeholder if closing preview)
+ */
+export function unifiedTabCloseAction(tab) {
+  if (!tab) return null;
+  if (tab.kind === "file") return { kind: "file", path: tab.path };
+  if (tab.kind === "new-tab") return { kind: "dismiss-new-tab" };
+  return { kind: "pane", pane: tab.pane, dismissNewTab: tab.pane === "preview" };
 }
 
 /**

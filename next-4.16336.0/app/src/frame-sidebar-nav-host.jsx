@@ -152,6 +152,10 @@ export function officialPathname({ mode, section = null, current = null, routine
   // U-12: the Cowork rail's Artifacts row is shared-21 "cowork-artifacts" (href shared-62 xu "/cowork-artifact"; LN lights it on
   // that exact pathname); "/artifacts" is the chorus row's, not drawn on this host.
   if (section === "artifacts") return "/cowork-artifact";
+  // ui-display-bugcheck-20261210 D-05: the Chats / Tasks page (View all) is shared-57 ov "/chats", the inverse of the
+  // "/chats" → showSessionsPage mapping below; LN lights no rail row there (before, the open session's `/cowork/${id}` or
+  // "/new" stayed published, so that row kept data-selected / aria-current=page on the list page).
+  if (section === "sessions") return "/chats";
   // U-03: an open Chat / Cowork session is its rail row's href (shared-92 tw, kind "cowork": `/cowork/${id}`), so the row is lit.
   return current ? `/cowork/${encodeURIComponent(current)}` : "/new";
 }
@@ -234,7 +238,9 @@ const tanStackRouter = Object.freeze({
 //     when idle). The host's facts come from main.jsx's engine state (officialSessionLive below), not from the session record.
 export function officialLocalSession(session, meta = {}, live = {}) {
   return {
-    sessionId: session.id, cwd: session.cwd, originCwd: session.originCwd ?? session.cwd,
+    // A worktree session's repository is in its metadata (main.cjs thread/start: worktreeOrigins → sessionMetadata.originCwd);
+    // the core thread only knows the worktree folder, and the official nav groups and names rows by `originCwd || cwd`.
+    sessionId: session.id, cwd: session.cwd, originCwd: meta.originCwd ?? session.originCwd ?? session.cwd,
     isRunning: !!live.running, turnRunning: !!live.running,
     pendingToolPermissions: live.pendingToolPermissions,
     createdAt: timestampMs(session.createdAt ?? session.updatedAt), lastActivityAt: timestampMs(session.updatedAt ?? session.createdAt),

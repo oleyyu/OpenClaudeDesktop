@@ -85,7 +85,7 @@ import { SourceMenu } from "./source-menu.jsx";
 import { fileViewerMenuItems, fileTabsToRight, insertFileTab, reorderFileTab, tabRelativePath } from "./file-tab-menu-model.mjs";
 import { SourceFileTabs } from "./source-file-tabs.jsx"; // W12c files-tabbar
 import { SourceUnifiedTabBar } from "./source-unified-tabs.jsx";
-import { buildUnifiedTabs, fileTabId, reorderUnifiedTab } from "./unified-tab-bar-model.mjs";
+import { buildUnifiedTabs, fileTabId, reorderUnifiedTab, unifiedTabCloseAction } from "./unified-tab-bar-model.mjs";
 import { fileContextMenu, multiFileContextMenu, fileCopyChoices, fileLinkLabel } from "./file-context-menu-model.mjs";
 import { CurrentSessionIdContext, useFileGone, inMultiSelection, openWhenChecked } from "./file-gone-menu.mjs"; // R3-files FT-05
 import { SourceSessionFileViewer, FILE_VIEWER_LABELS } from "./source-file-viewer.jsx";
@@ -169,6 +169,7 @@ import { formatTokenCount } from "./usage-cost-model.mjs";
 import { PaneWindowDragStrip, usePaneWindowHeaderProps } from "./pane-window-header.jsx";
 import { useDiffFileListPosition, writeDiffFileListPosition } from "./diff-file-list-position.mjs";
 import { filePositionMenuItem } from "./changes-menu-model.mjs"; // panes-04 fix2: ce12b3e72 Fo("files")
+import { useChangesOverview } from "./source-diff-overview.jsx"; // Diff overview (18.57950.2 DiffOverviewButton + card)
 
 // Source chain and deliberate Codex adaptations: analysis/source-session-batch1.md.
 const desktopCall = (action, params) =>
@@ -1824,6 +1825,7 @@ function FilePane({
   }, [tab, diffError]);
   const [entries, setEntries] = useState(null);
   const [fileTabs, setFileTabs] = useViewState(view, onViewChange, "fileTabs", []);
+  const [unifiedNewTabHidden, setUnifiedNewTabHidden] = useViewState(view, onViewChange, "unifiedNewTabHidden", false);
   useLayoutEffect(() => {
     if (!fileViewSettings.previewTabs && fileTabs.some(file => file.preview === true))
       setFileTabs(files => files.map(file => file.preview === true ? { ...file, preview: false } : file));
@@ -2417,6 +2419,10 @@ function FilePane({
   // hh / Rn: the session's latest review findings as the Changes subheader and inline cards, over the session review
   // store the transcript's findings card writes (R4f-findings-store: source-pane-review.jsx useChangesPaneReview).
   const { diffReview, reviewBar } = useChangesPaneReview({ sessionId, review, cwd, enabled: tab === "changes", pane, content: diffView.patch });
+  // Diff overview: the toolbar's Explain changes button and the overview card above the diff (source-diff-overview.jsx).
+  const changesOverview = useChangesOverview({ sessionId, scope: diffScope ?? "changes", patch: tab === "changes" ? diffView.patch : "",
+    comparisonFiles: Array.isArray(diff?.files) ? diff.files : null, settled: tab === "changes" && !diffError && !loading && !diffStale,
+    fetchFilePatch: diffFileActions?.fetchFilePatch ?? null });
   const title = tab === "files" ? t("Files") : tab === "plan" ? t("Plan") : t("Changes");
   const displayTitle =
     tab === "changes" && diffScope === "uncommitted"
@@ -2474,13 +2480,30 @@ function FilePane({
       }}
     >
       {tab === "files" && unifiedTabBar ? (() => {
+        const includeNewTab = unifiedTabBar.includeNewTab !== undefined
+          ? unifiedTabBar.includeNewTab && !unifiedNewTabHidden
+          : !unifiedNewTabHidden;
+        const dismissNewTab = () => {
+          setUnifiedNewTabHidden(true);
+          unifiedTabBar.onDismissNewTab?.();
+        };
+        const closeUnifiedItem = (item) => {
+          const action = unifiedTabCloseAction(item);
+          if (!action) return;
+          if (action.kind === "file") closeFile(action.path);
+          else if (action.kind === "dismiss-new-tab") dismissNewTab();
+          else {
+            if (action.dismissNewTab) dismissNewTab();
+            unifiedTabBar.onClosePane?.(action.pane);
+          }
+        };
         const unifiedTabs = buildUnifiedTabs({
           openPanes: unifiedTabBar.openPanes,
           fileTabs,
           customOrder: unifiedTabBar.customOrder,
           cwd,
           previewTabs: fileViewSettings.previewTabs,
-          includeNewTab: true,
+          includeNewTab,
         });
         const activeUnifiedId = activePath ? fileTabId(activePath) : (unifiedTabs[0]?.id ?? null);
         const treeLead = cwd ? (
@@ -2504,10 +2527,7 @@ function FilePane({
                 unifiedTabBar.onSelectPane?.(item.pane);
               }
             }}
-            onClose={(item) => {
-              if (item.kind === "file") closeFile(item.path);
-              else unifiedTabBar.onClosePane?.(item.pane);
-            }}
+            onClose={closeUnifiedItem}
             onCloseOthers={(item) => {
               if (item.kind === "file") {
                 closeFiles(fileTabs.filter((value) => value.path !== item.path).map((value) => value.path), item.path);
@@ -2515,13 +2535,13 @@ function FilePane({
                 closeFiles(fileTabs.map((value) => value.path), null);
               }
               for (const other of unifiedTabs) {
-                if (other.id !== item.id && other.kind !== "file") unifiedTabBar.onClosePane?.(other.pane);
+                if (other.id !== item.id && other.kind !== "file") closeUnifiedItem(other);
               }
             }}
             onCloseAll={() => {
               closeFiles(fileTabs.map((value) => value.path), null);
               for (const item of unifiedTabs) {
-                if (item.kind !== "file") unifiedTabBar.onClosePane?.(item.pane);
+                if (item.kind !== "file") closeUnifiedItem(item);
               }
             }}
             onKeep={keepFile}
@@ -2626,7 +2646,7 @@ function FilePane({
           // nh (panes-tile-current.js:3222-3390): the Changes header's "Go to file" (⌘P) leads it while files are listed.
           const search = tab === "files" && cwd ? <SourceFilesSearchButton onClick={() => focusFilesFilter("filter")} />
             : tab === "plan" && planDocument ? <SourcePlanCopyButton document={planDocument} />
-            : tab === "changes" && !diffError && !loading && diffView.patch ? <SourceDiffGoToFile patch={diffView.patch} /> : null;
+            : tab === "changes" && !diffError && !loading && diffView.patch ? <>{changesOverview.button}<SourceDiffGoToFile patch={diffView.patch} /></> : null;
           // The fallback close is the CDS ghost iconOnly Button labelled as c4db265df's "Close" (rbrahOGMC3), like SourcePaneControls.
           const close = <CdsButton variant="ghost" iconOnly icon="X" aria-label={t("Close")} onClick={onClose} className="shrink-0 epitaxy-pane-close-control" />;
           return typeof paneControls === "function"
@@ -2636,6 +2656,7 @@ function FilePane({
       </header>
       )}
       {tab === "changes" && reviewBar}
+      {tab === "changes" && changesOverview.card}
       {tab === "files" ? (
         <>
           <div

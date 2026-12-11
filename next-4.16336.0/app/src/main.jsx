@@ -80,6 +80,9 @@ import "./style.css";
 // 3.6556.2 card outline + question receipt rules the 4.16336.0 sheets no longer carry (settled wrap-up receipt etc.).
 import "./source-epitaxy-card-outline.css";
 import { SIDEBAR_WIDTH, clampSidebarWidth, effectiveSidebarWidth, narrowViewportQuery, storedSidebarWidth, trafficLightSpacerWidth } from "./sidebar-width-model.mjs";
+// g10 (user decision 12-11): open panes that need the docked sidebar's room fold it as a narrow viewport does.
+import { paneSqueezesSidebar } from "./pane-sidebar-squeeze.mjs";
+import { lineTileConfig } from "./tile-line-model.mjs";
 // W14-code r4 closeout R4DC-N2 (E95): the 2.x home greeting (Jk) and stats card (code-home Lw/qw) were replaced by
 // 3.6556.2's presets home and never mounted; only the Lw outline card rules the key / sign-in cards share stay.
 import "./source-home.css";
@@ -253,11 +256,11 @@ import { WebLinkContext } from "./web-link-context.mjs";
 import { previewLinksStore, webLinkRoute } from "./preview-links-model.mjs";
 import { createPreviewLinkRouter, previewChooserStore } from "./preview-link-routing.mjs";
 import { SourcePreviewLinkChooser } from "./source-preview-link-chooser.jsx";
-import { KeyboardShortcutsDialog, SlashHelp, RewindPicker, RewindConfirmDialog, ReviewDialog, SessionStatusDialog, FeedbackShareDialog } from "./source-session-actions";
+import { KeyboardShortcutsDialog, SlashHelp, RewindPicker, RewindConfirmDialog, RewindMarker, ReviewDialog, SessionStatusDialog, FeedbackShareDialog } from "./source-session-actions";
 import { SourceConfirmationDialog, SourceDialog, SourceDialogFooter, useDialogRetention } from "./source-dialog.jsx";
 import { CdsButton, CdsCounter } from "./cds-core.mjs"; // W14-code r5 cleanup css5-settings-button-replica: the official Button, not the host replica; host-wiring root: 4.16336.0 shared-frame Xu (export Id) through the cds-core facade
 import { withLocalCommandRows, rewindChoices, transcriptMarkdown } from "./slash-actions-model.mjs";
-import { REWIND_PREVIEW_DELAY_MS, rewindPreview, rewindRequestStep, rewindRestoreItems, rewindRestoresFiles, turnRows } from "./rewind-flow-model.mjs";
+import { REWIND_PREVIEW_DELAY_MS, rewindConfirmOutcome, rewindHoldMap, rewindPreview, rewindRequestStep, rewindRestoreItems, rewindUndoError, turnRows } from "./rewind-flow-model.mjs";
 import { chapterOf, withWorkflowToolRuns } from "./agent-tool-titles.mjs";
 import { withTurnBoxRows } from "./turn-plan-model.mjs"; // turn-plan
 import { panePlanOf } from "./turn-plan-model.mjs"; // P2-13: the Plan pane's list is the floating card's
@@ -404,7 +407,7 @@ import { t, tn } from "../electron/i18n/index.mjs";
 import { sessionOutputFiles, mergeSessionOutputMatches } from './mention-output-model.mjs';
 import { coreAssistant, coreCapabilities, coreForEngine, coreName, coreSupports, hasSignInOptions, registerCores } from "../electron/core-registry.mjs";
 import { getAssistantName, getLocale, setAssistantName, subscribeAssistantName } from "../electron/i18n/index.mjs";
-import { backendBanner, bannerFallbackModel, composerUsageNotice, mergeRateLimits, planUsageSummary, usageLimitReset } from "./usage-model.mjs";
+import { backendBanner, bannerFallbackModel, composerUsageNotice, mergeRateLimits, nextUsageResetAt, planUsageSummary, usageLimitReset } from "./usage-model.mjs";
 import { SourceInlineUsageBand, SourceInlineWorkflowBand, SourceSessionNotices, sessionNotices, UNTRUSTED_FOLDER_NOTICE, workflowSizeName as workflowSizeTaskName, workflowSizeTitle } from "./source-session-notices.jsx";
 // The windows' copies of the desktop's keptAwake / sleepInterruption records the Code bands read.
 import { keptAwakeStore, sleepInterruptionStore } from "./kept-awake-model.mjs";
@@ -861,7 +864,21 @@ function App({ side = 0, initialSession = null }) {
   // shared-52 setIsCuDocked): while docked the frame is laid out as a narrow viewport (shared-52 Bm: isCuDocked ||
   // isNarrowViewport), at once, before the window has finished shrinking.
   const [cuDocked, setCuDocked] = useState(false);
-  const narrowViewport = narrowMedia || cuDocked;
+  // g10 (user decision 12-11, departs from 4.16336.0): while this session's open panes need more than the window leaves
+  // beside the docked sidebar, the frame folds as on a narrow viewport (no preferences.sidebarCollapsed write) and docks
+  // again when they close or the window widens (pane-sidebar-squeeze.mjs). Worked out during render, in the same commit
+  // as the layout change: an effect would first commit the closed pane beside a still-folded sidebar, and the session
+  // rail (rail-layout Yx) would take that wide transient row as room to dock and never measure again.
+  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const sync = () => setWindowWidth(window.innerWidth);
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, []);
+  const squeezeLayout = useSyncExternalStore(tileStore.subscribe, () => tileStore.getState().sessions[current ?? HOME_TILE_KEY]?.tileLayout ?? null);
+  const paneSqueeze = side === 0 && !NO_SIDEBAR && !PANE_WINDOW && paneSqueezesSidebar({ layout: squeezeLayout, config: lineTileConfig(),
+    windowWidth, sidebarWidth: effectiveSidebarWidth(sidebarWidth, sidebarFloor) });
+  const narrowViewport = narrowMedia || cuDocked || paneSqueeze;
   const narrowRef = useRef(narrowViewport);
   narrowRef.current = narrowViewport;
   useLayoutEffect(() => {
@@ -1455,6 +1472,15 @@ function App({ side = 0, initialSession = null }) {
     [items, state.turnErrors, current, state.active]);
   // G4 m: one rewind runs at a time (the message menu, the picker and the confirm share it).
   const rewindRunning = useRef(false);
+  // Undo rewind (rewind-undo.cjs): the sessions whose last rewind main still holds, {[threadId]: {beforeTurnId, at}}, kept
+  // in step with main's 'rewind-undo' events and read back on connect (a reloaded window shows the marker again).
+  const [rewindHolds, setRewindHolds] = useState({});
+  useEffect(() => {
+    if (!boot?.connected) return;
+    let live = true;
+    void call("rewind-undo", { op: "list" }).then((list) => { if (live) setRewindHolds(rewindHoldMap(list)); }, () => {});
+    return () => { live = false; };
+  }, [boot?.connected]);
   const misalignedTurn = current ? misalignmentStop(items, state.turnErrors?.[current], { activeTurnId: state.active[current] }) : null;
   // Per-turn edits card (turn-edits-model.mjs, Vpe): what each finished turn changed; Undo on the latest turn only.
   // An imported conversation's display prefix (import-history-display.mjs, `imported-` turns) is no turn of this session.
@@ -1553,7 +1579,7 @@ function App({ side = 0, initialSession = null }) {
     if (!entry?.tileLayout) return;
     const next = removeTile(baseTileLayout(entry), kind);
     const remaining = [...tileIds(next)].filter((id) => id !== CHAT_TILE_ID);
-    tileStore.setSession(sessionId, { tileLayout: remaining.length ? next : null, baseLayout: null, expandedTile: null, ...(kind === "tasks" ? {taskViews:[]} : {}) });
+    tileStore.setSession(sessionId, { tileLayout: remaining.length ? next : null, baseLayout: null, expandedTile: null, ...(kind === "tasks" ? {taskViews:[]} : {}), ...(kind === "preview" ? { unifiedNewTabHidden: true } : {}) });
     if (kind === "session" && !poppedOut) void btwControllerRef.current?.onPaneClosed(sessionId, entry.btwSessionId);
     if (kind === "tasks") { const saved = agentOpeners.current.get(sessionId); const savedEl = saved?.elementRef?.deref?.(); const opener = savedEl?.isConnected ? savedEl : saved?.childId ? scope().querySelector(`.source-chat-tile-content [data-agent-thread-id="${CSS.escape(saved.childId)}"] .sag-trigger`) : null; opener?.focus({preventScroll:true}); agentOpeners.current.delete(sessionId); }
   }, []);
@@ -1691,8 +1717,10 @@ function App({ side = 0, initialSession = null }) {
   // onToggle }), for the titlebar and its ⋮ menu. Jt: a Code session view (presets on, D10; not a pane window); ce: the
   // session section "new" shows; Ee: the core has no history for it; Xt: another tile beside the chat.
   // titlebarRailFolded is the titlebar's report that the toggle folded into ⋮ (wW `railToggle: De ? y : void 0`).
+  // g10: the rail re-measures once the frame's fold (narrow viewport, or g10's pane squeeze) has landed (source-session-rail.jsx).
+  const frameNarrow = useSyncExternalStore(officialFrameStore.subscribe, () => officialFrameStore.getState().isNarrowViewport === true);
   const sessionRail = useSessionRail({ enabled: mode === "code" && !PANE_WINDOW, sessionId: section === "new" ? current : null,
-    sessionNotFound: !!current && historyUnavailable === current, besidePane: openPanes.size > 1 });
+    sessionNotFound: !!current && historyUnavailable === current, besidePane: openPanes.size > 1, remeasureKey: frameNarrow });
   // R4i-rail RL2, cc43287c9 Mte `mr = tp(Zn, e => e.railMode)`: no PR band in rail mode (the rail shows the PR rows).
   const railHidesBand = useSessionRailHidesBand(sessionRail);
   const sessionRailToggle = sessionRail.railToggle;
@@ -1859,10 +1887,15 @@ function App({ side = 0, initialSession = null }) {
   const planReviewPending = (id) => !!id && boot?.connected !== false && state.connected !== false && state.approvals.some((request) => isPlanReviewRequest(request)
     && (request.params?.threadId ? ownerThreadId(state, request.params.threadId) === id : id === current));
   const planCommentsOpen = (id) => planCommentsEnabled({ pendingReview: planReviewPending(id), permission: id === current ? effectivePermission : null });
+  // The plan comments go along (and again whenever they change), so the pane window shows the ones this window holds.
   useEffect(() => {
-    for (const entry of popouts) if (entry.pane === "plan" && holdsSession(entry.sessionId))
-      call("popout-sync", { sessionId: entry.sessionId, pane: "plan", data: { plan: state.plans[entry.sessionId] ?? null, document: state.planDocs?.[entry.sessionId] ?? null,
-        commentsEnabled: planCommentsOpen(entry.sessionId) } }).catch(() => {});
+    const sync = () => {
+      for (const entry of popouts) if (entry.pane === "plan" && holdsSession(entry.sessionId))
+        call("popout-sync", { sessionId: entry.sessionId, pane: "plan", data: { plan: state.plans[entry.sessionId] ?? null, document: state.planDocs?.[entry.sessionId] ?? null,
+          commentsEnabled: planCommentsOpen(entry.sessionId) }, comments: planCommentsStore.get(entry.sessionId) }).catch(() => {});
+    };
+    sync();
+    return popouts.some((entry) => entry.pane === "plan") ? planCommentsStore.subscribe(sync) : undefined;
   }, [popouts, state.plans, state.planDocs, state.approvals, state.connected, boot?.connected, current, effectivePermission]);
   const prevPlanDocsRef = useRef(state.planDocs);
   useEffect(() => {
@@ -3184,13 +3217,16 @@ function App({ side = 0, initialSession = null }) {
         dispatch({ event: { ...b.approvalSnapshot, kind: "approval-snapshot" } });
       for (const notice of Array.isArray(b.connectionNotices) ? b.connectionNotices : []) dispatch({ event: notice });
       for (const operation of b.sessionOperations || []) dispatch({event:{...operation, kind:'session-operation', connectionId:b.approvalSnapshot?.connectionId, connectionEpoch:b.approvalSnapshot?.connectionEpoch}});
-      if (b.connected) await loadSessions(b);
+      // The window layout waits for a session listing: on a cold start the connection event's second init lists the
+      // sessions too and supersedes this listing (loadSessions answers null), so whichever listing lands restores it.
+      if (side === 0 && b.connected) pendingWindowLayout.current = b.windowLayout ?? null;
+      const listed = b.connected ? await loadSessions(b, { restoreLayout: false }) : null;
       // The context usage main kept for threads still attached across a window reload (no core replays it then).
       if (b.connected && b.threadUsage && typeof b.threadUsage === "object") dispatch({ type: "usage-restore", usage: b.threadUsage });
       // Split view / windows: the secondary side opens the session it was split with; the primary side restores this
       // window's layout (a relaunch, or the session a new window was opened for: main.cjs windowLayout).
       if (side > 0 && initialSession && b.connected) navigate(initialSession);
-      if (side === 0 && b.connected) restoreWindowLayout(b.windowLayout);
+      if (side === 0 && b.connected && listed) restorePendingWindowLayout();
       // A foreign session clicked before the core switch reloaded this window (openForeignSession) opens now.
       if (side === 0 && b.connected) { const pending = takePendingForeignOpen(globalThis.sessionStorage, coreEngine(b.core)); if (pending) navigate(pending.id); }
       // A move to another core that a core switch reloaded this window in the middle of (driveCoreMove) carries on.
@@ -3234,7 +3270,14 @@ function App({ side = 0, initialSession = null }) {
   // loaded so the home leaves its remembered-shape placeholder. Sessions of
   // the other core and unreadable ids are counted for the sidebar notice and
   // stay in config, so switching cores brings them back.
-  async function loadSessions(b) {
+  const pendingWindowLayout = useRef(undefined);
+  function restorePendingWindowLayout() {
+    if (pendingWindowLayout.current === undefined) return;
+    const layout = pendingWindowLayout.current;
+    pendingWindowLayout.current = undefined;
+    restoreWindowLayout(layout);
+  }
+  async function loadSessions(b, { restoreLayout = true } = {}) {
     const seq = ++sessionsLoadSeq.current;
     const own = b.config.threadIds || [], archivedIds = b.config.archivedThreadIds || [];
     const engine = coreEngine(b.core);
@@ -3253,7 +3296,10 @@ function App({ side = 0, initialSession = null }) {
     const sessionMeta = b.config.sessionMetadata || {};
     const partitioned = partitionSessions({ ids: own, results, metadata: threadMeta, archivedIds, engine,
       foreign: true, surfaceOf: (id) => sessionSurface(id, sessionMeta) });
-    return applyPartitionedSessions(b, partitioned);
+    const applied = applyPartitionedSessions(b, partitioned);
+    // A listing that superseded init's own restores the layout init left pending (init restores after its own).
+    if (restoreLayout) restorePendingWindowLayout();
+    return applied;
   }
   // V3-w10-shell-auto-open-behavior (asar index.chunk-DNPOm2Zc rA → Fk, auto-open-files-watch.mjs): what an agent
   // edit's auto-open reads when it arrives. Browser tools = the hook is installed; launchAutoOpenFiles (G0); auto
@@ -3281,6 +3327,9 @@ function App({ side = 0, initialSession = null }) {
       if(e.kind === "desktop-navigate" && side === 0) openInFocusedSide(e.threadId);
       // A pane window's 'Add to prompt' (popout-add-to-prompt): queued for its session; a window not showing that
       // session opens it in the focused side, whose composer then takes the text.
+      // A comment added, edited or removed in a popped-out Plan pane (main.cjs popout-plan-comments): kept here, where the
+      // plan card sends the comments with Revise (the store is this renderer's, shared by its split sides).
+      if (e.kind === "plan-comments" && side === 0 && typeof e.sessionId === "string") planCommentsStore.apply(e.sessionId, e.change);
       // R4f-popout F3 (layout-04, popout-r4f-relay.mjs, 2.42304.0 c03935b01 zo relay r): a comment over a draft asks
       // whether this window is on screen and, off screen, brings it forward; a session no side shows opens in a window
       // brought forward. A Terminal selection (attachContextToChat) is never raised.
@@ -3452,6 +3501,7 @@ function App({ side = 0, initialSession = null }) {
       // Another window or the other split side changed the session list or the settings (main.cjs emitSessionList /
       // emitConfig): this side's list and appearance follow.
       if (e.kind === "session-list") applySessionList(e);
+      if (e.kind === "rewind-undo" && typeof e.threadId === "string") setRewindHolds((holds) => { const next = { ...holds }; if (e.hold) next[e.threadId] = e.hold; else delete next[e.threadId]; return next; });
       if (e.kind === "config-updated" && e.config && typeof e.config === "object") applySharedConfig(e.config);
       if (e.kind === "computer-use-in-use" && Array.isArray(e.sessions)) setComputerUseSessions(e.sessions);
       if (e.kind === "computer-use-dock-state") setCuDocked(e.docked === true);
@@ -4155,6 +4205,18 @@ function App({ side = 0, initialSession = null }) {
     document.addEventListener("keydown", toggle, true);
     return () => document.removeEventListener("keydown", toggle, true);
   }, [settings]);
+  // A Home entry keeps the surface (and project) it showed, so Back / Forward return to that Home rather than to
+  // whichever surface is current (the Chat / Code switch and the Projects composer navigate between Homes).
+  const historyAtRef = useRef(historyAt);
+  historyAtRef.current = historyAt;
+  const homeHistoryEntry = (surface, projectId) => ({ page: "home", surface, projectId: projectId ?? null });
+  const isHomeHistoryEntry = (entry) => entry == null || entry?.page === "home";
+  // The Home a navigation leaves (the window's first entry is a bare null) records what it showed, read before the
+  // navigation changes it (the updater may run later).
+  const withLeftHomeRecorded = (at) => {
+    const left = currentRef.current ? null : homeHistoryEntry(modeRef.current, projectDraftRef.current);
+    return (entries) => left && isHomeHistoryEntry(entries[at]) ? entries.map((entry, index) => index === at ? left : entry) : entries;
+  };
   function navigate(id, options = {}) {
     if (id !== currentRef.current && guardFileEdits(() => navigate(id, options), { sessionId: currentRef.current, leavesSession: true })) return;
     // Split view: a session the other side already shows is focused there, never opened twice in one window.
@@ -4167,7 +4229,9 @@ function App({ side = 0, initialSession = null }) {
     setSection("new");
     setRoutineSelection(null);
     setMenu(null);
-    setHistory((h) => [...h.slice(0, historyAt + 1), id]);
+    const entry = id ? id : homeHistoryEntry(options.surface ?? modeRef.current, options.projectId);
+    const recordLeft = withLeftHomeRecorded(historyAt);
+    setHistory((h) => [...recordLeft(h).slice(0, historyAt + 1), entry]);
     setHistoryAt(historyAt + 1);
     openSession(id, options);
     noteSessionSwitch(id);
@@ -4225,6 +4289,8 @@ function App({ side = 0, initialSession = null }) {
       return;
     }
     setSection("new");
+    // A Home entry reopens that Home on its own surface (and project), not on whichever surface is current.
+    if (history[at]?.page === "home") { openSession(null, { surface: history[at].surface, projectId: history[at].projectId }); noteSessionSwitch(null); return; }
     openSession(history[at]);
     // Td/xd follow the pathname, so Back/Forward between two sessions counts toward the split tip too.
     noteSessionSwitch(history[at]);
@@ -4489,7 +4555,8 @@ function App({ side = 0, initialSession = null }) {
   // its own turns, from the copy main keeps (chat-import `prefix`). Only a session whose metadata records such an
   // import asks (every other session, native and fork imports included, skips the call). One answer per session and window.
   async function withImportPrefix(id, thread) {
-    const metadata = sessionMetadata[id]?.importedFrom ? sessionMetadata[id] : importedRecords.current.get(id);
+    // The ref: a fork of an imported session opens (navigate) in the same handler that recorded its metadata.
+    const metadata = sessionMetadataRef.current[id]?.importedFrom ? sessionMetadataRef.current[id] : importedRecords.current.get(id);
     if (!id || !mayHaveImportedPrefix(metadata)) return thread;
     let prefix = importPrefixes.current.get(id);
     if (prefix === undefined) {
@@ -5071,16 +5138,21 @@ function App({ side = 0, initialSession = null }) {
         // _3 spawn steps: 'Creating worktree…', then main's 'Refreshing origin…' / 'Adding worktree…' for this send only.
         const token = stay ? null : `wt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
         if (token) setSpawnPhase({ token, phase: "worktree" });
+        // skipWithoutCommits: the official createWorktree's start checks — a repository with no commits yet makes no
+        // worktree (null, nothing created) and the session starts in the folder itself.
+        let prepared = null;
         try {
-          turnCwd = await call("prepare-worktree", {
+          prepared = await call("prepare-worktree", {
             cwd,
             branch: startWorkspace.branch,
+            skipWithoutCommits: true,
             ...(token ? { token } : {}),
           });
         } finally { if (token) setSpawnPhase((value) => value?.token === token ? null : value); }
+        if (prepared) turnCwd = prepared;
         // A background launch (stay) leaves the Home environment as it was (stayOnDraft keeps qe/Q and useWorktree), so
         // every ⌘⏎ gets its own worktree; only a launch that opens its session hands Home over to the worktree.
-        if (!stay && sendSequence === loadSeq.current) {
+        if (prepared && !stay && sendSequence === loadSeq.current) {
           setCwd(turnCwd);
           setWorktree(false);
         }
@@ -5167,8 +5239,10 @@ function App({ side = 0, initialSession = null }) {
           // older debounced prefix that a text-guarded forget would miss) and the pending Home write.
           pendingDraftWrite.current = null;
           forgetDraft(browserStorage(), homeDraftKey);
-          setHistory((h) => [...h, id]);
-          setHistoryAt((h) => h + 1);
+          // Like navigate(): the entry goes right after the Home that sent it (a forward branch is dropped).
+          const at = historyAtRef.current;
+          setHistory((h) => [...(isHomeHistoryEntry(h[at]) ? h.map((entry, index) => index === at ? homeHistoryEntry(mode, projectDraftId) : entry) : h).slice(0, at + 1), id]);
+          setHistoryAt(at + 1);
           historyPushed = true;
           showPending(id);
           // R2-composer cc43287c9 :47145: the session this window just created opens with scheduleFocus({yieldsToUser})
@@ -5780,48 +5854,119 @@ function App({ side = 0, initialSession = null }) {
     const history=await loadThreadHistory(rpc,{threadId:id,thread:response.thread,route});
     return {...history,thread:response.thread};
   }
-  // G4 requestRewind (cc43287c9 :35980-36040): the file check first (rewindPreview over the transcript's agent edits, on a
-  // core that restores files with the conversation). Files to restore → the 'Rewind to this message?' confirm; nothing
-  // to restore → the conversation rewinds at once, with a 'Rewinding…' toast if it takes longer than 400ms.
+  // G4 requestRewind (cc43287c9 :35980-36040) → 18.57950.2 ce21b32e2: main's rewind plan first (rewind-actions.cjs: the
+  // files a Code-only-capable core would put back, whether the rewind can be held for Undo rewind, side-chat refusals),
+  // else the transcript's agent edits on a core that restores files with the conversation. Files to restore, or a rewind
+  // that can't be undone → the 'Rewind to this message?' confirm; otherwise the conversation rewinds at once (and the
+  // 'Rewound here' marker offers Undo rewind), with a 'Rewinding…' toast if it takes longer than 400ms.
+  const rewindExpected = () => ({ connectionId: state.approvalConnectionId, connectionEpoch: state.approvalConnectionEpoch });
+  async function rewindPlanFor(threadId, turnId, rows) {
+    const plan = await call("rewind-plan", { threadId, beforeTurnId: turnId, expected: rewindExpected() }).catch(() => null);
+    const caps = boot?.core?.capabilities, filesCore = caps?.rewindFiles === true || caps?.rewindCodeOnly === true;
+    const counted = (plan ? plan.rewindFiles || (plan.codeOff && filesCore) : caps?.rewindFiles === true) ? rewindPreview(rows, turnId) : null;
+    const files = Array.isArray(plan?.files) && plan.files.length ? plan.files : null;
+    const preview = files ? { filesChanged: files, ...(counted ? { insertions: counted.insertions, deletions: counted.deletions } : {}) } : counted;
+    // A core that restores files only together with the conversation (rewindFiles without rewindCodeOnly) does it in one
+    // thread/revert, which can't be held: that confirm says 'This can’t be undone.'
+    const atomic = !!counted && !files && plan?.rewindFiles === true && plan?.codeOnly !== true;
+    return { plan, preview, files, codeOnly: plan?.codeOnly === true && !!files, noUndo: !plan?.undo || atomic, codeOff: plan?.codeOff ?? null };
+  }
   function requestRewind(threadId, turnId, text, rows) {
     if (!threadId || !turnId || rewindRunning.current) return;
-    const started = performance.now();
-    const preview = boot?.core?.capabilities?.rewindFiles === true ? rewindPreview(rows, turnId) : null;
-    const next = rewindRequestStep({ preview, elapsedMs: performance.now() - started });
-    if (next.step === "confirm") { setActionDialog({ kind: "rewind-confirm", threadId, turnId, text, preview: next.preview }); return; }
     rewindRunning.current = true;
+    const started = performance.now();
     let pending = null;
     const timer = setTimeout(() => { pending = toasts?.add(t("Rewinding…"), { timeout: Infinity, dedupe: false }) ?? null; }, REWIND_PREVIEW_DELAY_MS);
-    void rewindConversation(threadId, turnId, text).finally(() => { clearTimeout(timer); if (pending != null) toasts?.close(pending); rewindRunning.current = false; });
+    void (async () => {
+      const { preview, files, codeOnly, noUndo, codeOff } = await rewindPlanFor(threadId, turnId, rows);
+      const next = rewindRequestStep({ preview, elapsedMs: performance.now() - started });
+      if (next.step === "confirm" || noUndo) {
+        clearTimeout(timer); if (pending != null) toasts?.close(pending); pending = null;
+        setActionDialog({ kind: "rewind-confirm", threadId, turnId, text, preview: next.step === "confirm" ? next.preview : "none", files, codeOnly, noUndo, codeOff });
+        return;
+      }
+      await rewindConversation(threadId, turnId, text, { restore: "conversation", undoable: true });
+    })().finally(() => { clearTimeout(timer); if (pending != null) toasts?.close(pending); rewindRunning.current = false; });
   }
-  // G4 confirmRewind: Code and conversation restores the files with the cut (thread/revert codeDesktop.restoreFiles);
-  // Conversation only cuts the history alone. The confirm closes once the rewind settles, success or not.
+  // An edit of a past message (ce21b32e2 zI resend): 'Rewind and send this edit?', then the rewind (never held: the
+  // edit is sent right after it, so it can't be undone) and the edited text sent as the next message.
+  function requestEditResend(threadId, turnId, text, rows) {
+    if (!threadId || !turnId || rewindRunning.current || !String(text ?? "").trim()) return;
+    rewindRunning.current = true;
+    void rewindPlanFor(threadId, turnId, rows).then(({ preview, files, codeOff }) => {
+      setActionDialog({ kind: "rewind-confirm", threadId, turnId, text, preview: preview ?? "none", files, codeOnly: false, noUndo: true, codeOff, resend: true });
+    }).finally(() => { rewindRunning.current = false; });
+  }
+  // G4 confirmRewind: Code and conversation restores the files and cuts (or holds) the conversation; Conversation only
+  // cuts it alone; Code only restores the files alone. A refused or failed code restore keeps the confirm open with the
+  // official note (newFiles / sideChat / failed); otherwise it closes once the rewind settles.
   async function confirmRewind(dialog, choice) {
     if (!dialog || rewindRunning.current) return;
     rewindRunning.current = true;
-    try { await rewindConversation(dialog.threadId, dialog.turnId, dialog.text, { restoreFiles: rewindRestoresFiles(choice) }); }
-    finally { rewindRunning.current = false; setActionDialog((value) => value === dialog ? null : value); }
-  }
-  async function rewindConversation(id, beforeTurnId, text, { restoreFiles = false } = {}) {
-    const sequence=loadSeq.current,baselineItems=state.items[id],baselineActiveVersion=state.activeVersions?.[id];
+    let outcome = null;
     try {
-      const result=await call('slash-rewind',{threadId:id,beforeTurnId,restoreFiles,expected:{connectionId:state.approvalConnectionId,connectionEpoch:state.approvalConnectionEpoch}});
-      const history=await loadThreadHistory(rpc,{threadId:id,thread:result.thread,route:historyRoute(result.thread)});
-      if(history.truncated||history.unavailable)throw new Error(t('Rewind succeeded, but retained history could not be fully loaded. Reopen the session.'));
-      dispatch({type:'hydrate',id,thread:await withImportPrefix(id,{...result.thread,turns:history.turns}),replaceHistory:true,baselineItems,baselineActiveVersion});
-      setLocalCommandRows(rows=>({...rows,[id]:[]}));
+      outcome = await rewindConversation(dialog.threadId, dialog.turnId, dialog.text, { restore: dialog.preview === "none" && !dialog.files ? "conversation" : choice,
+        undoable: !dialog.noUndo && !dialog.resend, expectedFiles: dialog.files, resend: !!dialog.resend });
+    } finally {
+      rewindRunning.current = false;
+      if (outcome?.step === "stay") setActionDialog((value) => value === dialog ? { ...dialog, initialChoice: choice, restoreNote: outcome.restoreNote, tried: outcome.tried ?? "both",
+        sideChatNotice: outcome.sideChatNotice ?? null, files: outcome.files ?? dialog.files } : value);
+      else setActionDialog((value) => value === dialog ? null : value);
+    }
+  }
+  // ce21b32e2: a rewindable Code prompt's Edit (source-user-actions.jsx) opens the in-place editor (source-user-message-edit.jsx);
+  // its Save goes to requestEditResend.
+  const CODE_REWIND_EDIT = "code_rewind_edit";
+  function withCodeRewindEdit(actions, item) {
+    if (mode !== "code" || !current || coworkActions?.onEditMessage || typeof actions?.rewind?.onClick !== "function") return actions;
+    return { ...actions, rewind: { ...actions.rewind, edit: () => coworkMessageEdits.start(current, item.id, { entryPoint: CODE_REWIND_EDIT }) } };
+  }
+  async function reloadRewoundHistory(id, baseline) {
+    const full = await readFullHistory(id);
+    if (full.truncated || full.unavailable) throw new Error(t('Rewind succeeded, but retained history could not be fully loaded. Reopen the session.'));
+    dispatch({ type: 'hydrate', id, thread: await withImportPrefix(id, { ...full.thread, turns: full.turns }), replaceHistory: true, ...baseline });
+    setLocalCommandRows((rows) => ({ ...rows, [id]: [] }));
+  }
+  async function rewindConversation(id, beforeTurnId, text, { restore = "conversation", undoable = false, expectedFiles = null, resend = false } = {}) {
+    const sequence=loadSeq.current,baseline={baselineItems:state.items[id],baselineActiveVersion:state.activeVersions?.[id]};
+    try {
+      const result=await call('slash-rewind',{threadId:id,beforeTurnId,restore,undoable,text,...(Array.isArray(expectedFiles)?{expectedFiles}:{}),expected:rewindExpected()});
+      const outcome=rewindConfirmOutcome(result,restore);
+      if(outcome.step==='stay')return outcome;
+      if(outcome.reload)await reloadRewoundHistory(id,baseline);
+      if(outcome.toast&&sequence===loadSeq.current)toasts?.add(outcome.toast,{variant:outcome.variant});
       // Za(e || t): the rewound message goes back into the composer, which takes focus (Ji.current?.scheduleFocus()) once
       // the confirm has closed and released the modal inert.
       // R2-composer cc43287c9 :41729 La: scheduleFocus() + ignoreStrayEnter(), so the Enter that confirmed the rewind can't send it.
-      if(sequence===loadSeq.current){setDraft(text||'');restoredTextFocus({composer:()=>textarea.current,stillCurrent:()=>sequence===loadSeq.current});}
-      // W12c: no success toast. cc43287c9 Qme confirmRewind / $b runConversationRewind toast only a skipped-file warning
-      // (iVjBjhoPGU) or a code-only 'Code restored' (qnOcSJx9vQ); neither is offered here (rewindRestoreItems), and files
-      // restored with the conversation (codeDesktop.filesRestored) go unannounced, as officially.
+      // An edit's resend sends the edited text instead (ce21b32e2 zI "Rewind and send").
+      if(outcome.reload&&sequence===loadSeq.current){
+        if(resend&&id===current)await sendMessage(text,[],[],{resend:true});
+        else{setDraft(text||'');restoredTextFocus({composer:()=>textarea.current,stillCurrent:()=>sequence===loadSeq.current});}
+      }
+      return outcome;
     } catch (error) {
       // runConversationRewind: 'Can’t rewind to this message.' (HXRzK0tCC9) unless the core said why.
       const message=error?.message||t('Can’t rewind to this message.');
       if(toasts)toasts.add(message,{variant:'danger'});else setError(message);
+      return null;
     }
+  }
+  // c1c1ec7b9 XJ Undo rewind (ce21b32e2 pA undoRewind): main drops the held rewind and the session's turns are shown
+  // again; the files stay as they are. $h's copy when it can't (a message went out, the turns are gone, or it failed).
+  async function undoRewind(id) {
+    if (!id || rewindRunning.current) return;
+    rewindRunning.current = true;
+    const baseline={baselineItems:state.items[id],baselineActiveVersion:state.activeVersions?.[id]};
+    let outcome=null;
+    try {
+      const result=await call('rewind-undo',{op:'undo',threadId:id,expected:rewindExpected()});
+      outcome=result?.outcome??null;
+      if(outcome!=='undone')throw new Error(outcome??'');
+      await reloadRewoundHistory(id,baseline);
+    } catch {
+      const message=rewindUndoError(outcome);
+      if(toasts)toasts.add(message,{variant:'danger'});else setError(message);
+    } finally { rewindRunning.current = false; }
   }
   const usageSnapshotRef = useRef({ key: null, data: null, updatedAt: null });
   const usageIdentityKey = JSON.stringify([boot?.connected, boot?.core?.engine, boot?.account?.account?.type, boot?.account?.account?.email, boot?.account?.account?.planType]);
@@ -5938,8 +6083,21 @@ function App({ side = 0, initialSession = null }) {
   const hooksNotice = hooksReview && hooksReview.folder === hooksFolder
     ? { kind: "hooksReview", level: "info", summary: hooksReviewSummary(hooksReview.count), details: t("Until you trust them, {core} skips them.", { core: coreName(boot?.core) }),
       actions: [{ label: t("Review hooks"), run: () => setSettings("customize-hooks") }], onDismiss: () => setHooksReview(null) } : null;
-  const usageNotice = useMemo(() => planLimits && !coreSupports(boot?.core, "perTokenBilling")
-    ? composerUsageNotice(planLimits, { core: coreName(boot?.core), locale: getLocale() }) : null, [planLimits, boot?.core]);
+  // A window that resets is read again a few seconds later, so the band does not stay on "Resetting…" (a reached
+  // limit) or a reset time already past (approaching) until the next turn or the usage popover.
+  useEffect(() => {
+    if (!boot?.connected || !planLimits || coreSupports(boot?.core, "perTokenBilling")) return undefined;
+    const resetAt = nextUsageResetAt(planLimits);
+    if (resetAt === null) return undefined;
+    const timer = setTimeout(refreshPlanLimits, Math.min(Math.max(0, resetAt - Date.now()) + 5000, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [planLimits, boot?.connected, boot?.core]);
+  // Whose limits the composer band shows: a dismissed approaching notice holds for that core and account only.
+  const usageDismissalOrg = boot?.core?.engine ? [boot.core.engine, boot?.account?.account?.email || boot?.account?.account?.id || ""].join(":") : undefined;
+  const usageNotice = useMemo(() => {
+    const notice = planLimits && !coreSupports(boot?.core, "perTokenBilling") ? composerUsageNotice(planLimits, { core: coreName(boot?.core), locale: getLocale() }) : null;
+    return notice ? { ...notice, dismissalOrg: usageDismissalOrg } : null;
+  }, [planLimits, boot?.core, usageDismissalOrg]);
   // w12c-wiring (w12b-usage-notices §3; c227f4d5e NI case "request-extra-usage"): a workspace member's limit has the
   // band's request CTA, "Request usage credits" (3gNFS1DF0J) while it is open (busy while sending), "Request sent to admin"
   // (n8OjslQAdc, `disabled:!0`) once Codex took it (account/sendAddCreditsNudgeEmail sent / cooldown_active); a failed
@@ -7337,8 +7495,10 @@ function App({ side = 0, initialSession = null }) {
     ? sidebarCoreList({ running: sessionsCoreRef.current ?? null, sessions: codeSessions, coreOf: (session) => navCoreOfSession(session.id),
       added: [], installed: installedCores, nameOf: coreLabel })
     : allNavCores), [hideOtherCores, codeSessions, sessionsLoaded, navCoreOfSession, installedCores, allNavCores]);
-  // Added cores are listed once the cores list says they are still set up here.
-  useEffect(() => { if (boot?.connected && sidebarCores.length) void loadMoveCores().catch(() => {}); }, [boot?.connected, sidebarCores.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Added cores are listed once the cores list says they are still set up here. D-10 (ui-display-bugcheck 12-10): the
+  // list is fetched on connect even with no added core, so a launch's first session menu already has "Continue in"
+  // instead of growing it after opening.
+  useEffect(() => { if (boot?.connected) void loadMoveCores().catch(() => {}); }, [boot?.connected, sidebarCores.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each core's catalog as it last reported it: a move to a core that is not running offers its models from it
   // (OpenCode: Continue in › OpenCode › provider › model).
   useEffect(() => { if (boot?.connected && models.length) rememberCoreCatalog(globalThis.localStorage, coreEngine(boot.core), models); }, [boot?.connected, boot?.core, models]);
@@ -7409,7 +7569,9 @@ function App({ side = 0, initialSession = null }) {
   // A Recent pick goes the way a browsed folder does (cc43287c9 FZ P → onSelectFolder; shared-75 ccd-session-store
   // persists selectedFolder): main.cjs 'folder' with the path saves it as config.cwd, so New session and a relaunch
   // reopen in it.
-  const pickRecentFolder = (dir) => {
+  // `open`: the ⌘K palette's Projects row, which also opens a New session in that folder (after the folder is set, so
+  // openSession(null) restores it rather than the previous one).
+  const pickRecentFolder = (dir, { open = false } = {}) => {
     const surface = modeRef.current;
     call("folder", { surface, path: dir }).then(async (saved) => {
       if (!saved || surface !== modeRef.current) return;
@@ -7417,6 +7579,7 @@ function App({ side = 0, initialSession = null }) {
       surfaceFolders.current[surface] = saved;
       if (surface !== "code") setBoot(previous => ({ ...previous, config: { ...previous.config, surfaceFolders: { ...previous.config.surfaceFolders, [surface]: saved } } }));
       setCwd(saved);
+      if (open) (navigateRef.current ?? navigate)(null);
     }).catch((e) => setError(e.message));
   };
   const selectSavedEnvironment = async id => {
@@ -7705,8 +7868,8 @@ function App({ side = 0, initialSession = null }) {
   }, [frameStoreDriven, sidebarWidth]);
   useLayoutEffect(() => { if (frameStoreDriven) officialFrameStore.getState().setSidebarFloor(sidebarFloor); }, [frameStoreDriven, sidebarFloor]);
   useLayoutEffect(() => {
-    if (frameStoreDriven && officialFrameStore.getState().isNarrowViewport !== narrowMedia) officialFrameStore.getState().setIsNarrowViewport(narrowMedia);
-  }, [frameStoreDriven, narrowMedia]);
+    if (frameStoreDriven && officialFrameStore.getState().isNarrowViewport !== (narrowMedia || paneSqueeze)) officialFrameStore.getState().setIsNarrowViewport(narrowMedia || paneSqueeze);
+  }, [frameStoreDriven, narrowMedia, paneSqueeze]);
   useLayoutEffect(() => {
     if (frameStoreDriven && officialFrameStore.getState().isCuDocked !== cuDocked) officialFrameStore.getState().setIsCuDocked(cuDocked);
   }, [frameStoreDriven, cuDocked]);
@@ -8703,7 +8866,11 @@ function App({ side = 0, initialSession = null }) {
           leadRows: <SessionRailStartLine key={`${current}:start-line`} sessionId={current} cwd={workdir} />,
           // W14-code r4 shell sleep-band-slot (E95): the transcript's session notice row (cf74bc599 `sessionNotice: yo`); r6 sleep
           // lane (R6T-03): the notice is what the sliced bands put on the scope store (c227f4d5e uY), drawn by GG.
-          transcriptNotices: bandsInTranscript && tailNotice ? <SourceTailSessionNotice key={`${current}:session-notice`} notice={tailNotice} /> : null,
+          // c1c1ec7b9 XJ: the 'Rewound here' marker (Undo rewind) while main holds this session's last rewind (rewind-undo.cjs).
+          transcriptNotices: (bandsInTranscript && tailNotice) || rewindHolds[current] ? <>
+            {rewindHolds[current] ? <RewindMarker key={`${current}:rewind-marker`} at={rewindHolds[current].at}
+              busyReason={running ? t("Rewind is unavailable while {name} is working", { name: coreName(boot?.core) }) : null} onUndo={() => undoRewind(current)} /> : null}
+            {bandsInTranscript && tailNotice ? <SourceTailSessionNotice key={`${current}:session-notice`} notice={tailNotice} /> : null}</> : null,
           // TA-2: sX's Edit prompt (the composer's prefill, refused while the composer can't take it).
           prefill: (text) => { if (prefillRefused()) return false; setDraft(text); return true; },
           openDiff: canViewChanges ? (path) => { requestDiffReveal(path); setPanel("changes"); return true; } : null,
@@ -9264,10 +9431,7 @@ function App({ side = 0, initialSession = null }) {
         current={splitView.open ? splitView.sides[splitView.active].current : current}
         state={state}
         onOpen={openInFocusedSide}
-        onProject={(dir) => {
-          setCwd(dir);
-          navigate(null);
-        }}
+        onProject={(dir) => pickRecentFolder(dir, { open: true })}
         onMenu={openMenu}
         onAccount={(e, entry) => openMenu("account", e.currentTarget, undefined, entry)}
         accountMenuOpen={menu?.kind === "account"}
@@ -9759,6 +9923,10 @@ function App({ side = 0, initialSession = null }) {
                         ? <SourceUserMessageEdit key={`edit:${item.id}`} originalText={lastHumanMessage([item])?.text ?? ""} request={coworkEdit} isStreaming={running} isCoworkSession={mode !== "chat"}
                           /* w13-close-chat-messages (chatfn-branches-03): a Chat prompt's edit is a new version of it (chat-branches kind "edit"). */
                           onSave={(text) => void (mode === "chat" ? chatBranches.edit(item.turnId, text, turnAttachments(items, item.turnId)) : coworkActions.onEditMessage({ uuid: item.id }, text))} onClose={() => coworkMessageEdits.clear(current)} />
+                        /* ce21b32e2: a rewindable Code prompt's in-place edit (withCodeRewindEdit); Save asks 'Rewind and send this edit?'. */
+                        : coworkEdit?.entryPoint === CODE_REWIND_EDIT && mode === "code" && item.type === "userMessage" && coworkEdit.uuid === item.id
+                        ? <SourceUserMessageEdit key={`edit:${item.id}`} originalText={lastHumanMessage([item])?.text ?? ""} request={coworkEdit} isStreaming={running} isCoworkSession={true}
+                          onSave={(text) => requestEditResend(current, item.turnId, text, items)} onClose={() => coworkMessageEdits.clear(current)} />
                         : codeRendererDraws(item) ? (item.type === "agentMessage" || item.type === "plan" ? <SourceAgentMessageExtras item={item} isStreaming={isItemStreaming(state, current, item)} /> : null) /* W14-code E86: the renderer's row; r2 R2T-06: the host's Used memory / async questions after it */ : <Message item={item} isInterrupting={stopping} agentContext={{state,onOpen:openAgent,onTask:openBackgroundTask,onTaskEvent:openTaskEvent}} sessionKey={current} isStreaming={isItemStreaming(state, current, item)} turnStart={!!item.turnId && item.turnId !== displayedItems[index - 1]?.turnId}
                         cwd={workdir} onOpenFileRef={openFileRef} onOpenChanges={() => { if (!canViewChanges) return false; setPanel("changes"); return true; }} transcriptView={transcriptView} pendingApprovalItemIds={pendingApprovalItems}
                         turnStartedAtMs={item.type === "userMessage" ? turnSecondsToMs(state.turnTimes?.[current]?.[item.turnId]?.startedAt) : null}
@@ -9767,12 +9935,12 @@ function App({ side = 0, initialSession = null }) {
                         /* w13-close-chat-messages (chatfn-branches-03): a Chat prompt's actions are cc1aae219 s4's — Edit (a new version)
                            and lI with sender "human" — not the Code Rewind / Fork (s4 shows rewind only in agent mode). */
                         // An imported prefix message (import-history-display.mjs) gets no rewind, fork or edit (Copy stays).
-                        userActions={item.type === "userMessage" && !item.importedPrefix && !isImportedTurn(item.turnId) ? mode === "chat" ? { rewind: null, fork: null, chat: chatBranches.forUserTurn(items, item.turnId, () => coworkMessageEdits.start(current, item.id), (row) => messageItemText(shownUserItem(row)), turnAttachments) } : userMessageActions({ turnId: item.turnId, itemId: item.id, activeTurnId: state.active[current], running,
+                        userActions={item.type === "userMessage" && !item.importedPrefix && !isImportedTurn(item.turnId) ? mode === "chat" ? { rewind: null, fork: null, chat: chatBranches.forUserTurn(items, item.turnId, () => coworkMessageEdits.start(current, item.id), (row) => messageItemText(shownUserItem(row)), turnAttachments) } : withCodeRewindEdit(userMessageActions({ turnId: item.turnId, itemId: item.id, activeTurnId: state.active[current], running,
                           onRestartFrom: coworkActions?.onRestartFromHere ? (uuid) => void coworkActions.onRestartFromHere({ uuid }) : null,
                           onEditFrom: coworkActions?.onEditMessage ? (uuid) => coworkMessageEdits.start(current, uuid) : null, isLastHuman: !!coworkLastHuman && coworkLastHuman.uuid === item.id,
                           rewindServed: !!(current && !session?.archived && boot?.connected && codeRewindServed(current, boot?.core?.capabilities, sessionMetadata)),
                           busyReason: t("Rewind is unavailable while {name} is working", { name: coreName(boot?.core) }),
-                          onRewindTo: transcriptActions.onRewindTo, onForkFrom: transcriptActions.onForkFrom }) : null} />}</SourceTranscriptRowBoundary>}
+                          onRewindTo: transcriptActions.onRewindTo, onForkFrom: transcriptActions.onForkFrom }), item) : null} />}</SourceTranscriptRowBoundary>}
                       {(() => {
                         const reviews = autoReviewsFor(state.autoReviews?.[current], item);
                         return reviews?.length ? <SourceTranscriptRowBoundary sessionId={current} item={item}>
@@ -9828,6 +9996,9 @@ function App({ side = 0, initialSession = null }) {
                           // its own), the Changes pane, and the Files opener ($g) for a row the diff does not list.
                           canViewChanges={canViewChanges} fileInChanges={turnFileInChanges}
                           onRevealInChanges={(path) => { requestDiffReveal(path); setPanel("changes"); }} onOpenChanges={() => setPanel("changes")}
+                          // Diff overview (source-diff-overview.jsx): the turn's own diff, built only when it is explained.
+                          overview={current && !isImportedTurn(item.turnId) ? { sessionId: current, latest: item.turnId === latestTurnId,
+                            patch: () => fileChangesDiff(completedOwnFileChanges.filter((change) => change.turnId === item.turnId), { cwd: workdir }) } : null}
                           onOpenFile={current ? (path) => openFileRef({ path: pathChoices(path, workdir)?.relative || path }) : undefined} />;
                       })()}
                       {/* R4f-proposal P5: the turn's proposal group card (QL turnSuggestions → R$ → B$), after its tail. */}
@@ -10285,7 +10456,10 @@ function App({ side = 0, initialSession = null }) {
       {shownActionDialog.value?.kind === "rewind" && <RewindPicker key={`action-${shownActionDialog.key}`} {...actionDialogProps("rewind")} turns={shownActionDialog.value.turns}
         onSelect={(turn) => { const picker = shownActionDialog.value; setActionDialog(null); requestRewind(picker.threadId, turn.id, turn.text, picker.rows); }} onClose={()=>setActionDialog(null)}/>}
       {shownActionDialog.value?.kind === "rewind-confirm" && <RewindConfirmDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("rewind-confirm")} targetText={shownActionDialog.value.text}
-        preview={shownActionDialog.value.preview} restoreItems={rewindRestoreItems()} onConfirm={(choice) => confirmRewind(shownActionDialog.value, choice)} onClose={()=>setActionDialog(null)}/>}
+        preview={shownActionDialog.value.preview} restoreItems={rewindRestoreItems({ codeOnly: shownActionDialog.value.codeOnly, resend: shownActionDialog.value.resend })}
+        files={shownActionDialog.value.files ?? null} resend={!!shownActionDialog.value.resend} noUndo={!!shownActionDialog.value.noUndo} codeOff={shownActionDialog.value.codeOff ?? null}
+        restoreNote={shownActionDialog.value.restoreNote ?? null} tried={shownActionDialog.value.tried ?? "both"} sideChatNotice={shownActionDialog.value.sideChatNotice ?? null}
+        initialChoice={shownActionDialog.value.initialChoice ?? "both"} onConfirm={(choice) => confirmRewind(shownActionDialog.value, choice)} onClose={()=>setActionDialog(null)}/>}
       {shownActionDialog.value?.kind === "review" && <ReviewDialog key={`action-${shownActionDialog.key}`} {...actionDialogProps("review")} initialInstructions={shownActionDialog.value.instructions} workspaceInfo={workspaceInfo} core={boot?.core} permission={effectivePermission}
         onClose={() => setActionDialog(null)} onSubmit={async target => { const dialog = actionDialog; await performOperation("review", {target}); setActionDialog(value => value === dialog ? null : value); }} />}
       {shownWhatsNew.value && <LocalReleaseNotes key={`whats-new-${shownWhatsNew.key}`} open={shownWhatsNew.open} onExited={shownWhatsNew.onExited} onClose={() => setWhatsNew(false)} />}
@@ -10417,7 +10591,11 @@ function PopoutApp({ sessionId, pane, cwd }) {
     const unsubscribe = api?.onEvent((event) => {
       // Replaced, not merged: a reset custom theme is a key the saved config no longer has (preferences.mjs deletes it).
       if (event.kind === "config-updated" && event.config && typeof event.config === "object") setAppearanceConfig(event.config);
-      if (event.kind === "popout-data" && event.pane === "plan") setPlan(event.data ?? null);
+      if (event.kind === "popout-data" && event.pane === "plan") {
+        setPlan(event.data ?? null);
+        // The comments the main window holds for this session (it sends them with the plan's Revise).
+        if (Array.isArray(event.comments)) planCommentsStore.replace(sessionId, event.comments);
+      }
       if (event.kind === "popout-data" && event.pane === "changes") setSessionDiff(typeof event.data?.diff === "string" && event.data.diff ? event.data.diff : null);
       if (event.kind === "popout-refresh") setGitKey((value) => value + 1);
     });
@@ -10501,6 +10679,14 @@ function PopoutApp({ sessionId, pane, cwd }) {
     window.addEventListener(ADD_TO_PROMPT_EVENT, relay);
     return () => window.removeEventListener(ADD_TO_PROMPT_EVENT, relay);
   }, [setError]);
+  // A plan comment made here goes to the main window showing this session (main.cjs popout-plan-comments), where the plan
+  // card sends it with Revise and a docked Plan pane shows it; the main window mirrors its list back (popout-data).
+  useEffect(() => {
+    if (pane !== "plan") return undefined;
+    return planCommentsStore.relayTo(({ threadId, ...change }) => {
+      if (threadId === sessionId) call("popout-plan-comments", { change }).catch((reason) => setError(reason.message));
+    });
+  }, [pane, sessionId, setError]);
   const dock = () => { if (guardFileEdits(dock, { sessionId })) return; return call("popout-dock", { sessionId, pane }).catch((reason) => setError(reason.message)); };
   const toggleAlwaysOnTop = () => call("popout-always-on-top", { value: !alwaysOnTop })
     .then((value) => setAlwaysOnTop(value === true)).catch((reason) => setError(reason.message));

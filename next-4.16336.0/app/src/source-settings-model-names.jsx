@@ -44,6 +44,8 @@ export function ModelNameField({ model, names, coreId, onSave, onError }) {
         void save(text === fallback ? '' : text);
       }}
       onKeyDown={event => {
+        // An input method's Enter / Escape (confirm or cancel the candidates) is not the field's commit or revert.
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) { if (event.key === 'Escape') event.stopPropagation(); return; }
         if (event.key === 'Enter') event.currentTarget.blur();
         else if (event.key === 'Escape' && event.currentTarget.value !== (saved ?? '')) { event.preventDefault(); event.stopPropagation(); event.currentTarget.value = saved ?? ''; }
       }}/>

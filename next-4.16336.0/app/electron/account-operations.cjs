@@ -176,7 +176,7 @@ function createAccountOperations({getClient,openExternal,onState=()=>{},onAccoun
     }catch(error){if(owner===getClient()&&generation===epoch)publish({phase:'idle',error:error.message});throw error;}
   }
   function observe(event) {
-    if(event.kind==='connection'&&!event.connected){epoch++;readRevision++;attempt=null;accountSnapshot=null;clearTimeout(modelsTimer);modelsTimer=null;publish({phase:'idle',login:null,error:''});return;}
+    if(event.kind==='connection'&&!event.connected){epoch++;readRevision++;attempt=null;accountSnapshot=null;clearTimeout(modelsTimer);modelsTimer=null;publish({phase:'idle',login:null,error:'',notice:''});return;}
     if(event.method==='account/updated'){
       const owner=getClient(),generation=epoch;modelsChanged(owner);
       void refresh(owner).catch(error=>{if(owner===getClient()&&generation===epoch)publish({error:error.message});});return;

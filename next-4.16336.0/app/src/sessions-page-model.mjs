@@ -3,10 +3,12 @@ import {currentSidebarSession} from './sidebar-session-current-model.mjs';
 import {parentTabChildIds,listedSessionFields,hostSideSessionFeatures} from './nested-less-side-chats.mjs';
 
 // inParentTabs: shared-11 _g's su set (nested-less-side-chats.mjs), carried on the row as shownInParentTabs for pb.
+// title: the name the sidebar shows (sidebar-model sessionName: name, else preview) so Hf's row text and title search
+// match it; an unnamed thread (CLI resume, title not generated yet) falls back to its preview instead of "Untitled".
 export function sessionPageRecord(session,{state={},metadata={},repoIdentities={},inParentTabs}={}) {
   const meta=metadata[session.id]??{},view=currentSidebarSession(session,state,meta,{showPrStatus:false});
   const identity=repoIdentities[session.cwd];
-  return {ref:{kind:'code',id:session.id},title:session.name?.trim()||session.title?.trim()||null,
+  return {ref:{kind:'code',id:session.id},title:session.name?.trim()||session.title?.trim()||session.preview?.trim()||null,
     updatedAtMs:sessionUpdatedAt(session),createdAtMs:timestampMs(session.createdAt??session.createdAtMs),
     liveStatus:view.mark==='awaiting'?'awaiting':view.mark==='running'?'running':'idle',
     hasError:view.mark==='error',hasCompleted:view.unread,isUnread:view.unread,isStarred:!!meta.pinned,

@@ -373,7 +373,11 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
     const current = previous ? find(id) : null;
     if (!current && rows().length >= 100) throw new Error('You can save up to 100 scheduled tasks.');
     taken();
-    const enabled = p.enabled ?? current?.enabled ?? true;
+    // ui-bugcheck routines-3: official updateScheduledTask re-enables a task whose schedule changed (a new cron or fireAt:
+    // enabled = !0; a cleared schedule: !1), so a completed one-time or paused task saved with a new schedule runs again.
+    // The edit forms never send enabled; an explicit one still wins.
+    const rescheduled = current && ((current.cron ?? null) !== (expression || null) || (current.fireAt ?? null) !== fireAt);
+    const enabled = p.enabled ?? (rescheduled ? !!expression || fireAt !== null : current?.enabled ?? true);
     // R4g-routines RT6: a task moved to another folder loses its Always allowed rules (official update: `r.moved&&(n.approvedPermissions=void 0)`).
     const { sourceBranch: _branch, ...kept } = current ?? {};
     if (current && current.cwd !== cwd) delete kept.approvedPermissions;

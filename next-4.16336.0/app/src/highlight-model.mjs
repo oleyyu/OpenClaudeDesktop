@@ -29,7 +29,14 @@ export function normalizeLanguage(language) {
 export const isPlainLanguage = (language) => PLAIN_LANGUAGES.includes(language);
 export const plainResult = (reason) => ({ status: "plain", reason });
 
-// `themes` is the selected {light, dark} catalog pair; it is part of the
+// The Chat surface's fixed pair: official 4.16336.0 shared-11 rl tokenizes every Chat markdown fence under ks(mode) =
+// claude-chat-dark / claude-chat-light (ws(Ss) / ws(Cs)), never the Code theme setting. Those are the same nineteen
+// rules and palettes the stream workers register as stream-claude-dark / stream-claude-light (highlight-themes.mjs),
+// which the settled worker's engine also registers eagerly, so the settled request names them directly.
+export const CHAT_CODE_THEMES = Object.freeze({ light: "stream-claude-light", dark: "stream-claude-dark" });
+const isChatThemes = (themes) => themes?.light === CHAT_CODE_THEMES.light && themes?.dark === CHAT_CODE_THEMES.dark;
+
+// `themes` is the selected {light, dark} catalog pair (or CHAT_CODE_THEMES); it is part of the
 // service cache key so a theme change re-requests tokens instead of reusing
 // colors computed for another theme. Unknown ids fall back to the Claude pair.
 export function prepareHighlight({ text, language, isFrontier = false, languageSettled = true, themes } = {}) {
@@ -46,7 +53,7 @@ export function prepareHighlight({ text, language, isFrontier = false, languageS
   const lines = text.split(/\r\n|\n|\r/);
   if (lines.length > HIGHLIGHT_LIMITS.maxLines) return plainResult("line-count-limit");
   if (lines.some((line) => line.length > HIGHLIGHT_LIMITS.maxLineUnits)) return plainResult("line-length-limit");
-  return { status: "eligible", language: normalized, text, themes: normalizeCodeThemes(themes) };
+  return { status: "eligible", language: normalized, text, themes: isChatThemes(themes) ? CHAT_CODE_THEMES : normalizeCodeThemes(themes) };
 }
 export function highlightKey(prepared) {
   return `${prepared.language}\0${prepared.themes.light}\0${prepared.themes.dark}\0${prepared.text}`;

@@ -1,12 +1,14 @@
 /* Only token paint. Card font, padding, wrapping, selection and Copy stay owned
-   by source-code-block.css. Both themes are already present in the same spans. */
-:is(.scb-code,.sdc-code,.sfv-editor) [data-code-token] {
+   by source-code-block.css. Both themes are already present in the same spans.
+   .code-block__code is the Chat markdown fence (source-chat-markdown-adapters.jsx ChatHighlightedCodeLine, under the
+   fixed claude-chat pair, official 4.16336.0 shared-11 Zc inline color). */
+:is(.scb-code,.sdc-code,.sfv-editor,.code-block__code) [data-code-token] {
   color: var(--sch-light);
   font-style: var(--sch-light-style);
   font-weight: var(--sch-light-weight);
   text-decoration: var(--sch-light-decoration);
 }
-[data-mode="dark"] :is(.scb-code,.sdc-code,.sfv-editor) [data-code-token] {
+[data-mode="dark"] :is(.scb-code,.sdc-code,.sfv-editor,.code-block__code) [data-code-token] {
   color: var(--sch-dark);
   font-style: var(--sch-dark-style);
   font-weight: var(--sch-dark-weight);

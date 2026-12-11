@@ -46,15 +46,21 @@ const PLUGIN_INSPECT_TIMEOUT = 90 * 1000;
 const PLUGIN_REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.promises.stat, readFile = fs.promises.readFile, openPath = null, home = () => require("node:os").homedir() }) {
-  // Only paths returned by the last skills/list may be toggled or read; the
-  // name selector is never used.
-  const knownSkillPaths = new Set();
+  // Only paths a skills/list returned may be toggled or read; the name selector is never used. Each window keeps its
+  // own Customize store (per cwd), so the listings are kept per cwd (the most recent SKILL_LISTINGS_MAX of them, all
+  // from the same core): a popout listing project B must not forget the skills the main window listed for project A.
+  const SKILL_LISTINGS_MAX = 16;
+  const skillListings = new Map();
+  let skillListingsOwner = null;
+  const knownSkillPaths = { has: (value) => [...skillListings.values()].some((listing) => listing.paths.has(value)) };
   // Agent definition files the last Customize › Agents listing named (Show in Finder only).
   const knownAgentPaths = new Set();
   // Agents with a file of their own the last listing named (agent-remove).
   const knownRemovableAgents = new Set();
-  // Prompt templates of listed commands without a file (path "command:<name>"), for skill-file.
-  const knownTemplates = new Map();
+  // Prompt templates of listed commands without a file (path "command:<name>"), for skill-file: the most recent
+  // listing that named the path wins.
+  const templateListing = (value) => [...skillListings.values()].reverse().find((listing) => listing.templates.has(value));
+  const knownTemplates = { has: (value) => !!templateListing(value), get: (value) => templateListing(value)?.templates.get(value) };
   // Names from the last mcpServerStatus/list, so "mcp-add" never upserts over
   // a server the CLI already has in the shared ~/.codex/config.toml.
   const knownServerNames = new Set();
@@ -273,15 +279,20 @@ function createCustomizeOperations({ getClient, getConfig, knownCwd, stat = fs.p
         if (p.forceReload === true) params.forceReload = true;
         const result = await owner.request("skills/list", params);
         const updatedAt = {};
-        knownSkillPaths.clear();
-        knownTemplates.clear();
+        // Another core's listings never vouch for a path; this cwd's listing replaces only its own earlier one.
+        if (skillListingsOwner !== owner) { skillListings.clear(); skillListingsOwner = owner; }
+        const listingKey = JSON.stringify(cwds || []);
+        const listing = { paths: new Set(), templates: new Map() };
+        skillListings.delete(listingKey);
+        skillListings.set(listingKey, listing);
+        while (skillListings.size > SKILL_LISTINGS_MAX) skillListings.delete(skillListings.keys().next().value);
         for (const entry of result?.data || []) {
           for (const skill of entry?.skills || []) {
             if (typeof skill?.path !== "string" || !skill.path) continue;
-            knownSkillPaths.add(skill.path);
+            listing.paths.add(skill.path);
             // A bridge's slash command with no file of its own (OpenCode's built-ins, an opencode.json command): its
             // prompt template, which the detail shows (skill-file).
-            if (typeof skill.codeDesktop?.template === "string") knownTemplates.set(skill.path, skill.codeDesktop.template.slice(0, SKILL_FILE_MAX_BYTES));
+            if (typeof skill.codeDesktop?.template === "string") listing.templates.set(skill.path, skill.codeDesktop.template.slice(0, SKILL_FILE_MAX_BYTES));
             if (!(skill.path in updatedAt)) updatedAt[skill.path] = await skillUpdatedAt(skill.path);
           }
         }

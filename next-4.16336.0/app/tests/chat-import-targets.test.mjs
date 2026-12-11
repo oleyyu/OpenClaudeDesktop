@@ -374,7 +374,7 @@ test('sources, list (search and source filter in main, counts per source) and a 
       { source: 'kimi', label: 'Kimi', available: false, experimental: true, roots: [] },
     ]);
     const listed = await h.chat.call({ op: 'list', sources: ['codex', 3], query: '  build ', limit: 5000, includeSubagents: true });
-    assert.deepEqual(listed, { sessions: [{ key: 'codex:s-1', source: 'codex' }], total: 1, counts: { codex: 1, kimi: 1 }, all: 2, offset: 0, hasMore: false });
+    assert.deepEqual(listed, { sessions: [{ key: 'codex:s-1', source: 'codex' }], total: 1, counts: { codex: 1, kimi: 1 }, all: 2, offset: 0, hasMore: false, snapshot: 'snapshot-1' });
     assert.deepEqual(h.seen.list, { home: '/home', env: {}, exclude: [h.userDataDir, path.join('/home', '.code-desktop')], query: 'build', includeSubagents: true }, 'every source scanned for the counts');
     const paged = await h.chat.call({ op: 'list', limit: 1 });
     assert.deepEqual([paged.sessions.length, paged.total, paged.hasMore], [1, 2, true]);

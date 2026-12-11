@@ -89,16 +89,44 @@ test('limit notice: reached state with the reset remedy, and a workspace member 
   assert.match(nudge, />Notify owner</); assert.match(nudge, /Ask your workspace owner to add more\./);
 });
 
-test('composer usage popover: Plan usage limits header, windows with countdowns, credits line and View usage link', () => {
+test('composer usage popover: Plan usage limits header, windows with countdowns, credits line and See all link', () => {
   const plan = planUsageSummary(limits, { locale: 'en-US' });
   const html = el(Composer.SourceUsagePanel, { usage: { last: { totalTokens: 64000 }, modelContextWindow: 128000 }, plan, onViewUsage() {}, onSeeDetails() {} });
   // W14-code r6 复核修复: c1564829c g's header span is [sU, ' · ', aU] (three text children) and its rows' labels are
-  // y / v's 'text-footnote text-primary truncate'; the link is c0d8a9968 f's CDS ghost xxs UsageGaugeMiddle button.
-  assert.match(html, /<span class="text-footnote text-muted-as-secondary">Plan usage limits(?:<!-- -->)? · (?:<!-- -->)?Plus<\/span>/); assert.match(html, /aria-label="View usage in Settings"/);
+  // y / v's 'text-footnote text-primary truncate'; the link is a CDS ghost xxs "See all" button with ArrowRight.
+  assert.match(html, /<span class="text-footnote text-muted-as-secondary">Plan usage limits(?:<!-- -->)? · (?:<!-- -->)?Plus<\/span>/);
+  assert.match(html, /aria-label="View usage in Settings"[^>]*>(?:(?!<\/button>).)*See all/);
   assert.deepEqual([...html.matchAll(/text-footnote text-primary truncate">([^<]*)</g)].map(m => m[1]), ['Current session', 'This week', 'Usage credits']);
   assert.match(html, /<span>100%<\/span>/); assert.match(html, /125 of 500 credits used/); assert.match(html, /1,250 credits/);
   assert.equal((html.match(/role="progressbar"/g) || []).length, 4, 'context bar, two windows, the credit limit');
   assert.ok(html.indexOf('Context window') < html.indexOf('Plan usage limits') && html.indexOf('Plan usage limits') < html.indexOf('See detailed breakdown'));
   const bare = el(Composer.SourceUsagePanel, { usage: { last: { totalTokens: 64000 }, modelContextWindow: 128000 }, plan: planUsageSummary({}), onSeeDetails() {} });
   assert.doesNotMatch(bare, /Plan usage limits/, 'a core without plan limits keeps the context-only popover');
+});
+
+test('composer usage popover: hides 0% separate-model rows while keeping base windows and non-zero separate-model rows', () => {
+  const multi = {
+    rateLimitsByLimitId: {
+      antigravity: {
+        limitId: 'antigravity',
+        limitName: 'Gemini Models',
+        primary: { usedPercent: 0, windowDurationMins: 300, resetsAt: null },
+        secondary: { usedPercent: 41, windowDurationMins: 10080, resetsAt: null },
+      },
+      'antigravity-claude-and-gpt-models': {
+        limitId: 'antigravity-claude-and-gpt-models',
+        limitName: 'Claude and GPT models',
+        primary: { usedPercent: 0, windowDurationMins: 300, resetsAt: null },
+        secondary: { usedPercent: 0, windowDurationMins: 10080, resetsAt: null },
+      },
+    },
+  };
+  const zeroExtra = el(Composer.SourceUsagePanel, { usage: null, plan: planUsageSummary(multi, { locale: 'en-US' }), onViewUsage() {} });
+  assert.deepEqual([...zeroExtra.matchAll(/text-footnote text-primary truncate">([^<]*)</g)].map(m => m[1]), ['Current session', 'This week']);
+  assert.doesNotMatch(zeroExtra, /Claude and GPT models/);
+
+  const activeExtra = structuredClone(multi);
+  activeExtra.rateLimitsByLimitId['antigravity-claude-and-gpt-models'].secondary.usedPercent = 12;
+  const shown = el(Composer.SourceUsagePanel, { usage: null, plan: planUsageSummary(activeExtra, { locale: 'en-US' }), onViewUsage() {} });
+  assert.deepEqual([...shown.matchAll(/text-footnote text-primary truncate">([^<]*)</g)].map(m => m[1]), ['Current session', 'This week', 'Claude and GPT models · This week']);
 });

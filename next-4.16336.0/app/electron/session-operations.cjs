@@ -280,8 +280,14 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
         // workflowReminders: the fork's history carries the parent's ultracode reminders, so it starts from the parent's
         // reminder state (workflow-tool-service.cjs reminderStore): turning ultracode off there still says so.
         const reminders = config.sessionMetadata[threadId]?.workflowReminders;
+        // An inject / handoff import's history shows from the display prefix main keeps beside the session (chat-import
+        // `prefix`): the fork carries the conversation too, so it keeps the import record (forkOf: whose prefix copy main
+        // duplicates for it, main.cjs session-action).
+        const imported = config.sessionMetadata[threadId]?.importedFrom;
+        const prefixImport = imported && typeof imported === 'object' && (imported.strategy === 'inject' || imported.strategy === 'handoff') ? imported : null;
         config.sessionMetadata[fork.id] = { ...(config.sessionMetadata[threadId]?.surface ? { surface: config.sessionMetadata[threadId].surface } : {}), additionalFolders: [...(config.sessionMetadata[threadId]?.additionalFolders || [])], forkedFrom: threadId, ...(chosen ? { forkedAtTurn: chosen } : {}),
-          ...(reminders && typeof reminders === 'object' ? { workflowReminders: { ...reminders } } : {}) };
+          ...(reminders && typeof reminders === 'object' ? { workflowReminders: { ...reminders } } : {}),
+          ...(prefixImport ? { importedFrom: { ...prefixImport, forkOf: threadId } } : {}) };
         save();
         const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim().slice(0, 120)
           : cwd ? i18n.t('{name} ({folder})', { name: thread.name || i18n.t('Session'), folder: path.basename(cwd) }).slice(0, 120)

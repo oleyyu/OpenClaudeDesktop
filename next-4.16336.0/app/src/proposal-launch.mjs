@@ -68,10 +68,10 @@ export async function launchProposal(request, deps) {
   if (useWorktree) {
     const workspace = await call('workspace-info', { cwd });
     if (workspace?.isRepo) {
-      const prepared = await call('prepare-worktree', { cwd, branch: sourceBranch ?? workspace.branch ?? '' });
-      if (typeof prepared !== 'string' || !prepared) throw errorOf('The worktree could not be created.');
-      turnCwd = prepared;
-      worktree = true;
+      // skipWithoutCommits: a repository with no commits yet gets no worktree (null) and the task starts in the folder.
+      const prepared = await call('prepare-worktree', { cwd, branch: sourceBranch ?? workspace.branch ?? '', skipWithoutCommits: true });
+      if (prepared !== null && (typeof prepared !== 'string' || !prepared)) throw errorOf('The worktree could not be created.');
+      if (prepared) { turnCwd = prepared; worktree = true; }
     } else if (workspace?.gitUnavailable) throw errorOf(GIT_FAILURE_MESSAGES[workspace.gitUnavailable] ?? GIT_FAILURE_MESSAGES.missing);
   }
   const started = await rpc('thread/start', threadStartParams({ cwd: turnCwd, model, permission }));

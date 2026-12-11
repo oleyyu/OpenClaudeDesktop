@@ -136,6 +136,10 @@ function UserActions({ identity, itemId, text, startedAtMs, interacted, rewind =
             — shared-2 pX: ghost icon-only "Edit", aria-label G("edit","Edit"); `o` is VY's startEdit (the editor opens). */}
         {rewind?.kind === 'restart' && typeof rewind.edit === 'function' && <UserAction action="edit" testId="user-message-edit" icon="Edit"
           label={t("Edit")} onClick={rewind.edit} />}
+        {/* ce21b32e2 (18.57950.2): a Code prompt of a session that can rewind is edited in place; saving asks 'Rewind and
+            send this edit?' (the caller's rewind.edit opens the editor). */}
+        {rewind && rewind.kind !== 'restart' && typeof rewind.edit === 'function' && <UserAction action="edit" testId="user-message-edit" icon="Edit"
+          label={t("Edit")} onClick={rewind.edit} />}
         {rewind && rewind.kind !== 'restart' && <UserAction action="rewind" icon="ArrowCounterClockwise" label={t("Rewind to here")} detail={t("Removes this message and everything after it.")}
           onClick={rewind.onClick ?? null} disabledReason={rewind.disabledReason} />}
         {typeof onFork === 'function' && <UserAction action="fork" icon="ArrowSplitRight" label={t("Fork from here")}

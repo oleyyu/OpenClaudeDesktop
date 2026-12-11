@@ -19,9 +19,10 @@ import { createSettingsSnapshotReader, removeDeveloperServer } from './developer
 import './source-settings.css';
 import './settings-lite.css';
 import { SourceUsage } from './source-usage';
-import { antigravityWakeUpGroup, useAntigravityWakeUpStatus } from './source-antigravity-wakeup.jsx';
+import { antigravityWakeUpGroup, antigravityWakeUpTab, useAntigravityWakeUpStatus } from './source-antigravity-wakeup.jsx';
 import { SourceHooksSettings } from './source-hooks-settings.jsx';
-import { StorageDialog } from './source-settings-pages.jsx';
+// Settings › Storage: the newest official dialog over OpenClaude's own areas (source-storage-dialog.jsx).
+import { StorageUsageDialog as StorageDialog } from './source-storage-dialog.jsx';
 import { useModalPresence } from './use-modal-presence';
 // W12 settings: the stacked tabs are CDS Tabs (shared-46 Zh Xd = shared-10 Qr) in a CDS layer above the z-500 backdrop.
 // 4.16336.0 host wiring (frame): the narrow nav's LayerProvider and Tabs are one cds-core graph, so the Tabs read the 500 base.
@@ -352,7 +353,9 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   // official confirm already answered; a core without MCP config writes refuses it (the error toasts).
   const developerRemoveServer=React.useCallback(name=>{if(!customize?.call||boot?.core?.capabilities?.mcpConfigWrite===false)return Promise.reject(Error(t('Use Edit config to remove this server.')));return removeDeveloperServer(name,{confirm:async()=>true,call:customize.call,refresh:()=>refreshDesktop.current?.(true)});},[customize?.call,boot?.core?.capabilities?.mcpConfigWrite]);
   const developerRevealConfig=React.useCallback(()=>{void action('mcp-config',()=>desktopCall('desktop-edit-config'));},[desktopCall]);
-  useEffect(()=>{if(!highlight || !presence.visible)return;return bindSettingsAnchor(presence.popup.current,highlight.id,()=>setHighlight(current=>current===highlight?null:current));},[highlight,tab,presence.visible,presence.popup]);
+  // A row of an `official` group is drawn by the official component, which has no data-setting-id: the anchor finds it
+  // by its title (the host row's label), the text the official row shows.
+  useEffect(()=>{if(!highlight || !presence.visible)return;const officialRow=groups.find(group=>group.official&&group.rows.some(row=>row.id===highlight.id))?.rows.find(row=>row.id===highlight.id),officialLabel=officialRow?.anchorLabel??officialRow?.label;return bindSettingsAnchor(presence.popup.current,highlight.id,()=>setHighlight(current=>current===highlight?null:current),window,typeof officialLabel==='string'?officialLabel:null);},[highlight,tab,presence.visible,presence.popup]);
   useEffect(()=>{if(tab==='usage'&&usageFocused)presence.popup.current?.focus({preventScroll:true});},[tab]);
   const root=presence.popup, search=useRef(null), titleId=useId(), close=useRef(onClose);close.current=onClose;
   const prefs=appearancePreferences(config), account=boot?.account?.account, models=namedModels(boot?.models || [],config,bootModelsCoreId(boot,config)), chosen=models.find(m=>m.model===model), fast=fastTierForModel(chosen)||speedTiersForModel(chosen)[0]||null, speeds=speedTiersForModel(chosen);
@@ -450,7 +453,8 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const computerUseProbe=useComputerUseProbe(desktopCall,visibleHosts.has('general')),computerUseTeachStatus=computerUseProbe.teachStatus;
   const computerUseInstalledApps=useComputerUseInstalledApps(desktopCall,visibleHosts.has('general'));
   const chromeBridge=useChromeBridgeStatus(desktopCall,visibleHosts.has('general'));
-  const antigravityWakeUp=useAntigravityWakeUpStatus(desktopCall,visibleHosts.has('usage'));
+  // D-09: read while the page that draws the wake-up group is open (Usage on Antigravity, Desktop app › System otherwise).
+  const antigravityWakeUp=useAntigravityWakeUpStatus(desktopCall,visibleHosts.has(antigravityWakeUpTab(engine)));
   const linksInPreview=useSyncExternalStore(previewLinksStore.subscribe,previewLinksStore.getSnapshot,previewLinksStore.getSnapshot);
   // V3-w10-shell-auto-open-pref: c71860c77-C3tXoNVw Or's Auto-open row (auto-open-files-model.mjs). V3-w11-sweep-shell-b:
   // before the first read it is drawn as Or's `invisible` placeholder (`className: f ? void 0 : "invisible"`).
@@ -519,7 +523,8 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     // size, Transcript width, Default transcript view), drawn by the official groups (settings-pages-host.jsx
     // SettingsClaudeCodeAppearance); these rows stay for Settings search only (labels, anchors), never rendered.
     {tab:'code',title:'Code appearance',official:'claude-code-appearance',rows:[
-      row('codeTheme',t('Code theme'),t('Light and dark code themes'),null),
+      // The official group draws the code themes under its own title, with no row titled Code theme.
+      {...row('codeTheme',t('Code theme'),t('Light and dark code themes'),null),anchorLabel:t('Code appearance')},
       row('codeFont',t('Code font'),t('Set a custom monospace font for code and terminal.'),null),
       row('codeFontSize',t('Code font size'),'',null),
       row('transcriptSize',t('Transcript text size'),'',null),
@@ -725,7 +730,8 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
       row('connection',local.label,boot?.connected?t('Connected'):t('Disconnected'),<SourceSettingsButton variant="secondary" size="sm" busy={pending==='reconnect'} disabled={busy} onClick={()=>action('reconnect',onReconnect)}>{t('Reconnect')}</SourceSettingsButton>),
       row('engine',t('Engine'),local.engine,null),
     ]},
-    antigravityWakeUpGroup({config,shownValue,save,status:antigravityWakeUp.status,checking:antigravityWakeUp.checking,onCheckNow:antigravityWakeUp.checkNow,SettingSwitch}),
+    // D-09: on Desktop app › System (any core but Antigravity) it follows Computer use and Chrome, after the desktop snapshot.
+    ...(antigravityWakeUpTab(engine)==='usage'||desktop!==null?[antigravityWakeUpGroup({config,shownValue,save,status:antigravityWakeUp.status,checking:antigravityWakeUp.checking,onCheckNow:antigravityWakeUp.checkNow,SettingSwitch,engine})]:[]),
   ];
   // U-SET-HANDWRITE: regroup for the simple nav — Profile and the account group on Account, Persona under Your Claude,
   // the notification levels on Notifications, the code looks on Appearance, DeepSeek's uploads on Privacy; the rarer
@@ -875,7 +881,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   // graphs (cds-core, view-tabs) get the 500 base here, as the Desktop / Developer groups already did. Host dialogs pass
   // their own layer.
   return createPortal(<SettingsCdsLayers><div className="ss-backdrop ss-settings-backdrop" data-open={presence.visible} onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><section ref={root} className="ss-dialog ss-settings-dialog sl-dialog" data-usage={usagePage||undefined} data-open={presence.visible} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-    onKeyDown={e=>{if(!usagePage&&!e.altKey&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'){e.preventDefault();e.stopPropagation();search.current?.focus();search.current?.select();return;}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close.current();}if(e.key==='Tab'){const items=[...root.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex="0"]')].filter(el=>el.getClientRects().length&&el.tabIndex>=0);const first=items[0],last=items.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===root.current)){e.preventDefault();last?.focus();}else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===root.current)){e.preventDefault();first?.focus();}}}}>
+    onKeyDown={e=>{if(!usagePage&&!e.altKey&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'){e.preventDefault();e.stopPropagation();search.current?.focus();search.current?.select();return;}if(e.key==='Escape'){e.stopPropagation();if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;e.preventDefault();close.current();}if(e.key==='Tab'){const items=[...root.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex="0"]')].filter(el=>el.getClientRects().length&&el.tabIndex>=0);const first=items[0],last=items.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===root.current)){e.preventDefault();last?.focus();}else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===root.current)){e.preventDefault();first?.focus();}}}}>
     <header className="sl-header"><h2 id={titleId}>{usagePage?t('Usage'):t('Settings')}</h2>{closeButton}</header>
     <SettingsNavHostProvider value={navHost}><div className="sl-body">
       {!usagePage&&<nav className="sl-nav" aria-label={t('Settings')}>

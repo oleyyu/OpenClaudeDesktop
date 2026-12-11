@@ -236,9 +236,10 @@ test('globalShortcutCommand keeps the main handler predicates', () => {
   assert.equal(globalShortcutCommand({ ...keydown('cmd+/'), isComposing: true }), null);
   assert.equal(globalShortcutCommand({ ...keydown('ctrl+b') }), 'background-tasks', 'backgroundTasks ctrl+b (main.jsx leaves it to a focused text field)');
   assert.equal(globalShortcutCommand({ ...keydown('cmd+b'), altKey: true }), null);
-  assert.equal(globalShortcutCommand(keydown('ctrl+,')), 'settings');
-  assert.equal(globalShortcutCommand(keydown('ctrl+n')), 'new-session');
-  assert.equal(globalShortcutCommand(keydown('ctrl+k')), 'search');
+  assert.equal(globalShortcutCommand(keydown('ctrl+,'), false), 'settings', 'off a Mac Ctrl stands in for ⌘');
+  assert.equal(globalShortcutCommand(keydown('ctrl+n'), false), 'new-session');
+  assert.equal(globalShortcutCommand(keydown('ctrl+k'), false), 'search');
+  for (const chord of ['ctrl+,', 'ctrl+n', 'ctrl+k', 'ctrl+\\']) assert.equal(globalShortcutCommand(keydown(chord), true), null, `${chord} stays a text-editing key on a Mac`);
   assert.equal(globalShortcutCommand({ ...keydown('cmd+k'), key: 'K' }), 'search', 'pB matches the key case-insensitively (Caps Lock ⌘K)');
   assert.equal(globalShortcutCommand(keydown('cmd+shift+k')), 'search-palette', '⇧⌘K is search_palette, not ⌘K');
   assert.equal(globalShortcutCommand(keydown('ctrl+shift+k')), null, 'search_palette is Meta only');

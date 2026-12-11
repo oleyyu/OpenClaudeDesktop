@@ -53,7 +53,10 @@ export function highlightSettingsTarget(row, onFinish, host = window) {
   return () => finish(false);
 }
 
-export function bindSettingsAnchor(root, id, onFinish, host = window) {
+// label: the row's title when an official component draws it (official settings-kit rows carry data-settings-row and a
+// .settings-row-title, no data-setting-id); the row is then found by that title, else the official group (<section>)
+// whose [data-settings-group-title] it is.
+export function bindSettingsAnchor(root, id, onFinish, host = window, label = null) {
   let cancelled = false, observer, timer, frame, stopHighlight;
   const stopWaiting = () => { observer?.disconnect(); host.clearTimeout(timer); };
   const late = () => [...root.querySelectorAll('[data-settle-slot="hidden"], [data-settle-slot="late"]')]
@@ -61,7 +64,10 @@ export function bindSettingsAnchor(root, id, onFinish, host = window) {
   const attempt = () => {
     if (cancelled || stopHighlight) return true;
     // Exact known IDs avoid CSS interpolation and ambiguous duplicate labels.
-    const row = [...root.querySelectorAll('[data-setting-id]')].find(element => element.dataset.settingId === id && element.getClientRects().length && !element.closest('[data-settle-slot="placeholder"]'));
+    const shown = element => element.getClientRects().length && !element.closest('[data-settle-slot="placeholder"]');
+    const titled = (selector, title) => [...root.querySelectorAll(selector)].find(element => shown(element) && element.querySelector(title)?.textContent.trim() === label);
+    const row = [...root.querySelectorAll('[data-setting-id]')].find(element => element.dataset.settingId === id && shown(element))
+      ?? (label ? titled('[data-settings-row]', '.settings-row-title') ?? titled('section', '[data-settings-group-title]') : undefined);
     if (!row) return false;
     stopWaiting();
     stopHighlight = highlightSettingsTarget(row, onFinish, host);
