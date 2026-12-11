@@ -28,6 +28,10 @@ export function coworkInstructionsSummary(config) {
   return t('Cowork tasks follow your global instructions: “{text}”', { text: line.length > 80 ? `${line.slice(0, 80)}…` : line });
 }
 
+/** The trusted folder list of a `cowork-folders` reply (folder-policy.mjs run: `{ folders }`), else null. */
+export const trustedFoldersOf = result => Array.isArray(result?.folders) ? result.folders
+  : Array.isArray(result?.trustedFolders) ? result.trustedFolders : null;
+
 export function SourceCoworkSettings({ config = {}, desktopCall, onOpenSetting, store = keepAwakeStore }) {
   const { enabled: keepAwake } = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const links = useSyncExternalStore(previewLinksStore.subscribe, previewLinksStore.getSnapshot, previewLinksStore.getSnapshot);
@@ -38,18 +42,18 @@ export function SourceCoworkSettings({ config = {}, desktopCall, onOpenSetting, 
     if (typeof desktopCall !== 'function') return undefined;
     let live = true;
     Promise.resolve(desktopCall('cowork-folders', { op: 'trusted-list' }))
-      .then(result => { if (live && Array.isArray(result?.trustedFolders)) setTrusted(result.trustedFolders); })
+      .then(result => { const folders = trustedFoldersOf(result); if (live && folders) setTrusted(folders); })
       .catch(() => {});
     return () => { live = false; };
   }, [desktopCall]);
   const addTrusted = async () => {
     setErrors(value => ({ ...value, trusted: null }));
-    try { const res = await desktopCall?.('cowork-folders', { op: 'trusted-add' }); if (Array.isArray(res?.trustedFolders)) setTrusted(res.trustedFolders); }
+    try { const res = await desktopCall?.('cowork-folders', { op: 'trusted-add' }); const folders = trustedFoldersOf(res); if (folders) setTrusted(folders); }
     catch (error) { setErrors(value => ({ ...value, trusted: error?.message || String(error) })); }
   };
   const removeTrusted = async (path) => {
     setErrors(value => ({ ...value, trusted: null }));
-    try { const res = await desktopCall?.('cowork-folders', { op: 'trusted-remove', path }); if (Array.isArray(res?.trustedFolders)) setTrusted(res.trustedFolders); }
+    try { const res = await desktopCall?.('cowork-folders', { op: 'trusted-remove', path }); const folders = trustedFoldersOf(res); if (folders) setTrusted(folders); }
     catch (error) { setErrors(value => ({ ...value, trusted: error?.message || String(error) })); }
   };
   const chooseFolder = async () => {

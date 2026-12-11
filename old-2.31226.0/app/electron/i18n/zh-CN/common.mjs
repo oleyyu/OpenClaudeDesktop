@@ -71,7 +71,7 @@ export default {
   // V3-w2-tr-r3b: 3.6556.2 shared-9 OT, the shared common copy table (generated/retry-decision/common-messages.mjs; c73f45bc3
   // u_ reads its tryAgain), and shared-46 wR (generated/session-load-error/error-page.mjs).
   "Add files, connectors, and more": "添加文件、连接器等",
-  "Artifacts aren’t available for your organization": "你的组织无法使用作品",
+  "Artifacts aren’t available for your organization": "你的组织无法使用工件",
   "Breadcrumb": "面包屑导航",
   "Categories": "类别",
   "Check {statusLink} for updates.": "请查看 {statusLink} 了解最新情况。",
@@ -81,7 +81,7 @@ export default {
   "Connections": "连接",
   "Connect {name}": "连接 {name}",
   "Copy as text": "复制为文本",
-  "Copy saved to your artifacts.": "副本已保存到你的作品。",
+  "Copy saved to your artifacts.": "副本已保存到你的工件。",
   "Couldn’t save your change. Try again.": "无法保存你的更改。请重试。",
   "Data and privacy": "数据与隐私",
   "Dense": "紧凑",
@@ -165,7 +165,7 @@ export default {
   "Your data": "你的数据",
   "You’re now viewing your copy.": "你现在查看的是你的副本。",
   "Your organization requires your approval": "你的组织要求你批准",
-  "Your plan or your organization’s settings don’t include artifacts.": "你的套餐或组织设置不包含作品。",
+  "Your plan or your organization’s settings don’t include artifacts.": "你的套餐或组织设置不包含工件。",
   "Back to landing page": "返回首页",
   // V3-w2-tr-r3b end.
   // V3-cc-rest-env-model: 3.6556.2 shared-78 QW (generated/code-current/environment-common-copy.mjs; 2.42304.0 shared-104 Fl),

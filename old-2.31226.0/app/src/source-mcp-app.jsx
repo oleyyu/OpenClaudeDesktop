@@ -201,6 +201,10 @@ function NativeMcpAppCard({ tool, match, sessionId, onPrefillComposer, fallback 
   const initializedRef = useRef(false);
   const toolRef = useRef(tool);
   toolRef.current = tool;
+  // Expand/Collapse only restyles the card: the iframe stays mounted, so the bridge below must not restart its
+  // handshake on it (the widget never sends ui/initialize again). The initialize reply reads the mode from here.
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
 
   const serverKey = match.server.isBuiltIn ? match.server.uuid : match.server.name;
   const resourceUri = match.resourceUri;
@@ -286,7 +290,7 @@ function NativeMcpAppCard({ tool, match, sessionId, onPrefillComposer, fallback 
             protocolVersion: msg.params?.protocolVersion || '2026-01-26',
             hostInfo: { name: 'OpenClaude Desktop', version: '0.1' },
             hostCapabilities: { openLinks: {}, serverTools: {}, serverResources: {}, updateModelContext: { text: {} } },
-            hostContext: { theme: currentThemeMode(), displayMode: expanded ? 'fullscreen' : 'inline' },
+            hostContext: { theme: currentThemeMode(), displayMode: expandedRef.current ? 'fullscreen' : 'inline' },
           });
           pushToolState(toolRef.current);
           return;
@@ -347,7 +351,13 @@ function NativeMcpAppCard({ tool, match, sessionId, onPrefillComposer, fallback 
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [resource, sessionId, serverKey, expanded, postToFrame, pushToolState, onPrefillComposer]);
+  }, [resource, sessionId, serverKey, postToFrame, pushToolState, onPrefillComposer]);
+
+  // Tell an initialized widget its display mode changed instead of resetting the bridge.
+  useEffect(() => {
+    if (!initializedRef.current) return;
+    postToFrame({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { displayMode: expanded ? 'fullscreen' : 'inline' } });
+  }, [expanded, postToFrame]);
 
   if (tool.status === 'awaiting_approval' || loadFailed) return fallback;
 

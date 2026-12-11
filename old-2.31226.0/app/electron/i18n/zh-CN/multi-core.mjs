@@ -26,7 +26,7 @@ export default {
   'The session’s history is too long to move.': '这个会话的历史太长，无法迁移。',
   // Import Core (source-import-core.jsx), Group by › Core and the model choice of a move (core-groups-model.mjs).
   'Import Core': '导入内核',
-  'Add another agent core to the sidebar. Each core lists its own chats, and dragging a chat onto a core continues it there with its history.': '把其他 Agent 内核加到侧边栏。每个内核列出自己的聊天，把聊天拖到某个内核上，就会带着历史在那里继续。',
+  'Add another agent core to the sidebar. Each core lists its own chats, and dragging a chat onto a core continues it there with its history.': '把其他智能体内核加到侧边栏。每个内核列出自己的聊天，把聊天拖到某个内核上，就会带着历史在那里继续。',
   'Ready to add': '可直接添加',
   'Has chats': '有聊天',
   'Included with OpenClaude Desktop': 'OpenClaude Desktop 自带',
@@ -34,6 +34,8 @@ export default {
   'Drag a chat here to continue it in {core}': '把聊天拖到这里，在 {core} 里继续',
   '{core}’s default model': '{core} 的默认模型',
   'Continue in {core} with': '在 {core} 里继续，使用',
+  // The sidebar Filter menu's checkbox (source-sidebar.jsx otherCoresToggle) is keyed by its short English label.
+  'Hide other cores': '隐藏其他内核的聊天',
   'Hide other cores’ chats': '隐藏其他内核的聊天',
   'Show other cores’ chats': '显示其他内核的聊天',
 };

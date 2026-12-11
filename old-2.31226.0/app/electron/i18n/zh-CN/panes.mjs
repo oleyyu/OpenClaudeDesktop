@@ -137,6 +137,10 @@ export default {
   "Files are collapsed for large diffs. Select a file to expand it.": "差异较大时文件会折叠。选择一个文件即可展开。",
   "This diff is too large to expand at once. Select a file to expand it.": "此差异过大，无法一次全部展开。选择一个文件即可展开。",
   "Open the file list to see everything this diff touches and jump between files.": "打开文件列表，查看此差异涉及的所有内容并在文件间跳转。",
+  // A large diff's file body loads on expand (source-diff.jsx fetchFilePatch): loading and failure copy.
+  "Loading diff…": "正在加载差异…",
+  "Patch unavailable.": "补丁不可用。",
+  "Couldn’t load file diff.": "无法加载文件差异。",
   // W14-code r4 r4pa-02: c73f45bc3 Od title (tGLHTyiKMd), picked with tn().
   "Browse the changed file": "浏览更改的文件",
   "Browse all {count} changed files": "浏览全部 {count} 个更改的文件",

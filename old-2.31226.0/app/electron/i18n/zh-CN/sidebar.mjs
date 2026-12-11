@@ -16,7 +16,7 @@ export default {
   'Reset to defaults': '恢复默认设置',
   // Sidebar: primary rows and chrome
   'New': '新建',
-  'Artifacts': '作品', // w11-sweep-curchat: same term as the artifact library page
+  'Artifacts': '工件', // w11-sweep-curchat: same term as the artifact library page
   'Routines': '例行任务',
   'Customize': '自定义',
   'Sidebar': '边栏',
