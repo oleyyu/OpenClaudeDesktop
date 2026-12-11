@@ -98,20 +98,6 @@ test('a run\'s deliverables: primary first, and board members as plain rows, til
   assert.deepEqual(artifactView('table', null, [{ a: 1 }, { b: 'x' }]), { type: 'table', columns: ['a', 'b'], rows: [['1', ''], ['', 'x']] });
 });
 
-test('ZCode stop reasons and agent errors read in the UI language', async () => {
-  const { setLocale } = await import('../electron/i18n/index.mjs');
-  const { workflowSummary } = await import('../src/workflow-progress-model.mjs');
-  const { localizeBridgeText } = await import('../src/bridge-text-model.mjs');
-  setLocale('zh-CN');
-  try {
-    assert.equal(workflowSummary('Replaced by a revised run', 'x'), '已被修订后的运行取代');
-    assert.equal(workflowSummary('Interrupted (ZCode stopped before the workflow finished)', 'x'), '已中断（ZCode 在工作流完成前停止了）');
-    assert.equal(localizeBridgeText('Agent failed'), '智能体失败');
-    assert.equal(localizeBridgeText('Workflow ended (weird)'), '工作流已结束（weird）');
-    assert.equal(localizeBridgeText('Edit refused by hook'), 'Edit refused by hook', 'the model’s own error stays');
-  } finally { setLocale('en-US'); }
-});
-
 test('escalation and stall notices parse into their own kinds', async () => {
   const { workflowNotificationSummary } = await import('../electron/prefs/workflow-keyword.mjs');
   const text = '<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nx\n\n<task-notification>\n<kind>escalation</kind>\n<status>question</status>\n<task-id>r1</task-id>\n<workflow>review</workflow>\n<agent>checker</agent>\n<question>94 or 96?</question>\n</task-notification>\n</system-reminder>';

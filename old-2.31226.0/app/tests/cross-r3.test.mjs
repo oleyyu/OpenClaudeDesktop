@@ -149,21 +149,18 @@ test('long model catalogs: the main list is capped (default and selected first) 
   assert.equal(modelMenuSections({ models: models.slice(0, 5) }).searchable, undefined, 'a short list has no search');
 });
 
-test('instruction files a core reads itself: Qwen QWEN.md / AGENTS.md, Gemini GEMINI.md (+ context.fileName), Codex AGENTS.md', async () => {
+test('instruction files a core reads itself: Antigravity GEMINI.md / AGENTS.md, Codex AGENTS.md', async () => {
   const { createRequire } = await import('node:module');
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
   const { coreInstructionFiles } = createRequire(import.meta.url)('../electron/instructions-service.cjs');
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'core-files-')));
   const repo = path.join(base, 'repo'), sub = path.join(repo, 'pkg');
   fs.mkdirSync(path.join(repo, '.git'), { recursive: true }); fs.mkdirSync(sub, { recursive: true });
-  fs.writeFileSync(path.join(repo, 'QWEN.md'), 'q'); fs.writeFileSync(path.join(sub, 'AGENTS.md'), 'a'); fs.writeFileSync(path.join(repo, 'GEMINI.md'), 'g'); fs.writeFileSync(path.join(sub, 'NOTES.md'), 'n');
-  fs.mkdirSync(path.join(base, '.gemini'), { recursive: true });
-  fs.writeFileSync(path.join(base, '.gemini', 'settings.json'), JSON.stringify({ context: { fileName: ['GEMINI.md', 'NOTES.md'] } }));
+  fs.writeFileSync(path.join(sub, 'AGENTS.md'), 'a'); fs.writeFileSync(path.join(repo, 'GEMINI.md'), 'g');
   const names = (engine) => coreInstructionFiles(sub, { home: base, env: {}, engine }).map((file) => `${file.scope}:${path.relative(base, file.path)}`);
-  assert.deepEqual(names('qwen'), ['global:.qwen/QWEN.md', 'project:repo/QWEN.md', 'project:repo/pkg/AGENTS.md']);
-  assert.deepEqual(names('gemini'), ['global:.gemini/GEMINI.md', 'project:repo/GEMINI.md', 'project:repo/pkg/NOTES.md']);
+  assert.deepEqual(names('antigravity'), ['global:.gemini/GEMINI.md', 'project:repo/GEMINI.md', 'project:repo/pkg/AGENTS.md']);
   assert.deepEqual(names('codex'), ['global:.codex/AGENTS.md', 'project:repo/pkg/AGENTS.md']);
-  assert.deepEqual(names('kimi'), []);
+  assert.deepEqual(names('unknown-core'), []);
 });
 
 test('auto-compact hint: a reported limit, Codex’s 90% rule, else unknown', async () => {

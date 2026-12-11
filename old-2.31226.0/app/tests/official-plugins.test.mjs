@@ -53,11 +53,6 @@ test('Official cards: Claude Directory card with icon, by DeepSeek · version, E
   assert.match(html, new RegExp(`<img src="${icon.replace(/[+/]/g, '\\$&')}" alt="" draggable="false"/>`));
   assert.match(html, /<span>Ships with DeepSeek Harness, off until you turn it on\.<\/span>/);
   assert.match(html, /<span class="cz-official-meta">by DeepSeek · v0\.2\.0<\/span>/);
-  // Another core's Official bundles name that core and its vendor.
-  const zcode = renderToStaticMarkup(React.createElement(M.OfficialPlugins, { rows, store, copy: customizeCore({ engine: 'zcode', capabilities: { pluginManage: true } }) }));
-  assert.match(zcode, /<span>Ships with ZCode, off until you turn it on\.<\/span>/);
-  assert.match(zcode, /<span class="cz-official-meta">by Z\.ai \(Zhipu\) · v0\.2\.0<\/span>/);
-  assert.doesNotMatch(zcode, /DeepSeek/);
   assert.match(html, />Experimental</);
   assert.match(html, /aria-label="Turn Auto review on"/);
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(M.OfficialPlugins, { rows, store, manage: false })), /Turn Auto review on|cz-official-open/, 'no switch without plugin management, no open button without onOpen');
@@ -96,44 +91,22 @@ test('the install form offers the Harness install sources on the DeepSeek core o
   // A bridge's plugin manager ignores npm registries: no source picker, no Harness copy or placeholder. The format
   // and placeholder come from the core's descriptor (plugins.format / plugins.placeholder).
   for (const [engine, format, placeholder] of [
-    ['zcode', 'A local folder with .zcode-plugin/plugin.json, or name@marketplace.', '/path/to/plugin or name@marketplace'],
-    ['opencode', 'An npm package name or a file path to a plugin module.', 'package-name or /path/to/plugin.js'],
-    ['mimo', 'An npm package name or a file path to a plugin module.', 'package-name or /path/to/plugin.js'],
-    ['kimi', 'A local plugin folder, a .zip URL, or a GitHub repository URL.', '/path/to/plugin or https://github.com/owner/repo']]) {
+    ['opencode', 'An npm package name or the path to a plugin folder.', 'package-name or /path/to/plugin-folder']]) {
     const bridge = renderToStaticMarkup(React.createElement(M.AddPluginForm, { store: {}, install: null, onClose() {}, copy: customizeCore({ engine, capabilities: { pluginManage: true } }) }));
     assert.doesNotMatch(bridge, /Install source|DeepSeek|dsh-plugin/, engine);
-    assert.match(bridge, /Install a plugin into (ZCode|OpenCode|MiMo Code|Kimi Code)\. Plugins run inside \1 with your user permissions/);
+    assert.match(bridge, /Install a plugin into (OpenCode)\. Plugins run inside \1 with your user permissions/);
     assert.ok(bridge.includes(format), engine);
     assert.ok(bridge.includes(`placeholder="${placeholder}"`), engine);
   }
   // A plugin-managing core whose descriptor names no format gets the generic placeholder.
-  const generic = renderToStaticMarkup(React.createElement(M.AddPluginForm, { store: {}, install: null, onClose() {}, copy: customizeCore({ engine: 'qwen', capabilities: { pluginManage: true } }) }));
+  const generic = renderToStaticMarkup(React.createElement(M.AddPluginForm, { store: {}, install: null, onClose() {}, copy: customizeCore({ engine: 'antigravity', capabilities: { pluginManage: true } }) }));
   assert.match(generic, /placeholder="Plugin name or path"/);
 });
 
 // ZCode's built-in plugins (zcode-bridge catalog.js pluginSummary): installPolicy INSTALLED_BY_DEFAULT, on by default,
 // optional and not removable, with readOnlyReason 'Built into ZCode: turn it off instead.'. They stay Official, say they
 // are on until turned off, and keep their switch (codeDesktop/plugin/setEnabled works for them); Remove is not offered.
-test('ZCode built-in plugins: Official, on by default, switchable, never removable', () => {
-  const zcodeCopy = customizeCore({ engine: 'zcode', capabilities: { pluginManage: true } });
-  const builtIn = (id, enabled) => summary(id, { optional: true, held: false, experimental: false, removable: false, readOnlyReason: 'Built into ZCode: turn it off instead.', loadError: null, title: id, description: '', icon: null, components: ['skill', 'command'] }, { enabled, installPolicy: 'INSTALLED_BY_DEFAULT', source: { type: 'marketplace' } });
-  const rows = pluginRows({ marketplaces: [{ name: 'zcode', plugins: [builtIn('glm-search', true), builtIn('glm-vision', false),
-    summary('my-zcode-plugin', { optional: true, held: false, removable: true, readOnlyReason: null, components: ['skill'] }, { enabled: true, installPolicy: 'AVAILABLE' })] }] });
-  const search = rows.find(row => row.id === 'glm-search');
-  assert.deepEqual([search.official, search.manageable, search.removable, search.installPolicy, search.components], [true, true, false, 'INSTALLED_BY_DEFAULT', 2]);
-  assert.deepEqual(rows.find(row => row.id === 'my-zcode-plugin').official, false, 'a plugin the person installed is never Official');
-  const official = rows.filter(row => row.official);
-  const store = { setPluginEnabled() { throw Error('SSR'); } };
-  const html = renderToStaticMarkup(React.createElement(M.OfficialPlugins, { rows: official, store, manage: true, copy: zcodeCopy }));
-  assert.match(html, /<span>Ships with ZCode, on until you turn it off\.<\/span>/);
-  assert.match(html, /aria-label="Turn glm-search off"/);
-  assert.match(html, /aria-label="Turn glm-vision on"/);
-  const controls = renderToStaticMarkup(React.createElement(M.PluginManageControls, { plugin: search, store, copy: zcodeCopy }));
-  assert.match(controls, /aria-label="Turn glm-search off"/);
-  assert.doesNotMatch(controls, />Remove</);
-  // Mixed groups get the plain subtitle; the DeepSeek core's optional bundles keep "off until you turn it on".
-  const mixed = renderToStaticMarkup(React.createElement(M.OfficialPlugins, { rows: [...official, { ...pluginRows(response).find(row => row.official) }], store, copy: zcodeCopy }));
-  assert.match(mixed, /<span>Ships with ZCode\.<\/span>/);
+test('a bundle the core locks (readOnlyReason, not optional) gets no controls', () => {
   // A bundle the core locks (readOnlyReason, not optional) still gets no controls.
   assert.equal(pluginRows(response).find(row => row.id === '@deepseek-ai/dsh-base').manageable, false);
 });

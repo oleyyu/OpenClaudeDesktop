@@ -19,8 +19,7 @@ test('MiniMax ids are full models (mini only as its own word); a core tier map p
   for (const id of ['gpt-5.4-mini', 'gpt-5.3-codex-spark', 'o4-mini']) assert.equal(isLiteVariant(id), true, id);
   // Without a tier map no tier lands on the custom provider any more.
   for (const tier of ['opus', 'sonnet', 'haiku']) assert.equal(resolveModel(tier, ids), 'm:minimax:MiniMax-M3:v:', tier);
-  const { default: minimax } = await import('../electron/cores/minimax.mjs');
-  const tiers = minimax.workflowModelTiers;
+  const tiers = { opus: ['MiniMax-M3'], sonnet: ['MiniMax-M3'], haiku: ['Flash'] };
   assert.equal(resolveModel('opus', ids, () => {}, { tiers }), 'm:minimax:MiniMax-M3:v:');
   assert.equal(resolveModel('claude-sonnet-4-6', ids, () => {}, { tiers }), 'm:minimax:MiniMax-M3:v:');
   assert.equal(resolveModel('haiku', ids, () => {}, { tiers }), 'm:minimax:MiniMax-M3.1-Flash-Preview:v:');
@@ -42,10 +41,6 @@ test('a bridge core with per-tool switches removes WebFetch / Agent through code
   assert.deepEqual(allow.codeDesktop.tools.disabled.sort(), ['web_fetch', 'web_search']);
   const plain = { serverInfo: { userAgent: 'code-desktop-acp-bridge/1', capabilities: {} } };
   await assert.rejects(narrowThreadParams(plain, { cwd: '/w' }, { disallowedTools: ['WebFetch'] }), /can't remove WebFetch/);
-  // The MiniMax adapter declares them, and its workflow agents go without mcode's own sub-agents.
-  const { default: adapter } = await import('../../harness/packages/acp-bridge/src/agents/minimax.js');
-  assert.deepEqual(adapter.workflowAgentDisabledTools, ['task']);
-  assert.deepEqual(adapter.workflowToolSwitches, switches);
 });
 
 test('journal lines carry Claude’s type (started | result | failed) beside outcome, and still load', async () => {
@@ -132,26 +127,25 @@ test('pausing a run holds an agent already queued for a slot until Resume', { ti
   finally { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Qwen’s .qwen/workflows join the saved workflows (its folder first) and Save writes there', async () => {
+test('a core’s extra workflow folders join the saved workflows (its folder first) and Save writes there', async () => {
   const tool = await import('../electron/workflow-tool-model.mjs');
-  const root = tmp('cd-qwen-wf-'), home = path.join(root, 'home'), repo = path.join(root, 'repo');
+  const root = tmp('cd-extra-wf-'), home = path.join(root, 'home'), repo = path.join(root, 'repo');
   try {
     fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
-    fs.mkdirSync(path.join(repo, '.qwen', 'workflows'), { recursive: true });
+    fs.mkdirSync(path.join(repo, '.custom', 'workflows'), { recursive: true });
     fs.mkdirSync(path.join(repo, '.claude', 'workflows'), { recursive: true });
-    fs.mkdirSync(path.join(home, '.qwen', 'workflows'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.custom', 'workflows'), { recursive: true });
     const script = (name, description) => `export const meta = { name: '${name}', description: '${description}' };\nreturn 1;\n`;
-    fs.writeFileSync(path.join(repo, '.qwen', 'workflows', 'release-check.js'), script('release-check', 'qwen copy'));
+    fs.writeFileSync(path.join(repo, '.custom', 'workflows', 'release-check.js'), script('release-check', 'custom copy'));
     fs.writeFileSync(path.join(repo, '.claude', 'workflows', 'release-check.js'), script('release-check', 'claude copy'));
-    fs.writeFileSync(path.join(home, '.qwen', 'workflows', 'mine.js'), script('mine', 'user qwen'));
-    const { qwen } = { qwen: (await import('../electron/cores/qwen.mjs')).default };
-    const folders = qwen.workflowFolders;
+    fs.writeFileSync(path.join(home, '.custom', 'workflows', 'mine.js'), script('mine', 'user custom'));
+    const folders = ['.custom/workflows'];
     const found = tool.savedWorkflows({ cwd: repo, home, folders }).workflows;
-    assert.deepEqual(found.map((entry) => [entry.name, entry.description]), [['mine', 'user qwen'], ['release-check', 'qwen copy']]);
+    assert.deepEqual(found.map((entry) => [entry.name, entry.description]), [['mine', 'user custom'], ['release-check', 'custom copy']]);
     assert.equal(tool.findSavedWorkflow({ cwd: repo, home, name: 'release-check' }).workflow.description, 'claude copy', 'other cores keep .claude/workflows only');
-    assert.equal(tool.saveWorkflowTarget({ scope: 'project', cwd: repo, home, name: 'New One', folders }).file, path.join(repo, '.qwen', 'workflows', 'new-one.js'));
-    assert.equal(tool.saveWorkflowTarget({ scope: 'user', cwd: repo, home, name: 'x', folders }).file, path.join(home, '.qwen', 'workflows', 'x.js'));
-    assert.deepEqual(tool.workflowFolders(['../evil', '.qwen/workflows']), ['.qwen/workflows', '.claude/workflows']);
+    assert.equal(tool.saveWorkflowTarget({ scope: 'project', cwd: repo, home, name: 'New One', folders }).file, path.join(repo, '.custom', 'workflows', 'new-one.js'));
+    assert.equal(tool.saveWorkflowTarget({ scope: 'user', cwd: repo, home, name: 'x', folders }).file, path.join(home, '.custom', 'workflows', 'x.js'));
+    assert.deepEqual(tool.workflowFolders(['../evil', '.custom/workflows']), ['.custom/workflows', '.claude/workflows']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -177,10 +171,11 @@ test('the Bypass dialog links the running core’s own guidance, never Claude Co
   const source = fs.readFileSync(new URL('../src/source-bypass-permission.jsx', import.meta.url), 'utf8');
   const body = source.slice(source.indexOf('export function bypassGuide'), source.indexOf('// The opt-in is a local preference'));
   const bypassGuide = new Function(`${body.replace('export function', 'return function')}`)();
-  const { default: gemini } = await import('../electron/cores/gemini.mjs');
-  const { default: kimi } = await import('../electron/cores/kimi.mjs');
-  assert.deepEqual(bypassGuide(gemini), { url: gemini.securityUrl, name: gemini.name, label: 'security guide' });
-  assert.deepEqual(bypassGuide(kimi), { url: kimi.homepage, name: kimi.name, label: 'documentation' });
+  const { default: opencode } = await import('../electron/cores/opencode.mjs');
+  const { default: antigravity } = await import('../electron/cores/antigravity.mjs');
+  assert.deepEqual(bypassGuide({ name: 'Custom', securityUrl: 'https://example.invalid/security' }), { url: 'https://example.invalid/security', name: 'Custom', label: 'security guide' });
+  assert.deepEqual(bypassGuide(opencode), { url: opencode.securityUrl || opencode.homepage, name: opencode.name, label: opencode.securityUrl ? 'security guide' : 'documentation' });
+  assert.deepEqual(bypassGuide(antigravity), { url: antigravity.securityUrl || antigravity.homepage, name: antigravity.name, label: antigravity.securityUrl ? 'security guide' : 'documentation' });
   assert.equal(bypassGuide({ name: 'x' }), null);
   assert.doesNotMatch(source, /url: SECURITY_GUIDE_URL/);
 });

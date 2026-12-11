@@ -31,7 +31,7 @@ test('Codex (no toolSelection): New profile is disabled and only the current def
   assert.match(other, / disabled=""/, 'no new default on a core that ignores profiles');
 });
 test('a core that reports or implies toolSelection keeps everything enabled', () => {
-  for (const core of [{ engine: 'deepseek', capabilities: { toolSelection: true } }, { engine: 'opencode', capabilities: {} }, { engine: 'zcode', capabilities: {} }]) {
+  for (const core of [{ engine: 'deepseek', capabilities: { toolSelection: true } }, { engine: 'opencode', capabilities: {} }]) {
     const html = page({ connected: true, models: [], core });
     assert.doesNotMatch(button(html, 'New profile'), / disabled=""/, core.engine);
     assert.ok(switches(html).every(tag => !/ disabled=""/.test(tag)), core.engine);

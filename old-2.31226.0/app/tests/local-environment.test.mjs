@@ -167,7 +167,9 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
 test('main.cjs wires the store to every core spawn and to desktop:call local-environment', async () => {
   const main = await fs.readFile(path.join(root, 'electron/main.cjs'), 'utf8');
   assert.match(main, /require\("\.\/codex\.cjs"\)\.setLocalEnvironment\(\(\) => localEnvironment\.launchEnv\(\)\);/);
-  assert.match(main, /case "local-environment": return localEnvironment\.run\(p\);/);
+  // W14-code fr6-02 (c3f9f1667 Ne/Pe: no toast; the variables apply from the next new session): a changed save drops the
+  // pooled cores and marks the core for core-restart.cjs's restart before the next thread/start, as harness-profile mcp-add does.
+  assert.match(main, /case "local-environment": \{ const owner = client, result = await localEnvironment\.run\(p\); if \(p\.op === "save" && result\?\.changed\) \{ corePool\.invalidateAll\(\); coreRestart\.mark\(owner\); \} return result; \}/);
   assert.match(main, /managedKeys: \(\) => \{ let tools = \{\}; try \{ tools = agentTools\.launchEnv\(\) \?\? \{\}; \} catch \{ tools = \{\}; \} return \[\.\.\.coreSecretEnvKeys\(\), \.\.\.Object\.keys\(tools\)\]; \}/);
 });
 

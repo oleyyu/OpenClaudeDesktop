@@ -124,19 +124,7 @@ test("signed out with one way in, that Sign in is the accent button; with severa
   assert.doesNotMatch(several.html.replace(/Save key/g, ""), /data-variant="primary"[^>]*>(?:<[^>]*>)*Sign in/);
 });
 
-test("rows without a logo of their own keep the slot (ZCode's Plan), so the copy lines up down the group", () => {
-  const { rows, html } = render({ engine: "zcode", snapshot: { account: { type: "apiKey", planType: "Z.ai Coding Plan" }, requiresOpenaiAuth: false } });
-  assert.deepEqual(rows.map((row) => row.id).slice(0, 2), ["account", "plan"]);
-  assert.match(rowHtml(html, "plan"), /^plan"[^>]*data-leading=""[^>]*><div class="ss-row-top"><div class="ss-row-leading"><span aria-hidden="true"><\/span><\/div>/);
-  assert.deepEqual(["account", "signin-zai", "signin-bigmodel", "apikey"].map((id) => brandOf(html, id)), ["zai", "zai", "zhipu", "zai"]);
-});
-
 test("a single key (no key type select) names the key in the field; Codex's rows carry no logos", () => {
-  const gemini = render({ engine: "gemini", snapshot: { account: null, requiresOpenaiAuth: false } });
-  const key = rowHtml(gemini.html, "apikey");
-  assert.doesNotMatch(key, /role="combobox"/);
-  assert.match(key, /placeholder="Gemini API key"/);
-  assert.equal(brandOf(gemini.html, "apikey"), "gemini");
   const codex = render({ engine: "codex", snapshot: { account: null, requiresOpenaiAuth: true } });
   assert.deepEqual(codex.rows.map((row) => row.id), ["account", "signin", "apikey"]);
   assert.doesNotMatch(codex.html, /ss-row-leading|data-leading/);
@@ -146,7 +134,6 @@ test("a single key (no key type select) names the key in the field; Codex's rows
 test("the key type select is sized to its longest label, within 24–46ch", () => {
   const width = (engine) => Number(/--ss-key-type-width:(\d+)ch/.exec(render({ engine, snapshot: { account: null, requiresOpenaiAuth: false } }).html)[1]);
   assert.ok(width("opencode") >= 24 && width("opencode") <= 30, `OpenCode ${width("opencode")}ch`);
-  assert.ok(width("qwen") > width("opencode") && width("qwen") <= 46, `Qwen Code ${width("qwen")}ch`);
 });
 
 test("the row styles: a 32px leading slot 12px from the copy, and a below slot that starts under the copy", () => {

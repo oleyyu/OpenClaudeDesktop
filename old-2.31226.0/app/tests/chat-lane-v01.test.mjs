@@ -126,7 +126,8 @@ test('Chat model menu: an open chat lists its model and moves the rest under Mor
 
 test('wiring: Chats nav row, page route, add menu rows, incognito greeting and notices, the tools catalog in Chat', () => {
   const main = local('src/main.jsx');
-  assert.match(main, /\{chatTools\.rows\(\)\}\n\s+<\/>\n\s+\);\n\s+case "titlebar":/);
+  // The + menu's last rows: the Chat tools, then the watch-and-record row when it is available (both 33ab56e1).
+  assert.match(main, /\{chatTools\.rows\(\)\}\n\s+\{watchRecord\.available && \([\s\S]{0,400}?\n\s+\)\}\n\s+<\/>\n\s+\);\n\s+case "titlebar":/);
   assert.match(main, /<SourceSurfaceGreeting name=\{boot\?\.config\?\.displayName\} incognito=\{chatLane\.incognitoDraft\} \/>\}\n\s+\{chatLane\.incognitoDraft && <SourceIncognitoNotice \/>\}/);
   assert.match(main, /\{chatLane\.incognitoSession && <SourceIncognitoNotice inConversation \/>\}/);
   assert.match(main, /\(menu\?\.kind !== "add" && mode !== "chat"\) \|\| !toolSelection/);

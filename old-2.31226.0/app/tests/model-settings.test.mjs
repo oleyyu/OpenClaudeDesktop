@@ -34,13 +34,13 @@ test('decorate adds modelParams to thread methods on the DeepSeek core only', ()
 
 test('decorate sends modelParams on coreTakesModelParams: Qwen-shaped ids reach the bridge, modelParams:false opts out', () => {
   const config = { modelSettings: { params: { 'qwen3-coder-plus(openai)': { maxTokens: 4096 }, 'anthropic/claude@2026': { temperature: 0.2 } } } };
-  let client = { serverInfo: { engine: 'qwen' }, start: async () => {}, request: async () => ({}) };
+  let client = { serverInfo: { engine: 'opencode' }, start: async () => {}, request: async () => ({}) };
   const settings = createModelSettings({ getConfig: () => config, getClient: () => client });
   const params = {};
   settings.decorate('turn/start', params);
   assert.deepEqual(params, { codeDesktop: { customization: { modelParams: { 'qwen3-coder-plus(openai)': { maxTokens: 4096 }, 'anthropic/claude@2026': { temperature: 0.2 } } } } });
   // A customization core that declares it doesn't read modelParams (reported or implied) gets nothing.
-  client = { serverInfo: { engine: 'qwen', capabilities: { modelParams: false } }, start: async () => {}, request: async () => ({}) };
+  client = { serverInfo: { engine: 'opencode', capabilities: { modelParams: false } }, start: async () => {}, request: async () => ({}) };
   const optOut = { threadId: 't' };
   settings.decorate('turn/start', optOut);
   assert.deepEqual(optOut, { threadId: 't' });
@@ -86,8 +86,11 @@ test('main.cjs wires the decorator before client.request and the desktop:call ca
   const rpc = main.slice(main.indexOf('async function requestRpc('), main.indexOf('ipcMain.handle("desktop:call"'));
   const at = text => { const index = rpc.indexOf(text); assert.ok(index > 0, text); return index; };
   assert.ok(at('modelSettings.decorate(p.method, params);') < at('nativeCollaborationMode(params,'));
-  assert.ok(at('nativeCollaborationMode(params,') < at('result = await client.request(p.method, params);'));
-  assert.match(main, /case "model-settings": \{ const owner = client, result = await modelSettings\.run\(p\); if \(p\.op === "codex-provider-save" && result\?\.pending\) coreRestart\.mark\(owner\); return result; \}/);
+  // The request now goes through `requester` (the client captured for this call) with the expected-connection guard,
+  // through requestDedupUsage (one in-flight read per usage RPC); default timeout spelled out. Same ordering.
+  assert.ok(at('nativeCollaborationMode(params,') < at('result = await requestDedupUsage(requester, p.method, params, 120000, expectedConnection ?? undefined);'));
+  // A saved connection or provider also drops the pooled cores it changes.
+  assert.match(main, /case "model-settings": \{ const owner = client, result = await modelSettings\.run\(p\); if \(p\.op === "codex-provider-save"\) corePool\.invalidate\("codex"\); if \(\["connection-save", "provider-save", "provider-remove"\]\.includes\(p\.op\)\) \{ corePool\.invalidate\("deepseek"\); corePool\.invalidate\("opencode"\); \} if \(p\.op === "codex-provider-save" && result\?\.pending\) coreRestart\.mark\(owner\); return result; \}/);
 });
 
 test('Settings › Models server-renders per-model rows and the price table on DeepSeek; Codex gets its endpoint and model list', async (t) => {
@@ -162,28 +165,28 @@ test('Settings › Models server-renders per-model rows and the price table on D
   // also gets Max output tokens and Temperature (decorate() sends modelParams to every customization core); a
   // reported customization:false (ZCode without a provider proxy) drops them. Prices only where they are read: the
   // providerSettings bridge, never perTokenBilling alone (OpenCode and MiMo price usage themselves).
-  const zcode = page('zcode', gpt);
-  assert.ok(zcode.includes('ZCode manages its own connection and prices.'));
-  assert.match(zcode, /<h3[^>]*>ZCode models<\/h3>/);
-  for (const core of ['zcode', 'opencode', 'gemini']) {
+  const own = page('opencode', gpt);
+  assert.ok(own.includes('OpenCode manages its own connection and prices.'));
+  assert.match(own, /<h3[^>]*>OpenCode models<\/h3>/);
+  for (const core of ['opencode']) {
     const html = page(core, gpt, { allOpen: true });
     assert.match(html, /<input type="number"[^>]*aria-label="GPT-6 Astra max output tokens"/, `${core}: max output tokens`);
     assert.match(html, /aria-label="GPT-5\.5 temperature"/, `${core}: temperature`);
     assert.match(html, /data-model-card="gpt-6-astra"(?:(?!data-model-card).)*data-setting-id="model-gpt-6-astra-maxTokens"/, `${core}: the param rows sit in their model's card`);
   }
-  const noProxy = render(React.createElement(SourceModelsSettings, { config, boot: { connected: true, models: gpt, core: { engine: 'zcode', capabilities: { customization: false } } }, desktopCall: async () => ({ unsupported: true }), onSave: async () => {} }));
+  const noProxy = render(React.createElement(SourceModelsSettings, { config, boot: { connected: true, models: gpt, core: { engine: 'opencode', capabilities: { customization: false } } }, desktopCall: async () => ({ unsupported: true }), onSave: async () => {} }));
   assert.equal(noProxy.includes('max output tokens') || noProxy.includes('temperature'), false, 'reported customization:false wins');
   // Qwen lists `${id}(${authType})` ids: the param rows render for them and keep the id intact.
   const qwenModels = [{ id: 'qwen3-coder-plus(openai)', model: 'qwen3-coder-plus(openai)', displayName: 'Qwen3 Coder Plus', isDefault: true, supportedReasoningEfforts: [] }];
-  const qwen = page('qwen', qwenModels, { allOpen: true });
+  const qwen = page('opencode', qwenModels, { allOpen: true });
   assert.match(qwen, /<input type="number"[^>]*aria-label="Qwen3 Coder Plus max output tokens"/, 'qwen: max output tokens');
   assert.match(qwen, /data-setting-id="model-qwen3-coder-plus\(openai\)-temperature"/, 'qwen: temperature keyed by the listed id');
   // A core declaring modelParams:false (a customization bridge that never reads them) shows no rows it would ignore.
-  const ignores = render(React.createElement(SourceModelsSettings, { config, boot: { connected: true, models: gpt, core: { engine: 'qwen', capabilities: { modelParams: false } } }, desktopCall: async () => ({ unsupported: true }), onSave: async () => {} }));
+  const ignores = render(React.createElement(SourceModelsSettings, { config, boot: { connected: true, models: gpt, core: { engine: 'opencode', capabilities: { modelParams: false } } }, desktopCall: async () => ({ unsupported: true }), onSave: async () => {} }));
   assert.equal(ignores.includes('max output tokens') || ignores.includes('temperature'), false, 'modelParams:false drops the rows');
   assert.ok(ignores.includes('GPT-6 Astra'), 'the models are still listed');
-  assert.equal(zcode.includes('aria-label="Codex provider"') || zcode.includes('>Pricing<'), false);
-  for (const core of ['opencode', 'mimo']) assert.equal(page(core, gpt).includes('>Pricing<'), false, `${core}: perTokenBilling alone shows no unread prices`);
+  assert.equal(own.includes('aria-label="Codex provider"') || own.includes('>Pricing<'), false);
+  for (const core of ['opencode']) assert.equal(page(core, gpt).includes('>Pricing<'), false, `${core}: perTokenBilling alone shows no unread prices`);
 
   // Custom mode: Base URL (/responses added), write-only key (only "Saved"), model ids, web search off, Test,
   // the Chat Completions caveat and Remove endpoint.
@@ -516,12 +519,18 @@ test('main.cjs gives model-settings the Codex launch hook and reconciles the def
   assert.match(main, /decorateThread: \(method, params, owner\) => decorateAgentTools\(method, modelSettings\.decorateThread\(method, params, owner\) \?\? params, owner\)/);
   const connect = main.slice(main.indexOf('async function connect()'), main.indexOf('connecting = attempt;'));
   // A Codex custom endpoint without its catalog: its own ids replace model/list's bundled ones before reconciling.
-  assert.match(connect, /const custom = initial\.core\.id === "codex" \? modelSettings\.codexCustomModels\?\.\(\) : null;\n\s+if \(custom\?\.ids\.length\) initial\.models = coreModel\.customCatalogModels\(custom\.ids, initial\.models, \{ template: custom\.template \}\);/);
+  // (connect now reads account/read, model/list and Codex's config/read in parallel, then hands the catalog to
+  // finalizeActiveConnection, which reconciles the default model.)
+  assert.match(connect, /const custom = coreId === "codex" \? modelSettings\.codexCustomModels\?\.\(\) : null;/);
+  assert.match(connect, /if \(custom\?\.ids\.length\) initial\.models = coreModel\.customCatalogModels\(custom\.ids, initial\.models, \{ template: custom\.template \}\);/);
   // Otherwise the model of the user's own config.toml (config/read) is merged in before reconciling, never replaced.
-  assert.match(connect, /if \(initial\.core\.id === "codex" && !custom\?\.ids\.length\) \{\n\s+const codexConfig = await owner\.request\("config\/read"/);
+  assert.match(connect, /coreId === "codex" && !custom\?\.ids\.length\n\s+\? owner\.request\("config\/read"/);
+  assert.match(connect, /if \(initial\.core\.id === "codex" && !custom\?\.ids\.length\) \{\n\s+const codexConfig = codexConfigRead\.status === "fulfilled" \? codexConfigRead\.value : null;/);
   assert.match(connect, /configured = coreModel\.configuredCatalogModels\(initial\.models, codexConfig, \{ appProvider: CODEX_PROVIDER_ID,/);
-  assert.match(connect, /if \(\(models\.status === "fulfilled" \|\| custom\?\.ids\.length \|\| configured\) && initial\.models\.length\) \{\n\s+const patch = coreModel\.reconcileCoreModel\(config, initial\.core\.id, initial\.models\);/);
-  assert.match(connect, /Object\.assign\(config, patch \?\? \{\}, seeded \? \{ coreModels: seeded \} : \{\}\);/);
+  assert.match(connect, /return finalizeActiveConnection\(owner, initial, \{ catalogReady: \(models\.status === "fulfilled" \|\| !!custom\?\.ids\.length \|\| !!configured\) && initial\.models\.length > 0 \}\);/);
+  const finalize = main.slice(main.indexOf('async function finalizeActiveConnection('), main.indexOf('async function connect()'));
+  assert.match(finalize, /if \(catalogReady && bootInitial\.models\.length\) \{\n\s+const patch = coreModel\.reconcileCoreModel\(config, bootInitial\.core\.id, bootInitial\.models\);/);
+  assert.match(finalize, /Object\.assign\(config, patch \?\? \{\}, seeded \? \{ coreModels: seeded \} : \{\}\);/);
   const settingsCase = main.slice(main.indexOf('case "settings": {'), main.indexOf('case "navigation-state"'));
   assert.match(settingsCase, /\["model", "effort", "fastMode", "speed"\]\.some\(\(key\) => key in p\) && initial\?\.core\?\.id/);
   assert.match(main, /throw Error\(i18n\.t\('Choose an available model\.'\)\)/);

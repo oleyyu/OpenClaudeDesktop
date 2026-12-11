@@ -47,7 +47,7 @@ test("foreignSessionRow / foreignCoreOf / foreignActionAllowed", () => {
 
 test("coreBrand / coreLabel / listedCores", () => {
   assert.equal(coreBrand("codex"), "codex");
-  assert.equal(coreBrand("gemini"), "geminicli", "the descriptor's brand wins");
+  assert.equal(coreBrand("antigravity"), "antigravity", "the descriptor's brand wins");
   assert.equal(coreBrand("deepseek"), "deepseek");
   for (const none of [undefined, null, "", "no-such-core"]) assert.equal(coreBrand(none), null);
   assert.equal(coreLabel("no-such-core"), "no-such-core");

@@ -160,12 +160,12 @@ test('open_terminal_tab opens a tab at its prompt in the session folder and type
 test('each core lists the Claude tools it has itself; the host serves a stand-in only to a core without one', async (t) => {
   const natives = Object.fromEntries(allCores().map((core) => [core.id, coreCapabilities({ engine: core.engine }).nativeTools]));
   for (const [id, list] of Object.entries(natives)) assert.ok(Array.isArray(list), `${id} declares nativeTools`);
-  assert.ok(!natives.gemini.includes('AskUserQuestion'), 'Gemini has no question tool under ACP');
-  assert.ok(natives.deepseek.includes('SendUserFile') && natives.qwen.includes('ReportFindings') && natives.codex.includes('AskUserQuestion'));
+  assert.ok(!natives.antigravity.includes('SendUserFile'), 'Antigravity has no SendUserFile tool natively');
+  assert.ok(natives.deepseek.includes('SendUserFile') && natives.codex.includes('AskUserQuestion'));
 
   const sessions = { 'thread-a': tmp() };
   const listedFor = (core) => (entry) => !entry.native || !natives[core].includes(entry.native);
-  let core = 'gemini';
+  let core = 'antigravity';
   const host = createAgentToolsHost({ toolsDir: TOOLS_DIR, tmpRoot: tmp(), logger: { warn() {}, log() {} },
     resolveSession: (id, meta) => { const key = id ?? meta.threadId; return Object.hasOwn(sessions, key ?? '') ? { id: key, cwd: sessions[key] } : null; },
     isToolListed: (entry) => listedFor(core)(entry) });
@@ -173,15 +173,13 @@ test('each core lists the Claude tools it has itself; the host serves a stand-in
   await host.start();
   t.after(() => host.stop());
   const names = () => host.listTools().map((entry) => entry.name);
-  for (const name of ['AskUserQuestion', 'PushNotification', 'SendUserFile', 'ReportFindings', 'mark_chapter', 'start_session', 'dismiss_task', 'open_terminal_tab']) assert.ok(names().includes(name), `${name} is served to Gemini`);
+  for (const name of ['PushNotification', 'SendUserFile', 'ReportFindings', 'mark_chapter', 'start_session', 'dismiss_task', 'open_terminal_tab']) assert.ok(names().includes(name), `${name} is served to Antigravity`);
   core = 'deepseek';
   assert.ok(!names().includes('SendUserFile') && !names().includes('AskUserQuestion') && names().includes('PushNotification'), 'DeepSeek keeps its own present and question tools');
   await assert.rejects(host.call('thread-a', { name: 'SendUserFile', arguments: { files: ['x'] } }), /use its own SendUserFile tool/);
-  core = 'qwen';
-  assert.ok(!names().includes('ReportFindings'));
 
   // Over the stdio MCP server, as a core sees it.
-  core = 'gemini';
+  core = 'antigravity';
   const child = spawn(process.execPath, [SERVER], { env: { PATH: process.env.PATH, ...host.launchEnv(), CODE_DESKTOP_AGENT_SESSION: 'thread-a' }, stdio: ['pipe', 'pipe', 'pipe'] });
   t.after(() => child.kill());
   const lines = readline.createInterface({ input: child.stdout });
@@ -191,8 +189,7 @@ test('each core lists the Claude tools it has itself; the host serves a stand-in
   const request = (method, params) => new Promise((resolve) => { const id = ++seq; pending.set(id, resolve); child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
   await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   const listed = (await request('tools/list', {})).result.tools;
-  const ask = listed.find((entry) => entry.name === 'AskUserQuestion');
-  assert.equal(ask.inputSchema.properties.questions.maxItems, 4);
+  assert.ok(listed.some((entry) => entry.name === 'SendUserFile'));
   const chapter = await request('tools/call', { name: 'mark_chapter', arguments: { title: 'Implementation' } });
   assert.deepEqual(chapter.result.content, [{ type: 'text', text: 'Chapter marked: "Implementation". Continue your current work.' }]);
   const note = await request('tools/call', { name: 'PushNotification', arguments: { message: 'Done' } });
