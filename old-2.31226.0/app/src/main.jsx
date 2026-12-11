@@ -391,7 +391,8 @@ const GIT_BAND_HOLD_MS = 6000;
 function gitChangeKey(status) {
   if (!status?.isRepo) return "";
   return JSON.stringify([status.cwd, status.diffBase, status.headSha, status.workingTreeDirty, status.hasChanges, status.added, status.removed, status.files, status.untrackedCount, status.binaryFiles,
-    (status.fileDetails || []).map((file) => [file.path, file.oldPath, file.indexStatus, file.worktreeStatus, file.untracked, file.binary, file.added, file.removed])]);
+    // stamp (git-status.cjs: the file's size and mtime): an edit that keeps the counts still re-reads the diff.
+    (status.fileDetails || []).map((file) => [file.path, file.oldPath, file.indexStatus, file.worktreeStatus, file.untracked, file.binary, file.added, file.removed, file.stamp ?? null])]);
 }
 function sameGitStatus(previous, next) {
   return !!previous && !!next && JSON.stringify(previous) === JSON.stringify(next);
@@ -2011,6 +2012,9 @@ function App({ side = 0, initialSession = null }) {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
+  // The status read error last raised as the composer's error card: a poll (every 10s while running, each focus) that
+  // fails the same way again keeps it in the Changes state only, so a dismissed card doesn't come back every 10s.
+  const gitErrorShown = useRef("");
   useEffect(() => {
     // Only a session/cwd switch discards the known repository state; refetches
     // (turn start/end, focus, 10s poll) keep the previous data like the official
@@ -2020,6 +2024,7 @@ function App({ side = 0, initialSession = null }) {
     setGitStatusError("");
     setGitDiff(null);
     setGitDiffError("");
+    gitErrorShown.current = "";
   }, [current, workdir]);
   useEffect(() => {
     // Official cc70f2bdf ui: the diff-stats query refetches on window focus and
@@ -2035,8 +2040,8 @@ function App({ side = 0, initialSession = null }) {
       if (inFlight) return;
       inFlight = true;
       call("workspace-git-status", { cwd: workdir, sessionId: current })
-        .then(result => { if (live) { rememberGitBand(current, result); setGitStatus(previous => sameGitStatus(previous, result) ? previous : result); setGitStatusError(""); refreshedDiff(); } })
-        .catch(reason => { if (live) { setGitStatusError(t("Could not read repository changes: {reason}", { reason: reason.message })); setError(t("Could not read repository changes: {reason}", { reason: reason.message })); refreshedDiff(); } })
+        .then(result => { if (live) { gitErrorShown.current = ""; rememberGitBand(current, result); setGitStatus(previous => sameGitStatus(previous, result) ? previous : result); setGitStatusError(""); refreshedDiff(); } })
+        .catch(reason => { if (live) { const message = t("Could not read repository changes: {reason}", { reason: reason.message }); setGitStatusError(message); if (gitErrorShown.current !== message) { gitErrorShown.current = message; setError(message); } refreshedDiff(); } })
         .finally(() => { inFlight = false; });
     };
     query();
@@ -2479,14 +2484,17 @@ function App({ side = 0, initialSession = null }) {
       setQueue((current) => (current.threadId === threadId ? optimisticRemove(current, id).queue : current));
       if (deleted?.deleted === false) return;
       const clientUserMessageId = entry.clientUserMessageId || crypto.randomUUID();
+      // What the server queued, attachment note included (shownQueueList rawInput), not the entry's shown input: on a
+      // core that drops file mentions the note is what gives the model the files, and a refused steer re-adds it intact.
+      const input = entry.rawInput ?? entry.input;
       // The entry has already left the queue: a steer that throws (no live connection) is a refusal too, so it is re-added.
-      const outcome = await call("steer", { threadId, expectedTurnId: turnId, input: entry.input, clientUserMessageId }).catch((reason) => ({ ok: false, message: reason?.message || "" }));
+      const outcome = await call("steer", { threadId, expectedTurnId: turnId, input, clientUserMessageId }).catch((reason) => ({ ok: false, message: reason?.message || "" }));
       if (outcome.ok) {
-        const inputText = steerInputText(entry.input);
-        setPendingSteers((all) => ({ ...all, [threadId]: [...(all[threadId] ?? []), { id: clientUserMessageId, input: entry.input, text: editableDraft(entry).text, turnId, preview: entry.preview, inputText, baseline: steerTextCount(latestState.current.items?.[threadId], inputText) }] }));
+        const inputText = steerInputText(input);
+        setPendingSteers((all) => ({ ...all, [threadId]: [...(all[threadId] ?? []), { id: clientUserMessageId, input, text: editableDraft(entry).text, turnId, preview: entry.preview, inputText, baseline: steerTextCount(latestState.current.items?.[threadId], inputText) }] }));
         return;
       }
-      const added = await rpc("thread/queue/add", { threadId, input: entry.input, clientUserMessageId });
+      const added = await rpc("thread/queue/add", { threadId, input, clientUserMessageId });
       const addedId = added?.queuedSubmission?.id;
       if (addedId) {
         const listed = await rpc("thread/queue/list", { threadId }).catch(() => null);
@@ -2642,6 +2650,24 @@ function App({ side = 0, initialSession = null }) {
     window.addEventListener("code-desktop:open-session", open);
     return () => window.removeEventListener("code-desktop:open-session", open);
   }, [side]);
+  // A finished watch recording is sent by the latest render's handler (its turnOptions: model, effort, permission,
+  // mode, folders and agent), not by the closure of the first render the mount-time event listener below holds.
+  const watchRecordComplete = useRef(null);
+  watchRecordComplete.current = (e) => {
+    if (!watchRecordRef.current?.claimCompletion?.()) return;
+    const message = typeof e.message === "string" ? e.message : "";
+    const images = Array.isArray(e.images) ? e.images : [];
+    if (!message) return;
+    const targetId = typeof e.sessionId === "string" && e.sessionId ? e.sessionId : currentRef.current;
+    if (targetId) {
+      const parts = [{ type: "text", text: message, text_elements: [] }, ...images.map(img => img?.path ? { type: "localImage", path: img.path } : null).filter(Boolean)];
+      void rpc("turn/start", { threadId: targetId, input: parts, ...turnOptions(workdirRef.current || cwd) }).catch(() => {
+        toasts?.add?.(t(WATCH_RECORD_COPY.deliveryFailed), { variant: "danger" });
+      });
+    } else {
+      setDraft(message);
+    }
+  };
   useEffect(() => {
     const handleEvent = (e) => {
       if(e.kind === "workflow") {setWorkflowRuns(old=>mergeWorkflow(old,e.run));return;}
@@ -2660,21 +2686,7 @@ function App({ side = 0, initialSession = null }) {
       if (e.kind === "zoom-factor" && Number.isFinite(e.zoomFactor)) setZoomFactor(e.zoomFactor);
       if (e.kind === "popouts") setPopouts(Array.isArray(e.popouts) ? e.popouts : []);
       if (e.kind === "desktop-kept-awake" || e.method === "turn/started") keptAwakeStore.observe(e);
-      if (e.kind === "watch-record-complete" && watchRecordRef.current?.claimCompletion?.()) {
-        const message = typeof e.message === "string" ? e.message : "";
-        const images = Array.isArray(e.images) ? e.images : [];
-        if (message) {
-          const targetId = typeof e.sessionId === "string" && e.sessionId ? e.sessionId : currentRef.current;
-          if (targetId) {
-            const parts = [{ type: "text", text: message, text_elements: [] }, ...images.map(img => img?.path ? { type: "localImage", path: img.path } : null).filter(Boolean)];
-            void rpc("turn/start", { threadId: targetId, input: parts, ...turnOptions(workdirRef.current || cwd) }).catch(() => {
-              toasts?.add?.(t(WATCH_RECORD_COPY.deliveryFailed), { variant: "danger" });
-            });
-          } else {
-            setDraft(message);
-          }
-        }
-      }
+      if (e.kind === "watch-record-complete") watchRecordComplete.current?.(e);
       // B27: the side chat window closed. Its conversation comes back into this window's store; Open in main window
       // shows the panel again, while its X or the window's close button closed the side chat (cd377abb5 _i onClose).
       if (e.kind === "popout-docked") setPopouts(prev => popoutsAfterDocked(prev, e));
@@ -3336,6 +3348,9 @@ function App({ side = 0, initialSession = null }) {
     document.addEventListener("keydown", toggle, true);
     return () => document.removeEventListener("keydown", toggle, true);
   }, [settings]);
+  // The history position now, for a send that created its session after an await (a Home send's history step).
+  const historyAtRef = useRef(historyAt);
+  historyAtRef.current = historyAt;
   function navigate(id, options = {}) {
     if (id) {
       const targetRow = sessionsRef.current.find((row) => row.id === id);
@@ -3692,9 +3707,13 @@ function App({ side = 0, initialSession = null }) {
   const [autoResume, setAutoResume] = useState(null);
   useEffect(() => { setAutoResume((value) => value && value.threadId !== current ? null : value); }, [current]);
   useEffect(() => { if (running || !boot?.connected) setAutoResume(null); }, [running, boot?.connected]);
+  // The timer calls the latest render's retryFailedTurn (autoResumeFire: the current model, effort, permission, mode and
+  // workdir), not the closure of the render that armed it minutes earlier.
+  const autoResumeFire = useRef(null);
+  autoResumeFire.current = (turnId) => retryFailedTurn(turnId);
   useEffect(() => {
     if (!autoResume?.at) return undefined;
-    const timer = setTimeout(() => { const pending = autoResume; setAutoResume(null); if (currentRef.current === pending.threadId) void retryFailedTurn(pending.turnId); }, Math.max(0, autoResume.at - Date.now()) + 5000);
+    const timer = setTimeout(() => { const pending = autoResume; setAutoResume(null); if (currentRef.current === pending.threadId) void autoResumeFire.current?.(pending.turnId); }, Math.max(0, autoResume.at - Date.now()) + 5000);
     return () => clearTimeout(timer);
   }, [autoResume]);
   // /recap: Codex's catch-up prompt (tui app/recap.rs RECAP_PROMPT_PREFIX) asked as a side question, so the answer
@@ -3824,9 +3843,14 @@ function App({ side = 0, initialSession = null }) {
       await sendShellOutput(id, command, result);
     } catch (e) { setError(e?.message ? cleanErrorReason(e.message) : t("Couldn’t send the command’s output to {core}. Check the terminal tab.", { core: coreName(boot?.core) })); }
   }
-  // A terminal run's output goes to the model as the user's message (queued while a turn runs).
+  // A terminal run's output goes to the model as the user's message (queued while a turn runs). It is a message of its
+  // own: the composer's unsent snippets, attachments and mentions stay in the composer, not in it; only the session's
+  // additional-folder note goes along, as with every message.
+  function shellOutputInput(text) {
+    return [{ type: "text", text, text_elements: [] }, ...(additionalFolders.length ? [{ type: "text", text: "Additional workspace directories for this task:\n" + additionalFolders.join("\n"), text_elements: [] }] : [])];
+  }
   async function sendShellOutput(id, command, result) {
-    const turnCwd = workdir || cwd, input = composerInput(shellOutputMessage(command, result), turnCwd);
+    const turnCwd = workdir || cwd, input = shellOutputInput(shellOutputMessage(command, result));
     await ensureResumed(id);
     if (latestState.current.active?.[id]) { await rpc("thread/queue/add", { threadId: id, input, clientUserMessageId: crypto.randomUUID() }); loadQueue(id); return; }
     setTurnRequested(id);
@@ -4171,8 +4195,10 @@ function App({ side = 0, initialSession = null }) {
           // older debounced prefix that a text-guarded forget would miss) and the pending Home write.
           pendingDraftWrite.current = null;
           forgetDraft(browserStorage(), homeDraftKey);
-          setHistory((h) => [...h, id]);
-          setHistoryAt((h) => h + 1);
+          // Like navigate(): the entry goes right after the Home that sent it (a forward branch is dropped).
+          const at = historyAtRef.current;
+          setHistory((h) => [...h.slice(0, at + 1), id]);
+          setHistoryAt(at + 1);
           historyPushed = true;
           showPending(id);
         }
@@ -4328,7 +4354,9 @@ function App({ side = 0, initialSession = null }) {
   // the sidebar gains no extra row. Without an open session it only empties the composer.
   async function clearSession(clearCommand) {
     const origin = currentRef.current, old = sessions.find((thread) => thread.id === origin);
-    if (!origin || !old || old.archived) { clearCommand(); if (origin) navigate(null); return; }
+    // The navigation goes first: the left session's stashed draft is then cleared of '/clear' (clearCommand's
+    // clearStashedDraft), where a composer cleared first would still be stashed and stored as its draft.
+    if (!origin || !old || old.archived) { if (origin) navigate(null); clearCommand(); return; }
     if (state.active[origin] || running || sending || operationPending(state.operations?.[origin]) || actionLock.current.has(origin)) throw new Error(t("Wait for the current task to finish or stop it"));
     if (!boot?.connected) throw new Error(t("Reconnect to DeepSeek first"));
     actionLock.current.add(origin);
@@ -4353,8 +4381,8 @@ function App({ side = 0, initialSession = null }) {
         const rest = list.filter((thread) => thread.id !== id), at = rest.findIndex((thread) => thread.id === origin);
         return at < 0 ? [r.thread, ...rest] : [...rest.slice(0, at), r.thread, ...rest.slice(at)];
       });
-      clearCommand();
       navigate(id);
+      clearCommand();
       // The same folder (and worktree) goes on in the new session: archive the old one without removing its worktree.
       actionLock.current.delete(origin);
       await sessionAction("archive", old, { keepView: true, worktreeChecked: true, worktree: null, nestedSettled: true })

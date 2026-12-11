@@ -25,7 +25,9 @@ export function queueFromList(response, threadId = null, previous = emptyQueue(t
   const data = Array.isArray(response?.data) ? response.data : Array.isArray(response?.entries) ? response.entries : [];
   const entries = data
     .filter((entry) => entry && typeof entry.id === "string" && Array.isArray(entry.input))
-    .map((entry) => ({ id: entry.id, input: entry.input, clientUserMessageId: entry.clientUserMessageId ?? null, preview: previewText(entry.input) }));
+    .map((entry) => ({ id: entry.id, input: entry.input, clientUserMessageId: entry.clientUserMessageId ?? null, preview: previewText(entry.input),
+      // composer-attachments-model shownQueueList: the server's input when `input` is the shown one (attachment note out).
+      ...(Array.isArray(entry.rawInput) ? { rawInput: entry.rawInput } : {}) }));
   const ids = new Set(entries.map((entry) => entry.id));
   return { threadId, entries, lockedIds: previous.lockedIds.filter((id) => ids.has(id)), revision: previous.revision + 1 };
 }

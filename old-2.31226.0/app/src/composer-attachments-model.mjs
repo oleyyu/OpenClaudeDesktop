@@ -422,8 +422,10 @@ export function shownTurns(turns = []) {
 }
 // A thread/queue/list answer whose entries' input reads as the user wrote it: 'Edit in composer' then restores the
 // text without the note (the next send adds a fresh one for the files it stages again) and the preview shows the files.
+// rawInput keeps the server's input, note included: 'Send now' steers (or re-queues) that, since on a core that drops
+// file mentions the note is the only thing that gives the model the files' paths.
 export function shownQueueList(response) {
-  const shown = (entries) => entries.map((entry) => (entry && hasNote(entry.input) ? { ...entry, input: userMessageContent(entry.input) } : entry));
+  const shown = (entries) => entries.map((entry) => (entry && hasNote(entry.input) ? { ...entry, input: userMessageContent(entry.input), rawInput: entry.input } : entry));
   if (Array.isArray(response?.data)) return { ...response, data: shown(response.data) };
   if (Array.isArray(response?.entries)) return { ...response, entries: shown(response.entries) };
   return response;
@@ -453,12 +455,26 @@ export function shownThread(thread) {
 
 // The name a session started from the composer gets (thread/name/set): the draft's first characters, else, for a
 // message that is only attachments, the files' names (a core refuses an empty name: Codex "thread name must not be
-// empty"). "" only when there is nothing to name it by.
+// empty"). "" only when there is nothing to name it by. `max` counts characters (graphemes, else code points), never
+// UTF-16 units: a cut through an emoji's surrogate pair would leave a lone surrogate, a broken glyph in the sidebar.
+let nameSegmenter;
+function firstCharacters(value, max) {
+  if (value.length <= max) return value;
+  let end = 0, count = 0;
+  try {
+    nameSegmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    for (const { segment } of nameSegmenter.segment(value)) { if (count++ >= max) break; end += segment.length; }
+  } catch {
+    end = 0; count = 0;
+    for (const point of value) { if (count++ >= max) break; end += point.length; }
+  }
+  return value.slice(0, end);
+}
 export function firstMessageName(text, entries = [], { max = 64, firstLine = false } = {}) {
   const typed = String(text ?? "");
-  const name = (firstLine ? typed.split("\n")[0] : typed).slice(0, max);
+  const name = firstCharacters(firstLine ? typed.split("\n")[0] : typed, max);
   if (name.trim()) return name;
-  return (Array.isArray(entries) ? entries : []).map((entry) => entry?.name || basename(entry?.path || "")).filter(Boolean).join(", ").slice(0, max);
+  return firstCharacters((Array.isArray(entries) ? entries : []).map((entry) => entry?.name || basename(entry?.path || "")).filter(Boolean).join(", "), max);
 }
 
 // turn/start | turn/steer | thread/queue/add input items for the staged files.
