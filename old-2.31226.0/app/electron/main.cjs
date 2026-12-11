@@ -5786,8 +5786,8 @@ installShutdownHandler(app, {
     if (fileAutosaveQuitGate.handle(event)) return true;
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !computerUseOwnOverlay(window) && !confirmFileEdits(window)) {
-        // Keep editing: this quit is off, with the restart it carried.
-        pendingRelaunch = false; event.preventDefault(); return true;
+        // Keep editing: this quit is off, with the restart it carried and the work guard's go-ahead for it.
+        pendingRelaunch = false; quitGuard.release(); event.preventDefault(); return true;
       }
     }
     return quitGuard.handle(event);

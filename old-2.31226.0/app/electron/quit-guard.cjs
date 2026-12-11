@@ -236,7 +236,8 @@ function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countN
     else { cancelWait(); try { onCancel(); } catch (error) { onError(error); } }
   }
   function handle(event) {
-    if (allowed) return false;
+    // The user's go-ahead covers the one quit it started: used here, so a later quit asks again.
+    if (allowed) { allowed = false; return false; }
     try { if (skip()) return false; } catch {}
     const now = countNow();
     let terminals = 0;
@@ -264,7 +265,10 @@ function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countN
     );
     return true;
   }
-  return { handle, get waiting() { return stopWaiting !== null; }, get prompting() { return prompting; } };
+  // release(): a guard that runs before this one held the quit the go-ahead started (Keep editing in the unsaved-edits
+  // box): the go-ahead is not carried over to a later quit.
+  const release = () => { allowed = false; };
+  return { handle, release, get waiting() { return stopWaiting !== null; }, get prompting() { return prompting; } };
 }
 
 module.exports = { createLiveWork, backgroundSessions, workCounts, workSplit, createQuitGuard };
