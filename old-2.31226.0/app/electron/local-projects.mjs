@@ -14,8 +14,9 @@ const isArchived = project => typeof project?.archivedAt === 'string' && project
 const ARCHIVED_NO_NEW = 'This project is archived. No new chats can be created.';
 
 // pickFiles(): the main process's own open dialog (absolute paths, [] when cancelled), for knowledge-add; the renderer
-// never names a file to copy.
-export async function localProjects(config, request, { dataDir, approveFolder = value => value, now = () => new Date().toISOString(), pickFiles = async () => [], convert } = {}) {
+// never names a file to copy. getConfig (main.cjs): the live config. main's "settings" replaces its config object with a
+// shallow copy, so what create and open write after their folder checks goes into the config live by then.
+export async function localProjects(config, request, { dataDir, approveFolder = value => value, now = () => new Date().toISOString(), pickFiles = async () => [], convert, getConfig = () => config } = {}) {
   const projects = Array.isArray(config.localProjects) ? config.localProjects : [];
   if (request.action === 'list') return projects;
   if (request.action === 'create') {
@@ -35,7 +36,8 @@ export async function localProjects(config, request, { dataDir, approveFolder = 
     } else await fs.mkdir(cwd, { recursive: true });
     const timestamp = now();
     const project = { id, name, description, ...(instructions ? { instructions } : {}), cwd, createdAt: timestamp, updatedAt: timestamp };
-    config.localProjects = [...projects, project];
+    const live = getConfig(); // read after the awaits above, with the projects created meanwhile
+    live.localProjects = [...(Array.isArray(live.localProjects) ? live.localProjects : []), project];
     return project;
   }
   const project = projects.find(entry => entry.id === request.id);
@@ -137,7 +139,8 @@ export async function localProjects(config, request, { dataDir, approveFolder = 
     if (isArchived(project)) throw new Error(ARCHIVED_NO_NEW);
     if (!(await fs.stat(project.cwd)).isDirectory()) throw new Error('Project folder is unavailable.');
     project.updatedAt = now();
-    config.surfaceFolders = { ...config.surfaceFolders, cowork: project.cwd };
+    const live = getConfig(); // read after the folder check: the config main saves now
+    live.surfaceFolders = { ...live.surfaceFolders, cowork: project.cwd };
     return project;
   }
   throw new Error('Unknown project operation.');
