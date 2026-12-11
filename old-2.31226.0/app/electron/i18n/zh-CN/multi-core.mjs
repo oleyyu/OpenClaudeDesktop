@@ -14,6 +14,9 @@ export default {
   'Continuing in {core}. The original stays in {from}.': '已在 {core} 中继续，原会话仍保留在 {from}。',
   'Couldn’t move the conversation: {error}': '会话没能换到其他内核：{error}',
   'Continue in {core}?': '要在 {core} 中继续吗？',
+  // The switch-core / move-core confirmations' bodies (main.jsx; their titles and buttons are above and in settings.mjs).
+  'A response or approval is still running in {core}. Switching stops it.': '{core} 中仍有回复正在运行或等待你的批准。切换会将其停止。',
+  'A response or approval is still running in {core}. Moving switches cores and stops it.': '{core} 中仍有回复正在运行或等待你的批准。移动会话会切换内核并将其停止。',
   'Opening {core} to read this conversation…': '正在打开 {core} 读取这个会话…',
   'Reading the conversation…': '正在读取会话…',
   'Moving the conversation to {core}…': '正在把会话移到 {core}…',
