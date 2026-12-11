@@ -110,29 +110,34 @@ export async function createWorktree(run, { cwd, branch, prefix, location, direc
 /**
  * main.cjs `case "prepare-worktree"`: `p` is the IPC payload {cwd, branch, token}; the dependencies are main's own.
  * @param {{cwd?: string, branch?: string, token?: string}} p
- * @param {{run: Function, config: object, save: () => void, emit?: (event: object) => void,
+ * @param {{run: Function, config?: object, getConfig?: () => object, save: () => void, emit?: (event: object) => void,
  *   approvedWorkspaceRoots: Set<string>, prefix: string | (() => string), now?: () => number, worktrees?: object,
  *   fs?: object, path?: object}} deps
+ *   getConfig (main.cjs): the live config. main's "settings" replaces its config object with a shallow copy, so the
+ *   registration after the fetch and `worktree add` reads it again rather than writing into an object save() no
+ *   longer writes. A plain `config` stands for a getter that always returns it.
  *   p.skipWithoutCommits (R4i-routines RI2, the Code routine runner only): createWorktree's official start checks; a
  *   repository with no commits yet resolves to null (nothing is created or recorded).
  * @returns {Promise<string | null>} the new worktree's folder
  */
-export async function prepareWorktree(p = {}, { run, config, save, emit, approvedWorkspaceRoots, prefix, now = Date.now,
+export async function prepareWorktree(p = {}, { run, config, getConfig = () => config, save, emit, approvedWorkspaceRoots, prefix, now = Date.now,
   worktrees = worktreesModule, fs = nodeFs, path = nodePath } = {}) {
-  const cwd = atStage('cwd', () => fs.realpathSync(p.cwd || config.cwd));
+  const settings = getConfig();
+  const cwd = atStage('cwd', () => fs.realpathSync(p.cwd || settings.cwd));
   if (typeof p.branch !== 'string' || p.branch.startsWith('-'))
     throw markStage(new Error('Invalid branch.'), 'branch');
   // The window that asked shows each step (the renderer listens for its own token).
   const token = typeof p.token === 'string' && p.token.length <= 64 ? p.token : null;
   const onPhase = (name) => { if (token) emit?.({ kind: 'worktree-phase', token, phase: name }); };
-  const created = await createWorktree(run, { cwd, branch: p.branch, prefix, location: config.worktreeLocation,
-    directory: config.worktreeDirectory, onPhase, now, worktrees, fs, path, skipWithoutCommits: p.skipWithoutCommits === true });
+  const created = await createWorktree(run, { cwd, branch: p.branch, prefix, location: settings.worktreeLocation,
+    directory: settings.worktreeDirectory, onPhase, now, worktrees, fs, path, skipWithoutCommits: p.skipWithoutCommits === true });
   if (created === null) return null;
   const dest = created.path;
   approvedWorkspaceRoots.add(dest);
   // Inside the repository (the default .code/worktrees): kept out of the main checkout's status.
   await worktrees.excludeWorktreeRoot(run, cwd, created.base).catch(() => null);
   atStage('register', () => {
+    const config = getConfig(); // read after the awaits above: the config main saves now
     config.worktreeDirectories = [...new Set([...(config.worktreeDirectories || []), dest])]; save();
     // Persist the real creation base so the session's comparison never silently falls back to the inferred default branch.
     // (A routine's branch that did not resolve started from HEAD: no recorded base, R4i-routines RI2.)

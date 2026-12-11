@@ -212,12 +212,14 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
   async function run(payload) {
     const { operation, threadId, expected } = payload || {};
     if (!['compact', 'fork', 'review'].includes(operation)) throw new Error('Unknown session action.');
-    const config = getConfig(), owner = getClient();
+    const owner = getClient();
     // W14-code fr7-02: an archived session forks too (official cd54a5401 forkDisabledReason and cf74bc599 WN's
     // fork_code_session have no archived condition; the harness thread/fork reads an archived log as any other). Compact
     // and review still need an active session; a core that cannot fork an archived thread fails through the fork toast.
-    const known = () => operation === 'fork' ? config.threadIds.includes(threadId) || config.archivedThreadIds.includes(threadId)
-      : config.threadIds.includes(threadId) && !config.archivedThreadIds.includes(threadId);
+    // getConfig() each time: a Settings save while the RPCs below run replaces main's config object (a shallow copy), so
+    // one read before an await would check, and write into, an object main no longer saves.
+    const known = () => { const config = getConfig(); return operation === 'fork' ? config.threadIds.includes(threadId) || config.archivedThreadIds.includes(threadId)
+      : config.threadIds.includes(threadId) && !config.archivedThreadIds.includes(threadId); };
     if (typeof threadId !== 'string' || !known())
       throw new Error('Open an active session first. Restore archived sessions before continuing.');
     const check = () => {
@@ -270,8 +272,8 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
         if (cwd && result.thread?.cwd && path.resolve(result.thread.cwd) !== cwd && fs.realpathSync.native(result.thread.cwd) !== cwd)
           result.warning = i18n.t('The session continues in {folder}: {core} kept its folder.', { folder: result.thread.cwd, core: coreLabelOf(owner) });
         if (!result.thread?.id || result.thread.id === threadId) throw coreError(owner, '{core} did not return a new fork.');
-        // Persist immediately so a later name failure cannot orphan a real fork.
-        const fork = result.thread;
+        // Persist immediately so a later name failure cannot orphan a real fork (into the live config, read after the awaits).
+        const fork = result.thread, config = getConfig();
         config.threadIds = [...new Set([fork.id, ...config.threadIds])];
         const { turns, ...metadata } = fork;
         config.threadMetadata[fork.id] = metadata;
@@ -289,10 +291,10 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
         try {
           check();
           await owner.request('thread/name/set', { threadId: fork.id, name }); check();
-          fork.name = name; config.threadMetadata[fork.id].name = name; save();
+          fork.name = name; getConfig().threadMetadata[fork.id].name = name; save();
         } catch { result.warning = i18n.t('The fork was created, but its title could not be updated.'); }
         finish(entry, 'completed');
-        return { ...result, sessionMetadata: config.sessionMetadata[fork.id] };
+        return { ...result, sessionMetadata: getConfig().sessionMetadata[fork.id] };
       }
       let target;
       if (operation === 'review') {
