@@ -191,7 +191,7 @@ import { backgroundTaskEventsByTurn } from "./task-event-model.mjs";
 import { ClaudeImportDialog } from "./source-claude-import.jsx";
 import { ImportHistoryDialog } from "./source-import-history.jsx";
 import { importedNotice } from "./import-history-model.mjs";
-import { foreignCoreOf, coreLabel, savePendingForeignOpen, clearPendingForeignOpen, takePendingForeignOpen } from "./foreign-sessions-model.mjs";
+import { foreignCoreOf, foreignActionAllowed, coreLabel, savePendingForeignOpen, clearPendingForeignOpen, takePendingForeignOpen } from "./foreign-sessions-model.mjs";
 import { SidebarCoreLogo } from "./source-sidebar-core-logo.jsx";
 import { newMove, runCoreMove, takePendingMove, moveTargets, moveStatusText } from "./core-move-model.mjs";
 import { readSidebarCores, addSidebarCore, removeSidebarCore, readHideOtherCores, writeHideOtherCores, filterOtherCoreSessions, sidebarCoreList, rememberCoreCatalog, coreCatalog, moveModelMenu } from "./core-groups-model.mjs";
@@ -4964,6 +4964,10 @@ function App({ side = 0, initialSession = null }) {
     entry.resolve(accepted);
   }
   async function sessionAction(action, target, payload = {}) {
+    // A foreign row (multi-core sidebar, Sessions page) takes only what the app keeps itself until its core runs
+    // (ported from v0.2/v0.3), so archive/delete/set-model never reach the running core for another core's session.
+    const foreignCore = foreignCoreOf(target, sessionsCoreRef.current);
+    if (foreignCore && !foreignActionAllowed(action)) throw new Error(t("Open this session in {core} first.", { core: coreLabel(foreignCore) }));
     switch (action) {
       case "rename":
         if (!await renameSession(target.id, payload.name)) throw new Error(t(ACTION_ERROR_COPY.rename));
