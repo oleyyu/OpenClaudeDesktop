@@ -107,7 +107,7 @@ const approvedWorkspaceRoots = new Set();
 // shared by the IPC case, side sessions, and the Code routine runner.
 async function prepareWorktreeInMain(p) {
   const { prepareWorktree } = await import("./worktree-prepare.mjs");
-  return prepareWorktree(p, { run, config, save, emit, approvedWorkspaceRoots, worktrees,
+  return prepareWorktree(p, { run, getConfig: () => config, save, emit, approvedWorkspaceRoots, worktrees,
     // Named after the running core ("deepseek/…", "kimi/…"), never a hard-coded agent the user doesn't use.
     prefix: () => worktreeBranchPrefix(client?.serverInfo ?? config.core ?? "deepseek") });
 }
@@ -229,6 +229,11 @@ function confirmFileEdits(window) {
 // confirm, then the default session's caches go and the app relaunches (one at a time, N8). Sign-ins, sessions and
 // tasks stay. The relaunch goes through the normal quit, so the shutdown handler stops the core first.
 let clearingCache = null;
+// A restart (Clear cache and restart, Cowork's Change › Copy and restart) goes through the normal quit, whose guards may
+// hold it (Keep editing, Cancel in the still-working box). Electron's app.relaunch() cannot be taken back, so it is
+// registered only once the quit goes ahead (shutdown onStart); a quit the user cancels drops the restart.
+let pendingRelaunch = false;
+function relaunchAfterQuit() { pendingRelaunch = true; app.quit(); }
 async function clearCacheAndRestart(window) {
   if (clearingCache) return clearingCache;
   clearingCache = (async () => {
@@ -249,8 +254,7 @@ async function clearCacheAndRestart(window) {
       dialog.showErrorBox(t("Error clearing cache"), error instanceof Error ? error.message : String(error));
       return false;
     }
-    app.relaunch();
-    app.quit();
+    relaunchAfterQuit();
     return true;
   })().finally(() => { clearingCache = null; });
   return clearingCache;
@@ -4004,6 +4008,8 @@ app.whenReady().then(async () => {
   let chatImport = null;
   ipcMain.handle("desktop:call", async (e, action, p = {}) => {
     const senderKind = validSender(e, action);
+    // A dialog opens on the window that asked (a pane popout, another main window), else on the main window.
+    const senderWindow = () => { const own = BrowserWindow.fromWebContents(e.sender); return own && !own.isDestroyed() ? own : win; };
     // The Preview pane (preview-service.cjs validates each action; the sender is the pane's own window).
     if (typeof action === "string" && action.startsWith("preview-")) {
       if (!previewService) throw new Error("The preview isn’t ready yet.");
@@ -4894,10 +4900,11 @@ app.whenReady().then(async () => {
       // discardWorkingTree, index.chunk-l0PS_wmg.js 'switch' at spawn). execFile git only, in a known folder.
       case "branch-switch-check": {
         const cwd = workspaceQueryRoot(p.cwd);
+        // A large dirty tree prints more than execFile's 1 MiB default: the same 16 MiB as git-status.cjs's MAX_OUTPUT.
         const [status, branch, numstat] = await Promise.all([
-          run("git", ["-C", cwd, "status", "--porcelain", "-z"]),
+          run("git", ["-C", cwd, "status", "--porcelain", "-z"], { maxBuffer: 16 * 1024 * 1024 }),
           run("git", ["-C", cwd, "branch", "--show-current"]),
-          run("git", ["-C", cwd, "diff", "HEAD", "--numstat"]).catch(() => ({ stdout: "" })),
+          run("git", ["-C", cwd, "diff", "HEAD", "--numstat"], { maxBuffer: 16 * 1024 * 1024 }).catch(() => ({ stdout: "" })),
         ]);
         const entries = porcelainEntries(status.stdout), files = entries.length;
         let additions = 0, deletions = 0;
@@ -5039,7 +5046,7 @@ app.whenReady().then(async () => {
         if (action === "saved-workflow-delete") return client.request("codeDesktop/workflows/delete", { cwd: root, name: p.name, scope }, 30000);
         return client.request("codeDesktop/workflows/runs", { cwd: root, name: p.name, scope, limit: 20 }, 30000);
       }
-      case "workflow-pick": { const picked=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:i18n.t('Workflow JavaScript'),extensions:['js','mjs','cjs']}]});return picked.canceled?null:picked.filePaths[0]; }
+      case "workflow-pick": { const picked=await dialog.showOpenDialog(senderWindow(),{properties:['openFile'],filters:[{name:i18n.t('Workflow JavaScript'),extensions:['js','mjs','cjs']}]});return picked.canceled?null:picked.filePaths[0]; }
       case "workflow-start": {
         if(!p.plan&&!initial)await connect().catch(()=>null);// a core that respawned by itself has no model list yet
         if(!p.plan&&!initial?.models?.some(model=>(model.id===p.model||model.model===p.model)))throw Error(i18n.t('Choose an available model.'));
@@ -5082,7 +5089,7 @@ app.whenReady().then(async () => {
       case "desktop-startup": return desktopSettings.setStartup(p.enabled);
       case "persona": return personaImage.run(p);
       case "desktop-worktree-folder": {
-        const result=await dialog.showOpenDialog(win,{properties:['openDirectory','createDirectory']});if(result.canceled)return null;
+        const result=await dialog.showOpenDialog(senderWindow(),{properties:['openDirectory','createDirectory']});if(result.canceled)return null;
         const directory=await fs.promises.realpath(result.filePaths[0]);config={...config,worktreeLocation:'custom',worktreeDirectory:directory};save();return config;
       }
       case "custom-commands": return customCommands.run(p);
@@ -5160,7 +5167,7 @@ app.whenReady().then(async () => {
         if (p.op === "pick") {
           const chosen = extensionPacks.pickOverride();
           if (chosen) return chosen;
-          const result = await dialog.showOpenDialog(win, { title: "Import extension pack", buttonLabel: "Import", properties: ["openFile", "openDirectory"], filters: [{ name: "Extension Pack", extensions: ["zip"] }] });
+          const result = await dialog.showOpenDialog(senderWindow(), { title: "Import extension pack", buttonLabel: "Import", properties: ["openFile", "openDirectory"], filters: [{ name: "Extension Pack", extensions: ["zip"] }] });
           return result.canceled ? null : result.filePaths[0] ?? null;
         }
         if (p.op === "inspect") return extensionPacks.inspect(p.path);
@@ -5436,7 +5443,7 @@ app.whenReady().then(async () => {
         const zip = coreSupports(client.serverInfo, "sessionLogExport");
         // The session's title and today's date in Downloads ("Build script question 2026-10-09.md"), so one export never
         // offers to replace another.
-        const chosen = await dialog.showSaveDialog(win, { title: i18n.t("Export conversation"), defaultPath: path.join(app.getPath("downloads"), exportFileName(config.threadMetadata?.[p.threadId], i18n.t("Conversation"))),
+        const chosen = await dialog.showSaveDialog(senderWindow(), { title: i18n.t("Export conversation"), defaultPath: path.join(app.getPath("downloads"), exportFileName(config.threadMetadata?.[p.threadId], i18n.t("Conversation"))),
           filters: [{name:i18n.t("Markdown transcript"),extensions:["md"]}, ...(zip ? [{name:i18n.t("Session log with sub-agents and attachments (ZIP)"),extensions:["zip"]}] : [])] });
         if (chosen.canceled || !chosen.filePath) return null;
         if (zip && /\.zip$/i.test(chosen.filePath)) {
@@ -5458,7 +5465,7 @@ app.whenReady().then(async () => {
       }
       case "cowork-folders": {
         const folderPolicy = await import("./cowork-runtime/folder-policy.mjs");
-        return folderPolicy.coworkFolderService({ userData: app.getPath("userData"), dialog, window: () => win, t: (text, values) => i18n.t(text, values) })
+        return folderPolicy.coworkFolderService({ userData: app.getPath("userData"), dialog, window: senderWindow, t: (text, values) => i18n.t(text, values) })
           .run(p, { config, save, approve: (dir) => approvedWorkspaceRoots.add(dir) });
       }
       case "cowork-rewind": {
@@ -5509,12 +5516,12 @@ app.whenReady().then(async () => {
         const cowork = await import("./cowork-runtime/core-cowork.mjs"), folderPolicy = await import("./cowork-runtime/folder-policy.mjs");
         const userData = app.getPath("userData"), home = app.getPath("home");
         return (await import("./prefs/cowork-settings.mjs")).createCoworkSettingsService({
-          userData, path, fs: fs.promises, dialog, shell, window: () => win, platform: process.platform,
+          userData, path, fs: fs.promises, dialog, shell, window: senderWindow, platform: process.platform,
           log: (message) => console.warn(message),
           runningCoworkSessions: () => new Set([...(coworkSessions?.live?.keys() ?? []), ...[...liveWork.sessions()].filter((id) => config.sessionMetadata?.[id]?.surface === "cowork" || !!coworkSessions?.owns?.(id))]).size,
           currentRoot: () => cowork.coworkStorageRoot(userData),
           setRoot: (root) => cowork.writeCoworkFilesPointer(userData, root),
-          relaunch: () => { app.relaunch(); app.quit(); },
+          relaunch: () => { relaunchAfterQuit(); },
           denied: async (dir) => !!folderPolicy.protectedRoot(dir, { home: [home, await fs.promises.realpath(home).catch(() => home)], platform: process.platform }),
           home,
           configDirs: [process.env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), process.env.CODEX_HOME || path.join(home, ".codex")],
@@ -5592,7 +5599,7 @@ app.whenReady().then(async () => {
         // cc43287c9-BMbiZYzF.js:21955-21962 / :21983-21990 (ta(title)): 'Select folder for local session' for
         // the session folder, 'Add folder to session' for an additional one; macOS shows the message line.
         const title = p.purpose === "cd" ? i18n.t("Change working directory") : p.additional ? i18n.t("Add folder to session") : i18n.t("Select folder for local session");
-        const r = await dialog.showOpenDialog(win, {
+        const r = await dialog.showOpenDialog(senderWindow(), {
           title,
           message: title,
           properties: ["openDirectory"],
@@ -5611,7 +5618,7 @@ app.whenReady().then(async () => {
       // File › Open File… (ZCr): a file chosen in the dialog. One inside the open session's folder (p.inside) opens there;
       // another makes its folder the new session's folder, as Open Folder… does.
       case "open-file-dialog": {
-        const r = await dialog.showOpenDialog(win, { title: i18n.t("Open File"), properties: ["openFile"], defaultPath: typeof p.inside === "string" && path.isAbsolute(p.inside) ? p.inside : config.cwd });
+        const r = await dialog.showOpenDialog(senderWindow(), { title: i18n.t("Open File"), properties: ["openFile"], defaultPath: typeof p.inside === "string" && path.isAbsolute(p.inside) ? p.inside : config.cwd });
         if (r.canceled || !r.filePaths?.[0]) return null;
         const file = await fs.promises.realpath(r.filePaths[0]);
         const inside = typeof p.inside === "string" && path.isAbsolute(p.inside) ? await fs.promises.realpath(p.inside).catch(() => p.inside) : null;
@@ -5633,7 +5640,7 @@ app.whenReady().then(async () => {
         return config.dismissedRecentFolders;
       }
       case "attachments": {
-        const r = await dialog.showOpenDialog(win, {
+        const r = await dialog.showOpenDialog(senderWindow(), {
           properties: ["openFile", "multiSelections"],
         });
         if (!r.canceled) userStagedDocuments.grant(r.filePaths);
@@ -5768,6 +5775,7 @@ const quitGuard = createQuitGuard({
   onChange: (listener) => liveWork.onChange(listener),
   skip: () => app.commandLine.hasSwitch("remote-debugging-port") || Boolean(process.env.CODE_DESKTOP_OFFSCREEN_LAUNCH),
   onError: (error) => console.warn("Quit guard:", error),
+  onCancel: () => { pendingRelaunch = false; },
 });
 // quitting is set once shutdown starts (onStart), so the deferred quit's window close is let through; a quit the guard
 // holds (or the user cancels) leaves the window's close-hides behavior alone.
@@ -5775,11 +5783,15 @@ installShutdownHandler(app, {
   guard: (event) => {
     if (fileAutosaveQuitGate.handle(event)) return true;
     for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed() && !computerUseOwnOverlay(window) && !confirmFileEdits(window)) { event.preventDefault(); return true; }
+      if (!window.isDestroyed() && !computerUseOwnOverlay(window) && !confirmFileEdits(window)) {
+        // Keep editing: this quit is off, with the restart it carried.
+        pendingRelaunch = false; event.preventDefault(); return true;
+      }
     }
     return quitGuard.handle(event);
   },
-  onStart: () => { quitting = true; streamCoalescer.dispose(); flushScheduledSave(); try { savePopoutsForRelaunch(); } catch (error) { console.warn("Pane windows:", error?.message ?? error); } },
+  onStart: () => { quitting = true; streamCoalescer.dispose(); flushScheduledSave(); try { savePopoutsForRelaunch(); } catch (error) { console.warn("Pane windows:", error?.message ?? error); }
+    if (pendingRelaunch) { pendingRelaunch = false; app.relaunch(); } },
   stop: async () => {
     customCommands.dispose();
     composerDictationService?.dispose();

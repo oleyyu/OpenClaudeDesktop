@@ -159,8 +159,9 @@ function workSplit(result, now = 0) {
  * asking (automation).
  */
 // terminalsNow(): the built-in terminal tabs whose foreground program is still running (terminal-service.cjs); they join
-// the same confirmation (a terminal-only quit asks Quit anyway / Cancel).
-function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countNow, mayFindMore = () => false, onChange, skip = () => false, pollMs = 5000, onError = () => {}, terminalsNow = () => 0 }) {
+// the same confirmation (a terminal-only quit asks Quit anyway / Cancel). onCancel(): the user cancelled the quit in the
+// box (a restart waiting on this quit is off).
+function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countNow, mayFindMore = () => false, onChange, skip = () => false, pollMs = 5000, onError = () => {}, terminalsNow = () => 0, onCancel = () => {} }) {
   let allowed = false, prompting = false, checking = false, stopWaiting = null;
   const quit = () => { cancelWait(); allowed = true; app.quit(); };
   function cancelWait() { if (stopWaiting) { const stop = stopWaiting; stopWaiting = null; stop(); } }
@@ -232,7 +233,7 @@ function createQuitGuard({ app, dialog, getWindow = () => null, t, count, countN
     prompting = false;
     if (response === 0) quit();
     else if (agent && response === 1) wait({ skipShells: withShells > 0, shellsAtOpen: withShells });
-    else cancelWait();
+    else { cancelWait(); try { onCancel(); } catch (error) { onError(error); } }
   }
   function handle(event) {
     if (allowed) return false;
