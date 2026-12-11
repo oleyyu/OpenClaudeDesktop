@@ -324,9 +324,9 @@ test("a bridge core's agent never inherits the saved keys; only the OpenCode-bas
     const env = resolveCore().env;
     return ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY", "CODE_DESKTOP_PROVIDER_KEY_GW"].filter((key) => key in env && env[key] === undefined);
   };
-  for (const id of ["kimi", "gemini", "qwen", "minimax", "zcode"])
+  for (const id of ["antigravity"])
     assert.deepEqual(blanked(id), ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY", "CODE_DESKTOP_PROVIDER_KEY_GW"], id);
-  for (const id of ["opencode", "mimo"]) assert.deepEqual(blanked(id), ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY"], id);
+  for (const id of ["opencode"]) assert.deepEqual(blanked(id), ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY"], id);
 });
 
 test("an exit before initialize names stderr's last line, sanitized", { timeout: 10000 }, async (t) => {

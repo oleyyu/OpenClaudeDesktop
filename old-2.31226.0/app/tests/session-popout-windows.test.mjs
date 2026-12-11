@@ -101,7 +101,8 @@ test('relaunch: session popouts are saved beside the pane popouts with their own
   const main = read('electron/main.cjs');
   assert.match(main, /const RESTORABLE_POPOUT_KINDS = new Set\(\[\.\.\.\[\.\.\.POPOUT_KINDS\]\.filter\(\(kind\) => kind !== "side-chat"\), "session"\]\);/);
   assert.match(main, /for \(const \{ window, sessionId \} of windowRegistry\.sessionPopouts\(\)\) \{\n\s+if \(!sessionId \|\| !liveContents\(window\)\) continue;/, 'a draft popout is not restored');
-  assert.match(main, /if \(item\.pane === popoutRestore\.SESSION_PANE\) \{\n\s+await openSessionPopout\(\{ sessionId: item\.sessionId, restore:/);
+  // A saved side-session (btw) window carries its view and reopens as a pane window instead (33ab56e1).
+  assert.match(main, /if \(item\.pane === popoutRestore\.SESSION_PANE && !item\.view\) \{\n\s+await openSessionPopout\(\{ sessionId: item\.sessionId, restore:/);
 });
 
 test('a window without split view keeps only its primary pane (c2189a16b popout_has_no_panes)', () => {
@@ -169,8 +170,8 @@ test('main.cjs: Open in new window, ⌘-click, tear-off and File › New Window 
   assert.match(main, /const next = splitMenuState\(windowRegistry\.isSessionPopout\(window\) \? null : payload\);/);
   assert.doesNotMatch(main, /async function openWindow\(/, 'no full window for a single session any more');
   // Pane windows for Tasks, Terminal and Side chat run the session's App.
-  assert.match(main, /const POPOUT_KINDS = new Set\(\["files", "changes", "plan", "tasks", "terminal", "side-chat"\]\);/);
-  assert.match(main, /const APP_POPOUT_KINDS = new Set\(\["tasks", "terminal", "side-chat"\]\);/);
+  assert.match(main, /const POPOUT_KINDS = new Set\(\["files", "changes", "plan", "tasks", "terminal", "side-chat", "session"\]\);/);
+  assert.match(main, /const APP_POPOUT_KINDS = new Set\(\["tasks", "terminal", "side-chat", "session"\]\);/);
   assert.match(main, /if \(appPane\) windowRegistry\.register\(window, \{ key: newWindowKey\(\), layout: \{ current: sessionId, split: null \}, kind: WINDOW_KINDS\.PANE \}\);/);
   assert.match(main, /const query = appPane \? \{ window: "pane", popout: sessionId, pane, cwd \} : \{ popout: sessionId, pane, cwd \};/);
 });

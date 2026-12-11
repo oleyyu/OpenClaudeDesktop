@@ -361,8 +361,14 @@ test("main.cjs persists the section order (sidebar-state project-order) and drop
   assert.match(main, /p\.operation === "project-order"/);
   assert.match(main, /config\.projectOrder = \[\.\.\.p\.ids\]/);
   assert.match(main, /projectOrder: Array\.isArray\(config\.projectOrder\) \? config\.projectOrder : \[\]/);
-  assert.match(main, /config\.projectOrder = config\.projectOrder\.filter\(key => key !== "ccg::" \+ p\.id\)/);
   assert.match(main, /case "repo-identities":/);
+  // R2-sections: create/rename/delete-group moved into electron/sidebar-sections-store.mjs (sections kept in step);
+  // delete-group still drops the group's "ccg::" key, and the snapshot carries the sections.
+  assert.match(main, /sidebarSectionsStore\.applySidebarSectionOperation\(config, p, \{/);
+  assert.match(main, /sidebarSections: sidebarSectionsStore \? sidebarSectionsStore\.sidebarSectionsFor\(config\)/);
+  assert.doesNotMatch(main, /p\.operation === "(create|rename|delete)-group"/);
+  const store = readFileSync(path.resolve(import.meta.dirname, "../electron/sidebar-sections-store.mjs"), "utf8");
+  assert.match(store, /config\.projectOrder = config\.projectOrder\.filter\(key => key !== "ccg::" \+ p\.id\)/);
 });
 
 test("collapsedGroups persist in the sidebar preferences (shared-50 G toggleGroupCollapsed / expandGroup / mm)", () => {

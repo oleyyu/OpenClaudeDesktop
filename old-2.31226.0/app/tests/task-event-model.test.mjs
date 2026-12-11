@@ -41,15 +41,15 @@ test('finished background commands and agents land at the end of the turn they f
   ];
   const turnTimes = { t1: { startedAt: 100 }, t2: { startedAt: 200 } };
   const tasks = [
-    { id: 'bash:c1', kind: 'bash', itemId: 'c1', description: 'npm run dev', status: 'completed', startedAt: 101000, completedAt: 250000 },
-    { id: 'bash:c2', kind: 'bash', itemId: 'c2', description: 'ls', status: 'completed', startedAt: 101000, completedAt: 102000 },
+    { id: 'bash:c1', kind: 'bash', itemId: 'c1', description: 'npm run dev', status: 'stopped', startedAt: 101000, completedAt: 250000 },
+    { id: 'bash:c2', kind: 'bash', itemId: 'c2', description: 'ls', status: 'failed', startedAt: 101000, completedAt: 102000 },
     { id: 'agent:a', kind: 'agent', sourceItem: items[3], description: 'Explorer', status: 'failed', completedAt: 150000, durationMs: 9000 },
     { id: 'bash:c3', kind: 'bash', itemId: 'c1', status: 'running' },
   ];
   const byTurn = backgroundTaskEventsByTurn(tasks, { items, turnTimes, backgroundItemIds: new Set(['c1']) });
   assert.deepEqual([...byTurn.keys()].sort(), ['t1', 't2']);
   assert.deepEqual(byTurn.get('t1'), [{ taskKey: 'agent:a', taskType: 'local_agent', status: 'failed', description: 'Explorer', durationMs: 9000 }]);
-  assert.deepEqual(byTurn.get('t2'), [{ taskKey: 'bash:c1', taskType: 'local_bash', status: 'completed', description: 'npm run dev', durationMs: 149000 }]);
+  assert.deepEqual(byTurn.get('t2'), [{ taskKey: 'bash:c1', taskType: 'local_bash', status: 'stopped', description: 'npm run dev', durationMs: 149000 }]);
   // A command the core never reported as a background terminal stays a plain command row.
   assert.equal([...byTurn.values()].flat().some((event) => event.taskKey === 'bash:c2'), false);
   // An event inside its own still-running turn waits for the turn to settle.

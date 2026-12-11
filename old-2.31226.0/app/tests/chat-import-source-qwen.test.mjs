@@ -9,7 +9,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as qwen from '../electron/chat-import/sources/qwen.mjs';
-import { qwenImportSession } from '../../harness/packages/acp-bridge/src/agents/qwen.js';
 
 const SID = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
 const ARCHIVED = '7a1c2d3e-4a5b-4c6d-8e7f-901234567891';
@@ -148,17 +147,5 @@ test('qwen roots: QWEN_RUNTIME_DIR and QWEN_HOME; settings advanced.runtimeOutpu
     assert.deepEqual(await qwen.list({ home, env: {} }), []);
     write(path.join(home, '.qwen', 'settings.json'), JSON.stringify({ advanced: { runtimeOutputDir: '~/runtime' } }));
     assert.equal((await qwen.list({ home, env: {} })).length, 1);
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-});
-
-test('qwen round trip: a session written by the bridge hook (agents/qwen.js qwenImportSession) reads back', async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'qwen-rt-'));
-  try {
-    const cwd = path.join(home, 'proj');
-    qwenImportSession({ cwd, title: 'Imported from Codex', home, env: { HOME: home, QWEN_CODE_SYSTEM_SETTINGS_PATH: path.join(home, 'none.json') },
-      messages: [{ role: 'user', text: 'Hello' }, { role: 'assistant', text: 'Hi' }, { role: 'user', text: 'Continue' }] });
-    const [summary] = await qwen.list({ home, env: {} });
-    assert.deepEqual([summary.title, summary.firstPrompt, summary.cwd, summary.messageCount], ['Imported from Codex', 'Hello', cwd, 3]);
-    assert.deepEqual(kinds(await qwen.read(summary, { home, env: {} })), ['user', 'assistant', 'user']);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });

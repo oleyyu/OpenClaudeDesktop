@@ -21,10 +21,6 @@ test("only Codex keeps the ChatGPT rows; a core without sign-in options gets its
     assert.equal(plan.name, core.name);
     assert.equal(plan.browser.length + plan.deviceCode.length + plan.apiKey.length > 0, hasSignInOptions(core), `${core.id}: options match the descriptor`);
   }
-  // Qwen Code: no browser or device sign-in, its own providers' API keys (qwen/providers/connect).
-  const qwen = accountSettingsPlan({ account: null, requiresOpenaiAuth: false }, { engine: { engine: "qwen", capabilities: {} } });
-  assert.deepEqual([qwen.kind, qwen.browser, qwen.deviceCode], ["bridge", [], []]);
-  assert.ok(qwen.apiKey.length > 0);
   // A pack-only core with no login, and an engine the registry doesn't know yet: never Codex's ChatGPT sign-in.
   registerCores([{ id: "acme", name: "Acme Agent", engine: "acme", kind: "bridge", implies: {} }]);
   assert.deepEqual(accountSettingsPlan(null, { engine: "acme" }), { kind: "bridge", name: "Acme Agent", browser: [], deviceCode: [], apiKey: [] });
@@ -56,25 +52,12 @@ function render(props) {
   return { html: renderToStaticMarkup(React.createElement(Probe)), rows };
 }
 
-test("Settings › Account on Qwen Code: its account row and a provider key row, no ChatGPT or browser Sign in rows", () => {
-  const { rows, html } = render({ engine: "qwen", snapshot: { account: null, requiresOpenaiAuth: false } });
-  assert.deepEqual(rows.map((row) => row.id), ["account", "apikey"]);
-  assert.match(html, /Not signed in/);
-  assert.match(html, /Coding Plan/);
-  assert.doesNotMatch(html, /ChatGPT|Use device code|>Sign in</);
-  const keyed = render({ engine: "qwen", snapshot: { account: { type: "apiKey" }, requiresOpenaiAuth: false } });
-  assert.match(keyed.html, /Signed in with an API key/);
-});
-
-test("Settings › Account on OpenCode and MiMo: the ChatGPT Pro/Plus row also offers a device code", () => {
-  for (const engine of ["opencode", "mimo"]) {
+test("Settings › Account on OpenCode: the ChatGPT Pro/Plus row also offers a device code", () => {
+  for (const engine of ["opencode"]) {
     const { rows, html } = render({ engine, snapshot: { account: null, requiresOpenaiAuth: true } });
     const row = rows.find((entry) => entry.id === "signin-openai");
     assert.ok(row, engine);
     assert.match(row.searchText, /device code/);
     assert.match(html, /Use device code/);
   }
-  // MiMo's own Xiaomi sign-in has no headless method.
-  const mimo = render({ engine: "mimo", snapshot: { account: null } });
-  assert.doesNotMatch(renderToStaticMarkup(mimo.rows.find((entry) => entry.id === "signin-xiaomi").control), /Use device code/);
 });

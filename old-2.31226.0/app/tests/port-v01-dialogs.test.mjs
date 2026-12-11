@@ -324,7 +324,8 @@ test("wiring: main / preview-service / renderer hooks are in place", () => {
   assert.match(renderer, /<SourceDiscardDraftDialog \/>/);
   // Archive and delete ask the nested question; the menu, chord and sidebar deletes go through requestSessionDelete.
   assert.equal((renderer.match(/nestedFlow\.current\.nestedSessionsGate\(action, target, payload\)/g) ?? []).length, 2);
-  assert.equal((renderer.match(/requestSessionDelete\((menu\.data|row|target)\)/g) ?? []).length, 5); // + the Chat row menu (Chat lane), merged
+  // + the Chat row menu (Chat lane), merged; + the long-press multi-select bulk bar (21d8c289).
+  assert.equal((renderer.match(/requestSessionDelete\((menu\.data|row|target)\)/g) ?? []).length, 6);
   assert.doesNotMatch(renderer, /onDelete=\{\(\) => setConfirmDelete\(/);
   assert.ok(read("src/source-sidebar.jsx").includes("{ ...payload, nestedSettled: true }"), "bulk rows skip the question");
   // The user closes of a split side ask first.

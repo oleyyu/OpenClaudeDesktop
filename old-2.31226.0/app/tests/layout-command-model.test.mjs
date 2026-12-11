@@ -75,5 +75,8 @@ test('agent tools: the ccd_window set, acting on the calling session only', asyn
   const main = fs.readFileSync(path.resolve(import.meta.dirname, '../electron/main.cjs'), 'utf8');
   assert.match(main, /agentTools\.provide\("layout", \(session\) => \(\{ run: \(command\) => runAgentLayoutCommand\(session\.id, command\) \}\)\);/);
   assert.match(main, /await openSessionPopout\(\{ sessionId: target, from: pending\.window, inactive: true \}\);/);
-  assert.match(main, /return defer \? \["workflow", "monitor", "schedule", "findings", "notebook", "window"\] : \[\];/);
+  // The window group is deferred with the other long groups (now with browser, a core's own deferAppToolGroups and the
+  // surface's budget, 33ab56e1).
+  assert.match(main, /if \(!defer\) return \[\];/);
+  assert.match(main, /return require\("\.\/cowork-runtime\/prompt-budget\.mjs"\)\.deferredGroupsFor\(\[\.\.\.new Set\(\["workflow", "monitor", "schedule", "findings", "notebook", "window", "browser", \.\.\.extra\]\)\], surface\);/);
 });

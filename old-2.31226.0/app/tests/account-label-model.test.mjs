@@ -93,10 +93,10 @@ test("account menu: 17rem popup, DeepSeek key row, View changelog, Learn more ho
 // (the first-paint assistant name), so a Kimi or Codex window never reads "DeepSeek API" while its core starts.
 test("without a reported core the account label names the window's core, not 'DeepSeek API'", () => {
   try {
-    setAssistantName("Kimi");
-    assert.deepEqual(accountIdentity("", undefined, undefined), { identity: coreName("kimi"), orgPrimary: null, orgSecondary: null });
-    assert.notEqual(coreName("kimi"), "DeepSeek API");
-    assert.equal(accountMenuLines(null).orgPrimary, coreName("kimi"));
+    setAssistantName("OpenCode");
+    assert.deepEqual(accountIdentity("", undefined, undefined), { identity: coreName("opencode"), orgPrimary: null, orgSecondary: null });
+    assert.notEqual(coreName("opencode"), "DeepSeek API");
+    assert.equal(accountMenuLines(null).orgPrimary, coreName("opencode"));
     setAssistantName("Codex");
     assert.equal(accountIdentity("", null).identity, coreName("codex"));
     // A reported core still wins over the window's.

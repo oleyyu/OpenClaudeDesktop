@@ -217,22 +217,22 @@ test('native core (Codex): available rows, validated protocol operations', async
 test('main process: connector refusals name the running core and its file', async () => {
   const client = (serverInfo) => ({ start: async () => {}, serverInfo, request: async (method) => (method === 'mcpServerStatus/list' ? { data: [{ name: 'gh' }] } : {}) });
   const run = (serverInfo, p) => createCustomizeOperations({ getClient: () => client(serverInfo), getConfig: () => ({ threadIds: [] }), knownCwd: (cwd) => cwd }).run(p);
-  await assert.rejects(run({ engine: 'kimi', configPath: '/h/.kimi-code/config.toml', capabilities: { mcpConfigWrite: false } }, { operation: 'mcp-add', name: 'x', command: 'npx' }),
-    /^Error: Connector changes are not supported by Kimi Code\. Add the server to \/h\/\.kimi-code\/config\.toml, then Reconnect\.$/);
-  const ops = createCustomizeOperations({ getClient: () => client({ engine: 'zcode', configPath: '/h/.zcode/cli/config.json', capabilities: {} }), getConfig: () => ({ threadIds: [] }), knownCwd: (cwd) => cwd });
+  await assert.rejects(run({ engine: 'antigravity', configPath: '/h/.gemini/antigravity-cli/settings.json', capabilities: { mcpConfigWrite: false } }, { operation: 'mcp-add', name: 'x', command: 'npx' }),
+    /^Error: Connector changes are not supported by Antigravity\. Add the server to \/h\/\.gemini\/antigravity-cli\/settings\.json, then Reconnect\.$/);
+  const ops = createCustomizeOperations({ getClient: () => client({ engine: 'codex', configPath: '/h/.codex/config.toml', capabilities: {} }), getConfig: () => ({ threadIds: [] }), knownCwd: (cwd) => cwd });
   await ops.run({ operation: 'mcp' });
-  await assert.rejects(ops.run({ operation: 'mcp-add', name: 'gh', command: 'npx' }), /already in \/h\/\.zcode\/cli\/config\.json/);
+  await assert.rejects(ops.run({ operation: 'mcp-add', name: 'gh', command: 'npx' }), /already in \/h\/\.codex\/config\.toml/);
   // Plugin management refusals name the running program too (a native pack reports no engine: the core it spawned).
-  await assert.rejects(run({ engine: 'kimi', capabilities: {} }, { operation: 'plugin-inspect', spec: 'x' }), /^Error: Plugin management is not supported by Kimi Code\.$/);
-  await assert.rejects(run({ engine: 'zcode', capabilities: { pluginManage: true } }, { operation: 'plugin-catalog' }), /^Error: Plugin management is not supported by ZCode\.$/);
+  await assert.rejects(run({ engine: 'antigravity', capabilities: {} }, { operation: 'plugin-inspect', spec: 'x' }), /^Error: Plugin management is not supported by Antigravity\.$/);
+  await assert.rejects(run({ engine: 'opencode', capabilities: { pluginManage: true } }, { operation: 'plugin-catalog' }), /^Error: Plugin management is not supported by OpenCode\.$/);
   const pack = createCustomizeOperations({ getClient: () => ({ ...client({ capabilities: {} }), spawnedCore: 'opencode' }), getConfig: () => ({ threadIds: [] }), knownCwd: (cwd) => cwd });
   await assert.rejects(pack.run({ operation: 'plugin-remove', pluginName: 'x' }), /not supported by OpenCode\./);
   // Main-process copy is translated like the renderer's.
   const i18n = await import('../electron/i18n/index.mjs');
   try {
     i18n.setLocale('zh-CN');
-    await assert.rejects(run({ engine: 'kimi', capabilities: {} }, { operation: 'plugin-inspect', spec: 'x' }), /^Error: Kimi Code 不支持插件管理。$/);
-    await assert.rejects(run({ engine: 'kimi', configPath: '/h/k.toml', capabilities: { mcpConfigWrite: false } }, { operation: 'mcp-add', name: 'x', command: 'npx' }), /^Error: Kimi Code 不支持更改连接器。请将服务器添加到 \/h\/k\.toml，然后重新连接。$/);
+    await assert.rejects(run({ engine: 'antigravity', capabilities: {} }, { operation: 'plugin-inspect', spec: 'x' }), /^Error: Antigravity 不支持插件管理。$/);
+    await assert.rejects(run({ engine: 'antigravity', configPath: '/h/a.json', capabilities: { mcpConfigWrite: false } }, { operation: 'mcp-add', name: 'x', command: 'npx' }), /^Error: Antigravity 不支持更改连接器。请将服务器添加到 \/h\/a\.json，然后重新连接。$/);
   } finally { i18n.setLocale('en-US'); }
 });
 

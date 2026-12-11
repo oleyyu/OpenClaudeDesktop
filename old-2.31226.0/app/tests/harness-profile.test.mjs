@@ -226,15 +226,15 @@ test('main: cold start reports the configured core; overlaySuspect only when ove
   assert.equal((await f.harness.run({ op: 'read' })).configuredEngine, 'codex');
   // Every other core reports its own id (never 'deepseek'), so a ZCode or OpenCode that is down doesn't get the
   // DeepSeek Harness profile editor; an unknown id starts the built-in core, like codex.cjs chosenCore.
-  for (const id of ['zcode', 'opencode', 'mimo', 'kimi']) {
+  for (const id of ['opencode']) {
     f.env.CODE_DESKTOP_CORE = id;
     assert.equal((await f.harness.run({ op: 'read' })).configuredEngine, id, id);
   }
   f.env.CODE_DESKTOP_CORE = 'no-such-core';
   assert.equal((await f.harness.run({ op: 'read' })).configuredEngine, 'deepseek');
   delete f.env.CODE_DESKTOP_CORE;
-  f.state.config = { harnessProfile: { overlayEnabled: false }, core: 'zcode' };
-  assert.equal((await f.harness.run({ op: 'read' })).configuredEngine, 'zcode', 'Settings › Cores choice');
+  f.state.config = { harnessProfile: { overlayEnabled: false }, core: 'opencode' };
+  assert.equal((await f.harness.run({ op: 'read' })).configuredEngine, 'opencode', 'Settings › Cores choice');
   f.env.CODE_DESKTOP_CORE = 'codex';
   f.env.CODEX_BINARY = '/fixture/server';
   assert.equal((await f.harness.run({ op: 'read' })).configuredEngine, 'override');
