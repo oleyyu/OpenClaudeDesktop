@@ -438,7 +438,13 @@ async function workspaceGitStatus(cwd, { preferredBase, trace, platform, userCon
     const current = byPath.get(record.path) || { path: record.path, indexStatus: ' ', worktreeStatus: 'M', untracked: false };
     byPath.set(record.path, { ...current, ...record, oldPath: record.oldPath || current.oldPath });
   }
-  const files = [...byPath.values()];
+  // stamp: the working-tree file's size and mtime, so an edit that keeps the line counts (the same line changed again)
+  // still reads as a change to the Changes panel (main.jsx gitChangeKey); null for a directory row or a file not on disk.
+  const files = await mapLimited([...byPath.values()], async (file) => {
+    if (file.path.endsWith('/')) return { ...file, stamp: null };
+    try { const stat = await fs.lstat(path.join(ctx.cwd, file.path)); return { ...file, stamp: `${stat.size}:${stat.mtimeMs}` }; }
+    catch { return { ...file, stamp: null }; }
+  });
   return { isRepo: true, cwd: ctx.cwd, repoName: path.basename(ctx.cwd),
     branch: branch || ctx.head?.slice(0, 7) || null, detached: !branch, headSha: ctx.head,
     hasChanges: files.length > 0, workingTreeDirty: records.length > 0, workingTreeFiles: records.length,
