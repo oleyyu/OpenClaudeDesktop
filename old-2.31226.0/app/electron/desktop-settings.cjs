@@ -1,4 +1,4 @@
-const fs=require('node:fs/promises'),path=require('node:path');
+const fs=require('node:fs/promises'),fsSync=require('node:fs'),path=require('node:path');
 const {execFile,execFileSync,spawn}=require('node:child_process');
 const {t,getAssistantName}=require('./i18n/index.mjs');
 const {createKeepAwakeNotice}=require('./keep-awake-notice.cjs');
@@ -40,16 +40,28 @@ async function directoryUsage(root){let bytes=0,files=0,incomplete=false;const t
 // Dock badge then). Without them the first window's focus stands in for both.
 // R4i-small SM1 (cov0-05): systemIdleMs (ms without keyboard or mouse input) defaults to powerMonitor.getSystemIdleTime;
 // keepAwakeClock / keepAwakeTimers / keepAwakeLog are injected by tests (keep-awake-notice.cjs).
-function createDarwinLidBlocker(){
+// pmset disablesleep is system-wide and outlives the process (caffeinate -w does not): markerPath (userData) records
+// that this app turned it on, so a launch after a crash / force quit that skipped dispose() can turn it back off (recover).
+function createDarwinLidBlocker({markerPath=null,exec={execFile,execFileSync,spawn}}={}){
+ const {execFile,execFileSync,spawn}=exec;
  let active=false,generation=0,caffeinate=null;
  const stopCaffeinate=()=>{if(!caffeinate)return;try{caffeinate.kill('SIGTERM');}catch{}caffeinate=null;};
+ const mark=()=>{if(markerPath)try{fsSync.writeFileSync(markerPath,String(process.pid));}catch{}};
+ const unmark=()=>{if(markerPath)try{fsSync.rmSync(markerPath,{force:true});}catch{}};
  return {
   isActive:()=>active,
+  recover(){
+   if(active||!markerPath||!fsSync.existsSync(markerPath))return false;
+   try{execFileSync('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],{stdio:'ignore',timeout:5000});}catch{return false;}
+   unmark();return true;
+  },
   start(){
    if(active)return;
    active=true;
+   mark();
    const mine=++generation;
-   execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','1'],()=>{
+   execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','1'],(error)=>{
+    if(error&&active&&mine===generation)unmark(); // not turned on (no sudo rule): nothing for a later launch to undo
     if(!active||mine!==generation)execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],()=>{});
    });
    try{
@@ -63,17 +75,18 @@ function createDarwinLidBlocker(){
    active=false;
    generation++;
    stopCaffeinate();
-   if(sync){try{execFileSync('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],{stdio:'ignore'});}catch{}}
-   else execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],()=>{});
+   if(sync){try{execFileSync('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],{stdio:'ignore'});unmark();}catch{}}
+   else execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],(error)=>{if(!error&&!active)unmark();});
   },
  };
 }
-const NOOP_LID_BLOCKER={isActive:()=>false,start(){},stop(){}};
+const NOOP_LID_BLOCKER={isActive:()=>false,recover(){return false;},start(){},stop(){}};
+const lidMarkerPath=(app)=>{try{const dir=app?.getPath?.('userData');return typeof dir==='string'&&dir?path.join(dir,'lid-sleep-disabled'):null;}catch{return null;}};
 const parentOfThread=(thread)=>thread?.parentThreadId||thread?.source?.subAgent?.thread_spawn?.parent_thread_id||null;
 const RUNNING_SUBAGENT_STATUS=new Set(['running','inProgress','active','pendingInit']);
 function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,getConfig,getClient,sessionOperations,save,emit,getWindow,gitStatus,isViewingSession,isAppFocused,isSessionBusy,onArchive,systemIdleMs,keepAwakeClock,keepAwakeTimers,keepAwakeLog,lidBlocker}){
  const active=new Map(),workflowThreads=new Map(),modelWorkflows=new Map(),activeSubagents=new Map(),parents=new Map(),notices=new Map();let eventRevision=0;let blocker=null,timer=null,disposed=false,archiving=false,thermalNotified=false;
- const lid=lidBlocker??(process.platform==='darwin'&&!process.env.NODE_TEST_CONTEXT?createDarwinLidBlocker():NOOP_LID_BLOCKER);
+ const lid=lidBlocker??(process.platform==='darwin'&&!process.env.NODE_TEST_CONTEXT?createDarwinLidBlocker({markerPath:lidMarkerPath(app)}):NOOP_LID_BLOCKER);
  const prefs=()=>desktopPreferences(getConfig());
  const thermalState=()=>typeof powerMonitor.getCurrentThermalState==='function'?powerMonitor.getCurrentThermalState():'nominal';
  const isOverheated=()=>{const s=thermalState();return s==='serious'||s==='critical';};
@@ -201,9 +214,9 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  if(thread.cwd&&(getConfig().worktreeBases?.[thread.cwd]||(getConfig().worktreeDirectories||[]).includes(thread.cwd))){const status=await gitStatus(thread.cwd);if(!status.isRepo||(status.workingTreeDirty??status.hasChanges))continue;}/* F12: hasChanges now spans the branch's commits; the sweep keeps its dirty-tree gate. */
  if(disposed||owner!==getClient())return;if(revision!==eventRevision||!prefs().archiveInactiveDays||isSessionBusy?.(id)===true)continue;const release=sessionOperations.reserveMessage(id);try{await owner.request('thread/archive',{threadId:id});try{onArchive?.(id);}catch{}const c=getConfig();c.threadIds=c.threadIds.filter(x=>x!==id);c.archivedThreadIds=[...new Set([...c.archivedThreadIds,id])];save();keepAwake.turnEnded(id,'gone');keptAwakeSessions.delete(id);emit({kind:'desktop-archived',threadId:id});}finally{release();}
  }catch{/* A failed state query is not permission to archive. */}}}finally{archiving=false;}}
- function start(){powerMonitor.on('on-ac',power);powerMonitor.on('on-battery',power);powerMonitor.on?.('thermal-state-change',power);powerMonitor.on('suspend',keepAwakeSuspended);powerMonitor.on('suspend',sleepSuspended);powerMonitor.on('resume',sleepResumed);getWindow()?.on('focus',clearNotices);timer=setInterval(sweep,60000);timer.unref();power();} // power(): a saved keepAwakeEnabled holds from launch
+ function start(){powerMonitor.on('on-ac',power);powerMonitor.on('on-battery',power);powerMonitor.on?.('thermal-state-change',power);powerMonitor.on('suspend',keepAwakeSuspended);powerMonitor.on('suspend',sleepSuspended);powerMonitor.on('resume',sleepResumed);getWindow()?.on('focus',clearNotices);timer=setInterval(sweep,60000);timer.unref();lid.recover?.();power();} // power(): a saved keepAwakeEnabled holds from launch; recover(): a crash's leftover disablesleep goes first
  function dispose(){disposed=true;clearInterval(timer);keepAwake.dispose();powerMonitor.removeListener('on-ac',power);powerMonitor.removeListener('on-battery',power);powerMonitor.removeListener?.('thermal-state-change',power);powerMonitor.removeListener('suspend',keepAwakeSuspended);powerMonitor.removeListener('suspend',sleepSuspended);powerMonitor.removeListener('resume',sleepResumed);sleep.dispose();getWindow()?.removeListener('focus',clearNotices);clearNotices();if(blocker!==null)powerSaveBlocker.stop(blocker);blocker=null;lid.stop({sync:true});}
  // clearNotices: main.cjs also calls it when any other main window takes the focus (start() binds only the first).
  return {observe,notifyWorkflow,notifyAgent,power,start,dispose,sweep,clearNotices,noteKeptAwake,keptAwake:id=>keptAwakeSessions.get(id)??null,sleepInterruption:id=>sleep.get(id),snapshot:()=>({notifications:Notification.isSupported(),runOnStartup:app.getLoginItemSettings().openAtLogin,powerActive:blocker!==null,lidActive:lid.isActive()}),setStartup(value){if(typeof value!=='boolean')throw Error('Invalid startup setting.');app.setLoginItemSettings({openAtLogin:value});return app.getLoginItemSettings().openAtLogin;}};
 }
-module.exports={defaults,NOTIFICATION_LEVELS,notificationTitle,desktopPreferences,desktopPatch,directoryUsage,createDesktopSettings};
+module.exports={defaults,NOTIFICATION_LEVELS,notificationTitle,desktopPreferences,desktopPatch,directoryUsage,createDesktopSettings,createDarwinLidBlocker};

@@ -233,6 +233,8 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   };
   if (typeof nativeTheme?.on === "function") nativeTheme.on("updated", () => { for (const entry of allPreviews()) { applyTabBaseColor(entry); samplePageColors(entry); } });
   const servers = new Map(); // cwd \0 name → server
+  // Set by dispose (the app is quitting): a server still starting then never spawns its process (it would outlive the app).
+  let disposed = false;
   const launchCache = new Map(); // cwd → { mtime, parsed }
   // The original's a2.servers rows for the port policy (r3b-preview-host.mjs): command servers only (an attach entry
   // runs nothing), a server still choosing its port holds none yet (its reservation does), and a server's "session" is
@@ -1499,7 +1501,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
     servers.set(key, server);
     const log = (text) => { for (const line of String(text).split(/\r?\n/)) if (line.length) push(server.logs, line.slice(0, 4000), LOG_LIMIT); };
     const fail = (code, message, extra = {}) => { server.allocating = false; server.status = "failed"; server.error = { code, message, ...extra }; notifyFolder(cwd); return { ok: false, code, message, ...extra }; };
-    const halted = () => server.status === "stopping" || server.status === "stopped";
+    const halted = () => disposed || server.status === "stopping" || server.status === "stopped";
     const stopped = { ok: false, code: "stopped", message: "The server was stopped." };
     server.ready = (async () => {
       if (config.attach) {
@@ -1972,6 +1974,7 @@ function createPreviewService({ electron, getSession, spawnEnv = async () => ({ 
   function dispose({ graceMs = 2000 } = {}) {
     // The pages' last frames are taken first (bounded; the pages stay open until then), the servers stop meanwhile.
     const framesSaved = frameDir ? Promise.race([saveFrames().catch(() => {}), sleep(FRAME_TIMEOUT_MS + 400)]) : null;
+    disposed = true;
     const running = [...servers.values()].filter((server) => server.child?.pid);
     for (const server of servers.values()) stopProcess(server);
     servers.clear();
