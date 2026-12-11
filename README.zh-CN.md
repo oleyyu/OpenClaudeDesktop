@@ -33,12 +33,12 @@
 - **AI 你来选**：内置 DeepSeek Harness，也支持 Codex、OpenCode、Antigravity，或任何 OpenAI 兼容接口。每个模型可以单独设显示名、上下文窗口和图片输入。
 - **不需要 Claude 账号**：直接向你选的服务商付费，设置和记录都留在你的 Mac 上。
 
-## 两个版本
+## 版本
 
 | 文件夹 | 界面 | 复刻自 |
 |---|---|---|
-| [`next-4.16336.0/`](next-4.16336.0/) | 第三代界面（v0.3，开发中：还没有全部还原；[0.3.2 正式版](https://github.com/oleyyu/OpenClaudeDesktop/releases/tag/v0.3.2)） | Claude Desktop 4.16336.0 |
-| [`new-2.42304.0/`](new-2.42304.0/) | **新界面**（推荐） | Claude Desktop 2.42304.0 |
+| [`next-4.16336.0/`](next-4.16336.0/) | **第三代界面（v0.3，推荐）**（[Releases](https://github.com/oleyyu/OpenClaudeDesktop/releases)） | Claude Desktop 4.16336.0 |
+| [`new-2.42304.0/`](new-2.42304.0/) | 新界面（v0.2） | Claude Desktop 2.42304.0 |
 | [`old-2.31226.0/`](old-2.31226.0/) | 旧界面（0.2.186，Claude 2.1.302 / 10 月 16 日之前） | Claude Desktop 2.31226.0 |
 
 每个文件夹各是一套完整源码，下面的命令在你选的那个文件夹里执行。
@@ -83,12 +83,12 @@
 
 ```bash
 git clone https://github.com/oleyyu/OpenClaudeDesktop.git
-cd OpenClaudeDesktop/new-2.42304.0/harness && npm install
+cd OpenClaudeDesktop/next-4.16336.0/harness && npm install
 cd ../app && npm install
 npm run package
 ```
 
-打包好的应用在 `OpenClaudeDesktop/new-2.42304.0/releases/OpenClaude Desktop-darwin-arm64/`，拖进「应用程序」即可。不打包直接试用：在 `app/` 里运行 `npm run build && npm start`。
+打包好的应用在 `OpenClaudeDesktop/next-4.16336.0/releases/OpenClaude Desktop-darwin-arm64/`，拖进「应用程序」即可。不打包直接试用：在 `app/` 里运行 `npm run build && npm start`。
 
 > 打包需要 `reference/` 里的界面资源（字体、图标），不在本仓库中。国内网络可先运行 `npm config set registry https://registry.npmmirror.com` 加快 `npm install`。
 

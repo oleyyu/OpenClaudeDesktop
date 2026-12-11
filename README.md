@@ -37,8 +37,8 @@ The official Claude Desktop Code interface, recreated 1:1. Not a look-alike: the
 
 | Folder | UI | Recreated from |
 |---|---|---|
-| [`next-4.16336.0/`](next-4.16336.0/) | Next UI (v0.3, in development: not every area is restored yet; [0.3.2 release](https://github.com/oleyyu/OpenClaudeDesktop/releases/tag/v0.3.2)) | Claude Desktop 4.16336.0 |
-| [`new-2.42304.0/`](new-2.42304.0/) | **New UI** (recommended) | Claude Desktop 2.42304.0 |
+| [`next-4.16336.0/`](next-4.16336.0/) | **Next UI (v0.3, recommended)** ([Releases](https://github.com/oleyyu/OpenClaudeDesktop/releases)) | Claude Desktop 4.16336.0 |
+| [`new-2.42304.0/`](new-2.42304.0/) | New UI (v0.2) | Claude Desktop 2.42304.0 |
 | [`old-2.31226.0/`](old-2.31226.0/) | Old UI (0.2.186, before Claude 2.1.302 / October 16) | Claude Desktop 2.31226.0 |
 
 Each folder is a complete source tree. Run the commands below inside the one you pick.
@@ -83,12 +83,12 @@ You need a Mac with Apple silicon, [Node.js](https://nodejs.org) 22.19 or newer 
 
 ```bash
 git clone https://github.com/oleyyu/OpenClaudeDesktop.git
-cd OpenClaudeDesktop/new-2.42304.0/harness && npm install
+cd OpenClaudeDesktop/next-4.16336.0/harness && npm install
 cd ../app && npm install
 npm run package
 ```
 
-The app lands in `OpenClaudeDesktop/new-2.42304.0/releases/OpenClaude Desktop-darwin-arm64/`; drag it into Applications. To try it without packaging, run `npm run build && npm start` in `app/`.
+The app lands in `OpenClaudeDesktop/next-4.16336.0/releases/OpenClaude Desktop-darwin-arm64/`; drag it into Applications. To try it without packaging, run `npm run build && npm start` in `app/`.
 
 > Building needs the `reference/` assets (fonts, icons), which aren't in this repository. In mainland China, `npm config set registry https://registry.npmmirror.com` speeds up `npm install`.
 
