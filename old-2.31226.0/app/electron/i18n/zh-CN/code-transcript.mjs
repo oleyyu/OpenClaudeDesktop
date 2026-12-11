@@ -645,7 +645,7 @@ export default {
   "{count, plural, one {# message queued} other {# messages queued}}": "{count, plural, other {# 条消息排队中}}",
   "{count, plural, one {# comment thread} other {# comment threads}} on “{title}”": "“{title}”上的{count, plural, other {# 个评论串}}",
   "Comment on “{title}”": "关于“{title}”的评论",
-  "Artifact comment: {note}": "作品评论：{note}",
+  "Artifact comment: {note}": "工件评论：{note}",
   "Comment on “{title}”: {note}": "关于“{title}”的评论：{note}",
   // claude-6.28899.6-1to1-20261130 code-15 / code-34 (6.28899.6 cf74bc599 feed empty/starting-mcp & held/scroll copy).
   "Earlier messages aren’t loaded yet": "较早的消息尚未加载",

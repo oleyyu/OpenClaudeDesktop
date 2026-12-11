@@ -3,19 +3,21 @@ import { createPortal } from "react-dom";
 import { t, tn } from "../electron/i18n/index.mjs";
 import { Icon } from "./icons";
 import { openSessionLast } from "./sidebar-bulk-model.mjs";
+import { coreEngine } from "./session-engine-model.mjs";
 import { SourceConfirmDialog, deleteConfirmCopy } from "./source-sidebar.jsx";
 import { useDialogRetention } from "./source-dialog.jsx";
 import { useSourceToasts } from "./source-toast.jsx";
 import {
-  LONG_PRESS_MOVE_TOLERANCE,
   LONG_PRESS_MS,
   collectVisibleRowKeys,
   computeBulkBarState,
   extractSelectedSessionIds,
   findSelectableRow,
   isInteractiveRowSubtarget,
+  longPressMoved,
   longPressMultiSelectStore,
   parseSessionRowKey,
+  pointInRect,
   sidebarRowSelectionStore,
 } from "./sidebar-longpress-multiselect-model.mjs";
 import "./source-sidebar-multiselect.css";
@@ -32,6 +34,8 @@ const OUTSIDE_SAFE_SELECTOR = [
   "[data-sonner-toast]",
 ].join(", ");
 const NAV_EXIT_SELECTOR = ".source-sidebar-nav-row, .df-search-field, [data-row-nav], [data-sidebar-home-link]";
+// A text field in the sidebar (a row's inline rename) handles its own Escape before multi-select does.
+const TEXT_FIELD_SELECTOR = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
 
 const readSelection = () => sidebarRowSelectionStore.getState();
 const readMultiSelect = () => longPressMultiSelectStore.getState();
@@ -224,6 +228,8 @@ export function SidebarLongPressMultiSelect({
       const timer = setTimeout(() => {
         if (!pressRef.current || pressRef.current.pointerId !== pointerId) return;
         pressRef.current = null;
+        // The press already became a row drag (source-sidebar-drag.jsx): no multi-select on top of it.
+        if (document.documentElement.hasAttribute("data-sidebar-row-dragging")) return;
         justTriggeredRef.current = { pointerId, rowKey: row.rowKey };
         intentionalClearRef.current = false;
 
@@ -242,7 +248,7 @@ export function SidebarLongPressMultiSelect({
         }
       }, LONG_PRESS_MS);
 
-      pressRef.current = { pointerId, x: startX, y: startY, timer };
+      pressRef.current = { pointerId, x: startX, y: startY, element: row.element, timer };
     };
 
     const onPointerMove = (event) => {
@@ -252,9 +258,22 @@ export function SidebarLongPressMultiSelect({
       }
       const press = pressRef.current;
       if (!press || event.pointerId !== press.pointerId) return;
-      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) >= LONG_PRESS_MOVE_TOLERANCE) {
+      if (longPressMoved(press, { x: event.clientX, y: event.clientY })) {
         clearPress();
       }
+    };
+
+    // A list that scrolls under a held press sends no pointermove: a wheel / trackpad scroll over the sidebar cancels
+    // the press, and so does any scroll that carries the pressed row out from under the pointer.
+    const onWheel = (event) => {
+      if (!pressRef.current) return;
+      const aside = document.querySelector(SIDEBAR_SELECTOR);
+      if (aside && event.target instanceof Node && aside.contains(event.target)) clearPress();
+    };
+    const onScroll = (event) => {
+      const press = pressRef.current;
+      if (!press?.element || typeof event.target?.contains !== "function" || !event.target.contains(press.element)) return;
+      if (!press.element.isConnected || !pointInRect(press, press.element.getBoundingClientRect())) clearPress();
     };
 
     const finishPointer = (event) => {
@@ -300,6 +319,9 @@ export function SidebarLongPressMultiSelect({
     const onKeyDown = (event) => {
       if (event.key !== "Escape" || !longPressMultiSelectStore.isActive()) return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      const aside = document.querySelector(SIDEBAR_SELECTOR);
+      const target = event.target;
+      if (aside && target instanceof Element && aside.contains(target) && target.closest(TEXT_FIELD_SELECTOR)) return;
       event.preventDefault();
       event.stopPropagation();
       exitMultiSelect();
@@ -312,6 +334,8 @@ export function SidebarLongPressMultiSelect({
     window.addEventListener("click", onClickCapture, true);
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("blur", clearPress);
+    window.addEventListener("wheel", onWheel, { capture: true, passive: true });
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       clearPress();
       justTriggeredRef.current = null;
@@ -323,6 +347,8 @@ export function SidebarLongPressMultiSelect({
       window.removeEventListener("click", onClickCapture, true);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("blur", clearPress);
+      window.removeEventListener("wheel", onWheel, { capture: true });
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [enabled, collapsed, mode, exitMultiSelect]);
 
@@ -346,9 +372,11 @@ export function SidebarLongPressMultiSelect({
   }, [active, sessionsById, mode]);
 
   const selectedIds = useMemo(() => extractSelectedSessionIds(selection.selectedKeys, { kind: mode }), [selection.selectedKeys, mode]);
+  // main.jsx passes boot.core (an object) when connected, else the engine id: other cores' rows are compared by id.
+  const runningCore = typeof engine === "string" ? engine : coreEngine(engine);
   const bulk = useMemo(
-    () => computeBulkBarState({ selectedIds, sessionsById, sessionMetadata, mode, isPinned }),
-    [selectedIds, sessionsById, sessionMetadata, mode, isPinned],
+    () => computeBulkBarState({ selectedIds, sessionsById, sessionMetadata, mode, isPinned, engine: runningCore }),
+    [selectedIds, sessionsById, sessionMetadata, mode, isPinned, runningCore],
   );
 
   const visibleRowKeys = active ? collectVisibleRowKeys(asideEl ?? document.querySelector(SIDEBAR_SELECTOR)) : [];

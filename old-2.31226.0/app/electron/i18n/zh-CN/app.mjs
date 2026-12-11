@@ -108,8 +108,9 @@ export default {
   'Plan': '计划',
   'Background tasks': '后台任务',
   'Pane': '面板',
-  // w11-sweep-curchat: the artifact library page (title, entries, search) and its sidebar row say 作品 throughout.
-  'Artifacts': '作品',
+  // w11-sweep-curchat: the artifact library page (title, entries, search) and its sidebar row say 工件 throughout,
+  // the one term zh-CN uses for “artifact” (tool titles, Chat artifact cards and panel too).
+  'Artifacts': '工件',
   'Routines': '例行任务',
   'Browse project': '浏览项目',
   'Files created in your workspace are available in the project browser.': '在工作区中创建的文件可在项目浏览器中查看。',

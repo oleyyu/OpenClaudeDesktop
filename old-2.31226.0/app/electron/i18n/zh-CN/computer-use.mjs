@@ -207,6 +207,7 @@ export default {
   "Let DeepSeek see and act in the apps you allow, working in the background.": "让 DeepSeek 在后台查看并操作你允许的应用。",
   "Let DeepSeek see and act in the apps you allow, working in the background or with full control of your screen.": "让 DeepSeek 查看并操作你允许的应用，可以在后台工作，也可以完整控制你的屏幕。",
   "Denied apps": "已拒绝的应用",
+  "Automatically reject requests for these apps.": "自动拒绝对这些应用的请求。",
   "Any request DeepSeek makes to access these apps is automatically rejected. DeepSeek may still affect them indirectly through actions in allowed apps.": "DeepSeek 访问这些应用的请求都会被自动拒绝。DeepSeek 仍可能通过在已允许应用中的操作间接影响它们。",
   "Add app": "添加应用",
   "No apps denied. Add an app to automatically reject DeepSeek’s requests for it.": "没有已拒绝的应用。添加应用后，DeepSeek 对它的请求会被自动拒绝。",

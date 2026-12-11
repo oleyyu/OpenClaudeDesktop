@@ -77,7 +77,7 @@ function ContextUsageSection({ call, sessionId, cwd, tokenUsage, model, refreshK
         </div>
         <div className="ssr-meter-meta">
           <span>{formatTokens(report.totalTokens)} / {formatTokens(report.maxTokens)}</span>
-          {onCompact && <button type="button" className="ssr-inline-link" onClick={onCompact}>{t('Compact')}</button>}
+          {onCompact && <button type="button" className="ssr-inline-link" onClick={onCompact}>{t('Compact conversation')}</button>}
         </div>
       </div>
       <div className="ssr-facts">

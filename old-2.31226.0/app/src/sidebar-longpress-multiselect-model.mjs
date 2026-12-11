@@ -7,9 +7,13 @@ import {
   selectRange as selectSelectionRange,
   toggleSelection,
 } from "./sidebar-selection.mjs";
+import { foreignCoreOf } from "./foreign-sessions-model.mjs";
+import { DRAG_THRESHOLD } from "./sidebar-drag-model.mjs";
 
 export const LONG_PRESS_MS = 420;
-export const LONG_PRESS_MOVE_TOLERANCE = 6;
+// The row drag (source-sidebar-drag.jsx) lifts a row once the pointer travels DRAG_THRESHOLD px on either axis; a
+// pending long-press gives up at that same travel, so a press that becomes a drag never also enters multi-select.
+export const LONG_PRESS_MOVE_TOLERANCE = DRAG_THRESHOLD;
 export const SESSION_ROW_KEY_RE = /^(code|cowork|chat):(.+)$/;
 export const NON_SESSION_ROW_KEY_RE = /^(epitaxy-project|scheduled-task|project|label|routine|group):/i;
 
@@ -25,6 +29,16 @@ const INTERACTIVE_SUBTARGET_SELECTOR = [
 ].join(", ");
 
 const SELECTABLE_ROW_SELECTOR = "[data-source-session-id], [data-row-key]";
+
+/** Whether a pending long-press moved far enough to be a row drag instead (either axis, as the row drag measures it). */
+export function longPressMoved(start, point, tolerance = LONG_PRESS_MOVE_TOLERANCE) {
+  return Math.abs(point.x - start.x) >= tolerance || Math.abs(point.y - start.y) >= tolerance;
+}
+
+/** Whether the point (the press position) is still over the rect (the pressed row's, after the list scrolled). */
+export function pointInRect(point, rect) {
+  return !!rect && point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom;
+}
 
 /** Parse a sidebar row's key into { kind, id }, or null for non-conversation rows. */
 export function parseSessionRowKey(rowKey, { kind = "code" } = {}) {
@@ -157,13 +171,18 @@ export function createLongPressMultiSelectStore() {
 
 export const longPressMultiSelectStore = createLongPressMultiSelectStore();
 
-/** Compute available bulk actions and targets for the currently selected conversation IDs. */
+/**
+ * Compute available bulk actions and targets for the currently selected conversation IDs. `engine` is the running
+ * core's id: another core's rows (foreign-sessions-model.mjs) only get the actions the app keeps itself (pin, read),
+ * never Archive/Unarchive/Delete, which wait for their own core (as in the single-row menu).
+ */
 export function computeBulkBarState({
   selectedIds = [],
   sessionsById = new Map(),
   sessionMetadata = {},
   mode = "code",
   isPinned = null,
+  engine = null,
 } = {}) {
   const selectedSessions = [];
   for (const id of selectedIds) {
@@ -188,16 +207,17 @@ export function computeBulkBarState({
     : unread.length > 0 ? { action: "mark-read", targets: unread }
     : { action: "mark-unread", targets: selectedSessions };
 
-  const archived = selectedSessions.filter(archivedOf);
-  const activeArchivable = selectedSessions.filter((session) => !archivedOf(session) && (mode === "code" || sessionMetadata[session.id]?.surface !== "chat"));
-  const archiveAction = count === 0 ? null
-    : archived.length === count && (mode === "code" || selectedSessions.some((session) => sessionMetadata[session.id]?.surface !== "chat"))
+  const ownSessions = selectedSessions.filter((session) => !foreignCoreOf(session, engine));
+  const archived = ownSessions.filter(archivedOf);
+  const activeArchivable = ownSessions.filter((session) => !archivedOf(session) && (mode === "code" || sessionMetadata[session.id]?.surface !== "chat"));
+  const archiveAction = ownSessions.length === 0 ? null
+    : archived.length === ownSessions.length && (mode === "code" || ownSessions.some((session) => sessionMetadata[session.id]?.surface !== "chat"))
       ? { action: "unarchive", targets: archived }
       : activeArchivable.length > 0
         ? { action: "archive", targets: activeArchivable }
         : null;
 
-  const deleteAction = count > 0 ? { action: "delete", targets: selectedSessions } : null;
+  const deleteAction = ownSessions.length > 0 ? { action: "delete", targets: ownSessions } : null;
 
   return {
     count,

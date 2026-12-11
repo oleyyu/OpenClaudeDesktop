@@ -11,6 +11,9 @@ export default {
   "Unknown preview tab position.": "预览标签页位置无效。",
   "Close a preview tab before opening another.": "请先关闭一个预览标签页。",
   "The preview tab was closed.": "预览标签页已关闭。",
+  // The tab right-click menu (source-preview-tabs.jsx): its label and the Close other tabs item.
+  "Tab actions": "标签页操作",
+  "Close other tabs": "关闭其他标签页",
   "Close other tabs?": "关闭其他标签页？",
   "Close {host}?": "关闭 {host}？",
   "Stop server and close": "停止服务器并关闭",

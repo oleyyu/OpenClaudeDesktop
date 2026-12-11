@@ -30,6 +30,9 @@ export default {
   'Keep this computer from going to sleep, so scheduled tasks start on time. Your display can still turn off. Closing the laptop lid will still put it to sleep.': '阻止电脑进入睡眠，让定时任务按时运行。显示器仍可关闭；合上笔记本盖子仍会进入睡眠。',
   'Default folder': '默认文件夹',
   'New tasks ask for a folder.': '新任务会先请你选择文件夹。',
+  // Settings › Cowork › Working folder: the trusted folders (folder-policy.mjs trusted-list / -add / -remove).
+  'Trusted folders': '受信任的文件夹',
+  'Folders Cowork tasks can access without asking each time.': '协作任务无需每次询问即可访问的文件夹。',
   'No global instructions yet. Cowork tasks use the built-in prompt.': '尚未设置全局指令，协作任务使用内置提示词。',
   'Cowork tasks follow your global instructions: “{text}”': '协作任务会遵循你的全局指令：“{text}”',
   'Links in Cowork tasks open in the Preview pane instead of your default browser.': '协作任务中的链接会在预览面板中打开，而不是默认浏览器。',

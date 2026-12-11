@@ -1171,7 +1171,10 @@ export function SourceSidebar({
     event.preventDefault();
     const neighbour = archiveNeighbour(keys, current);
     archiveInFlight.current = true;
-    Promise.resolve(onSessionAction("archive", session, { keepView: true })).then(() => {
+    Promise.resolve(onSessionAction("archive", session, { keepView: true })).then((result) => {
+      // sessionAction resolves false when the archive was called off (nested sessions prompt, uncommitted changes in
+      // its worktree): the session stays, and so does the view.
+      if (result === false) return;
       const button = neighbour && navRef.current?.querySelector(`.source-session-row[data-row-key="${CSS.escape(neighbour)}"] [data-row-main-button]`);
       if (button?.isConnected) { button.scrollIntoView({ block: "nearest" }); button.click(); }
       else onNew?.();
@@ -1399,7 +1402,10 @@ export function SourceSidebar({
         draggable={false}
         onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
         onClick={(event) => rowClick(event, session)}
-        onDoubleClick={onSessionAction ? (event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey) setRenaming(session.id); } : undefined}
+        onDoubleClick={onSessionAction ? (event) => {
+          // In long-press multi-select a double-click is two selection toggles, never an inline rename.
+          if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !longPressMultiSelectStore.isActive()) setRenaming(session.id);
+        } : undefined}
         onKeyDown={(event) => {
           if (event.key === "F2" && onSessionAction) { event.preventDefault(); setRenaming(session.id); }
           if ((event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) && onSessionAction) {

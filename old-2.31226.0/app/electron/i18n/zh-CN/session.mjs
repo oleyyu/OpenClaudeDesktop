@@ -1420,6 +1420,12 @@ export default {
   "{count, plural, one {# deletion} other {# deletions}}": "{count, plural, other {# 行删除}}",
   "Merging…": "正在合并…",
   "Link copied to clipboard.": "链接已复制到剪贴板。",
+  // The 0.1 rail host (source-session-rail.jsx): its close button, the Context meter's label and the Added folders fact.
+  "Close session panel": "关闭会话详情栏",
+  "Context usage: {pct}%": "上下文用量：{pct}%",
+  "Added folders": "添加的文件夹",
+  "{count} folder": "{count} 个文件夹",
+  "{count} folders": "{count} 个文件夹",
   // R4f-rail end.
   // Y3 zh-CN coverage (research-ext/Y): copy shown by generated 2.42304.0 modules and adapters that had no entry.
   "Couldn’t load this. Reload the page to continue.": "无法加载此内容。请重新加载页面以继续。",
@@ -1431,10 +1437,10 @@ export default {
   "Artifact": "工件",
   "Open artifact {label}": "打开工件 {label}",
   // chat-conversation r2-06: 4.16336.0 cbaae0d6d artifact pane header (+1j1W0j1Pv, 92qI2JZM2l, ig8B3bgm/r, QRpL6J6Txn, adThp5MDl0, 2kvXTlOKnF).
-  "Artifact panel{title}": "作品面板{title}",
-  "Close artifact": "关闭作品",
-  "Switch artifact version": "切换作品版本",
-  "Switch artifact version, currently version {versionNum}": "切换作品版本，当前为版本 {versionNum}",
+  "Artifact panel{title}": "工件面板{title}",
+  "Close artifact": "关闭工件",
+  "Switch artifact version": "切换工件版本",
+  "Switch artifact version, currently version {versionNum}": "切换工件版本，当前为版本 {versionNum}",
   "Latest": "最新",
   "Copy options": "复制选项",
   // R4g-turnbox (TB-6): the Code session turn box (2.42304.0 cccc2cf0a DT l1PWymZINI / R8nH2v8dD8 / # more to go, OT
@@ -1456,6 +1462,10 @@ export default {
   "Failed to make a visual": "生成可视化内容失败",
   "Visual from Claude": "来自 Claude 的可视化内容",
   "Rendering widget": "正在渲染小组件",
+  // The native 0.1 MCP App / Visualize card (source-mcp-app.jsx): header status, loading body and fallback title.
+  "Rendering…": "正在渲染…",
+  "Loading interactive view…": "正在加载交互式视图…",
+  "Interactive view": "交互式视图",
   "Widget from {server}": "来自 {server} 的小组件",
   "Widget from this session’s server: {server}": "来自此会话服务器的小组件：{server}",
   "Widget from a server on {host}: {server}": "来自 {host} 上服务器的小组件：{server}",
@@ -1609,8 +1619,9 @@ export default {
   "MCP tools": "MCP 工具",
   "Memory files": "记忆文件",
   "Custom agents": "自定义代理",
-  // B4: the report's other row names (context-breakdown-model: rows keep their id, the name is display text; "System
-  // prompt", "Skills" and "Messages" are keyed in official-v4 / session / app already).
+  // B4: the report's other row names (context-breakdown-model: rows keep their id, the name is display text; "Skills"
+  // and "Messages" are keyed in session / app already).
+  "System prompt": "系统提示词",
   "System tools": "系统工具",
   "MCP server instructions": "MCP 服务器说明",
   "MCP tools (deferred)": "MCP 工具（延迟加载）",

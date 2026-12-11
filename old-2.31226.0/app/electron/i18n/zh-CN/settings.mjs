@@ -1575,6 +1575,8 @@ export default {
   // R3b-settings: settings-01 Worktree location (2.42304.0 cd19fedd2 P0gQiUc0+j); cov0-04 low-disk toast (cf615570b 3oiLa8/rQB, N1UcONKmyo).
   'Where to store Git worktrees for isolated coding sessions on this computer.': '在这台电脑上为隔离的编码会话存放 Git 工作树的位置。',
   'Low disk space: {free} free': '磁盘空间不足：剩余 {free}',
+  // The launch warning toast (source-r3b-settings-low-disk.jsx DesktopLowDiskToastMount).
+  'Low disk space ({space} free). Free up space to keep sessions running smoothly.': '磁盘空间不足（剩余 {space}）。请释放一些空间，让会话保持顺畅运行。',
   'Manage storage': '管理存储空间',
   // R4g-mcp (MA-9): Settings › Code › agent tools, the "visualize" group (agent-tools/visualize.mjs, config.agentVisualize,
   // on unless switched off, D35). A host row: the official visualize server has no setting (GrowthBook 3444158716).
@@ -1584,6 +1586,9 @@ export default {
   // R4i-mcp (MC1): Settings › Code › Visuals, the official row copy (claude.ai Capabilities, c71860c77 5lU0AsuNui / y2KtEE7RW9).
   'Inline visualizations': '内联可视化',
   'Allow DeepSeek to generate interactive visualizations, charts, and diagrams directly in the conversation.': '允许 DeepSeek 直接在对话中生成交互式可视化内容、图表和示意图。',
+  // Settings › Code › Browser, the 0.1 row for the same switch (source-settings.jsx booleanRow agentVisualize).
+  'Interactive visuals': '交互式可视化',
+  'Let DeepSeek render interactive diagrams, charts and HTML widgets inline using show_widget.': '让 DeepSeek 使用 show_widget 在对话中直接渲染交互式示意图、图表和 HTML 小组件。',
   // R4i-mcp end.
   // R-settings-advanced: the Advanced nav group (settings-advanced-model.mjs) and Settings › Models › Display names
   // (source-settings-model-names.jsx, prefs/model-names.mjs). 'Advanced' itself is above ('高级').

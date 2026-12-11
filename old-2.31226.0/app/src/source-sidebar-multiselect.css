@@ -280,6 +280,8 @@ aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="tr
 
 @media (prefers-reduced-motion: reduce) {
   .slp-bar,
+  .slp-meta-btn,
+  .slp-action-btn,
   aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"] > .source-session-open::before,
   aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"] > .source-session-open::after {
     animation: none;
@@ -288,6 +290,8 @@ aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="tr
 }
 
 html[data-reduce-motion="true"] .slp-bar,
+html[data-reduce-motion="true"] .slp-meta-btn,
+html[data-reduce-motion="true"] .slp-action-btn,
 html[data-reduce-motion="true"] aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"] > .source-session-open::before,
 html[data-reduce-motion="true"] aside.dframe-sidebar[data-long-press-multiselect="true"] [data-lp-selectable="true"][data-lp-selected="true"] > .source-session-open::after {
   animation: none;
