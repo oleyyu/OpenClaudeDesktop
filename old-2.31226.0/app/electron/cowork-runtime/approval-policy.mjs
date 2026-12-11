@@ -21,6 +21,7 @@
 // decline. A deny with what to do instead reaches the model as the official C5 sentence: the tool's result for the app's
 // own tools (main.cjs agentToolCard), the SDK's deny message on the Cowork VM, and on a core that offers no feedback of
 // its own (Codex) the text is steered into the running turn after the decline.
+import nodeFs from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
 
@@ -404,6 +405,8 @@ function scanSegment(words, cwd, home, found, depth) {
       j += option === '-c' || option === '--git-dir' || option === '--work-tree' || option === '--namespace' ? 2 : 1;
     }
     if (args[j]?.value === 'rm' && !args.slice(j + 1).some(word => word.value === '--cached')) deleteArguments(args.slice(j + 1), at, home, found, fromInput);
+    // Bugcheck #36: git clean deletes the untracked files under its pathspecs, or under the folder it runs in.
+    if (args[j]?.value === 'clean') gitCleanTargets(args.slice(j + 1), at, home, found, fromInput);
     return cwd;
   }
   if (name === 'find') {
@@ -415,6 +418,25 @@ function scanSegment(words, cwd, home, found, depth) {
     return cwd;
   }
   return cwd;
+}
+
+// git clean's arguments: a dry run (-n) deletes nothing; -e / --exclude take a value; the rest are pathspecs.
+function gitCleanTargets(args, cwd, home, found, fromInput) {
+  const paths = [];
+  let options = true;
+  for (let k = 0; k < args.length; k++) {
+    const value = args[k].value;
+    if (options && value === '--') { options = false; continue; }
+    if (options && value.startsWith('-') && value !== '-') {
+      if (value === '--dry-run' || /^-[A-Za-z]*n[A-Za-z]*$/.test(value)) return;
+      if (value === '-e' || value === '--exclude') k++;
+      continue;
+    }
+    paths.push(args[k]);
+  }
+  if (paths.length) for (const word of paths) addTarget(word, cwd, home, found);
+  else addTarget({ value: '.', dynamic: false }, cwd, home, found);
+  if (fromInput) found.unknown = true;
 }
 
 function addTarget(word, cwd, home, found) {
@@ -469,11 +491,24 @@ export function changeDeleteTargets(changes, cwd) {
  * folder's permission; an unknown target is refused while any connected folder lacks it. Other places (the outputs
  * folder, host-cwd, outside every folder) are the sandbox's to decide.
  */
-export function deniedDelete({ targets = [], unknown = false }, { grants = [], allowed = () => false } = {}) {
+export function deniedDelete({ targets = [], unknown = false }, { grants = [], allowed = () => false, realpath = nodeFs.realpathSync.native } = {}) {
+  // Bugcheck #36: a path is compared in every spelling that names the same place — as written, with the folder it is in
+  // resolved (/var → /private/var, /tmp → /private/tmp: the entry rm removes) and wholly resolved — against each
+  // connected folder as recorded and as its real path.
+  const real = file => {
+    const missing = [];
+    for (let at = file; ; at = nodePath.dirname(at)) {
+      try { return nodePath.join(realpath(at), ...missing.reverse()); }
+      catch { if (nodePath.dirname(at) === at) return file; missing.push(nodePath.basename(at)); }
+    }
+  };
+  const spellings = file => [...new Set([file, nodePath.join(real(nodePath.dirname(file)), nodePath.basename(file)), real(file)])];
+  const folders = grants.map(grant => ({ grant, forms: [...new Set([grant, real(grant)])] }));
   for (const target of targets) {
-    for (const grant of grants) {
-      if (insidePath(target, grant) && !allowed(target)) return { target, folder: grant };
-      if (insidePath(grant, target) && grant !== target) return { target, folder: grant };
+    const forms = spellings(target), entry = forms.slice(0, 2);
+    for (const { grant, forms: grantForms } of folders) {
+      if (forms.some(form => grantForms.some(root => insidePath(form, root))) && !forms.some(form => allowed(form))) return { target, folder: grant };
+      if (entry.some(form => grantForms.some(root => insidePath(root, form) && root !== form))) return { target, folder: grant };
     }
   }
   if (unknown) { const folder = grants.find(grant => !allowed(grant)); if (folder) return { target: null, folder }; }

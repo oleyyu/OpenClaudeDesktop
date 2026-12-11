@@ -140,7 +140,7 @@ import { skillInvocable, skillMenuItems, pluginMenuGroups } from "./customize-mo
 import { agentMentionText, mentionInputs, sessionMentionMatches, agentMentionMatches, sessionMentionsBlock } from "./mention-model.mjs";
 import { githubIssueUnavailableMessage, issueSelection, withIssueBody, githubIssueContext, withIssueContext } from "./github-issue-model.mjs";
 import { SourceGithubIssuePicker } from "./source-github-issue-picker.jsx";
-import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, canSteerCore, restoredOrder } from "./queued-messages-model.mjs";
+import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, canSteerCore, restoredOrder, FOLDER_NOTE_PREFIX } from "./queued-messages-model.mjs";
 import { rpcResult } from "./rpc-error.mjs";
 import { SourceModelMenu } from "./source-model-menu";
 import { localMediaUrl } from "./local-media-url.mjs";
@@ -3816,7 +3816,7 @@ function App({ side = 0, initialSession = null }) {
       ...(chip && !body.trim() ? [] : [{ type: "text", text: body, text_elements: mentioned.text_elements }]),
       ...(sessionBlock ? [{ type: "text", text: sessionBlock, text_elements: [] }] : []),
       ...selectedParts.filter(part => !selectedText(part)),
-      ...(additionalFolders.length ? [{ type: "text", text: "Additional workspace directories for this task:\n" + additionalFolders.join("\n"), text_elements: [] }] : []),
+      ...(additionalFolders.length ? [{ type: "text", text: FOLDER_NOTE_PREFIX + additionalFolders.join("\n"), text_elements: [] }] : []),
       ...mentioned.items,
       ...attachmentInputs(attachments, { fileMentions: coreTakesFileMentions(boot?.core) }),
       ...(chip ? [chip.item] : []),
