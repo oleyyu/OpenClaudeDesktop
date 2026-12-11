@@ -181,6 +181,11 @@ function createTerminalService(options = {}) {
     else if (!record.flushTimer) record.flushTimer = setTimeout(() => flush(record), FLUSH_MS);
     for (const wake of [...record.waiters]) wake();
   }
+  // A shell-mode run's output as "wait" hands it back: plain text, the last lines.
+  function runOutput(record) {
+    const text = model.lastLines(output(record), 400, record.size?.cols);
+    return text.length > 20000 ? text.slice(-20000) : text;
+  }
   function flush(record) {
     clearTimeout(record.flushTimer);
     record.flushTimer = null;
@@ -213,6 +218,9 @@ function createTerminalService(options = {}) {
       record.exitCode = Number.isInteger(exitCode) ? exitCode : null;
       record.signal = signal ? String(signal) : null;
       record.busy = false;
+      // A shell-mode run's "wait" returns as soon as the process ends, not up to a poll later (by then a Restart
+      // could have started the next run).
+      for (const wake of [...record.waiters]) wake();
       publish(record);
     };
     let proc = null;
@@ -353,12 +361,18 @@ function createTerminalService(options = {}) {
     return true;
   }
   async function restart(record) {
+    // A "wait" still on the run being restarted hands back that run's result, kept here before its output is cleared.
+    if (record.runWaits > 0) {
+      const ended = record.status === "exited";
+      record.restartedRun = { generation: record.generation, exitCode: ended ? record.exitCode : null, signal: ended ? record.signal : null, output: runOutput(record) };
+    }
     stop(record);
     record.generation += 1;
     record.chunks = [];
     record.kept = 0;
     record.pending = "";
     record.userTyped = false;
+    for (const wake of [...record.waiters]) wake();
     // A run tab the user restarted from its overlay runs its command again on the user's behalf: like one they typed
     // into, it is theirs now, so a later shell-mode run neither interrupts nor waits on it (userTyped stays false so the
     // pane's typed-exit auto-close does not apply to it).
@@ -761,19 +775,22 @@ function createTerminalService(options = {}) {
         // A shell-mode run's end: its exit code and output (plain text, the last lines), or {running: true} at the deadline.
         const { owner } = ownerOf(params);
         const record = owned(owner, params.id);
+        // The run this wait is on: a Restart (a new generation, its output cleared) ends the wait with this run's result.
+        const startGeneration = record.generation;
         const deadline = Date.now() + Math.min(30 * 60 * 1000, Math.max(0, Number(params.timeoutMs) || 0));
         // R4e-terminal (terminal-17): the run counts as waited on until this returns (runInFlight); a window that went
         // away stops waiting, so its run can be cleared by the next one.
         record.runWaits = (record.runWaits ?? 0) + 1;
         record.runWaited = true;
         try {
-          while (record.status === "running" && records.get(record.id) === record && Date.now() < deadline && (sender === null || live(sender))) {
+          while (record.status === "running" && record.generation === startGeneration && records.get(record.id) === record && Date.now() < deadline && (sender === null || live(sender))) {
             await new Promise((resolve) => { const timer = setTimeout(resolve, 1000); const wake = () => { clearTimeout(timer); record.waiters.delete(wake); resolve(); }; record.waiters.add(wake); });
           }
         } finally { record.runWaits -= 1; }
         flush(record);
-        const text = model.lastLines(output(record), 400, record.size?.cols);
-        return { running: record.status === "running", exitCode: record.exitCode, signal: record.signal, output: text.length > 20000 ? text.slice(-20000) : text, closed: records.get(record.id) !== record,
+        const restarted = record.generation !== startGeneration ? (record.restartedRun?.generation === startGeneration ? record.restartedRun : { exitCode: null, signal: null, output: "" }) : null;
+        return { running: !restarted && record.status === "running", exitCode: restarted ? restarted.exitCode : record.exitCode, signal: restarted ? restarted.signal : record.signal,
+          output: restarted ? restarted.output : runOutput(record), closed: records.get(record.id) !== record,
           ...(record.interruptedPrevious ? { interruptedPrevious: true } : {}) };
       }
       case "adopt": {

@@ -16,8 +16,9 @@
 // the relay it started with until it is restarted ("Restart the core to
 // apply"), instead of sending its old key to the new relay or losing its
 // connection mid-session. Saving never waits on a stream in flight. The
-// forwarders a newer save left behind stay up (at most MAX_FORWARDERS, oldest
-// closed first) until the app quits.
+// forwarders a newer save left behind stay up (at most MAX_FORWARDERS, the
+// least recently started closed first) until the app quits; the current one and
+// any a running core is pinned to (pin()) are never closed.
 const http = require("node:http");
 // The relay is usually a remote host: its requests follow the system proxy (system-fetch.cjs).
 const { systemFetch } = require("./system-fetch.cjs");
@@ -32,7 +33,7 @@ function rewriteBody(text) {
 }
 
 function createRelayProxy({ fetchImpl = (...args) => systemFetch(...args) } = {}) {
-  // origin → {server, port, origin}, oldest first; `current` is the one the next core spawn gets.
+  // origin → {server, port, origin, pins}, least recently started first; `current` is the one the next core spawn gets.
   const forwarders = new Map();
   let current = null;
 
@@ -80,31 +81,52 @@ function createRelayProxy({ fetchImpl = (...args) => systemFetch(...args) } = {}
     if (force) forwarder.server.closeAllConnections?.(); else forwarder.server.closeIdleConnections?.();
   });
 
+  // Over MAX_FORWARDERS: close the least recently started ones, never the current one or one a running core is pinned to.
+  function trim() {
+    for (const [key, old] of forwarders) {
+      if (forwarders.size <= MAX_FORWARDERS) break;
+      if (old === current || old.pins > 0) continue;
+      forwarders.delete(key);
+      void close(old);
+    }
+  }
+
   /** Forward to `relayBaseURL`; resolves with the loopback base URL for the core. */
   async function start(relayBaseURL) {
     const target = new URL(relayBaseURL);
     let forwarder = forwarders.get(target.origin);
-    if (!forwarder) {
+    if (forwarder) forwarders.delete(target.origin);
+    else {
       const origin = target.origin;
       const server = http.createServer((req, res) => { handle(origin, req, res).catch(() => { try { res.destroy(); } catch {} }); });
       await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", () => { server.off("error", reject); resolve(); }); });
       server.unref();
-      forwarder = { server, port: server.address().port, origin };
-      forwarders.set(origin, forwarder);
-      for (const [key, old] of forwarders) {
-        if (forwarders.size <= MAX_FORWARDERS) break;
-        if (old === forwarder) continue;
-        forwarders.delete(key);
-        void close(old);
-      }
+      forwarder = { server, port: server.address().port, origin, pins: 0 };
     }
+    // Re-inserted on reuse too, so the order is by last start (LRU), not by first.
+    forwarders.set(forwarder.origin, forwarder);
     current = forwarder;
+    trim();
     return `http://127.0.0.1:${forwarder.port}${target.pathname.replace(/\/+$/, "")}`;
   }
 
   /** The next core spawn goes straight to its endpoint; a running core keeps the forwarder it started with. */
   async function stop() {
     current = null;
+  }
+
+  /** Keep the forwarder the next core spawn gets (the one a core just spawned took) open until the returned release runs. */
+  function pin() {
+    const forwarder = current;
+    if (!forwarder) return () => {};
+    forwarder.pins += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      forwarder.pins -= 1;
+      if (forwarders.get(forwarder.origin) === forwarder) trim();
+    };
   }
 
   /** App quit: every forwarder closes, connections in flight too. */
@@ -115,7 +137,7 @@ function createRelayProxy({ fetchImpl = (...args) => systemFetch(...args) } = {}
     await Promise.all(all.map(forwarder => close(forwarder, { force: true })));
   }
 
-  return { start, stop, dispose, get running() { return !!current; } };
+  return { start, stop, pin, dispose, get running() { return !!current; } };
 }
 
 module.exports = { createRelayProxy, rewriteBody };

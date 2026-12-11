@@ -374,19 +374,36 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
       catch (error) { throw signal.aborted ? cancelled() : fail("Couldn’t download {url}: {error}", { url: asset.url, error: error?.message || error }); }
       if (!response.ok || !response.body) throw fail("{url} answered {status}.", { url: asset.url, status: response.status });
       const hash = crypto.createHash("sha256"), out = fs.createWriteStream(archive);
+      // A failed write (a full disk, the folder removed) fails the download: it is kept here, never an uncaught 'error'
+      // in main, and every wait on the archive ends on it or on Cancel instead of waiting for a 'drain' that never comes.
+      let writeError = null;
+      out.on("error", (error) => { writeError ??= error; });
+      const until = (event) => new Promise((resolve, reject) => {
+        const settle = (error) => {
+          out.off(event, done); out.off("error", settle); signal.removeEventListener("abort", stop);
+          if (error) reject(error); else resolve();
+        };
+        const done = () => settle(), stop = () => settle(cancelled());
+        if (writeError || signal.aborted) { reject(writeError ?? cancelled()); return; }
+        out.once(event, done); out.once("error", settle); signal.addEventListener("abort", stop, { once: true });
+      });
       let received = 0, last = 0;
       try {
         for await (const chunk of response.body) {
+          if (writeError) throw writeError;
           const buffer = Buffer.from(chunk);
           hash.update(buffer); received += buffer.length;
           if (received > asset.size) throw fail("The download is larger than the {size} bytes the release names.", { size: asset.size });
-          if (!out.write(buffer)) await new Promise((resolve) => out.once("drain", resolve));
+          if (!out.write(buffer)) await until("drain");
           if (received - last > 512 * 1024) { last = received; progress("download", { received, total: asset.size }); }
         }
+        if (writeError) throw writeError;
+        // The archive is whole only once its last bytes are written.
+        out.end();
+        await until("finish");
       } catch (error) {
+        out.destroy();
         throw signal.aborted ? cancelled() : fail("The download stopped: {error}", { error: error?.message || error });
-      } finally {
-        await new Promise((resolve) => out.end(resolve));
       }
       checkCancel();
       progress("verify", { received, total: asset.size });

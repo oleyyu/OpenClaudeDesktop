@@ -305,10 +305,13 @@ export class CoworkSessions {
     const controller = new AbortController(); this.approvals.set(event.id, controller);
     const { request } = event;
     let response = { behavior: 'deny', message: 'Permission declined.' }, superseded = false, release = () => {};
+    // Bugcheck #35 (0.3): an approval dependency that fails (the core's client stopped, is shutting down or is gone) is a
+    // decline, not silence: the runtime still gets its deny and the turn goes on instead of waiting forever.
+    const ask = async (...args) => { try { return await this.approval(...args); } catch { return null; } };
     try {
       const questions = request.tool_name === 'AskUserQuestion' && Array.isArray(request.input?.questions) ? request.input.questions : null;
       if (questions?.length) {
-        const result = await this.approval('item/tool/requestUserInput', { threadId: live.row.thread.id, turnId: live.turn.id, itemId: request.tool_use_id,
+        const result = await ask('item/tool/requestUserInput', { threadId: live.row.thread.id, turnId: live.turn.id, itemId: request.tool_use_id,
           questions: questions.map((question, index) => ({ id: String(index), header: question.header || 'Cowork', question: question.question,
             options: question.options || [], multiSelect: question.multiSelect === true, isOther: true, isSecret: false })) }, { signal: controller.signal });
         if (result?.answers && !controller.signal.aborted && questions.every((_question, index) => result.answers[String(index)]?.answers?.length)) {
@@ -325,11 +328,13 @@ export class CoworkSessions {
         // instead) are accept / acceptForSession / decline; a deny says what Dl8 respondToToolPermission says. The same
         // request asked again while this one waits dismisses this card (Dl8 "Superseded by new permission request").
         release = this.supersede.claim(supersedeKey(live.row.thread.id, request.tool_name, request.input), () => { superseded = true; controller.abort(); });
-        const result = await this.approval('item/commandExecution/requestApproval', {
+        const result = await ask('item/commandExecution/requestApproval', {
         threadId: live.row.thread.id, turnId: live.turn.id, itemId: request.tool_use_id,
         command: `${request.tool_name}\n${JSON.stringify(request.input, null, 2)}`, cwd: live.row.thread.cwd,
         reason: request.description || request.decision_reason || 'Cowork requests permission to use this tool.',
-        availableDecisions: [...COWORK_DECISIONS], codeDesktop: { declineFeedback: true },
+        // coworkTask / scheduledRun: the card words its session rung "Allow for this task", or "Allow for all scheduled
+        // runs" on a scheduled task's run, whose grant is kept on the task for later runs (approval-card-model coworkSessionRung).
+        availableDecisions: [...COWORK_DECISIONS], codeDesktop: { declineFeedback: true, coworkTask: true, ...(this.taskOf(live) ? { scheduledRun: true } : {}) },
       }, { signal: controller.signal });
       const decision = controller.signal.aborted ? null : result?.decision;
       if (decision === 'accept') response = { behavior: 'allow', updatedInput: request.input };
