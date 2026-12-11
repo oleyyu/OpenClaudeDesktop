@@ -1286,7 +1286,7 @@ function coreInfo(owner) {
   // A per-token account bills per token whatever the core (a Codex API key): the Usage copy says so (usage-model.mjs).
   const account = owner === client ? accountOperations.accountSnapshot() : null;
   const capabilities = { ...(info?.capabilities ?? {}), ...(perTokenAccount(account) ? { perTokenBilling: true } : {}),
-    ...(owner.connection?.enabledFeatures?.has("guardian_approval") ? { autoReview: true } : {}),
+    ...(owner.connection?.enabledFeatures?.has("guardian_approval") && !modelSettings.codexOnCustomEndpoint?.(owner) ? { autoReview: true } : {}),
     // Goals: Codex's feature flag, or a bridge that serves the agent's own goals (capabilities.goals: Qwen's /goal).
     ...(owner.connection?.enabledFeatures?.has("goals") || info?.capabilities?.goals === true ? { nativeGoals: true } : {}) };
   // Codex reports no engineVersion: its initialize userAgent ("<client>/0.155.1 (Mac OS …)") carries the version.
@@ -1338,10 +1338,12 @@ function coreFeatures(owner) {
     .then((enabled) => { connection.enabledFeatures = enabled; return enabled; });
   return connection.features;
 }
-// …and only where the core's requirements allow that reviewer (ConfigRequirements.allowedApprovalsReviewers).
+// …and only where the core's requirements allow that reviewer (ConfigRequirements.allowedApprovalsReviewers). Never
+// on a custom endpoint (model-settings codexOnCustomEndpoint; integration bug D2): the review model is
+// OpenAI's (codex-auto-review), so every review would fail and refuse the escalation; approvals go to the user there.
 function autoReviewFeature(owner) {
   const connection = owner?.connection;
-  if (!connection) return Promise.resolve(false);
+  if (!connection || modelSettings.codexOnCustomEndpoint?.(owner)) return Promise.resolve(false);
   connection.autoReviewAllowed ??= owner.request("configRequirements/read", {}, 10000, connection)
     .then((result) => { const allowed = result?.requirements?.allowedApprovalsReviewers; return !Array.isArray(allowed) || allowed.includes("auto_review"); }, () => true);
   return Promise.all([coreFeatures(owner), connection.autoReviewAllowed]).then(([features, allowed]) => features.has("guardian_approval") && allowed);
