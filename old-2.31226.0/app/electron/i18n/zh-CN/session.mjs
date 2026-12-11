@@ -1437,10 +1437,10 @@ export default {
   "Artifact": "工件",
   "Open artifact {label}": "打开工件 {label}",
   // chat-conversation r2-06: 4.16336.0 cbaae0d6d artifact pane header (+1j1W0j1Pv, 92qI2JZM2l, ig8B3bgm/r, QRpL6J6Txn, adThp5MDl0, 2kvXTlOKnF).
-  "Artifact panel{title}": "工件面板{title}",
-  "Close artifact": "关闭工件",
-  "Switch artifact version": "切换工件版本",
-  "Switch artifact version, currently version {versionNum}": "切换工件版本，当前为版本 {versionNum}",
+  "Artifact panel{title}": "作品面板{title}",
+  "Close artifact": "关闭作品",
+  "Switch artifact version": "切换作品版本",
+  "Switch artifact version, currently version {versionNum}": "切换作品版本，当前为版本 {versionNum}",
   "Latest": "最新",
   "Copy options": "复制选项",
   // R4g-turnbox (TB-6): the Code session turn box (2.42304.0 cccc2cf0a DT l1PWymZINI / R8nH2v8dD8 / # more to go, OT

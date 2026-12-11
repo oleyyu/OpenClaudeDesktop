@@ -68,11 +68,11 @@ export default {
   'Look through a folder I point you to — notes, transcripts, journal entries, whatever’s in there. Scan it and show me what you found, ask what I’m hoping to learn, then pull out the top themes with examples. Start with ten files and check in.': '查看我指定的文件夹，里面可能有笔记、文字记录、日记或其他文件。先浏览并告诉我发现了什么，询问我希望了解什么，再归纳主要主题并给出实例。先处理十个文件，然后和我确认。',
   'Turn my scattered notes files into organized documents. I’ll point you at the folder — scan it and show me what’s there, ask how I want them organized, then produce clean versions of the three most recent as a preview before doing the rest.': '把我零散的笔记文件整理成条理清晰的文档。我会指定文件夹，请先浏览并告诉我有哪些内容，询问我希望如何整理，再将最近的三份笔记整理为预览，确认后再处理其余内容。',
   'Turn a page or file into a spreadsheet — and if I don’t hand you a URL or file right away, demo on a public Wikipedia table so I can see the flow: show the fields, ask which I want, preview five rows, then extract the rest.': '把网页或文件整理成电子表格。如果我还没提供网址或文件，请用维基百科的公开表格演示流程：展示字段，询问我需要哪些字段，预览五行，然后提取其余内容。',
-  'Artifact preview': '工件预览', 'Back to artifacts': '返回工件库', 'Open in default app': '在默认应用中打开', 'Loading artifact…': '正在加载工件…',
-  'Some artifacts couldn’t be loaded. The list below may be incomplete.': '部分工件未能加载，下方列表可能不完整。',
-  'New artifact': '新建工件', 'Search artifacts...': '搜索工件…', 'Search your artifacts': '搜索你的工件',
-  'Your artifacts will be listed here once you create one.': '创建的工件会显示在这里。', 'No artifacts matching “{search}”': '没有与“{search}”匹配的工件',
-  '{count} artifacts': '{count} 个工件', 'Untitled artifact': '未命名工件', 'Open conversation': '打开会话',
+  'Artifact preview': '作品预览', 'Back to artifacts': '返回作品库', 'Open in default app': '在默认应用中打开', 'Loading artifact…': '正在加载作品…',
+  'Some artifacts couldn’t be loaded. The list below may be incomplete.': '部分作品未能加载，下方列表可能不完整。',
+  'New artifact': '新建作品', 'Search artifacts...': '搜索作品…', 'Search your artifacts': '搜索你的作品',
+  'Your artifacts will be listed here once you create one.': '创建的作品会显示在这里。', 'No artifacts matching “{search}”': '没有与“{search}”匹配的作品',
+  '{count} artifacts': '{count} 个作品', 'Untitled artifact': '未命名作品', 'Open conversation': '打开会话',
   'Created {relativeTime}': '创建于 {relativeTime}', 'Edited {relativeTime}': '修改于 {relativeTime}',
   'Edit project': '编辑项目', 'Project instructions': '项目指令', 'Instructions': '指令',
   'Project options': '项目选项', 'Project sessions': '项目会话', 'Pin project': '置顶项目', 'Unpin project': '取消置顶项目',
@@ -135,9 +135,9 @@ export default {
   "{count, plural, one {# view} other {# views}}": "{count, plural, other {# 次查看}}",
   "By invitation": "仅限受邀者",
   "By {name}": "作者：{name}",
-  "artifact": "工件",
-  "artifacts": "工件",
-  "No artifacts match your search": "没有符合搜索条件的工件",
+  "artifact": "作品",
+  "artifacts": "作品",
+  "No artifacts match your search": "没有符合搜索条件的作品",
   "Sort my photos into albums": "把照片整理成相册",
   "Brief me before my next meeting": "在下次会议前给我做简报",
   "Get me ready for my interview": "帮我准备面试",
@@ -352,7 +352,7 @@ export default {
   "Watcher script failed: {error}": "监视脚本失败：{error}",
   "Watcher script failed": "监视脚本失败",
   "No change": "无变化",
-  "Publish artifacts": "发布工件",
+  "Publish artifacts": "发布作品",
   "Expired": "已过期",
   "Open project": "打开项目",
   "On {name}": "在 {name} 上",
@@ -1499,7 +1499,7 @@ export default {
   // V3-w10-curchat-artifacts-gen (R9/E29): copy of the 3.6556.2 artifact library graph (src/generated/artifact-library:
   // c230724a2 Ns page shell, c69e9937a cards, cbbbbbd87 glyph, shared-28 roles). The page's empty / no-match lines are
   // already above; these are the card and row copy the closure carries (roles and view counts only on shared rows).
-  "Other artifacts": "其他工件",
+  "Other artifacts": "其他作品",
   "{count, plural, one {# estimated view} other {# estimated views}}": "{count, plural, other {约 # 次查看}}",
   "~{count}": "约 {count}",
   "Opened {relativeTime}": "打开于 {relativeTime}",
@@ -1924,8 +1924,8 @@ export default {
   // menu (frame-shell-header SEjRqmz1pf, z8x+RBE6Zx as the host's two plural keys), the safety note (shared-7
   // /0GesG9R4n) and the host's React / Mermaid code-view notes (chatfn-27b). Copy, Copy as image, Add to project, Copied
   // and Close are keyed already.
-  "Created artifact: {id}": "已创建工件：{id}",
-  "Updated artifact: {id}": "已更新工件：{id}",
+  "Created artifact: {id}": "已创建作品：{id}",
+  "Updated artifact: {id}": "已更新作品：{id}",
   "Writing artifact…": "正在写入工件…",
   "Download as {ext}": "下载为 {ext}",
   "Print as PDF": "打印为 PDF",
@@ -1936,8 +1936,8 @@ export default {
   "Version {n}": "版本 {n}",
   "Version history, {count} version": "版本历史，{count} 个版本",
   "Version history, {count} versions": "版本历史，{count} 个版本",
-  "Artifacts are user-generated and may contain unverified or potentially unsafe content.": "工件由用户生成，可能包含未经验证或可能不安全的内容。",
-  "React artifacts are shown as code here.": "此处以代码形式显示 React 工件。",
+  "Artifacts are user-generated and may contain unverified or potentially unsafe content.": "作品由用户生成，可能包含未经验证或可能不安全的内容。",
+  "React artifacts are shown as code here.": "此处以代码形式显示 React 作品。",
   "Mermaid diagrams are shown as code here.": "此处以代码形式显示 Mermaid 图表。",
   // The panel's read failure other than a 404 (ca2ef848d 6u3/Jh2Vzp); the 404 copy is keyed in panes.mjs.
   "Failed to load file content": "无法加载文件内容",
@@ -1946,13 +1946,13 @@ export default {
   // names aA8bDwsPeJ / zfnwA1wU0m, ZD DJwNP60Awm / b9eW0AZlJl, $D 0HUNCOubmp / 8NQAeTqGOl, eO iMMX+ZCJ/I) and shared-1 SF
   // /+iiHUK8eg. Document, Image, Code, Diagram and Stopped are keyed already.
   "Text": "文本",
-  "Interactive artifact": "交互式工件",
+  "Interactive artifact": "交互式作品",
   "View {title}": "查看 {title}",
-  "Open artifact": "打开工件",
+  "Open artifact": "打开作品",
   "Making edits...": "正在编辑…",
-  "Drafting artifact...": "正在起草工件…",
+  "Drafting artifact...": "正在起草作品…",
   "Version {versionNum}": "版本 {versionNum}",
-  "Jump to artifact": "跳转到工件",
+  "Jump to artifact": "跳转到作品",
   // V3-w13-chatui-artifact-inline end.
   // V3-w13-close-rail-regen (R9/E29; coworkui-panel-live-02): 3.6556.2 shared-130 WK (Dd) and its closure (PK, GK, the
   // computer / browser tool action titles), which c21f11e6d db formats for the Cowork panel's Claude in Chrome card
@@ -2267,7 +2267,7 @@ export default {
   "Creating project…": "正在创建项目…",
   "Create project": "创建项目",
   // Preserved 0.1 keys
-  "Artifact options": "工件选项",
+  "Artifact options": "作品选项",
   "Voice is not available with this provider": "当前服务不支持语音",
   "Dictate": "语音输入",
   "Use voice mode": "使用语音模式",

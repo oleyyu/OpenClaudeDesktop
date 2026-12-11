@@ -1,7 +1,7 @@
 // v0.1 fix group C (UI and zh-CN copy):
 //   F6  "agent core" is 智能体内核 in the Import Core description.
 //   F27 Settings › Cowork reads the trusted folders `cowork-folders` answers with ({ folders }).
-//   F28 / F30 / F31 / F32 / F33 / F34 / F39 strings the UI shows have zh-CN entries; F30 "artifact" is one term (工件);
+//   F28 / F30 / F31 / F32 / F33 / F34 / F39 strings the UI shows have zh-CN entries; F30 the Chat artifact card status lines use the card term (工件), the library keeps 作品;
 //       F33 the rail's compact button is the conversation compact (压缩对话), not the density word (紧凑).
 //   F29 Expand / Collapse of an MCP App card no longer restarts the iframe bridge's handshake.
 import test, { before, after } from "node:test";
@@ -95,14 +95,13 @@ test("F33: the rail's compact button compacts the conversation (the /compact lab
   });
 });
 
-test("F30: zh-CN translates “artifact” one way (工件), the card's status lines included", () => {
-  const artifactKeys = Object.keys(zh).filter((key) => /artifact/i.test(key));
-  assert.ok(artifactKeys.length > 40);
-  const other = artifactKeys.filter((key) => zh[key].includes("作品"));
-  assert.deepEqual(other, []);
-  for (const key of ["Artifact", "Artifacts", "Created artifact", "Updated artifact", "Writing artifact…", "Open artifact", "Loading artifact…"]) {
+test("F30: the Chat artifact card's status lines are translated with the card's own term (工件); the library keeps 作品", () => {
+  // Project convention (w11-sweep-curchat in zh-CN/app.mjs and sidebar.mjs): the artifact library page and its sidebar
+  // row say 作品; the Chat artifact card says 工件. The card's status lines must follow the card.
+  for (const key of ["Artifact", "Created artifact", "Updated artifact", "Writing artifact…"]) {
     assert.match(zh[key], /工件/, key);
   }
+  assert.equal(zh["Artifacts"], "作品");
   const card = read("src/source-chat-artifacts.jsx");
   for (const key of ["Writing artifact…", "Updated artifact", "Created artifact", "Artifact"]) assert.ok(card.includes(`t('${key}')`), key);
 });
