@@ -28,7 +28,7 @@ import { DragPinHintCoachmark, dragPinHintStore } from "./source-drag-pin-hint.j
 import { dragPinHintContext } from "./drag-pin-hint-model.mjs";
 import { dragRowStyle, pinnedOrderAfterDrop } from "./sidebar-drag-model.mjs";
 import { sessionPaneDropHost, splitStore } from "./source-split-view.jsx";
-import { digitFor, moveToGroupRows, multiHotkeys, multiMenuState, openSessionLast, pinTargets } from "./sidebar-bulk-model.mjs";
+import { digitFor, moveToGroupRows, multiHotkeys, multiMenuState, openSessionLast, ownSessions, pinTargets } from "./sidebar-bulk-model.mjs";
 import {
   clearSelection, createSelection, isSelected, pruneSelection, selectRange, setSelection as replaceSelection, toggleSelection,
 } from "./sidebar-selection.mjs";
@@ -203,13 +203,15 @@ export function SourceSidebarSessionMenu({
     // ce4f4374c Me over c39a247c4 ve: Pin {count} / Unpin {count} (only when some selected row would change; p pins,
     // else unpins), Mark {count} as unread, Move {count} to group, Set model for {count} (Ne: the model catalog,
     // numbered), then Archive / Unarchive {count} and Delete {count}.
-    const { count, sessions: selected, onBulk, pin = null, unpin = null, models = [] } = multi;
-    const allArchived = selected.length > 0 && selected.every(sessionArchived);
+    // Multi-core sidebar: those last two act on the running core's own rows (`own`, sidebar-bulk-model ownSessions) and
+    // are left out when every selected row is another core's, as the single-row menu and the long-press bar leave them.
+    const { count, sessions: selected, onBulk, pin = null, unpin = null, models = [], own = selected } = multi;
+    const allArchived = own.length > 0 && own.every(sessionArchived);
     const run = (action, payload, targets = selected) => { onClose(); onBulk(action, targets, payload); };
     const runPin = () => run("pin", undefined, pin.sessions), runUnpin = () => run("unpin", undefined, unpin.sessions);
     const setModel = (model) => run("set-model", { model });
-    const keyed = { pin: runPin, unpin: runUnpin, "mark-unread": () => run("mark-unread"), archive: () => run("archive"), unarchive: () => run("unarchive"), delete: () => run("delete") };
-    hotkeys.current = new Map(multiHotkeys({ pin, unpin }, { allArchived }).map(([key, action]) => [key, keyed[action]]));
+    const keyed = { pin: runPin, unpin: runUnpin, "mark-unread": () => run("mark-unread"), archive: () => run("archive", undefined, own), unarchive: () => run("unarchive", undefined, own), delete: () => run("delete", undefined, own) };
+    hotkeys.current = new Map(multiHotkeys({ pin, unpin }, { allArchived, removable: own.length > 0 }).map(([key, action]) => [key, keyed[action]]));
     const moveEntries = customGroups.length + 1 + (onCreateGroup ? 1 : 0);
     digitActions.current = new Map([
       ["move", numbered([
@@ -248,9 +250,11 @@ export function SourceSidebarSessionMenu({
             onClick={() => setModel(model.id)}>{model.name}</Choice>)}
         </SourceMenu.Popup>
       </SourceMenu.Submenu>}
-      <Divider />
-      <Choice shortcut="a" onClick={() => run(allArchived ? "unarchive" : "archive")}>{allArchived ? t("Unarchive {count}", { count }) : t("Archive {count}", { count })}</Choice>
-      <Choice shortcut="d" variant="danger" onClick={() => run("delete")}>{t("Delete {count}", { count })}</Choice>
+      {own.length > 0 && <>
+        <Divider />
+        <Choice shortcut="a" onClick={keyed[allArchived ? "unarchive" : "archive"]}>{allArchived ? t("Unarchive {count}", { count: own.length }) : t("Archive {count}", { count: own.length })}</Choice>
+        <Choice shortcut="d" variant="danger" onClick={keyed.delete}>{t("Delete {count}", { count: own.length })}</Choice>
+      </>}
     </div>;
   }
   if (chat) {
@@ -279,15 +283,16 @@ export function SourceSidebarSessionMenu({
     const ids = movePinned(pinnedSiblings, session.id, direction);
     if (ids) act("pinned-order", { ids });
   };
+  // A foreign row's menu has no Rename, Export, Copy link, Fork, Archive or Delete (its core does those), nor their keys.
   hotkeys.current = new Map([
     ...(!header ? [["p", () => act(metadata.pinned ? "unpin" : "pin")]] : []),
-    ["r", () => { onClose(); onRename(); }],
-    ...(canArchive && !(archived && unarchiving) ? [["a", () => act(archived ? "unarchive" : "archive")]] : []),
+    ...(!foreign ? [["r", () => { onClose(); onRename(); }]] : []),
+    ...(!foreign && canArchive && !(archived && unarchiving) ? [["a", () => act(archived ? "unarchive" : "archive")]] : []),
     ...(!busy && !header ? [["u", () => act(metadata.unread ? "mark-read" : "mark-unread")]] : []),
-    ...(onFork && !forkReason ? [["f", () => { onClose(); onFork(session); }]] : []),
-    ...(onDelete && canArchive ? [["d", () => { onClose(); onDelete(session); }]] : []),
-    ...(!running ? [["e", () => act("export")]] : []),
-    ...(shareable && session.codeDesktop?.shareUrl ? [["c", () => act("copy-share-link")]] : []),
+    ...(!foreign && onFork && !forkReason ? [["f", () => { onClose(); onFork(session); }]] : []),
+    ...(!foreign && onDelete && canArchive ? [["d", () => { onClose(); onDelete(session); }]] : []),
+    ...(!foreign && !running ? [["e", () => act("export")]] : []),
+    ...(!foreign && shareable && session.codeDesktop?.shareUrl ? [["c", () => act("copy-share-link")]] : []),
     ...(prUrl ? [["g", () => act("open-pr", { url: prUrl })]] : []),
   ]);
   const splitItem = windowActions?.splitItem?.(session.id) ?? null;
@@ -1546,7 +1551,8 @@ export function SourceSidebar({
       })()}
     </>;
   };
-  const olderTargets = (group, action) => bulkTargets(group.sessions, { metadata: sessionMetadata, currentId: current, state, action, connected });
+  // Multi-core sidebar: another core's rows are never archived or deleted from here (ownSessions).
+  const olderTargets = (group, action) => bulkTargets(ownSessions(group.sessions, runningCore), { metadata: sessionMetadata, currentId: current, state, action, connected });
   // sidebar-groups.js:18919-18921 Vz: the Older bucket overflow button exists
   // only while at least one session is archivable or deletable; an open menu
   // closes with it. (The 2.2553.1 row hover card is disabled for every row
@@ -1868,7 +1874,7 @@ export function SourceSidebar({
           const count = [...runsByGroup.values()].flatMap((entry) => entry.runs).find((run) => run.parentId === menu.session.id)?.rows.length || 0;
           return count ? { childCount: count, collapsed: collapsedNested.has(menu.session.id), onToggle: () => toggleNested(menu.session.id) } : null;
         })()}
-        multi={menu.multi ? { count: selectedSessions.length, sessions: selectedSessions, models: bulkModels,
+        multi={menu.multi ? { count: selectedSessions.length, sessions: selectedSessions, own: ownSessions(selectedSessions, runningCore), models: bulkModels,
           ...(() => {
             const { pin, unpin } = multiMenuState(selectedSessions, sessionMetadata);
             return { pin: pin ? { ...pin, sessions: pinTargets(selectedSessions, sessionMetadata, true) } : null,
@@ -1904,8 +1910,10 @@ export function SourceSidebar({
         </>;
       })()}
       {menu.kind === "whitespace" && (() => {
-        const archivable = bulkTargets(selectedSessions, { metadata: sessionMetadata, currentId: current, state, action: "archive", connected });
-        const deletable = bulkTargets(selectedSessions, { metadata: sessionMetadata, currentId: current, state, action: "delete", connected });
+        // Multi-core sidebar: another core's selected rows stay out of Archive / Delete selected (ownSessions).
+        const own = ownSessions(selectedSessions, runningCore);
+        const archivable = bulkTargets(own, { metadata: sessionMetadata, currentId: current, state, action: "archive", connected });
+        const deletable = bulkTargets(own, { metadata: sessionMetadata, currentId: current, state, action: "delete", connected });
         return <>
           <Choice onClick={() => setSelectionState((previous) => replaceSelection(previous, visibleOrderRef.current, SELECTION_DOMAIN))}>{t("Select all")}</Choice>
           {preferences.groupBy === "custom" && onCreateGroup && <Choice onClick={() => setGroupDialog({ kind: "create" })}>{t("New group…")}</Choice>}

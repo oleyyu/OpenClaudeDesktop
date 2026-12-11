@@ -2,6 +2,8 @@
 export default {
   'Open in {core}': '在 {core} 中打开',
   'Open this session in {core} first.': '请先在 {core} 中打开这个会话。',
+  // main.cjs requestRpc: thread/archive / thread/delete of another core's session, refused on the running core.
+  'This session belongs to {core}. Open it in {core} to archive or delete it.': '这个会话属于 {core}。请在 {core} 中打开它，再归档或删除。',
   'Set up {core} in Settings › Cores to open this session.': '要打开这个会话，请先在 设置 › 内核 里添加 {core}。',
   // Moving a session to another core (src/core-move-model.mjs, source-sidebar-core-drop.jsx, chat-import capture).
   'Continue in': '换个内核继续',

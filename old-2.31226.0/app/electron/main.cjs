@@ -3663,6 +3663,16 @@ app.whenReady().then(async () => {
         if (p.method === "thread/delete") {
           if (typeof params.threadId !== "string" || ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId)) throw new Error("Unknown session.");
         }
+        // Multi-core sidebar: a session another core recorded (its threadMetadata names that core, sessionCore) is archived
+        // or deleted by that core only. The running core does not know the id and answers {} (the bridges' thread/archive
+        // and thread/delete), so going on would drop it from the app's lists while it stays in its own core: refused, as
+        // the renderer's menus leave such rows out (sidebar-bulk-model ownSessions, the long-press bar).
+        if (p.method === "thread/archive" || p.method === "thread/delete") {
+          const recordedCore = typeof params.threadId === "string" ? sessionCore(config.threadMetadata?.[params.threadId]) : null;
+          const runningCore = activeCoreId(client);
+          if (recordedCore && runningCore && recordedCore !== runningCore)
+            throw new Error(i18n.t("This session belongs to {core}. Open it in {core} to archive or delete it.", { core: coreNameOf(recordedCore) }));
+        }
         if (p.method === "thread/archive" || p.method === "thread/delete") {
           await sessionOperations.stopForRemoval(params.threadId, {
             interrupt: (threadId, turnId) => {
