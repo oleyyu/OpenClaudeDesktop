@@ -557,8 +557,10 @@ export class ThreadProjector {
    * the prompt's image is a Codex localImage (the attachment store's imageHostPath).
    * @param {{ threadId: string, cwd?: string, toolDefinition?: (name: string) => any, inheritedHistory?: 'show' | 'hide', imagePath?: (ref: object) => string | undefined }} options
    */
-  constructor({ threadId, cwd, toolDefinition, inheritedHistory = 'show', imagePath }) {
+  constructor({ threadId, cwd, toolDefinition, inheritedHistory = 'show', imagePath, childAlive }) {
     this.threadId = threadId
+    // Whether a sub-agent of this thread still runs in this process (settleSubagents); a pure replay knows none.
+    this.childAlive = typeof childAlive === 'function' ? childAlive : () => false
     this.cwd = cwd
     this.toolDefinition = toolDefinition ?? (() => undefined)
     this.imagePath = imagePath
@@ -897,7 +899,10 @@ export class ThreadProjector {
         break
       case 'request/header':
         // A resumed session runs in a new agent: jobs die with the agent that owned them.
-        if (data.reason === 'resume') this.settleJobs(notes, time)
+        if (data.reason === 'resume') {
+          this.settleJobs(notes, time)
+          this.settleSubagents(notes, time)
+        }
         break
       case 'approval/asked':
         if (data.id !== undefined && data.callId !== undefined) this.approvalCalls.set(data.id, data.callId)
@@ -1163,6 +1168,27 @@ export class ThreadProjector {
   /** Every job still running here ended without a record of how: they died with their process. */
   settleJobs(notes = [], time = this.updatedAtMs ?? Date.now()) {
     for (const jobId of this.trackedJobIds()) this.settleJob(notes, jobId, { status: 'killed', detail: null }, time)
+    return notes
+  }
+
+  /**
+   * Continuable children whose row still says 'running' although no agent of this process runs them: they ended
+   * without a settled notice (their process died), so the row is 'interrupted'. A call still in progress is left to
+   * its turn or its job (settleJobs); a child that wakes later settles its row again (applySettled).
+   * @param {(childId: string) => boolean} [alive]
+   */
+  settleSubagents(notes = [], time = this.updatedAtMs ?? Date.now(), alive = this.childAlive) {
+    for (const turn of this.turns) {
+      for (let index = 0; index < turn.items.length; index++) {
+        const item = turn.items[index]
+        if (item?.type !== 'collabAgentToolCall' || item.status === 'inProgress' || !item.agentsStates) continue
+        const dead = Object.entries(item.agentsStates).filter(([childId, state]) => state?.status === 'running' && !alive(childId))
+        if (!dead.length) continue
+        const next = { ...item, agentsStates: { ...item.agentsStates, ...Object.fromEntries(dead.map(([childId, state]) => [childId, { ...state, status: 'interrupted' }])) } }
+        turn.items[index] = next
+        if (turn.id) notes.push({ method: 'item/completed', params: { item: next, threadId: this.threadId, turnId: turn.id, completedAtMs: time } })
+      }
+    }
     return notes
   }
 
