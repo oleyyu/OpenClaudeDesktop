@@ -409,7 +409,7 @@ async function runOneTurn(prompt, opts) {
   const threadId = startThreadRes?.thread?.id;
   if (!threadId) throw new Error("thread/start did not return thread.id");
 
-  const state = { activeTools: new Set(), toolCalls: 0 };
+  const state = { activeTools: new Map(), toolCalls: 0 };
   let result;
   // Per-agent attribution for the journal/viewer: wall time for this turn, the
   // tokens this thread consumed (cumulative, by completion), and the model the
@@ -450,12 +450,20 @@ async function runTurn(client, threadId, turnParams, opts, state) {
   const activity = n => {
     const p=n.params??{};if(p.threadId!==threadId)return;
     const tool=['commandExecution','fileChange','mcpToolCall','dynamicToolCall','webSearch','imageView','imageGeneration','collabAgentToolCall'].includes(p.item?.type);
-    if(n.method==='item/started' && tool&&!state.activeTools.has(p.item.id)){state.activeTools.add(p.item.id);state.toolCalls++;}
-    if(n.method==='item/completed')state.activeTools.delete(p.item?.id);
+    // Keep only display descriptions. Parallel tools can finish out of order.
+    let changed = false;
+    if (n.method === 'item/started' && tool) {
+      if (!state.activeTools.has(p.item.id)) state.toolCalls++;
+      const description = p.item.type === 'commandExecution' ? opts.commandDescription?.(p.item) : null;
+      state.activeTools.set(p.item.id, description || null);
+      changed = true;
+    }
+    if (n.method === 'item/completed') changed = state.activeTools.delete(p.item?.id);
+    const current = changed ? { activeCommandDescription: [...state.activeTools.values()].at(-1) ?? null } : {};
     arm();
     // Local: a usage update carries the thread's tokens so far (the meter took it first), so the card counts while it runs.
     const tokens=n.method==='thread/tokenUsage/updated'?tokensForThread(threadId)?.total:undefined;
-    opts.onActivity?.({activeTools:state.activeTools.size,toolCalls:state.toolCalls,...tool?{lastToolName:p.item.tool??p.item.name??p.item.type}:{},...Number.isFinite(tokens)?{tokens}:{}});
+    opts.onActivity?.({...current,activeTools:state.activeTools.size,toolCalls:state.toolCalls,...tool?{lastToolName:p.item.tool??p.item.name??p.item.type}:{},...Number.isFinite(tokens)?{tokens}:{}});
   };
   const collector = attachAgentMessageCollector(client, threadId, opts.onProgress, activity);
   // A user/run abort interrupts the turn; its interrupted completion settles the wait.

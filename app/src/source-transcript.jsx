@@ -314,7 +314,7 @@ export const SourceTranscript = forwardRef(function SourceTranscript(
               `statusRows` is cf74bc599's rendererChrome (the Code session; the /btw pane is Code's too), false for Chat / Cowork. */}
           <ChatLiveSparkScope.Provider value={isChat ? sparkScope : null}>{/* chat-conversation r4-03 */}
           <TranscriptRowsScope sessionKey={sessionKey} turnId={turnScope?.turnId ?? null} items={turnScope?.items ?? null} itemPhases={turnScope?.itemPhases ?? null}
-            turnStats={turnScope?.turnStats ?? null} responding={responding} awaiting={pendingInput} statusRows={statusRows}>
+            codex={turnScope?.codex} turnStats={turnScope?.turnStats ?? null} responding={responding} awaiting={pendingInput} statusRows={statusRows}>
             {/* w13-chatui-markdown-code: the rows of a Chat conversation answer with c18fe02d2 ChatMarkdown (SourceChatMarkdown). */}
             <ChatMarkdownSurface.Provider value={isChat ? openChatLink : null}>{children}</ChatMarkdownSurface.Provider></TranscriptRowsScope>
           </ChatLiveSparkScope.Provider>

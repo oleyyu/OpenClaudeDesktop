@@ -469,3 +469,7 @@ html[data-sidebar-vibrancy],
 html[data-sidebar-vibrancy] .desktop-app.dframe-root {
   background: transparent;
 }
+
+/* Running row dot (frame-sidebar-nav sidebarWorkingLook "still"): the current official renderer paints it
+   var(--cds-text-secondary) (claude-ai v2 Bb.running, 2026-12-11); the 4.16336.0 slice still says --cds-text-muted inline. */
+[data-row-decoration] .df-tab-dot-running { background: var(--cds-text-secondary) !important; }

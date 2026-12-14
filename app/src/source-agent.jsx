@@ -1,7 +1,7 @@
 import React, {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from './icons.jsx';
 import {SourceSpark} from './source-spark.jsx';
-import {agentTargets,agentView,agentOperationLabel,agentPromptNeeded,agentRowLabel,agentConclusionStats,agentConclusionValues,AGENT_CONCLUSION_MESSAGE} from './agent-model.mjs';
+import {agentTargets,agentView,withAgentSpawns,agentOperationLabel,agentPromptNeeded,agentRowLabel,agentConclusionStats,agentConclusionValues,AGENT_CONCLUSION_MESSAGE} from './agent-model.mjs';
 import {StartMessage} from './source-code-start-adapters.jsx';
 import {commandRowState} from './command-row-model.mjs';
 import {groupFileTools} from './file-tool-model.mjs';
@@ -116,7 +116,7 @@ function AgentTranscript({agent,item,ownerId=null,renderItem,renderRows=null,loa
   const until=agent.status==='completed' && !agent.items.length && !agent.result && agent.completedObservedAt ? agent.completedObservedAt+2500 : 0;
   useEffect(()=>{setNow(Date.now());if(until>Date.now()){const timer=setTimeout(()=>setNow(Date.now()),until-Date.now());return()=>clearTimeout(timer);}},[until]);
   const running=agent.status==='running' || until>now;
-  const visible=agent.items.filter(entry=>entry.type!=='subAgentActivity');
+  const visible=withAgentSpawns(agent.items,agent.id).filter(entry=>entry.type!=='subAgentActivity');
   // R4i-mcp MC1: an MCP App call is its own row here too (c96d752d0 KBe mcp_app, UV stands-alone), classified and
   // drawn under the session that owns the subagent (a child thread is no session of mcp-apps-host's).
   const groupRows=useMcpAppRowGrouping(agent.id,ownerId);
@@ -156,7 +156,8 @@ export function SourceTasksPane({transcriptView="normal",state,sessionId,views=[
   // (`!V && t("div", {className: "draggable absolute inset-0 -z-[1]", …})`).
   const leadingClearance=usePaneWindowHeaderProps()!==null;
   const [loadState,setLoadState]=useState({id:null,pending:false,error:null});
-  const item=rawCurrent && (state.items[rawCurrent.ownerId || sessionId] || []).find(item=>item.id===rawCurrent.toolId);
+  const ownerId=rawCurrent?.ownerId || sessionId;
+  const item=rawCurrent && withAgentSpawns(state.items[ownerId] || [],ownerId).find(item=>item.id===rawCurrent.toolId);
   const agent=rawCurrent && agentView(state,item||{},rawCurrent.threadId);
   useEffect(()=>{
     if(!rawCurrent?.threadId)return;

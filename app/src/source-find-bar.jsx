@@ -242,6 +242,49 @@ export const SourceFindBar = forwardRef(function SourceFindBar({ enabled = true,
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [open]);
+  // Split View: anchor the portaled find bar to its owning split pane instead of the viewport edge
+  // so Cmd+F in Pane 0 floats inside Pane 0 rather than covering inactive Pane 1.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!open || !root) return undefined;
+    const clearPosition = () => {
+      root.style.removeProperty("inset-inline-end");
+      root.style.removeProperty("top");
+      root.style.removeProperty("max-width");
+    };
+    const position = () => {
+      const scope = latest.current.getScope?.();
+      const pane = scope?.closest?.(".split-pane");
+      if (!pane || !pane.closest?.(".split-host[data-split]")) {
+        clearPosition();
+        return;
+      }
+      const rect = pane.getBoundingClientRect();
+      if (!rect || rect.width <= 0) {
+        clearPosition();
+        return;
+      }
+      const isRtl = document.documentElement.dir === "rtl";
+      const endOffset = isRtl
+        ? Math.max(16, Math.round(rect.left) + 16)
+        : Math.max(16, Math.round(window.innerWidth - rect.right) + 16);
+      const topOffset = Math.round(rect.top) + 56;
+      root.style.insetInlineEnd = `${endOffset}px`;
+      root.style.top = `${topOffset}px`;
+      root.style.maxWidth = `${Math.max(200, Math.round(rect.width) - 32)}px`;
+    };
+    position();
+    const scope = latest.current.getScope?.();
+    const pane = scope?.closest?.(".split-pane");
+    const ro = pane && typeof ResizeObserver === "function" ? new ResizeObserver(position) : null;
+    ro?.observe(pane);
+    window.addEventListener("resize", position);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", position);
+      clearPosition();
+    };
+  }, [open, sessionKey]);
   // shared-18 Cs('keep') / Es: the transcript changed under an open search;
   // recount once per 60ms burst and keep the active match where it was. Keyed
   // on the session, not on getScope (a fresh closure every main.jsx render):

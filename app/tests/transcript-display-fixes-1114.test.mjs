@@ -60,6 +60,17 @@ test('D-02a: a running sub-agent with no tool call yet has no subagentActivity (
   assert.deepEqual(later.get('a1'), { status: 'running', activity: { toolCallCount: 1, latestToolName: 'Bash', model: 'gpt-5.5' } });
 });
 
+test('Codex subagent heartbeat shows the current command description in the parent transcript', async () => {
+  const item = { id: 'x', type: 'commandExecution', command: "/bin/zsh -lc 'npm test'", status: 'inProgress' };
+  const subagents = codeSubagents(TASK, () => ({ status: 'running', items: [item], toolCallCount: 1 }));
+  assert.equal(subagents.get('a1').activity.latestToolName, 'Running tests');
+  assert.match(render({ items: TASK, subagents, host: { transcriptView: 'verbose' } }), /Running tests/);
+  const { agentView } = await import('../src/agent-model.mjs');
+  const state = { active: { th1: 'turn' }, items: { th1: [{ ...item, status: 'completed' }] } };
+  const thinking = codeSubagents(TASK, spawn => agentView(state, spawn));
+  assert.match(render({ items: TASK, subagents: thinking, host: { transcriptView: 'verbose' } }), /Thinking…/);
+});
+
 test('D-02a (SSR): the running Task row before its first tool call renders (no heartbeat startsWith on undefined)', () => {
   const subagents = new Map([['a1', { status: 'running' }]]);
   let html;

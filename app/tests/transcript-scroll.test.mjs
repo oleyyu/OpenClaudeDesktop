@@ -4,6 +4,8 @@ import {
   createTranscriptCache,
   identityMatches,
   isUpwardWheel,
+  itemBoundingRect,
+  measureTranscriptScroll,
   navigationDirection,
   isUserScrollMovement,
   transcriptKeyIntent,
@@ -242,4 +244,50 @@ test("the chip jumps smoothly unless reduced motion is requested; Send keeps the
   assert.equal(prefersReducedMotion(view({}, true)), true);
   assert.equal(prefersReducedMotion(view({})), false);
   assert.equal(prefersReducedMotion(null), false);
+});
+
+test("itemBoundingRect and measureTranscriptScroll resolve display:contents turn wrappers via rendered children", () => {
+  const zeroRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, height: 0, width: 0 });
+  const makeContentsRow = (id, top, height) => {
+    const child = {
+      getBoundingClientRect: () => ({ top, bottom: top + height, left: 10, right: 410, height, width: 400 }),
+      firstElementChild: null,
+      nextElementSibling: null,
+    };
+    return {
+      dataset: { transcriptItemId: id },
+      getBoundingClientRect: zeroRect,
+      firstElementChild: child,
+      nextElementSibling: null,
+      parentElement: null,
+    };
+  };
+  const viewport = {
+    scrollTop: 500,
+    clientWidth: 800,
+    clientHeight: 400,
+    getBoundingClientRect: () => ({ top: 100, bottom: 500, left: 0, right: 800, height: 400, width: 800 }),
+  };
+
+  // Small list (<= 16 rows): linear scan branch
+  const smallRows = [
+    makeContentsRow("m-0", -200, 150),
+    makeContentsRow("m-1", 80, 120),
+    makeContentsRow("m-2", 220, 120),
+  ];
+  assert.deepEqual(itemBoundingRect(smallRows[1]), {
+    top: 80,
+    bottom: 200,
+    left: 10,
+    right: 410,
+    height: 120,
+    width: 400,
+  });
+  const smallSnap = measureTranscriptScroll(viewport, { querySelectorAll: () => smallRows }, false);
+  assert.deepEqual(smallSnap.anchor, { itemId: "m-1", offset: -20 });
+
+  // Large list (> 16 rows): binary search branch
+  const manyRows = Array.from({ length: 24 }, (_, idx) => makeContentsRow(`row-${idx}`, -500 + idx * 100, 80));
+  const largeSnap = measureTranscriptScroll(viewport, { querySelectorAll: () => manyRows }, false);
+  assert.deepEqual(largeSnap.anchor, { itemId: "row-6", offset: 0 });
 });

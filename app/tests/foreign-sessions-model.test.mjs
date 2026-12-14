@@ -41,8 +41,8 @@ test("foreignSessionRow / foreignCoreOf / foreignActionAllowed", () => {
   assert.equal(foreignCoreOf(row, "opencode"), "codex");
   assert.equal(foreignCoreOf(row, "codex"), null, "once its core runs the row is the running core's");
   for (const plain of [undefined, null, {}, { foreignCore: "" }]) assert.equal(foreignCoreOf(plain, "codex"), null);
-  for (const action of ["pin", "unpin", "mark-unread", "move-to-group", "reveal-folder"]) assert.ok(foreignActionAllowed(action), action);
-  for (const action of ["rename", "archive", "unarchive", "delete", "fork", "export", "share", "set-model"]) assert.equal(foreignActionAllowed(action), false, action);
+  for (const action of ["pin", "unpin", "mark-unread", "move-to-group", "reveal-folder", "delete"]) assert.ok(foreignActionAllowed(action), action);
+  for (const action of ["rename", "archive", "unarchive", "fork", "export", "share", "set-model"]) assert.equal(foreignActionAllowed(action), false, action);
 });
 
 test("coreBrand / coreLabel / listedCores", () => {

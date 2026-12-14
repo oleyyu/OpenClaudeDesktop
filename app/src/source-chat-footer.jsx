@@ -20,6 +20,7 @@
 //   xt = Ye && Ke && u(dB, { anchor: Ke, footerRowRef: Xe, getScrollElement: B, lifted: Ge, children: st("chat-live-row-spark", ue) })
 // and the footer's own spark is `st("chat-footer-spark", Ye ? "idle" : ue, …)`. dB is the generated ChatLiveRowSpark.
 import React, { createContext, useContext, useDeferredValue, useRef } from 'react';
+import { t } from '../electron/i18n/index.mjs';
 import { ChatFooterSpark, ChatLiveRowSpark } from './generated/chat-messages-v4/index.mjs';
 
 /** The transcript's live-row spark scope: { anchor, setAnchor, responding, getScrollElement } (source-transcript.jsx), or null. */
@@ -39,7 +40,8 @@ export function chatFooterAvatarState({ working = false, turnId = null, items = 
   return 'writing';
 }
 
-export function SourceChatFooter({ avatarState = 'idle', isStreaming = false, status = null }) {
+export function SourceChatFooter({ avatarState = 'idle', isStreaming = false, status = null, modelThinking = false }) {
+  if (modelThinking) avatarState = 'thinking';
   const scope = useContext(ChatLiveSparkScope);
   const footerRow = useRef(null);
   const anchor = scope?.anchor ?? null;
@@ -51,6 +53,7 @@ export function SourceChatFooter({ avatarState = 'idle', isStreaming = false, st
   return <div data-transcript-status={status ?? undefined} data-paints-nothing={onLiveRow ? '' : undefined} className={onLiveRow ? 'invisible' : undefined}>
     <div ref={footerRow} data-testid="chat-footer-row" className={`${CHAT_FOOTER_ROW_CLASS}${isStreaming ? ' -translate-y-[1.625rem]' : ''}`}>
       {spark('chat-footer-spark', onLiveRow ? 'idle' : avatarState)}
+      {modelThinking && <span className="ms-xs text-secondary source-shimmer" role="status">{t('Thinking…')}</span>}
     </div>
     {onLiveRow && anchor && <ChatLiveRowSpark anchor={anchor} footerRowRef={footerRow} getScrollElement={scope.getScrollElement} lifted={!!isStreaming}>
       {spark('chat-live-row-spark', avatarState)}

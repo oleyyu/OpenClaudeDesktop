@@ -55,6 +55,7 @@ export function useIncognitoMode(...args) { return cap("useIncognitoMode")(...ar
 export function useHomeEffectiveErrorCategory(...args) { return cap("useHomeEffectiveErrorCategory")(...args); } // shared-7-D2e77H6v.js#zg (hook)
 export function markHomeSessionUnread(...args) { return cap("markHomeSessionUnread")(...args); } // shared-2-CsjIBQD8.js#WH (hook)
 export function sessionVmMark(...args) { return cap("sessionVmMark")(...args); } // shared-57-grpFrBWt.js#rC (hook)
+export function sidebarWorkingLook(...args) { return cap("sidebarWorkingLook")(...args); } // shared-57-grpFrBWt.js#jx (hook)
 export function useDialogPreloadProps(...args) { return cap("useDialogPreloadProps")(...args); } // shared-123-1Hc1RTKl.js#v$ (hook)
 export function EmojiShortcodeField(props) { return React.createElement(cap("EmojiShortcodeField"), props); } // shared-140-DfG6VwpK.js#pd (component)
 export function dynamicImport(...args) { return cap("dynamicImport")(...args); } // shared-26-B-POtn5S.js#hp (hook)

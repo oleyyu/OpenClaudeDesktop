@@ -473,6 +473,14 @@
       "head": "var rC = () => void 0;",
       "sourceSha256": "d53d34b38a219049c24efcea43e9771b73b36dc69318e770de481668daeed0f3"
     },
+    "shared-57-grpFrBWt.js#jx": {
+      "name": "sidebarWorkingLook",
+      "kind": "hook",
+      "export": null,
+      "declarationSha256": "2e8ddb6015b98c49389d246df4f00db185a42877b37341cf855c39f2788b7f8e",
+      "head": "function jx() {",
+      "sourceSha256": "d53d34b38a219049c24efcea43e9771b73b36dc69318e770de481668daeed0f3"
+    },
     "shared-123-1Hc1RTKl.js#v$": {
       "name": "useDialogPreloadProps",
       "kind": "hook",

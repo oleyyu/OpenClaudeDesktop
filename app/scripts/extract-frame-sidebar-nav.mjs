@@ -289,6 +289,11 @@ export const boundaries = [
   // nameSuffix; official `var rC = () => void 0`, nothing drawn). The host answers undefined while the Code list holds one
   // core's sessions (the official row), and the row's agent core logo once it holds several (main.jsx sessionCoreMark).
   { key: 'shared-57-grpFrBWt.js#rC', name: 'sessionVmMark', kind: 'hook', reads: ['sessionId'], host: 'multi-core sidebar: the row core logo, else the official undefined (main.jsx sessionCoreMark)' },
+  // Running-row look (shared-57 jx, the Ex context under the nav: "moving" → Ux gives the row the "working" attention, a
+  // shimmering title and no glyph; "still" → the running glyph, the muted pulsing dot). 4.16336.0 picks "still" only under
+  // reduced motion / forced colours; the current official renderer (claude-ai v2, 2026-12-11) dropped the shimmer branch
+  // and always draws the dot. The host answers "still".
+  { key: 'shared-57-grpFrBWt.js#jx', name: 'sidebarWorkingLook', kind: 'hook', reads: [], host: 'current official look: always the running dot ("still")' },
   { key: 'shared-123-1Hc1RTKl.js#v$', name: 'useDialogPreloadProps', kind: 'hook', reads: [], host: 'host dialogs are bundled: the official no-preload handler set' },
   { key: 'shared-140-DfG6VwpK.js#pd', name: 'EmojiShortcodeField', kind: 'component', reads: ['value', 'onChange'], host: 'host text field (rename / project name inputs)' },
   { key: 'shared-26-B-POtn5S.js#hp', name: 'dynamicImport', kind: 'hook', reads: ['load'], host: 'lazy official chunks are not shipped: the official pending state' },

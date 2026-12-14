@@ -16,6 +16,7 @@ const run = promisify(execFile);
 const worktrees = require("./worktrees.cjs");
 const { CodexClient, stopAllCodexClients, resolveCore, setCoreChoice, setCodexLaunch, codexBinary, deepseekCoreScript, bridgeScript, nodeBinary, coreError } = require("./codex.cjs");
 const { createCorePool } = require("./core-pool.cjs");
+const { createForeignDeleteQueue } = require("./foreign-delete-queue.cjs");
 const { createCoreManager } = require("./core-manager.cjs");
 const { createExtensionPacks } = require("./extension-packs.cjs");
 const { coreName: coreNameOf, coreForEngine, coreById, coreSupports, coreCapabilities, sessionCore, worktreeBranchPrefix } = require("./core-registry.mjs");
@@ -386,7 +387,9 @@ const {createBackgroundTasks}=require("./background-tasks.cjs");
 const backgroundOperations=createBackgroundTasks({getClient:()=>client,getConfig:()=>config});
 const {desktopPatch,createDesktopSettings,directoryUsage} = require("./desktop-settings.cjs");
 const { createAntigravityWakeUp, ensureWakeScheduleSudoPermission } = require("./antigravity-wakeup.cjs");
+const { createAntigravityCloudService } = require("./antigravity-cloud-service.cjs");
 let antigravityWakeUp;
+let antigravityCloudService;
 async function ensureLidSleepSudoPermission() {
   try {
     await run("/usr/bin/sudo", ["-n", "-l", "/usr/bin/pmset", "-a", "disablesleep", "1"]);
@@ -1037,6 +1040,9 @@ function cleanupCoreSwitch(prevCore, nextCore) {
   scheduleService.removeForeign(nextCore);
   workflowToolService?.clearForCoreSwitch?.(nextCore);
   turnPlanTools?.resetTurnPlans?.();
+  if (!coreSupports(nextCore, "remoteAgents")) {
+    antigravityCloudService?.closeAll?.();
+  }
 }
 // Monitor (agent-tools/monitor.mjs): commands watched outside the core (monitor-service.cjs); each event reaches the
 // session as a <task-notification> turn once it is idle, as a workflow's does. The Background tasks pane lists and
@@ -1408,6 +1414,13 @@ const corePool = createCorePool({
   connectClient: (owner) => bootstrapBackgroundClient(owner),
   canWarm: (coreId) => corePoolEnabled() && !!coreId && coreId !== activeCoreId(client) && coreManager.isUsable(coreId),
   isOnBattery: isOnBatteryPower,
+});
+const foreignDeleteQueue = createForeignDeleteQueue({
+  corePool,
+  corePoolEnabled,
+  isUsable: (coreId) => coreManager.isUsable(coreId),
+  activeCoreId: () => activeCoreId(client),
+  getActiveClient: (coreId) => (activeCoreId(client) === coreId ? client : null),
 });
 let prewarmScheduled = false;
 let prewarmTimer = null;
@@ -1848,7 +1861,11 @@ ipcMain.on("desktop:appearance", (e) => {
   // app.getPreferredSystemLanguages()), read by the renderer's html[data-cjk-order] (src/cjk-order.mjs).
   // homePath: the same managed-config field (4.16336.0 index.chunk-Du-Wqi0E zJ `homePath: u.app.getPath("home")`), which
   // the official mainView preload exposes as window.desktopHomePath (read by cd8a7d7c0 l(), the ~ label context store u).
+  // core: active/configured core id so first-paint capability gates (e.g. Antigravity Cloud) hold before init resolves.
+  let core = null;
+  try { core = activeCoreId(); } catch { core = process.env.CODE_DESKTOP_CORE || config?.core || null; }
   e.returnValue = { theme, mode: nativeTheme.shouldUseDarkColors ? "dark" : "light", locale: i18n ? i18n.localePreference(config?.locale) : "en-US", assistant: chosenAssistant(),
+    core,
     preferredLanguages: preferredSystemLanguages(app.getPreferredSystemLanguages()), homePath: app.getPath("home") };
 });
 function setNavigationState(payload, window) {
@@ -3274,6 +3291,12 @@ app.whenReady().then(async () => {
       instructionsService.decorate("turn/start",next);
       const release=sessionOperations.reserveMessage(threadId);try{await owner.request("turn/start",next,120000,connection);}finally{release?.();}}});
   terminalService.install(ipcMain, { trustedSender: (event) => { try { return !!validSender(event, "terminal"); } catch { return false; } } });
+  antigravityCloudService = createAntigravityCloudService({
+    version: app.getVersion(),
+    stripEnv: () => coreSecretEnvKeys(),
+    onChange: () => { try { menuBar?.update?.(); } catch {} },
+  });
+  antigravityCloudService.install(ipcMain, { trustedSender: (event) => { try { return !!validSender(event, "antigravity-cloud"); } catch { return false; } } });
   const { createLocalRoutines } = await import('./local-routines.mjs');
   const { createRoutineRunner, captureRoutineOptions } = await import('./routine-runner.mjs');
   const { CoworkMainHost } = await import('./cowork-runtime/main-host.mjs');
@@ -3456,7 +3479,7 @@ app.whenReady().then(async () => {
   // These roots were approved when the environment was saved. Restore them so
   // an edited environment can query its repository after an application restart.
   for (const row of (await savedEnvironments.run({ op: 'list' }).catch(error => { console.warn(error.message); return { environments: [] }; })).environments)
-    for (const dir of [row.target.cwd, ...(row.target.additionalFolders ?? [])]) approvedWorkspaceRoots.add(dir);
+    if (row.target?.kind === 'local') for (const dir of [row.target.cwd, ...(row.target.additionalFolders ?? [])]) approvedWorkspaceRoots.add(dir);
   localRoutines.start();
   // Settings › Storage › Clean up inactive sessions (code-cleanup.cjs; 2.31226.0 DeviceStorage previewCodeCleanup /
   // runCodeCleanup / cancelCodeCleanup). A session goes through the app's own thread/delete, so every window's
@@ -3534,7 +3557,10 @@ app.whenReady().then(async () => {
         // W14-code r5-shared-01: a new session from a window loads the changes waiting for a restart (coreRestart above).
         if (p.method === "thread/start" && !expectedOwner && !p.expected) await coreRestart.beforeNewSession();
         if (expectedOwner && expectedOwner !== client) throw new Error("The core connection changed. Try again.");
-        if (!isWorkflowStop) await client.start();
+        const foreignDeleteOwner = p.method === "thread/delete" && typeof p.params?.threadId === "string"
+          ? sessionCore(config.threadMetadata?.[p.params.threadId]) : null;
+        const skipActiveStartForForeignDelete = Boolean(foreignDeleteOwner && activeCoreId(client) && foreignDeleteOwner !== activeCoreId(client));
+        if (!isWorkflowStop && !skipActiveStartForForeignDelete) await client.start();
         assertExpectedConnection();
         if (expectedOwner && expectedOwner !== client) throw new Error("The core connection changed. Try again.");
         const params = { ...(p.params || {}), ...(p.params?.codeDesktop ? { codeDesktop: { ...p.params.codeDesktop } } : {}) };
@@ -3814,11 +3840,13 @@ app.whenReady().then(async () => {
           params.approvalPolicy = params.approvalPolicy || "on-request";
         }
         if (p.method === "thread/delete" && (typeof params.threadId !== "string" || ![...config.threadIds, ...config.archivedThreadIds].includes(params.threadId))) throw new Error("Unknown session.");
+        const deleteOwnerCore = p.method === "thread/delete" ? sessionCore(config.threadMetadata?.[params.threadId]) : null;
+        const isForeignDelete = Boolean(deleteOwnerCore && activeCoreId(client) && deleteOwnerCore !== activeCoreId(client));
         // W14-code r4 fr4-01 / fr4-13b: a running session is stopped before it is archived or deleted (3.6556.2 ce4f4374c
         // $e has no disabled Archive / Delete; shared-20 G1uB+fnj7o "stop if you archive them too"; c6aeda0b7 M deletes an
         // environment's running sessions too): its turn is interrupted as Stop does (pausing an active goal, closing its
         // tool sheets) and its turn/completed awaited (session-operations.cjs stopForRemoval) before the core is asked.
-        if (p.method === "thread/archive" || p.method === "thread/delete") await sessionOperations.stopForRemoval(params.threadId, { interrupt: (threadId, turnId) => {
+        if (!isForeignDelete && (p.method === "thread/archive" || p.method === "thread/delete")) await sessionOperations.stopForRemoval(params.threadId, { interrupt: (threadId, turnId) => {
           const connection = client.connection;
           const sent = interruptTurn(client, { threadId, turnId, expected: { connectionId: connection?.approvalConnectionId, connectionEpoch: connection?.approvalConnectionEpoch },
             ...(activeGoals.has(threadId) ? { pauseGoal: true } : {}) });
@@ -3855,7 +3883,12 @@ app.whenReady().then(async () => {
             const { codeDesktop: _dropped, ...rest } = params;
             params = rest;
           }
-          result = await requestDedupUsage(requester, p.method, params, 120000, expectedConnection ?? undefined);
+          if (isForeignDelete) {
+            foreignDeleteQueue.enqueue(deleteOwnerCore, params.threadId);
+            result = {};
+          } else {
+            result = await requestDedupUsage(requester, p.method, params, 120000, expectedConnection ?? undefined);
+          }
           if (p.method === "account/rateLimits/read" && result && typeof result === "object") {
             if (requester === client) result = markPerTokenRateLimits(result, accountOperations.accountSnapshot());
             menuBar?.observeLimits(requester, result);
@@ -5955,9 +5988,13 @@ app.whenReady().then(async () => {
       case 'image:save': return imageOperations.save(p);
       case "external": {
         const url = new URL(p.url);
-        // mailto:/tel: as the composer's link bubble opens them (ca80fca8d KM zM /^(https?|mailto|tel):/i).
-        if (!["https:", "http:", "mailto:", "tel:"].includes(url.protocol))
+        // mailto:/tel: as the composer's link bubble opens them (ca80fca8d KM zM /^(https?|mailto|tel):/i);
+        // http(s) URLs must pass externalLink() so credential-spoofing URLs (https://github.com@evil.com) are rejected.
+        if (url.protocol === "http:" || url.protocol === "https:") {
+          if (!externalLink(url.href)) throw new Error("Unsupported URL.");
+        } else if (!["mailto:", "tel:"].includes(url.protocol)) {
           throw new Error("Unsupported URL.");
+        }
         await shell.openExternal(url.href);
         return true;
       }
@@ -6016,7 +6053,7 @@ const quitGuard = createQuitGuard({
   app, dialog, getWindow: () => win,
   t: (source, values) => i18n ? i18n.t(source, values) : String(source).replace(/\{(\w+)\}/g, (match, key) => values?.[key] ?? match),
   countNow: () => liveWork.sessions().size,
-  terminalsNow: () => terminalService.runningCommands().length,
+  terminalsNow: () => terminalService.runningCommands().length + (antigravityCloudService?.runningCount?.() ?? 0),
   mayFindMore: () => Boolean((client?.connection && liveWork.touchedSessions().length) || runningMonitorSessions().length),
   count: () => workCounts({ liveWork, client, monitorSessions: runningMonitorSessions }),
   onChange: (listener) => liveWork.onChange(listener),
@@ -6050,6 +6087,7 @@ installShutdownHandler(app, {
     computerUseWatchRecord?.dispose();
     computerUsePreview.dispose();
     const terminalsStopped = terminalService.dispose();
+    antigravityCloudService?.dispose();
     desktopSettings?.dispose();
     antigravityWakeUp?.dispose();
     menuBar?.dispose();
@@ -6064,6 +6102,7 @@ installShutdownHandler(app, {
     // w13-close-main-process: this run's incognito chats go before the cores stop (a bounded wait; the next launch sweeps the rest).
     await quitChatHistory?.quit().catch(() => {});
     if (prewarmTimer) { clearTimeout(prewarmTimer); prewarmTimer = null; }
+    foreignDeleteQueue.dispose();
     corePool.disposeAll();
     await Promise.all([stopAllCodexClients(), coworkSessions?.stop(), fileSearch.dispose(), workflowService?.dispose()]);
     agentTools.stop();

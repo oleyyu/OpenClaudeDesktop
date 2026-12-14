@@ -66,6 +66,22 @@ test('engine item types map to the official SDK tool names', () => {
   for (const name of [...Object.values(DYNAMIC_TOOLS), ...Object.values(APP_TOOLS)]) assert.match(name, /^(?:[A-Z][A-Za-z]+|mcp__[a-z_-]+__[a-z_]+)$/, name);
 });
 
+test('Codex shell descriptions use the script while preserving the original command and protocol actions', () => {
+  const command = "/bin/zsh -lc 'cd app && git status --short'";
+  const item = cmd({ command, source: 'unifiedExecStartup', description: '  ' });
+  assert.deepEqual(sdkToolInput(item), { command, description: 'Check git status' });
+  assert.equal(sdkToolInput(cmd({ command })).description, 'Check git status');
+  assert.equal(sdkToolInput({ ...item, description: '检查更改' }).description, '检查更改');
+  assert.deepEqual(sdkToolInput({ ...item, source: 'userShell' }), { command });
+  assert.deepEqual(sdkToolInput({ ...item, shell: 'bash' }), { command });
+  assert.equal(sdkToolInput({ ...item, command: 'git -C app diff --stat' }).description, 'Check git diff');
+  assert.deepEqual(sdkToolInput({ ...item, commandActions: [{ type: 'listFiles', path: '/w' }] }), { path: '/w' });
+  assert.equal(sdkToolInput(cmd({ source: 'agent', command: 'node --test tests/a.test.js' })).description, 'Run tests');
+  for (const raw of ['cat .env', 'cat ~/.claude/projects/private.json', 'npm run build --token abc', 'curl -u user:pass https://example.org', 'unknown-tool --flag']) {
+    assert.deepEqual(sdkToolInput(cmd({ source: 'unifiedExecStartup', command: raw })), { command: raw });
+  }
+});
+
 test('inputs carry what the rows read (file_path, command, pattern, url, query, skill)', () => {
   assert.deepEqual(sdkToolInput(cmd({ description: 'List' })), { command: 'ls -la', description: 'List' });
   assert.deepEqual(sdkToolInput(cmd({ commandActions: [{ type: 'read', path: '/w/a.js', name: 'a.js' }] })), { file_path: '/w/a.js' });

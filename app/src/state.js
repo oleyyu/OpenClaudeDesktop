@@ -318,6 +318,15 @@ function hydrate(state, action) {
     }, {});
   if (!activeChanged) {
     for (const item of items) {
+      if (item?.type === "subAgentActivity") {
+        const cid = item.agentThreadId;
+        if (item.kind === "started") state = linkChild(state, action.id, cid);
+        // Preserve a newer child turn or result that raced the parent's read.
+        const existing = state.agentLifecycle?.[cid];
+        if (!existing || (!TERMINAL_AGENT.has(existing.status) && !state.active?.[cid] && !existing.turnId && item.kind !== "started"))
+          hydratedLifecycle = observeAgentEvent(hydratedLifecycle, { method: "item/completed", params: { threadId: action.id, item } }, state.active);
+        continue;
+      }
       if (item?.type !== "collabAgentToolCall" || !item.agentsStates) continue;
       const filteredStates = {};
       let any = false;
@@ -616,10 +625,15 @@ function startThread(state, thread, { preserveStatus = false } = {}) {
   };
   const next = { ...state, threads: { ...state.threads, [thread.id]: { ...prev, ...record } } };
   if (!preserveStatus && thread.status) next.threadStatus = { ...state.threadStatus, [thread.id]: thread.status };
-  if (!parent) return next;
+  return linkChild(next, parent, thread.id);
+}
+
+function linkChild(state, parent, id) {
+  if (!parent || !id || id === parent || state.threadParents[id] === parent) return state;
+  const next = { ...state };
   const siblings = state.childThreads[parent] || [];
-  next.threadParents = { ...state.threadParents, [thread.id]: parent };
-  next.childThreads = { ...state.childThreads, [parent]: siblings.includes(thread.id) ? siblings : [...siblings, thread.id] };
+  next.threadParents = { ...state.threadParents, [id]: parent };
+  next.childThreads = { ...state.childThreads, [parent]: siblings.includes(id) ? siblings : [...siblings, id] };
   return next;
 }
 
@@ -1310,6 +1324,8 @@ export function reduce(state, action) {
       turnStats: { ...state.turnStats, [id]: updateTurnUsage(state.turnStats?.[id], p, state.active[id]) } };
   }
   if (e.method === "item/started" || e.method === "item/completed") {
+    if (p.item.type === "subAgentActivity" && p.item.kind === "started")
+      state = linkChild(state, id, p.item.agentThreadId);
     const found = items.findIndex((i) => i.id === p.item.id);
     const next = items.slice();
     // ItemStartedNotification.startedAtMs / ItemCompletedNotification.completedAtMs

@@ -282,3 +282,17 @@ test('sidePanePopoutsForSession picks the pane popouts the official closeSidePan
   assert.equal(count('c6b8adeaf-C5Aww7gq.js', '(o[t.id]?.refCount??0)===0&&(d(t.id),bi(t.id))'), 1, 'archive: only once nothing holds it');
   assert.equal(count('c6b8adeaf-C5Aww7gq.js', 'me(t.id),bi(t.id)})'), 1, 'delete: always');
 });
+
+test('a Codex reply to the parent does not subscribe a child pane to the parent stream', () => {
+  const registry = createWindowRegistry();
+  const parent = new FakeWindow(), child = new FakeWindow();
+  registry.register(parent, { key: 'w-parent', layout: { current: 'parent' }, kind: 'pane' });
+  registry.register(child, { key: 'w-child', layout: { current: 'child' }, kind: 'pane' });
+  const activity = (threadId, kind, agentThreadId) => registry.broadcast({method:'item/completed',
+    params:{threadId, item:{type:'subAgentActivity', kind, agentThreadId}}});
+  activity('parent', 'started', 'child');
+  activity('child', 'interacted', 'parent');
+  const delta = threadId => registry.broadcast({method:'item/agentMessage/delta', params:{threadId, itemId:'msg', delta:'text'}});
+  assert.deepEqual(delta('parent'), [parent]);
+  assert.deepEqual(delta('child'), [parent, child]);
+});

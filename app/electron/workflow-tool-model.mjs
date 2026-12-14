@@ -27,16 +27,55 @@ export const workflowSlug = (name) => String(name ?? "").toLowerCase().replace(/
 export * from "./workflow-reminders.mjs";
 import { sizeGuidelineText, SYSTEM_NOTIFICATION } from "./workflow-reminders.mjs";
 
-// --- Model-facing description (OpenClaude Desktop's wording of Claude's rules).
-const DESCRIPTION = `Run a dynamic workflow: a JavaScript script that orchestrates many subagents deterministically. The run goes to the background — this tool returns at once with a task ID and run ID, and a <task-notification> message arrives in this conversation when the workflow finishes. The user watches progress in the Tasks pane (/workflows).
+// Claude Code 2.1.322 inline reference, adapted for Desktop's subagent tools and runtime contract.
+const DESCRIPTION = `Execute a workflow script that orchestrates multiple subagents deterministically. Workflows run in the background — this tool returns immediately with a task ID and run ID, and a <task-notification> arrives when the workflow completes. Use /workflows to watch live progress.
 
-Call this tool ONLY when the user has explicitly opted into multi-agent orchestration. A workflow can start dozens of agents and use a lot of tokens, so the user must ask for that scale; never infer it. Explicit opt-in is one of:
-- The user's prompt contains the keyword "ultracode" (a system-reminder confirms it).
-- Ultracode is on for the session (a system-reminder confirms it): then use a workflow for every substantive task.
-- The user asked in their own words to run a workflow or orchestrate subagents ("use a workflow", "run a workflow", "fan out agents", "orchestrate this with subagents"). A task that would merely benefit from parallelism does not count.
-- A skill or slash command the user invoked tells you to call this tool.
-- The user asked for a specific named or saved workflow (pass it as \`name\`).
-For anything else — even work that would clearly benefit from parallel agents — do NOT call this tool. Briefly describe what a workflow could do and roughly how much it would cost, and ask whether to run it; mention that saying "use a workflow" next time skips the question.
+ONLY call this tool when the user has explicitly opted into multi-agent orchestration. Workflows can spawn dozens of agents and consume a large amount of tokens; the user must request that scale, not have it inferred. Explicit opt-in means one of:
+- The user included the keyword "ultracode" in their prompt (a message from the system confirms it).
+- Ultracode is on for the session (a system-reminder confirms it) — see **Ultracode** in the workflow authoring reference.
+- The user directly asked you to run a workflow or use multi-agent orchestration in their own words ("use a workflow", "run a workflow", "fan out agents", "orchestrate this with subagents"). The ask must be in the user's words — a task that would merely benefit from a workflow does not count.
+- The user invoked a skill or slash command whose instructions tell you to call Workflow.
+- The user asked you to run a specific named or saved workflow.
+
+For any other task — even one that would clearly benefit from parallelism — do NOT call this tool. Use the available subagent tool for individual subagents, or briefly describe what a multi-agent workflow could do and how much it would roughly cost, and ask the user whether to run it. Mention they can ask for one with "use a workflow" in a future message to skip the ask.
+
+Every script must begin with \`export const meta = {...}\`: a PURE LITERAL (no variables, calls or interpolation) giving the workflow's \`name\`, a one-line \`description\` (shown in the permission dialog) and optionally \`phases\` — one \`{ title, detail? }\` per phase() call, titles matched exactly. Pass the script inline via \`script\` — do not Write it to a file first, and do not also set the tool's \`name\` input (that selects a saved workflow); it is plain JavaScript, not TypeScript.
+
+The canonical multi-stage pattern — pipeline by default, each dimension verifies as soon as its review completes:
+  export const meta = {
+    name: 'review-changes',
+    description: 'Review changed files across dimensions, verify each finding',
+    phases: [{ title: 'Review' }, { title: 'Verify' }],
+  }
+  const DIMENSIONS = [{key: 'bugs', prompt: '...'}, {key: 'perf', prompt: '...'}]
+  const results = await pipeline(
+    DIMENSIONS,
+    d => agent(d.prompt, {label: \`review:\${d.key}\`, phase: 'Review', schema: FINDINGS_SCHEMA}),
+    review => parallel(review.findings.map(f => () =>
+      agent(\`Adversarially verify: \${f.title}\`, {label: \`verify:\${f.file}\`, phase: 'Verify', schema: VERDICT_SCHEMA})
+        .then(v => ({...f, verdict: v}))
+    ))
+  )
+  const confirmed = results.flat().filter(Boolean).filter(f => f.verdict?.isReal)
+  return { confirmed }
+  // Dimension 'bugs' findings verify while dimension 'perf' is still reviewing. No wasted wall-clock.
+
+# Workflow authoring reference
+
+A workflow structures work across many agents — to be comprehensive (decompose and cover in parallel), to be confident (independent perspectives and adversarial checks before committing), or to take on scale one context can't hold (migrations, audits, broad sweeps). The script is where you encode that structure: what fans out, what verifies, what synthesizes.
+
+When you do call it, the right move is often **hybrid**: scout inline first (list the files, find the channels, scope the diff) to discover the work-list, then call Workflow to pipeline over it. You don't need to know the shape before the *task* — only before the *orchestration step*.
+
+Common single-phase workflows you can chain across turns:
+- **Understand** — parallel readers over relevant subsystems → structured map
+- **Design** — judge panel of N independent approaches → scored synthesis
+- **Review** — dimensions → find → adversarially verify (the review-changes example)
+- **Research** — multi-modal sweep → deep-read → synthesize
+- **Migrate** — discover sites → transform each (worktree isolation) → verify
+
+For larger work, run several in sequence — read each result before deciding the next phase. You stay in the loop; each workflow is one well-scoped fan-out.
+
+**Ultracode.** When a system-reminder confirms ultracode is on, that opt-in is standing: author and run a workflow for every substantive task by default. The goal is the most exhaustive, correct answer you can produce — token cost is not a constraint. For multi-phase work (understand → design → implement → review), that often means several workflows in sequence — one per phase — so you stay in the loop between them. The quality patterns below (adversarial verify, multi-modal sweep, completeness critic, loop-until-dry) are the tools; pick what fits the task. Lean toward orchestrating with workflows and adversarially verifying your findings — unless the work is trivial or already verified. Solo only on conversational turns or trivial mechanical edits. When a reminder says ultracode is off, revert to the opt-in rule in the Workflow tool description.
 
 Inputs: \`script\` (inline source), or \`name\` (a saved workflow from .claude/workflows), or \`scriptPath\` (a script file this tool returned earlier, edited; it wins over the others); \`args\` (any JSON value, exposed to the script as the global \`args\` — pass arrays and objects as JSON values, not as a JSON-encoded string); \`resumeFromRunId\` (a finished run of this session: unchanged agent() calls return their cached results). Pass the script inline — do not write it to a file first — and do not also set \`name\` with an inline script.
 
@@ -47,19 +86,86 @@ Script contract:
 - Subagents' final text is the return value, not a message to a human; they have the session's tools except this one.
 - At most min(16, CPU cores − 2) agents run at once (more wait for a slot), at most 1000 agents per run and 4096 items per parallel()/pipeline() call.
 
-Ultracode: when a system-reminder says ultracode is on, the opt-in stands for the whole session — run a workflow for every substantive task by default and aim for the most exhaustive, correct answer; token cost is not a constraint. Multi-phase work (understand → design → implement → review) usually means several workflows in sequence, one per phase, reading each result before starting the next. Lean on the quality patterns below and verify findings adversarially unless the work is trivial or already verified. Work solo only on conversational turns or trivial mechanical edits. When a reminder says ultracode is off, the opt-in rule above applies again.
+DEFAULT TO pipeline(). Only reach for a barrier (parallel between stages) when you genuinely need ALL prior-stage results together.
 
-Quality patterns (pick what fits the task and combine them):
-- Adversarial verify: several independent agents per finding, each told to refute it (refuted when uncertain); keep a finding only when most fail to refute it.
-- Perspective-diverse verify: give each verifier a different lens (correctness, security, performance, does it reproduce) instead of identical refuters.
-- Judge panel: several independent attempts from different angles, scored by parallel judges; build on the winner and borrow the best of the rest.
-- Loop-until-dry: for discovery of unknown size, keep running finder rounds until a couple of rounds in a row find nothing new (dedupe against everything seen, not just what was confirmed).
-- Multi-modal sweep: parallel agents that each search a different way (by file, by content, by entity, by time).
-- Completeness critic: a last agent asks what is missing (a search not run, a claim not verified, a source not read); what it finds is the next round.
-- No silent caps: when a workflow bounds its coverage (top N, sampling, no retries), log() what it left out.
-Scale to the request: "find any bugs" → a few finders and a single verify vote; "audit this thoroughly" → more finders, a 3–5 vote adversarial pass and a synthesis step.
+A barrier is correct ONLY when stage N needs cross-item context from all of stage N-1:
+- Dedup/merge across the full result set before expensive downstream work
+- Early-exit if the total count is zero ("0 bugs found → skip verification entirely")
+- Stage N's prompt references "the other findings" for comparison
 
-Prefer pipeline() over barriers; verify findings adversarially before reporting them; log() what a bounded workflow leaves out. To resume after a stop, failure or script edit, call this tool with {scriptPath, resumeFromRunId}: the longest unchanged prefix of agent() calls replays from cache. Read <transcript dir>/journal.jsonl before diagnosing an empty result.`;
+A barrier is NOT justified by:
+- "I need to flatten/map/filter first" — do it inside a pipeline stage: pipeline(items, stageA, r => transform([r]).flat(), stageB)
+- "The stages are conceptually separate" — that's what pipeline() models. Separate stages ≠ synchronized stages.
+- "It's cleaner code" — barrier latency is real. If 5 finders run and the slowest takes 3\xD7 the fastest, a barrier wastes 2/3 of the fast finders' idle time.
+
+Smell test: if you wrote
+  const a = await parallel(...)
+  const b = transform(a)        // flatten, map, filter — no cross-item dependency
+  const c = await parallel(b.map(...))
+that middle transform doesn't need the barrier. Rewrite as a pipeline with the transform inside a stage. When in doubt: pipeline.
+
+Concurrent agent() calls are capped at min(16, available CPUs - 2) per workflow — excess calls queue and run as slots free up. You can still pass 100 items to parallel()/pipeline() and they all complete; only ~10 run at any moment. Total agent count across a workflow's lifetime is capped at 1000 — a runaway-loop backstop set far above any real workflow. A single parallel()/pipeline() call accepts at most 4096 items; passing more is an explicit error, not a silent truncation.
+
+When a barrier IS correct — dedup across all findings before expensive verification:
+  const all = await parallel(DIMENSIONS.map(d => () => agent(d.prompt, {schema: FINDINGS_SCHEMA})))
+  const deduped = dedupeByFileAndLine(all.filter(Boolean).flatMap(r => r.findings))  // <-- genuinely needs ALL at once
+  const verified = await parallel(deduped.map(f => () => agent(verifyPrompt(f), {schema: VERDICT_SCHEMA})))
+
+Loop-until-count pattern — accumulate to a target:
+  const bugs = []
+  while (bugs.length < 10) {
+    const result = await agent("Find bugs in this codebase.", {schema: BUGS_SCHEMA})
+    bugs.push(...result.bugs)
+    log(\`\${bugs.length}/10 found\`)
+  }
+
+Loop-until-budget pattern — scale depth to the user's "+500k" directive. Guard on budget.total: with no target set, remaining() is Infinity and the loop would run straight to the 1000-agent cap.
+  const bugs = []
+  while (budget.total && budget.remaining() > 50_000) {
+    const result = await agent("Find bugs in this codebase.", {schema: BUGS_SCHEMA})
+    bugs.push(...result.bugs)
+    log(\`\${bugs.length} found, \${Math.round(budget.remaining()/1000)}k remaining\`)
+  }
+
+Composing patterns — exhaustive review (find → dedup vs seen → diverse-lens panel → loop-until-dry):
+  const seen = new Set(), confirmed = []
+  let dry = 0
+  while (dry < 2) {                                              // loop-until-dry
+    const found = (await parallel(FINDERS.map(f => () =>          // barrier: collect all finders this round
+      agent(f.prompt, {phase: 'Find', schema: BUGS})))).filter(Boolean).flatMap(r => r.bugs)
+    const fresh = found.filter(b => !seen.has(key(b)))           // dedup vs ALL seen — plain code, not an agent
+    if (!fresh.length) { dry++; continue }
+    dry = 0; fresh.forEach(b => seen.add(key(b)))
+    const judged = await parallel(fresh.map(b => () =>           // every fresh bug judged concurrently...
+      parallel(['correctness','security','repro'].map(lens => () =>   // ...each by 3 distinct lenses
+        agent(\`Judge "\${b.desc}" via the \${lens} lens — real?\`, {phase: 'Verify', schema: VERDICT})))
+        .then(vs => ({ b, real: vs.filter(Boolean).filter(v => v.real).length >= 2 }))))
+    confirmed.push(...judged.filter(v => v.real).map(v => v.b))
+  }
+  return confirmed
+  // dedup vs \`seen\`, NOT \`confirmed\` — else judge-rejected findings reappear every round and it never converges.
+
+Quality patterns — common shapes; pick by task and compose freely:
+- Adversarial verify: spawn N independent skeptics per finding, each prompted to REFUTE. Kill if ≥majority refute. Prevents plausible-but-wrong findings from surviving.
+    const votes = await parallel(Array.from({length: 3}, () => () =>
+      agent(\`Try to refute: \${claim}. Default to refuted=true if uncertain.\`, {schema: VERDICT})))
+    const survives = votes.filter(Boolean).filter(v => !v.refuted).length >= 2
+- Perspective-diverse verify: when a finding can fail in more than one way, give each verifier a distinct lens (correctness, security, perf, does-it-reproduce) instead of N identical refuters — diversity catches failure modes redundancy can't.
+- Judge panel: generate N independent attempts from different angles (e.g. MVP-first, risk-first, user-first), score with parallel judges, synthesize from the winner while grafting the best ideas from runners-up. Beats one-attempt-iterated when the solution space is wide.
+- Loop-until-dry: for unknown-size discovery (bugs, issues, edge cases), keep spawning finders until K consecutive rounds return nothing new. Simple counters (while count < N) miss the tail.
+- Multi-modal sweep: parallel agents each searching a different way (by-container, by-content, by-entity, by-time). Each is blind to what the others surface; useful when one search angle won't find everything.
+- Completeness critic: a final agent that asks "what's missing — modality not run, claim unverified, source unread?" What it finds becomes the next round of work.
+- No silent caps: if a workflow bounds coverage (top-N, no-retry, sampling), \`log()\` what was dropped — silent truncation reads as "covered everything" when it didn't.
+
+Scale to what the user asked for. "find any bugs" → a few finders, single-vote verify. "thoroughly audit this" or "be comprehensive" → larger finder pool, 3–5 vote adversarial pass, synthesis stage. When unsure, lean toward thoroughness for research/review/audit requests and toward brevity for quick checks.
+
+These patterns aren't exhaustive — compose novel harnesses when the task calls for it (tournament brackets, self-repair loops, staged escalation, whatever fits).
+
+Use this tool for multi-step orchestration where control flow should be deterministic (loops, conditionals, fan-out) rather than model-driven.
+
+## Resume
+
+To resume after a stop, failure or script edit, call this tool with {scriptPath, resumeFromRunId}: the longest unchanged prefix of agent() calls replays from cache. Read <transcript dir>/journal.jsonl before diagnosing an empty result.`;
 export function workflowToolDescription({ sizeGuideline = "medium", sizeIsDefault = true, nameOnly = false } = {}) {
   const advisory = sizeGuidelineText(sizeGuideline, sizeIsDefault);
   // Claude Code under CLAUDE_WORKFLOW_NAME_ONLY lists only its bundled workflows; OpenClaude Desktop bundles none.

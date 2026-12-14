@@ -54,12 +54,17 @@ export function cleanErrorReason(reason) {
   return text.replace(IPC_PREFIX, "");
 }
 
+export function forkHistoryDeleteMessage(reason) {
+  if (!/^cannot delete thread \S+: forked history still references it$/.test(cleanErrorReason(reason).trim())) return null;
+  return t("A fork still uses this session’s history. To permanently delete this session, delete the fork first. Check archived sessions for forks.");
+}
+
 /**
  * addError: one danger toast per kind (a repeat failure replaces it in place through the store's key) and
  * the cleaned reason on the console. Returns the message shown, or null for a silent kind.
  */
 export function reportActionError(toasts, kind, reason, { warn = console.warn } = {}) {
-  const message = actionErrorMessage(kind);
+  const message = (kind === "delete" ? forkHistoryDeleteMessage(reason) : null) ?? actionErrorMessage(kind);
   warn?.(`Action failed (${kind}):`, cleanErrorReason(reason));
   if (message) toasts?.add(message, { variant: "danger", key: `action-error:${kind}` });
   return message;

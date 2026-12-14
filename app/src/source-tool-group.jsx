@@ -4,7 +4,7 @@ import { connectionInterrupted } from "./item-observation.mjs";
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from './icons.jsx';
 import { coalesceFileRuns, fileAction, fileGroupPresentation, fileRunCounts, fileRunState, fileToolSummary } from './file-tool-model.mjs';
-import { commandRowLabel } from './command-row-model.mjs';
+import { commandItemLabel } from './command-row-model.mjs';
 import './source-tool-group.css';
 import { t } from '../electron/i18n/index.mjs';
 import {SourceMorphText} from './source-morph-text.jsx';
@@ -76,7 +76,7 @@ function ToolGroupBody({ item, renderItem, pendingApprovalItemIds, transcriptVie
   const {summary:shownSummary,counts:shownCounts,isAwaiting}=snapshot.current;
   const held=heldKey==='settled'?null:presented.find(member=>member.id===heldKey);
   const live = !held ? null : (fileAction(held)||held.type==='fileChange') ? fileToolSummary([held],'busy')
-    : held.type==='commandExecution' ? commandRowLabel(held.command,'busy',held.description)
+    : held.type==='commandExecution' ? commandItemLabel(held,'busy')
     : computerUseAction(held) ? computerUseLabel(computerUseAction(held),'busy')
     : isGenericTool(held) ? genericToolLabel(held,'busy')
     : held.type==='collabAgentToolCall'&&agentContext ? {label:t('Running agent'),meta:agentAggregateView(agentContext.state,held).name}

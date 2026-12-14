@@ -24,10 +24,11 @@ import { PANE_ICONS } from "./generated/titlebar/pane-icons.mjs";
 // globalThis["claude.web"].Launch, absent on the host, so `fy()` / `cy()` are false), icons from the official table: the
 // local pane kinds "changes" / "files" are hy's "diff" / "file".
 export const PANE_ICON_KIND = Object.freeze({ terminal: "terminal", changes: "diff", preview: "preview", files: "file" });
-export function titlebarToggleSpecs({ surface = "code", session = false, terminalAvailable = false, previewAvailable = false, filesAvailable = false, panes = new Set() } = {}) {
+export function titlebarToggleSpecs({ surface = "code", session = false, cloud = false, terminalAvailable = false, previewAvailable = false, filesAvailable = false, panes = new Set() } = {}) {
   const code = surface === "code";
   const spec = (pane, shown, icon, label, shortcut) => (shown ? [{ pane, icon, label, shortcut, active: panes.has(pane) }] : []);
   const terminal = spec("terminal", code && terminalAvailable, PANE_ICONS[PANE_ICON_KIND.terminal], "Terminal", "cmd+j");
+  if (cloud) return terminal;
   // r3 sidebar-titlebar-r3-01: yE is the Cowork session view's toggle; the Chat page (ca2ef848d) has no header Browser
   // toggle (its only "Browser" string is the pane header label), so the chat surface lists no preview row.
   // shell-09 (6.28899.6 1:1): 6 c73f45bc3-VNFl2JQP.js builds the preview row as `e("preview", !!j, o.formatMessage(

@@ -165,6 +165,7 @@ export default {
   'Remove session?': '移除会话？',
   'Remove {count} sessions?': '移除 {count} 个会话？',
   'Delete session?': '删除会话？',
+  'A fork still uses this session’s history. To permanently delete this session, delete the fork first. Check archived sessions for forks.': '仍有分叉会话引用这条会话的历史。请先删除分叉，再永久删除这条会话。分叉也可能在归档列表中。',
   'Delete {count} sessions?': '删除 {count} 个会话？',
   '“{name}” will be permanently deleted. This can’t be undone.': '“{name}”将被永久删除。此操作无法撤销。',
   'These {count} sessions will be permanently deleted. This can’t be undone.': '这 {count} 个会话将被永久删除。此操作无法撤销。',

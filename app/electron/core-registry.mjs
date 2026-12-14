@@ -114,6 +114,8 @@
 //                       .zcode/workflows): the '/' menu and Settings › Dynamic workflows list it while its own engine runs.
 //   agentsWrite         codeDesktop/agents/write|remove create and delete the agent's own agent files (OpenCode, MiMo):
 //                       Customize › Agents' Create agent.
+//   remoteAgents        the core supports cloud environments backed by its remote-agent CLI (`agy --remote-agent`),
+//                       enabling the Cloud group in the Code environment picker and embedded cloud CLI sessions.
 //
 // Other optional descriptor fields the app reads:
 //   login               the core's own sign-in options (Settings › Account, setup's Sign in step): browser

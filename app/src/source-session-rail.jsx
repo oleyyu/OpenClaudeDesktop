@@ -55,7 +55,7 @@ import { RAIL_COLUMN_ATTRIBUTE, RAIL_OVERLAY_SHIFT_CLASS } from "./generated/ses
 import { LazySessionRailHost } from "./source-session-rail-kit-adapters.jsx";
 import { useRailFlat } from "./generated/session-rail-kit/rail-card.mjs";
 import { createStore, useStore } from "./generated/session-rail-kit/react-store.mjs";
-import { RailFolderRow } from "./generated/session-rail-kit/rail-rows.mjs";
+import { RailFolderRow, RailNamedRow, RailRowButton, RAIL_ICON_BOX_CLASS, RAIL_ROW_BUTTON_CLASS } from "./generated/session-rail-kit/rail-rows.mjs";
 import { SessionRailHostContext, useIntl } from "./source-session-rail-kit-adapters.jsx";
 // 4.16336.0 rail cutover (2026-11-13): the rail body is cf74bc599 sN (src/generated/session-rail-v4, staged since round4
 // relink-w8), its props the 3.6556.2 Zj's plus the optional detailsAnswered / flaskSection (none here). With it go the
@@ -98,6 +98,8 @@ import { setRailSavedEnvironments, setRailLocalSession, useSessionEnvironmentId,
 import { sessionMcpCounts, heldMcpCounts, railConnectors, NO_SESSION_MCP_COUNTS, NO_MCP_TOOL_OPENER } from "./session-rail-connectors-model.mjs";
 import { SourceSavedEnvironmentDialog } from "./source-saved-environment-dialog.jsx";
 import { SessionRailContextHostContext } from "./source-session-rail-context-adapters.jsx";
+import { CdsIcon } from "./cds-core.mjs";
+import { t } from "../electron/i18n/index.mjs";
 
 // ---- jre's geometry classes -----------------------------------------------------------------------------------------
 
@@ -193,7 +195,7 @@ function SessionRailFlatColumn({ sessionRef: t, scopeStore: n, mountKey: r, isPa
  * (D10), so `en` is always false; jre's spawning draft rail (`nn && le === "spawning"`) has no host source (no draft
  * rail snapshot), so `cn` needs a session.
  */
-export function useSessionRail({ enabled = false, sessionId = null, sessionNotFound = false, besidePane = false, remeasureKey = null } = {}) {
+export function useSessionRail({ enabled = false, sessionId = null, sessionNotFound = false, besidePane = false, remeasureKey = null, cloudSessionId = null } = {}) {
   // Yt: the body row. A state-backed ref, so useRailFits re-measures when the row element mounts after this hook ran.
   // Host (ui-display-bugcheck g10): also when remeasureKey changes. The frame's fold (store_shared92_Y isNarrowViewport)
   // lands one commit after the tile layout, so Yx's layout-effect measure can see a closing pane's row beside a still
@@ -202,7 +204,10 @@ export function useSessionRail({ enabled = false, sessionId = null, sessionNotFo
   const [rowElement, setRowElement] = useState(null);
   const Yt = useMemo(() => ({ current: rowElement }), [rowElement, remeasureKey]);
   const [U] = useState(createRailScopeStore);
-  const ce = useMemo(() => (sessionId ? { id: sessionId, type: "local" } : null), [sessionId]);
+  const ce = useMemo(
+    () => (sessionId ? { id: sessionId, type: "local" } : cloudSessionId ? { id: `cloud:${cloudSessionId}`, type: "remote" } : null),
+    [sessionId, cloudSessionId],
+  );
   const Jt = enabled === true;
   const Kt = ce === null;
   const Zt = useRailFits(Yt, Jt, besidePane === true);
@@ -305,11 +310,12 @@ function useRailRecord(call, sessionId, cwd, refreshKey) {
  */
 export function SessionRailRow({ rail, host, children }) {
   const sessionId = rail?.sessionRef?.id ?? null;
-  const record = useRailRecord(host?.call, sessionId, host?.cwd, host?.recordKey);
+  const localSessionId = rail?.sessionRef?.type === "local" ? sessionId : null;
+  const record = useRailRecord(host?.call, localSessionId, host?.cwd, host?.recordKey);
   const desktop = host?.desktop;
-  const monitors = useSessionFeed(sessionId, desktop, "monitor-state", "monitors", "monitors");
-  const jobs = useSessionFeed(sessionId, desktop, "schedule-state", "schedules", "jobs");
-  useReconcileRailTaskStores(sessionId, host?.tasks, monitors, jobs, host?.preview?.snapshot, host?.taskStatusFlags);
+  const monitors = useSessionFeed(localSessionId, desktop, "monitor-state", "monitors", "monitors");
+  const jobs = useSessionFeed(localSessionId, desktop, "schedule-state", "schedules", "jobs");
+  useReconcileRailTaskStores(localSessionId, host?.tasks, monitors, jobs, host?.preview?.snapshot, host?.taskStatusFlags);
   const transcriptRef = host?.transcriptRef;
   // jre's `ut` (the transcript scroller): the wheel over the rail scrolls it (cc43287c9 yH).
   const scrollRef = useMemo(() => ({ get current() { return transcriptRef?.current?.getViewport?.() ?? null; } }), [transcriptRef]);
@@ -614,9 +620,185 @@ const NO_STEPS = Object.freeze([]);
 const NO_ARTIFACTS = Object.freeze([]);
 const isLocalRef = (ref) => ref.type === "local" || ref.type === "cli";
 
+function cloudGitHubRepoUrl(slug) {
+  const parts = String(slug || "").split("/");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  return `https://github.com/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
+}
+
+function cloudGitHubBranchUrl(slug, branch) {
+  const base = cloudGitHubRepoUrl(slug);
+  if (!base || !branch) return null;
+  const encoded = String(branch).split("/").map(encodeURIComponent).join("/");
+  return `${base}/tree/${encoded}`;
+}
+
+function cloudRepoMenuItems(slug, branch, actions = {}) {
+  const openGroup = [];
+  const repoUrl = cloudGitHubRepoUrl(slug);
+  if (repoUrl && typeof actions.onOpenExternal === "function") {
+    openGroup.push({ icon: "ArrowUpRight", label: t("Open repository"), onSelect: () => actions.onOpenExternal(repoUrl) });
+  }
+  const copyGroup = [];
+  if (typeof actions.copyText === "function") {
+    if (slug) copyGroup.push({ label: t("Copy repository"), onSelect: () => actions.copyText(slug, t("Copied to clipboard.")) });
+    if (branch) copyGroup.push({ label: t("Copy branch name"), onSelect: () => actions.copyText(branch, t("Branch name copied to clipboard.")) });
+  }
+  return groupedItems([openGroup, copyGroup]);
+}
+
+function CloudSessionRailHostView({ sessionRef, scopeStore, readOnly = false, className = "h-full" }) {
+  const mount = useMount();
+  const host = mount?.host ?? {};
+  const cloud = host.cloud ?? null;
+  useComposerMenuOpensRailSection(scopeStore, sessionRef.id);
+  const c = useRailFlat();
+  const tailRef = useMemo(
+    () => (el) => {
+      scopeStore.setState({ railTailEl: el });
+      return () => { if (scopeStore.getState().railTailEl === el) scopeStore.setState({ railTailEl: null }); };
+    },
+    [scopeStore],
+  );
+  const repos = useMemo(
+    () => (Array.isArray(cloud?.repos) ? cloud.repos.filter((repo) => typeof repo?.key === "string" && repo.key.trim()) : []),
+    [cloud?.repos],
+  );
+  const primaryRepo = repos[0] ?? null;
+  const extraRepos = useMemo(() => repos.slice(1), [repos]);
+  const accountLabel = useMemo(() => {
+    const account = typeof cloud?.account === "string" ? cloud.account.trim() : "";
+    const planTier = typeof cloud?.planTier === "string" ? cloud.planTier.trim() : "";
+    if (account && planTier) return `${account} (${planTier})`;
+    return account || planTier;
+  }, [cloud?.account, cloud?.planTier]);
+  const project = typeof cloud?.project === "string" ? cloud.project.trim() : "";
+  const disconnected = cloud?.status === "disconnected" || cloud?.status === "exited";
+  const connecting = cloud?.status === "connecting" || cloud?.status === "starting";
+  const cloudSession = useMemo(() => {
+    const details = [];
+    if (accountLabel) details.push({ label: cloud?.account ? t("Account") : t("Plan"), value: accountLabel });
+    if (project) details.push({ label: t("Project"), value: project });
+    return {
+      environment: cloud ? {
+        label: cloud.environmentName || t("Cloud"),
+        icon: disconnected ? "CloudSlash" : "Cloud",
+        place: "cloud",
+        kind: t("Cloud session"),
+        connection: disconnected ? "disconnected" : connecting ? "connecting" : undefined,
+        details: details.length > 0 ? details : undefined,
+      } : null,
+      folder: primaryRepo ? {
+        name: primaryRepo.key,
+        path: primaryRepo.key,
+        repoSlug: primaryRepo.key,
+        branch: primaryRepo.branch || undefined,
+      } : null,
+      extraFolders: extraRepos.map((repo) => ({
+        name: repo.key,
+        path: repo.key,
+        repoSlug: repo.key,
+        branch: repo.branch || undefined,
+      })),
+      branch: primaryRepo?.branch ? { name: primaryRepo.branch } : null,
+      worktree: null,
+      goal: null,
+      isLocal: false,
+    };
+  }, [cloud, disconnected, connecting, accountLabel, project, primaryRepo, extraRepos]);
+  const copyText = cloud?.copyText ?? host.copyText;
+  const onOpenExternal = cloud?.onOpenExternal;
+  const repoActions = useMemo(() => ({ onOpenExternal, copyText }), [onOpenExternal, copyText]);
+  const primaryRepoMenu = useMemo(
+    () => (primaryRepo ? cloudRepoMenuItems(primaryRepo.key, primaryRepo.branch, repoActions) : []),
+    [primaryRepo, repoActions],
+  );
+  const renderExtraFolder = useCallback((folder, trailing, after) => {
+    const slug = folder.repoSlug ?? folder.name;
+    const items = cloudRepoMenuItems(slug, folder.branch, repoActions);
+    return <RailFolderRow repository interactive={items.length > 0} trailing={trailing} after={after}>
+      <RepoNameChip
+        repoName={slug}
+        tooltip={t("Repository")}
+        tooltipDetail={folder.branch ? `${slug} · ${folder.branch}` : slug}
+        menuItems={items}
+        className="min-w-0 max-w-none text-primary"
+      />
+    </RailFolderRow>;
+  }, [repoActions]);
+  const branchMenuItems = useMemo(() => {
+    if (!primaryRepo?.key || !primaryRepo?.branch || typeof onOpenExternal !== "function") return undefined;
+    const url = cloudGitHubBranchUrl(primaryRepo.key, primaryRepo.branch);
+    if (!url) return undefined;
+    return [{ label: t("Open branch on GitHub"), separatorBefore: true, onSelect: () => onOpenExternal(url) }];
+  }, [primaryRepo?.key, primaryRepo?.branch, onOpenExternal]);
+  const computerNode = (accountLabel || project) ? (
+    <>
+      {accountLabel && (
+        <RailNamedRow name={cloud?.account ? t("Account") : t("Plan")}>
+          <span className="min-w-0 max-w-[70%] truncate text-end text-footnote text-primary">{accountLabel}</span>
+        </RailNamedRow>
+      )}
+      {project && (
+        <RailNamedRow name={t("Project")}>
+          <span className="min-w-0 max-w-[70%] truncate text-end text-footnote text-primary">{project}</span>
+        </RailNamedRow>
+      )}
+    </>
+  ) : undefined;
+  const canRunSlash = cloud?.status === "running" || cloud?.status === "connected" || cloud?.status === "working" || cloud?.status === "waitingForYou";
+  const slashDisabled = readOnly || !canRunSlash;
+  const cloudActionsNode = (cloud?.onOpenProjects || cloud?.onOpenResume) ? (
+    <>
+      {cloud.onOpenProjects && (
+        <RailRowButton
+          className={`${RAIL_ROW_BUTTON_CLASS} disabled:opacity-50 disabled:pointer-events-none`}
+          disabled={slashDisabled}
+          onClick={cloud.onOpenProjects}
+        >
+          <span className={RAIL_ICON_BOX_CLASS}><CdsIcon name="Folder" size="sm" /></span>
+          <span className="min-w-0 flex-1 truncate text-start text-primary">{t("Projects & repositories")}</span>
+          <span className="shrink-0 font-mono-ui text-caption text-muted-as-secondary">/projects</span>
+        </RailRowButton>
+      )}
+      {cloud.onOpenResume && (
+        <RailRowButton
+          className={`${RAIL_ROW_BUTTON_CLASS} disabled:opacity-50 disabled:pointer-events-none`}
+          disabled={slashDisabled}
+          onClick={cloud.onOpenResume}
+        >
+          <span className={RAIL_ICON_BOX_CLASS}><CdsIcon name="History" size="sm" /></span>
+          <span className="min-w-0 flex-1 truncate text-start text-primary">{t("Resume conversation")}</span>
+          <span className="shrink-0 font-mono-ui text-caption text-muted-as-secondary">/resume</span>
+        </RailRowButton>
+      )}
+    </>
+  ) : null;
+  const railNode = <SessionRail
+    session={cloudSession}
+    plan={NO_STEPS}
+    artifacts={NO_ARTIFACTS}
+    computer={computerNode}
+    repoMenuItems={primaryRepoMenu.length > 0 ? primaryRepoMenu : undefined}
+    renderExtraFolder={renderExtraFolder}
+    branchUrl={undefined}
+    branchMenuItems={branchMenuItems}
+    sessionKey={sessionRef.id}
+    environmentAction={!readOnly && cloud?.onEditEnvironment ? <RailEditEnvironmentButton onOpen={cloud.onEditEnvironment} /> : undefined}
+    saveEnvironment={cloudActionsNode}
+    contextSection={readOnly ? undefined : <SessionRailContext scopeStore={scopeStore} sessionRef={sessionRef} openConnectors={null} openSkills={null} openMemory={null} mcpToolOpener={NO_MCP_TOOL_OPENER} />}
+    tailRef={tailRef}
+    className={className} />;
+  return <RailFlatContextV4.Provider value={c}>
+    <SessionRailContextHostContext.Provider value={cloud?.context ?? null}>{railNode}</SessionRailContextHostContext.Provider>
+  </RailFlatContextV4.Provider>;
+}
+
 /** kit LazySessionRailHost's component: the QueryClient cO's git-info queries need, around the host view. */
 function SessionRailHost(props) {
-  return <QueryClientProvider client={fileBrowserQueryClient}><SessionRailHostView {...props} /></QueryClientProvider>;
+  return <QueryClientProvider client={fileBrowserQueryClient}>
+    {props.sessionRef?.type === "remote" ? <CloudSessionRailHostView {...props} /> : <SessionRailHostView {...props} />}
+  </QueryClientProvider>;
 }
 
 /** cf74bc599 fO's host stand-in (see the file header). Props are bH / jH's: sessionRef, scopeStore, readOnly, className. */

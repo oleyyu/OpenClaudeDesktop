@@ -2,7 +2,7 @@
 // Copy follows the 2.2553.1 legacy Preview pane (panes-tile-current.js G_/bv/N_/Vv/Jv).
 import { t } from "../electron/i18n/index.mjs";
 import { stripAnsi } from "./ansi-model.mjs";
-import { commandRowLabel } from "./command-row-model.mjs";
+import { commandItemLabel } from "./command-row-model.mjs";
 import { genericToolLabel, isGenericTool } from "./generic-tool-model.mjs";
 
 export const VIEWPORT_PRESETS = Object.freeze([
@@ -198,7 +198,7 @@ export function previewRunningToolLabel(items = []) {
     if (!["inProgress", "running"].includes(item?.status)) continue;
     let label = null;
     if (isGenericTool(item)) label = genericToolLabel(item, "busy");
-    else if (item.type === "commandExecution") label = commandRowLabel(item.command, "busy", item.description, item.source);
+    else if (item.type === "commandExecution") label = commandItemLabel(item, "busy");
     if (label?.label) return label.meta ? `${label.label} ${label.meta}` : label.label;
   }
   return null;

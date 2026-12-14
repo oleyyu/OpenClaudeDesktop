@@ -184,9 +184,11 @@ test('Workflow tool ids, slug, description (opt-in rule + size guideline) and la
   assert.match(tool.newRunId(), /^wf_[0-9a-f-]{12}$/); assert.match(tool.newTaskId(), /^w[0-9a-z]{8}$/);
   assert.equal(tool.workflowSlug('Review Changes!'), 'review-changes'); assert.equal(tool.workflowSlug('!!!'), 'workflow');
   const description = tool.workflowToolDescription({ sizeGuideline: 'small', sizeIsDefault: false });
-  assert.match(description, /ONLY when the user has explicitly opted into multi-agent orchestration/);
-  for (const phrase of ['"ultracode"', 'Ultracode is on', '"use a workflow"', '"fan out agents"', 'skill or slash command', 'named or saved workflow', 'roughly how much it would cost'])
+  assert.match(description, /ONLY call this tool when the user has explicitly opted into multi-agent orchestration/);
+  for (const phrase of ['"ultracode"', 'Ultracode is on', '"use a workflow"', '"fan out agents"', 'skill or slash command', 'named or saved workflow', 'how much it would roughly cost'])
     assert.ok(description.includes(phrase), phrase);
+  for (const section of ['review-changes', 'await pipeline(', '# Workflow authoring reference', '**Ultracode.**', 'DEFAULT TO pipeline()', 'Loop-until-budget', 'Adversarial verify', '## Resume'])
+    assert.ok(description.includes(section), section);
   assert.ok(description.endsWith('A workflow size guideline is configured for this session: small \u2014 keep workflows under 5 agents. This is a guideline, not a hard limit \u2014 follow it unless the user\'s prompt calls for a different scale.'));
   assert.ok(tool.workflowToolDescription({ sizeGuideline: 'medium', sizeIsDefault: true }).endsWith('The user can raise or remove it with "Dynamic workflow size" in Settings.'));
   assert.ok(!tool.workflowToolDescription({ sizeGuideline: 'unrestricted' }).includes('size guideline'));

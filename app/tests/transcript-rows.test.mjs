@@ -159,7 +159,76 @@ test('the transcript tail puts the mark outlet in the working line\'s grid cell;
   const transcript = fs.readFileSync(path.join(app, 'src/source-transcript.jsx'), 'utf8');
   assert.match(transcript, /<TranscriptRowsScope sessionKey=\{sessionKey\}/);
   const main = fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
-  assert.equal(main.split('turnScope={current ? { turnId: state.active[current], turnStats: state.turnStats?.[current], items: state.items[current], itemPhases: state.itemPhases?.[current] } : null}').length - 1, 1);
+  assert.equal(main.split('turnScope={current ? { codex: coreForEngine(boot?.core?.engine).id === "codex", turnId: state.active[current], turnStats: state.turnStats?.[current], items: state.items[current], itemPhases: state.itemPhases?.[current] } : null}').length - 1, 1);
+});
+
+test('Codex Code keeps the running tool in place beside a separate working line', async () => {
+  const { SourceTranscriptStatus } = await server.ssrLoadModule('/src/source-transcript-status.jsx');
+  const item = { id: 'c', turnId: 't', type: 'commandExecution', command: 'ls', status: 'inProgress' };
+  const scope = { codex: true, sessionKey: 's', turnId: 't', responding: true, items: [item] };
+  const tool = h(Session.SourceMessage, { item, sessionKey: 's', liveTail: true });
+  const status = h(SourceTranscriptStatus, { ...scope, ready: true, connected: true, running: true });
+  const html = inScope(h(React.Fragment, null, tool, status), scope);
+  assert.match(html, /data-state="busy"/);
+  assert.match(html, /data-testid="code-working-line"/);
+  const beforeStatus = html.split('data-testid="code-transcript-status"')[0];
+  assert.doesNotMatch(beforeStatus, /TurnStatusClayMark/);
+  assert.match(inScope(tool, { ...scope, codex: false }), /TurnStatusClayMark/);
+});
+
+test('Codex shows Thinking after a command until the next tool or answer', async () => {
+  const { SourceTranscriptStatus } = await server.ssrLoadModule('/src/source-transcript-status.jsx');
+  const base = { codex: true, sessionKey: 's', turnId: 't', responding: true };
+  const cmd = { id: 'c', turnId: 't', type: 'commandExecution', command: 'git status', status: 'completed' };
+  const running = { ...cmd, id: 'next', status: 'inProgress' };
+  const thought = { id: 'r', turnId: 't', type: 'reasoning', summary: [] };
+  const answer = { id: 'a', turnId: 't', type: 'agentMessage', text: 'OK' };
+  const scope = items => ({ ...base, items, itemPhases: { r: 'streaming', a: 'streaming' } });
+  const line = items => inScope(h(SourceTranscriptStatus, { ...scope(items), ready: true, connected: true, running: true }), scope(items));
+  const settled = inScope(h(Session.SourceMessage, { item: cmd, sessionKey: 's', liveTail: true }), scope([cmd, thought]));
+  assert.match(settled, /data-state="done"/);
+  assert.doesNotMatch(settled, /busy\|Running|TurnStatusClayMark/);
+  for (const items of [[cmd], [cmd, thought], [running, thought]]) {
+    const state = Model.transcriptLiveScope(scope(items));
+    assert.equal(state.turnLive, false);
+    assert.equal(state.lastTool, null);
+    assert.match(line(items), />Thinking</);
+  }
+  for (const items of [[running, cmd], [cmd, thought, running]]) {
+    assert.equal(Model.transcriptLiveScope(scope(items)).turnLive, true);
+    assert.doesNotMatch(line(items), />Thinking</);
+  }
+  assert.doesNotMatch(line([cmd, thought, answer]), />Thinking</);
+  const { ChatThinkingSurface } = await server.ssrLoadModule('/src/source-chat-thinking.jsx');
+  const chat = items => inScope(h(ChatThinkingSurface.Provider, { value: true },
+    h(SourceTranscriptStatus, { ...scope(items), ready: true, connected: true, running: true })), scope(items));
+  assert.match(chat([cmd, thought]), />Thinking…</);
+  assert.doesNotMatch(chat([cmd, thought, answer]), />Thinking…</);
+  assert.equal(Model.transcriptLiveScope({ ...scope([cmd]), responding: false }).modelThinking, false);
+  assert.equal(Model.transcriptLiveScope({ ...scope([cmd]), awaiting: true }).modelThinking, false);
+  assert.equal(Model.transcriptLiveScope({ ...scope([cmd]), codex: false }).turnLive, true);
+});
+
+test('non-Codex cores show Thinking in working line before any visible text output arrives', async () => {
+  const { SourceTranscriptStatus } = await server.ssrLoadModule('/src/source-transcript-status.jsx');
+  const base = { codex: false, sessionKey: 's', turnId: 't', responding: true };
+  const userMsg = { id: 'u', turnId: 't', type: 'userMessage', text: 'hello' };
+  const emptyAnswer = { id: 'e', turnId: 't', type: 'agentMessage', text: '   ' };
+  const textAnswer = { id: 'a', turnId: 't', type: 'agentMessage', text: 'Working on it.' };
+  const runningCmd = { id: 'c1', turnId: 't', type: 'commandExecution', command: 'ls', status: 'inProgress' };
+  const doneCmd = { id: 'c2', turnId: 't', type: 'commandExecution', command: 'ls', status: 'completed' };
+  const scope = items => ({ ...base, items, itemPhases: { e: 'streaming', a: 'streaming' } });
+  const line = items => inScope(h(SourceTranscriptStatus, { ...scope(items), ready: true, connected: true, running: true }), scope(items));
+
+  for (const items of [[], [userMsg], [userMsg, emptyAnswer], [userMsg, doneCmd]]) {
+    assert.equal(Model.transcriptLiveScope(scope(items)).modelThinking, true);
+    assert.match(line(items), />Thinking</);
+  }
+  assert.equal(Model.transcriptLiveScope(scope([userMsg, runningCmd])).modelThinking, false);
+  assert.equal(Model.transcriptLiveScope(scope([userMsg, textAnswer])).modelThinking, false);
+  assert.doesNotMatch(line([userMsg, textAnswer]), />Thinking</);
+  assert.equal(Model.transcriptLiveScope({ ...scope([userMsg]), responding: false }).modelThinking, false);
+  assert.equal(Model.transcriptLiveScope({ ...scope([userMsg]), awaiting: true }).modelThinking, false);
 });
 
 test('model: SDK tool names for the mark\'s activity, the live scope, the running candidate', () => {
@@ -293,6 +362,20 @@ test('a standalone tool row reads its label from c52b02f3f fn by SDK tool name',
   assert.match(row({ id: 'x', turnId: 't', type: 'commandExecution', command: 'false', status: 'failed', aggregatedOutput: 'boom' }), /data-state="failed"/);
   // The gate off: the host's classic row.
   assert.match(renderToStaticMarkup(h(Session.SourceMessage, { item: cmd, sessionKey: 's' })), /source-step-trigger/);
+});
+
+test('Codex command rows show descriptions during execution and inside an expanded command group', () => {
+  const git = { ...cmd, source: 'unifiedExecStartup', description: undefined, command: "/bin/zsh -lc 'git diff --stat'" };
+  const build = { ...git, id: 'c2', command: "/bin/bash -lc 'cd app && npm run build'" };
+  const row = item => strip(inScope(h(Session.SourceMessage, { item, sessionKey: 'codex', transcriptView: 'verbose' })));
+  assert.match(row({ ...git, status: 'inProgress', aggregatedOutput: null }), /Checking git diff/);
+  assert.match(row({ ...git, status: 'failed' }), /data-state="failed"[\s\S]*Check git diff/);
+  const group = row({ ...git, type: 'fileToolGroup', toolGroup: [git, build] });
+  assert.match(group, /Ran 2 commands/);
+  assert.match(group, /Checked git diff/);
+  assert.match(group, /Built project/);
+  assert.doesNotMatch(group, /Ran a command/);
+  assert.match(renderToStaticMarkup(h(Session.SourceMessage, { item: git, sessionKey: 'codex' })), /Checked git diff/);
 });
 
 test('a tool group is the original v2e: summary, diff counts, members as original rows over the original bodies', () => {

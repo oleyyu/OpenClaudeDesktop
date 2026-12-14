@@ -190,6 +190,42 @@ function changed(a, b) {
   );
 }
 
+export function itemBoundingRect(node) {
+  if (!node) return null;
+  const rect = node.getBoundingClientRect();
+  if (rect.height > 0 || rect.width > 0) return rect;
+  // Elements with `display: contents` (such as Code renderer turn wrappers)
+  // generate no layout box of their own, so getBoundingClientRect() returns
+  // all zeros; measure the union of their rendered element children instead.
+  let top = Infinity;
+  let bottom = -Infinity;
+  let left = Infinity;
+  let right = -Infinity;
+  for (
+    let child = node.firstElementChild;
+    child;
+    child = child.nextElementSibling
+  ) {
+    const childRect = itemBoundingRect(child);
+    if (!childRect || (childRect.height <= 0 && childRect.width <= 0)) continue;
+    if (childRect.top < top) top = childRect.top;
+    if (childRect.bottom > bottom) bottom = childRect.bottom;
+    if (childRect.left < left) left = childRect.left;
+    if (childRect.right > right) right = childRect.right;
+  }
+  if (bottom > top) {
+    return {
+      top,
+      bottom,
+      left,
+      right,
+      height: bottom - top,
+      width: Math.max(0, right - left),
+    };
+  }
+  return rect;
+}
+
 function measure(viewport, content, following) {
   if (following) {
     return {
@@ -211,10 +247,10 @@ function measure(viewport, content, following) {
     while (lo <= hi) {
       const mid = (lo + hi) >>> 1;
       let idx = mid;
-      let row = nodes[idx].getBoundingClientRect();
+      let row = itemBoundingRect(nodes[idx]);
       while (row.height <= 0 && idx < hi) {
         idx += 1;
-        row = nodes[idx].getBoundingClientRect();
+        row = itemBoundingRect(nodes[idx]);
       }
       if (row.height <= 0) {
         hi = mid - 1;
@@ -236,7 +272,7 @@ function measure(viewport, content, following) {
     let parent = probe?.parentElement;
     while (parent && parent !== content) {
       if (parent.dataset?.transcriptItemId !== undefined) {
-        const row = parent.getBoundingClientRect();
+        const row = itemBoundingRect(parent);
         if (row.height > 0 && row.bottom > bounds.top && row.top < bounds.bottom) {
           anchorNode = parent;
           anchorRect = row;
@@ -252,7 +288,7 @@ function measure(viewport, content, following) {
     }
   } else {
     for (const node of nodes) {
-      const row = node.getBoundingClientRect();
+      const row = itemBoundingRect(node);
       if (row.height > 0 && row.bottom > bounds.top && row.top < bounds.bottom) {
         anchor = {
           itemId: node.dataset.transcriptItemId,
@@ -391,10 +427,11 @@ export function useTranscriptScroll({ sessionKey, ready }) {
         const row = Array.from(content.querySelectorAll(ITEM)).find(
           (node) => node.dataset.transcriptItemId === saved.anchor.itemId,
         );
-        if (row) {
+        const rowRect = row ? itemBoundingRect(row) : null;
+        if (row && rowRect && rowRect.height > 0) {
           write(
             viewport.scrollTop +
-              row.getBoundingClientRect().top -
+              rowRect.top -
               viewport.getBoundingClientRect().top -
               saved.anchor.offset,
           );

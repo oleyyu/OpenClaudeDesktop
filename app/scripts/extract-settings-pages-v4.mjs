@@ -260,6 +260,10 @@ export const cuts = [
   // version. The settings window is always the desktop app (src/settings-pages-adapter.mjs useIsDesktopApp → true).
   { in: 'shared-55-BRv2XBP7.js', local: 'Be', name: 'useIsDesktopApp', features: ['window.navigator.userAgent', 'PH.set(i, o)'],
     contract: 'the desktop app: true (as the cowork-settings and sidebar-sections host answers)' },
+  // shared-0 wI (shared-92 ue): desktop app check read by shared-92 ob (default chat font → interface / --cds-font-sans)
+  // and Sb (default interface font → "system"). The settings window is always the desktop app, matching official Claude Desktop.
+  { in: 'shared-92-BOgyxePb.js', local: 'ue', name: 'isDesktopApp', features: ['window.claudeAppBindings', 'macintosh'],
+    contract: 'the desktop app: true (matches useIsDesktopApp; default chat font uses interface / --cds-font-sans and default interface font resolves to system)' },
   // shared-62 rP (export zl): useErrors() = useContext(ErrorsProvider); c8828a060 B calls addError when the MCP server list
   // fails to load. Host: the routines-shared host errors (src/source-routines-shared-adapters.jsx: host toasts).
   { in: 'c8828a060-CcxioRoe.js', local: 'O', name: 'useErrors', features: ['"Must be called within ErrorsProvider"'],

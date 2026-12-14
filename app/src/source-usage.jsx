@@ -55,7 +55,7 @@ export function UsageRow({row,value:shown,subRows=[],folded=false}) {
 // Daily table cells: a harness day key as "Sep 30" / "9月30日" in the app's locale (home-model formatDayKey, UTC so the key's day is kept;
 // any other text stays as data) and grouped token counts.
 const dayCell=key=>/^\d{4}-\d{2}-\d{2}$/.test(key)?formatDayKey(key,getLocale()):key;
-const tokenCount=value=>new Intl.NumberFormat(getLocale()).format(value);
+const TokenCell=({value})=>{const exact=t('{count} tokens',{count:formatTokenCount(value,getLocale())});return <td title={exact} aria-label={exact}>{compactTokens(value)}</td>;};
 // A core's token breakdown (account/usage/read `deepseek` or the core-neutral `breakdown`, usage-cost-model.mjs) in
 // the home stats tiles' language (source-home.css .sh-tile: alpha-2 surface, muted label, tabular value). Costs are
 // estimates in the source's currency; a source without prices (cost.priced false) shows tokens only.
@@ -240,8 +240,8 @@ export function LocalUsage({local,modelNames}) {
    <span className="su-legend-tokens" title={t('{count} tokens',{count:formatTokenCount(entry.tokens,getLocale())})}>{compactTokens(entry.tokens)}</span>
   </li>)}</ul>
   {local.daily.length>0&&<table className="su-daily"><caption className="su-local-caption">{t(local.dailyLabel)}</caption><thead><tr><th scope="col">{t('Date')}</th><th scope="col">{t('Tokens')}</th></tr></thead>
-   <tbody>{local.daily.map(bucket=><tr key={bucket.startDate}><td>{dayCell(bucket.startDate)}</td><td>{tokenCount(bucket.tokens)}</td></tr>)}</tbody>
-   <tfoot><tr><th scope="row">{t('All time')}</th><td>{tokenCount(local.total)}</td></tr></tfoot></table>}
+   <tbody>{local.daily.map(bucket=><tr key={bucket.startDate}><td>{dayCell(bucket.startDate)}</td><TokenCell value={bucket.tokens}/></tr>)}</tbody>
+   <tfoot><tr><th scope="row">{t('All time')}</th><TokenCell value={local.total}/></tr></tfoot></table>}
  </section>;
 }
 // A core's daily token usage that failed to load. One state per section (Claude's usage page never shows raw backend
@@ -316,8 +316,8 @@ export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,en
     onConsume={consumeResetCredit} refreshing={busy} onConsumed={()=>{setBusy(true);setFailure('');setRevision(r=>r+1);}}/>}
    {creditGroups.map(entry=><CreditsSection key={entry.key} entry={entry}/>)}
    {/* The bridge's daily buckets, newest first over the last 30 days (catalog Rfvi9/BMNS), with the all-time total. */}
-   {!cost&&daily.length>0&&<section className="su-section" aria-label={t('Daily token usage')}><h3 className="text-heading-semibold">{t(dailyLabel)}</h3><table className="su-daily"><thead><tr><th scope="col">{t('Date')}</th><th scope="col">{t('Tokens')}</th></tr></thead><tbody>{daily.map((bucket,index)=><tr key={`${bucket.startDate}:${index}`}><td>{dayCell(bucket.startDate)}</td><td>{tokenCount(bucket.tokens)}</td></tr>)}</tbody>
-    {lifetimeTokens!==null&&<tfoot><tr><th scope="row">{t('All time')}</th><td>{tokenCount(lifetimeTokens)}</td></tr></tfoot>}</table></section>}
+   {!cost&&daily.length>0&&<section className="su-section" aria-label={t('Daily token usage')}><h3 className="text-heading-semibold">{t(dailyLabel)}</h3><table className="su-daily"><thead><tr><th scope="col">{t('Date')}</th><th scope="col">{t('Tokens')}</th></tr></thead><tbody>{daily.map((bucket,index)=><tr key={`${bucket.startDate}:${index}`}><td>{dayCell(bucket.startDate)}</td><TokenCell value={bucket.tokens}/></tr>)}</tbody>
+    {lifetimeTokens!==null&&<tfoot><tr><th scope="row">{t('All time')}</th><TokenCell value={lifetimeTokens}/></tr></tfoot>}</table></section>}
    {local&&<LocalUsage local={local} modelNames={usageModelNames(models)}/>}
   </>}
   {(failure||data?.error)&&<p className="su-error" role="alert">{usageErrorText(failure||data.error)}{failure&&data?' '+t('Showing the previous usage snapshot.'):''}</p>}

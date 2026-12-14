@@ -200,7 +200,7 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
      }
     }
     if(item.type==='subAgentActivity'&&typeof item.agentThreadId==='string'&&item.agentThreadId){
-     if(!parents.has(item.agentThreadId))setMap(parents,item.agentThreadId,p.threadId);
+     if(item.kind==='started'&&!parents.has(item.agentThreadId))setMap(parents,item.agentThreadId,p.threadId);
      if(item.kind==='started')setMap(activeSubagents,item.agentThreadId,p.threadId);
      else if(item.kind==='completed'||item.kind==='interrupted')delMap(activeSubagents,item.agentThreadId);
     }

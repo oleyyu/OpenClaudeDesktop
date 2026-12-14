@@ -43,6 +43,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error' });
   const i18n = await server.ssrLoadModule('/electron/i18n/index.mjs');
   i18n.setLocale?.('en-US');
+  i18n.setAssistantName('Claude'); // Match the official copy asserted below, independent of the default core.
   C = await server.ssrLoadModule('/src/source-code-transcript.jsx');
   // After the modules loaded (their module-load code runs as in a renderer without a window).
   globalThis.document ??= { body: { nodeType: 1 }, head: { appendChild() {}, querySelector: () => null }, createElement: () => ({ relList: { supports: () => false }, setAttribute() {}, style: {} }),
@@ -296,4 +297,15 @@ test('consecutive assistant entries (no user prompt in between) get the 20px ite
   // Consecutive assistant entries (t2 after t1, t3 after t2) carry data-row-gap="item" with !mt-5 so TurnStatus -my-pad-xs rows do not touch or overlap.
   assert.match(html, /<div data-row-gap="item" class="\[&amp;&gt;\[data-transcript-row\]\]:!mt-5 \[&amp;&gt;\[data-transcript-row\]:has\(&gt;\[data-turn-key\]&gt;\*&gt;\[data-turn-mark-left-empty\]\)\]:!mt-0" data-transcript-item-id="e1" data-code-message-menu=""/);
   assert.match(html, /<div data-row-gap="item" class="\[&amp;&gt;\[data-transcript-row\]\]:!mt-5 \[&amp;&gt;\[data-transcript-row\]:has\(&gt;\[data-turn-key\]&gt;\*&gt;\[data-turn-mark-left-empty\]\)\]:!mt-0" data-transcript-item-id="e3" data-code-message-menu=""/);
+});
+
+test('SSR: Codex activity renders a Task for the child without copying its output', async () => {
+  const { withAgentSpawns, agentAggregateView } = await import('../src/agent-model.mjs');
+  const { codeSubagents } = await import('../src/code-transcript-entries.mjs');
+  const activity = { type:'subAgentActivity', id:'call-one', turnId:'t1', kind:'started', agentThreadId:'c', agentPath:'/root/check_layout' };
+  const items = withAgentSpawns([ITEMS[0], activity], 's1');
+  const state = {active:{c:'child-turn'}, items:{c:[{type:'agentMessage',text:'child only'}]}};
+  const html = strip(render({items, subagents:codeSubagents(items, item => agentAggregateView(state, item))}));
+  assert.match(html, /check_layout/);
+  assert.doesNotMatch(html, /child only/);
 });

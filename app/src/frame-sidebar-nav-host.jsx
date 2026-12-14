@@ -90,6 +90,7 @@ export function mirrorNavPins(starredIds) {
   observedNavPins = now;
   if (!before || !publishedSessions) return;
   for (const id of new Set([...before, ...now])) {
+    if (String(id).startsWith("cloud:")) continue;
     const pinned = now.has(id);
     if (before.has(id) === pinned) continue;
     const record = publishedSessions.get(id);
@@ -142,9 +143,10 @@ function useNavShortcut(id) {
 // ---- route: the official pathname of main.jsx's route ---------------------------------------------------------------
 // Desktop routes of 4.16336.0 (generated nav: "/epitaxy" Code home, `/epitaxy/${id}` a Code session, "/new" a new chat,
 // `/chat/${id}` a chat, "/code/routines", "/customize", "/projects", "/cowork-artifact").
-export function officialPathname({ mode, section = null, current = null, routineId = null } = {}) {
+export function officialPathname({ mode, section = null, current = null, routineId = null, cloudSessionId = null } = {}) {
   if (mode === "code") {
     if (section === "routines") return routineId ? `/code/routines/${encodeURIComponent(routineId)}` : "/code/routines";
+    if (!current && cloudSessionId) return `/epitaxy/cloud/${encodeURIComponent(cloudSessionId)}`;
     return current ? `/epitaxy/${encodeURIComponent(current)}` : "/epitaxy";
   }
   if (section === "customize") return "/customize";
@@ -279,7 +281,10 @@ export function syncUnread(metadata) {
 officialUnreadStore.subscribe((state, previous) => {
   if (mirroring) return;
   // electron/sidebar-read-state.cjs: explicitUnread = unread && !automatic.
-  const write = (id, patch, options) => { try { void Promise.resolve(live?.updateSessionMetadata?.(id, patch, options)).catch(() => {}); } catch {} };
+  const write = (id, patch, options) => {
+    if (String(id).startsWith("cloud:")) return;
+    try { void Promise.resolve(live?.updateSessionMetadata?.(id, patch, options)).catch(() => {}); } catch {}
+  };
   const now = new Set(state.unreadIds), explicit = new Set(state.explicitUnreadIds), before = new Set(previous.unreadIds), wasExplicit = new Set(previous.explicitUnreadIds);
   for (const id of before) if (!now.has(id)) write(id, { unread: false });
   for (const id of now) if (!before.has(id) || explicit.has(id) !== wasExplicit.has(id)) write(id, { unread: true }, { automatic: !explicit.has(id) });
@@ -325,8 +330,16 @@ let publishedSessions = null; // Map sessionId -> record of the last list the br
 const sessionListeners = new Set();
 let initWaiters = [];
 const sessionListError = () => Object.assign(Error("frame-sidebar-nav: the local session list did not load"), { name: "LocalSessionsLoadError" });
+function mergedLocalSessions(value) {
+  const local = Array.isArray(value?.localSessions) ? value.localSessions : [];
+  const cloud = Array.isArray(value?.cloudLocalSessions) ? value.cloudLocalSessions : [];
+  return cloud.length ? [...local, ...cloud] : local;
+}
+function effectiveLocalState(value) {
+  return (value?.cloudLocalSessions?.length ?? 0) > 0 ? "loaded" : (value?.localSessionsState ?? "loading");
+}
 function waitForInitialization() {
-  const state = live?.localSessionsState;
+  const state = effectiveLocalState(live);
   if (state === "loaded" && publishedSessions !== null) return Promise.resolve();
   if (state === "failed") return Promise.reject(sessionListError());
   return new Promise((resolve, reject) => initWaiters.push({ resolve, reject }));
@@ -339,10 +352,17 @@ function emitSessionEvent(event) {
 const sameSessionRecord = (a, b) => Object.keys({ ...a, ...b }).every((key) => Object.is(a[key], b[key]));
 // FrameSidebarNavHost's effect, after each commit of main.jsx's value (exported for the node test of the bridge).
 export function syncLocalSessions(value) {
-  const state = value?.localSessionsState;
+  const state = effectiveLocalState(value);
   if (state === "failed" && publishedSessions === null) { for (const waiter of initWaiters.splice(0)) waiter.reject(sessionListError()); return; }
-  if (state !== "loaded") return;
-  const next = new Map((value.localSessions ?? []).map((record) => [record.sessionId, record]));
+  if (state !== "loaded") {
+    if (publishedSessions !== null && [...publishedSessions.keys()].some((id) => String(id).startsWith("cloud:"))) {
+      publishedSessions = new Map([...publishedSessions].filter(([id]) => !String(id).startsWith("cloud:")));
+      loadGeneration++;
+      emitSessionEvent({ type: "initialized", sessionId: "", loadGeneration });
+    }
+    return;
+  }
+  const next = new Map(mergedLocalSessions(value).map((record) => [record.sessionId, record]));
   const previous = publishedSessions;
   publishedSessions = next;
   syncNavPins(previous, next);
@@ -605,7 +625,9 @@ export const HOST_ANSWERS = {
   // Multi-core sidebar: shared-57 rC (official `() => void 0`), the session row's vmMark (its nameSuffix): main.jsx's core logo
   // for the row while the Code list holds several cores' sessions, else the official undefined.
   // Grouped by core (Group by › Core), each section is one core's: its rows go without the logo.
-  sessionVmMark: ["host", (sessionId) => (navGroups?.coreGroupsOn?.() ? undefined : live?.sessionCoreMark?.(sessionId))],
+  sessionVmMark: ["host", (sessionId) => (navGroups?.coreGroupsOn?.() && !String(sessionId).startsWith("cloud:") ? undefined : live?.sessionCoreMark?.(sessionId))],
+  // shared-57 jx: the current official sidebar always shows a running row as the pulsing dot, never the shimmering title.
+  sidebarWorkingLook: ["host", () => "still"],
   // defineLazyEntry (shared-123 W$) is sliced now (the official lazy-entry runtime: {Component, handle, annotateOpen} over
   // shared-92 cg); the lazy entries' load (below, LAZY.load / the generator's lazyEntry kinds) rejects with ChunkLoadError,
   // so W$ takes each entry's official failure branch (loading "no-ui" + onChunkError "fail-open": nothing drawn).
@@ -685,7 +707,7 @@ export function FrameSidebarNavHost({ value, children }) {
   const pathname = officialPathname(value);
   useLayoutEffect(() => { publishPath(pathname); }, [pathname]);
   // The LocalSessions bridge's load / events follow main.jsx's list after commit (syncLocalSessions above).
-  useEffect(() => { syncLocalSessions(value); }, [value.localSessionsState, value.localSessions]);
+  useEffect(() => { syncLocalSessions(value); }, [value.localSessionsState, value.localSessions, value.cloudLocalSessions]);
   useEffect(() => { syncAgentSessions(value); }, [value.localSessionsState, value.agentSessions]);
   useEffect(() => { syncSupportedFeatures(value.supportedFeatures); }, [value.supportedFeatures]);
   useEffect(() => { syncUnread(value.sessionMetadata); syncCoworkReadState(value.sessionMetadata); }, [value.sessionMetadata]);

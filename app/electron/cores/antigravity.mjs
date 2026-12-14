@@ -31,6 +31,8 @@ export default Object.freeze({
     structuredOutput: false, sideQuestion: true, sandboxNetwork: "always",
     // Antigravity runs dynamic workflows natively (`run_workflow`); the bridge projects them into OpenClaude's Workflow UI.
     modelWorkflows: true,
+    // Antigravity CLI supports Google-managed cloud sessions via `agy --remote-agent` (personal Google AI Pro / Ultra).
+    remoteAgents: true,
     // Keep rarely used OpenClaude tool groups behind `load_tools` to trim per-session prompt tokens. agy sends every tool
     // definition with each model request; besides the usual groups, these wait too (about 10k characters): the Terminal
     // pane's tools, the user's other sessions, Reveal/Open in editor and PushNotification. agy (1.5.21) re-lists on

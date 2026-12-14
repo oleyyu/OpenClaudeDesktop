@@ -12,6 +12,7 @@ import { bindEnvironmentStars, localEnvironmentAvailable, toggleEnvironmentStar 
 import { StartMessage, useStartIntl } from './source-code-start-adapters.jsx';
 import { isMacPlatform, presetChordTarget, presetShortcut } from './shortcuts-dialog-model.mjs';
 import { OPEN_LAYER_SELECTOR } from './pane-keys-model.mjs';
+import { ANTIGRAVITY_CLOUD_DEFAULT_LABEL, ANTIGRAVITY_CLOUD_STAR_KEY, cloudEnvironmentSubtitle } from '../electron/antigravity-cloud-model.mjs';
 import './source-environment-menu.css';
 
 // (W14-code r8 css8-classic-context-row-dead, E95: SourceLocalEnvironmentMenu, the classic context row's Local pill menu,
@@ -21,6 +22,8 @@ const noop = () => {};
 // The picker's places in T2's order: local and SSH presets by lastUsedAt, newest first (as SourceSavedEnvironmentMenu).
 const sortedPlaces = environments => environments.filter(row => ['local', 'ssh'].includes(row.target?.kind ?? 'local'))
   .toSorted((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0));
+const sortedCloudPlaces = environments => environments.filter(row => row.target?.kind === 'cloud')
+  .toSorted((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0));
 
 /**
  * W14-code r3 r3-shared-02: cc43287c9 h2's `mr` (the places a ⌘⌥1…9 chord picks, in the menu's order), local transport:
@@ -29,21 +32,41 @@ const sortedPlaces = environments => environments.filter(row => ['local', 'ssh']
  * Fn = 1). A place is {key, name, selected, pick} (vr: Ua / Ja(ne) / gr / _r; yr: w8(e) / e.name / e.id === selectedId /
  * onSelect(e.id)). No cloud, bridge, pool, WSL or SSH host places here.
  */
-export function environmentChordPlaces({ environments = [], starred = [], selectedId, onSelect = noop, onLocal = noop, computerName, computerAvailable = true }) {
+export function environmentChordPlaces({
+  environments = [],
+  starred = [],
+  selectedId,
+  onSelect = noop,
+  onLocal = noop,
+  onCloud = noop,
+  cloudEnabled = false,
+  cloudSelected = false,
+  cloudName = ANTIGRAVITY_CLOUD_DEFAULT_LABEL,
+  computerName,
+  computerAvailable = true,
+}) {
   const items = sortedPlaces(environments);
+  const cloudItems = cloudEnabled ? sortedCloudPlaces(environments) : [];
+  const allItems = cloudItems.length > 0 ? [...items, ...cloudItems] : items;
   const places = [], keys = new Set();
   const add = place => { if (!keys.has(place.key)) { keys.add(place.key); places.push(place); } };
-  const computer = { key: thisComputerStarKey, name: computerName, selected: !selectedId, pick: computerAvailable ? onLocal : null };
+  const computer = { key: thisComputerStarKey, name: computerName, selected: !selectedId && !cloudSelected, pick: computerAvailable ? onLocal : null };
+  const cloudDefault = { key: ANTIGRAVITY_CLOUD_STAR_KEY, name: cloudName, selected: !selectedId && cloudSelected, pick: onCloud };
   const environment = item => ({ key: environmentPresetKey(item), name: item.name, selected: item.id === selectedId, pick: () => onSelect(item.id) });
   for (const key of starred) {
     const id = key.slice(key.indexOf(':') + 1);
-    const item = key.startsWith('preset:') || key.startsWith('machine-preset:') ? items.find(entry => entry.id === id) : undefined;
+    const item = key.startsWith('preset:') || key.startsWith('machine-preset:') ? allItems.find(entry => entry.id === id) : undefined;
     if (key === thisComputerStarKey) { if (computerAvailable) add(computer); }
+    else if (cloudEnabled && key === ANTIGRAVITY_CLOUD_STAR_KEY) add(cloudDefault);
     else if (item) add(environment(item));
   }
   const starredKeys = new Set(keys);
   add(computer);
   for (const item of items.filter(entry => !starredKeys.has(environmentPresetKey(entry))).slice(0, 1)) add(environment(item));
+  if (cloudEnabled) {
+    add(cloudDefault);
+    for (const item of cloudItems) add(environment(item));
+  }
   return places;
 }
 
@@ -70,10 +93,21 @@ function otherLayerOpen(doc, ownPopup) {
  * The places are environmentChordPlaces over `environments` / `starred` / `selectedId` (onSelect, onLocal pick them).
  * `menu`: {rootPopup() (the open picker popup or null), close()}.
  */
-export function useEnvironmentChords({ environments, starred, selectedId, onSelect, onLocal, onNew, shortcutsActive = false, namingActive = false, menu }) {
+export function useEnvironmentChords({ environments, starred, selectedId, onSelect, onLocal, onCloud = noop, cloudEnabled = false, cloudSelected = false, onNew, shortcutsActive = false, namingActive = false, menu }) {
   const intl = useStartIntl();
   // un: This computer is always available and never locked here (EnvironmentPickerBody's `available`, `locked={false}`).
-  const places = environmentChordPlaces({ environments, starred, selectedId, onSelect, onLocal, computerName: thisComputerLabel(intl) });
+  const places = environmentChordPlaces({
+    environments,
+    starred,
+    selectedId,
+    onSelect,
+    onLocal,
+    onCloud,
+    cloudEnabled,
+    cloudSelected,
+    cloudName: intl.formatMessage({ defaultMessage: ANTIGRAVITY_CLOUD_DEFAULT_LABEL }),
+    computerName: thisComputerLabel(intl),
+  });
   const mac = isMacPlatform();
   const shortcutAt = index => (shortcutsActive && index < 9 ? presetShortcut(index, mac) : undefined);
   const newShortcut = shortcutsActive ? presetShortcut('new', mac) : undefined;
@@ -148,7 +182,7 @@ const PICKER_POPUP_CLASS = 'environment-picker-popup min-w-[260px]';
  * environment.
  * `popup` are the SourceMenu.Popup props the opener supplies (anchor, side, align, label, onClose).
  */
-export function SourceSavedEnvironmentMenu({ popup = {}, environments = [], starred = [], selectedId, onSelect, onStar, onEdit, onCreate, onLocal, onVariables, folders, error, chords }) {
+export function SourceSavedEnvironmentMenu({ popup = {}, environments = [], starred = [], selectedId, onSelect, onStar, onEdit, onCreate, onLocal, onCloud = noop, cloudEnabled = false, cloudSelected = false, onVariables, folders, error, chords }) {
   // XB: the starred store is the saved-environments file; the open picker binds its star op for Zr (k0 / This computer).
   bindEnvironmentStars(onStar);
   const intl = useStartIntl();
@@ -160,27 +194,47 @@ export function SourceSavedEnvironmentMenu({ popup = {}, environments = [], star
     const rows = new Map(sorted.map(row => [row.id, row]));
     return order.flatMap(id => { const row = rows.get(id); return row ? [{ id: row.id, icon: 'Laptop', name: row.name, target: row.target }] : []; });
   }, [order, sorted]);
+  const cloudItems = useMemo(() => (cloudEnabled
+    ? sortedCloudPlaces(environments).map(row => ({ id: row.id, icon: 'Cloud', name: row.name, target: row.target }))
+    : []), [cloudEnabled, environments]);
   return <EnvironmentSearchablePopup {...popup} className={PICKER_POPUP_CLASS}
     searchLabel={intl.formatMessage({ defaultMessage: 'Search environments…', id: 'FNP5kSfpMQ' })}>
-    {query => <EnvironmentPickerBody query={query} items={items} starred={starred} selectedId={selectedId} onSelect={onSelect} onEdit={onEdit}
-      onCreate={onCreate} onLocal={onLocal} onVariables={onVariables} folders={folders} error={error} chords={chords} />}
+    {query => <EnvironmentPickerBody query={query} items={items} cloudItems={cloudItems} cloudEnabled={cloudEnabled} cloudSelected={cloudSelected}
+      starred={starred} selectedId={selectedId} onSelect={onSelect} onEdit={onEdit} onCreate={onCreate} onLocal={onLocal} onCloud={onCloud}
+      onVariables={onVariables} folders={folders} error={error} chords={chords} />}
   </EnvironmentSearchablePopup>;
 }
 
 /** h2's body inside the open SearchablePopup for one query (exported for the source tests). */
-export function EnvironmentPickerBody({ query, items, starred, selectedId, onSelect, onEdit, onCreate, onLocal, onVariables, folders, error, chords }) {
+export function EnvironmentPickerBody({ query, items, cloudItems = [], cloudEnabled = false, cloudSelected = false, starred, selectedId, onSelect, onEdit, onCreate, onLocal, onCloud = noop, onVariables, folders, error, chords }) {
   const popup = useMenuPopup();
   const intl = useStartIntl();
   // Un: close the picker (a row's edit and New environment close it before opening their dialog).
   const closeMenu = () => popup?.close('item-click');
-  const environments = { items, selectedId: selectedId ?? undefined, onSelect, onEdit, onNew: onCreate };
+  const allItems = cloudEnabled && cloudItems.length > 0 ? [...items, ...cloudItems] : items;
+  const environments = { items: allItems, selectedId: selectedId ?? undefined, onSelect, onEdit, onNew: onCreate };
   // Kn: e2 for the start page (grouped; Mt: the local environment is available and not locked). The settings action
   // shows once this machine has variables of its own (LR inside e2).
-  const computerSelected = !selectedId;
+  const computerSelected = !selectedId && !cloudSelected;
   const thisComputer = <EnvironmentPickerComputer grouped inStartPage checked={computerSelected} shortcut={chords?.shortcutFor(thisComputerStarKey)} available desktopOnlyHint={false}
     locked={false} downloadCta={false} onDownload={noop} onPick={computerSelected ? noop : onLocal}
     settingsOffered={localEnvironmentAvailable()} machineVarsQueried onOpenSettings={onVariables}
     star={<EnvironmentStarAction starred={starred.includes(thisComputerStarKey)} onToggle={() => toggleEnvironmentStar(thisComputerStarKey)} />} />;
+  const cloudDefaultLabel = intl.formatMessage({ defaultMessage: ANTIGRAVITY_CLOUD_DEFAULT_LABEL });
+  const cloudGroupLabel = intl.formatMessage({ defaultMessage: 'Cloud' });
+  const antigravityCloud = cloudEnabled ? (
+    <SourceMenu.Item
+      icon="Cloud"
+      data-testid="env-picker-antigravity-cloud"
+      checked={cloudSelected}
+      checkedRole="radio"
+      shortcut={chords?.shortcutFor(ANTIGRAVITY_CLOUD_STAR_KEY)}
+      onClick={cloudSelected ? noop : onCloud}
+      trailing={<EnvironmentStarAction starred={starred.includes(ANTIGRAVITY_CLOUD_STAR_KEY)} onToggle={() => toggleEnvironmentStar(ANTIGRAVITY_CLOUD_STAR_KEY)} />}
+    >
+      {cloudDefaultLabel}
+    </SourceMenu.Item>
+  ) : null;
   // Kr(e, t): an environment row, with its chord (Ar(w8(e))) unless it sits in More (`t = !1`).
   const row = (item, chord = true) => <EnvironmentPickerRow key={item.id} item={item} environments={environments} closeMenu={closeMenu}
     starred={starredIncludes(starred, environmentStarKeys(item))} shortcut={chord ? chords?.shortcutFor(environmentPresetKey(item)) : undefined} />;
@@ -188,18 +242,32 @@ export function EnvironmentPickerBody({ query, items, starred, selectedId, onSel
     // dr: the matching places, else p2.
     const matches = name => (name ?? '').toLowerCase().includes(query);
     const computer = matches(thisComputerLabel(intl));
-    if (!items.some(item => matches(item.name)) && !computer) return <EnvironmentPickerNoMatches />;
+    const cloudWordMatch = matches('cloud') || matches(cloudGroupLabel);
+    const cloudDefaultMatch = cloudEnabled && (matches(cloudDefaultLabel) || cloudWordMatch);
+    const matchingCloud = cloudEnabled
+      ? cloudItems.filter(item => matches(item.name) || matches(cloudEnvironmentSubtitle(item)) || cloudWordMatch)
+      : [];
+    const localMatch = items.some(item => matches(item.name));
+    if (!localMatch && !computer && !cloudDefaultMatch && matchingCloud.length === 0) return <EnvironmentPickerNoMatches />;
     return <>
       {computer && thisComputer}
       <EnvironmentPickerRows kind="local" environments={environments} closeMenu={closeMenu} starred={starred} query={query} placesFollow={false} />
+      {cloudDefaultMatch && antigravityCloud}
+      {matchingCloud.map(item => row(item, false))}
     </>;
   }
   // Xt: the starred places, deduplicated by their listed key (a2 for an environment).
   const listed = [], keys = new Set();
   for (const key of starred) {
     const id = key.slice(key.indexOf(':') + 1);
-    const item = key.startsWith('preset:') || key.startsWith('machine-preset:') ? items.find(entry => entry.id === id) : undefined;
-    const entry = key === thisComputerStarKey ? { key, kind: 'computer' } : item ? { key: environmentPresetKey(item), kind: 'environment', item } : null;
+    const item = key.startsWith('preset:') || key.startsWith('machine-preset:') ? allItems.find(entry => entry.id === id) : undefined;
+    const entry = key === thisComputerStarKey
+      ? { key, kind: 'computer' }
+      : (cloudEnabled && key === ANTIGRAVITY_CLOUD_STAR_KEY)
+        ? { key, kind: 'cloud-default' }
+        : item
+          ? { key: environmentPresetKey(item), kind: 'environment', item }
+          : null;
     if (entry && !keys.has(entry.key)) { keys.add(entry.key); listed.push(entry); }
   }
   // tn / nn: the first environment not starred stays in the group; More holds the rest (starred ones included).
@@ -209,7 +277,9 @@ export function EnvironmentPickerBody({ query, items, starred, selectedId, onSel
     {listed.length > 0 && <>
       <SourceMenu.Group>
         <SourceMenu.GroupLabel><StartMessage defaultMessage="Starred" id="V7cUPvWFo3" /></SourceMenu.GroupLabel>
-        {listed.map(entry => <Fragment key={entry.key}>{entry.kind === 'computer' ? thisComputer : row(entry.item)}</Fragment>)}
+        {listed.map(entry => <Fragment key={entry.key}>
+          {entry.kind === 'computer' ? thisComputer : entry.kind === 'cloud-default' ? antigravityCloud : row(entry.item, true)}
+        </Fragment>)}
       </SourceMenu.Group>
       <SourceMenu.Separator />
     </>}
@@ -227,6 +297,14 @@ export function EnvironmentPickerBody({ query, items, starred, selectedId, onSel
         </SourceMenu.Popup>
       </SourceMenu.Submenu>}
     </SourceMenu.Group>
+    {cloudEnabled && <>
+      <SourceMenu.Separator />
+      <SourceMenu.Group>
+        <SourceMenu.GroupLabel>{cloudGroupLabel}</SourceMenu.GroupLabel>
+        {antigravityCloud}
+        {cloudItems.map(item => row(item, true))}
+      </SourceMenu.Group>
+    </>}
     {error && <div className="text-footnote text-danger" role="alert">{error}</div>}
     <EnvironmentPickerNew environments={environments} closeMenu={closeMenu} shortcut={chords?.newShortcut} />
   </>;

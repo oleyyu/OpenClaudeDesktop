@@ -1328,3 +1328,21 @@ test('XCONTRACT-07 renderer: connectorActions forwards cwd when provided and omi
     assert.deepEqual(calls, [{ operation: 'mcp-remove', name: 'userSrv', threadId: null }]);
   });
 });
+
+test('Codex activity: View transcript opens the child from the mounted Background tasks pane', async () => {
+  const item = { type:'subAgentActivity', id:'call-1', kind:'started', agentThreadId:'child', agentPath:'/root/layout' };
+  const state = reduce(emptyState, ev('item/completed', {threadId:'parent', turnId:'t', item}));
+  await withMountedDom(async ({root, container}) => {
+    let opened;
+    await act(async () => {
+      root.render(h(BgTasksUi.SourceBackgroundTasks, {
+        sessionId:'parent', tasks:backgroundTasks(state, 'parent'), desktop:null,
+        onOpen:(source, threadId) => { opened = [source.id, source.senderThreadId, threadId]; },
+      }));
+    });
+    const button = findButtonByText(container, 'View transcript');
+    assert.ok(button);
+    await act(async () => reactProps(button).onClick({currentTarget:button}));
+    assert.deepEqual(opened, ['call-1', 'parent', 'child']);
+  });
+});

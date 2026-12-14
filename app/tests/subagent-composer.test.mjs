@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

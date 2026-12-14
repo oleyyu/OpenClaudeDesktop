@@ -16,6 +16,9 @@
 // command names, character classes) are the contract itself and are reproduced
 // as data, because a different table would render a different string.
 
+import { describeShellCommand } from "../../harness/packages/opencode-bridge/src/shell-description.js";
+import { displayCommand } from "./shell-command-model.mjs";
+
 const MAX_LENGTH = 8192;
 const MAX_WORDS = 4;
 const MAX_PATH = 512;
@@ -246,6 +249,21 @@ export function carriesCredentials(command) {
     }
   }
   return false;
+}
+
+// Codex reports a shell invocation without a Bash description. Derive the
+// label only for display, leaving command, approvals and copy text intact.
+export function commandDescription({ command, description, source, shell }) {
+  if (typeof description === "string" && description.trim()) return description;
+  // Bridge items declare their shell and already handle descriptions.
+  if (shell || source === "userShell") return null;
+  const { text, raw } = displayCommand(command);
+  // Older records can omit the source but retain the login-shell wrapper.
+  if (!raw && source !== "agent" && source !== "unifiedExecStartup" && source !== "unifiedExecInteraction") return null;
+  if (text.length > MAX_LENGTH || touchesSensitivePath(text) || carriesCredentials(text)) return null;
+  const label = describeShellCommand(text);
+  if (!label || label.length > 100 || stripInvisible(label) !== label || hasOpaqueToken(label)) return null;
+  return label;
 }
 
 /**

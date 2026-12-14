@@ -64,6 +64,31 @@ test('real hosted child copies the engine artifact intact after release while li
 
 test('resume reuses only actual persisted agent results and invalidates changed prompts',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'workflow-journal-'));try{const file=path.join(dir,'journal.jsonl');let calls=0;const run=async(source)=>{const journal=new Journal(file,{reuse:true});await journal.load();return runBody(source,{journal,runAgent:async()=>{calls++;return 'real-result';}});};assert.equal(await run('return await agent("same");'),'real-result');assert.equal(await run('return await agent("same");'),'real-result');assert.equal(calls,1);await run('return await agent("changed");');assert.equal(calls,2);}finally{await fs.rm(dir,{recursive:true,force:true});}});
 
+test('Codex workflow agents report active descriptions without persisting raw commands',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'workflow-description-'));
+ const {fork}=await import('node:child_process');
+ const seen=[];
+ const server=service.createWorkflowService({
+  root:path.join(root,'runs'),getConfig:()=>({threadIds:['t'],cwd:root,dynamicWorkflows:true}),
+  emit:({run})=>{
+   const agent=run.workflowProgress.find(p=>p.type==='workflow_agent');
+   if(agent?.activeCommandDescription)seen.push([agent.label,agent.activeCommandDescription]);
+  },
+  command:path.resolve('tests/fixtures/workflow-server.cjs'),version:'test',
+  spawn:(file,args,options)=>fork(file,args,{...options,env:{...options.env,CODEX_HOME:path.join(root,'codex-home')}})
+ });
+ try{
+  const file=path.join(root,'live.workflow.js');
+  await fs.writeFile(file,'export const meta={name:"fixture",description:"Workflow fixture"}; return await agent("COMMANDS",{label:"Review"});');
+  let run=await server.start({threadId:'t',file,model:'fixture'});
+  await until(async()=>{run=(await server.list('t'))[0];return run.status!=='running';});
+  assert.equal(run.status,'completed',run.summary);
+  assert.deepEqual(seen,[['Review','Check git status'],['Review','Build project'],['Review','Check git status']]);
+  assert.equal(run.workflowProgress.find(p=>p.type==='workflow_agent').activeCommandDescription,undefined);
+  assert.doesNotMatch(await fs.readFile(path.join(root,'runs',run.id,'events.jsonl'),'utf8'),/git status --short|npm run build/);
+ }finally{await server.dispose();await fs.rm(root,{recursive:true,force:true});}
+});
+
 test('live fixture agents send real read-only RPCs, finish before/after start ack, replay journal and clean up app-server',async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'workflow-wire-'));const {fork}=await import('node:child_process');const server=service.createWorkflowService({root:path.join(root,'runs'),getConfig:()=>({threadIds:['t'],cwd:root,dynamicWorkflows:true}),emit:()=>{},command:path.resolve('tests/fixtures/workflow-server.cjs'),version:'test',spawn:(file,args,options)=>fork(file,args,{...options,env:{...options.env,CODEX_HOME:path.join(root,'codex-home')}})});try{const file=path.join(root,'live.workflow.js');await fs.writeFile(file,'export const meta={name:"fixture",description:"Workflow fixture"}; phase("Check"); return await parallel([()=>agent("FAST"),()=>agent("FAIL")]);');let run=await server.start({threadId:'t',file,model:'fixture'});await until(async()=>{run=(await server.list('t')).find(r=>r.id===run.id);return run.status!=='running';});assert.equal(run.status,'completed');const agents=run.workflowProgress.filter(p=>p.type==='workflow_agent');assert.equal(agents.filter(a=>a.state==='error').length,1);assert.equal(agents.find(a=>a.label==='FAST').tokens,20,'the journal start write lets either agent start first');const trace=(await fs.readFile(path.join(root,'workflow-wire.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);assert.equal(trace.filter(q=>q.method==='thread/start').length,2);assert.ok(trace.filter(q=>q.method==='thread/start').every(q=>q.params.sandbox==='read-only'&&q.params.approvalPolicy==='never'));const resumed=await server.start({threadId:'t',file,model:'fixture',resumeId:run.id});await until(async()=>{const next=(await server.list('t')).find(r=>r.id===resumed.id);return next.status==='completed';});const after=(await fs.readFile(path.join(root,'workflow-wire.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);assert.equal(after.filter(q=>q.method==='thread/start').length,3,'Successful agent is cached; failed agent actually reruns');}finally{await server.dispose();await fs.rm(root,{recursive:true,force:true});}});
 
 test('event journal restores completed state, rejects stale/corrupt tails, and recovery never invents an exit time',async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'workflow-replay-'));const id='00000000-0000-4000-8000-000000000001',directory=path.join(root,id);await fs.mkdir(directory);const origin={id,threadId:'t',status:'running',startedAt:1000,sequence:0,workflowProgress:[]};await fs.writeFile(path.join(directory,'origin.json'),JSON.stringify(origin));const entries=[{sequence:1,at:1001,event:{type:'phase',title:'Check'}},{sequence:2,at:1002,event:{type:'start',id:'a',label:'A'}},{sequence:3,at:1003,event:{type:'end',id:'a',tokens:12,ms:1}},{sequence:4,at:1004,event:{type:'settled',status:'completed'}}];await fs.writeFile(path.join(directory,'events.jsonl'),entries.map(JSON.stringify).join('\n')+'\n{"truncated":');const make=()=>service.createWorkflowService({root,getConfig:()=>({threadIds:['t']}),emit:()=>{},version:'test'});let runner=make();let restored=(await runner.list('t'))[0];assert.equal(restored.status,'completed');assert.equal(restored.usage.totalTokens,12);assert.equal(restored.durationMs,4);await runner.dispose();await fs.writeFile(path.join(directory,'events.jsonl'),JSON.stringify(entries[0])+'\n');runner=make();restored=(await runner.list('t'))[0];assert.equal(restored.status,'failed');assert.equal(restored.durationMs,undefined);assert.equal(restored.completedAt,undefined);await runner.dispose();await fs.rm(root,{recursive:true,force:true});});

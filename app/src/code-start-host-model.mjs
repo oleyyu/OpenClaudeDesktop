@@ -62,7 +62,7 @@ export function environmentActivity(folders, sessions) {
  */
 export function startEnvironmentItems(savedEnvironments = [], folders = []) {
   return [
-    ...savedEnvironments.map(row => ({ id: `preset:${row.id}`, icon: 'Laptop', name: row.name, target: row.target })),
+    ...savedEnvironments.map(row => ({ id: `preset:${row.id}`, icon: row.target?.kind === 'cloud' ? 'Cloud' : 'Laptop', name: row.name, target: row.target })),
     ...folders.map(row => ({ id: row.path, icon: 'Laptop', name: row.label, target: { kind: 'local', cwd: row.path } })),
   ];
 }
@@ -71,9 +71,9 @@ export function startEnvironmentRecords(savedEnvironments = []) {
   return savedEnvironments.map(row => ({ id: `preset:${row.id}`, target: row.target, lastUsedAt: row.lastUsedAt || row.createdAt || 0 }));
 }
 
-export function startSetupRows({ folder, sessions = [], workspace, worktree = false, starting = false, status } = {}) {
+export function startSetupRows({ folder, sessions = [], workspace, worktree = false, starting = false, status, cloud = false } = {}) {
   const rows = [];
-  if (starting) return rows;
+  if (starting || cloud) return rows;
   if (!folder) rows.push({ card: { id: 'choose-folder', blocksSend: true }, action: 'choose' });
   if (!folder || !workspace) return rows;
   const local = sessions.filter(session => session.cwd === folder || session.originCwd === folder);

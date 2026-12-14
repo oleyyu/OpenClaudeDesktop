@@ -100,6 +100,31 @@ test("runBulkSessions: the open session is skipped, deletes carry {bulk: true}, 
   assert.deepEqual(pinned, [["x", { pinned: true }], ["open", { pinned: true }]]);
 });
 
+test("Codex bulk deletion waits for selected forks, including archived forks, before deleting their source", async () => {
+  const targets = [
+    { id: "parent" },
+    { id: "fork", forkedFromId: "parent", archived: true },
+    { id: "leaf", forkedFromId: "fork" },
+    { id: "still-referenced" },
+  ];
+  const remaining = new Set([...targets.map(({ id }) => id), "unselected"]);
+  const dependencies = { parent: "fork", fork: "leaf", "still-referenced": "unselected" };
+  const outcome = await runBulkSessions("delete", targets, undefined, {
+    provider: null,
+    forkParentId: (session) => session.forkedFromId,
+    run: async (_action, { id }) => {
+      if (remaining.has(dependencies[id])) throw new Error(`cannot delete thread ${id}: forked history still references it`);
+      await new Promise((resolve) => setImmediate(resolve));
+      remaining.delete(id);
+      return true;
+    },
+  });
+  assert.deepEqual([...remaining], ["still-referenced", "unselected"]);
+  assert.deepEqual(outcome.results.map(({ status }) => status), ["fulfilled", "fulfilled", "fulfilled", "rejected"]);
+  assert.equal(outcome.done, 3);
+  assert.equal(outcome.failed, 1);
+});
+
 test("Y1-R3-sidebar2-4: a connected nested sessions flow splits the asked family off and runs it through the provider (LX), a called-off one held back", async () => {
   const ran = [];
   const provider = {

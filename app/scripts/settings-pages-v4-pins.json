@@ -428,9 +428,17 @@
       "export": "z_",
       "declarationSha256": "7e32d81d0a690ca226281f0b3e3b355704fb8530f1959678df687f747e0fe9f8",
       "unreachable": false
+    },
+    "isDesktopApp": {
+      "importer": "shared-92-BOgyxePb.js#ue",
+      "file": "shared-0-CnnWnVrT.js",
+      "local": "wI",
+      "export": "Gp",
+      "declarationSha256": "57a9e9059a17a63eb16c1d1b830ebe5f65d61406813769bd9cbd25652affb4f0",
+      "unreachable": false
     }
   },
-  "hostAdapterSha256": "d4761d6da28a0933459f39ede6008c52b522a7f2d9095cd49696f0744e26d3f3",
+  "hostAdapterSha256": "105533d23acb6fb289aeb655159588c7ab5f5e8a44cb46b2d48a593592a1895d",
   "cdsCore": {
     "manifest": "app/src/generated/cds-core/manifest.json",
     "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"

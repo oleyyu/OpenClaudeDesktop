@@ -39,14 +39,15 @@ test('the first CJK language decides; the desktop list wins over navigator.langu
   assert.equal(cjkOrder([], 'en-US'), null);
 });
 
-test('applyCjkOrder writes or clears html[data-cjk-order]', () => {
+test('applyCjkOrder writes html[data-cjk-order] or "none" when no CJK language is present', () => {
   const attributes = new Map();
   const root = { setAttribute: (name, value) => attributes.set(name, value), removeAttribute: (name) => attributes.delete(name) };
   assert.equal(applyCjkOrder(root, { desktopLanguages: ['en-GB', 'zh-Hant-TW'], navigatorLanguages: ['ja'] }), 'zh-hant');
   assert.equal(attributes.get('data-cjk-order'), 'zh-hant');
-  assert.equal(applyCjkOrder(root, { desktopLanguages: [], navigatorLanguages: ['en-US'], uiLocale: 'en-US' }), null);
-  assert.equal(attributes.has('data-cjk-order'), false);
+  assert.equal(applyCjkOrder(root, { desktopLanguages: [], navigatorLanguages: ['en-US'], uiLocale: 'en-US' }), 'none');
+  assert.equal(attributes.get('data-cjk-order'), 'none');
   assert.equal(applyCjkOrder(root, { navigatorLanguages: ['en-US'], uiLocale: 'zh-CN' }), 'zh-hans');
+  assert.equal(attributes.get('data-cjk-order'), 'zh-hans');
   assert.equal(applyCjkOrder(null, { navigatorLanguages: ['ko'] }), 'ko');
 });
 

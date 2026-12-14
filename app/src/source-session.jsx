@@ -148,7 +148,7 @@ import { readMarkdownCodeBlock } from "./code-fence-model.mjs";
 import { detectSecrets, maskSecret, maskSecrets, secretLabel } from "./secret-redaction-model.mjs";
 import { showsThinking } from "./transcript-view-model.mjs";
 import { SourceCommandBody } from "./source-command.jsx";
-import { commandRowLabel, commandRowState, formatDuration } from "./command-row-model.mjs";
+import { commandItemLabel, commandRowState, formatDuration } from "./command-row-model.mjs";
 import { SourceToolGroup } from "./source-tool-group.jsx";
 import { ApprovalFileChangeBody, FileToolMessage } from "./source-file-tool.jsx";
 import { fileAction } from "./file-tool-model.mjs";
@@ -1050,7 +1050,7 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
           onKeyDown={event => event.stopPropagation()}>{t("View live output")}</button>
       : undefined;
     return (
-      <SourceStep item={item} {...stepDefaults} {...commandRowLabel(item.command, state, item.description)} state={state} classic caretSize={14} trailing={live}>
+      <SourceStep item={item} {...stepDefaults} {...commandItemLabel(item, state)} state={state} classic caretSize={14} trailing={live}>
         <SourceCommandBody
           item={item}
           state={state}

@@ -23,7 +23,7 @@ export { sdkToolOf };
  * (TranscriptRowsScope, as ho) then keeps only the running ids it already held (lo). 3.6556.2 (cb6930dae-Dw_4c1QI.js):
  * Ho `S = b ? Vo(a) : Io` over the session's entries, the same window and flag.
  */
-export function transcriptLiveScope({ sessionKey = null, turnId = null, items = [], itemPhases = {}, responding = false, turnStats = null, awaiting = false } = {}) {
+export function transcriptLiveScope({ codex = false, sessionKey = null, turnId = null, items = [], itemPhases = {}, responding = false, turnStats = null, awaiting = false } = {}) {
   const list = items || [];
   const live = turnId && responding ? liveTurnItems(turnId, list, itemPhases || {}) : [];
   // cb6930dae mo (2.42304.0 cb6930dae-BD0W5ZM9.js; 3.6556.2 cb6930dae-Dw_4c1QI.js Vo):
@@ -57,21 +57,41 @@ export function transcriptLiveScope({ sessionKey = null, turnId = null, items = 
   // model samples again only once every call of its previous response has returned). Such a tool is not running
   // for mo: it is not live and does not win the last tool.
   const running = [];
-  let last = null;
+  let last = null, newest = null, hasVisibleAssistantText = false;
   if (turnId && responding) for (let at = start; at < list.length; at++) {
     const item = list[at];
     if (item?.turnId !== turnId) continue;
+    newest = item;
+    if (item.type === "agentMessage" && typeof item.text === "string" && item.text.trim().length > 0) {
+      hasVisibleAssistantText = true;
+    }
     if (MODEL_OUTPUT_TYPES.has(item.type)) running.length = 0;
     if (item.type === "reasoning") { last = null; continue; }
     if (!TOOL_TYPES.has(item.type)) continue;
     last = item;
     if (live.includes(item)) running.push(item);
   }
-  const tool = endsInUnansweredUserRow ? null : running.at(-1) ?? last;
+  // Codex may not stream a reasoning summary between a command result and
+  // the next response. Release the tool row's mark during that model wait.
+  // For all cores, before any visible assistant text arrives in the current turn
+  // (while no tool is actively running), show the active Thinking status alongside
+  // elapsed time and output tokens (e.g. "5s · 45 tokens · Thinking").
+  const tool = endsInUnansweredUserRow ? null : running.at(-1) ?? (codex ? null : last);
+  const modelThinking = !!turnId && responding && !awaiting && !running.length && (
+    !hasVisibleAssistantText ||
+    (codex && (
+      !newest || newest.type === "userMessage" ||
+      (newest?.type === "reasoning" && live.includes(newest)) ||
+      (newest?.type === "commandExecution" && newest.source !== "userShell" &&
+        (["completed", "failed"].includes(newest.status) || itemPhases?.[newest.id] === "completed"))
+    ))
+  );
   const owned = turnStats && turnStats.turnId === turnId ? turnStats : null;
   return {
     sessionId: sessionKey,
-    turnLive: !!responding,
+    // This flag belongs to the tool mark broker. The turn itself keeps running.
+    turnLive: !!responding && (!codex || running.length > 0),
+    modelThinking,
     liveRunningToolIds: new Set(running.map(item => item.id)),
     endsInUnansweredUserRow,
     turnStartedAt: responding && Number.isFinite(owned?.startedAt) ? owned.startedAt * 1000 : null,

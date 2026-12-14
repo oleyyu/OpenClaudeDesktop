@@ -148,7 +148,7 @@ test('Usage page source: formatted dates and counts, Last updated beside Refresh
  const page=await fs.readFile(path.join(app,'src/source-usage.jsx'),'utf8');
  // The app's locale, never the system one (a zh-CN UI on an English Mac shows '10月5日', not 'Oct 5').
  assert.match(page,/const dayCell=key=>\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(key\)\?formatDayKey\(key,getLocale\(\)\):key;/);
- assert.match(page,/const tokenCount=value=>new Intl\.NumberFormat\(getLocale\(\)\)\.format\(value\);/);
+ assert.match(page,/formatTokenCount\(value,getLocale\(\)\).*aria-label=\{exact\}.*compactTokens\(value\)/);
  assert.match(page,/const todayKey=localDayKey\(new Date\(\)\);/);assert.match(page,/usagePresentation\(data,\{todayKey,core:coreName\(engine\),locale:getLocale\(\)\}\)/);
  // DeepSeek core: the estimated-cost layout replaces the limits copy and the token table only when the bridge sent `deepseek`.
  assert.match(page,/const cost=usageCostPresentation\(data,\{todayKey,locale:getLocale\(\),days:range\}\),spend=cost\?null:usageSpendPresentation\(data\);/);assert.match(page,/\{!cost&&daily\.length>0&&<section/);
@@ -156,8 +156,8 @@ test('Usage page source: formatted dates and counts, Last updated beside Refresh
  assert.match(page,/<p className="su-empty">\{usageEmptyText\(engine\)\}<\/p>/);
  // The daily table heading is translated too (usagePresentation returns the English source).
  assert.match(page,/<h3 className="text-heading-semibold">\{t\(dailyLabel\)\}<\/h3>/);assert.doesNotMatch(page,/DeepSeekUsage|formatCny/);
- assert.match(page,/<td>\{dayCell\(bucket\.startDate\)\}<\/td><td>\{tokenCount\(bucket\.tokens\)\}<\/td>/);
- assert.match(page,/<tfoot><tr><th scope="row">\{t\('All time'\)\}<\/th><td>\{tokenCount\(lifetimeTokens\)\}<\/td><\/tr><\/tfoot>/);
+ assert.match(page,/<td>\{dayCell\(bucket\.startDate\)\}<\/td><TokenCell value=\{bucket\.tokens\}\/>/);
+ assert.match(page,/<tfoot><tr><th scope="row">\{t\('All time'\)\}<\/th><TokenCell value=\{lifetimeTokens\}\/><\/tr><\/tfoot>/);
  assert.match(page,/<span className="su-updated">\{t\('Last updated:'\)\} <SourceTimestamp dateMs=\{updatedAt\}\/><\/span>/);
  assert.doesNotMatch(page,/Loading usage limits…|toLocaleString\(\)<\/td>|<td>\{bucket\.startDate\}<\/td>/);
  assert.match(page,/<span>\{t\('Loading usage limits'\)\}<\/span>/);

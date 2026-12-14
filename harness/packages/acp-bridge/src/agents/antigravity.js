@@ -64,14 +64,18 @@ function statDbFile(file) {
   }
   let walSize = 0
   let walMtimeMs = 0
+  let walCtimeMs = 0
   try {
     const wal = fs.statSync(`${file}-wal`)
     walSize = wal.size
     walMtimeMs = wal.mtimeMs
+    walCtimeMs = wal.ctimeMs
   } catch {}
   const activeWalMtime = walSize > 0 ? walMtimeMs : 0
+  const activeWalCtime = walSize > 0 ? walCtimeMs : 0
   return {
     fingerprint: `${st.mtimeMs}:${st.size}:${walSize}:${activeWalMtime}`,
+    cacheKey: `${st.mtimeMs}:${st.ctimeMs}:${st.size}:${walSize}:${activeWalMtime}:${activeWalCtime}`,
     touchedMs: Math.max(st.mtimeMs, activeWalMtime),
   }
 }
@@ -290,7 +294,7 @@ export function readAntigravityMaxStepIdx(env, sessionId) {
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
   const stat = statDbFile(file)
   if (!stat) return -1
-  const cacheKey = `${file}\0${stat.fingerprint}`
+  const cacheKey = `${file}\0${stat.cacheKey}`
   const cached = lruGet(maxStepIdxCache, cacheKey)
   if (cached !== undefined) return cached
   let db
@@ -463,7 +467,7 @@ export function readLatestCheckpointInfo(env, sessionId, { mcpServerNames = [] }
   const stat = statDbFile(file)
   if (!stat) return null
   const mcpKey = mcpServerNames.length ? [...mcpServerNames].sort().join('\0') : ''
-  const cacheKey = `${file}\0${stat.fingerprint}\0${mcpKey}`
+  const cacheKey = `${file}\0${stat.cacheKey}\0${mcpKey}`
   const cached = lruGet(checkpointInfoCache, cacheKey)
   if (cached !== undefined) return { ...cached }
   let db
@@ -575,7 +579,10 @@ export function dbTouchedMs(file) {
 function buildBackgroundStateResult(raw) {
   if (raw.fallbackOnly) {
     const fallback = { idle: raw.idle, running: raw.running, runningCommands: raw.runningCommands, runningWorkflows: 0, runningSchedules: 0 }
-    Object.defineProperty(fallback, 'lastIdx', { value: raw.lastIdx, enumerable: false })
+    Object.defineProperties(fallback, {
+      lastIdx: { value: raw.lastIdx, enumerable: false },
+      checkpointDone: { value: Boolean(raw.checkpointDone), enumerable: false },
+    })
     return fallback
   }
   const result = {
@@ -587,6 +594,7 @@ function buildBackgroundStateResult(raw) {
   }
   Object.defineProperties(result, {
     lastIdx: { value: raw.lastIdx, enumerable: false },
+    checkpointDone: { value: Boolean(raw.checkpointDone), enumerable: false },
     runningCommandIds: { value: raw.runningCommandIds ? new Set(raw.runningCommandIds) : null, enumerable: false },
     runningWorkflowIds: { value: new Set(raw.runningWorkflowIds), enumerable: false },
     runningScheduleIds: { value: raw.runningScheduleIds ? new Set(raw.runningScheduleIds) : null, enumerable: false },
@@ -604,7 +612,7 @@ export function antigravityBackgroundState(env, sessionId) {
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
   const stat = statDbFile(file)
   if (!stat) return null
-  const cacheKey = `${file}\0${stat.fingerprint}`
+  const cacheKey = `${file}\0${stat.cacheKey}`
   const cached = lruGet(backgroundStateCache, cacheKey)
   if (cached !== undefined) return buildBackgroundStateResult(cached)
   let db
@@ -613,12 +621,13 @@ export function antigravityBackgroundState(env, sessionId) {
     const last = db.prepare('SELECT idx, step_type, status FROM steps ORDER BY idx DESC LIMIT 1').get()
     const lastIdx = Number.isInteger(last?.idx) ? last.idx : null
     const idle = Boolean(last) && Number(last.step_type) === STEP_PLANNER_RESPONSE && Number(last.status) === STEP_STATUS_DONE
+    const checkpointDone = Boolean(last) && Number(last.step_type) === STEP_CHECKPOINT && Number(last.status) === STEP_STATUS_DONE
     let rows
     try {
       rows = db.prepare('SELECT step_payload FROM steps WHERE step_type = ? AND status = ?').all(STEP_RUN_COMMAND, STEP_STATUS_RUNNING)
     } catch {
       const count = Number(db.prepare('SELECT COUNT(*) AS n FROM steps WHERE step_type = ? AND status = ?').get(STEP_RUN_COMMAND, STEP_STATUS_RUNNING)?.n ?? 0)
-      const rawFallback = { fallbackOnly: true, idle, running: count, runningCommands: count, lastIdx }
+      const rawFallback = { fallbackOnly: true, idle, checkpointDone, running: count, runningCommands: count, lastIdx }
       lruSet(backgroundStateCache, cacheKey, rawFallback)
       return buildBackgroundStateResult(rawFallback)
     }
@@ -671,6 +680,7 @@ export function antigravityBackgroundState(env, sessionId) {
     const rawState = {
       fallbackOnly: false,
       idle,
+      checkpointDone,
       running,
       runningCommands,
       runningWorkflows,
@@ -862,6 +872,7 @@ function readRawSubagentDbState(db, touchedMs) {
       status: null,
       touchedMs,
       execStop: null,
+      hasWorkflowFinish: false,
       isRetriableError: false,
       hasActiveSteps: false,
       isFinishStep: false,
@@ -869,6 +880,7 @@ function readRawSubagentDbState(db, touchedMs) {
   }
   const [type, status] = [Number(last.step_type), Number(last.status)]
   const execStop = executorStopState(db, last)
+  const hasWorkflowFinish = execStop === 'completed' || hasExecutorWorkflowFinish(db)
   const isRetriableError = type === STEP_ERROR ? retriableErrorStep(db, last) : false
   const hasActiveSteps = Number(
     db.prepare('SELECT COUNT(*) AS n FROM steps WHERE status IN (?, ?, ?, ?)').get(
@@ -886,6 +898,7 @@ function readRawSubagentDbState(db, touchedMs) {
     status,
     touchedMs,
     execStop,
+    hasWorkflowFinish,
     isRetriableError,
     hasActiveSteps,
     isFinishStep,
@@ -894,6 +907,9 @@ function readRawSubagentDbState(db, touchedMs) {
 
 function computeSubagentState(raw, { now = Date.now(), quietMs = SUBAGENT_QUIET_MS, staleMs = null, settled = false, workflow = false } = {}) {
   if (!raw.hasLast) return settled ? 'completed' : 'running'
+  // A workflow agent whose conversation already recorded EXECUTOR_STOP_FINISH has delivered its result to the runner;
+  // late background-task notifications arriving afterward must never demote it back to running/stalled/errored.
+  if (workflow && raw.hasWorkflowFinish) return 'completed'
   const { type, status, touchedMs, execStop, isRetriableError, hasActiveSteps, isFinishStep } = raw
   const liveWorkflow = workflow && !settled && !Number.isFinite(staleMs)
   const quietWindow = Number.isFinite(staleMs) ? Math.min(quietMs, staleMs) : quietMs
@@ -931,7 +947,7 @@ export function antigravitySubagentState(env, conversationId, { now = Date.now()
   // Sample stat/mtime BEFORE opening SQLite (opening a WAL-mode DB readOnly can create a 0-byte -wal file with fresh mtime).
   const stat = statDbFile(file)
   if (!stat) return null
-  const cacheKey = `${file}\0${stat.fingerprint}`
+  const cacheKey = `${file}\0${stat.cacheKey}`
   let raw = lruGet(subagentRawStateCache, cacheKey)
   if (!raw) {
     let db
@@ -975,7 +991,7 @@ export function readAntigravityWorkflows(env, sessionId) {
   const file = path.join(homeOf(env), 'conversations', `${sessionId}.db`)
   const stat = statDbFile(file)
   if (!stat) return null
-  const cacheKey = `${file}\0${stat.fingerprint}`
+  const cacheKey = `${file}\0${stat.cacheKey}`
   const cached = lruGet(workflowsDbCache, cacheKey)
   if (cached !== undefined) return new Map(cached)
   let db
@@ -1085,6 +1101,24 @@ function executorStopState(db, last) {
     return null
   }
 }
+/**
+ * Whether this conversation already recorded a workflow `finish` stop (`EXECUTOR_STOP_FINISH`) in `executor_metadata`.
+ * After `finish`, a lingering background task can still deliver a system notification and trigger a stray normal reply
+ * (`code = 4`), overwriting the latest `executor_metadata` row even though the workflow agent already completed.
+ */
+function hasExecutorWorkflowFinish(db) {
+  try {
+    const rows = db.prepare('SELECT data FROM executor_metadata ORDER BY idx DESC').all()
+    for (const row of rows) {
+      if (!row?.data) continue
+      const buf = Buffer.from(row.data)
+      if (protoVarint(buf, 1) === EXECUTOR_STOP_FINISH) return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}
 /** A finished `finish` call step (a workflow agent's last). */
 function finishStep(db, step) {
   if (Number(step?.step_type) !== STEP_RUN_COMMAND || Number(step.status) !== STEP_STATUS_DONE) return false
@@ -1112,7 +1146,7 @@ export function antigravityAgentFacts(env, conversationId, { now = Date.now(), s
   // Sample stat/mtime BEFORE opening any DatabaseSync handle so a freshly created 0-byte -wal file cannot poison it.
   const stat = statDbFile(file)
   if (!stat) return null
-  const cacheKey = `${file}\0${stat.fingerprint}`
+  const cacheKey = `${file}\0${stat.cacheKey}`
   let raw = lruGet(agentFactsRawCache, cacheKey)
   if (!raw) {
     let db
@@ -1135,7 +1169,7 @@ export function antigravityAgentFacts(env, conversationId, { now = Date.now(), s
         // (!settled && !Number.isFinite(staleMs)), never expire a non-terminal workflow child via SUBAGENT_QUIET_MS (e.g. a
         // 4.5-minute auto-compaction CHECKPOINT or slow model response), which would flap Running -> Failed -> Running.
         const isDone = Boolean(last) && Number(last.status) === STEP_STATUS_DONE
-        endedWorkflow = isDone && (rawState.isFinishStep || rawState.execStop === 'completed')
+        endedWorkflow = (isDone && (rawState.isFinishStep || rawState.execStop === 'completed')) || Boolean(rawState.hasWorkflowFinish)
         endedRegular = isDone && (Number(last.step_type) === STEP_PLANNER_RESPONSE || rawState.isFinishStep)
       } catch {}
       const times = entries.flatMap((entry) => [entry.startedAtMs, entry.completedAtMs]).filter(Number.isFinite)
@@ -1583,10 +1617,10 @@ export function antigravityProxyEnv(env = {}) {
  */
 export const ANTIGRAVITY_PROGRESS_NOTE = [
   'Working visibly in OpenClaude Desktop:',
-  '- Your internal thinking/reasoning blocks are collapsed from the user while you work, so do not run long multi-step tasks in complete silence.',
-  '- Skip mid-turn commentary on quick lookups or short tasks (1–3 tool calls) and go straight to the final answer.',
-  '- On multi-step tasks, write one brief sentence in the user’s language right before your next tool call at real milestones — such as kicking off a non-trivial investigation, after finding the root cause before editing, before running tests/verification, or when hitting a blocker or pivoting (and avoid going more than ~6–8 tool rounds without a quick status line).',
-  '- Keep each update to one concise sentence (~15–25 words, roughly 2–4 updates across a long task). Skip empty filler ("Sure!", "Let me check"), do not narrate individual file reads or routine tool calls, and do not repeat what `update_steps` already shows.',
+  '- Your internal thinking/reasoning blocks are collapsed from the user while you work, so never run a multi-step task in complete silence.',
+  '- Task list (`update_steps`): for ANY request that will take more than 2 tool calls — including bug fixes, debugging, code or web investigations, refactors, and feature work — you MUST call `update_steps` alongside your first tool call (or no later than tool round 2 if a lookup turns multi-step) with 3–8 short steps (step 1 `in_progress`, rest `pending`), and update it as milestones complete. Never skip it just because the request is phrased as a question or the exact fix is not known yet (e.g. locate issue → inspect root cause → apply fix → verify); skip it ONLY when you can answer directly or in 1–2 quick tool calls.',
+  '- Visible progress updates: on multi-step tasks (3+ tool calls), write one very short visible line in the user’s language right before your tool call ONLY at real milestones: (1) a brief opening line on your first tool call (or by tool round 2), (2) when the root cause is found or before editing, (3) before running tests/verification, or when hitting a blocker. If an investigation spans many rounds without a milestone, give at most one brief check-in every ~5–6 tool rounds (never more often).',
+  '- Keep every update ultra-brief: strictly ONE short sentence (<= 15 words, 1 line max — NEVER two sentences, NEVER multi-line explanations, NEVER code-symbol or file-path dumps, and NEVER repeat a finding you already stated). Save details for the final reply. Skip mid-turn commentary on quick 1–2 tool-call answers, skip empty filler ("Sure!", "Let me check"), and do not repeat what `update_steps` already shows.',
   '- Subagent & workflow-agent exception: when `<subagent_reminder>` is present or a `finish` workflow-result tool is in your tool list, you are a background worker — skip mid-turn commentary and never call main-conversation UI tools (`mcp_code_desktop_update_plan`, `mcp_code_desktop_wrap_up`, `mcp_code_desktop_mark_chapter`, `mcp_code_desktop_spawn_task`); return your output via `send_message` (subagents) or `finish` (workflow agents).',
   '',
   'Subagent, workflow & context efficiency:',
@@ -2065,6 +2099,9 @@ export default {
   // `agy acp` answers its first request ~7 s late and launches the same whatever the session's settings: server.js
   // keeps one warm process for the next thread/start (/clear, New session).
   spareHost: true,
+  // agy acp reads the folder from session/new only (shell cwd, project skills, AGENTS.md), so the warm process serves a
+  // New session in any folder whose sandbox profile doesn't name the folder (Bypass, read-only).
+  spareAnyFolder: true,
   // No chrome-devtools server (its 33 definitions, ~32k characters, go out with every model request): the app's preview
   // tools (code_desktop load_tools "preview") click, type, read, screenshot and evaluate on the Preview pane instead.
   devtoolsServer: false,
@@ -2427,7 +2464,7 @@ export default {
 
   backgroundIdleDelay(_ctx, thread) {
     const hasWorkflow = (thread?.agyWorkflows?.size ?? 0) > 0 || (thread?.detachedWorkflows?.size ?? 0) > 0
-    if (hasWorkflow && (thread?.agyTurnReplied || thread?.agentTurn?.sawReply)) return 300
+    if (hasWorkflow && (thread?.agyTurnReplied || thread?.agentTurn?.sawReply || thread?.compaction)) return 300
     return null
   },
 
@@ -2443,15 +2480,20 @@ export default {
     const workflows = (thread?.agyWorkflows?.size ?? 0) > 0 || (thread?.detachedWorkflows?.size ?? 0) > 0
     const schedules = thread?.agySchedules?.size > 0
     const commands = thread?.agyCommands?.size > 0 || [...(thread?.agyBackground?.values() ?? [])].some((entry) => !entry.ended)
-    if (!agents && !workflows && !schedules && !commands) return null
+    const compacting = Boolean(thread?.compaction || (!thread?.prompt && thread?.detachedPrompt?.suppressedAfterCancel && thread.detachedPrompt.compaction))
+    if (!agents && !workflows && !schedules && !commands && !compacting) return null
     const state = antigravityBackgroundState(ctx.env, thread.id)
-    if (!state?.idle) return null
-    // Guard against stale `[STEP_PLANNER_RESPONSE, STEP_STATUS_DONE]` left over from a previous turn while the current
-    // turn is still thinking before writing its own DB steps.
+    // `/compact` ends on a finished STEP_CHECKPOINT (23) rather than STEP_PLANNER_RESPONSE (15), while a normal turn
+    // can run auto-compaction mid-turn and must NOT detach until its STEP_PLANNER_RESPONSE finishes.
+    const atRest = compacting ? Boolean(state?.checkpointDone) : Boolean(state?.idle)
+    if (!atRest) return null
+    // Guard against stale `[STEP_PLANNER_RESPONSE, STEP_STATUS_DONE]` (or an earlier `STEP_CHECKPOINT`) left over from
+    // a previous turn while the current turn is still thinking/compacting before writing its own DB steps.
     if (Number.isInteger(thread?.agyIdleBaseIdx)) {
       const advanced = Number.isInteger(state.lastIdx) && state.lastIdx > thread.agyIdleBaseIdx
       const file = path.join(homeOf(ctx.env), 'conversations', `${thread.id}.db`)
-      const rewrittenWithReply = Number.isInteger(state.lastIdx)
+      const rewrittenWithReply = !compacting
+        && Number.isInteger(state.lastIdx)
         && state.lastIdx === thread.agyIdleBaseIdx
         && Boolean(thread.agyTurnReplied)
         && Number.isFinite(thread.agyIdleBaseMtime)
@@ -2461,7 +2503,7 @@ export default {
     if (schedules) pruneSettledSchedules(thread, state, ctx.env)
     const activeSchedules = (thread?.agySchedules?.size ?? 0) > 0 && state.runningSchedules > 0
     if (!state.running && !agents) return null
-    if (!agents && !workflows && !commands && !activeSchedules) return null
+    if (!agents && !workflows && !commands && !activeSchedules && !compacting) return null
     const notice = 'Running in the background (Background tasks). Antigravity reports here when it ends.'
     // A running workflow's call: its run goes on in the background (server.js: its card keeps following it).
     const workflowNotice = 'The workflow runs in the background; its card shows its progress and result.'

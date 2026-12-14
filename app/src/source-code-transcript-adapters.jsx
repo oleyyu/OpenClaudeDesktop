@@ -42,10 +42,25 @@ import { fetchLocalMedia, isLocalMediaUrl } from "./local-media-url.mjs";
 // literal name "Claude" (4.16336.0 c2fd10b8d passes the reading agent's own name there); the reader here is the running
 // core's assistant. Only that message with that value changes; every other message is the transcript rows' intl as is.
 const READ_RECEIPT_ID = "FFgIGfn7o1";
+const ASSISTANT_HEADING_ID = "csr9dd5Yrj";
 export function useIntl() {
   const intl = useStartIntl();
-  return React.useMemo(() => ({ ...intl, formatMessage: (message, values) => intl.formatMessage(message,
-    message?.id === READ_RECEIPT_ID && values?.name === "Claude" ? { ...values, name: getAssistantName() } : values) }), [intl]);
+  return React.useMemo(() => ({
+    ...intl,
+    formatMessage: (message, values) => {
+      const formatted = intl.formatMessage(
+        message,
+        message?.id === READ_RECEIPT_ID && values?.name === "Claude" ? { ...values, name: getAssistantName() } : values,
+      );
+      if (message?.id === ASSISTANT_HEADING_ID && typeof formatted === "string") {
+        const assistant = getAssistantName();
+        if (assistant && assistant !== "Claude" && formatted.startsWith("Claude")) {
+          return `${assistant}${formatted.slice("Claude".length)}`;
+        }
+      }
+      return formatted;
+    },
+  }), [intl]);
 }
 
 // fix-r2 U-34: shared-7 jg, the editor prefs store the reply prose reads its text size from: the desktop's one store per

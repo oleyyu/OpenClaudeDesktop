@@ -1,5 +1,5 @@
-/* Mount the original measured start-card slot in the local transcript scrollport.
-   All card/row geometry, focus/hover states and height-based hiding are official. */
+/* Quiet Start homepage layout (Claude Desktop 2026-12-14 web frontend: c93e87569 + shared-118 + shared-902)
+   plus legacy StartCard slot hooks. */
 .source-chat-tile-content[data-surface="code"][data-home] .source-transcript-content {
   height: 100%; display: flex; flex-direction: column; padding-block: 0;
 }
@@ -7,9 +7,234 @@
   flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column;
 }
 .oc-start-slot { flex: 1; min-height: 0; }
-/* SourcePopover's unlayered .sp-popup sizes (zT max-w-[320px], max-h) stand in for
-   the CDS popup classes; the official class a start-card popup passes wins there
-   (tailwind-merge in the source): Bce's max-w-[min(26rem,90vw)] on the rest list,
-   WU's preview-card min/max width and no max height on the task preview (3.6556.2). */
 .sp-popup.oc-start-popup { max-width: revert-layer; }
 .sp-popup.oc-start-preview { max-width: revert-layer; max-height: revert-layer; }
+
+/* ─── Quiet Start (2026-12-14 Claude Desktop Code Home) ───────────────────────── */
+.source-chat-tile-content[data-surface="code"][data-quiet-start] {
+  --local-transcript-width: 41rem;
+  --chat-column-measure: 41rem;
+  --quiet-start-top: max(clamp(28vh, (100vh - 899px) * 999, 32vh) + 0.56875rem, min(12rem, 100vh - 17rem));
+  --quiet-start-head: calc(min(var(--quiet-start-top), max(3rem, 100svh - 25.5rem)) + 2.25rem + clamp(1.5rem, 1.15rem + 1vw, 2rem) * 1.2);
+}
+
+@media (min-width: 640px) and (max-width: 767px) {
+  .source-chat-tile-content[data-surface="code"][data-quiet-start] {
+    --local-transcript-width: 40rem;
+    --chat-column-measure: 40rem;
+  }
+}
+
+/* Top band: official shared-118 Ly/oy flex-basis spacer holding Sj [data-quiet-greeting]. */
+.source-chat-tile-content[data-surface="code"][data-quiet-start] .source-transcript-frame {
+  flex: 0 1 max(min(var(--quiet-start-head), 5rem + max(1.5rem, 1.4 * var(--bar-line-height, 0px))), calc(var(--quiet-start-head) - var(--quiet-start-lift, 0px)));
+  min-height: 1.75rem;
+}
+
+.source-chat-tile-content[data-surface="code"][data-quiet-start] .source-transcript-frame > .transcript {
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
+
+.source-chat-tile-content[data-surface="code"][data-quiet-start] .source-transcript-content {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-block: 0;
+}
+
+.oc-quiet-greeting-host {
+  height: 100%;
+  width: 100%;
+  container: code-head / size;
+}
+
+.oc-quiet-greeting-inner {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: max(1.5rem, 1.4 * var(--bar-line-height, 0px));
+}
+
+@container code-head (max-height: 6.4rem) {
+  .oc-quiet-greeting-inner {
+    display: none;
+  }
+}
+
+/* Bottom band: official c93e87569 Ga [container:code-foot / size] + shared-902 aw [data-quiet-rows]. */
+.oc-quiet-foot {
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  flex: 1 0 0px;
+  overflow-y: clip;
+  container: code-foot / size;
+}
+
+.oc-quiet-foot-column {
+  width: 100%;
+  margin-inline: auto;
+  --chat-column-gutter-start: var(--chat-gutter-start, var(--chat-gutter, 32px));
+  --chat-column-gutter-end: var(--chat-gutter-end, var(--chat-gutter, 32px));
+  max-width: calc(var(--local-transcript-width, 41rem) + var(--chat-column-gutter-start) + var(--chat-column-gutter-end));
+  padding-inline: var(--chat-column-gutter-start) var(--chat-column-gutter-end);
+  padding-top: 12px;
+}
+
+@container (max-width: 560px) {
+  .oc-quiet-foot-column {
+    --chat-gutter: 16px;
+  }
+}
+
+.oc-quiet-rows-list {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.oc-quiet-rows-list:empty {
+  display: none;
+}
+
+@container code-foot (max-height: 8.49rem) {
+  .oc-quiet-rows-list > li:nth-child(n+3) { display: none; }
+}
+@container code-foot (max-height: 6.24rem) {
+  .oc-quiet-rows-list > li:nth-child(n+2) { display: none; }
+}
+@container code-foot (max-height: 3.99rem) {
+  .oc-quiet-rows-list { display: none; }
+}
+
+.oc-quiet-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--cds-radius-lg, 0.5rem);
+}
+
+.oc-quiet-row:hover,
+.oc-quiet-row:has(:focus-visible) {
+  background: var(--cds-fill-ghost-hover, rgba(0, 0, 0, 0.04));
+}
+
+.oc-quiet-row-btn {
+  display: flex;
+  height: 2.25rem;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--cds-radius-lg, 0.5rem);
+  padding-inline-start: 0.75rem;
+  padding-inline-end: 0.5rem;
+  text-align: start;
+  font-size: var(--cds-font-size-body, 0.875rem);
+  line-height: 1.25rem;
+  color: var(--cds-text-secondary);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.oc-quiet-row:hover .oc-quiet-row-btn,
+.oc-quiet-row:has(:focus-visible) .oc-quiet-row-btn {
+  color: var(--cds-text-primary);
+}
+
+.oc-quiet-row-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--cds-shadow-focus);
+}
+
+.oc-quiet-row-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--cds-text-secondary);
+}
+
+.oc-quiet-row-words {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.oc-quiet-row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oc-quiet-row-detail {
+  flex-shrink: 0;
+  padding-inline-end: 0.375rem;
+  color: var(--cds-text-secondary);
+  font-size: var(--cds-font-size-footnote, 0.8125rem);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.oc-quiet-row:hover .oc-quiet-row-detail,
+.oc-quiet-row:has(:focus-visible) .oc-quiet-row-detail {
+  opacity: 1;
+}
+
+.oc-quiet-row-dismiss {
+  flex-shrink: 0;
+  margin-inline-end: 0.25rem;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.oc-quiet-row:hover .oc-quiet-row-dismiss,
+.oc-quiet-row:has(:focus-visible) .oc-quiet-row-dismiss,
+.oc-quiet-row-dismiss:focus-visible {
+  opacity: 1;
+}
+
+/* Composer quiet-start bar spacing */
+.source-chat-tile-content[data-surface="code"][data-quiet-start] .composer-zone {
+  padding-bottom: 0;
+}
+
+.oc-quiet-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  outline: none;
+}
+
+/* Mode chip (shared-902 Ok) */
+[data-testid="composer-mode-chip"] {
+  display: inline-flex;
+  height: var(--cds-h-control, 1.75rem);
+  min-width: 0;
+  align-items: center;
+  border-radius: var(--cds-radius-md, 0.375rem);
+  background: var(--cds-bg-alpha-1, rgba(0, 0, 0, 0.05));
+}
+
+/* Quiet-start composer card: make sure dictation caret button sits cleanly next to Send */
+[data-quiet-composer-actions="true"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}

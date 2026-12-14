@@ -324,25 +324,6 @@ function Oi(e, t) {
 function Ai() {
   return _(ki);
 }
-function ji(e, t) {
-  let $ = J9(6),
-    n = J2($, 0, e, t)
-      ? K2($, 0, e, t, (n) => {
-          let r = (t ?? window).matchMedia(e);
-          return (
-            r.addEventListener("change", n),
-            () => r.removeEventListener("change", n)
-          );
-        })
-      : $[2],
-    r = J2($, 3, e, t)
-      ? K2($, 3, e, t, () => (t ?? window).matchMedia(e).matches)
-      : $[5];
-  return l(n, r, Mi);
-}
-function Mi() {
-  return !1;
-}
 var Ui = globalThis["claude.settings"]?.Custom3pSetup;
 function fa(e) {
   try {
@@ -5976,7 +5957,6 @@ export {
   is,
   jY,
   jh,
-  ji,
   jj,
   jo,
   jq,

@@ -128,5 +128,7 @@ test('composer usage popover: hides 0% separate-model rows while keeping base wi
   const activeExtra = structuredClone(multi);
   activeExtra.rateLimitsByLimitId['antigravity-claude-and-gpt-models'].secondary.usedPercent = 12;
   const shown = el(Composer.SourceUsagePanel, { usage: null, plan: planUsageSummary(activeExtra, { locale: 'en-US' }), onViewUsage() {} });
-  assert.deepEqual([...shown.matchAll(/text-footnote text-primary truncate">([^<]*)</g)].map(m => m[1]), ['Current session', 'This week', 'Claude and GPT models · This week']);
+  const rowLabels = [...shown.matchAll(/<span id="[^"]*" title="([^"]+)" class="[^"]*text-footnote text-primary[^"]*">/g)].map(m => m[1]);
+  assert.deepEqual(rowLabels, ['Current session', 'This week', 'Claude and GPT models · This week']);
+  assert.match(shown, /<span class="truncate">Claude and GPT models<\/span><span class="shrink-0 whitespace-nowrap">\u00A0· This week<\/span>/);
 });
